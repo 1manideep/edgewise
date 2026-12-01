@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from edgewise import query
+from edgewise.query import QueryError, keyword_query, keyword_terms
+from tests.conftest import scope
+
+
+def test_keyword_terms_strip_every_operator() -> None:
+    text = 'login AND (reset OR "export") -dark +mode title:secret body:* a\\b ~2 ^3 /re/ [a TO b]'
+    terms = keyword_terms(text)
+    assert terms == [
+        "login",
+        "and",
+        "reset",
+        "or",
+        "export",
+        "dark",
+        "mode",
+        "title",
+        "secret",
+        "body",
+        "a",
+        "b",
+        "2",
+        "3",
+        "re",
+        "to",
+    ]
+    q = keyword_query(terms)
+    assert all(t.startswith('"') and t.endswith('"') for t in q.split(" "))
+    for bad in ("(", ")", ":", "*", "\\", "~", "^", "/", "[", "]", "+", "-"):
+        assert bad not in q
+
+
+def test_keyword_terms_dedupe_cap_and_normalize() -> None:
+    assert keyword_terms("Export export EXPORT") == ["export"]
+    # Full-width letters fold to ASCII.
+    assert keyword_terms("\uff45\uff58\uff50\uff4f\uff52\uff54") == ["export"]
+    assert len(keyword_terms(" ".join(f"w{i}" for i in range(100)))) == query.MAX_TERMS
+    assert keyword_terms("x" * 500) == ["x" * query.MAX_TERM_CHARS]
+    assert keyword_terms("___ __a__") == ["a"]
+    assert keyword_terms("   ...  !!") == []
+
+
+def test_unspaced_scripts_split_per_character() -> None:
+    assert keyword_terms("中文搜索 abc") == ["中", "文", "搜", "索", "abc"]
+    assert keyword_terms("x中y") == ["x", "中", "y"]
+
+
+def test_templates_only_build_inside_the_scope() -> None:
+    np = scope("no-people")
+    assert "ft_Ticket_title" in query.fulltext_search(np, "Ticket", "title")
+    with pytest.raises(QueryError):
+        query.fulltext_search(np, "Ticket", "body")  # hidden property
+    with pytest.raises(QueryError):
+        query.fulltext_search(np, "Person", "name")  # hidden label
+    with pytest.raises(QueryError):
+        query.fulltext_search(np, "Ticket) DETACH DELETE (n", "title")
+    assert "vec_Ticket_title" in query.vector_search(np, "Ticket", "title")
+    with pytest.raises(QueryError):
+        query.vector_search(np, "Ticket", None)  # the joint index would rank by the hidden body
+    with pytest.raises(QueryError):
+        query.fetch_props(np, "Ticket", ["key", "body"])
+    with pytest.raises(QueryError):
+        query.neighbor_edges(np, "Person")
+
+
+def test_templates_use_parameters_for_values() -> None:
+    np = scope("no-people")
+    cy = query.fetch_props(np, "Ticket", ["key", "title"])
+    assert cy == "MATCH (n:Ticket) WHERE n._id IN $ids RETURN n._id AS id, n {.key, .title} AS props"
+    assert query.fetch_props(np, "Ticket", []).endswith("{} AS props")
+    nb = query.neighbor_edges(np, "Ticket")
+    for param in ("$id", "$out_types", "$in_types", "$labels"):
+        assert param in nb
+
+
+def test_project_and_title() -> None:
+    np = scope("no-people")
+    raw = {
+        "key": "T-1",
+        "title": "Fix it",
+        "body": "secret",
+        "updated": datetime(2026, 1, 2, 3, tzinfo=UTC),
+        "status": None,
+        "_embedding": [0.1],
+    }
+    assert query.project(np, "Ticket", raw) == {
+        "key": "T-1",
+        "title": "Fix it",
+        "updated": "2026-01-02T03:00:00Z",
+    }
+    assert query.title_line(np, "Ticket", raw, fallback="x") == "T-1 Fix it"
+    long = {"key": "T-2", "title": "word " * 40}
+    line = query.title_line(np, "Ticket", long, fallback="x")
+    assert len(line) == 100
+    assert line.endswith("...")
+    assert query.title_line(np, "Ticket", {"title": "  \n "}, fallback="Ticket:T-9") == "Ticket:T-9"
+    with pytest.raises(TypeError):
+        query.jsonable(object())
+    assert query.jsonable([1, "a"]) == [1, "a"]

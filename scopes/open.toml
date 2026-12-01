@@ -1,0 +1,23 @@
+# scopes/open.toml
+id = "open"
+description = "The whole graph: every label, every relationship in both directions, every property."
+
+labels = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"]
+
+[relationships]
+IN_PROJECT  = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+BLOCKS      = "both"
+RELATES_TO  = "both"
+DUPLICATES  = "both"
+DECIDED_IN  = "both"
+DECIDED_BY  = "both"
+REFERENCES  = "both"
+FIXES       = "both"
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

@@ -1,0 +1,68 @@
+# The default Edgewise schema: a Pawl-like workspace.
+# Every store is built from a schema. Importers, the scope compiler and the UI all read it.
+# Labels, relationship types and properties not listed here are rejected at import.
+#
+# Per label:
+#   key        the property that identifies a node; every node id is "<Label>:<key>"
+#   properties name = type, where type is string, text, datetime, int, float or bool
+#   embed      text that goes into the embedding (one vector over all of them, plus one per property)
+#   search     text that goes into keyword search (one full-text index per property)
+#   title      properties that make the short title line agents see in neighbor lists
+
+[store]
+name = "pawl-like workspace"
+embedding_model = "BAAI/bge-small-en-v1.5"
+embedding_dimensions = 384
+analyzer = "english"
+
+[labels.Project]
+key = "key"
+properties = { key = "string", name = "string", summary = "text" }
+embed = ["name", "summary"]
+search = ["name", "summary"]
+title = ["key", "name"]
+
+[labels.Ticket]
+key = "key"
+properties = { key = "string", title = "string", body = "text", status = "string", priority = "string", created = "datetime", updated = "datetime" }
+embed = ["title", "body"]
+search = ["key", "title", "body"]
+title = ["key", "title"]
+
+[labels.Decision]
+key = "id"
+properties = { id = "string", text = "text", decided_at = "datetime" }
+embed = ["text"]
+search = ["text"]
+title = ["id", "text"]
+
+[labels.Person]
+key = "handle"
+properties = { handle = "string", name = "string", role = "string" }   # role: human or agent
+search = ["handle", "name"]
+title = ["handle", "name"]
+
+[labels.Doc]
+key = "path"
+properties = { path = "string", title = "string", body = "text" }
+embed = ["title", "body"]
+search = ["title", "body"]
+title = ["path", "title"]
+
+[labels.Commit]
+key = "sha"
+properties = { sha = "string", message = "text", at = "datetime" }
+search = ["sha", "message"]
+title = ["sha", "message"]
+
+[relationships]
+IN_PROJECT  = { from = ["Ticket", "Doc"], to = ["Project"] }
+ASSIGNED_TO = { from = ["Ticket"], to = ["Person"] }
+REPORTED_BY = { from = ["Ticket"], to = ["Person"] }
+BLOCKS      = { from = ["Ticket"], to = ["Ticket"] }
+RELATES_TO  = { from = ["Ticket"], to = ["Ticket"] }
+DUPLICATES  = { from = ["Ticket"], to = ["Ticket"] }
+DECIDED_IN  = { from = ["Decision"], to = ["Ticket"] }
+DECIDED_BY  = { from = ["Decision"], to = ["Person"] }
+REFERENCES  = { from = ["Ticket", "Doc"], to = ["Doc"] }
+FIXES       = { from = ["Commit"], to = ["Ticket"] }

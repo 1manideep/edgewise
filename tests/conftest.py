@@ -1,0 +1,170 @@
+"""A small made-up workspace for tests. Every name and fact here is invented."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from edgewise import Edgewise, FastEmbedder, HashEmbedder, Schema, Store, compile_scope
+from edgewise.scope import CompiledScope, Scope
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = ROOT / "edgewise.schema.toml"
+SCOPES = ROOT / "scopes"
+DIMS = 64
+
+
+def test_schema() -> Schema:
+    """The default schema with the hashing embedder, so tests run offline and fast."""
+    text = SCHEMA_PATH.read_text()
+    text = re.sub(r'embedding_model = ".*"', f'embedding_model = "edgewise/hash-v1-{DIMS}"', text)
+    text = re.sub(r"embedding_dimensions = \d+", f"embedding_dimensions = {DIMS}", text)
+    return Schema.from_toml(text)
+
+
+test_schema.__test__ = False  # type: ignore[attr-defined]
+
+NODES: dict[str, list[dict[str, Any]]] = {
+    "Project": [
+        {"key": "ATL", "name": "Atlas", "summary": "Data export and reporting service."},
+        {"key": "BCN", "name": "Beacon", "summary": "The mobile app and its login flow."},
+    ],
+    "Person": [
+        {"handle": "ana", "name": "Ana Lindqvist", "role": "human"},
+        {"handle": "kofi", "name": "Kofi Brandt", "role": "human"},
+        {"handle": "lint-bot", "name": "Lint Bot", "role": "agent"},
+    ],
+    "Ticket": [
+        {
+            "key": "ATL-1",
+            "title": "Export to CSV times out",
+            "body": "Large exports stop after sixty seconds.",
+            "status": "open",
+            "priority": "high",
+            "created": "2026-11-02T09:00:00Z",
+            "updated": "2026-11-20T10:00:00Z",
+        },
+        {
+            "key": "ATL-2",
+            "title": "Move the export worker to a queue",
+            "body": "Run exports on the job queue so they can take longer.",
+            "status": "in progress",
+            "priority": "high",
+            "created": "2026-11-05T09:00:00Z",
+        },
+        {
+            "key": "BCN-3",
+            "title": "Login fails after password reset",
+            "body": "Users with a fresh reset token see an error page.",
+            "status": "open",
+            "priority": "medium",
+        },
+        {
+            "key": "BCN-4",
+            "title": "Add dark mode to settings",
+            "body": "The codename for this work is falcon. Keep it quiet.",
+            "status": "done",
+            "priority": "low",
+        },
+        {
+            "key": "ATL-5",
+            "title": "CSV export never finishes",
+            "body": "Same as the timeout report.",
+            "status": "closed",
+            "priority": "medium",
+        },
+    ],
+    "Decision": [
+        {
+            "id": "D-1",
+            "text": "Exports run on the job queue from now on.",
+            "decided_at": "2026-11-10T15:00:00Z",
+        },
+    ],
+    "Doc": [
+        {
+            "path": "docs/export.md",
+            "title": "Export design",
+            "body": "How the export worker streams rows to CSV.",
+        },
+    ],
+    "Commit": [
+        {
+            "sha": "a1b2c3d",
+            "message": "Raise the export timeout to five minutes",
+            "at": "2026-11-21T08:00:00Z",
+        },
+    ],
+}
+
+EDGES: dict[str, list[tuple[str, str]]] = {
+    "IN_PROJECT": [
+        ("Ticket:ATL-1", "Project:ATL"),
+        ("Ticket:ATL-2", "Project:ATL"),
+        ("Ticket:ATL-5", "Project:ATL"),
+        ("Ticket:BCN-3", "Project:BCN"),
+        ("Ticket:BCN-4", "Project:BCN"),
+        ("Doc:docs/export.md", "Project:ATL"),
+    ],
+    "ASSIGNED_TO": [("Ticket:ATL-1", "Person:ana"), ("Ticket:BCN-3", "Person:kofi")],
+    "REPORTED_BY": [("Ticket:ATL-1", "Person:kofi"), ("Ticket:BCN-4", "Person:lint-bot")],
+    "BLOCKS": [("Ticket:ATL-2", "Ticket:ATL-1")],
+    "DUPLICATES": [("Ticket:ATL-5", "Ticket:ATL-1")],
+    "DECIDED_IN": [("Decision:D-1", "Ticket:ATL-2")],
+    "DECIDED_BY": [("Decision:D-1", "Person:ana")],
+    "REFERENCES": [("Ticket:ATL-1", "Doc:docs/export.md")],
+    "FIXES": [("Commit:a1b2c3d", "Ticket:ATL-1")],
+}
+
+
+def build_store(
+    path: Path,
+    *,
+    changes: Mapping[str, Mapping[str, Any]] | None = None,
+    store_id: str = "test-store",
+    real_model: bool = False,
+) -> Path:
+    """Build the workspace at ``path``. ``changes`` maps a node id to property overrides.
+
+    ``real_model`` uses the default schema and the local embedding model instead of hashing.
+    """
+    schema = Schema.load(SCHEMA_PATH) if real_model else test_schema()
+    changes = changes or {}
+    embedder = FastEmbedder() if real_model else HashEmbedder(DIMS)
+    store = Store.create(path, schema, embedder, store_id=store_id)
+    with store:
+        for label, rows in NODES.items():
+            key = schema.label(label).key
+            out = []
+            for row in rows:
+                node_id = f"{label}:{row[key]}"
+                out.append({**row, **changes.get(node_id, {})})
+            store.add_nodes(label, out)
+        for rel, pairs in EDGES.items():
+            store.add_edges(rel, pairs)
+    return path
+
+
+def scope(name: str, schema: Schema | None = None) -> CompiledScope:
+    return compile_scope(Scope.load(SCOPES / f"{name}.toml"), schema or test_schema())
+
+
+@pytest.fixture(scope="session")
+def store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build_store(tmp_path_factory.mktemp("store") / "work.rl")
+
+
+@pytest.fixture
+def open_ew(store_path: Path) -> Iterator[Edgewise]:
+    with Edgewise.open(store_path, scope=SCOPES / "open.toml") as ew:
+        yield ew
+
+
+@pytest.fixture
+def no_people_ew(store_path: Path) -> Iterator[Edgewise]:
+    with Edgewise.open(store_path, scope=SCOPES / "no-people.toml") as ew:
+        yield ew

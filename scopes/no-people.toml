@@ -1,0 +1,23 @@
+# scopes/no-people.toml
+id = "no-people"
+description = "Tickets, decisions and docs, but nothing about people."
+
+labels = ["Project", "Ticket", "Decision", "Doc", "Commit"]
+
+[relationships]                   # allowed types and directions; omitted types are invisible
+IN_PROJECT = "out"
+BLOCKS     = "both"
+RELATES_TO = "both"
+DUPLICATES = "both"
+DECIDED_IN = "both"
+REFERENCES = "both"
+FIXES      = "both"
+
+[properties]                      # per label; omitted labels get every schema property except system ones
+Ticket = ["key", "title", "status", "priority", "updated"]   # no body
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

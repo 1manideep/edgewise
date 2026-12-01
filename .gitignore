@@ -23,3 +23,11 @@ ui/dist/
 
 # OS
 .DS_Store
+
+# Tool caches
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

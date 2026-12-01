@@ -1,0 +1,20 @@
+# scopes/project-only.toml
+id = "project-only"
+description = "Projects and their tickets: titles and status only. No people, decisions, docs or commits."
+
+labels = ["Project", "Ticket"]
+
+[relationships]
+IN_PROJECT = "both"
+BLOCKS     = "both"
+DUPLICATES = "both"
+
+[properties]
+Project = ["key", "name"]
+Ticket  = ["key", "title", "status", "priority"]
+
+[limits]
+max_hops_per_session  = 6
+max_items_per_session = 20
+max_chars_per_session = 6000
+max_items_per_call    = 10

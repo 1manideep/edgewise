@@ -1,0 +1,72 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "edgewise"
+version = "0.1.0.dev0"
+description = "Least-privilege context for AI agents, on Relate: walk typed relationships under a grant, with a path behind every answer."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "Manideep Pendyala" }]
+keywords = ["relate", "graph", "agents", "mcp", "least-privilege"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+]
+dependencies = [
+  "relate-db==1.5.0",
+  "ratchet-authz-core==0.1.0",
+  "pydantic==2.14.4",
+  "typer==0.29.3",
+  "fastembed==0.9.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "hypothesis==6.170.27",
+  "ruff==0.17.6",
+  "mypy==2.4.1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/edgewise"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "model: uses the real local embedding model (downloaded on first use)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["spike"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "C4", "PIE", "RET"]
+ignore = [
+  "S101",   # assert is how pytest checks
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PT011"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["fastembed", "fastembed.*"]
+ignore_missing_imports = true
