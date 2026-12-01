@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
 
-from edgewise import Edgewise, EdgewiseError, Home, Store, grant_for_store, load_agent
+from edgewise import Edgewise, EdgewiseError, HashEmbedder, Home, Store, grant_for_store, load_agent
 from edgewise.grants import Gate
 from edgewise.walker import NO_HOPS
 from tests.conftest import walker
@@ -320,3 +320,46 @@ def test_path_recheck_rejects_bad_paths(no_people_ew: Edgewise) -> None:
     assert not ok(["Ticket:ATL-1", "Nope:x"], [("Ticket:ATL-1", "BLOCKS", "Nope:x")])  # not a node id
     with pytest.raises(EdgewiseError, match="question is too long"):
         no_people_ew.begin("x" * 1001)
+
+
+class _NoModel(HashEmbedder):
+    """Same name as the store's embedder, but the model never loads."""
+
+    def __init__(self) -> None:
+        super().__init__(64)
+
+    def embed_query(self, text: str) -> list[float]:
+        from edgewise.embed import EmbedderUnavailable
+
+        raise EmbedderUnavailable("no model here")
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        from edgewise.embed import EmbedderUnavailable
+
+        raise EmbedderUnavailable("no model here")
+
+
+def test_without_the_model_find_and_next_hop_use_keywords(store_path: Path, home: Home) -> None:
+    from edgewise.walker import MEANING_OFF
+
+    grant = grant_for_store(home, store_path, agent="tester", scope_path="scopes/open.toml", ttl_seconds=600)
+    with Edgewise.open(store_path, grant=grant, home=home, embedder=_NoModel()) as ew:
+        s = ew.begin("q")
+        found = ew.find(s, "CSV export times out", k=3)
+        assert found.nodes[0].id == "Ticket:ATL-1"
+        assert found.message == MEANING_OFF
+        hop = ew.next_hop(s, "Ticket:ATL-1", "Kofi Brandt", k=1)
+        assert hop.edges[0].node.id == "Person:kofi"
+
+
+def test_fastembed_failure_is_reported_plainly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import fastembed
+
+    from edgewise.embed import EmbedderUnavailable, FastEmbedder
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise OSError("offline")
+
+    monkeypatch.setattr(fastembed, "TextEmbedding", broken)
+    with pytest.raises(EmbedderUnavailable, match="downloads once"):
+        FastEmbedder(cache_dir=tmp_path).embed_query("x")

@@ -23,6 +23,10 @@ HASH_PREFIX = "edgewise/hash-v1"
 _WORD = re.compile(r"\w+")
 
 
+class EmbedderUnavailable(RuntimeError):
+    """The local model could not be loaded (not downloaded yet and no network, say)."""
+
+
 class Embedder(Protocol):
     @property
     def model_name(self) -> str: ...
@@ -84,7 +88,16 @@ class FastEmbedder:
             from fastembed import TextEmbedding
 
             self._cache_dir.mkdir(parents=True, exist_ok=True)
-            self._model = TextEmbedding(self._name, cache_dir=str(self._cache_dir))
+            # Once the model is on disk, load it without asking the network anything.
+            if any(self._cache_dir.glob("models--*")):
+                os.environ.setdefault("HF_HUB_OFFLINE", "1")
+            try:
+                self._model = TextEmbedding(self._name, cache_dir=str(self._cache_dir))
+            except Exception as e:  # fastembed raises many kinds when it cannot fetch or load
+                raise EmbedderUnavailable(
+                    f"The local embedding model {self._name} is not available. It downloads once "
+                    f"(about 64 MB) into {self._cache_dir} on first use; this needs a network the first time."
+                ) from e
         return self._model
 
     def _check(self, vector: Sequence[float]) -> list[float]:

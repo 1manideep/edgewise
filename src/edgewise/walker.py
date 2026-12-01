@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from ratchet_core import WorkloadIdentity
 
 from . import provenance, query
-from .embed import Embedder, embedder_for
+from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .scope import CompiledScope, Direction, Limits, compile_scope
 from .store import Store
@@ -35,6 +35,9 @@ MAX_ANSWER_CHARS = 4000
 MAX_CITES = 50
 IDLE_SECONDS = 15 * 60
 NO_HOPS = "No hops left for this question. Answer with what you have and say what is missing."
+MEANING_OFF = (
+    "Meaning search is off because the local model is not available; these are keyword matches only."
+)
 
 
 class EdgewiseError(Exception):
@@ -417,10 +420,17 @@ class Edgewise:
         vector_best: dict[str, float] = {}
         keyword_best: dict[str, float] = {}
         query_vector: list[float] | None = None
+        meaning_off = False
         for label in wanted:
             for prop in self.scope.vector_sources(label):
+                if meaning_off:
+                    break
                 if query_vector is None:
-                    query_vector = self.embedder.embed_query(text)
+                    try:
+                        query_vector = self.embedder.embed_query(text)
+                    except EmbedderUnavailable:
+                        meaning_off = True
+                        break
                 rows = self.store.run(
                     query.vector_search(self.scope, label, prop), {"v": query_vector, "k": depth}
                 )
@@ -435,12 +445,15 @@ class Edgewise:
         kept, dropped = self._fit(s, [views[i] for i in top])
         cost = (s.items_used - items0, s.chars_used - chars0, 0)
         self._record(s, "find", [v.id for v in kept], [], cost, dropped > 0)
+        notes = [MEANING_OFF] if meaning_off else []
+        if dropped:
+            notes.append(str(self._dropped(dropped)))
         return FindResult(
             session_id=s.id,
             nodes=kept,
             budget=s.budget,
             budget_exhausted=dropped > 0,
-            message=self._dropped(dropped),
+            message=" ".join(notes) or None,
         )
 
     def _keyword(self, label: str, prop: str, terms: list[str], depth: int) -> list[dict[str, Any]]:
@@ -586,7 +599,10 @@ class Edgewise:
     def _goal_scores(self, goal: str, ids: list[str]) -> dict[str, float]:
         if not ids:
             return {}
-        g = self.embedder.embed_query(goal)
+        try:
+            g = self.embedder.embed_query(goal)
+        except EmbedderUnavailable:
+            return self._keyword_scores(goal, ids)
         dims = int(self.store.meta.embedding_dimensions)
         scores: dict[str, float] = {}
         by_label: dict[str, list[str]] = {}
@@ -605,6 +621,12 @@ class Edgewise:
             for node_id, vec in zip(missing, vectors, strict=True):
                 scores[node_id] = cosine01(g, vec)
         return scores
+
+    def _keyword_scores(self, goal: str, ids: list[str]) -> dict[str, float]:
+        """Without the model: the share of the goal's words found in each neighbor's visible title."""
+        wanted = set(query.keyword_terms(goal))
+        titles = self._views(ids, full=False)
+        return {i: len(wanted & set(query.keyword_terms(titles[i].title))) / max(1, len(wanted)) for i in ids}
 
     # path ------------------------------------------------------------------------------------------
 
