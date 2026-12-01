@@ -4,6 +4,8 @@ Local state lives in an Edgewise home (``$EDGEWISE_HOME``, default ``./.edgewise
 
     agents/<name>.json        an agent's Ed25519 identity (private key; mode 600)
     secrets/<store_id>        32 random bytes per store, the broker's signing secret (mode 600)
+    answers/<answer_id>.json  answers agents recorded, with the path each rests on (mode 600)
+    links.json                hashes of HTTP link secrets and the grant each one opens
     grants/<agent>.<scope>.token
                               a grant: the serialized token plus the exact scope text it was issued for
     revoked.json              revoked token ids and roots, read on every check
@@ -384,6 +386,7 @@ class Gate:
     every completed call leaves a receipt in the same hash-chained log."""
 
     def __init__(self, home: Home, grant: Grant, identity: WorkloadIdentity, store_id: str) -> None:
+        self.home = home
         self.grant = grant
         self.identity = identity
         self.resource = _resource(store_id)

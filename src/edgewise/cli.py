@@ -7,7 +7,7 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 
@@ -37,12 +37,14 @@ audit_app = typer.Typer(no_args_is_help=True, help="The hash-chained audit log."
 demo_app = typer.Typer(no_args_is_help=True, help="The made-up demo workspace.")
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
 export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
+link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: one secret URL per grant.")
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
 app.add_typer(audit_app, name="audit")
 app.add_typer(demo_app, name="demo")
 app.add_typer(import_app, name="import")
 app.add_typer(export_app, name="export")
+app.add_typer(link_app, name="link")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -52,7 +54,7 @@ HomeOpt = Annotated[
 ]
 
 
-def _fail(message: str) -> None:
+def _fail(message: str) -> NoReturn:
     typer.echo(message, err=True)
     raise typer.Exit(1)
 
@@ -237,3 +239,77 @@ def export_json(
         typer.echo(text)
     else:
         out.write_text(text + "\n", encoding="utf-8")
+
+
+@app.command("serve")
+def serve(
+    store: Annotated[Path, typer.Option(help="The .rl store to serve.")] = Path("data/demo.rl"),
+    grant: Annotated[Path | None, typer.Option(help="The grant file (stdio).")] = None,
+    http: Annotated[
+        bool, typer.Option("--http", help="Serve streamable HTTP links instead of stdio.")
+    ] = False,
+    host: Annotated[str, typer.Option(help="HTTP address to bind.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="HTTP port.")] = 7480,
+    allowed_host: Annotated[
+        list[str] | None, typer.Option(help="Host header values the HTTP server accepts (repeatable).")
+    ] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Serve the Edgewise tools over MCP: stdio for one grant, or HTTP with one link per grant."""
+    from .mcp_server import http_app, serve_stdio
+
+    h = Home(home)
+    if not store.is_file():
+        _fail(f"{store}: no such store")
+    if not http:
+        if grant is None:
+            _fail("Pass --grant with the grant file to serve over stdio.")
+        serve_stdio(store, grant, h)
+        return
+    import uvicorn
+
+    typer.echo(
+        f"Edgewise MCP on http://{host}:{port}/mcp/<link secret>  (edgewise link add makes one)", err=True
+    )
+    uvicorn.run(http_app(store, h, allowed_hosts=allowed_host), host=host, port=port, log_level="warning")
+
+
+@link_app.command("add")
+def link_add(
+    grant: Annotated[Path, typer.Option(help="The grant this link opens.")],
+    base_url: Annotated[
+        str, typer.Option(help="Where the HTTP server is reachable.")
+    ] = "http://127.0.0.1:7480",
+    home: HomeOpt = None,
+) -> None:
+    """Make a secret link for a grant. The URL is shown once; only its hash is kept."""
+    from .mcp_server import Links
+
+    try:
+        secret = Links(Home(home)).add(grant)
+    except GrantError as e:
+        _fail(str(e))
+    typer.echo(f"{base_url.rstrip('/')}/mcp/{secret}")
+
+
+@link_app.command("list")
+def link_list(home: HomeOpt = None) -> None:
+    from .mcp_server import Links
+
+    for row in Links(Home(home)).list():
+        typer.echo(f"{row['hash'][:12]}  {row['created']}  {row['grant']}")
+
+
+@link_app.command("remove")
+def link_remove(prefix: str, home: HomeOpt = None) -> None:
+    """Remove links whose hash starts with PREFIX (at least 8 characters). Takes effect at once."""
+    from .mcp_server import Links
+
+    removed = Links(Home(home)).remove(prefix)
+    if not removed:
+        _fail("No link matches (give at least 8 characters of its hash).")
+    typer.echo(f"removed {removed} link{'s' if removed != 1 else ''}")
+
+
+if __name__ == "__main__":  # python -m edgewise.cli
+    app()

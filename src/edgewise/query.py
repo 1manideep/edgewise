@@ -175,6 +175,14 @@ def shortest_paths(scope: CompiledScope, from_label: str, to_label: str, max_hop
     )
 
 
+def edge_exists(scope: CompiledScope, rel: str, from_label: str, to_label: str) -> str:
+    """Whether one relationship still exists between two nodes. Params: ``$a``, ``$b``."""
+    rel = _ident(rel, scope.all_types, "relationship type")
+    a = _ident(from_label, scope.labels, "label")
+    b = _ident(to_label, scope.labels, "label")
+    return f"MATCH (a:{a} {{_id: $a}})-[r:{rel}]->(b:{b} {{_id: $b}}) RETURN count(r) AS n"
+
+
 # Projection ----------------------------------------------------------------------------------------
 
 
@@ -211,6 +219,7 @@ def title_line(scope: CompiledScope, label: str, props: Mapping[str, Any], fallb
 __all__ = [
     "MAX_TERMS",
     "QueryError",
+    "edge_exists",
     "fetch_props",
     "fulltext_search",
     "goal_scores",

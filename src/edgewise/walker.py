@@ -22,7 +22,7 @@ import relate
 from pydantic import BaseModel
 from ratchet_core import WorkloadIdentity
 
-from . import query
+from . import provenance, query
 from .embed import Embedder, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .scope import CompiledScope, Direction, Limits, compile_scope
@@ -31,6 +31,8 @@ from .store import Store
 RRF_K = 60
 MIN_DEPTH = 20
 MAX_TEXT_CHARS = 1000
+MAX_ANSWER_CHARS = 4000
+MAX_CITES = 50
 IDLE_SECONDS = 15 * 60
 NO_HOPS = "No hops left for this question. Answer with what you have and say what is missing."
 
@@ -99,6 +101,19 @@ class NextHopResult(_Result):
 
 class PathResult(_Result):
     path: PathView | None
+
+
+class AnswerResult(_Result):
+    answer_id: str
+    path: PathView
+
+
+class WhyResult(BaseModel):
+    answer_id: str
+    text: str
+    cites: list[str]
+    path: PathView
+    message: str | None = None
 
 
 class SessionSummary(BaseModel):
@@ -677,6 +692,102 @@ class Edgewise:
                 return False
         return True
 
+    # answer and why --------------------------------------------------------------------------------
+
+    def answer(self, session: Session | str, text: str, cites: Sequence[str]) -> AnswerResult:
+        """Record the agent's answer and the ids it rests on. Every cited id must have come back in this
+        session. Returns the answer id and its provenance: the walked edges that join the cited nodes."""
+        sid = _sid(session)
+        args = {"session_id": sid, "text": text, "cites": _jsonable_list(cites)}
+        return self._run("answer", args, sid, lambda s: self._answer(s, text, cites))
+
+    def _answer(self, s: Session, text: str, cites: Sequence[str]) -> AnswerResult:
+        if not isinstance(text, str) or not text.strip():
+            raise EdgewiseError("Write the answer in text.")
+        if len(text) > MAX_ANSWER_CHARS:
+            raise EdgewiseError(f"The answer is too long; keep it under {MAX_ANSWER_CHARS} characters.")
+        if isinstance(cites, str) or not isinstance(cites, Sequence) or len(cites) > MAX_CITES:
+            raise EdgewiseError(f"cites must be a list of at most {MAX_CITES} node ids.")
+        ordered: list[str] = []
+        for node_id in cites:
+            if not isinstance(node_id, str) or node_id not in s.seen:
+                raise EdgewiseError(f"You can only cite ids returned in this session; {node_id!r} was not.")
+            if node_id not in ordered:
+                ordered.append(node_id)
+        walked = [edge for step in s.steps for edge in step.edges]
+        nodes, edges = provenance.connect(ordered, walked)
+        record = provenance.AnswerRecord(
+            answer_id=provenance.new_answer_id(),
+            session_id=s.id,
+            agent=self.gate.grant.agent,
+            store_id=self.store.meta.store_id,
+            scope_id=self.scope.id,
+            text=text.strip(),
+            cites=ordered,
+            nodes=nodes,
+            edges=edges,
+            created_at=provenance.now(),
+        )
+        provenance.save(self._answers, record)
+        views = self._views(nodes, full=False)
+        self._record(s, "answer", nodes, edges, (0, 0, 0), False)
+        message = None if ordered else "No ids cited: this answer rests on nothing Edgewise returned."
+        return AnswerResult(
+            session_id=s.id,
+            answer_id=record.answer_id,
+            path=PathView(nodes=[views[n] for n in nodes], edges=edges),
+            budget=s.budget,
+            message=message,
+        )
+
+    @property
+    def _answers(self) -> Path:
+        return self.gate.home.root / "answers"
+
+    def why(self, answer_id: str) -> WhyResult:
+        """The path behind an earlier answer, checked again against the store and this grant's scope."""
+        self._authorize("why", {"answer_id": answer_id})
+        record = provenance.load(self._answers, answer_id)
+        grant = self.gate.grant
+        if (
+            record is None
+            or record.agent != grant.agent
+            or record.scope_id != grant.scope_id
+            or record.store_id != self.store.meta.store_id
+        ):
+            self.gate.receipt("why", {"session_id": None, "error": "unknown answer"}, "REFUSED")
+            raise EdgewiseError(f"Unknown answer id {answer_id!r}.")
+        holding: list[tuple[str, str, str]] = []
+        for a, rel, b in record.edges:
+            la, lb = self.store.schema.label_of(a), self.store.schema.label_of(b)
+            # The agent may have walked it either way; either allowed direction keeps it.
+            if la is None or lb is None:
+                continue
+            if not (self.scope.edge_ok(rel, "out", la, lb) or self.scope.edge_ok(rel, "in", lb, la)):
+                continue
+            found = self.store.run(query.edge_exists(self.scope, rel, la, lb), {"a": a, "b": b})
+            if found and int(found[0]["n"]) > 0:
+                holding.append((a, rel, b))
+        visible = [
+            n for n in record.nodes if (lab := self.store.schema.label_of(n)) and lab in self.scope.labels
+        ]
+        views = self._views(visible, full=False)
+        nodes = [n for n in visible if n in views]
+        lost = len(record.edges) - len(holding) + len(record.nodes) - len(nodes)
+        message = f"{lost} part{'s' if lost != 1 else ''} of this path no longer hold." if lost else None
+        self.gate.receipt(
+            "why",
+            {"session_id": record.session_id, "nodes": nodes, "edges": [list(e) for e in holding]},
+            "OK",
+        )
+        return WhyResult(
+            answer_id=record.answer_id,
+            text=record.text,
+            cites=record.cites,
+            path=PathView(nodes=[views[n] for n in nodes], edges=holding),
+            message=message,
+        )
+
     # Helpers ---------------------------------------------------------------------------------------
 
     def _check_k(self, k: int) -> None:
@@ -767,6 +878,7 @@ def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
 
 
 __all__ = [
+    "AnswerResult",
     "Budget",
     "EdgeView",
     "Edgewise",
@@ -780,6 +892,7 @@ __all__ = [
     "PathView",
     "Session",
     "SessionSummary",
+    "WhyResult",
     "cosine01",
     "rrf",
 ]

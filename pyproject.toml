@@ -26,6 +26,7 @@ dependencies = [
   "pydantic==2.14.4",
   "typer==0.29.3",
   "fastembed==0.9.1",
+  "mcp==2.3.0",
 ]
 
 [project.scripts]
