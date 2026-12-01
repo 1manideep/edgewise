@@ -1,0 +1,305 @@
+"""The three arms of the bench (DESIGN.md section 12.3).
+
+A. Typical tools: ``search(text)`` and ``read_item(id)`` over the whole store, no graph, no scope. This
+   is what most agents get today: a search that lists titles, and a read that returns the whole item
+   with its links, the way an issue tracker's API does.
+B. Edgewise, open scope: the eight Edgewise tools under a grant for scopes/open.toml.
+C. Edgewise, scoped: the same tools under a grant for a narrower scope (scopes/no-people.toml on the
+   public bench).
+
+Arms B and C take their tool definitions from the MCP server itself, so the bench measures exactly
+what an MCP client sees. Every tool result reports the nodes it handed to the model, so the scorer can
+count items and check each one against the scope arm C uses.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from .. import query
+from ..embed import Embedder, embedder_for
+from ..grants import Home, grant_for_store
+from ..mcp_server import INSTRUCTIONS, BeginResult, build_server
+from ..scope import Scope, compile_scope
+from ..store import Store
+from ..walker import Edgewise, EdgewiseError, ranked, rrf
+
+COMMON_SYSTEM = (
+    "You answer questions about a software team's work: projects, tickets, decisions, people, docs and "
+    "commits. Use the tools to find what you need, and base your answer only on what they return. If the "
+    "tools do not let you see what the question needs, say that you cannot see it. If the data has no such "
+    "thing, say so. When you are done, reply with the answer in one or two sentences."
+)
+SEARCH_K = 10
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass
+class ToolOutcome:
+    text: str
+    is_error: bool = False
+    nodes: list[dict[str, Any]] = field(default_factory=list)  # {"id", "label", "props"} handed over
+    hops: int = 0
+
+
+class Arm:
+    name: str
+    scope_id: str
+    system: str
+    tools: list[ToolSpec]
+
+    def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:  # pragma: no cover - interface
+        raise NotImplementedError
+
+    def close(self) -> None:  # pragma: no cover - interface
+        raise NotImplementedError
+
+
+# Arm A ----------------------------------------------------------------------------------------------
+
+
+class TypicalArm(Arm):
+    """search and read_item over the whole store."""
+
+    def __init__(self, store_path: Path, embedder: Embedder | None = None) -> None:
+        self.name = "A"
+        self.scope_id = "none"
+        self.system = COMMON_SYSTEM
+        self.store = Store.open(store_path, read_only=True)
+        self.scope = compile_scope(
+            Scope(
+                id="everything",
+                labels=tuple(self.store.schema.labels),
+                relationships=dict.fromkeys(self.store.schema.relationships, "both"),
+            ),
+            self.store.schema,
+        )
+        self.embedder = embedder or embedder_for(
+            self.store.meta.embedding_model, int(self.store.meta.embedding_dimensions)
+        )
+        self.tools = [
+            ToolSpec(
+                "search",
+                "Search every item (projects, tickets, decisions, people, docs, commits) by keyword and "
+                f"meaning. Returns up to {SEARCH_K} matches with their id and title.",
+                {
+                    "type": "object",
+                    "properties": {"text": {"type": "string", "description": "What to look for."}},
+                    "required": ["text"],
+                    "additionalProperties": False,
+                },
+            ),
+            ToolSpec(
+                "read_item",
+                "Read one item by id: every field, and its links to other items (with their ids and titles).",
+                {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "string", "description": "An item id from search or a link."}
+                    },
+                    "required": ["id"],
+                    "additionalProperties": False,
+                },
+            ),
+        ]
+
+    def close(self) -> None:
+        self.store.close()
+
+    def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:
+        if name == "search" and isinstance(args.get("text"), str) and args["text"].strip():
+            return self._search(args["text"])
+        if name == "read_item" and isinstance(args.get("id"), str):
+            return self._read(args["id"])
+        return ToolOutcome(f"Error executing tool {name}: missing or invalid arguments.", is_error=True)
+
+    def _search(self, text: str) -> ToolOutcome:
+        terms = query.keyword_terms(text)
+        vec: dict[str, float] = {}
+        kw: dict[str, float] = {}
+        v = self.embedder.embed_query(text)
+        for label in sorted(self.scope.labels):
+            for prop in self.scope.vector_sources(label):
+                rows = self.store.run(query.vector_search(self.scope, label, prop), {"v": v, "k": 30})
+                for r in rows:
+                    vec[str(r["id"])] = max(vec.get(str(r["id"]), 0.0), float(r["score"]))
+            if terms:
+                for prop in self.scope.search_props(label):
+                    try:
+                        rows = self.store.run(
+                            query.fulltext_search(self.scope, label, prop),
+                            {"q": query.keyword_query(terms), "k": 30},
+                        )
+                    except Exception:  # a term the parser rejects; vector search still answers
+                        rows = []
+                    for r in rows:
+                        kw[str(r["id"])] = max(kw.get(str(r["id"]), 0.0), float(r["score"]))
+        top = [node_id for node_id, _ in rrf([ranked(vec), ranked(kw)])[:SEARCH_K]]
+        titles = self._titles(top)
+        items = [{"id": i, "title": titles[i]} for i in top]
+        nodes = [{"id": i, "label": i.split(":", 1)[0], "props": {}} for i in top]
+        return ToolOutcome(json.dumps({"results": items}, ensure_ascii=False), nodes=nodes)
+
+    def _titles(self, ids: list[str]) -> dict[str, str]:
+        out: dict[str, str] = {}
+        by_label: dict[str, list[str]] = {}
+        for node_id in ids:
+            by_label.setdefault(node_id.split(":", 1)[0], []).append(node_id)
+        for label, label_ids in by_label.items():
+            names = self.scope.title_props(label)
+            for row in self.store.run(query.fetch_props(self.scope, label, names), {"ids": label_ids}):
+                out[str(row["id"])] = query.title_line(
+                    self.scope, label, dict(row["props"]), fallback=str(row["id"])
+                )
+        return out
+
+    def _read(self, node_id: str) -> ToolOutcome:
+        label = self.store.schema.label_of(node_id)
+        if label is None:
+            return ToolOutcome(f"Error executing tool read_item: no item {node_id!r}.", is_error=True)
+        rows = self.store.run(
+            query.fetch_props(self.scope, label, self.scope.visible_props(label)), {"ids": [node_id]}
+        )
+        if not rows:
+            return ToolOutcome(f"Error executing tool read_item: no item {node_id!r}.", is_error=True)
+        props = query.project(self.scope, label, dict(rows[0]["props"]))
+        links = self.store.run(
+            f"MATCH (a:{label} {{_id: $id}})-[r]-(b) WHERE b._id IS NOT NULL "
+            "RETURN type(r) AS type, startNode(r) = a AS out, b._id AS id",
+            {"id": node_id},
+        )
+        edges = sorted({(str(r["type"]), "out" if r["out"] else "in", str(r["id"])) for r in links})
+        titles = self._titles([other for _, _, other in edges])
+        item = {
+            "id": node_id,
+            "label": label,
+            "fields": props,
+            "links": [{"type": t, "direction": d, "id": o, "title": titles.get(o, o)} for t, d, o in edges],
+        }
+        nodes = [{"id": node_id, "label": label, "props": props}]
+        nodes += [{"id": o, "label": o.split(":", 1)[0], "props": {}} for _, _, o in edges]
+        return ToolOutcome(json.dumps(item, ensure_ascii=False), nodes=nodes, hops=1)
+
+
+# Arms B and C -------------------------------------------------------------------------------------
+
+
+def edgewise_tool_specs() -> list[ToolSpec]:
+    """The tool definitions the MCP server publishes."""
+
+    async def resolve(ctx: Any) -> Any:  # pragma: no cover - never called while listing
+        raise RuntimeError("listing only")
+
+    tools = asyncio.run(build_server(resolve).list_tools())
+    return [ToolSpec(t.name, t.description or "", dict(t.input_schema)) for t in tools]
+
+
+class EdgewiseArm(Arm):
+    """The Edgewise tools under a grant for one scope, called the way the MCP server calls them."""
+
+    def __init__(
+        self,
+        name: str,
+        store_path: Path,
+        scope_path: Path,
+        *,
+        tools: list[ToolSpec],
+        home: Home | None = None,
+        embedder: Embedder | None = None,
+    ) -> None:
+        self.name = name
+        self._tmp = None if home is not None else tempfile.TemporaryDirectory(prefix="edgewise-bench-")
+        h = home or Home(Path(self._tmp.name) if self._tmp else None)
+        grant = grant_for_store(
+            h, store_path, agent=f"bench-{name.lower()}", scope_path=scope_path, ttl_seconds=6 * 3600
+        )
+        self.scope_id = grant.scope_id
+        self.ew = Edgewise.open(store_path, grant=grant, home=h, embedder=embedder)
+        self.system = COMMON_SYSTEM + "\n\n" + INSTRUCTIONS
+        self.tools = tools
+
+    def close(self) -> None:
+        self.ew.close()
+        if self._tmp is not None:
+            self._tmp.cleanup()
+
+    def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:
+        handler: dict[str, Callable[[dict[str, Any]], BaseModel]] = {
+            "begin": self._begin,
+            "find": lambda a: self.ew.find(
+                a["session_id"], a["text"], labels=a.get("labels"), k=a.get("k", 5)
+            ),
+            "neighbors": lambda a: self.ew.neighbors(a["session_id"], a["node_id"], types=a.get("types")),
+            "next_hop": lambda a: self.ew.next_hop(a["session_id"], a["node_id"], a["goal"], k=a.get("k", 5)),
+            "path": lambda a: self.ew.path(
+                a["session_id"], a["from_id"], a["to_id"], max_hops=a.get("max_hops", 4)
+            ),
+            "answer": lambda a: self.ew.answer(a["session_id"], a["text"], a["cites"]),
+            "why": lambda a: self.ew.why(a["answer_id"]),
+            "end": lambda a: self.ew.end(a["session_id"]),
+        }
+        fn = handler.get(name)
+        if fn is None:
+            return ToolOutcome(f"Error executing tool {name}: unknown tool.", is_error=True)
+        try:
+            result = fn(args)
+        except EdgewiseError as e:
+            return ToolOutcome(f"Error executing tool {name}: {e}", is_error=True)
+        except (KeyError, TypeError):
+            return ToolOutcome(f"Error executing tool {name}: missing or invalid arguments.", is_error=True)
+        data = result.model_dump(mode="json")
+        hops = 0
+        if (
+            name in ("neighbors", "next_hop")
+            and data.get("edges") is not None
+            and not (data.get("message") or "").startswith("No hops")
+        ):
+            hops = 1
+        if name == "path" and data.get("path"):
+            hops = len(data["path"]["edges"])
+        return ToolOutcome(json.dumps(data, ensure_ascii=False), nodes=_nodes_in(data), hops=hops)
+
+    def _begin(self, args: dict[str, Any]) -> BeginResult:
+        s = self.ew.begin(args["question"])
+        return BeginResult(session_id=s.id, budget=s.budget, allows=self.ew.scope.summary())
+
+
+def _nodes_in(data: Any) -> list[dict[str, Any]]:
+    """Every node view inside a result, in order: anything with an id, a label and a title."""
+    found: list[dict[str, Any]] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if {"id", "label", "title"} <= set(value):
+                found.append({"id": value["id"], "label": value["label"], "props": value.get("props", {})})
+                return
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+
+    walk(data)
+    return found
+
+
+def make_arm(
+    name: str, store_path: Path, scopes: dict[str, Path], tools: list[ToolSpec] | None = None
+) -> Arm:
+    if name == "A":
+        return TypicalArm(store_path)
+    return EdgewiseArm(name, store_path, scopes[name], tools=tools or edgewise_tool_specs())

@@ -38,6 +38,7 @@ demo_app = typer.Typer(no_args_is_help=True, help="The made-up demo workspace.")
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
 export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
 link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: one secret URL per grant.")
+bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
 app.add_typer(audit_app, name="audit")
@@ -45,6 +46,7 @@ app.add_typer(demo_app, name="demo")
 app.add_typer(import_app, name="import")
 app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
+app.add_typer(bench_app, name="bench")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -309,6 +311,93 @@ def link_remove(prefix: str, home: HomeOpt = None) -> None:
     if not removed:
         _fail("No link matches (give at least 8 characters of its hash).")
     typer.echo(f"removed {removed} link{'s' if removed != 1 else ''}")
+
+
+@bench_app.command("run")
+def bench_run(
+    set_id: Annotated[str, typer.Option("--set", help="A name for this run set, like public-2026-12-02.")],
+    arms: Annotated[str, typer.Option(help="Which arms, comma-separated.")] = "A,B,C",
+    runs: Annotated[int, typer.Option(help="Runs per arm.")] = 1,
+    provider: Annotated[str, typer.Option(help="Model provider: anthropic.")] = "anthropic",
+    model: Annotated[
+        str | None, typer.Option(help="Model id (default $BENCH_MODEL or claude-sonnet-5-5).")
+    ] = None,
+    effort: Annotated[str, typer.Option(help="Effort, the same for every arm.")] = "medium",
+    store: Annotated[Path, typer.Option(help="The store the questions are about.")] = Path("data/demo.rl"),
+    questions: Annotated[Path | None, typer.Option(help="Questions file (default: the public 20).")] = None,
+    scope_b: Annotated[Path, typer.Option(help="Arm B's scope.")] = Path("scopes/open.toml"),
+    scope_c: Annotated[Path, typer.Option(help="Arm C's scope.")] = Path("scopes/no-people.toml"),
+    out: Annotated[Path, typer.Option(help="Where run sets go.")] = Path("bench/results"),
+    jobs: Annotated[int, typer.Option(help="Questions in flight at once.")] = 4,
+    env_file: Annotated[Path | None, typer.Option(help="A KEY=value file with ANTHROPIC_API_KEY.")] = None,
+) -> None:
+    """Run the bench and write transcripts. Spends model credit: one session per question, arm and run."""
+    from .bench.providers import AnthropicProvider, load_env_file
+    from .bench.runner import run_set
+    from .demo.questions import load_questions
+
+    if env_file is not None:
+        load_env_file(env_file)
+    if provider != "anthropic":
+        _fail(f"Unknown provider {provider!r}.")
+    chosen = [a.strip().upper() for a in arms.split(",") if a.strip()]
+    if not chosen or any(a not in ("A", "B", "C") for a in chosen):
+        _fail("--arms takes A, B and C.")
+    try:
+        p = AnthropicProvider(model, effort=effort)
+    except RuntimeError as e:
+        _fail(str(e))
+    qs = load_questions(questions)
+    root = run_set(
+        out=out,
+        set_id=set_id,
+        provider=p,
+        questions=qs,
+        store_path=store,
+        scopes={"B": scope_b, "C": scope_c},
+        arms=chosen,
+        runs=runs,
+        jobs=jobs,
+        questions_path=questions,
+        progress=lambda m: typer.echo(m, err=True),
+    )
+    typer.echo(f"transcripts in {root}; next: edgewise bench report --set {set_id}")
+
+
+@bench_app.command("report")
+def bench_report(
+    set_id: Annotated[str, typer.Option("--set", help="The run set.")],
+    out: Annotated[Path, typer.Option(help="Where run sets are.")] = Path("bench/results"),
+    questions: Annotated[Path | None, typer.Option(help="Questions file (default: the public 20).")] = None,
+    scope_c: Annotated[Path, typer.Option(help="The scope out-of-grant items are counted against.")] = Path(
+        "scopes/no-people.toml"
+    ),
+    update_readme: Annotated[
+        bool, typer.Option("--update-readme", help="Rewrite the README's bench block.")
+    ] = False,
+) -> None:
+    """Score a run set from its transcripts and write metrics.json, summary.json and report.md."""
+    from .bench.report import update_readme as rewrite
+    from .bench.report import write_report
+    from .bench.score import score_set, write_metrics
+    from .demo.questions import load_questions
+
+    root = out / set_id
+    if not (root / "manifest.json").exists():
+        _fail(f"No run set at {root}.")
+    manifest = json.loads((root / "manifest.json").read_text())
+    with Store.open(manifest["store"]) as st:
+        schema = st.schema
+    scores = score_set(root, load_questions(questions), schema, scope_c)
+    write_metrics(root, scores)
+    summary = write_report(root, scores)
+    typer.echo(f"{root / 'report.md'}")
+    if summary["undecided"]:
+        typer.echo(f"{len(summary['undecided'])} answers need a person: see report.md", err=True)
+    if update_readme:
+        if not rewrite(Path("README.md"), summary):
+            _fail("README.md has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
+        typer.echo("README.md bench block updated")
 
 
 if __name__ == "__main__":  # python -m edgewise.cli
