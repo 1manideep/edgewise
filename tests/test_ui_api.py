@@ -76,6 +76,8 @@ def test_agents_sessions_and_answers(client: tuple[TestClient, Home]) -> None:
     sessions = c.get("/api/sessions").json()["sessions"]
     assert len(sessions) == 5
     assert sum(s["refused"] for s in sessions) == 1  # the scoped agent's step to a person
+    assert {s["agent"]: s["scope"] for s in sessions} == {"demo": "open", "demo-scoped": "no-people"}
+    assert all(len(s["token"]) == 8 for s in sessions)
     assert all(s["ended"] for s in sessions)
     one = next(s for s in sessions if s["agent"] == "demo" and s["hops"] == 3)
     detail = c.get(f"/api/sessions/{one['id']}").json()
@@ -89,6 +91,7 @@ def test_receipts_verify_and_nothing_secret(client: tuple[TestClient, Home]) -> 
     receipts = c.get("/api/receipts").json()["receipts"]
     assert len(receipts) > 40
     assert {r["decision"] for r in receipts} == {"ALLOW", "RESULT"}
+    assert {len(r["token_id"]) for r in receipts} == {8}  # the same prefix /api/agents shows
     later = c.get(f"/api/receipts?after={receipts[-5]['line']}").json()["receipts"]
     assert len(later) == 4
     assert c.get("/api/receipts?after=x").status_code == 200
@@ -126,3 +129,23 @@ def test_events_stream_starts_with_hello(client: tuple[TestClient, Home]) -> Non
         assert response.headers["content-type"].startswith("text/event-stream")
         first = next(response.iter_lines())
         assert first == "event: hello"
+
+
+def test_a_grant_shows_its_pinned_scope_not_an_edited_file(
+    client: tuple[TestClient, Home], tmp_path: Path
+) -> None:
+    _, home = client
+    edited = tmp_path / "scopes"
+    edited.mkdir()
+    for path in SCOPES.glob("*.toml"):
+        (edited / path.name).write_text(path.read_text())
+    widened = (
+        (edited / "no-people.toml")
+        .read_text()
+        .replace('labels = ["Project"', 'labels = ["Person", "Project"')
+    )
+    (edited / "no-people.toml").write_text(widened)
+    with TestClient(build_app(DEMO, home, scope_dir=edited), base_url="http://127.0.0.1") as c:
+        scopes = {x["id"]: x for x in c.get("/api/schema").json()["scopes"]}
+        assert "Person" not in scopes["no-people"]["labels"]  # what the grant allows, not the edited file
+        assert c.get("/assets/missing.js").status_code == 404

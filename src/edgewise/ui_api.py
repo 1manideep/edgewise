@@ -115,25 +115,33 @@ class Graph:
 
 
 def _scopes(home: Home, schema: Schema, scope_dir: Path | None) -> dict[str, tuple[CompiledScope, str]]:
-    """Scopes by id: the scope files in the scopes folder, and the exact scope inside every grant."""
+    """Scopes by id. The exact scope pinned inside a grant comes first, so a scope file edited after a
+    grant was issued never changes what the UI says that grant allows; scope files fill in the rest."""
     found: dict[str, tuple[CompiledScope, str]] = {}
-    if scope_dir and scope_dir.is_dir():
-        for path in sorted(scope_dir.glob("*.toml")):
-            try:
-                scope = Scope.load(path)
-                found[scope.id] = (compile_scope(scope, schema), scope.description)
-            except (ScopeError, OSError):
-                continue
     for grant in list_grants(home):
         try:
             scope = grant.scope()
             found.setdefault(scope.id, (compile_scope(scope, schema), scope.description))
         except Exception:  # a grant for another schema or an edited file: leave it out  # noqa: S112
             continue
+    if scope_dir and scope_dir.is_dir():
+        for path in sorted(scope_dir.glob("*.toml")):
+            try:
+                scope = Scope.load(path)
+                found.setdefault(scope.id, (compile_scope(scope, schema), scope.description))
+            except (ScopeError, OSError):
+                continue
     return found
 
 
-def _sessions(receipts: list[audit.Receipt]) -> dict[str, dict[str, Any]]:
+def _public(r: audit.Receipt) -> dict[str, Any]:
+    """A receipt as the UI sees it: the token id shortened to the same prefix /api/agents shows."""
+    return r.model_dump() | {"token_id": r.token_id[:8]}
+
+
+def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[str, dict[str, Any]]:
+    """Sessions from the receipts, each with the scope of the grant it ran under (by token id)."""
+    scope_of = {g.token_id: g.scope_id for g in list_grants(home)} if home is not None else {}
     sessions: dict[str, dict[str, Any]] = {}
     for r in receipts:
         if r.decision != "RESULT" or not r.session_id:
@@ -143,6 +151,8 @@ def _sessions(receipts: list[audit.Receipt]) -> dict[str, dict[str, Any]]:
             {
                 "id": r.session_id,
                 "agent": r.agent,
+                "scope": scope_of.get(r.token_id),
+                "token": r.token_id[:8],
                 "started": r.at,
                 "last": r.at,
                 "steps": [],
@@ -248,7 +258,7 @@ def build_app(
     async def agents(request: Request) -> Response:
         receipts = audit.read_receipts(home.audit_path)
         last: dict[str, dict[str, Any]] = {}
-        for s in _sessions(receipts).values():
+        for s in _sessions(receipts, home).values():
             if s["agent"] not in last or s["last"] > last[s["agent"]]["last"]:
                 last[s["agent"]] = {"id": s["id"], "last": s["last"], "steps": len(s["steps"])}
         now = time.time()
@@ -272,7 +282,7 @@ def build_app(
         return JSONResponse({"agents": out})
 
     async def sessions(request: Request) -> Response:
-        all_sessions = _sessions(audit.read_receipts(home.audit_path))
+        all_sessions = _sessions(audit.read_receipts(home.audit_path), home)
         rows = [
             {k: v for k, v in s.items() if k != "steps"} | {"step_count": len(s["steps"])}
             for s in sorted(all_sessions.values(), key=lambda s: s["last"], reverse=True)
@@ -281,7 +291,7 @@ def build_app(
 
     async def session(request: Request) -> Response:
         sid = request.path_params["session_id"]
-        found = _sessions(audit.read_receipts(home.audit_path)).get(sid)
+        found = _sessions(audit.read_receipts(home.audit_path), home).get(sid)
         if found is None:
             return JSONResponse({"error": "Unknown session."}, status_code=404)
         answers = []
@@ -309,7 +319,7 @@ def build_app(
             after = int(request.query_params.get("after", "0"))
         except ValueError:
             after = 0
-        rows = [r.model_dump() for r in audit.read_receipts(home.audit_path, after=after)]
+        rows = [_public(r) for r in audit.read_receipts(home.audit_path, after=after)]
         return JSONResponse({"receipts": rows})
 
     async def verify(request: Request) -> Response:
@@ -339,7 +349,7 @@ def build_app(
                 fresh = audit.read_receipts(home.audit_path, after=seen)
                 for r in fresh:
                     seen = r.line
-                    yield f"event: receipt\ndata: {json.dumps(r.model_dump())}\n\n"
+                    yield f"event: receipt\ndata: {json.dumps(_public(r))}\n\n"
                 quiet = 0.0 if fresh else quiet + 0.5
                 if quiet >= 15:
                     yield ": still here\n\n"
@@ -369,7 +379,7 @@ def build_app(
         Route("/api/events", events),
         Route("/", index),
     ]
-    if (STATIC / "assets").is_dir():
-        routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets"))
+    # check_dir=False: a UI built after the server started is served without a restart.
+    routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets", check_dir=False), name="assets"))
     routes.append(Route("/{path:path}", index))  # the UI's own routes
     return Starlette(routes=routes)
