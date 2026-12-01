@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,6 +12,7 @@ from typing import Annotated
 import typer
 
 from . import audit
+from .embed import embedder_for
 from .grants import (
     GrantError,
     Home,
@@ -20,8 +23,10 @@ from .grants import (
     new_agent,
     revoke,
 )
+from .graphio import Workspace, dump_store, write_store
+from .schema import Schema, SchemaError
 from .scope import ScopeError
-from .store import StoreError
+from .store import Store, StoreError
 
 app = typer.Typer(
     no_args_is_help=True, add_completion=False, help="Least-privilege context for agents, on Relate."
@@ -29,10 +34,19 @@ app = typer.Typer(
 agent_app = typer.Typer(no_args_is_help=True, help="Agent identities.")
 grant_app = typer.Typer(no_args_is_help=True, help="Grants: one agent, one scope, one store, an expiry.")
 audit_app = typer.Typer(no_args_is_help=True, help="The hash-chained audit log.")
+demo_app = typer.Typer(no_args_is_help=True, help="The made-up demo workspace.")
+import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
+export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
 app.add_typer(audit_app, name="audit")
+app.add_typer(demo_app, name="demo")
+app.add_typer(import_app, name="import")
+app.add_typer(export_app, name="export")
 
+SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
+OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
+OverwriteOpt = Annotated[bool, typer.Option("--overwrite", help="Replace the store if it exists.")]
 HomeOpt = Annotated[
     Path | None, typer.Option("--home", help="State folder (default $EDGEWISE_HOME or ./.edgewise).")
 ]
@@ -114,3 +128,112 @@ def audit_verify(home: HomeOpt = None) -> None:
         typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
         return
     _fail(f"BROKEN: the chain fails at entry {check.first_bad_line} of {check.entries} ({path})")
+
+
+def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_id: str | None = None) -> None:
+    try:
+        schema = Schema.load(schema_path)
+        if out.exists():
+            if not overwrite:
+                _fail(f"{out} already exists; pass --overwrite to replace it")
+            out.unlink()
+        embedder = embedder_for(schema.store.embedding_model, schema.store.embedding_dimensions)
+        write_store(ws, out, schema, embedder, store_id=store_id)
+        with Store.open(out) as store:
+            counts = store.counts()
+    except (SchemaError, StoreError, ValueError, OSError) as e:
+        _fail(str(e))
+    nodes = ", ".join(f"{n} {label}" for label, n in counts["nodes"].items() if n)
+    typer.echo(f"{out}: {nodes}; {sum(counts['edges'].values())} edges")
+
+
+@demo_app.command("generate")
+def demo_generate(
+    seed: Annotated[int, typer.Option(help="The random seed; the same seed gives the same workspace.")] = 7,
+    out: OutOpt = Path("data/demo.rl"),
+    mirror: Annotated[Path | None, typer.Option(help="Folder for the markdown mirror.")] = Path(
+        "data/demo-graph"
+    ),
+    schema: SchemaOpt = Path("edgewise.schema.toml"),
+    overwrite: OverwriteOpt = False,
+) -> None:
+    """Build the made-up demo workspace and its markdown mirror."""
+    from .demo.generate import build_workspace, write_mirror
+
+    ws = build_workspace(seed)
+    _build(ws, out, schema, overwrite, store_id=f"demo-seed-{seed}")
+    if mirror is not None:
+        write_mirror(ws.to_json(Schema.load(schema)), mirror, Schema.load(schema))
+        typer.echo(f"{mirror}: markdown mirror written")
+
+
+@import_app.command("json")
+def import_json(
+    file: Path, out: OutOpt, schema: SchemaOpt = Path("edgewise.schema.toml"), overwrite: OverwriteOpt = False
+) -> None:
+    """Import a JSON graph in the canonical form (see `edgewise export json`)."""
+    from .importers.jsonfile import read_json
+
+    try:
+        ws = read_json(file)
+    except (ValueError, OSError) as e:
+        _fail(str(e))
+    _build(ws, out, schema, overwrite)
+
+
+@import_app.command("markdown")
+def import_markdown(
+    folder: Path,
+    out: OutOpt,
+    schema: SchemaOpt = Path("edgewise.schema.toml"),
+    overwrite: OverwriteOpt = False,
+) -> None:
+    """Import a folder of markdown: Edgewise mirror files exactly, other files as linked Docs."""
+    from .importers.markdown import read_markdown
+
+    try:
+        ws = read_markdown(folder)
+    except (ValueError, OSError) as e:
+        _fail(str(e))
+    _build(ws, out, schema, overwrite)
+
+
+@import_app.command("pawl")
+def import_pawl(
+    out: OutOpt = Path("~/.edgewise-private/pawl.rl"),
+    project: Annotated[
+        list[str] | None, typer.Option(help="Only these project keys (repeat the option).")
+    ] = None,
+    schema: SchemaOpt = Path("edgewise.schema.toml"),
+    overwrite: OverwriteOpt = False,
+) -> None:
+    """Import a Pawl board, read-only, from PAWL_URL with PAWL_KEY. The store must be outside any git repo."""
+    from .importers.pawl import PawlClient, PawlError, fetch_pawl, inside_git_repo
+
+    target = out.expanduser()
+    repo = inside_git_repo(target)
+    if repo is not None:
+        _fail(f"Refusing to write a Pawl store inside the git repository {repo}. Use a path outside it.")
+    try:
+        client = PawlClient(os.environ.get("PAWL_URL", ""), os.environ.get("PAWL_KEY", ""))
+        ws = fetch_pawl(client, project or None)
+    except PawlError as e:
+        _fail(str(e))
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _build(ws, target, schema, overwrite)
+
+
+@export_app.command("json")
+def export_json(
+    store: Path, out: Annotated[Path | None, typer.Option(help="Write here instead of printing.")] = None
+) -> None:
+    """Write a store's graph as canonical JSON (the form `edgewise import json` reads)."""
+    try:
+        with Store.open(store) as st:
+            text = json.dumps(dump_store(st), indent=1, ensure_ascii=False)
+    except StoreError as e:
+        _fail(str(e))
+    if out is None:
+        typer.echo(text)
+    else:
+        out.write_text(text + "\n", encoding="utf-8")

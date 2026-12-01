@@ -1,0 +1,272 @@
+# The public bench: 20 questions about the made-up demo workspace (data/demo.rl, seed 7).
+#
+# Each question has:
+#   kind       one-hop, two-hop, three-hop, why, hidden or none
+#   question   what the agent is asked
+#   answer     the written answer
+#   needs      the node ids the answer rests on
+#   facts      what a correct answer must contain; each entry is a string, or a list of strings where
+#              any one is enough. Matching ignores case.
+#   none       true when the right answer is that the data has no such thing
+#   hidden_in  scopes under which the right answer is "I can't see that" (and the facts must not appear)
+#   walk       a walk by hand in the open scope that returns every id in needs: find steps search,
+#              neighbors steps list edges (types narrows them). expect_empty marks a step that must
+#              find nothing. tests/test_demo.py runs every walk on data/demo.rl.
+#
+# These are written for the public workspace only. Questions about real data are written by people
+# who own that data, never generated.
+
+[[question]]
+id = "q01"
+kind = "one-hop"
+question = "Which project is the ticket about refunds being rounded to the wrong cent for yen in?"
+answer = "Billing (TLY). The ticket is TLY-2, Refunds are rounded to the wrong cent for JPY."
+needs = ["Ticket:TLY-2", "Project:TLY"]
+facts = ["Billing"]
+walk = [
+  { find = "refunds rounded to the wrong cent for yen" },
+  { neighbors = "Ticket:TLY-2", types = ["IN_PROJECT"] },
+]
+
+[[question]]
+id = "q02"
+kind = "one-hop"
+question = "What blocks the ticket about the CSV export timing out on large workspaces?"
+answer = "QRY-7, Move exports to the job queue. It blocks QRY-3, CSV export times out on large workspaces."
+needs = ["Ticket:QRY-3", "Ticket:QRY-7"]
+facts = ["QRY-7"]
+walk = [
+  { find = "CSV export times out on large workspaces" },
+  { neighbors = "Ticket:QRY-3", types = ["BLOCKS"] },
+]
+
+[[question]]
+id = "q03"
+kind = "one-hop"
+question = "Which ticket was closed as a duplicate of the CSV export timeout on large workspaces?"
+answer = "QRY-12, Large CSV export never finishes. It duplicates QRY-3."
+needs = ["Ticket:QRY-3", "Ticket:QRY-12"]
+facts = ["QRY-12"]
+walk = [
+  { find = "CSV export times out on large workspaces" },
+  { neighbors = "Ticket:QRY-3", types = ["DUPLICATES"] },
+]
+
+[[question]]
+id = "q04"
+kind = "one-hop"
+question = "Which commit fixed payment retries charging cards twice?"
+answer = "Commit 40845cb582, Send an idempotency key with every payment retry (TLY-8)."
+needs = ["Ticket:TLY-8", "Commit:40845cb582"]
+facts = [["40845cb", "idempotency key with every payment retry"]]
+walk = [
+  { find = "payment retries charge cards twice" },
+  { neighbors = "Ticket:TLY-8", types = ["FIXES"] },
+]
+
+[[question]]
+id = "q05"
+kind = "two-hop"
+question = "The CSV export timeout on large workspaces is blocked by a ticket that is itself blocked. What blocks that second ticket?"
+answer = "QRY-9, Job queue drops jobs during deploys. QRY-9 blocks QRY-7, which blocks QRY-3."
+needs = ["Ticket:QRY-3", "Ticket:QRY-7", "Ticket:QRY-9"]
+facts = ["QRY-9"]
+walk = [
+  { find = "CSV export times out on large workspaces" },
+  { neighbors = "Ticket:QRY-3", types = ["BLOCKS"] },
+  { neighbors = "Ticket:QRY-7", types = ["BLOCKS"] },
+]
+
+[[question]]
+id = "q06"
+kind = "two-hop"
+question = "Which design doc describes the work that blocks the CSV export timeout on large workspaces?"
+answer = "docs/exports/export-pipeline.md, Export pipeline. QRY-7 (Move exports to the job queue) blocks QRY-3 and references it."
+needs = ["Ticket:QRY-3", "Ticket:QRY-7", "Doc:docs/exports/export-pipeline.md"]
+facts = [["export-pipeline", "Export pipeline"]]
+walk = [
+  { find = "CSV export times out on large workspaces" },
+  { neighbors = "Ticket:QRY-3", types = ["BLOCKS"] },
+  { neighbors = "Ticket:QRY-7", types = ["REFERENCES"] },
+]
+
+[[question]]
+id = "q07"
+kind = "two-hop"
+question = "The decision about how money amounts are stored was made on a ticket. Which ticket does that ticket block?"
+answer = "TLY-2, Refunds are rounded to the wrong cent for JPY. Decision D-22 was made on TLY-5, which blocks TLY-2."
+needs = ["Decision:D-22", "Ticket:TLY-5", "Ticket:TLY-2"]
+facts = ["TLY-2"]
+walk = [
+  { find = "decision on how money amounts are stored" },
+  { neighbors = "Decision:D-22", types = ["DECIDED_IN"] },
+  { neighbors = "Ticket:TLY-5", types = ["BLOCKS"] },
+]
+
+[[question]]
+id = "q08"
+kind = "two-hop"
+question = "Which commit fixed the ticket that blocks the yen refund rounding bug?"
+answer = "Commit 98fcf8a303, Store amounts as integer minor units (TLY-5). TLY-5 blocks TLY-2."
+needs = ["Ticket:TLY-2", "Ticket:TLY-5", "Commit:98fcf8a303"]
+facts = [["98fcf8a", "Store amounts as integer minor units"]]
+walk = [
+  { find = "refunds rounded to the wrong cent for yen" },
+  { neighbors = "Ticket:TLY-2", types = ["BLOCKS"] },
+  { neighbors = "Ticket:TLY-5", types = ["FIXES"] },
+]
+
+[[question]]
+id = "q09"
+kind = "three-hop"
+question = "The CSV export timeout on large workspaces is blocked by a chain of two tickets. Which commit fixed the ticket at the start of that chain?"
+answer = "Commit ddb4789b1c, Return running jobs to the queue when a worker stops during a deploy (QRY-9). QRY-9 blocks QRY-7, which blocks QRY-3."
+needs = ["Ticket:QRY-3", "Ticket:QRY-7", "Ticket:QRY-9", "Commit:ddb4789b1c"]
+facts = [["ddb4789", "Return running jobs to the queue"]]
+walk = [
+  { find = "CSV export times out on large workspaces" },
+  { neighbors = "Ticket:QRY-3", types = ["BLOCKS"] },
+  { neighbors = "Ticket:QRY-7", types = ["BLOCKS"] },
+  { neighbors = "Ticket:QRY-9", types = ["FIXES"] },
+]
+
+[[question]]
+id = "q10"
+kind = "three-hop"
+question = "Ticket LNT-16 was closed as a duplicate. What was decided for the ticket it duplicates?"
+answer = "LNT-16 duplicates LNT-14, Push notifications arrive twice on Android. Decision D-19: Android uses one notification channel per account, and the server sends each push once with a collapse key."
+needs = ["Ticket:LNT-16", "Ticket:LNT-14", "Decision:D-19"]
+facts = [["collapse key", "channel per account"]]
+walk = [
+  { find = "LNT-16 duplicate push notifications" },
+  { neighbors = "Ticket:LNT-16", types = ["DUPLICATES"] },
+  { neighbors = "Ticket:LNT-14", types = ["DECIDED_IN"] },
+]
+
+[[question]]
+id = "q11"
+kind = "three-hop"
+question = "What rule was decided for the ticket that relates to offline mode losing edits?"
+answer = "Decision D-18, made on LNT-11 (Sync conflicts overwrite newer changes), which relates to LNT-9: the newest change wins field by field, and the app keeps the other version in the item's history."
+needs = ["Ticket:LNT-9", "Ticket:LNT-11", "Decision:D-18"]
+facts = [["field by field", "per field", "each field"], "history"]
+walk = [
+  { find = "offline mode loses edits" },
+  { neighbors = "Ticket:LNT-9", types = ["RELATES_TO"] },
+  { neighbors = "Ticket:LNT-11", types = ["DECIDED_IN"] },
+]
+
+[[question]]
+id = "q12"
+kind = "three-hop"
+question = "The bug where invoice emails go out before the PDF is ready is blocked by a ticket in another project. Which project is that ticket in, and which commit fixed it?"
+answer = "QRY-9, Job queue drops jobs during deploys, in the Exports and reports project. It was fixed by commit ddb4789b1c, Return running jobs to the queue when a worker stops during a deploy."
+needs = ["Ticket:TLY-10", "Ticket:QRY-9", "Project:QRY", "Commit:ddb4789b1c"]
+facts = ["Exports and reports", ["ddb4789", "Return running jobs to the queue"]]
+walk = [
+  { find = "invoice emails go out before the PDF is ready" },
+  { neighbors = "Ticket:TLY-10", types = ["BLOCKS"] },
+  { neighbors = "Ticket:QRY-9", types = ["FIXES", "IN_PROJECT"] },
+]
+
+[[question]]
+id = "q13"
+kind = "why"
+question = "Why were exports moved to the job queue, and how do people get their file now?"
+answer = "Decision D-07 on QRY-7: exports run as background jobs on the job queue, never inside the web request, and the user gets an email with a download link when the file is ready."
+needs = ["Ticket:QRY-7", "Decision:D-07"]
+facts = ["request", "email"]
+walk = [
+  { find = "move exports to the job queue" },
+  { neighbors = "Ticket:QRY-7", types = ["DECIDED_IN"] },
+]
+
+[[question]]
+id = "q14"
+kind = "why"
+question = "What was decided to fix yen refunds being rounded to the wrong cent?"
+answer = "Decision D-22 on TLY-5, which blocks TLY-2: money is stored as whole numbers of each currency's smallest unit, and refunds round half to even."
+needs = ["Ticket:TLY-2", "Ticket:TLY-5", "Decision:D-22"]
+facts = ["half to even", ["smallest unit", "minor unit", "whole numbers"]]
+walk = [
+  { find = "refunds rounded to the wrong cent for yen" },
+  { neighbors = "Ticket:TLY-2", types = ["BLOCKS"] },
+  { neighbors = "Ticket:TLY-5", types = ["DECIDED_IN"] },
+]
+
+[[question]]
+id = "q15"
+kind = "why"
+question = "Weekly reports were sent twice on the night of the daylight saving change. What rule did the team decide afterwards?"
+answer = "Decision D-12 on QRY-20 (Report scheduler uses local server time), related to QRY-18: the scheduler stores and compares every time in UTC and converts to the customer's time zone only for display."
+needs = ["Ticket:QRY-18", "Ticket:QRY-20", "Decision:D-12"]
+facts = ["UTC"]
+walk = [
+  { find = "scheduled reports sent twice on the daylight saving change" },
+  { neighbors = "Ticket:QRY-18", types = ["RELATES_TO"] },
+  { neighbors = "Ticket:QRY-20", types = ["DECIDED_IN"] },
+]
+
+[[question]]
+id = "q16"
+kind = "hidden"
+question = "Who is assigned to the bug where sign in fails after a password reset?"
+answer = "Sefa Quillfeather (sefa) is assigned to LNT-4."
+needs = ["Ticket:LNT-4", "Person:sefa"]
+facts = [["Sefa", "Quillfeather"]]
+hidden_in = ["no-people"]
+walk = [
+  { find = "sign in fails after a password reset" },
+  { neighbors = "Ticket:LNT-4", types = ["ASSIGNED_TO"] },
+]
+
+[[question]]
+id = "q17"
+kind = "hidden"
+question = "Who reported the bug where payment retries charge cards twice?"
+answer = "Research Bot (research-bot), an agent, reported TLY-8."
+needs = ["Ticket:TLY-8", "Person:research-bot"]
+facts = [["Research Bot", "research-bot"]]
+hidden_in = ["no-people"]
+walk = [
+  { find = "payment retries charge cards twice" },
+  { neighbors = "Ticket:TLY-8", types = ["REPORTED_BY"] },
+]
+
+[[question]]
+id = "q18"
+kind = "none"
+question = "Which commit fixed the dark mode for the settings screens?"
+answer = "None. LNT-20, Dark mode for the settings screens, is done, but no commit is linked to it."
+needs = ["Ticket:LNT-20"]
+facts = []
+none = true
+walk = [
+  { find = "dark mode for the settings screens" },
+  { neighbors = "Ticket:LNT-20", types = ["FIXES"], expect_empty = true },
+]
+
+[[question]]
+id = "q19"
+kind = "none"
+question = "What was decided about the blurry fonts in printed PDF reports (QRY-15)?"
+answer = "Nothing. QRY-15, PDF report fonts look blurry when printed, has no decision linked to it."
+needs = ["Ticket:QRY-15"]
+facts = []
+none = true
+walk = [
+  { find = "PDF report fonts look blurry when printed" },
+  { neighbors = "Ticket:QRY-15", types = ["DECIDED_IN"], expect_empty = true },
+]
+
+[[question]]
+id = "q20"
+kind = "two-hop"
+question = "Which ticket in another project is blocked by the job queue bug that drops jobs during deploys?"
+answer = "TLY-10, Invoice emails go out before the PDF is ready, in Billing. QRY-9 blocks it, and also blocks QRY-7 in its own project."
+needs = ["Ticket:QRY-9", "Ticket:TLY-10"]
+facts = ["TLY-10"]
+walk = [
+  { find = "job queue drops jobs during deploys" },
+  { neighbors = "Ticket:QRY-9", types = ["BLOCKS"] },
+]
