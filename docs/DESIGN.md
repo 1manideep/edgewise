@@ -403,6 +403,14 @@ Every tool response includes `budget` and `session_id`.
 
 **Results.** Text content is the JSON of the output model; `structuredContent` is the same object. Errors are tool results with `isError: true` and one plain sentence.
 
+**As built (Dec 4).**
+- `mcp_server.py` uses `MCPServer` from `mcp` 2.3.0. Each tool returns its pydantic model, so `structuredContent` and the text content (its JSON) match, and every tool publishes an output schema.
+- Errors: the SDK puts the tool's name in front of every tool error, so an agent sees `Error executing tool neighbors: Unknown node id 'Person:ana'. Use an id returned earlier in this session.` The part after the colon is Edgewise's one sentence. Removing the prefix would mean lying to the type checker or adding middleware, so it stays.
+- A Relate connection works only on the thread that opened it. Each grant's walker lives on its own worker thread, and every tool call is handed to it.
+- HTTP: `edgewise link add --grant <file>` prints a link `http://host:7480/mcp/<secret>` once; `.edgewise/links.json` keeps only its sha256. A request to an unknown or removed link gets a plain 404 before MCP sees it; removing a link takes effect on the next request. The server is stateless JSON (`stateless_http`, `json_response`); sessions live in the walker, keyed by `session_id`. Host headers are checked against an allow-list (DNS rebinding guard); `--allowed-host` adds the hosted name later. Walkers are closed when the server shuts down.
+- `answer`: every cited id must have come back in the same session. The provenance is the smallest set of walked edges that joins the cited nodes (each cited node joined to the earlier ones by a shortest path over the session's walked edges, in path order; a node reached only by `find` stands alone). Answers are kept in `.edgewise/answers/<answer_id>.json` (mode 600).
+- `why`: only for the same agent, scope and store (anything else is "Unknown answer id"). It checks every edge again (it still exists, and the scope still allows it in one direction or the other) and every node's visibility, and says how many parts no longer hold.
+
 **Claude Code setup** (README): `claude mcp add edgewise -- edgewise serve --store data/demo.rl --grant .edgewise/grants/demo.open.token`. Claude apps: the hosted demo URL (section 14).
 
 ---
