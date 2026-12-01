@@ -17,7 +17,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
 from typing import Any
 
-from .schema import IDENT, fulltext_index, vector_index
+from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope
 
 MAX_TERMS = 32
@@ -134,6 +134,47 @@ def neighbor_edges(scope: CompiledScope, label: str) -> str:
     )
 
 
+def goal_scores(scope: CompiledScope, label: str, prop: str | None, dimensions: int) -> str:
+    """How well each of some nodes matches a goal vector, by one vector the scope allows.
+
+    Params: ``$ids``, ``$g``. Like ``SEARCH``, ``vector.similarity.cosine`` returns ``(1 + cos) / 2``.
+    """
+    label = _ident(label, scope.labels, "label")
+    if prop not in scope.vector_sources(label):
+        raise QueryError(f"vector {vector_index(label, prop)} is not allowed here")
+    if isinstance(dimensions, bool) or not isinstance(dimensions, int) or not 0 < dimensions <= 4096:
+        raise QueryError("dimensions must be a positive whole number")
+    vec = vector_property(prop)
+    return (
+        f"MATCH (n:{label}) WHERE n._id IN $ids AND n.{vec} IS NOT NULL "
+        f"RETURN n._id AS id, vector.similarity.cosine(n.{vec}, vector($g, {dimensions}, FLOAT32)) AS score"
+    )
+
+
+def shortest_paths(scope: CompiledScope, from_label: str, to_label: str, max_hops: int) -> str:
+    """Every shortest path between two nodes that uses only allowed types, in allowed directions,
+    through allowed labels. Params: ``$a``, ``$b``, ``$out_types``, ``$in_types``, ``$labels``.
+
+    Each step of the quantified pattern checks its own direction against the node it leaves from
+    (``x``), so a type allowed only "out" is never walked backwards. The hop bound must be a literal in
+    Relate's grammar, so it is a checked whole number.
+    """
+    a = _ident(from_label, scope.labels, "label")
+    b = _ident(to_label, scope.labels, "label")
+    if isinstance(max_hops, bool) or not isinstance(max_hops, int) or not 1 <= max_hops <= 64:
+        raise QueryError("max_hops must be a whole number from 1 to 64")
+    return (
+        f"MATCH p = ALL SHORTEST (a:{a} {{_id: $a}}) "
+        f"((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) "
+        f"OR (endNode(r) = x AND type(r) IN $in_types)) "
+        f"AND any(l IN labels(y) WHERE l IN $labels)){{1,{max_hops}}} "
+        f"(b:{b} {{_id: $b}}) "
+        f"RETURN [n IN nodes(p) | n._id] AS nodes, "
+        f"[r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges "
+        f"LIMIT 256"
+    )
+
+
 # Projection ----------------------------------------------------------------------------------------
 
 
@@ -172,11 +213,13 @@ __all__ = [
     "QueryError",
     "fetch_props",
     "fulltext_search",
+    "goal_scores",
     "jsonable",
     "keyword_query",
     "keyword_terms",
     "neighbor_edges",
     "project",
+    "shortest_paths",
     "title_line",
     "vector_search",
 ]

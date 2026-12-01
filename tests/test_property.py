@@ -1,0 +1,338 @@
+"""Property test (DESIGN.md section 16): random schema-valid graphs, random scopes, random sequences of
+tool calls. Every result is checked against a ground truth kept in Python:
+
+* no returned node has a hidden label; no returned property is outside the allow-list, and every
+  value matches the graph; titles use visible properties only
+* no returned edge has a hidden type or direction, and every edge exists in the graph
+* neighbors returns exactly the allowed edges (a prefix of them in order, when capped or out of budget)
+* a path is valid step by step and as short as a breadth-first search over allowed edges says
+* budgets never go negative and match what came back
+* ids the session has not seen are refused
+* the audit chain verifies afterwards
+
+The number of cases is the ``EDGEWISE_PROPERTY_EXAMPLES`` setting, 1000 by default (the acceptance bar).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from collections import deque
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from hypothesis import HealthCheck, event, given, settings
+from hypothesis import strategies as st
+
+from edgewise import Edgewise, EdgewiseError, HashEmbedder, Home, Store, grant_for_store, verify
+from edgewise.query import jsonable, title_line
+from edgewise.scope import CompiledScope, Direction
+from edgewise.walker import EdgeView, NodeView, Session
+from tests.conftest import DIMS, test_schema
+
+SCHEMA = test_schema()
+LABELS = sorted(SCHEMA.labels)
+RELS = sorted(SCHEMA.relationships)
+VOCAB = [
+    "export",
+    "csv",
+    "login",
+    "queue",
+    "worker",
+    "dark",
+    "mode",
+    "reset",
+    "token",
+    "timeout",
+    "alpha",
+    "beta",
+]
+EXAMPLES = int(os.environ.get("EDGEWISE_PROPERTY_EXAMPLES", "1000"))
+
+Node = tuple[str, dict[str, Any]]
+Edge = tuple[str, str, str]
+
+
+# Strategies ------------------------------------------------------------------------------------------
+
+words = st.lists(st.sampled_from(VOCAB), min_size=1, max_size=5).map(" ".join)
+
+
+@st.composite
+def graphs(draw: st.DrawFn) -> tuple[dict[str, Node], set[Edge]]:
+    nodes: dict[str, Node] = {}
+    for label, spec in SCHEMA.labels.items():
+        for i in range(draw(st.integers(0, 5).map(lambda n: 5 - n))):  # mostly 5, sometimes 0
+            props: dict[str, Any] = {spec.key: f"{label[:2].lower()}{i}"}
+            for prop, kind in spec.properties.items():
+                if prop == spec.key or not draw(st.booleans()):
+                    continue
+                if kind in ("string", "text"):
+                    props[prop] = draw(words)
+                elif kind == "datetime":
+                    props[prop] = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=draw(st.integers(0, 300)))
+            nodes[f"{label}:{props[spec.key]}"] = (label, props)
+    edges: set[Edge] = set()
+    for rel in RELS:
+        spec = SCHEMA.relationships[rel]
+        froms = sorted(i for i, (lab, _) in nodes.items() if lab in spec.from_)
+        tos = sorted(i for i, (lab, _) in nodes.items() if lab in spec.to)
+        if froms and tos:
+            pairs = draw(
+                st.lists(st.tuples(st.sampled_from(froms), st.sampled_from(tos)), min_size=2, max_size=10)
+            )
+            edges |= {(a, rel, b) for a, b in pairs if a != b}
+    return nodes, edges
+
+
+@st.composite
+def scope_texts(draw: st.DrawFn) -> str:
+    labels = [label for label in LABELS if draw(st.integers(0, 3)) != 3]  # each label in 3 times out of 4
+    labels = labels or [draw(st.sampled_from(LABELS))]
+    lines = ['id = "random"', f"labels = {json.dumps(labels)}", "", "[relationships]"]
+    for rel in RELS:
+        allowed = draw(st.sampled_from([None, "out", "in", "both", "both"]))
+        if allowed:
+            lines.append(f'{rel} = "{allowed}"')
+    lines += ["", "[properties]"]
+    for label in labels:
+        if draw(st.booleans()):
+            spec = SCHEMA.labels[label]
+            others = [p for p in spec.properties if p != spec.key]
+            chosen = draw(st.lists(st.sampled_from(others), unique=True)) if others else []
+            lines.append(f"{label} = {json.dumps([spec.key, *chosen])}")
+    lines += [
+        "",
+        "[limits]",
+        # Hypothesis favours small values; draw from the generous end so walks get somewhere,
+        # and keep the tight end (0 hops, 1 item, 100 characters) reachable.
+        f"max_hops_per_session = {6 - draw(st.integers(0, 6))}",
+        f"max_items_per_session = {30 - draw(st.integers(0, 29))}",
+        f"max_chars_per_session = {12000 - draw(st.integers(0, 11900))}",
+        f"max_items_per_call = {6 - draw(st.integers(0, 5))}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# A node pick: mostly an id this session has seen (so the walk gets somewhere), sometimes any id in
+# the graph or a made-up one (so refusals of unseen ids are exercised too).
+pick = st.tuples(st.integers(0, 9).map(lambda n: n < 8), st.integers(0, 10_000))
+some_labels = st.one_of(st.none(), st.none(), st.lists(st.sampled_from(LABELS), min_size=1, max_size=3))
+some_types = st.one_of(st.none(), st.none(), st.lists(st.sampled_from(RELS), min_size=1, max_size=3))
+small_k = st.one_of(st.integers(1, 3), st.integers(1, 6))
+calls = st.lists(
+    st.one_of(
+        st.tuples(st.just("find"), words, some_labels, small_k),
+        st.tuples(st.just("neighbors"), pick, some_types),
+        st.tuples(st.just("next_hop"), pick, words, small_k),
+        st.tuples(st.just("path"), pick, pick, st.one_of(st.integers(1, 3), st.integers(1, 6))),
+    ),
+    min_size=1,
+    max_size=12,
+)  # fmt: skip
+
+
+# Ground truth ----------------------------------------------------------------------------------------
+
+
+def expected_props(scope: CompiledScope, label: str, props: dict[str, Any]) -> dict[str, Any]:
+    return {p: jsonable(props[p]) for p in scope.visible_props(label) if p in props}
+
+
+def check_node(view: NodeView, nodes: dict[str, Node], scope: CompiledScope, *, full: bool) -> None:
+    assert view.id in nodes, view.id
+    label, props = nodes[view.id]
+    assert view.label == label
+    assert label in scope.labels
+    assert view.props == (expected_props(scope, label, props) if full else {})
+    assert view.title == title_line(scope, label, props, fallback=view.id)
+
+
+def allowed_edges(
+    here: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope
+) -> list[tuple[str, Direction, str]]:
+    out: list[tuple[str, Direction, str]] = []
+    for a, rel, b in edges:
+        if a == here and scope.edge_ok(rel, "out", nodes[a][0], nodes[b][0]):
+            out.append((rel, "out", b))
+        if b == here and scope.edge_ok(rel, "in", nodes[b][0], nodes[a][0]):
+            out.append((rel, "in", a))
+    return sorted(set(out))
+
+
+def bfs(start: str, goal: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope) -> int | None:
+    seen = {start}
+    queue = deque([(start, 0)])
+    while queue:
+        here, dist = queue.popleft()
+        if here == goal:
+            return dist
+        for _, _, there in allowed_edges(here, nodes, edges, scope):
+            if there not in seen:
+                seen.add(there)
+                queue.append((there, dist + 1))
+    return None
+
+
+def check_edge(
+    here: str, e: EdgeView, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope
+) -> None:
+    triple = (here, e.type, e.node.id) if e.direction == "out" else (e.node.id, e.type, here)
+    assert triple in edges, triple
+    assert scope.edge_ok(e.type, e.direction, nodes[here][0], nodes[e.node.id][0])
+
+
+def check_budget(s: Session) -> None:
+    b = s.budget
+    assert min(b.hops_left, b.items_left, b.chars_left) >= 0
+    assert s.items_used == sum(step.items for step in s.steps) <= s.limits.max_items_per_session
+    assert s.chars_used == sum(step.chars for step in s.steps) <= s.limits.max_chars_per_session
+    assert s.hops_used == sum(step.hops for step in s.steps) <= s.limits.max_hops_per_session
+
+
+# The property ----------------------------------------------------------------------------------------
+
+
+@settings(
+    max_examples=EXAMPLES,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
+)
+@given(graph=graphs(), scope_text=scope_texts(), ops=calls)
+def test_no_walk_escapes_its_grant(
+    graph: tuple[dict[str, Node], set[Edge]], scope_text: str, ops: list[Any]
+) -> None:
+    nodes, edges = graph
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        with Store.create(root / "g.rl", SCHEMA, HashEmbedder(DIMS)) as store:
+            for label in LABELS:
+                rows = [props for lab, props in nodes.values() if lab == label]
+                if rows:
+                    store.add_nodes(label, rows)
+            for rel in RELS:
+                pairs = [(a, b) for a, r, b in sorted(edges) if r == rel]
+                if pairs:
+                    store.add_edges(rel, pairs)
+        (root / "scope.toml").write_text(scope_text)
+        home = Home(root / "home")
+        grant = grant_for_store(
+            home, root / "g.rl", agent="prop", scope_path=root / "scope.toml", ttl_seconds=600
+        )
+        with Edgewise.open(root / "g.rl", grant=grant, home=home) as ew:
+            run_ops(ew, nodes, edges, ops)
+        assert verify(home.audit_path).ok
+
+
+def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[Any]) -> None:
+    scope = ew.scope
+    limits = scope.limits
+    s = ew.begin("random walk")
+    pool = [*sorted(nodes), "Ticket:nope", "Nope:x"]
+
+    def chosen(choice: tuple[bool, int]) -> str:
+        from_seen, i = choice
+        seen = sorted(s.seen)
+        return seen[i % len(seen)] if from_seen and seen else pool[i % len(pool)]
+
+    ops = [("find", "export csv login queue worker", None, limits.max_items_per_call), *ops]
+
+    for op in ops:
+        kind = op[0]
+        try:
+            if kind == "find":
+                _, text, labels, k = op
+                bad = (
+                    labels is not None and any(lab not in scope.labels for lab in labels)
+                ) or k > limits.max_items_per_call
+                result = ew.find(s, text, labels=labels, k=k)
+                assert not bad
+                assert len(result.nodes) <= k
+                for view in result.nodes:
+                    check_node(view, nodes, scope, full=True)
+                    assert labels is None or view.label in labels
+            elif kind == "neighbors":
+                _, i, types = op
+                node_id = chosen(i)
+                bad = node_id not in s.seen or (
+                    types is not None and any(t not in scope.all_types for t in types)
+                )
+                was_seen = node_id in s.seen
+                hops_before = s.hops_left
+                result = ew.neighbors(s, node_id, types=types)
+                assert not bad
+                assert was_seen
+                if result.edges:
+                    event("neighbors: answered with edges")
+                for e in result.edges:
+                    check_edge(node_id, e, nodes, edges, scope)
+                    check_node(e.node, nodes, scope, full=False)
+                if hops_before >= 1:
+                    want = [
+                        x
+                        for x in allowed_edges(node_id, nodes, edges, scope)
+                        if types is None or x[0] in types
+                    ]
+                    got = [(e.type, e.direction, e.node.id) for e in result.edges]
+                    assert got == want[: len(got)]
+                    assert result.more == max(0, len(want) - limits.max_items_per_call)
+                    if not result.budget_exhausted:
+                        assert len(got) == min(len(want), limits.max_items_per_call)
+                else:
+                    assert result.edges == []
+                    assert result.budget_exhausted
+            elif kind == "next_hop":
+                _, i, goal, k = op
+                node_id = chosen(i)
+                bad = node_id not in s.seen or k > limits.max_items_per_call
+                hops_before = s.hops_left
+                result = ew.next_hop(s, node_id, goal, k=k)
+                assert not bad
+                if result.edges:
+                    event("next_hop: answered with edges")
+                for e in result.edges:
+                    check_edge(node_id, e, nodes, edges, scope)
+                    check_node(e.node, nodes, scope, full=True)
+                if hops_before >= 1 and not result.budget_exhausted:
+                    assert len(result.edges) == min(k, len(allowed_edges(node_id, nodes, edges, scope)))
+            else:
+                _, i, j, max_hops = op
+                a, b = chosen(i), chosen(j)
+                bad = (
+                    a not in s.seen
+                    or b not in s.seen
+                    or a == b
+                    or max_hops > max(1, limits.max_hops_per_session)
+                )
+                bound = min(max_hops, s.hops_left)
+                result = ew.path(s, a, b, max_hops=max_hops)
+                assert not bad
+                dist = bfs(a, b, nodes, edges, scope)
+                if result.path is not None:
+                    p = result.path
+                    assert len(p.edges) == dist
+                    assert dist <= bound
+                    assert p.nodes[0].id == a
+                    assert p.nodes[-1].id == b
+                    for k_, (start, rel, end) in enumerate(p.edges):
+                        assert (start, rel, end) in edges
+                        here, there = p.nodes[k_].id, p.nodes[k_ + 1].id
+                        direction: Direction = "out" if start == here else "in"
+                        assert scope.edge_ok(rel, direction, nodes[here][0], nodes[there][0])
+                    for view in p.nodes:
+                        check_node(view, nodes, scope, full=False)
+                elif not result.budget_exhausted:
+                    assert dist is None or dist > bound
+            event(f"{kind}: answered")
+            if kind == "path":
+                event(f"path: {'found' if result.path is not None else 'none'}")
+            if result.budget_exhausted:
+                event(f"{kind}: budget exhausted")
+        except EdgewiseError as err:
+            if not bad:
+                raise AssertionError(f"{op}: unexpected refusal: {err}") from err
+            event(f"{kind}: refused")
+        check_budget(s)
+        assert all(nodes[n][0] in scope.labels for n in s.seen)

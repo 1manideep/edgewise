@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from edgewise import Edgewise, FastEmbedder, HashEmbedder, Schema, Store, compile_scope
+from edgewise import Edgewise, FastEmbedder, HashEmbedder, Home, Schema, Store, compile_scope, grant_for_store
 from edgewise.scope import CompiledScope, Scope
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -153,18 +153,31 @@ def scope(name: str, schema: Schema | None = None) -> CompiledScope:
     return compile_scope(Scope.load(SCOPES / f"{name}.toml"), schema or test_schema())
 
 
+def walker(store_path: Path, scope_name: str, home: Home, *, agent: str = "tester") -> Edgewise:
+    """An Edgewise on ``store_path`` under a fresh grant for ``scopes/<scope_name>.toml``."""
+    grant = grant_for_store(
+        home, store_path, agent=agent, scope_path=SCOPES / f"{scope_name}.toml", ttl_seconds=3600
+    )
+    return Edgewise.open(store_path, grant=grant, home=home)
+
+
 @pytest.fixture(scope="session")
 def store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_store(tmp_path_factory.mktemp("store") / "work.rl")
 
 
 @pytest.fixture
-def open_ew(store_path: Path) -> Iterator[Edgewise]:
-    with Edgewise.open(store_path, scope=SCOPES / "open.toml") as ew:
+def home(tmp_path: Path) -> Home:
+    return Home(tmp_path / "home")
+
+
+@pytest.fixture
+def open_ew(store_path: Path, home: Home) -> Iterator[Edgewise]:
+    with walker(store_path, "open", home) as ew:
         yield ew
 
 
 @pytest.fixture
-def no_people_ew(store_path: Path) -> Iterator[Edgewise]:
-    with Edgewise.open(store_path, scope=SCOPES / "no-people.toml") as ew:
+def no_people_ew(store_path: Path, home: Home) -> Iterator[Edgewise]:
+    with walker(store_path, "no-people", home) as ew:
         yield ew

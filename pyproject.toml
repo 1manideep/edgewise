@@ -28,6 +28,9 @@ dependencies = [
   "fastembed==0.9.1",
 ]
 
+[project.scripts]
+edgewise = "edgewise.cli:app"
+
 [project.optional-dependencies]
 dev = [
   "pytest==9.2.0",

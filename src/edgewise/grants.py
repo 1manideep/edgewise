@@ -1,0 +1,457 @@
+"""Grants: Ratchet tokens that bind one agent identity to one scope on one store, with an expiry.
+
+Local state lives in an Edgewise home (``$EDGEWISE_HOME``, default ``./.edgewise``, git-ignored):
+
+    agents/<name>.json        an agent's Ed25519 identity (private key; mode 600)
+    secrets/<store_id>        32 random bytes per store, the broker's signing secret (mode 600)
+    grants/<agent>.<scope>.token
+                              a grant: the serialized token plus the exact scope text it was issued for
+    revoked.json              revoked token ids and roots, read on every check
+    audit.jsonl               the hash-chained audit log (Ratchet's decisions and Edgewise's receipts)
+
+A grant pins its scope twice over. The token carries ``scope`` (the id) and ``scope_digest`` (a hash of
+the scope's content) as argument constraints, and the gate adds both to every call from the grant
+itself, never from the agent. Editing the scope text in a grant file, or presenting a token with a
+different scope, fails authorization.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import time
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from ratchet_core import (
+    Broker,
+    Decision,
+    Ed25519WorkloadIdentity,
+    JsonlAuditSink,
+    ProposedToolCall,
+    RatchetError,
+    RatchetNotNarrowing,
+    RevocationStore,
+    Token,
+    WorkloadIdentity,
+    arg_constraint_caveat,
+    attenuate,
+    build_entry,
+    deserialize_token,
+    expires_at_caveat,
+    extract_expires_at,
+    max_depth_caveat,
+    resource_caveat,
+    serialize_token,
+    tool_name_caveat,
+)
+
+from .scope import Scope
+
+TOOLS = ("begin", "find", "neighbors", "next_hop", "path", "answer", "why", "end")
+AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
+GRANT_VERSION = 1
+
+
+class GrantError(ValueError):
+    """A grant, identity or secret is missing, malformed or cannot be issued."""
+
+
+# Home --------------------------------------------------------------------------------------------------
+
+
+class Home:
+    def __init__(self, root: str | Path | None = None) -> None:
+        env = os.environ.get("EDGEWISE_HOME")
+        self.root = Path(root) if root is not None else Path(env) if env else Path.cwd() / ".edgewise"
+
+    @property
+    def audit_path(self) -> Path:
+        return self.root / "audit.jsonl"
+
+    @property
+    def revoked_path(self) -> Path:
+        return self.root / "revoked.json"
+
+    def agent_path(self, name: str) -> Path:
+        return self.root / "agents" / f"{_agent_name(name)}.json"
+
+    def grant_path(self, agent: str, scope_id: str) -> Path:
+        return self.root / "grants" / f"{_agent_name(agent)}.{scope_id}.token"
+
+    def secret_path(self, store_id: str) -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", store_id):
+            raise GrantError(f"store id {store_id!r} is not valid")
+        return self.root / "secrets" / store_id
+
+    def store_secret(self, store_id: str, *, create: bool = False) -> bytes:
+        path = self.secret_path(store_id)
+        if path.exists():
+            data = path.read_bytes()
+            if len(data) != 32:
+                raise GrantError(f"{path} is not a 32-byte secret")
+            return data
+        if not create:
+            raise GrantError("No grant has been issued for this store yet (no store secret).")
+        data = secrets.token_bytes(32)
+        _write_private(path, data)
+        return data
+
+
+def _agent_name(name: str) -> str:
+    if not isinstance(name, str) or not AGENT_NAME.fullmatch(name):
+        raise GrantError(f"agent name {name!r} is not valid: use lowercase letters, digits and hyphens")
+    return name
+
+
+def _write_private(path: Path, data: bytes, *, overwrite: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if overwrite else os.O_EXCL)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError as e:
+        raise GrantError(f"{path} already exists") from e
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+
+
+# Identities ----------------------------------------------------------------------------------------------
+
+
+def new_agent(home: Home, name: str) -> Ed25519WorkloadIdentity:
+    key = Ed25519PrivateKey.generate()
+    identity = Ed25519WorkloadIdentity(_agent_name(name), key)
+    raw = key.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    body = {
+        "agent_id": name,
+        "fingerprint": identity.fingerprint,
+        "private_key": base64.b64encode(raw).decode(),
+    }
+    _write_private(home.agent_path(name), json.dumps(body, indent=2).encode())
+    return identity
+
+
+def load_agent(home: Home, name: str) -> Ed25519WorkloadIdentity:
+    path = home.agent_path(name)
+    if not path.exists():
+        raise GrantError(f"No agent named {name!r}. Add it with: edgewise agent add {name}")
+    body = json.loads(path.read_text())
+    key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(body["private_key"]))
+    identity = Ed25519WorkloadIdentity(name, key)
+    if identity.fingerprint != body.get("fingerprint"):
+        raise GrantError(f"{path}: the stored fingerprint does not match the key")
+    return identity
+
+
+def list_agents(home: Home) -> list[tuple[str, str]]:
+    folder = home.root / "agents"
+    out = []
+    for path in sorted(folder.glob("*.json")) if folder.exists() else []:
+        body = json.loads(path.read_text())
+        out.append((str(body["agent_id"]), str(body["fingerprint"])))
+    return out
+
+
+# Revocation ----------------------------------------------------------------------------------------------
+
+
+class FileRevocationStore(RevocationStore):
+    """Revocations kept in a JSON file and read on every check, so revoking from the CLI takes effect
+    in a server that is already running."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def _load(self) -> tuple[set[str], set[str]]:
+        if not self._path.exists():
+            return set(), set()
+        body = json.loads(self._path.read_text() or "{}")
+        return set(body.get("roots", [])), set(body.get("tokens", []))
+
+    def _save(self, roots: set[str], tokens: set[str]) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"roots": sorted(roots), "tokens": sorted(tokens)}, indent=2))
+        tmp.replace(self._path)
+
+    def revoke_root(self, root_id: str) -> None:
+        roots, tokens = self._load()
+        self._save(roots | {root_id}, tokens)
+
+    def revoke_token(self, token_id: str) -> None:
+        roots, tokens = self._load()
+        self._save(roots, tokens | {token_id})
+
+    def is_root_revoked(self, root_id: str) -> bool:
+        return root_id in self._load()[0]
+
+    def is_any_token_revoked(self, chain: Iterable[str]) -> bool:
+        revoked = self._load()[1]
+        return any(token_id in revoked for token_id in chain)
+
+
+# Grants ------------------------------------------------------------------------------------------------
+
+
+def scope_digest(scope: Scope) -> str:
+    canon = json.dumps(scope.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canon.encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Grant:
+    agent: str
+    fingerprint: str
+    store_id: str
+    scope_id: str
+    scope_digest: str
+    scope_toml: str
+    token: Token
+    issued_at: str
+
+    @property
+    def token_id(self) -> str:
+        return self.token.token_id
+
+    @property
+    def expires_at(self) -> float:
+        value = extract_expires_at(self.token.caveats)
+        return float(value) if value is not None else 0.0
+
+    def scope(self) -> Scope:
+        """The scope this grant was issued for. Refuses a scope text that no longer matches the token."""
+        scope = Scope.from_toml(self.scope_toml)
+        if scope.id != self.scope_id or scope_digest(scope) != self.scope_digest:
+            raise GrantError("The scope in this grant file was changed after the grant was issued.")
+        return scope
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "version": GRANT_VERSION,
+                "agent": self.agent,
+                "fingerprint": self.fingerprint,
+                "store_id": self.store_id,
+                "scope_id": self.scope_id,
+                "scope_digest": self.scope_digest,
+                "issued_at": self.issued_at,
+                "expires_at": datetime.fromtimestamp(self.expires_at, UTC).isoformat(),
+                "token_id": self.token_id,
+                "scope": self.scope_toml,
+                "token": serialize_token(self.token),
+            },
+            indent=2,
+        )
+
+    def save(self, path: Path, *, overwrite: bool = True) -> Path:
+        _write_private(path, self.to_json().encode(), overwrite=overwrite)
+        return path
+
+    @classmethod
+    def load(cls, path: str | Path) -> Grant:
+        try:
+            body = json.loads(Path(path).read_text())
+            if body.get("version") != GRANT_VERSION:
+                raise GrantError(f"{path}: unknown grant version")
+            return cls(
+                agent=str(body["agent"]),
+                fingerprint=str(body["fingerprint"]),
+                store_id=str(body["store_id"]),
+                scope_id=str(body["scope_id"]),
+                scope_digest=str(body["scope_digest"]),
+                scope_toml=str(body["scope"]),
+                token=deserialize_token(str(body["token"])),
+                issued_at=str(body["issued_at"]),
+            )
+        except FileNotFoundError as e:
+            raise GrantError(f"No grant file at {path}") from e
+        except (KeyError, ValueError, TypeError, RatchetError) as e:
+            if isinstance(e, GrantError):
+                raise
+            raise GrantError(f"{path} is not a valid grant file") from e
+
+
+def _resource(store_id: str) -> str:
+    return f"edgewise://{store_id}"
+
+
+def issue_grant(
+    home: Home,
+    *,
+    store_id: str,
+    agent: str,
+    scope: Scope,
+    scope_toml: str,
+    ttl_seconds: float,
+    human: str = "owner",
+) -> Grant:
+    """Mint a grant. The scope must already have been compiled against the store's schema."""
+    if ttl_seconds <= 0:
+        raise GrantError("The time to live must be positive.")
+    if Scope.from_toml(scope_toml) != scope:
+        raise GrantError("The scope text does not match the scope.")
+    identity = load_agent(home, agent)
+    digest = scope_digest(scope)
+    broker = Broker(secret=home.store_secret(store_id, create=True))
+    token = broker.issue(
+        human_identity=human,
+        primary_identity=identity,
+        caveats=[
+            tool_name_caveat("(" + "|".join(TOOLS) + ")"),
+            resource_caveat(re.escape(_resource(store_id))),
+            arg_constraint_caveat("scope", equals=scope.id),
+            arg_constraint_caveat("scope_digest", equals=digest),
+            max_depth_caveat(0),
+        ],
+        ttl_seconds=ttl_seconds,
+    )
+    return Grant(
+        agent=agent,
+        fingerprint=identity.fingerprint,
+        store_id=store_id,
+        scope_id=scope.id,
+        scope_digest=digest,
+        scope_toml=scope_toml,
+        token=token,
+        issued_at=datetime.now(UTC).replace(microsecond=0).isoformat(),
+    )
+
+
+def attenuate_grant(
+    home: Home, grant: Grant, *, ttl_seconds: float | None = None, tools: Sequence[str] | None = None
+) -> Grant:
+    """A narrower copy of a grant: a sooner expiry, fewer tools, or both. Never wider."""
+    caveats = []
+    if ttl_seconds is not None:
+        caveats.append(expires_at_caveat(time.time() + ttl_seconds))
+    if tools is not None:
+        unknown = [t for t in tools if t not in TOOLS]
+        if unknown or not tools:
+            raise GrantError(f"Unknown or empty tool list: {', '.join(unknown) or 'none given'}")
+        caveats.append(tool_name_caveat("(" + "|".join(re.escape(t) for t in tools) + ")"))
+    if not caveats:
+        raise GrantError("Say what to narrow: a shorter time to live, fewer tools, or both.")
+    try:
+        token = attenuate(grant.token, secret=home.store_secret(grant.store_id), new_caveats=caveats)
+    except RatchetNotNarrowing as e:
+        raise GrantError("A grant can only be narrowed. Issue a new grant to widen it.") from e
+    return replace(grant, token=token)
+
+
+def revoke(home: Home, token_id: str) -> None:
+    FileRevocationStore(home.revoked_path).revoke_token(token_id)
+
+
+def list_grants(home: Home) -> list[Grant]:
+    folder = home.root / "grants"
+    return [Grant.load(p) for p in sorted(folder.glob("*.token"))] if folder.exists() else []
+
+
+def grant_status(home: Home, grant: Grant, now: float | None = None) -> str:
+    store = FileRevocationStore(home.revoked_path)
+    if store.is_root_revoked(grant.token.root_id) or store.is_any_token_revoked(grant.token.chain):
+        return "revoked"
+    return "expired" if (now or time.time()) >= grant.expires_at else "active"
+
+
+# The gate ------------------------------------------------------------------------------------------------
+
+DENIED = {
+    "EXPIRED": "this grant has expired",
+    "REVOKED": "this grant was revoked",
+    "CAVEAT_NOT_SATISFIED": "this grant does not cover that call",
+    "INVALID_SIGNATURE": "this grant is not valid for this store",
+    "NOT_BOUND": "this grant belongs to a different agent",
+    "INTERNAL_ERROR": "the check failed, so the call was refused",
+}
+
+
+class Gate:
+    """The policy enforcement point in front of the walker: every call is authorized by Ratchet, and
+    every completed call leaves a receipt in the same hash-chained log."""
+
+    def __init__(self, home: Home, grant: Grant, identity: WorkloadIdentity, store_id: str) -> None:
+        self.grant = grant
+        self.identity = identity
+        self.resource = _resource(store_id)
+        self.audit = JsonlAuditSink(home.audit_path)
+        try:
+            secret = home.store_secret(store_id)
+        except GrantError:
+            secret = secrets.token_bytes(32)  # nothing was issued here, so every token fails to verify
+        self.broker = Broker(
+            secret=secret, revocation_store=FileRevocationStore(home.revoked_path), audit_sink=self.audit
+        )
+        self.broker.identity_registry.register(identity)
+
+    def authorize(self, tool: str, args: Mapping[str, Any]) -> Decision:
+        # The scope comes from the grant, never from the agent: any agent-supplied value is replaced.
+        call_args = {**args, "scope": self.grant.scope_id, "scope_digest": self.grant.scope_digest}
+        return self.broker.authorize(
+            self.grant.token,
+            presenting_identity=self.identity,
+            proposed_tool_call=ProposedToolCall(tool_name=tool, args=call_args, resource=self.resource),
+        )
+
+    def receipt(self, tool: str, body: Mapping[str, Any], reason: str) -> None:
+        entry = build_entry(
+            prev_hash=self.audit.last_hash(),
+            delegation_chain=(self.identity.uri,),
+            tool_name=tool,
+            args=dict(body),
+            resource=self.resource,
+            decision="RESULT",
+            reason_code=reason,
+            token_id=self.grant.token_id,
+            store_raw_args=True,
+        )
+        self.audit.append(entry)
+
+
+def grant_for_store(
+    home: Home,
+    store_path: str | Path,
+    *,
+    agent: str,
+    scope_path: str | Path,
+    ttl_seconds: float,
+    human: str = "owner",
+    save: bool = True,
+) -> Grant:
+    """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
+    creates the agent if it does not exist yet, and saves the grant under the home."""
+    from .scope import compile_scope
+    from .store import Store
+
+    text = Path(scope_path).read_text(encoding="utf-8")
+    scope = Scope.from_toml(text)
+    with Store.open(store_path, read_only=True) as store:
+        compile_scope(scope, store.schema)
+        store_id = store.meta.store_id
+    if not home.agent_path(agent).exists():
+        new_agent(home, agent)
+    grant = issue_grant(
+        home,
+        store_id=store_id,
+        agent=agent,
+        scope=scope,
+        scope_toml=text,
+        ttl_seconds=ttl_seconds,
+        human=human,
+    )
+    if save:
+        grant.save(home.grant_path(agent, scope.id))
+    return grant

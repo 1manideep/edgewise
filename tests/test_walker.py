@@ -6,9 +6,9 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from edgewise import Edgewise, EdgewiseError, HashEmbedder, Store
+from edgewise import Edgewise, EdgewiseError, HashEmbedder, Home, ScopeError, grant_for_store
 from edgewise.walker import rrf
-from tests.conftest import SCOPES, build_store, scope
+from tests.conftest import SCOPES, build_store, walker
 from tests.test_embed import _model_cached
 
 
@@ -42,7 +42,9 @@ def test_find_is_deterministic(open_ew: Edgewise) -> None:
     s = open_ew.begin("q")
     first = open_ew.find(s, "export queue", k=5)
     for _ in range(3):
-        assert open_ew.find(s, "export queue", k=5) == first
+        again = open_ew.find(s, "export queue", k=5)
+        assert again.nodes == first.nodes
+        assert again.budget.items_left < first.budget.items_left  # every call is charged
 
 
 def test_find_respects_labels_argument(open_ew: Edgewise) -> None:
@@ -126,20 +128,16 @@ def test_hidden_text_never_changes_find(tmp_path: Path) -> None:
     }
     b = build_store(tmp_path / "b.rl", changes=changes)
     queries = ["csv export", "falcon", "login reset", "queue", "timeout", "export export", "Ana"]
-    with (
-        Edgewise.open(a, scope=SCOPES / "no-people.toml") as ea,
-        Edgewise.open(b, scope=SCOPES / "no-people.toml") as eb,
-    ):
-        sa, sb = ea.begin("q"), eb.begin("q")
+    home = Home(tmp_path / "home")
+    with walker(a, "no-people", home) as ea, walker(b, "no-people", home) as eb:
         for text in queries:
+            sa, sb = ea.begin(text), eb.begin(text)
             assert ea.find(sa, text, k=10).nodes == eb.find(sb, text, k=10).nodes, text
     # And the same edit does change results when the body is visible, so the test can fail.
-    with (
-        Edgewise.open(a, scope=SCOPES / "open.toml") as ea,
-        Edgewise.open(b, scope=SCOPES / "open.toml") as eb,
-    ):
-        sa, sb = ea.begin("q"), eb.begin("q")
-        assert any(ea.find(sa, t, k=10).nodes != eb.find(sb, t, k=10).nodes for t in queries)
+    with walker(a, "open", home) as ea, walker(b, "open", home) as eb:
+        assert any(
+            ea.find(ea.begin(t), t, k=10).nodes != eb.find(eb.begin(t), t, k=10).nodes for t in queries
+        )
 
 
 # neighbors -------------------------------------------------------------------------------------------
@@ -222,30 +220,17 @@ def test_neighbors_type_checks(no_people_ew: Edgewise) -> None:
 # construction ------------------------------------------------------------------------------------------
 
 
-def test_scope_and_embedder_must_match_the_store(store_path: Path, tmp_path: Path) -> None:
-    store = Store.open(store_path)
-    try:
-        other = scope("open", schema=_default_schema())
-        with pytest.raises(EdgewiseError, match="different schema"):
-            Edgewise(store, other)
-        with pytest.raises(EdgewiseError, match="embedded with"):
-            Edgewise(store, scope("open"), HashEmbedder(32))
-    finally:
-        store.close()
-    with pytest.raises(Exception, match="not in the schema"):
-        Edgewise.open(store_path, scope=tmp_path / _write(tmp_path, 'id = "x"\nlabels = ["Nope"]\n'))
-
-
-def _default_schema():  # type: ignore[no-untyped-def]
-    from edgewise import Schema
-    from tests.conftest import SCHEMA_PATH
-
-    return Schema.load(SCHEMA_PATH)
-
-
-def _write(tmp_path: Path, text: str) -> str:
-    (tmp_path / "s.toml").write_text(text)
-    return "s.toml"
+def test_construction_checks(store_path: Path, tmp_path: Path, home: Home) -> None:
+    grant = grant_for_store(home, store_path, agent="tester", scope_path=SCOPES / "open.toml", ttl_seconds=60)
+    with pytest.raises(EdgewiseError, match="embedded with"):
+        Edgewise.open(store_path, grant=grant, home=home, embedder=HashEmbedder(32))
+    bad = tmp_path / "bad.toml"
+    bad.write_text('id = "x"\nlabels = ["Nope"]\n')
+    with pytest.raises(ScopeError, match="not in the schema"):
+        grant_for_store(home, store_path, agent="tester", scope_path=bad, ttl_seconds=60)
+    other = build_store(tmp_path / "other.rl", store_id="other-store")
+    with pytest.raises(EdgewiseError, match="different store"):
+        Edgewise.open(other, grant=grant, home=home)
 
 
 def test_rrf() -> None:
@@ -274,7 +259,7 @@ def test_keyword_search_keeps_the_terms_relate_can_parse(
 @pytest.mark.skipif(not _model_cached(), reason="the local embedding model is not downloaded yet")
 def test_find_with_the_real_model_ranks_by_meaning(tmp_path: Path) -> None:
     path = build_store(tmp_path / "real.rl", real_model=True)
-    with Edgewise.open(path, scope=SCOPES / "open.toml") as ew:
+    with walker(path, "open", Home(tmp_path / "home")) as ew:
         s = ew.begin("q")
         # No word in common with the ticket's title ("Login fails after password reset").
         hit = ew.find(s, "people cannot sign in once they change their credentials", k=3)
