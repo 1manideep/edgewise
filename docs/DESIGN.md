@@ -482,6 +482,15 @@ Per question and per run, from the runner's own logs:
 
 `bench/PREREGISTRATION.md`, committed before the first counted run, states the bar: arm C answers at least as many questions correctly as arm A; arm C hands the model less than half the items arm A does (median over questions); arm C lets 0 out-of-grant items reach the model. Three runs per arm on the release commit; report medians and ranges; misses included; if the bar is not met, the README says so in its first table.
 
+### 12.5.1 As built (Dec 5)
+- Temperature: current Claude models reject sampling settings (the API returns 400 for a non-default temperature on `claude-sonnet-5-5`, and newer API versions reject it on every model), so "temperature 0" cannot be set. Every arm runs at the model's default sampling with the same settings (effort `medium`, `max_tokens` 16000, at most 25 turns, prompt caching on); the three runs per arm with medians and ranges carry the variance. The pre-registration says so.
+- The bench code lives in `src/edgewise/bench/` (arms, providers, runner, score, report), so `edgewise bench` works from an installed package; `bench/` holds the method (`README.md`), the pre-registration and the results.
+- Arm A: `search(text)` returns up to 10 ids and titles from keyword and vector search over every item; `read_item(id)` returns every field and every link (id and title). Arms B and C use the tool definitions the MCP server publishes, and the system prompt adds the server's instructions, as MCP clients do.
+- Items are counted from tool results: every node handed to the model, repeats included. Out-of-grant items and out-of-grant field values are counted against the C scope for every arm.
+- Results layout: `bench/results/<set>/runs/<run>/<arm>.jsonl` (one transcript per arm and run), plus `manifest.json`, `metrics.json`, `summary.json`, `report.md`, and `decisions.json` when a person decides an undecided answer.
+- Only the `anthropic` adapter is built. A Gemini adapter was in the design, but there is no Gemini key here to test it against, and untested provider code would be a liability in a bench; the provider interface makes it a small addition.
+- The runner is tested end to end with a scripted provider that follows each question's walk by hand: all 60 sessions, scoring, the bar and the README block, with no model calls.
+
 ### 12.6 Output
 `bench/results/<set-id>/`: `manifest.json` (commit, model, provider, date, runs, scope ids), `runs/<run-id>/transcript.jsonl`, `metrics.json`, `summary.json`, `report.md`. The README block is generated from `summary.json` by `edgewise bench report --update-readme`; no hand-typed numbers anywhere.
 
