@@ -34,7 +34,10 @@ app = typer.Typer(
 agent_app = typer.Typer(no_args_is_help=True, help="Agent identities.")
 grant_app = typer.Typer(no_args_is_help=True, help="Grants: one agent, one scope, one store, an expiry.")
 audit_app = typer.Typer(no_args_is_help=True, help="The hash-chained audit log.")
-demo_app = typer.Typer(no_args_is_help=True, help="The made-up demo workspace.")
+demo_app = typer.Typer(
+    invoke_without_command=True,
+    help="The made-up demo workspace. With no command: the UI on data/demo.rl, with demo agents and walks.",
+)
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
 export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
 link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: one secret URL per grant.")
@@ -398,6 +401,58 @@ def bench_report(
         if not rewrite(Path("README.md"), summary):
             _fail("README.md has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
         typer.echo("README.md bench block updated")
+
+
+def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool) -> None:
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from .ui_api import build_app
+
+    if not store.is_file():
+        _fail(f"{store}: no such store")
+    url = f"http://{host}:{port}"
+    typer.echo(f"Edgewise UI on {url}  (Ctrl+C to stop)", err=True)
+    if open_browser:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(build_app(store, home), host=host, port=port, log_level="warning")
+
+
+@app.command("ui")
+def ui(
+    store: Annotated[Path, typer.Option(help="The .rl store to show.")] = Path("data/demo.rl"),
+    host: Annotated[str, typer.Option(help="Address to bind; keep it local.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port.")] = 7470,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = False,
+    home: HomeOpt = None,
+) -> None:
+    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only."""
+    _serve_ui(store, Home(home), host, port, open_browser)
+
+
+@demo_app.callback()
+def demo(
+    ctx: typer.Context,
+    store: Annotated[Path, typer.Option(help="The demo store.")] = Path("data/demo.rl"),
+    port: Annotated[int, typer.Option(help="UI port.")] = 7470,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = True,
+    home: HomeOpt = None,
+) -> None:
+    """One command for a first look: demo agents and grants, a few walks, and the UI."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from .demo.seed import seed
+
+    h = Home(home)
+    if not store.is_file():
+        _fail(f"{store}: no such store. Build it with: edgewise demo generate --seed 7")
+    if not any(r.decision == "RESULT" for r in audit.read_receipts(h.audit_path)):
+        typer.echo("Setting up two demo agents and walking a few questions (first run only)...", err=True)
+        sessions = seed(h, store, Path("scopes"))
+        typer.echo(f"{sessions} walks recorded in {h.audit_path}", err=True)
+    _serve_ui(store, h, "127.0.0.1", port, open_browser)
 
 
 if __name__ == "__main__":  # python -m edgewise.cli

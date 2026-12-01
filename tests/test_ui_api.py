@@ -1,0 +1,128 @@
+"""The status UI's read-only API, on data/demo.rl with seeded walks."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+from edgewise import Home
+from edgewise.demo.seed import seed
+from edgewise.ui_api import build_app
+from tests.conftest import ROOT, SCOPES
+from tests.test_embed import _model_cached
+
+DEMO = ROOT / "data" / "demo.rl"
+pytestmark = [
+    pytest.mark.model,
+    pytest.mark.skipif(not (_model_cached() and DEMO.exists()), reason="needs data/demo.rl and the model"),
+]
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[TestClient, Home]]:
+    home = Home(tmp_path_factory.mktemp("ui") / "home")
+    assert seed(home, DEMO, SCOPES) == 5
+    app = build_app(DEMO, home, scope_dir=SCOPES, bench_dir=tmp_path_factory.mktemp("bench"))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        yield c, home
+
+
+def test_schema(client: tuple[TestClient, Home]) -> None:
+    c, _ = client
+    s = c.get("/api/schema").json()
+    assert s["store"]["id"] == "demo-seed-7"
+    assert {k: v["count"] for k, v in s["labels"].items()} == {
+        "Project": 3, "Ticket": 120, "Decision": 40, "Person": 12, "Doc": 30, "Commit": 80,
+    }  # fmt: skip
+    assert sum(r["count"] for r in s["relationships"].values()) == 612
+    scopes = {x["id"]: x for x in s["scopes"]}
+    assert set(scopes) == {"open", "no-people", "project-only"}
+    assert "Person" not in scopes["no-people"]["labels"]
+    assert scopes["no-people"]["properties"]["Ticket"] == ["key", "title", "status", "priority", "updated"]
+
+
+def test_graph_and_nodes_follow_the_scope(client: tuple[TestClient, Home]) -> None:
+    c, _ = client
+    everything = c.get("/api/graph").json()
+    assert len(everything["nodes"]) == 285
+    assert len(everything["edges"]) == 612
+    assert all(n["in_scope"] for n in everything["nodes"])
+    narrow = c.get("/api/graph?scope=no-people").json()
+    hidden = [n for n in narrow["nodes"] if not n["in_scope"]]
+    assert {n["label"] for n in hidden} == {"Person"}
+    assert not any(e["in_scope"] for e in narrow["edges"] if e["type"] in ("ASSIGNED_TO", "REPORTED_BY"))
+    node = c.get("/api/nodes/Ticket:QRY-3?scope=no-people").json()
+    assert "body" not in node["props"]
+    assert set(node["hidden_props"]) == {"body", "created"}
+    assert {e["id"]: e["in_scope"] for e in node["edges"]}["Person:orla"] is False
+    full = c.get("/api/nodes/Doc:docs/exports/export-pipeline.md").json()
+    assert full["props"]["title"] == "Export pipeline"
+    assert c.get("/api/nodes/Ticket:NOPE").status_code == 404
+    assert c.get("/api/graph?scope=secret").status_code == 404
+    assert c.get("/api/nodes/Ticket:QRY-3?scope=secret").status_code == 404
+
+
+def test_agents_sessions_and_answers(client: tuple[TestClient, Home]) -> None:
+    c, _ = client
+    agents = {a["name"]: a for a in c.get("/api/agents").json()["agents"]}
+    assert set(agents) == {"demo", "demo-scoped"}
+    assert agents["demo-scoped"]["grants"][0]["scope"] == "no-people"
+    assert agents["demo-scoped"]["grants"][0]["status"] == "active"
+    assert len(agents["demo"]["grants"][0]["token"]) == 8  # only a prefix ever leaves
+    sessions = c.get("/api/sessions").json()["sessions"]
+    assert len(sessions) == 5
+    assert sum(s["refused"] for s in sessions) == 1  # the scoped agent's step to a person
+    assert all(s["ended"] for s in sessions)
+    one = next(s for s in sessions if s["agent"] == "demo" and s["hops"] == 3)
+    detail = c.get(f"/api/sessions/{one['id']}").json()
+    assert detail["steps"][0]["tool"] == "begin"
+    assert detail["answers"]
+    assert c.get("/api/sessions/nope").status_code == 404
+
+
+def test_receipts_verify_and_nothing_secret(client: tuple[TestClient, Home]) -> None:
+    c, home = client
+    receipts = c.get("/api/receipts").json()["receipts"]
+    assert len(receipts) > 40
+    assert {r["decision"] for r in receipts} == {"ALLOW", "RESULT"}
+    later = c.get(f"/api/receipts?after={receipts[-5]['line']}").json()["receipts"]
+    assert len(later) == 4
+    assert c.get("/api/receipts?after=x").status_code == 200
+    assert c.get("/api/audit/verify").json() == {"ok": True, "entries": len(receipts), "first_bad_line": None}
+    # No response carries a secret, a full token or a vector.
+    secret = next((home.root / "secrets").iterdir()).read_bytes().hex()
+    grant = json.loads(home.grant_path("demo", "open").read_text())
+    for path in ("/api/schema", "/api/graph", "/api/agents", "/api/sessions", "/api/receipts"):
+        text = c.get(path).text
+        assert secret not in text
+        assert grant["token"] not in text
+        assert "_embedding" not in text
+
+
+def test_bench_latest_and_pages(client: tuple[TestClient, Home], tmp_path: Path) -> None:
+    c, home = client
+    assert c.get("/api/bench/latest").json() == {"summary": None}
+    bench = tmp_path / "bench"
+    (bench / "s1").mkdir(parents=True)
+    (bench / "s1" / "manifest.json").write_text(json.dumps({"finished": "2026-12-02T10:00:00+00:00"}))
+    (bench / "s1" / "summary.json").write_text(json.dumps({"set": "s1"}))
+    (bench / "s1" / "report.md").write_text("# report")
+    with TestClient(build_app(DEMO, home, bench_dir=bench), base_url="http://127.0.0.1") as other:
+        latest = other.get("/api/bench/latest").json()
+        assert latest["set"] == "s1"
+        assert latest["report"] == "# report"
+    assert c.get("/").status_code == 200
+    assert c.get("/walks").status_code == 200
+    assert c.get("/api/nope").status_code == 404
+
+
+def test_events_stream_starts_with_hello(client: tuple[TestClient, Home]) -> None:
+    c, _ = client
+    with c.stream("GET", "/api/events") as response:
+        assert response.headers["content-type"].startswith("text/event-stream")
+        first = next(response.iter_lines())
+        assert first == "event: hello"
