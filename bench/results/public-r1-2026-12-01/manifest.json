@@ -1,0 +1,27 @@
+{
+  "set": "public-r1-2026-12-01",
+  "started": "2026-12-01T22:53:40+00:00",
+  "commit": "70f6af5516058f53cff90998534be3a5c6e4bac5",
+  "dirty": false,
+  "edgewise": "0.1.0.dev0",
+  "store": "data/demo.rl",
+  "store_id": "demo-seed-7",
+  "questions": "edgewise.demo:questions.toml",
+  "questions_sha256": "586aff1883f208ed7c3f97244d7d9131d08648710640c306ed565b0225bb8457",
+  "question_count": 20,
+  "arms": {
+    "A": "none",
+    "B": "open",
+    "C": "no-people"
+  },
+  "scored_against": "no-people",
+  "runs": 1,
+  "max_turns": 25,
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "max_tokens": 16000,
+  "sampling": "model default (current models reject temperature)",
+  "prompt_caching": true,
+  "finished": "2026-12-01T22:55:20+00:00"
+}
