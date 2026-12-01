@@ -430,6 +430,8 @@ A read-only web app served by `edgewise ui --store data/demo.rl` at `http://loca
 - `GET /api/schema`, `GET /api/graph?scope=<id>` (nodes and edges, projected), `GET /api/agents`, `GET /api/sessions`, `GET /api/sessions/<id>`, `GET /api/receipts?after=<n>`, `GET /api/audit/verify`, `GET /api/bench/latest`, `GET /api/events` (server-sent events: session steps and receipts).
 - The UI API is bound to 127.0.0.1 locally. It never exposes `_embedding`, secrets or tokens.
 
+**As built (Dec 6), the API side.** `ui_api.py` reads the graph once at startup and derives sessions, walks and answers from the home's audit log and `answers/` folder, so walks made by any MCP server sharing the home appear live (`/api/events` polls the log every half second and streams each new receipt). Two endpoints beyond the list above: `GET /api/nodes/<id>?scope=` (a node's visible properties, the names of the hidden ones, and its edges marked in or out of the scope), and `/api/graph` marks every node and edge `in_scope` instead of dropping them, so the UI can fade what a scope cannot see. Grants appear with the first 8 characters of their token id only. `edgewise demo` with no command creates two demo agents (`demo`: open; `demo-scoped`: no-people) on first run, walks five public questions by hand with them (one person step is refused under no-people), and serves the UI. The front end is built by a separate agent from this section.
+
 **UI rules**
 - Plain, short copy. No em dashes or en dashes anywhere in the UI or docs.
 - Filters and options at the top of a view are dropdowns, not rows of chips.
@@ -515,6 +517,8 @@ edgewise demo                                            # one command for judge
 ```
 
 `edgewise demo` must work on a fresh clone with only `pip install -e .` (or `uv run edgewise demo`), no keys, no network after install.
+
+**As built (Dec 6 and 8).** The embedding model downloads once on first use (about 64 MB, into `~/.cache/edgewise/fastembed` or `$EDGEWISE_MODEL_CACHE`), then loads in offline mode. If it cannot load, `find` answers from keywords only and `next_hop` ranks by keyword overlap, and both say so in their message (decision (a) of Dec 1). A fresh clone on this Mac, following only the README with an empty model cache: `pip install -e .` 10 s, model download about 3 s, `edgewise demo` serving the UI with five seeded walks about 9 s later, audit chain intact.
 
 **As built (Dec 3).** Also `edgewise export json <store>` (the canonical form that `import json` reads). `edgewise import pawl` reads `PAWL_URL` and `PAWL_KEY`, sends only GET requests, and refuses an `--out` inside any git repository. Pawl has no blocking, duplicate or commit data, so the Pawl store has none of those edges; a ticket's parent and any ticket key mentioned in its description become `RELATES_TO`, the decision log becomes `Decision`s, and each project's design document becomes a `Doc`. A person seen only as an assignee string gets role `unknown` until an actor record says human or agent. The importer is tested only against a made-up board served by a fake transport.
 
