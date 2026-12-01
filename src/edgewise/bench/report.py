@@ -226,7 +226,32 @@ def render(summary: dict[str, Any], manifest: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
-def readme_block(summary: dict[str, Any]) -> str:
+def counted_sets(results: Path) -> list[dict[str, Any]]:
+    """Every counted set under a results folder (scripted test sets left out), oldest first."""
+    out = []
+    for summary_path in sorted(results.glob("*/summary.json")):
+        manifest = json.loads((summary_path.parent / "manifest.json").read_text())
+        if "scripted" in summary_path.parent.name or manifest.get("provider") == "scripted":
+            continue
+        summary = json.loads(summary_path.read_text())
+        out.append(
+            {
+                "set": summary["set"],
+                "runs": summary.get("runs"),
+                "model": summary.get("model"),
+                "met": summary.get("bar", {}).get("met"),
+                "started": manifest.get("started", ""),
+            }
+        )
+    return sorted(out, key=lambda r: (r["started"], r["set"]))
+
+
+def readme_block(summary: dict[str, Any], sets: list[dict[str, Any]] | None = None) -> str:
+    listed = [
+        f"[{s['set']}](bench/results/{s['set']}/report.md) ({s['runs']} run(s) per arm, "
+        f"bar {'met' if s['met'] else 'NOT met'})"
+        for s in sets or []
+    ]
     return "\n".join(
         [
             README_START,
@@ -237,14 +262,15 @@ def readme_block(summary: dict[str, Any]) -> str:
             table(summary),
             "",
             *bar_lines(summary),
+            *(["", "Every counted set: " + "; ".join(listed) + "."] if listed else []),
             README_END,
         ]
     )
 
 
-def update_readme(readme: Path, summary: dict[str, Any]) -> bool:
+def update_readme(readme: Path, summary: dict[str, Any], sets: list[dict[str, Any]] | None = None) -> bool:
     text = readme.read_text(encoding="utf-8")
-    block = readme_block(summary)
+    block = readme_block(summary, sets)
     pattern = re.compile(re.escape(README_START) + r".*?" + re.escape(README_END), re.DOTALL)
     if not pattern.search(text):
         return False

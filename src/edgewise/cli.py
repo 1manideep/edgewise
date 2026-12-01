@@ -380,8 +380,8 @@ def bench_report(
     ] = False,
 ) -> None:
     """Score a run set from its transcripts and write metrics.json, summary.json and report.md."""
+    from .bench.report import counted_sets, write_report
     from .bench.report import update_readme as rewrite
-    from .bench.report import write_report
     from .bench.score import score_set, write_metrics
     from .demo.questions import load_questions
 
@@ -398,7 +398,7 @@ def bench_report(
     if summary["undecided"]:
         typer.echo(f"{len(summary['undecided'])} answers need a person: see report.md", err=True)
     if update_readme:
-        if not rewrite(Path("README.md"), summary):
+        if not rewrite(Path("README.md"), summary, counted_sets(out)):
             _fail("README.md has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
         typer.echo("README.md bench block updated")
 

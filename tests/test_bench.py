@@ -236,3 +236,28 @@ def test_cli_needs_a_key_and_reads_env_files(tmp_path: Path, monkeypatch: pytest
 
 def test_questions_carry_walks_for_every_arm() -> None:
     assert all(isinstance(q, Question) and q.walk[0].find for q in QUESTIONS)
+
+
+def test_readme_lists_every_counted_set(tmp_path: Path) -> None:
+    from edgewise.bench.report import counted_sets, readme_block
+
+    for name, provider, met, started in (
+        ("b-set", "anthropic", True, "2026-12-02T10:00:00"),
+        ("a-set", "anthropic", False, "2026-12-01T10:00:00"),
+        ("scripted-x", "scripted", True, "2026-12-03T10:00:00"),
+    ):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "manifest.json").write_text(json.dumps({"provider": provider, "started": started}))
+        (tmp_path / name / "summary.json").write_text(
+            json.dumps({"set": name, "runs": 1, "model": "m", "bar": {"met": met}})
+        )
+    (tmp_path / "unfinished").mkdir()
+    sets = counted_sets(tmp_path)
+    assert [s["set"] for s in sets] == ["a-set", "b-set"]  # oldest first; scripted and unfinished left out
+    manifest = {"set": "b-set", "arms": {"A": "none", "C": "no-people"}, "runs": 1, "model": "m"}
+    block = readme_block(
+        summarize(manifest, [_s("A", "q01", "correct", 4), _s("C", "q01", "correct", 1)]), sets
+    )
+    assert (
+        "Every counted set: [a-set](bench/results/a-set/report.md) (1 run(s) per arm, bar NOT met)" in block
+    )
