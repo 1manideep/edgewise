@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Secrets and local state: never commit
+.env
+.env.*
+!.env.example
+.edgewise/
+
+# Relate stores made by experiments (data/demo.rl is committed on purpose)
+spike/*.rl
+*.rl
+!data/demo.rl
+
+# UI
+ui/node_modules/
+ui/dist/
+
+# OS
+.DS_Store
