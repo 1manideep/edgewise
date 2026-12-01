@@ -153,7 +153,18 @@ Edgewise/
 
 Pin exact versions in `pyproject.toml` once they work. If `fastembed` is a problem, fall back to keyword search plus a precomputed embedding column in the demo store, and say so in the README; never require a key to explore.
 
-**Relate facts already verified on this Mac (Dec 1, relate-db 1.5.0):** a single `.rl` file store that survives reopen; typed relationships with properties; `vector([...], n, FLOAT32)` properties; `CREATE VECTOR INDEX ... OPTIONS {indexConfig: {`vector.dimensions`: n, `vector.similarity_function`: 'cosine'}}`; `SEARCH t IN (VECTOR INDEX name FOR $v LIMIT k) SCORE AS s`; `vector.similarity.cosine(a, b)`; variable-length paths `-[:T*1..3]->`. The test is `spike/check.py`. Full-text indexes and hybrid queries are documented but not yet verified; verify them on day 1 and record the exact syntax in this section.
+**Relate facts already verified on this Mac (Dec 1, relate-db 1.5.0):** a single `.rl` file store that survives reopen; typed relationships with properties; `vector([...], n, FLOAT32)` properties; `CREATE VECTOR INDEX ... OPTIONS {indexConfig: {`vector.dimensions`: n, `vector.similarity_function`: 'cosine'}}`; `SEARCH t IN (VECTOR INDEX name FOR $v LIMIT k) SCORE AS s`; `vector.similarity.cosine(a, b)`; variable-length paths `-[:T*1..3]->`. The test is `spike/check.py`.
+
+**Full-text and hybrid search, verified Dec 1 (relate-db 1.5.0).** The test is `spike/search_check.py`; every line below printed OK there.
+- Create a full-text index: ``CREATE FULLTEXT INDEX ft_Ticket_title IF NOT EXISTS FOR (n:Ticket) ON EACH [n.title] OPTIONS {indexConfig: {`fulltext.analyzer`: 'english'}}``. Several properties (`ON EACH [n.title, n.body]`) and several labels (`FOR (n:Ticket|Doc)`) also work. The `english` analyzer stems and drops stop words: `exporting` finds `Export`. The list of analyzers is `CALL db.index.fulltext.listAvailableAnalyzers()`.
+- Query it: `MATCH (n:Ticket) SEARCH n IN (FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) SCORE AS score RETURN n._id AS id, score`. Both `$q` and `$k` can be parameters. The procedure form `CALL db.index.fulltext.queryNodes('ft_Ticket_title', $q, {limit: 5}) YIELD node, score` gives the same ranking.
+- The query text is Lucene style: `a b` means a OR b; also `AND`, `NOT`, `field:term`, `term~`, `term*`, `term^2`. Grouping parentheses, `+` and `-`, ranges and quoted phrases are syntax errors: `login AND (reset OR export` fails with "grouping parentheses are not supported". So agent text never goes in raw. `query.keyword_terms` keeps plain words only and quotes each one (`"login" "reset"`), which makes every word literal: a quoted `"AND"` is the word, not the operator. A quoted stop word matches nothing and is not an error. A field the index lacks (`secret:login`) matches nothing.
+- Vector search takes a plain list of floats: `SEARCH n IN (VECTOR INDEX vec_Ticket FOR $v LIMIT $k) SCORE AS score` with `$v = [0.1, ...]`. `relate.Vector` cannot be built from Python, so stored vectors are written with `vector($list, 384, FLOAT32)`. The cosine score is `(1 + cos) / 2`, in [0, 1]. Nodes without the property are not in the index.
+- Hybrid search works: `SEARCH n IN (COMBINE (VECTOR INDEX vec_Ticket FOR $v LIMIT $k WEIGHT 1, FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k WEIGHT 1) USING WRRF WITH CONSTANT 60 LIMIT $k) SCORE AS score`. A `COMBINE` can be nested as one weighted source of another. It needs two or more sources, and it needs the `hybrid-search` preview: `relate.connect(path, preview="hybrid-search")` or `RELATE_PREVIEW=hybrid-search`. Without it the statement fails with "preview feature 'hybrid-search' is not enabled".
+- Uniqueness: `CREATE CONSTRAINT Ticket_id IF NOT EXISTS FOR (n:Ticket) REQUIRE n._id IS UNIQUE`. A duplicate raises `relate.IntegrityError`. A plain index on the same property must not exist first, or the constraint is refused.
+- Read-only: `relate.connect(path, read_only=True)` refuses writes. Shortest paths with a type list work: `shortestPath((a {_id: $a})-[:ASSIGNED_TO|BLOCKS*..4]-(b {_id: $b}))`.
+
+**Why `find` fuses in Python instead of with `COMBINE`.** `find` runs one `SEARCH` per allowed index and fuses the vector ranking and the keyword ranking in Python with RRF, k = 60, as section 9 says. Two reasons. First, ranking may only use properties the scope shows, so indexes are per property (section 6) and one label can have several sources of each kind; `COMBINE` fuses by rank within each source, so the top hit of an unrelated label would tie the top hit of the right one, while cosine scores compare across labels and can be merged by value first. Second, `COMBINE` sits behind a preview gate whose grammar may still change (Relate ADR-0379). The verified syntax stays here and in the spike, so a later version can move one retriever into `COMBINE` if the gate graduates.
 
 ---
 
@@ -215,6 +226,18 @@ FIXES       = { from = ["Commit"], to = ["Ticket"] }
 ```
 
 Each node also gets two system properties written by Edgewise: `_id` (stable, `Label:key`) and `_embedding` (vector, when `embed` is set). One vector index per embedded label, named `vec_<label>`. System properties are never returned to agents.
+
+**Per-property indexes (decided Dec 1).** A scope can hide a property, and a hidden property must not shape ranking either: if the `no-people` scope ranked tickets by an embedding of title and body, an agent could learn what the hidden bodies say from the order of the results. So:
+- One full-text index per `search` property: `ft_<Label>_<prop>`. One index per property also keeps keyword statistics (term frequencies) free of hidden text.
+- `vec_<Label>` on `_embedding` covers all `embed` properties together and is used only when the scope shows all of them. When a label embeds more than one property, each one also gets `_emb_<prop>` and `vec_<Label>_<prop>`, used when the scope shows only some.
+- A test rewrites hidden text (every ticket body, a person's name) and checks that `find` under `no-people` returns exactly the same nodes in the same order, and that the same rewrite does change results under `open`.
+
+**Other schema details (decided Dec 1).**
+- `[store] analyzer` names the full-text analyzer (default `english`).
+- `title` per label lists the properties that make the short line agents see for a node; only visible ones are used.
+- A scope that shows a label must show its key, because the key is part of every node id.
+- The store keeps the schema text it was built from in a meta node (`EdgewiseMeta`, never in any scope), with the store id, the schema digest and the embedding model. `Store.open` reads the schema from the store, so a store and its schema cannot drift apart.
+- Derived index names must be unique; the schema loader rejects a schema where two would collide.
 
 ---
 
@@ -319,8 +342,10 @@ ew.end(s) -> SessionSummary
 ```
 
 **Semantics**
-- `find`: hybrid search over allowed labels only: vector top-k on `_embedding` (query embedded locally) fused with keyword top-k (reciprocal rank fusion, k = 60). Returns `NodeView`s (allowed properties only, plus `_id` and label). This is the only entry point; agents cannot name arbitrary nodes they have not been shown, except by `_id`s returned earlier in the same session.
-- `neighbors`: all allowed edges out of and into the node, grouped by type, each with the neighbor's `NodeView` summary (a short title line, not the full text).
+- `find`: hybrid search over allowed labels only: vector top-k (query embedded locally) fused with keyword top-k (reciprocal rank fusion, k = 60). The vector ranking takes each node's best score over the vector indexes the scope allows (section 6); the keyword ranking takes each node's best score over the full-text indexes of its visible `search` properties; ties go by `_id`, so results are deterministic. Returns `NodeView`s (allowed properties only, plus `_id` and label). This is the only entry point; agents cannot name arbitrary nodes they have not been shown, except by `_id`s returned earlier in the same session.
+- `neighbors`: all allowed edges out of and into the node, grouped by type, each with the neighbor's `NodeView` summary (a short title line, not the full text: `props` is empty).
+- Library results are models, not bare lists (`FindResult`, `NeighborsResult`, ...), because every response carries `session_id` and, from Dec 2, `budget` and `budget_exhausted`.
+- A hidden label, property or relationship type gets the same error as one that does not exist ("Unknown label 'Person'."), so errors do not reveal what a scope hides.
 - `next_hop`: `neighbors` ranked by how well the neighbor matches `goal` (cosine of the neighbor's embedding against the goal's), top-k. This is the "typed choice" tool: the agent picks a hop from real options.
 - `path`: shortest allowed path up to `max_hops` (bounded by the scope's limit), using only allowed types, directions and labels. Returns nodes and edges in order.
 - `answer`: the agent states its answer and the `_id`s it rests on; Edgewise checks every cited `_id` was returned in this session, builds the provenance path, stores the answer under `.edgewise/answers/`, and returns an `answer_id`.
