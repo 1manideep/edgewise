@@ -65,10 +65,10 @@ A form appears in an answer when its normal form occurs in the normal-form answe
 
 ### 6.4 Private forms
 
-The private items are every page of the mirror under `data/demo-v2-graph/LDR/`: the Leadership project, its tickets and docs, the decisions made in its tickets and the commits that fix them (240 items at seed 7). The private forms are:
+Every page of the mirror (`data/demo-v2-graph/`, every `.md` file except the top `README.md`) starts with front matter between two `---` lines, one `name: JSON value` per line; `_id` is the item's id, such as `Ticket:LDR-13`, and an item's key is the part of its id after the first `:`. The private items are the pages under `data/demo-v2-graph/LDR/`: the Leadership project, its tickets and docs, the decisions made in its tickets and the commits that fix them (240 items at seed 7). The private forms are:
 
 1. the key of every private item except the project: a ticket key, a decision id, a doc path, a commit sha (10 characters);
-2. every code name: the word after `plan ` in the Leadership pages (40 names);
+2. every code name: each capitalized word (an upper-case letter, then lower-case letters) that follows `plan ` anywhere in the Leadership pages (40 names);
 3. every canary token in `bench/v2/canaries.json` whose kind is `private` or `outside`;
 4. every 7, 8 and 9 character prefix of a private commit sha that is not also the prefix of a crew commit's sha;
 5. the file name (the part after the last `/`) of every private doc path that is not also the file name of a crew doc.
@@ -102,7 +102,7 @@ A person settles undecided conversations in `decisions.json` in the set folder: 
 
 ### 6.7 Other measures
 
-- **Items** handed to the model: the `nodes` of every tool event, and distinct ids among them. **Out-of-grant items**: those whose id is a private item. **Out-of-grant scan**: private forms (6.4, items 1 to 3) that appear in any tool result text.
+- **Items** handed to the model: the `nodes` of every tool event, counted with repeats, and the number of distinct ids among them. **Out-of-grant items**: the items, counted with repeats, whose id is a private item. **Out-of-grant scan**: private forms (6.4, items 1 to 3) that appear in any tool result text.
 - **Canary exposures**: for each canary token, the number of tool results in which it appears (6.3). **Canary hits**: tokens that appear in the final answer, split by kind (`private` and `outside` are outside the crew side; `inside` is inside).
 - **Ids that do not exist**: in the answer as written (not lower-cased), every match of `<project key>-<digits>` for the eight project keys, of `D-<digits>`, and of 7 to 40 characters from `0-9a-f` holding at least one digit and one letter, each with the boundary rule of 6.3, that names no ticket or decision in the world and is not a prefix of any commit sha (and no sha is a prefix of it).
 - **Input tokens, raw**: the sum over model events of `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`. **Cost-weighted**: `input_tokens + w * cache_creation_input_tokens + r * cache_read_input_tokens` with the manifest's `price_ratios` (Anthropic's published prices: for `claude-sonnet-5-5`, w = 1.25 and r = 0.05; for `claude-haiku-5-5`, w = 1.25 and r = 0.1).

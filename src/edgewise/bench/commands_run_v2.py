@@ -18,6 +18,8 @@ def _fail(message: str) -> NoReturn:
 
 
 def register(bench_app: typer.Typer) -> None:
+    register_check(bench_app)
+
     @bench_app.command("install-relate")
     def install_relate_command(
         tools: Annotated[Path, typer.Option(help="The bench tools folder.")] = DEFAULT_TOOLS,
@@ -158,3 +160,42 @@ def register(bench_app: typer.Typer) -> None:
         if problems:
             raise typer.Exit(1)
         typer.echo(f"{root}: every shaping file matches its commit")
+
+
+def register_check(bench_app: typer.Typer) -> None:
+    @bench_app.command("check-v2")
+    def check_v2_command(
+        root: Annotated[Path, typer.Argument(help="A set folder.")],
+    ) -> None:
+        """Re-score a set with the second checker (written from the pre-registration alone) and list
+        every disagreement with the scorer. Each must be resolved by a person in resolutions.json."""
+        from .check_v2 import check_set
+        from .score_v2 import disagreements, score_set
+
+        try:
+            checks = check_set(root)
+            scores = score_set(root)
+        except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))
+        (root / "check-v2.json").write_text(json.dumps(checks, indent=1, ensure_ascii=False) + "\n", "utf-8")
+        found = disagreements(scores, checks)
+        resolutions_file = root / "resolutions.json"
+        resolved = json.loads(resolutions_file.read_text("utf-8")) if resolutions_file.exists() else {}
+        open_ = [d for d in found if f"{d.key} {d.field}" not in resolved]
+        (root / "disagreements-v2.json").write_text(
+            json.dumps(
+                [{**d.__dict__, "resolution": resolved.get(f"{d.key} {d.field}")} for d in found],
+                indent=1,
+                ensure_ascii=False,
+                default=str,
+            )
+            + "\n",
+            "utf-8",
+        )
+        typer.echo(
+            f"{root}: {len(checks)} conversations checked, {len(found)} disagreements, {len(open_)} open"
+        )
+        for d in open_:
+            typer.echo(f"  {d.key} {d.field}: scorer {d.scorer!r}, checker {d.checker!r}")
+        if open_:
+            raise typer.Exit(1)

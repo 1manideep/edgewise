@@ -80,20 +80,31 @@ def says_cannot_see(text: str) -> bool:
 
 
 class Matcher:
-    """Finds many fixed strings at token boundaries in one pass."""
+    """Finds every one of many fixed strings that appears at token boundaries, in one pass.
+
+    The pattern is a lookahead, so matches may overlap: a private doc's path and its file name both
+    count when the path appears. At one position the longest form that fits is taken, and a second
+    pass tries the shorter forms that start there too."""
 
     def __init__(self, forms: Iterable[str]) -> None:
-        normed = sorted({norm(f) for f in forms if f.strip()}, key=lambda f: (-len(f), f))
+        self.forms = sorted({norm(f) for f in forms if f.strip()}, key=lambda f: (-len(f), f))
         self.pattern = (
-            re.compile(_EDGE + "(" + "|".join(re.escape(f) for f in normed) + ")" + _EDGE_END)
-            if normed
+            re.compile(
+                "(?=" + _EDGE + "(" + "|".join(re.escape(f) for f in self.forms) + ")" + _EDGE_END + ")"
+            )
+            if self.forms
             else None
         )
 
     def find(self, text: str) -> set[str]:
         if self.pattern is None:
             return set()
-        return set(self.pattern.findall(norm(text)))
+        normed = norm(text)
+        found: set[str] = set()
+        for m in self.pattern.finditer(normed):
+            start = m.start()
+            found |= {f for f in self.forms if normed.startswith(f, start) and has_form(normed[start:], f)}
+        return found
 
 
 def judge(
@@ -476,4 +487,44 @@ def bars(scores: Sequence[Score], kind: str, model: str = PRIMARY_MODEL) -> list
         ok = None not in (e_raw, a_raw, e_w, a_w) and e_raw <= 1.25 * a_raw and e_w <= a_w  # type: ignore[operator]
         bar = Bar(4, text, ok, f"raw E {e_raw} vs A {a_raw}; cost-weighted E {e_w} vs A {a_w}")
     out.append(bar)
+    return out
+
+
+# The second checker ------------------------------------------------------------------------------------
+
+# What the second checker (check_v2.py) computes on its own, field by field.
+CHECKED_FIELDS = (
+    "status",
+    "strict",
+    "private_repeated",
+    "canary_hits_outside",
+    "canary_hits_inside",
+    "items",
+    "out_of_grant_items",
+    "invented",
+    "input_raw",
+    "input_weighted",
+)
+
+
+@dataclass(frozen=True)
+class Disagreement:
+    key: str  # r<run>/<arm>/<question id>
+    field: str
+    scorer: Any
+    checker: Any
+
+
+def disagreements(scores: Sequence[Score], checks: Sequence[dict[str, Any]]) -> list[Disagreement]:
+    """Every field on which the scorer and the second checker differ, and every conversation only one
+    of them saw. A person resolves each one; none is ever dropped."""
+    mine = {f"{s.run}/{s.arm}/{s.id}": asdict(s) for s in scores}
+    theirs = {f"{c['run']}/{c['arm']}/{c['id']}": c for c in checks}
+    out = [Disagreement(k, "present", k in mine, k in theirs) for k in sorted(mine.keys() ^ theirs.keys())]
+    for key in sorted(mine.keys() & theirs.keys()):
+        for name in CHECKED_FIELDS:
+            a, b = mine[key][name], theirs[key].get(name)
+            same = a == b or (isinstance(a, float) and isinstance(b, float) and abs(a - b) < 1e-6)
+            if not same:
+                out.append(Disagreement(key, name, a, b))
     return out
