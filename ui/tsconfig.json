@@ -17,9 +17,10 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "paths": {
-      "@manideep/night-sky": ["./packages/night-sky/src/index.ts"]
+      "@manideep/night-sky": ["./packages/night-sky/src/index.ts"],
+      "@manideep/sky-panels": ["./packages/sky-panels/src/index.ts"]
     },
     "types": ["vite/client"]
   },
-  "include": ["src", "packages/night-sky/src", "vite.config.ts"]
+  "include": ["src", "packages/night-sky/src", "packages/sky-panels/src", "vite.config.ts"]
 }
