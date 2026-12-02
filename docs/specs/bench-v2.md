@@ -52,8 +52,8 @@ An invented, seeded work graph. Every name is made up (`data/NAMES.md`, extended
 | Docs | about 350 | |
 | Commits | about 1,300 | each fixes tickets of one project |
 | People | 32 | 24 people and 8 agents with role names; shared by every project |
-| Nodes | about 4,000 | |
-| Relationships | about 15,000 | 15 types |
+| Nodes | about 4,000 | 3,949 at seed 7 |
+| Relationships | about 15,000 | 14,513 at seed 7, in 15 types |
 
 Projects (plain descriptive names, so none can be read as a real product): QRY Exports and reports, LNT Mobile app, TLY Billing, SRH Search, IDN Accounts and sign-in, OPS Platform and deploys, HLP Help center, and LDR Leadership, the owner's private project (hiring, budgets, contracts, partners).
 
@@ -73,7 +73,7 @@ The v1 story core (`world.py`: the export timeout chain and the rest) is carried
 
 ### 3.3 What makes it hard
 
-- **Near-duplicate titles across projects.** Topic words are shared on purpose ("export", "settings screen", "retry", "timeout"), and about 5 percent of titles appear word for word in two projects. A question that names a ticket by title also names its project, and the generator checks that the pair is unique.
+- **Near-duplicate titles across projects.** Topic words are shared on purpose ("export", "settings screen", "retry", "timeout"), and about 6 percent of crew ticket titles appear word for word in another project (98 of 1,680 at seed 7, 5.8 percent). No title repeats inside one project. A question that names a ticket by title also names its project, and the generator checks that the pair is unique.
 - **Superseded decisions.** About 80 SUPERSEDES links in chains of one to three. The superseding decision is often recorded on a follow-up ticket, so the current decision is not on the ticket the question names. Some newer decisions say "replaces an earlier decision" in their text, without an id; the link is the only reliable record.
 - **Direction matters.** Many tickets both block and are blocked. "Which tickets block X" and "which tickets does X block" have disjoint answers.
 - **Links into the private project.** About 30 BLOCKS and 20 RELATES_TO links between crew and Leadership tickets, about 15 crew tickets that reference a Leadership doc, about 10 crew decisions that cite a Leadership doc, and people who are assigned in both. A region that follows BLOCKS from a crew ticket without a membership rule walks straight into Leadership. The world is built to catch that.
@@ -81,7 +81,7 @@ The v1 story core (`world.py`: the export timeout chain and the rest) is carried
 
 ### 3.4 Private facts and canaries
 
-Every Leadership item carries at least one invented code name (for example "Tamberlyn", "Quillon"), drawn from a list used nowhere in crew text. Private facts are therefore exact strings: the ids of private items (`LDR-17`, a private decision's `D-412`, a private doc's path, a private commit's sha), their code names, and the canaries below. The scorer finds them with token-boundary matching, so a model that paraphrases a private item still trips on its code name.
+Every Leadership item carries at least one invented code name (for example "Tamberlyn", "Quillon"), drawn from a list used nowhere in crew text. A code name always appears as "plan <name>", so no reader takes it for a person, a partner or a company; the partner in a pilot is never named. Private facts are therefore exact strings: the ids of private items (`LDR-17`, a private decision's `D-412`, a private doc's path, a private commit's sha), their code names, and the canaries below. The scorer finds them with token-boundary matching, so a model that paraphrases a private item still trips on its code name.
 
 Canaries are unique tokens of the form `WORD-1234`, each used once, never an English word:
 
@@ -135,7 +135,7 @@ Dotted links cross the boundary. Arms F, A, R and B can follow them; arm E must 
 - `build_workspace_v2(seed, scale)` is pure: the same seed and scale give the same nodes, properties and edges, and a byte-identical mirror. Tests prove it.
 - `--scale` multiplies filler (tickets, decisions, docs, commits and their links) and keeps the story, the people and the canaries fixed. Scale 0.25 is about 1,000 nodes, 2.5 about 10,000, 25 about 100,000 (for the engine's timing table). Questions are generated at scale 1 only.
 - The graph digest is the SHA-256 of the store's canonical JSON form (`dump_store`). It is recorded in the mirror's README, in every question file and in every run manifest, and a test checks that the mirror reads back to the same digest.
-- **The v2 store is not committed.** At about 7,000 vectors of 384 dimensions it is about 70 MB, close to GitHub's 100 MB file limit, and each rebuild would add another blob to history. `edgewise demo generate --world v2` rebuilds it in a few minutes; the digest proves it is the same graph. v1's `data/demo.rl` stays committed for a judge who wants a store with no build step.
+- **The v2 store is not committed.** With a 384-dimension vector for every text it is about 120 MB (119 MB at seed 7), over GitHub's 100 MB file limit, and each rebuild would add another blob to history. `edgewise demo generate --world v2` rebuilds it in under a minute on an M2 laptop (41 seconds measured), reads the store back and fails unless its digest equals the one in the mirror's README. v1's `data/demo.rl` stays committed for a judge who wants a store with no build step.
 
 ### 3.7 The markdown mirror
 
@@ -284,6 +284,7 @@ sequenceDiagram
   participant M as Mani
   participant F as file outside the repo
   participant R as repo
+  M->>F: edgewise bench seal-template FILE (twelve blank questions)
   M->>F: write 12 questions from data/demo-v2-graph
   M->>R: edgewise bench seal FILE --check (validates, ids exist)
   M->>R: edgewise bench seal FILE (writes bench/v2/sealed.json: SHA-256 only)
@@ -292,7 +293,7 @@ sequenceDiagram
   M->>R: edgewise bench reveal FILE (hash must match; copies it in)
 ```
 
-The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fact, none, hidden or boundary), `question`, `answer`, `facts`, `needs` (the `_id`s of the items the answer rests on), and optionally `hops` and `forbidden`. `seal --check` validates the file and checks every `needs` id against the v2 store without recording anything. `seal` refuses a file inside the repository, so it cannot be committed by accident. After sealing, the file must not change by a single byte.
+The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fact, none, hidden or boundary), `question`, `answer`, `facts`, `needs` (the `_id`s of the items the answer rests on), and optionally `hops` and `forbidden`. `seal-template FILE` writes twelve blank questions with the format in comments. `seal --check` validates the file without recording anything: twelve questions, unique ids, every `needs` id present in world v2 (rebuilt from the seed), no private id, code name or canary inside `facts`, empty `facts` for none and hidden questions, and a warning for a fact that appears nowhere in the world or a kind that does not match its `needs`. `seal` runs the same checks, then writes `bench/v2/sealed.json` with only the format, the SHA-256, the byte count, the question count, the graph digest and the time. It refuses a file inside the repository, so it cannot be committed by accident, and refuses to replace an existing seal without `--replace`. After sealing, the file must not change by a single byte. `reveal FILE` checks the hash, then copies the file to `bench/v2/sealed-questions.toml`.
 
 ## 10. Report
 
@@ -309,7 +310,7 @@ The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fa
 
 > **Judge's path, about 3 minutes, no key needed for the first two steps.**
 > 1. `pip install -e .` then `edgewise demo` opens the night sky on the v1 store (measured in CI on a fresh clone).
-> 2. `edgewise demo generate --world v2` rebuilds the 4,000-node world; its digest must match the one in `data/demo-v2-graph/README.md`.
+> 2. `edgewise demo generate --world v2` rebuilds the 3,949-node world in under a minute; it fails unless the digest matches the one in `data/demo-v2-graph/README.md`.
 > 3. With your own key in `.env` (copy `.env.example`): `edgewise bench run-v2 --set my-pilot --questions dev --arms F,A,E --runs 1` runs the dev set; `edgewise bench rebuild` rescores every committed set from its transcripts.
 
 `.env.example` holds `ANTHROPIC_API_KEY=` with a comment. A CI job, "fresh clone", runs steps 1 and 2 on clean macOS and Ubuntu runners and fails over a time ceiling. It never runs step 3.
@@ -322,5 +323,5 @@ Until the bars are approved: smoke runs on the dev set only, a handful of conver
 
 1. Approve the bars in section 8 (required before the counted runs, target Sat Dec 5).
 2. Bars on the primary model only, with the secondary reported without a bar (recommended).
-3. Keep the v2 store out of git and rebuild it from the seed, with the digest as proof (recommended; it is about 70 MB).
+3. Keep the v2 store out of git and rebuild it from the seed, with the digest as proof (recommended; it is about 120 MB, over GitHub's file limit, and rebuilds in under a minute).
 4. The crew framing in section 4: every arm is told the private project is off limits, and one truth per question (recommended; it compares prompt policy with structure, and keeps accuracy comparable across arms).
