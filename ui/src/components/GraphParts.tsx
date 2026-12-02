@@ -1,28 +1,45 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from "react";
 import { api, type GraphEdge, type GraphNode, type NodeEdge, type SchemaResponse } from "../lib/api";
 import { keyOf, plural, propText } from "../lib/format";
 import { useFetch } from "../lib/useFetch";
-import { EDGE_STYLES, edgeStyle, LABEL_ORDER, labelStyle } from "../lib/visual";
+import { EDGE_STYLES, edgeStyle, LABEL_ORDER, labelStyle, shapeSvgPath } from "../lib/visual";
+import { LINE_CSS, starCss, starKind } from "./sky";
 import { ErrorBlock, LabelBadge, LabelIcon, Spinner, StatusTag } from "./ui";
 
 // ---------------------------------------------------------------------------------------------------
-// Legend: each label with its shape and color, each relationship type with its line pattern.
+// Legend: a star atlas key in one slim line along the bottom of the sky. Each kind of star with its
+// colour, chart symbol and count, then the kinds of line in a small panel that opens above it. The
+// sky is fitted above the strip, so it never covers a star. Counts are what this viewpoint can see.
 
-function EdgeSample({ type, faded }: { type: string; faded: boolean }) {
-  const st = edgeStyle(type);
+function StarGlyph({ label }: { label: string }) {
+  const kind = starKind(label);
+  const st = labelStyle(label);
+  const size = Math.round(4 + (kind.base ?? 0.2) * 5);
   return (
-    <svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true" style={{ opacity: faded ? 0.4 : 1 }}>
+    <span className={`star-swatch ${kind.spikes ? "has-spikes" : ""}`} aria-hidden="true" style={{ "--star": starCss(label), "--size": `${size}px` } as CSSProperties}>
+      <svg width="18" height="18" viewBox="0 0 18 18" className="star-symbol">
+        <path d={shapeSvgPath(st.shape, 9, 9, 7)} fill="none" stroke="currentColor" strokeWidth="0.8" />
+      </svg>
+    </span>
+  );
+}
+
+function EdgeSample({ type }: { type: string }) {
+  const st = edgeStyle(type);
+  const alpha = Math.min(1, 0.45 + st.alpha);
+  return (
+    <svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true">
       <line
         x1="1"
         y1="5"
         x2={st.arrow ? 27 : 33}
         y2="5"
-        stroke="#c4cddc"
-        strokeOpacity={Math.min(1, st.alpha + 0.4)}
-        strokeWidth={Math.max(1.1, st.width)}
+        stroke={LINE_CSS}
+        strokeOpacity={alpha}
+        strokeWidth={Math.max(1, st.width * 0.8)}
         strokeDasharray={st.dash.join(" ") || undefined}
       />
-      {st.arrow && <path d="M33 5 27 1.8V8.2Z" fill="#c4cddc" fillOpacity={Math.min(1, st.alpha + 0.4)} />}
+      {st.arrow && <path d="M33 5 27 1.8V8.2Z" fill={LINE_CSS} fillOpacity={alpha} />}
     </svg>
   );
 }
@@ -31,95 +48,98 @@ export function Legend({
   schema,
   nodes,
   edges,
-  scoped,
   open,
   onToggle,
+  ref,
 }: {
   schema: SchemaResponse;
+  /** What is drawn: in an agent's view, only what its grant reaches. */
   nodes: GraphNode[];
   edges: GraphEdge[];
-  scoped: boolean;
   open: boolean;
   onToggle: () => void;
+  ref?: Ref<HTMLElement>;
 }) {
   const panelId = useId();
+  const linesId = useId();
+  const [lines, setLines] = useState(false);
+  const linesRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(() => {
-    const byLabel = new Map<string, { all: number; inScope: number }>();
-    for (const n of nodes) {
-      const c = byLabel.get(n.label) ?? { all: 0, inScope: 0 };
-      c.all += 1;
-      if (n.in_scope) c.inScope += 1;
-      byLabel.set(n.label, c);
-    }
-    const byType = new Map<string, { all: number; inScope: number }>();
-    for (const e of edges) {
-      const c = byType.get(e.type) ?? { all: 0, inScope: 0 };
-      c.all += 1;
-      if (e.in_scope) c.inScope += 1;
-      byType.set(e.type, c);
-    }
+    const byLabel = new Map<string, number>();
+    for (const n of nodes) byLabel.set(n.label, (byLabel.get(n.label) ?? 0) + 1);
+    const byType = new Map<string, number>();
+    for (const e of edges) byType.set(e.type, (byType.get(e.type) ?? 0) + 1);
     return { byLabel, byType };
   }, [nodes, edges]);
+
+  // The lines panel closes on Escape or a click anywhere else.
+  useEffect(() => {
+    if (!lines) return;
+    const away = (e: PointerEvent) => {
+      if (!linesRef.current?.contains(e.target as Node)) setLines(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setLines(false);
+    };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [lines]);
 
   const labels = [
     ...LABEL_ORDER.filter((l) => l in schema.labels),
     ...Object.keys(schema.labels).filter((l) => !LABEL_ORDER.includes(l)),
-  ];
+  ].filter((l) => counts.byLabel.has(l));
   const types = [
     ...Object.keys(EDGE_STYLES).filter((t) => t in schema.relationships),
     ...Object.keys(schema.relationships).filter((t) => !(t in EDGE_STYLES)),
-  ];
+  ].filter((t) => counts.byType.has(t));
 
   return (
-    <section className={`legend ${open ? "is-open" : ""}`} aria-label="Legend">
-      <button type="button" className="legend-toggle" aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+    <section className={`legend ${open ? "is-open" : ""}`} aria-label="Legend" ref={ref}>
+      <button type="button" className="legend-toggle legend-main" aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="chev">
           <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
         Legend
       </button>
       <div id={panelId} className="legend-body" hidden={!open}>
-        <div className="legend-col">
-          <h3 className="eyebrow">Nodes</h3>
-          <ul>
-            {labels.map((l) => {
-              const c = counts.byLabel.get(l) ?? { all: 0, inScope: 0 };
-              const none = scoped && c.inScope === 0;
-              return (
-                <li key={l} className={none ? "is-out" : ""}>
-                  <LabelIcon label={l} size={13} faded={none} />
-                  <span className="legend-name">{labelStyle(l).plural}</span>
-                  <span className="legend-count">
-                    {scoped ? (none ? `hidden, ${c.all}` : c.inScope === c.all ? c.all : `${c.inScope} of ${c.all}`) : c.all}
-                  </span>
-                </li>
-              );
-            })}
+        <ul className="legend-stars">
+          {labels.map((l) => (
+            <li key={l}>
+              <StarGlyph label={l} />
+              <span className="legend-name">{labelStyle(l).plural}</span>
+              <span className="legend-count">{counts.byLabel.get(l)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="legend-note">Brighter stars have more edges</p>
+        <div className="legend-lines-wrap" ref={linesRef}>
+          <button
+            type="button"
+            className="legend-toggle legend-lines"
+            aria-expanded={lines}
+            aria-controls={linesId}
+            onClick={() => setLines((v) => !v)}
+          >
+            Lines <span className="count">{types.length}</span>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="chev">
+              <path d="M3 7.5 6 4.5 9 7.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </button>
+          <ul id={linesId} className="legend-lines-list" hidden={!lines}>
+            {types.map((t) => (
+              <li key={t}>
+                <EdgeSample type={t} />
+                <span className="legend-name mono">{t}</span>
+                <span className="legend-count">{counts.byType.get(t)}</span>
+              </li>
+            ))}
           </ul>
         </div>
-        <div className="legend-col">
-          <h3 className="eyebrow">Relationships</h3>
-          <ul>
-            {types.map((t) => {
-              const c = counts.byType.get(t) ?? { all: 0, inScope: 0 };
-              const none = scoped && c.inScope === 0;
-              return (
-                <li key={t} className={none ? "is-out" : ""}>
-                  <EdgeSample type={t} faded={none} />
-                  <span className="legend-name mono">{t}</span>
-                  <span className="legend-count">
-                    {scoped ? (none ? "hidden" : c.inScope === c.all ? c.all : `${c.inScope} of ${c.all}`) : c.all}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        {scoped && (
-          <p className="legend-note">
-            <span className="hull-swatch" aria-hidden="true" /> Shaded: what this grant can reach. Faint: outside it.
-          </p>
-        )}
       </div>
     </section>
   );

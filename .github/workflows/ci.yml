@@ -40,5 +40,8 @@ jobs:
       - name: Build the UI
         working-directory: ui
         run: npm ci && npm run build
+      - name: UI tests (walk timing, layout, the grant rule, bench caption)
+        working-directory: ui
+        run: npm test
       - name: The committed build matches the source
         run: git diff --exit-code -- src/edgewise/ui_static

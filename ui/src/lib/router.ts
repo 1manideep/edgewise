@@ -50,10 +50,11 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
 }
 
 /** Build a /graph URL that keeps only the parameters that are set. */
-export function graphHref(params: { view?: string | null; node?: string | null; walk?: string | null }): string {
+export function graphHref(params: { view?: string | null; node?: string | null; walk?: string | null; speed?: number | null }): string {
   const q = new URLSearchParams();
   if (params.view) q.set("view", params.view);
   if (params.walk) q.set("walk", params.walk);
+  if (params.walk && params.speed && params.speed !== 1) q.set("speed", String(params.speed));
   if (params.node) q.set("node", params.node);
   const s = q.toString();
   return s ? `/graph?${s}` : "/graph";

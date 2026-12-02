@@ -1,10 +1,12 @@
+import { regionColor, type SkyRegion, type SkyWalk } from "@manideep/night-sky";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import GraphCanvas, { edgeKey, type GraphHighlight } from "../components/GraphCanvas";
+import GraphCanvas, { edgeKey } from "../components/GraphCanvas";
 import { GraphSearch, Legend, NodePanel } from "../components/GraphParts";
 import { ErrorBlock, LoadingBlock, Spinner } from "../components/ui";
 import { activeGrant, api, type Agent, type GraphResponse, type SchemaResponse } from "../lib/api";
 import { plural } from "../lib/format";
 import { useReceipts } from "../lib/live";
+import { visibleSky } from "../lib/skyView";
 import { graphHref, navigate, type Route } from "../lib/router";
 import { useFetch } from "../lib/useFetch";
 import { useMedia } from "../lib/useMedia";
@@ -29,10 +31,17 @@ function viewpoints(agents: Agent[], schema: SchemaResponse): { agents: Viewpoin
   return { agents: forAgents, scopes };
 }
 
+const SPEEDS = [1, 2, 4];
+
 export default function GraphScreen({ route, schema }: { route: Route; schema: SchemaResponse }) {
   const view = route.query.get("view") ?? "";
   const selected = route.query.get("node");
   const walkId = route.query.get("walk");
+  const speedParam = Number(route.query.get("speed") ?? 1);
+  const speed = SPEEDS.includes(speedParam) ? speedParam : 1;
+  const speedId = useId();
+  const [replay, setReplay] = useState(0);
+  const [progress, setProgress] = useState<{ step: number; steps: number; done: boolean } | null>(null);
   const wide = useMedia("(min-width: 900px)");
   const [legendOpen, setLegendOpen] = useState(() => window.matchMedia("(min-width: 900px)").matches);
   const [focus, setFocus] = useState<{ id: string; seq: number; reveal?: boolean } | null>(null);
@@ -77,20 +86,41 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     }
   }, [walk.data, agents.data]);
 
-  const highlight: GraphHighlight | null = useMemo(() => {
+  // A walk replays on the sky at the pace it really happened (divided by the speed), each step drawing
+  // its lines from the star already lit; the answer's path lights last.
+  const skyWalk: SkyWalk | null = useMemo(() => {
     const w = walk.data;
     if (!w) return null;
-    const walkedNodes = new Set<string>();
-    const walkedEdges = new Set<string>();
-    for (const st of w.steps) {
-      for (const n of st.nodes) walkedNodes.add(n);
-      for (const [a, t, b] of st.edges) walkedEdges.add(edgeKey(a, t, b));
-    }
+    const steps = w.steps.map((st, i) => {
+      const at = Date.parse(st.at);
+      return {
+        at: Number.isFinite(at) ? at : i * 1000,
+        stars: st.nodes,
+        links: st.edges.map(([a, t, b]) => edgeKey(a, t, b)),
+      };
+    });
     const answer = w.answers[w.answers.length - 1];
-    const pathNodes = new Set(answer?.nodes.map((n) => n.id) ?? []);
-    const pathEdges = new Set((answer?.edges ?? []).map(([a, t, b]) => edgeKey(a, t, b)));
-    return { pathNodes, pathEdges, walkedNodes, walkedEdges };
-  }, [walk.data]);
+    const path = (answer?.edges ?? []).map(([a, t, b]) => edgeKey(a, t, b));
+    return { id: `${w.id}:${replay}`, steps, path, speed };
+  }, [walk.data, replay, speed]);
+  useEffect(() => setProgress(null), [walkId]);
+
+  // Each agent's grant, so the owner's view can show it as a nebula in the agent's colour.
+  const grantList = useMemo(
+    () => (scope === null && !view ? vps.agents.filter((v) => !v.disabled && v.scope) : []),
+    [scope, view, vps],
+  );
+  const grantKey = grantList.map((v) => `${v.name}=${v.scope}`).join(",");
+  const grants = useFetch(
+    (s) =>
+      Promise.all(
+        grantList.map(async (v) => ({
+          name: v.name,
+          ids: (await api.graph(v.scope, s)).nodes.filter((n) => n.in_scope).map((n) => n.id),
+        })),
+      ),
+    grantKey || "none",
+  );
 
   useReceipts((rows) => {
     const ids = new Set<string>();
@@ -99,17 +129,18 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   });
 
   const setQuery = useCallback(
-    (patch: { view?: string | null; node?: string | null; walk?: string | null }, replace = true) => {
+    (patch: { view?: string | null; node?: string | null; walk?: string | null; speed?: number | null }, replace = true) => {
       navigate(
         graphHref({
           view: patch.view !== undefined ? patch.view : view || null,
           node: patch.node !== undefined ? patch.node : selected,
           walk: patch.walk !== undefined ? patch.walk : walkId,
+          speed: patch.speed !== undefined ? patch.speed : speed,
         }),
         { replace },
       );
     },
-    [view, selected, walkId],
+    [view, selected, walkId, speed],
   );
 
   const onSelect = useCallback((id: string | null) => setQuery({ node: id }), [setQuery]);
@@ -122,6 +153,18 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   );
 
   const hasGraph = shown !== null;
+  // The legend is a strip along the bottom; the sky is fitted above it, so it never covers a star.
+  const legendRef = useRef<HTMLElement>(null);
+  const [legendH, setLegendH] = useState(0);
+  useLayoutEffect(() => {
+    const el = legendRef.current;
+    if (!el) return;
+    const apply = () => setLegendH(el.offsetHeight);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasGraph]);
   useLayoutEffect(() => {
     const el = toolbarRef.current;
     if (!el) return;
@@ -156,11 +199,23 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   const nodeTitle = selected ? (data.nodes.find((n) => n.id === selected)?.title ?? selected) : "";
   const inNodes = data.nodes.filter((n) => n.in_scope).length;
   const inEdges = data.edges.filter((e) => e.in_scope).length;
-  // A grant that covers everything draws like the owner view: no hull, nothing faded.
+  // A grant that covers everything draws like the owner view.
   const partial = scoped && (inNodes < data.nodes.length || inEdges < data.edges.length);
-  const summary = scoped
-    ? `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}. Seen as ${current.name}: ${inNodes} nodes and ${inEdges} edges inside the grant, the rest faded.`
-    : `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}, all visible to the owner.`;
+  const sky = partial ? visibleSky(data) : { nodes: data.nodes, edges: data.edges, revealFrom: null };
+  const regions: SkyRegion[] = partial
+    ? [{ id: current.value, color: regionColor(current.value), stars: sky.nodes.map((n) => n.id) }]
+    : (grants.data ?? [])
+        .filter((g) => g.ids.length > 0 && g.ids.length < data.nodes.length)
+        .map((g) => ({
+          id: g.name,
+          color: regionColor(g.name),
+          stars: g.ids,
+          // A grant that reaches most of the sky is a fainter glow, so the stars still lead.
+          intensity: Math.max(0.35, Math.min(1, 1.25 - g.ids.length / data.nodes.length)),
+        }));
+  const summary = partial
+    ? `Seen as ${current.name}: ${plural(inNodes, "node")} and ${plural(inEdges, "edge")} inside the grant. Nothing outside it is drawn.`
+    : `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}, all visible ${scoped ? `to ${current.name}` : "to the owner"}.`;
   const switching = graph.status === "loading" || (shown.scope ?? null) !== (scope ?? null);
   const answer = walk.data?.answers[walk.data.answers.length - 1];
 
@@ -203,7 +258,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
             {current.disabled && current.value && <option value={current.value}>{current.value} (unknown)</option>}
           </select>
         </div>
-        <GraphSearch nodes={data.nodes} onPick={pick} />
+        <GraphSearch nodes={sky.nodes} onPick={pick} />
         <p className="graph-count muted small" aria-live="polite">
           {switching ? (
             <Spinner label="Loading viewpoint" />
@@ -238,11 +293,19 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           scoped={partial}
           selectedId={selected}
           onSelect={onSelect}
-          highlight={highlight}
+          walk={skyWalk}
+          onWalkProgress={setProgress}
+          regions={regions}
+          revealFrom={sky.revealFrom}
+          skyGain={partial ? 0.5 : 1}
           focus={focus}
           flash={flash}
-          rightInset={selected && wide ? 400 : 0}
-          topInset={walkId ? Math.max(bannerH, toolbarH) : toolbarH}
+          insets={{
+            top: walkId ? Math.max(bannerH, toolbarH) : toolbarH,
+            right: selected && wide ? 400 : 0,
+            bottom: legendH + 16,
+            left: 0,
+          }}
           summary={summary}
         />
         {walkId && (
@@ -253,7 +316,9 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
               <>
                 <span className="walk-banner-text">
                   Walk <span className="mono">{walk.data.id.slice(0, 8)}</span> by <strong>{walk.data.agent}</strong>:{" "}
-                  {plural(walk.data.steps.length, "step")}
+                  {progress && !progress.done
+                    ? `step ${progress.step} of ${progress.steps}`
+                    : plural(walk.data.steps.length, "step")}
                   {answer ? `, the answer rests on ${plural(answer.nodes.length, "node")}` : ", no answer yet"}.
                 </span>
                 <span className="walk-key" aria-hidden="true">
@@ -262,20 +327,45 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
               </>
             )}
             <span className="walk-banner-actions">
+              {walk.data && (
+                <>
+                  <label htmlFor={speedId} className="sr-only">
+                    Replay speed
+                  </label>
+                  <select
+                    id={speedId}
+                    className="select select-small"
+                    value={speed}
+                    onChange={(e) => {
+                      setQuery({ speed: Number(e.target.value) });
+                      setReplay((r) => r + 1);
+                    }}
+                  >
+                    {SPEEDS.map((x) => (
+                      <option key={x} value={x}>
+                        {x}x
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn btn-small" onClick={() => setReplay((r) => r + 1)}>
+                    Replay
+                  </button>
+                </>
+              )}
               <a className="btn btn-small" href={`/walks/${encodeURIComponent(walkId)}`}>
                 Open in Walks
               </a>
-              <button type="button" className="btn btn-small btn-quiet" onClick={() => setQuery({ walk: null })}>
+              <button type="button" className="btn btn-small btn-quiet" onClick={() => setQuery({ walk: null, speed: null })}>
                 Clear
               </button>
             </span>
           </div>
         )}
         <Legend
+          ref={legendRef}
           schema={schema}
-          nodes={data.nodes}
-          edges={data.edges}
-          scoped={partial}
+          nodes={sky.nodes}
+          edges={sky.edges}
           open={legendOpen}
           onToggle={() => setLegendOpen((o) => !o)}
         />

@@ -1,9 +1,10 @@
 // How labels and relationship types look. Color always comes with a second signal: each label has its
 // own shape and size, and each relationship type its own line pattern.
 //
-// Six hues cannot all stay apart for every kind of color vision, so shape carries identity as well.
-// The hues are muted and warm, so the graph reads as ink drawing, not a chart. Every one keeps at least
-// 5.5:1 against the surface.
+// On the graph every node is a star, and its colour is a star temperature (see components/sky.ts):
+// projects blue white, decisions blue, tickets white, docs yellow, people orange, commits red. The same
+// colours mark labels everywhere else. Colour never stands alone: each label also has a shape, drawn as
+// a chart symbol when the sky is zoomed in, and in icons, and the label is named in words.
 
 export type Shape = "hexagon" | "circle" | "diamond" | "triangle" | "square" | "ring";
 
@@ -15,12 +16,12 @@ export interface LabelStyle {
 }
 
 export const LABEL_STYLES: Record<string, LabelStyle> = {
-  Project: { color: "#9c8fff", shape: "hexagon", radius: 13, plural: "Projects" },
-  Ticket: { color: "#d4b896", shape: "circle", radius: 4.6, plural: "Tickets" },
-  Decision: { color: "#e8845a", shape: "diamond", radius: 6, plural: "Decisions" },
-  Person: { color: "#c98bc2", shape: "triangle", radius: 7.5, plural: "People" },
-  Doc: { color: "#7faf7f", shape: "square", radius: 5.4, plural: "Docs" },
-  Commit: { color: "#8e8e96", shape: "ring", radius: 3.8, plural: "Commits" },
+  Project: { color: "#cad8ff", shape: "hexagon", radius: 13, plural: "Projects" },
+  Ticket: { color: "#fff5e6", shape: "circle", radius: 4.6, plural: "Tickets" },
+  Decision: { color: "#96b2ff", shape: "diamond", radius: 6, plural: "Decisions" },
+  Person: { color: "#ffb06c", shape: "triangle", radius: 7.5, plural: "People" },
+  Doc: { color: "#ffde8c", shape: "square", radius: 5.4, plural: "Docs" },
+  Commit: { color: "#ff8e70", shape: "ring", radius: 3.8, plural: "Commits" },
 };
 
 export const LABEL_ORDER = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"];
@@ -128,15 +129,4 @@ export const STATUS = {
   serious: "#eb9a6e",
   critical: "#f08a80",
   neutral: "#a6a39c",
-} as const;
-
-// The surfaces and lights the graph is drawn with. They match the tokens at the top of styles.css.
-export const INK = {
-  surface: "#121214",
-  paper: "#f5f1e8",
-  /** Edges and labels: warm paper white, at the alpha each draw asks for. */
-  line: "237, 233, 224",
-  glow: "#9d93ff",
-  /** The accent's glow as an rgb triple, for halos. */
-  glowRgb: "139, 127, 255",
 } as const;
