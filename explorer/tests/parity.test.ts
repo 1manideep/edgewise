@@ -146,7 +146,7 @@ function replay(t: Transcript): { steps: Step[]; receipts: Transcript["receipts"
           break;
         }
         case "why":
-          result = ew.why(answerId ?? "");
+          result = ew.why((op.answer_id as string | undefined) ?? answerId ?? "");
           break;
         case "end":
           result = ew.end(sid);
@@ -190,7 +190,7 @@ describe("walks: every demo question under every demo scope", () => {
       });
       assert.deepEqual(got.receipts, t.receipts, `${where} receipts`);
     }
-    assert.ok(calls > 900, `only ${calls} calls compared`);
-    assert.ok(refusals > 200, `only ${refusals} refusals compared`);
+    assert.ok(calls > 1200, `only ${calls} calls compared`);
+    assert.ok(refusals > 500, `only ${refusals} refusals compared`);
   });
 });

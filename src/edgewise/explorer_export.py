@@ -33,7 +33,7 @@ from .schema import META_LABEL, Schema
 from .scope import Limits, Scope, ScopeError, compile_scope
 from .store import Store
 from .ui_api import Graph
-from .walker import Edgewise, EdgewiseError
+from .walker import Edgewise, EdgewiseError, rrf
 
 FORMAT = "edgewise-explorer/1"
 ROOT = Path(__file__).resolve().parents[2]
@@ -186,6 +186,11 @@ def _python_cases() -> dict[str, Any]:
         {"session_id": None, "budget": {"hops_left": 8, "items_left": 25, "chars_left": 12000}},
         ["Ticket:QRY-3", "BLOCKS", "Ticket:QRY-7"],
     ]
+    rrf_cases = [
+        [["a", "b", "c"], ["c", "a", "d"]],
+        [[], ["x", "y"]],
+        [["n1", "n2", "n3", "n4"], ["n4", "n3"], ["n2"]],
+    ]
     spaces = ["  a b  ", "\x1ca\x1fb\x85", "\ufeffa\ufeff", "\u3000東京\u2028x\xa0", "\t\n\v\f\r"]
     dump = TypeAdapter(float).dump_json
     return {
@@ -193,6 +198,7 @@ def _python_cases() -> dict[str, Any]:
         "float_json": [[x, dump(x).decode()] for x in floats],
         "float_repr": [[x, repr(x)] for x in floats],
         "canonical": [[obj, json.dumps(obj, sort_keys=True, separators=(",", ":"))] for obj in samples],
+        "rrf": [[lists, [[n, round(score, 12)] for n, score in rrf(lists)]] for lists in rrf_cases],
         "whitespace": [[text, text.strip(), text.rstrip(), text.split()] for text in spaces],
         "sorted": sorted(
             ["b", "B", "a", "_", "-", "é", "z", "\U0001f600", "\uff5e", "Ticket:QRY-12", "Ticket:QRY-3"]
@@ -286,6 +292,7 @@ def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None]
     hidden = "Person:orla"
     if hidden not in s.seen:
         t.call({"op": "neighbors", "node_id": hidden, "types": None}, partial(ew.neighbors, s, hidden))
+    t.call({"op": "neighbors", "node_id": "Ticket", "types": None}, partial(ew.neighbors, s, "Ticket"))
     cites = [i for i in q.needs if i in s.seen]
     answered = t.call(
         {"op": "answer", "text": q.answer, "cites": cites}, partial(ew.answer, s, q.answer, cites)
@@ -293,6 +300,9 @@ def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None]
     if answered is not None:
         t.call({"op": "why"}, partial(ew.why, answered.answer_id))
     t.call({"op": "end"}, partial(ew.end, s))
+    # After the end: a closed session and an unknown answer, each refused.
+    t.call({"op": "find", "text": q.question, "k": 1}, partial(ew.find, s, q.question, k=1))
+    t.call({"op": "why", "answer_id": "0" * 16}, partial(ew.why, "0" * 16))
     return t.steps, t.sid
 
 

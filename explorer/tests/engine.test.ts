@@ -18,9 +18,9 @@ import {
   sorted,
 } from "../src/engine/py.ts";
 import { GENESIS_HASH, ReceiptLog, UNSIGNED } from "../src/engine/receipts.ts";
-import { loadBundle, RelateError, RelateWasm } from "../src/engine/relate.ts";
+import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/relate.ts";
 import { sha256Hex } from "../src/engine/sha256.ts";
-import { pyRound } from "../src/engine/walker.ts";
+import { pyRound, rrf } from "../src/engine/walker.ts";
 import { demoBundle, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
@@ -28,6 +28,7 @@ interface PythonCases {
   float_json: [number, string][];
   float_repr: [number, string][];
   canonical: [unknown, string][];
+  rrf: [string[][], [string, number][]][];
   whitespace: [string, string, string, string[]][];
   sorted: string[];
 }
@@ -42,6 +43,16 @@ describe("Python semantics, checked against Python", () => {
   test("round(x, 4) rounds half to even on the exact binary value", () => {
     assert.ok(py.round4.length > 300);
     for (const [x, want] of py.round4) assert.equal(pyRound(x, 4), want, String(x));
+  });
+
+  test("reciprocal rank fusion, k = 60", () => {
+    for (const [lists, want] of py.rrf) {
+      assert.deepEqual(
+        rrf(lists).map(([n, score]) => [n, Number(score.toFixed(12))]),
+        want,
+        JSON.stringify(lists),
+      );
+    }
   });
 
   test("pydantic's JSON for floats", () => {
@@ -177,6 +188,6 @@ describe("loading the demo store into Relate", () => {
 
   test("a bundle in another format is refused", () => {
     const db = new RelateWasm(relateDb());
-    assert.throws(() => loadBundle(db, { ...demoBundle(), format: "edgewise-explorer/0" }), /format/);
+    assert.throws(() => loadBundle(db, { ...demoBundle(), format: "edgewise-explorer/0" } as unknown as Bundle), /format/);
   });
 });
