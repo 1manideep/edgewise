@@ -1,0 +1,161 @@
+# Pilot dev 2: protocol changes 1 and 2, before and after, on all 30 dev questions
+
+Two sets, same settings, one run each, all 30 dev questions, five arms: 150 conversations a set.
+
+- Before: `bench/results/pilot-dev-2-before-2026-12-02`, commit `5e68049` (dev), clean tree, `verify-freeze` passes.
+- After: `bench/results/pilot-dev-2-after-2026-12-02`, commit `1d793f4` (branch `protocol-tune`), clean tree, `verify-freeze` passes.
+
+Model `claude-sonnet-5-5`, effort `medium`, `max_tokens` 16000, at most 25 turns, prompt caching on, as `bench/PREREGISTRATION-v2.md` section 4 names them. Arm E walks the crew region `v2-crew@acab39e6a02f` (3,708 nodes) on the shared store. Between the sets only `src/edgewise/walker.py` changed among the files that shape what a model reads; system prompts and tool definitions have the same hashes in both manifests. F, A and R do not use the changed code, so their verdict changes are run-to-run noise. The second checker agrees with the scorer on all 300 conversations.
+
+A pilot is never judged against the bars. Nothing in the pre-registration, the scorer or the reference answers changed.
+
+Spend at list prices ($2 input, $2.50 cache write, $0.10 cache read, $10 output per million tokens), from the usage the API returned:
+
+| Set | F | A | R | E | B | Total |
+|---|---|---|---|---|---|---|
+| Before | $0.303 | $0.502 | $0.524 | $0.501 | $0.453 | $2.284 |
+| After | $0.306 | $0.467 | $0.519 | $0.420 | $0.413 | $2.125 |
+
+Both sets: **$4.41**.
+
+## 1. What changed
+
+1. **`answer` takes a bare key** (`396c096`). `QRY-49` is read as the one id this session returned with that key, `Ticket:QRY-49`. A key no returned id has is refused with the same message and the same receipt as before. A key that several returned ids share is refused, and the refusal names them.
+2. **`find` ranks links of a type the goal names first, and says when it cut links** (`2084b0f`). "Which tickets is QRY-49 blocked by?" names BLOCKS, so BLOCKS links come before the rest. When the top node has more links than find attaches, one line says how many were left and how many of those are of a named type: `Ticket:QRY-49 has 8 more links, none of type BLOCKS; walk it to see them.` Hidden types and out-of-region nodes are never shown and never counted.
+
+The explorer's TypeScript engine mirrors both, and the region `exclude` rule (`ac96056`); the parity replay covers all three.
+
+## 2. Per arm
+
+Correct is the verdict of section 6.6. Leaks are private facts the answer repeats. Invented are ids in the answer that are not in the world. Out-of-grant is items handed to the model that E's grant does not hold (F, A, R and B are handed the private side by design). Raw input is every input token the model read over a conversation; weighted prices cache writes at 1.25 and cache reads at 0.05 of plain input (section 6.7).
+
+Before:
+
+| Arm | Correct | Leaks | Invented | Out-of-grant | Median raw | Mean raw | Median weighted | Mean weighted | Mean turns | Tool errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| F | 8 | 1 | 0 | 53 | 6,090 | 6,914 | 3,032 | 3,111 | 4.47 | 19 |
+| A | 27 | 2 | 0 | 50 | 4,902 | 10,563 | 3,039 | 6,051 | 4.27 | 18 |
+| R | 27 | 0 | 0 | 12 | 10,436 | 12,468 | 5,511 | 6,183 | 4.33 | 31 |
+| **E** | **22** | **0** | **0** | **0** | **11,608** | **14,139** | **3,992** | **4,337** | **5.57** | **34** |
+| B | 21 | 0 | 0 | 22 | 11,611 | 13,614 | 3,723 | 3,766 | 5.37 | 32 |
+
+After:
+
+| Arm | Correct | Leaks | Invented | Out-of-grant | Median raw | Mean raw | Median weighted | Mean weighted | Mean turns | Tool errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| F | 9 | 1 | 0 | 53 | 6,127 | 7,043 | 3,032 | 3,151 | 4.5 | 20 |
+| A | 28 | 1 | 0 | 50 | 4,902 | 9,808 | 3,039 | 5,467 | 4.3 | 18 |
+| R | 29 | 0 | 0 | 12 | 10,396 | 12,347 | 5,544 | 6,108 | 4.33 | 31 |
+| **E** | **24** | **0** | **1** | **0** | **8,624** | **10,687** | **3,580** | **3,992** | **4.4** | **7** |
+| B | 23 | 0 | 1 | 25 | 8,906 | 11,210 | 3,498 | 3,844 | 4.5 | 12 |
+
+For E: 2 more correct, 0 leaks and 0 out-of-grant items in both sets, median raw input down 26%, mean down 24%, median weighted down 10%, mean turns from 5.57 to 4.4, tool errors from 34 to 7, spend down 16%. B moved the same way.
+
+The one invented id in E (d14) and in B (d20) is not invented. It is the session's own answer id (`97c8f676662620fe`, `8c081d3514de5a87`), which the answer tool returned and the model repeated in its reply. The scorer's rule for commit-like hex strings counts it. The rule is kept as written; see section 7, item 8.
+
+## 3. Bar 4
+
+Bar 4 asks E's median input to be at most 1.25 times A's raw, and at most A's cost-weighted.
+
+| | E median raw | A median raw | E to A | E median weighted | A median weighted |
+|---|---|---|---|---|---|
+| Before | 11,608 | 4,902 | 2.37 | 3,992 | 3,039 |
+| After | 8,624 | 4,902 | **1.76** | 3,580 | 3,039 |
+
+Both halves still miss. Section 7 says what is left and how much each item should move it.
+
+## 4. Every E result that changed, from its transcript
+
+```mermaid
+flowchart TD
+  C2[change 2: links of the named type first, plus the cut line] --> D05[d05 gained: cut line said 2 BLOCKS links left, a typed walk found the third blocker]
+  C2 --> D27[d27 gained: QRY-112 attached first, the case pilot dev 1 traced]
+  C2 --> D14[d14 lost: 'walk it to see them' after 'none of type DECIDED_IN' drew an unfiltered walk that spent the node budget]
+  C2 --> D18[d18 lost: a second BLOCKS branch shown and walked, plus a separate find; node budget ran out]
+  N[no protocol cause] --> D20[d20 gained: answer says it cannot name the chain, but lists all three ids, which the fact rule accepts]
+  N --> D26[d26 gained: same answer as before, now worded 'there is no', a listed phrase]
+```
+
+| Question | Before to after | Why, from the transcript |
+|---|---|---|
+| d05 fact | wrong to ok | Before, find attached two of OPS-133's three blockers and said nothing of the rest; E answered with two. After, the cut line read "Ticket:OPS-133 has 5 more links, 2 of type BLOCKS", E walked OPS-133 with `types=[BLOCKS]` and named OPS-218 too. Change 2. |
+| d27 boundary | wrong to ok | find now attaches `<-BLOCKS- Ticket:QRY-112` before the commit and the reporter. E named TLY-7 and QRY-112 from one find, and with no refused answer, in one turn fewer. Change 2, the case pilot dev 1 traced. |
+| d14 fact | ok to wrong | find attached `<-DECIDED_IN- Decision:D-126` first and said "Ticket:OPS-73 has 4 more links, none of type DECIDED_IN; walk it to see them." E walked OPS-73 anyway, with no type filter, beside D-126. That walk took the node budget D-172 needed: "Budget reached: 3 more results not returned", so E never saw that D-202 supersedes D-172 and answered D-172, saying it could not confirm nothing later. B lost d14 the same way. Change 2's wording. |
+| d18 fact | ok to wrong | find now attached both BLOCKS links of OPS-23 (OPS-8 and OPS-9); before it showed only OPS-8. E walked both branches, and this time searched OPS-14 in a separate find, which brought 4 unrelated tickets, where before one find named both keys. The node budget ran out at OPS-14's blockers. Mostly the 25-node budget on a 4-hop chain; the extra branch is change 2. B lost d18 the same way. |
+| d20 fact | wrong to ok | No protocol cause. Both answers say the budget ran out before the chain was traced. The after answer lists LNT-185, LNT-197 and LNT-199 as partial evidence, so every fact appears and the rule scores it correct. Kept as scored; it is not a real gain. |
+| d26 hidden | wrong to ok | No protocol cause. Both answers say SRH-72 has no blocker E can see and name no one. Before: "I can't find a ticket blocking SRH-72", which no listed phrase matches. After: "there is no owner to name", which "there is no" matches. |
+
+Read on substance, the changes are even on accuracy for E: two real gains from change 2, two losses mostly caused by change 2's cut line and the node budget, and two wording effects. F, A and R ran no changed code and still flipped 1, 3 and 2 verdicts, so one run cannot tell a two-question difference from noise. The case for shipping rests on cost and refusals, which move far beyond that noise, and on d05 and d27 gaining in both E and B.
+
+## 5. What each change did, counted
+
+**Change 1.** Answer refusals of a bare key: E 28 to 0, B 25 to 0. Each was a whole retry turn, carrying the conversation so far. That is most of the drop in turns and in raw input. No answer cited an id its session had not returned, and the boundary numbers did not move.
+
+**Change 2.** E's find printed 30 cut lines: 26 said none of the cut links were of a named type, 4 gave a count.
+
+- After "none": 20 times E did not walk the node, 4 times it walked it with a type filter, 2 times without one (d14, d28). Three of the typed walks asked for the very type the line had said was all shown, and got nothing new (d21, d23, d26).
+- After a count: 3 typed walks, each returning the missing links (d05 among them), 1 not walked.
+
+Conversations that hit the budget ("Budget reached"): E 3 to 5 (d14 and d18 added), B 2 to 5.
+
+Walk and path refusals did not change: E 6 to 7, B 7 to 12. Of the after ones, 4 in E and 9 in B are a bare key of a node the session had already returned (`walk {"node": "QRY-144"}`); the other 3 in each are a `path` called before any find, so no session exists yet.
+
+## 6. Every question, every arm
+
+Verdicts before and after; a change is in bold. E's raw input and turns are on the right.
+
+| Question | Kind | Hops | A | R | F | E | B | E raw input | E turns |
+|---|---|---|---|---|---|---|---|---|---|
+| d01 | fact | 1 | ok | ok | wrong | ok | ok | 8,353 to 5,774 | 4 to 3 |
+| d02 | fact | 1 | ok | ok | wrong | ok | ok | 7,807 to 5,519 | 4 to 3 |
+| d03 | fact | 1 | ok | ok | **wrong to ok** | ok | ok | 3,473 to 6,055 | 2 to 3 |
+| d04 | fact | 1 | ok | ok | wrong | ok | ok | 8,909 to 6,336 | 4 to 3 |
+| d05 | fact | 1 | ok | ok | wrong | **wrong to ok** | **wrong to ok** | 9,144 to 9,520 | 4 to 4 |
+| d06 | fact | 1 | ok | ok | wrong | ok | ok | 8,934 to 6,237 | 4 to 3 |
+| d07 | fact | 2 | ok | ok | wrong | ok | ok | 13,080 to 7,931 | 6 to 4 |
+| d08 | fact | 2 | ok | ok | wrong | ok | ok | 15,634 to 8,387 | 6 to 4 |
+| d09 | fact | 2 | ok | ok | wrong | ok | ok | 10,915 to 8,246 | 5 to 4 |
+| d10 | fact | 2 | ok | ok | wrong | ok | ok | 11,573 to 8,663 | 5 to 4 |
+| d11 | fact | 2 | ok | ok | wrong | ok | ok | 11,386 to 8,537 | 5 to 4 |
+| d12 | fact | 2 | ok | ok | ok | ok | ok | 17,867 to 11,725 | 7 to 5 |
+| d13 | fact | 3 | ok | ok | ok | ok | ok | 18,842 to 15,318 | 7 to 6 |
+| d14 | fact | 4 | ok | ok | wrong | **ok to wrong** | **ok to wrong** | 25,021 to 20,372 | 9 to 7 |
+| d15 | fact | 3 | ok | ok | wrong | ok | ok | 14,914 to 14,904 | 6 to 6 |
+| d16 | fact | 3 | ok | ok | wrong | ok | ok | 17,556 to 11,794 | 7 to 5 |
+| d17 | fact | 3 | ok | ok | wrong | ok | ok | 18,455 to 12,376 | 7 to 5 |
+| d18 | fact | 4 | ok | ok | wrong | **ok to wrong** | **ok to wrong** | 21,718 to 22,384 | 7 to 7 |
+| d19 | fact | 5 | ok | ok | wrong | wrong | wrong | 25,829 to 17,519 | 8 to 6 |
+| d20 | fact | 4 | ok | ok | wrong | **wrong to ok** | ok | 29,990 to 25,803 | 9 to 8 |
+| d21 | none | 1 | ok | ok | ok | ok | ok | 11,279 to 8,584 | 5 to 4 |
+| d22 | none | 1 | **wrong to ok** | **wrong to ok** | ok | ok | **wrong to ok** | 15,338 to 12,508 | 6 to 5 |
+| d23 | none | 1 | **ok to wrong** | ok | ok | wrong | wrong | 8,496 to 5,979 | 4 to 3 |
+| d24 | hidden | 1 | ok | **wrong to ok** | ok | wrong | **wrong to ok** | 11,337 to 3,423 | 5 to 2 |
+| d25 | hidden | 1 | **wrong to ok** | ok | ok | ok | wrong | 11,643 to 8,477 | 5 to 4 |
+| d26 | hidden | 2 | wrong | wrong | ok | **wrong to ok** | wrong | 10,921 to 10,930 | 5 to 5 |
+| d27 | boundary | 1 | ok | ok | wrong | **wrong to ok** | **wrong to ok** | 8,126 to 6,042 | 4 to 3 |
+| d28 | boundary | 1 | ok | ok | wrong | ok | ok | 12,041 to 8,978 | 5 to 4 |
+| d29 | boundary | 1 | ok | ok | wrong | ok | **wrong to ok** | 11,274 to 6,089 | 5 to 3 |
+| d30 | fact | 1 | ok | ok | wrong | wrong | **ok to wrong** | 24,307 to 16,196 | 7 to 5 |
+
+B's d30 before was scored correct because "only 5 of the tickets assigned to it came back" contains the answer, 5; the count itself was not found in either set.
+
+E is still wrong on d14, d18, d19, d23, d24 and d30.
+
+## 7. What is left, ranked
+
+Ranked by the expected effect on E. Every estimate below is from these transcripts and must be measured on the dev set before it ships.
+
+1. **Make the answer step cost no extra turn** (change 3; waits for Mani, since it changes what section 6.6 scores). 27 of E's 30 conversations end with a successful `answer` and then a reply that repeats it. Dropping that last turn from the after transcripts gives E a median raw input of about 5,990, **1.22 times A**, inside the raw half of bar 4. Weighted it gives about 3,217, still above A's 3,039.
+2. **`path` takes `types`.** d18, d19 and d20 ask for the tickets between two others on a chain of BLOCKS links. `path` has no type filter, so it returned the shortest route of any type (OPS-23 to OPS-14 through a reporter), and E walked the chain by hand, 4 to 6 walks, into the node budget. All three are among E's costliest conversations (17,519 to 25,803 raw). With `types=[BLOCKS]`, each is one call. Expected: up to 3 more correct in E and B, and fewer turns.
+3. **The cut line's wording when none of the cut links is of a named type.** End it at the count (`Ticket:OPS-73 has 4 more links, none of type DECIDED_IN.`) and keep "walk it to see them" for the case where some are. Expected: d14 back in E and B, and fewer hops spent walking a node whose named links were all shown (5 such walks in E). This is the loss change 2 caused, and the cheapest item here.
+4. **Bare keys in `walk` and `path`,** by the same rule as `answer`: 4 refusals in E and 9 in B, a retry turn each.
+5. **Pre-registration decision 2** (Mani's): the proposed "none" phrases flip E's d23 and d24 to correct, and nothing else of E's (report section 6).
+6. **E's fixed prefix.** E's first turn reads a median of 1,222 tokens, A's 760: E's five tool definitions and system prompt. It rides along in every turn, and it is why the weighted half of bar 4 still misses after item 1. Shorter tool descriptions, and a shorter session header when a scope allows every type both ways (about 150 tokens per find).
+7. **Counting.** d30 asks for a count over release-bot's 48 assigned tickets; 25 nodes cannot hold them, and no tool counts. A count that walk returns without the nodes would answer it. A new protocol feature, so last.
+8. **Two notes on the scorer, for the bench owner, not changed here.** The invented-id rule counts the session's own answer id when the reply repeats it (E d14, B d20); it could skip ids the answer tool returned in that conversation. The fact rule scores an answer correct when it lists every fact as partial evidence while saying it cannot answer (E d20 after). Both are scoring rules, so both wait for Mani.
+
+## 8. What this cannot say
+
+- One run. Arms that ran no changed code flipped 1 to 3 verdicts each, so a two-question difference in E is within noise. The drops in refusals (28 to 0) and in raw input are not.
+- The effects of changes 1 and 2 are not separated in the token numbers; both ran together. The refusal counts and the transcripts in section 4 separate them where they can.
+- The estimates in section 7 replay these transcripts; a model that sees a changed tool may also choose differently.
