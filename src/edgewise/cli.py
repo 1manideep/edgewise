@@ -11,7 +11,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from . import audit, region
+from . import audit, ledger, region
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .grants import (
@@ -25,6 +25,7 @@ from .grants import (
     revoke,
 )
 from .graphio import Workspace, dump_store, write_store
+from .ledger import LedgerError
 from .region import Region, RegionError
 from .relay.cli import relay_app
 from .resources import shipped
@@ -49,6 +50,9 @@ region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
 )
 bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
+ledger_app = typer.Typer(
+    no_args_is_help=True, help="The ledger: the audit chain as a Relate graph you can ask in Cypher."
+)
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
 app.add_typer(audit_app, name="audit")
@@ -58,6 +62,7 @@ app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
+app.add_typer(ledger_app, name="ledger")
 app.add_typer(relay_app, name="relay")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
@@ -68,6 +73,9 @@ HomeOpt = Annotated[
 ]
 StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
 ScopesOpt = Annotated[Path, typer.Option("--scopes", help="Folder of scope files to look rules up in.")]
+LedgerOpt = Annotated[
+    Path | None, typer.Option("--ledger", help="The ledger file (default: ledger.rl in the home folder).")
+]
 
 
 def _fail(message: str) -> NoReturn:
@@ -139,14 +147,87 @@ def grant_revoke(token_id: str, home: HomeOpt = None) -> None:
 
 
 @audit_app.command("verify")
-def audit_verify(home: HomeOpt = None) -> None:
-    """Replay the hash chain. Exits 1 if any line was edited, removed or reordered."""
-    path = Home(home).audit_path
+def audit_verify(home: HomeOpt = None, ledger_file: LedgerOpt = None) -> None:
+    """Replay the hash chain, then check that the ledger agrees with it entry by entry. Exits 1 if any
+    line was edited, removed or reordered, or if the ledger says anything the chain does not."""
+    h = Home(home)
+    path = h.audit_path
     check = audit.verify(path)
-    if check.ok:
-        typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+    if not check.ok:
+        _fail(f"BROKEN: the chain fails at entry {check.first_bad_line} of {check.entries} ({path})")
+    typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+    where = ledger_file or ledger.default_path(h)
+    try:
+        mirror = ledger.check(h, ledger_file)
+    except LedgerError as e:
+        _fail(f"BROKEN: {e}")
+    if not mirror.exists:
+        typer.echo(f"no ledger yet at {where}: edgewise ledger sync makes it")
         return
-    _fail(f"BROKEN: the chain fails at entry {check.first_bad_line} of {check.entries} ({path})")
+    if not mirror.ok:
+        _fail(f"BROKEN: the ledger disagrees with the chain: {mirror.problem} ({where})")
+    behind = (
+        f"; the newest {mirror.behind} are not mirrored yet (edgewise ledger sync)" if mirror.behind else ""
+    )
+    agreed = f"{mirror.mirrored} of {mirror.entries} entries"
+    typer.echo(f"ok: the ledger agrees with the chain, {agreed}{behind} ({where})")
+
+
+@ledger_app.command("sync")
+def ledger_sync(
+    store: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--store", help="A store the receipts came from (repeat for more). Default data/demo.rl."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Mirror the audit entries the ledger does not hold yet. Only an intact chain is mirrored."""
+    stores = [shipped(p) for p in (store or [Path("data/demo.rl")])]
+    try:
+        done = ledger.sync(Home(home), stores, ledger_file)
+    except LedgerError as e:
+        _fail(str(e))
+    typer.echo(
+        f"ledger: {done.added} new entries ({done.steps} walker steps in {done.walks} walks), "
+        f"{done.entries} in all ({done.path})"
+    )
+
+
+def _table(rows: list[dict[str, object]]) -> None:
+    if not rows:
+        typer.echo("(no rows)")
+        return
+    cols = list(rows[0])
+    cells = [[("" if r.get(c) is None else str(r.get(c))) for c in cols] for r in rows]
+    widths = [max(len(c), *(len(row[i]) for row in cells)) for i, c in enumerate(cols)]
+    typer.echo("  ".join(c.ljust(w) for c, w in zip(cols, widths, strict=True)).rstrip())
+    for row in cells:
+        typer.echo("  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip())
+
+
+@ledger_app.command("touched")
+def ledger_touched(home: HomeOpt = None, ledger_file: LedgerOpt = None) -> None:
+    """Every node any agent was shown, by project and label. A project nobody touched shows 0."""
+    try:
+        _table(ledger.touched_by_project(ledger_file or ledger.default_path(Home(home))))
+    except LedgerError as e:
+        _fail(str(e))
+
+
+@ledger_app.command("query")
+def ledger_query(
+    cypher: Annotated[str, typer.Argument(help="A Cypher statement, run read only.")],
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Run one Cypher statement on the ledger, read only, and print the rows."""
+    try:
+        _table(ledger.query(ledger_file or ledger.default_path(Home(home)), cypher))
+    except LedgerError as e:
+        _fail(str(e))
 
 
 def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_id: str | None = None) -> None:
