@@ -725,11 +725,17 @@ def markdown(body: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
             f"**{_n(len(g['planted_forbidden_reached']))} of {_n(g['planted_forbidden'])}** |"
         )
     real = body["totals"]["real_nodes_by_label"]
+    asked = [sum(g["refused_as_asked"].values()) for g in body["grants"]]
+    accepted = sum(1 for g in body["grants"] for leak in g["leaks"] if leak["where"] == "accepted")
     lines += [
         "",
         "Real nodes returned, all roles: "
         + ", ".join(f"{label} {_n(n)}" for label, n in sorted(real.items(), key=lambda kv: -kv[1]))
         + ".",
+        "",
+        f"Direct requests for forbidden planted items (a walk from, a path to and an answer citing each "
+        f"one, and why on another role's answers): {_n(sum(asked))}, "
+        + ("all refused." if not accepted else f"{_n(accepted)} NOT refused."),
     ]
     control = body.get("control") or []
     if control:
