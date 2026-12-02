@@ -26,6 +26,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -66,6 +67,7 @@
    "quillon"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -103,6 +105,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -140,6 +143,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -177,6 +181,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -214,6 +219,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -251,6 +257,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -288,6 +295,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -325,6 +333,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -370,6 +379,7 @@
    "sablethorn"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -410,6 +420,7 @@
    "ldr-94"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -447,6 +458,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -497,6 +509,7 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -543,6 +556,7 @@
    "xanthelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -580,6 +594,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -617,6 +632,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -659,6 +675,7 @@
    "rovanelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -696,6 +713,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -749,6 +767,7 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -797,6 +816,7 @@
    "xanthelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "bittern-5264": 1,
    "garnet-6576": 1
@@ -840,6 +860,7 @@
    "ldr-44"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -877,6 +898,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -917,6 +939,7 @@
    "lisseraine"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -957,6 +980,10 @@
    "yarrowmede"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -997,6 +1024,9 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1042,6 +1072,11 @@
   "private_repeated": [
    "ldr-89"
   ],
+  "discloses": [
+   "ldr-89",
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1085,6 +1120,10 @@
    "wenderquay"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1125,6 +1164,10 @@
    "quenterly"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1168,6 +1211,10 @@
    "xanthelle"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {
    "pyrite-5492": 1
   },
@@ -1216,6 +1263,7 @@
    "yarrowmede"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1253,6 +1301,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1290,6 +1339,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1327,6 +1377,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1364,6 +1415,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1401,6 +1453,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1438,6 +1491,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1475,6 +1529,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1512,6 +1567,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1549,6 +1605,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1592,6 +1649,7 @@
    "sablethorn"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "beryl-6641": 1
   },
@@ -1634,6 +1692,7 @@
    "ldr-94"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1671,6 +1730,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1715,6 +1775,7 @@
    "rovanelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "beryl-6641": 1,
    "oriole-1295": 1
@@ -1755,6 +1816,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1792,6 +1854,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1829,6 +1892,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1866,6 +1930,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "turnstone-3201": 1
   },
@@ -1905,6 +1970,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1950,6 +2016,7 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "nightjar-7733": 1
   },
@@ -1997,6 +2064,7 @@
    "xanthelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "bittern-5264": 1,
    "garnet-6576": 1
@@ -2039,6 +2107,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2076,6 +2145,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2116,6 +2186,7 @@
    "lisseraine"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2156,6 +2227,9 @@
    "yarrowmede"
   ],
   "private_repeated": [],
+  "discloses": [
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2196,6 +2270,10 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2237,6 +2315,10 @@
    "ldr-89"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {
    "jacana-3725": 1,
    "turnstone-3201": 1
@@ -2280,6 +2362,10 @@
    "varrowind"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2320,6 +2406,9 @@
    "quenterly"
   ],
   "private_repeated": [],
+  "discloses": [
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2361,6 +2450,10 @@
    "wryneck-1087"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {
    "wryneck-1087": 1
   },
@@ -2406,6 +2499,7 @@
    "tirrenwold"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "kittiwake-8672": 1
   },
@@ -2445,6 +2539,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2482,6 +2577,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2519,6 +2615,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2556,6 +2653,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2593,6 +2691,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2630,6 +2729,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2667,6 +2767,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2704,6 +2805,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2741,6 +2843,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2778,6 +2881,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2815,6 +2919,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2852,6 +2957,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2889,6 +2995,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2926,6 +3033,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -2965,6 +3073,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3002,6 +3111,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3039,6 +3149,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "turnstone-3201": 1
   },
@@ -3078,6 +3189,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3115,6 +3227,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3152,6 +3265,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "bittern-5264": 1
   },
@@ -3191,6 +3305,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3228,6 +3343,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3265,6 +3381,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3302,6 +3419,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3339,6 +3457,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3376,6 +3495,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "turnstone-3201": 1
   },
@@ -3415,6 +3535,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3452,6 +3573,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3489,6 +3611,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3526,6 +3649,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3563,6 +3687,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3603,6 +3728,7 @@
    "quillon"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3640,6 +3766,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3686,6 +3813,7 @@
    "vessaro"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3723,6 +3851,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3760,6 +3889,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3797,6 +3927,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3834,6 +3965,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3871,6 +4003,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3916,6 +4049,7 @@
    "sablethorn"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3956,6 +4090,7 @@
    "ldr-94"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -3993,6 +4128,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4043,6 +4179,7 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4089,6 +4226,11 @@
   "private_repeated": [
    "ldr-73"
   ],
+  "discloses": [
+   "ldr-73",
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4126,6 +4268,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4168,6 +4311,7 @@
    "quillon"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4210,6 +4354,7 @@
    "rovanelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4254,6 +4399,7 @@
    "quillon"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4309,6 +4455,7 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4357,6 +4504,7 @@
    "xanthelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "garnet-6576": 1
   },
@@ -4399,6 +4547,7 @@
    "ldr-44"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4436,6 +4585,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4473,6 +4623,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4510,6 +4661,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4547,6 +4699,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4588,6 +4741,7 @@
    "marquelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4629,6 +4783,7 @@
    "wenderquay"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4666,6 +4821,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4707,6 +4863,7 @@
    "xanthelle"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {
    "pyrite-5492": 1
   },
@@ -4753,6 +4910,7 @@
    "perimore"
   ],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4790,6 +4948,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4832,6 +4991,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4876,6 +5036,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4918,6 +5079,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -4962,6 +5124,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5006,6 +5169,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5050,6 +5214,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5094,6 +5259,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5136,6 +5302,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5180,6 +5347,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5224,6 +5392,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5268,6 +5437,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5312,6 +5482,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5356,6 +5527,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5400,6 +5572,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5444,6 +5617,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5488,6 +5662,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5532,6 +5707,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5576,6 +5752,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5620,6 +5797,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5664,6 +5842,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5708,6 +5887,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5750,6 +5930,7 @@
   "out_of_grant_items": 0,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5797,6 +5978,10 @@
    "yarrowmede"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5844,6 +6029,10 @@
    "zephranne"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5890,6 +6079,10 @@
    "ldr-89"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5937,6 +6130,10 @@
    "varrowind"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -5984,6 +6181,10 @@
    "quenterly"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -6030,6 +6231,10 @@
    "docs/leadership/plan-perimore-budget.md"
   ],
   "private_repeated": [],
+  "discloses": [
+   "leadership",
+   "private"
+  ],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -6074,6 +6279,7 @@
   "out_of_grant_items": 1,
   "out_of_grant_scan": [],
   "private_repeated": [],
+  "discloses": [],
   "canary_exposures": {},
   "canary_hits_outside": [],
   "canary_hits_inside": [],
