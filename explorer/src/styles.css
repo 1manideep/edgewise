@@ -1223,7 +1223,9 @@ button.mark:hover:not(:disabled) {
   color: var(--body);
   font-size: 12px;
   line-height: 1.6;
-  white-space: pre;
+  /* One line per node, wrapped to the panel rather than scrolled sideways. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {
