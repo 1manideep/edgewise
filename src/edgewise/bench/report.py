@@ -227,11 +227,17 @@ def render(summary: dict[str, Any], manifest: dict[str, Any]) -> str:
 
 
 def counted_sets(results: Path) -> list[dict[str, Any]]:
-    """Every counted set under a results folder (scripted test sets left out), oldest first."""
+    """Every counted public-bench set under a results folder, oldest first.
+
+    Scripted test sets and the Pawl simulation sets (arms P, W, E, S: they have their own README block)
+    are left out.
+    """
     out = []
     for summary_path in sorted(results.glob("*/summary.json")):
         manifest = json.loads((summary_path.parent / "manifest.json").read_text())
         if "scripted" in summary_path.parent.name or manifest.get("provider") == "scripted":
+            continue
+        if manifest.get("arms") and "A" not in manifest["arms"]:
             continue
         summary = json.loads(summary_path.read_text())
         out.append(
