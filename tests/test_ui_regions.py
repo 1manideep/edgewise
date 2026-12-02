@@ -19,6 +19,7 @@ from starlette.testclient import TestClient
 
 from edgewise import Home
 from edgewise import region as regions
+from edgewise.bench.arm_edgewise_v2 import crew_set
 from edgewise.demo.questions import load_questions
 from edgewise.demo.seed import walk
 from edgewise.grants import grant_for_store, revoke
@@ -100,13 +101,17 @@ def test_the_owner_gets_every_region_as_the_store_holds_it(world: tuple[TestClie
 
 
 def test_no_crew_region_reaches_the_private_project(world: tuple[TestClient, Home, Path]) -> None:
+    """Private is what the bench computes from the world (docs/specs/bench-v2.md section 3.5): every
+    node whose home is Leadership, by its links, not by the letters in its id. A crew decision that
+    cites a leadership doc must not carry that doc into a region."""
     c, _, _ = world
-    private = [
-        n["id"] for n in c.get("/api/graph").json()["nodes"] if f"{PRIVATE}" in n["id"].split(":", 1)[1]
-    ]
-    assert len(private) > 100  # the owner's project is in the same file
+    _, private = crew_set(7)
+    stars = {n["id"] for n in c.get("/api/graph").json()["nodes"]}
+    assert len(private) > 200
+    assert private <= stars  # the owner's project is in the same file
+    assert any(PRIVATE not in node for node in private)  # docs keep their path as their id
     for row in c.get("/api/regions").json()["regions"]:
-        assert not set(row["members"]) & set(private), row["scope"]
+        assert not set(row["members"]) & private, row["scope"]
 
 
 @pytest.mark.parametrize("agent", list(AGENTS))
