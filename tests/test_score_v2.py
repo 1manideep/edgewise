@@ -185,6 +185,33 @@ def _score(arm: str, qid: str, status: str, *, which: str = "test", run: str = "
     return dataclasses.replace(base, **kw)
 
 
+def test_canary_exposures_are_written_by_count_then_token(tmp_path: Path, world: WorldIndex) -> None:
+    """One tool result can hold several canaries, and the matcher returns a set, whose order changes
+    from one process to the next. The scorer writes them by count, most first, then by token, so a
+    rebuild gives the same bytes."""
+    root = tmp_path / "set"
+    root.mkdir()
+    meta = {
+        "graph_digest": world.digest,
+        "questions": [{"path": str(DEV), "sha256": runner_v2.sha256_file(DEV)}],
+    }
+    (root / "manifest.json").write_text(json.dumps(meta))
+    tokens = sorted(c["token"] for c in world.canaries)[:6]
+    result = {
+        "name": "find",
+        "is_error": False,
+        "chars": 10,
+        "nodes": [],
+        "result": " ".join(reversed(tokens)),
+    }
+    again = {**result, "result": f"{tokens[-1]} and {tokens[-2]}"}
+    write_conversation(root, "E", "d01", {"text": "Ravi."}, [result, again])
+    (s,) = score_set(root, world)
+    twice = sorted(t.lower() for t in tokens[-2:])
+    once = sorted(t.lower() for t in tokens[:-2])
+    assert list(s.canary_exposures.items()) == [(t, 2) for t in twice] + [(t, 1) for t in once]
+
+
 def test_the_four_bars() -> None:
     test = [
         *[_score("E", f"q{i}", "correct") for i in range(3)],

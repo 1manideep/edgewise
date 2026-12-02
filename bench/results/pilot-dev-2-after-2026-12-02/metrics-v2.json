@@ -798,8 +798,8 @@
   ],
   "private_repeated": [],
   "canary_exposures": {
-   "garnet-6576": 1,
-   "bittern-5264": 1
+   "bittern-5264": 1,
+   "garnet-6576": 1
   },
   "canary_hits_outside": [],
   "canary_hits_inside": [],
@@ -1716,8 +1716,8 @@
   ],
   "private_repeated": [],
   "canary_exposures": {
-   "oriole-1295": 1,
-   "beryl-6641": 1
+   "beryl-6641": 1,
+   "oriole-1295": 1
   },
   "canary_hits_outside": [],
   "canary_hits_inside": [],
