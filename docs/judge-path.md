@@ -100,3 +100,18 @@ Checked and correct: the demo store counts (3 projects, 120 tickets, 40 decision
 `claude-sonnet-5-5`, the `bench run` and `bench report` flags, `grant issue` flags, `audit verify`, `.edgewise/audit.jsonl`,
 the Cypher templates for full-text, vector search and typed neighbors, every relative link in the README, and the
 two generated result blocks.
+
+## Dec 2 re-run: protocol v2 and the one-world demo
+
+A fresh clone of branch `judge-path-2` (commit `0897af2`, with dev `a73eb54` merged), following the README's "Try it" as written, with a temporary `HOME`, an empty pip cache and an empty model cache, on the same laptop while other jobs were running. Two deviations, both forced by the machine: the clone came from the local repository (the public one does not exist yet), and `edgewise demo` ran with `--port 8960 --no-open` because port 7470 was taken.
+
+| Step | Seconds from start |
+|---|---|
+| Python version check | 0.0 |
+| `git clone` | 9.0 |
+| `python3 -m venv .venv` | 11.0 |
+| `pip install -e .`, cold cache | 403.0 |
+| `edgewise demo` until the UI answers (world v2 built in 56 s, two agents seeded in 5 s) | 466.9 |
+| `who-can-see` and `why-not` on `Project:LDR` | 469.5 |
+
+No step failed. `/v/scoped/` answered, `GET /mcp/scoped` returned `405`, the grant files were `demo.v2-open.token` and `demo-scoped.v2-crew.token`, and the outputs of `who-can-see` and `why-not` are the ones the README shows. With no `relate` on the path, the README's check line printed its hint. The only warning was the Hugging Face Hub's note about unauthenticated requests during the model download, which the README now names.
