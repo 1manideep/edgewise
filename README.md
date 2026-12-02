@@ -33,14 +33,13 @@ pip install -e .
 edgewise demo
 ```
 
-The status UI opens at http://127.0.0.1:7470 on the demo store: the graph, two demo agents, a few walks to replay. Then ask the store who can see what (in a second terminal, from the same folder, with the environment active):
+The first run builds world v2 on your machine (3,949 nodes; every text is embedded locally, and the 64 MB embedding model downloads once), checks it against the graph digest the repository records, and seeds two demo agents with a few walks. Then it serves, on http://127.0.0.1:7470, the UI and two MCP links: `/mcp/open` sees the whole world, and `/mcp/scoped` sees the crew's region, with nothing of the owner's private Leadership project. Later runs start at once.
 
-```console
-$ edgewise who-can-see Person:bram
-Person:bram is seen by 1 region.
-open@c01172340644 (grants: demo (active)): every Person.
-$ edgewise why-not --agent demo-scoped Person:bram
-no-people: The rule does not allow the label Person.
+Then ask the store who can see the private project (in a second terminal, from the same folder, with the environment active):
+
+```bash
+edgewise who-can-see --store data/demo-v2.rl Project:LDR
+edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR
 ```
 
 Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run).
@@ -67,12 +66,12 @@ flowchart LR
 
 ### Mode
 
-**A single `.rl` file, embedded.** The whole workspace (nodes, relationships, full-text and vector indexes, the schema it was built from, and every agent's region) is one file, opened in-process with `relate.connect(path, read_only=True)`. The same file also opens in the browser, in Relate's own WebAssembly build (see [The browser explorer](#the-browser-explorer)).
+**A single `.rl` file, embedded.** The whole workspace (nodes, relationships, full-text and vector indexes, the schema it was built from, and every agent's region) is one file, `data/demo-v2.rl`, opened in-process with `relate.connect(path, read_only=True)`. The same file also opens in the browser, in Relate's own WebAssembly build (see [The browser explorer](#the-browser-explorer)).
 
 ### Why this mode
 
 - **The boundary travels with the data.** Regions are nodes and links in the same file, so copying the file copies who may see what, and `edgewise export region --grant <file> out.rl` hands an agent a file that holds only its region.
-- **A judge opens the exact store the results came from**, with nothing to start: clone, install, run. Reopening is instant.
+- **A judge gets the exact store the results came from**, with nothing to start: `edgewise demo` rebuilds world v2 locally and refuses it unless its graph digest matches the one the bench recorded. Reopening is instant.
 - **No agent can write.** Every server opens the file read-only; regions are written by the owner's commands, before serving.
 
 ### What the graph models
@@ -108,7 +107,7 @@ Identifiers are inserted only after an exact match against the agent's compiled 
   SEARCH n IN (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k) SCORE AS score
   RETURN n._id AS id, score
   ```
-- **Hybrid fusion inside Relate** with `COMBINE ... USING WRRF`, the `hybrid-search` preview, turned on by a `relate.yaml` that every store Edgewise builds carries inside its file. In Relate 1.5.0 a `MATCH` join alone filters after fusing, so each source is narrowed to the region itself:
+- **Hybrid fusion inside Relate**: by default one plain Cypher statement fuses the keyword and meaning ranks. With `RELATE_PREVIEW=hybrid-search` set, `find` uses Relate's own `COMBINE ... USING WRRF` where that is exact. In Relate 1.5.0 a `MATCH` join alone filters after fusing, so each source is narrowed to the region itself:
   ```cypher
   MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
   SEARCH n IN (COMBINE (
@@ -116,7 +115,7 @@ Identifiers are inserted only after an exact match against the agent's compiled 
       FULLTEXT INDEX ft_Ticket_title FOR $q WHERE n IN COLLECT {members} LIMIT $k)
     USING WRRF WITH CONSTANT $c) SCORE AS score
   ```
-  The committed `data/demo.rl` predates that config, so on it `find` fuses the two searches in Cypher instead.
+  No store turns the preview on by itself: Relate is hiding that preview name, and a hidden name in a store's own `relate.yaml` would make the store fail to open.
 - **Typed neighbors**, filtered by type, direction and region in the query itself:
   ```cypher
   MATCH (g:EwRegion {id: $rid}) MATCH (a:Ticket {_id: $id}) WHERE (g)-[:SEES]->(a)
@@ -201,13 +200,13 @@ Version 1 had eight tools and a `begin` and `end` turn on every question; v2 kee
 
 ## World v2
 
-The demo store is small (285 nodes). World v2 is the bench's world: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`quinn`, `mira`, `scout`), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
+World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`quinn`, `mira`, `scout`), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
 
-`edgewise demo generate --world v2` rebuilds it as `data/demo-v2.rl` (about 114 MB, git-ignored, a few minutes) and fails unless its digest matches the one in `data/demo-v2-graph/README.md`. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub.
+`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves about 119 MB; when a Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The 285-node world of the first bench is still there: `edgewise demo --world v1`. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub.
 
 ## The browser explorer
 
-`explorer/` is the demo store in a web page, on Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0). There is no server and no key: the page loads the store and runs protocol v2 in the tab. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
+`explorer/` is world v1 (285 nodes) in a web page, on Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0). There is no server and no key: the page loads the store and runs protocol v2 in the tab. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
 
 Its TypeScript engine is checked call for call against the Python walker: the parity replay compares more than 1,200 calls on every CI run. A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](docs/specs/browser-explorer.md#9-browser-measurements)).
 
@@ -236,30 +235,34 @@ pip install -e .
 edgewise demo
 ```
 
-`edgewise demo` opens the status UI on `data/demo.rl` at http://127.0.0.1:7470. On its first run it creates two demo agents (one with the whole graph, one with no people and no ticket bodies), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. A warning that `HF_TOKEN` is not set may appear during that download; it is harmless, no token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts.
+`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. A warning that `HF_TOKEN` is not set may appear during that download; it is harmless, no token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
 
-**Use it from Claude Code** (run it from the repository folder, after `edgewise demo` has made the demo grants; Claude Code does not activate the virtual environment, so give the absolute path to `edgewise`, here `"$(which edgewise)"` with the environment active):
+**Use it from Claude Code**, with `edgewise demo` running:
 
 ```bash
-claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo.rl --grant .edgewise/grants/demo.open.token
+claude mcp add --transport http edgewise-demo http://127.0.0.1:7470/mcp/scoped
 ```
 
-Then ask Claude Code something like "Which commit fixed the ticket at the start of the chain that blocks the CSV export timeout?" and watch the walk appear live on the UI's Walks screen. Use `.edgewise/grants/demo-scoped.no-people.token` instead to see an agent work under the narrow grant.
+Then ask Claude Code something like "Which tickets is QRY-49 blocked by?" and watch the walk appear live on the UI's Walks screen. The scoped link names the two crew tickets and never the third blocker, which sits in the private project; `/mcp/open` shows all three. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no private project in it at all, not even as gaps, and its walks and receipts are its own.
 
-**Over HTTP** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored).
+**Over stdio**, one grant per server (run it from the repository folder; Claude Code does not activate the virtual environment, so give the absolute path to `edgewise`, here `"$(which edgewise)"` with the environment active):
 
-**The demo on one port**: `edgewise host` serves the demo store read-only with two fixed links, `/mcp/open` and `/mcp/scoped`, and the UI, on http://127.0.0.1:7490, with a per-address rate limit. Add it to Claude Code with `claude mcp add --transport http edgewise-demo http://127.0.0.1:7490/mcp/scoped` and watch the walks in the UI as they happen. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7490/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no people in it at all, not even as gaps, and its walks and receipts are its own.
+```bash
+claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo-v2.rl --grant .edgewise/grants/demo-scoped.v2-crew.token
+```
+
+**Over HTTP for your own grants** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored). `edgewise host --store <store>` serves any store read-only the way the demo does, with a per-address rate limit.
 
 **Your own data**: `edgewise import json|markdown <source> --out <store>` builds a store from a JSON graph or a folder of markdown notes (`--overwrite` replaces an existing store); `edgewise grant issue --agent <name> --scope scopes/no-people.toml --store <store> --ttl 8h` gives an agent a grant and writes its region if it is missing.
 
-**World v2**: `edgewise demo generate --world v2` (see [World v2](#world-v2)).
+**World v2** is built by `edgewise demo` on first use, or by `edgewise demo generate --world v2` (see [World v2](#world-v2)).
 
 **Run the bench with your own key** (it spends model credit). Bench v2, all five arms on world v2:
 
 ```bash
 pip install -e ".[bench]"
 edgewise bench install-relate          # Relate 1.5.0's CLI for arm R, into .bench-tools/
-edgewise demo generate --world v2
+edgewise demo generate --world v2      # skip if edgewise demo has built it
 edgewise bench run-v2 --set my-pilot --env-file <file with ANTHROPIC_API_KEY=...>
 edgewise bench report-v2 bench/results/my-pilot
 ```
@@ -268,9 +271,9 @@ The key is read from that file and never committed or printed. The provider is A
 
 ## Where the data lives
 
-- `data/demo.rl`: the public, made-up workspace (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships), with the regions of the committed scopes. Every name is invented; see `data/NAMES.md`.
+- `data/demo-v2.rl` (built on your machine by `edgewise demo`, git-ignored) and `data/demo-v2-graph/` (its committed mirror, one markdown file per node): world v2, the demo's and the bench's world.
+- `data/demo.rl`: the first bench's smaller made-up workspace, world v1 (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships), with the regions of the committed scopes. Every name is invented; see `data/NAMES.md`.
 - `data/demo-graph/`: the same graph as one markdown file per node, so you can browse it on GitHub. `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph.
-- `data/demo-v2.rl` (built on your machine, git-ignored) and `data/demo-v2-graph/` (its committed mirror): world v2.
 - `explorer/public/demo.bundle.json`: the demo store as the browser explorer loads it; CI rebuilds it and fails if it changed.
 - `.edgewise/` (created on first use, git-ignored): agent keys, per-store signing secrets, grants, revocations, the audit log and recorded answers. Move it with `EDGEWISE_HOME`.
 - `bench/results/`: every bench set, pilot or counted, with its transcripts.
@@ -281,7 +284,7 @@ The key is read from that file and never committed or printed. The provider is A
 command -v relate >/dev/null || echo "No relate CLI. Get it with: curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin)"
 ```
 
-Then, for example, `relate --read-only --database data/demo.rl --markdown 'MATCH (n) RETURN count(n) AS nodes'`. (`edgewise bench install-relate` runs the same installer into `.bench-tools/` instead and checks that it is version 1.5.0.)
+Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN count(n) AS nodes'`. (`edgewise bench install-relate` runs the same installer into `.bench-tools/` instead and checks that it is version 1.5.0.)
 
 ## Results in full, misses included
 
