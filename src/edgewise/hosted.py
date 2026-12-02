@@ -25,6 +25,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .grants import Home, grant_for_store
 from .mcp_server import Links, http_app
+from .resources import shipped
 from .ui_api import build_app
 
 PUBLIC_LINKS = {"open": "open", "scoped": "no-people"}  # link name -> scope id
@@ -114,6 +115,7 @@ def host_app(
     per_minute: int = PER_MINUTE,
     allowed_hosts: list[str] | None = None,
 ) -> Any:
+    scopes = shipped(scopes)
     prepare(home, store, scopes)
     mcp = http_app(store, home, allowed_hosts=allowed_hosts)
     ui = build_app(store, home, scope_dir=scopes, bench_dir=bench)
