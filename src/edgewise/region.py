@@ -162,25 +162,21 @@ def _reach(
 ) -> dict[str, int | None]:
     """Breadth first from ``starts``: node id to its fewest steps, through steps that ``params`` allow
     and onto nodes that ``admit(id)`` accepts, in at most ``depth`` steps. One statement per level
-    (``query.shortest_level``), each label of the frontier looked up by its ``_id`` index."""
+    (``query.shortest_level``, as the path searches run it)."""
     depth_of: dict[str, int | None] = dict.fromkeys(starts, 0)
-    if not (params["out_types"] or params["in_types"]):
-        return depth_of
+    expand = shortest.expander(
+        store.run,
+        store.schema.label_of,
+        params["out_types"],
+        params["in_types"],
+        params["labels"],
+        partial(shortest_level, region=False),
+        by_id=True,
+    )
     frontier = list(starts)
     for level in range(1, depth + 1):
-        groups = _by_label(store, frontier)
-        names = list(groups)
-        cypher = shortest_level(
-            names,
-            params["out_types"],
-            params["in_types"],
-            params["labels"],
-            back=False,
-            region=False,
-            first=False,
-        )
-        rows = store.run(cypher, {f"f{i}": groups[name] for i, name in enumerate(names)})
-        reached = {node_id for row in rows if (node_id := str(row["n"])) not in depth_of and admit(node_id)}
+        rows = expand(frontier, back=False, first=level == 1)
+        reached = {there for _, _, there in rows if there not in depth_of and admit(there)}
         if not reached:
             break
         for node_id in reached:
@@ -451,7 +447,7 @@ def _shortest(
     first from both ends in the store (``shortest.py``): milliseconds where a quantified path pattern of
     12 steps took minutes on world v2."""
     template = partial(shortest_level, region=False)
-    expand = shortest.expander(store.run, store.schema.label_of, out, into, labels, template)
+    expand = shortest.expander(store.run, store.schema.label_of, out, into, labels, template, by_id=True)
     return shortest.shortest(expand, starts, target, bound, avoid)
 
 
