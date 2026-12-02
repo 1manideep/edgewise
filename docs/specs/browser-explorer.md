@@ -187,6 +187,32 @@ The same page before the night sky, on the same browser: ready in 333 ms, 909 ms
 
 The page works the same at phone width (390 px, no sideways scroll), with reduced motion, and without WebGL 2 (the ledger fills the sky slot; the script checks this with WebGL 2 switched off). No console errors in any run. Screenshots go to `explorer/shots/` (not committed).
 
+### Other worlds
+
+The same page opens two larger worlds by URL: `?world=relate` (the relate world, built from the public relatedb/relate repository; see `data/relate-repo/PLANTED.md`) and `?world=v2` (world v2). Without the parameter, or with any other value, it opens the invented demo exactly as before. There is no new control. Neither world has written questions, so the question field is hidden, Walk and Step have nothing queued, and the page says "Walk by hand: pick a star, or find something."; find, a star, the calls list and the receipts work as in the demo, and a walk from a node outside the grant is refused with a receipt.
+
+Both bundles are git-ignored: the relate world's store is built from a snapshot that is fetched, not committed, and world v2's store is generated. Export them from the stores:
+
+```
+python -m edgewise.explorer_export bundle --store data/relate-repo.rl --scopes scopes/relate --no-questions --out explorer/public/relate.bundle.json
+python -m edgewise.explorer_export bundle --store data/demo-v2.rl --scopes scopes/v2 --no-questions --out explorer/public/v2.bundle.json
+```
+
+When `public/relate.bundle.json` exists, `npm test` also loads it into Relate in Node and requires every role grant's region to be the one Python stored in `data/relate-repo/manifest.json`: the same region id, member count, member digest and planted items. It passes on the real world (7,890, 7,896, 5,826 and 15 members); without the bundle the test is skipped.
+
+Measured with `npm run measure -- --world relate --shots DIR` (and `v2`), as above, median of three cold loads, on 2026-12-02. Other agents' builds were running: the load average was 34 during the relate runs and 16 to 35 during the v2 runs, and the demo, measured right after at a load of 10 to 29, came in at 807 ms, 903 ms and 3.2 s against the 340 ms, 892 ms and 3.2 s in the table above. Read these as upper bounds.
+
+| World | Nodes | Edges | Grants | Bundle (gzipped) | First visit | Ready: local | 50 Mbit/s, 20 ms | 9 Mbit/s, 85 ms | Sky drawn, after ready |
+|---|---|---|---|---|---|---|---|---|---|
+| relate | 7,913 | 37,421 | 4 | 5.84 MB (1.15 MB) | 4.00 MB, 12 requests | 10.0 s | 10.6 s | 11.7 s | 6.6 to 8.0 s |
+| v2 | 3,949 | 14,618 | 3 | 1.44 MB (0.20 MB) | 3.05 MB, 12 requests | 2.4 s | 2.4 s | 4.7 s | 2.0 to 2.4 s |
+
+The page's goal line on the relate world reads "Relate 1.5.0 in this tab: 7,913 nodes, 37,421 edges, ready in 9,024 ms (engine 77, store 78, load 8,771)". On a fast network almost all of it is work after the download. Timed in Node on the same bundle: `loadBundle` takes 2.9 to 3.1 s (the 7,913 nodes 0.86 s, the 16,979 `TOUCHES` edges 0.91 s, the rest the other edges), and building the Explorer computes every grant's region up front: contributor 1.86 s, maintainer 2.27 s, release-manager 1.36 s, security-reviewer 0.04 s, about 5.5 s in all. The sky comes late for the same reason: its stars wait for the page's thread.
+
+Recommended next step (an engine change, so not made here): compute a grant's region when that grant is first opened rather than all four at start. That alone would bring the relate world to about 5 to 6 s on a fast network with no change to what any grant sees; switching the bundle loader's edge `MERGE` to `CREATE` (the bundle has no duplicate edges) would save part of the remaining 3 s. Both keep the parity tests as they are.
+
+All runs: no console errors; the phone width (390 px) has no sideways scroll; without WebGL 2 the ledger fills the sky slot. Screenshots of the ready page, a refused walk by hand, the phone width and the ledger, for both worlds, go next to `measure-relate.json` and `measure-v2.json` in the `--shots` folder.
+
 ## 10. Open questions for Mani
 
 1. Approve a GitHub Pages site for this page (static, invented data, no server, no keys). Recommended: yes. Until then the built folder runs from any static file server, for example `npm run preview` in `explorer/`.
