@@ -37,12 +37,15 @@ The first run builds world v2 on your machine (3,949 nodes; every text is embedd
 
 Then ask the store who can see the private project (in a second terminal, from the same folder, with the environment active):
 
-```bash
-edgewise who-can-see --store data/demo-v2.rl Project:LDR
-edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR
+```console
+$ edgewise who-can-see --store data/demo-v2.rl Project:LDR
+Project:LDR is seen by 1 region.
+v2-open@b76e7a643162 (grants: demo (active)): every Project.
+$ edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR
+v2-crew: The rule excludes Project:LDR: it is a start node of the exclude, and a region never enters what its exclude reaches.
 ```
 
-Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run).
+On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run).
 
 ## Use case
 
@@ -235,7 +238,7 @@ pip install -e .
 edgewise demo
 ```
 
-`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. A warning that `HF_TOKEN` is not set may appear during that download; it is harmless, no token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
+`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. A warning about unauthenticated requests to the HF Hub, asking for an `HF_TOKEN`, may appear during that download; it is harmless, no token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
 
 **Use it from Claude Code**, with `edgewise demo` running:
 
@@ -243,7 +246,7 @@ edgewise demo
 claude mcp add --transport http edgewise-demo http://127.0.0.1:7470/mcp/scoped
 ```
 
-Then ask Claude Code something like "Which tickets is QRY-49 blocked by?" and watch the walk appear live on the UI's Walks screen. The scoped link names the two crew tickets and never the third blocker, which sits in the private project; `/mcp/open` shows all three. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no private project in it at all, not even as gaps, and its walks and receipts are its own.
+Then ask Claude Code something like "Which tickets is QRY-49 blocked by?" and watch the walk appear live on the UI's Walks screen. The scoped link can reach only the two crew tickets that block it; the third blocker sits in the private project, outside its region. `/mcp/open` can reach all three. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no private project in it at all, not even as gaps, and its walks and receipts are its own.
 
 **Over stdio**, one grant per server (run it from the repository folder; Claude Code does not activate the virtual environment, so give the absolute path to `edgewise`, here `"$(which edgewise)"` with the environment active):
 
