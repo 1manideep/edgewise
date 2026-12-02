@@ -19,6 +19,7 @@ Came up in the weekly review. Nobody owns the receipt right now.
 ## Links
 
 - ASSIGNED_TO -> [Person:lena](../../people/lena.md) Lena Brindlecombe
+- BLOCKS -> [Ticket:TLY-119](TLY-119.md) Invoice PDF shows stale data
 - BLOCKS -> [Ticket:TLY-46](TLY-46.md) Dunning email uses the wrong time zone
 - IN_PROJECT -> [Project:TLY](../README.md) Billing
 - REFERENCES -> [Doc:docs/billing/receipt-overview.md](../docs/receipt-overview.md) How the receipt works

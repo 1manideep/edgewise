@@ -5,8 +5,8 @@
 A made-up work graph for the Edgewise bench. Every name and fact is invented (see ../NAMES.md).
 Seven crew projects share people with Leadership, the owner's private project.
 
-- Graph digest: `sha256:4c0e2d504d1dd2e7ed7fc337b6487f200312848818ced6068e5de40b5ba1dcb1`
-- Seed 7. 3,949 nodes and 14,513 relationships of 15 types.
+- Graph digest: `sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e`
+- Seed 7. 3,949 nodes and 14,618 relationships of 15 types.
 - Rebuild the store with `edgewise demo generate --world v2`; it prints the same digest.
 
 ## Projects

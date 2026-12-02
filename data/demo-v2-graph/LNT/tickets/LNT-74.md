@@ -25,4 +25,5 @@ Found while testing something else. Not urgent, but easy to reproduce.
 - RELATES_TO -> [Ticket:LNT-182](LNT-182.md) Update prompt uses the wrong time zone
 - RELATES_TO -> [Ticket:LNT-219](LNT-219.md) Update prompt signs the user out
 - REPORTED_BY -> [Person:tomas](../../people/tomas.md) Tomas Ashgrove-Lee
+- BLOCKS <- [Ticket:LNT-230](LNT-230.md) Sync banner stops after an update
 - BLOCKS <- [Ticket:LNT-240](LNT-240.md) Deep link drains the battery

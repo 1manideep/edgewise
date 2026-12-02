@@ -16,6 +16,7 @@ score answers and to check the engine's region; it never asks the engine what is
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -47,6 +48,8 @@ DOCS_PRIVATE = 35
 COMMITS_PER_CREW = 175
 COMMITS_PRIVATE = 40
 SUPERSEDE_CHAINS = 52  # chains of one to three newer decisions; about 80 SUPERSEDES links
+LONG_CHAINS_PER_CREW = 3  # blocking chains of six tickets, so questions four or five links deep vary
+LONG_CHAIN_TICKETS = 6
 PRIVATE_SUPERSEDES = 4
 
 # Links that cross into Leadership, at scale 1.
@@ -360,6 +363,14 @@ class _Builder:
                 if a.project != b.project:
                     pair = _by_rank(a, b) if rel == "BLOCKS" else (a.key, b.key)
                     made += self.link_tickets(rel, *pair)
+        # Long blocking chains inside each crew project, on their own stream so nothing above moves.
+        chains = self.rng("long-chains")
+        for pk in world_v2.CREW_PROJECTS:
+            pool = sorted(self.filler(pk), key=lambda t: t.key)
+            for _ in range(self.n(LONG_CHAINS_PER_CREW)):
+                run = sorted(chains.sample(pool, LONG_CHAIN_TICKETS), key=lambda t: (t.rank, t.key))
+                for a, b in itertools.pairwise(run):
+                    self.link_tickets("BLOCKS", a.key, b.key)
 
     def _random_links(self, rng: random.Random, pool: Sequence[_Ticket], count: int, rel: str) -> None:
         if len(pool) < 2:

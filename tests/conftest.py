@@ -166,6 +166,29 @@ def store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_store(tmp_path_factory.mktemp("store") / "work.rl")
 
 
+V2_SCHEMA = ROOT / "world-v2.schema.toml"
+
+
+def v2_schema() -> Schema:
+    """The world v2 schema with the hashing embedder, so tests run offline and fast."""
+    text = V2_SCHEMA.read_text()
+    text = re.sub(r'embedding_model = ".*"', f'embedding_model = "edgewise/hash-v1-{DIMS}"', text)
+    text = re.sub(r"embedding_dimensions = \d+", f"embedding_dimensions = {DIMS}", text)
+    return Schema.from_toml(text)
+
+
+@pytest.fixture(scope="session")
+def v2_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """World v2 at seed 7 and scale 1, the bench's world, with hashed vectors. Every Cypher answer is
+    the same as on the real store: only the vectors differ, and no question reads them."""
+    from edgewise.demo.generate_v2 import build_world
+    from edgewise.graphio import write_store
+
+    path = tmp_path_factory.mktemp("v2") / "demo-v2.rl"
+    write_store(build_world(7).workspace, path, v2_schema(), HashEmbedder(DIMS))
+    return path
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Home:
     return Home(tmp_path / "home")

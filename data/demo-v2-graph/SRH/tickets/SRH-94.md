@@ -22,7 +22,10 @@ Seen by 28 customers this week. It started after the last release.
 - BLOCKS -> [Ticket:SRH-15](SRH-15.md) Spell check lags behind new items
 - BLOCKS -> [Ticket:SRH-194](SRH-194.md) Ranking returns deleted items
 - BLOCKS -> [Ticket:SRH-204](SRH-204.md) Synonyms list lags behind new items
+- BLOCKS -> [Ticket:SRH-22](SRH-22.md) Synonyms list drops results after page ten
+- BLOCKS -> [Ticket:SRH-28](SRH-28.md) Synonyms list ignores quoted phrases
 - IN_PROJECT -> [Project:SRH](../README.md) Search
 - RELATES_TO -> [Ticket:SRH-129](SRH-129.md) Search bar drops results after page ten
 - RELATES_TO -> [Ticket:SRH-234](SRH-234.md) Query parser fails on a slow network
 - REPORTED_BY -> [Person:dario](../../people/dario.md) Dario Underhay
+- BLOCKS <- [Ticket:SRH-215](SRH-215.md) Ranking uses the wrong time zone

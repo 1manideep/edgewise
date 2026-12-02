@@ -30,9 +30,8 @@ from edgewise.demo.generate_v2 import (
 )
 from edgewise.graphio import dump_store, write_store
 from edgewise.importers.markdown import read_markdown
-from tests.conftest import DIMS, ROOT, SCHEMA_PATH
+from tests.conftest import DIMS, ROOT, SCHEMA_PATH, V2_SCHEMA, v2_schema
 
-V2_SCHEMA = ROOT / "world-v2.schema.toml"
 MIRROR = ROOT / "data" / "demo-v2-graph"
 CANARIES = ROOT / "bench" / "v2" / "canaries.json"
 TEXT_PROPS = {
@@ -41,14 +40,6 @@ TEXT_PROPS = {
     "Decision": ("text",),
     "Commit": ("message",),
 }
-
-
-def v2_schema() -> Schema:
-    """The v2 schema with the hashing embedder, so tests run offline and fast."""
-    text = V2_SCHEMA.read_text()
-    text = re.sub(r'embedding_model = ".*"', f'embedding_model = "edgewise/hash-v1-{DIMS}"', text)
-    text = re.sub(r"embedding_dimensions = \d+", f"embedding_dimensions = {DIMS}", text)
-    return Schema.from_toml(text)
 
 
 @pytest.fixture(scope="module")
@@ -276,7 +267,7 @@ def test_canaries_are_unique_and_where_the_spec_puts_them(
     private = private_ids(data)
     home = homes(data["edges"])
     crossing = {"BLOCKS", "RELATES_TO", "REFERENCES", "CITES", "DUPLICATES"}
-    crossed = set()
+    crossed: set[str] = set()
     for rel, pairs in data["edges"].items():
         for a, b in pairs:
             if rel in crossing and (a in private) != (b in private):

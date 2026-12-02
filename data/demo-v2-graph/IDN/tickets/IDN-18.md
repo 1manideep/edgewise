@@ -19,5 +19,6 @@ Only on the largest accounts. The login history works for everyone else.
 ## Links
 
 - ASSIGNED_TO -> [Person:ines](../../people/ines.md) Ines Fallowmere
+- BLOCKS -> [Ticket:IDN-239](IDN-239.md) Magic link uses the wrong time zone
 - IN_PROJECT -> [Project:IDN](../README.md) Accounts and sign-in
 - REPORTED_BY -> [Person:qa-bot](../../people/qa-bot.md) QA Bot

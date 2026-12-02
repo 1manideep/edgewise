@@ -22,5 +22,6 @@ Reported in support twice. Steps: open the CSV export, wait a minute, try again.
 - IN_PROJECT -> [Project:QRY](../README.md) Exports and reports
 - REPORTED_BY -> [Person:theo](../../people/theo.md) Theo Larkwhistle
 - BLOCKS <- [Ticket:QRY-10](QRY-10.md) Report filter uses the wrong time zone
+- BLOCKS <- [Ticket:QRY-201](QRY-201.md) Download link fails on a slow network
 - BLOCKS <- [Ticket:QRY-47](QRY-47.md) Usage report drops rows with empty cells
 - FIXES <- [Commit:16620c6db7](../commits/16620c6db7.md) Clean up the CSV export (QRY-90, QRY-197)

@@ -19,10 +19,12 @@ Reported in support twice. Steps: open the dunning email, wait a minute, try aga
 ## Links
 
 - ASSIGNED_TO -> [Person:bram](../../people/bram.md) Bram Kettleby
+- BLOCKS -> [Ticket:TLY-165](TLY-165.md) Credit note breaks on empty results
 - IN_PROJECT -> [Project:TLY](../README.md) Billing
 - REFERENCES -> [Doc:docs/billing/dunning-email-debugging.md](../docs/dunning-email-debugging.md) Debugging the dunning email
 - REPORTED_BY -> [Person:priya](../../people/priya.md) Priya Pennyweather
 - BLOCKS <- [Ticket:TLY-36](TLY-36.md) Card update form fails for some cards
 - BLOCKS <- [Ticket:TLY-48](TLY-48.md) Receipt skips zero amounts
+- BLOCKS <- [Ticket:TLY-7](TLY-7.md) Payment retry is late by a day
 - RELATES_TO <- [Ticket:TLY-130](TLY-130.md) Usage meter ignores the discount
 - RELATES_TO <- [Ticket:TLY-226](TLY-226.md) Receipt shows the wrong currency

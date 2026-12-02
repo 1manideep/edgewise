@@ -20,4 +20,5 @@ Happens only for some accounts. Logs show nothing unusual around the coupon.
 
 - IN_PROJECT -> [Project:TLY](../README.md) Billing
 - REPORTED_BY -> [Person:docs-bot](../../people/docs-bot.md) Docs Bot
+- BLOCKS <- [Ticket:TLY-14](TLY-14.md) Receipt fails on a slow network
 - RELATES_TO <- [Ticket:TLY-42](TLY-42.md) Receipt misses the VAT number

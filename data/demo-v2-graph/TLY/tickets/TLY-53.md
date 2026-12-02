@@ -19,6 +19,7 @@ Came up in the weekly review. Nobody owns the dunning email right now.
 ## Links
 
 - ASSIGNED_TO -> [Person:research-bot](../../people/research-bot.md) Research Bot
+- BLOCKS -> [Ticket:TLY-240](TLY-240.md) Payout report rounds the wrong way
 - IN_PROJECT -> [Project:TLY](../README.md) Billing
 - REFERENCES -> [Doc:docs/billing/refund-faq.md](../docs/refund-faq.md) Refund questions
 - RELATES_TO -> [Ticket:TLY-184](TLY-184.md) Tax line uses the wrong time zone

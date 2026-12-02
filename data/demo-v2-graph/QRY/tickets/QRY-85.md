@@ -19,11 +19,13 @@ Support has a workaround, but it takes them ten minutes each time.
 ## Links
 
 - ASSIGNED_TO -> [Person:release-bot](../../people/release-bot.md) Release Bot
+- BLOCKS -> [Ticket:QRY-159](QRY-159.md) Report chart times out at the end of the month
 - BLOCKS -> [Ticket:QRY-51](QRY-51.md) Report chart shows the wrong totals
 - IN_PROJECT -> [Project:QRY](../README.md) Exports and reports
 - RELATES_TO -> [Ticket:QRY-198](QRY-198.md) Export email breaks on empty results
 - RELATES_TO -> [Ticket:QRY-227](QRY-227.md) Excel export uses the wrong time zone
 - RELATES_TO -> [Ticket:QRY-39](QRY-39.md) Report template loses the column order
 - REPORTED_BY -> [Person:mila](../../people/mila.md) Mila Grayhaven
+- BLOCKS <- [Ticket:QRY-177](QRY-177.md) PDF report retries forever
 - BLOCKS <- [Ticket:QRY-183](QRY-183.md) CSV export drops rows with empty cells
 - RELATES_TO <- [Ticket:QRY-109](QRY-109.md) Report scheduler breaks on empty results

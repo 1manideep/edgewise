@@ -24,4 +24,5 @@ Low impact, but it confuses people every time it happens.
 - RELATES_TO -> [Ticket:HLP-2](HLP-2.md) Status page counts spam as replies
 - RELATES_TO -> [Ticket:HLP-67](HLP-67.md) Tag editor uses the wrong time zone
 - REPORTED_BY -> [Person:joss](../../people/joss.md) Joss Windlemere
+- BLOCKS <- [Ticket:HLP-117](HLP-117.md) Satisfaction survey ignores dark mode
 - RELATES_TO <- [Ticket:HLP-123](HLP-123.md) Search bar assigns the wrong agent

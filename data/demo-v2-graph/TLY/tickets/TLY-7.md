@@ -20,7 +20,9 @@ Came up in the weekly review. Nobody owns the payment retry right now.
 
 - ASSIGNED_TO -> [Person:dario](../../people/dario.md) Dario Underhay
 - BLOCKS -> [Ticket:QRY-49](../../QRY/tickets/QRY-49.md) Report filter loses the column order
+- BLOCKS -> [Ticket:TLY-46](TLY-46.md) Dunning email uses the wrong time zone
 - IN_PROJECT -> [Project:TLY](../README.md) Billing
 - REPORTED_BY -> [Person:research-bot](../../people/research-bot.md) Research Bot
+- BLOCKS <- [Ticket:TLY-208](TLY-208.md) Tax line shows stale data
 - FIXES <- [Commit:65c2715f38](../commits/65c2715f38.md) Add a test for the payment retry (TLY-7, TLY-133)
 - FIXES <- [Commit:ea1634a1f5](../commits/ea1634a1f5.md) Guard the payment retry (TLY-7)

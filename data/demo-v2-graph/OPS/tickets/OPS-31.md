@@ -20,6 +20,7 @@ Came up in the weekly review. Nobody owns the canary deploy right now.
 
 - ASSIGNED_TO -> [Person:deploy-bot](../../people/deploy-bot.md) Deploy Bot
 - BLOCKS -> [Ticket:OPS-197](OPS-197.md) Worker pool breaks on empty results
+- BLOCKS -> [Ticket:OPS-229](OPS-229.md) Build cache loses logs during a deploy
 - IN_PROJECT -> [Project:OPS](../README.md) Platform and deploys
 - REFERENCES -> [Doc:docs/platform/canary-deploy-overview.md](../docs/canary-deploy-overview.md) How the canary deploy works
 - REPORTED_BY -> [Person:kit](../../people/kit.md) Kit Lowmoor

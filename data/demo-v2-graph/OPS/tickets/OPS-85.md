@@ -23,6 +23,7 @@ The fix looks small, but the database backup has no tests yet.
 - REFERENCES -> [Doc:docs/platform/job-queue-debugging.md](../docs/job-queue-debugging.md) Debugging the job queue
 - REPORTED_BY -> [Person:omar](../../people/omar.md) Omar Tidewell
 - BLOCKS <- [Ticket:OPS-137](OPS-137.md) Staging cluster misses one region
+- BLOCKS <- [Ticket:OPS-15](OPS-15.md) Canary deploy drops jobs during restarts
 - BLOCKS <- [Ticket:OPS-158](OPS-158.md) Certificate renewal runs out of disk
 - BLOCKS <- [Ticket:OPS-194](OPS-194.md) Canary deploy misses one region
 - BLOCKS <- [Ticket:OPS-201](OPS-201.md) Build cache starts before the database is ready

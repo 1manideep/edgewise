@@ -19,6 +19,7 @@ The fix looks small, but the lockout timer has no tests yet.
 ## Links
 
 - ASSIGNED_TO -> [Person:delia](../../people/delia.md) Delia Rookhaven
+- BLOCKS -> [Ticket:IDN-150](IDN-150.md) Magic link loops back to the start
 - BLOCKS -> [Ticket:IDN-161](IDN-161.md) Magic link is slow for large accounts
 - IN_PROJECT -> [Project:IDN](../README.md) Accounts and sign-in
 - REFERENCES -> [Doc:docs/accounts/lockout-timer-limits.md](../docs/lockout-timer-limits.md) Lockout timer limits

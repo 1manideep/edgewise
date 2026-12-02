@@ -24,6 +24,7 @@ About 10 percent of requests to the usage meter are affected since last week.
 - REPORTED_BY -> [Person:priya](../../people/priya.md) Priya Pennyweather
 - BLOCKS <- [Ticket:TLY-101](TLY-101.md) Usage meter is slow for large accounts
 - BLOCKS <- [Ticket:TLY-180](TLY-180.md) Tax line skips zero amounts
+- BLOCKS <- [Ticket:TLY-199](TLY-199.md) Proration is late by a day
 - BLOCKS <- [Ticket:TLY-22](TLY-22.md) Billing email shows the wrong currency
 - BLOCKS <- [Ticket:TLY-220](TLY-220.md) Tax line is wrong for annual plans
 - FIXES <- [Commit:51f8a55b61](../commits/51f8a55b61.md) Add a test for the usage meter (TLY-92)

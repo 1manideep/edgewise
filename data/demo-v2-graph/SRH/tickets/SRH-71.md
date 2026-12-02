@@ -19,10 +19,12 @@ A customer sent a screenshot. The query parser looks fine in staging.
 ## Links
 
 - ASSIGNED_TO -> [Person:freya](../../people/freya.md) Freya Mossbanks
+- BLOCKS -> [Ticket:SRH-199](SRH-199.md) Saved search lags behind new items
 - IN_PROJECT -> [Project:SRH](../README.md) Search
 - REFERENCES -> [Doc:docs/search/query-parser-runbook.md](../docs/query-parser-runbook.md) Query parser runbook
 - REPORTED_BY -> [Person:hugo](../../people/hugo.md) Hugo Pennering
 - BLOCKS <- [Ticket:SRH-203](SRH-203.md) Reindex job counts archived items
+- BLOCKS <- [Ticket:SRH-220](SRH-220.md) Synonyms list breaks on emoji
 - BLOCKS <- [Ticket:SRH-92](SRH-92.md) Result snippet is slow on long queries
 - FIXES <- [Commit:83a7ad176e](../commits/83a7ad176e.md) SRH-71: log the query parser
 - FIXES <- [Commit:b2ef7cb044](../commits/b2ef7cb044.md) Simplify the query parser (SRH-71)

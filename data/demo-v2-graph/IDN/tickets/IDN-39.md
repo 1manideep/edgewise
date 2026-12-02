@@ -19,8 +19,10 @@ Came up in the weekly review. Nobody owns the profile page right now.
 ## Links
 
 - ASSIGNED_TO -> [Person:delia](../../people/delia.md) Delia Rookhaven
+- BLOCKS -> [Ticket:IDN-84](IDN-84.md) Two-factor prompt locks out the wrong user
 - IN_PROJECT -> [Project:IDN](../README.md) Accounts and sign-in
 - REPORTED_BY -> [Person:yara](../../people/yara.md) Yara Dunmerrow
+- BLOCKS <- [Ticket:IDN-160](IDN-160.md) Sign in screen shows stale data
 - BLOCKS <- [Ticket:IDN-6](IDN-6.md) Invite email expires too early
 - BLOCKS <- [Ticket:IDN-77](IDN-77.md) Login history times out at the end of the month
 - DECIDED_IN <- [Decision:D-189](../decisions/D-189.md) For the profile page, we measure it for a week before deciding.

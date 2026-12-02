@@ -19,9 +19,11 @@ Support has a workaround, but it takes them ten minutes each time.
 ## Links
 
 - ASSIGNED_TO -> [Person:ezra](../../people/ezra.md) Ezra Fenbrook
+- BLOCKS -> [Ticket:OPS-8](OPS-8.md) Load balancer retries forever
 - IN_PROJECT -> [Project:OPS](../README.md) Platform and deploys
 - RELATES_TO -> [Ticket:OPS-168](OPS-168.md) Database backup breaks on empty results
 - RELATES_TO -> [Ticket:OPS-78](OPS-78.md) Log shipping shows stale data
 - REPORTED_BY -> [Person:mila](../../people/mila.md) Mila Grayhaven
+- BLOCKS <- [Ticket:OPS-158](OPS-158.md) Certificate renewal runs out of disk
 - BLOCKS <- [Ticket:OPS-192](OPS-192.md) Certificate renewal misses one region
 - DUPLICATES <- [Ticket:OPS-60](OPS-60.md) Build cache alerts too often

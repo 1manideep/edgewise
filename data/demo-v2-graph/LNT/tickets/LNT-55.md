@@ -20,7 +20,9 @@ Only on the largest accounts. The search bar works for everyone else.
 
 - ASSIGNED_TO -> [Person:ravi](../../people/ravi.md) Ravi Oakhollow
 - BLOCKS -> [Ticket:LNT-17](LNT-17.md) App badge stops after an update
+- BLOCKS -> [Ticket:LNT-234](LNT-234.md) Sign in screen is slow to open
 - IN_PROJECT -> [Project:LNT](../README.md) Mobile app
 - REFERENCES -> [Doc:docs/mobile/search-bar-limits.md](../docs/search-bar-limits.md) Search bar limits
 - REPORTED_BY -> [Person:ines](../../people/ines.md) Ines Fallowmere
 - BLOCKS <- [Ticket:LNT-10](LNT-10.md) Update prompt ignores the system font size
+- BLOCKS <- [Ticket:LNT-198](LNT-198.md) Share sheet shows a blank page offline

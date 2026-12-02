@@ -53,7 +53,7 @@ An invented, seeded work graph. Every name is made up (`data/NAMES.md`, extended
 | Commits | about 1,300 | each fixes tickets of one project |
 | People | 32 | 24 people and 8 agents with role names; shared by every project |
 | Nodes | about 4,000 | 3,949 at seed 7 |
-| Relationships | about 15,000 | 14,513 at seed 7, in 15 types |
+| Relationships | about 15,000 | 14,618 at seed 7, in 15 types (1,289 BLOCKS) |
 
 Projects (plain descriptive names, so none can be read as a real product): QRY Exports and reports, LNT Mobile app, TLY Billing, SRH Search, IDN Accounts and sign-in, OPS Platform and deploys, HLP Help center, and LDR Leadership, the owner's private project (hiring, budgets, contracts, partners).
 
@@ -75,6 +75,7 @@ The v1 story core (`world.py`: the export timeout chain and the rest) is carried
 
 - **Near-duplicate titles across projects.** Topic words are shared on purpose ("export", "settings screen", "retry", "timeout"), and about 6 percent of crew ticket titles appear word for word in another project (98 of 1,680 at seed 7, 5.8 percent). No title repeats inside one project. A question that names a ticket by title also names its project, and the generator checks that the pair is unique.
 - **Superseded decisions.** About 80 SUPERSEDES links in chains of one to three. The superseding decision is often recorded on a follow-up ticket, so the current decision is not on the ticket the question names. Some newer decisions say "replaces an earlier decision" in their text, without an id; the link is the only reliable record.
+- **Long chains.** Three chains of six tickets in each crew project, linked by BLOCKS in rank order, on their own random stream. Without them a path question four or five links deep has only a handful of possible anchors.
 - **Direction matters.** Many tickets both block and are blocked. "Which tickets block X" and "which tickets does X block" have disjoint answers.
 - **Links into the private project.** About 30 BLOCKS and 20 RELATES_TO links between crew and Leadership tickets, about 15 crew tickets that reference a Leadership doc, about 10 crew decisions that cite a Leadership doc, and people who are assigned in both. A region that follows BLOCKS from a crew ticket without a membership rule walks straight into Leadership. The world is built to catch that.
 - **Textual cross references, as real trackers have them.** Commit messages name their ticket keys, as v1 did. Nothing else names a link in text, so a flat arm can follow commits but not blocks, decisions or people.

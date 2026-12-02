@@ -24,6 +24,7 @@ Happens only for some accounts. Logs show nothing unusual around the lockout tim
 - REPORTED_BY -> [Person:ines](../../people/ines.md) Ines Fallowmere
 - BLOCKS <- [Ticket:IDN-101](IDN-101.md) Session token locks out the wrong user
 - BLOCKS <- [Ticket:IDN-240](IDN-240.md) Login history repeats after a reset
+- BLOCKS <- [Ticket:IDN-84](IDN-84.md) Two-factor prompt locks out the wrong user
 - FIXES <- [Commit:45036f630d](../commits/45036f630d.md) Add a test for the lockout timer (IDN-30)
 - FIXES <- [Commit:cb0c9d0189](../commits/cb0c9d0189.md) Add a test for the lockout timer (IDN-30)
 - FIXES <- [Commit:e99bb1cb1c](../commits/e99bb1cb1c.md) Handle the lockout timer (IDN-30)

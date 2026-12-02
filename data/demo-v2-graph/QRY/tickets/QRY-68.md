@@ -22,6 +22,7 @@ Only on the largest accounts. The export email works for everyone else.
 - IN_PROJECT -> [Project:QRY](../README.md) Exports and reports
 - REFERENCES -> [Doc:docs/exports/export-email-runbook.md](../docs/export-email-runbook.md) Export email runbook
 - REPORTED_BY -> [Person:kit](../../people/kit.md) Kit Lowmoor
+- BLOCKS <- [Ticket:QRY-159](QRY-159.md) Report chart times out at the end of the month
 - BLOCKS <- [Ticket:QRY-177](QRY-177.md) PDF report retries forever
 - BLOCKS <- [Ticket:QRY-93](QRY-93.md) Report chart has no progress indicator
 - FIXES <- [Commit:824d9739ef](../commits/824d9739ef.md) Add a test for the export email (QRY-68)

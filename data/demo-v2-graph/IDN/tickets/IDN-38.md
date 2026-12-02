@@ -18,6 +18,8 @@ Support has a workaround, but it takes them ten minutes each time.
 
 ## Links
 
+- BLOCKS -> [Ticket:IDN-179](IDN-179.md) Single sign-on ignores the lockout
 - IN_PROJECT -> [Project:IDN](../README.md) Accounts and sign-in
 - REPORTED_BY -> [Person:sefa](../../people/sefa.md) Sefa Quillfeather
 - BLOCKS <- [Ticket:IDN-224](IDN-224.md) Session token signs the user out
+- BLOCKS <- [Ticket:IDN-81](IDN-81.md) Profile page locks out the wrong user

@@ -19,7 +19,9 @@ Support has a workaround, but it takes them ten minutes each time.
 ## Links
 
 - ASSIGNED_TO -> [Person:lena](../../people/lena.md) Lena Brindlecombe
+- BLOCKS -> [Ticket:TLY-134](TLY-134.md) Refund is late by a day
 - BLOCKS -> [Ticket:TLY-59](TLY-59.md) Payment retry uses the wrong time zone
 - IN_PROJECT -> [Project:TLY](../README.md) Billing
 - REPORTED_BY -> [Person:priya](../../people/priya.md) Priya Pennyweather
 - BLOCKS <- [Ticket:TLY-166](TLY-166.md) Currency rounding breaks on a plan change
+- BLOCKS <- [Ticket:TLY-240](TLY-240.md) Payout report rounds the wrong way

@@ -20,8 +20,10 @@ About 23 percent of requests to the search index are affected since last week.
 
 - ASSIGNED_TO -> [Person:freya](../../people/freya.md) Freya Mossbanks
 - BLOCKS -> [Ticket:SRH-148](SRH-148.md) Search filter shows results from another workspace
+- BLOCKS -> [Ticket:SRH-204](SRH-204.md) Synonyms list lags behind new items
 - BLOCKS -> [Ticket:SRH-206](SRH-206.md) Reindex job uses the wrong time zone
 - IN_PROJECT -> [Project:SRH](../README.md) Search
 - REPORTED_BY -> [Person:hugo](../../people/hugo.md) Hugo Pennering
+- BLOCKS <- [Ticket:SRH-31](SRH-31.md) Query parser ranks old items first
 - BLOCKS <- [Ticket:SRH-53](SRH-53.md) Reindex job drops results after page ten
 - FIXES <- [Commit:3908a0a3d3](../commits/3908a0a3d3.md) Refactor the search index (SRH-99)
