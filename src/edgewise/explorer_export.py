@@ -11,6 +11,12 @@ receipts. ``explorer/tests/parity.test.ts`` runs it and diffs.
 
     python -m edgewise.explorer_export bundle --out explorer/public/demo.bundle.json
     python -m edgewise.explorer_export parity --out /tmp/parity.json
+
+Other worlds load in the same page by URL (``?world=relate``, ``?world=v2``). Their bundles carry no
+questions, since the demo's written walks are about the demo store only:
+
+    python -m edgewise.explorer_export bundle --store data/relate-repo.rl --scopes scopes/relate \
+        --no-questions --out explorer/public/relate.bundle.json
 """
 
 from __future__ import annotations
@@ -129,7 +135,10 @@ def _scope_files(scope_dir: Path, schema: Schema) -> list[tuple[Scope, str]]:
 # The bundle ----------------------------------------------------------------------------------------------
 
 
-def bundle(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -> dict[str, Any]:
+def bundle(
+    store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES, *, questions: bool = True
+) -> dict[str, Any]:
+    """The store, its scopes and, with ``questions``, the demo's questions and their written walks."""
     from .demo.questions import load_questions
 
     with Store.open(store_path) as store:
@@ -158,7 +167,7 @@ def bundle(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
         {"scope": scope.model_dump(mode="json"), "toml": text}
         for scope, text in _scope_files(scope_dir, schema)
     ]
-    questions = [
+    written = [
         {
             "id": q.id,
             "kind": q.kind,
@@ -167,7 +176,7 @@ def bundle(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
             "needs": list(q.needs),
             "walk": [s.model_dump(mode="json", exclude_defaults=True) for s in q.walk],
         }
-        for q in load_questions()
+        for q in (load_questions() if questions else [])
     ]
     return {
         "format": FORMAT,
@@ -177,7 +186,7 @@ def bundle(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
         "scopes": scopes,
         "nodes": nodes,
         "edges": edges,
-        "questions": questions,
+        "questions": written,
     }
 
 
@@ -531,8 +540,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
     parser.add_argument("--scopes", type=Path, default=DEFAULT_SCOPES)
     parser.add_argument("--out", type=Path, help="Write here instead of standard output.")
+    parser.add_argument(
+        "--no-questions",
+        dest="questions",
+        action="store_false",
+        help="Bundle without the demo's questions (for a world other than the demo).",
+    )
     args = parser.parse_args(argv)
-    data = bundle(args.store, args.scopes) if args.what == "bundle" else parity(args.store, args.scopes)
+    if args.what == "bundle":
+        data = bundle(args.store, args.scopes, questions=args.questions)
+    else:
+        data = parity(args.store, args.scopes)
     text = dumps(data)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

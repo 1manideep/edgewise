@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from edgewise import HashEmbedder, Home, Schema, Store, region
+from edgewise.explorer_export import bundle
 from edgewise.relate_world import build as b
 from edgewise.relate_world import fetch, leaks, planted, timing
 from edgewise.relate_world import snapshot as sm
@@ -330,6 +331,25 @@ def test_timing_measures_every_tool(built: b.Built, tmp_path: Path) -> None:
     assert body["walk"]["n"] > 0
     assert body["store_open"]["n"] == 2
     assert body["region_members"] == t.members > 0
+
+
+# The explorer bundle ------------------------------------------------------------------------------------
+
+
+def test_the_world_exports_for_the_explorer_without_questions(built: b.Built) -> None:
+    data = bundle(built.path, b.SCOPES_DIR, questions=False)
+    assert data["questions"] == []
+    assert sorted(s["scope"]["id"] for s in data["scopes"]) == sorted(planted.ROLES)
+    counts = b.manifest(built)["counts"]
+    assert sum(len(rows) for rows in data["nodes"].values()) == counts["total_nodes"]
+    assert sum(len(rows) for rows in data["edges"].values()) == counts["total_relationships"]
+    # The page has no model: no vectors and no internal fields go out, only the schema's properties.
+    schema = relate_schema()
+    for label, rows in data["nodes"].items():
+        allowed = {"_id", *schema.label(label).properties}
+        assert all(set(row) <= allowed for row in rows), label
+    planted_rows = [r for rows in data["nodes"].values() for r in rows if r.get("planted") is True]
+    assert len(planted_rows) == len(planted.ITEMS)
 
 
 # The snapshot -----------------------------------------------------------------------------------------

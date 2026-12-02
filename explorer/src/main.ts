@@ -32,6 +32,15 @@ import { canDrawNightSky, mountSky, type MountSky, type SceneWalk, type Sky, typ
 
 /** The question a first visit opens on: a walk of several hops, so the sky draws a real constellation. */
 const FIRST_QUESTION = "q09";
+/** The scope a first visit opens on, where the world has it: it shows the boundary best. */
+const FIRST_SCOPE = "no-people";
+/** The worlds the page can open, picked by URL only (`?world=relate`). Without one it opens the demo. The
+ * other worlds carry no written questions: their agents walk by hand. */
+const WORLDS = new Map([
+  ["demo", "demo.bundle.json"],
+  ["relate", "relate.bundle.json"],
+  ["v2", "v2.bundle.json"],
+]);
 
 const engine = connect(new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -82,16 +91,22 @@ let epoch = 0;
 async function start(): Promise<void> {
   const status = $("status");
   try {
-    const bundleUrl = new URL("demo.bundle.json", document.baseURI).href;
+    const params = new URLSearchParams(location.search);
+    const world = WORLDS.get(params.get("world") ?? "") ?? (WORLDS.get("demo") as string);
+    const bundleUrl = new URL(world, document.baseURI).href;
     const t0 = performance.now();
     const { info, timings } = await engine.open(bundleUrl);
     const ready = performance.now() - t0;
-    const params = new URLSearchParams(location.search);
-    const scope = info.scopes.find((s) => s.id === params.get("scope"))?.id ?? "no-people";
+    const scope =
+      info.scopes.find((s) => s.id === params.get("scope"))?.id ??
+      info.scopes.find((s) => s.id === FIRST_SCOPE)?.id ??
+      (info.scopes[0]?.id as string);
+    // An empty id when the world has no written questions: the page then walks by hand only.
     const question =
       info.questions.find((q) => q.id === params.get("q"))?.id ??
       info.questions.find((q) => q.id === FIRST_QUESTION)?.id ??
-      (info.questions[0]?.id as string);
+      info.questions[0]?.id ??
+      "";
     state = {
       info,
       scope,
@@ -157,6 +172,8 @@ function setupControls(): void {
     showQuestion();
     void prepare();
   });
+  // A world without written questions has nothing to pick here.
+  if (!state.info.questions.length) ($("controls").querySelector(".field") as HTMLElement).style.display = "none";
   showQuestion();
 
   $("walk").addEventListener("click", () => {
@@ -200,20 +217,21 @@ async function prepare(): Promise<void> {
   epoch += 1;
   const url = new URL(location.href);
   url.searchParams.set("scope", state.scope);
-  url.searchParams.set("q", state.question);
+  if (state.question) url.searchParams.set("q", state.question);
+  else url.searchParams.delete("q");
   history.replaceState(null, "", url);
   await engine.restart(state.scope);
   const [card, region, plan] = await Promise.all([
     engine.card(state.scope),
     engine.region(state.scope),
-    engine.plan(state.scope, state.question),
+    state.question ? engine.plan(state.scope, state.question) : null,
   ]);
   Object.assign(state, {
     card,
     region,
     outcomes: [],
-    queue: plan.calls,
-    plan: plan.question,
+    queue: plan?.calls ?? [],
+    plan: plan?.question ?? null,
     answered: false,
     selected: null,
     previous: null,
@@ -438,7 +456,9 @@ function renderControls(): void {
       : left === total
         ? `${plural(total + 2, "call")} queued: the written walk, then answer and why.`
         : `${plural(left + (state.answered ? 0 : 2), "call")} left.`
-    : "";
+    : state.info.questions.length
+      ? ""
+      : `Walk by hand: pick a ${skyKind === "ledger" ? "mark" : "star"}, or find something.`;
 }
 
 function renderRegion(): void {
