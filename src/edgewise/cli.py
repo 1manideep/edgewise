@@ -465,6 +465,12 @@ def bench_pawl_report(
         "src/edgewise/demo/pawl_questions.toml"
     ),
     schema: SchemaOpt = Path("pawl.schema.toml"),
+    update_readme: Annotated[
+        bool, typer.Option("--update-readme", help="Rewrite the README's Pawl block from this set.")
+    ] = False,
+    followup: Annotated[
+        str | None, typer.Option(help="A scored follow-up set to show next to this one in the README.")
+    ] = None,
 ) -> None:
     """Score a Pawl simulation run set and write metrics.json, summary.json and report.md."""
     from .bench.pawl import private_ids, write_pawl_report
@@ -484,6 +490,20 @@ def bench_pawl_report(
     typer.echo(f"{root / 'report.md'}")
     if summary["undecided"]:
         typer.echo(f"{len(summary['undecided'])} answers need a person: see report.md", err=True)
+    if update_readme:
+        from .bench.pawl import pawl_readme_block, update_pawl_readme
+
+        extra = None
+        if followup is not None:
+            path = out / followup / "summary.json"
+            if not path.exists():
+                _fail(
+                    f"No scored follow-up at {path}: run edgewise bench pawl-report --set {followup} first."
+                )
+            extra = json.loads(path.read_text())
+        if not update_pawl_readme(Path("README.md"), pawl_readme_block(summary, extra)):
+            _fail("README.md has no Pawl block (<!-- pawl-sim:start --> ... <!-- pawl-sim:end -->).")
+        typer.echo("README.md Pawl block updated")
 
 
 @bench_app.command("report")

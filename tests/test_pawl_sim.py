@@ -11,13 +11,17 @@ import pytest
 from edgewise import Schema
 from edgewise.bench.arms import ToolSpec
 from edgewise.bench.pawl import (
+    README_PAWL_END,
+    README_PAWL_START,
     PawlArm,
     build_sim,
+    pawl_readme_block,
     pawl_tool_specs,
     private_ids,
     render_pawl,
     run_pawl_set,
     sim_client,
+    update_pawl_readme,
     workspaces,
     write_pawl_report,
 )
@@ -289,3 +293,16 @@ def test_scripted_run_of_the_three_arms(sim: Path, tmp_path: Path) -> None:
     assert summary["verdict"]["e_no_private_items"]
     assert "Private items handed to the model" in render_pawl(summary)
     assert (root / "report.md").exists()
+
+    readme = tmp_path / "README.md"
+    readme.write_text(f"intro\n{README_PAWL_START}\nold\n{README_PAWL_END}\nrest\n")
+    assert update_pawl_readme(readme, pawl_readme_block(summary, None))
+    text = readme.read_text()
+    assert text.startswith("intro\n")
+    assert text.endswith("rest\n")
+    assert "| Crew questions right (of 16), per run | 16 | 16 | 16 |" in text
+    assert "P. Pawl today" in text
+    assert "(follow-up)" not in text
+    assert "old" not in text
+    (tmp_path / "none.md").write_text("no markers\n")
+    assert not update_pawl_readme(tmp_path / "none.md", "x")

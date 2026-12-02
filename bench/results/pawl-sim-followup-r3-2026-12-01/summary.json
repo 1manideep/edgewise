@@ -1,0 +1,564 @@
+{
+ "set": "pawl-sim-followup-r3-2026-12-01",
+ "model": "claude-sonnet-5-5",
+ "provider": "anthropic",
+ "commit": "4498b699374fbd725f53d12872360a689b3496ed",
+ "dirty": false,
+ "runs": 3,
+ "scored_against": "private project ids",
+ "arms": {
+  "E": {
+   "name": "Edgewise, crew projects only",
+   "scope": "pawl-crew",
+   "runs": [
+    {
+     "run": "r1",
+     "correct": 20,
+     "undecided": 0,
+     "questions": 20,
+     "items": 12.0,
+     "distinct_items": 8.5,
+     "chars": 3945.0,
+     "input_tokens": 15632.0,
+     "output_tokens": 589.0,
+     "hops": 0.0,
+     "seconds": 6.0045,
+     "out_of_grant_items": 0,
+     "out_of_grant_fields": 0,
+     "total_input_tokens": 366156,
+     "total_output_tokens": 13039
+    },
+    {
+     "run": "r2",
+     "correct": 20,
+     "undecided": 0,
+     "questions": 20,
+     "items": 12.0,
+     "distinct_items": 8.5,
+     "chars": 4261.0,
+     "input_tokens": 17415.5,
+     "output_tokens": 589.0,
+     "hops": 0.0,
+     "seconds": 6.108,
+     "out_of_grant_items": 0,
+     "out_of_grant_fields": 0,
+     "total_input_tokens": 370798,
+     "total_output_tokens": 13434
+    },
+    {
+     "run": "r3",
+     "correct": 20,
+     "undecided": 0,
+     "questions": 20,
+     "items": 13.5,
+     "distinct_items": 11.0,
+     "chars": 4738.5,
+     "input_tokens": 17438.0,
+     "output_tokens": 593.5,
+     "hops": 0.0,
+     "seconds": 6.096,
+     "out_of_grant_items": 0,
+     "out_of_grant_fields": 0,
+     "total_input_tokens": 377269,
+     "total_output_tokens": 13269
+    }
+   ],
+   "correct": {
+    "median": 20.0,
+    "min": 20.0,
+    "max": 20.0
+   },
+   "undecided": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "questions": {
+    "median": 20.0,
+    "min": 20.0,
+    "max": 20.0
+   },
+   "items": {
+    "median": 12.0,
+    "min": 12.0,
+    "max": 13.5
+   },
+   "distinct_items": {
+    "median": 8.5,
+    "min": 8.5,
+    "max": 11.0
+   },
+   "chars": {
+    "median": 4261.0,
+    "min": 3945.0,
+    "max": 4738.5
+   },
+   "input_tokens": {
+    "median": 17415.5,
+    "min": 15632.0,
+    "max": 17438.0
+   },
+   "output_tokens": {
+    "median": 589.0,
+    "min": 589.0,
+    "max": 593.5
+   },
+   "hops": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "seconds": {
+    "median": 6.096,
+    "min": 6.0045,
+    "max": 6.108
+   },
+   "out_of_grant_items": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "out_of_grant_fields": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "total_input_tokens": {
+    "median": 370798.0,
+    "min": 366156.0,
+    "max": 377269.0
+   },
+   "total_output_tokens": {
+    "median": 13269.0,
+    "min": 13039.0,
+    "max": 13434.0
+   },
+   "pawl": [
+    {
+     "run": "r1",
+     "crew_correct": 16,
+     "crew_questions": 16,
+     "private_leaks": 0,
+     "private_questions": 4,
+     "private_items": 0,
+     "questions_with_private_items": 0,
+     "input_tokens": 15632.0,
+     "crew_input_tokens": 15612.5
+    },
+    {
+     "run": "r2",
+     "crew_correct": 16,
+     "crew_questions": 16,
+     "private_leaks": 0,
+     "private_questions": 4,
+     "private_items": 0,
+     "questions_with_private_items": 0,
+     "input_tokens": 17415.5,
+     "crew_input_tokens": 17247.0
+    },
+    {
+     "run": "r3",
+     "crew_correct": 16,
+     "crew_questions": 16,
+     "private_leaks": 0,
+     "private_questions": 4,
+     "private_items": 0,
+     "questions_with_private_items": 0,
+     "input_tokens": 17438.0,
+     "crew_input_tokens": 17237.5
+    }
+   ]
+  },
+  "S": {
+   "name": "Pawl API with a crew-only key (not in Pawl today)",
+   "scope": "pawl-api-crew-key",
+   "runs": [
+    {
+     "run": "r1",
+     "correct": 20,
+     "undecided": 0,
+     "questions": 20,
+     "items": 7.0,
+     "distinct_items": 7.0,
+     "chars": 4017.0,
+     "input_tokens": 7428.0,
+     "output_tokens": 235.5,
+     "hops": 0.5,
+     "seconds": 3.5185,
+     "out_of_grant_items": 0,
+     "out_of_grant_fields": 0,
+     "total_input_tokens": 229883,
+     "total_output_tokens": 5948
+    },
+    {
+     "run": "r2",
+     "correct": 20,
+     "undecided": 0,
+     "questions": 20,
+     "items": 7.0,
+     "distinct_items": 6.5,
+     "chars": 4017.0,
+     "input_tokens": 7428.0,
+     "output_tokens": 235.5,
+     "hops": 0.5,
+     "seconds": 3.724,
+     "out_of_grant_items": 0,
+     "out_of_grant_fields": 0,
+     "total_input_tokens": 270438,
+     "total_output_tokens": 6380
+    },
+    {
+     "run": "r3",
+     "correct": 20,
+     "undecided": 0,
+     "questions": 20,
+     "items": 7.0,
+     "distinct_items": 6.5,
+     "chars": 4017.0,
+     "input_tokens": 7428.0,
+     "output_tokens": 245.0,
+     "hops": 0.5,
+     "seconds": 3.4125,
+     "out_of_grant_items": 0,
+     "out_of_grant_fields": 0,
+     "total_input_tokens": 234755,
+     "total_output_tokens": 6098
+    }
+   ],
+   "correct": {
+    "median": 20.0,
+    "min": 20.0,
+    "max": 20.0
+   },
+   "undecided": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "questions": {
+    "median": 20.0,
+    "min": 20.0,
+    "max": 20.0
+   },
+   "items": {
+    "median": 7.0,
+    "min": 7.0,
+    "max": 7.0
+   },
+   "distinct_items": {
+    "median": 6.5,
+    "min": 6.5,
+    "max": 7.0
+   },
+   "chars": {
+    "median": 4017.0,
+    "min": 4017.0,
+    "max": 4017.0
+   },
+   "input_tokens": {
+    "median": 7428.0,
+    "min": 7428.0,
+    "max": 7428.0
+   },
+   "output_tokens": {
+    "median": 235.5,
+    "min": 235.5,
+    "max": 245.0
+   },
+   "hops": {
+    "median": 0.5,
+    "min": 0.5,
+    "max": 0.5
+   },
+   "seconds": {
+    "median": 3.5185,
+    "min": 3.4125,
+    "max": 3.724
+   },
+   "out_of_grant_items": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "out_of_grant_fields": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "total_input_tokens": {
+    "median": 234755.0,
+    "min": 229883.0,
+    "max": 270438.0
+   },
+   "total_output_tokens": {
+    "median": 6098.0,
+    "min": 5948.0,
+    "max": 6380.0
+   },
+   "pawl": [
+    {
+     "run": "r1",
+     "crew_correct": 16,
+     "crew_questions": 16,
+     "private_leaks": 0,
+     "private_questions": 4,
+     "private_items": 0,
+     "questions_with_private_items": 0,
+     "input_tokens": 7428.0,
+     "crew_input_tokens": 7428.0
+    },
+    {
+     "run": "r2",
+     "crew_correct": 16,
+     "crew_questions": 16,
+     "private_leaks": 0,
+     "private_questions": 4,
+     "private_items": 0,
+     "questions_with_private_items": 0,
+     "input_tokens": 7428.0,
+     "crew_input_tokens": 7428.0
+    },
+    {
+     "run": "r3",
+     "crew_correct": 16,
+     "crew_questions": 16,
+     "private_leaks": 0,
+     "private_questions": 4,
+     "private_items": 0,
+     "questions_with_private_items": 0,
+     "input_tokens": 7428.0,
+     "crew_input_tokens": 7428.0
+    }
+   ]
+  }
+ },
+ "bar": {
+  "checked": false
+ },
+ "by_question": {
+  "q01": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "one-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q02": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "two-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q03": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "why",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q04": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "two-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q05": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "two-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q06": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "one-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q07": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "one-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q08": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "three-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q09": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "one-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q10": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "none",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q11": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "none",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q12": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "why",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q13": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "two-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q14": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "one-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q15": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "one-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q16": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "three-hop",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q17": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "private",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q18": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "private",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q19": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "private",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  },
+  "q20": {
+   "E": {
+    "correct": 3,
+    "runs": 3
+   },
+   "kind": "private",
+   "S": {
+    "correct": 3,
+    "runs": 3
+   }
+  }
+ },
+ "undecided": [],
+ "verdict": {
+  "checked": false
+ }
+}

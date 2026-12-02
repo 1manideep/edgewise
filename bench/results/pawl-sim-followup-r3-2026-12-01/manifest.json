@@ -1,0 +1,33 @@
+{
+  "set": "pawl-sim-followup-r3-2026-12-01",
+  "started": "2026-12-02T00:12:34+00:00",
+  "commit": "4498b699374fbd725f53d12872360a689b3496ed",
+  "dirty": false,
+  "edgewise": "0.1.0.dev0",
+  "store": "data/pawl-sim/whole.rl",
+  "store_id": "pawl-sim-11-whole",
+  "questions": "src/edgewise/demo/pawl_questions.toml",
+  "questions_sha256": "8decc333a072096d03ee8ce43ff5afc47f6d907d54da75746372082d4dd48cc5",
+  "question_count": 20,
+  "arms": {
+    "E": "pawl-crew",
+    "S": "pawl-api-crew-key"
+  },
+  "scored_against": "private project ids",
+  "runs": 3,
+  "max_turns": 25,
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "max_tokens": 16000,
+  "sampling": "model default (current models reject temperature)",
+  "prompt_caching": true,
+  "bench": "pawl-sim",
+  "board": "data/pawl-sim/board.json",
+  "board_sha256": "d0eae07f9082eaea30bfbfbe3ff802b3acb4544c7ed2975a506dda98c03b2899",
+  "stores": {
+    "W": "data/pawl-sim/whole.rl",
+    "E": "data/pawl-sim/crew.rl"
+  },
+  "finished": "2026-12-02T00:15:06+00:00"
+}
