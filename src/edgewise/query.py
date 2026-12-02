@@ -312,7 +312,7 @@ def goal_scores(scope: CompiledScope, label: str, prop: str | None, dimensions: 
 
 
 def shortest_level(
-    frontier: Sequence[str],
+    frontier: Sequence[str] | None,
     out_types: Sequence[str],
     in_types: Sequence[str],
     labels: Sequence[str] | None,
@@ -320,12 +320,18 @@ def shortest_level(
     back: bool,
     region: bool,
     first: bool,
+    ids: bool = False,
 ) -> str:
     """One level of a breadth first search (``shortest.py``): every link at the frontier nodes ``h``
     whose type is in ``out_types`` and leaves h, or is in ``in_types`` and arrives at h, to a node ``n``.
     ``frontier`` names the frontier's labels, so each node is looked up by its label's ``_id`` index.
     Params: ``$f0``, ``$f1``, ... (the frontier's ids, one list per label), and ``$rid`` with ``region``.
     Each row is ``h``, the link's type ``t``, ``n``, and ``out``: true when the link leaves h.
+
+    With ``ids`` each row also carries ``i``, the store's own id of n, and with ``frontier`` None the
+    frontier is ``$f``, a list of those ids, in one lookup for every label. Looking a node up by the
+    store's own id costs a third of a lookup by the ``_id`` index, so a search that found its frontier
+    on one level looks it up that way on the next. Those ids hold only while the store stays open.
 
     One branch per label and direction, joined by ``UNION ALL``, each a directed pattern of its types
     only: the store walks just the links a step may take, and no row tests a direction or a type. A
@@ -336,9 +342,9 @@ def shortest_level(
     to h. With ``region``, n is a member of the region, and on the ``first`` level so is h, the end the
     search starts from. A test on h runs once per frontier node, where it is looked up.
     """
-    if not frontier or not (out_types or in_types):
+    if (frontier is not None and not frontier) or not (out_types or in_types):
         raise QueryError("a search level needs a frontier and a relationship type")
-    for name in (*frontier, *out_types, *in_types, *(labels or ())):
+    for name in (*(frontier or ()), *out_types, *in_types, *(labels or ())):
         if not IDENT.fullmatch(name):
             raise QueryError(f"{name!r} is not a label or relationship type")
     at_h: list[str] = []
@@ -350,13 +356,21 @@ def shortest_level(
         at_n.append(in_region("n"))
         if first:
             at_h.append(in_region("h"))
-    h_where = f" WHERE {' AND '.join(at_h)}" if at_h else ""
     n_where = f" WHERE {' AND '.join(at_n)}" if at_n else ""
+    if frontier is None:
+        heads = [(f"MATCH (h) WHERE {' AND '.join(['id(h) IN $f', *at_h])}", "h._id")]
+    else:
+        h_where = f" WHERE {' AND '.join(at_h)}" if at_h else ""
+        heads = [
+            (f"UNWIND $f{i} AS id MATCH (h:{label} {{_id: id}}){h_where}", "id")
+            for i, label in enumerate(frontier)
+        ]
+    own = ", id(n) AS i" if ids else ""
     branches = [
-        f"{region_match() if region else ''}UNWIND $f{i} AS id MATCH (h:{label} {{_id: id}}){h_where} "
+        f"{region_match() if region else ''}{head} "
         f"MATCH (h){left}[r:{'|'.join(types)}]{right}(n){n_where} "
-        f"RETURN id AS h, type(r) AS t, n._id AS n, {out} AS out"
-        for i, label in enumerate(frontier)
+        f"RETURN {h} AS h, type(r) AS t, n._id AS n{own}, {out} AS out"
+        for head, h in heads
         for types, left, right, out in ((out_types, "-", "->", "true"), (in_types, "<-", "-", "false"))
         if types
     ]
