@@ -68,6 +68,25 @@ The view fits what is drawn. `revealFrom` makes the stars rise outward from one 
 
 `computeLayout` sorts its input, seeds the simulation and its jitter, and runs a fixed number of ticks. The same graph and seed give the same sky on every load, in any input order. Results are cached in memory and in `localStorage` (`storageKey`, or `null` to skip). The field stars and each star's twinkle are seeded too.
 
+## The layout runs in a Web Worker
+
+The sky never holds up the page. When it needs a layout it does not have, it opens with its field stars and works the layout out in a Web Worker; the stars rise when it lands. The field stars are made in the same worker. The worker runs the same code as `computeLayout`, so it gives the same positions, number for number (the tests check this against the layout from before the worker, at 285 and 4,000 stars).
+
+To lay out a graph yourself, for example once from the whole graph before showing part of it:
+
+```ts
+import { cachedLayout, layoutInWorker } from "@manideep/night-sky";
+
+const known = cachedLayout(stars, links, { seed: 11, storageKey: "my:sky" }); // null if never laid out
+const layout = known ?? (await layoutInWorker(stars, links, { seed: 11, storageKey: "my:sky" }));
+```
+
+`computeLayout` is still there and does the same on the page's thread. Where no worker can start, `layoutInWorker` and the field fall back to the page. A custom `linkLength` (a function, which cannot cross to a worker) is laid out on the page too.
+
+The worker is created with `new Worker(new URL("./sky.worker.js", import.meta.url), { type: "module" })`, which Vite, webpack 5, Rollup and esbuild bundle without any setup.
+
+Shader programs compile in parallel where the browser offers `KHR_parallel_shader_compile`: the sky asks once a frame whether they are ready instead of waiting for them, and its opening starts when they are.
+
 ## Props
 
 | Prop | What it does |
@@ -94,16 +113,17 @@ On an Apple M2 (ANGLE on Metal) in Chromium, with 4,000 stars and 15,000 links, 
 
 - **60 fps** with vsync, never lower.
 - About **575 fps** with vsync off. The CPU spends about 1.3 ms on a frame.
-- The layout of 4,000 stars takes about 2 s, once. After that it is cached.
+- The layout of 4,000 stars takes about 2 s, once, in the worker. After that it is cached.
+- **No long task** (over 50 ms) on the page's thread while a sky of 285 or 4,000 stars opens, cold. Before the worker, the layout held the thread for 295 ms and 1,925 ms.
 - When nothing moves but the twinkle, the sky drops to 30 fps to save power.
 
-Run `npm run demo` and open `http://localhost:8762/?n=4000&links=15000&bench=1` to measure it yourself. The result is left on `window.__nightSky`.
+Run `npm run demo` and open `http://localhost:8762/?n=4000&links=15000&bench=1` to measure it yourself. The result is left on `window.__nightSky`. From `ui/`, `node packages/night-sky/scripts/longtasks.mjs --n 285,4000` builds the demo, opens it cold in headless Chromium and prints every long task on the page's thread.
 
 ## Develop
 
 ```sh
 npm run demo       # a made-up graph of 900 stars; ?n= and ?links= for more
-npm test           # walk timing, layout determinism, the part-of-a-sky rule, colour
+npm test           # walk timing, layout determinism, the worker, the part-of-a-sky rule, colour
 npm run typecheck
 npm run build      # dist/ with types, for publishing
 ```

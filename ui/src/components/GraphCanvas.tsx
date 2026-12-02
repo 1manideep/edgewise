@@ -1,5 +1,5 @@
-import { computeLayout, css, NightSky, SKY_RGB, type NightSkyHandle, type SkyHit, type SkyLink, type SkyStar, type SkyWalk } from "@manideep/night-sky";
-import { useEffect, useMemo, useRef } from "react";
+import { cachedLayout, css, layoutInWorker, NightSky, SKY_RGB, type NightSkyHandle, type SkyHit, type SkyLayout, type SkyLink, type SkyStar, type SkyWalk } from "@manideep/night-sky";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GraphEdge, GraphNode } from "../lib/api";
 import { keyOf } from "../lib/format";
 import { LINK_KINDS, STAR_KINDS, starCss } from "./sky";
@@ -9,7 +9,8 @@ import { LINK_KINDS, STAR_KINDS, starCss } from "./sky";
 //
 // The layout is computed once from the whole graph, so every star keeps its place whichever
 // viewpoint is shown. A viewpoint that cannot see everything gets only the stars inside its grant:
-// nothing outside is drawn, not even dimmed.
+// nothing outside is drawn, not even dimmed. A layout seen before comes from the cache at once; a new
+// one is worked out in the package's Web Worker, and the sky shows its stars when it arrives.
 
 /** A star's short name on the chart: the node's key, and for a doc only its file name. */
 const designation = (id: string) => {
@@ -40,6 +41,10 @@ interface Props {
   summary: string;
 }
 
+const SKY_LAYOUT = { seed: 11, storageKey: "edgewise:sky" };
+const NOTHING: { stars: SkyStar[]; links: SkyLink[] } = { stars: [], links: [] };
+const NO_LAYOUT: SkyLayout = new Map();
+
 export default function GraphCanvas(p: Props) {
   const sky = useRef<NightSkyHandle>(null);
 
@@ -52,9 +57,20 @@ export default function GraphCanvas(p: Props) {
     const links: SkyLink[] = p.edges.map((e) => ({ id: edgeKey(e.from, e.type, e.to), from: e.from, to: e.to, kind: e.type }));
     return { stars, links };
   }, [p.nodes, p.edges]);
-  const layout = useMemo(() => computeLayout(all.stars, all.links, { seed: 11, storageKey: "edgewise:sky" }), [all]);
+  const known = useMemo(() => cachedLayout(all.stars, all.links, SKY_LAYOUT), [all]);
+  const [placed, setPlaced] = useState<{ all: typeof all; layout: SkyLayout } | null>(null);
+  useEffect(() => {
+    if (known) return;
+    let live = true;
+    void layoutInWorker(all.stars, all.links, SKY_LAYOUT).then((layout) => live && setPlaced({ all, layout }));
+    return () => {
+      live = false;
+    };
+  }, [all, known]);
+  const layout = known ?? (placed?.all === all ? placed.layout : null);
 
   const shown = useMemo(() => {
+    if (!layout) return NOTHING;
     if (!p.scoped) return all;
     const inNodes = new Set(p.nodes.filter((n) => n.in_scope).map((n) => n.id));
     const inEdges = new Set(p.edges.filter((e) => e.in_scope).map((e) => edgeKey(e.from, e.type, e.to)));
@@ -62,7 +78,7 @@ export default function GraphCanvas(p: Props) {
       stars: all.stars.filter((s) => inNodes.has(s.id)),
       links: all.links.filter((l) => inEdges.has(l.id) && inNodes.has(l.from) && inNodes.has(l.to)),
     };
-  }, [all, p.scoped, p.nodes, p.edges]);
+  }, [all, layout, p.scoped, p.nodes, p.edges]);
 
   const byId = useMemo(() => new Map(p.nodes.map((n) => [n.id, n])), [p.nodes]);
 
@@ -104,7 +120,7 @@ export default function GraphCanvas(p: Props) {
       className="graph-canvas-wrap"
       stars={shown.stars}
       links={shown.links}
-      layout={layout}
+      layout={layout ?? NO_LAYOUT}
       kinds={STAR_KINDS}
       linkKinds={LINK_KINDS}
       seed={11}
