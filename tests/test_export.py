@@ -42,7 +42,7 @@ from edgewise import (
 from edgewise.cli import app
 from edgewise.demo.generate import build_workspace
 from edgewise.export import ExportError, export_region, vector_props
-from edgewise.grants import revoke
+from edgewise.grants import Grant, revoke
 from edgewise.graphio import Workspace, write_store
 from edgewise.query import REGION_LABEL
 from edgewise.render import render
@@ -62,6 +62,8 @@ from tests.test_property import (
     region_oracle,
     scope_texts,
 )
+
+CREW = Path(__file__).resolve().parents[1] / "bench" / "v2" / "scope-crew.toml"
 
 # The property ------------------------------------------------------------------------------------------
 
@@ -242,13 +244,40 @@ def _compare(shared: Edgewise, own: Edgewise, texts: list[str]) -> int:
     return calls
 
 
+def _answers_match(
+    path: Path, out: Path, grant: Grant, home: Home, texts: list[str], monkeypatch: pytest.MonkeyPatch
+) -> int:
+    """Calls compared on the shared store and on its export under one grant. Where the region holds its
+    labels whole, every call. Where it does not, keyword scores in the export count region nodes only
+    (spec section 9: the export closes that channel), so there the same nodes match each keyword index,
+    and with keyword ranking set aside every call is the same again."""
+    with (
+        Edgewise.open(path, grant=grant, home=home) as shared,
+        Edgewise.open(out, grant=grant, home=home) as own,
+    ):
+        assert own.members == shared.members
+        assert own.opening == shared.opening
+        labels = sorted(shared.scope.labels)
+        if all(shared._whole_label(label) for label in labels):
+            return _compare(shared, own, texts)
+        assert all(own._whole_label(label) for label in labels)  # the export holds nothing else
+        for label in labels:
+            for prop in shared.scope.search_props(label):
+                cypher = query.fulltext_search(shared.scope, label, prop)
+                for text in texts:
+                    terms = query.keyword_terms(text)
+                    params = {"q": query.keyword_query(terms), "k": len(shared.members)}
+                    matched = [{str(r["id"]) for r in ew._q(cypher, params)} for ew in (shared, own)]
+                    assert matched[0] == matched[1], (label, prop, text)
+        with monkeypatch.context() as m:
+            m.setattr(query, "keyword_terms", lambda text: [])
+            return _compare(shared, own, texts)
+
+
 def _same_answers(
     path: Path, ws: Workspace, schema: Schema, tmp: Path, seed: int, monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, int]:
-    """Calls compared per scope. Where the region holds its labels whole, every call. Where it does not,
-    keyword scores in the export count region nodes only (spec section 9: the export closes that
-    channel), so there the same nodes match each keyword index, and with keyword ranking set aside every
-    call is the same again."""
+    """Calls compared per scope, over every committed scope and a one-project region."""
     (tmp / "one-project.toml").write_text(ONE_PROJECT)
     home = Home(tmp / "home")
     texts = _queries(ws, schema, 5, seed)
@@ -257,28 +286,7 @@ def _same_answers(
         grant = grant_for_store(home, path, agent="same", scope_path=scope_path, ttl_seconds=600)
         out = tmp / f"{grant.scope_id}.rl"
         export_region(path, grant, home, out)
-        with (
-            Edgewise.open(path, grant=grant, home=home) as shared,
-            Edgewise.open(out, grant=grant, home=home) as own,
-        ):
-            assert own.members == shared.members
-            assert own.opening == shared.opening
-            labels = sorted(shared.scope.labels)
-            if all(shared._whole_label(label) for label in labels):
-                calls[grant.scope_id] = _compare(shared, own, texts)
-                continue
-            assert all(own._whole_label(label) for label in labels)  # the export holds nothing else
-            for label in labels:
-                for prop in shared.scope.search_props(label):
-                    cypher = query.fulltext_search(shared.scope, label, prop)
-                    for text in texts:
-                        terms = query.keyword_terms(text)
-                        params = {"q": query.keyword_query(terms), "k": len(shared.members)}
-                        matched = [{str(r["id"]) for r in ew._q(cypher, params)} for ew in (shared, own)]
-                        assert matched[0] == matched[1], (label, prop, text)
-            with monkeypatch.context() as m:
-                m.setattr(query, "keyword_terms", lambda text: [])
-                calls[grant.scope_id] = _compare(shared, own, texts)
+        calls[grant.scope_id] = _answers_match(path, out, grant, home, texts, monkeypatch)
     return calls
 
 
@@ -303,6 +311,40 @@ def test_the_same_questions_get_the_same_answers_on_world_v2(
     calls = _same_answers(path, build_world(7).workspace, v2_schema(), tmp_path, 7, monkeypatch)
     assert sorted(calls) == ["no-people", "one-project", "open", "project-only"]
     assert min(calls.values()) >= 5 * 4
+
+
+def test_the_bench_crew_region_exports_without_a_private_node(
+    v2_store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bench arm E's region on world v2 (seven crew projects, depth 12, and an exclude that fences off
+    Leadership) as its own store: every check of the property test, none of the 240 private nodes, and
+    the same answers as on the shared store."""
+    from edgewise.demo.generate_v2 import build_world, private_ids, world_json
+
+    world = build_world(7)
+    private = private_ids(world_json(world))
+    path = tmp_path / "demo-v2.rl"
+    shutil.copy(v2_store_path, path)
+    home = Home(tmp_path / "home")
+    grant = grant_for_store(home, path, agent="crew", scope_path=CREW, ttl_seconds=600)
+    out = tmp_path / "crew.rl"
+    done = export_region(path, grant, home, out)
+    with Store.open(path) as src, Store.open(out) as own:
+        scope = compile_scope(Scope.from_toml(CREW.read_text()), src.schema)
+        assert scope.exclude is not None
+        check_export(src, own, scope)  # the exclude's branch: it removes nodes here
+        fenced = region.excluded(src, scope)
+        exported = {
+            str(r["id"])
+            for label in own.schema.labels
+            for r in own.run(f"MATCH (n:{label}) RETURN n._id AS id")
+        }
+    assert len(private) == 240
+    assert fenced == private  # the exclude is exactly the bench's private set
+    assert not exported & private
+    assert len(exported) == sum(done.nodes.values()) == 3708
+    texts = _queries(world.workspace, v2_schema(), 5, 7)
+    assert _answers_match(path, out, grant, home, texts, monkeypatch) >= 5 * 4
 
 
 # The command -------------------------------------------------------------------------------------------

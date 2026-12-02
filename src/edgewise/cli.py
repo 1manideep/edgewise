@@ -351,8 +351,9 @@ def export_region_cmd(
     store: StoreOpt = Path("data/demo.rl"),
     home: HomeOpt = None,
 ) -> None:
-    """One grant's region as its own .rl file, for a sandboxed or offline agent: the members with their
-    visible properties, the allowed links between them, and the region. The same grant opens it."""
+    """One grant's region as its own .rl file, for a sandboxed or offline agent. The same grant opens it.
+
+    It holds the members with their visible properties, the allowed links between them, and the region."""
     h = Home(home)
     try:
         g, grant_file = _export_grant(grant, shipped(store), h)
