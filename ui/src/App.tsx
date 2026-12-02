@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ErrorBlock, LoadingBlock } from "./components/ui";
-import { api } from "./lib/api";
+import { api, type SchemaResponse } from "./lib/api";
 import { live, useLive, type LiveStatus } from "./lib/live";
 import { useLinkInterception, useRoute, type Screen } from "./lib/router";
 import { useFetch } from "./lib/useFetch";
@@ -10,12 +10,12 @@ import GraphScreen from "./screens/GraphScreen";
 import ReceiptsScreen from "./screens/ReceiptsScreen";
 import WalksScreen from "./screens/WalksScreen";
 
-const NAV: { screen: Screen; href: string; name: string }[] = [
-  { screen: "graph", href: "/graph", name: "Graph" },
-  { screen: "agents", href: "/agents", name: "Agents" },
-  { screen: "walks", href: "/walks", name: "Walks" },
-  { screen: "receipts", href: "/receipts", name: "Receipts" },
-  { screen: "bench", href: "/bench", name: "Bench" },
+const NAV: { screen: Screen; href: string; name: string; note: string }[] = [
+  { screen: "graph", href: "/graph", name: "Graph", note: "The store, seen through a grant" },
+  { screen: "agents", href: "/agents", name: "Agents", note: "Who holds which grant" },
+  { screen: "walks", href: "/walks", name: "Walks", note: "Each question, step by step" },
+  { screen: "receipts", href: "/receipts", name: "Receipts", note: "The audit log and its chain" },
+  { screen: "bench", href: "/bench", name: "Bench", note: "The latest measured run" },
 ];
 
 const LIVE_WORDS: Record<LiveStatus, string> = {
@@ -35,12 +35,148 @@ function LiveBadge() {
   );
 }
 
+/** A concave corner in the frame's ink, where a bite meets the surface. */
+function Fillet({ className }: { className: string }) {
+  return (
+    <svg className={`fillet ${className}`} width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <path d="M0 0H22A22 22 0 0 0 0 22Z" />
+    </svg>
+  );
+}
+
+/** The tabs: words only, in a curved notch cut into the top of the surface. The one you are on turns
+ * white, with a glowing line under it that slides between tabs. */
+function Tabs({ screen }: { screen: Screen }) {
+  const midRef = useRef<HTMLDivElement>(null);
+  const [line, setLine] = useState<{ x: number; w: number } | null>(null);
+  const placed = useRef(false);
+
+  useLayoutEffect(() => {
+    const mid = midRef.current;
+    if (!mid) return;
+    const place = () => {
+      const a = mid.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
+      setLine(a ? { x: a.offsetLeft, w: a.offsetWidth } : null);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(mid);
+    void document.fonts?.ready.then(place);
+    return () => ro.disconnect();
+  }, [screen]);
+
+  useEffect(() => {
+    if (line) placed.current = true;
+  }, [line]);
+
+  return (
+    <nav className="notch" aria-label="Screens">
+      <svg className="shoulder" viewBox="0 0 44 56" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 0C24 0 20 56 44 56V0Z" />
+      </svg>
+      <div className="notch-mid" ref={midRef}>
+        <ul className="tabwords">
+          {NAV.map((n) => (
+            <li key={n.screen}>
+              <a className="tab" href={n.href} aria-current={n.screen === screen ? "page" : undefined}>
+                {n.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+        {line && (
+          <span
+            className={`wordline ${placed.current ? "is-placed" : ""}`}
+            aria-hidden="true"
+            style={{ transform: `translateX(${line.x}px)`, width: line.w }}
+          />
+        )}
+      </div>
+      <svg className="shoulder is-right" viewBox="0 0 44 56" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M44 0C20 0 24 56 0 56V0Z" />
+      </svg>
+    </nav>
+  );
+}
+
+/** The menu: hidden in the frame until ☰ is pressed, then it slides in and pushes the page over. */
+function Drawer({
+  open,
+  screen,
+  store,
+  onClose,
+}: {
+  open: boolean;
+  screen: Screen;
+  store: SchemaResponse["store"] | undefined;
+  onClose: () => void;
+}) {
+  const { status } = useLive();
+  return (
+    <aside id="menu" className={`drawer ${open ? "is-open" : ""}`} aria-label="Menu" inert={!open}>
+      <p className="drawer-brand">
+        edgewise<span className="brand-dot" aria-hidden="true" />
+      </p>
+      <p className="drawer-kicker">Screens</p>
+      <ol className="drawer-nav">
+        {NAV.map((n, i) => (
+          <li key={n.screen}>
+            <a href={n.href} aria-current={n.screen === screen ? "page" : undefined} onClick={onClose}>
+              <span className="dn" aria-hidden="true">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <span className="dtext">
+                <span className="dname">{n.name}</span>
+                <span className="dnote">{n.note}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      {store && (
+        <>
+          <p className="drawer-kicker">Store</p>
+          <dl className="drawer-facts">
+            <div>
+              <dt>Name</dt>
+              <dd>{store.name}</dd>
+            </div>
+            <div>
+              <dt>Id</dt>
+              <dd className="mono">{store.id}</dd>
+            </div>
+            <div>
+              <dt>Embeddings</dt>
+              <dd className="mono">{store.embedding_model}</dd>
+            </div>
+            <div>
+              <dt>File</dt>
+              <dd className="mono">{store.path}</dd>
+            </div>
+          </dl>
+        </>
+      )}
+      <p className="drawer-kicker">Events</p>
+      <p className="drawer-live">
+        <span className={`live-badge is-${status}`}>
+          <span className="live-dot" aria-hidden="true" />
+          <span>{LIVE_WORDS[status]}</span>
+        </span>
+        <span className="dnote">New steps and receipts arrive as agents work.</span>
+      </p>
+      <p className="drawer-foot">Read only. Nothing here changes the store.</p>
+    </aside>
+  );
+}
+
 export default function App() {
   useLinkInterception();
   const route = useRoute();
   const schema = useFetch((s) => api.schema(s), "schema");
   const mainRef = useRef<HTMLElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const firstScreen = useRef(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => live.start(), []);
 
@@ -58,73 +194,103 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [screen, current]);
 
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenuOpen(false);
+    if (refocus) menuBtnRef.current?.focus();
+  }, []);
+
+  // Escape closes the menu; opening it moves focus to the screen you are on.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeMenu(true);
+    };
+    document.addEventListener("keydown", onKey);
+    document.querySelector<HTMLAnchorElement>('.drawer a[aria-current="page"]')?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen, closeMenu]);
+
   const store = schema.data?.store;
 
   return (
-    <div className={`app screen-${screen}`}>
+    <div className={`app screen-${screen} ${menuOpen ? "menu-open" : ""}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="app-header">
-        <a className="brand" href="/graph" aria-label="Edgewise, the graph">
-          <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M8 22 L16 10 L24 22" fill="none" stroke="#8ab4ff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="8" cy="22" r="3.2" fill="#338ced" />
-            <circle cx="16" cy="10" r="3.2" fill="#e6e8eb" />
-            <circle cx="24" cy="22" r="3.2" fill="#00b894" />
-          </svg>
-          <span>edgewise</span>
-        </a>
-        <nav className="main-nav" aria-label="Screens">
-          <ul>
-            {NAV.map((n) => (
-              <li key={n.screen}>
-                <a href={n.href} aria-current={n.screen === screen ? "page" : undefined}>
-                  {n.name}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="store-info">
-          {store && (
-            <span className="store-name" title={`${store.path}, embeddings ${store.embedding_model}`}>
-              {store.name} <span className="mono faint">{store.id}</span>
-            </span>
-          )}
-          <LiveBadge />
-        </div>
-      </header>
-
-      <main id="main" ref={mainRef} tabIndex={-1}>
-        {schema.status === "loading" && !schema.data && <LoadingBlock label="Connecting to the Edgewise API" />}
-        {schema.status === "error" && !schema.data && (
-          <div className="page">
-            <ErrorBlock error={schema.error} onRetry={schema.reload} what="the store" />
+      <Drawer open={menuOpen} screen={screen} store={store} onClose={() => closeMenu(false)} />
+      <div className="surface">
+        <header className="topbar">
+          <div className="bite">
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="menu-btn"
+              aria-expanded={menuOpen}
+              aria-controls="menu"
+              aria-label={menuOpen ? "Close the menu" : "Open the menu"}
+              onClick={() => (menuOpen ? closeMenu(false) : setMenuOpen(true))}
+            >
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                {menuOpen ? (
+                  <path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                ) : (
+                  <path d="M3 5.5h12M3 9h12M3 12.5h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                )}
+              </svg>
+            </button>
           </div>
-        )}
-        {schema.data && (
-          <>
-            {screen === "graph" && <GraphScreen route={route} schema={schema.data} />}
-            {screen === "agents" && <AgentsScreen schema={schema.data} />}
-            {screen === "walks" && <WalksScreen id={route.param} schema={schema.data} />}
-            {screen === "receipts" && <ReceiptsScreen />}
-            {screen === "bench" && <BenchScreen />}
-            {screen === "missing" && (
-              <div className="page">
-                <h1>Not found</h1>
-                <p className="muted">
-                  There is no screen at <span className="mono">{window.location.pathname}</span>.{" "}
-                  <a className="text-link" href="/graph">
-                    Go to the graph
-                  </a>
-                  .
-                </p>
-              </div>
+          <Fillet className="beside-bite" />
+          <Fillet className="under-bite" />
+          <a className="brand" href="/graph" aria-label="Edgewise, the graph">
+            <span className="brand-word">
+              edgewise<span className="brand-dot" aria-hidden="true" />
+            </span>
+            {store && (
+              <span className="brand-store" title={`${store.path}, embeddings ${store.embedding_model}`}>
+                {store.name}
+              </span>
             )}
-          </>
-        )}
-      </main>
+          </a>
+          <Tabs screen={screen} />
+          <div className="rbite">
+            <LiveBadge />
+          </div>
+          <Fillet className="beside-rbite" />
+          <Fillet className="under-rbite" />
+        </header>
+
+        <main id="main" ref={mainRef} tabIndex={-1}>
+          {schema.status === "loading" && !schema.data && <LoadingBlock label="Connecting to the Edgewise API" />}
+          {schema.status === "error" && !schema.data && (
+            <div className="page">
+              <ErrorBlock error={schema.error} onRetry={schema.reload} what="the store" />
+            </div>
+          )}
+          {schema.data && (
+            <>
+              {screen === "graph" && <GraphScreen route={route} schema={schema.data} />}
+              {screen === "agents" && <AgentsScreen schema={schema.data} />}
+              {screen === "walks" && <WalksScreen id={route.param} schema={schema.data} />}
+              {screen === "receipts" && <ReceiptsScreen />}
+              {screen === "bench" && <BenchScreen />}
+              {screen === "missing" && (
+                <div className="page">
+                  <header className="screen-head">
+                    <h1>Not found</h1>
+                    <p className="lede">
+                      There is no screen at <span className="mono">{window.location.pathname}</span>.{" "}
+                      <a className="text-link" href="/graph">
+                        Go to the graph
+                      </a>
+                      .
+                    </p>
+                  </header>
+                </div>
+              )}
+            </>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

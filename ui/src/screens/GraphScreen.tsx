@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import GraphCanvas, { edgeKey, type GraphHighlight } from "../components/GraphCanvas";
 import { GraphSearch, Legend, NodePanel } from "../components/GraphParts";
 import { ErrorBlock, LoadingBlock, Spinner } from "../components/ui";
@@ -40,6 +40,9 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   const selectId = useId();
   const bannerRef = useRef<HTMLDivElement>(null);
   const [bannerH, setBannerH] = useState(0);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  // On wide screens the toolbar floats over the top of the graph; the graph is fitted below it.
+  const [toolbarH, setToolbarH] = useState(() => (window.matchMedia("(min-width: 900px)").matches ? 104 : 0));
 
   const agents = useFetch((s) => api.agents(s), "agents");
   const vps = useMemo(
@@ -118,11 +121,22 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     [setQuery],
   );
 
-  // The walk banner sits over the top of the graph; the walk is fitted below it.
+  const hasGraph = shown !== null;
+  useLayoutEffect(() => {
+    const el = toolbarRef.current;
+    if (!el) return;
+    const apply = () => setToolbarH(wide ? el.offsetHeight : 0);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [wide, hasGraph]);
+
+  // The walk banner sits under the toolbar; the walk is fitted below it.
   useLayoutEffect(() => {
     const el = bannerRef.current;
     setBannerH(el ? el.offsetTop + el.offsetHeight + 8 : 0);
-  }, [walk.data, walkId, wide, shown]);
+  }, [walk.data, walkId, wide, shown, toolbarH]);
 
   // A node named in the URL gets centered once the graph is on screen.
   const centeredFromUrl = useRef(false);
@@ -151,16 +165,19 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   const answer = walk.data?.answers[walk.data.answers.length - 1];
 
   return (
-    <div className={`graph-screen ${selected ? "has-panel" : ""}`}>
+    <div
+      className={`graph-screen ${selected ? "has-panel" : ""}`}
+      style={{ "--toolbar-h": `${toolbarH}px` } as CSSProperties}
+    >
       <h1 className="sr-only">Graph</h1>
-      <div className="graph-toolbar">
-        <div className="field">
+      <div className="graph-toolbar" ref={toolbarRef}>
+        <div className="field viewpoint">
           <label htmlFor={selectId} className="eyebrow">
-            Viewpoint
+            Seen as
           </label>
           <select
             id={selectId}
-            className="select"
+            className="select select-title"
             value={current.value}
             onChange={(e) => setQuery({ view: e.target.value || null }, false)}
           >
@@ -225,7 +242,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           focus={focus}
           flash={flash}
           rightInset={selected && wide ? 400 : 0}
-          topInset={walkId ? bannerH : 0}
+          topInset={walkId ? Math.max(bannerH, toolbarH) : toolbarH}
           summary={summary}
         />
         {walkId && (
