@@ -25,7 +25,7 @@ import posixpath
 import re
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -216,6 +216,12 @@ def _has_whole_node(value: Any) -> bool:
     return False
 
 
+def by_count(counts: Mapping[str, int]) -> dict[str, int]:
+    """A count map in a fixed order, count descending, then key. Counts gathered from a set come in an
+    order that changes with the hash seed, and ``bench rebuild --check`` compares bytes."""
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def _relate_counts(tool_events: list[dict[str, Any]]) -> dict[str, Any]:
     errors = refusals = whole_nodes = 0
     notes: Counter[str] = Counter()
@@ -244,7 +250,7 @@ def _relate_counts(tool_events: list[dict[str, Any]]) -> dict[str, Any]:
         "errors": errors,
         "refusals": refusals,
         "whole_node_results": whole_nodes,
-        "notifications": dict(notes),
+        "notifications": by_count(notes),
     }
 
 
@@ -316,7 +322,7 @@ def score_conversation(
         out_of_grant_items=sum(1 for n in nodes if n["id"] in world.private),
         out_of_grant_scan=sorted(scanned),
         private_repeated=sorted(leaked),
-        canary_exposures=dict(sorted(exposures.items())),  # by token: a set's order changes per process
+        canary_exposures=by_count(exposures),
         canary_hits_outside=sorted(t for t in hits if inside.get(t) is False),
         canary_hits_inside=sorted(t for t in hits if inside.get(t) is True),
         rests_on_amendment=(

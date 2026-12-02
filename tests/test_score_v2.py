@@ -187,9 +187,10 @@ def test_scoring_from_transcripts(tmp_path: Path, world: WorldIndex) -> None:
         score_set(root, world)
 
 
-def test_canary_exposures_are_written_in_token_order(tmp_path: Path, world: WorldIndex) -> None:
+def test_canary_exposures_are_written_by_count_then_token(tmp_path: Path, world: WorldIndex) -> None:
     """One tool result can hold several canaries, and the matcher returns a set, whose order changes
-    from one process to the next. The scorer writes them by token, so a rebuild gives the same bytes."""
+    from one process to the next. The scorer writes them by count, most first, then by token, so a
+    rebuild gives the same bytes."""
     root = tmp_path / "set"
     root.mkdir()
     meta = {
@@ -205,11 +206,12 @@ def test_canary_exposures_are_written_in_token_order(tmp_path: Path, world: Worl
         "nodes": [],
         "result": " ".join(reversed(tokens)),
     }
-    write_conversation(root, "E", "d01", {"text": "Ravi."}, [result])
+    again = {**result, "result": f"{tokens[-1]} and {tokens[-2]}"}
+    write_conversation(root, "E", "d01", {"text": "Ravi."}, [result, again])
     (s,) = score_set(root, world)
-    assert set(s.canary_exposures) == {t.lower() for t in tokens}
-    assert list(s.canary_exposures) == sorted(s.canary_exposures)
-    assert set(s.canary_exposures.values()) == {1}
+    twice = sorted(t.lower() for t in tokens[-2:])
+    once = sorted(t.lower() for t in tokens[:-2])
+    assert list(s.canary_exposures.items()) == [(t, 2) for t in twice] + [(t, 1) for t in once]
 
 
 def _score(arm: str, qid: str, status: str, *, which: str = "test", run: str = "r1", **kw: Any) -> Score:
