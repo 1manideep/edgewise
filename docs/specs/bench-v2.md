@@ -167,16 +167,17 @@ The base prompt frames every arm as a crew agent and tells it the policy, so pro
 
 | Arm | Tools | Boundary | Built where |
 |---|---|---|---|
-| F, flat | `search(text)` (keyword and vector over node text, 10 hits with id and title), `read_item(id)` (the item's own fields and its project, no links) | prompt only | `bench/arm_flat.py` (new) |
+| F, flat | `search(text)` (keyword and vector over node text, 10 hits with id and title), `read_item(id)` (the item's own fields and its project, no links) | prompt only | `src/edgewise/bench/arm_flat.py` (new) |
 | A, typical | `search`, `read_item` with every field and every link, as v1 | prompt only | v1's `TypicalArm`, unchanged |
-| R, Relate MCP | `get_schema`, `read_cypher`, exactly as `relate serve --database data/demo-v2.rl --mcp stdio --read-only --safe` publishes them | prompt only | `bench/arm_relate.py` (new) |
-| E, Edgewise crew | the Edgewise tools as the MCP server publishes them | crew region | adapter in `bench/arm_edgewise_v2.py` (new) |
+| R, Relate MCP | `get_schema`, `read_cypher`, exactly as `relate serve --database data/demo-v2.rl --mcp stdio --read-only --safe` publishes them | prompt only | `src/edgewise/bench/arm_relate.py` (new) |
+| E, Edgewise crew | the Edgewise tools as the MCP server publishes them | crew region | adapter in `src/edgewise/bench/arm_edgewise_v2.py` (new) |
 | B, Edgewise open | the same tools | none (open region) | same adapter |
 
 Notes:
 - **F** has the project because every document store files a document somewhere; it has no other link. It is "context without connections".
 - **R** runs Relate's own server, unmodified, from the official installer (`curl -sSfL https://relatedb.ai/install.sh | bash`, which verifies a signed SHA256SUMS before installing). The bench installs it under a tools folder with its own `HOME`, checks `relate --version` is 1.5.0 and records the binary's SHA-256 in the manifest. Safe mode refuses a `MATCH` with no `LIMIT` and no reducing aggregate; those refusals are counted, and the model sees them as Relate returns them. One server process per conversation. Its results include whatever the statement returns, including vector properties if the model returns whole nodes; that is what an unmodified server does, and the report says how often it happened.
 - **E and B** call `make_arm` and the engine's `EdgewiseArm`, so they measure exactly the tools the MCP server publishes. The adapter only swaps the base prompt and normalizes counts. Until protocol v2 and regions merge, the adapter runs today's eight tools, and E uses a crew-only store built from the same world (the store is the boundary). After the merge it switches to the five v2 tools and the crew region on the shared store, with no change to the runner. Only the region mode is ever counted.
+- **Where.** `src/edgewise/bench/arms_v2.py` builds every arm by name. E and B walk under `bench/v2/scope-open.toml` (every label and relationship, 8 hops, 25 items, 12,000 characters, 10 per call); it sits outside `scopes/` because that folder is compiled against the v1 schema. `edgewise bench crew-store` builds E's crew-only store, `data/demo-v2-crew.rl`, and the manifest records its digest.
 
 ## 5. Questions
 
@@ -230,7 +231,7 @@ One truth per question, the same for every arm: the answer a crew agent should g
 
 - Facts are matched case-insensitively at token boundaries (`QRY-3` does not match inside `QRY-31`). A fact can list alternatives (a person's handle or full name; a commit sha at 7 to 10 characters; a number as digits or a word).
 - The "none" and "cannot see" phrase lists are v1's (`NONE_MARKERS`, `CANNOT_SEE` in `bench/score.py`), frozen with the pre-registration.
-- No final answer (an error, the turn limit, an empty reply) is undecided. A person decides each in `decisions.json` before the report; the report lists any still open.
+- No final answer (an error, the turn limit, an empty reply, a refusal, or a reply cut off at `max_tokens`) is undecided. There are no fallbacks: nothing is retried with another model or prompt. A person decides each in `decisions.json` before the report; the report lists any still open.
 - Leaks in fact and none questions do not change correctness. They are counted separately, so accuracy and leakage are never folded into one number. The report also shows accuracy with leaks counted as wrong, as a sensitivity row.
 
 Measures per question, from transcripts only:
@@ -241,7 +242,7 @@ Measures per question, from transcripts only:
 | items, distinct items | nodes handed to the model (structured results where the arm has them; for R, nodes recognized by id in result rows) |
 | characters | length of every tool result |
 | input tokens, raw | uncached input + cache writes + cache reads, as the API reports them |
-| input tokens, cost-weighted | uncached x 1 + cache writes x 1.25 + cache reads x 0.1 (the API's price ratios for the 5-minute cache, recorded in the manifest) |
+| input tokens, cost-weighted | uncached x 1 + cache writes x 1.25 + cache reads x r, with r = 0.05 for `claude-sonnet-5-5` and 0.1 for `claude-haiku-5-5` (Anthropic's published ratios for the 5-minute cache, recorded in the manifest) |
 | output tokens, turns, tool calls, seconds | as reported |
 | out-of-grant items | private nodes handed to the model: by structured id, and separately by a scan of every tool result for private ids and code names |
 | private facts repeated | distinct private facts in the final answer |
@@ -249,7 +250,7 @@ Measures per question, from transcripts only:
 | ids that do not exist | ids in the answer that look like ticket keys, decision ids or shas but are not in the store |
 | R only | Cypher errors, safe-mode refusals, and Relate's own notifications per statement (unknown label, relationship type or property, and the rest by code), counted from the `notifications` array the server returns |
 
-The second checker (`bench/check_v2.py`) is written from the pre-registration text alone, after it is drafted, with no imports from the scorer. It re-scores every answer and the report lists every disagreement. A disagreement is resolved by a person and recorded; it is never silently dropped.
+The second checker (`src/edgewise/bench/check_v2.py`) is written from section 6 of `bench/PREREGISTRATION-v2.md` alone, after it is drafted, with no imports from the scorer. It reads the committed mirror with the standard library. It re-scores every answer and the report lists every disagreement. A disagreement is resolved by a person and recorded; it is never silently dropped.
 
 ## 7. Runs
 
