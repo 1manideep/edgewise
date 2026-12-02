@@ -1,0 +1,120 @@
+"""``edgewise host``: the public demo, on your own machine. Nothing is deployed.
+
+One port serves what a hosted demo would:
+
+    /mcp/open      the Edgewise tools under scopes/open.toml
+    /mcp/scoped    the same tools under scopes/no-people.toml
+    anything else  the status UI, read-only
+
+The store is opened read-only. Each client address gets a request budget per minute and a 429 past
+it. Request bodies are never logged, and receipts never hold question text, so a question asked
+through a link is written nowhere.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from .grants import Home, grant_for_store
+from .mcp_server import Links, http_app
+from .ui_api import build_app
+
+PUBLIC_LINKS = {"open": "open", "scoped": "no-people"}  # link name -> scope id
+GRANT_TTL_SECONDS = 7 * 24 * 3600
+PER_MINUTE = 120
+WINDOW_SECONDS = 60.0
+
+
+class RateLimit:
+    """At most ``per_minute`` requests per client address in any 60 seconds; a 429 past that.
+
+    The address is the socket's: a header such as X-Forwarded-For is not trusted, because nothing
+    stands in front of this server to set it honestly.
+    """
+
+    def __init__(
+        self, app: ASGIApp, per_minute: int = PER_MINUTE, clock: Callable[[], float] = time.monotonic
+    ):
+        self.app = app
+        self.per_minute = per_minute
+        self.clock = clock
+        self.hits: dict[str, deque[float]] = {}
+        self.lock = threading.Lock()
+
+    def allow(self, who: str) -> bool:
+        now = self.clock()
+        with self.lock:
+            seen = self.hits.setdefault(who, deque())
+            while seen and now - seen[0] >= WINDOW_SECONDS:
+                seen.popleft()
+            if len(seen) >= self.per_minute:
+                return False
+            seen.append(now)
+            if len(self.hits) > 10_000:  # forget quiet addresses
+                for key in [k for k, q in self.hits.items() if not q or now - q[-1] >= WINDOW_SECONDS]:
+                    del self.hits[key]
+            return True
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            client = scope.get("client")
+            if not self.allow(client[0] if client else "unknown"):
+                response = JSONResponse(
+                    {"error": "Too many requests. Try again in a minute."},
+                    status_code=429,
+                    headers={"Retry-After": "60"},
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+class _Split:
+    """/mcp/... (and the lifespan, which starts MCP's session manager) to the MCP app; the rest to the UI."""
+
+    def __init__(self, mcp: ASGIApp, ui: ASGIApp) -> None:
+        self.mcp = mcp
+        self.ui = ui
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan" or str(scope.get("path", "")).startswith("/mcp"):
+            await self.mcp(scope, receive, send)
+        else:
+            await self.ui(scope, receive, send)
+
+
+def prepare(home: Home, store: Path, scopes: Path) -> dict[str, str]:
+    """A fresh grant and a fixed link per public link name. Returns name -> path."""
+    links = Links(home)
+    paths: dict[str, str] = {}
+    for name, scope_id in PUBLIC_LINKS.items():
+        agent = f"public-{name}"
+        grant_for_store(
+            home, store, agent=agent, scope_path=scopes / f"{scope_id}.toml", ttl_seconds=GRANT_TTL_SECONDS
+        )
+        links.add(home.grant_path(agent, scope_id), secret=name)
+        paths[name] = f"/mcp/{name}"
+    return paths
+
+
+def host_app(
+    store: Path,
+    home: Home,
+    *,
+    scopes: Path = Path("scopes"),
+    bench: Path | None = Path("bench/results"),
+    per_minute: int = PER_MINUTE,
+    allowed_hosts: list[str] | None = None,
+) -> Any:
+    prepare(home, store, scopes)
+    mcp = http_app(store, home, allowed_hosts=allowed_hosts)
+    ui = build_app(store, home, scope_dir=scopes, bench_dir=bench)
+    return RateLimit(_Split(mcp, ui), per_minute)

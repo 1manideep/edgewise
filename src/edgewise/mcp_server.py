@@ -279,10 +279,12 @@ class Links:
         tmp.chmod(0o600)
         tmp.replace(self.path)
 
-    def add(self, grant: Path) -> str:
-        """Make a new link for a grant file and return its secret. The secret is shown only here."""
+    def add(self, grant: Path, secret: str | None = None) -> str:
+        """Make a new link for a grant file and return its secret. The secret is shown only here.
+
+        ``secret`` names the link instead of a random one; only a demo meant to be public does that."""
         Grant.load(grant)  # refuse a path that is not a grant
-        secret = secrets.token_urlsafe(24)
+        secret = secret or secrets.token_urlsafe(24)
         links = dict(self._read())
         links[_hash(secret)] = {
             "hash": _hash(secret),

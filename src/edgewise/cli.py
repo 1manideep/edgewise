@@ -571,6 +571,35 @@ def ui(
     _serve_ui(store, Home(home), host, port, open_browser)
 
 
+@app.command("host")
+def host(
+    store: Annotated[Path, typer.Option(help="The .rl store to serve, read-only.")] = Path("data/demo.rl"),
+    bind: Annotated[str, typer.Option("--host", help="Address to bind; keep it local.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port.")] = 7490,
+    per_minute: Annotated[int, typer.Option(help="Requests per client address per minute.")] = 120,
+    home: HomeOpt = None,
+) -> None:
+    """The public demo on this machine: MCP links /mcp/open and /mcp/scoped, and the UI, on one port."""
+    import uvicorn
+
+    from .hosted import host_app
+
+    if not store.is_file():
+        _fail(f"{store}: no such store")
+    h = Home(home or Path(".edgewise/host"))
+    app_ = host_app(store, h, per_minute=per_minute)
+    base = f"http://{bind}:{port}"
+    typer.echo(
+        f"Edgewise demo on {base}  (Ctrl+C to stop)\n"
+        f"  UI           {base}/\n"
+        f"  MCP, open    {base}/mcp/open\n"
+        f"  MCP, scoped  {base}/mcp/scoped\n"
+        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped",
+        err=True,
+    )
+    uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
+
+
 @demo_app.callback()
 def demo(
     ctx: typer.Context,

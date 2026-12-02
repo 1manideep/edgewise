@@ -96,6 +96,8 @@ Then ask Claude Code something like "Which commit fixed the ticket at the start 
 
 **Over HTTP** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored).
 
+**The demo on one port**: `edgewise host` serves the demo store read-only with two fixed links, `/mcp/open` and `/mcp/scoped`, and the UI, on http://127.0.0.1:7490, with a per-address rate limit. Add it to Claude Code with `claude mcp add --transport http edgewise-demo http://127.0.0.1:7490/mcp/scoped` and watch the walks in the UI as they happen.
+
 **Your own data**: `edgewise import json|markdown` builds a store from a JSON graph or a folder of markdown notes; `edgewise grant issue --agent <name> --scope scopes/no-people.toml --store <store> --ttl 8h` gives an agent a grant.
 
 **Run the bench with your own key** (it spends model credit; see [bench/README.md](bench/README.md)):
