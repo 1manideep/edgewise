@@ -1,5 +1,7 @@
 // Types and fetch helpers for the read-only UI API in src/edgewise/ui_api.py.
 
+import { withBase } from "./base";
+
 export type Direction = "out" | "in";
 
 export interface LabelSpec {
@@ -33,7 +35,8 @@ export interface ScopeInfo {
 }
 
 export interface SchemaResponse {
-  store: { id: string; name: string; path: string; embedding_model: string };
+  /** `path` is the owner's alone: a link is not told where the store sits on disk. */
+  store: { id: string; name: string; path?: string; embedding_model: string };
   labels: Record<string, LabelSpec>;
   relationships: Record<string, RelationshipSpec>;
   scopes: ScopeInfo[];
@@ -236,7 +239,7 @@ export class ApiError extends Error {
 export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, { signal, headers: { Accept: "application/json" } });
+    res = await fetch(withBase(path), { signal, headers: { Accept: "application/json" } });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Cannot reach the Edgewise API.", 0);

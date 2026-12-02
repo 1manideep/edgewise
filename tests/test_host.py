@@ -55,3 +55,15 @@ def test_rate_limit_per_address_with_a_sliding_minute() -> None:
     now[0] = 61.0
     assert c.get("/").status_code == 200
     assert app.allow("10.0.0.2")  # another address has its own budget
+
+
+def test_each_public_link_has_its_own_view_of_the_ui(client: TestClient) -> None:
+    """/v/<link name>/ is the UI seen through that link's grant: the scoped link sees no people."""
+    scoped = client.get("/v/scoped/api/graph").json()
+    opened = client.get("/v/open/api/graph").json()
+    assert scoped["nodes"]
+    assert all(n["label"] != "Person" for n in scoped["nodes"])
+    assert any(n["label"] == "Person" for n in opened["nodes"])
+    assert [a["name"] for a in client.get("/v/scoped/api/agents").json()["agents"]] == ["public-scoped"]
+    assert client.get("/v/scoped/graph").headers["referrer-policy"] == "no-referrer"
+    assert client.get("/v/nope/api/graph").status_code == 404

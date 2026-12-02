@@ -1,4 +1,5 @@
 import type { EdgeTriple } from "../lib/api";
+import { withBase } from "../lib/base";
 import { keyOf, labelOf } from "../lib/format";
 import { graphHref } from "../lib/router";
 import { LabelIcon } from "./ui";
@@ -63,7 +64,7 @@ export default function PathChain({ nodes, edges, walkId, agent }: Props) {
                 ))}
               <a
                 className="path-node"
-                href={graphHref({ view: agent, walk: walkId, node: n.id })}
+                href={withBase(graphHref({ view: agent, walk: walkId, node: n.id }))}
                 title={`${n.title} (show on the graph)`}
               >
                 <LabelIcon label={label} size={12} />

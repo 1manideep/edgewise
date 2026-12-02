@@ -1234,6 +1234,13 @@ main > .state-block,
   align-items: flex-start;
 }
 
+/* On a link's pages the viewpoint is the link's own grant: a title, not a menu. */
+.viewpoint-fixed {
+  display: flex;
+  align-items: center;
+  padding-right: 0;
+}
+
 .graph-count {
   grid-area: count;
   font: 500 10.5px/1.5 var(--mono);

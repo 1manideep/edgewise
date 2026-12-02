@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import re
 import time
 from collections.abc import Callable
 from contextlib import suppress
@@ -55,6 +56,7 @@ NOT_FOUND = "Not found."
 BUSY = "The home base is busy. Try again in a moment."
 STREAMS_FULL = "Too many live views are open. Try again in a minute."
 EVENTS_PATH = "/api/events"  # the demo UI's live view, the only response here that stays open
+LINK_EVENTS = re.compile(r"/v/[^/]+/api/events")  # the same view, seen through a public link
 TIMED_OUT = "The home base did not answer in time."
 DROPPED = "The home base disconnected."
 BAD_ANSWER = "The home base sent an answer the relay cannot pass on."
@@ -358,7 +360,7 @@ class RelayService:
 
     async def _ui(self, ui: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
         """The demo UI. Its live view is a stream, so how many are open and for how long are capped."""
-        if scope["path"] != EVENTS_PATH:
+        if scope["path"] != EVENTS_PATH and not LINK_EVENTS.fullmatch(scope["path"]):
             await ui(scope, receive, send)
             return
         if self.streams >= self.limits.max_streams:

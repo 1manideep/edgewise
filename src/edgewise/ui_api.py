@@ -5,15 +5,24 @@ walks and receipts come from the home's audit log, so walks made by any MCP serv
 show up here as they happen (``/api/events`` streams new receipts as server-sent events). No response
 carries vectors, secrets, link secrets or tokens; grants are shown by scope, expiry, status and the first
 characters of their token id.
+
+Two kinds of caller. The owner (any path without a link) sees the whole graph and may look through any
+scope with ``?scope=``: every node and edge comes back, marked ``in_scope``, so stars keep their places.
+A link holder (``/v/<link secret>/...``, the same secret as the link's ``/mcp/<secret>``) is that link's
+grant and nothing else: the server drops every node, edge, label, relationship type and property outside
+the grant before anything is serialized, sends no totals of what it dropped, ignores ``?scope=``, and
+answers an id outside the grant exactly as it answers an id that does not exist.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +31,23 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Send
+from starlette.types import Scope as AsgiScope
 
 from . import audit, provenance
-from .grants import Home, grant_status, list_agents, list_grants
+from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants
+from .mcp_server import Links
 from .query import jsonable, title_line
 from .schema import Schema
 from .scope import CompiledScope, Direction, Scope, ScopeError, compile_scope
 from .store import Store
+
+LINK_VIEW = re.compile(r"/v/([^/]+)(/.*)?")
+VIEWER_KEY = "edgewise.viewer"
+UNKNOWN_NODE = {"error": "Unknown node."}
+OWNER_ONLY_BENCH = "The bench is on the owner's view, not on a link."
+REFUSED_STEP = "This step was refused."
+FAILED_STEP = "This step failed."
 
 STATIC = Path(__file__).parent / "ui_static"
 NOT_BUILT = """<!doctype html><html><head><meta charset="utf-8"><title>Edgewise</title></head>
@@ -70,8 +89,102 @@ class Graph:
         node = self.nodes[node_id]
         return title_line(scope or self.everything, node["label"], node["props"], fallback=node_id)
 
+    # Membership. The one place that says which nodes and edges a grant covers; a region-shaped grant
+    # changes these two methods and nothing else.
+
+    def members(self, scope: CompiledScope) -> frozenset[str]:
+        """The ids of the nodes inside the grant."""
+        return frozenset(i for i, n in self.nodes.items() if n["label"] in scope.labels)
+
+    def edge_in(self, scope: CompiledScope, members: frozenset[str], a: str, rel: str, b: str) -> bool:
+        """Is the edge inside the grant: both ends members, and its type allowed one way or the other."""
+        if a not in members or b not in members:
+            return False
+        la, lb = self.nodes[a]["label"], self.nodes[b]["label"]
+        return scope.edge_ok(rel, "out", la, lb) or scope.edge_ok(rel, "in", lb, la)
+
+    def sky(self, scope: CompiledScope) -> dict[str, Any]:
+        """What a link holder gets: the nodes and edges inside its grant and nothing else. Titles are built
+        from the properties the grant shows, never from hidden ones."""
+        members = self.members(scope)
+        nodes = [
+            {"id": i, "label": n["label"], "title": self.title(i, scope), "in_scope": True}
+            for i, n in self.nodes.items()
+            if i in members
+        ]
+        edges = [
+            {"from": a, "type": rel, "to": b, "in_scope": True}
+            for a, rel, b in self.edges
+            if self.edge_in(scope, members, a, rel, b)
+        ]
+        return {"nodes": nodes, "edges": edges}
+
+    def scoped_node(self, node_id: str, scope: CompiledScope) -> dict[str, Any] | None:
+        """One node for a link holder, or None (the same answer as for an id that does not exist)."""
+        members = self.members(scope)
+        if node_id not in members:
+            return None
+        node = self.nodes[node_id]
+        label = node["label"]
+        shown = scope.visible_props(label)
+        edges = []
+        for a, rel, b in self.edges:
+            if node_id not in (a, b) or not self.edge_in(scope, members, a, rel, b):
+                continue
+            other = b if a == node_id else a
+            direction: Direction = "out" if a == node_id else "in"
+            edges.append(
+                {
+                    "type": rel,
+                    "direction": direction,
+                    "id": other,
+                    "title": self.title(other, scope),
+                    "in_scope": True,
+                }
+            )
+        return {
+            "id": node_id,
+            "label": label,
+            "in_scope": True,
+            "props": {k: v for k, v in node["props"].items() if k in shown},
+            "hidden_props": [],
+            "edges": edges,
+        }
+
+    def scoped_schema(self, scope: CompiledScope) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Labels and relationship types as a link holder sees them: only those inside the grant, with
+        only the properties it shows, counted over the grant's own nodes and edges."""
+        members = self.members(scope)
+        by_label: dict[str, int] = defaultdict(int)
+        for i in members:
+            by_label[self.nodes[i]["label"]] += 1
+        labels = {}
+        for name, spec in self.schema.labels.items():
+            if name not in scope.labels:
+                continue
+            shown = scope.visible_props(name)
+            labels[name] = {
+                "key": spec.key,
+                "properties": {p: t for p, t in spec.properties.items() if p in shown},
+                "title": list(scope.title_props(name)),
+                "count": by_label[name],
+            }
+        by_type: dict[str, int] = defaultdict(int)
+        for a, rel, b in self.edges:
+            if self.edge_in(scope, members, a, rel, b):
+                by_type[rel] += 1
+        rels = {}
+        for name, rspec in self.schema.relationships.items():
+            if name not in scope.all_types:
+                continue
+            ends_from = [x for x in rspec.from_ if x in scope.labels]
+            ends_to = [x for x in rspec.to if x in scope.labels]
+            if ends_from and ends_to:
+                rels[name] = {"from": ends_from, "to": ends_to, "count": by_type[name]}
+        return labels, rels
+
     def view(self, scope: CompiledScope | None) -> dict[str, Any]:
-        """Every node and edge; with a scope, each says whether the scope can see it."""
+        """The owner's view: every node and edge; with a scope, each says whether the scope can see it."""
         nodes = []
         for node_id, node in self.nodes.items():
             visible = scope is None or node["label"] in scope.labels
@@ -134,6 +247,60 @@ def _scopes(home: Home, schema: Schema, scope_dir: Path | None) -> dict[str, tup
     return found
 
 
+@dataclass(frozen=True)
+class Viewer:
+    """Who is asking. The owner has no scope; a link holder is its grant's agent, scope and token."""
+
+    agent: str | None = None
+    scope: CompiledScope | None = None
+    token_id: str | None = None
+    description: str = ""
+
+
+OWNER = Viewer()
+
+
+def _viewer(request: Request) -> Viewer:
+    found = request.scope.get(VIEWER_KEY)
+    return found if isinstance(found, Viewer) else OWNER
+
+
+class _LinkViews:
+    """``/v/<secret>/<rest>`` is ``<rest>`` seen by that link's grant; every other path is the owner's.
+
+    The viewer is set here and nowhere else, so no header or query parameter can choose one. A secret
+    that is unknown, revoked, expired or for another store gets the same plain 404."""
+
+    def __init__(self, app: ASGIApp, resolve: Callable[[str], Viewer | None]) -> None:
+        self.app = app
+        self.resolve = resolve
+
+    async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope["path"]
+        if not (path == "/v" or path.startswith("/v/")):
+            await self.app({**scope, VIEWER_KEY: OWNER}, receive, send)
+            return
+        match = LINK_VIEW.fullmatch(path)
+        viewer = self.resolve(match[1]) if match else None
+        if match is None or viewer is None:
+            await JSONResponse({"error": "Not found."}, status_code=404)(scope, receive, send)
+            return
+        rest = match[2] or "/"
+
+        async def private(message: Any) -> None:
+            if message["type"] == "http.response.start":  # the secret is in the URL: never send it on
+                headers = [h for h in message.get("headers", []) if h[0] not in (b"cache-control",)]
+                headers += [(b"referrer-policy", b"no-referrer"), (b"cache-control", b"no-store")]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        inner = {**scope, "path": rest, "raw_path": rest.encode(), VIEWER_KEY: viewer}
+        await self.app(inner, receive, private)
+
+
 def _public(r: audit.Receipt) -> dict[str, Any]:
     """A receipt as the UI sees it: the token id shortened to the same prefix /api/agents shows."""
     return r.model_dump() | {"token_id": r.token_id[:8]}
@@ -194,8 +361,50 @@ def build_app(
     *,
     scope_dir: Path | None = Path("scopes"),
     bench_dir: Path | None = Path("bench/results"),
-) -> Starlette:
+) -> ASGIApp:
     graph = Graph(store_path)
+    links = Links(home)
+
+    def link_viewer(secret: str) -> Viewer | None:
+        found = links.grant_for(secret)
+        if found is None:
+            return None
+        try:
+            grant = Grant.load(found)
+            pinned = grant.scope()
+            scope = compile_scope(pinned, graph.schema)
+        except (GrantError, ScopeError, ValueError, OSError):
+            return None
+        if grant.store_id != graph.store_id or grant_status(home, grant) != "active":
+            return None
+        return Viewer(agent=grant.agent, scope=scope, token_id=grant.token_id, description=pinned.description)
+
+    def receipts_for(viewer: Viewer, after: int = 0) -> list[audit.Receipt]:
+        """The owner reads the whole log. A link holder reads only its own grant's receipts, numbered
+        1, 2, 3 among themselves (the log's own line numbers would count everyone else's), with every
+        node and edge outside the grant dropped and error text (which can echo an id it asked for)
+        replaced by a plain sentence. ``after`` counts in the same numbering the caller was given."""
+        if viewer.scope is None:
+            return audit.read_receipts(home.audit_path, after=after)
+        scope = viewer.scope
+        members = graph.members(scope)
+        mine = [r for r in audit.read_receipts(home.audit_path) if r.token_id == viewer.token_id]
+        out = []
+        for n, r in enumerate(mine, start=1):
+            if n <= after:
+                continue
+            error = None if r.error is None else (REFUSED_STEP if r.reason == "REFUSED" else FAILED_STEP)
+            out.append(
+                r.model_copy(
+                    update={
+                        "line": n,
+                        "nodes": [x for x in r.nodes if x in members],
+                        "edges": [e for e in r.edges if graph.edge_in(scope, members, *e)],
+                        "error": error,
+                    }
+                )
+            )
+        return out
 
     def scope_param(request: Request) -> CompiledScope | None:
         sid = request.query_params.get("scope")
@@ -204,7 +413,40 @@ def build_app(
         found = _scopes(home, graph.schema, scope_dir).get(sid)
         return found[0] if found else None
 
+    async def viewer(request: Request) -> Response:
+        v = _viewer(request)
+        if v.scope is None:
+            return JSONResponse({"owner": True})
+        return JSONResponse(
+            {
+                "owner": False,
+                "agent": v.agent,
+                "scope": v.scope.id,
+                "description": v.description,
+                "summary": v.scope.summary(),
+            }
+        )
+
     async def schema(request: Request) -> Response:
+        v = _viewer(request)
+        if v.scope is not None:
+            s = v.scope
+            labels, rels = graph.scoped_schema(s)
+            mine = {
+                "id": s.id,
+                "description": v.description,
+                "labels": sorted(s.labels),
+                "edges": sorted([t, d] for t, d in s.edges),
+                "properties": {label: list(s.visible_props(label)) for label in sorted(s.labels)},
+                "limits": s.limits.model_dump(),
+                "summary": s.summary(),
+            }
+            store = {
+                "id": graph.store_id,
+                "name": graph.schema.store.name,
+                "embedding_model": graph.meta.embedding_model,
+            }
+            return JSONResponse({"store": store, "labels": labels, "relationships": rels, "scopes": [mine]})
         labels = {
             name: {
                 "key": spec.key,
@@ -245,18 +487,26 @@ def build_app(
         )
 
     async def graph_view(request: Request) -> Response:
+        v = _viewer(request)
+        if v.scope is not None:  # ?scope= is ignored: a link sees through its own grant only
+            return JSONResponse(graph.sky(v.scope))
         if request.query_params.get("scope") and scope_param(request) is None:
             return JSONResponse({"error": "Unknown scope."}, status_code=404)
         return JSONResponse(graph.view(scope_param(request)))
 
     async def node(request: Request) -> Response:
+        v = _viewer(request)
+        if v.scope is not None:
+            mine = graph.scoped_node(request.path_params["node_id"], v.scope)
+            return JSONResponse(mine) if mine else JSONResponse(UNKNOWN_NODE, status_code=404)
         if request.query_params.get("scope") and scope_param(request) is None:
             return JSONResponse({"error": "Unknown scope."}, status_code=404)
         found = graph.node(request.path_params["node_id"], scope_param(request))
-        return JSONResponse(found) if found else JSONResponse({"error": "Unknown node."}, status_code=404)
+        return JSONResponse(found) if found else JSONResponse(UNKNOWN_NODE, status_code=404)
 
     async def agents(request: Request) -> Response:
-        receipts = audit.read_receipts(home.audit_path)
+        v = _viewer(request)
+        receipts = receipts_for(v)
         last: dict[str, dict[str, Any]] = {}
         for s in _sessions(receipts, home).values():
             if s["agent"] not in last or s["last"] > last[s["agent"]]["last"]:
@@ -264,6 +514,8 @@ def build_app(
         now = time.time()
         grants: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for g in list_grants(home):
+            if v.scope is not None and g.token_id != v.token_id:
+                continue
             grants[g.agent].append(
                 {
                     "scope": g.scope_id,
@@ -278,22 +530,33 @@ def build_app(
         out = [
             {"name": name, "fingerprint": fp, "grants": grants.get(name, []), "last_session": last.get(name)}
             for name, fp in list_agents(home)
+            if v.scope is None or name == v.agent
         ]
         return JSONResponse({"agents": out})
 
     async def sessions(request: Request) -> Response:
-        all_sessions = _sessions(audit.read_receipts(home.audit_path), home)
+        all_sessions = _sessions(receipts_for(_viewer(request)), home)
         rows = [
-            {k: v for k, v in s.items() if k != "steps"} | {"step_count": len(s["steps"])}
+            {k: val for k, val in s.items() if k != "steps"} | {"step_count": len(s["steps"])}
             for s in sorted(all_sessions.values(), key=lambda s: s["last"], reverse=True)
         ]
         return JSONResponse({"sessions": rows})
 
     async def session(request: Request) -> Response:
+        v = _viewer(request)
         sid = request.path_params["session_id"]
-        found = _sessions(audit.read_receipts(home.audit_path), home).get(sid)
+        found = _sessions(receipts_for(v), home).get(sid)
         if found is None:
             return JSONResponse({"error": "Unknown session."}, status_code=404)
+        members = graph.members(v.scope) if v.scope is not None else None
+
+        def shown(n: str) -> bool:
+            return members is None or n in members
+
+        def edge_shown(e: tuple[str, str, str] | list[str]) -> bool:
+            a, rel, b = e
+            return v.scope is None or members is None or graph.edge_in(v.scope, members, a, rel, b)
+
         answers = []
         folder = home.root / "answers"
         for path in sorted(folder.glob("*.json")) if folder.exists() else []:
@@ -303,12 +566,13 @@ def build_app(
                     {
                         "answer_id": record.answer_id,
                         "text": record.text,
-                        "cites": record.cites,
+                        "cites": [c for c in record.cites if shown(c)],
                         "nodes": [
-                            {"id": n, "title": graph.title(n) if n in graph.nodes else n}
+                            {"id": n, "title": graph.title(n, v.scope) if n in graph.nodes else n}
                             for n in record.nodes
+                            if shown(n)
                         ],
-                        "edges": [list(e) for e in record.edges],
+                        "edges": [list(e) for e in record.edges if edge_shown(e)],
                         "created_at": record.created_at,
                     }
                 )
@@ -319,13 +583,21 @@ def build_app(
             after = int(request.query_params.get("after", "0"))
         except ValueError:
             after = 0
-        rows = [_public(r) for r in audit.read_receipts(home.audit_path, after=after)]
+        rows = [_public(r) for r in receipts_for(_viewer(request), after=after)]
         return JSONResponse({"receipts": rows})
 
     async def verify(request: Request) -> Response:
-        return JSONResponse(audit.verify(home.audit_path).model_dump())
+        v = _viewer(request)
+        check = audit.verify(home.audit_path)
+        if v.scope is None:
+            return JSONResponse(check.model_dump())
+        # A link holder learns whether the whole chain holds, counted over its own receipts only: the
+        # log's length and the place of a bad line would tell it how much everyone else did.
+        return JSONResponse({"ok": check.ok, "entries": len(receipts_for(v)), "first_bad_line": None})
 
     async def bench_latest(request: Request) -> Response:
+        if _viewer(request).scope is not None:  # bench runs read the whole invented world
+            return JSONResponse({"error": OWNER_ONLY_BENCH}, status_code=404)
         if bench_dir is None or not bench_dir.is_dir():
             return JSONResponse({"summary": None})
         best: tuple[str, Path] | None = None
@@ -341,16 +613,24 @@ def build_app(
         return JSONResponse({"set": best[1].name, "summary": summary, "report": report})
 
     async def events(request: Request) -> Response:
+        v = _viewer(request)
+
         async def stream() -> AsyncIterator[str]:
             seen = len(audit.read_receipts(home.audit_path))
-            yield f"event: hello\ndata: {json.dumps({'receipts': seen})}\n\n"
+            mine = len(receipts_for(v)) if v.scope is not None else seen
+            yield f"event: hello\ndata: {json.dumps({'receipts': mine})}\n\n"
             quiet = 0.0
             while not await request.is_disconnected():
                 fresh = audit.read_receipts(home.audit_path, after=seen)
-                for r in fresh:
-                    seen = r.line
+                if fresh:
+                    seen = fresh[-1].line
+                shown = fresh
+                if fresh and v.scope is not None:  # only this grant's, in its own numbering
+                    shown = receipts_for(v, after=mine)
+                    mine += len(shown)
+                for r in shown:
                     yield f"event: receipt\ndata: {json.dumps(_public(r))}\n\n"
-                quiet = 0.0 if fresh else quiet + 0.5
+                quiet = 0.0 if shown else quiet + 0.5  # others' activity must not change a link's stream
                 if quiet >= 15:
                     yield ": still here\n\n"
                     quiet = 0.0
@@ -367,6 +647,7 @@ def build_app(
         return FileResponse(page) if page.exists() else HTMLResponse(NOT_BUILT)
 
     routes: list[BaseRoute] = [
+        Route("/api/viewer", viewer),
         Route("/api/schema", schema),
         Route("/api/graph", graph_view),
         Route("/api/nodes/{node_id:path}", node),
@@ -382,4 +663,4 @@ def build_app(
     # check_dir=False: a UI built after the server started is served without a restart.
     routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets", check_dir=False), name="assets"))
     routes.append(Route("/{path:path}", index))  # the UI's own routes
-    return Starlette(routes=routes)
+    return _LinkViews(Starlette(routes=routes), link_viewer)

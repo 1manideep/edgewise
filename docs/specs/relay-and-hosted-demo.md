@@ -65,6 +65,7 @@ flowchart LR
 - At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (30 days, renewed at every start, because an instance kept warm for judging can live for weeks) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
 - The store is opened read-only from a read-only directory in the image. A test opens it from a directory with no write permission.
 - The status UI is served read-only at `/`, as `edgewise host` does, so a judge can watch the walks. Receipts never hold question text (DESIGN section 8).
+- Each demo link also has a view of the UI at `/v/<link>/`, answered as that link's grant: only the nodes, edges, labels, relationship types and properties inside it, no totals of what was left out, only its own agent, walks and receipts (numbered among themselves), no bench, and the same 404 for an id outside the grant as for one that does not exist. Those pages send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, since the link is in the URL.
 - The embedding model is downloaded at image build time into `EDGEWISE_MODEL_CACHE`, so a cold start never touches the network.
 
 ## 4. Home mode
@@ -200,7 +201,7 @@ A cold start is the container start, Python imports, issuing the demo grants and
 - **Demo mode, min instances 0:** a tool call takes well under a second, so even 10,000 judge calls a month are a few thousand vCPU-seconds, inside the free tier. Cost: about zero.
 - **Demo mode, min instances 1:** an idle instance is billed at about $0.0000025 per vCPU-second and $0.0000025 per GiB-second, about $0.43 a day for 1 vCPU and 1 GiB. A week of judging is about $3.
 - **Home mode:** an open WebSocket is a request in flight, so while any home base is connected the instance is billed as busy: about $0.095 an hour, $2.30 a day. The free tier covers about 50 such hours a month. A home base connected all month is about $50 to $70. For the hackathon, connect a home base when it is being used; a relay that stays up for months should move to instance-based billing or a small VM.
-- **The demo UI's live view** (`/api/events`) is a server-sent event stream. A browser tab left open holds a request, so the instance is billed as busy while any tab is open, as with a home base. The relay allows at most 50 open at once (`503` past that) and ends each after 15 minutes; the browser reconnects by itself.
+- **The demo UI's live view** (`/api/events`) is a server-sent event stream. A browser tab left open holds a request, so the instance is billed as busy while any tab is open, as with a home base. The relay allows at most 50 open at once (`503` past that), counting a link's own view (`/v/<link>/api/events`) the same way, and ends each after 15 minutes; the browser reconnects by itself.
 - Max instances 1 means the bill cannot run away under load; the service gets slower instead.
 
 ### 7.4 Measured here

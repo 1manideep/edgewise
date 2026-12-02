@@ -43,8 +43,10 @@ interface Props {
 export default function GraphCanvas(p: Props) {
   const sky = useRef<NightSkyHandle>(null);
 
-  // Every node and edge the page has, in one fixed layout. The API sends the same nodes for every
-  // viewpoint, so switching viewpoints hits the cache and nothing moves.
+  // Every node and edge the page has, in one fixed layout. The owner's API sends the same nodes for
+  // every viewpoint, so switching viewpoints hits the cache and nothing moves. A link is sent only its
+  // grant's part of the graph, so its sky is laid out from that part alone and shows no gap where
+  // something hidden would sit.
   const all = useMemo(() => {
     const stars: SkyStar[] = p.nodes.map((n) => ({ id: n.id, kind: n.label, name: n.title, designation: designation(n.id) }));
     const links: SkyLink[] = p.edges.map((e) => ({ id: edgeKey(e.from, e.type, e.to), from: e.from, to: e.to, kind: e.type }));
