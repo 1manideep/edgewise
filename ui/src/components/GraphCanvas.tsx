@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { GraphEdge, GraphNode } from "../lib/api";
 import { keyOf } from "../lib/format";
-import { edgeStyle, labelStyle, tracePath } from "../lib/visual";
+import { edgeStyle, INK, labelStyle, tracePath } from "../lib/visual";
 
 // The graph, drawn on a canvas with d3-force doing the layout. 285 nodes and 612 edges draw in well
 // under a frame. The layout is computed once (d3-force is deterministic for the same input), then the
@@ -29,6 +29,8 @@ export interface GraphHighlight {
 export const edgeKey = (from: string, type: string, to: string) => `${from}|${type}|${to}`;
 
 interface SimNode extends SimulationNodeDatum {
+  /** 0 at the middle of the graph, 1 at its edge: when the node appears in the opening reveal. */
+  order?: number;
   id: string;
   label: string;
   title: string;
@@ -79,8 +81,20 @@ interface Props {
 
 const MIN_K = 0.15;
 const MAX_K = 8;
-const HULL_COLOR = "#8ab4ff";
+const HULL_COLOR = INK.glow;
 const FLASH_MS = 2600;
+// The opening reveal: nodes rise from the middle out, then the edges, then the labels.
+const REVEAL_MS = 1500;
+// A shown walk: walked edges fade in, then the answer path draws itself one edge at a time.
+const TRACE_DELAY = 380;
+const TRACE_EDGE_MS = 420;
+const TRACE_GAP = 240;
+const LABEL_FONT = "500 10.5px 'JetBrains Mono', ui-monospace, Menlo, monospace";
+const PROJECT_FONT = "italic 400 17px 'Instrument Serif', Georgia, serif";
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+// The house easing, cubic-bezier(0.32, 0.72, 0, 1), close enough for a canvas.
+const easeArc = (t: number) => 1 - Math.pow(1 - clamp01(t), 3.4);
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -125,6 +139,8 @@ export default function GraphCanvas(props: Props) {
   const flashesRef = useRef<Map<string, number>>(new Map());
   const hoverRef = useRef<Hover | null>(null);
   const animRef = useRef(0);
+  const revealRef = useRef(0);
+  const traceRef = useRef(0);
   const [hover, setHover] = useState<Hover | null>(null);
   const [ready, setReady] = useState(false);
   const summaryId = useId();
@@ -145,6 +161,11 @@ export default function GraphCanvas(props: Props) {
     const simNodes = nodesRef.current;
     const simLinks = linksRef.current;
     const now = performance.now();
+    const rp = revealRef.current ? clamp01((now - revealRef.current) / REVEAL_MS) : 1;
+    const nodeScale = (n: SimNode) => (rp >= 1 ? 1 : easeArc((rp - (n.order ?? 0) * 0.5) / 0.4));
+    const edgeIn = rp >= 1 ? 1 : easeArc((rp - 0.3) / 0.6);
+    const labelIn = rp >= 1 ? 1 : easeArc((rp - 0.62) / 0.38);
+    const tp = traceRef.current ? now - traceRef.current - TRACE_DELAY : Infinity;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -193,7 +214,7 @@ export default function GraphCanvas(props: Props) {
         hctx.globalCompositeOperation = "source-over";
         ctx.save();
         ctx.filter = `blur(${blur.toFixed(1)}px)`;
-        ctx.globalAlpha = 0.16;
+        ctx.globalAlpha = 0.13;
         ctx.drawImage(hull, 0, 0, w, h);
         ctx.restore();
       }
@@ -219,9 +240,9 @@ export default function GraphCanvas(props: Props) {
       for (const pass of passes) {
         const members = pass === "all" ? list : list.filter((l) => l.inScope === (pass === "in"));
         if (!members.length) continue;
-        let alpha = st.alpha * (pass === "out" ? 0.2 : 1);
+        let alpha = st.alpha * (pass === "out" ? 0.2 : 1) * edgeIn;
         if (dimmed) alpha *= 0.45;
-        ctx.strokeStyle = `rgba(196, 205, 220, ${alpha})`;
+        ctx.strokeStyle = `rgba(${INK.line}, ${alpha})`;
         ctx.beginPath();
         for (const l of members) {
           ctx.moveTo(l.source.x ?? 0, l.source.y ?? 0);
@@ -253,11 +274,14 @@ export default function GraphCanvas(props: Props) {
     }
     ctx.setLineDash([]);
 
-    // 3. A selected walk: the edges it walked, then its answer path on top.
+    // 3. A selected walk: the edges it walked fade in, then its answer path draws itself on top,
+    // one edge after another, in paper white with a violet glow.
+    let tracing = false;
     if (hl) {
       ctx.lineCap = "round";
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-      ctx.lineWidth = 1.6 / k;
+      const walkedIn = clamp01(tp / 500);
+      ctx.strokeStyle = `rgba(${INK.line}, ${0.4 * walkedIn})`;
+      ctx.lineWidth = 1.5 / k;
       ctx.beginPath();
       for (const l of simLinks) {
         if (!hl.walkedEdges.has(l.key) || hl.pathEdges.has(l.key)) continue;
@@ -265,18 +289,29 @@ export default function GraphCanvas(props: Props) {
         ctx.lineTo(l.target.x ?? 0, l.target.y ?? 0);
       }
       ctx.stroke();
-      ctx.strokeStyle = "rgba(255, 214, 120, 0.25)";
-      ctx.lineWidth = 9 / k;
-      ctx.beginPath();
-      for (const l of simLinks) {
-        if (!hl.pathEdges.has(l.key)) continue;
-        ctx.moveTo(l.source.x ?? 0, l.source.y ?? 0);
-        ctx.lineTo(l.target.x ?? 0, l.target.y ?? 0);
+      const byKey = new Map<string, SimLink>();
+      for (const l of simLinks) if (hl.pathEdges.has(l.key)) byKey.set(l.key, l);
+      const path = new Path2D();
+      let i = 0;
+      for (const key of hl.pathEdges) {
+        const l = byKey.get(key);
+        if (!l) continue;
+        const f = clamp01((tp - i * TRACE_GAP) / TRACE_EDGE_MS);
+        i += 1;
+        if (f < 1) tracing = true;
+        if (f <= 0) continue;
+        const sx = l.source.x ?? 0;
+        const sy = l.source.y ?? 0;
+        const e = easeArc(f);
+        path.moveTo(sx, sy);
+        path.lineTo(sx + ((l.target.x ?? 0) - sx) * e, sy + ((l.target.y ?? 0) - sy) * e);
       }
-      ctx.stroke();
-      ctx.strokeStyle = "#ffe2a3";
-      ctx.lineWidth = 2.6 / k;
-      ctx.stroke();
+      ctx.strokeStyle = `rgba(${INK.glowRgb}, 0.32)`;
+      ctx.lineWidth = 10 / k;
+      ctx.stroke(path);
+      ctx.strokeStyle = INK.paper;
+      ctx.lineWidth = 2.2 / k;
+      ctx.stroke(path);
       ctx.lineCap = "butt";
     }
 
@@ -294,10 +329,13 @@ export default function GraphCanvas(props: Props) {
       const out = where === "out";
       ctx.globalAlpha = out ? 0.2 : dimmed ? 0.55 : 1;
       ctx.beginPath();
-      for (const n of list) tracePath(ctx, st.shape, n.x ?? 0, n.y ?? 0, n.r);
+      for (const n of list) {
+        const s = nodeScale(n);
+        if (s > 0.02) tracePath(ctx, st.shape, n.x ?? 0, n.y ?? 0, n.r * s);
+      }
       if (st.shape === "ring") {
         ctx.lineWidth = 3.2 / k;
-        ctx.strokeStyle = "#0b0c0e";
+        ctx.strokeStyle = INK.surface;
         ctx.stroke();
         ctx.lineWidth = 1.7 / k;
         ctx.strokeStyle = st.color;
@@ -306,7 +344,7 @@ export default function GraphCanvas(props: Props) {
         ctx.fillStyle = st.color;
         ctx.fill();
         ctx.lineWidth = 1.2 / k;
-        ctx.strokeStyle = "#0b0c0e";
+        ctx.strokeStyle = INK.surface;
         ctx.stroke();
       }
     }
@@ -322,6 +360,7 @@ export default function GraphCanvas(props: Props) {
       ctx.stroke();
     };
     if (hl) {
+      const ringIn = clamp01(tp / 600);
       for (const n of simNodes) {
         const st = labelStyle(n.label);
         if (hl.pathNodes.has(n.id) || hl.walkedNodes.has(n.id)) {
@@ -337,20 +376,24 @@ export default function GraphCanvas(props: Props) {
             ctx.fill();
           }
         }
-        if (hl.pathNodes.has(n.id)) ring(n, 3.5, 2.4, "#ffe2a3");
-        else if (hl.walkedNodes.has(n.id)) ring(n, 2.5, 1.2, "rgba(255,255,255,0.55)");
+        ctx.globalAlpha = ringIn;
+        if (hl.pathNodes.has(n.id)) {
+          ring(n, 5, 6, `rgba(${INK.glowRgb}, 0.3)`);
+          ring(n, 3.5, 2, INK.paper);
+        } else if (hl.walkedNodes.has(n.id)) ring(n, 2.5, 1.2, `rgba(${INK.line}, 0.5)`);
+        ctx.globalAlpha = 1;
       }
     }
     const hov = hoverRef.current;
     if (hov?.kind === "node") {
       const n = byIdRef.current.get(hov.id);
-      if (n) ring(n, 3, 1.5, "rgba(255,255,255,0.8)");
+      if (n) ring(n, 3, 1.5, `rgba(${INK.line}, 0.8)`);
     }
     if (sel) {
       const n = byIdRef.current.get(sel);
       if (n) {
-        ring(n, 5, 6, "rgba(138, 180, 255, 0.28)");
-        ring(n, 3.5, 2, "#ffffff");
+        ring(n, 6, 8, `rgba(${INK.glowRgb}, 0.3)`);
+        ring(n, 3.5, 2, INK.paper);
       }
     }
     let flashing = false;
@@ -366,13 +409,13 @@ export default function GraphCanvas(props: Props) {
       const p = 1 - left / FLASH_MS;
       const cyc = (p * 2) % 1;
       ctx.globalAlpha = (1 - cyc) * (1 - p * 0.6);
-      ring(n, 3 + cyc * 16, 2, "#ffffff");
+      ring(n, 3 + cyc * 16, 2, INK.paper);
       ctx.globalAlpha = 1;
     }
 
     // 6. Labels, in screen space so text stays sharp at every zoom.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = "500 11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    ctx.font = LABEL_FONT;
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
     // Labels go in priority order (selection and hover, the answer path, projects, walked nodes,
@@ -400,11 +443,9 @@ export default function GraphCanvas(props: Props) {
       const sy = (n.y ?? 0) * k + ty;
       if (sx < -200 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
       const text = isProject ? n.title : keyOf(n.id);
-      ctx.font = isProject
-        ? "600 12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        : "500 11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.font = isProject ? PROJECT_FONT : LABEL_FONT;
       const tw = ctx.measureText(text).width;
-      const off = n.r * k + 6;
+      const off = n.r * k + (isProject ? 8 : 6);
       let lx = sx + off;
       if (hits(lx - 2, sy - 8, lx + tw + 2, sy + 8)) {
         lx = sx - off - tw;
@@ -412,16 +453,16 @@ export default function GraphCanvas(props: Props) {
       }
       placed.push([lx - 2, sy - 8, lx + tw + 2, sy + 8]);
       const outside = isScoped && !n.inScope;
-      ctx.globalAlpha = outside && !emphasized ? 0.4 : 1;
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "rgba(11, 12, 14, 0.9)";
+      ctx.globalAlpha = (outside && !emphasized ? 0.4 : 1) * (tier <= 1 ? 1 : labelIn);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(18, 18, 20, 0.92)";
       ctx.strokeText(text, lx, sy);
-      ctx.fillStyle = emphasized ? "#ffffff" : isProject ? "#e6e8eb" : "#c3c7ce";
+      ctx.fillStyle = emphasized ? INK.paper : isProject ? "#ece7dc" : `rgba(${INK.line}, 0.74)`;
       ctx.fillText(text, lx, sy);
     }
     ctx.globalAlpha = 1;
 
-    if (flashing) requestDrawRef.current();
+    if (flashing || tracing || rp < 1) requestDrawRef.current();
   }, []);
 
   const requestDrawRef = useRef(() => {});
@@ -447,8 +488,11 @@ export default function GraphCanvas(props: Props) {
       }
       const pad = w < 600 ? 16 : 48;
       const availW = Math.max(100, w - rightInsetRef.current);
-      const k = Math.min(MAX_K, Math.max(MIN_K, Math.min((availW - pad * 2) / (x1 - x0), (h - pad * 2) / (y1 - y0))));
-      const target = { k, x: availW / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k };
+      // Leave room for what floats over the top of the stage (the toolbar, a walk banner).
+      const top = Math.min(topInsetRef.current, h / 2);
+      const availH = Math.max(100, h - top);
+      const k = Math.min(MAX_K, Math.max(MIN_K, Math.min((availW - pad * 2) / (x1 - x0), (availH - pad * 2) / (y1 - y0))));
+      const target = { k, x: availW / 2 - ((x0 + x1) / 2) * k, y: top + availH / 2 - ((y0 + y1) / 2) * k };
       animateTo(target, animate);
     },
     // animateTo only reads refs, so the first one stays correct.
@@ -557,8 +601,22 @@ export default function GraphCanvas(props: Props) {
       .force("x", forceX<SimNode>(0).strength(0.045))
       .force("y", forceY<SimNode>(0).strength(0.06))
       .stop();
-    if (!old.size) sim.tick(320);
-    else sim.alpha(0.3).tick(60);
+    if (!old.size) {
+      sim.tick(320);
+      // Order the opening reveal from the middle of the graph out.
+      let cx = 0;
+      let cy = 0;
+      for (const n of simNodes) {
+        cx += n.x ?? 0;
+        cy += n.y ?? 0;
+      }
+      cx /= simNodes.length || 1;
+      cy /= simNodes.length || 1;
+      let far = 1;
+      for (const n of simNodes) far = Math.max(far, Math.hypot((n.x ?? 0) - cx, (n.y ?? 0) - cy));
+      for (const n of simNodes) n.order = Math.hypot((n.x ?? 0) - cx, (n.y ?? 0) - cy) / far;
+      if (!reducedMotion()) revealRef.current = performance.now();
+    } else sim.alpha(0.3).tick(60);
     sim.on("tick", requestDraw);
     simRef.current = sim;
     setReady(true);
@@ -611,10 +669,23 @@ export default function GraphCanvas(props: Props) {
     return () => ro.disconnect();
   }, [draw, fit]);
 
-  // Redraw when what is emphasized changes.
+  // Redraw when what is emphasized changes. A new walk traces its path again.
+  useEffect(() => {
+    traceRef.current = highlight && !reducedMotion() ? performance.now() : 0;
+    requestDraw();
+  }, [highlight, requestDraw]);
   useEffect(() => {
     requestDraw();
-  }, [scoped, selectedId, highlight, requestDraw]);
+  }, [scoped, selectedId, requestDraw]);
+
+  // The labels use the bundled fonts; draw again once they are loaded.
+  useEffect(() => {
+    const fonts = document.fonts;
+    if (!fonts) return;
+    Promise.all([fonts.load(LABEL_FONT), fonts.load(PROJECT_FONT)])
+      .then(() => requestDraw())
+      .catch(() => undefined);
+  }, [requestDraw]);
 
   // Focus a node: center it in the free part of the stage.
   useEffect(() => {

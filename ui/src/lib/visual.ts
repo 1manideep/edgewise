@@ -1,8 +1,9 @@
 // How labels and relationship types look. Color always comes with a second signal: each label has its
 // own shape and size, and each relationship type its own line pattern.
 //
-// Six hues cannot all stay apart for every kind of color vision, so shape carries identity as well
-// (checked with the dataviz palette validator on the dark surface; see the report).
+// Six hues cannot all stay apart for every kind of color vision, so shape carries identity as well.
+// The hues are muted and warm, so the graph reads as ink drawing, not a chart. Every one keeps at least
+// 5.5:1 against the surface.
 
 export type Shape = "hexagon" | "circle" | "diamond" | "triangle" | "square" | "ring";
 
@@ -14,17 +15,17 @@ export interface LabelStyle {
 }
 
 export const LABEL_STYLES: Record<string, LabelStyle> = {
-  Project: { color: "#7c63f0", shape: "hexagon", radius: 13, plural: "Projects" },
-  Ticket: { color: "#338ced", shape: "circle", radius: 4.6, plural: "Tickets" },
-  Decision: { color: "#f47230", shape: "diamond", radius: 6, plural: "Decisions" },
-  Person: { color: "#e24d8b", shape: "triangle", radius: 7.5, plural: "People" },
-  Doc: { color: "#00b894", shape: "square", radius: 5.4, plural: "Docs" },
-  Commit: { color: "#8b95a3", shape: "ring", radius: 3.8, plural: "Commits" },
+  Project: { color: "#9c8fff", shape: "hexagon", radius: 13, plural: "Projects" },
+  Ticket: { color: "#d4b896", shape: "circle", radius: 4.6, plural: "Tickets" },
+  Decision: { color: "#e8845a", shape: "diamond", radius: 6, plural: "Decisions" },
+  Person: { color: "#c98bc2", shape: "triangle", radius: 7.5, plural: "People" },
+  Doc: { color: "#7faf7f", shape: "square", radius: 5.4, plural: "Docs" },
+  Commit: { color: "#8e8e96", shape: "ring", radius: 3.8, plural: "Commits" },
 };
 
 export const LABEL_ORDER = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"];
 
-const FALLBACK: LabelStyle = { color: "#b0b4bb", shape: "circle", radius: 4.5, plural: "Other" };
+const FALLBACK: LabelStyle = { color: "#b5b1a8", shape: "circle", radius: 4.5, plural: "Other" };
 
 export function labelStyle(label: string): LabelStyle {
   return LABEL_STYLES[label] ?? FALLBACK;
@@ -122,9 +123,20 @@ export function shapeSvgPath(shape: Shape, x: number, y: number, r: number): str
 
 // Status colors, kept apart from the label hues. Each is always shown with an icon and a word.
 export const STATUS = {
-  good: "#3fbf5a",
-  warning: "#fbb315",
-  serious: "#f18a59",
-  critical: "#f06a6b",
-  neutral: "#9aa0a8",
+  good: "#8cc58c",
+  warning: "#e2b65c",
+  serious: "#eb9a6e",
+  critical: "#f08a80",
+  neutral: "#a6a39c",
+} as const;
+
+// The surfaces and lights the graph is drawn with. They match the tokens at the top of styles.css.
+export const INK = {
+  surface: "#121214",
+  paper: "#f5f1e8",
+  /** Edges and labels: warm paper white, at the alpha each draw asks for. */
+  line: "237, 233, 224",
+  glow: "#9d93ff",
+  /** The accent's glow as an rgb triple, for halos. */
+  glowRgb: "139, 127, 255",
 } as const;
