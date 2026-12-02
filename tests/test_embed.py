@@ -229,6 +229,14 @@ def test_a_model_that_is_not_pinned_uses_fastembeds_own_lookup(recorder: _Record
     assert recorder.downloads == []
 
 
+# The first values of two vectors from the pinned model, so a different model, or the same name with
+# other weights, cannot slip in under stores built with this one.
+GOLDEN = {
+    "why is the export blocked": [-0.056255, -0.004418, 0.038556, -0.049833, 0.027199, -0.029667],
+    "Export to CSV is slow and times out": [-0.037142, -0.006802, 0.023304, -0.043212, 0.052036, -0.030965],
+}
+
+
 @pytest.mark.model
 @pytest.mark.skipif(not _model_cached(), reason="the local embedding model is not downloaded yet")
 def test_the_model_on_disk_is_the_pinned_one_and_loads_with_the_network_cut(
@@ -246,5 +254,10 @@ def test_the_model_on_disk_is_the_pinned_one_and_loads_with_the_network_cut(
     monkeypatch.setattr(socket, "create_connection", no_network)
     monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
     env = dict(os.environ)
-    assert len(FastEmbedder().embed_query("why is the export blocked")) == 384
+    model = FastEmbedder()
+    query, passage = GOLDEN
+    got = {query: model.embed_query(query), passage: model.embed_passages([passage])[0]}
     assert dict(os.environ) == env
+    for text, first in GOLDEN.items():
+        assert len(got[text]) == 384
+        assert got[text][:6] == pytest.approx(first, abs=1e-4), text
