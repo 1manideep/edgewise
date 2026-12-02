@@ -1,0 +1,22 @@
+# What an agent reads from answer under one-project, on the demo world.
+
+>>> answer('It rests on Decision:D-12.', ['Decision:D-12'])
+session X ended: 5 calls, 11 nodes, 5 hops. Answer X rests on Decision:D-12.
+
+>>> answer('It rests on Ticket:QRY-14.', ['Ticket:QRY-14'])
+session X ended: 5 calls, 10 nodes, 4 hops. Answer X rests on Ticket:QRY-14.
+
+>>> answer('It rests on Ticket:QRY-15.', ['Ticket:QRY-15'])
+session X ended: 5 calls, 10 nodes, 4 hops. Answer X rests on Ticket:QRY-15.
+
+>>> answer('It rests on Decision:D-33.', ['Decision:D-33'])
+session X ended: 5 calls, 11 nodes, 5 hops. Answer X rests on Decision:D-33.
+
+>>> answer('It rests on Decision:D-38.', ['Decision:D-38'])
+session X ended: 5 calls, 11 nodes, 5 hops. Answer X rests on Decision:D-38.
+
+>>> answer('It rests on Decision:D-31.', ['Decision:D-31'])
+session X ended: 5 calls, 11 nodes, 5 hops. Answer X rests on Decision:D-31.
+
+>>> answer('It rests on Decision:D-07.', ['Decision:D-07'])
+Error executing tool answer: You can only cite ids returned in this session; 'Decision:D-07' was not.

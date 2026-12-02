@@ -1,0 +1,22 @@
+# What an agent reads from answer under no-people, on the demo world.
+
+>>> answer('It rests on Decision:D-12.', ['Decision:D-12'])
+session X ended: 5 calls, 7 nodes, 2 hops. Answer X rests on Decision:D-12.
+
+>>> answer('It rests on Decision:D-13.', ['Decision:D-13'])
+session X ended: 5 calls, 7 nodes, 2 hops. Answer X rests on Decision:D-13.
+
+>>> answer('It rests on Ticket:TLY-15.', ['Ticket:TLY-15'])
+session X ended: 5 calls, 11 nodes, 2 hops. Answer X rests on Ticket:TLY-15.
+
+>>> answer('It rests on Ticket:TLY-15.', ['Ticket:TLY-15'])
+session X ended: 5 calls, 11 nodes, 2 hops. Answer X rests on Ticket:TLY-15.
+
+>>> answer('It rests on Doc:docs/exports/scheduler.md.', ['Doc:docs/exports/scheduler.md'])
+session X ended: 5 calls, 11 nodes, 3 hops. Answer X rests on Doc:docs/exports/scheduler.md.
+
+>>> answer('It rests on Ticket:LNT-20.', ['Ticket:LNT-20'])
+session X ended: 5 calls, 7 nodes, 2 hops. Answer X rests on Ticket:LNT-20.
+
+>>> answer('It rests on Commit:036cb8be79.', ['Commit:036cb8be79'])
+Error executing tool answer: You can only cite ids returned in this session; 'Commit:036cb8be79' was not.

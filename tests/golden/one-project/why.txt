@@ -1,0 +1,34 @@
+# What an agent reads from why under one-project, on the demo world.
+
+>>> why(the answer above)
+answer X, from session X, rests on Decision:D-12.
+It rests on Decision:D-12.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time z...
+
+>>> why(the answer above)
+answer X, from session X, rests on Ticket:QRY-14.
+It rests on Ticket:QRY-14.
+Ticket:QRY-14 | Export email times out at the end of the month
+
+>>> why(the answer above)
+answer X, from session X, rests on Ticket:QRY-15.
+It rests on Ticket:QRY-15.
+Ticket:QRY-15 | PDF report fonts look blurry when printed
+
+>>> why(the answer above)
+answer X, from session X, rests on Decision:D-33.
+It rests on Decision:D-33.
+Decision:D-33 | For the report chart, we ship a small fix now and a full fix next month.
+
+>>> why(the answer above)
+answer X, from session X, rests on Decision:D-38.
+It rests on Decision:D-38.
+Decision:D-38 | For the export email, we measure it for a week before deciding.
+
+>>> why(the answer above)
+answer X, from session X, rests on Decision:D-31.
+It rests on Decision:D-31.
+Decision:D-31 | For the CSV export, we remove the option instead of fixing it.
+
+>>> why('0123456789abcdef')
+Error executing tool why: Unknown answer id '0123456789abcdef'.
