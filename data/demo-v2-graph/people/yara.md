@@ -1,0 +1,298 @@
+---
+_id: "Person:yara"
+_label: "Person"
+handle: "yara"
+name: "Yara Dunmerrow"
+role: "human"
+---
+
+# yara Yara Dunmerrow
+
+Human. Member of HLP, IDN.
+
+## Links
+
+- MEMBER_OF -> [Project:HLP](../HLP/README.md) Help center
+- MEMBER_OF -> [Project:IDN](../IDN/README.md) Accounts and sign-in
+- ASSIGNED_TO <- [Ticket:HLP-101](../HLP/tickets/HLP-101.md) Release notes page hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-124](../HLP/tickets/HLP-124.md) Contact form loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-14](../HLP/tickets/HLP-14.md) Search bar has broken images
+- ASSIGNED_TO <- [Ticket:HLP-144](../HLP/tickets/HLP-144.md) Article feedback goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-146](../HLP/tickets/HLP-146.md) Community forum shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-153](../HLP/tickets/HLP-153.md) Satisfaction survey misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-16](../HLP/tickets/HLP-16.md) Status page shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-168](../HLP/tickets/HLP-168.md) Help article fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-175](../HLP/tickets/HLP-175.md) Release notes page breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-176](../HLP/tickets/HLP-176.md) Reply macro hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-179](../HLP/tickets/HLP-179.md) Tag editor breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-19](../HLP/tickets/HLP-19.md) Translated article breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-222](../HLP/tickets/HLP-222.md) Status page shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-231](../HLP/tickets/HLP-231.md) Help article breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-4](../HLP/tickets/HLP-4.md) Release notes page misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-52](../HLP/tickets/HLP-52.md) Chat widget times out at the end of the month
+- ASSIGNED_TO <- [Ticket:HLP-65](../HLP/tickets/HLP-65.md) Satisfaction survey fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-7](../HLP/tickets/HLP-7.md) Status page shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-70](../HLP/tickets/HLP-70.md) Chat widget loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-71](../HLP/tickets/HLP-71.md) Search bar loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-74](../HLP/tickets/HLP-74.md) Release notes page loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-82](../HLP/tickets/HLP-82.md) Billing email counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-84](../HLP/tickets/HLP-84.md) Billing email assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-87](../HLP/tickets/HLP-87.md) Help widget hides recent replies
+- ASSIGNED_TO <- [Ticket:IDN-101](../IDN/tickets/IDN-101.md) Session token locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-111](../IDN/tickets/IDN-111.md) Password reset is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-121](../IDN/tickets/IDN-121.md) Recovery code locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-135](../IDN/tickets/IDN-135.md) Profile page signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-153](../IDN/tickets/IDN-153.md) Two-factor prompt is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-157](../IDN/tickets/IDN-157.md) Audit log export shows the wrong account
+- ASSIGNED_TO <- [Ticket:IDN-163](../IDN/tickets/IDN-163.md) Lockout timer shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-164](../IDN/tickets/IDN-164.md) Role editor repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-189](../IDN/tickets/IDN-189.md) Recovery code expires too early
+- ASSIGNED_TO <- [Ticket:IDN-191](../IDN/tickets/IDN-191.md) API keys page times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-217](../IDN/tickets/IDN-217.md) Sign in screen ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-239](../IDN/tickets/IDN-239.md) Magic link uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-25](../IDN/tickets/IDN-25.md) Password reset fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-33](../IDN/tickets/IDN-33.md) Two-factor prompt shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-36](../IDN/tickets/IDN-36.md) Role editor skips the second factor
+- ASSIGNED_TO <- [Ticket:IDN-48](../IDN/tickets/IDN-48.md) API keys page shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-52](../IDN/tickets/IDN-52.md) Magic link ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-6](../IDN/tickets/IDN-6.md) Invite email expires too early
+- ASSIGNED_TO <- [Ticket:IDN-70](../IDN/tickets/IDN-70.md) API keys page loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-72](../IDN/tickets/IDN-72.md) Login history locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-77](../IDN/tickets/IDN-77.md) Login history times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-78](../IDN/tickets/IDN-78.md) Sign in screen shows the wrong account
+- ASSIGNED_TO <- [Ticket:IDN-83](../IDN/tickets/IDN-83.md) Account deletion loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-87](../IDN/tickets/IDN-87.md) API keys page locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-90](../IDN/tickets/IDN-90.md) Profile page shows stale data
+- AUTHORED_BY <- [Commit:076185f3ac](../IDN/commits/076185f3ac.md) IDN-230, IDN-199: simplify the profile page
+- AUTHORED_BY <- [Commit:08beb287f8](../HLP/commits/08beb287f8.md) Clean up the billing email (HLP-62)
+- AUTHORED_BY <- [Commit:0dc884f5bc](../IDN/commits/0dc884f5bc.md) IDN-224: fix the session token
+- AUTHORED_BY <- [Commit:0e43228f4a](../IDN/commits/0e43228f4a.md) Add a test for the role editor (IDN-36, IDN-43)
+- AUTHORED_BY <- [Commit:1432f97a8b](../IDN/commits/1432f97a8b.md) Fix the API keys page (IDN-118)
+- AUTHORED_BY <- [Commit:194a13bd97](../HLP/commits/194a13bd97.md) Handle the status page (HLP-202)
+- AUTHORED_BY <- [Commit:1a00ee6a6e](../IDN/commits/1a00ee6a6e.md) IDN-173: guard the invite email
+- AUTHORED_BY <- [Commit:1ac3b167ba](../IDN/commits/1ac3b167ba.md) Add a test for the single sign-on (IDN-166)
+- AUTHORED_BY <- [Commit:1b62946f53](../IDN/commits/1b62946f53.md) Guard the audit log export (IDN-149)
+- AUTHORED_BY <- [Commit:1c5f4f628a](../HLP/commits/1c5f4f628a.md) Refactor the article feedback (HLP-80, HLP-192)
+- AUTHORED_BY <- [Commit:24feb449b7](../HLP/commits/24feb449b7.md) HLP-120: handle the article feedback
+- AUTHORED_BY <- [Commit:319fce0436](../HLP/commits/319fce0436.md) Retry reply macro handling (HLP-180)
+- AUTHORED_BY <- [Commit:34f5b283e9](../HLP/commits/34f5b283e9.md) Add a test for the translated article (HLP-142, HLP-93)
+- AUTHORED_BY <- [Commit:3526088b47](../HLP/commits/3526088b47.md) Clean up translated article handling (HLP-142, HLP-139)
+- AUTHORED_BY <- [Commit:372a9a08a9](../HLP/commits/372a9a08a9.md) HLP-179, HLP-218: speed up the tag editor
+- AUTHORED_BY <- [Commit:39ce62f86c](../HLP/commits/39ce62f86c.md) Add a test for the community forum (HLP-228)
+- AUTHORED_BY <- [Commit:42004bb715](../IDN/commits/42004bb715.md) Add a test for the role editor (IDN-156, IDN-73)
+- AUTHORED_BY <- [Commit:433a99c934](../HLP/commits/433a99c934.md) Add a test for the release notes page (HLP-213, HLP-239)
+- AUTHORED_BY <- [Commit:50e24097d8](../IDN/commits/50e24097d8.md) IDN-2: speed up the audit log export
+- AUTHORED_BY <- [Commit:5723ae3fea](../IDN/commits/5723ae3fea.md) Simplify the lockout timer (IDN-15)
+- AUTHORED_BY <- [Commit:5a47738908](../IDN/commits/5a47738908.md) Refactor sign in screen handling (IDN-113, IDN-204)
+- AUTHORED_BY <- [Commit:5d4e0dd54b](../IDN/commits/5d4e0dd54b.md) Simplify API keys page handling (IDN-201)
+- AUTHORED_BY <- [Commit:5f3d43276c](../HLP/commits/5f3d43276c.md) Retry the release notes page (HLP-175)
+- AUTHORED_BY <- [Commit:629b3b6e7c](../HLP/commits/629b3b6e7c.md) HLP-65, HLP-29: fix the satisfaction survey
+- AUTHORED_BY <- [Commit:67ec0bd79a](../IDN/commits/67ec0bd79a.md) Simplify audit log export handling (IDN-129, IDN-50)
+- AUTHORED_BY <- [Commit:68e1d8d84d](../HLP/commits/68e1d8d84d.md) Guard help article handling (HLP-150)
+- AUTHORED_BY <- [Commit:69d2efce35](../IDN/commits/69d2efce35.md) Add a test for the single sign-on (IDN-231, IDN-56)
+- AUTHORED_BY <- [Commit:6e946bda5d](../IDN/commits/6e946bda5d.md) Add a test for the single sign-on (IDN-22)
+- AUTHORED_BY <- [Commit:72f2683b06](../HLP/commits/72f2683b06.md) HLP-176: speed up the reply macro
+- AUTHORED_BY <- [Commit:748c5d447a](../HLP/commits/748c5d447a.md) Fix article feedback handling (HLP-97, HLP-80)
+- AUTHORED_BY <- [Commit:754a8a7778](../HLP/commits/754a8a7778.md) Add a test for the billing email (HLP-44)
+- AUTHORED_BY <- [Commit:7635e26d9f](../HLP/commits/7635e26d9f.md) Add a test for the billing email (HLP-154, HLP-104)
+- AUTHORED_BY <- [Commit:7b6fc4df76](../IDN/commits/7b6fc4df76.md) Add a test for the profile page (IDN-110)
+- AUTHORED_BY <- [Commit:7b925597ae](../IDN/commits/7b925597ae.md) Speed up the recovery code (IDN-62)
+- AUTHORED_BY <- [Commit:7fa5ab83a6](../HLP/commits/7fa5ab83a6.md) Add a test for the billing email (HLP-219)
+- AUTHORED_BY <- [Commit:7fdbd9d40d](../HLP/commits/7fdbd9d40d.md) Speed up tag editor handling (HLP-48)
+- AUTHORED_BY <- [Commit:8244c7d6e3](../HLP/commits/8244c7d6e3.md) Add a test for the translated article (HLP-178)
+- AUTHORED_BY <- [Commit:82c0ef11c0](../HLP/commits/82c0ef11c0.md) Handle the billing email (HLP-122)
+- AUTHORED_BY <- [Commit:875edfbc7e](../IDN/commits/875edfbc7e.md) Log the role editor (IDN-164, IDN-27)
+- AUTHORED_BY <- [Commit:8795d1938e](../IDN/commits/8795d1938e.md) Refactor recovery code handling (IDN-197, IDN-62)
+- AUTHORED_BY <- [Commit:91e5302bc3](../HLP/commits/91e5302bc3.md) HLP-70: clean up the chat widget
+- AUTHORED_BY <- [Commit:987ac65d4e](../IDN/commits/987ac65d4e.md) Handle invite email handling (IDN-169, IDN-186)
+- AUTHORED_BY <- [Commit:9a3194339f](../IDN/commits/9a3194339f.md) IDN-106: clean up the login history
+- AUTHORED_BY <- [Commit:9d1b3f6b20](../IDN/commits/9d1b3f6b20.md) IDN-173, IDN-169: fix the invite email
+- AUTHORED_BY <- [Commit:a017beeb7c](../HLP/commits/a017beeb7c.md) Refactor tag editor handling (HLP-161)
+- AUTHORED_BY <- [Commit:a3f8a67cf6](../IDN/commits/a3f8a67cf6.md) IDN-73: simplify the role editor
+- AUTHORED_BY <- [Commit:a5910220fc](../IDN/commits/a5910220fc.md) Fix profile page handling (IDN-110)
+- AUTHORED_BY <- [Commit:b349a191c8](../HLP/commits/b349a191c8.md) Add a test for the chat widget (HLP-70)
+- AUTHORED_BY <- [Commit:b77930f884](../HLP/commits/b77930f884.md) Simplify contact form handling (HLP-226)
+- AUTHORED_BY <- [Commit:bc6173d534](../HLP/commits/bc6173d534.md) Add a test for the status page (HLP-15)
+- AUTHORED_BY <- [Commit:c147bb1379](../HLP/commits/c147bb1379.md) Add a test for the billing email (HLP-177)
+- AUTHORED_BY <- [Commit:cb9034f4bf](../IDN/commits/cb9034f4bf.md) Handle single sign-on handling (IDN-190)
+- AUTHORED_BY <- [Commit:cf65494414](../IDN/commits/cf65494414.md) IDN-185, IDN-73: guard the role editor
+- AUTHORED_BY <- [Commit:d453b963f0](../HLP/commits/d453b963f0.md) Add a test for the help article (HLP-92)
+- AUTHORED_BY <- [Commit:d45af8f88d](../HLP/commits/d45af8f88d.md) Log the support inbox (HLP-35)
+- AUTHORED_BY <- [Commit:d4d9d7cd15](../IDN/commits/d4d9d7cd15.md) IDN-200: speed up the login history
+- AUTHORED_BY <- [Commit:db0cd11f93](../HLP/commits/db0cd11f93.md) Log the article feedback (HLP-120)
+- AUTHORED_BY <- [Commit:de75c3f884](../IDN/commits/de75c3f884.md) Fix invite email handling (IDN-154)
+- AUTHORED_BY <- [Commit:df76e9175c](../HLP/commits/df76e9175c.md) Clean up the help article (HLP-92)
+- AUTHORED_BY <- [Commit:dfd40c9020](../HLP/commits/dfd40c9020.md) Speed up help widget handling (HLP-30)
+- AUTHORED_BY <- [Commit:e13144e673](../HLP/commits/e13144e673.md) Add a test for the search bar (HLP-191, HLP-57)
+- AUTHORED_BY <- [Commit:e5bf0fc4da](../IDN/commits/e5bf0fc4da.md) Refactor the recovery code (IDN-10)
+- AUTHORED_BY <- [Commit:e955d1e08c](../IDN/commits/e955d1e08c.md) Add a test for the sign in screen (IDN-233)
+- AUTHORED_BY <- [Commit:e99bb1cb1c](../IDN/commits/e99bb1cb1c.md) Handle the lockout timer (IDN-30)
+- AUTHORED_BY <- [Commit:f4123c6a65](../HLP/commits/f4123c6a65.md) Add a test for the billing email (HLP-44)
+- AUTHORED_BY <- [Commit:f6f5a81cc3](../HLP/commits/f6f5a81cc3.md) HLP-218: speed up the tag editor
+- AUTHORED_BY <- [Commit:f88ffe0dcb](../IDN/commits/f88ffe0dcb.md) Add a test for the invite email (IDN-186)
+- AUTHORED_BY <- [Commit:fd8f63e7d4](../HLP/commits/fd8f63e7d4.md) Handle the release notes page (HLP-75, HLP-74)
+- AUTHORED_BY <- [Doc:docs/accounts/account-deletion-faq.md](../IDN/docs/account-deletion-faq.md) Account deletion questions
+- AUTHORED_BY <- [Doc:docs/accounts/api-keys-page-debugging.md](../IDN/docs/api-keys-page-debugging.md) Debugging the API keys page
+- AUTHORED_BY <- [Doc:docs/accounts/api-keys-page-limits.md](../IDN/docs/api-keys-page-limits.md) API keys page limits
+- AUTHORED_BY <- [Doc:docs/accounts/api-keys-page-runbook.md](../IDN/docs/api-keys-page-runbook.md) API keys page runbook
+- AUTHORED_BY <- [Doc:docs/accounts/audit-log-export-debugging.md](../IDN/docs/audit-log-export-debugging.md) Debugging the audit log export
+- AUTHORED_BY <- [Doc:docs/accounts/audit-log-export-runbook.md](../IDN/docs/audit-log-export-runbook.md) Audit log export runbook
+- AUTHORED_BY <- [Doc:docs/accounts/password-reset-runbook.md](../IDN/docs/password-reset-runbook.md) Password reset runbook
+- AUTHORED_BY <- [Doc:docs/accounts/session-token-faq.md](../IDN/docs/session-token-faq.md) Session token questions
+- AUTHORED_BY <- [Doc:docs/accounts/session-token-runbook.md](../IDN/docs/session-token-runbook.md) Session token runbook
+- AUTHORED_BY <- [Doc:docs/accounts/single-sign-on-debugging.md](../IDN/docs/single-sign-on-debugging.md) Debugging the single sign-on
+- AUTHORED_BY <- [Doc:docs/accounts/single-sign-on-overview.md](../IDN/docs/single-sign-on-overview.md) How the single sign-on works
+- AUTHORED_BY <- [Doc:docs/accounts/two-factor-prompt-debugging.md](../IDN/docs/two-factor-prompt-debugging.md) Debugging the two-factor prompt
+- AUTHORED_BY <- [Doc:docs/accounts/two-factor-prompt-faq.md](../IDN/docs/two-factor-prompt-faq.md) Two-factor prompt questions
+- AUTHORED_BY <- [Doc:docs/accounts/two-factor-prompt-overview.md](../IDN/docs/two-factor-prompt-overview.md) How the two-factor prompt works
+- AUTHORED_BY <- [Doc:docs/help/billing-email-runbook.md](../HLP/docs/billing-email-runbook.md) Billing email runbook
+- AUTHORED_BY <- [Doc:docs/help/community-forum-limits.md](../HLP/docs/community-forum-limits.md) Community forum limits
+- AUTHORED_BY <- [Doc:docs/help/contact-form-debugging.md](../HLP/docs/contact-form-debugging.md) Debugging the contact form
+- AUTHORED_BY <- [Doc:docs/help/contact-form-runbook.md](../HLP/docs/contact-form-runbook.md) Contact form runbook
+- AUTHORED_BY <- [Doc:docs/help/help-widget-overview.md](../HLP/docs/help-widget-overview.md) How the help widget works
+- AUTHORED_BY <- [Doc:docs/help/reply-macro-limits.md](../HLP/docs/reply-macro-limits.md) Reply macro limits
+- AUTHORED_BY <- [Doc:docs/help/tag-editor-faq.md](../HLP/docs/tag-editor-faq.md) Tag editor questions
+- DECIDED_BY <- [Decision:D-129](../IDN/decisions/D-129.md) For the session token, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-135](../IDN/decisions/D-135.md) For the sign in screen, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-145](../IDN/decisions/D-145.md) For the login history, we add an alert before changing anything. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-162](../IDN/decisions/D-162.md) For the account deletion, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-173](../IDN/decisions/D-173.md) For the session token, we fix it in the next release. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-179](../HLP/decisions/D-179.md) For the help article, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-185](../HLP/decisions/D-185.md) For the release notes page, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-194](../HLP/decisions/D-194.md) For the release notes page, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-196](../IDN/decisions/D-196.md) For the profile page, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-237](../HLP/decisions/D-237.md) For the status page, we measure it for a week before deciding. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-257](../HLP/decisions/D-257.md) For the tag editor, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-294](../HLP/decisions/D-294.md) For the chat widget, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-315](../HLP/decisions/D-315.md) For the translated article, we move it to the shared library. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-323](../IDN/decisions/D-323.md) For the recovery code, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-331](../HLP/decisions/D-331.md) For the search bar, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-332](../HLP/decisions/D-332.md) For the help article, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-337](../IDN/decisions/D-337.md) For the password reset, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-343](../HLP/decisions/D-343.md) For the translated article, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-370](../HLP/decisions/D-370.md) For the tag editor, we add a limit and show a clear message. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-414](../IDN/decisions/D-414.md) For the session token, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-422](../HLP/decisions/D-422.md) For the community forum, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-433](../IDN/decisions/D-433.md) For the API keys page, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-457](../HLP/decisions/D-457.md) For the search bar, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-525](../HLP/decisions/D-525.md) For the status page, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-555](../IDN/decisions/D-555.md) For the audit log export, we add a limit and show a clear message.
+- REPORTED_BY <- [Ticket:HLP-103](../HLP/tickets/HLP-103.md) Reply macro is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-120](../HLP/tickets/HLP-120.md) Article feedback uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-124](../HLP/tickets/HLP-124.md) Contact form loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-149](../HLP/tickets/HLP-149.md) Tag editor ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-15](../HLP/tickets/HLP-15.md) Status page times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-152](../HLP/tickets/HLP-152.md) Support inbox is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-158](../HLP/tickets/HLP-158.md) Tag editor shows the old version
+- REPORTED_BY <- [Ticket:HLP-160](../HLP/tickets/HLP-160.md) Help article assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-162](../HLP/tickets/HLP-162.md) Support inbox loses attachments
+- REPORTED_BY <- [Ticket:HLP-171](../HLP/tickets/HLP-171.md) Contact form goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-188](../HLP/tickets/HLP-188.md) Satisfaction survey breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-201](../HLP/tickets/HLP-201.md) Contact form assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-204](../HLP/tickets/HLP-204.md) Translated article uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-220](../HLP/tickets/HLP-220.md) Contact form fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-230](../HLP/tickets/HLP-230.md) Tag editor fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-43](../HLP/tickets/HLP-43.md) Article feedback counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-6](../HLP/tickets/HLP-6.md) Tag editor loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-79](../HLP/tickets/HLP-79.md) Status page has broken images
+- REPORTED_BY <- [Ticket:HLP-86](../HLP/tickets/HLP-86.md) Community forum loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-92](../HLP/tickets/HLP-92.md) Help article times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-97](../HLP/tickets/HLP-97.md) Article feedback loses the customer's draft
+- REPORTED_BY <- [Ticket:IDN-101](../IDN/tickets/IDN-101.md) Session token locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-106](../IDN/tickets/IDN-106.md) Login history shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-110](../IDN/tickets/IDN-110.md) Profile page loops back to the start
+- REPORTED_BY <- [Ticket:IDN-117](../IDN/tickets/IDN-117.md) Magic link accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-127](../IDN/tickets/IDN-127.md) Account deletion keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-128](../IDN/tickets/IDN-128.md) Password reset breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-13](../IDN/tickets/IDN-13.md) Lockout timer is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-150](../IDN/tickets/IDN-150.md) Magic link loops back to the start
+- REPORTED_BY <- [Ticket:IDN-153](../IDN/tickets/IDN-153.md) Two-factor prompt is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-154](../IDN/tickets/IDN-154.md) Invite email keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-174](../IDN/tickets/IDN-174.md) Audit log export signs the user out
+- REPORTED_BY <- [Ticket:IDN-196](../IDN/tickets/IDN-196.md) Login history expires too early
+- REPORTED_BY <- [Ticket:IDN-202](../IDN/tickets/IDN-202.md) Audit log export shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-3](../IDN/tickets/IDN-3.md) Login history loops back to the start
+- REPORTED_BY <- [Ticket:IDN-36](../IDN/tickets/IDN-36.md) Role editor skips the second factor
+- REPORTED_BY <- [Ticket:IDN-39](../IDN/tickets/IDN-39.md) Profile page ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-43](../IDN/tickets/IDN-43.md) Role editor times out at the end of the month
+- REPORTED_BY <- [Ticket:IDN-48](../IDN/tickets/IDN-48.md) API keys page shows stale data
+- REPORTED_BY <- [Ticket:IDN-67](../IDN/tickets/IDN-67.md) Sign in screen locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-76](../IDN/tickets/IDN-76.md) Login history fails on a slow network
+- REPORTED_BY <- [Ticket:IDN-79](../IDN/tickets/IDN-79.md) Session token shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-86](../IDN/tickets/IDN-86.md) Recovery code skips the second factor
+- REPORTED_BY <- [Ticket:IDN-9](../IDN/tickets/IDN-9.md) Password reset loops back to the start
+- REPORTED_BY <- [Ticket:IDN-93](../IDN/tickets/IDN-93.md) Recovery code shows stale data
+- REPORTED_BY <- [Ticket:LNT-166](../LNT/tickets/LNT-166.md) Search bar loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-236](../LNT/tickets/LNT-236.md) Sign in screen fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-95](../LNT/tickets/LNT-95.md) Sign in screen stops after an update
+- REPORTED_BY <- [Ticket:OPS-224](../OPS/tickets/OPS-224.md) Status page keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-42](../OPS/tickets/OPS-42.md) Status page drops jobs during restarts
+- REPORTED_BY <- [Ticket:SRH-166](../SRH/tickets/SRH-166.md) Saved search crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-90](../SRH/tickets/SRH-90.md) Spell check ignores quoted phrases
+- REPORTED_BY <- [Ticket:TLY-109](../TLY/tickets/TLY-109.md) Billing email uses the wrong time zone
+- REVIEWED_BY <- [Commit:02131ec9f8](../HLP/commits/02131ec9f8.md) HLP-45: log the contact form
+- REVIEWED_BY <- [Commit:08cb9e7ade](../HLP/commits/08cb9e7ade.md) Handle tag editor handling (HLP-215)
+- REVIEWED_BY <- [Commit:09f8f3eb50](../IDN/commits/09f8f3eb50.md) Guard single sign-on handling (IDN-179)
+- REVIEWED_BY <- [Commit:0a84b607c3](../IDN/commits/0a84b607c3.md) Refactor invite email handling (IDN-173)
+- REVIEWED_BY <- [Commit:0aa54a5c31](../HLP/commits/0aa54a5c31.md) Add a test for the search bar (HLP-191)
+- REVIEWED_BY <- [Commit:0e91fc3745](../IDN/commits/0e91fc3745.md) Simplify two-factor prompt handling (IDN-17)
+- REVIEWED_BY <- [Commit:1801c0b49d](../IDN/commits/1801c0b49d.md) IDN-129: handle the audit log export
+- REVIEWED_BY <- [Commit:1ee3914068](../IDN/commits/1ee3914068.md) Log the single sign-on (IDN-19)
+- REVIEWED_BY <- [Commit:29da6f551a](../HLP/commits/29da6f551a.md) Add a test for the satisfaction survey (HLP-91, HLP-65)
+- REVIEWED_BY <- [Commit:2a9f413777](../IDN/commits/2a9f413777.md) IDN-224: fix the session token
+- REVIEWED_BY <- [Commit:38a8e6acb8](../HLP/commits/38a8e6acb8.md) Simplify the translated article (HLP-119)
+- REVIEWED_BY <- [Commit:3d225d2f0e](../IDN/commits/3d225d2f0e.md) Guard login history handling (IDN-3)
+- REVIEWED_BY <- [Commit:41683156a5](../HLP/commits/41683156a5.md) HLP-103: simplify the reply macro
+- REVIEWED_BY <- [Commit:41a3bb938e](../HLP/commits/41a3bb938e.md) Fix the billing email (HLP-44, HLP-62)
+- REVIEWED_BY <- [Commit:42ee99fcb6](../HLP/commits/42ee99fcb6.md) Fix the billing email (HLP-177)
+- REVIEWED_BY <- [Commit:45036f630d](../IDN/commits/45036f630d.md) Add a test for the lockout timer (IDN-30)
+- REVIEWED_BY <- [Commit:49b5fdde79](../IDN/commits/49b5fdde79.md) Guard the login history (IDN-223, IDN-77)
+- REVIEWED_BY <- [Commit:4a263a786e](../IDN/commits/4a263a786e.md) Fix profile page handling (IDN-170)
+- REVIEWED_BY <- [Commit:4ef9730082](../HLP/commits/4ef9730082.md) Handle the chat widget (HLP-40)
+- REVIEWED_BY <- [Commit:50bae0b4ef](../IDN/commits/50bae0b4ef.md) Clean up the API keys page (IDN-193, IDN-201)
+- REVIEWED_BY <- [Commit:575d27ec5f](../HLP/commits/575d27ec5f.md) Add a test for the reply macro (HLP-208)
+- REVIEWED_BY <- [Commit:5840a05c81](../HLP/commits/5840a05c81.md) HLP-223: log the article feedback
+- REVIEWED_BY <- [Commit:5bcebbcf04](../HLP/commits/5bcebbcf04.md) Clean up search bar handling (HLP-211)
+- REVIEWED_BY <- [Commit:5dfcd889c7](../HLP/commits/5dfcd889c7.md) Add a test for the search bar (HLP-211)
+- REVIEWED_BY <- [Commit:5ed3fe1e33](../HLP/commits/5ed3fe1e33.md) HLP-141, HLP-152: clean up the support inbox
+- REVIEWED_BY <- [Commit:6868884cfc](../HLP/commits/6868884cfc.md) Add a test for the article feedback (HLP-97, HLP-134)
+- REVIEWED_BY <- [Commit:69a30393da](../IDN/commits/69a30393da.md) IDN-20: log the account deletion
+- REVIEWED_BY <- [Commit:69f6c3a2af](../HLP/commits/69f6c3a2af.md) HLP-43: refactor the article feedback
+- REVIEWED_BY <- [Commit:6a48bbb259](../HLP/commits/6a48bbb259.md) HLP-182: retry the release notes page
+- REVIEWED_BY <- [Commit:74526fe2ca](../IDN/commits/74526fe2ca.md) Add a test for the two-factor prompt (IDN-119)
+- REVIEWED_BY <- [Commit:7e0f6027f7](../HLP/commits/7e0f6027f7.md) HLP-180: simplify the reply macro
+- REVIEWED_BY <- [Commit:7ed2639b65](../IDN/commits/7ed2639b65.md) Add a test for the recovery code (IDN-209, IDN-112)
+- REVIEWED_BY <- [Commit:7fcf426894](../HLP/commits/7fcf426894.md) Speed up the article feedback (HLP-223)
+- REVIEWED_BY <- [Commit:820a3dbf8f](../IDN/commits/820a3dbf8f.md) Simplify lockout timer handling (IDN-225)
+- REVIEWED_BY <- [Commit:89fd962b1d](../IDN/commits/89fd962b1d.md) Log API keys page handling (IDN-191)
+- REVIEWED_BY <- [Commit:8ae65033b0](../HLP/commits/8ae65033b0.md) Retry article feedback handling (HLP-155, HLP-225)
+- REVIEWED_BY <- [Commit:8bee48479c](../IDN/commits/8bee48479c.md) Guard the role editor (IDN-138, IDN-91)
+- REVIEWED_BY <- [Commit:8fbc2af30a](../IDN/commits/8fbc2af30a.md) Add a test for the single sign-on (IDN-179, IDN-222)
+- REVIEWED_BY <- [Commit:963f557cd1](../HLP/commits/963f557cd1.md) Clean up status page handling (HLP-181)
+- REVIEWED_BY <- [Commit:9fade74dbc](../HLP/commits/9fade74dbc.md) Log tag editor handling (HLP-67)
+- REVIEWED_BY <- [Commit:a0cd4ab3eb](../HLP/commits/a0cd4ab3eb.md) Simplify the article feedback (HLP-97)
+- REVIEWED_BY <- [Commit:a29295291c](../HLP/commits/a29295291c.md) Log article feedback handling (HLP-223)
+- REVIEWED_BY <- [Commit:a3e96df8cf](../HLP/commits/a3e96df8cf.md) Add a test for the help widget (HLP-95)
+- REVIEWED_BY <- [Commit:a659879750](../IDN/commits/a659879750.md) Retry login history handling (IDN-200)
+- REVIEWED_BY <- [Commit:b1f22e58d2](../IDN/commits/b1f22e58d2.md) IDN-169: speed up the invite email
+- REVIEWED_BY <- [Commit:c1ce9a8e29](../IDN/commits/c1ce9a8e29.md) Handle the single sign-on (IDN-32, IDN-222)
+- REVIEWED_BY <- [Commit:c4193da44d](../HLP/commits/c4193da44d.md) Add a test for the contact form (HLP-220)
+- REVIEWED_BY <- [Commit:c87759a46b](../IDN/commits/c87759a46b.md) Clean up single sign-on handling (IDN-22)
+- REVIEWED_BY <- [Commit:cb0c9d0189](../IDN/commits/cb0c9d0189.md) Add a test for the lockout timer (IDN-30)
+- REVIEWED_BY <- [Commit:cb777a7fc8](../HLP/commits/cb777a7fc8.md) Add a test for the satisfaction survey (HLP-166)
+- REVIEWED_BY <- [Commit:ce15b965f7](../HLP/commits/ce15b965f7.md) Speed up the help article (HLP-186)
+- REVIEWED_BY <- [Commit:cef78a3161](../IDN/commits/cef78a3161.md) Add a test for the role editor (IDN-156)
+- REVIEWED_BY <- [Commit:cf9ec3cba6](../HLP/commits/cf9ec3cba6.md) Clean up tag editor handling (HLP-227)
+- REVIEWED_BY <- [Commit:d1fcb22d84](../HLP/commits/d1fcb22d84.md) Clean up the translated article (HLP-204)
+- REVIEWED_BY <- [Commit:d2aa96e999](../IDN/commits/d2aa96e999.md) Clean up the audit log export (IDN-149, IDN-184)
+- REVIEWED_BY <- [Commit:d3fc1bedd3](../IDN/commits/d3fc1bedd3.md) Fix the API keys page (IDN-180)
+- REVIEWED_BY <- [Commit:d52ae96fd5](../HLP/commits/d52ae96fd5.md) Refactor the billing email (HLP-82)
+- REVIEWED_BY <- [Commit:d80de02c4d](../HLP/commits/d80de02c4d.md) Speed up satisfaction survey handling (HLP-188)
+- REVIEWED_BY <- [Commit:da5669ca81](../IDN/commits/da5669ca81.md) Retry password reset handling (IDN-59)
+- REVIEWED_BY <- [Commit:dad2ebab58](../HLP/commits/dad2ebab58.md) Clean up help widget handling (HLP-183)
+- REVIEWED_BY <- [Commit:db9621a64c](../HLP/commits/db9621a64c.md) HLP-5: refactor the translated article
+- REVIEWED_BY <- [Commit:eb85b89169](../IDN/commits/eb85b89169.md) IDN-129: guard the audit log export
+- REVIEWED_BY <- [Commit:ee7f69a469](../IDN/commits/ee7f69a469.md) IDN-229: fix the account deletion
+- REVIEWED_BY <- [Commit:eef92c63cb](../IDN/commits/eef92c63cb.md) IDN-55, IDN-212: retry the account deletion
+- REVIEWED_BY <- [Commit:f21938b144](../IDN/commits/f21938b144.md) Speed up the account deletion (IDN-20, IDN-212)
+- REVIEWED_BY <- [Commit:f5e12956f5](../HLP/commits/f5e12956f5.md) Refactor the status page (HLP-32)

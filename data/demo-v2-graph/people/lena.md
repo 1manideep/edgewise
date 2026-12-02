@@ -1,0 +1,266 @@
+---
+_id: "Person:lena"
+_label: "Person"
+handle: "lena"
+name: "Lena Brindlecombe"
+role: "human"
+---
+
+# lena Lena Brindlecombe
+
+Human. Member of HLP, TLY.
+
+## Links
+
+- MEMBER_OF -> [Project:HLP](../HLP/README.md) Help center
+- MEMBER_OF -> [Project:TLY](../TLY/README.md) Billing
+- ASSIGNED_TO <- [Ticket:HLP-103](../HLP/tickets/HLP-103.md) Reply macro is slow for large accounts
+- ASSIGNED_TO <- [Ticket:HLP-106](../HLP/tickets/HLP-106.md) Help widget breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-125](../HLP/tickets/HLP-125.md) Reply macro loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-127](../HLP/tickets/HLP-127.md) Support inbox fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-132](../HLP/tickets/HLP-132.md) Search bar ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-136](../HLP/tickets/HLP-136.md) Reply macro misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-155](../HLP/tickets/HLP-155.md) Article feedback loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-170](../HLP/tickets/HLP-170.md) Help widget ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-174](../HLP/tickets/HLP-174.md) Satisfaction survey times out at the end of the month
+- ASSIGNED_TO <- [Ticket:HLP-177](../HLP/tickets/HLP-177.md) Billing email hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-181](../HLP/tickets/HLP-181.md) Status page misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-192](../HLP/tickets/HLP-192.md) Article feedback shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-194](../HLP/tickets/HLP-194.md) Help article hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-196](../HLP/tickets/HLP-196.md) Translated article shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-198](../HLP/tickets/HLP-198.md) Release notes page breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-206](../HLP/tickets/HLP-206.md) Article feedback shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-207](../HLP/tickets/HLP-207.md) Chat widget hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-211](../HLP/tickets/HLP-211.md) Search bar breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-213](../HLP/tickets/HLP-213.md) Release notes page loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-214](../HLP/tickets/HLP-214.md) Help article shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-223](../HLP/tickets/HLP-223.md) Article feedback has broken images
+- ASSIGNED_TO <- [Ticket:HLP-236](../HLP/tickets/HLP-236.md) Contact form shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-31](../HLP/tickets/HLP-31.md) Article feedback breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-40](../HLP/tickets/HLP-40.md) Chat widget shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-48](../HLP/tickets/HLP-48.md) Tag editor misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-5](../HLP/tickets/HLP-5.md) Translated article misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-58](../HLP/tickets/HLP-58.md) Search bar fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-59](../HLP/tickets/HLP-59.md) Reply macro ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-6](../HLP/tickets/HLP-6.md) Tag editor loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-60](../HLP/tickets/HLP-60.md) Contact form breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-73](../HLP/tickets/HLP-73.md) Chat widget is slow for large accounts
+- ASSIGNED_TO <- [Ticket:HLP-78](../HLP/tickets/HLP-78.md) Reply macro assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-80](../HLP/tickets/HLP-80.md) Article feedback hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-95](../HLP/tickets/HLP-95.md) Help widget counts spam as replies
+- ASSIGNED_TO <- [Ticket:TLY-105](../TLY/tickets/TLY-105.md) Payment retry counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-112](../TLY/tickets/TLY-112.md) Proration rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-138](../TLY/tickets/TLY-138.md) Billing email ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-146](../TLY/tickets/TLY-146.md) Coupon shows stale data
+- ASSIGNED_TO <- [Ticket:TLY-147](../TLY/tickets/TLY-147.md) Proration breaks on a plan change
+- ASSIGNED_TO <- [Ticket:TLY-152](../TLY/tickets/TLY-152.md) Card update form fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-161](../TLY/tickets/TLY-161.md) Card update form is late by a day
+- ASSIGNED_TO <- [Ticket:TLY-164](../TLY/tickets/TLY-164.md) Invoice PDF ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-170](../TLY/tickets/TLY-170.md) Payout report counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-172](../TLY/tickets/TLY-172.md) Billing email shows stale data
+- ASSIGNED_TO <- [Ticket:TLY-22](../TLY/tickets/TLY-22.md) Billing email shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-237](../TLY/tickets/TLY-237.md) Payout report shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-26](../TLY/tickets/TLY-26.md) Invoice PDF counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-30](../TLY/tickets/TLY-30.md) Invoice PDF times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-31](../TLY/tickets/TLY-31.md) Plan change page times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-39](../TLY/tickets/TLY-39.md) Plan change page breaks on a plan change
+- ASSIGNED_TO <- [Ticket:TLY-48](../TLY/tickets/TLY-48.md) Receipt skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-60](../TLY/tickets/TLY-60.md) Plan change page misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-71](../TLY/tickets/TLY-71.md) Dunning email misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-9](../TLY/tickets/TLY-9.md) Currency rounding skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-97](../TLY/tickets/TLY-97.md) Billing email misses the VAT number
+- AUTHORED_BY <- [Commit:15dd2cd6c3](../TLY/commits/15dd2cd6c3.md) Log payment retry handling (TLY-6)
+- AUTHORED_BY <- [Commit:23fce627a1](../HLP/commits/23fce627a1.md) Add a test for the billing email (HLP-62)
+- AUTHORED_BY <- [Commit:29da6f551a](../HLP/commits/29da6f551a.md) Add a test for the satisfaction survey (HLP-91, HLP-65)
+- AUTHORED_BY <- [Commit:2b60a0cdd1](../TLY/commits/2b60a0cdd1.md) Fix payment retry handling (TLY-223)
+- AUTHORED_BY <- [Commit:2ec986ac03](../HLP/commits/2ec986ac03.md) HLP-161: handle the tag editor
+- AUTHORED_BY <- [Commit:3e5b8ac953](../TLY/commits/3e5b8ac953.md) Fix the currency rounding (TLY-189)
+- AUTHORED_BY <- [Commit:49d6de3a62](../HLP/commits/49d6de3a62.md) Fix tag editor handling (HLP-158)
+- AUTHORED_BY <- [Commit:55e99a90a7](../HLP/commits/55e99a90a7.md) Add a test for the article feedback (HLP-155)
+- AUTHORED_BY <- [Commit:59b27258de](../TLY/commits/59b27258de.md) Refactor usage meter handling (TLY-77)
+- AUTHORED_BY <- [Commit:6868884cfc](../HLP/commits/6868884cfc.md) Add a test for the article feedback (HLP-97, HLP-134)
+- AUTHORED_BY <- [Commit:6897c908f3](../HLP/commits/6897c908f3.md) Refactor the release notes page (HLP-129)
+- AUTHORED_BY <- [Commit:6a48bbb259](../HLP/commits/6a48bbb259.md) HLP-182: retry the release notes page
+- AUTHORED_BY <- [Commit:6a752049be](../HLP/commits/6a752049be.md) Speed up the billing email (HLP-154)
+- AUTHORED_BY <- [Commit:6da298ea6d](../HLP/commits/6da298ea6d.md) Add a test for the community forum (HLP-102)
+- AUTHORED_BY <- [Commit:714057fa0d](../HLP/commits/714057fa0d.md) HLP-44: fix the billing email
+- AUTHORED_BY <- [Commit:73c0558591](../HLP/commits/73c0558591.md) Simplify the search bar (HLP-132)
+- AUTHORED_BY <- [Commit:81fd0dbaf4](../HLP/commits/81fd0dbaf4.md) Simplify the support inbox (HLP-35)
+- AUTHORED_BY <- [Commit:84661ef796](../HLP/commits/84661ef796.md) Simplify the satisfaction survey (HLP-166, HLP-153)
+- AUTHORED_BY <- [Commit:8673b012a8](../TLY/commits/8673b012a8.md) Guard invoice PDF handling (TLY-127)
+- AUTHORED_BY <- [Commit:8e6120aae6](../TLY/commits/8e6120aae6.md) Add a test for the plan change page (TLY-142)
+- AUTHORED_BY <- [Commit:9686d46fe3](../HLP/commits/9686d46fe3.md) Clean up the help widget (HLP-36)
+- AUTHORED_BY <- [Commit:9861c75d15](../HLP/commits/9861c75d15.md) Add a test for the contact form (HLP-236)
+- AUTHORED_BY <- [Commit:98f868de2f](../TLY/commits/98f868de2f.md) Add a test for the billing email (TLY-150, TLY-172)
+- AUTHORED_BY <- [Commit:9ed987c23f](../HLP/commits/9ed987c23f.md) Log the status page (HLP-37, HLP-16)
+- AUTHORED_BY <- [Commit:9f9f24cfb6](../TLY/commits/9f9f24cfb6.md) Add a test for the proration (TLY-18)
+- AUTHORED_BY <- [Commit:b3ee5e6344](../TLY/commits/b3ee5e6344.md) Retry the payout report (TLY-185)
+- AUTHORED_BY <- [Commit:b50ff7c7ee](../HLP/commits/b50ff7c7ee.md) HLP-88: clean up the satisfaction survey
+- AUTHORED_BY <- [Commit:b540f8da53](../TLY/commits/b540f8da53.md) Simplify the payout report (TLY-233)
+- AUTHORED_BY <- [Commit:b6e0722e13](../HLP/commits/b6e0722e13.md) Simplify the reply macro (HLP-68)
+- AUTHORED_BY <- [Commit:b807c791db](../HLP/commits/b807c791db.md) HLP-50: speed up the chat widget
+- AUTHORED_BY <- [Commit:be518769e2](../TLY/commits/be518769e2.md) Simplify the card update form (TLY-159, TLY-44)
+- AUTHORED_BY <- [Commit:bfcdc1209e](../TLY/commits/bfcdc1209e.md) Fix plan change page handling (TLY-60)
+- AUTHORED_BY <- [Commit:c38dad8bdb](../HLP/commits/c38dad8bdb.md) Fix the community forum (HLP-102)
+- AUTHORED_BY <- [Commit:c5135e3450](../HLP/commits/c5135e3450.md) Log the release notes page (HLP-129)
+- AUTHORED_BY <- [Commit:cb0be26983](../HLP/commits/cb0be26983.md) Clean up community forum handling (HLP-86, HLP-42)
+- AUTHORED_BY <- [Commit:d7584f1bcd](../TLY/commits/d7584f1bcd.md) TLY-135: refactor the invoice PDF
+- AUTHORED_BY <- [Commit:db9621a64c](../HLP/commits/db9621a64c.md) HLP-5: refactor the translated article
+- AUTHORED_BY <- [Commit:dcf653c98d](../TLY/commits/dcf653c98d.md) Clean up the billing email (TLY-225)
+- AUTHORED_BY <- [Commit:f3ef3ae486](../TLY/commits/f3ef3ae486.md) Retry the credit note (TLY-158, TLY-24)
+- AUTHORED_BY <- [Commit:f5d1ecad38](../HLP/commits/f5d1ecad38.md) HLP-32: fix the status page
+- AUTHORED_BY <- [Commit:f5e12956f5](../HLP/commits/f5e12956f5.md) Refactor the status page (HLP-32)
+- AUTHORED_BY <- [Commit:f9993de15a](../TLY/commits/f9993de15a.md) Guard the tax line (TLY-104)
+- AUTHORED_BY <- [Commit:ff01fa94da](../TLY/commits/ff01fa94da.md) Retry card update form handling (TLY-159)
+- AUTHORED_BY <- [Doc:docs/billing/invoice-pdf-faq.md](../TLY/docs/invoice-pdf-faq.md) Invoice PDF questions
+- AUTHORED_BY <- [Doc:docs/billing/receipt-faq.md](../TLY/docs/receipt-faq.md) Receipt questions
+- AUTHORED_BY <- [Doc:docs/billing/receipt-overview.md](../TLY/docs/receipt-overview.md) How the receipt works
+- AUTHORED_BY <- [Doc:docs/help/article-feedback-limits.md](../HLP/docs/article-feedback-limits.md) Article feedback limits
+- AUTHORED_BY <- [Doc:docs/help/community-forum-debugging.md](../HLP/docs/community-forum-debugging.md) Debugging the community forum
+- AUTHORED_BY <- [Doc:docs/help/community-forum-runbook.md](../HLP/docs/community-forum-runbook.md) Community forum runbook
+- AUTHORED_BY <- [Doc:docs/help/contact-form-limits.md](../HLP/docs/contact-form-limits.md) Contact form limits
+- AUTHORED_BY <- [Doc:docs/help/help-widget-faq.md](../HLP/docs/help-widget-faq.md) Help widget questions
+- AUTHORED_BY <- [Doc:docs/help/release-notes-page-debugging.md](../HLP/docs/release-notes-page-debugging.md) Debugging the release notes page
+- AUTHORED_BY <- [Doc:docs/help/satisfaction-survey-faq.md](../HLP/docs/satisfaction-survey-faq.md) Satisfaction survey questions
+- AUTHORED_BY <- [Doc:docs/help/satisfaction-survey-overview.md](../HLP/docs/satisfaction-survey-overview.md) How the satisfaction survey works
+- AUTHORED_BY <- [Doc:docs/help/satisfaction-survey-runbook.md](../HLP/docs/satisfaction-survey-runbook.md) Satisfaction survey runbook
+- AUTHORED_BY <- [Doc:docs/help/support-inbox-faq.md](../HLP/docs/support-inbox-faq.md) Support inbox questions
+- AUTHORED_BY <- [Doc:docs/help/tag-editor-limits.md](../HLP/docs/tag-editor-limits.md) Tag editor limits
+- AUTHORED_BY <- [Doc:docs/help/translated-article-overview.md](../HLP/docs/translated-article-overview.md) How the translated article works
+- AUTHORED_BY <- [Doc:docs/help/translated-article-runbook.md](../HLP/docs/translated-article-runbook.md) Translated article runbook
+- DECIDED_BY <- [Decision:D-102](../TLY/decisions/D-102.md) For the refund, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-144](../HLP/decisions/D-144.md) For the tag editor, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-148](../HLP/decisions/D-148.md) For the community forum, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-155](../TLY/decisions/D-155.md) For the refund, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-169](../TLY/decisions/D-169.md) For the plan change page, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-180](../TLY/decisions/D-180.md) For the plan change page, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-205](../HLP/decisions/D-205.md) For the release notes page, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-270](../HLP/decisions/D-270.md) For the help article, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-299](../TLY/decisions/D-299.md) For the card update form, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-304](../TLY/decisions/D-304.md) For the currency rounding, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-334](../HLP/decisions/D-334.md) For the satisfaction survey, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-336](../TLY/decisions/D-336.md) For the coupon, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-342](../TLY/decisions/D-342.md) For the dunning email, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-351](../HLP/decisions/D-351.md) For the article feedback, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-385](../HLP/decisions/D-385.md) For the tag editor, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-448](../TLY/decisions/D-448.md) For the dunning email, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-465](../HLP/decisions/D-465.md) For the search bar, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-514](../HLP/decisions/D-514.md) For the reply macro, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-524](../HLP/decisions/D-524.md) For the support inbox, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-539](../TLY/decisions/D-539.md) For the refund, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-566](../TLY/decisions/D-566.md) For the plan change page, we move it to the shared library.
+- REPORTED_BY <- [Ticket:HLP-113](../HLP/tickets/HLP-113.md) Billing email fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-115](../HLP/tickets/HLP-115.md) Support inbox shows stale data
+- REPORTED_BY <- [Ticket:HLP-117](../HLP/tickets/HLP-117.md) Satisfaction survey ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-123](../HLP/tickets/HLP-123.md) Search bar assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-125](../HLP/tickets/HLP-125.md) Reply macro loses attachments
+- REPORTED_BY <- [Ticket:HLP-135](../HLP/tickets/HLP-135.md) Satisfaction survey uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-136](../HLP/tickets/HLP-136.md) Reply macro misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-148](../HLP/tickets/HLP-148.md) Satisfaction survey shows stale data
+- REPORTED_BY <- [Ticket:HLP-150](../HLP/tickets/HLP-150.md) Help article shows the old version
+- REPORTED_BY <- [Ticket:HLP-155](../HLP/tickets/HLP-155.md) Article feedback loses attachments
+- REPORTED_BY <- [Ticket:HLP-159](../HLP/tickets/HLP-159.md) Community forum counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-163](../HLP/tickets/HLP-163.md) Status page is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-169](../HLP/tickets/HLP-169.md) Help article counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-17](../HLP/tickets/HLP-17.md) Translated article assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-173](../HLP/tickets/HLP-173.md) Search bar counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-177](../HLP/tickets/HLP-177.md) Billing email hides recent replies
+- REPORTED_BY <- [Ticket:HLP-187](../HLP/tickets/HLP-187.md) Reply macro goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-19](../HLP/tickets/HLP-19.md) Translated article breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-202](../HLP/tickets/HLP-202.md) Status page fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-207](../HLP/tickets/HLP-207.md) Chat widget hides recent replies
+- REPORTED_BY <- [Ticket:HLP-211](../HLP/tickets/HLP-211.md) Search bar breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-225](../HLP/tickets/HLP-225.md) Article feedback times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-237](../HLP/tickets/HLP-237.md) Status page ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-29](../HLP/tickets/HLP-29.md) Satisfaction survey breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-39](../HLP/tickets/HLP-39.md) Translated article loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-41](../HLP/tickets/HLP-41.md) Help article misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-42](../HLP/tickets/HLP-42.md) Community forum times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-45](../HLP/tickets/HLP-45.md) Contact form uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-46](../HLP/tickets/HLP-46.md) Billing email goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-51](../HLP/tickets/HLP-51.md) Search bar goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-61](../HLP/tickets/HLP-61.md) Chat widget has broken images
+- REPORTED_BY <- [Ticket:HLP-67](../HLP/tickets/HLP-67.md) Tag editor uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-83](../HLP/tickets/HLP-83.md) Release notes page fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-91](../HLP/tickets/HLP-91.md) Satisfaction survey counts spam as replies
+- REPORTED_BY <- [Ticket:IDN-218](../IDN/tickets/IDN-218.md) Sign in screen uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-56](../IDN/tickets/IDN-56.md) Single sign-on locks out the wrong user
+- REPORTED_BY <- [Ticket:LNT-52](../LNT/tickets/LNT-52.md) Deep link is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-53](../LNT/tickets/LNT-53.md) Sync banner times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-142](../OPS/tickets/OPS-142.md) Staging cluster skips the health check
+- REPORTED_BY <- [Ticket:OPS-95](../OPS/tickets/OPS-95.md) Certificate renewal skips the health check
+- REPORTED_BY <- [Ticket:QRY-217](../QRY/tickets/QRY-217.md) PDF report goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-34](../QRY/tickets/QRY-34.md) Excel export ignores the date filter
+- REPORTED_BY <- [Ticket:QRY-88](../QRY/tickets/QRY-88.md) Warehouse sync runs after the account is closed
+- REPORTED_BY <- [Ticket:SRH-153](../SRH/tickets/SRH-153.md) Facet count times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-171](../SRH/tickets/SRH-171.md) Search API crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-177](../SRH/tickets/SRH-177.md) Result snippet drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-75](../SRH/tickets/SRH-75.md) Search index fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-100](../TLY/tickets/TLY-100.md) Currency rounding charges the old price
+- REPORTED_BY <- [Ticket:TLY-113](../TLY/tickets/TLY-113.md) Proration fails for some cards
+- REPORTED_BY <- [Ticket:TLY-117](../TLY/tickets/TLY-117.md) Receipt has the wrong due date
+- REPORTED_BY <- [Ticket:TLY-119](../TLY/tickets/TLY-119.md) Invoice PDF shows stale data
+- REPORTED_BY <- [Ticket:TLY-127](../TLY/tickets/TLY-127.md) Invoice PDF misses the VAT number
+- REPORTED_BY <- [Ticket:TLY-137](../TLY/tickets/TLY-137.md) Refund ignores the discount
+- REPORTED_BY <- [Ticket:TLY-138](../TLY/tickets/TLY-138.md) Billing email ignores the discount
+- REPORTED_BY <- [Ticket:TLY-141](../TLY/tickets/TLY-141.md) Refund counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-156](../TLY/tickets/TLY-156.md) Card update form is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-158](../TLY/tickets/TLY-158.md) Credit note is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-159](../TLY/tickets/TLY-159.md) Card update form uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-161](../TLY/tickets/TLY-161.md) Card update form is late by a day
+- REPORTED_BY <- [Ticket:TLY-163](../TLY/tickets/TLY-163.md) Credit note breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-165](../TLY/tickets/TLY-165.md) Credit note breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-171](../TLY/tickets/TLY-171.md) Receipt shows stale data
+- REPORTED_BY <- [Ticket:TLY-178](../TLY/tickets/TLY-178.md) Receipt breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-182](../TLY/tickets/TLY-182.md) Credit note skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-199](../TLY/tickets/TLY-199.md) Proration is late by a day
+- REPORTED_BY <- [Ticket:TLY-204](../TLY/tickets/TLY-204.md) Payout report ignores the discount
+- REPORTED_BY <- [Ticket:TLY-211](../TLY/tickets/TLY-211.md) Card update form rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-215](../TLY/tickets/TLY-215.md) Refund shows stale data
+- REPORTED_BY <- [Ticket:TLY-228](../TLY/tickets/TLY-228.md) Payment retry breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-232](../TLY/tickets/TLY-232.md) Payment retry fails for some cards
+- REPORTED_BY <- [Ticket:TLY-24](../TLY/tickets/TLY-24.md) Credit note uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-47](../TLY/tickets/TLY-47.md) Billing email is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-69](../TLY/tickets/TLY-69.md) Plan change page is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-75](../TLY/tickets/TLY-75.md) Usage meter shows stale data
+- REPORTED_BY <- [Ticket:TLY-78](../TLY/tickets/TLY-78.md) Dunning email is late by a day
+- REPORTED_BY <- [Ticket:TLY-97](../TLY/tickets/TLY-97.md) Billing email misses the VAT number
+- REVIEWED_BY <- [Commit:02c626be8a](../HLP/commits/02c626be8a.md) Clean up the help article (HLP-186)
+- REVIEWED_BY <- [Commit:08c3ba56a5](../TLY/commits/08c3ba56a5.md) Speed up the refund (TLY-141, TLY-79)
+- REVIEWED_BY <- [Commit:0a051493cb](../TLY/commits/0a051493cb.md) Retry the billing email (TLY-225)
+- REVIEWED_BY <- [Commit:1788f301c5](../TLY/commits/1788f301c5.md) Add a test for the coupon (TLY-235, TLY-227)
+- REVIEWED_BY <- [Commit:1d5c96155d](../HLP/commits/1d5c96155d.md) Speed up reply macro handling (HLP-69, HLP-103)
+- REVIEWED_BY <- [Commit:28214a9c3d](../TLY/commits/28214a9c3d.md) Retry coupon handling (TLY-238, TLY-23)
+- REVIEWED_BY <- [Commit:34cfa6eb4e](../HLP/commits/34cfa6eb4e.md) Handle the community forum (HLP-146)
+- REVIEWED_BY <- [Commit:34f5b283e9](../HLP/commits/34f5b283e9.md) Add a test for the translated article (HLP-142, HLP-93)
+- REVIEWED_BY <- [Commit:373ae5885d](../TLY/commits/373ae5885d.md) TLY-69: guard the plan change page
+- REVIEWED_BY <- [Commit:3aa85ed257](../TLY/commits/3aa85ed257.md) TLY-28: refactor the refund
+- REVIEWED_BY <- [Commit:3f24f87e32](../HLP/commits/3f24f87e32.md) Add a test for the billing email (HLP-219)
+- REVIEWED_BY <- [Commit:42c223110c](../HLP/commits/42c223110c.md) Add a test for the status page (HLP-32)
+- REVIEWED_BY <- [Commit:43d0cc31b6](../TLY/commits/43d0cc31b6.md) Clean up payment retry handling (TLY-198)
+- REVIEWED_BY <- [Commit:501ee49d98](../HLP/commits/501ee49d98.md) Add a test for the contact form (HLP-236)
+- REVIEWED_BY <- [Commit:53b26eb536](../TLY/commits/53b26eb536.md) Fix the card update form (TLY-93)
+- REVIEWED_BY <- [Commit:62f19c06ea](../HLP/commits/62f19c06ea.md) Retry the release notes page (HLP-99, HLP-239)
+- REVIEWED_BY <- [Commit:68e1d8d84d](../HLP/commits/68e1d8d84d.md) Guard help article handling (HLP-150)
+- REVIEWED_BY <- [Commit:69e13b9045](../HLP/commits/69e13b9045.md) Handle support inbox handling (HLP-203, HLP-35)
+- REVIEWED_BY <- [Commit:6d53652e36](../TLY/commits/6d53652e36.md) Add a test for the invoice PDF (TLY-231)
+- REVIEWED_BY <- [Commit:6f56f835ed](../HLP/commits/6f56f835ed.md) Add a test for the community forum (HLP-86)
+- REVIEWED_BY <- [Commit:71c8d83073](../TLY/commits/71c8d83073.md) TLY-25, TLY-207: handle the refund
+- REVIEWED_BY <- [Commit:74509aa48b](../HLP/commits/74509aa48b.md) HLP-41: clean up the help article
+- REVIEWED_BY <- [Commit:8244c7d6e3](../HLP/commits/8244c7d6e3.md) Add a test for the translated article (HLP-178)
+- REVIEWED_BY <- [Commit:82c0ef11c0](../HLP/commits/82c0ef11c0.md) Handle the billing email (HLP-122)
+- REVIEWED_BY <- [Commit:9a328a6440](../HLP/commits/9a328a6440.md) Simplify the translated article (HLP-139, HLP-204)
+- REVIEWED_BY <- [Commit:9dc4b4d084](../HLP/commits/9dc4b4d084.md) HLP-182: clean up the release notes page
+- REVIEWED_BY <- [Commit:a48fe9729f](../TLY/commits/a48fe9729f.md) Add a test for the refund (TLY-215)
+- REVIEWED_BY <- [Commit:a4cddffc6e](../TLY/commits/a4cddffc6e.md) Add a test for the receipt (TLY-230)
+- REVIEWED_BY <- [Commit:b2ac2404e3](../HLP/commits/b2ac2404e3.md) Refactor the status page (HLP-32, HLP-15)
+- REVIEWED_BY <- [Commit:be9abc1bfc](../TLY/commits/be9abc1bfc.md) TLY-68, TLY-84: clean up the tax line
+- REVIEWED_BY <- [Commit:ca5126e424](../TLY/commits/ca5126e424.md) Guard plan change page handling (TLY-221)
+- REVIEWED_BY <- [Commit:ccf0fb3085](../HLP/commits/ccf0fb3085.md) Add a test for the satisfaction survey (HLP-167)
+- REVIEWED_BY <- [Commit:d463f29229](../TLY/commits/d463f29229.md) TLY-44, TLY-152: speed up the card update form
+- REVIEWED_BY <- [Commit:db0cd11f93](../HLP/commits/db0cd11f93.md) Log the article feedback (HLP-120)
+- REVIEWED_BY <- [Commit:e2eae02b30](../HLP/commits/e2eae02b30.md) Speed up the help article (HLP-150, HLP-13)
+- REVIEWED_BY <- [Commit:e58ba03ef1](../HLP/commits/e58ba03ef1.md) Simplify release notes page handling (HLP-129)
+- REVIEWED_BY <- [Commit:e59159616e](../TLY/commits/e59159616e.md) Add a test for the credit note (TLY-167)
+- REVIEWED_BY <- [Commit:f50ba064a6](../TLY/commits/f50ba064a6.md) Add a test for the dunning email (TLY-1)
+- REVIEWED_BY <- [Commit:ff02d99c95](../TLY/commits/ff02d99c95.md) Handle refund handling (TLY-141, TLY-11)

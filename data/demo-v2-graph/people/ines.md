@@ -1,0 +1,358 @@
+---
+_id: "Person:ines"
+_label: "Person"
+handle: "ines"
+name: "Ines Fallowmere"
+role: "human"
+---
+
+# ines Ines Fallowmere
+
+Human. Member of IDN, LDR, LNT.
+
+## Links
+
+- MEMBER_OF -> [Project:IDN](../IDN/README.md) Accounts and sign-in
+- MEMBER_OF -> [Project:LDR](../LDR/README.md) (private) Leadership
+- MEMBER_OF -> [Project:LNT](../LNT/README.md) Mobile app
+- ASSIGNED_TO <- [Ticket:IDN-10](../IDN/tickets/IDN-10.md) Recovery code fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-108](../IDN/tickets/IDN-108.md) Magic link fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-11](../IDN/tickets/IDN-11.md) Account deletion fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-12](../IDN/tickets/IDN-12.md) Two-factor prompt expires too early
+- ASSIGNED_TO <- [Ticket:IDN-120](../IDN/tickets/IDN-120.md) Account deletion ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-125](../IDN/tickets/IDN-125.md) Session token is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-152](../IDN/tickets/IDN-152.md) Session token expires too early
+- ASSIGNED_TO <- [Ticket:IDN-154](../IDN/tickets/IDN-154.md) Invite email keeps old permissions
+- ASSIGNED_TO <- [Ticket:IDN-159](../IDN/tickets/IDN-159.md) Single sign-on skips the second factor
+- ASSIGNED_TO <- [Ticket:IDN-17](../IDN/tickets/IDN-17.md) Two-factor prompt shows the wrong account
+- ASSIGNED_TO <- [Ticket:IDN-173](../IDN/tickets/IDN-173.md) Invite email times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-18](../IDN/tickets/IDN-18.md) Login history shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-194](../IDN/tickets/IDN-194.md) Invite email repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-197](../IDN/tickets/IDN-197.md) Recovery code signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-201](../IDN/tickets/IDN-201.md) API keys page ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-204](../IDN/tickets/IDN-204.md) Sign in screen fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-210](../IDN/tickets/IDN-210.md) Profile page fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-216](../IDN/tickets/IDN-216.md) Profile page times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-220](../IDN/tickets/IDN-220.md) Session token repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-225](../IDN/tickets/IDN-225.md) Lockout timer fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-228](../IDN/tickets/IDN-228.md) Account deletion breaks on empty results
+- ASSIGNED_TO <- [Ticket:IDN-231](../IDN/tickets/IDN-231.md) Single sign-on shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-235](../IDN/tickets/IDN-235.md) Role editor uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-238](../IDN/tickets/IDN-238.md) API keys page accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-24](../IDN/tickets/IDN-24.md) Sign in screen keeps old permissions
+- ASSIGNED_TO <- [Ticket:IDN-27](../IDN/tickets/IDN-27.md) Role editor keeps old permissions
+- ASSIGNED_TO <- [Ticket:IDN-29](../IDN/tickets/IDN-29.md) Recovery code accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-37](../IDN/tickets/IDN-37.md) Audit log export ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-82](../IDN/tickets/IDN-82.md) API keys page fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-91](../IDN/tickets/IDN-91.md) Role editor is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-92](../IDN/tickets/IDN-92.md) Magic link breaks on empty results
+- ASSIGNED_TO <- [Ticket:LDR-1](../LDR/tickets/LDR-1.md) (private) Board update on Help center (plan Fennovar)
+- ASSIGNED_TO <- [Ticket:LDR-102](../LDR/tickets/LDR-102.md) (private) Board update on Help center (plan Everlune)
+- ASSIGNED_TO <- [Ticket:LDR-106](../LDR/tickets/LDR-106.md) (private) Renew the email delivery contract (plan Thistlecove)
+- ASSIGNED_TO <- [Ticket:LDR-109](../LDR/tickets/LDR-109.md) (private) Board update on Help center (plan Sablethorn)
+- ASSIGNED_TO <- [Ticket:LDR-117](../LDR/tickets/LDR-117.md) (private) Escalation from the partner pilot under plan Mordessa about the session token
+- ASSIGNED_TO <- [Ticket:LDR-13](../LDR/tickets/LDR-13.md) (private) Budget sign-off for the report filter work in Exports and reports (plan Varrowind)
+- ASSIGNED_TO <- [Ticket:LDR-19](../LDR/tickets/LDR-19.md) (private) Board update on Search (plan Fennovar)
+- ASSIGNED_TO <- [Ticket:LDR-28](../LDR/tickets/LDR-28.md) (private) Offer for the billing lead candidate (plan Corvantis)
+- ASSIGNED_TO <- [Ticket:LDR-29](../LDR/tickets/LDR-29.md) (private) Plan Dunvarrow launch waits on the login history in Accounts and sign-in
+- ASSIGNED_TO <- [Ticket:LDR-3](../LDR/tickets/LDR-3.md) (private) Partner pilot under plan Tirrenwold: go or no go
+- ASSIGNED_TO <- [Ticket:LDR-30](../LDR/tickets/LDR-30.md) (private) Renew the hosting contract (plan Lunaveil)
+- ASSIGNED_TO <- [Ticket:LDR-35](../LDR/tickets/LDR-35.md) (private) Salary review for Accounts and sign-in (plan Lunaveil)
+- ASSIGNED_TO <- [Ticket:LDR-41](../LDR/tickets/LDR-41.md) (private) Offer for the mobile engineer candidate (plan Tirrenwold)
+- ASSIGNED_TO <- [Ticket:LDR-54](../LDR/tickets/LDR-54.md) (private) Salary review for Billing (plan Rovanelle) (follow-up)
+- ASSIGNED_TO <- [Ticket:LDR-57](../LDR/tickets/LDR-57.md) (private) Approve plan Emberwick: the conference budget
+- ASSIGNED_TO <- [Ticket:LDR-62](../LDR/tickets/LDR-62.md) (private) Salary review for Mobile app (plan Ostravelle)
+- ASSIGNED_TO <- [Ticket:LDR-69](../LDR/tickets/LDR-69.md) (private) Escalation from the partner pilot under plan Dunvarrow about the invoice PDF
+- ASSIGNED_TO <- [Ticket:LDR-71](../LDR/tickets/LDR-71.md) (private) Hiring plan Varrowind for Exports and reports
+- ASSIGNED_TO <- [Ticket:LDR-77](../LDR/tickets/LDR-77.md) (private) Hiring plan Rovanelle for Help center
+- ASSIGNED_TO <- [Ticket:LDR-80](../LDR/tickets/LDR-80.md) (private) Contract change needed before the role editor fix ships (plan Nellacourt)
+- ASSIGNED_TO <- [Ticket:LDR-87](../LDR/tickets/LDR-87.md) (private) Plan Emberwick launch waits on the chat widget in Help center
+- ASSIGNED_TO <- [Ticket:LDR-92](../LDR/tickets/LDR-92.md) (private) Partner pilot under plan Fennovar: pricing
+- ASSIGNED_TO <- [Ticket:LDR-93](../LDR/tickets/LDR-93.md) (private) Reorg draft for plan Ostravelle: Billing and Exports and reports
+- ASSIGNED_TO <- [Ticket:LNT-106](../LNT/tickets/LNT-106.md) Settings screen breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-121](../LNT/tickets/LNT-121.md) Sync banner is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-126](../LNT/tickets/LNT-126.md) Photo upload flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-127](../LNT/tickets/LNT-127.md) Note editor is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-13](../LNT/tickets/LNT-13.md) Photo upload shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-136](../LNT/tickets/LNT-136.md) Home widget flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-137](../LNT/tickets/LNT-137.md) Note editor times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-165](../LNT/tickets/LNT-165.md) Update prompt flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-167](../LNT/tickets/LNT-167.md) Photo upload loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-185](../LNT/tickets/LNT-185.md) Offline cache shows a blank page offline
+- ASSIGNED_TO <- [Ticket:LNT-19](../LNT/tickets/LNT-19.md) Deep link ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-194](../LNT/tickets/LNT-194.md) Note editor stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-198](../LNT/tickets/LNT-198.md) Share sheet shows a blank page offline
+- ASSIGNED_TO <- [Ticket:LNT-200](../LNT/tickets/LNT-200.md) Fingerprint unlock ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-211](../LNT/tickets/LNT-211.md) Share sheet opens the wrong screen
+- ASSIGNED_TO <- [Ticket:LNT-213](../LNT/tickets/LNT-213.md) Deep link fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-229](../LNT/tickets/LNT-229.md) Sync banner flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-23](../LNT/tickets/LNT-23.md) Offline cache times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-231](../LNT/tickets/LNT-231.md) Home widget shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-29](../LNT/tickets/LNT-29.md) Push notification flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-34](../LNT/tickets/LNT-34.md) Share sheet breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-64](../LNT/tickets/LNT-64.md) Settings screen shows a blank page offline
+- ASSIGNED_TO <- [Ticket:LNT-68](../LNT/tickets/LNT-68.md) Push notification ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-76](../LNT/tickets/LNT-76.md) Settings screen loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-80](../LNT/tickets/LNT-80.md) Share sheet ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-93](../LNT/tickets/LNT-93.md) Push notification uses the wrong time zone
+- AUTHORED_BY <- [Commit:041f271cb0](../LNT/commits/041f271cb0.md) Refactor home widget handling (LNT-30)
+- AUTHORED_BY <- [Commit:06e5f8ff1a](../IDN/commits/06e5f8ff1a.md) IDN-100: simplify the password reset
+- AUTHORED_BY <- [Commit:07e1ed8f77](../LNT/commits/07e1ed8f77.md) Refactor home widget handling (LNT-97)
+- AUTHORED_BY <- [Commit:07ea824bc6](../LNT/commits/07ea824bc6.md) Handle the update prompt (LNT-219)
+- AUTHORED_BY <- [Commit:085be1bb3e](../LDR/commits/085be1bb3e.md) (private) Add notes for plan Marquelle (LDR-72)
+- AUTHORED_BY <- [Commit:09f8f3eb50](../IDN/commits/09f8f3eb50.md) Guard single sign-on handling (IDN-179)
+- AUTHORED_BY <- [Commit:120bfe0e18](../LNT/commits/120bfe0e18.md) Retry the sync banner (LNT-51)
+- AUTHORED_BY <- [Commit:165e79a39c](../IDN/commits/165e79a39c.md) IDN-123: fix the audit log export
+- AUTHORED_BY <- [Commit:1abf2ac30d](../LNT/commits/1abf2ac30d.md) Log the home widget (LNT-231, LNT-173)
+- AUTHORED_BY <- [Commit:1ee3914068](../IDN/commits/1ee3914068.md) Log the single sign-on (IDN-19)
+- AUTHORED_BY <- [Commit:1f0c19d4a9](../IDN/commits/1f0c19d4a9.md) IDN-15, IDN-61: simplify the lockout timer
+- AUTHORED_BY <- [Commit:278a1384a7](../LNT/commits/278a1384a7.md) LNT-19, LNT-170: refactor the deep link
+- AUTHORED_BY <- [Commit:284ceafebf](../LDR/commits/284ceafebf.md) (private) Update the plan Varrowind sheet (LDR-52)
+- AUTHORED_BY <- [Commit:2940429a52](../IDN/commits/2940429a52.md) Log the password reset (IDN-35)
+- AUTHORED_BY <- [Commit:322327e33c](../IDN/commits/322327e33c.md) Refactor the role editor (IDN-43)
+- AUTHORED_BY <- [Commit:347a93c2e8](../IDN/commits/347a93c2e8.md) Add a test for the session token (IDN-79, IDN-220)
+- AUTHORED_BY <- [Commit:34c2d01a1b](../IDN/commits/34c2d01a1b.md) Retry the recovery code (IDN-209)
+- AUTHORED_BY <- [Commit:3a0d501d48](../IDN/commits/3a0d501d48.md) Clean up the magic link (IDN-52)
+- AUTHORED_BY <- [Commit:3b05065f47](../IDN/commits/3b05065f47.md) Fix audit log export handling (IDN-149, IDN-37)
+- AUTHORED_BY <- [Commit:41921742ac](../LDR/commits/41921742ac.md) (private) Add notes for plan Tirrenwold (LDR-41, LDR-62)
+- AUTHORED_BY <- [Commit:48fc0286d2](../LNT/commits/48fc0286d2.md) Simplify the share sheet (LNT-118)
+- AUTHORED_BY <- [Commit:4c42948d26](../IDN/commits/4c42948d26.md) Log profile page handling (IDN-210)
+- AUTHORED_BY <- [Commit:4d3039f7e5](../IDN/commits/4d3039f7e5.md) IDN-197: handle the recovery code
+- AUTHORED_BY <- [Commit:4fa74870eb](../LNT/commits/4fa74870eb.md) LNT-209, LNT-93: clean up the push notification
+- AUTHORED_BY <- [Commit:502939aa27](../LNT/commits/502939aa27.md) Add a test for the home widget (LNT-36)
+- AUTHORED_BY <- [Commit:58ae4f278c](../LNT/commits/58ae4f278c.md) LNT-59, LNT-48: refactor the share sheet
+- AUTHORED_BY <- [Commit:595d7266c9](../LNT/commits/595d7266c9.md) Log deep link handling (LNT-52)
+- AUTHORED_BY <- [Commit:5a7a57a4ba](../LNT/commits/5a7a57a4ba.md) Clean up the sync banner (LNT-53)
+- AUTHORED_BY <- [Commit:60b60c740a](../LDR/commits/60b60c740a.md) (private) Record the plan Corvantis decision (LDR-114)
+- AUTHORED_BY <- [Commit:6178ce0fc5](../IDN/commits/6178ce0fc5.md) Add a test for the magic link (IDN-161)
+- AUTHORED_BY <- [Commit:69a30393da](../IDN/commits/69a30393da.md) IDN-20: log the account deletion
+- AUTHORED_BY <- [Commit:6bdd5919d8](../IDN/commits/6bdd5919d8.md) Add a test for the lockout timer (IDN-71, IDN-99)
+- AUTHORED_BY <- [Commit:6f99b86c6c](../LNT/commits/6f99b86c6c.md) Add a test for the note editor (LNT-199)
+- AUTHORED_BY <- [Commit:70afca724e](../IDN/commits/70afca724e.md) Add a test for the profile page (IDN-81)
+- AUTHORED_BY <- [Commit:74526fe2ca](../IDN/commits/74526fe2ca.md) Add a test for the two-factor prompt (IDN-119)
+- AUTHORED_BY <- [Commit:7c4cd24f84](../LNT/commits/7c4cd24f84.md) Handle the update prompt (LNT-152, LNT-10)
+- AUTHORED_BY <- [Commit:83d6750c02](../LNT/commits/83d6750c02.md) Log settings screen handling (LNT-58)
+- AUTHORED_BY <- [Commit:89fd962b1d](../IDN/commits/89fd962b1d.md) Log API keys page handling (IDN-191)
+- AUTHORED_BY <- [Commit:8c5c38656e](../IDN/commits/8c5c38656e.md) Log profile page handling (IDN-39)
+- AUTHORED_BY <- [Commit:925de33099](../IDN/commits/925de33099.md) Refactor the invite email (IDN-143)
+- AUTHORED_BY <- [Commit:95ad897c5a](../IDN/commits/95ad897c5a.md) IDN-138, IDN-57: refactor the role editor
+- AUTHORED_BY <- [Commit:9726bf52eb](../LNT/commits/9726bf52eb.md) Fix the sign in screen (LNT-95)
+- AUTHORED_BY <- [Commit:abdd7e7ca1](../LNT/commits/abdd7e7ca1.md) LNT-162: simplify the search bar
+- AUTHORED_BY <- [Commit:ae81c91370](../LNT/commits/ae81c91370.md) LNT-54: retry the offline cache
+- AUTHORED_BY <- [Commit:af19212278](../IDN/commits/af19212278.md) Add a test for the account deletion (IDN-127, IDN-212)
+- AUTHORED_BY <- [Commit:af36dab0b9](../LNT/commits/af36dab0b9.md) LNT-113: fix the offline cache
+- AUTHORED_BY <- [Commit:b1a588034c](../IDN/commits/b1a588034c.md) Log the profile page (IDN-230)
+- AUTHORED_BY <- [Commit:b2102cb014](../LDR/commits/b2102cb014.md) (private) Add notes for plan Varrowind (LDR-52)
+- AUTHORED_BY <- [Commit:b2881728bb](../IDN/commits/b2881728bb.md) Retry invite email handling (IDN-195)
+- AUTHORED_BY <- [Commit:b79a403fc7](../LNT/commits/b79a403fc7.md) Speed up the offline cache (LNT-148)
+- AUTHORED_BY <- [Commit:bb4e949c1c](../LNT/commits/bb4e949c1c.md) Log the push notification (LNT-29)
+- AUTHORED_BY <- [Commit:bd79e91e8c](../LNT/commits/bd79e91e8c.md) Simplify sign in screen handling (LNT-175)
+- AUTHORED_BY <- [Commit:c1653ad1a9](../LNT/commits/c1653ad1a9.md) Guard settings screen handling (LNT-15)
+- AUTHORED_BY <- [Commit:c3f3223c04](../LNT/commits/c3f3223c04.md) Refactor the deep link (LNT-220, LNT-217)
+- AUTHORED_BY <- [Commit:d1688ef4a0](../LNT/commits/d1688ef4a0.md) Fix share sheet handling (LNT-171)
+- AUTHORED_BY <- [Commit:d52f79fcfa](../LNT/commits/d52f79fcfa.md) LNT-231: retry the home widget
+- AUTHORED_BY <- [Commit:d69e1c0e71](../IDN/commits/d69e1c0e71.md) Speed up the API keys page (IDN-48)
+- AUTHORED_BY <- [Commit:da5669ca81](../IDN/commits/da5669ca81.md) Retry password reset handling (IDN-59)
+- AUTHORED_BY <- [Commit:e1724669a4](../IDN/commits/e1724669a4.md) IDN-39, IDN-146: speed up the profile page
+- AUTHORED_BY <- [Commit:e2ddd606ed](../IDN/commits/e2ddd606ed.md) Add a test for the profile page (IDN-216)
+- AUTHORED_BY <- [Commit:e98f58ef63](../LNT/commits/e98f58ef63.md) Add a test for the offline cache (LNT-184)
+- AUTHORED_BY <- [Commit:ee7f69a469](../IDN/commits/ee7f69a469.md) IDN-229: fix the account deletion
+- AUTHORED_BY <- [Commit:f192f56a4f](../LNT/commits/f192f56a4f.md) Log the sync banner (LNT-150, LNT-145)
+- AUTHORED_BY <- [Commit:f21938b144](../IDN/commits/f21938b144.md) Speed up the account deletion (IDN-20, IDN-212)
+- AUTHORED_BY <- [Commit:f575254d91](../LDR/commits/f575254d91.md) (private) Add notes for plan Vessaro (LDR-91, LDR-106)
+- AUTHORED_BY <- [Commit:f975b48d09](../LNT/commits/f975b48d09.md) LNT-123: simplify the update prompt
+- AUTHORED_BY <- [Commit:fb7a33d938](../LDR/commits/fb7a33d938.md) (private) Record the plan Ulvermere decision (LDR-5)
+- AUTHORED_BY <- [Commit:fdeeedee54](../LNT/commits/fdeeedee54.md) LNT-204: log the settings screen
+- AUTHORED_BY <- [Doc:docs/accounts/account-deletion-runbook.md](../IDN/docs/account-deletion-runbook.md) Account deletion runbook
+- AUTHORED_BY <- [Doc:docs/accounts/lockout-timer-debugging.md](../IDN/docs/lockout-timer-debugging.md) Debugging the lockout timer
+- AUTHORED_BY <- [Doc:docs/accounts/login-history-faq.md](../IDN/docs/login-history-faq.md) Login history questions
+- AUTHORED_BY <- [Doc:docs/accounts/magic-link-debugging.md](../IDN/docs/magic-link-debugging.md) Debugging the magic link
+- AUTHORED_BY <- [Doc:docs/accounts/magic-link-overview.md](../IDN/docs/magic-link-overview.md) How the magic link works
+- AUTHORED_BY <- [Doc:docs/accounts/password-reset-overview.md](../IDN/docs/password-reset-overview.md) How the password reset works
+- AUTHORED_BY <- [Doc:docs/accounts/profile-page-limits.md](../IDN/docs/profile-page-limits.md) Profile page limits
+- AUTHORED_BY <- [Doc:docs/accounts/recovery-code-faq.md](../IDN/docs/recovery-code-faq.md) Recovery code questions
+- AUTHORED_BY <- [Doc:docs/accounts/recovery-code-overview.md](../IDN/docs/recovery-code-overview.md) How the recovery code works
+- AUTHORED_BY <- [Doc:docs/accounts/recovery-code-runbook.md](../IDN/docs/recovery-code-runbook.md) Recovery code runbook
+- AUTHORED_BY <- [Doc:docs/accounts/role-editor-overview.md](../IDN/docs/role-editor-overview.md) How the role editor works
+- AUTHORED_BY <- [Doc:docs/leadership/hiring-kelvarin.md](../LDR/docs/hiring-kelvarin.md) (private) Hiring plan Kelvarin
+- AUTHORED_BY <- [Doc:docs/leadership/hiring-thistlecove.md](../LDR/docs/hiring-thistlecove.md) (private) Hiring plan Thistlecove
+- AUTHORED_BY <- [Doc:docs/leadership/pilot-thistlecove.md](../LDR/docs/pilot-thistlecove.md) (private) Partner pilot under plan Thistlecove
+- AUTHORED_BY <- [Doc:docs/leadership/plan-jessamor-budget.md](../LDR/docs/plan-jessamor-budget.md) (private) Plan Jessamor: budget notes
+- AUTHORED_BY <- [Doc:docs/leadership/plan-perimore-budget.md](../LDR/docs/plan-perimore-budget.md) (private) Plan Perimore: budget notes
+- AUTHORED_BY <- [Doc:docs/mobile/deep-link-overview.md](../LNT/docs/deep-link-overview.md) How the deep link works
+- AUTHORED_BY <- [Doc:docs/mobile/fingerprint-unlock-runbook.md](../LNT/docs/fingerprint-unlock-runbook.md) Fingerprint unlock runbook
+- AUTHORED_BY <- [Doc:docs/mobile/offline-cache-faq.md](../LNT/docs/offline-cache-faq.md) Offline cache questions
+- AUTHORED_BY <- [Doc:docs/mobile/sync-banner-limits.md](../LNT/docs/sync-banner-limits.md) Sync banner limits
+- DECIDED_BY <- [Decision:D-101](../LNT/decisions/D-101.md) For the settings screen, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-117](../LNT/decisions/D-117.md) For the sync banner, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-119](../LNT/decisions/D-119.md) For the fingerprint unlock, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-134](../IDN/decisions/D-134.md) For the login history, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-150](../LDR/decisions/D-150.md) (private) Plan Xanthelle: we delay it to next quarter. Finance tracks this as PYRITE-5492.
+- DECIDED_BY <- [Decision:D-163](../IDN/decisions/D-163.md) For the two-factor prompt, we rewrite it as a background job. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-191](../IDN/decisions/D-191.md) For the account deletion, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-192](../LDR/decisions/D-192.md) (private) Plan Caskaline: we delay it to next quarter.
+- DECIDED_BY <- [Decision:D-209](../IDN/decisions/D-209.md) For the recovery code, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-211](../IDN/decisions/D-211.md) For the API keys page, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-216](../LNT/decisions/D-216.md) For the push notification, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-224](../LDR/decisions/D-224.md) (private) Plan Vessaro: we delay it to next quarter. The contract number is FULMAR-7809.
+- DECIDED_BY <- [Decision:D-240](../IDN/decisions/D-240.md) For the account deletion, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-244](../IDN/decisions/D-244.md) For the API keys page, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-255](../LNT/decisions/D-255.md) For the search bar, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-269](../IDN/decisions/D-269.md) For the recovery code, we measure it for a week before deciding. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-271](../LDR/decisions/D-271.md) (private) Plan Lisseraine: we renew for one year only.
+- DECIDED_BY <- [Decision:D-325](../IDN/decisions/D-325.md) For the two-factor prompt, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-328](../IDN/decisions/D-328.md) For the session token, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-344](../LNT/decisions/D-344.md) For the update prompt, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-347](../LDR/decisions/D-347.md) (private) Plan Lunaveil: we approve it as proposed. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-356](../LDR/decisions/D-356.md) (private) Plan Fennovar: we approve half now and review the rest next quarter.
+- DECIDED_BY <- [Decision:D-380](../LDR/decisions/D-380.md) (private) Plan Xanthelle: we approve it as proposed. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-402](../LNT/decisions/D-402.md) For the push notification, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-413](../IDN/decisions/D-413.md) For the login history, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-415](../IDN/decisions/D-415.md) For the account deletion, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-419](../LDR/decisions/D-419.md) (private) Plan Bramquist: we approve half now and review the rest next quarter.
+- DECIDED_BY <- [Decision:D-443](../LNT/decisions/D-443.md) For the sign in screen, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-446](../LNT/decisions/D-446.md) For the session token, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-455](../LDR/decisions/D-455.md) (private) Plan Calvenna: we ask for a second quote first.
+- DECIDED_BY <- [Decision:D-456](../LDR/decisions/D-456.md) (private) Plan Pellucine: we approve half now and review the rest next quarter.
+- DECIDED_BY <- [Decision:D-479](../LNT/decisions/D-479.md) For the settings screen, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-486](../LNT/decisions/D-486.md) For the offline cache, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-508](../IDN/decisions/D-508.md) For the invite email, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-568](../LDR/decisions/D-568.md) (private) Plan Pellucine: we ask for a second quote first.
+- DECIDED_BY <- [Decision:D-569](../LNT/decisions/D-569.md) For the home widget, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-575](../LDR/decisions/D-575.md) (private) Plan Wenderquay: we approve half now and review the rest next quarter.
+- REPORTED_BY <- [Ticket:HLP-161](../HLP/tickets/HLP-161.md) Tag editor has broken images
+- REPORTED_BY <- [Ticket:HLP-227](../HLP/tickets/HLP-227.md) Tag editor counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-3](../HLP/tickets/HLP-3.md) Search bar times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-89](../HLP/tickets/HLP-89.md) Chat widget ignores dark mode
+- REPORTED_BY <- [Ticket:IDN-115](../IDN/tickets/IDN-115.md) Account deletion skips the second factor
+- REPORTED_BY <- [Ticket:IDN-133](../IDN/tickets/IDN-133.md) Recovery code keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-152](../IDN/tickets/IDN-152.md) Session token expires too early
+- REPORTED_BY <- [Ticket:IDN-155](../IDN/tickets/IDN-155.md) Two-factor prompt breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-160](../IDN/tickets/IDN-160.md) Sign in screen shows stale data
+- REPORTED_BY <- [Ticket:IDN-161](../IDN/tickets/IDN-161.md) Magic link is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-165](../IDN/tickets/IDN-165.md) Recovery code repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-169](../IDN/tickets/IDN-169.md) Invite email accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-17](../IDN/tickets/IDN-17.md) Two-factor prompt shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-180](../IDN/tickets/IDN-180.md) API keys page shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-182](../IDN/tickets/IDN-182.md) Profile page is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-19](../IDN/tickets/IDN-19.md) Single sign-on repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-200](../IDN/tickets/IDN-200.md) Login history ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-203](../IDN/tickets/IDN-203.md) Role editor breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-206](../IDN/tickets/IDN-206.md) Sign in screen repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-21](../IDN/tickets/IDN-21.md) Password reset uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-231](../IDN/tickets/IDN-231.md) Single sign-on shows stale data
+- REPORTED_BY <- [Ticket:IDN-236](../IDN/tickets/IDN-236.md) Sign in screen shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-25](../IDN/tickets/IDN-25.md) Password reset fails on a slow network
+- REPORTED_BY <- [Ticket:IDN-30](../IDN/tickets/IDN-30.md) Lockout timer breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-4](../IDN/tickets/IDN-4.md) Recovery code times out at the end of the month
+- REPORTED_BY <- [Ticket:IDN-40](../IDN/tickets/IDN-40.md) Magic link expires too early
+- REPORTED_BY <- [Ticket:IDN-75](../IDN/tickets/IDN-75.md) Session token ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-78](../IDN/tickets/IDN-78.md) Sign in screen shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-88](../IDN/tickets/IDN-88.md) Login history keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-95](../IDN/tickets/IDN-95.md) Account deletion accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-97](../IDN/tickets/IDN-97.md) Login history uses the wrong time zone
+- REPORTED_BY <- [Ticket:LDR-104](../LDR/tickets/LDR-104.md) (private) Partner pilot under plan Saffrenwold: security questions
+- REPORTED_BY <- [Ticket:LDR-107](../LDR/tickets/LDR-107.md) (private) Approve plan Aldervane: new laptops for the mobile team
+- REPORTED_BY <- [Ticket:LDR-108](../LDR/tickets/LDR-108.md) (private) Renew the design tools contract (plan Rovanelle)
+- REPORTED_BY <- [Ticket:LDR-11](../LDR/tickets/LDR-11.md) (private) Hiring plan Fennovar for Platform and deploys
+- REPORTED_BY <- [Ticket:LDR-110](../LDR/tickets/LDR-110.md) (private) Plan Mordessa launch waits on the chat widget in Help center
+- REPORTED_BY <- [Ticket:LDR-114](../LDR/tickets/LDR-114.md) (private) Budget sign-off for the proration work in Billing (plan Corvantis)
+- REPORTED_BY <- [Ticket:LDR-118](../LDR/tickets/LDR-118.md) (private) Approve plan Halvorine: the office move
+- REPORTED_BY <- [Ticket:LDR-120](../LDR/tickets/LDR-120.md) (private) Approve plan Orrindel: the on-call allowance
+- REPORTED_BY <- [Ticket:LDR-16](../LDR/tickets/LDR-16.md) (private) Approve plan Isteroth: the conference budget
+- REPORTED_BY <- [Ticket:LDR-20](../LDR/tickets/LDR-20.md) (private) The partner pilot under plan Brisenthal needs the report chart fixed first
+- REPORTED_BY <- [Ticket:LDR-23](../LDR/tickets/LDR-23.md) (private) Plan Nellacourt launch waits on the note editor in Mobile app
+- REPORTED_BY <- [Ticket:LDR-25](../LDR/tickets/LDR-25.md) (private) Hiring plan Tirrenwold for Accounts and sign-in
+- REPORTED_BY <- [Ticket:LDR-28](../LDR/tickets/LDR-28.md) (private) Offer for the billing lead candidate (plan Corvantis)
+- REPORTED_BY <- [Ticket:LDR-39](../LDR/tickets/LDR-39.md) (private) Salary review for Platform and deploys (plan Corvantis)
+- REPORTED_BY <- [Ticket:LDR-47](../LDR/tickets/LDR-47.md) (private) Hiring plan Lisseraine for Help center
+- REPORTED_BY <- [Ticket:LDR-49](../LDR/tickets/LDR-49.md) (private) Board update on Search (plan Wenderquay)
+- REPORTED_BY <- [Ticket:LDR-5](../LDR/tickets/LDR-5.md) (private) Board asks about the contact form problems in Help center (plan Ulvermere)
+- REPORTED_BY <- [Ticket:LDR-56](../LDR/tickets/LDR-56.md) (private) Hiring plan Kelvarin for Mobile app
+- REPORTED_BY <- [Ticket:LDR-6](../LDR/tickets/LDR-6.md) (private) Renew the error tracking contract (plan Rovanelle)
+- REPORTED_BY <- [Ticket:LDR-74](../LDR/tickets/LDR-74.md) (private) Offer for the data analyst candidate (plan Lisseraine)
+- REPORTED_BY <- [Ticket:LDR-79](../LDR/tickets/LDR-79.md) (private) The partner pilot under plan Sablethorn needs the job queue fixed first
+- REPORTED_BY <- [Ticket:LDR-82](../LDR/tickets/LDR-82.md) (private) Board asks about the worker pool problems in Platform and deploys (plan Kelvarin)
+- REPORTED_BY <- [Ticket:LDR-84](../LDR/tickets/LDR-84.md) (private) Reorg draft for plan Isteroth: Accounts and sign-in and Help center
+- REPORTED_BY <- [Ticket:LNT-100](../LNT/tickets/LNT-100.md) Session token ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-101](../LNT/tickets/LNT-101.md) Settings screen is slow to open
+- REPORTED_BY <- [Ticket:LNT-103](../LNT/tickets/LNT-103.md) Deep link shows stale data
+- REPORTED_BY <- [Ticket:LNT-108](../LNT/tickets/LNT-108.md) Offline cache is slow to open
+- REPORTED_BY <- [Ticket:LNT-112](../LNT/tickets/LNT-112.md) App badge ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-128](../LNT/tickets/LNT-128.md) Update prompt drains the battery
+- REPORTED_BY <- [Ticket:LNT-211](../LNT/tickets/LNT-211.md) Share sheet opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-212](../LNT/tickets/LNT-212.md) Push notification repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-216](../LNT/tickets/LNT-216.md) Offline cache shows stale data
+- REPORTED_BY <- [Ticket:LNT-22](../LNT/tickets/LNT-22.md) Search bar uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-222](../LNT/tickets/LNT-222.md) Settings screen drains the battery
+- REPORTED_BY <- [Ticket:LNT-239](../LNT/tickets/LNT-239.md) Photo upload uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-28](../LNT/tickets/LNT-28.md) Share sheet repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-29](../LNT/tickets/LNT-29.md) Push notification flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-34](../LNT/tickets/LNT-34.md) Share sheet breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-46](../LNT/tickets/LNT-46.md) Photo upload crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-54](../LNT/tickets/LNT-54.md) Offline cache repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-55](../LNT/tickets/LNT-55.md) Search bar breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-58](../LNT/tickets/LNT-58.md) Settings screen opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-61](../LNT/tickets/LNT-61.md) Session token opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-65](../LNT/tickets/LNT-65.md) Note editor opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-68](../LNT/tickets/LNT-68.md) Push notification ignores the system font size
+- REPORTED_BY <- [Ticket:LNT-85](../LNT/tickets/LNT-85.md) Note editor crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-86](../LNT/tickets/LNT-86.md) Settings screen fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-97](../LNT/tickets/LNT-97.md) Home widget loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-98](../LNT/tickets/LNT-98.md) App badge is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-236](../OPS/tickets/OPS-236.md) Disk cleanup job alerts too often
+- REPORTED_BY <- [Ticket:QRY-30](../QRY/tickets/QRY-30.md) Report template repeats the header row
+- REPORTED_BY <- [Ticket:SRH-107](../SRH/tickets/SRH-107.md) Autocomplete counts archived items
+- REPORTED_BY <- [Ticket:SRH-137](../SRH/tickets/SRH-137.md) Search index shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-19](../SRH/tickets/SRH-19.md) Search analytics uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-118](../TLY/tickets/TLY-118.md) Refund breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-218](../TLY/tickets/TLY-218.md) Coupon skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-237](../TLY/tickets/TLY-237.md) Payout report shows the wrong currency
+- REVIEWED_BY <- [Commit:00b266942f](../LNT/commits/00b266942f.md) Log the offline cache (LNT-54)
+- REVIEWED_BY <- [Commit:09d5c06354](../LDR/commits/09d5c06354.md) (private) Update the plan Pellucine sheet (LDR-32, LDR-114)
+- REVIEWED_BY <- [Commit:118cd167d2](../LNT/commits/118cd167d2.md) Add a test for the fingerprint unlock (LNT-120)
+- REVIEWED_BY <- [Commit:203bf9d801](../IDN/commits/203bf9d801.md) IDN-151: refactor the password reset
+- REVIEWED_BY <- [Commit:28b57f77eb](../IDN/commits/28b57f77eb.md) IDN-210: log the profile page
+- REVIEWED_BY <- [Commit:2ebcd6a48c](../IDN/commits/2ebcd6a48c.md) IDN-197: handle the recovery code
+- REVIEWED_BY <- [Commit:30ac63a35e](../LNT/commits/30ac63a35e.md) LNT-75: clean up the sign in screen
+- REVIEWED_BY <- [Commit:38113fef4a](../IDN/commits/38113fef4a.md) Retry API keys page handling (IDN-47)
+- REVIEWED_BY <- [Commit:395cd66b59](../LDR/commits/395cd66b59.md) (private) Record the plan Corvantis decision (LDR-10)
+- REVIEWED_BY <- [Commit:42004bb715](../IDN/commits/42004bb715.md) Add a test for the role editor (IDN-156, IDN-73)
+- REVIEWED_BY <- [Commit:4a7891f5a1](../LNT/commits/4a7891f5a1.md) LNT-233: clean up the push notification
+- REVIEWED_BY <- [Commit:571b882eda](../LNT/commits/571b882eda.md) Add a test for the session token (LNT-143)
+- REVIEWED_BY <- [Commit:598fcb925f](../LNT/commits/598fcb925f.md) Add a test for the update prompt (LNT-169)
+- REVIEWED_BY <- [Commit:5d4e0dd54b](../IDN/commits/5d4e0dd54b.md) Simplify API keys page handling (IDN-201)
+- REVIEWED_BY <- [Commit:61fde4c9fd](../LDR/commits/61fde4c9fd.md) (private) Update the plan Ulvermere sheet (LDR-5, LDR-45)
+- REVIEWED_BY <- [Commit:65c4e27159](../IDN/commits/65c4e27159.md) Add a test for the sign in screen (IDN-217)
+- REVIEWED_BY <- [Commit:67a096166e](../LNT/commits/67a096166e.md) Handle the push notification (LNT-209)
+- REVIEWED_BY <- [Commit:731078b756](../LNT/commits/731078b756.md) Simplify sync banner handling (LNT-145, LNT-110)
+- REVIEWED_BY <- [Commit:7b925597ae](../IDN/commits/7b925597ae.md) Speed up the recovery code (IDN-62)
+- REVIEWED_BY <- [Commit:849907fb24](../IDN/commits/849907fb24.md) Simplify audit log export handling (IDN-124, IDN-26)
+- REVIEWED_BY <- [Commit:86cafcea30](../LDR/commits/86cafcea30.md) (private) Record the plan Lisseraine decision (LDR-100)
+- REVIEWED_BY <- [Commit:8ca522c608](../IDN/commits/8ca522c608.md) IDN-55: retry the account deletion
+- REVIEWED_BY <- [Commit:8f397d9e8f](../IDN/commits/8f397d9e8f.md) Refactor audit log export handling (IDN-202, IDN-147)
+- REVIEWED_BY <- [Commit:9348e58a27](../LNT/commits/9348e58a27.md) LNT-114, LNT-73: refactor the deep link
+- REVIEWED_BY <- [Commit:9b26dc3e97](../LDR/commits/9b26dc3e97.md) (private) Update the plan Mordessa sheet (LDR-110)
+- REVIEWED_BY <- [Commit:a5910220fc](../IDN/commits/a5910220fc.md) Fix profile page handling (IDN-110)
+- REVIEWED_BY <- [Commit:a62b059746](../LNT/commits/a62b059746.md) LNT-24: clean up the app badge
+- REVIEWED_BY <- [Commit:aec30381fd](../LNT/commits/aec30381fd.md) LNT-236: speed up the sign in screen
+- REVIEWED_BY <- [Commit:af828f68d0](../LNT/commits/af828f68d0.md) Fix offline cache handling (LNT-147)
+- REVIEWED_BY <- [Commit:b46a64df7c](../LNT/commits/b46a64df7c.md) Clean up the search bar (LNT-37)
+- REVIEWED_BY <- [Commit:b55cbe5687](../LNT/commits/b55cbe5687.md) LNT-69: speed up the settings screen
+- REVIEWED_BY <- [Commit:ba58d39062](../LNT/commits/ba58d39062.md) Log the search bar (LNT-206)
+- REVIEWED_BY <- [Commit:c1d0208504](../LNT/commits/c1d0208504.md) Add a test for the home widget (LNT-130)
+- REVIEWED_BY <- [Commit:c4889126c8](../IDN/commits/c4889126c8.md) Simplify the invite email (IDN-154)
+- REVIEWED_BY <- [Commit:c7077ac25d](../LNT/commits/c7077ac25d.md) Add a test for the offline cache (LNT-148)
+- REVIEWED_BY <- [Commit:cb9034f4bf](../IDN/commits/cb9034f4bf.md) Handle single sign-on handling (IDN-190)
+- REVIEWED_BY <- [Commit:cd6e1f1399](../IDN/commits/cd6e1f1399.md) Refactor the login history (IDN-196, IDN-3)
+- REVIEWED_BY <- [Commit:d09860bc77](../LDR/commits/d09860bc77.md) (private) Update the plan Mordessa sheet (LDR-110)
+- REVIEWED_BY <- [Commit:d967c82d00](../LNT/commits/d967c82d00.md) Add a test for the session token (LNT-138)
+- REVIEWED_BY <- [Commit:da584d83f5](../LNT/commits/da584d83f5.md) Clean up the fingerprint unlock (LNT-120)
+- REVIEWED_BY <- [Commit:e387d2d17a](../IDN/commits/e387d2d17a.md) Guard the recovery code (IDN-165)
+- REVIEWED_BY <- [Commit:eb0e6f4387](../IDN/commits/eb0e6f4387.md) IDN-58: simplify the session token
+- REVIEWED_BY <- [Commit:f4e0224f28](../LNT/commits/f4e0224f28.md) Log the offline cache (LNT-147)
+- REVIEWED_BY <- [Commit:f52f6b8f5c](../IDN/commits/f52f6b8f5c.md) Add a test for the magic link (IDN-150, IDN-107)
+- REVIEWED_BY <- [Commit:f88ffe0dcb](../IDN/commits/f88ffe0dcb.md) Add a test for the invite email (IDN-186)
+- REVIEWED_BY <- [Commit:fce367bf9f](../IDN/commits/fce367bf9f.md) Handle invite email handling (IDN-237, IDN-126)
+- REVIEWED_BY <- [Commit:fecac6e208](../LDR/commits/fecac6e208.md) (private) Add notes for plan Vessaro (LDR-91, LDR-88)
+- REVIEWED_BY <- [Commit:ff81f5a08f](../LNT/commits/ff81f5a08f.md) Fix the share sheet (LNT-196)

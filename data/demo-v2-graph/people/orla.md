@@ -1,0 +1,237 @@
+---
+_id: "Person:orla"
+_label: "Person"
+handle: "orla"
+name: "Orla Fenwhistle"
+role: "human"
+---
+
+# orla Orla Fenwhistle
+
+Human. Member of LDR, QRY.
+
+## Links
+
+- MEMBER_OF -> [Project:LDR](../LDR/README.md) (private) Leadership
+- MEMBER_OF -> [Project:QRY](../QRY/README.md) Exports and reports
+- ASSIGNED_TO <- [Ticket:LDR-103](../LDR/tickets/LDR-103.md) (private) Budget sign-off for the status page work in Platform and deploys (plan Bramquist)
+- ASSIGNED_TO <- [Ticket:LDR-105](../LDR/tickets/LDR-105.md) (private) Approve plan Ulvermere: a second support shift
+- ASSIGNED_TO <- [Ticket:LDR-112](../LDR/tickets/LDR-112.md) (private) Reorg draft for plan Perimore: Mobile app and Platform and deploys
+- ASSIGNED_TO <- [Ticket:LDR-113](../LDR/tickets/LDR-113.md) (private) Partner pilot under plan Kelvarin: legal review
+- ASSIGNED_TO <- [Ticket:LDR-114](../LDR/tickets/LDR-114.md) (private) Budget sign-off for the proration work in Billing (plan Corvantis)
+- ASSIGNED_TO <- [Ticket:LDR-118](../LDR/tickets/LDR-118.md) (private) Approve plan Halvorine: the office move
+- ASSIGNED_TO <- [Ticket:LDR-120](../LDR/tickets/LDR-120.md) (private) Approve plan Orrindel: the on-call allowance
+- ASSIGNED_TO <- [Ticket:LDR-18](../LDR/tickets/LDR-18.md) (private) Renew the payment provider contract (plan Halvorine)
+- ASSIGNED_TO <- [Ticket:LDR-26](../LDR/tickets/LDR-26.md) (private) Contract change needed before the shared report link fix ships (plan Caskaline)
+- ASSIGNED_TO <- [Ticket:LDR-27](../LDR/tickets/LDR-27.md) (private) Salary review for Billing (plan Tirrenwold)
+- ASSIGNED_TO <- [Ticket:LDR-37](../LDR/tickets/LDR-37.md) (private) Board asks about the dunning email problems in Billing (plan Xanthelle)
+- ASSIGNED_TO <- [Ticket:LDR-39](../LDR/tickets/LDR-39.md) (private) Salary review for Platform and deploys (plan Corvantis)
+- ASSIGNED_TO <- [Ticket:LDR-4](../LDR/tickets/LDR-4.md) (private) Approve plan Tamberlyn: a second worker pool for exports
+- ASSIGNED_TO <- [Ticket:LDR-42](../LDR/tickets/LDR-42.md) (private) Hiring plan Perimore for Mobile app
+- ASSIGNED_TO <- [Ticket:LDR-44](../LDR/tickets/LDR-44.md) (private) Board update on Platform and deploys (plan Bramquist)
+- ASSIGNED_TO <- [Ticket:LDR-48](../LDR/tickets/LDR-48.md) (private) The partner pilot under plan Xanthelle needs the update prompt fixed first
+- ASSIGNED_TO <- [Ticket:LDR-5](../LDR/tickets/LDR-5.md) (private) Board asks about the contact form problems in Help center (plan Ulvermere)
+- ASSIGNED_TO <- [Ticket:LDR-51](../LDR/tickets/LDR-51.md) (private) Partner pilot under plan Quenterly: legal review
+- ASSIGNED_TO <- [Ticket:LDR-52](../LDR/tickets/LDR-52.md) (private) Reorg draft for plan Varrowind: Accounts and sign-in and Exports and reports
+- ASSIGNED_TO <- [Ticket:LDR-59](../LDR/tickets/LDR-59.md) (private) Offer for the support manager candidate (plan Ondrevar)
+- ASSIGNED_TO <- [Ticket:LDR-6](../LDR/tickets/LDR-6.md) (private) Renew the error tracking contract (plan Rovanelle)
+- ASSIGNED_TO <- [Ticket:LDR-60](../LDR/tickets/LDR-60.md) (private) Escalation from the partner pilot under plan Wenderquay about the offline cache
+- ASSIGNED_TO <- [Ticket:LDR-65](../LDR/tickets/LDR-65.md) (private) Board update on Accounts and sign-in (plan Aldervane)
+- ASSIGNED_TO <- [Ticket:LDR-67](../LDR/tickets/LDR-67.md) (private) The partner pilot under plan Quenterly needs the alert rule fixed first
+- ASSIGNED_TO <- [Ticket:LDR-68](../LDR/tickets/LDR-68.md) (private) Salary review for Exports and reports (plan Sablethorn)
+- ASSIGNED_TO <- [Ticket:LDR-72](../LDR/tickets/LDR-72.md) (private) Board update on Help center (plan Marquelle)
+- ASSIGNED_TO <- [Ticket:LDR-73](../LDR/tickets/LDR-73.md) (private) Salary review for Exports and reports (plan Lisseraine)
+- ASSIGNED_TO <- [Ticket:LDR-76](../LDR/tickets/LDR-76.md) (private) Board asks about the role editor problems in Accounts and sign-in (plan Quenterly)
+- ASSIGNED_TO <- [Ticket:LDR-82](../LDR/tickets/LDR-82.md) (private) Board asks about the worker pool problems in Platform and deploys (plan Kelvarin)
+- ASSIGNED_TO <- [Ticket:LDR-83](../LDR/tickets/LDR-83.md) (private) Hire for the canary deploy rewrite in Platform and deploys (plan Yarrowmede)
+- ASSIGNED_TO <- [Ticket:LDR-85](../LDR/tickets/LDR-85.md) (private) Contract change needed before the account deletion fix ships (plan Yarrowmede)
+- ASSIGNED_TO <- [Ticket:LDR-88](../LDR/tickets/LDR-88.md) (private) Partner pilot under plan Everlune: legal review
+- ASSIGNED_TO <- [Ticket:LDR-9](../LDR/tickets/LDR-9.md) (private) Budget sign-off for the warehouse sync work in Exports and reports (plan Vessaro)
+- ASSIGNED_TO <- [Ticket:LDR-90](../LDR/tickets/LDR-90.md) (private) Hire for the rate limiter rewrite in Platform and deploys (plan Ondrevar)
+- ASSIGNED_TO <- [Ticket:LDR-94](../LDR/tickets/LDR-94.md) (private) Board update on Accounts and sign-in (plan Emberwick)
+- ASSIGNED_TO <- [Ticket:QRY-14](../QRY/tickets/QRY-14.md) Report chart runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-144](../QRY/tickets/QRY-144.md) Usage report has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-149](../QRY/tickets/QRY-149.md) CSV export has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-154](../QRY/tickets/QRY-154.md) Report filter fails for names with commas
+- ASSIGNED_TO <- [Ticket:QRY-155](../QRY/tickets/QRY-155.md) Report chart cuts off long names
+- ASSIGNED_TO <- [Ticket:QRY-161](../QRY/tickets/QRY-161.md) CSV export shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-166](../QRY/tickets/QRY-166.md) Excel export shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-168](../QRY/tickets/QRY-168.md) Download link drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-185](../QRY/tickets/QRY-185.md) Excel export breaks on empty results
+- ASSIGNED_TO <- [Ticket:QRY-196](../QRY/tickets/QRY-196.md) Excel export drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-2](../QRY/tickets/QRY-2.md) Warehouse sync retries forever
+- ASSIGNED_TO <- [Ticket:QRY-205](../QRY/tickets/QRY-205.md) Report filter times out at the end of the month
+- ASSIGNED_TO <- [Ticket:QRY-208](../QRY/tickets/QRY-208.md) Audit log export loses the column order
+- ASSIGNED_TO <- [Ticket:QRY-217](../QRY/tickets/QRY-217.md) PDF report goes to the wrong address
+- ASSIGNED_TO <- [Ticket:QRY-220](../QRY/tickets/QRY-220.md) Warehouse sync shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-232](../QRY/tickets/QRY-232.md) PDF report shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-239](../QRY/tickets/QRY-239.md) Audit log export drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-240](../QRY/tickets/QRY-240.md) Report scheduler is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-25](../QRY/tickets/QRY-25.md) Report filter cuts off long names
+- ASSIGNED_TO <- [Ticket:QRY-28](../QRY/tickets/QRY-28.md) Job queue shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-3](../QRY/tickets/QRY-3.md) CSV export times out on large workspaces
+- ASSIGNED_TO <- [Ticket:QRY-30](../QRY/tickets/QRY-30.md) Report template repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-37](../QRY/tickets/QRY-37.md) Report template uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:QRY-40](../QRY/tickets/QRY-40.md) PDF report has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-44](../QRY/tickets/QRY-44.md) Usage report cuts off long names
+- ASSIGNED_TO <- [Ticket:QRY-60](../QRY/tickets/QRY-60.md) Export worker repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-65](../QRY/tickets/QRY-65.md) Report scheduler goes to the wrong address
+- ASSIGNED_TO <- [Ticket:QRY-74](../QRY/tickets/QRY-74.md) CSV export shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-75](../QRY/tickets/QRY-75.md) Export worker runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-82](../QRY/tickets/QRY-82.md) Usage report runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-83](../QRY/tickets/QRY-83.md) Report filter is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-92](../QRY/tickets/QRY-92.md) Job queue uses the wrong time zone
+- AUTHORED_BY <- [Commit:006804d7e3](../QRY/commits/006804d7e3.md) Add a test for the shared report link (QRY-69)
+- AUTHORED_BY <- [Commit:022779fd59](../LDR/commits/022779fd59.md) (private) Add notes for plan Lunaveil (LDR-78, LDR-73)
+- AUTHORED_BY <- [Commit:037675195a](../QRY/commits/037675195a.md) Fix the report chart (QRY-204, QRY-155)
+- AUTHORED_BY <- [Commit:054f047f2c](../QRY/commits/054f047f2c.md) Retry the report chart (QRY-93)
+- AUTHORED_BY <- [Commit:08216f710d](../QRY/commits/08216f710d.md) Handle the CSV export (QRY-32)
+- AUTHORED_BY <- [Commit:16e8674b73](../QRY/commits/16e8674b73.md) Add a test for the report chart (QRY-152, QRY-195)
+- AUTHORED_BY <- [Commit:19fd31287c](../QRY/commits/19fd31287c.md) Add a test for the PDF report (QRY-169)
+- AUTHORED_BY <- [Commit:2e9667fc0a](../QRY/commits/2e9667fc0a.md) QRY-165: refactor the warehouse sync
+- AUTHORED_BY <- [Commit:3617fe6f8d](../LDR/commits/3617fe6f8d.md) (private) Record the plan Rovanelle decision (LDR-6)
+- AUTHORED_BY <- [Commit:372e92b6ca](../LDR/commits/372e92b6ca.md) (private) Update the plan Saffrenwold sheet (LDR-104)
+- AUTHORED_BY <- [Commit:39f8ce01e4](../QRY/commits/39f8ce01e4.md) Speed up audit log export handling (QRY-208, QRY-112)
+- AUTHORED_BY <- [Commit:47c56ff8ca](../QRY/commits/47c56ff8ca.md) Add a test for the audit log export (QRY-162)
+- AUTHORED_BY <- [Commit:4a95b1962e](../LDR/commits/4a95b1962e.md) (private) Add notes for plan Perimore (LDR-22, LDR-103)
+- AUTHORED_BY <- [Commit:4c13e30d60](../QRY/commits/4c13e30d60.md) Stream CSV rows to storage instead of building the file in memory (QRY-3)
+- AUTHORED_BY <- [Commit:4f1323bced](../QRY/commits/4f1323bced.md) Guard CSV export handling (QRY-32)
+- AUTHORED_BY <- [Commit:5da9ed28d4](../LDR/commits/5da9ed28d4.md) (private) Record the plan Vessaro decision (LDR-91)
+- AUTHORED_BY <- [Commit:5df96c0f14](../QRY/commits/5df96c0f14.md) Simplify the download link (QRY-17, QRY-230)
+- AUTHORED_BY <- [Commit:68bd4b0b6c](../LDR/commits/68bd4b0b6c.md) (private) Update the plan Emberwick sheet (LDR-57)
+- AUTHORED_BY <- [Commit:69d5de3447](../LDR/commits/69d5de3447.md) (private) Record the plan Jessamor decision (LDR-89)
+- AUTHORED_BY <- [Commit:6c1b808508](../QRY/commits/6c1b808508.md) QRY-137, QRY-204: fix the report chart
+- AUTHORED_BY <- [Commit:751a7ade80](../QRY/commits/751a7ade80.md) Handle CSV export handling (QRY-148)
+- AUTHORED_BY <- [Commit:79acebda38](../QRY/commits/79acebda38.md) Retry shared report link handling (QRY-189)
+- AUTHORED_BY <- [Commit:8bcc6bd7ca](../QRY/commits/8bcc6bd7ca.md) Add a test for the Excel export (QRY-235)
+- AUTHORED_BY <- [Commit:90707dc7ae](../QRY/commits/90707dc7ae.md) Simplify job queue handling (QRY-218)
+- AUTHORED_BY <- [Commit:917cfa58bc](../QRY/commits/917cfa58bc.md) QRY-117: guard the job queue
+- AUTHORED_BY <- [Commit:9807e45329](../LDR/commits/9807e45329.md) (private) Add notes for plan Lunaveil (LDR-30)
+- AUTHORED_BY <- [Commit:9c270e6889](../LDR/commits/9c270e6889.md) (private) Update the plan Bramquist sheet (LDR-101, LDR-99)
+- AUTHORED_BY <- [Commit:a5277bdf63](../LDR/commits/a5277bdf63.md) (private) Add notes for plan Fennovar (LDR-19)
+- AUTHORED_BY <- [Commit:a5f78965f9](../LDR/commits/a5f78965f9.md) (private) Record the plan Xanthelle decision (LDR-48)
+- AUTHORED_BY <- [Commit:b29d964162](../QRY/commits/b29d964162.md) Simplify Excel export handling (QRY-26)
+- AUTHORED_BY <- [Commit:b97771d40d](../QRY/commits/b97771d40d.md) QRY-165: retry the warehouse sync
+- AUTHORED_BY <- [Commit:cef2a479d3](../QRY/commits/cef2a479d3.md) Guard the report chart (QRY-182)
+- AUTHORED_BY <- [Commit:d09860bc77](../LDR/commits/d09860bc77.md) (private) Update the plan Mordessa sheet (LDR-110)
+- AUTHORED_BY <- [Commit:d3a851d204](../QRY/commits/d3a851d204.md) QRY-136: log the job queue
+- AUTHORED_BY <- [Commit:ef48a75808](../QRY/commits/ef48a75808.md) QRY-204: fix the report chart
+- AUTHORED_BY <- [Commit:ef9e917627](../QRY/commits/ef9e917627.md) QRY-223, QRY-142: clean up the shared report link
+- AUTHORED_BY <- [Commit:f6b2a62765](../LDR/commits/f6b2a62765.md) (private) Update the plan Corvantis sheet (LDR-28)
+- AUTHORED_BY <- [Commit:fe532aa1cf](../QRY/commits/fe532aa1cf.md) Add a test for the report chart (QRY-51)
+- AUTHORED_BY <- [Commit:fecac6e208](../LDR/commits/fecac6e208.md) (private) Add notes for plan Vessaro (LDR-91, LDR-88)
+- AUTHORED_BY <- [Doc:docs/exports/audit-log-export-runbook.md](../QRY/docs/audit-log-export-runbook.md) Audit log export runbook
+- AUTHORED_BY <- [Doc:docs/exports/export-worker-overview.md](../QRY/docs/export-worker-overview.md) How the export worker works
+- AUTHORED_BY <- [Doc:docs/exports/report-template-limits.md](../QRY/docs/report-template-limits.md) Report template limits
+- AUTHORED_BY <- [Doc:docs/exports/warehouse-sync-overview.md](../QRY/docs/warehouse-sync-overview.md) How the warehouse sync works
+- AUTHORED_BY <- [Doc:docs/leadership/board-calvenna.md](../LDR/docs/board-calvenna.md) (private) Board notes on plan Calvenna
+- AUTHORED_BY <- [Doc:docs/leadership/board-lisseraine.md](../LDR/docs/board-lisseraine.md) (private) Board notes on plan Lisseraine
+- AUTHORED_BY <- [Doc:docs/leadership/board-thistlecove.md](../LDR/docs/board-thistlecove.md) (private) Board notes on plan Thistlecove
+- AUTHORED_BY <- [Doc:docs/leadership/hiring-yarrowmede.md](../LDR/docs/hiring-yarrowmede.md) (private) Hiring plan Yarrowmede
+- AUTHORED_BY <- [Doc:docs/leadership/pilot-dellarion.md](../LDR/docs/pilot-dellarion.md) (private) Partner pilot under plan Dellarion
+- AUTHORED_BY <- [Doc:docs/leadership/plan-ondrevar-budget.md](../LDR/docs/plan-ondrevar-budget.md) (private) Plan Ondrevar: budget notes
+- DECIDED_BY <- [Decision:D-07](../QRY/decisions/D-07.md) Exports run as background jobs on the job queue, never inside the web request.
+- DECIDED_BY <- [Decision:D-167](../LDR/decisions/D-167.md) (private) Plan Ondrevar: we renew for one year only.
+- DECIDED_BY <- [Decision:D-213](../LDR/decisions/D-213.md) (private) Plan Vessaro: we approve half now and review the rest next quarter.
+- DECIDED_BY <- [Decision:D-220](../LDR/decisions/D-220.md) (private) Plan Vessaro: we make the offer at the top of the band. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-230](../LDR/decisions/D-230.md) (private) Plan Corvantis: we ask for a second quote first.
+- DECIDED_BY <- [Decision:D-286](../LDR/decisions/D-286.md) (private) Plan Bramquist: we ask for a second quote first.
+- DECIDED_BY <- [Decision:D-293](../LDR/decisions/D-293.md) (private) Plan Lunaveil: we move the money from the conference budget.
+- DECIDED_BY <- [Decision:D-372](../LDR/decisions/D-372.md) (private) Plan Fennovar: we approve it as proposed.
+- DECIDED_BY <- [Decision:D-389](../QRY/decisions/D-389.md) For the report scheduler, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-392](../QRY/decisions/D-392.md) For the job queue, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-416](../QRY/decisions/D-416.md) For the download link, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-543](../LDR/decisions/D-543.md) (private) Plan Ostravelle: we approve half now and review the rest next quarter.
+- DECIDED_BY <- [Decision:D-565](../LDR/decisions/D-565.md) (private) Plan Calvenna: we approve half now and review the rest next quarter.
+- DECIDED_BY <- [Decision:D-573](../LDR/decisions/D-573.md) (private) Plan Wenderquay: we pause the pilot until the security questions are answered.
+- DECIDED_BY <- [Decision:D-582](../QRY/decisions/D-582.md) For the audit log export, we turn it off for the largest accounts until it is fixed.
+- REPORTED_BY <- [Ticket:HLP-25](../HLP/tickets/HLP-25.md) Billing email breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-98](../HLP/tickets/HLP-98.md) Satisfaction survey loses the customer's draft
+- REPORTED_BY <- [Ticket:IDN-144](../IDN/tickets/IDN-144.md) Account deletion repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-221](../IDN/tickets/IDN-221.md) Password reset expires too early
+- REPORTED_BY <- [Ticket:IDN-7](../IDN/tickets/IDN-7.md) Profile page fails on a slow network
+- REPORTED_BY <- [Ticket:LDR-1](../LDR/tickets/LDR-1.md) (private) Board update on Help center (plan Fennovar)
+- REPORTED_BY <- [Ticket:LDR-10](../LDR/tickets/LDR-10.md) (private) Reorg draft for plan Corvantis: Accounts and sign-in and Billing
+- REPORTED_BY <- [Ticket:LDR-111](../LDR/tickets/LDR-111.md) (private) Hiring plan Fennovar for Help center
+- REPORTED_BY <- [Ticket:LDR-112](../LDR/tickets/LDR-112.md) (private) Reorg draft for plan Perimore: Mobile app and Platform and deploys
+- REPORTED_BY <- [Ticket:LDR-115](../LDR/tickets/LDR-115.md) (private) Board asks about the support inbox problems in Help center (plan Everlune)
+- REPORTED_BY <- [Ticket:LDR-119](../LDR/tickets/LDR-119.md) (private) Renew the office lease contract (plan Ostravelle)
+- REPORTED_BY <- [Ticket:LDR-14](../LDR/tickets/LDR-14.md) (private) The partner pilot under plan Dellarion needs the account deletion fixed first
+- REPORTED_BY <- [Ticket:LDR-15](../LDR/tickets/LDR-15.md) (private) Salary review for Billing (plan Rovanelle)
+- REPORTED_BY <- [Ticket:LDR-19](../LDR/tickets/LDR-19.md) (private) Board update on Search (plan Fennovar)
+- REPORTED_BY <- [Ticket:LDR-2](../LDR/tickets/LDR-2.md) (private) Escalation from the partner pilot under plan Varrowind about the role editor
+- REPORTED_BY <- [Ticket:LDR-21](../LDR/tickets/LDR-21.md) (private) Hiring plan Calvenna for Help center
+- REPORTED_BY <- [Ticket:LDR-27](../LDR/tickets/LDR-27.md) (private) Salary review for Billing (plan Tirrenwold)
+- REPORTED_BY <- [Ticket:LDR-32](../LDR/tickets/LDR-32.md) (private) Board asks about the proration problems in Billing (plan Pellucine)
+- REPORTED_BY <- [Ticket:LDR-41](../LDR/tickets/LDR-41.md) (private) Offer for the mobile engineer candidate (plan Tirrenwold)
+- REPORTED_BY <- [Ticket:LDR-51](../LDR/tickets/LDR-51.md) (private) Partner pilot under plan Quenterly: legal review
+- REPORTED_BY <- [Ticket:LDR-53](../LDR/tickets/LDR-53.md) (private) Renew the email delivery contract (plan Perimore)
+- REPORTED_BY <- [Ticket:LDR-55](../LDR/tickets/LDR-55.md) (private) Salary review for Help center (plan Varrowind)
+- REPORTED_BY <- [Ticket:LDR-86](../LDR/tickets/LDR-86.md) (private) Hiring plan Isteroth for Billing
+- REPORTED_BY <- [Ticket:LDR-89](../LDR/tickets/LDR-89.md) (private) Budget sign-off for the synonyms list work in Search (plan Jessamor)
+- REPORTED_BY <- [Ticket:LDR-9](../LDR/tickets/LDR-9.md) (private) Budget sign-off for the warehouse sync work in Exports and reports (plan Vessaro)
+- REPORTED_BY <- [Ticket:LDR-98](../LDR/tickets/LDR-98.md) (private) The partner pilot under plan Yarrowmede needs the usage meter fixed first
+- REPORTED_BY <- [Ticket:LNT-144](../LNT/tickets/LNT-144.md) Session token repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-165](../LNT/tickets/LNT-165.md) Update prompt flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-51](../LNT/tickets/LNT-51.md) Sync banner loses its state after rotation
+- REPORTED_BY <- [Ticket:OPS-65](../OPS/tickets/OPS-65.md) Canary deploy uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-98](../OPS/tickets/OPS-98.md) Certificate renewal alerts too often
+- REPORTED_BY <- [Ticket:QRY-109](../QRY/tickets/QRY-109.md) Report scheduler breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-116](../QRY/tickets/QRY-116.md) Report template shows stale data
+- REPORTED_BY <- [Ticket:QRY-138](../QRY/tickets/QRY-138.md) Download link repeats the header row
+- REPORTED_BY <- [Ticket:QRY-147](../QRY/tickets/QRY-147.md) Export email goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-148](../QRY/tickets/QRY-148.md) CSV export cuts off long names
+- REPORTED_BY <- [Ticket:QRY-149](../QRY/tickets/QRY-149.md) CSV export has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-155](../QRY/tickets/QRY-155.md) Report chart cuts off long names
+- REPORTED_BY <- [Ticket:QRY-167](../QRY/tickets/QRY-167.md) Job queue ignores the date filter
+- REPORTED_BY <- [Ticket:QRY-174](../QRY/tickets/QRY-174.md) Warehouse sync uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-20](../QRY/tickets/QRY-20.md) Report scheduler uses local server time
+- REPORTED_BY <- [Ticket:QRY-208](../QRY/tickets/QRY-208.md) Audit log export loses the column order
+- REPORTED_BY <- [Ticket:QRY-209](../QRY/tickets/QRY-209.md) Report scheduler uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-212](../QRY/tickets/QRY-212.md) Excel export loses the column order
+- REPORTED_BY <- [Ticket:QRY-214](../QRY/tickets/QRY-214.md) Report scheduler loses the column order
+- REPORTED_BY <- [Ticket:QRY-218](../QRY/tickets/QRY-218.md) Job queue has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-22](../QRY/tickets/QRY-22.md) Give large exports their own worker pool
+- REPORTED_BY <- [Ticket:QRY-223](../QRY/tickets/QRY-223.md) Shared report link times out at the end of the month
+- REPORTED_BY <- [Ticket:QRY-231](../QRY/tickets/QRY-231.md) Shared report link is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-38](../QRY/tickets/QRY-38.md) Download link ignores the date filter
+- REPORTED_BY <- [Ticket:QRY-40](../QRY/tickets/QRY-40.md) PDF report has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-53](../QRY/tickets/QRY-53.md) Report filter fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-62](../QRY/tickets/QRY-62.md) Job queue fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-7](../QRY/tickets/QRY-7.md) Move exports to the job queue
+- REPORTED_BY <- [Ticket:SRH-168](../SRH/tickets/SRH-168.md) Autocomplete shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-84](../SRH/tickets/SRH-84.md) Search filter is slow on long queries
+- REPORTED_BY <- [Ticket:TLY-44](../TLY/tickets/TLY-44.md) Card update form misses the VAT number
+- REVIEWED_BY <- [Commit:04231f3b6d](../QRY/commits/04231f3b6d.md) QRY-164: clean up the download link
+- REVIEWED_BY <- [Commit:17f0ed737f](../QRY/commits/17f0ed737f.md) Add a test for the PDF report (QRY-157)
+- REVIEWED_BY <- [Commit:1a92dfc003](../QRY/commits/1a92dfc003.md) QRY-136: handle the job queue
+- REVIEWED_BY <- [Commit:27716088ee](../QRY/commits/27716088ee.md) Add a test for the report scheduler (QRY-94, QRY-65)
+- REVIEWED_BY <- [Commit:284ceafebf](../LDR/commits/284ceafebf.md) (private) Update the plan Varrowind sheet (LDR-52)
+- REVIEWED_BY <- [Commit:2ab61ebc06](../QRY/commits/2ab61ebc06.md) Fix export worker handling (QRY-87)
+- REVIEWED_BY <- [Commit:40a664ae00](../QRY/commits/40a664ae00.md) Clean up warehouse sync handling (QRY-220)
+- REVIEWED_BY <- [Commit:5eea929e84](../QRY/commits/5eea929e84.md) Add a test for the audit log export (QRY-33)
+- REVIEWED_BY <- [Commit:65dd699a1c](../LDR/commits/65dd699a1c.md) (private) Add notes for plan Quillon (LDR-64, LDR-91)
+- REVIEWED_BY <- [Commit:71837acab9](../QRY/commits/71837acab9.md) Guard report scheduler handling (QRY-151)
+- REVIEWED_BY <- [Commit:7799b267b1](../QRY/commits/7799b267b1.md) QRY-84: fix the report filter
+- REVIEWED_BY <- [Commit:84e79c19c8](../QRY/commits/84e79c19c8.md) Speed up warehouse sync handling (QRY-220)
+- REVIEWED_BY <- [Commit:89703a2ccb](../QRY/commits/89703a2ccb.md) Log the warehouse sync (QRY-165)
+- REVIEWED_BY <- [Commit:89ca2006fa](../QRY/commits/89ca2006fa.md) Handle the warehouse sync (QRY-174)
+- REVIEWED_BY <- [Commit:914b076012](../QRY/commits/914b076012.md) Add a test for the report template (QRY-124)
+- REVIEWED_BY <- [Commit:9b86d9a7ff](../QRY/commits/9b86d9a7ff.md) Refactor report filter handling (QRY-67)
+- REVIEWED_BY <- [Commit:9bec90773e](../QRY/commits/9bec90773e.md) QRY-71: speed up the CSV export
+- REVIEWED_BY <- [Commit:a0afafb30c](../QRY/commits/a0afafb30c.md) Add a test for the download link (QRY-35)
+- REVIEWED_BY <- [Commit:a1fde89e10](../QRY/commits/a1fde89e10.md) QRY-42: fix the report filter
+- REVIEWED_BY <- [Commit:a24c7c0fbb](../QRY/commits/a24c7c0fbb.md) Add a test for the download link (QRY-201, QRY-81)
+- REVIEWED_BY <- [Commit:a568132acd](../QRY/commits/a568132acd.md) QRY-222: refactor the report filter
+- REVIEWED_BY <- [Commit:ac682b8676](../LDR/commits/ac682b8676.md) (private) Add notes for plan Emberwick (LDR-87)
+- REVIEWED_BY <- [Commit:c7ff0aad48](../QRY/commits/c7ff0aad48.md) Retry report chart handling (QRY-159)
+- REVIEWED_BY <- [Commit:c95b2f5b0e](../QRY/commits/c95b2f5b0e.md) Add a test for the report scheduler (QRY-123)
+- REVIEWED_BY <- [Commit:cce3205739](../QRY/commits/cce3205739.md) Fix the report chart (QRY-93)
+- REVIEWED_BY <- [Commit:cf56d76b6d](../QRY/commits/cf56d76b6d.md) Handle the CSV export (QRY-149, QRY-16)
+- REVIEWED_BY <- [Commit:d096b73cbf](../LDR/commits/d096b73cbf.md) (private) Update the plan Fennovar sheet (LDR-92)
+- REVIEWED_BY <- [Commit:d58d7a6582](../QRY/commits/d58d7a6582.md) Refactor export worker handling (QRY-57)
+- REVIEWED_BY <- [Commit:ddb4789b1c](../QRY/commits/ddb4789b1c.md) Return running jobs to the queue when a worker stops during a deploy (QRY-9)
+- REVIEWED_BY <- [Commit:f62084b870](../QRY/commits/f62084b870.md) Add a test for the export worker (QRY-140)
+- REVIEWED_BY <- [Commit:f74d663bf1](../LDR/commits/f74d663bf1.md) (private) Add notes for plan Vessaro (LDR-95)
+- REVIEWED_BY <- [Commit:fc253feb23](../QRY/commits/fc253feb23.md) Add a test for the usage report (QRY-104)
+- REVIEWED_BY <- [Commit:fdc86a8be9](../LDR/commits/fdc86a8be9.md) (private) Record the plan Lisseraine decision (LDR-99)

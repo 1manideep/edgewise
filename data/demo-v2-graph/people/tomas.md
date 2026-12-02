@@ -1,0 +1,267 @@
+---
+_id: "Person:tomas"
+_label: "Person"
+handle: "tomas"
+name: "Tomas Ashgrove-Lee"
+role: "human"
+---
+
+# tomas Tomas Ashgrove-Lee
+
+Human. Member of LNT, QRY.
+
+## Links
+
+- MEMBER_OF -> [Project:LNT](../LNT/README.md) Mobile app
+- MEMBER_OF -> [Project:QRY](../QRY/README.md) Exports and reports
+- ASSIGNED_TO <- [Ticket:LNT-101](../LNT/tickets/LNT-101.md) Settings screen is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-107](../LNT/tickets/LNT-107.md) Sign in screen repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-108](../LNT/tickets/LNT-108.md) Offline cache is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-109](../LNT/tickets/LNT-109.md) Fingerprint unlock drains the battery
+- ASSIGNED_TO <- [Ticket:LNT-118](../LNT/tickets/LNT-118.md) Share sheet loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-120](../LNT/tickets/LNT-120.md) Fingerprint unlock shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-14](../LNT/tickets/LNT-14.md) Push notifications arrive twice on Android
+- ASSIGNED_TO <- [Ticket:LNT-143](../LNT/tickets/LNT-143.md) Session token drains the battery
+- ASSIGNED_TO <- [Ticket:LNT-145](../LNT/tickets/LNT-145.md) Sync banner shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-149](../LNT/tickets/LNT-149.md) App badge flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-163](../LNT/tickets/LNT-163.md) Settings screen ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-164](../LNT/tickets/LNT-164.md) Push notification is slow for large accounts
+- ASSIGNED_TO <- [Ticket:LNT-166](../LNT/tickets/LNT-166.md) Search bar loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-170](../LNT/tickets/LNT-170.md) Deep link times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-180](../LNT/tickets/LNT-180.md) Photo upload times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-182](../LNT/tickets/LNT-182.md) Update prompt uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-191](../LNT/tickets/LNT-191.md) App badge opens the wrong screen
+- ASSIGNED_TO <- [Ticket:LNT-196](../LNT/tickets/LNT-196.md) Share sheet times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-21](../LNT/tickets/LNT-21.md) App badge repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-210](../LNT/tickets/LNT-210.md) Home widget breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-212](../LNT/tickets/LNT-212.md) Push notification repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-218](../LNT/tickets/LNT-218.md) Update prompt crashes on older phones
+- ASSIGNED_TO <- [Ticket:LNT-230](../LNT/tickets/LNT-230.md) Sync banner stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-24](../LNT/tickets/LNT-24.md) App badge breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-32](../LNT/tickets/LNT-32.md) Offline cache fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-52](../LNT/tickets/LNT-52.md) Deep link is slow for large accounts
+- ASSIGNED_TO <- [Ticket:LNT-6](../LNT/tickets/LNT-6.md) Clear cached tokens when the password changes
+- ASSIGNED_TO <- [Ticket:LNT-67](../LNT/tickets/LNT-67.md) Fingerprint unlock fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-8](../LNT/tickets/LNT-8.md) Note editor fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-85](../LNT/tickets/LNT-85.md) Note editor crashes on older phones
+- ASSIGNED_TO <- [Ticket:LNT-86](../LNT/tickets/LNT-86.md) Settings screen fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-95](../LNT/tickets/LNT-95.md) Sign in screen stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-96](../LNT/tickets/LNT-96.md) Offline cache signs the user out
+- ASSIGNED_TO <- [Ticket:QRY-1](../QRY/tickets/QRY-1.md) Report template drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-100](../QRY/tickets/QRY-100.md) Report scheduler repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-115](../QRY/tickets/QRY-115.md) Report filter shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-124](../QRY/tickets/QRY-124.md) Report template ignores the date filter
+- ASSIGNED_TO <- [Ticket:QRY-133](../QRY/tickets/QRY-133.md) Export worker ignores the date filter
+- ASSIGNED_TO <- [Ticket:QRY-134](../QRY/tickets/QRY-134.md) Report template fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-141](../QRY/tickets/QRY-141.md) Export email shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-147](../QRY/tickets/QRY-147.md) Export email goes to the wrong address
+- ASSIGNED_TO <- [Ticket:QRY-15](../QRY/tickets/QRY-15.md) PDF report fonts look blurry when printed
+- ASSIGNED_TO <- [Ticket:QRY-157](../QRY/tickets/QRY-157.md) PDF report is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-158](../QRY/tickets/QRY-158.md) Export email cuts off long names
+- ASSIGNED_TO <- [Ticket:QRY-172](../QRY/tickets/QRY-172.md) Download link fails for names with commas
+- ASSIGNED_TO <- [Ticket:QRY-176](../QRY/tickets/QRY-176.md) Export worker misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-191](../QRY/tickets/QRY-191.md) Export email retries forever
+- ASSIGNED_TO <- [Ticket:QRY-201](../QRY/tickets/QRY-201.md) Download link fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-206](../QRY/tickets/QRY-206.md) Job queue runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-212](../QRY/tickets/QRY-212.md) Excel export loses the column order
+- ASSIGNED_TO <- [Ticket:QRY-225](../QRY/tickets/QRY-225.md) Report template goes to the wrong address
+- ASSIGNED_TO <- [Ticket:QRY-227](../QRY/tickets/QRY-227.md) Excel export uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:QRY-24](../QRY/tickets/QRY-24.md) Download link misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-45](../QRY/tickets/QRY-45.md) Job queue is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-69](../QRY/tickets/QRY-69.md) Shared report link ignores the date filter
+- ASSIGNED_TO <- [Ticket:QRY-73](../QRY/tickets/QRY-73.md) Export worker shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-81](../QRY/tickets/QRY-81.md) Download link shows stale data
+- AUTHORED_BY <- [Commit:00406f5b0e](../QRY/commits/00406f5b0e.md) Simplify audit log export handling (QRY-226)
+- AUTHORED_BY <- [Commit:00b266942f](../LNT/commits/00b266942f.md) Log the offline cache (LNT-54)
+- AUTHORED_BY <- [Commit:06070a083e](../QRY/commits/06070a083e.md) Speed up the report filter (QRY-83)
+- AUTHORED_BY <- [Commit:065ede545a](../LNT/commits/065ede545a.md) Guard the sync banner (LNT-121)
+- AUTHORED_BY <- [Commit:08cb234b83](../QRY/commits/08cb234b83.md) Add a test for the job queue (QRY-167, QRY-218)
+- AUTHORED_BY <- [Commit:0d05c981f0](../LNT/commits/0d05c981f0.md) Add a test for the offline cache (LNT-54, LNT-108)
+- AUTHORED_BY <- [Commit:118cd167d2](../LNT/commits/118cd167d2.md) Add a test for the fingerprint unlock (LNT-120)
+- AUTHORED_BY <- [Commit:1495143df0](../QRY/commits/1495143df0.md) Clean up warehouse sync handling (QRY-153, QRY-98)
+- AUTHORED_BY <- [Commit:1701b28812](../QRY/commits/1701b28812.md) Retry report filter handling (QRY-222)
+- AUTHORED_BY <- [Commit:25849c8889](../QRY/commits/25849c8889.md) Handle the report filter (QRY-181)
+- AUTHORED_BY <- [Commit:28fe28e0b5](../QRY/commits/28fe28e0b5.md) Refactor report chart handling (QRY-137, QRY-152)
+- AUTHORED_BY <- [Commit:290857885f](../LNT/commits/290857885f.md) Retry sync banner handling (LNT-111)
+- AUTHORED_BY <- [Commit:2ab61ebc06](../QRY/commits/2ab61ebc06.md) Fix export worker handling (QRY-87)
+- AUTHORED_BY <- [Commit:33ba210d92](../QRY/commits/33ba210d92.md) QRY-180: guard the audit log export
+- AUTHORED_BY <- [Commit:3c793773fb](../LNT/commits/3c793773fb.md) Handle the sync banner (LNT-121)
+- AUTHORED_BY <- [Commit:3fc606c193](../LNT/commits/3fc606c193.md) Refactor fingerprint unlock handling (LNT-57, LNT-195)
+- AUTHORED_BY <- [Commit:48bf9d3944](../QRY/commits/48bf9d3944.md) Guard the export worker (QRY-58, QRY-139)
+- AUTHORED_BY <- [Commit:515deefa0c](../LNT/commits/515deefa0c.md) Add a test for the settings screen (LNT-134)
+- AUTHORED_BY <- [Commit:55a5976c49](../QRY/commits/55a5976c49.md) Add a test for the download link (QRY-38)
+- AUTHORED_BY <- [Commit:5c001f58c2](../LNT/commits/5c001f58c2.md) LNT-148: refactor the offline cache
+- AUTHORED_BY <- [Commit:5cf75e59f9](../LNT/commits/5cf75e59f9.md) LNT-68: fix the push notification
+- AUTHORED_BY <- [Commit:731078b756](../LNT/commits/731078b756.md) Simplify sync banner handling (LNT-145, LNT-110)
+- AUTHORED_BY <- [Commit:75ca1fc30f](../QRY/commits/75ca1fc30f.md) Speed up the export email (QRY-119)
+- AUTHORED_BY <- [Commit:791bd6351a](../QRY/commits/791bd6351a.md) Clean up the report scheduler (QRY-52)
+- AUTHORED_BY <- [Commit:79da091e47](../QRY/commits/79da091e47.md) Retry the CSV export (QRY-114)
+- AUTHORED_BY <- [Commit:8435c36a04](../LNT/commits/8435c36a04.md) Revoke refresh tokens when the password changes (LNT-6)
+- AUTHORED_BY <- [Commit:84e79c19c8](../QRY/commits/84e79c19c8.md) Speed up warehouse sync handling (QRY-220)
+- AUTHORED_BY <- [Commit:89703a2ccb](../QRY/commits/89703a2ccb.md) Log the warehouse sync (QRY-165)
+- AUTHORED_BY <- [Commit:89ca2006fa](../QRY/commits/89ca2006fa.md) Handle the warehouse sync (QRY-174)
+- AUTHORED_BY <- [Commit:8dbddc4ba4](../LNT/commits/8dbddc4ba4.md) One notification channel per account on Android (LNT-14)
+- AUTHORED_BY <- [Commit:932337c372](../LNT/commits/932337c372.md) LNT-176, LNT-210: clean up the home widget
+- AUTHORED_BY <- [Commit:a1fde89e10](../QRY/commits/a1fde89e10.md) QRY-42: fix the report filter
+- AUTHORED_BY <- [Commit:a6e038767e](../LNT/commits/a6e038767e.md) Add a test for the session token (LNT-2, LNT-100)
+- AUTHORED_BY <- [Commit:a97cdd572a](../LNT/commits/a97cdd572a.md) Retry the push notification (LNT-233)
+- AUTHORED_BY <- [Commit:ae5c153757](../QRY/commits/ae5c153757.md) QRY-131, QRY-34: guard the Excel export
+- AUTHORED_BY <- [Commit:b55cbe5687](../LNT/commits/b55cbe5687.md) LNT-69: speed up the settings screen
+- AUTHORED_BY <- [Commit:b5b4d14b7f](../QRY/commits/b5b4d14b7f.md) Add a test for the usage report (QRY-237, QRY-144)
+- AUTHORED_BY <- [Commit:b8e1d78f94](../QRY/commits/b8e1d78f94.md) Log the shared report link (QRY-231)
+- AUTHORED_BY <- [Commit:c136e60964](../LNT/commits/c136e60964.md) Clean up fingerprint unlock handling (LNT-178)
+- AUTHORED_BY <- [Commit:c337de6392](../LNT/commits/c337de6392.md) LNT-23: speed up the offline cache
+- AUTHORED_BY <- [Commit:c33b62a44d](../LNT/commits/c33b62a44d.md) Refactor fingerprint unlock handling (LNT-63)
+- AUTHORED_BY <- [Commit:c4513db441](../QRY/commits/c4513db441.md) QRY-180: log the audit log export
+- AUTHORED_BY <- [Commit:c4d4b04af8](../LNT/commits/c4d4b04af8.md) LNT-87: fix the deep link
+- AUTHORED_BY <- [Commit:dd45019cd1](../LNT/commits/dd45019cd1.md) Handle the deep link (LNT-170)
+- AUTHORED_BY <- [Commit:df016823ea](../LNT/commits/df016823ea.md) Clean up push notification handling (LNT-68)
+- AUTHORED_BY <- [Commit:e0d6be6169](../LNT/commits/e0d6be6169.md) Clean up the settings screen (LNT-76, LNT-15)
+- AUTHORED_BY <- [Commit:edf783d914](../QRY/commits/edf783d914.md) Clean up report chart handling (QRY-77, QRY-228)
+- AUTHORED_BY <- [Commit:eefaeeada9](../QRY/commits/eefaeeada9.md) Clean up the download link (QRY-211)
+- AUTHORED_BY <- [Commit:f1b363543b](../LNT/commits/f1b363543b.md) Guard the sign in screen (LNT-139)
+- AUTHORED_BY <- [Commit:f2c1408626](../QRY/commits/f2c1408626.md) Speed up the download link (QRY-203, QRY-201)
+- AUTHORED_BY <- [Commit:f32cda1b13](../QRY/commits/f32cda1b13.md) QRY-17, QRY-81: log the download link
+- AUTHORED_BY <- [Commit:f38f3b3ff6](../LNT/commits/f38f3b3ff6.md) Speed up the sign in screen (LNT-119)
+- AUTHORED_BY <- [Commit:f394cf49c1](../QRY/commits/f394cf49c1.md) QRY-21: handle the report scheduler
+- AUTHORED_BY <- [Commit:f518cd1b6b](../QRY/commits/f518cd1b6b.md) Clean up the job queue (QRY-92)
+- AUTHORED_BY <- [Commit:f7a2cba987](../LNT/commits/f7a2cba987.md) Add a test for the photo upload (LNT-46)
+- AUTHORED_BY <- [Commit:ff81f5a08f](../LNT/commits/ff81f5a08f.md) Fix the share sheet (LNT-196)
+- AUTHORED_BY <- [Doc:docs/exports/download-link-faq.md](../QRY/docs/download-link-faq.md) Download link questions
+- AUTHORED_BY <- [Doc:docs/exports/download-link-overview.md](../QRY/docs/download-link-overview.md) How the download link works
+- AUTHORED_BY <- [Doc:docs/exports/download-link-runbook.md](../QRY/docs/download-link-runbook.md) Download link runbook
+- AUTHORED_BY <- [Doc:docs/exports/excel-export-debugging.md](../QRY/docs/excel-export-debugging.md) Debugging the Excel export
+- AUTHORED_BY <- [Doc:docs/exports/job-queue-limits.md](../QRY/docs/job-queue-limits.md) Job queue limits
+- AUTHORED_BY <- [Doc:docs/exports/report-chart-debugging.md](../QRY/docs/report-chart-debugging.md) Debugging the report chart
+- AUTHORED_BY <- [Doc:docs/exports/report-chart-faq.md](../QRY/docs/report-chart-faq.md) Report chart questions
+- AUTHORED_BY <- [Doc:docs/exports/report-filter-debugging.md](../QRY/docs/report-filter-debugging.md) Debugging the report filter
+- AUTHORED_BY <- [Doc:docs/exports/report-template-faq.md](../QRY/docs/report-template-faq.md) Report template questions
+- AUTHORED_BY <- [Doc:docs/exports/report-template-runbook.md](../QRY/docs/report-template-runbook.md) Report template runbook
+- AUTHORED_BY <- [Doc:docs/exports/warehouse-sync-debugging.md](../QRY/docs/warehouse-sync-debugging.md) Debugging the warehouse sync
+- AUTHORED_BY <- [Doc:docs/mobile/deep-link-faq.md](../LNT/docs/deep-link-faq.md) Deep link questions
+- AUTHORED_BY <- [Doc:docs/mobile/fingerprint-unlock-faq.md](../LNT/docs/fingerprint-unlock-faq.md) Fingerprint unlock questions
+- AUTHORED_BY <- [Doc:docs/mobile/note-editor-overview.md](../LNT/docs/note-editor-overview.md) How the note editor works
+- AUTHORED_BY <- [Doc:docs/mobile/offline-cache-limits.md](../LNT/docs/offline-cache-limits.md) Offline cache limits
+- AUTHORED_BY <- [Doc:docs/mobile/session-token-overview.md](../LNT/docs/session-token-overview.md) How the session token works
+- AUTHORED_BY <- [Doc:docs/mobile/share-sheet-runbook.md](../LNT/docs/share-sheet-runbook.md) Share sheet runbook
+- AUTHORED_BY <- [Doc:docs/mobile/sign-in.md](../LNT/docs/sign-in.md) Sign in and tokens
+- DECIDED_BY <- [Decision:D-103](../QRY/decisions/D-103.md) For the report chart, we add a limit and show a clear message. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-108](../LNT/decisions/D-108.md) For the sync banner, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-118](../LNT/decisions/D-118.md) For the session token, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-157](../LNT/decisions/D-157.md) For the note editor, we rewrite it as a background job. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-19](../LNT/decisions/D-19.md) Android uses one notification channel per account, and the server sends each push once with a...
+- DECIDED_BY <- [Decision:D-198](../LNT/decisions/D-198.md) For the sign in screen, we measure it for a week before deciding. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-217](../LNT/decisions/D-217.md) For the fingerprint unlock, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-228](../LNT/decisions/D-228.md) For the sign in screen, we rewrite it as a background job. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-280](../QRY/decisions/D-280.md) For the Excel export, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-305](../LNT/decisions/D-305.md) For the search bar, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-313](../LNT/decisions/D-313.md) For the update prompt, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-327](../LNT/decisions/D-327.md) For the share sheet, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-401](../QRY/decisions/D-401.md) For the report chart, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-462](../LNT/decisions/D-462.md) For the offline cache, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-471](../QRY/decisions/D-471.md) For the report chart, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-500](../LNT/decisions/D-500.md) For the deep link, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-510](../LNT/decisions/D-510.md) For the offline cache, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-515](../LNT/decisions/D-515.md) For the session token, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-541](../QRY/decisions/D-541.md) For the report chart, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-546](../QRY/decisions/D-546.md) For the job queue, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-550](../LNT/decisions/D-550.md) For the photo upload, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-579](../LNT/decisions/D-579.md) For the deep link, we remove the option instead of fixing it.
+- REPORTED_BY <- [Ticket:IDN-147](../IDN/tickets/IDN-147.md) Audit log export is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-64](../IDN/tickets/IDN-64.md) Password reset repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-105](../LNT/tickets/LNT-105.md) Settings screen flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-119](../LNT/tickets/LNT-119.md) Sign in screen is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-131](../LNT/tickets/LNT-131.md) Deep link flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-145](../LNT/tickets/LNT-145.md) Sync banner shows stale data
+- REPORTED_BY <- [Ticket:LNT-146](../LNT/tickets/LNT-146.md) Share sheet crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-15](../LNT/tickets/LNT-15.md) Settings screen crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-150](../LNT/tickets/LNT-150.md) Sync banner repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-162](../LNT/tickets/LNT-162.md) Search bar ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-172](../LNT/tickets/LNT-172.md) Search bar is slow to open
+- REPORTED_BY <- [Ticket:LNT-173](../LNT/tickets/LNT-173.md) Home widget repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-185](../LNT/tickets/LNT-185.md) Offline cache shows a blank page offline
+- REPORTED_BY <- [Ticket:LNT-2](../LNT/tickets/LNT-2.md) Session token stops after an update
+- REPORTED_BY <- [Ticket:LNT-201](../LNT/tickets/LNT-201.md) Sync banner fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-213](../LNT/tickets/LNT-213.md) Deep link fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-230](../LNT/tickets/LNT-230.md) Sync banner stops after an update
+- REPORTED_BY <- [Ticket:LNT-38](../LNT/tickets/LNT-38.md) Home widget is slow to open
+- REPORTED_BY <- [Ticket:LNT-49](../LNT/tickets/LNT-49.md) Session token is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-74](../LNT/tickets/LNT-74.md) Note editor is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-75](../LNT/tickets/LNT-75.md) Sign in screen ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-80](../LNT/tickets/LNT-80.md) Share sheet ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-91](../LNT/tickets/LNT-91.md) Settings screen repeats after a reset
+- REPORTED_BY <- [Ticket:QRY-1](../QRY/tickets/QRY-1.md) Report template drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-105](../QRY/tickets/QRY-105.md) Usage report uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-108](../QRY/tickets/QRY-108.md) CSV export loses the column order
+- REPORTED_BY <- [Ticket:QRY-129](../QRY/tickets/QRY-129.md) Report filter misses the last row
+- REPORTED_BY <- [Ticket:QRY-146](../QRY/tickets/QRY-146.md) Audit log export has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-157](../QRY/tickets/QRY-157.md) PDF report is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-16](../QRY/tickets/QRY-16.md) CSV export times out at the end of the month
+- REPORTED_BY <- [Ticket:QRY-215](../QRY/tickets/QRY-215.md) Job queue fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-224](../QRY/tickets/QRY-224.md) PDF report breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-230](../QRY/tickets/QRY-230.md) Download link times out at the end of the month
+- REPORTED_BY <- [Ticket:QRY-26](../QRY/tickets/QRY-26.md) Excel export shows the wrong totals
+- REPORTED_BY <- [Ticket:QRY-27](../QRY/tickets/QRY-27.md) Warehouse sync breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-32](../QRY/tickets/QRY-32.md) CSV export breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-37](../QRY/tickets/QRY-37.md) Report template uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-5](../QRY/tickets/QRY-5.md) PDF report uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-58](../QRY/tickets/QRY-58.md) Export worker has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-78](../QRY/tickets/QRY-78.md) Job queue drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-80](../QRY/tickets/QRY-80.md) PDF report repeats the header row
+- REPORTED_BY <- [Ticket:QRY-86](../QRY/tickets/QRY-86.md) Report scheduler retries forever
+- REPORTED_BY <- [Ticket:SRH-116](../SRH/tickets/SRH-116.md) Synonyms list is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-12](../SRH/tickets/SRH-12.md) Autocomplete times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-239](../SRH/tickets/SRH-239.md) Query parser shows stale data
+- REPORTED_BY <- [Ticket:SRH-26](../SRH/tickets/SRH-26.md) Autocomplete returns deleted items
+- REPORTED_BY <- [Ticket:SRH-86](../SRH/tickets/SRH-86.md) Synonyms list is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-229](../TLY/tickets/TLY-229.md) Refund breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-86](../TLY/tickets/TLY-86.md) Dunning email shows stale data
+- REVIEWED_BY <- [Commit:0ade74aa3e](../LNT/commits/0ade74aa3e.md) LNT-117, LNT-228: log the note editor
+- REVIEWED_BY <- [Commit:0b5d63c68f](../LNT/commits/0b5d63c68f.md) Retry the settings screen (LNT-69)
+- REVIEWED_BY <- [Commit:0cddadeb27](../LNT/commits/0cddadeb27.md) Refactor home widget handling (LNT-231)
+- REVIEWED_BY <- [Commit:120bfe0e18](../LNT/commits/120bfe0e18.md) Retry the sync banner (LNT-51)
+- REVIEWED_BY <- [Commit:21a65b4139](../QRY/commits/21a65b4139.md) Clean up the warehouse sync (QRY-165)
+- REVIEWED_BY <- [Commit:2b1ffd29ea](../QRY/commits/2b1ffd29ea.md) Handle the download link (QRY-64, QRY-35)
+- REVIEWED_BY <- [Commit:2e1fa3dd40](../QRY/commits/2e1fa3dd40.md) Add a test for the report chart (QRY-238)
+- REVIEWED_BY <- [Commit:41fe8c73fe](../LNT/commits/41fe8c73fe.md) Refactor the deep link (LNT-131)
+- REVIEWED_BY <- [Commit:4220173985](../LNT/commits/4220173985.md) Add a test for the push notification (LNT-164)
+- REVIEWED_BY <- [Commit:45ca073b84](../LNT/commits/45ca073b84.md) Handle app badge handling (LNT-104)
+- REVIEWED_BY <- [Commit:4e511b0321](../QRY/commits/4e511b0321.md) Add a test for the report chart (QRY-238)
+- REVIEWED_BY <- [Commit:4f975a019b](../LNT/commits/4f975a019b.md) LNT-131, LNT-87: log the deep link
+- REVIEWED_BY <- [Commit:55c124b63b](../QRY/commits/55c124b63b.md) Add a test for the export email (QRY-95, QRY-119)
+- REVIEWED_BY <- [Commit:58545cc82d](../QRY/commits/58545cc82d.md) Simplify the CSV export (QRY-16, QRY-74)
+- REVIEWED_BY <- [Commit:58ae4f278c](../LNT/commits/58ae4f278c.md) LNT-59, LNT-48: refactor the share sheet
+- REVIEWED_BY <- [Commit:5df96c0f14](../QRY/commits/5df96c0f14.md) Simplify the download link (QRY-17, QRY-230)
+- REVIEWED_BY <- [Commit:60565f124b](../QRY/commits/60565f124b.md) Log the PDF report (QRY-40)
+- REVIEWED_BY <- [Commit:6785699f6b](../QRY/commits/6785699f6b.md) QRY-93: log the report chart
+- REVIEWED_BY <- [Commit:6e48c6760c](../LNT/commits/6e48c6760c.md) Add a test for the photo upload (LNT-207)
+- REVIEWED_BY <- [Commit:7163598051](../QRY/commits/7163598051.md) Fix CSV export handling (QRY-71)
+- REVIEWED_BY <- [Commit:7cc0c683fb](../LNT/commits/7cc0c683fb.md) LNT-42, LNT-200: guard the fingerprint unlock
+- REVIEWED_BY <- [Commit:87d83280fa](../LNT/commits/87d83280fa.md) LNT-199: speed up the note editor
+- REVIEWED_BY <- [Commit:87f7d34c36](../LNT/commits/87f7d34c36.md) Fix push notification handling (LNT-209)
+- REVIEWED_BY <- [Commit:88ae150155](../QRY/commits/88ae150155.md) Retry the shared report link (QRY-163)
+- REVIEWED_BY <- [Commit:90707dc7ae](../QRY/commits/90707dc7ae.md) Simplify job queue handling (QRY-218)
+- REVIEWED_BY <- [Commit:90b85de3a7](../LNT/commits/90b85de3a7.md) Fix sign in screen handling (LNT-151)
+- REVIEWED_BY <- [Commit:9104c688f3](../QRY/commits/9104c688f3.md) Refactor the report template (QRY-225)
+- REVIEWED_BY <- [Commit:93025e1cc0](../QRY/commits/93025e1cc0.md) Simplify the export email (QRY-198)
+- REVIEWED_BY <- [Commit:976a6d82dd](../QRY/commits/976a6d82dd.md) Retry warehouse sync handling (QRY-153)
+- REVIEWED_BY <- [Commit:ab319baf19](../QRY/commits/ab319baf19.md) Refactor audit log export handling (QRY-33)
+- REVIEWED_BY <- [Commit:ab5d81ebb1](../QRY/commits/ab5d81ebb1.md) Add a test for the audit log export (QRY-208, QRY-103)
+- REVIEWED_BY <- [Commit:ae924d1755](../QRY/commits/ae924d1755.md) Clean up job queue handling (QRY-28)
+- REVIEWED_BY <- [Commit:bb4e949c1c](../LNT/commits/bb4e949c1c.md) Log the push notification (LNT-29)
+- REVIEWED_BY <- [Commit:c0ca5c929b](../QRY/commits/c0ca5c929b.md) Retry export worker handling (QRY-57)
+- REVIEWED_BY <- [Commit:c285010423](../LNT/commits/c285010423.md) LNT-93: guard the push notification
+- REVIEWED_BY <- [Commit:c520c6c282](../LNT/commits/c520c6c282.md) Speed up app badge handling (LNT-17)
+- REVIEWED_BY <- [Commit:cd07dc6792](../QRY/commits/cd07dc6792.md) Refactor the job queue (QRY-110)
+- REVIEWED_BY <- [Commit:d1c9164989](../QRY/commits/d1c9164989.md) Log the PDF report (QRY-210)
+- REVIEWED_BY <- [Commit:d4034b1a62](../LNT/commits/d4034b1a62.md) Speed up app badge handling (LNT-154)
+- REVIEWED_BY <- [Commit:db826395e7](../QRY/commits/db826395e7.md) Refactor the report template (QRY-187)
+- REVIEWED_BY <- [Commit:dd314feb6e](../LNT/commits/dd314feb6e.md) Add a test for the home widget (LNT-210)
+- REVIEWED_BY <- [Commit:dd646d2d96](../QRY/commits/dd646d2d96.md) Store and compare scheduler run times in UTC (QRY-20)
+- REVIEWED_BY <- [Commit:e610645be0](../LNT/commits/e610645be0.md) Log the deep link (LNT-52)
+- REVIEWED_BY <- [Commit:ef00812a0b](../QRY/commits/ef00812a0b.md) Add a test for the PDF report (QRY-59)
+- REVIEWED_BY <- [Commit:f192f56a4f](../LNT/commits/f192f56a4f.md) Log the sync banner (LNT-150, LNT-145)
+- REVIEWED_BY <- [Commit:f40be49aa7](../LNT/commits/f40be49aa7.md) Clean up app badge handling (LNT-88)
+- REVIEWED_BY <- [Commit:fc7b399bf5](../LNT/commits/fc7b399bf5.md) Add a test for the search bar (LNT-142)
+- REVIEWED_BY <- [Commit:fdeeedee54](../LNT/commits/fdeeedee54.md) LNT-204: log the settings screen
+- REVIEWED_BY <- [Commit:fe532aa1cf](../QRY/commits/fe532aa1cf.md) Add a test for the report chart (QRY-51)

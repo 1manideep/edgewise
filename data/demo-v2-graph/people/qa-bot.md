@@ -1,0 +1,145 @@
+---
+_id: "Person:qa-bot"
+_label: "Person"
+handle: "qa-bot"
+name: "QA Bot"
+role: "agent"
+---
+
+# qa-bot QA Bot
+
+Agent. Member of IDN, LNT.
+
+## Links
+
+- MEMBER_OF -> [Project:IDN](../IDN/README.md) Accounts and sign-in
+- MEMBER_OF -> [Project:LNT](../LNT/README.md) Mobile app
+- ASSIGNED_TO <- [Ticket:IDN-105](../IDN/tickets/IDN-105.md) Session token times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-122](../IDN/tickets/IDN-122.md) Sign in screen times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-126](../IDN/tickets/IDN-126.md) Invite email loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-128](../IDN/tickets/IDN-128.md) Password reset breaks on empty results
+- ASSIGNED_TO <- [Ticket:IDN-129](../IDN/tickets/IDN-129.md) Audit log export locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-130](../IDN/tickets/IDN-130.md) API keys page is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-131](../IDN/tickets/IDN-131.md) Account deletion shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-138](../IDN/tickets/IDN-138.md) Role editor ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-147](../IDN/tickets/IDN-147.md) Audit log export is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-166](../IDN/tickets/IDN-166.md) Single sign-on shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-169](../IDN/tickets/IDN-169.md) Invite email accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-184](../IDN/tickets/IDN-184.md) Audit log export accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-186](../IDN/tickets/IDN-186.md) Invite email shows the wrong account
+- ASSIGNED_TO <- [Ticket:IDN-192](../IDN/tickets/IDN-192.md) Session token shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-2](../IDN/tickets/IDN-2.md) Audit log export expires too early
+- ASSIGNED_TO <- [Ticket:IDN-20](../IDN/tickets/IDN-20.md) Account deletion expires too early
+- ASSIGNED_TO <- [Ticket:IDN-207](../IDN/tickets/IDN-207.md) Profile page expires too early
+- ASSIGNED_TO <- [Ticket:IDN-22](../IDN/tickets/IDN-22.md) Single sign-on loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-224](../IDN/tickets/IDN-224.md) Session token signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-227](../IDN/tickets/IDN-227.md) API keys page expires too early
+- ASSIGNED_TO <- [Ticket:IDN-23](../IDN/tickets/IDN-23.md) Role editor accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-240](../IDN/tickets/IDN-240.md) Login history repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-34](../IDN/tickets/IDN-34.md) Sign in screen accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-40](../IDN/tickets/IDN-40.md) Magic link expires too early
+- ASSIGNED_TO <- [Ticket:IDN-42](../IDN/tickets/IDN-42.md) Profile page repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-51](../IDN/tickets/IDN-51.md) Account deletion locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-54](../IDN/tickets/IDN-54.md) Role editor loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-55](../IDN/tickets/IDN-55.md) Account deletion fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-71](../IDN/tickets/IDN-71.md) Lockout timer ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-76](../IDN/tickets/IDN-76.md) Login history fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-96](../IDN/tickets/IDN-96.md) Two-factor prompt ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-98](../IDN/tickets/IDN-98.md) Lockout timer expires too early
+- ASSIGNED_TO <- [Ticket:LNT-1](../LNT/tickets/LNT-1.md) Sign in screen loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-100](../LNT/tickets/LNT-100.md) Session token ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-103](../LNT/tickets/LNT-103.md) Deep link shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-133](../LNT/tickets/LNT-133.md) Session token fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-134](../LNT/tickets/LNT-134.md) Settings screen times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-156](../LNT/tickets/LNT-156.md) Fingerprint unlock is slow for large accounts
+- ASSIGNED_TO <- [Ticket:LNT-158](../LNT/tickets/LNT-158.md) Update prompt breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-161](../LNT/tickets/LNT-161.md) Fingerprint unlock uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-188](../LNT/tickets/LNT-188.md) Home widget ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-193](../LNT/tickets/LNT-193.md) Update prompt stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-203](../LNT/tickets/LNT-203.md) Note editor shows a blank page offline
+- ASSIGNED_TO <- [Ticket:LNT-228](../LNT/tickets/LNT-228.md) Note editor ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-233](../LNT/tickets/LNT-233.md) Push notification times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-27](../LNT/tickets/LNT-27.md) Note editor shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-40](../LNT/tickets/LNT-40.md) Session token breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-57](../LNT/tickets/LNT-57.md) Fingerprint unlock signs the user out
+- ASSIGNED_TO <- [Ticket:LNT-58](../LNT/tickets/LNT-58.md) Settings screen opens the wrong screen
+- ASSIGNED_TO <- [Ticket:LNT-60](../LNT/tickets/LNT-60.md) App badge uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-65](../LNT/tickets/LNT-65.md) Note editor opens the wrong screen
+- ASSIGNED_TO <- [Ticket:LNT-72](../LNT/tickets/LNT-72.md) Push notification loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-88](../LNT/tickets/LNT-88.md) App badge drains the battery
+- AUTHORED_BY <- [Commit:0631692b5a](../LNT/commits/0631692b5a.md) Add a test for the fingerprint unlock (LNT-41)
+- AUTHORED_BY <- [Commit:1455027934](../IDN/commits/1455027934.md) IDN-51, IDN-211: clean up the account deletion
+- AUTHORED_BY <- [Commit:2bed78b53a](../LNT/commits/2bed78b53a.md) Add a test for the update prompt (LNT-219)
+- AUTHORED_BY <- [Commit:4a1d86a65a](../LNT/commits/4a1d86a65a.md) Add a test for the sync banner (LNT-145)
+- AUTHORED_BY <- [Commit:687ef062e2](../LNT/commits/687ef062e2.md) Clean up app badge handling (LNT-154)
+- AUTHORED_BY <- [Commit:87f7d34c36](../LNT/commits/87f7d34c36.md) Fix push notification handling (LNT-209)
+- AUTHORED_BY <- [Commit:883b4cec24](../IDN/commits/883b4cec24.md) Add a test for the role editor (IDN-156)
+- AUTHORED_BY <- [Commit:8bee48479c](../IDN/commits/8bee48479c.md) Guard the role editor (IDN-138, IDN-91)
+- AUTHORED_BY <- [Commit:bec8a3d9a3](../IDN/commits/bec8a3d9a3.md) Clean up the magic link (IDN-108, IDN-5)
+- AUTHORED_BY <- [Commit:c0e2dbd2c3](../IDN/commits/c0e2dbd2c3.md) Log magic link handling (IDN-40)
+- AUTHORED_BY <- [Commit:cc7f0086da](../LNT/commits/cc7f0086da.md) Clean up settings screen handling (LNT-141, LNT-76)
+- AUTHORED_BY <- [Commit:eb0e6f4387](../IDN/commits/eb0e6f4387.md) IDN-58: simplify the session token
+- REPORTED_BY <- [Ticket:HLP-143](../HLP/tickets/HLP-143.md) Support inbox assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-147](../HLP/tickets/HLP-147.md) Satisfaction survey assigns the wrong agent
+- REPORTED_BY <- [Ticket:IDN-104](../IDN/tickets/IDN-104.md) Two-factor prompt loops back to the start
+- REPORTED_BY <- [Ticket:IDN-112](../IDN/tickets/IDN-112.md) Recovery code loops back to the start
+- REPORTED_BY <- [Ticket:IDN-114](../IDN/tickets/IDN-114.md) Session token breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-118](../IDN/tickets/IDN-118.md) API keys page repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-129](../IDN/tickets/IDN-129.md) Audit log export locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-131](../IDN/tickets/IDN-131.md) Account deletion shows stale data
+- REPORTED_BY <- [Ticket:IDN-136](../IDN/tickets/IDN-136.md) Login history signs the user out
+- REPORTED_BY <- [Ticket:IDN-146](../IDN/tickets/IDN-146.md) Profile page uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-16](../IDN/tickets/IDN-16.md) Role editor shows stale data
+- REPORTED_BY <- [Ticket:IDN-164](../IDN/tickets/IDN-164.md) Role editor repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-172](../IDN/tickets/IDN-172.md) Magic link repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-18](../IDN/tickets/IDN-18.md) Login history shows stale data
+- REPORTED_BY <- [Ticket:IDN-188](../IDN/tickets/IDN-188.md) Password reset shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-207](../IDN/tickets/IDN-207.md) Profile page expires too early
+- REPORTED_BY <- [Ticket:IDN-230](../IDN/tickets/IDN-230.md) Profile page skips the second factor
+- REPORTED_BY <- [Ticket:IDN-238](../IDN/tickets/IDN-238.md) API keys page accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-24](../IDN/tickets/IDN-24.md) Sign in screen keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-26](../IDN/tickets/IDN-26.md) Audit log export repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-42](../IDN/tickets/IDN-42.md) Profile page repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-44](../IDN/tickets/IDN-44.md) Lockout timer locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-5](../IDN/tickets/IDN-5.md) Magic link shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-52](../IDN/tickets/IDN-52.md) Magic link ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-55](../IDN/tickets/IDN-55.md) Account deletion fails for long email addresses
+- REPORTED_BY <- [Ticket:IDN-59](../IDN/tickets/IDN-59.md) Password reset ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-69](../IDN/tickets/IDN-69.md) Single sign-on shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-73](../IDN/tickets/IDN-73.md) Role editor shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-74](../IDN/tickets/IDN-74.md) Lockout timer fails for long email addresses
+- REPORTED_BY <- [Ticket:IDN-80](../IDN/tickets/IDN-80.md) Two-factor prompt times out at the end of the month
+- REPORTED_BY <- [Ticket:IDN-91](../IDN/tickets/IDN-91.md) Role editor is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-96](../IDN/tickets/IDN-96.md) Two-factor prompt ignores the lockout
+- REPORTED_BY <- [Ticket:LNT-10](../LNT/tickets/LNT-10.md) Update prompt ignores the system font size
+- REPORTED_BY <- [Ticket:LNT-107](../LNT/tickets/LNT-107.md) Sign in screen repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-115](../LNT/tickets/LNT-115.md) Photo upload ignores the system font size
+- REPORTED_BY <- [Ticket:LNT-121](../LNT/tickets/LNT-121.md) Sync banner is slow to open
+- REPORTED_BY <- [Ticket:LNT-13](../LNT/tickets/LNT-13.md) Photo upload shows stale data
+- REPORTED_BY <- [Ticket:LNT-140](../LNT/tickets/LNT-140.md) Push notification breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-147](../LNT/tickets/LNT-147.md) Offline cache flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-177](../LNT/tickets/LNT-177.md) Note editor drains the battery
+- REPORTED_BY <- [Ticket:LNT-186](../LNT/tickets/LNT-186.md) Home widget ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-193](../LNT/tickets/LNT-193.md) Update prompt stops after an update
+- REPORTED_BY <- [Ticket:LNT-205](../LNT/tickets/LNT-205.md) Photo upload breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-21](../LNT/tickets/LNT-21.md) App badge repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-214](../LNT/tickets/LNT-214.md) Search bar signs the user out
+- REPORTED_BY <- [Ticket:LNT-217](../LNT/tickets/LNT-217.md) Deep link stops after an update
+- REPORTED_BY <- [Ticket:LNT-221](../LNT/tickets/LNT-221.md) Share sheet ignores the system font size
+- REPORTED_BY <- [Ticket:LNT-227](../LNT/tickets/LNT-227.md) Deep link breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-229](../LNT/tickets/LNT-229.md) Sync banner flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-24](../LNT/tickets/LNT-24.md) App badge breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-30](../LNT/tickets/LNT-30.md) Home widget fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-37](../LNT/tickets/LNT-37.md) Search bar crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-41](../LNT/tickets/LNT-41.md) Fingerprint unlock times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-45](../LNT/tickets/LNT-45.md) App badge loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-69](../LNT/tickets/LNT-69.md) Settings screen stops after an update
+- REPORTED_BY <- [Ticket:LNT-77](../LNT/tickets/LNT-77.md) Sync banner crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-87](../LNT/tickets/LNT-87.md) Deep link opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-92](../LNT/tickets/LNT-92.md) Fingerprint unlock breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-13](../OPS/tickets/OPS-13.md) Staging cluster fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-32](../OPS/tickets/OPS-32.md) Secrets store loses logs during a deploy
+- REPORTED_BY <- [Ticket:OPS-59](../OPS/tickets/OPS-59.md) Rate limiter alerts too often
+- REPORTED_BY <- [Ticket:SRH-32](../SRH/tickets/SRH-32.md) Search index highlights the wrong words
+- REPORTED_BY <- [Ticket:TLY-22](../TLY/tickets/TLY-22.md) Billing email shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-61](../TLY/tickets/TLY-61.md) Plan change page skips zero amounts

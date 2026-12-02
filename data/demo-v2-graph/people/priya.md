@@ -1,0 +1,369 @@
+---
+_id: "Person:priya"
+_label: "Person"
+handle: "priya"
+name: "Priya Pennyweather"
+role: "human"
+---
+
+# priya Priya Pennyweather
+
+Human. Member of HLP, LNT, TLY.
+
+## Links
+
+- MEMBER_OF -> [Project:HLP](../HLP/README.md) Help center
+- MEMBER_OF -> [Project:LNT](../LNT/README.md) Mobile app
+- MEMBER_OF -> [Project:TLY](../TLY/README.md) Billing
+- ASSIGNED_TO <- [Ticket:HLP-100](../HLP/tickets/HLP-100.md) Support inbox breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-107](../HLP/tickets/HLP-107.md) Help article loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-119](../HLP/tickets/HLP-119.md) Translated article is slow for large accounts
+- ASSIGNED_TO <- [Ticket:HLP-126](../HLP/tickets/HLP-126.md) Support inbox misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-143](../HLP/tickets/HLP-143.md) Support inbox assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-150](../HLP/tickets/HLP-150.md) Help article shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-187](../HLP/tickets/HLP-187.md) Reply macro goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-190](../HLP/tickets/HLP-190.md) Chat widget assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-202](../HLP/tickets/HLP-202.md) Status page fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-22](../HLP/tickets/HLP-22.md) Satisfaction survey goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-225](../HLP/tickets/HLP-225.md) Article feedback times out at the end of the month
+- ASSIGNED_TO <- [Ticket:HLP-24](../HLP/tickets/HLP-24.md) Satisfaction survey shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-27](../HLP/tickets/HLP-27.md) Reply macro shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-28](../HLP/tickets/HLP-28.md) Community forum breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-35](../HLP/tickets/HLP-35.md) Support inbox shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-44](../HLP/tickets/HLP-44.md) Billing email loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-49](../HLP/tickets/HLP-49.md) Contact form misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-61](../HLP/tickets/HLP-61.md) Chat widget has broken images
+- ASSIGNED_TO <- [Ticket:HLP-68](../HLP/tickets/HLP-68.md) Reply macro shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-77](../HLP/tickets/HLP-77.md) Reply macro shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-79](../HLP/tickets/HLP-79.md) Status page has broken images
+- ASSIGNED_TO <- [Ticket:HLP-89](../HLP/tickets/HLP-89.md) Chat widget ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-111](../LNT/tickets/LNT-111.md) Sync banner ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-119](../LNT/tickets/LNT-119.md) Sign in screen is slow for large accounts
+- ASSIGNED_TO <- [Ticket:LNT-125](../LNT/tickets/LNT-125.md) Photo upload is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-139](../LNT/tickets/LNT-139.md) Sign in screen flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-142](../LNT/tickets/LNT-142.md) Search bar flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-148](../LNT/tickets/LNT-148.md) Offline cache breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-150](../LNT/tickets/LNT-150.md) Sync banner repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-154](../LNT/tickets/LNT-154.md) App badge is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-159](../LNT/tickets/LNT-159.md) Sync banner is slow for large accounts
+- ASSIGNED_TO <- [Ticket:LNT-162](../LNT/tickets/LNT-162.md) Search bar ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-169](../LNT/tickets/LNT-169.md) Update prompt shows a blank page offline
+- ASSIGNED_TO <- [Ticket:LNT-17](../LNT/tickets/LNT-17.md) App badge stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-181](../LNT/tickets/LNT-181.md) Photo upload opens the wrong screen
+- ASSIGNED_TO <- [Ticket:LNT-184](../LNT/tickets/LNT-184.md) Offline cache loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-20](../LNT/tickets/LNT-20.md) Dark mode for the settings screens
+- ASSIGNED_TO <- [Ticket:LNT-219](../LNT/tickets/LNT-219.md) Update prompt signs the user out
+- ASSIGNED_TO <- [Ticket:LNT-220](../LNT/tickets/LNT-220.md) Deep link is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-223](../LNT/tickets/LNT-223.md) Offline cache uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-53](../LNT/tickets/LNT-53.md) Sync banner times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-59](../LNT/tickets/LNT-59.md) Share sheet fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-66](../LNT/tickets/LNT-66.md) Photo upload drains the battery
+- ASSIGNED_TO <- [Ticket:LNT-78](../LNT/tickets/LNT-78.md) Deep link ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-81](../LNT/tickets/LNT-81.md) Share sheet uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-92](../LNT/tickets/LNT-92.md) Fingerprint unlock breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-97](../LNT/tickets/LNT-97.md) Home widget loses its state after rotation
+- ASSIGNED_TO <- [Ticket:TLY-1](../TLY/tickets/TLY-1.md) Dunning email rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-102](../TLY/tickets/TLY-102.md) Proration ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-103](../TLY/tickets/TLY-103.md) Dunning email times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-14](../TLY/tickets/TLY-14.md) Receipt fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-141](../TLY/tickets/TLY-141.md) Refund counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-181](../TLY/tickets/TLY-181.md) Card update form skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-182](../TLY/tickets/TLY-182.md) Credit note skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-185](../TLY/tickets/TLY-185.md) Payout report is late by a day
+- ASSIGNED_TO <- [Ticket:TLY-186](../TLY/tickets/TLY-186.md) Credit note has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-188](../TLY/tickets/TLY-188.md) Invoice PDF uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-191](../TLY/tickets/TLY-191.md) Currency rounding times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-199](../TLY/tickets/TLY-199.md) Proration is late by a day
+- ASSIGNED_TO <- [Ticket:TLY-2](../TLY/tickets/TLY-2.md) Refunds are rounded to the wrong cent for JPY
+- ASSIGNED_TO <- [Ticket:TLY-211](../TLY/tickets/TLY-211.md) Card update form rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-223](../TLY/tickets/TLY-223.md) Payment retry fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-238](../TLY/tickets/TLY-238.md) Coupon misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-32](../TLY/tickets/TLY-32.md) Credit note is wrong for annual plans
+- ASSIGNED_TO <- [Ticket:TLY-35](../TLY/tickets/TLY-35.md) Payout report charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-4](../TLY/tickets/TLY-4.md) Tax line rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-70](../TLY/tickets/TLY-70.md) Dunning email has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-74](../TLY/tickets/TLY-74.md) Payment retry skips zero amounts
+- AUTHORED_BY <- [Commit:02131ec9f8](../HLP/commits/02131ec9f8.md) HLP-45: log the contact form
+- AUTHORED_BY <- [Commit:04605687ab](../HLP/commits/04605687ab.md) Add a test for the reply macro (HLP-187)
+- AUTHORED_BY <- [Commit:09536abfcc](../TLY/commits/09536abfcc.md) Guard the card update form (TLY-44)
+- AUTHORED_BY <- [Commit:09ac55ffe1](../HLP/commits/09ac55ffe1.md) HLP-124, HLP-8: refactor the contact form
+- AUTHORED_BY <- [Commit:0a1eb634aa](../HLP/commits/0a1eb634aa.md) Add a test for the chat widget (HLP-190)
+- AUTHORED_BY <- [Commit:0e3992c3b0](../TLY/commits/0e3992c3b0.md) Fix usage meter handling (TLY-101)
+- AUTHORED_BY <- [Commit:0f986ad706](../TLY/commits/0f986ad706.md) Speed up the invoice PDF (TLY-90)
+- AUTHORED_BY <- [Commit:11f5613566](../HLP/commits/11f5613566.md) Retry the tag editor (HLP-215)
+- AUTHORED_BY <- [Commit:1ae6dba58d](../TLY/commits/1ae6dba58d.md) Fix the usage meter (TLY-37)
+- AUTHORED_BY <- [Commit:1d5767a6d3](../LNT/commits/1d5767a6d3.md) Speed up home widget handling (LNT-62)
+- AUTHORED_BY <- [Commit:1e1ca514fc](../TLY/commits/1e1ca514fc.md) Refactor the tax line (TLY-67, TLY-234)
+- AUTHORED_BY <- [Commit:2154f9583e](../HLP/commits/2154f9583e.md) Speed up the search bar (HLP-211)
+- AUTHORED_BY <- [Commit:2c673cddef](../HLP/commits/2c673cddef.md) Log the tag editor (HLP-149)
+- AUTHORED_BY <- [Commit:2d1b7aa8bd](../LNT/commits/2d1b7aa8bd.md) Add a test for the home widget (LNT-168, LNT-132)
+- AUTHORED_BY <- [Commit:2d95cb86b0](../LNT/commits/2d95cb86b0.md) LNT-210: simplify the home widget
+- AUTHORED_BY <- [Commit:2de85ba231](../HLP/commits/2de85ba231.md) Refactor billing email handling (HLP-47)
+- AUTHORED_BY <- [Commit:30b2367cc6](../HLP/commits/30b2367cc6.md) Add a test for the support inbox (HLP-184, HLP-11)
+- AUTHORED_BY <- [Commit:3b0c47cda3](../HLP/commits/3b0c47cda3.md) Guard the billing email (HLP-62)
+- AUTHORED_BY <- [Commit:41683156a5](../HLP/commits/41683156a5.md) HLP-103: simplify the reply macro
+- AUTHORED_BY <- [Commit:42c223110c](../HLP/commits/42c223110c.md) Add a test for the status page (HLP-32)
+- AUTHORED_BY <- [Commit:42ee99fcb6](../HLP/commits/42ee99fcb6.md) Fix the billing email (HLP-177)
+- AUTHORED_BY <- [Commit:45baace79e](../LNT/commits/45baace79e.md) Refactor the push notification (LNT-237)
+- AUTHORED_BY <- [Commit:46e8fb2275](../HLP/commits/46e8fb2275.md) Guard the reply macro (HLP-208)
+- AUTHORED_BY <- [Commit:46f464d976](../HLP/commits/46f464d976.md) Simplify billing email handling (HLP-121, HLP-172)
+- AUTHORED_BY <- [Commit:475682f717](../HLP/commits/475682f717.md) Clean up the reply macro (HLP-69)
+- AUTHORED_BY <- [Commit:49941c4c3f](../LNT/commits/49941c4c3f.md) Simplify home widget handling (LNT-168)
+- AUTHORED_BY <- [Commit:4b3d3d9d87](../HLP/commits/4b3d3d9d87.md) Speed up chat widget handling (HLP-70, HLP-52)
+- AUTHORED_BY <- [Commit:4ef9730082](../HLP/commits/4ef9730082.md) Handle the chat widget (HLP-40)
+- AUTHORED_BY <- [Commit:4f92eaecaf](../TLY/commits/4f92eaecaf.md) Add a test for the tax line (TLY-104)
+- AUTHORED_BY <- [Commit:4f975a019b](../LNT/commits/4f975a019b.md) LNT-131, LNT-87: log the deep link
+- AUTHORED_BY <- [Commit:5083006897](../TLY/commits/5083006897.md) Add a test for the currency rounding (TLY-189)
+- AUTHORED_BY <- [Commit:50fa0e99f4](../HLP/commits/50fa0e99f4.md) Log support inbox handling (HLP-35)
+- AUTHORED_BY <- [Commit:53b26eb536](../TLY/commits/53b26eb536.md) Fix the card update form (TLY-93)
+- AUTHORED_BY <- [Commit:5508c6397c](../TLY/commits/5508c6397c.md) Simplify payout report handling (TLY-52)
+- AUTHORED_BY <- [Commit:571b882eda](../LNT/commits/571b882eda.md) Add a test for the session token (LNT-143)
+- AUTHORED_BY <- [Commit:575d27ec5f](../HLP/commits/575d27ec5f.md) Add a test for the reply macro (HLP-208)
+- AUTHORED_BY <- [Commit:5bcebbcf04](../HLP/commits/5bcebbcf04.md) Clean up search bar handling (HLP-211)
+- AUTHORED_BY <- [Commit:5dfcd889c7](../HLP/commits/5dfcd889c7.md) Add a test for the search bar (HLP-211)
+- AUTHORED_BY <- [Commit:6587c2a7bd](../TLY/commits/6587c2a7bd.md) Add a test for the receipt (TLY-14)
+- AUTHORED_BY <- [Commit:66d4a2554c](../HLP/commits/66d4a2554c.md) Guard contact form handling (HLP-236)
+- AUTHORED_BY <- [Commit:707c5ca9cc](../LNT/commits/707c5ca9cc.md) LNT-115: guard the photo upload
+- AUTHORED_BY <- [Commit:75b41d50fe](../TLY/commits/75b41d50fe.md) Speed up usage meter handling (TLY-201, TLY-29)
+- AUTHORED_BY <- [Commit:771cca0da7](../TLY/commits/771cca0da7.md) TLY-103, TLY-173: retry the dunning email
+- AUTHORED_BY <- [Commit:8579036039](../TLY/commits/8579036039.md) Add a test for the payment retry (TLY-223, TLY-228)
+- AUTHORED_BY <- [Commit:87d83280fa](../LNT/commits/87d83280fa.md) LNT-199: speed up the note editor
+- AUTHORED_BY <- [Commit:8b3225a5e8](../LNT/commits/8b3225a5e8.md) LNT-19: speed up the deep link
+- AUTHORED_BY <- [Commit:9170dd29f2](../TLY/commits/9170dd29f2.md) Add a test for the invoice PDF (TLY-231, TLY-90)
+- AUTHORED_BY <- [Commit:93402f2f38](../TLY/commits/93402f2f38.md) TLY-6: fix the payment retry
+- AUTHORED_BY <- [Commit:9485bf2a5d](../TLY/commits/9485bf2a5d.md) TLY-232, TLY-177: simplify the payment retry
+- AUTHORED_BY <- [Commit:9525aba8ec](../LNT/commits/9525aba8ec.md) Handle the app badge (LNT-88)
+- AUTHORED_BY <- [Commit:a0cd4ab3eb](../HLP/commits/a0cd4ab3eb.md) Simplify the article feedback (HLP-97)
+- AUTHORED_BY <- [Commit:a29295291c](../HLP/commits/a29295291c.md) Log article feedback handling (HLP-223)
+- AUTHORED_BY <- [Commit:a34a170b7f](../LNT/commits/a34a170b7f.md) Add a test for the note editor (LNT-199)
+- AUTHORED_BY <- [Commit:a51e2ce386](../HLP/commits/a51e2ce386.md) Guard the reply macro (HLP-136)
+- AUTHORED_BY <- [Commit:a5ea2565fa](../LNT/commits/a5ea2565fa.md) Speed up the deep link (LNT-131)
+- AUTHORED_BY <- [Commit:aeb5b3983e](../LNT/commits/aeb5b3983e.md) Handle the offline cache (LNT-185)
+- AUTHORED_BY <- [Commit:b149bfff38](../LNT/commits/b149bfff38.md) Fix push notification handling (LNT-93)
+- AUTHORED_BY <- [Commit:b2ac2404e3](../HLP/commits/b2ac2404e3.md) Refactor the status page (HLP-32, HLP-15)
+- AUTHORED_BY <- [Commit:be9abc1bfc](../TLY/commits/be9abc1bfc.md) TLY-68, TLY-84: clean up the tax line
+- AUTHORED_BY <- [Commit:c4613769cd](../LNT/commits/c4613769cd.md) LNT-154: speed up the app badge
+- AUTHORED_BY <- [Commit:c520c6c282](../LNT/commits/c520c6c282.md) Speed up app badge handling (LNT-17)
+- AUTHORED_BY <- [Commit:c52eb8106b](../TLY/commits/c52eb8106b.md) Add a test for the currency rounding (TLY-189)
+- AUTHORED_BY <- [Commit:c69bbb9fff](../LNT/commits/c69bbb9fff.md) Retry the share sheet (LNT-118)
+- AUTHORED_BY <- [Commit:ca5126e424](../TLY/commits/ca5126e424.md) Guard plan change page handling (TLY-221)
+- AUTHORED_BY <- [Commit:cb489ad712](../TLY/commits/cb489ad712.md) TLY-202, TLY-171: clean up the receipt
+- AUTHORED_BY <- [Commit:cb777a7fc8](../HLP/commits/cb777a7fc8.md) Add a test for the satisfaction survey (HLP-166)
+- AUTHORED_BY <- [Commit:cf9ec3cba6](../HLP/commits/cf9ec3cba6.md) Clean up tag editor handling (HLP-227)
+- AUTHORED_BY <- [Commit:d161a0948e](../TLY/commits/d161a0948e.md) Handle the usage meter (TLY-101)
+- AUTHORED_BY <- [Commit:d1fcb22d84](../HLP/commits/d1fcb22d84.md) Clean up the translated article (HLP-204)
+- AUTHORED_BY <- [Commit:d4312fd1b2](../HLP/commits/d4312fd1b2.md) Add a test for the satisfaction survey (HLP-145)
+- AUTHORED_BY <- [Commit:d463f29229](../TLY/commits/d463f29229.md) TLY-44, TLY-152: speed up the card update form
+- AUTHORED_BY <- [Commit:d597652f77](../TLY/commits/d597652f77.md) TLY-75: clean up the usage meter
+- AUTHORED_BY <- [Commit:d9204ad64e](../HLP/commits/d9204ad64e.md) Guard support inbox handling (HLP-100)
+- AUTHORED_BY <- [Commit:d967c82d00](../LNT/commits/d967c82d00.md) Add a test for the session token (LNT-138)
+- AUTHORED_BY <- [Commit:dad2ebab58](../HLP/commits/dad2ebab58.md) Clean up help widget handling (HLP-183)
+- AUTHORED_BY <- [Commit:dbb926657d](../LNT/commits/dbb926657d.md) Clean up the update prompt (LNT-71)
+- AUTHORED_BY <- [Commit:dc562de7fe](../HLP/commits/dc562de7fe.md) HLP-19: refactor the translated article
+- AUTHORED_BY <- [Commit:dd314feb6e](../LNT/commits/dd314feb6e.md) Add a test for the home widget (LNT-210)
+- AUTHORED_BY <- [Commit:e610645be0](../LNT/commits/e610645be0.md) Log the deep link (LNT-52)
+- AUTHORED_BY <- [Commit:ea1634a1f5](../TLY/commits/ea1634a1f5.md) Guard the payment retry (TLY-7)
+- AUTHORED_BY <- [Commit:ea82f48316](../LNT/commits/ea82f48316.md) Add a test for the share sheet (LNT-196)
+- AUTHORED_BY <- [Commit:ede75d9eaa](../TLY/commits/ede75d9eaa.md) Add a test for the usage meter (TLY-201)
+- AUTHORED_BY <- [Commit:f0a5d07a94](../TLY/commits/f0a5d07a94.md) TLY-26: simplify the invoice PDF
+- AUTHORED_BY <- [Commit:f43bd85c92](../HLP/commits/f43bd85c92.md) Add a test for the community forum (HLP-128)
+- AUTHORED_BY <- [Commit:f4e0224f28](../LNT/commits/f4e0224f28.md) Log the offline cache (LNT-147)
+- AUTHORED_BY <- [Commit:f6254bbda3](../LNT/commits/f6254bbda3.md) LNT-94: retry the session token
+- AUTHORED_BY <- [Commit:f7adba34c2](../HLP/commits/f7adba34c2.md) HLP-74: fix the release notes page
+- AUTHORED_BY <- [Commit:f8090e9594](../TLY/commits/f8090e9594.md) Guard card update form handling (TLY-152)
+- AUTHORED_BY <- [Doc:docs/billing/currency-rounding-debugging.md](../TLY/docs/currency-rounding-debugging.md) Debugging the currency rounding
+- AUTHORED_BY <- [Doc:docs/billing/currency-rounding-overview.md](../TLY/docs/currency-rounding-overview.md) How the currency rounding works
+- AUTHORED_BY <- [Doc:docs/billing/invoice-pdf-limits.md](../TLY/docs/invoice-pdf-limits.md) Invoice PDF limits
+- AUTHORED_BY <- [Doc:docs/billing/plan-change-page-runbook.md](../TLY/docs/plan-change-page-runbook.md) Plan change page runbook
+- AUTHORED_BY <- [Doc:docs/billing/usage-meter-debugging.md](../TLY/docs/usage-meter-debugging.md) Debugging the usage meter
+- AUTHORED_BY <- [Doc:docs/help/community-forum-faq.md](../HLP/docs/community-forum-faq.md) Community forum questions
+- AUTHORED_BY <- [Doc:docs/help/help-article-limits.md](../HLP/docs/help-article-limits.md) Help article limits
+- AUTHORED_BY <- [Doc:docs/help/reply-macro-faq.md](../HLP/docs/reply-macro-faq.md) Reply macro questions
+- AUTHORED_BY <- [Doc:docs/help/status-page-faq.md](../HLP/docs/status-page-faq.md) Status page questions
+- AUTHORED_BY <- [Doc:docs/help/status-page-overview.md](../HLP/docs/status-page-overview.md) How the status page works
+- AUTHORED_BY <- [Doc:docs/help/status-page-runbook.md](../HLP/docs/status-page-runbook.md) Status page runbook
+- AUTHORED_BY <- [Doc:docs/help/support-inbox-limits.md](../HLP/docs/support-inbox-limits.md) Support inbox limits
+- AUTHORED_BY <- [Doc:docs/help/translated-article-debugging.md](../HLP/docs/translated-article-debugging.md) Debugging the translated article
+- AUTHORED_BY <- [Doc:docs/mobile/app-badge-debugging.md](../LNT/docs/app-badge-debugging.md) Debugging the app badge
+- AUTHORED_BY <- [Doc:docs/mobile/note-editor-faq.md](../LNT/docs/note-editor-faq.md) Note editor questions
+- AUTHORED_BY <- [Doc:docs/mobile/photo-upload-overview.md](../LNT/docs/photo-upload-overview.md) How the photo upload works
+- AUTHORED_BY <- [Doc:docs/mobile/search-bar-limits.md](../LNT/docs/search-bar-limits.md) Search bar limits
+- DECIDED_BY <- [Decision:D-130](../HLP/decisions/D-130.md) For the help widget, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-152](../TLY/decisions/D-152.md) For the payout report, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-154](../HLP/decisions/D-154.md) For the help article, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-160](../LNT/decisions/D-160.md) For the update prompt, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-176](../TLY/decisions/D-176.md) For the refund, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-200](../HLP/decisions/D-200.md) For the help widget, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-221](../HLP/decisions/D-221.md) For the help article, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-235](../TLY/decisions/D-235.md) For the card update form, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-258](../HLP/decisions/D-258.md) For the translated article, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-263](../HLP/decisions/D-263.md) For the help widget, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-276](../HLP/decisions/D-276.md) For the article feedback, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-289](../LNT/decisions/D-289.md) For the share sheet, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-296](../HLP/decisions/D-296.md) For the tag editor, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-302](../HLP/decisions/D-302.md) For the contact form, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-308](../HLP/decisions/D-308.md) For the tag editor, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-349](../TLY/decisions/D-349.md) For the currency rounding, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-373](../LNT/decisions/D-373.md) For the app badge, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-399](../HLP/decisions/D-399.md) For the article feedback, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-423](../TLY/decisions/D-423.md) For the refund, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-450](../LNT/decisions/D-450.md) For the offline cache, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-476](../LNT/decisions/D-476.md) For the update prompt, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-478](../LNT/decisions/D-478.md) For the sync banner, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-531](../TLY/decisions/D-531.md) For the invoice PDF, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-534](../TLY/decisions/D-534.md) For the usage meter, we move it to the shared library.
+- REPORTED_BY <- [Ticket:HLP-106](../HLP/tickets/HLP-106.md) Help widget breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-110](../HLP/tickets/HLP-110.md) Support inbox has broken images
+- REPORTED_BY <- [Ticket:HLP-114](../HLP/tickets/HLP-114.md) Community forum shows stale data
+- REPORTED_BY <- [Ticket:HLP-116](../HLP/tickets/HLP-116.md) Translated article ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-129](../HLP/tickets/HLP-129.md) Release notes page has broken images
+- REPORTED_BY <- [Ticket:HLP-131](../HLP/tickets/HLP-131.md) Reply macro counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-146](../HLP/tickets/HLP-146.md) Community forum shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-165](../HLP/tickets/HLP-165.md) Satisfaction survey is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-195](../HLP/tickets/HLP-195.md) Help widget goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-199](../HLP/tickets/HLP-199.md) Chat widget fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-20](../HLP/tickets/HLP-20.md) Community forum breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-208](../HLP/tickets/HLP-208.md) Reply macro breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-223](../HLP/tickets/HLP-223.md) Article feedback has broken images
+- REPORTED_BY <- [Ticket:HLP-231](../HLP/tickets/HLP-231.md) Help article breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-236](../HLP/tickets/HLP-236.md) Contact form shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-239](../HLP/tickets/HLP-239.md) Release notes page is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-26](../HLP/tickets/HLP-26.md) Reply macro uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-27](../HLP/tickets/HLP-27.md) Reply macro shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-48](../HLP/tickets/HLP-48.md) Tag editor misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-62](../HLP/tickets/HLP-62.md) Billing email ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-75](../HLP/tickets/HLP-75.md) Release notes page ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-76](../HLP/tickets/HLP-76.md) Help widget breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-93](../HLP/tickets/HLP-93.md) Translated article shows the old version
+- REPORTED_BY <- [Ticket:IDN-119](../IDN/tickets/IDN-119.md) Two-factor prompt keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-162](../IDN/tickets/IDN-162.md) Invite email shows stale data
+- REPORTED_BY <- [Ticket:LNT-1](../LNT/tickets/LNT-1.md) Sign in screen loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-113](../LNT/tickets/LNT-113.md) Offline cache stops after an update
+- REPORTED_BY <- [Ticket:LNT-130](../LNT/tickets/LNT-130.md) Home widget opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-141](../LNT/tickets/LNT-141.md) Settings screen signs the user out
+- REPORTED_BY <- [Ticket:LNT-143](../LNT/tickets/LNT-143.md) Session token drains the battery
+- REPORTED_BY <- [Ticket:LNT-16](../LNT/tickets/LNT-16.md) Duplicate push notifications
+- REPORTED_BY <- [Ticket:LNT-161](../LNT/tickets/LNT-161.md) Fingerprint unlock uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-170](../LNT/tickets/LNT-170.md) Deep link times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-176](../LNT/tickets/LNT-176.md) Home widget times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-178](../LNT/tickets/LNT-178.md) Fingerprint unlock is slow to open
+- REPORTED_BY <- [Ticket:LNT-18](../LNT/tickets/LNT-18.md) Session token signs the user out
+- REPORTED_BY <- [Ticket:LNT-19](../LNT/tickets/LNT-19.md) Deep link ignores the system font size
+- REPORTED_BY <- [Ticket:LNT-196](../LNT/tickets/LNT-196.md) Share sheet times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-198](../LNT/tickets/LNT-198.md) Share sheet shows a blank page offline
+- REPORTED_BY <- [Ticket:LNT-199](../LNT/tickets/LNT-199.md) Note editor loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-206](../LNT/tickets/LNT-206.md) Search bar stops after an update
+- REPORTED_BY <- [Ticket:LNT-233](../LNT/tickets/LNT-233.md) Push notification times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-42](../LNT/tickets/LNT-42.md) Fingerprint unlock loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-63](../LNT/tickets/LNT-63.md) Fingerprint unlock stops after an update
+- REPORTED_BY <- [Ticket:LNT-76](../LNT/tickets/LNT-76.md) Settings screen loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-81](../LNT/tickets/LNT-81.md) Share sheet uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-83](../LNT/tickets/LNT-83.md) Photo upload repeats after a reset
+- REPORTED_BY <- [Ticket:LNT-88](../LNT/tickets/LNT-88.md) App badge drains the battery
+- REPORTED_BY <- [Ticket:LNT-93](../LNT/tickets/LNT-93.md) Push notification uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-225](../OPS/tickets/OPS-225.md) Secrets store alerts too often
+- REPORTED_BY <- [Ticket:QRY-12](../QRY/tickets/QRY-12.md) Large CSV export never finishes
+- REPORTED_BY <- [Ticket:QRY-13](../QRY/tickets/QRY-13.md) Excel export retries forever
+- REPORTED_BY <- [Ticket:QRY-172](../QRY/tickets/QRY-172.md) Download link fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-221](../QRY/tickets/QRY-221.md) Job queue cuts off long names
+- REPORTED_BY <- [Ticket:QRY-64](../QRY/tickets/QRY-64.md) Download link shows the wrong totals
+- REPORTED_BY <- [Ticket:SRH-77](../SRH/tickets/SRH-77.md) Search analytics times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-126](../TLY/tickets/TLY-126.md) Receipt ignores the discount
+- REPORTED_BY <- [Ticket:TLY-145](../TLY/tickets/TLY-145.md) Dunning email breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-147](../TLY/tickets/TLY-147.md) Proration breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-150](../TLY/tickets/TLY-150.md) Billing email is late by a day
+- REPORTED_BY <- [Ticket:TLY-157](../TLY/tickets/TLY-157.md) Proration is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-162](../TLY/tickets/TLY-162.md) Coupon is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-179](../TLY/tickets/TLY-179.md) Receipt breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-180](../TLY/tickets/TLY-180.md) Tax line skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-208](../TLY/tickets/TLY-208.md) Tax line shows stale data
+- REPORTED_BY <- [Ticket:TLY-210](../TLY/tickets/TLY-210.md) Invoice PDF fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-221](../TLY/tickets/TLY-221.md) Plan change page counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-224](../TLY/tickets/TLY-224.md) Payment retry is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-227](../TLY/tickets/TLY-227.md) Coupon charges the old price
+- REPORTED_BY <- [Ticket:TLY-238](../TLY/tickets/TLY-238.md) Coupon misses the VAT number
+- REPORTED_BY <- [Ticket:TLY-28](../TLY/tickets/TLY-28.md) Refund misses the VAT number
+- REPORTED_BY <- [Ticket:TLY-3](../TLY/tickets/TLY-3.md) Billing email rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-33](../TLY/tickets/TLY-33.md) Usage meter is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-37](../TLY/tickets/TLY-37.md) Usage meter fails for some cards
+- REPORTED_BY <- [Ticket:TLY-39](../TLY/tickets/TLY-39.md) Plan change page breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-40](../TLY/tickets/TLY-40.md) Card update form shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-46](../TLY/tickets/TLY-46.md) Dunning email uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-48](../TLY/tickets/TLY-48.md) Receipt skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-51](../TLY/tickets/TLY-51.md) Currency rounding ignores the discount
+- REPORTED_BY <- [Ticket:TLY-52](../TLY/tickets/TLY-52.md) Payout report uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-62](../TLY/tickets/TLY-62.md) Proration fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-92](../TLY/tickets/TLY-92.md) Usage meter uses the wrong time zone
+- REVIEWED_BY <- [Commit:08b22bcfc9](../LNT/commits/08b22bcfc9.md) LNT-123: handle the update prompt
+- REVIEWED_BY <- [Commit:08beb287f8](../HLP/commits/08beb287f8.md) Clean up the billing email (HLP-62)
+- REVIEWED_BY <- [Commit:0dcda57cc3](../HLP/commits/0dcda57cc3.md) Add a test for the help article (HLP-41)
+- REVIEWED_BY <- [Commit:12130a1b22](../HLP/commits/12130a1b22.md) Clean up the search bar (HLP-123)
+- REVIEWED_BY <- [Commit:134bb55c96](../HLP/commits/134bb55c96.md) HLP-146: retry the community forum
+- REVIEWED_BY <- [Commit:19a52baaef](../LNT/commits/19a52baaef.md) Clean up offline cache handling (LNT-216)
+- REVIEWED_BY <- [Commit:1c5f4f628a](../HLP/commits/1c5f4f628a.md) Refactor the article feedback (HLP-80, HLP-192)
+- REVIEWED_BY <- [Commit:21c2c14da6](../LNT/commits/21c2c14da6.md) Simplify the settings screen (LNT-69)
+- REVIEWED_BY <- [Commit:251efbf553](../HLP/commits/251efbf553.md) Retry the status page (HLP-10)
+- REVIEWED_BY <- [Commit:278a1384a7](../LNT/commits/278a1384a7.md) LNT-19, LNT-170: refactor the deep link
+- REVIEWED_BY <- [Commit:2bf66cad67](../HLP/commits/2bf66cad67.md) HLP-214, HLP-150: refactor the help article
+- REVIEWED_BY <- [Commit:2eb1246f8e](../HLP/commits/2eb1246f8e.md) Refactor billing email handling (HLP-157)
+- REVIEWED_BY <- [Commit:2f9d0b8d5e](../HLP/commits/2f9d0b8d5e.md) Handle reply macro handling (HLP-187)
+- REVIEWED_BY <- [Commit:3014ca8bab](../LNT/commits/3014ca8bab.md) Add a test for the session token (LNT-18)
+- REVIEWED_BY <- [Commit:310ddc0c00](../TLY/commits/310ddc0c00.md) Add a test for the tax line (TLY-234, TLY-208)
+- REVIEWED_BY <- [Commit:319fce0436](../HLP/commits/319fce0436.md) Retry reply macro handling (HLP-180)
+- REVIEWED_BY <- [Commit:364a654b91](../LNT/commits/364a654b91.md) Refactor share sheet handling (LNT-171)
+- REVIEWED_BY <- [Commit:37dc3ca944](../TLY/commits/37dc3ca944.md) TLY-102: log the proration
+- REVIEWED_BY <- [Commit:382e1bc13a](../HLP/commits/382e1bc13a.md) Guard article feedback handling (HLP-206)
+- REVIEWED_BY <- [Commit:48fc0286d2](../LNT/commits/48fc0286d2.md) Simplify the share sheet (LNT-118)
+- REVIEWED_BY <- [Commit:490d8c9cea](../TLY/commits/490d8c9cea.md) TLY-160: guard the currency rounding
+- REVIEWED_BY <- [Commit:4d28a2accf](../HLP/commits/4d28a2accf.md) HLP-145: guard the satisfaction survey
+- REVIEWED_BY <- [Commit:515770b607](../HLP/commits/515770b607.md) Add a test for the reply macro (HLP-193)
+- REVIEWED_BY <- [Commit:595d7266c9](../LNT/commits/595d7266c9.md) Log deep link handling (LNT-52)
+- REVIEWED_BY <- [Commit:5a7a57a4ba](../LNT/commits/5a7a57a4ba.md) Clean up the sync banner (LNT-53)
+- REVIEWED_BY <- [Commit:606917bfb0](../HLP/commits/606917bfb0.md) Simplify the chat widget (HLP-50, HLP-52)
+- REVIEWED_BY <- [Commit:624f0d6dc1](../LNT/commits/624f0d6dc1.md) Guard the update prompt (LNT-219)
+- REVIEWED_BY <- [Commit:627f047759](../HLP/commits/627f047759.md) Guard release notes page handling (HLP-213)
+- REVIEWED_BY <- [Commit:72c04187b4](../TLY/commits/72c04187b4.md) TLY-200, TLY-199: log the proration
+- REVIEWED_BY <- [Commit:79a5d26d81](../HLP/commits/79a5d26d81.md) Add a test for the article feedback (HLP-120)
+- REVIEWED_BY <- [Commit:84661ef796](../HLP/commits/84661ef796.md) Simplify the satisfaction survey (HLP-166, HLP-153)
+- REVIEWED_BY <- [Commit:8538b6fe88](../LNT/commits/8538b6fe88.md) Add a test for the share sheet (LNT-59)
+- REVIEWED_BY <- [Commit:8673b012a8](../TLY/commits/8673b012a8.md) Guard invoice PDF handling (TLY-127)
+- REVIEWED_BY <- [Commit:91224bc715](../LNT/commits/91224bc715.md) Add a test for the fingerprint unlock (LNT-156)
+- REVIEWED_BY <- [Commit:9686d46fe3](../HLP/commits/9686d46fe3.md) Clean up the help widget (HLP-36)
+- REVIEWED_BY <- [Commit:9726bf52eb](../LNT/commits/9726bf52eb.md) Fix the sign in screen (LNT-95)
+- REVIEWED_BY <- [Commit:9861c75d15](../HLP/commits/9861c75d15.md) Add a test for the contact form (HLP-236)
+- REVIEWED_BY <- [Commit:9bcb48dc8f](../TLY/commits/9bcb48dc8f.md) Refactor receipt handling (TLY-96)
+- REVIEWED_BY <- [Commit:9d38263e04](../HLP/commits/9d38263e04.md) Fix the reply macro (HLP-176)
+- REVIEWED_BY <- [Commit:9dae4a55f4](../LNT/commits/9dae4a55f4.md) Retry the app badge (LNT-88)
+- REVIEWED_BY <- [Commit:9e2b69704d](../TLY/commits/9e2b69704d.md) Add a test for the coupon (TLY-235)
+- REVIEWED_BY <- [Commit:a28b53ef82](../TLY/commits/a28b53ef82.md) Speed up the receipt (TLY-14)
+- REVIEWED_BY <- [Commit:a5a9f72095](../HLP/commits/a5a9f72095.md) Add a test for the satisfaction survey (HLP-153)
+- REVIEWED_BY <- [Commit:a5c50e881c](../TLY/commits/a5c50e881c.md) Fix the plan change page (TLY-98, TLY-61)
+- REVIEWED_BY <- [Commit:a9bbcfb1a5](../LNT/commits/a9bbcfb1a5.md) Handle the push notification (LNT-72)
+- REVIEWED_BY <- [Commit:aa5ea13477](../LNT/commits/aa5ea13477.md) Clean up the deep link (LNT-114)
+- REVIEWED_BY <- [Commit:ab57c92188](../LNT/commits/ab57c92188.md) Add a test for the push notification (LNT-3)
+- REVIEWED_BY <- [Commit:ab5f138da4](../TLY/commits/ab5f138da4.md) Simplify the receipt (TLY-174)
+- REVIEWED_BY <- [Commit:abdd7e7ca1](../LNT/commits/abdd7e7ca1.md) LNT-162: simplify the search bar
+- REVIEWED_BY <- [Commit:ae30a3b15c](../TLY/commits/ae30a3b15c.md) TLY-44: handle the card update form
+- REVIEWED_BY <- [Commit:b50ff7c7ee](../HLP/commits/b50ff7c7ee.md) HLP-88: clean up the satisfaction survey
+- REVIEWED_BY <- [Commit:bb3a4dd7af](../LNT/commits/bb3a4dd7af.md) LNT-80: fix the share sheet
+- REVIEWED_BY <- [Commit:bd9019d3d6](../LNT/commits/bd9019d3d6.md) LNT-143: log the session token
+- REVIEWED_BY <- [Commit:bef6d64a6a](../LNT/commits/bef6d64a6a.md) Clean up home widget handling (LNT-188)
+- REVIEWED_BY <- [Commit:c147bb1379](../HLP/commits/c147bb1379.md) Add a test for the billing email (HLP-177)
+- REVIEWED_BY <- [Commit:c1653ad1a9](../LNT/commits/c1653ad1a9.md) Guard settings screen handling (LNT-15)
+- REVIEWED_BY <- [Commit:c38dad8bdb](../HLP/commits/c38dad8bdb.md) Fix the community forum (HLP-102)
+- REVIEWED_BY <- [Commit:c4d4b04af8](../LNT/commits/c4d4b04af8.md) LNT-87: fix the deep link
+- REVIEWED_BY <- [Commit:c5135e3450](../HLP/commits/c5135e3450.md) Log the release notes page (HLP-129)
+- REVIEWED_BY <- [Commit:cf5e1b2cfe](../LNT/commits/cf5e1b2cfe.md) Clear the token cache on the first launch after a reset (LNT-4)
+- REVIEWED_BY <- [Commit:d1db1fe5d7](../HLP/commits/d1db1fe5d7.md) Fix the billing email (HLP-113)
+- REVIEWED_BY <- [Commit:d52f79fcfa](../LNT/commits/d52f79fcfa.md) LNT-231: retry the home widget
+- REVIEWED_BY <- [Commit:dd2f2abbc8](../LNT/commits/dd2f2abbc8.md) Add a test for the fingerprint unlock (LNT-156)
+- REVIEWED_BY <- [Commit:de20381c81](../HLP/commits/de20381c81.md) Fix the help widget (HLP-30)
+- REVIEWED_BY <- [Commit:df53135a69](../LNT/commits/df53135a69.md) Clean up the fingerprint unlock (LNT-41, LNT-195)
+- REVIEWED_BY <- [Commit:e0d6be6169](../LNT/commits/e0d6be6169.md) Clean up the settings screen (LNT-76, LNT-15)
+- REVIEWED_BY <- [Commit:e54dd29655](../LNT/commits/e54dd29655.md) Add a test for the note editor (LNT-117)
+- REVIEWED_BY <- [Commit:f351a1b956](../HLP/commits/f351a1b956.md) Guard contact form handling (HLP-236)
+- REVIEWED_BY <- [Commit:f38f3b3ff6](../LNT/commits/f38f3b3ff6.md) Speed up the sign in screen (LNT-119)
+- REVIEWED_BY <- [Commit:f4123c6a65](../HLP/commits/f4123c6a65.md) Add a test for the billing email (HLP-44)
+- REVIEWED_BY <- [Commit:f44a2487a3](../TLY/commits/f44a2487a3.md) TLY-101: refactor the usage meter
+- REVIEWED_BY <- [Commit:fd0e79c6c2](../LNT/commits/fd0e79c6c2.md) Speed up the offline cache (LNT-216)
+- REVIEWED_BY <- [Commit:fd202bb49f](../TLY/commits/fd202bb49f.md) Speed up payout report handling (TLY-204)

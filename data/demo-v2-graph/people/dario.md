@@ -1,0 +1,242 @@
+---
+_id: "Person:dario"
+_label: "Person"
+handle: "dario"
+name: "Dario Underhay"
+role: "human"
+---
+
+# dario Dario Underhay
+
+Human. Member of LDR, TLY.
+
+## Links
+
+- MEMBER_OF -> [Project:LDR](../LDR/README.md) (private) Leadership
+- MEMBER_OF -> [Project:TLY](../TLY/README.md) Billing
+- ASSIGNED_TO <- [Ticket:LDR-10](../LDR/tickets/LDR-10.md) (private) Reorg draft for plan Corvantis: Accounts and sign-in and Billing
+- ASSIGNED_TO <- [Ticket:LDR-11](../LDR/tickets/LDR-11.md) (private) Hiring plan Fennovar for Platform and deploys
+- ASSIGNED_TO <- [Ticket:LDR-110](../LDR/tickets/LDR-110.md) (private) Plan Mordessa launch waits on the chat widget in Help center
+- ASSIGNED_TO <- [Ticket:LDR-115](../LDR/tickets/LDR-115.md) (private) Board asks about the support inbox problems in Help center (plan Everlune)
+- ASSIGNED_TO <- [Ticket:LDR-116](../LDR/tickets/LDR-116.md) (private) Approve plan Emberwick: the office move
+- ASSIGNED_TO <- [Ticket:LDR-15](../LDR/tickets/LDR-15.md) (private) Salary review for Billing (plan Rovanelle)
+- ASSIGNED_TO <- [Ticket:LDR-20](../LDR/tickets/LDR-20.md) (private) The partner pilot under plan Brisenthal needs the report chart fixed first
+- ASSIGNED_TO <- [Ticket:LDR-24](../LDR/tickets/LDR-24.md) (private) Plan Ostravelle launch waits on the export worker in Exports and reports
+- ASSIGNED_TO <- [Ticket:LDR-32](../LDR/tickets/LDR-32.md) (private) Board asks about the proration problems in Billing (plan Pellucine)
+- ASSIGNED_TO <- [Ticket:LDR-33](../LDR/tickets/LDR-33.md) (private) The partner pilot under plan Emberwick needs the export worker fixed first
+- ASSIGNED_TO <- [Ticket:LDR-43](../LDR/tickets/LDR-43.md) (private) Approve plan Orrindel: the conference budget
+- ASSIGNED_TO <- [Ticket:LDR-45](../LDR/tickets/LDR-45.md) (private) Plan Jessamor launch waits on the contact form in Help center
+- ASSIGNED_TO <- [Ticket:LDR-49](../LDR/tickets/LDR-49.md) (private) Board update on Search (plan Wenderquay)
+- ASSIGNED_TO <- [Ticket:LDR-50](../LDR/tickets/LDR-50.md) (private) Plan Bramquist launch waits on the article feedback in Help center
+- ASSIGNED_TO <- [Ticket:LDR-53](../LDR/tickets/LDR-53.md) (private) Renew the email delivery contract (plan Perimore)
+- ASSIGNED_TO <- [Ticket:LDR-58](../LDR/tickets/LDR-58.md) (private) Renew the translation contract (plan Xanthelle)
+- ASSIGNED_TO <- [Ticket:LDR-61](../LDR/tickets/LDR-61.md) (private) Contract change needed before the report template fix ships (plan Dunvarrow)
+- ASSIGNED_TO <- [Ticket:LDR-64](../LDR/tickets/LDR-64.md) (private) Board asks about the secrets store problems in Platform and deploys (plan Quillon)
+- ASSIGNED_TO <- [Ticket:LDR-7](../LDR/tickets/LDR-7.md) (private) Plan Calvenna launch waits on the search bar in Help center
+- ASSIGNED_TO <- [Ticket:LDR-8](../LDR/tickets/LDR-8.md) (private) Escalation from the partner pilot under plan Mordessa about the billing email
+- ASSIGNED_TO <- [Ticket:LDR-89](../LDR/tickets/LDR-89.md) (private) Budget sign-off for the synonyms list work in Search (plan Jessamor)
+- ASSIGNED_TO <- [Ticket:LDR-91](../LDR/tickets/LDR-91.md) (private) Hiring plan Vessaro for Billing
+- ASSIGNED_TO <- [Ticket:LDR-95](../LDR/tickets/LDR-95.md) (private) Escalation from the partner pilot under plan Vessaro about the currency rounding
+- ASSIGNED_TO <- [Ticket:LDR-96](../LDR/tickets/LDR-96.md) (private) Plan Vessaro launch waits on the worker pool in Platform and deploys
+- ASSIGNED_TO <- [Ticket:LDR-98](../LDR/tickets/LDR-98.md) (private) The partner pilot under plan Yarrowmede needs the usage meter fixed first
+- ASSIGNED_TO <- [Ticket:TLY-101](../TLY/tickets/TLY-101.md) Usage meter is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-11](../TLY/tickets/TLY-11.md) Refund has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-130](../TLY/tickets/TLY-130.md) Usage meter ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-153](../TLY/tickets/TLY-153.md) Credit note shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-154](../TLY/tickets/TLY-154.md) Plan change page is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-160](../TLY/tickets/TLY-160.md) Currency rounding counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-179](../TLY/tickets/TLY-179.md) Receipt breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-18](../TLY/tickets/TLY-18.md) Proration skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-193](../TLY/tickets/TLY-193.md) Invoice PDF charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-194](../TLY/tickets/TLY-194.md) Card update form breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-214](../TLY/tickets/TLY-214.md) Payment retry is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-218](../TLY/tickets/TLY-218.md) Coupon skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-224](../TLY/tickets/TLY-224.md) Payment retry is wrong for annual plans
+- ASSIGNED_TO <- [Ticket:TLY-229](../TLY/tickets/TLY-229.md) Refund breaks on a plan change
+- ASSIGNED_TO <- [Ticket:TLY-232](../TLY/tickets/TLY-232.md) Payment retry fails for some cards
+- ASSIGNED_TO <- [Ticket:TLY-37](../TLY/tickets/TLY-37.md) Usage meter fails for some cards
+- ASSIGNED_TO <- [Ticket:TLY-38](../TLY/tickets/TLY-38.md) Dunning email is wrong for annual plans
+- ASSIGNED_TO <- [Ticket:TLY-5](../TLY/tickets/TLY-5.md) Store money as integer minor units
+- ASSIGNED_TO <- [Ticket:TLY-56](../TLY/tickets/TLY-56.md) Usage meter shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-7](../TLY/tickets/TLY-7.md) Payment retry is late by a day
+- ASSIGNED_TO <- [Ticket:TLY-73](../TLY/tickets/TLY-73.md) Proration times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-78](../TLY/tickets/TLY-78.md) Dunning email is late by a day
+- ASSIGNED_TO <- [Ticket:TLY-79](../TLY/tickets/TLY-79.md) Refund fails for some cards
+- ASSIGNED_TO <- [Ticket:TLY-88](../TLY/tickets/TLY-88.md) Proration charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-99](../TLY/tickets/TLY-99.md) Card update form charges the old price
+- AUTHORED_BY <- [Commit:0305f5d114](../TLY/commits/0305f5d114.md) Fix the currency rounding (TLY-51, TLY-9)
+- AUTHORED_BY <- [Commit:03c8d69a58](../TLY/commits/03c8d69a58.md) TLY-225: log the billing email
+- AUTHORED_BY <- [Commit:09d5c06354](../LDR/commits/09d5c06354.md) (private) Update the plan Pellucine sheet (LDR-32, LDR-114)
+- AUTHORED_BY <- [Commit:0aca233aeb](../TLY/commits/0aca233aeb.md) Guard dunning email handling (TLY-38)
+- AUTHORED_BY <- [Commit:2d161bb40b](../TLY/commits/2d161bb40b.md) TLY-183: refactor the payout report
+- AUTHORED_BY <- [Commit:2dad59a284](../TLY/commits/2dad59a284.md) TLY-104: handle the tax line
+- AUTHORED_BY <- [Commit:395cd66b59](../LDR/commits/395cd66b59.md) (private) Record the plan Corvantis decision (LDR-10)
+- AUTHORED_BY <- [Commit:475b08e707](../TLY/commits/475b08e707.md) Add a test for the payout report (TLY-216)
+- AUTHORED_BY <- [Commit:490d8c9cea](../TLY/commits/490d8c9cea.md) TLY-160: guard the currency rounding
+- AUTHORED_BY <- [Commit:4a90fc2095](../TLY/commits/4a90fc2095.md) Add a test for the coupon (TLY-123, TLY-23)
+- AUTHORED_BY <- [Commit:5f9f9dc834](../TLY/commits/5f9f9dc834.md) Clean up tax line handling (TLY-84)
+- AUTHORED_BY <- [Commit:61fde4c9fd](../LDR/commits/61fde4c9fd.md) (private) Update the plan Ulvermere sheet (LDR-5, LDR-45)
+- AUTHORED_BY <- [Commit:6d0eee0886](../LDR/commits/6d0eee0886.md) (private) Update the plan Perimore sheet (LDR-42)
+- AUTHORED_BY <- [Commit:86cafcea30](../LDR/commits/86cafcea30.md) (private) Record the plan Lisseraine decision (LDR-100)
+- AUTHORED_BY <- [Commit:87be910478](../TLY/commits/87be910478.md) TLY-184: refactor the tax line
+- AUTHORED_BY <- [Commit:8834b756b8](../LDR/commits/8834b756b8.md) (private) Add notes for plan Lunaveil (LDR-78)
+- AUTHORED_BY <- [Commit:8b4ab10a33](../LDR/commits/8b4ab10a33.md) (private) Update the plan Sablethorn sheet (LDR-68)
+- AUTHORED_BY <- [Commit:8fec2fe434](../TLY/commits/8fec2fe434.md) TLY-84: retry the tax line
+- AUTHORED_BY <- [Commit:90023cfc75](../TLY/commits/90023cfc75.md) Simplify currency rounding handling (TLY-100)
+- AUTHORED_BY <- [Commit:9034557b2e](../TLY/commits/9034557b2e.md) Add a test for the payment retry (TLY-105)
+- AUTHORED_BY <- [Commit:97aefc9ca3](../TLY/commits/97aefc9ca3.md) Retry the plan change page (TLY-154, TLY-142)
+- AUTHORED_BY <- [Commit:98fcf8a303](../TLY/commits/98fcf8a303.md) Store amounts as integer minor units (TLY-5)
+- AUTHORED_BY <- [Commit:9b3e1af3dc](../TLY/commits/9b3e1af3dc.md) TLY-109: clean up the billing email
+- AUTHORED_BY <- [Commit:9b6ccc4d2e](../TLY/commits/9b6ccc4d2e.md) Retry billing email handling (TLY-150)
+- AUTHORED_BY <- [Commit:a4278ef0cc](../TLY/commits/a4278ef0cc.md) Add a test for the receipt (TLY-226)
+- AUTHORED_BY <- [Commit:ac682b8676](../LDR/commits/ac682b8676.md) (private) Add notes for plan Emberwick (LDR-87)
+- AUTHORED_BY <- [Commit:b5b229ec63](../TLY/commits/b5b229ec63.md) TLY-189, TLY-100: refactor the currency rounding
+- AUTHORED_BY <- [Commit:b89c9b45af](../TLY/commits/b89c9b45af.md) TLY-122: log the proration
+- AUTHORED_BY <- [Commit:bb7579ccd9](../TLY/commits/bb7579ccd9.md) Add a test for the usage meter (TLY-54)
+- AUTHORED_BY <- [Commit:bfdae68627](../TLY/commits/bfdae68627.md) TLY-187: handle the credit note
+- AUTHORED_BY <- [Commit:c383d51d39](../TLY/commits/c383d51d39.md) Clean up the payout report (TLY-185)
+- AUTHORED_BY <- [Commit:cd6eb92088](../TLY/commits/cd6eb92088.md) Add a test for the tax line (TLY-104, TLY-124)
+- AUTHORED_BY <- [Commit:cea09d93ae](../LDR/commits/cea09d93ae.md) (private) Record the plan Xanthelle decision (LDR-48)
+- AUTHORED_BY <- [Commit:cf5b3ca3e0](../TLY/commits/cf5b3ca3e0.md) Simplify the card update form (TLY-81)
+- AUTHORED_BY <- [Commit:d096b73cbf](../LDR/commits/d096b73cbf.md) (private) Update the plan Fennovar sheet (LDR-92)
+- AUTHORED_BY <- [Commit:d3e0153174](../TLY/commits/d3e0153174.md) TLY-87, TLY-195: clean up the refund
+- AUTHORED_BY <- [Commit:d80b6fa66f](../LDR/commits/d80b6fa66f.md) (private) Update the plan Quenterly sheet (LDR-76)
+- AUTHORED_BY <- [Commit:e1d6458d72](../TLY/commits/e1d6458d72.md) Speed up the tax line (TLY-91)
+- AUTHORED_BY <- [Commit:e3bafef1f1](../TLY/commits/e3bafef1f1.md) Retry dunning email handling (TLY-83, TLY-131)
+- AUTHORED_BY <- [Commit:e6e21a0ca0](../TLY/commits/e6e21a0ca0.md) Handle the billing email (TLY-47)
+- AUTHORED_BY <- [Commit:ee3618c9e4](../TLY/commits/ee3618c9e4.md) Add a test for the usage meter (TLY-197)
+- AUTHORED_BY <- [Commit:f50ba064a6](../TLY/commits/f50ba064a6.md) Add a test for the dunning email (TLY-1)
+- AUTHORED_BY <- [Commit:f95a44ca9c](../TLY/commits/f95a44ca9c.md) Retry refund handling (TLY-25)
+- AUTHORED_BY <- [Commit:fdc000c0e8](../TLY/commits/fdc000c0e8.md) Add a test for the credit note (TLY-186)
+- AUTHORED_BY <- [Commit:fdc86a8be9](../LDR/commits/fdc86a8be9.md) (private) Record the plan Lisseraine decision (LDR-99)
+- AUTHORED_BY <- [Doc:docs/billing/billing-email-debugging.md](../TLY/docs/billing-email-debugging.md) Debugging the billing email
+- AUTHORED_BY <- [Doc:docs/billing/billing-email-faq.md](../TLY/docs/billing-email-faq.md) Billing email questions
+- AUTHORED_BY <- [Doc:docs/billing/card-update-form-limits.md](../TLY/docs/card-update-form-limits.md) Card update form limits
+- AUTHORED_BY <- [Doc:docs/billing/coupon-limits.md](../TLY/docs/coupon-limits.md) Coupon limits
+- AUTHORED_BY <- [Doc:docs/billing/coupon-runbook.md](../TLY/docs/coupon-runbook.md) Coupon runbook
+- AUTHORED_BY <- [Doc:docs/billing/currency-rounding-limits.md](../TLY/docs/currency-rounding-limits.md) Currency rounding limits
+- AUTHORED_BY <- [Doc:docs/billing/money.md](../TLY/docs/money.md) Money and rounding
+- AUTHORED_BY <- [Doc:docs/billing/payout-report-runbook.md](../TLY/docs/payout-report-runbook.md) Payout report runbook
+- AUTHORED_BY <- [Doc:docs/billing/plan-change-page-debugging.md](../TLY/docs/plan-change-page-debugging.md) Debugging the plan change page
+- AUTHORED_BY <- [Doc:docs/billing/plan-change-page-limits.md](../TLY/docs/plan-change-page-limits.md) Plan change page limits
+- AUTHORED_BY <- [Doc:docs/billing/proration-overview.md](../TLY/docs/proration-overview.md) How the proration works
+- AUTHORED_BY <- [Doc:docs/billing/receipt-limits.md](../TLY/docs/receipt-limits.md) Receipt limits
+- AUTHORED_BY <- [Doc:docs/leadership/board-halvorine.md](../LDR/docs/board-halvorine.md) (private) Board notes on plan Halvorine
+- AUTHORED_BY <- [Doc:docs/leadership/board-ostravelle.md](../LDR/docs/board-ostravelle.md) (private) Board notes on plan Ostravelle
+- AUTHORED_BY <- [Doc:docs/leadership/contract-caskaline.md](../LDR/docs/contract-caskaline.md) (private) Contract notes for plan Caskaline
+- AUTHORED_BY <- [Doc:docs/leadership/contract-dunvarrow.md](../LDR/docs/contract-dunvarrow.md) (private) Contract notes for plan Dunvarrow
+- AUTHORED_BY <- [Doc:docs/leadership/contract-kelvarin.md](../LDR/docs/contract-kelvarin.md) (private) Contract notes for plan Kelvarin
+- AUTHORED_BY <- [Doc:docs/leadership/contract-lunaveil.md](../LDR/docs/contract-lunaveil.md) (private) Contract notes for plan Lunaveil
+- AUTHORED_BY <- [Doc:docs/leadership/contract-ondrevar.md](../LDR/docs/contract-ondrevar.md) (private) Contract notes for plan Ondrevar
+- AUTHORED_BY <- [Doc:docs/leadership/contract-pellucine.md](../LDR/docs/contract-pellucine.md) (private) Contract notes for plan Pellucine
+- AUTHORED_BY <- [Doc:docs/leadership/contract-yarrowmede.md](../LDR/docs/contract-yarrowmede.md) (private) Contract notes for plan Yarrowmede
+- AUTHORED_BY <- [Doc:docs/leadership/hiring-bramquist.md](../LDR/docs/hiring-bramquist.md) (private) Hiring plan Bramquist
+- AUTHORED_BY <- [Doc:docs/leadership/pilot-isteroth.md](../LDR/docs/pilot-isteroth.md) (private) Partner pilot under plan Isteroth
+- AUTHORED_BY <- [Doc:docs/leadership/pilot-varrowind.md](../LDR/docs/pilot-varrowind.md) (private) Partner pilot under plan Varrowind
+- AUTHORED_BY <- [Doc:docs/leadership/plan-everlune-budget.md](../LDR/docs/plan-everlune-budget.md) (private) Plan Everlune: budget notes
+- AUTHORED_BY <- [Doc:docs/leadership/plan-yarrowmede-budget.md](../LDR/docs/plan-yarrowmede-budget.md) (private) Plan Yarrowmede: budget notes
+- DECIDED_BY <- [Decision:D-128](../LDR/decisions/D-128.md) (private) Plan Mordessa: we delay it to next quarter.
+- DECIDED_BY <- [Decision:D-186](../LDR/decisions/D-186.md) (private) Plan Emberwick: we renew for one year only.
+- DECIDED_BY <- [Decision:D-197](../LDR/decisions/D-197.md) (private) Plan Vessaro: we delay it to next quarter.
+- DECIDED_BY <- [Decision:D-22](../TLY/decisions/D-22.md) Money is stored as whole numbers of each currency's smallest unit, and refunds round half to even.
+- DECIDED_BY <- [Decision:D-233](../LDR/decisions/D-233.md) (private) Plan Emberwick: we approve it as proposed.
+- DECIDED_BY <- [Decision:D-259](../TLY/decisions/D-259.md) For the refund, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-287](../TLY/decisions/D-287.md) For the payout report, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-318](../LDR/decisions/D-318.md) (private) Plan Perimore: we renew for one year only.
+- DECIDED_BY <- [Decision:D-355](../TLY/decisions/D-355.md) For the proration, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-365](../LDR/decisions/D-365.md) (private) Plan Xanthelle: we delay it to next quarter.
+- DECIDED_BY <- [Decision:D-369](../LDR/decisions/D-369.md) (private) Plan Bramquist: we move the money from the conference budget.
+- DECIDED_BY <- [Decision:D-403](../LDR/decisions/D-403.md) (private) Plan Perimore: we renew for one year only.
+- DECIDED_BY <- [Decision:D-411](../LDR/decisions/D-411.md) (private) Plan Dunvarrow: we move the money from the conference budget.
+- DECIDED_BY <- [Decision:D-439](../LDR/decisions/D-439.md) (private) Plan Quillon: we make the offer at the top of the band.
+- DECIDED_BY <- [Decision:D-452](../LDR/decisions/D-452.md) (private) Plan Rovanelle: we move the money from the conference budget.
+- DECIDED_BY <- [Decision:D-464](../LDR/decisions/D-464.md) (private) Plan Corvantis: we make the offer at the top of the band.
+- DECIDED_BY <- [Decision:D-484](../TLY/decisions/D-484.md) For the credit note, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-493](../LDR/decisions/D-493.md) (private) Plan Ondrevar: we move the money from the conference budget.
+- DECIDED_BY <- [Decision:D-497](../TLY/decisions/D-497.md) For the credit note, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-504](../TLY/decisions/D-504.md) For the payment retry, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-511](../TLY/decisions/D-511.md) For the dunning email, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-538](../TLY/decisions/D-538.md) For the refund, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-562](../TLY/decisions/D-562.md) For the usage meter, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-574](../LDR/decisions/D-574.md) (private) Plan Wenderquay: we make the offer at the top of the band.
+- REPORTED_BY <- [Ticket:HLP-215](../HLP/tickets/HLP-215.md) Tag editor shows English to everyone
+- REPORTED_BY <- [Ticket:LDR-102](../LDR/tickets/LDR-102.md) (private) Board update on Help center (plan Everlune)
+- REPORTED_BY <- [Ticket:LDR-116](../LDR/tickets/LDR-116.md) (private) Approve plan Emberwick: the office move
+- REPORTED_BY <- [Ticket:LDR-13](../LDR/tickets/LDR-13.md) (private) Budget sign-off for the report filter work in Exports and reports (plan Varrowind)
+- REPORTED_BY <- [Ticket:LDR-22](../LDR/tickets/LDR-22.md) (private) Contract change needed before the status page fix ships (plan Perimore)
+- REPORTED_BY <- [Ticket:LDR-29](../LDR/tickets/LDR-29.md) (private) Plan Dunvarrow launch waits on the login history in Accounts and sign-in
+- REPORTED_BY <- [Ticket:LDR-30](../LDR/tickets/LDR-30.md) (private) Renew the hosting contract (plan Lunaveil)
+- REPORTED_BY <- [Ticket:LDR-36](../LDR/tickets/LDR-36.md) (private) Hire for the community forum rewrite in Help center (plan Rovanelle)
+- REPORTED_BY <- [Ticket:LDR-38](../LDR/tickets/LDR-38.md) (private) Escalation from the partner pilot under plan Ulvermere about the password reset
+- REPORTED_BY <- [Ticket:LDR-44](../LDR/tickets/LDR-44.md) (private) Board update on Platform and deploys (plan Bramquist)
+- REPORTED_BY <- [Ticket:LDR-45](../LDR/tickets/LDR-45.md) (private) Plan Jessamor launch waits on the contact form in Help center
+- REPORTED_BY <- [Ticket:LDR-59](../LDR/tickets/LDR-59.md) (private) Offer for the support manager candidate (plan Ondrevar)
+- REPORTED_BY <- [Ticket:LDR-61](../LDR/tickets/LDR-61.md) (private) Contract change needed before the report template fix ships (plan Dunvarrow)
+- REPORTED_BY <- [Ticket:LDR-66](../LDR/tickets/LDR-66.md) (private) Board asks about the ranking problems in Search (plan Quillon)
+- REPORTED_BY <- [Ticket:LDR-68](../LDR/tickets/LDR-68.md) (private) Salary review for Exports and reports (plan Sablethorn)
+- REPORTED_BY <- [Ticket:LDR-75](../LDR/tickets/LDR-75.md) (private) Salary review for Mobile app (plan Sablethorn)
+- REPORTED_BY <- [Ticket:LDR-76](../LDR/tickets/LDR-76.md) (private) Board asks about the role editor problems in Accounts and sign-in (plan Quenterly)
+- REPORTED_BY <- [Ticket:LDR-91](../LDR/tickets/LDR-91.md) (private) Hiring plan Vessaro for Billing
+- REPORTED_BY <- [Ticket:LDR-94](../LDR/tickets/LDR-94.md) (private) Board update on Accounts and sign-in (plan Emberwick)
+- REPORTED_BY <- [Ticket:LDR-95](../LDR/tickets/LDR-95.md) (private) Escalation from the partner pilot under plan Vessaro about the currency rounding
+- REPORTED_BY <- [Ticket:LNT-27](../LNT/tickets/LNT-27.md) Note editor shows stale data
+- REPORTED_BY <- [Ticket:OPS-38](../OPS/tickets/OPS-38.md) Job queue keeps old secrets
+- REPORTED_BY <- [Ticket:QRY-118](../QRY/tickets/QRY-118.md) Warehouse sync cuts off long names
+- REPORTED_BY <- [Ticket:QRY-127](../QRY/tickets/QRY-127.md) CSV export runs after the account is closed
+- REPORTED_BY <- [Ticket:QRY-150](../QRY/tickets/QRY-150.md) Report scheduler has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-226](../QRY/tickets/QRY-226.md) Audit log export uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-14](../SRH/tickets/SRH-14.md) Facet count lags behind new items
+- REPORTED_BY <- [Ticket:SRH-162](../SRH/tickets/SRH-162.md) Reindex job returns deleted items
+- REPORTED_BY <- [Ticket:SRH-194](../SRH/tickets/SRH-194.md) Ranking returns deleted items
+- REPORTED_BY <- [Ticket:SRH-31](../SRH/tickets/SRH-31.md) Query parser ranks old items first
+- REPORTED_BY <- [Ticket:SRH-94](../SRH/tickets/SRH-94.md) Search bar shows results from another workspace
+- REPORTED_BY <- [Ticket:TLY-10](../TLY/tickets/TLY-10.md) Invoice emails go out before the PDF is ready
+- REPORTED_BY <- [Ticket:TLY-106](../TLY/tickets/TLY-106.md) Card update form times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-110](../TLY/tickets/TLY-110.md) Coupon fails for some cards
+- REPORTED_BY <- [Ticket:TLY-111](../TLY/tickets/TLY-111.md) Usage meter fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-136](../TLY/tickets/TLY-136.md) Plan change page fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-143](../TLY/tickets/TLY-143.md) Coupon ignores the discount
+- REPORTED_BY <- [Ticket:TLY-148](../TLY/tickets/TLY-148.md) Billing email skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-170](../TLY/tickets/TLY-170.md) Payout report counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-173](../TLY/tickets/TLY-173.md) Dunning email charges the old price
+- REPORTED_BY <- [Ticket:TLY-174](../TLY/tickets/TLY-174.md) Receipt counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-187](../TLY/tickets/TLY-187.md) Credit note ignores the discount
+- REPORTED_BY <- [Ticket:TLY-191](../TLY/tickets/TLY-191.md) Currency rounding times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-192](../TLY/tickets/TLY-192.md) Tax line is late by a day
+- REPORTED_BY <- [Ticket:TLY-196](../TLY/tickets/TLY-196.md) Usage meter misses the VAT number
+- REPORTED_BY <- [Ticket:TLY-2](../TLY/tickets/TLY-2.md) Refunds are rounded to the wrong cent for JPY
+- REPORTED_BY <- [Ticket:TLY-21](../TLY/tickets/TLY-21.md) Credit note fails for some cards
+- REPORTED_BY <- [Ticket:TLY-219](../TLY/tickets/TLY-219.md) Invoice PDF skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-222](../TLY/tickets/TLY-222.md) Invoice PDF breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-4](../TLY/tickets/TLY-4.md) Tax line rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-5](../TLY/tickets/TLY-5.md) Store money as integer minor units
+- REPORTED_BY <- [Ticket:TLY-6](../TLY/tickets/TLY-6.md) Payment retry shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-60](../TLY/tickets/TLY-60.md) Plan change page misses the VAT number
+- REPORTED_BY <- [Ticket:TLY-95](../TLY/tickets/TLY-95.md) Plan change page shows stale data
+- REVIEWED_BY <- [Commit:085be1bb3e](../LDR/commits/085be1bb3e.md) (private) Add notes for plan Marquelle (LDR-72)
+- REVIEWED_BY <- [Commit:1ad95a21b7](../TLY/commits/1ad95a21b7.md) Add a test for the receipt (TLY-230)
+- REVIEWED_BY <- [Commit:3210ecf088](../TLY/commits/3210ecf088.md) Add a test for the usage meter (TLY-37)
+- REVIEWED_BY <- [Commit:40845cb582](../TLY/commits/40845cb582.md) Send an idempotency key with every payment retry (TLY-8)
+- REVIEWED_BY <- [Commit:41921742ac](../LDR/commits/41921742ac.md) (private) Add notes for plan Tirrenwold (LDR-41, LDR-62)
+- REVIEWED_BY <- [Commit:4a95b1962e](../LDR/commits/4a95b1962e.md) (private) Add notes for plan Perimore (LDR-22, LDR-103)
+- REVIEWED_BY <- [Commit:4f92eaecaf](../TLY/commits/4f92eaecaf.md) Add a test for the tax line (TLY-104)
+- REVIEWED_BY <- [Commit:51f8a55b61](../TLY/commits/51f8a55b61.md) Add a test for the usage meter (TLY-92)
+- REVIEWED_BY <- [Commit:5fa4cb324d](../TLY/commits/5fa4cb324d.md) Retry card update form handling (TLY-40)
+- REVIEWED_BY <- [Commit:68bd4b0b6c](../LDR/commits/68bd4b0b6c.md) (private) Update the plan Emberwick sheet (LDR-57)
+- REVIEWED_BY <- [Commit:69d5de3447](../LDR/commits/69d5de3447.md) (private) Record the plan Jessamor decision (LDR-89)
+- REVIEWED_BY <- [Commit:771cca0da7](../TLY/commits/771cca0da7.md) TLY-103, TLY-173: retry the dunning email
+- REVIEWED_BY <- [Commit:7d4ec6efb8](../LDR/commits/7d4ec6efb8.md) (private) Update the plan Xanthelle sheet (LDR-48)
+- REVIEWED_BY <- [Commit:7fd7c1a441](../TLY/commits/7fd7c1a441.md) Add a test for the credit note (TLY-165)
+- REVIEWED_BY <- [Commit:98f868de2f](../TLY/commits/98f868de2f.md) Add a test for the billing email (TLY-150, TLY-172)
+- REVIEWED_BY <- [Commit:9bcdca53a9](../TLY/commits/9bcdca53a9.md) Speed up the payment retry (TLY-27)
+- REVIEWED_BY <- [Commit:9e0ffbd33f](../TLY/commits/9e0ffbd33f.md) Clean up the payout report (TLY-185)
+- REVIEWED_BY <- [Commit:b3ee5e6344](../TLY/commits/b3ee5e6344.md) Retry the payout report (TLY-185)
+- REVIEWED_BY <- [Commit:cb489ad712](../TLY/commits/cb489ad712.md) TLY-202, TLY-171: clean up the receipt
+- REVIEWED_BY <- [Commit:cd0b7f3b0d](../LDR/commits/cd0b7f3b0d.md) (private) Record the plan Fennovar decision (LDR-11)
+- REVIEWED_BY <- [Commit:dc7e1a0bbe](../TLY/commits/dc7e1a0bbe.md) Guard the tax line (TLY-234)
+- REVIEWED_BY <- [Commit:e903d1cc70](../TLY/commits/e903d1cc70.md) TLY-141: clean up the refund
+- REVIEWED_BY <- [Commit:f0a5d07a94](../TLY/commits/f0a5d07a94.md) TLY-26: simplify the invoice PDF
+- REVIEWED_BY <- [Commit:f3ef3ae486](../TLY/commits/f3ef3ae486.md) Retry the credit note (TLY-158, TLY-24)
+- REVIEWED_BY <- [Commit:f575254d91](../LDR/commits/f575254d91.md) (private) Add notes for plan Vessaro (LDR-91, LDR-106)
+- REVIEWED_BY <- [Commit:f8090e9594](../TLY/commits/f8090e9594.md) Guard card update form handling (TLY-152)
+- REVIEWED_BY <- [Commit:fe1133bb12](../TLY/commits/fe1133bb12.md) Handle tax line handling (TLY-234)
