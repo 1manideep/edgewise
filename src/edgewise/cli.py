@@ -690,6 +690,58 @@ def ratchet_grant(
     )
 
 
+@app.command("ratchet-measure")
+def ratchet_measure(
+    recorded: Annotated[
+        list[Path],
+        typer.Argument(
+            help="Recorded conversations: <question id>.jsonl files, or folders such as a bench run."
+        ),
+    ],
+    store: Annotated[Path, typer.Option("--store", help="The store the agent walked.")] = Path(
+        "data/demo-v2-crew.rl"
+    ),
+    scope_file: Annotated[
+        Path, typer.Option("--scope", help="The scope of the grant the agent walked with.")
+    ] = Path("bench/v2/scope-open.toml"),
+    questions: Annotated[
+        Path | None,
+        typer.Option("--questions", help="The question file, for the nodes each answer needs."),
+    ] = Path("bench/v2/questions-dev.toml"),
+    arm: Annotated[str, typer.Option("--arm", help="Whose conversations to read in a bench run.")] = "E",
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Also write the result as JSON here.")
+    ] = None,
+) -> None:
+    """Measure the ratchet on recorded walks, with no model call: replay them under the grant they were
+    walked with, learn a narrower grant from their receipts, replay them under it, and compare. Then the
+    same, learning from every other question and replaying the rest. Works on scratch copies only."""
+    from . import ratchet_measure as rm
+    from .bench.arm_edgewise_v2 import CREW_STORE
+
+    if store == CREW_STORE and not store.exists():
+        _fail(f"There is no store at {store}. Arm E walks a store of its own: edgewise bench crew-store")
+    try:
+        conversations = rm.find_conversations(recorded, arm)
+        needs = rm.read_needs(questions) if questions is not None and questions.is_file() else {}
+        result = rm.measure(
+            shipped(store), scope_file, conversations, needs, progress=lambda s: typer.echo(s, err=True)
+        )
+    except (
+        rm.MeasureError,
+        StoreError,
+        RegionError,
+        ScopeError,
+        GrantError,
+        LedgerError,
+        NarrowingError,
+    ) as e:
+        _fail(str(e))
+    typer.echo(rm.report(result), nl=False)
+    if json_out is not None:
+        json_out.write_text(json.dumps(rm.as_json(result), indent=2) + "\n", encoding="utf-8")
+
+
 @app.command("serve")
 def serve(
     store: Annotated[Path, typer.Option(help="The .rl store to serve.")] = Path("data/demo.rl"),
