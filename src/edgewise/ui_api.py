@@ -289,7 +289,13 @@ class Graph:
                 continue
             other = b if a == node_id else a
             direction: Direction = "out" if a == node_id else "in"
-            ok = self.edge_in(s, members, a, rel, b)
+            # Seen from this node: both ends in the region, and the type allowed in this direction from
+            # here, as a walk standing on this node would follow it (the explorer's port says the same).
+            ok = (
+                node_id in members
+                and other in members
+                and s.edge_ok(rel, direction, label, self.nodes[other]["label"])
+            )
             edges.append(
                 {"type": rel, "direction": direction, "id": other, "title": self.title(other), "in_scope": ok}
             )
