@@ -1,12 +1,21 @@
 """Scopes: what an agent may see. Everything outside a scope does not exist for that agent.
 
 A scope file names the labels, the relationship types with the directions they may be followed in,
-the properties per label, and the limits per question. ``compile_scope`` checks it against a schema
-and produces a ``CompiledScope``, the only thing the query builder and the walker consult.
+the properties per label, the limits per question, and optionally a ``[region]``: start nodes and a
+depth. ``compile_scope`` checks it against a schema and produces a ``CompiledScope``, the only thing
+the query builder and the walker consult.
+
+The region rule is the part of a scope that decides which nodes exist for the agent: the start nodes,
+the depth, the labels and the relationship types with their directions. A region is every node an
+agent could walk to from a start node within the depth; a scope without ``[region]`` reaches every node
+of its labels. The rule has a digest, and the region id (``<scope id>@<12 hex digits>``) is built from
+it, so every grant of a scope shares one stored region and any change to the rule makes a new one.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -20,6 +29,8 @@ from .schema import Schema
 
 Direction = Literal["out", "in"]
 Allowed = Literal["out", "in", "both"]
+MAX_DEPTH = 12
+MAX_START = 64
 
 
 class ScopeError(ValueError):
@@ -35,6 +46,15 @@ class Limits(BaseModel):
     max_items_per_call: int = Field(default=10, ge=1, le=1000)
 
 
+class RegionSpec(BaseModel):
+    """Where a region starts and how far it reaches. Depth 0 is the start nodes alone."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    start: tuple[str, ...] = Field(min_length=1, max_length=MAX_START)
+    depth: int = Field(ge=0, le=MAX_DEPTH)
+
+
 class Scope(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -44,6 +64,36 @@ class Scope(BaseModel):
     relationships: dict[str, Allowed] = Field(default_factory=dict)
     properties: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     limits: Limits = Field(default_factory=Limits)
+    region: RegionSpec | None = None
+
+    @property
+    def rule(self) -> str:
+        """The region rule as canonical JSON: start nodes, depth, labels, and (type, direction) pairs.
+
+        Properties and limits are left out on purpose. They change what an agent sees of a node and how
+        much it may read, never which nodes exist for it, so they do not change the region.
+        """
+        pairs = sorted(
+            [rel, d]
+            for rel, allowed in self.relationships.items()
+            for d in ("out", "in")
+            if allowed in (d, "both")
+        )
+        body = {
+            "start": sorted(self.region.start) if self.region else None,
+            "depth": self.region.depth if self.region else None,
+            "labels": sorted(self.labels),
+            "relationships": pairs,
+        }
+        return json.dumps(body, sort_keys=True, separators=(",", ":"))
+
+    @property
+    def rule_digest(self) -> str:
+        return hashlib.sha256(self.rule.encode()).hexdigest()
+
+    @property
+    def region_id(self) -> str:
+        return f"{self.id}@{self.rule_digest[:12]}"
 
     @classmethod
     def from_toml(cls, text: str) -> Scope:
@@ -70,6 +120,11 @@ class CompiledScope:
     edges: frozenset[tuple[str, Direction]]
     props: Mapping[str, tuple[str, ...]]
     limits: Limits
+    start: tuple[str, ...] | None
+    depth: int | None
+    rule: str
+    rule_digest: str
+    region_id: str
 
     def visible_props(self, label: str) -> tuple[str, ...]:
         return self.props.get(label, ())
@@ -115,7 +170,7 @@ class CompiledScope:
         return here in spec.to and there in spec.from_
 
     def summary(self) -> str:
-        labels = _join(sorted(self.labels))
+        labels = join_words(sorted(self.labels))
         n = len(self.all_types)
         lim = self.limits
         return (
@@ -166,6 +221,20 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
         chosen = set(scope.properties.get(label, spec.properties))
         props[label] = tuple(p for p in spec.properties if p in chosen)  # schema order
 
+    start: tuple[str, ...] | None = None
+    if scope.region is not None:
+        if len(set(scope.region.start)) != len(scope.region.start):
+            raise ScopeError(f"scope {scope.id} lists a start node twice")
+        for node_id in scope.region.start:
+            start_label = schema.label_of(node_id)
+            if start_label is None:
+                raise ScopeError(f"scope {scope.id}: the start {node_id!r} is not a node id like Project:ORB")
+            if start_label not in labels:
+                raise ScopeError(
+                    f"scope {scope.id}: the start {node_id} is a {start_label}, a label the scope hides"
+                )
+        start = tuple(sorted(scope.region.start))
+
     return CompiledScope(
         id=scope.id,
         description=scope.description,
@@ -174,6 +243,11 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
         edges=frozenset(edges),
         props=MappingProxyType(props),
         limits=scope.limits,
+        start=start,
+        depth=scope.region.depth if scope.region else None,
+        rule=scope.rule,
+        rule_digest=scope.rule_digest,
+        region_id=scope.region_id,
     )
 
 
@@ -182,7 +256,8 @@ def load_scope(source: Scope | str | Path, schema: Schema) -> CompiledScope:
     return compile_scope(scope, schema)
 
 
-def _join(items: Iterable[str]) -> str:
+def join_words(items: Iterable[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
     xs = list(items)
     if len(xs) <= 1:
         return "".join(xs)

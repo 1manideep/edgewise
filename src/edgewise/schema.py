@@ -21,6 +21,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 IDENT = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,62}")
 ANALYZER = re.compile(r"[a-z][a-z0-9-]{0,40}")
 META_LABEL = "EdgewiseMeta"
+# Names Edgewise keeps for its own nodes and links inside a store (regions: see region.py). A schema
+# may not use them, so no scope can name them and no template can reach them.
+RESERVED_LABEL_PREFIX = "Ew"
+RESERVED_TYPES = frozenset({"SEES", "STARTS_AT"})
 TEXT_TYPES = frozenset({"string", "text"})
 
 PropType = Literal["string", "text", "datetime", "int", "float", "bool"]
@@ -101,10 +105,15 @@ class Schema(_Frozen):
             raise ValueError("the schema has no labels")
         for label in self.labels:
             check_ident(label, "label")
-            if label == META_LABEL:
-                raise ValueError(f"the label {META_LABEL!r} is reserved")
+            if label == META_LABEL or label.startswith(RESERVED_LABEL_PREFIX):
+                raise ValueError(
+                    f"the label {label!r} is reserved: Edgewise keeps {META_LABEL} and labels starting "
+                    f"with {RESERVED_LABEL_PREFIX} for itself"
+                )
         for rel, spec in self.relationships.items():
             check_ident(rel, "relationship type")
+            if rel in RESERVED_TYPES:
+                raise ValueError(f"the relationship type {rel!r} is reserved for Edgewise regions")
             for end in (*spec.from_, *spec.to):
                 if end not in self.labels:
                     raise ValueError(

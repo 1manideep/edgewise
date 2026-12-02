@@ -68,6 +68,7 @@ def test_summary_is_one_plain_sentence() -> None:
 
 
 BASE = 'id = "s"\nlabels = ["Ticket"]\n'
+REGION = "[region]\nstart = [{}]\ndepth = {}\n"
 
 
 @pytest.mark.parametrize(
@@ -82,6 +83,10 @@ BASE = 'id = "s"\nlabels = ["Ticket"]\n'
         (BASE + '[properties]\nTicket = ["key", "salary"]\n', "no property 'salary'"),
         (BASE + '[properties]\nTicket = ["key", "key"]\n', "property twice"),
         (BASE + '[properties]\nTicket = ["title"]\n', "must show its key"),
+        (BASE + REGION.format('"Ticket:A", "Ticket:A"', 1), "lists a start node twice"),
+        (BASE + REGION.format('"ATL-1"', 1), "is not a node id like Project:ORB"),
+        (BASE + REGION.format('"Secret:x"', 1), "is not a node id like Project:ORB"),
+        (BASE + REGION.format('"Project:ATL"', 1), "is a Project, a label the scope hides"),
     ],
 )
 def test_invalid_scopes(text: str, message: str) -> None:
@@ -97,6 +102,12 @@ def test_invalid_scopes(text: str, message: str) -> None:
         BASE + "[limits]\nmax_items_per_call = 0\n",
         BASE + "[limits]\nmax_hops_per_session = -1\n",
         BASE + 'extra = "x"\n',
+        BASE + REGION.format("", 1),
+        BASE + REGION.format('"Ticket:A"', 13),
+        BASE + REGION.format('"Ticket:A"', -1),
+        BASE + REGION.format(", ".join(f'"Ticket:T{i}"' for i in range(65)), 1),
+        BASE + '[region]\nstart = ["Ticket:A"]\n',
+        BASE + REGION.format('"Ticket:A"', 1) + "radius = 2\n",
         "labels = [",
     ],
 )
@@ -111,3 +122,16 @@ def test_load_scope_from_path_or_object() -> None:
     b = load_scope(Scope.load(SCOPES / "open.toml"), schema)
     assert a == b
     assert a.props["Ticket"] == b.props["Ticket"]
+
+
+def test_a_region_rule_compiles_with_sorted_starts() -> None:
+    text = BASE + REGION.format('"Ticket:B", "Ticket:A"', 2)
+    compiled = compile_scope(Scope.from_toml(text), test_schema())
+    assert (compiled.start, compiled.depth) == (("Ticket:A", "Ticket:B"), 2)
+    assert compiled.rule == (
+        '{"depth":2,"labels":["Ticket"],"relationships":[],"start":["Ticket:A","Ticket:B"]}'
+    )
+    assert compiled.region_id == f"s@{compiled.rule_digest[:12]}"
+    plain = compile_scope(Scope.from_toml(BASE), test_schema())
+    assert (plain.start, plain.depth) == (None, None)
+    assert plain.rule == '{"depth":null,"labels":["Ticket"],"relationships":[],"start":null}'
