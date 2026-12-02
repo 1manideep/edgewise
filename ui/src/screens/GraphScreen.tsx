@@ -175,10 +175,20 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     return () => ro.disconnect();
   }, [wide, hasGraph]);
 
-  // The walk banner sits under the toolbar; the walk is fitted below it.
+  // The walk banner sits over the top of the sky; the walk is fitted below it. Measured from the top of
+  // the stage, which on a phone sits below the toolbar.
   useLayoutEffect(() => {
     const el = bannerRef.current;
-    setBannerH(el ? el.offsetTop + el.offsetHeight + 8 : 0);
+    const stage = el?.closest(".graph-stage");
+    if (!el || !stage) {
+      setBannerH(0);
+      return;
+    }
+    const apply = () => setBannerH(Math.max(0, el.getBoundingClientRect().bottom - stage.getBoundingClientRect().top + 8));
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [walk.data, walkId, wide, shown, toolbarH]);
 
   // A node named in the URL gets centered once the graph is on screen.
