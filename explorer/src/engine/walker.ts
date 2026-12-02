@@ -14,11 +14,12 @@
 import { connect, type Edge } from "./provenance.ts";
 import { pyLen, pyStrip, sorted, sortedBy, type PyValue } from "./py.ts";
 import * as query from "./query.ts";
-import type { Json, Props } from "./query.ts";
+import type { Props } from "./query.ts";
 import { ReceiptLog } from "./receipts.ts";
 import { ensure, openRegion, RegionError, type Region } from "./regions.ts";
 import { RelateError, type Db, type Row } from "./relate.ts";
 import { count, linkLine, nodeLine, pathLines } from "./render.ts";
+import { expander, shortest } from "./shortest.ts";
 import type {
   AnswerResult,
   Budget,
@@ -200,6 +201,7 @@ export interface WalkOptions extends Asked {
 }
 export interface PathOptions extends Asked {
   max_hops?: number;
+  types?: string[] | null;
 }
 
 function randomHex(bytes: number): string {
@@ -802,20 +804,23 @@ export class Walker {
   // path -----------------------------------------------------------------------------------------------
 
   /** The shortest allowed path between two nodes this question has returned, at most ``max_hops`` long
-   * and never longer than the hops left. Costs its length in hops, and its lines. */
+   * and never longer than the hops left; ``types`` narrows it to some relationship types. Costs its
+   * length in hops, and its lines. Of several shortest paths, the one whose node ids, then links, sort
+   * first. */
   path(fromId: string, toId: string, options: PathOptions = {}): PathResult {
     const maxHops = options.max_hops ?? 4;
-    return this.run("path", options, (s) => this._path(s, fromId, toId, maxHops));
+    return this.run("path", options, (s) => this._path(s, fromId, toId, maxHops, options.types ?? null));
   }
 
-  private _path(s: Session, fromId: string, toId: string, maxHops: number): PathResult {
-    const a = this.seenLabel(s, fromId);
-    const b = this.seenLabel(s, toId);
+  private _path(s: Session, fromId: string, toId: string, maxHops: number, types: string[] | null): PathResult {
+    this.seenLabel(s, fromId);
+    this.seenLabel(s, toId);
     if (fromId === toId) throw new EdgewiseError("from_id and to_id are the same node.");
     const limit = Math.max(1, this.scope.limits.max_hops_per_session);
     if (!isWhole(maxHops) || maxHops < 1 || maxHops > limit) {
       throw new EdgewiseError(`max_hops must be a whole number from 1 to ${limit}.`);
     }
+    const wanted = this.types(types);
     const mark = Walker.mark(s);
     const bound = Math.min(maxHops, s.hops_left);
     const none = (exhausted: boolean, message: string): PathResult => {
@@ -823,24 +828,21 @@ export class Walker {
       return { session_id: s.id, budget: s.budget, spent, budget_exhausted: exhausted, message, opening: null, path: null };
     };
     if (bound < 1) return none(true, NO_HOPS);
-    const rows = this.q(query.shortestPaths(this.scope, a, b, bound), {
-      a: fromId,
-      b: toId,
-      out_types: this.scope.types("out"),
-      in_types: this.scope.types("in"),
-      labels: sorted(this.scope.labels),
-    });
-    const candidates: [number, string[], Edge[]][] = [];
-    for (const row of rows) {
-      const nodes = (row.nodes as Json[]).map(String);
-      const edges = (row.edges as Json[][]).map((e) => [String(e[0]), String(e[1]), String(e[2])] as Edge);
-      if (this.pathOk(nodes, edges)) candidates.push([edges.length, nodes, edges]);
-    }
-    if (!candidates.length) {
+    const expand = expander(
+      (cypher, params) => this.q(cypher, params),
+      (id) => this.schema.labelOf(id),
+      this.scope.types("out").filter((t) => wanted.has(t)),
+      this.scope.types("in").filter((t) => wanted.has(t)),
+      this.scope.labels,
+      (frontier, leave, arrive, labels, opts) =>
+        query.pathLevel(this.scope, frontier, leave, arrive, labels ?? [], opts),
+    );
+    const route = shortest(expand, [fromId], toId, bound);
+    if (route === null || !this.pathOk(route.nodes, route.edges)) {
       const note = bound < maxHops ? " The hop budget limited the search." : "";
       return none(false, `No allowed path within ${count(bound, "hop")}.${note}`);
     }
-    const [, nodes, edges] = sortedBy(candidates, (c) => c as unknown as PyValue)[0] as [number, string[], Edge[]];
+    const { nodes, edges } = route;
     const views = this.views(nodes, false);
     const found: PathView = { nodes: nodes.map((n) => views.get(n) as NodeView), edges };
     const drawn = pathLines(found);

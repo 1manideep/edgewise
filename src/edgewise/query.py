@@ -4,7 +4,8 @@ Agents never send Cypher. Every statement here is a fixed template. The only ide
 the text are labels, relationship types and property names, and each one is inserted only after an
 exact match against the compiled scope (which was itself checked against the schema). Agent input
 travels as parameters: ``$q`` (keyword terms, sanitized first), ``$v`` (a vector), ``$id``, ``$ids``.
-Allowed labels and types are also passed as parameters and checked again in ``WHERE`` clauses.
+Allowed labels and types are also passed as parameters and checked again in ``WHERE`` clauses, or,
+in a path search level, written into its patterns and label tests after the same exact match.
 
 Every template reads nodes only through the grant's region, ``$rid``: each node it matches must be the
 end of a ``SEES`` link from that region node. This is the first of two independent checks; the walker
@@ -309,31 +310,80 @@ def goal_scores(scope: CompiledScope, label: str, prop: str | None, dimensions: 
     )
 
 
-def shortest_paths(scope: CompiledScope, from_label: str, to_label: str, max_hops: int) -> str:
-    """Every shortest path between two members that uses only allowed types, in allowed directions,
-    through members of allowed labels. Params: ``$rid``, ``$a``, ``$b``, ``$out_types``,
-    ``$in_types``, ``$labels``.
+def shortest_level(
+    frontier: Sequence[str],
+    out_types: Sequence[str],
+    in_types: Sequence[str],
+    labels: Sequence[str] | None,
+    *,
+    back: bool,
+    region: bool,
+    first: bool,
+) -> str:
+    """One level of a breadth first search (``shortest.py``): every link at the frontier nodes ``h``
+    whose type is in ``out_types`` and leaves h, or is in ``in_types`` and arrives at h, to a node ``n``.
+    ``frontier`` names the frontier's labels, so each node is looked up by its label's ``_id`` index.
+    Params: ``$f0``, ``$f1``, ... (the frontier's ids, one list per label), and ``$rid`` with ``region``.
+    Each row is ``h``, the link's type ``t``, ``n``, and ``out``: true when the link leaves h.
 
-    Each step of the quantified pattern checks its own direction against the node it leaves from
-    (``x``), so a type allowed only "out" is never walked backwards, and checks that the node it
-    reaches (``y``) is a member, so no path passes outside the region even for one step. The hop bound
-    must be a literal in Relate's grammar, so it is a checked whole number.
+    One branch per label and direction, joined by ``UNION ALL``, each a directed pattern of its types
+    only: the store walks just the links a step may take, and no row tests a direction or a type. A
+    single undirected pattern that tested both in ``WHERE`` was three to four times slower.
+
+    With ``labels``, the node a step lands on has one of them: ``n`` when the search grows from the
+    start, and ``h`` when it grows back from the target (``back``), as each link is then walked from n
+    to h. With ``region``, n is a member of the region, and on the ``first`` level so is h, the end the
+    search starts from. A test on h runs once per frontier node, where it is looked up.
     """
-    a = _ident(from_label, scope.labels, "label")
-    b = _ident(to_label, scope.labels, "label")
-    if isinstance(max_hops, bool) or not isinstance(max_hops, int) or not 1 <= max_hops <= 64:
-        raise QueryError("max_hops must be a whole number from 1 to 64")
-    return (
-        f"{region_match()}MATCH (a:{a} {{_id: $a}}) WHERE {in_region('a')} "
-        f"MATCH (b:{b} {{_id: $b}}) WHERE {in_region('b')} "
-        f"MATCH p = ALL SHORTEST (a) "
-        f"((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) "
-        f"OR (endNode(r) = x AND type(r) IN $in_types)) "
-        f"AND any(l IN labels(y) WHERE l IN $labels) AND {in_region('y')}){{1,{max_hops}}} (b) "
-        f"RETURN [n IN nodes(p) | n._id] AS nodes, "
-        f"[r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges "
-        f"LIMIT 256"
-    )
+    if not frontier or not (out_types or in_types):
+        raise QueryError("a search level needs a frontier and a relationship type")
+    for name in (*frontier, *out_types, *in_types, *(labels or ())):
+        if not IDENT.fullmatch(name):
+            raise QueryError(f"{name!r} is not a label or relationship type")
+    at_h: list[str] = []
+    at_n: list[str] = []
+    if labels is not None:
+        var = "h" if back else "n"
+        (at_h if back else at_n).append(f"({' OR '.join(f'{var}:{label}' for label in labels) or 'false'})")
+    if region:
+        at_n.append(in_region("n"))
+        if first:
+            at_h.append(in_region("h"))
+    h_where = f" WHERE {' AND '.join(at_h)}" if at_h else ""
+    n_where = f" WHERE {' AND '.join(at_n)}" if at_n else ""
+    branches = [
+        f"{region_match() if region else ''}UNWIND $f{i} AS id MATCH (h:{label} {{_id: id}}){h_where} "
+        f"MATCH (h){left}[r:{'|'.join(types)}]{right}(n){n_where} "
+        f"RETURN id AS h, type(r) AS t, n._id AS n, {out} AS out"
+        for i, label in enumerate(frontier)
+        for types, left, right, out in ((out_types, "-", "->", "true"), (in_types, "<-", "-", "false"))
+        if types
+    ]
+    return " UNION ALL ".join(branches)
+
+
+def path_level(
+    scope: CompiledScope,
+    frontier: Sequence[str],
+    out_types: Sequence[str],
+    in_types: Sequence[str],
+    labels: Sequence[str],
+    *,
+    back: bool,
+    first: bool,
+) -> str:
+    """One level of the walker's ``path`` search: ``shortest_level`` through the region, every step
+    landing on a member of ``labels``. Params as there, with ``$rid``.
+
+    Each step follows its type only in a direction the scope allows from the node it leaves, so a type
+    allowed only "out" is never walked backwards, and lands on a member, so no path passes outside the
+    region even for one step.
+    """
+    frontier = [_ident(label, scope.labels, "label") for label in frontier]
+    out_types = [_ident(rel, scope.all_types, "relationship type") for rel in out_types]
+    in_types = [_ident(rel, scope.all_types, "relationship type") for rel in in_types]
+    labels = [_ident(label, scope.labels, "label") for label in labels]
+    return shortest_level(frontier, out_types, in_types, labels, back=back, region=True, first=first)
 
 
 def edge_exists(scope: CompiledScope, rel: str, from_label: str, to_label: str) -> str:
@@ -429,9 +479,10 @@ __all__ = [
     "neighbor_edges",
     "node_fields",
     "node_title",
+    "path_level",
     "project",
     "region_match",
-    "shortest_paths",
+    "shortest_level",
     "title_line",
     "vector_search",
     "whole_label",
