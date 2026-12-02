@@ -174,6 +174,7 @@ The same holds across processes. In a store directory the single-writer rule is 
 - When the writing process is killed with `kill -9`, the lease is free at once (the next writer opened 2.6 ms later) and the killed transaction left nothing (A.4).
 - Constraints refuse a fork: a second note with the same `seq`, or the same `prev`, is an `IntegrityError` (A.5).
 - Four processes writing 50 notes each at the same time through the lease: 200 notes, `seq` 1 to 200 with no gap, every `prev` the digest of the note before, 835 lease waits, longest wait 2.1 s (A.7). A fixed retry budget of one second failed in the first run (A.7, first run), so the wait is by deadline.
+- Processes that open a store directory that does not exist yet, at the same moment, fail: three of four got `explicit offline migration required` (A.13). So the memory is made in a temporary directory and renamed into place: the path exists only once the store is complete.
 - Relate has no named graph per store to put notes in: `namespace` takes only fixed names, and `connect(..., namespace="memory")` fails with `Graph not found: memory` (A.8).
 - Live freshness (a reader that follows the writer's commits) exists only in the CLI: `relate serve --read-only=live`, directory stores only. The Python `connect` has no such option (A.8, A.9).
 
@@ -241,7 +242,7 @@ The module is `src/edgewise/memory.py`. Its surface:
 
 | Function | Does |
 |---|---|
-| `create(home)` | Makes `<home>/memory/` with the meta node, constraints and index. Idempotent. |
+| `create(home)` | Makes `<home>/memory/` with the meta node, constraints and index, in a temporary directory renamed into place (2.3). Idempotent. `write_note` calls it on first use. |
 | `write_note(home, *, grant, region_id, about, about_label, text, now) -> Note` | The write path of section 2.5. `now` is a parameter for tests and the demo seed only; the MCP path passes the clock. |
 | `MemoryReader(home)` | A read-only snapshot. `refresh()` reopens it when the head file changed. `notes_about(store_id, ids, authors) -> list[Note]`, newest first. Thread-affine like every Relate connection: one per walker thread. |
 | `verify(home) -> list[str]` | The chain checks and the receipt cross-check of section 2.5. Empty list when intact. |
@@ -274,7 +275,9 @@ flowchart TD
 2. Each note has exactly one `remember` RESULT receipt with the same id and digest, by the same agent, and each successful `remember` receipt has its note.
 3. The head file matches the last note.
 
-It prints the first problem with the note id, as `audit verify` does. A note planted straight into `<home>/memory/` with a forged author shows to that author's readers until `memory verify` flags it (it has no receipt). Writing that folder directly takes the owner's own file access, the same trust the audit log rests on. Changing a note's text in the store breaks its digest (and the next note's `prev`); deleting a note leaves a receipt without a note; inserting one leaves a note without a receipt. Like the audit log itself, this is tamper-evident, not tamper-proof: someone who can rewrite both the store and the audit log can rewrite history, and `audit verify` finds a rewritten audit log only against an earlier copy of its head. The ledger (section 3.5) mirrors both, so its own constraints refuse gaps and forks there too.
+It prints the first problem with the note id, as `audit verify` does; `--all` lists every one. It holds the writer lease while it reads, so no note lands mid-check; a note whose writer is between its commit and its receipt shows as having none, so run it when the memory is quiet. A broken audit chain is reported first, since the receipts it holds cannot then be trusted. A note planted straight into `<home>/memory/` with a forged author shows to that author's readers until `memory verify` flags it (it has no receipt). Writing that folder directly takes the owner's own file access, the same trust the audit log rests on. Changing a note's text in the store breaks its digest (and the next note's `prev`); deleting a note leaves a receipt without a note; inserting one leaves a note without a receipt. Like the audit log itself, this is tamper-evident, not tamper-proof: someone who can rewrite both the store and the audit log can rewrite history, and `audit verify` finds a rewritten audit log only against an earlier copy of its head. The ledger (section 3.5) mirrors both, so its own constraints refuse gaps and forks there too.
+
+**Many writers, one log.** Every serving process (a stdio server per local client, the HTTP host) and the owner's `share add` and `share revoke` append to the same `audit.jsonl`. Ratchet's `JsonlAuditSink` remembers the hash of the last line it wrote itself, so a long-running server chains its next line to a stale hash as soon as another process has appended, and `audit verify` fails from that line on (A.13). Edgewise appends through its own `audit.SharedAuditSink`: `last_hash` reads the file's real last line, and `append` takes an exclusive lock and re-links an entry whose `prev_hash` went stale between being built and being written. Lines then follow the chain in file order; where two writers met, a re-linked line keeps its own timestamp, a few milliseconds behind the line before it.
 
 A crash between the commit and the receipt leaves a note with no receipt. `memory verify` names it. The reader does not hide it, because checking receipts on every read would mean reading the audit log on every call; the owner sees it flagged in the UI (`/api/notes` gives `receipt_line: null`).
 
@@ -811,6 +814,7 @@ Nothing in this spec changes a pre-registered bar, a reference answer, a questio
 3. **`[region.include]` does not exist.** A region includes its start nodes and what its links reach within `depth`; only `[region.exclude]` exists as a table.
 4. **ChatGPT's region needs its exclude.** Without it, 5 Leadership docs are members (A.10). `ui-regions` commit `e527554` already found and fixed this for mira; the renamed scope must keep it.
 5. **Live freshness is CLI only.** `relate serve --read-only=live` follows the writer's commits in a store directory; the Python binding has no such option. If a later binding adds it, walkers could drop the head file and reopen.
+6. **Ratchet's JSONL sink is single-writer.** `JsonlAuditSink` caches the last hash it wrote, so two processes appending to one log break the chain (A.13). That was already possible before this feature (two stdio servers on one home); four clients make it certain. Edgewise now appends through `audit.SharedAuditSink` (2.5). Worth raising with Ratchet: a sink that reads its tail under a lock.
 
 ---
 
@@ -1124,6 +1128,34 @@ five tools as JSON: 1,430 characters; instructions: 376 characters
 a remember entry as JSON: 290 characters (without the list brackets); the instructions sentence: 139 characters
 remember entry: {"description": "Leave a short note on a node you were shown. It is signed with your name and kept.", "input_schema": {"properties": {"node": {"type": "string"}, "session": {"type": "string"}, "text": {"type": "string"}}, "required": ["node", "text"], "type": "object"}, "name": "remember"}
 ```
+
+### A.13 Found while building step 2
+
+Two facts the spikes had not met. First, four processes that open the same store directory before it exists, at the same moment (`scratchpad` probe, run three times; each process runs `relate.connect(path)` and one `CREATE CONSTRAINT`):
+
+```
+OperationalError .../race/m/wal; explicit offline migration required
+OperationalError .../race/m/wal; explicit offline migration required
+OperationalError .../race/m/wal; explicit offline migration required
+ok
+---
+OperationalError .../race/m; explicit offline migration required
+OperationalError .../race/m/wal; explicit offline migration required
+OperationalError .../race/m/.relate.writer
+ok
+```
+
+The store the winner made opens fine afterwards, and a store directory made under one name and renamed opens, reads and writes under the new one (its manifest holds relative paths only). `tests/test_memory.py::test_four_writer_processes_give_one_gapless_chain` starts four writers on a home with no memory yet.
+
+Second, Ratchet's own audit sink with two writers:
+
+```
+$ .venv/bin/python probe.py   # a server's sink appends, another sink appends, the server's appends again
+after cli line: True
+after server's next line: False
+```
+
+`tests/test_audit.py::test_ratchets_own_sink_breaks_the_chain_when_another_process_appends` keeps that fact, and `test_four_processes_append_at_once_and_the_chain_holds` shows `SharedAuditSink` holding a 400-line chain under four processes.
 
 ---
 

@@ -45,7 +45,6 @@ from ratchet_core import (
     CaveatKind,
     Decision,
     Ed25519WorkloadIdentity,
-    JsonlAuditSink,
     ProposedToolCall,
     RatchetError,
     RatchetNotNarrowing,
@@ -64,6 +63,7 @@ from ratchet_core import (
     tool_name_caveat,
 )
 
+from .audit import SharedAuditSink
 from .scope import Scope
 
 TOOLS = ("find", "walk", "path", "answer", "why")
@@ -435,7 +435,7 @@ class Gate:
         self.grant = grant
         self.identity = identity
         self.resource = _resource(store_id)
-        self.audit = JsonlAuditSink(home.audit_path)
+        self.audit = SharedAuditSink(home.audit_path)  # other processes append to the same log
         try:
             secret = home.store_secret(store_id)
         except GrantError:

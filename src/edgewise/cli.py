@@ -12,7 +12,7 @@ from typing import Annotated, Any, NoReturn
 import typer
 from typer.core import TyperGroup
 
-from . import audit, clients, region
+from . import audit, clients, memory, region
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
@@ -80,7 +80,9 @@ app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
 app.add_typer(relay_app, name="relay")
+memory_app = typer.Typer(no_args_is_help=True, help="The shared memory: notes the AI clients leave on nodes.")
 app.add_typer(client_app, name="client")
+app.add_typer(memory_app, name="memory")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -760,6 +762,35 @@ def client_list(home: HomeOpt = None) -> None:
                 f"   {g.scope_id}  {g.region_id}  {', '.join(g.tools)}  "
                 f"{grant_status(h, g)} until {_expiry(g)} UTC"
             )
+
+
+@memory_app.command("verify")
+def memory_verify(
+    every: Annotated[bool, typer.Option("--all", help="List every problem, not only the first.")] = False,
+    home: HomeOpt = None,
+) -> None:
+    """Check the memory: the note chain, each note against its remember receipt, and the head file.
+    Exits 1 at the first problem, naming the note."""
+    h = Home(home)
+    try:
+        problems = memory.verify(h)
+    except memory.MemoryBusy as e:
+        _fail(str(e))
+    if not problems:
+        head = memory.read_head(h)
+        count = head[0] if head else 0
+        noun = "note" if count == 1 else "notes"
+        typer.echo(f"ok: {count} {noun}, chain, receipts and head intact ({memory.store_path(h)})")
+        return
+    typer.echo(f"BROKEN: {problems[0]}")
+    rest = problems[1:]
+    if every:
+        for line in rest:
+            typer.echo(line)
+    elif rest:
+        noun = "problem" if len(rest) == 1 else "problems"
+        typer.echo(f"and {len(rest)} more {noun} (edgewise memory verify --all lists every one)")
+    raise typer.Exit(1)
 
 
 @bench_app.command("run")
