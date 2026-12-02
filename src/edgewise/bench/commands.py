@@ -59,6 +59,7 @@ def generate_v2_command(
 
     The mirror and the canary list are written by default only for seed 7 at scale 1, the world the
     bench runs on, so building a bigger world for timing never overwrites the committed mirror."""
+    from ..demo.worlds import Progress, texts_to_embed
     from ..embed import embedder_for
     from ..graphio import dump_store, write_store
     from ..schema import Schema, SchemaError
@@ -83,8 +84,11 @@ def generate_v2_command(
             if not overwrite:
                 _fail(f"{out} already exists; pass --overwrite to replace it")
             out.unlink()
-        typer.echo(f"Building {out} (embedding every text; this takes about a minute)...", err=True)
-        embedder = embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions)
+        typer.echo(f"Building {out} (every text is embedded on this machine; it takes minutes)...", err=True)
+        embedder = Progress(
+            embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions),
+            texts_to_embed(world.workspace, loaded),
+        )
         write_store(world.workspace, out, loaded, embedder, store_id=f"world-v2-seed-{seed}-scale-{scale:g}")
         with Store.open(out) as store:
             stored = generate_v2.graph_digest(dump_store(store))

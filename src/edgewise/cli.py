@@ -43,7 +43,7 @@ grant_app = typer.Typer(no_args_is_help=True, help="Grants: one agent, one scope
 audit_app = typer.Typer(no_args_is_help=True, help="The hash-chained audit log.")
 demo_app = typer.Typer(
     invoke_without_command=True,
-    help="The made-up demo workspace. With no command: the UI on data/demo.rl, with demo agents and walks.",
+    help="The made-up demo worlds. With no command: world v2 on one port, the UI and MCP links, no key.",
 )
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
 
@@ -922,28 +922,79 @@ def host(
     uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
 
 
+def _say(line: str) -> None:
+    typer.echo(line, err=True)
+
+
 @demo_app.callback()
 def demo(
     ctx: typer.Context,
-    store: Annotated[Path, typer.Option(help="The demo store.")] = Path("data/demo.rl"),
-    port: Annotated[int, typer.Option(help="UI port.")] = 7470,
+    world: Annotated[
+        str,
+        typer.Option(help="v2: the bench's 3,949-node world, built on first use. v1: the 200-node world."),
+    ] = "v2",
+    store: Annotated[
+        Path | None,
+        typer.Option(help="The world's store (default: data/demo-v2.rl or data/demo.rl, as the world says)."),
+    ] = None,
+    port: Annotated[int, typer.Option(help="The one port: the UI and both MCP links.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = True,
     home: HomeOpt = None,
 ) -> None:
-    """One command for a first look: demo agents and grants, a few walks, and the UI."""
+    """One command, one world, one port: the world's store (built on first use), two demo agents with
+    a few walks each, the UI, and MCP links any client can use. No key."""
     if ctx.invoked_subcommand is not None:
         return
-    from .demo.seed import seed
+    import time
 
+    import uvicorn
+
+    from .demo.seed import ensure_grants, seed
+    from .demo.worlds import WORLDS, BuildError, build_v2, clock, store_path
+    from .hosted import host_app
+
+    the_world = WORLDS.get(world)
+    if the_world is None:
+        _fail(f"unknown world {world!r}; the worlds are {', '.join(WORLDS)}")
+    path = store_path(the_world, store)
+    if not path.is_file():
+        if not the_world.built:
+            _fail(f"{path}: no such store. Build it with: edgewise demo generate --world {world}")
+        _say(
+            f"World {world} is not built here yet. Building it once, at {path}: every text is embedded on "
+            "this machine (no key; the embedding model, about 64 MB, downloads the first time)."
+        )
+        try:
+            took = build_v2(path, _say)
+        except (BuildError, StoreError, RegionError, SchemaError, ValueError, OSError) as e:
+            _fail(f"the world {world} build failed: {e}")
+        size = path.stat().st_size / 1e6
+        _say(f"Built world {world} in {clock(took)}: {path}, {size:.0f} MB. From now on it starts at once.")
     h = Home(home)
-    store = shipped(store)
-    if not store.is_file():
-        _fail(f"{store}: no such store. Build it with: edgewise demo generate --seed 7")
-    if not any(r.decision == "RESULT" for r in audit.read_receipts(h.audit_path)):
-        typer.echo("Setting up two demo agents and walking a few questions (first run only)...", err=True)
-        sessions = seed(h, store, shipped(Path("scopes")))
-        typer.echo(f"{sessions} walks recorded in {h.audit_path}", err=True)
-    _serve_ui(store, h, "127.0.0.1", port, open_browser)
+    started = time.monotonic()
+    sessions = seed(h, path, the_world)
+    if sessions:
+        took = time.monotonic() - started
+        _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
+    grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
+    links = {name: h.grant_path(agent, grants[agent].scope_id) for name, agent in the_world.links.items()}
+    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links)
+    base = f"http://127.0.0.1:{port}"
+    others = ", ".join(f"--world {w}" for w in WORLDS if w != world)
+    _say(
+        f"Edgewise demo, {the_world.about}, on {base}  (Ctrl+C to stop)\n"
+        f"  UI           {base}/\n"
+        f"  MCP, open    {base}/mcp/open\n"
+        f"  MCP, scoped  {base}/mcp/scoped\n"
+        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped\n"
+        f"  Other worlds: edgewise demo {others}"
+    )
+    if open_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.5, lambda: webbrowser.open(base)).start()
+    uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
 
 
 register_bench_v2(bench_app)

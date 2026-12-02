@@ -16,7 +16,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -128,9 +128,18 @@ def host_app(
     bench: Path | None = Path("bench/results"),
     per_minute: int = PER_MINUTE,
     allowed_hosts: list[str] | None = None,
+    grants: Mapping[str, Path] | None = None,
 ) -> Any:
+    """The MCP links and the UI on one ASGI app. ``grants`` names the grant file each link serves
+    (link name -> grant file, as ``edgewise demo`` passes its demo agents'); without it each public
+    link gets a fresh grant under its scope in ``scopes``, which the UI also lists."""
     scopes = shipped(scopes)
-    prepare(home, store, scopes)
+    if grants is None:
+        prepare(home, store, scopes)
+    else:
+        links = Links(home)
+        for name, grant in grants.items():
+            links.add(grant, secret=name)
     mcp = http_app(store, home, allowed_hosts=allowed_hosts)
     ui = build_app(store, home, scope_dir=scopes, bench_dir=bench)
     return RateLimit(_Split(mcp, ui), per_minute)
