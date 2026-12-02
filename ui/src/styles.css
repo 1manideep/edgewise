@@ -15,7 +15,7 @@
   --ink: #05060b; /* the frame, the bites and the notch */
   --surface: #0b0e18; /* the board: the night sky's navy, a shade lighter than the frame */
   --surface-rgb: 11, 14, 24;
-  --sky-rgb: 11, 16, 32; /* the graph's sky, for shades over it */
+  --sky-rgb: 5, 6, 11; /* the graph's sky, the dark of a clear night, for shades over it */
   --raised: #121627; /* menus that float: search results, tooltips */
   --paper: #f5f1e8;
   --text: #ede9e0;
@@ -1234,6 +1234,13 @@ main > .state-block,
   align-items: flex-start;
 }
 
+/* On a link's pages the viewpoint is the link's own grant: a title, not a menu. */
+.viewpoint-fixed {
+  display: flex;
+  align-items: center;
+  padding-right: 0;
+}
+
 .graph-count {
   grid-area: count;
   font: 500 10.5px/1.5 var(--mono);
@@ -1639,8 +1646,8 @@ main > .state-block,
   text-align: right;
 }
 
-/* A star in the legend: a white hot core in the star's colour with its glow, inside the hairline
-   chart symbol the sky draws around it when zoomed in. */
+/* A star in the legend: a small sharp point in the star's colour, inside the hairline chart symbol the
+   sky draws around it when zoomed in. */
 .star-swatch {
   position: relative;
   flex: none;
@@ -1664,19 +1671,7 @@ main > .state-block,
   height: var(--size);
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0 18%, var(--star) 46%, transparent 74%);
-  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--star) 55%, transparent);
-}
-
-.star-swatch.has-spikes::after {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  background:
-    linear-gradient(var(--star), var(--star)) center / 1px 100% no-repeat,
-    linear-gradient(var(--star), var(--star)) center / 100% 1px no-repeat;
-  -webkit-mask: radial-gradient(circle, #000 12%, transparent 68%);
-  mask: radial-gradient(circle, #000 12%, transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--star) 60%, #ffffff) 0 30%, var(--star) 52%, transparent 72%);
 }
 
 /* The sky's tooltip sits in a box the sky places; the box itself carries the look. */
@@ -1707,7 +1702,7 @@ main > .state-block,
   overflow-y: auto;
   padding: 26px 30px 48px;
   border-left: 1px solid var(--line-2);
-  background: rgba(7, 9, 19, 0.9);
+  background: rgba(var(--sky-rgb), 0.9);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   animation: panel-in 0.5s var(--ease);
@@ -2728,6 +2723,16 @@ main > .state-block,
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+/* On the graph the board is the night itself: the same near black as the frame and the sky, with no
+   glow and no dots, so the sky has no edge. */
+.screen-graph .surface {
+  background: rgb(var(--sky-rgb));
+}
+
+.screen-graph .surface::before {
+  display: none;
 }
 
 /* On wide screens the sky runs up behind the top bar, so the frame's notch and corners are cut out

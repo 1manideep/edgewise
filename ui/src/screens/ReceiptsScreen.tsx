@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { ClockTime, EmptyBlock, ErrorBlock, LoadingBlock, Spinner, StatusTag, type Tone } from "../components/ui";
 import { ApiError, api, type Receipt, type VerifyResponse } from "../lib/api";
+import { ON_LINK, withBase } from "../lib/base";
 import { num, shortTime } from "../lib/format";
 import { live, useLive } from "../lib/live";
 import { reasonTone } from "./WalksScreen";
@@ -34,10 +35,12 @@ function VerifyResult({ state }: { state: VerifyState }) {
   return (
     <span className={`verify-result ${r.ok ? "ok" : "bad"}`}>
       {r.ok ? (
-        <StatusTag tone="good">Chain intact: {num(r.entries)} entries</StatusTag>
+        <StatusTag tone="good">
+          {ON_LINK ? `Chain intact. ${num(r.entries)} of its entries are this link's.` : `Chain intact: ${num(r.entries)} entries`}
+        </StatusTag>
       ) : (
         <StatusTag tone="critical">
-          Chain broken at entry {r.first_bad_line ?? "unknown"} of {num(r.entries)}
+          {ON_LINK ? "The chain is broken." : `Chain broken at entry ${r.first_bad_line ?? "unknown"} of ${num(r.entries)}`}
         </StatusTag>
       )}
       <span className="muted small"> Checked at {shortTime(state.at)}.</span>
@@ -87,8 +90,9 @@ export default function ReceiptsScreen() {
       <header className="screen-head">
         <h1>Receipts</h1>
         <p className="muted">
-          The audit log. Ratchet writes an ALLOW or DENY entry before each call; Edgewise writes a RESULT entry after
-          it. Every entry is chained to the one before by its hash.
+          {ON_LINK
+            ? "This link's part of the audit log, numbered on its own. Ratchet writes an ALLOW or DENY entry before each call; Edgewise writes a RESULT entry after it. The whole log is chained entry to entry by hash, and the check below runs over all of it."
+            : "The audit log. Ratchet writes an ALLOW or DENY entry before each call; Edgewise writes a RESULT entry after it. Every entry is chained to the one before by its hash."}
         </p>
       </header>
 
@@ -203,7 +207,7 @@ export default function ReceiptsScreen() {
                         </td>
                         <td data-label="Walk">
                           {r.session_id ? (
-                            <a className="mono text-link" href={`/walks/${encodeURIComponent(r.session_id)}`}>
+                            <a className="mono text-link" href={withBase(`/walks/${encodeURIComponent(r.session_id)}`)}>
                               {r.session_id.slice(0, 8)}
                             </a>
                           ) : (

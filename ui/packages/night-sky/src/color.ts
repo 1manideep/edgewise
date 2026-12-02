@@ -50,7 +50,7 @@ export function hashString(s: string, seed = 2166136261): number {
   return h >>> 0;
 }
 
-/** A pleasant, distinct hue for a name, from a fixed set chosen to read well as nebula light on a dark sky. */
+/** A pleasant, distinct hue for a name, from a fixed set chosen to read well on a dark sky. */
 const REGION_HUES: readonly Rgb[] = [
   [96, 196, 214], // teal
   [232, 120, 150], // rose, like hydrogen light

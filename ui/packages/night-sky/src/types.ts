@@ -14,11 +14,17 @@ export interface StarKind {
   color?: Rgb;
   /** How much the temperature's colour is strengthened, so kinds stay apart: 1 is true to life. */
   saturation?: number;
-  /** Brightness of the least connected star of this kind, 0 to 1. */
+  /**
+   * Brightness of the least connected star of this kind, 0 to 1, on a magnitude scale: 1 is four
+   * magnitudes, forty times, brighter than 0.
+   */
   base?: number;
   /** How much brighter the best connected star of this kind gets, 0 to 1. */
   gain?: number;
-  /** Diffraction spikes, like a telescope photo of a bright star. */
+  /**
+   * @deprecated No longer drawn: a star seen by eye on a dark night is a sharp point, with no spikes.
+   * Still accepted, so code written for earlier versions keeps working.
+   */
   spikes?: boolean;
   /**
    * How the star is lettered. "constellation": its name in spaced italic capitals, like ORION on a chart.
@@ -26,7 +32,10 @@ export interface StarKind {
    */
   lettering?: "constellation" | "designation" | "none";
   symbol?: StarSymbol;
-  /** How strongly it twinkles, 0 to 1. Defaults to 0.5. */
+  /**
+   * How much it may twinkle, 0 to 1. Defaults to 0.5. Only about one star in six twinkles at all, slowly,
+   * over several seconds, and never with reduced motion.
+   */
   twinkle?: number;
   /** A plain name for the kind, used in tooltips. */
   name?: string;
@@ -36,9 +45,9 @@ export interface StarKind {
 export interface LinkKind {
   /** Dash and gap in CSS pixels. Leave out for a solid line. */
   dash?: readonly [number, number];
-  /** Width in CSS pixels. Defaults to 0.8. */
+  /** Width in CSS pixels. Defaults to 0.7. */
   width?: number;
-  /** Opacity at rest, 0 to 1. Defaults to 0.16. */
+  /** Opacity at rest, 0 to 1. Defaults to 0.14. */
   alpha?: number;
 }
 
@@ -60,7 +69,10 @@ export interface SkyLink {
   kind: string;
 }
 
-/** A part of the sky that belongs to someone, drawn as a soft nebula in its colour. */
+/**
+ * A part of the sky that belongs to someone.
+ * @deprecated Regions are no longer drawn; `NightSky` still accepts them so older code compiles.
+ */
 export interface SkyRegion {
   id: string;
   color: Rgb;

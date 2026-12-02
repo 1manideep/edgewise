@@ -11,6 +11,7 @@ import {
   type SessionRow,
   type Step,
 } from "../lib/api";
+import { withBase } from "../lib/base";
 import { duration, fullTime, keyOf, num, plural } from "../lib/format";
 import { useReceipts } from "../lib/live";
 import { graphHref } from "../lib/router";
@@ -39,7 +40,7 @@ function SessionItem({ s, selected, fresh, now }: { s: SessionRow; selected: boo
   return (
     <li>
       <a
-        href={`/walks/${encodeURIComponent(s.id)}`}
+        href={withBase(`/walks/${encodeURIComponent(s.id)}`)}
         className={`session-item ${selected ? "is-selected" : ""} ${fresh ? "is-fresh" : ""}`}
         aria-current={selected ? "page" : undefined}
       >
@@ -193,7 +194,7 @@ function Detail({ s, limits }: { s: SessionDetail; limits: Limits | null }) {
               In progress
             </span>
           )}
-          <a className="btn btn-primary" href={graphHref({ view: s.agent, walk: s.id })}>
+          <a className="btn btn-primary" href={withBase(graphHref({ view: s.agent, walk: s.id }))}>
             Show on the graph
           </a>
         </div>
@@ -313,7 +314,7 @@ export default function WalksScreen({ id, schema }: { id: string | null; schema:
         </nav>
         <div className="walk-main">
           {id && (
-            <a className="back-link" href="/walks">
+            <a className="back-link" href={withBase("/walks")}>
               <span aria-hidden="true">{"←"}</span> All walks
             </a>
           )}

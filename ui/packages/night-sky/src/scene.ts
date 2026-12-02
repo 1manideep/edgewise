@@ -1,17 +1,16 @@
 // From graph data to the flat arrays the renderer draws: each star's place, colour, magnitude and
-// twinkle; the resting constellation lines; the field of background stars; region splats; and a grid
-// for finding the star under the pointer. Built once per change of data, never per frame.
+// twinkle; the resting constellation lines; the field of background stars; and a grid for finding the
+// star under the pointer. Built once per change of data, never per frame.
 
 import { css, hashString, kelvinToRgb, rng } from "./color.ts";
 import { degrees } from "./layout.ts";
-import { FIELD_FLOATS, LINE_FLOATS, SPLAT_FLOATS, STAR_STATIC, type SkyLook } from "./gl/renderer.ts";
-import type { LinkKind, Rgb, SkyLayout, SkyLink, SkyRegion, SkyStar, StarKind } from "./types.ts";
+import { FIELD_FLOATS, LINE_FLOATS, STAR_STATIC } from "./gl/renderer.ts";
+import type { LinkKind, Rgb, SkyLayout, SkyLink, SkyStar, StarKind } from "./types.ts";
 
 export interface ResolvedKind {
   rgb: Rgb;
   base: number;
   gain: number;
-  spikes: boolean;
   lettering: "constellation" | "designation" | "none";
   symbol: NonNullable<StarKind["symbol"]>;
   twinkle: number;
@@ -23,7 +22,6 @@ export function resolveKind(kind: StarKind | undefined, name: string): ResolvedK
     rgb: kind?.color ?? kelvinToRgb(kind?.kelvin ?? 7000, kind?.saturation ?? 1),
     base: kind?.base ?? 0.15,
     gain: kind?.gain ?? 0.7,
-    spikes: kind?.spikes ?? false,
     lettering: kind?.lettering ?? "designation",
     symbol: kind?.symbol ?? "none",
     twinkle: kind?.twinkle ?? 0.5,
@@ -31,8 +29,11 @@ export function resolveKind(kind: StarKind | undefined, name: string): ResolvedK
   };
 }
 
-/** The pale cyan blue of a planetarium's chart lines. */
-export const LINE_RGB: Rgb = [150, 184, 228];
+/** The pale blue of a star chart's lines. */
+export const LINE_RGB: Rgb = [150, 178, 222];
+
+/** The dark of the sky: near black with a trace of blue, the colour of a clear night far from towns. */
+export const SKY_RGB: Rgb = [5, 6, 11];
 
 export interface Scene {
   stars: SkyStar[];
@@ -102,14 +103,15 @@ export function buildScene(
     xy[i * 2] = p.x;
     xy[i * 2 + 1] = p.y;
     mag[i] = m;
-    trim[i] = 3.5 + m * 4 + (k.spikes ? 3 : 0);
+    trim[i] = 3 + m * 2.5;
     x0 = Math.min(x0, p.x);
     y0 = Math.min(y0, p.y);
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
-    // Some stars twinkle and some hold steady, and the same star always behaves the same way.
+    // A few stars swell and fade, slowly and only a little; the rest hold steady. The same star always
+    // behaves the same way.
     const r = rng(hashString(s.id));
-    const twinkles = r() < 0.6;
+    const twinkles = r() < 0.16;
     const o = i * STAR_STATIC;
     statics[o] = p.x;
     statics[o + 1] = p.y;
@@ -117,10 +119,10 @@ export function buildScene(
     statics[o + 3] = k.rgb[1] / 255;
     statics[o + 4] = k.rgb[2] / 255;
     statics[o + 5] = m;
-    statics[o + 6] = twinkles ? k.twinkle * (0.35 + r() * 0.5) * (1 - m * 0.45) : 0;
+    statics[o + 6] = twinkles ? k.twinkle * (0.12 + r() * 0.2) : 0;
     statics[o + 7] = r() * Math.PI * 2;
-    statics[o + 8] = 0.6 + r() * 1.7;
-    statics[o + 9] = k.spikes ? 1 : 0;
+    statics[o + 8] = 0.38 + r() * 0.45;
+    statics[o + 9] = 0;
   });
 
   const ends = new Int32Array(links.length * 2);
@@ -136,7 +138,7 @@ export function buildScene(
   const baseLines = new Float32Array(links.length * LINE_FLOATS);
   links.forEach((l, i) => {
     const style = linkKinds[l.kind] ?? {};
-    writeLine(baseLines, i, xy, ends[i * 2]!, ends[i * 2 + 1]!, trim, LINE_RGB, style.alpha ?? 0.16, style.width ?? 0.8, style.dash, 1);
+    writeLine(baseLines, i, xy, ends[i * 2]!, ends[i * 2 + 1]!, trim, LINE_RGB, style.alpha ?? 0.14, style.width ?? 0.7, style.dash, 1);
   });
 
   // A grid over layout space for finding the star under the pointer.
@@ -284,38 +286,12 @@ export function revealOrder(scene: Scene, origin: string | null): Float32Array {
   return out;
 }
 
-export function buildSplats(scene: Scene, regions: readonly SkyRegion[], order: Float32Array): { data: Float32Array; count: number } {
-  let count = 0;
-  for (const r of regions) for (const id of r.stars) if (scene.index.has(id)) count += 1;
-  const data = new Float32Array(count * SPLAT_FLOATS);
-  let k = 0;
-  const spacing = Math.sqrt(((scene.bounds.x1 - scene.bounds.x0) * (scene.bounds.y1 - scene.bounds.y0)) / Math.max(1, scene.stars.length));
-  for (const r of regions) {
-    for (const id of r.stars) {
-      const i = scene.index.get(id);
-      if (i === undefined) continue;
-      const o = k * SPLAT_FLOATS;
-      const rr = rng(hashString(id, 3));
-      data[o] = scene.xy[i * 2]!;
-      data[o + 1] = scene.xy[i * 2 + 1]!;
-      data[o + 2] = spacing * (2.2 + rr() * 1.6) * (1 + scene.mag[i]! * 0.8);
-      data[o + 3] = order[i]!;
-      data[o + 4] = r.color[0] / 255;
-      data[o + 5] = r.color[1] / 255;
-      data[o + 6] = r.color[2] / 255;
-      data[o + 7] = r.intensity ?? 1;
-      k += 1;
-    }
-  }
-  return { data, count };
-}
-
 // ---------------------------------------------------------------------------------------------------
-// The far sky: its look, and the field of background stars that go with it.
+// The far sky: the field of background stars.
 
 /**
  * How much smaller stars are drawn when they sit closer than about 26 px apart on screen (a small
- * phone, say), so the sky stays a field of points instead of a blur of halos. 1 means full size;
+ * phone, say), so the sky stays a field of points instead of a blur. 1 means full size;
  * it never goes below 0.55. `k` is the view's scale, screen pixels per layout unit.
  */
 export function crowding(scene: { stars: readonly unknown[]; bounds: { x0: number; y0: number; x1: number; y1: number } }, k: number): number {
@@ -325,34 +301,42 @@ export function crowding(scene: { stars: readonly unknown[]; bounds: { x0: numbe
   return Math.max(0.55, Math.min(1, spacing / 26));
 }
 
-export function skyLook(seed: number, aspect: number, band: number): SkyLook {
-  const r = rng(seed * 7919 + 11);
-  // The Milky Way rises from low left to high right, the way it stands over a summer horizon. A tall
-  // view gets a steeper band.
-  const half = aspect / 2;
-  return {
-    seed: (seed % 97) + r() * 0.5,
-    band,
-    // It passes above the middle of the view, where a graph usually sits, and its bright core sits
-    // low and to the left, so the stars that matter are seen against the darker sky.
-    bandA: [-half * 1.1, 0.4 - r() * 0.06],
-    bandB: [half * 1.1, -0.66 + r() * 0.06],
-    bow: 0.05 + r() * 0.03,
-    bulgeAt: 0.17 + r() * 0.05,
-    zenith: [0.010, 0.015, 0.036],
-    mid: [0.016, 0.030, 0.060],
-    horizon: [0.028, 0.066, 0.088],
-    glow: [0.07, 0.04, 0.022],
-  };
+/**
+ * How field stars are spread in brightness. Real star counts grow about threefold for each magnitude
+ * fainter, that is for each step of 2.5 times less light, and a little faster among the faintest. So the
+ * number of stars brighter than a peak brightness `F` (1 is white) is `bright * F^-beta` per million
+ * square CSS pixels, steepening to `betaFaint` below the knee. Most stars are barely there, a few dozen
+ * in a view are clearly seen, and a handful are bright.
+ */
+export const FIELD_LAW = { bright: 4.2, beta: 1.25, knee: 0.06, betaFaint: 1.6, floor: 0.008, max: 2.6 } as const;
+
+/** Field stars brighter than `flux`, per million square CSS pixels. */
+export function fieldBrighterThan(flux: number): number {
+  const { bright, beta, knee, betaFaint } = FIELD_LAW;
+  if (flux >= knee) return bright * Math.pow(flux, -beta);
+  return bright * Math.pow(knee, -beta) * Math.pow(flux / knee, -betaFaint);
 }
 
+/** The peak brightness of the star at rank `u` in a field, from 0 (the brightest) to 1 (the faintest). */
+export function fieldFlux(u: number): number {
+  const { bright, beta, knee, betaFaint, floor, max } = FIELD_LAW;
+  const n = Math.max(1e-9, u) * fieldBrighterThan(floor);
+  const atKnee = fieldBrighterThan(knee);
+  const f = n <= atKnee ? Math.pow(n / bright, -1 / beta) : knee * Math.pow(n / atKnee, -1 / betaFaint);
+  return Math.min(max, f);
+}
+
+// A little more colour than kelvinToRgb's, so faint stars are not all grey.
+const FIELD_SATURATION = 1.35;
+// Star colours as the eye sees them at night: mostly blue white and white, some faintly warm, a few
+// orange. Weights are shares of the field.
 const FIELD_COLOURS: [Rgb, number][] = [
-  [kelvinToRgb(16000, 1.25), 0.16],
-  [kelvinToRgb(9500, 1.2), 0.26],
-  [kelvinToRgb(7000), 0.24],
-  [kelvinToRgb(5600, 1.2), 0.16],
-  [kelvinToRgb(4400, 1.3), 0.11],
-  [kelvinToRgb(3300, 1.3), 0.07],
+  [kelvinToRgb(15000, FIELD_SATURATION), 0.2],
+  [kelvinToRgb(10000, FIELD_SATURATION), 0.28],
+  [kelvinToRgb(7500, FIELD_SATURATION), 0.24],
+  [kelvinToRgb(6000, FIELD_SATURATION), 0.14],
+  [kelvinToRgb(4800, FIELD_SATURATION), 0.1],
+  [kelvinToRgb(3800, FIELD_SATURATION), 0.04],
 ];
 
 function pick(r: () => number): Rgb {
@@ -366,50 +350,89 @@ function pick(r: () => number): Rgb {
 
 const gauss = (r: () => number) => (r() + r() + r() + r() - 2) / 0.577;
 
+/** Smooth noise from -1 to 1 on a unit lattice, the same for the same seed. */
+function valueNoise(seed: number, x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const at = (gx: number, gy: number) => (hashString(`${gx},${gy}`, seed) / 4294967296) * 2 - 1;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * ux;
+  const b = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * ux;
+  return a + (b - a) * uy;
+}
+
 /**
- * Background stars for a sky texture of w by h CSS pixels: a few thousand faint ones everywhere and
- * more crowded into the Milky Way, with a long tail of brighter ones. The same seed and size always give
- * the same field.
+ * How crowded the sky is at a point, about 0.5 to 1.5: star counts vary across a real sky in broad,
+ * soft patches, so some stretches are richer and some nearly empty.
  */
-export function buildField(seed: number, w: number, h: number, look: SkyLook, density = 1): { data: Float32Array; count: number } {
-  const aspect = w / h;
-  const count = Math.round(Math.max(3000, Math.min(30000, ((w * h) / 58) * density)));
-  const data = new Float32Array(count * FIELD_FLOATS);
-  const r = rng(seed * 31 + 5);
-  const [ax, ay] = look.bandA;
-  const [bx, by] = look.bandB;
-  const L = Math.hypot(bx - ax, by - ay);
-  const dx = (bx - ax) / L;
-  const dy = (by - ay) / L;
-  for (let i = 0; i < count; i++) {
-    let px: number;
-    let py: number;
-    const inBand = r() < 0.5;
-    if (inBand) {
-      const u = r();
-      const bulge = Math.exp(-Math.pow((u - look.bulgeAt) / 0.17, 2));
-      const off = gauss(r) * (0.06 + 0.06 * bulge);
-      const bow = look.bow * (u - 0.5) * (u - 0.5) * 4 - look.bow;
-      px = ax + dx * u * L - dy * (off + bow);
-      py = ay + dy * u * L + dx * (off + bow);
-    } else {
-      px = (r() - 0.5) * aspect;
-      py = r() - 0.5;
-    }
-    const m = Math.pow(r(), inBand ? 9 : 7);
-    const o = i * FIELD_FLOATS;
-    data[o] = px / aspect + 0.5;
-    data[o + 1] = py + 0.5;
-    data[o + 2] = 0.42 + m * 1.25 + r() * 0.12;
-    data[o + 3] = Math.min(0.85, 0.14 + Math.pow(r(), 2.2) * 0.32 + m * 0.6);
-    data[o + 4] = m > 0.12 ? 0.35 + r() * 0.45 : r() * 0.25;
-    data[o + 5] = r();
+export function fieldDensity(seed: number, x: number, y: number): number {
+  return 1 + 0.4 * valueNoise(seed * 3 + 1, x / 720, y / 720) + 0.18 * valueNoise(seed * 3 + 2, x / 240, y / 240);
+}
+
+const CELL = 256;
+const DENSITY_MAX = 1.58;
+
+/**
+ * Background stars for a field of w by h CSS pixels centred on the view. Brightness follows FIELD_LAW,
+ * crowding follows fieldDensity, and about one star in nine sits in a loose clump. Stars are made cell
+ * by cell from the seed and their place relative to the centre, so the same seed gives the same sky at
+ * any size: a bigger window shows more of it, and nothing already in view moves.
+ */
+export function buildField(seed: number, w: number, h: number, density = 1): { data: Float32Array; count: number } {
+  const out: number[] = [];
+  const perCell = (fieldBrighterThan(FIELD_LAW.floor) * CELL * CELL * density) / 1e6;
+  const faintFrom = fieldBrighterThan(0.06) / fieldBrighterThan(FIELD_LAW.floor);
+  const hx = w / 2;
+  const hy = h / 2;
+  const add = (r: () => number, x: number, y: number, u: number) => {
+    // Every draw happens whether or not the star is kept, so a star's look never depends on the size.
+    const flux = fieldFlux(u);
+    const tw = r();
+    const twAmount = 0.12 + r() * 0.18;
+    const phase = r();
+    const depth = 0.3 + r() * 0.7;
     const c = pick(r);
-    data[o + 6] = c[0] / 255;
-    data[o + 7] = c[1] / 255;
-    data[o + 8] = c[2] / 255;
+    if (x < -hx || x > hx || y < -hy || y > hy) return;
+    out.push((x + hx) / w, (y + hy) / h, flux, flux > 0.05 && tw < 0.06 ? twAmount : 0, phase, depth, c[0] / 255, c[1] / 255, c[2] / 255);
+  };
+  const cx0 = Math.floor(-hx / CELL) - 1;
+  const cx1 = Math.floor(hx / CELL) + 1;
+  const cy0 = Math.floor(-hy / CELL) - 1;
+  const cy1 = Math.floor(hy / CELL) + 1;
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const r = rng(hashString(`${cx},${cy}`, seed * 2654435761));
+      const x0 = cx * CELL;
+      const y0 = cy * CELL;
+      // The even scatter, thinned where the sky is poorer.
+      const tries = Math.round(perCell * 0.88 * DENSITY_MAX);
+      for (let i = 0; i < tries; i++) {
+        const x = x0 + r() * CELL;
+        const y = y0 + r() * CELL;
+        const keep = r() * DENSITY_MAX < fieldDensity(seed, x, y);
+        const u = r();
+        if (keep) add(r, x, y, u);
+      }
+      // Loose clumps of faint stars.
+      const t = r();
+      const clumps = t < 0.45 ? 0 : t < 0.85 ? 1 : 2;
+      for (let c = 0; c < clumps; c++) {
+        const kx = x0 + r() * CELL;
+        const ky = y0 + r() * CELL;
+        const spread = 10 + r() * 34;
+        const members = Math.round((14 + r() * 46) * density * fieldDensity(seed, kx, ky));
+        for (let m = 0; m < members; m++) {
+          const x = kx + gauss(r) * spread;
+          const y = ky + gauss(r) * spread;
+          add(r, x, y, faintFrom + r() * (1 - faintFrom));
+        }
+      }
+    }
   }
-  return { data, count };
+  return { data: new Float32Array(out), count: out.length / FIELD_FLOATS };
 }
 
 export { css };

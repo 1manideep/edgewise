@@ -75,3 +75,15 @@ def test_the_405_does_not_count_against_the_server_after_it(client: TestClient) 
     for _ in range(5):
         assert client.get("/mcp/open", headers={"Accept": "text/event-stream"}).status_code == 405
     assert Rpc(client, "/mcp/open")("tools/list")["tools"]
+
+
+def test_each_public_link_has_its_own_view_of_the_ui(client: TestClient) -> None:
+    """/v/<link name>/ is the UI seen through that link's grant: the scoped link sees no people."""
+    scoped = client.get("/v/scoped/api/graph").json()
+    opened = client.get("/v/open/api/graph").json()
+    assert scoped["nodes"]
+    assert all(n["label"] != "Person" for n in scoped["nodes"])
+    assert any(n["label"] == "Person" for n in opened["nodes"])
+    assert [a["name"] for a in client.get("/v/scoped/api/agents").json()["agents"]] == ["public-scoped"]
+    assert client.get("/v/scoped/graph").headers["referrer-policy"] == "no-referrer"
+    assert client.get("/v/nope/api/graph").status_code == 404

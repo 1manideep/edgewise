@@ -14,9 +14,9 @@ import { ErrorBlock, LabelBadge, LabelIcon, Spinner, StatusTag } from "./ui";
 function StarGlyph({ label }: { label: string }) {
   const kind = starKind(label);
   const st = labelStyle(label);
-  const size = Math.round(4 + (kind.base ?? 0.2) * 5);
+  const size = Math.round(3 + (kind.base ?? 0.2) * 3);
   return (
-    <span className={`star-swatch ${kind.spikes ? "has-spikes" : ""}`} aria-hidden="true" style={{ "--star": starCss(label), "--size": `${size}px` } as CSSProperties}>
+    <span className="star-swatch" aria-hidden="true" style={{ "--star": starCss(label), "--size": `${size}px` } as CSSProperties}>
       <svg width="18" height="18" viewBox="0 0 18 18" className="star-symbol">
         <path d={shapeSvgPath(st.shape, 9, 9, 7)} fill="none" stroke="currentColor" strokeWidth="0.8" />
       </svg>

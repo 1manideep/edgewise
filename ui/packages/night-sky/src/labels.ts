@@ -35,7 +35,7 @@ export interface LetterFrame {
   insets: { top: number; right: number; bottom: number; left: number };
 }
 
-const INK: Rgb = [214, 224, 246];
+const INK: Rgb = [206, 216, 238];
 const widthCache = new Map<string, number>();
 
 function charWidth(ctx: CanvasRenderingContext2D, font: string, ch: string): number {
@@ -126,7 +126,7 @@ export function drawLettering(f: LetterFrame): void {
   const names = new Occupancy();
   const sizeK = Math.pow(Math.min(3, Math.max(0.6, zoom)), 0.4);
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(3, 5, 12, 0.95)";
+  ctx.shadowColor = "rgba(5, 6, 11, 0.95)";
 
   // Stars take up room first, so letters sit beside them, not on them.
   for (let i = 0; i < scene.stars.length; i++) {
@@ -134,7 +134,7 @@ export function drawLettering(f: LetterFrame): void {
     const x = sx(i);
     const y = sy(i);
     if (!onScreen(x, y, 20)) continue;
-    const r = 2 + scene.mag[i]! * 4 * sizeK;
+    const r = 2 + scene.mag[i]! * 2.5 * sizeK;
     occ.add(x - r, y - r, x + r, y + r);
   }
 
@@ -142,10 +142,10 @@ export function drawLettering(f: LetterFrame): void {
   if (f.selected >= 0 && !f.hidden(f.selected)) {
     const x = sx(f.selected);
     const y = sy(f.selected);
-    const r = 11 + scene.mag[f.selected]! * 6 * sizeK;
+    const r = 9 + scene.mag[f.selected]! * 4 * sizeK;
     ctx.save();
     ctx.globalAlpha = f.alpha;
-    ctx.strokeStyle = "rgba(236, 242, 255, 0.78)";
+    ctx.strokeStyle = "rgba(226, 234, 252, 0.6)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -165,7 +165,7 @@ export function drawLettering(f: LetterFrame): void {
 
   // 2. Chart symbols when zoomed in, so colour is never the only way to tell kinds apart.
   if (zoom >= 2.2) {
-    const a = Math.min(1, (zoom - 2.2) / 0.8) * 0.42 * f.alpha;
+    const a = Math.min(1, (zoom - 2.2) / 0.8) * 0.34 * f.alpha;
     ctx.save();
     ctx.lineWidth = 0.8;
     let drawn = 0;
@@ -177,7 +177,7 @@ export function drawLettering(f: LetterFrame): void {
       if (!onScreen(x, y, 12)) continue;
       ctx.strokeStyle = css(kind.rgb, a);
       ctx.beginPath();
-      symbolPath(ctx, kind.symbol, x, y, 5 + scene.mag[i]! * 4 * sizeK);
+      symbolPath(ctx, kind.symbol, x, y, 4.5 + scene.mag[i]! * 3 * sizeK);
       ctx.stroke();
       drawn += 1;
     }
@@ -185,7 +185,7 @@ export function drawLettering(f: LetterFrame): void {
   }
 
   // 3. Constellation names, in spaced italic capitals under their hub.
-  const conSize = Math.round(Math.max(12, Math.min(17, 13 * Math.pow(zoom, 0.18))));
+  const conSize = Math.round(Math.max(11, Math.min(15, 12 * Math.pow(zoom, 0.18))));
   const conFont = `italic 400 ${conSize}px ${f.display}`;
   ctx.font = conFont;
   ctx.textAlign = "left";
@@ -195,7 +195,7 @@ export function drawLettering(f: LetterFrame): void {
   for (const i of cons) {
     const name = (scene.stars[i]!.name ?? scene.stars[i]!.id).toUpperCase();
     const x = sx(i);
-    const y = sy(i) + 22 + scene.mag[i]! * 8 * sizeK;
+    const y = sy(i) + 17 + scene.mag[i]! * 5 * sizeK;
     if (!onScreen(x, y, 200)) continue;
     const spacing = conSize * 0.2;
     const width = spaced(ctx, conFont, name, x, y, spacing, false);
@@ -206,22 +206,20 @@ export function drawLettering(f: LetterFrame): void {
     if (!strong && (!inside(...box) || names.hits(...box))) continue;
     names.add(...box);
     occ.add(...box);
-    ctx.globalAlpha = f.alpha * (strong ? 0.95 : 0.7 * f.rest + 0.18);
+    ctx.globalAlpha = f.alpha * (strong ? 0.9 : 0.46 * f.rest + 0.12);
     ctx.fillStyle = css(INK, 1);
-    // A wide dark halo first, so a name stays legible over the bright band, then a tight one.
-    ctx.shadowBlur = 18;
-    spaced(ctx, conFont, name, x, y, spacing);
+    // A tight dark edge, so a name stays legible where it crosses a star or a line.
     ctx.shadowBlur = 6;
     spaced(ctx, conFont, name, x, y, spacing);
   }
 
   // 4. Designations: the stars that must be named, then the brightest that fit, more as you zoom in.
-  const desSize = 9.5;
+  const desSize = 9;
   const desFont = `500 ${desSize}px ${f.mono}`;
   ctx.font = desFont;
   ctx.textAlign = "left";
   ctx.shadowBlur = 5;
-  const budget = Math.round(Math.max(8, Math.min(140, ((w * h) / 26000) * Math.pow(zoom, 1.25))));
+  const budget = Math.round(Math.max(6, Math.min(110, ((w * h) / 42000) * Math.pow(zoom, 1.25))));
   const order: number[] = [];
   for (const i of f.must.keys()) order.push(i);
   if (f.hovered >= 0) order.unshift(f.hovered);
@@ -245,7 +243,7 @@ export function drawLettering(f: LetterFrame): void {
     const x = sx(i);
     const y = sy(i);
     if (!onScreen(x, y, 40)) continue;
-    const off = 5 + scene.mag[i]! * 5 * sizeK;
+    const off = 4.5 + scene.mag[i]! * 3 * sizeK;
     const tw = ctx.measureText(text).width;
     // Try right, then left, then above, then below.
     const spots: [number, number][] = [
@@ -264,7 +262,7 @@ export function drawLettering(f: LetterFrame): void {
     if (!placed && forced) placed = spots[0]!;
     if (!placed) continue;
     occ.add(placed[0] - 2, placed[1] - 6, placed[0] + tw + 2, placed[1] + 6);
-    const strength = forced ? Math.max(0.55, f.must.get(i) ?? 1) : (0.34 + scene.mag[i]! * 0.36) * f.rest;
+    const strength = forced ? Math.max(0.5, (f.must.get(i) ?? 1) * 0.85) : (0.24 + scene.mag[i]! * 0.28) * f.rest;
     const tint: Rgb = [
       Math.round((kind.rgb[0] + INK[0] * 2) / 3),
       Math.round((kind.rgb[1] + INK[1] * 2) / 3),
@@ -299,8 +297,8 @@ export function drawLettering(f: LetterFrame): void {
       const box: [number, number, number, number] = [x - width / 2 - 3, y - 6, x + width / 2 + 3, y + 6];
       if (occ.hits(...box)) continue;
       occ.add(...box);
-      ctx.globalAlpha = f.alpha * alpha;
-      ctx.fillStyle = "rgba(196, 214, 250, 1)";
+      ctx.globalAlpha = f.alpha * alpha * 0.8;
+      ctx.fillStyle = "rgba(190, 206, 240, 1)";
       spaced(ctx, lf, text, x, y, 1.1);
     }
   }

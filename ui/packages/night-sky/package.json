@@ -1,7 +1,7 @@
 {
   "name": "@manideep/night-sky",
   "version": "0.1.0",
-  "description": "A graph drawn as a night sky: nodes as stars with real colour temperatures, links as constellation lines, a painted Milky Way, walks that draw themselves. React and WebGL 2.",
+  "description": "A graph drawn as a naked-eye night sky: nodes as stars with real colour temperatures, links as faint star-chart lines, walks that draw themselves. React and WebGL 2.",
   "license": "Apache-2.0",
   "author": "Manideep Pendyala",
   "type": "module",

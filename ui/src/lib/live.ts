@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiError, api, type Receipt } from "./api";
+import { withBase } from "./base";
 
 // One connection to /api/events for the whole app. It keeps every receipt in line order, fills gaps
 // from /api/receipts?after=<line>, and tells subscribers about new receipts as agents work.
@@ -89,7 +90,7 @@ class LiveHub {
 
   private connect(): void {
     this.source?.close();
-    const source = new EventSource("/api/events");
+    const source = new EventSource(withBase("/api/events"));
     this.source = source;
     source.addEventListener("hello", () => {
       this.failures = 0;

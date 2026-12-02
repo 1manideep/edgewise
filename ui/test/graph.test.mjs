@@ -35,3 +35,11 @@ test("a walk's URL carries its speed only when it differs from 1", () => {
   assert.equal(graphHref({ speed: 4 }), "/graph");
   assert.equal(graphHref({ view: "x", walk: "w", speed: 4, node: "n" }), "/graph?view=x&walk=w&speed=4&node=n");
 });
+
+test("the owner's pages have no prefix", async () => {
+  const { BASE, ON_LINK, withBase, stripBase } = await import("../src/lib/base.ts");
+  assert.equal(BASE, "");
+  assert.equal(ON_LINK, false);
+  assert.equal(withBase("/api/graph"), "/api/graph");
+  assert.equal(stripBase("/walks/abc"), "/walks/abc");
+});

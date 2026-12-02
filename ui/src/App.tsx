@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ErrorBlock, LoadingBlock } from "./components/ui";
 import { api, type SchemaResponse } from "./lib/api";
+import { ON_LINK, stripBase, withBase } from "./lib/base";
 import { live, useLive, type LiveStatus } from "./lib/live";
 import { useLinkInterception, useRoute, type Screen } from "./lib/router";
 import { useFetch } from "./lib/useFetch";
@@ -10,13 +11,24 @@ import GraphScreen from "./screens/GraphScreen";
 import ReceiptsScreen from "./screens/ReceiptsScreen";
 import WalksScreen from "./screens/WalksScreen";
 
-const NAV: { screen: Screen; href: string; name: string; note: string }[] = [
-  { screen: "graph", href: "/graph", name: "Graph", note: "The store, seen through a grant" },
-  { screen: "agents", href: "/agents", name: "Agents", note: "Who holds which grant" },
+// On a link's pages the screens are that link's own: its grant's part of the graph, its agent, its
+// walks and receipts. The bench reads the whole store, so it is the owner's alone.
+interface NavItem {
+  screen: Screen;
+  href: string;
+  name: string;
+  note: string;
+}
+
+const NAV: NavItem[] = ([
+  { screen: "graph", href: "/graph", name: "Graph", note: ON_LINK ? "The store, as this link sees it" : "The store, seen through a grant" },
+  { screen: "agents", href: "/agents", name: "Agents", note: ON_LINK ? "The agent this link is" : "Who holds which grant" },
   { screen: "walks", href: "/walks", name: "Walks", note: "Each question, step by step" },
-  { screen: "receipts", href: "/receipts", name: "Receipts", note: "The audit log and its chain" },
+  { screen: "receipts", href: "/receipts", name: "Receipts", note: ON_LINK ? "This link's receipts and the chain" : "The audit log and its chain" },
   { screen: "bench", href: "/bench", name: "Bench", note: "The latest measured run" },
-];
+] satisfies NavItem[])
+  .filter((n) => !(ON_LINK && n.screen === "bench"))
+  .map((n) => ({ ...n, href: withBase(n.href) }));
 
 const LIVE_WORDS: Record<LiveStatus, string> = {
   connecting: "Connecting",
@@ -149,10 +161,12 @@ function Drawer({
               <dt>Embeddings</dt>
               <dd className="mono">{store.embedding_model}</dd>
             </div>
-            <div>
-              <dt>File</dt>
-              <dd className="mono">{store.path}</dd>
-            </div>
+            {store.path && (
+              <div>
+                <dt>File</dt>
+                <dd className="mono">{store.path}</dd>
+              </div>
+            )}
           </dl>
         </>
       )}
@@ -180,7 +194,8 @@ export default function App() {
 
   useEffect(() => live.start(), []);
 
-  const screen = route.screen === "missing" && window.location.pathname === "/" ? "graph" : route.screen;
+  const routed = ON_LINK && route.screen === "bench" ? "missing" : route.screen;
+  const screen = routed === "missing" && stripBase(window.location.pathname) === "/" ? "graph" : routed;
   const current = NAV.find((n) => n.screen === screen);
 
   useEffect(() => {
@@ -241,12 +256,12 @@ export default function App() {
           </div>
           <Fillet className="beside-bite" />
           <Fillet className="under-bite" />
-          <a className="brand" href="/graph" aria-label="Edgewise, the graph">
+          <a className="brand" href={withBase("/graph")} aria-label="Edgewise, the graph">
             <span className="brand-word">
               edgewise<span className="brand-dot" aria-hidden="true" />
             </span>
             {store && (
-              <span className="brand-store" title={`${store.path}, embeddings ${store.embedding_model}`}>
+              <span className="brand-store" title={`${store.path ? `${store.path}, ` : ""}embeddings ${store.embedding_model}`}>
                 {store.name}
               </span>
             )}
@@ -278,8 +293,8 @@ export default function App() {
                   <header className="screen-head">
                     <h1>Not found</h1>
                     <p className="lede">
-                      There is no screen at <span className="mono">{window.location.pathname}</span>.{" "}
-                      <a className="text-link" href="/graph">
+                      There is no screen at <span className="mono">{stripBase(window.location.pathname)}</span>.{" "}
+                      <a className="text-link" href={withBase("/graph")}>
                         Go to the graph
                       </a>
                       .

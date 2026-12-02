@@ -1,9 +1,10 @@
-import { regionColor, type SkyRegion, type SkyWalk } from "@manideep/night-sky";
+import { type SkyWalk } from "@manideep/night-sky";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import GraphCanvas, { edgeKey } from "../components/GraphCanvas";
 import { GraphSearch, Legend, NodePanel } from "../components/GraphParts";
 import { ErrorBlock, LoadingBlock, Spinner } from "../components/ui";
 import { activeGrant, api, type Agent, type GraphResponse, type SchemaResponse } from "../lib/api";
+import { ON_LINK, withBase } from "../lib/base";
 import { plural } from "../lib/format";
 import { useReceipts } from "../lib/live";
 import { visibleSky } from "../lib/skyView";
@@ -58,15 +59,18 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     () => (agents.data ? viewpoints(agents.data.agents, schema) : { agents: [], scopes: [] }),
     [agents.data, schema],
   );
+  // A link sees through its own grant only: the server sends nothing else, so there is no viewpoint to pick.
+  const linkAgent = ON_LINK ? (agents.data?.agents[0]?.name ?? "this link") : null;
   const current: Viewpoint = useMemo(() => {
+    if (linkAgent) return { value: "", name: linkAgent, scope: null };
     if (!view) return { value: "", name: "The owner", scope: null };
     const found = [...vps.agents, ...vps.scopes].find((v) => v.value === view);
     if (found) return found;
     if (view.startsWith("scope:")) return { value: view, name: `the ${view.slice(6)} scope`, scope: view.slice(6) };
     return { value: view, name: view, scope: null, disabled: true };
-  }, [view, vps]);
+  }, [view, vps, linkAgent]);
   const scope = current.disabled ? null : current.scope;
-  const waitingForAgents = Boolean(view) && !view.startsWith("scope:") && agents.status === "loading";
+  const waitingForAgents = !ON_LINK && Boolean(view) && !view.startsWith("scope:") && agents.status === "loading";
 
   const graph = useFetch((s) => api.graph(waitingForAgents ? null : scope, s), waitingForAgents ? "wait" : scope ?? "owner");
   // Keep the last graph on screen while another viewpoint loads, so nodes do not jump.
@@ -80,7 +84,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   // Showing a walk switches to the viewpoint of the agent that walked it.
   useEffect(() => {
     const w = walk.data;
-    if (!w || !agents.data) return;
+    if (!w || !agents.data || ON_LINK) return;
     if (view !== w.agent && agents.data.agents.some((a) => a.name === w.agent)) {
       navigate(graphHref({ view: w.agent, walk: walkId, node: selected }), { replace: true });
     }
@@ -104,23 +108,6 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     return { id: `${w.id}:${replay}`, steps, path, speed };
   }, [walk.data, replay, speed]);
   useEffect(() => setProgress(null), [walkId]);
-
-  // Each agent's grant, so the owner's view can show it as a nebula in the agent's colour.
-  const grantList = useMemo(
-    () => (scope === null && !view ? vps.agents.filter((v) => !v.disabled && v.scope) : []),
-    [scope, view, vps],
-  );
-  const grantKey = grantList.map((v) => `${v.name}=${v.scope}`).join(",");
-  const grants = useFetch(
-    (s) =>
-      Promise.all(
-        grantList.map(async (v) => ({
-          name: v.name,
-          ids: (await api.graph(v.scope, s)).nodes.filter((n) => n.in_scope).map((n) => n.id),
-        })),
-      ),
-    grantKey || "none",
-  );
 
   useReceipts((rows) => {
     const ids = new Set<string>();
@@ -212,20 +199,9 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   // A grant that covers everything draws like the owner view.
   const partial = scoped && (inNodes < data.nodes.length || inEdges < data.edges.length);
   const sky = partial ? visibleSky(data) : { nodes: data.nodes, edges: data.edges, revealFrom: null };
-  const regions: SkyRegion[] = partial
-    ? [{ id: current.value, color: regionColor(current.value), stars: sky.nodes.map((n) => n.id) }]
-    : (grants.data ?? [])
-        .filter((g) => g.ids.length > 0 && g.ids.length < data.nodes.length)
-        .map((g) => ({
-          id: g.name,
-          color: regionColor(g.name),
-          stars: g.ids,
-          // A grant that reaches most of the sky is a fainter glow, so the stars still lead.
-          intensity: Math.max(0.35, Math.min(1, 1.25 - g.ids.length / data.nodes.length)),
-        }));
   const summary = partial
     ? `Seen as ${current.name}: ${plural(inNodes, "node")} and ${plural(inEdges, "edge")} inside the grant. Nothing outside it is drawn.`
-    : `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}, all visible ${scoped ? `to ${current.name}` : "to the owner"}.`;
+    : `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}, all visible ${scoped || ON_LINK ? `to ${current.name}` : "to the owner"}.`;
   const switching = graph.status === "loading" || (shown.scope ?? null) !== (scope ?? null);
   const answer = walk.data?.answers[walk.data.answers.length - 1];
 
@@ -236,38 +212,48 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     >
       <h1 className="sr-only">Graph</h1>
       <div className="graph-toolbar" ref={toolbarRef}>
-        <div className="field viewpoint">
-          <label htmlFor={selectId} className="eyebrow">
-            Seen as
-          </label>
-          <select
-            id={selectId}
-            className="select select-title"
-            value={current.value}
-            onChange={(e) => setQuery({ view: e.target.value || null }, false)}
-          >
-            <option value="">Owner (everything)</option>
-            {vps.agents.length > 0 && (
-              <optgroup label="Agents">
-                {vps.agents.map((v) => (
-                  <option key={v.value} value={v.value} disabled={v.disabled}>
-                    {v.name} {v.scope ? `(${v.scope} scope)` : "(no active grant)"}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {vps.scopes.length > 0 && (
-              <optgroup label="Scopes no agent holds">
-                {vps.scopes.map((v) => (
-                  <option key={v.value} value={v.value}>
-                    {v.scope}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {current.disabled && current.value && <option value={current.value}>{current.value} (unknown)</option>}
-          </select>
-        </div>
+        {ON_LINK ? (
+          <div className="field viewpoint">
+            <p className="eyebrow">Seen as</p>
+            <p className="select-title viewpoint-fixed">
+              {current.name}
+              {schema.scopes[0] ? ` (${schema.scopes[0].id} scope)` : ""}
+            </p>
+          </div>
+        ) : (
+          <div className="field viewpoint">
+            <label htmlFor={selectId} className="eyebrow">
+              Seen as
+            </label>
+            <select
+              id={selectId}
+              className="select select-title"
+              value={current.value}
+              onChange={(e) => setQuery({ view: e.target.value || null }, false)}
+            >
+              <option value="">Owner (everything)</option>
+              {vps.agents.length > 0 && (
+                <optgroup label="Agents">
+                  {vps.agents.map((v) => (
+                    <option key={v.value} value={v.value} disabled={v.disabled}>
+                      {v.name} {v.scope ? `(${v.scope} scope)` : "(no active grant)"}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {vps.scopes.length > 0 && (
+                <optgroup label="Scopes no agent holds">
+                  {vps.scopes.map((v) => (
+                    <option key={v.value} value={v.value}>
+                      {v.scope}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {current.disabled && current.value && <option value={current.value}>{current.value} (unknown)</option>}
+            </select>
+          </div>
+        )}
         <GraphSearch nodes={sky.nodes} onPick={pick} />
         <p className="graph-count muted small" aria-live="polite">
           {switching ? (
@@ -305,7 +291,6 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           onSelect={onSelect}
           walk={skyWalk}
           onWalkProgress={setProgress}
-          regions={regions}
           revealFrom={sky.revealFrom}
           skyGain={partial ? 0.5 : 1}
           focus={focus}
@@ -362,7 +347,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
                   </button>
                 </>
               )}
-              <a className="btn btn-small" href={`/walks/${encodeURIComponent(walkId)}`}>
+              <a className="btn btn-small" href={withBase(`/walks/${encodeURIComponent(walkId)}`)}>
                 Open in Walks
               </a>
               <button type="button" className="btn btn-small btn-quiet" onClick={() => setQuery({ walk: null, speed: null })}>
