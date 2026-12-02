@@ -510,6 +510,22 @@ def pawl_readme_block(counted: dict[str, Any], followup: dict[str, Any] | None) 
         f"- E answers the crew questions within one of P: {yes[v['e_crew_correct_within_one_of_p']]}",
         f"- **Edgewise improves Pawl on this board: {yes[v['improves_pawl']]}**",
         f"- Reported apart: E uses fewer input tokens than P in every run: {yes[v['e_cheaper_every_run']]}",
+    ]
+    if followup is not None and "S" in followup["arms"] and "P" in counted["arms"]:
+        p_arm, s_arm = counted["arms"]["P"], followup["arms"]["S"]
+        s_runs = s_arm["pawl"]
+        p_correct = _median([r["crew_correct"] for r in p_arm["pawl"]])
+        s_passes = (
+            all(r["private_items"] == 0 for r in s_runs)
+            and all(r["private_leaks"] == 0 for r in s_runs)
+            and _median([r["crew_correct"] for r in s_runs]) >= p_correct - 1
+        )
+        lines.append(
+            f"- Follow-up, not registered: S passes the same three checks: {yes[s_passes]}, at "
+            f"{s_arm['input_tokens']['median']:,.0f} input tokens per question against P's "
+            f"{p_arm['input_tokens']['median']:,.0f}"
+        )
+    lines += [
         "",
         "Reports: "
         + "; ".join(
