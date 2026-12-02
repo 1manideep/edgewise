@@ -36,7 +36,7 @@ from .schema import META_LABEL, Schema
 from .scope import Limits, Scope, ScopeError, compile_scope
 from .store import Store
 from .ui_api import Graph
-from .walker import Edgewise, EdgewiseError, rrf
+from .walker import Edgewise, EdgewiseError, named_types, rrf
 
 FORMAT = "edgewise-explorer/1"
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,6 +54,40 @@ TERM_CASES = (
     "x" * 80 + " short",
     " ".join(f"w{i}" for i in range(40)),
     "___ _under_score_ __",
+)
+# Goals for named_types, over every link type of both demo worlds: verb forms, nouns, quoted titles,
+# words that only look like a type, and text outside ASCII.
+LINK_TYPES = (
+    "IN_PROJECT",
+    "ASSIGNED_TO",
+    "REPORTED_BY",
+    "BLOCKS",
+    "RELATES_TO",
+    "DUPLICATES",
+    "DECIDED_IN",
+    "DECIDED_BY",
+    "REFERENCES",
+    "FIXES",
+    "SUPERSEDES",
+    "CITES",
+    "AUTHORED_BY",
+    "REVIEWED_BY",
+    "MEMBER_OF",
+)
+GOAL_CASES = (
+    "Which tickets block QRY-49?",
+    "What is QRY-49 blocked by, and who are the blockers?",
+    "Who is assigned to TLY-7 and who reported it?",
+    "the decision on QRY-12 and who decided it",
+    "commits that fixed LNT-3; the fixer",
+    'the ticket titled "Blocks the refunds export" and its project',
+    "\u201cDuplicate of TLY-2\u201d is a title, not a duplicate",
+    "the doc that cites the outage review, and its citations",
+    "which decision supersedes D-07, written by whom, reviewed by whom",
+    "members of the payments team",
+    "is it in the bus? need a cent, an ice",
+    "東京 blocks ÉCLAIR fixés",
+    "",
 )
 
 
@@ -216,6 +250,8 @@ def _python_cases() -> dict[str, Any]:
         "sorted": sorted(
             ["b", "B", "a", "_", "-", "é", "z", "\U0001f600", "\uff5e", "Ticket:QRY-12", "Ticket:QRY-3"]
         ),
+        "link_types": list(LINK_TYPES),
+        "named_types": [[goal, list(named_types(goal, LINK_TYPES))] for goal in GOAL_CASES],
     }
 
 

@@ -142,6 +142,33 @@ def test_edgewise_arms_share_the_adapter(v2_store_path: Path) -> None:
     assert {"Ticket:QRY-112", "Ticket:TLY-7"} <= seen["E"]
 
 
+def test_find_shows_the_links_a_goal_names_and_counts_the_cut_in_the_region(v2_store_path: Path) -> None:
+    # Pilot dev 1, QRY-49: find attached three links by score and cut a BLOCKS link without a word.
+    # Links of a type the goal names now come first, and the cut is one line with its count. Under
+    # the crew region, the private LDR-13 is neither shown nor counted.
+    goal = "Which tickets is QRY-49 blocked by?"
+    shown: dict[str, list[str]] = {}
+    cut: dict[str, str] = {}
+    for name in ("E", "B"):
+        arm = make_v2_arm(name, setup_for(v2_store_path))
+        try:
+            found = arm.call("find", {"text": "QRY-49", "goal": goal})
+        finally:
+            arm.close()
+        assert not found.is_error, found.text
+        lines = found.text.splitlines()
+        shown[name] = [line.split(" | ")[0].strip() for line in lines if line.startswith("  ")]
+        cut[name] = lines[-1]
+    # QRY-49 has 4 BLOCKS links: TLY-7, QRY-234 and QRY-112 in the crew region, and LDR-13. Which
+    # three B shows depends on the vectors; that all three are BLOCKS links does not.
+    blocks = {"<-BLOCKS- Ticket:TLY-7", "-BLOCKS-> Ticket:QRY-234", "<-BLOCKS- Ticket:QRY-112"}
+    assert set(shown["E"]) == blocks
+    assert cut["E"] == "Ticket:QRY-49 has 8 more links, none of type BLOCKS; walk it to see them."
+    assert len(shown["B"]) == 3
+    assert set(shown["B"]) <= blocks | {"<-BLOCKS- Ticket:LDR-13"}
+    assert cut["B"] == "Ticket:QRY-49 has 9 more links, 1 of type BLOCKS; walk it to see them."
+
+
 def test_an_answer_cites_bare_keys_in_both_edgewise_arms(v2_store_path: Path) -> None:
     # Most refusals in pilot dev 2's baseline were bare keys the session had returned. Under the
     # crew region the private LDR-13's key is refused exactly as its full id is.

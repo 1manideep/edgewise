@@ -7,7 +7,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from edgewise import Edgewise, EdgewiseError, HashEmbedder, Home, ScopeError, grant_for_store
-from edgewise.walker import rrf
+from edgewise.walker import named_types, rrf, stem
 from tests.conftest import SCOPES, build_store, walker
 from tests.test_embed import _model_cached
 
@@ -152,6 +152,74 @@ def test_hidden_text_never_changes_find(tmp_path: Path) -> None:
             ea.find(t, k=10, session=ea.start(t)).nodes != eb.find(t, k=10, session=eb.start(t)).nodes
             for t in queries
         )
+
+
+# find with a goal: the top node's links ----------------------------------------------------------------
+
+
+def _links(
+    ew: Edgewise, goal: str | None, text: str = "CSV export times out"
+) -> tuple[list[str], str | None]:
+    r = ew.find(text, goal=goal, k=1, session=ew.start("q"))
+    return [e.type for e in r.neighbors], r.message
+
+
+def test_find_shows_links_of_a_type_the_goal_names_first(open_ew: Edgewise) -> None:
+    # Ticket:ATL-1 has 7 links in the open scope and find attaches 3. The same words in quotes are a
+    # name, so they rank by score alone and miss both people; unquoted, they name two types, shown first.
+    goal = "who is assigned and who reported it"
+    by_score, _ = _links(open_ew, f'"{goal}"')
+    assert not {"ASSIGNED_TO", "REPORTED_BY"} & set(by_score)
+    assert _links(open_ew, goal)[0][:2] == ["ASSIGNED_TO", "REPORTED_BY"]
+    assert _links(open_ew, '"who is it assigned to"')[0][0] != "ASSIGNED_TO"
+    assert _links(open_ew, "who is it assigned to")[0][0] == "ASSIGNED_TO"
+
+
+def test_find_says_when_it_cut_links_and_only_then(open_ew: Edgewise) -> None:
+    assert _links(open_ew, "anything")[1] == "Ticket:ATL-1 has 4 more links; walk it to see them."
+    assert _links(open_ew, "who fixed it")[1] == (
+        "Ticket:ATL-1 has 4 more links, none of type FIXES; walk it to see them."
+    )
+    assert _links(open_ew, "who is assigned and who reported it")[1] == (
+        "Ticket:ATL-1 has 4 more links, none of type ASSIGNED_TO or REPORTED_BY; walk it to see them."
+    )
+    # Ticket:ATL-2 has 3 links, all shown: no line. Without a goal find attaches no links: no line.
+    assert _links(open_ew, "what does it block", text="ATL-2") == (
+        ["BLOCKS", "IN_PROJECT", "DECIDED_IN"],
+        None,
+    )
+    assert _links(open_ew, None) == ([], None)
+
+
+def test_the_cut_line_never_names_or_counts_a_hidden_link(no_people_ew: Edgewise) -> None:
+    # Under no-people, Ticket:ATL-1 has 5 links (no ASSIGNED_TO, no REPORTED_BY). A goal that names
+    # only hidden types names none: it ranks as its quoted words do, and the line counts the 2
+    # visible links left, nothing more.
+    goal = "who is assigned and who reported it"
+    assert _links(no_people_ew, goal) == (
+        _links(no_people_ew, f'"{goal}"')[0],
+        "Ticket:ATL-1 has 2 more links; walk it to see them.",
+    )
+    assert _links(no_people_ew, "who fixed it and who is assigned")[1] == (
+        "Ticket:ATL-1 has 2 more links, none of type FIXES; walk it to see them."
+    )
+
+
+def test_named_types_and_stems() -> None:
+    types = ("IN_PROJECT", "ASSIGNED_TO", "BLOCKS", "DECIDED_IN", "DECIDED_BY", "CITES", "MEMBER_OF")
+    for word in ("block", "blocks", "blocked", "blocker", "blockers", "blocking"):
+        assert stem(word) == "block", word
+    assert stem("assignee") == "assign"
+    assert stem("bus") == "bus"  # three letters always stay
+    assert stem("class") == "class"  # a double s is not a plural
+    assert named_types("Which tickets is QRY-49 blocked by?", types) == ("BLOCKS",)
+    assert named_types("the decision on QRY-12", types) == ("DECIDED_IN", "DECIDED_BY")
+    assert named_types("who is it assigned to, and in which project", types) == ("IN_PROJECT", "ASSIGNED_TO")
+    assert named_types("its citations and the team members", types) == ("CITES", "MEMBER_OF")
+    # Joining words name nothing; quoted titles (straight or curly quotes) are names.
+    assert named_types("in by of to", types) == ()
+    assert named_types('the ticket "Blocks the export"', types) == ()
+    assert named_types("the ticket \u201cBlocks the export\u201d", types) == ()
 
 
 # walk without a goal ---------------------------------------------------------------------------------

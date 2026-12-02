@@ -22,7 +22,7 @@ import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/
 import { sha256Hex } from "../src/engine/sha256.ts";
 import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
 import { compileScope } from "../src/engine/scope.ts";
-import { citedId, EdgewiseError, pyRound, rrf, Walker } from "../src/engine/walker.ts";
+import { citedId, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
 import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
@@ -33,6 +33,8 @@ interface PythonCases {
   rrf: [string[][], [string, number][]][];
   whitespace: [string, string, string, string[]][];
   sorted: string[];
+  link_types: string[];
+  named_types: [string, string[]][];
 }
 
 let py: PythonCases;
@@ -88,6 +90,23 @@ describe("Python semantics, checked against Python", () => {
     assert.equal(pyLen("a\u{1F600}b"), 3);
     assert.equal(pySlice("a\u{1F600}b", 2), "a\u{1F600}");
     assert.equal(pySlice("abc", 0), "");
+  });
+});
+
+describe("link types a goal names", () => {
+  test("the same types as Python, in the order given, for every goal", () => {
+    assert.ok(py.named_types.length >= 10);
+    for (const [goal, want] of py.named_types) assert.deepEqual(namedTypes(goal, py.link_types), want, goal);
+  });
+
+  test("verb forms meet at one stem; a quoted title and a short word name nothing", () => {
+    for (const w of ["block", "blocks", "blocked", "blocker", "blockers", "blocking"]) assert.equal(stem(w), "block", w);
+    assert.equal(stem("assignee"), "assign");
+    assert.equal(stem("decision"), stem("DECIDED"));
+    assert.equal(stem("bus"), "bus", "three letters always stay");
+    assert.equal(stem("class"), "class", "a double s is not a plural");
+    assert.deepEqual(namedTypes('the ticket "Blocks the export"', ["BLOCKS", "IN_PROJECT"]), []);
+    assert.deepEqual(namedTypes("who is it assigned to", ["IN_PROJECT", "ASSIGNED_TO"]), ["ASSIGNED_TO"]);
   });
 });
 
