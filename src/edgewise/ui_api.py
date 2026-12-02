@@ -12,6 +12,14 @@ A link holder (``/v/<link secret>/...``, the same secret as the link's ``/mcp/<s
 grant and nothing else: the server drops every node, edge, label, relationship type and property outside
 the grant before anything is serialized, sends no totals of what it dropped, ignores ``?scope=``, and
 answers an id outside the grant exactly as it answers an id that does not exist.
+
+What a grant covers is its region: the members its ``EwRegion`` node links to in the store (region.py),
+read once at startup and checked against the digest on the region node. A scope whose region is not in
+the store covers nothing (it fails closed), except a scope without start nodes, whose region is by
+definition every node of its labels. The owner also gets every region in the store (``/api/regions``)
+and, for any node, which regions see it and by which path, or the first rule that keeps it out of each
+(``/api/nodes/<id>/access``, the same answers as ``edgewise who-can-see`` and ``edgewise why-not``). A
+link holder gets its own region only, and for a node inside it, the path from its start.
 """
 
 from __future__ import annotations
@@ -21,12 +29,13 @@ import json
 import re
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import BaseRoute, Mount, Route
@@ -35,6 +44,7 @@ from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as AsgiScope
 
 from . import audit, provenance
+from . import region as regions
 from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants
 from .mcp_server import Links
 from .query import jsonable, title_line
@@ -42,6 +52,7 @@ from .resources import shipped
 from .schema import Schema
 from .scope import CompiledScope, Direction, Scope, ScopeError, compile_scope
 from .store import Store
+from .ui_why import Paths, WhyNot, why_not
 
 LINK_VIEW = re.compile(r"/v/([^/]+)(/.*)?")
 VIEWER_KEY = "edgewise.viewer"
@@ -56,6 +67,24 @@ NOT_BUILT = """<!doctype html><html><head><meta charset="utf-8"><title>Edgewise<
 <h1>Edgewise</h1>
 <p>The UI has not been built. Run <code>npm install && npm run build</code> in <code>ui/</code>.
 The API is live at <a style="color:#8ab4ff" href="/api/schema">/api/schema</a>.</p></body></html>"""
+
+
+@dataclass(frozen=True)
+class StoredRegion:
+    """A region as the store holds it: its node, and each member's depth from a start node."""
+
+    region: regions.Region
+    depth: dict[str, int | None]
+    intact: bool
+
+
+# A region whose links no longer match its digest covers nothing, whatever its rule says.
+DAMAGED = WhyNot(
+    "damaged",
+    "Its stored region is damaged, so it covers nothing.",
+    "The stored region does not match its digest: it was edited or half written. "
+    "Run edgewise region refresh.",
+)
 
 
 class Graph:
@@ -76,7 +105,16 @@ class Graph:
             for rel in self.schema.relationships:
                 rows = store.run(f"MATCH (a)-[:{rel}]->(b) RETURN a._id AS a, b._id AS b")
                 self.edges += [(str(r["a"]), rel, str(r["b"])) for r in rows]
+            self.regions: dict[str, StoredRegion] = {}
+            for found in regions.all_regions(store):
+                depth = regions.members(store, found.id)
+                # A region whose links do not match the digest on its node was edited or half written:
+                # it covers nothing here, as the walker refuses to open it.
+                intact = len(depth) == found.members and regions.members_digest(depth) == found.members_digest
+                self.regions[found.id] = StoredRegion(found, depth if intact else {}, intact)
         self.edges.sort()
+        self.paths = Paths({i: n["label"] for i, n in self.nodes.items()}, self.edges)
+        self._members: dict[str, frozenset[str]] = {}
         self.everything = compile_scope(
             Scope(
                 id="everything",
@@ -86,16 +124,53 @@ class Graph:
             self.schema,
         )
 
+    def region_summary(self, found: StoredRegion, ids: frozenset[str]) -> dict[str, Any]:
+        """A region as the UI draws it: its rule's start and depth, and its members with their depth."""
+        by_label: dict[str, int] = defaultdict(int)
+        for i in ids:
+            by_label[self.nodes[i]["label"]] += 1
+        return {
+            "id": found.region.id,
+            "scope": found.region.scope,
+            "start": list(found.region.start) if found.region.start is not None else None,
+            "depth": found.region.depth,
+            "count": len(ids),
+            "by_label": dict(sorted(by_label.items())),
+            "everything": len(ids) == len(self.nodes),
+            "members": sorted(ids),
+            "member_depth": {i: found.depth.get(i) for i in sorted(ids)},
+        }
+
     def title(self, node_id: str, scope: CompiledScope | None = None) -> str:
         node = self.nodes[node_id]
         return title_line(scope or self.everything, node["label"], node["props"], fallback=node_id)
 
-    # Membership. The one place that says which nodes and edges a grant covers; a region-shaped grant
-    # changes these two methods and nothing else.
+    # Membership. The one place that says which nodes and edges a grant covers.
+
+    def stored(self, scope: CompiledScope) -> StoredRegion | None:
+        """The stored region for ``scope``'s rule, or None when the store has none (or another rule's)."""
+        found = self.regions.get(scope.region_id)
+        return found if found is not None and found.region.rule_digest == scope.rule_digest else None
 
     def members(self, scope: CompiledScope) -> frozenset[str]:
-        """The ids of the nodes inside the grant."""
-        return frozenset(i for i, n in self.nodes.items() if n["label"] in scope.labels)
+        """The ids of the nodes inside the grant: the members of its stored region, each also checked
+        against the rule's labels. A scope without start nodes reaches every node of its labels, stored
+        or not; a scope with start nodes and no intact stored region covers nothing."""
+        key = f"{scope.region_id}|{scope.rule_digest}"
+        cached = self._members.get(key)
+        if cached is not None:
+            return cached
+        found = self.stored(scope)
+        ids: Iterable[str]
+        if found is not None and found.intact:
+            ids = [i for i in found.depth if i in self.nodes]
+        elif scope.start is None:
+            ids = self.nodes
+        else:
+            ids = ()
+        out = frozenset(i for i in ids if self.nodes[i]["label"] in scope.labels)
+        self._members[key] = out
+        return out
 
     def edge_in(self, scope: CompiledScope, members: frozenset[str], a: str, rel: str, b: str) -> bool:
         """Is the edge inside the grant: both ends members, and its type allowed one way or the other."""
@@ -185,17 +260,17 @@ class Graph:
         return labels, rels
 
     def view(self, scope: CompiledScope | None) -> dict[str, Any]:
-        """The owner's view: every node and edge; with a scope, each says whether the scope can see it."""
+        """The owner's view: every node and edge; with a scope, each says whether its region holds it."""
+        members = self.members(scope) if scope is not None else None
         nodes = []
         for node_id, node in self.nodes.items():
-            visible = scope is None or node["label"] in scope.labels
+            visible = members is None or node_id in members
             nodes.append(
                 {"id": node_id, "label": node["label"], "title": self.title(node_id), "in_scope": visible}
             )
         edges = []
         for a, rel, b in self.edges:
-            la, lb = self.nodes[a]["label"], self.nodes[b]["label"]
-            visible = scope is None or scope.edge_ok(rel, "out", la, lb) or scope.edge_ok(rel, "in", lb, la)
+            visible = scope is None or members is None or self.edge_in(scope, members, a, rel, b)
             edges.append({"from": a, "type": rel, "to": b, "in_scope": visible})
         return {"nodes": nodes, "edges": edges}
 
@@ -205,7 +280,8 @@ class Graph:
             return None
         s = scope or self.everything
         label = node["label"]
-        visible = label in s.labels
+        members = self.members(s)
+        visible = node_id in members
         props = {k: v for k, v in node["props"].items() if k in s.visible_props(label)} if visible else {}
         edges = []
         for a, rel, b in self.edges:
@@ -213,7 +289,7 @@ class Graph:
                 continue
             other = b if a == node_id else a
             direction: Direction = "out" if a == node_id else "in"
-            ok = s.edge_ok(rel, direction, label, self.nodes[other]["label"])
+            ok = self.edge_in(s, members, a, rel, b)
             edges.append(
                 {"type": rel, "direction": direction, "id": other, "title": self.title(other), "in_scope": ok}
             )
@@ -246,6 +322,15 @@ def _scopes(home: Home, schema: Schema, scope_dir: Path | None) -> dict[str, tup
             except (ScopeError, OSError):
                 continue
     return found
+
+
+def _region_rule(scope: CompiledScope) -> dict[str, Any]:
+    """Which region a scope's rule gives: its id, start nodes and depth (none for a start-less rule)."""
+    return {
+        "id": scope.region_id,
+        "start": list(scope.start) if scope.start is not None else None,
+        "depth": scope.depth,
+    }
 
 
 @dataclass(frozen=True)
@@ -444,6 +529,7 @@ def build_app(
                 "properties": {label: list(s.visible_props(label)) for label in sorted(s.labels)},
                 "limits": s.limits.model_dump(),
                 "summary": s.summary(),
+                "region": _region_rule(s),
             }
             store = {
                 "id": graph.store_id,
@@ -473,6 +559,7 @@ def build_app(
                 "properties": {label: list(s.visible_props(label)) for label in sorted(s.labels)},
                 "limits": s.limits.model_dump(),
                 "summary": s.summary(),
+                "region": _region_rule(s),
             }
             for sid, (s, desc) in sorted(_scopes(home, graph.schema, scope_dir).items())
         ]
@@ -507,6 +594,132 @@ def build_app(
             return JSONResponse({"error": "Unknown scope."}, status_code=404)
         found = graph.node(request.path_params["node_id"], scope_param(request))
         return JSONResponse(found) if found else JSONResponse(UNKNOWN_NODE, status_code=404)
+
+    def region_scopes() -> dict[str, tuple[CompiledScope, str]]:
+        """The scopes the owner knows (pinned in grants first, then scope files), by region id."""
+        return {s.region_id: (s, desc) for s, desc in _scopes(home, graph.schema, scope_dir).values()}
+
+    def region_agents(region_id: str, only: str | None = None) -> list[dict[str, str]]:
+        """The agents whose grants on this store use a region, with each grant's status."""
+        now = time.time()
+        out = []
+        for g in list_grants(home):
+            if g.store_id != graph.store_id or g.region_id != region_id:
+                continue
+            if only is not None and g.token_id != only:
+                continue
+            out.append({"name": g.agent, "status": grant_status(home, g, now), "token": g.token_id[:8]})
+        return sorted(out, key=lambda a: (a["status"] != "active", a["name"], a["token"]))
+
+    async def regions_view(request: Request) -> Response:
+        v = _viewer(request)
+        if v.scope is not None:  # a link holder: its own region and nothing else
+            found = graph.stored(v.scope)
+            if found is None:
+                return JSONResponse({"regions": []})
+            mine = graph.region_summary(found, graph.members(v.scope))
+            mine |= {"description": v.description, "agents": region_agents(found.region.id, v.token_id)}
+            return JSONResponse({"regions": [mine]})
+        known = region_scopes()
+        out = []
+        for rid, found in sorted(graph.regions.items()):
+            pair = known.get(rid)
+            ids = graph.members(pair[0]) if pair else frozenset(i for i in found.depth if i in graph.nodes)
+            row = graph.region_summary(found, ids)
+            row |= {"description": pair[1] if pair else "", "agents": region_agents(rid)}
+            row["intact"] = found.intact
+            out.append(row)
+        return JSONResponse({"regions": out})
+
+    def route_json(route: regions.Route | None) -> dict[str, Any] | None:
+        if route is None:
+            return None
+        return {"nodes": route.nodes, "edges": [list(e) for e in route.edges]}
+
+    def owner_access(node_id: str) -> dict[str, Any]:
+        """Every region in the store, whether it sees ``node_id``, the path from its start if it does,
+        and the first rule that keeps it out if it does not: ``who-can-see`` and ``why-not`` together.
+        The why-not is worked out on the graph in memory (``ui_why``), as the store's own search can take
+        minutes on a large store."""
+        known = region_scopes()
+        with Store.open(store_path) as st:
+            sightings = {
+                sight.region.id: sight
+                for sight in regions.who_can_see(st, node_id, {rid: pair[0] for rid, pair in known.items()})
+            }
+            rows = []
+            for rid, found in sorted(graph.regions.items()):
+                pair = known.get(rid)
+                sight = sightings.get(rid)
+                sees = node_id in (graph.members(pair[0]) if pair else found.depth)
+                why: WhyNot | None = None
+                if not sees and not found.intact:
+                    why = DAMAGED
+                elif not sees and pair:
+                    why = why_not(graph.paths, pair[0], found.depth, node_id)
+                rows.append(
+                    {
+                        "region": rid,
+                        "scope": found.region.scope,
+                        "agents": region_agents(rid),
+                        "sees": sees,
+                        "everything": found.region.start is None,
+                        "depth": sight.depth if sight and sees else None,
+                        "path": route_json(sight.path) if sight and sees else None,
+                        "why_not": why.sentence if why else None,
+                        "rule": why.rule if why else None,
+                        "line": why.line if why else None,
+                    }
+                )
+        return {"id": node_id, "regions": rows}
+
+    def link_access(v: Viewer, node_id: str) -> dict[str, Any] | None:
+        """For a link holder, a node of its own region and the path its start reaches it by. Anything
+        else gets None, the answer for a node that does not exist."""
+        assert v.scope is not None
+        members = graph.members(v.scope)
+        found = graph.stored(v.scope)
+        if node_id not in members or found is None:
+            return None
+        path = None
+        if found.region.start is not None:
+            with Store.open(store_path) as st:
+                mine = [
+                    s
+                    for s in regions.who_can_see(st, node_id, {found.region.id: v.scope})
+                    if s.region.id == found.region.id
+                ]
+            route = mine[0].path if mine else None
+            # The path is checked like every other answer here: only members, only links inside the grant.
+            if (
+                route is not None
+                and set(route.nodes) <= members
+                and all(graph.edge_in(v.scope, members, *e) for e in route.edges)
+            ):
+                path = route_json(route)
+        row = {
+            "region": found.region.id,
+            "scope": found.region.scope,
+            "agents": region_agents(found.region.id, v.token_id),
+            "sees": True,
+            "everything": found.region.start is None,
+            "depth": found.depth.get(node_id),
+            "path": path,
+            "why_not": None,
+            "rule": None,
+            "line": None,
+        }
+        return {"id": node_id, "regions": [row]}
+
+    async def access(request: Request) -> Response:
+        v = _viewer(request)
+        node_id = request.path_params["node_id"]
+        if v.scope is not None:
+            mine = await run_in_threadpool(link_access, v, node_id)
+            return JSONResponse(mine) if mine else JSONResponse(UNKNOWN_NODE, status_code=404)
+        if node_id not in graph.nodes:
+            return JSONResponse(UNKNOWN_NODE, status_code=404)
+        return JSONResponse(await run_in_threadpool(owner_access, node_id))
 
     async def agents(request: Request) -> Response:
         v = _viewer(request)
@@ -654,6 +867,8 @@ def build_app(
         Route("/api/viewer", viewer),
         Route("/api/schema", schema),
         Route("/api/graph", graph_view),
+        Route("/api/regions", regions_view),
+        Route("/api/access/{node_id:path}", access),
         Route("/api/nodes/{node_id:path}", node),
         Route("/api/agents", agents),
         Route("/api/sessions", sessions),
