@@ -8,6 +8,7 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { css } from "./color.ts";
 import { SkyRenderer, STAR_STATE, LINE_FLOATS } from "./gl/renderer.ts";
+import { lineNameInk, toScreen as project, viewChanged, walkLineStyle } from "./ink.ts";
 import { drawLettering } from "./labels.ts";
 import { cachedLayout, layoutInWorker, layoutKey, type LayoutOptions } from "./layout.ts";
 import { offThread, type Field } from "./offthread.ts";
@@ -34,8 +35,10 @@ import type {
   SkyRegion,
   SkyStar,
   SkyStats,
+  SkyView,
   SkyWalk,
   StarKind,
+  WalkInk,
 } from "./types.ts";
 import { flare, lineProgress, planWalk, stepsDone, type WalkPlan } from "./walk.ts";
 
@@ -68,6 +71,13 @@ export interface NightSkyProps {
   /** Light the stars outward from this one, along links, instead of brightest first. */
   revealFrom?: string | null;
   walk?: SkyWalk | null;
+  /** How the walk is inked. Leave out for the sky's own pale blue lines and gold path. */
+  walkInk?: WalkInk | null;
+  /**
+   * Called with the view whenever it changes (pan, zoom, resize), at most once a frame: what overlays of
+   * your own need to follow the stars. A layout point (x, y) is drawn at (x·k + tx, y·k + ty).
+   */
+  onView?: (view: SkyView) => void;
   onWalkProgress?: (progress: { step: number; steps: number; done: boolean }) => void;
   /** Move the view to the walk's stars when a walk starts. Defaults to true. */
   frameWalk?: boolean;
@@ -104,8 +114,6 @@ const PARALLAX = 0.03;
 const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 9;
 const LIT: Rgb = [200, 214, 244];
-const WALKED: Rgb = [168, 188, 232];
-const PATH: Rgb = [250, 222, 172];
 // The width of a star's core, in CSS pixels: a sharp point on any screen, never under 0.85 of a device
 // pixel, so on a plain screen a faint star is a soft speck, not a single dim pixel.
 const SIGMA = 0.6;
@@ -420,7 +428,21 @@ export function NightSky(props: NightSkyProps) {
     },
     replay: startWalk,
     stats,
+    toScreen: (id) => {
+      const scene = sceneRef.current;
+      const i = scene?.index.get(id);
+      if (!scene || i === undefined || !sizeRef.current.w) return null;
+      return project(viewOf(), scene.xy[i * 2]!, scene.xy[i * 2 + 1]!);
+    },
   }));
+
+  // A new ink redraws the walk's lines and their names, nothing else.
+  const inkKey = JSON.stringify(props.walkInk ?? null);
+  useEffect(() => {
+    dirtyRef.current.lit = true;
+    dirtyRef.current.text = true;
+    request.current();
+  }, [inkKey]);
 
   // ------------------------------------------------------------------------------------------------
   // The GL context.
@@ -786,15 +808,8 @@ export function NightSky(props: NightSkyProps) {
           if (prog <= 0) continue;
           const onPath = pl.path !== null && wt >= pl.path;
           const ignite = onPath ? clamp01((wt - pl.path!) / 380) : 0;
-          lit.push({
-            li,
-            a,
-            b,
-            rgb: onPath ? PATH : WALKED,
-            alpha: wk.path.size && wt >= wk.plan.pathAt && !onPath ? 0.3 : 0.46 + ignite * 0.3,
-            width: 0.9 + ignite * 0.3,
-            prog,
-          });
+          const faded = Boolean(wk.path.size) && wt >= wk.plan.pathAt && !onPath;
+          lit.push({ li, a, b, ...walkLineStyle(onPath, ignite, faded, live.current.walkInk), prog });
         }
       }
       const data = new Float32Array(lit.length * LINE_FLOATS);
@@ -864,6 +879,7 @@ export function NightSky(props: NightSkyProps) {
           hovered: hov.star,
           must,
           lineNames,
+          lineInk: live.current.walkInk ? lineNameInk(live.current.walkInk) : undefined,
           rest: wk ? 0.22 : 1,
           hidden: (i) => (order[i] ?? 0) + 0.1 > starRev && starRev < 1,
           insets: insetsRef.current,
@@ -881,7 +897,24 @@ export function NightSky(props: NightSkyProps) {
       st.cost /= 2;
       st.costN /= 2;
     }
+    tellView();
     return revealing || walking || flashing || moving || Boolean(tweenRef.current);
+  };
+
+  // The view as the page sees it, and the last one it was told of.
+  const viewOf = (): SkyView => {
+    const v = viewRef.current;
+    const { w, h, dpr } = sizeRef.current;
+    return { k: v.k, tx: v.x, ty: v.y, w, h, dpr };
+  };
+  const toldRef = useRef<SkyView | null>(null);
+  const tellView = () => {
+    const on = live.current.onView;
+    if (!on || !sizeRef.current.w) return;
+    const now = viewOf();
+    if (!viewChanged(toldRef.current, now)) return;
+    toldRef.current = now;
+    on(now);
   };
 
   // The loop: one requestAnimationFrame at a time; it keeps going while anything moves.

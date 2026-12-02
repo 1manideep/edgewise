@@ -28,6 +28,8 @@ export interface LetterFrame {
   must: Map<number, number>;
   /** Walk lines whose names are shown, with the opacity of each. */
   lineNames: { link: number; alpha: number }[];
+  /** The line names' colour and alpha; leave out for the sky's own. */
+  lineInk?: readonly [Rgb, number];
   /** How strongly the rest is lettered, 0 to 1 (lower while a walk is shown). */
   rest: number;
   /** Stars to leave out of the lettering, e.g. ones not yet revealed. */
@@ -297,8 +299,8 @@ export function drawLettering(f: LetterFrame): void {
       const box: [number, number, number, number] = [x - width / 2 - 3, y - 6, x + width / 2 + 3, y + 6];
       if (occ.hits(...box)) continue;
       occ.add(...box);
-      ctx.globalAlpha = f.alpha * alpha * 0.8;
-      ctx.fillStyle = "rgba(190, 206, 240, 1)";
+      ctx.globalAlpha = f.alpha * alpha * (f.lineInk ? f.lineInk[1] : 0.8);
+      ctx.fillStyle = f.lineInk ? css(f.lineInk[0], 1) : "rgba(190, 206, 240, 1)";
       spaced(ctx, lf, text, x, y, 1.1);
     }
   }

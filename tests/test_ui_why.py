@@ -3,14 +3,17 @@
 
 from __future__ import annotations
 
+import shutil
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
 from edgewise import Store, region
+from edgewise.scope import Scope, compile_scope
 from edgewise.ui_api import Graph
 from edgewise.ui_why import Paths, why_not
-from tests.conftest import SCOPES, build_store
+from tests.conftest import ROOT, SCOPES, build_store
 from tests.test_region import TWO_TICKETS, WHY_NOT, compiled
 
 
@@ -89,3 +92,42 @@ def test_rules_name_the_check_that_decided(explained: Path) -> None:
         "member",
         "member",
     ]
+
+
+# World v2's demo scopes, and the rules that decide for their nodes, so the check below cannot quietly
+# stop meeting one.
+V2_SCOPES = {
+    "mira": (ROOT / "scopes/v2/mira.toml", {"direction", "excluded", "label", "member"}),
+    "quinn": (ROOT / "scopes/v2/quinn.toml", {"excluded", "label", "links", "member"}),
+    "scout": (ROOT / "scopes/v2/scout.toml", {"excluded", "label", "links", "member"}),
+    "crew": (ROOT / "bench/v2/scope-crew.toml", {"excluded", "fenced", "member"}),
+}
+
+
+@pytest.fixture(scope="module")
+def v2_regions(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("why-v2") / "demo-v2.rl"
+    shutil.copyfile(v2_store_path, path)
+    region.add(path, [file for file, _ in V2_SCOPES.values()])
+    return path
+
+
+@pytest.mark.parametrize("name", V2_SCOPES)
+def test_every_node_of_world_v2_gets_the_ui_sentence(v2_regions: Path, name: str) -> None:
+    """``edgewise why-not`` and the UI's copy agree on every node of world v2, members included, under
+    each demo scope, given the region as the UI reads it."""
+    file, rules = V2_SCOPES[name]
+    graph = Graph(v2_regions)
+    seen: Counter[str] = Counter()
+    differ = []
+    with Store.open(v2_regions) as st:
+        scope = compile_scope(Scope.load(file), st.schema)
+        stored = graph.regions[scope.region_id].depth
+        for node in sorted(graph.nodes):
+            want = why_not(graph.paths, scope, stored, node)
+            seen[want.rule] += 1
+            got = region.why_not(st, scope, node)
+            if got != want.sentence:
+                differ.append((node, got, want.sentence))
+    assert not differ, f"{len(differ)} of {len(graph.nodes)} differ, first {differ[:3]}"
+    assert set(seen) == rules, seen

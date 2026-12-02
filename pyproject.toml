@@ -57,6 +57,10 @@ packages = ["src/edgewise"]
 "bench/results" = "src/edgewise/_data/bench/results"
 "edgewise.schema.toml" = "src/edgewise/_data/edgewise.schema.toml"
 "pawl.schema.toml" = "src/edgewise/_data/pawl.schema.toml"
+"world-v2.schema.toml" = "src/edgewise/_data/world-v2.schema.toml"
+"bench/v2/scope-open.toml" = "src/edgewise/_data/bench/v2/scope-open.toml"
+"bench/v2/scope-crew.toml" = "src/edgewise/_data/bench/v2/scope-crew.toml"
+"data/demo-v2-graph/README.md" = "src/edgewise/_data/demo-v2-graph/README.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

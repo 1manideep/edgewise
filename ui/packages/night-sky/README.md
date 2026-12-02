@@ -109,12 +109,14 @@ Shader programs compile in parallel where the browser offers `KHR_parallel_shade
 | `layout`, `layoutOptions`, `seed` | Positions, or options for the built-in layout. |
 | `selected`, `onSelect`, `onHover`, `renderTooltip` | Selection and hover. Click a star or a line; Escape clears. |
 | `walk`, `onWalkProgress`, `frameWalk` | A walk to draw, its progress, and whether the view moves to it when it starts (on by default). |
+| `walkInk` | How the walk is inked: `walked`, `path` and `label`, each `[rgb, alpha]`, and `width`, `pathWidth`. Leave out for the sky's own pale blue lines and gold path. |
+| `onView` | Called with `{ k, tx, ty, w, h, dpr }` whenever pan, zoom or a resize changes the view, at most once a frame. A layout point `(x, y)` is drawn at `(x·k + tx, y·k + ty)`: what your own overlays need to follow the stars. |
 | `revealFrom`, `skyGain` | The opening's origin and the field stars' brightness. |
 | `insets` | Space covered by your own panels, kept clear when fitting. |
 | `reducedMotion` | Forces the still sky. `prefers-reduced-motion` is respected anyway. |
 | `fonts`, `label`, `description` | Lettering fonts and the accessible name and summary. |
 
-The ref gives `zoomBy`, `fit`, `focus`, `frame`, `flash` (a pulse for live events), `replay` and `stats`.
+The ref gives `zoomBy`, `fit`, `focus`, `frame`, `flash` (a pulse for live events), `replay`, `stats` and `toScreen(id)` (where a star is drawn now, in CSS pixels, or null).
 
 `regions`, `milkyWay` and a kind's `spikes` are still accepted, so older code keeps compiling, but they draw nothing: the sky has no nebulae, no band and no spikes.
 

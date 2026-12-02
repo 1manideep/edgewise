@@ -1,5 +1,6 @@
-import { cachedLayout, css, layoutInWorker, NightSky, SKY_RGB, type NightSkyHandle, type SkyHit, type SkyLayout, type SkyLink, type SkyStar, type SkyWalk } from "@manideep/night-sky";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cachedLayout, css, layoutInWorker, NightSky, regionOutline, SKY_RGB, type NightSkyHandle, type Rgb, type SkyHit, type SkyLayout, type SkyLink, type SkyStar, type SkyView, type SkyWalk } from "@manideep/night-sky";
+import { AtlasBorders, INK_3C, StarCard, type AtlasRegion } from "@manideep/sky-panels";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GraphEdge, GraphNode } from "../lib/api";
 import { keyOf } from "../lib/format";
 import { LINK_KINDS, STAR_KINDS, starCss } from "./sky";
@@ -39,6 +40,11 @@ interface Props {
   flash: { ids: string[]; seq: number } | null;
   insets: { top: number; right: number; bottom: number; left: number };
   summary: string;
+  /** Regions to bound with star-atlas borders (Mani's 1C), each in its own hue. */
+  regions?: readonly { id: string; name: string; rgb: Rgb; members: readonly string[] }[];
+  /** A small card beside the selected star (Mani's 4A), or null for none. */
+  card?: ReactNode;
+  cardLabel?: string;
 }
 
 const SKY_LAYOUT = { seed: 11, storageKey: "edgewise:sky" };
@@ -81,6 +87,58 @@ export default function GraphCanvas(p: Props) {
   }, [all, layout, p.scoped, p.nodes, p.edges]);
 
   const byId = useMemo(() => new Map(p.nodes.map((n) => [n.id, n])), [p.nodes]);
+
+  // The view, for the overlays: the borders and the card follow the stars through pan and zoom.
+  const [view, setView] = useState<SkyView | null>(null);
+
+  // Each region's border, worked out once per layout and region from every placed star, so it bounds
+  // the region's stars and keeps every other star outside.
+  const atlas = useMemo((): AtlasRegion[] => {
+    if (!layout || !p.regions?.length) return [];
+    const ids = all.stars.map((s) => s.id).filter((id) => layout.has(id));
+    const xy = new Float32Array(ids.length * 2);
+    ids.forEach((id, i) => {
+      const at = layout.get(id)!;
+      xy[i * 2] = at.x;
+      xy[i * 2 + 1] = at.y;
+    });
+    return p.regions.map((r) => {
+      const inside = new Set(r.members);
+      return { id: r.id, name: r.name, rgb: r.rgb, lines: regionOutline(xy, ids.length, (i) => inside.has(ids[i]!)) };
+    });
+  }, [all, layout, p.regions]);
+
+  // Borders are a map of the whole sky: they fade out as you zoom in past 1.2 times the fitted view
+  // (gone by twice it), where they would break into pieces round single stars, and step back
+  // while a walk is shown.
+  const fitK = useMemo(() => {
+    if (!layout || !view) return 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of layout.values()) {
+      x0 = Math.min(x0, q.x);
+      y0 = Math.min(y0, q.y);
+      x1 = Math.max(x1, q.x);
+      y1 = Math.max(y1, q.y);
+    }
+    // The sky's own fit: the free area less its margin (8% of the shorter side and 24 px).
+    const aw = Math.max(80, view.w - p.insets.left - p.insets.right);
+    const ah = Math.max(80, view.h - p.insets.top - p.insets.bottom);
+    const pad = Math.min(aw, ah) * 0.08 + 24;
+    return Math.min((aw - pad * 2) / Math.max(1, x1 - x0), (ah - pad * 2) / Math.max(1, y1 - y0));
+  }, [layout, view?.w, view?.h, p.insets.left, p.insets.right, p.insets.top, p.insets.bottom]);
+  const atlasAlpha = !view || !fitK ? 1 : Math.max(0, Math.min(1, (2 - view.k / fitK) / 0.8)) * (p.walk ? 0.5 : 1);
+  const shownAtlas = useMemo(() => atlas.map((r) => ({ ...r, alpha: atlasAlpha })), [atlas, atlasAlpha]);
+
+  const at = useMemo(() => {
+    if (!view || !p.selectedId || !p.card || !layout) return null;
+    const q = layout.get(p.selectedId);
+    if (!q) return null;
+    const x = q.x * view.k + view.tx,
+      y = q.y * view.k + view.ty;
+    // A star panned out of view takes its card with it.
+    return x < 0 || y < 0 || x > view.w || y > view.h ? null : { x, y };
+  }, [view, p.selectedId, p.card, layout]);
+  const closeCard = useCallback(() => p.onSelect(null), [p.onSelect]);
 
   useEffect(() => {
     if (p.focus) sky.current?.focus(p.focus.id, p.focus.reveal ? { reveal: true } : {});
@@ -130,6 +188,8 @@ export default function GraphCanvas(p: Props) {
       revealFrom={p.revealFrom}
       skyGain={p.skyGain}
       walk={p.walk}
+      walkInk={INK_3C}
+      onView={setView}
       onWalkProgress={p.onWalkProgress}
       insets={p.insets}
       fonts={{ display: "'Instrument Serif', Georgia, serif", mono: "'JetBrains Mono', ui-monospace, Menlo, monospace" }}
@@ -137,6 +197,20 @@ export default function GraphCanvas(p: Props) {
       description={p.summary}
       style={{ position: "absolute", inset: 0, background: css(SKY_RGB) }}
     >
+      {atlas.length > 0 && atlasAlpha > 0.01 && <AtlasBorders regions={shownAtlas} view={view} clear={{ top: p.insets.top, right: p.insets.right, bottom: p.insets.bottom }} />}
+      {p.card && (
+        <StarCard
+          at={at}
+          box={{ w: view?.w ?? 0, h: view?.h ?? 0 }}
+          onClose={closeCard}
+          outside={false}
+          label={p.cardLabel}
+          placement={{ clear: { top: p.insets.top, right: p.insets.right, bottom: p.insets.bottom } }}
+          className="star-card"
+        >
+          {p.card}
+        </StarCard>
+      )}
       <div className="zoom-controls" role="group" aria-label="Zoom">
         <button type="button" className="icon-btn" onClick={() => sky.current?.zoomBy(1.3)} aria-label="Zoom in" title="Zoom in">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

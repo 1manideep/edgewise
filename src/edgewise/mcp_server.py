@@ -178,9 +178,17 @@ def build_server(resolve: Resolve) -> MCPServer[Any]:
         )
 
     @server.tool(name="path", description=DESCRIPTIONS["path"], structured_output=False)
-    async def path(ctx: Context[Any, Any], from_id: str, to_id: str, session: str | None = None) -> str:
+    async def path(
+        ctx: Context[Any, Any],
+        from_id: str,
+        to_id: str,
+        types: list[str] | None = None,
+        session: str | None = None,
+    ) -> str:
         worker, client = await resolve(ctx), client_of(ctx)
-        return await worker.text(lambda ew: ew.path(from_id, to_id, session=session, client=client))
+        return await worker.text(
+            lambda ew: ew.path(from_id, to_id, types=types, session=session, client=client)
+        )
 
     @server.tool(name="answer", description=DESCRIPTIONS["answer"], structured_output=False)
     async def answer(ctx: Context[Any, Any], text: str, cites: list[str], session: str | None = None) -> str:

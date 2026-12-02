@@ -40,3 +40,18 @@ Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned 
 
 >>> path('Ticket:LNT-8', 'Commit:036cb8be79')
 Error executing tool path: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.
+
+>>> path('Ticket:LNT-20', 'Person:sefa', types=['REPORTED_BY'])
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -REPORTED_BY-> Person:sefa | Sefa Quillfeather
+
+>>> path('Ticket:LNT-20', 'Person:sefa', max_hops=3, types=['ASSIGNED_TO', 'BLOCKS', 'DECIDED_BY', 'DECIDED_IN', 'DUPLICATES', 'FIXES', 'IN_PROJECT', 'REFERENCES', 'RELATES_TO'])
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -IN_PROJECT-> Project:LNT | Mobile app
+  <-IN_PROJECT- Ticket:LNT-11 | Sync conflicts overwrite newer changes
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather
+
+>>> path('Ticket:LNT-20', 'Person:sefa', types=['NO_SUCH_TYPE'])
+Error executing tool path: Unknown relationship type 'NO_SUCH_TYPE'.

@@ -166,11 +166,12 @@ def main() -> None:
 
     run("edgewise --help", [edgewise, "--help"], work, env, expect="demo")
 
-    # edgewise demo: first run seeds two agents and walks; the UI answers at /.
+    # edgewise demo: first run seeds two agents and walks; the UI answers at /. World v1 ships in the
+    # package, so this starts in seconds; world v2, the default, is built on first use and takes minutes.
     ui = free_port()
     server = Server(
         "edgewise demo",
-        [edgewise, "demo", "--no-open", "--port", str(ui)],
+        [edgewise, "demo", "--world", "v1", "--no-open", "--port", str(ui)],
         f"http://127.0.0.1:{ui}/",
         work,
         env,
@@ -194,7 +195,7 @@ def main() -> None:
     ui = free_port()
     server = Server(
         "edgewise demo",
-        [edgewise, "demo", "--no-open", "--port", str(ui)],
+        [edgewise, "demo", "--world", "v1", "--no-open", "--port", str(ui)],
         f"http://127.0.0.1:{ui}/",
         work,
         env,
