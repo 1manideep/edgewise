@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
@@ -12,7 +14,7 @@ from typing import Annotated, Any, NoReturn
 import typer
 from typer.core import TyperGroup
 
-from . import audit, clients, memory, region
+from . import audit, clients, memory, region, shares
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
@@ -81,8 +83,12 @@ app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
 app.add_typer(relay_app, name="relay")
 memory_app = typer.Typer(no_args_is_help=True, help="The shared memory: notes the AI clients leave on nodes.")
+share_app = typer.Typer(
+    no_args_is_help=True, help="Shares: let one AI read the notes another wrote, on nodes it can already see."
+)
 app.add_typer(client_app, name="client")
 app.add_typer(memory_app, name="memory")
+app.add_typer(share_app, name="share")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -791,6 +797,162 @@ def memory_verify(
         noun = "problem" if len(rest) == 1 else "problems"
         typer.echo(f"and {len(rest)} more {noun} (edgewise memory verify --all lists every one)")
     raise typer.Exit(1)
+
+
+NEEDS_YES = "Sharing needs a yes: run it in a terminal, or pass --yes after reading the preview."
+SHARE_FAILS = (shares.ShareError, GrantError, ScopeError, StoreError, RegionError, OSError)
+
+
+def _interactive() -> bool:
+    """Whether a person can answer the share prompt here."""
+    return sys.stdin.isatty()
+
+
+def _and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
+def _preview_lines(h: Home, p: shares.Preview, ends: str) -> list[str]:
+    """The preview ``share add`` prints before the yes (spec sections 3.2 and 3.4): every note the share
+    would show now, text included, how many more stay hidden, and that the reader's region is unchanged."""
+    reader, author = clients.display_name(h, p.reader), clients.display_name(h, p.author)
+    shown, hidden = len(p.would_show), p.outside
+    if shown == 0:
+        lines = [f"{reader} would read no notes by {author} now: none are on nodes {reader} can see."]
+    elif shown == 1:
+        lines = [f"{reader} would read 1 note by {author} now, on a node {reader} can already see:"]
+    else:
+        lines = [
+            f"{reader} would read {shown:,} notes by {author} now, all on nodes {reader} can already see:"
+        ]
+    lines += [f"  {n.ref} on {n.about}, {memory.minute(n.at)}: {memory.quoted(n.text)}" for n in p.would_show]
+    more = "more " if shown else ""
+    if hidden == 1:
+        lines.append(f"1 {more}note by {author} is on a node {reader} cannot see; it stays hidden.")
+    elif hidden:
+        lines.append(
+            f"{hidden:,} {more}notes by {author} are on nodes {reader} cannot see; they stay hidden."
+        )
+    lines.append(
+        f"Notes {author} writes later show too, on nodes {reader} can see, until this share ends on {ends}."
+    )
+    regions = [f"{region_id} ({count:,} nodes)" for region_id, count in p.regions.items()]
+    stays = "region stays" if len(regions) == 1 else "regions stay"
+    lines.append(f"Nothing else changes: {reader}'s {stays} {_and(regions)}.")
+    return lines
+
+
+@share_app.command("add")
+def share_add(
+    reader: Annotated[str, typer.Option(help="The AI that will read the notes, like claude.")],
+    author: Annotated[str, typer.Option(help="The AI whose notes it will read, like chatgpt.")],
+    store: Annotated[Path, typer.Option(help="The .rl store the notes are about.")],
+    ttl_days: Annotated[float, typer.Option("--ttl-days", help="Days until the share ends.")] = 14,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Say yes without the prompt, after reading the preview.")
+    ] = False,
+    human: Annotated[str, typer.Option(help="Who says yes, recorded in the token and the log.")] = "owner",
+    home: HomeOpt = None,
+) -> None:
+    """Let READER read the notes AUTHOR writes, on nodes READER can already see. Prints every note it
+    would show now, then asks for a yes. Nothing is shared without one."""
+    h = Home(home)
+    if ttl_days <= 0:
+        _fail("--ttl-days must be positive.")
+    ttl = ttl_days * 86400
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            preview = shares.preview(h, st, reader=reader, author=author)
+        shares.check_new(h, reader, author)
+    except SHARE_FAILS as e:
+        _fail(str(e))
+    for line in _preview_lines(h, preview, shares.ends_on(time.time() + ttl)):
+        typer.echo(line)
+    if not yes:
+        if not _interactive():
+            _fail(NEEDS_YES)
+        answer = typer.prompt("Share? [y/N]", default="", show_default=False, prompt_suffix=" ")
+        if answer.strip().lower() not in ("y", "yes"):
+            _fail("Not shared.")
+    try:
+        share = shares.issue(
+            h, reader=reader, author=author, store_id=preview.store_id, ttl_seconds=ttl, human=human
+        )
+        shares.add(h, share, human=human)
+    except SHARE_FAILS as e:
+        _fail(str(e))
+    typer.echo(f"Shared {share.id}. Revoke it with: edgewise share revoke {share.id}")
+
+
+@share_app.command("revoke")
+def share_revoke(
+    share_id: Annotated[str, typer.Argument(help="The share, like s-3f9a2c1b (edgewise share list).")],
+    human: Annotated[str, typer.Option(help="Who revokes it, recorded in the log.")] = "owner",
+    home: HomeOpt = None,
+) -> None:
+    """End a share. The reader stops seeing the author's notes on its next call, with no restart."""
+    h = Home(home)
+    try:
+        share = shares.revoke(h, share_id, human=human)
+    except SHARE_FAILS as e:
+        _fail(str(e))
+    reader, author = clients.display_name(h, share.reader), clients.display_name(h, share.author)
+    typer.echo(f"Revoked {share.id}. {reader} stops seeing {author}'s notes on its next call.")
+
+
+def _share_state(share: shares.Share, status: str) -> str:
+    if status == "active":
+        return f"active until {shares.ends_on(share)}"
+    if status == "expired":
+        return f"expired {shares.ends_on(share)}"
+    return status
+
+
+def _used(calls: int, last: float | None) -> str:
+    if not calls or last is None:
+        return "not used yet"
+    at = datetime.fromtimestamp(last, UTC)
+    when = at.strftime("%H:%M" if at.date() == datetime.now(UTC).date() else "%Y-%m-%d %H:%M")
+    return f"used in {calls:,} call{'s' if calls != 1 else ''}, last {when} UTC"
+
+
+def _notes_now(h: Home, st: Store, share: shares.Share) -> str:
+    try:
+        count = len(shares.preview(h, st, reader=share.reader, author=share.author).would_show)
+    except shares.ShareError:
+        return f"no notes now ({share.reader} holds no active grant here)"
+    return f"{count:,} note{'s' if count != 1 else ''} now"
+
+
+@share_app.command("list")
+def share_list(
+    store: Annotated[
+        Path | None, typer.Option(help="Only the shares on this store, with how many notes each shows now.")
+    ] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every share: who reads whose notes, until when, and how often it was used."""
+    h = Home(home)
+    rows = shares.list_shares(h)
+    if not rows:
+        typer.echo("No shares yet. Add one with: edgewise share add --reader NAME --author NAME --store PATH")
+        return
+    status = {s.id: shares.status(h, s) for s in rows}
+    now: dict[str, str] = {}
+    if store is not None:
+        try:
+            with Store.open(shipped(store), read_only=True) as st:
+                rows = [s for s in rows if s.store_id == st.meta.store_id]
+                now = {s.id: _notes_now(h, st, s) for s in rows if status[s.id] == "active"}
+        except SHARE_FAILS as e:
+            _fail(str(e))
+        if not rows:
+            typer.echo(f"No shares on {store}.")
+            return
+    used = shares.uses(h, [s.id for s in rows])
+    for s in rows:
+        details = ", ".join(part for part in (now.get(s.id), _used(*used[s.id])) if part)
+        typer.echo(f"{s.id}  {s.author} -> {s.reader}  {_share_state(s, status[s.id])}  {details}")
 
 
 @bench_app.command("run")

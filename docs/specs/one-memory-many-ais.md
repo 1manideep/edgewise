@@ -1,6 +1,6 @@
 # One memory, many AIs
 
-Status: spec, Dec 2 2026. Nothing here is built. Every Relate claim was checked on relate-db 1.5.0 on this machine; appendix A has the commands and their output. Three spikes back it: `spike/many_ais_check.py` (storage, locks, chain, timing), `spike/many_ais_regions.py` (the four client regions on world v2, the bench surface) and `spike/many_ais_spec_check.py` (this spec's own scope and note texts against the engine, the example output, the tool-list sizes).
+Status: spec, Dec 2 2026. Steps 1 to 3 of section 8.1 are built on branch `many-ais`, with Mani's answers to section 9 applied (recorded there). Every Relate claim was checked on relate-db 1.5.0 on this machine; appendix A has the commands and their output. Three spikes back it: `spike/many_ais_check.py` (storage, locks, chain, timing), `spike/many_ais_regions.py` (the four client regions on world v2, the bench surface) and `spike/many_ais_spec_check.py` (this spec's own scope and note texts against the engine, the example output, the tool-list sizes).
 
 ## What Mani asked for
 
@@ -23,7 +23,7 @@ The four names are the names of the demo's clients and nothing more: no logos, a
 | D6 | Safety | A note is data: one quoted line that names its author. Plain text only, 1 to 500 characters, 10 per question, 60 per hour per agent, 10,000 per home. A note can only be about a node the writer was shown in this question; it carries no links. | 4 |
 | D7 | Protocol | Read grants see exactly today's protocol, byte for byte, until a note is visible. Notes add one indented line under a full node line. Write grants get a sixth tool. The explorer keeps its 1,239-call parity unchanged; note lines in the explorer are a later, optional step. | 5 |
 | D8 | UI | Four new read routes (`/api/clients`, `/api/notes`, `/api/shares`, `/api/shares/preview`) and two event types. The API gives each client a fixed slot (0 to 3); the UI picks the hues. | 6 |
-| D9 | Demo data | Four client scopes replace quinn, mira and scout. Twelve invented notes, written through the real `remember` path with fixed times, with their own memory digest. The world v2 digest does not change. | 7 |
+| D9 | Demo data | Four client scopes replace quinn, mira and scout. Every demo note is written live through the real `remember` path (Mani's answer to M4): no seed file. The world v2 digest does not change. | 7 |
 | D10 | Plan | Twelve steps, about 40 build hours for the core and 47 with every optional step. The bench surface is pinned by two hashes that equal the pilot's. | 8 |
 
 Decisions for Mani are collected in section 9. Findings outside this feature are in section 10.
@@ -368,22 +368,40 @@ On every call that may show notes, the walker lists the reader's share files and
 The owner's commands:
 
 ```
-$ edgewise share add --reader claude --author chatgpt --store data/demo-v2.rl --ttl-days 14
-Claude would read 3 notes by ChatGPT now, all on nodes Claude can already see.
+$ edgewise share add --reader claude --author chatgpt --store data/demo-v2.rl
+Claude would read 3 notes by ChatGPT now, all on nodes Claude can already see:
+  Note:N-6 on Decision:D-102, 2026-11-30T10:40Z: "This decision cites the refund overview. After the move to the shared library, check that page; it may still describe the old place."
+  Note:N-5 on Ticket:IDN-224, 2026-11-30T10:20Z: "Three decisions were made on this ticket: D-116 (ten percent first), D-129 (a failing test first, which replaces D-116) and D-328 (move it to the shared library)."
+  Note:N-4 on Decision:D-116, 2026-11-30T10:00Z: "Ten percent first kept support load small while the fix was checked. D-129 later replaced this decision with a failing test first, so quote D-129 for what holds now."
 Notes ChatGPT writes later show too, on nodes Claude can see, until this share ends on 2026-12-17.
 Nothing else changes: Claude's region stays claude@7a1b4d3bd36e (3,677 nodes).
 Share? [y/N] y
 Shared s-3f9a2c1b. Revoke it with: edgewise share revoke s-3f9a2c1b
 
+$ edgewise share add --reader claude-code --author claude --store data/demo-v2.rl --ttl-days 1
+Claude Code would read 2 notes by Claude now, all on nodes Claude Code can already see:
+  Note:N-12 on Ticket:QRY-12, 2026-11-30T12:40Z: "Cancelled and last updated on 2026-10-03, with no commit. Large exports stay a risk."
+  Note:N-10 on Ticket:LNT-18, 2026-11-30T12:00Z: "Same title as IDN-224 in Accounts. LNT-18 is done; IDN-224 is still in review."
+1 more note by Claude is on a node Claude Code cannot see; it stays hidden.
+Notes Claude writes later show too, on nodes Claude Code can see, until this share ends on 2026-12-04.
+Nothing else changes: Claude Code's region stays claude-code@af1dd51c2eda (832 nodes).
+Share? [y/N] n
+Not shared.
+
 $ edgewise share revoke s-3f9a2c1b
 Revoked s-3f9a2c1b. Claude stops seeing ChatGPT's notes on its next call.
 
-$ edgewise share list
-s-3f9a2c1b  chatgpt -> claude  active until 2026-12-17  3 notes now, used in 2 calls, last 14:06
+$ edgewise share list --store data/demo-v2.rl
+s-3f9a2c1b  chatgpt -> claude  active until 2026-12-17  3 notes now, used in 2 calls, last 14:06 UTC
 ```
 
-- **The yes.** `share add` always prints the preview first. It asks `Share? [y/N]` and needs `y`. Without a terminal it refuses ("Sharing needs a yes: run it in a terminal, or pass --yes after reading the preview.") unless `--yes` is given. When the preview counts notes outside the reader's region (they will not show), it says how many.
-- **Revocation.** `share revoke` adds the token id to `revoked.json`, the list every check reads. The next call of any walker stops showing the notes, with no restart (the same path as `grant revoke`, regions spec section 4).
+The notes in these examples are the ones appendix C scripts for the demo, as the clients would write them live (M4). The exact forms of every line are pinned by `tests/test_shares.py`.
+
+- **The preview.** `share add` always prints it first. It lists every note the share would show today, newest first, each as `<id> on <node>, <time>: <text>`, the text quoted exactly as a note line quotes it (5.2), so a planted note with terminal escapes or bidirectional controls cannot move the owner's terminal. Then it says how many of the author's notes are on nodes the reader cannot see (they stay hidden, M2), that later notes show too until the share ends, and that the reader's regions do not change. A reader with no active grant on the store is refused before any preview: the share would show it nothing.
+- **The yes.** It asks `Share? [y/N]` and needs `y` (any case, spaces trimmed); anything else, an empty line included, prints `Not shared.` and exits 1. Without a terminal it refuses after the preview ("Sharing needs a yes: run it in a terminal, or pass --yes after reading the preview.") unless `--yes` is given. `--ttl-days` defaults to 14. The yes in the local app (M1) comes with step 8 or 10 and calls the same `shares.preview` and `shares.add`.
+- **One share per pair.** The files are named for the pair, so a home holds at most one share per reader and author. While one is active, a second `share add` for the pair is refused and names the share to revoke first; an expired or revoked one is replaced. A reader cannot be its own author (an AI already reads its own notes).
+- **Revocation.** `share revoke` adds the token id to `revoked.json`, the list every check reads. The next call of any walker stops showing the notes, with no restart (the same path as `grant revoke`, regions spec section 4). Revoking a share twice is refused.
+- **The list.** `share list` prints one line per share in the home: id, author and reader, state (`active until`, `expired`, `revoked`), and how many calls showed notes through it, from the RESULT receipts' `shares` field, with the last one's time in UTC. With `--store` it lists that store's shares only and counts each active share's notes now.
 - **Both are recorded.** `share add` and `share revoke` each append one line to `audit.jsonl` with `decision` `SHARE` or `UNSHARE`, `tool_name` `share`, the owner as the delegation chain, the share token id, and args `{reader, author, share_id, share_digest, expires_at}`. `audit verify` checks them like any line.
 
 ```mermaid
@@ -452,11 +470,13 @@ RETURN n.author AS author, n.id AS note, a.id AS about ORDER BY note;
 File `tests/test_memory_property.py`, using the existing `EDGEWISE_PROPERTY_EXAMPLES` setting (1,000 by default).
 
 **Generators.**
-- A small random graph from a fixed mini schema (labels A, B, C; types R1, R2, R3), with one designated private project `P` and its home set computed by the same `homes` and `private_ids` logic the bench uses (`src/edgewise/demo/generate_v2.py`).
+- A small random graph from a fixed mini schema shaped like world v2 (labels Project, Ticket, Doc, Decision, Commit; types IN_PROJECT, DECIDED_IN, FIXES, BLOCKS, REFERENCES), with one designated private project `P` and its home set computed by the same `homes` and `private_ids` logic the bench uses (`src/edgewise/demo/generate_v2.py`). A schema of A, B and C cannot work: `homes` finds a node's project through exactly those three link types. `homes` also misses a private project with no members (it finds projects through what is in them), so the generator adds `P` itself to the private set, and a test asserts that the engine's `region.excluded` equals it.
 - 2 to 4 agents, each with a random scope: random start nodes (never `P`), depth 1 to 4, a random subset of labels and relationship directions, and always `[region.exclude]` starting at `P`.
 - A random sequence of `remember` attempts by random agents on random node ids (including ids outside their region, private ids and ids not seen in the session). They go through the real library path, so invalid ones are refused.
 - A random set of shares `S` among the agents.
-- Adversarial notes inserted directly into the memory store, bypassing `remember`: about private nodes, about nodes outside every region, with forged authors.
+- Adversarial notes inserted directly into the memory store, bypassing `remember`: about private nodes, about nodes outside every region, about ids that do not exist, with forged authors, and on another store.
+
+**Built in step 3** (the share half, run against the share check and `MemoryReader` exactly as the walker will read them): property 1, with the notes half of property 2 (every other reader's notes unchanged); property 3 for every reader and share set, including the Python check run over a query that returns every note; property 4, through random sequences of up to eight adds and revokes against one long-lived reader. The `remember` attempts, the tool half of property 2, the `REGION_GUARD` half of property 3, and properties 5 and 6 need the walker and land in steps 4 to 6. At 1,000 examples each, the three take about 11 minutes on this machine (about 0.2 s per example: each builds a store, its regions, grants and a memory).
 
 **Properties.**
 1. **Exactly the author's notes.** For every reader `r`, author `a != r` with `(r, a)` not in `S`: `visible(r, S + {(r, a)}) - visible(r, S) == {n in the memory store : n.store == store, n.author == a, n.about in members(r)}`. Planted notes count too: the reader trusts the store's rows, and `memory verify` is what flags a planted one (property 6).
@@ -726,7 +746,9 @@ The files, in full, are in appendix B. Region ids at seed 7: `claude-code@af1dd5
 
 ### 7.2 Twelve seeded notes
 
-**Decision.** Twelve invented notes, three per client, in a committed file `data/memory-v2.toml` (appendix C). `edgewise demo memory --store data/demo-v2.rl` writes them through the real path: for each note, open the author's grant, `find` the node by its id (so it is returned in the question), then `remember` with the note's fixed time. The memory head digest must equal the `memory_digest` recorded in the file, or the command fails, the way the world build checks its own digest. No share is seeded: the share is the live moment.
+**Mani's answer (M4): all live.** There is no `data/memory-v2.toml` and no `edgewise demo memory`. The twelve notes of appendix C stay as the script for what the clients write live, and tests build their memories from fixtures through the real write path with fixed times. The rest of this section is the option he did not take, kept for the record.
+
+**Decision (not taken).** Twelve invented notes, three per client, in a committed file `data/memory-v2.toml` (appendix C). `edgewise demo memory --store data/demo-v2.rl` writes them through the real path: for each note, open the author's grant, `find` the node by its id (so it is returned in the question), then `remember` with the note's fixed time. The memory head digest must equal the `memory_digest` recorded in the file, or the command fails, the way the world build checks its own digest. No share is seeded: the share is the live moment.
 
 **Why seeded, not written live.** A seeded memory gives the same notes, ids and digest on every machine, so the UI, tests, screenshots and the video agree, and the receipts give each client a real trail from the first start. The video still shows one `remember` live (the take is marked live), on top of the seed.
 
@@ -752,7 +774,7 @@ Each step lands on its own branch off dev, in small commits, with the full suite
 | 4 | Walker: `remember` with every check and limit of section 4, note lines in find and walk with goal, budget charge, cites and `why` on notes, receipts `notes`, `shares`, `note`, `note_digest`, optional `client`. Render: `note_line`, `more-line`, the budget sentence. | Golden files for every note line form and every refusal of 4.4; a notes query forced to return a note outside the region raises REGION_GUARD and the note is not shown; a revoked share makes `why` count a lost part; limits at their edges. | 6 |
 | 5 | MCP server: `build_server(..., write=)`, the HTTP dispatch by grant, the write instructions sentence. Bench guard. | **The two pins of 5.1 equal the pilot's**; a read link lists five tools and a write link six; the explorer parity test passes unchanged (1,239 calls); arm E's receipts on a dev question are byte-identical with and without a memory store in the home. | 3 |
 | 6 | Property tests of 3.6. | 1,000 examples each, green. | 4 |
-| 7 | `data/memory-v2.toml`, `edgewise demo memory`, memory digest check. | Fresh seed equals the recorded digest twice in a row; every `about` is in its writer's region and not private; the world digest is unchanged after seeding and storing the four regions. | 2 |
+| 7 | Dropped by M4 (all live). Was: `data/memory-v2.toml`, `edgewise demo memory`, memory digest check. | Fresh seed equals the recorded digest twice in a row; every `about` is in its writer's region and not private; the world digest is unchanged after seeding and storing the four regions. | 2 |
 | 8 | UI API: `/api/clients`, `/api/notes`, `/api/shares`, `/api/shares/preview`, session step fields, SSE `note` and `share`. | Owner and link views; a link view never lists another agent's notes or someone else's shares; preview counts match `share add`. | 4 |
 | 9 | Ledger: mirror remember, notes read, SHARE and UNSHARE; the two recipes; ratchet proposals for idle shares and idle write grants. (After `ledger-ratchet` merges.) | Recipes return the seeded notes; ledger constraints refuse a duplicated share id. | 2 |
 | 10 | Optional: `edgewise ui --owner-actions`, `POST /api/shares`, `POST /api/shares/{id}/revoke`. | Refused without the flag, from another Origin, without JSON, and in host, relay and demo mode. | 2 |
@@ -804,6 +826,13 @@ Nothing in this spec changes a pre-registered bar, a reference answer, a questio
 | M3 | The 1,000-token ceiling of regions spec 10.2 for write grants | (a) keep 1,000 for read grants (the bench surface, unchanged) and record the write surface separately, measured once with the counting endpoint; (b) hold write grants to 1,000 too, which means shortening the five read tools' text and re-measuring the bench surface | **(a)**. The ceiling exists for the bench's surface, which does not change. Measuring the write surface needs one `count_tokens` call with his key, which this spec did not make. Because this touches a stated threshold, it waits for his yes. |
 | M4 | Demo notes | (a) seeded (appendix C) plus one live `remember` in the video; (b) all live | **(a)**, for the reasons in 7.2. |
 | M5 | Claude Code's region | (a) tickets and commits only, as he said (drops quinn's decisions); (b) keep quinn's decisions | **(a)**, his words. It also keeps the four regions cleanly apart. |
+
+**Mani's answers, Dec 2.**
+- **M1: (b).** The owner says yes with a button in the local app. Its back end comes with step 8 or 10. The CLI `share add`, with its preview and `y`, is built anyway (step 3); the button's back end calls the same `shares.preview` and `shares.add`.
+- **M2: (a).** Hidden: a share shows only notes on nodes the reader can see.
+- **M3: (a).** The 1,000-token ceiling stays for read grants. The `count_tokens` call is not made.
+- **M4: (b).** All live. The seed file and `edgewise demo memory` are dropped (7.2, step 7).
+- **M5: (a).** Claude Code covers tickets and commits only.
 
 ---
 

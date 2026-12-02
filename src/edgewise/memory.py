@@ -36,6 +36,7 @@ import time
 import unicodedata
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -386,6 +387,25 @@ def write_note(
 def receipt_fields(note: Note) -> dict[str, str]:
     """What a ``remember`` RESULT receipt carries about its note: the id and the digest, never the text."""
     return {"note": note.ref, "note_digest": note.digest}
+
+
+# Showing ------------------------------------------------------------------------------------------------
+
+
+def quoted(text: str) -> str:
+    """A note's text on one line, as note lines and the share preview show it (spec section 5.2): runs of
+    whitespace collapsed to one space, then JSON-quoted. A character a note may not hold (section 4.3) can
+    only be there if the note was planted past ``write_note``; it is escaped too, so a planted note cannot
+    move a terminal's cursor or reorder the words around it."""
+    line = json.dumps(" ".join(text.split()), ensure_ascii=False)
+    return "".join(
+        json.dumps(ch)[1:-1] if unicodedata.category(ch) in REFUSED_CATEGORIES else ch for ch in line
+    )
+
+
+def minute(at: int) -> str:
+    """A note's time as note lines show it: UTC, to the minute (``2026-11-30T10:00Z``)."""
+    return datetime.fromtimestamp(at / 1000, UTC).strftime("%Y-%m-%dT%H:%MZ")
 
 
 # Reading ------------------------------------------------------------------------------------------------
