@@ -277,3 +277,77 @@ def test_revoking_a_root_revokes_the_grant(store_path: Path, home: Home) -> None
     grant = _grant(home, store_path)
     FileRevocationStore(home.revoked_path).revoke_root(grant.token.root_id)
     assert grant_status(home, grant) == "revoked"
+
+
+# Write grants (docs/specs/one-memory-many-ais.md sections 2.2 and 3.3) ---------------------------------
+
+REMEMBER_ARGS = {"node": "Ticket:ATL-1", "chars": 40, "session": "7f3a2c19"}
+
+
+def _tool_patterns(grant: Grant) -> list[str]:
+    return [str(c.params["pattern"]) for c in grant.token.caveats if c.kind.value == "tool_name"]
+
+
+def test_a_read_grant_keeps_todays_tool_caveat(store_path: Path, home: Home) -> None:
+    grant = _grant(home, store_path)
+    assert _tool_patterns(grant) == ["(find|walk|path|answer|why)"]
+    assert grant.tools == ("find", "walk", "path", "answer", "why")
+    assert not grant.can_write
+    gate = Gate(home, grant, load_agent(home, "tester"), grant.store_id)
+    assert gate.authorize("remember", REMEMBER_ARGS).reason_code == "CAVEAT_NOT_SATISFIED"
+    denied = read_receipts(home.audit_path)[-1]
+    assert (denied.tool, denied.decision, denied.reason) == ("remember", "DENY", "CAVEAT_NOT_SATISFIED")
+
+
+def test_a_write_grant_adds_remember_and_nothing_else(store_path: Path, home: Home) -> None:
+    grant = grant_for_store(
+        home, store_path, agent="writer", scope_path=SCOPES / "no-people.toml", ttl_seconds=3600, write=True
+    )
+    assert _tool_patterns(grant) == ["(find|walk|path|answer|why|remember)"]
+    assert grant.can_write
+    loaded = Grant.load(home.grant_path("writer", "no-people"))
+    assert loaded.tools == grant.tools == ("find", "walk", "path", "answer", "why", "remember")
+    gate = Gate(home, grant, load_agent(home, "writer"), grant.store_id)
+    assert gate.authorize("remember", REMEMBER_ARGS).allowed
+    assert gate.authorize("find", {"text": "export"}).allowed
+    assert gate.authorize("forget", REMEMBER_ARGS).reason_code == "CAVEAT_NOT_SATISFIED"
+    # The scope, digest and region still come from the grant: a write grant is the same region.
+    read = _grant(home, store_path, agent="reader")
+    assert (grant.scope_id, grant.scope_digest, grant.region_id) == (
+        read.scope_id,
+        read.scope_digest,
+        read.region_id,
+    )
+
+
+def test_attenuation_can_drop_remember_and_nothing_adds_it(store_path: Path, home: Home) -> None:
+    from ratchet_core import attenuate, tool_name_caveat
+
+    writer = grant_for_store(
+        home, store_path, agent="writer", scope_path=SCOPES / "no-people.toml", ttl_seconds=3600, write=True
+    )
+    dropped = attenuate_grant(home, writer, tools=["find", "walk", "path", "answer", "why"])
+    assert not dropped.can_write
+    gate = Gate(home, dropped, load_agent(home, "writer"), dropped.store_id)
+    assert gate.authorize("remember", REMEMBER_ARGS).reason_code == "CAVEAT_NOT_SATISFIED"
+    assert gate.authorize("walk", {"node": "Ticket:ATL-1"}).allowed
+    # A read grant cannot be narrowed into a write grant, nor a narrowed grant widened again.
+    reader = _grant(home, store_path, agent="reader")
+    for wider, base in (
+        (["find", "remember"], reader),
+        (["find", "walk", "path", "answer", "why", "remember"], dropped),
+    ):
+        with pytest.raises(GrantError, match="only be narrowed"):
+            attenuate_grant(home, base, tools=wider)
+    # Even a token attenuated by hand with a caveat that names remember cannot call it: caveats AND.
+    forged = replace(
+        reader,
+        token=attenuate(
+            reader.token,
+            secret=home.store_secret(reader.store_id),
+            new_caveats=[tool_name_caveat("(find|walk|path|answer|why|remember)")],
+        ),
+    )
+    assert not forged.can_write
+    gate = Gate(home, forged, load_agent(home, "reader"), forged.store_id)
+    assert gate.authorize("remember", REMEMBER_ARGS).reason_code == "CAVEAT_NOT_SATISFIED"
