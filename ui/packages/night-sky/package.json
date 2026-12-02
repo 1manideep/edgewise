@@ -1,0 +1,38 @@
+{
+  "name": "@manideep/night-sky",
+  "version": "0.1.0",
+  "description": "A graph drawn as a night sky: nodes as stars with real colour temperatures, links as constellation lines, a painted Milky Way, walks that draw themselves. React and WebGL 2.",
+  "license": "Apache-2.0",
+  "author": "Manideep Pendyala",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": ["dist", "src", "README.md", "LICENSE"],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "demo": "vite demo --port 8762",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "keywords": ["graph", "night-sky", "stars", "constellation", "webgl", "react", "visualization"],
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "dependencies": {
+    "d3-force": "3.0.1"
+  }
+}

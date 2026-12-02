@@ -1,10 +1,17 @@
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 // The build goes straight into the Python package, which serves it with `edgewise ui`.
 export default defineConfig({
   plugins: [react()],
   base: "/",
+  // The night sky is its own package in packages/night-sky, used from source until it is published.
+  resolve: {
+    alias: {
+      "@manideep/night-sky": fileURLToPath(new URL("./packages/night-sky/src/index.ts", import.meta.url)),
+    },
+  },
   build: {
     outDir: "../src/edgewise/ui_static",
     emptyOutDir: true,

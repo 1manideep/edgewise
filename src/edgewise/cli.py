@@ -25,6 +25,7 @@ from .grants import (
 )
 from .graphio import Workspace, dump_store, write_store
 from .region import Region, RegionError
+from .relay.cli import relay_app
 from .schema import Schema, SchemaError
 from .scope import CompiledScope, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
@@ -55,6 +56,7 @@ app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
+app.add_typer(relay_app, name="relay")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]

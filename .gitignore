@@ -34,3 +34,12 @@ htmlcov/
 
 # The Pawl simulation stores (rebuilt by: edgewise demo pawl-sim)
 data/pawl-sim/*.rl
+
+# Package caches
+ui/packages/*/node_modules/
+ui/packages/*/dist/
+
+# The browser explorer
+explorer/node_modules/
+explorer/dist/
+explorer/shots/
