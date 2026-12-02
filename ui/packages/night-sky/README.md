@@ -64,6 +64,19 @@ Compute the layout once from the whole graph and pass it as `layout`. Then pass 
 
 The view fits what is drawn. `revealFrom` makes the stars rise outward from one star, and a lower `skyGain` lets them rise out of the dark.
 
+## Region geometry
+
+Pure helpers for showing whose part of the sky is whose, with no glow. They are not drawn by
+`NightSky` yet; how a region looks is still to be chosen.
+
+- `regionOutline(xy, count, inside, options)`: the border of a set of stars, as closed lines in layout
+  units. It bounds every point nearer to one of the set's stars than to any other star and no further
+  than `reach` from one, so every star of the set is inside and every other star outside, however the
+  stars are mixed (two stars closer than a grid cell get a small ring of their own to keep that true).
+- `insideOutlines(lines, x, y)`: whether a point is inside, by the even-odd rule.
+- `tint(rgb, hues, amount)`: a star's colour moved toward its regions' hues at the same lightness.
+- `typicalSpacing(xy, count)`: the median distance from a star to its nearest neighbour.
+
 ## Determinism
 
 `computeLayout` sorts its input, seeds the simulation and its jitter, and runs a fixed number of ticks. The same graph and seed give the same sky on every load, in any input order. Results are cached in memory and in `localStorage` (`storageKey`, or `null` to skip). The field stars and each star's twinkle are seeded too.
