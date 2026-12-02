@@ -389,6 +389,16 @@ flowchart TD
 
 **Cost.** About 0.6 ms more per append (the head's write and fsync): 0.8 ms in all on this Mac. Verify of 500 entries takes 8 ms.
 
+### 8.2 Hidden characters (as built Dec 2)
+
+Graph text can carry characters a screen shows as nothing but a model still reads: zero-width spaces and joiners, bidi controls that reorder what is shown, the tag block (U+E0000 to U+E0FFF) that spells whole hidden sentences, variation selectors and control codes. `edgewise.visible` holds them as one written-out table (every non-white-space control, every format character and every default-ignorable code point of Unicode 15.1), shared byte for byte with the explorer's `visible.ts`, since Python and Node ship different Unicode versions.
+
+- **Titles and values:** render drops them, before it folds white space.
+- **Ids** (which an agent copies back): render escapes them instead, `|` as `\|` and the rest as `\uXXXX`, so a line keeps its shape and nothing hides in it.
+- **Keys:** the importer refuses any key holding a line break, a tab, U+0085, U+2028, U+2029, an invisible character or `|`, naming the character.
+
+None of the bench worlds holds such a character, so the goldens, the bench transcripts and the explorer bundle are byte for byte the same.
+
 ---
 
 ## 9. The walker: library API
