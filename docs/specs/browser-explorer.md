@@ -17,7 +17,7 @@ Credit: the idea of a zero-install Relate page in the browser comes from the Rel
 | API | `execute(cypher, paramsJson)` returns the standard Relate wire envelope as JSON text (`columns`, `rows`, `stats`, `error`); `executeScript` runs several statements; `renderResult` renders a recording. Engine errors come back in `error`, not as exceptions. A Rust panic traps the instance (`isWasmTrap` in `trap.js`); the page must then start a new worker. | `relate.d.ts`, `trap.js` |
 | Can it open a `.rl` file? | No. `new RelateDb()` is in-memory; `RelateDb.open("opfs://<name>")` opens a durable store in the browser's origin-private file system, only in a dedicated worker. There is no call that takes the bytes of a `.rl` file, and the OPFS slot layout is internal (a private catalog format), so writing a `.rl` into OPFS by hand would depend on undocumented internals. | `relate.d.ts`, `opfs.js`, `src/opfs/catalog.rs` |
 | Which queries work? | Every template in `src/edgewise/query.py` that does not need a vector: `CREATE CONSTRAINT ... IS UNIQUE`, `CREATE FULLTEXT INDEX ... OPTIONS {indexConfig: {fulltext.analyzer: 'english'}}`, `UNWIND ... CREATE ... SET`, `MERGE`, full-text `SEARCH ... SCORE AS score`, map projection `n {.key, .title}`, `startNode(r) = a`, `any(l IN labels(b) ...)`, `MATCH p = ALL SHORTEST ... {1,4}`, `datetime()`. The 45 analyzers Python lists are all present, `english` included. | spike runs, section 4 |
-| Vector search? | The engine supports vector indexes, but the browser has no embedding model to turn a question into a vector. The page uses the walker's own no-model path (keyword and exact-key search, title-word ranking for `next_hop`), which the Python engine already takes when the model is unavailable, and says so on screen. | `walker.py` `MEANING_OFF`, `_keyword_scores` |
+| Vector search? | The engine supports vector indexes, but the browser has no embedding model to turn a question into a vector. The page uses the walker's own no-model path (keyword and exact-key search, title-word ranking for `walk` with a goal), which the Python engine already takes when the model is unavailable, and says so on screen. | `walker.py` `MEANING_OFF`, `_keyword_scores` |
 
 ## 3. Size and time
 
@@ -70,7 +70,7 @@ flowchart TD
     WK --> INIT["init wasm, new RelateDb()"]
     INIT --> LOAD["create indexes, load bundle<br/>(same statements as Store.create)"]
     LOAD --> COMP["compileScope: the grant's region<br/>(port of scope.py)"]
-    COMP --> WALK["walker: find, neighbors, next_hop,<br/>path, answer, why (port of walker.py)"]
+    COMP --> WALK["walker, protocol v2: find, walk,<br/>path, answer, why (port of walker.py)"]
     WALK -->|"fixed Cypher templates<br/>(port of query.py)"| RDB[("Relate in WebAssembly")]
     RDB --> WALK
     WALK --> UI["page: region, results, budget,<br/>receipts, why-path"]
@@ -82,7 +82,9 @@ Rules the port keeps:
 
 - **One engine.** Every read goes through Relate: the same Cypher text, the same parameters, the same indexes. The TypeScript port covers only what Python does around the queries: compiling a scope, choosing templates, ranking (RRF, k = 60), budgets, provenance.
 - **Same region.** `compileScope`, `edgeOk`, `visibleProps`, `searchProps`, `titleProps` and the region view (`Graph.view`, `Graph.node` in `ui_api.py`) are line-for-line ports with the same error messages.
-- **No model, said out loud.** `find` and `next_hop` take the walker's no-model path, and the page shows the walker's own message for it.
+- **Same region, twice checked.** At open the walker writes the grant's region into the in-memory store (an `EwRegion` node with a `SEES` link to every member, `regions.ts`, a port of `region.py`) and loads its member set. Every Cypher template joins the region, and every returned id is checked against the member set; a drop by that second check adds `alarm: "REGION_GUARD"` to the call's receipt.
+- **Same text.** Each result is rendered to the exact text an agent reads, one line per node (`render.ts`, a port of `render.py`); the budget charges the characters of those lines. The page shows that text under each call.
+- **No model, said out loud.** `find` and `walk` with a goal take the walker's no-model path, and the page shows the walker's own message for it.
 - **Receipts without keys.** A public page holds no Ratchet token and no store secret. Each call still leaves a receipt with the same body Python writes (`nodes`, `edges`, `items`, `chars`, `hops`, `budget`, reason `OK`, `BUDGET_EXHAUSTED` or `REFUSED`), chained with SHA-256 the way Ratchet chains its log, and labeled as an unsigned browser log.
 - **Invented data only.** The bundle is exported from `data/demo.rl`; nothing from a real board.
 
@@ -94,9 +96,9 @@ Rules the port keeps:
 - **Scope errors.** Ten bad scopes and the exact message `compile_scope` gives for each, plus one valid control.
 - **Search terms.** `keyword_terms` for texts with operators, unspaced scripts, fullwidth letters, ligatures, long words and too many words.
 - **Python behaviour the port re-implements:** reciprocal rank fusion (`rrf`, k = 60) on sample lists, `round(x, 4)` (half to even on the exact binary value), pydantic's float JSON, `repr()` of floats, `json.dumps(sort_keys=True)` (the receipt hash input), `strip`, `rstrip` and `split` on Python's whitespace, and code-point string order.
-- **80 walks.** Each of the 20 demo questions under the three demo scopes and a tight fourth scope (`max_items_per_call` 4, 7 items, 1,800 characters, 2 hops), so budgets run out. Each walk runs the question's written walk, then probes: a label-filtered `find`, a `find` with `k = 0` (refused), `neighbors` by `ASSIGNED_TO`, `next_hop`, a `path`, `neighbors` of a person the scope may hide, `neighbors` of a malformed id, then `answer`, `why` and `end`, and after the end a `find` on the closed session and a `why` for an unknown answer. Every result, refusal and receipt body is recorded.
+- **80 walks.** Each of the 20 demo questions under the three demo scopes and a tight fourth scope (`max_items_per_call` 4, 7 items, 1,800 characters, 2 hops), so budgets run out. Each walk starts a question, runs its written walk (`find`, and `walk` with its link types), then probes: a label-filtered `find`, a `find` with `k = 0` (refused), a `walk` by `ASSIGNED_TO`, a `walk` and a `find` with the question as goal, a `path`, a `walk` of a person the scope may hide, a `walk` of a malformed id, then `answer` (which ends the question) and `why`, and after the answer a `find` on the ended question and a `why` for an unknown answer. Every result, the exact text an agent reads for it, every refusal and every receipt body is recorded.
 
-`explorer/tests/parity.test.ts` loads the committed bundle into the WebAssembly build under Node, replays every call through the TypeScript port and requires identical output: 1,239 calls, 562 of them refused (18 different messages) and 20 cut short by the budget. Session and answer ids (random) and timings are the only fields left out. A tampered port fails it: changing the RRF constant from 60 to 61, or one refusal message, turns tests red (checked by hand).
+`explorer/tests/parity.test.ts` loads the committed bundle into the WebAssembly build under Node, replays every call through the TypeScript port and requires identical output, text included: 1,239 calls, 561 of them refused and 39 cut short by the budget. Session and answer ids are random, so both sides mask them, wherever they appear, before comparing. A tampered port fails it: changing the RRF constant from 60 to 61, or one refusal message, turns tests red (checked by hand), and so does changing the low-budget node line from 5 to 4 or the links `find` adds for a goal from 3 to 2. Region checks have their own tests in `engine.test.ts`: the region ids match Python's, and a node joined to the region after open is dropped with a `REGION_GUARD` receipt.
 
 `tests/test_explorer_export.py` checks that the committed bundle equals a fresh export of `data/demo.rl` and holds only schema fields (no vectors, no internal fields), so the site cannot drift from the store. CI runs both, then builds the site.
 
@@ -129,9 +131,9 @@ Commands, from `explorer/`: `npm ci`, `npm test` (runs the Python export, needs 
 What a visitor does:
 
 1. Pick a scope (`no-people` first: it shows the boundary best) and one of the 20 demo questions. The link keeps both (`?scope=no-people&q=q16`), so a walk can be shared.
-2. Press **Walk** (or **Step**). The page runs `begin`, the question's written walk, then `answer` and `why`, one call at a time. Each call shows its result or the engine's refusal, its receipt reason, and the budget left.
+2. Press **Walk** (or **Step**). The page runs the question's written walk, then `answer` and `why`, one call at a time; the first call starts the question and states its budget and region. Each call shows its result or the engine's refusal, its receipt reason, the budget left, and, folded under it, the exact text the agent reads.
 3. The answer is honest about the scope. When the walk reached every node the question needs, the agent gives the question's answer; when the scope hid some of them, it says it can answer only in part and cites what it was shown.
-4. Keep walking by hand: pick any star in the sky, or a label under **Outside the grant**, then **Neighbors**, **Next hop**, **Path from** the last pick, or **Cite**; or type in **Find**. Asking about a node outside the scope is refused, with a receipt.
+4. Keep walking by hand: pick any star in the sky, or a label under **Outside the grant**, then **Walk**, **Walk toward the question**, **Path from** the last pick, or **Cite**; or type in **Find**. After an answer, the next call starts a new question. Asking about a node outside the scope is refused, with a receipt.
 5. **Receipts** lists every call, refused or not, with its hash and the hash before it. **Edit one in a copy** changes one entry in a copy of the log and shows where the chain breaks.
 
 ### The sky slot
