@@ -28,6 +28,7 @@ from .grants import (
     list_grants,
     new_agent,
     revoke,
+    scan_grants,
 )
 from .graphio import Workspace, dump_store, write_store
 from .region import Region, RegionError
@@ -166,10 +167,14 @@ def grant_issue(
 
 @grant_app.command("list")
 def grant_list(home: HomeOpt = None) -> None:
+    """Every grant with its status; then any file in grants/ that is not a valid grant, with why."""
     h = Home(home)
-    for g in list_grants(h):
+    good, bad = scan_grants(h)
+    for g in good:
         expires = datetime.fromtimestamp(g.expires_at, UTC).replace(microsecond=0).isoformat()
         typer.echo(f"{g.agent}  {g.scope_id}  {grant_status(h, g)}  expires {expires}  token {g.token_id}")
+    for item in bad:
+        typer.echo(item.line)
 
 
 @grant_app.command("revoke")
@@ -807,7 +812,7 @@ def client_list(home: HomeOpt = None) -> None:
         typer.echo("No clients yet. Add one with: edgewise client add NAME --display TEXT --scope FILE ...")
         return
     fingerprints = dict(list_agents(h))
-    grants = list_grants(h)
+    grants, bad = scan_grants(h)
     for c in rows:
         slot = str(c.slot) if c.slot is not None else "-"
         typer.echo(f"{slot}  {c.name}  {c.display}  {fingerprints.get(c.name, 'no key')[:8]}")
@@ -819,6 +824,8 @@ def client_list(home: HomeOpt = None) -> None:
                 f"   {g.scope_id}  {g.region_id}  {', '.join(g.tools)}  "
                 f"{grant_status(h, g)} until {_expiry(g)} UTC"
             )
+    for item in bad:
+        typer.echo(item.line)
 
 
 @memory_app.command("verify")

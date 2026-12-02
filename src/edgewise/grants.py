@@ -28,6 +28,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -63,7 +64,7 @@ from ratchet_core import (
     tool_name_caveat,
 )
 
-from . import audit, provenance
+from . import audit, durable, provenance
 from .agent_text import derive
 from .audit import SharedAuditSink
 from .scope import Scope
@@ -74,6 +75,8 @@ WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 STORE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 GRANT_VERSION = 2
+
+log = logging.getLogger("edgewise.grants")
 
 
 class GrantError(ValueError):
@@ -202,30 +205,38 @@ def list_agents(home: Home) -> list[tuple[str, str]]:
 
 class FileRevocationStore(RevocationStore):
     """Revocations kept in a JSON file and read on every check, so revoking from the CLI takes effect
-    in a server that is already running."""
+    in a server that is already running.
+
+    Revocations only ever grow. A revoke adds to the set under an exclusive lock, so two revokes at
+    once both stick, and writes the whole file durably (a fresh temporary file, flushed, renamed over
+    the old one, the folder flushed), so a reader never sees half a file and a power loss never brings
+    a revoked grant back."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
 
     def _load(self) -> tuple[set[str], set[str]]:
-        if not self._path.exists():
+        try:
+            raw = self._path.read_text()
+        except FileNotFoundError:
             return set(), set()
-        body = json.loads(self._path.read_text() or "{}")
+        body = json.loads(raw or "{}")
         return set(body.get("roots", [])), set(body.get("tokens", []))
 
-    def _save(self, roots: set[str], tokens: set[str]) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"roots": sorted(roots), "tokens": sorted(tokens)}, indent=2))
-        tmp.replace(self._path)
+    def _add(self, *, roots: Iterable[str] = (), tokens: Iterable[str] = ()) -> None:
+        with durable.locked(self._path):
+            held_roots, held_tokens = self._load()
+            new_roots, new_tokens = held_roots | set(roots), held_tokens | set(tokens)
+            if (new_roots, new_tokens) == (held_roots, held_tokens):
+                return  # revoked already
+            body = json.dumps({"roots": sorted(new_roots), "tokens": sorted(new_tokens)}, indent=2)
+            durable.replace(self._path, body.encode("utf-8"))
 
     def revoke_root(self, root_id: str) -> None:
-        roots, tokens = self._load()
-        self._save(roots | {root_id}, tokens)
+        self._add(roots=[root_id])
 
     def revoke_token(self, token_id: str) -> None:
-        roots, tokens = self._load()
-        self._save(roots, tokens | {token_id})
+        self._add(tokens=[token_id])
 
     def is_root_revoked(self, root_id: str) -> bool:
         return root_id in self._load()[0]
@@ -314,6 +325,8 @@ class Grant:
     def load(cls, path: str | Path) -> Grant:
         try:
             body = json.loads(Path(path).read_text())
+            if not isinstance(body, dict):
+                raise GrantError(f"{path} is not a valid grant file: it is not a grant object")
             if body.get("version") == 1:
                 # Version 1 named the eight v1 tools and had no region; its token cannot be narrowed
                 # into a v2 grant, so the owner issues a new one.
@@ -336,7 +349,20 @@ class Grant:
         except (KeyError, ValueError, TypeError, RatchetError) as e:
             if isinstance(e, GrantError):
                 raise
-            raise GrantError(f"{path} is not a valid grant file") from e
+            raise GrantError(f"{path} is not a valid grant file: {_unreadable(e)}") from e
+
+
+def _unreadable(e: Exception) -> str:
+    """Why a grant file did not load, in a few words."""
+    if isinstance(e, UnicodeDecodeError):
+        return "it is not text"
+    if isinstance(e, json.JSONDecodeError):
+        return "it is not JSON (cut off or overwritten?)"
+    if isinstance(e, KeyError):
+        return f"it has no {e.args[0]!r} field"
+    if isinstance(e, RatchetError):
+        return "its token does not parse"
+    return "a field has the wrong type"
 
 
 def _resource(store_id: str) -> str:
@@ -423,9 +449,48 @@ def revoke(home: Home, token_id: str) -> None:
     FileRevocationStore(home.revoked_path).revoke_token(token_id)
 
 
-def list_grants(home: Home) -> list[Grant]:
+@dataclass(frozen=True)
+class InvalidGrant:
+    """A file in ``grants/`` that does not load as a grant: stale, from another version, or damaged."""
+
+    path: Path
+    reason: str  # GrantError's message, which names the path
+
+    @property
+    def line(self) -> str:
+        return f"invalid grant: {self.reason}"
+
+
+def scan_grants(home: Home) -> tuple[list[Grant], list[InvalidGrant]]:
+    """Every grant file in the home: the ones that load, and the ones that do not, each with its reason.
+    One bad file never hides the others, and is never taken for a grant. Nothing is deleted."""
     folder = home.root / "grants"
-    return [Grant.load(p) for p in sorted(folder.glob("*.token"))] if folder.exists() else []
+    good: list[Grant] = []
+    bad: list[InvalidGrant] = []
+    for path in sorted(folder.glob("*.token")) if folder.is_dir() else []:
+        try:
+            good.append(Grant.load(path))
+        except GrantError as e:
+            bad.append(InvalidGrant(path, str(e)))
+        except OSError as e:  # unreadable: a folder by that name, or no permission
+            bad.append(InvalidGrant(path, f"{path} cannot be read: {e.strerror or e}"))
+    return good, bad
+
+
+_reported: set[tuple[str, str]] = set()
+
+
+def list_grants(home: Home) -> list[Grant]:
+    """The grants that load. Each file that does not is skipped, and reported once on stderr (the
+    ``edgewise.grants`` logger), so one stale token never takes down the server, the CLI or another
+    grant. ``edgewise grant list`` lists them too."""
+    good, bad = scan_grants(home)
+    for item in bad:
+        key = (str(item.path), item.reason)
+        if key not in _reported:
+            _reported.add(key)
+            log.warning(item.line)
+    return good
 
 
 def grant_status(home: Home, grant: Grant, now: float | None = None) -> str:
