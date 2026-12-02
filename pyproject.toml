@@ -27,6 +27,7 @@ dependencies = [
   "typer==0.29.3",
   "fastembed==0.9.1",
   "mcp==2.3.0",
+  "websockets==17.4",
 ]
 
 [project.scripts]

@@ -62,7 +62,7 @@ flowchart LR
 ## 3. Demo mode
 
 - `deploy/demo-links.toml` names each public link and the scope it opens. Today it lists `owner` (scopes/open.toml), `no-people` and `project-only`. When the region scopes land from the engine work (`quinn`, `mira`, `scout`), each becomes one line here and one link; nothing else changes.
-- At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (seven days, renewed at every start) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
+- At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (30 days, renewed at every start, because an instance kept warm for judging can live for weeks) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
 - The store is opened read-only from a read-only directory in the image. A test opens it from a directory with no write permission.
 - The status UI is served read-only at `/`, as `edgewise host` does, so a judge can watch the walks. Receipts never hold question text (DESIGN section 8).
 - The embedding model is downloaded at image build time into `EDGEWISE_MODEL_CACHE`, so a cold start never touches the network.
