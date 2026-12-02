@@ -39,7 +39,7 @@ AGENTS = {
 }
 WALKS = {"quinn": ["q10", "q03", "q13"], "mira": ["q14"]}
 PRIVATE = "LDR"
-FAST_RULES = {"missing", "label", "member", "depth", "no-links"}
+FAST_RULES = {"missing", "label", "member", "depth", "no-links", "excluded"}
 # A commit only people link to the crew's projects: no rule here follows MEMBER_OF or AUTHORED_BY.
 DEEP = ("Commit:0070d631c3",)
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
@@ -202,6 +202,8 @@ def test_who_can_see_and_why_not_match_the_owner_commands(world: tuple[TestClien
             "Ticket:QRY-7",
             "Decision:D-07",
             "Ticket:LDR-4",
+            "Project:LDR",
+            "Doc:docs/leadership/board-xanthelle.md",  # a crew decision cites it
             "Person:maren",
             "Project:HLP",
         ):
@@ -242,7 +244,9 @@ def test_who_can_see_and_why_not_match_the_owner_commands(world: tuple[TestClien
                     if row["rule"] in FAST_RULES:
                         assert row["why_not"] == regions.why_not(st, scope, node_id)
                     rules.add(row["rule"])
-    assert {"label", "links", "direction"} <= rules, "the cases cover a label, a link type and a direction"
+    assert {"label", "links", "direction", "excluded"} <= rules, (
+        "the cases cover a label, a link type, a direction and the exclude"
+    )
     private = c.get("/api/access/Ticket:LDR-4").json()
     assert not any(r["sees"] for r in private["regions"])
     assert c.get("/api/access/Ticket:NOPE-1").status_code == 404

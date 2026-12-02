@@ -40,6 +40,7 @@ class Paths:
     def __init__(self, labels: Mapping[str, str], edges: Iterable[tuple[str, str, str]]) -> None:
         self.labels = labels
         self.out: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        self._fenced: dict[str, frozenset[str]] = {}
         self.into: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for a, rel, b in edges:
             if a == b or a not in labels or b not in labels:
@@ -47,10 +48,44 @@ class Paths:
             self.out[a].append((rel, b))
             self.into[b].append((rel, a))
 
-    def shortest(self, starts: Sequence[str], target: str, ok: Step, bound: int = MAX_DEPTH) -> Route | None:
+    def excluded(self, scope: CompiledScope) -> frozenset[str]:
+        """Every node the scope's exclude reaches, as ``region.excluded`` finds it: breadth first from the
+        exclude's start nodes, through its own types and directions, through any label, up to its depth.
+        Worked out once per rule."""
+        ex = scope.exclude
+        if ex is None:
+            return frozenset()
+        if scope.rule_digest not in self._fenced:
+            ok = _exclude_step(scope)
+            seen = {s for s in ex.start if s in self.labels}
+            frontier = sorted(seen)
+            for _ in range(ex.depth):
+                nxt = []
+                for x in frontier:
+                    for rel, y in self.out[x]:
+                        if y not in seen and ok(rel, "out", self.labels[y]):
+                            seen.add(y)
+                            nxt.append(y)
+                    for rel, y in self.into[x]:
+                        if y not in seen and ok(rel, "in", self.labels[y]):
+                            seen.add(y)
+                            nxt.append(y)
+                frontier = nxt
+            self._fenced[scope.rule_digest] = frozenset(seen)
+        return self._fenced[scope.rule_digest]
+
+    def shortest(
+        self,
+        starts: Sequence[str],
+        target: str,
+        ok: Step,
+        bound: int = MAX_DEPTH,
+        avoid: frozenset[str] = frozenset(),
+    ) -> Route | None:
         """The shortest path from any start to ``target`` whose every step passes ``ok``, at most ``bound``
-        steps; of several, the one whose node ids sort first, as ``region.why_not`` picks."""
-        if target not in self.labels:
+        steps, never stepping onto a node in ``avoid``; of several, the one whose node ids sort first, as
+        ``region.why_not`` picks."""
+        if target not in self.labels or target in avoid:
             return None
         # Steps to go, counted back from the target: a step x -> y is allowed when ok(type, direction
         # seen from x, label of y).
@@ -59,7 +94,7 @@ class Paths:
         while queue:
             y = queue.popleft()
             d = togo[y]
-            if d >= bound:
+            if d >= bound or y in avoid:  # a path may start on an avoided node, but never step onto one
                 continue
             ylab = self.labels[y]
             for rel, x in self.into[y]:  # x -[rel]-> y, walked forward from x
@@ -70,7 +105,7 @@ class Paths:
                 if x not in togo and ok(rel, "in", ylab):
                     togo[x] = d + 1
                     queue.append(x)
-        reached = [s for s in starts if s in togo]
+        reached = [s for s in starts if s in togo and s not in avoid]
         if not reached:
             return None
         length = min(togo[s] for s in reached)
@@ -80,10 +115,10 @@ class Paths:
         while togo[here] > 0:
             options: list[tuple[str, tuple[str, str, str]]] = []
             for rel, y in self.out[here]:
-                if togo.get(y) == togo[here] - 1 and ok(rel, "out", self.labels[y]):
+                if togo.get(y) == togo[here] - 1 and y not in avoid and ok(rel, "out", self.labels[y]):
                     options.append((y, (here, rel, y)))
             for rel, y in self.into[here]:
-                if togo.get(y) == togo[here] - 1 and ok(rel, "in", self.labels[y]):
+                if togo.get(y) == togo[here] - 1 and y not in avoid and ok(rel, "in", self.labels[y]):
                     options.append((y, (y, rel, here)))
             here, edge = min(options)
             nodes.append(here)
@@ -102,6 +137,23 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
             "label",
             f"The rule leaves out every {label}.",
             f"The rule does not allow the label {label}.",
+        )
+    fenced = paths.excluded(scope)
+    if scope.exclude is not None and node_id in fenced:
+        never = "and a region never enters what its exclude reaches."
+        if node_id in scope.exclude.start:
+            return WhyNot(
+                "excluded",
+                "The rule's exclude starts here; a region never enters it.",
+                f"The rule excludes {node_id}: it is a start node of the exclude, {never}",
+            )
+        starts = [s for s in scope.exclude.start if s in paths.labels]
+        route = paths.shortest(starts, node_id, _exclude_step(scope), scope.exclude.depth)
+        assert route is not None  # every excluded node is reached by the exclude's own steps
+        return WhyNot(
+            "excluded",
+            "The rule's exclude reaches it; a region never enters there.",
+            f"The rule excludes {node_id}: its exclude reaches it ({route.text()}), {never}",
         )
     if scope.start is None:
         if node_id in stored:
@@ -155,9 +207,22 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
             f"Every path within {MAX_DEPTH} steps follows a link in a direction the rule does not allow. "
             f"The shortest: {any_way.text()}; {wrong} goes the wrong way.",
         )
-    allowed = paths.shortest(
-        starts, node_id, lambda rel, way, lab: directed(rel, way, lab) and lab in scope.labels
-    )
+
+    def step(rel: str, way: str, lab: str) -> bool:
+        return directed(rel, way, lab) and lab in scope.labels
+
+    allowed = paths.shortest(starts, node_id, step)
+    if allowed is not None and fenced:
+        avoiding = paths.shortest(starts, node_id, step, avoid=fenced)
+        if avoiding is None:
+            first = next(n for n in allowed.nodes if n in fenced)
+            return WhyNot(
+                "fenced",
+                "Every way in passes through what the rule excludes.",
+                f"Every path within {MAX_DEPTH} steps passes through a node the rule excludes ({first}). "
+                f"The shortest: {allowed.text()}.",
+            )
+        allowed = avoiding
     if allowed is None:
         hidden = sorted({lab for n in walked.nodes if (lab := paths.labels.get(n))} - scope.labels)
         return WhyNot(
@@ -182,6 +247,13 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
         "Newer than the stored region.",
         f"{node_id} is within the rule ({allowed.text()}) but missing from the stored region. {REFRESH}",
     )
+
+
+def _exclude_step(scope: CompiledScope) -> Step:
+    """A step the scope's exclude follows: its types in their directions, onto any label."""
+    assert scope.exclude is not None
+    out_types, in_types = set(scope.exclude.types("out")), set(scope.exclude.types("in"))
+    return lambda rel, way, _label: rel in (out_types if way == "out" else in_types)
 
 
 def _wrong_way(path: Route, scope: CompiledScope) -> str:

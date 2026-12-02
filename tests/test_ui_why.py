@@ -83,5 +83,9 @@ def test_rules_name_the_check_that_decided(explained: Path) -> None:
         "depth",
         "member",
         "no-links",
+        "excluded",
+        "excluded",
+        "fenced",
+        "member",
         "member",
     ]
