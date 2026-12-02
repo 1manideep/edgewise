@@ -515,6 +515,7 @@ edgewise import json <file> --out <store>
 edgewise agent add <name>                               # new identity
 edgewise grant issue --agent <name> --scope scopes/open.toml --ttl 8h
 edgewise grant revoke <token-id>
+edgewise export --grant <file|agent> <out.rl>           # one grant's region as its own store (spec section 8)
 edgewise serve [--http --port 7480] --store <store> --grant <path>
 edgewise ui --store <store>
 edgewise audit verify

@@ -336,7 +336,13 @@ Ticket:ATL-1 is 3 steps away and the depth is 2: Project:BCN <-IN_PROJECT- Ticke
 - `edgewise region list`: id, scope, start, depth, members by label, grants that use it.
 - `edgewise region remove <id>`: delete a region no active grant uses.
 
-**`edgewise export --grant quinn quinn.rl`**: the region as its own `.rl` file. It copies members with their visible properties, the allowed links between two members (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(a)-[r]->(b) WHERE type(r) IN $types AND (g)-[:SEES]->(b)`, verified), and rebuilds the indexes there. This is a physical least-privilege copy for a sandboxed or offline agent, and it is the answer to the keyword statistics channel in section 9: in the export, statistics count only region nodes.
+**`edgewise export --grant quinn quinn.rl`**: one grant's region as its own `.rl` file, a physical least-privilege copy for a sandboxed or offline agent (`src/edgewise/export.py`). `--grant` takes a grant file, or an agent that holds one active grant on the store; `edgewise export json` still dumps the whole graph. The export holds the region and nothing else:
+- the members, read from the stored region (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(n:L)`), so the export is exactly the region the engine computed, whatever rules made it (start, depth, directions, and any rule added later);
+- each member's visible properties only, and the vectors the scope may rank it by, copied as stored and never recomputed (the vector over all of a label's embed properties only when all of them are visible);
+- the links of allowed types between two members (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(a)-[:T]->(b) WHERE (g)-[:SEES]->(b)`, one statement per allowed type);
+- the region itself, written again with each member's depth.
+
+It keeps the store's id and schema, so the grant the agent already holds opens the export unchanged; the schema names labels and properties, never their values, and its indexes over hidden properties are empty. The export is built in a private folder next to the target, opened again and checked (region intact, counts equal), and only then moved into place, so a refusal or a failure leaves nothing behind. It refuses an inactive grant, a grant for another store, a missing or stale region, a target that exists, and a name that is not `.rl`. Keyword statistics in the export count region nodes only, which is the answer to the keyword statistics channel in section 9; so the same question gets the same answer on the export as on the shared store wherever the region holds its labels whole, and, inside a region with a start, the same nodes match each keyword index and every answer is the same once keyword ranking is set aside (`tests/test_export.py`, demo world and world v2, every committed scope and a one-project region). The property test builds random graphs and scopes and checks that the export holds exactly the region's nodes, the allowed links between them and the visible properties, nothing else.
 
 ---
 
@@ -670,6 +676,7 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
 - **Ledger.** Sync, verify, a tampered chain line, a tampered mirror node, a duplicate and a gap (refused by Relate's constraints).
 - **Ratchet.** A property test over random regions and usage: the proposal is never wider by rule or by members, and every used node stays inside.
 - **Fusion parity.** `combine`, `cypher` and `python` give equal rankings on the demo world and world v2, under every committed scope and a region with a start, for queries drawn from each store's own text; what an agent reads from `find` is byte for byte the same whichever path ran; a hidden property never moves a rank.
+- **Export.** Over the region property test's random graphs and rules (1,000 in CI): the export holds exactly the region's nodes, the allowed links between two members, their visible properties and allowed vectors, and nothing else; its stored region equals the source's with no drift, and the same grant opens it. The same questions give the same answers on the export as on the shared store (section 8), on the demo world and world v2.
 - **COMBINE parity watch.** The section 14 case as a test that asserts today's behavior: joined outside only, `COMBINE` returns exactly its whole-label result cut to the region. An upgrade that narrows its sources fails it loudly, and the per-source filter can then go.
 - **Timing.** `scripts/region_timing.py` at 1k, 10k and 100k: issue, and one guarded walk step, p50 and p95.
 - ruff, mypy strict and the whole suite green at every commit.
@@ -695,4 +702,5 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
 - **v2.0.2, Dec 2 2026.** Hybrid fusion runs inside Relate. No change to the tool contract: what an agent reads from `find` is byte for byte the same on every path.
   - `find` fuses with `COMBINE ... USING WRRF` where that is exact, with one plain Cypher statement elsewhere, and with Python as the fallback (section 14).
   - Every store Edgewise builds carries a `relate.yaml` that turns on the `hybrid-search` preview, and creates each label's nodes in id order.
+  - `edgewise export --grant` writes one grant's region as its own `.rl` file, which the same grant opens (section 8).
   - The relay forwards `User-Agent`, so nameless clients keep their own questions over a shared link as they do on a direct one.
