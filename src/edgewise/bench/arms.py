@@ -316,4 +316,12 @@ def make_arm(
 ) -> Arm:
     if name == "A":
         return TypicalArm(store_path)
+    if name == "F":  # bench v2: search and read_item without links
+        from .arm_flat import FlatArm
+
+        return FlatArm(store_path)
+    if name == "R":  # bench v2: Relate's own MCP server, from the tools folder
+        from .arm_relate import RelateArm, locate
+
+        return RelateArm(store_path, locate())
     return EdgewiseArm(name, store_path, scopes[name], tools=tools or edgewise_tool_specs())

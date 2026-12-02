@@ -1,0 +1,162 @@
+---
+_id: "Person:niko"
+_label: "Person"
+handle: "niko"
+name: "Niko Ambersley"
+role: "human"
+---
+
+# niko Niko Ambersley
+
+Human. Member of SRH.
+
+## Links
+
+- MEMBER_OF -> [Project:SRH](../SRH/README.md) Search
+- ASSIGNED_TO <- [Ticket:SRH-105](../SRH/tickets/SRH-105.md) Search analytics highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-12](../SRH/tickets/SRH-12.md) Autocomplete times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-141](../SRH/tickets/SRH-141.md) Result snippet crashes on an empty query
+- ASSIGNED_TO <- [Ticket:SRH-154](../SRH/tickets/SRH-154.md) Search analytics shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-156](../SRH/tickets/SRH-156.md) CSV export fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-170](../SRH/tickets/SRH-170.md) Synonyms list ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-174](../SRH/tickets/SRH-174.md) Spell check returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-181](../SRH/tickets/SRH-181.md) CSV export highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-185](../SRH/tickets/SRH-185.md) CSV export returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-187](../SRH/tickets/SRH-187.md) Facet count uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-189](../SRH/tickets/SRH-189.md) CSV export drops results after page ten
+- ASSIGNED_TO <- [Ticket:SRH-19](../SRH/tickets/SRH-19.md) Search analytics uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-192](../SRH/tickets/SRH-192.md) Search bar misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-197](../SRH/tickets/SRH-197.md) Search analytics is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-217](../SRH/tickets/SRH-217.md) Ranking misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-220](../SRH/tickets/SRH-220.md) Synonyms list breaks on emoji
+- ASSIGNED_TO <- [Ticket:SRH-230](../SRH/tickets/SRH-230.md) Ranking fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-234](../SRH/tickets/SRH-234.md) Query parser fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-237](../SRH/tickets/SRH-237.md) Result snippet breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-240](../SRH/tickets/SRH-240.md) Search API highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-37](../SRH/tickets/SRH-37.md) Autocomplete misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-46](../SRH/tickets/SRH-46.md) Query parser is slow on long queries
+- ASSIGNED_TO <- [Ticket:SRH-66](../SRH/tickets/SRH-66.md) Saved search misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-68](../SRH/tickets/SRH-68.md) Result snippet shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-87](../SRH/tickets/SRH-87.md) Search filter breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-93](../SRH/tickets/SRH-93.md) Autocomplete ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-97](../SRH/tickets/SRH-97.md) Search API times out at the end of the month
+- AUTHORED_BY <- [Commit:0156b91835](../SRH/commits/0156b91835.md) Add a test for the reindex job (SRH-206)
+- AUTHORED_BY <- [Commit:122a47ee1c](../SRH/commits/122a47ee1c.md) Guard autocomplete handling (SRH-100)
+- AUTHORED_BY <- [Commit:2677e7b7ea](../SRH/commits/2677e7b7ea.md) Add a test for the query parser (SRH-46)
+- AUTHORED_BY <- [Commit:2b119ef32f](../SRH/commits/2b119ef32f.md) Add a test for the query parser (SRH-106, SRH-239)
+- AUTHORED_BY <- [Commit:35bc96f31d](../SRH/commits/35bc96f31d.md) SRH-130: handle the CSV export
+- AUTHORED_BY <- [Commit:3a026283a0](../SRH/commits/3a026283a0.md) Speed up the query parser (SRH-207)
+- AUTHORED_BY <- [Commit:3c885143da](../SRH/commits/3c885143da.md) SRH-166: guard the saved search
+- AUTHORED_BY <- [Commit:4e5301645d](../SRH/commits/4e5301645d.md) SRH-105: speed up the search analytics
+- AUTHORED_BY <- [Commit:4f8fd7ef74](../SRH/commits/4f8fd7ef74.md) Handle the reindex job (SRH-173)
+- AUTHORED_BY <- [Commit:5a6fcbfc90](../SRH/commits/5a6fcbfc90.md) Clean up autocomplete handling (SRH-125)
+- AUTHORED_BY <- [Commit:5e37cf1abf](../SRH/commits/5e37cf1abf.md) Simplify the saved search (SRH-166, SRH-96)
+- AUTHORED_BY <- [Commit:77256fe500](../SRH/commits/77256fe500.md) Log result snippet handling (SRH-133, SRH-45)
+- AUTHORED_BY <- [Commit:77afe14d06](../SRH/commits/77afe14d06.md) Speed up the result snippet (SRH-95)
+- AUTHORED_BY <- [Commit:823c234193](../SRH/commits/823c234193.md) Speed up the search index (SRH-32)
+- AUTHORED_BY <- [Commit:86648c60df](../SRH/commits/86648c60df.md) Clean up the search analytics (SRH-154)
+- AUTHORED_BY <- [Commit:8a6eae7388](../SRH/commits/8a6eae7388.md) Refactor the search index (SRH-54, SRH-178)
+- AUTHORED_BY <- [Commit:8a92a97705](../SRH/commits/8a92a97705.md) Add a test for the facet count (SRH-14)
+- AUTHORED_BY <- [Commit:8caa5d55ab](../SRH/commits/8caa5d55ab.md) Simplify the query parser (SRH-31)
+- AUTHORED_BY <- [Commit:91f3c485b8](../SRH/commits/91f3c485b8.md) Add a test for the autocomplete (SRH-26)
+- AUTHORED_BY <- [Commit:991c5a9225](../SRH/commits/991c5a9225.md) Log the search API (SRH-97)
+- AUTHORED_BY <- [Commit:99285581a3](../SRH/commits/99285581a3.md) Handle query parser handling (SRH-207, SRH-143)
+- AUTHORED_BY <- [Commit:acc6034216](../SRH/commits/acc6034216.md) Guard the search API (SRH-97)
+- AUTHORED_BY <- [Commit:af1e8a096a](../SRH/commits/af1e8a096a.md) Add a test for the autocomplete (SRH-93, SRH-182)
+- AUTHORED_BY <- [Commit:b09328ccf3](../SRH/commits/b09328ccf3.md) SRH-145: fix the result snippet
+- AUTHORED_BY <- [Commit:b0e63e1207](../SRH/commits/b0e63e1207.md) SRH-205: handle the saved search
+- AUTHORED_BY <- [Commit:bb16227ca6](../SRH/commits/bb16227ca6.md) Fix the CSV export (SRH-156)
+- AUTHORED_BY <- [Commit:bceb92cc3d](../SRH/commits/bceb92cc3d.md) Add a test for the search index (SRH-32)
+- AUTHORED_BY <- [Commit:dece4d3815](../SRH/commits/dece4d3815.md) SRH-3: retry the ranking
+- AUTHORED_BY <- [Commit:dfb283d9ae](../SRH/commits/dfb283d9ae.md) SRH-113: log the search index
+- AUTHORED_BY <- [Commit:efedcc094c](../SRH/commits/efedcc094c.md) SRH-14: simplify the facet count
+- AUTHORED_BY <- [Commit:eff476afa9](../SRH/commits/eff476afa9.md) Add a test for the saved search (SRH-20, SRH-199)
+- AUTHORED_BY <- [Commit:f203845c3c](../SRH/commits/f203845c3c.md) Add a test for the search filter (SRH-33)
+- AUTHORED_BY <- [Commit:f83453d9ac](../SRH/commits/f83453d9ac.md) Speed up the search API (SRH-124)
+- AUTHORED_BY <- [Commit:fe557bf682](../SRH/commits/fe557bf682.md) SRH-68, SRH-80: handle the result snippet
+- AUTHORED_BY <- [Doc:docs/search/reindex-job-overview.md](../SRH/docs/reindex-job-overview.md) How the reindex job works
+- AUTHORED_BY <- [Doc:docs/search/result-snippet-debugging.md](../SRH/docs/result-snippet-debugging.md) Debugging the result snippet
+- AUTHORED_BY <- [Doc:docs/search/result-snippet-overview.md](../SRH/docs/result-snippet-overview.md) How the result snippet works
+- AUTHORED_BY <- [Doc:docs/search/saved-search-runbook.md](../SRH/docs/saved-search-runbook.md) Saved search runbook
+- AUTHORED_BY <- [Doc:docs/search/search-analytics-faq.md](../SRH/docs/search-analytics-faq.md) Search analytics questions
+- AUTHORED_BY <- [Doc:docs/search/search-index-overview.md](../SRH/docs/search-index-overview.md) How the search index works
+- AUTHORED_BY <- [Doc:docs/search/spell-check-overview.md](../SRH/docs/spell-check-overview.md) How the spell check works
+- AUTHORED_BY <- [Doc:docs/search/synonyms-list-limits.md](../SRH/docs/synonyms-list-limits.md) Synonyms list limits
+- DECIDED_BY <- [Decision:D-159](../SRH/decisions/D-159.md) For the result snippet, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-175](../SRH/decisions/D-175.md) For the result snippet, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-182](../SRH/decisions/D-182.md) For the ranking, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-246](../SRH/decisions/D-246.md) For the autocomplete, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-249](../SRH/decisions/D-249.md) For the spell check, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-300](../SRH/decisions/D-300.md) For the search index, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-335](../SRH/decisions/D-335.md) For the spell check, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-363](../SRH/decisions/D-363.md) For the query parser, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-451](../SRH/decisions/D-451.md) For the search analytics, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-477](../SRH/decisions/D-477.md) For the ranking, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-499](../SRH/decisions/D-499.md) For the search analytics, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-576](../SRH/decisions/D-576.md) For the search analytics, we roll it out to ten percent of accounts first.
+- REPORTED_BY <- [Ticket:HLP-157](../HLP/tickets/HLP-157.md) Billing email shows the old version
+- REPORTED_BY <- [Ticket:HLP-68](../HLP/tickets/HLP-68.md) Reply macro shows stale data
+- REPORTED_BY <- [Ticket:IDN-227](../IDN/tickets/IDN-227.md) API keys page expires too early
+- REPORTED_BY <- [Ticket:IDN-8](../IDN/tickets/IDN-8.md) Two-factor prompt accepts an expired code
+- REPORTED_BY <- [Ticket:QRY-114](../QRY/tickets/QRY-114.md) CSV export is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-170](../QRY/tickets/QRY-170.md) Excel export runs after the account is closed
+- REPORTED_BY <- [Ticket:QRY-46](../QRY/tickets/QRY-46.md) Warehouse sync drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-47](../QRY/tickets/QRY-47.md) Usage report drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-49](../QRY/tickets/QRY-49.md) Report filter loses the column order
+- REPORTED_BY <- [Ticket:QRY-56](../QRY/tickets/QRY-56.md) Audit log export runs after the account is closed
+- REPORTED_BY <- [Ticket:SRH-1](../SRH/tickets/SRH-1.md) Search API ranks old items first
+- REPORTED_BY <- [Ticket:SRH-10](../SRH/tickets/SRH-10.md) Search analytics misses accented words
+- REPORTED_BY <- [Ticket:SRH-101](../SRH/tickets/SRH-101.md) Autocomplete is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-102](../SRH/tickets/SRH-102.md) Search bar fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-119](../SRH/tickets/SRH-119.md) CSV export shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-127](../SRH/tickets/SRH-127.md) Search index lags behind new items
+- REPORTED_BY <- [Ticket:SRH-128](../SRH/tickets/SRH-128.md) Search bar breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-146](../SRH/tickets/SRH-146.md) Autocomplete highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-159](../SRH/tickets/SRH-159.md) Search bar times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-167](../SRH/tickets/SRH-167.md) Search analytics breaks on emoji
+- REPORTED_BY <- [Ticket:SRH-175](../SRH/tickets/SRH-175.md) Autocomplete ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-188](../SRH/tickets/SRH-188.md) Spell check fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-20](../SRH/tickets/SRH-20.md) Saved search highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-202](../SRH/tickets/SRH-202.md) CSV export shows stale data
+- REPORTED_BY <- [Ticket:SRH-211](../SRH/tickets/SRH-211.md) Search index is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-220](../SRH/tickets/SRH-220.md) Synonyms list breaks on emoji
+- REPORTED_BY <- [Ticket:SRH-221](../SRH/tickets/SRH-221.md) Saved search ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-225](../SRH/tickets/SRH-225.md) Reindex job shows stale data
+- REPORTED_BY <- [Ticket:SRH-234](../SRH/tickets/SRH-234.md) Query parser fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-35](../SRH/tickets/SRH-35.md) CSV export times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-41](../SRH/tickets/SRH-41.md) Search API returns deleted items
+- REPORTED_BY <- [Ticket:SRH-58](../SRH/tickets/SRH-58.md) Query parser crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-73](../SRH/tickets/SRH-73.md) Search bar crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-82](../SRH/tickets/SRH-82.md) Search analytics drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-83](../SRH/tickets/SRH-83.md) Search API breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-93](../SRH/tickets/SRH-93.md) Autocomplete ranks old items first
+- REPORTED_BY <- [Ticket:TLY-66](../TLY/tickets/TLY-66.md) Proration uses the wrong time zone
+- REVIEWED_BY <- [Commit:049e5a4c20](../SRH/commits/049e5a4c20.md) SRH-93: retry the autocomplete
+- REVIEWED_BY <- [Commit:05f79408a4](../SRH/commits/05f79408a4.md) Add a test for the ranking (SRH-160)
+- REVIEWED_BY <- [Commit:0a7c2ca596](../SRH/commits/0a7c2ca596.md) SRH-231: fix the synonyms list
+- REVIEWED_BY <- [Commit:23cc49c6c5](../SRH/commits/23cc49c6c5.md) SRH-182: clean up the autocomplete
+- REVIEWED_BY <- [Commit:2d93a2125f](../SRH/commits/2d93a2125f.md) Log query parser handling (SRH-85)
+- REVIEWED_BY <- [Commit:33c7ca7b0c](../SRH/commits/33c7ca7b0c.md) SRH-180: log the facet count
+- REVIEWED_BY <- [Commit:38d0101630](../SRH/commits/38d0101630.md) SRH-208: log the search index
+- REVIEWED_BY <- [Commit:436e6670b8](../SRH/commits/436e6670b8.md) SRH-100: clean up the autocomplete
+- REVIEWED_BY <- [Commit:443b09682b](../SRH/commits/443b09682b.md) Speed up result snippet handling (SRH-145)
+- REVIEWED_BY <- [Commit:4549468b1b](../SRH/commits/4549468b1b.md) Add a test for the facet count (SRH-223)
+- REVIEWED_BY <- [Commit:4f85328dc6](../SRH/commits/4f85328dc6.md) Refactor the search analytics (SRH-70, SRH-77)
+- REVIEWED_BY <- [Commit:591294b486](../SRH/commits/591294b486.md) SRH-38, SRH-72: clean up the synonyms list
+- REVIEWED_BY <- [Commit:5b808fde4b](../SRH/commits/5b808fde4b.md) SRH-96, SRH-2: retry the saved search
+- REVIEWED_BY <- [Commit:689bd684b2](../SRH/commits/689bd684b2.md) Handle search API handling (SRH-171, SRH-240)
+- REVIEWED_BY <- [Commit:7eb4f2a5a5](../SRH/commits/7eb4f2a5a5.md) Fix the autocomplete (SRH-93)
+- REVIEWED_BY <- [Commit:8419a7ff69](../SRH/commits/8419a7ff69.md) Speed up the saved search (SRH-67, SRH-2)
+- REVIEWED_BY <- [Commit:86d89f8bee](../SRH/commits/86d89f8bee.md) Refactor reindex job handling (SRH-206)
+- REVIEWED_BY <- [Commit:96d3f29e49](../SRH/commits/96d3f29e49.md) Add a test for the autocomplete (SRH-93)
+- REVIEWED_BY <- [Commit:994d4c0d54](../SRH/commits/994d4c0d54.md) Clean up search API handling (SRH-1, SRH-138)
+- REVIEWED_BY <- [Commit:a49247f736](../SRH/commits/a49247f736.md) SRH-118, SRH-134: retry the result snippet
+- REVIEWED_BY <- [Commit:add55b8514](../SRH/commits/add55b8514.md) Guard the spell check (SRH-151, SRH-117)
+- REVIEWED_BY <- [Commit:b8603ef313](../SRH/commits/b8603ef313.md) Add a test for the search bar (SRH-222, SRH-140)
+- REVIEWED_BY <- [Commit:c4a7277c90](../SRH/commits/c4a7277c90.md) Handle result snippet handling (SRH-228)
+- REVIEWED_BY <- [Commit:c69cfde87b](../SRH/commits/c69cfde87b.md) Add a test for the spell check (SRH-44)
+- REVIEWED_BY <- [Commit:db894e9d4b](../SRH/commits/db894e9d4b.md) Refactor the autocomplete (SRH-175)
+- REVIEWED_BY <- [Commit:e4ff54c33b](../SRH/commits/e4ff54c33b.md) Add a test for the result snippet (SRH-237)
+- REVIEWED_BY <- [Commit:eeb9ce5da5](../SRH/commits/eeb9ce5da5.md) SRH-199: handle the saved search
+- REVIEWED_BY <- [Commit:fed5b38ae5](../SRH/commits/fed5b38ae5.md) Refactor autocomplete handling (SRH-26)
+- REVIEWED_BY <- [Commit:ffd4aba655](../SRH/commits/ffd4aba655.md) Add a test for the search analytics (SRH-82, SRH-154)

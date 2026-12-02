@@ -58,8 +58,8 @@ Relationships: `IN_PROJECT`, `ASSIGNED_TO`, `REPORTED_BY`, `BLOCKS`, `RELATES_TO
   ```
 - **Ranking the next hop by a goal** with `vector.similarity.cosine`:
   ```cypher
-  MATCH (n:Decision) WHERE n._id IN $ids AND n._embedding IS NOT NULL
-  RETURN n._id AS id, vector.similarity.cosine(n._embedding, vector($g, 384, FLOAT32)) AS score
+  MATCH (n:Decision) WHERE n._id IN $ids AND n._emb_text IS NOT NULL
+  RETURN n._id AS id, vector.similarity.cosine(n._emb_text, vector($g, 384, FLOAT32)) AS score
   ```
 - **Direction-aware shortest paths** with a quantified path pattern. Each step checks its direction against the node it leaves, so a relationship a grant allows only one way is never walked backwards:
   ```cypher
@@ -68,6 +68,7 @@ Relationships: `IN_PROJECT`, `ASSIGNED_TO`, `REPORTED_BY`, `BLOCKS`, `RELATES_TO
                    AND any(l IN labels(y) WHERE l IN $labels)){1,4}
     (b:Doc {_id: $b})
   RETURN [n IN nodes(p) | n._id] AS nodes, [r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges
+  LIMIT 256
   ```
 - **Uniqueness constraints** on every node id, and **transactions**, so an import is all or nothing.
 
@@ -78,27 +79,27 @@ The exact syntax of each feature was checked against relate-db 1.5.0 on day one 
 Prerequisites: Python 3.11 or newer, and git.
 
 ```bash
-git clone <this repository> edgewise && cd edgewise
+git clone [[PENDING: public repo URL]] edgewise && cd edgewise
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 edgewise demo
 ```
 
-`edgewise demo` opens the status UI on `data/demo.rl` at http://127.0.0.1:7470. On its first run it creates two demo agents (one with the whole graph, one with no people and no ticket bodies), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB). After that it needs no network. No keys, no accounts.
+`edgewise demo` opens the status UI on `data/demo.rl` at http://127.0.0.1:7470. On its first run it creates two demo agents (one with the whole graph, one with no people and no ticket bodies), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts.
 
-**Use it from Claude Code** (from the repository folder, after `edgewise demo` has made the demo grants):
+**Use it from Claude Code** (run it from the repository folder, after `edgewise demo` has made the demo grants; Claude Code does not activate the virtual environment, so give the absolute path to `edgewise`, here `"$(which edgewise)"` with the environment active):
 
 ```bash
-claude mcp add edgewise -- edgewise serve --store data/demo.rl --grant .edgewise/grants/demo.open.token
+claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo.rl --grant .edgewise/grants/demo.open.token
 ```
 
 Then ask Claude Code something like "Which commit fixed the ticket at the start of the chain that blocks the CSV export timeout?" and watch the walk appear live on the UI's Walks screen. Use `.edgewise/grants/demo-scoped.no-people.token` instead to see an agent work under the narrow grant.
 
 **Over HTTP** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored).
 
-**The demo on one port**: `edgewise host` serves the demo store read-only with two fixed links, `/mcp/open` and `/mcp/scoped`, and the UI, on http://127.0.0.1:7490, with a per-address rate limit. Add it to Claude Code with `claude mcp add --transport http edgewise-demo http://127.0.0.1:7490/mcp/scoped` and watch the walks in the UI as they happen.
+**The demo on one port**: `edgewise host` serves the demo store read-only with two fixed links, `/mcp/open` and `/mcp/scoped`, and the UI, on http://127.0.0.1:7490, with a per-address rate limit. Add it to Claude Code with `claude mcp add --transport http edgewise-demo http://127.0.0.1:7490/mcp/scoped` and watch the walks in the UI as they happen. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7490/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no people in it at all, not even as gaps, and its walks and receipts are its own.
 
-**Your own data**: `edgewise import json|markdown` builds a store from a JSON graph or a folder of markdown notes; `edgewise grant issue --agent <name> --scope scopes/no-people.toml --store <store> --ttl 8h` gives an agent a grant.
+**Your own data**: `edgewise import json|markdown <source> --out <store>` builds a store from a JSON graph or a folder of markdown notes (`--overwrite` replaces an existing store); `edgewise grant issue --agent <name> --scope scopes/no-people.toml --store <store> --ttl 8h` gives an agent a grant.
 
 **Run the bench with your own key** (it spends model credit; see [bench/README.md](bench/README.md)):
 
@@ -114,7 +115,7 @@ The provider is Anthropic and the model `claude-sonnet-5-5` (change it with `--m
 ## Where the data lives
 
 - `data/demo.rl`: the public, made-up workspace (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships). Every name is invented; see `data/NAMES.md`.
-- `data/demo-graph/`: the same graph as one markdown file per node, so you can browse it on GitHub. `edgewise import markdown data/demo-graph` reads it back into the same graph.
+- `data/demo-graph/`: the same graph as one markdown file per node, so you can browse it on GitHub. `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph.
 - `.edgewise/` (created on first use, git-ignored): agent keys, per-store signing secrets, grants, revocations, the audit log and recorded answers. Move it with `EDGEWISE_HOME`.
 - `bench/results/`: every counted bench run, with its transcripts.
 

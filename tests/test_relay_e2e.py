@@ -454,6 +454,8 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
             second = http.get("/api/events")
             assert second.status_code == 503
             assert second.headers["retry-after"] == "30"
+            assert http.get("/v/owner/api/events").status_code == 503  # a link's live view counts too
+            assert http.get("/v/owner/api/agents").status_code == 200
             assert http.get("/api/agents").status_code == 200  # the rest of the UI is not held up
             for _ in lines:  # the relay ends the stream at the deadline
                 pass
@@ -461,3 +463,8 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
         wait_for(lambda: service.streams == 0, what="the stream slot to free")
         with http.stream("GET", "/api/events") as again:
             assert again.status_code == 200
+        wait_for(lambda: service.streams == 0, what="the stream slot to free")
+        with http.stream("GET", "/v/owner/api/events") as through_link:
+            assert through_link.status_code == 200
+            assert next(through_link.iter_lines()) == "event: hello"
+            assert service.streams == 1

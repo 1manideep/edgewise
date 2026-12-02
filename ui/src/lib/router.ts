@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { stripBase, withBase } from "./base.ts"; // with its extension: the tests load this file directly
 
-// A small history router: five screens do not need a routing library.
+// A small history router: five screens do not need a routing library. Paths here are app paths
+// (/graph, /walks/abc); on a link's pages the link's prefix is added and removed in lib/base.
 
 export type Screen = "graph" | "agents" | "walks" | "receipts" | "bench" | "missing";
 
@@ -12,10 +14,10 @@ export interface Route {
 }
 
 const listeners = new Set<() => void>();
-let snapshot = window.location.pathname + window.location.search;
+let snapshot = stripBase(window.location.pathname) + window.location.search;
 
 function emit(): void {
-  snapshot = window.location.pathname + window.location.search;
+  snapshot = stripBase(window.location.pathname) + window.location.search;
   for (const fn of listeners) fn();
 }
 
@@ -42,10 +44,11 @@ export function useRoute(): Route {
 }
 
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
+  const full = withBase(to);
   const current = window.location.pathname + window.location.search;
-  if (to === current) return;
-  if (opts.replace) window.history.replaceState(null, "", to);
-  else window.history.pushState(null, "", to);
+  if (full === current) return;
+  if (opts.replace) window.history.replaceState(null, "", full);
+  else window.history.pushState(null, "", full);
   emit();
 }
 
@@ -68,7 +71,7 @@ export function useLinkInterception(): void {
       const a = (e.target as Element | null)?.closest?.("a");
       if (!a || a.target || a.hasAttribute("download")) return;
       const href = a.getAttribute("href");
-      if (!href || !href.startsWith("/") || href.startsWith("/api/")) return;
+      if (!href || !href.startsWith("/") || stripBase(href).startsWith("/api/")) return;
       e.preventDefault();
       navigate(href);
     }

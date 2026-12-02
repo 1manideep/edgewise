@@ -1,5 +1,5 @@
 // Measure the built page in headless Chromium: bytes over the wire, time until the engine is ready,
-// time for the first full walk, and screenshots. Run `npm run build` first.
+// time for the first full walk, when the night sky is drawn, and screenshots. Run `npm run build` first.
 //
 //   node scripts/measure.mjs [--runs 3] [--shots DIR] [--port 8832]
 //
@@ -106,11 +106,16 @@ async function coldLoad(browser, profile) {
   await page.waitForSelector("#why blockquote", { timeout: 60_000 });
   const walk = (await page.evaluate(() => performance.now())) - w0;
   const calls = await page.locator("#log > li").count();
+  // The sky loads on its own after the page is ready; the walk above never waits for it.
+  await page.waitForSelector("body[data-sky]", { timeout: 60_000 });
+  const sky = await page.evaluate(() => ({ kind: document.body.dataset.sky, at: window.explorerTimings.sky }));
   await page.waitForTimeout(200);
-  const wasmBytes = [...bytes.entries()].filter(([u]) => u.endsWith(".wasm")).reduce((a, [, b]) => a + b, 0);
-  const total = [...bytes.values()].reduce((a, b) => a + b, 0);
+  const sum = (match) => [...bytes.entries()].filter(([u]) => match(u)).reduce((a, [, b]) => a + b, 0);
+  const wasmBytes = sum((u) => u.endsWith(".wasm"));
+  const skyBytes = sum((u) => /\/night-[^/]*\.js$/.test(u));
+  const total = sum(() => true);
   await context.close();
-  return { ready: nav.ready, wall, dcl: nav.dcl, timings: nav.timings, walk, calls, wasmBytes, total, requests: bytes.size };
+  return { ready: nav.ready, wall, dcl: nav.dcl, timings: nav.timings, walk, calls, sky, wasmBytes, skyBytes, total, requests: bytes.size };
 }
 
 async function shots(browser) {
@@ -130,15 +135,14 @@ async function shots(browser) {
   await page.click("#walk");
   await page.waitForSelector("#why blockquote");
   // Pick a node outside the scope and ask for its neighbors: the engine refuses, with a receipt.
-  const hidden = page.locator(".ledger-row.is-out .mark").first();
-  await hidden.click();
+  await page.locator(".outside button").first().click();
   await page.click(".actions button:has-text('Neighbors')");
   await page.waitForSelector(".call.is-refused");
   await page.screenshot({ path: join(SHOTS, "2-walked.png"), fullPage: true });
   out.push("2-walked.png");
 
   await page.click("#chain-status button");
-  await page.locator("#walk-section h3:has-text('Receipts')").scrollIntoViewIfNeeded();
+  await page.locator("#receipts-title").scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(SHOTS, "3-receipts.png") });
   out.push("3-receipts.png");
   await desktop.close();
@@ -155,7 +159,26 @@ async function shots(browser) {
   await mobile.screenshot({ path: join(SHOTS, "4-phone.png"), fullPage: true });
   out.push("4-phone.png");
   await phone.close();
-  return { files: out.map((f) => join(SHOTS, f)), errors, phoneOverflow: overflow };
+
+  // Without WebGL 2 the page draws the ledger in the sky slot, and the walk works the same.
+  const plain = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 } });
+  await plain.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...rest);
+    };
+  });
+  const ledger = await plain.newPage();
+  ledger.on("pageerror", (e) => errors.push(e.message));
+  await ledger.goto(`${URL_}?scope=no-people`);
+  await ledger.waitForSelector("body[data-sky]");
+  const fallback = await ledger.evaluate(() => document.body.dataset.sky);
+  await ledger.click("#walk");
+  await ledger.waitForSelector("#why blockquote");
+  await ledger.screenshot({ path: join(SHOTS, "5-ledger.png"), fullPage: true });
+  out.push("5-ledger.png");
+  await plain.close();
+  return { files: out.map((f) => join(SHOTS, f)), errors, phoneOverflow: overflow, fallback };
 }
 
 async function firstQuestion(page) {
@@ -169,7 +192,20 @@ async function firstQuestion(page) {
   });
 }
 
-const browser = await chromium.launch();
+// Chromium's new headless mode draws WebGL with the machine's GPU, as a visitor's browser does. On a
+// machine without one, SwiftShader draws it in software (slower); the results name the renderer.
+const browser = await chromium.launch({ channel: "chromium", args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const renderer = await (async () => {
+  const page = await browser.newPage();
+  const name = await page.evaluate(() => {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    return gl ? String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : "no WebGL 2";
+  });
+  await page.close();
+  return name;
+})();
+console.log("renderer", renderer);
 const results = {};
 try {
   for (const profile of PROFILES) {
@@ -183,8 +219,11 @@ try {
       load_ms: Math.round(median(runs.map((r) => r.timings.load))),
       first_walk_ms: Math.round(median(runs.map((r) => r.walk))),
       first_walk_calls: runs[0].calls,
+      sky: runs[0].sky.kind,
+      sky_after_ready_ms: Math.round(median(runs.map((r) => r.sky.at - r.ready))),
       transferred_bytes: median(runs.map((r) => r.total)),
       wasm_transferred_bytes: median(runs.map((r) => r.wasmBytes)),
+      sky_transferred_bytes: median(runs.map((r) => r.skyBytes)),
       requests: runs[0].requests,
     };
     console.log(profile.name, JSON.stringify(results[profile.name]));
@@ -196,5 +235,5 @@ try {
   server.close();
 }
 mkdirSync(SHOTS, { recursive: true });
-writeFileSync(join(SHOTS, "measure.json"), `${JSON.stringify({ chromium: chromium.name(), at: new Date().toISOString(), results }, null, 2)}\n`);
-if (results.shots.errors.length || results.shots.phoneOverflow > 0) process.exitCode = 1;
+writeFileSync(join(SHOTS, "measure.json"), `${JSON.stringify({ chromium: chromium.name(), renderer, at: new Date().toISOString(), results }, null, 2)}\n`);
+if (results.shots.errors.length || results.shots.phoneOverflow > 0 || results.shots.fallback !== "ledger") process.exitCode = 1;

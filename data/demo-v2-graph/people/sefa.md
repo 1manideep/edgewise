@@ -1,0 +1,304 @@
+---
+_id: "Person:sefa"
+_label: "Person"
+handle: "sefa"
+name: "Sefa Quillfeather"
+role: "human"
+---
+
+# sefa Sefa Quillfeather
+
+Human. Member of IDN, LNT.
+
+## Links
+
+- MEMBER_OF -> [Project:IDN](../IDN/README.md) Accounts and sign-in
+- MEMBER_OF -> [Project:LNT](../LNT/README.md) Mobile app
+- ASSIGNED_TO <- [Ticket:IDN-107](../IDN/tickets/IDN-107.md) Magic link signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-117](../IDN/tickets/IDN-117.md) Magic link accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-132](../IDN/tickets/IDN-132.md) Audit log export fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-133](../IDN/tickets/IDN-133.md) Recovery code keeps old permissions
+- ASSIGNED_TO <- [Ticket:IDN-134](../IDN/tickets/IDN-134.md) Invite email breaks on empty results
+- ASSIGNED_TO <- [Ticket:IDN-137](../IDN/tickets/IDN-137.md) Sign in screen fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-14](../IDN/tickets/IDN-14.md) Magic link fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-145](../IDN/tickets/IDN-145.md) API keys page shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-171](../IDN/tickets/IDN-171.md) Two-factor prompt shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-174](../IDN/tickets/IDN-174.md) Audit log export signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-178](../IDN/tickets/IDN-178.md) Single sign-on expires too early
+- ASSIGNED_TO <- [Ticket:IDN-181](../IDN/tickets/IDN-181.md) Two-factor prompt uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-19](../IDN/tickets/IDN-19.md) Single sign-on repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-199](../IDN/tickets/IDN-199.md) Profile page breaks on empty results
+- ASSIGNED_TO <- [Ticket:IDN-205](../IDN/tickets/IDN-205.md) Invite email fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-21](../IDN/tickets/IDN-21.md) Password reset uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-223](../IDN/tickets/IDN-223.md) Login history fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-234](../IDN/tickets/IDN-234.md) Single sign-on is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-31](../IDN/tickets/IDN-31.md) Invite email skips the second factor
+- ASSIGNED_TO <- [Ticket:IDN-32](../IDN/tickets/IDN-32.md) Single sign-on fails on a slow network
+- ASSIGNED_TO <- [Ticket:IDN-57](../IDN/tickets/IDN-57.md) Role editor locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-58](../IDN/tickets/IDN-58.md) Session token shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-59](../IDN/tickets/IDN-59.md) Password reset ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-62](../IDN/tickets/IDN-62.md) Recovery code shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-63](../IDN/tickets/IDN-63.md) Audit log export uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-68](../IDN/tickets/IDN-68.md) Single sign-on accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-75](../IDN/tickets/IDN-75.md) Session token ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-93](../IDN/tickets/IDN-93.md) Recovery code shows stale data
+- ASSIGNED_TO <- [Ticket:IDN-94](../IDN/tickets/IDN-94.md) Password reset signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-99](../IDN/tickets/IDN-99.md) Lockout timer times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-11](../LNT/tickets/LNT-11.md) Sync conflicts overwrite newer changes
+- ASSIGNED_TO <- [Ticket:LNT-110](../LNT/tickets/LNT-110.md) Sync banner signs the user out
+- ASSIGNED_TO <- [Ticket:LNT-112](../LNT/tickets/LNT-112.md) App badge ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-114](../LNT/tickets/LNT-114.md) Deep link crashes on older phones
+- ASSIGNED_TO <- [Ticket:LNT-117](../LNT/tickets/LNT-117.md) Note editor breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-12](../LNT/tickets/LNT-12.md) Offline cache opens the wrong screen
+- ASSIGNED_TO <- [Ticket:LNT-151](../LNT/tickets/LNT-151.md) Sign in screen crashes on older phones
+- ASSIGNED_TO <- [Ticket:LNT-168](../LNT/tickets/LNT-168.md) Home widget uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-172](../LNT/tickets/LNT-172.md) Search bar is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-179](../LNT/tickets/LNT-179.md) Update prompt ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-186](../LNT/tickets/LNT-186.md) Home widget ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-197](../LNT/tickets/LNT-197.md) Sync banner ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-216](../LNT/tickets/LNT-216.md) Offline cache shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-22](../LNT/tickets/LNT-22.md) Search bar uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:LNT-235](../LNT/tickets/LNT-235.md) Sign in screen shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-28](../LNT/tickets/LNT-28.md) Share sheet repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-33](../LNT/tickets/LNT-33.md) Photo upload stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-38](../LNT/tickets/LNT-38.md) Home widget is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-4](../LNT/tickets/LNT-4.md) Sign in fails after a password reset
+- ASSIGNED_TO <- [Ticket:LNT-45](../LNT/tickets/LNT-45.md) App badge loses its state after rotation
+- ASSIGNED_TO <- [Ticket:LNT-5](../LNT/tickets/LNT-5.md) Search bar ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-50](../LNT/tickets/LNT-50.md) Session token ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-56](../LNT/tickets/LNT-56.md) Push notification ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-69](../LNT/tickets/LNT-69.md) Settings screen stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-74](../LNT/tickets/LNT-74.md) Note editor is slow for large accounts
+- ASSIGNED_TO <- [Ticket:LNT-79](../LNT/tickets/LNT-79.md) Sign in screen signs the user out
+- ASSIGNED_TO <- [Ticket:LNT-94](../LNT/tickets/LNT-94.md) Session token is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-98](../LNT/tickets/LNT-98.md) App badge is slow for large accounts
+- AUTHORED_BY <- [Commit:0b5d63c68f](../LNT/commits/0b5d63c68f.md) Retry the settings screen (LNT-69)
+- AUTHORED_BY <- [Commit:1081f64d2a](../IDN/commits/1081f64d2a.md) Retry the password reset (IDN-151, IDN-111)
+- AUTHORED_BY <- [Commit:21c3717f31](../LNT/commits/21c3717f31.md) LNT-176: guard the home widget
+- AUTHORED_BY <- [Commit:28b57f77eb](../IDN/commits/28b57f77eb.md) IDN-210: log the profile page
+- AUTHORED_BY <- [Commit:35265bac9d](../IDN/commits/35265bac9d.md) Speed up API keys page handling (IDN-201, IDN-191)
+- AUTHORED_BY <- [Commit:37b244db9e](../IDN/commits/37b244db9e.md) Add a test for the login history (IDN-1)
+- AUTHORED_BY <- [Commit:3d225d2f0e](../IDN/commits/3d225d2f0e.md) Guard login history handling (IDN-3)
+- AUTHORED_BY <- [Commit:40c3c6ab66](../LNT/commits/40c3c6ab66.md) LNT-68: retry the push notification
+- AUTHORED_BY <- [Commit:4220173985](../LNT/commits/4220173985.md) Add a test for the push notification (LNT-164)
+- AUTHORED_BY <- [Commit:4a7891f5a1](../LNT/commits/4a7891f5a1.md) LNT-233: clean up the push notification
+- AUTHORED_BY <- [Commit:4c717b0d05](../LNT/commits/4c717b0d05.md) Simplify the session token (LNT-100)
+- AUTHORED_BY <- [Commit:50bae0b4ef](../IDN/commits/50bae0b4ef.md) Clean up the API keys page (IDN-193, IDN-201)
+- AUTHORED_BY <- [Commit:65685548b4](../IDN/commits/65685548b4.md) Retry the recovery code (IDN-4)
+- AUTHORED_BY <- [Commit:6ac0e07c56](../LNT/commits/6ac0e07c56.md) Add a test for the offline cache (LNT-12, LNT-129)
+- AUTHORED_BY <- [Commit:71bcab4d46](../IDN/commits/71bcab4d46.md) IDN-51: simplify the account deletion
+- AUTHORED_BY <- [Commit:7c444e6e41](../IDN/commits/7c444e6e41.md) Clean up session token handling (IDN-102)
+- AUTHORED_BY <- [Commit:7e3103ed2b](../LNT/commits/7e3103ed2b.md) Add a test for the session token (LNT-2, LNT-94)
+- AUTHORED_BY <- [Commit:7ed2639b65](../IDN/commits/7ed2639b65.md) Add a test for the recovery code (IDN-209, IDN-112)
+- AUTHORED_BY <- [Commit:8285262130](../LNT/commits/8285262130.md) Refactor settings screen handling (LNT-69, LNT-44)
+- AUTHORED_BY <- [Commit:881f730c67](../IDN/commits/881f730c67.md) IDN-123: log the audit log export
+- AUTHORED_BY <- [Commit:8ca522c608](../IDN/commits/8ca522c608.md) IDN-55: retry the account deletion
+- AUTHORED_BY <- [Commit:949429e550](../LNT/commits/949429e550.md) LNT-34: log the share sheet
+- AUTHORED_BY <- [Commit:95d3833591](../IDN/commits/95d3833591.md) Fix the login history (IDN-77)
+- AUTHORED_BY <- [Commit:ab27135af2](../LNT/commits/ab27135af2.md) Guard settings screen handling (LNT-69)
+- AUTHORED_BY <- [Commit:adb3ef9a36](../IDN/commits/adb3ef9a36.md) Add a test for the invite email (IDN-195)
+- AUTHORED_BY <- [Commit:addad22319](../IDN/commits/addad22319.md) Refactor recovery code handling (IDN-112)
+- AUTHORED_BY <- [Commit:ae277bd7ad](../IDN/commits/ae277bd7ad.md) Log API keys page handling (IDN-193)
+- AUTHORED_BY <- [Commit:aec30381fd](../LNT/commits/aec30381fd.md) LNT-236: speed up the sign in screen
+- AUTHORED_BY <- [Commit:b17089883a](../IDN/commits/b17089883a.md) Guard the audit log export (IDN-37)
+- AUTHORED_BY <- [Commit:b9659a7baa](../LNT/commits/b9659a7baa.md) Handle update prompt handling (LNT-218)
+- AUTHORED_BY <- [Commit:ba58d39062](../LNT/commits/ba58d39062.md) Log the search bar (LNT-206)
+- AUTHORED_BY <- [Commit:bb3a4dd7af](../LNT/commits/bb3a4dd7af.md) LNT-80: fix the share sheet
+- AUTHORED_BY <- [Commit:bd9019d3d6](../LNT/commits/bd9019d3d6.md) LNT-143: log the session token
+- AUTHORED_BY <- [Commit:be8015e6cb](../IDN/commits/be8015e6cb.md) IDN-1: simplify the login history
+- AUTHORED_BY <- [Commit:c4889126c8](../IDN/commits/c4889126c8.md) Simplify the invite email (IDN-154)
+- AUTHORED_BY <- [Commit:c50b72dee4](../LNT/commits/c50b72dee4.md) Speed up the push notification (LNT-93)
+- AUTHORED_BY <- [Commit:c7077ac25d](../LNT/commits/c7077ac25d.md) Add a test for the offline cache (LNT-148)
+- AUTHORED_BY <- [Commit:c87759a46b](../IDN/commits/c87759a46b.md) Clean up single sign-on handling (IDN-22)
+- AUTHORED_BY <- [Commit:cb0c9d0189](../IDN/commits/cb0c9d0189.md) Add a test for the lockout timer (IDN-30)
+- AUTHORED_BY <- [Commit:cf5e1b2cfe](../LNT/commits/cf5e1b2cfe.md) Clear the token cache on the first launch after a reset (LNT-4)
+- AUTHORED_BY <- [Commit:d2aa96e999](../IDN/commits/d2aa96e999.md) Clean up the audit log export (IDN-149, IDN-184)
+- AUTHORED_BY <- [Commit:d3fc1bedd3](../IDN/commits/d3fc1bedd3.md) Fix the API keys page (IDN-180)
+- AUTHORED_BY <- [Commit:d4034b1a62](../LNT/commits/d4034b1a62.md) Speed up app badge handling (LNT-154)
+- AUTHORED_BY <- [Commit:dd2f2abbc8](../LNT/commits/dd2f2abbc8.md) Add a test for the fingerprint unlock (LNT-156)
+- AUTHORED_BY <- [Commit:de0547d66d](../LNT/commits/de0547d66d.md) Add a test for the deep link (LNT-52)
+- AUTHORED_BY <- [Commit:df53135a69](../LNT/commits/df53135a69.md) Clean up the fingerprint unlock (LNT-41, LNT-195)
+- AUTHORED_BY <- [Commit:e6514c4553](../LNT/commits/e6514c4553.md) Handle the deep link (LNT-114)
+- AUTHORED_BY <- [Commit:e859cb0495](../IDN/commits/e859cb0495.md) Log the login history (IDN-106)
+- AUTHORED_BY <- [Commit:eb85b89169](../IDN/commits/eb85b89169.md) IDN-129: guard the audit log export
+- AUTHORED_BY <- [Commit:efac26a30c](../IDN/commits/efac26a30c.md) Add a test for the session token (IDN-224)
+- AUTHORED_BY <- [Commit:f218c18878](../IDN/commits/f218c18878.md) Add a test for the two-factor prompt (IDN-181)
+- AUTHORED_BY <- [Commit:f455deb794](../LNT/commits/f455deb794.md) Add a test for the home widget (LNT-36)
+- AUTHORED_BY <- [Commit:fc3aef3ceb](../IDN/commits/fc3aef3ceb.md) Clean up password reset handling (IDN-59)
+- AUTHORED_BY <- [Commit:fd04a6926c](../LNT/commits/fd04a6926c.md) Handle sign in screen handling (LNT-75)
+- AUTHORED_BY <- [Doc:docs/accounts/api-keys-page-faq.md](../IDN/docs/api-keys-page-faq.md) API keys page questions
+- AUTHORED_BY <- [Doc:docs/accounts/lockout-timer-overview.md](../IDN/docs/lockout-timer-overview.md) How the lockout timer works
+- AUTHORED_BY <- [Doc:docs/accounts/login-history-overview.md](../IDN/docs/login-history-overview.md) How the login history works
+- AUTHORED_BY <- [Doc:docs/accounts/login-history-runbook.md](../IDN/docs/login-history-runbook.md) Login history runbook
+- AUTHORED_BY <- [Doc:docs/accounts/profile-page-faq.md](../IDN/docs/profile-page-faq.md) Profile page questions
+- AUTHORED_BY <- [Doc:docs/accounts/session-token-limits.md](../IDN/docs/session-token-limits.md) Session token limits
+- AUTHORED_BY <- [Doc:docs/mobile/home-widget-limits.md](../LNT/docs/home-widget-limits.md) Home widget limits
+- AUTHORED_BY <- [Doc:docs/mobile/offline-cache-runbook.md](../LNT/docs/offline-cache-runbook.md) Offline cache runbook
+- AUTHORED_BY <- [Doc:docs/mobile/offline-sync.md](../LNT/docs/offline-sync.md) Offline sync
+- AUTHORED_BY <- [Doc:docs/mobile/push-notification-faq.md](../LNT/docs/push-notification-faq.md) Push notification questions
+- AUTHORED_BY <- [Doc:docs/mobile/search-bar-faq.md](../LNT/docs/search-bar-faq.md) Search bar questions
+- AUTHORED_BY <- [Doc:docs/mobile/session-token-debugging.md](../LNT/docs/session-token-debugging.md) Debugging the session token
+- AUTHORED_BY <- [Doc:docs/mobile/session-token-faq.md](../LNT/docs/session-token-faq.md) Session token questions
+- AUTHORED_BY <- [Doc:docs/mobile/share-sheet-debugging.md](../LNT/docs/share-sheet-debugging.md) Debugging the share sheet
+- AUTHORED_BY <- [Doc:docs/mobile/sign-in-screen-runbook.md](../LNT/docs/sign-in-screen-runbook.md) Sign in screen runbook
+- AUTHORED_BY <- [Doc:docs/mobile/sync-banner-runbook.md](../LNT/docs/sync-banner-runbook.md) Sync banner runbook
+- DECIDED_BY <- [Decision:D-106](../LNT/decisions/D-106.md) For the settings screen, we rewrite it as a background job. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-116](../IDN/decisions/D-116.md) For the session token, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-121](../LNT/decisions/D-121.md) For the note editor, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-136](../LNT/decisions/D-136.md) For the sync banner, we fix it in the next release. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-139](../LNT/decisions/D-139.md) For the session token, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-141](../IDN/decisions/D-141.md) For the session token, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-147](../IDN/decisions/D-147.md) For the two-factor prompt, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-15](../LNT/decisions/D-15.md) When a password changes, the server revokes every refresh token for the account, and the app clears...
+- DECIDED_BY <- [Decision:D-161](../IDN/decisions/D-161.md) For the magic link, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-18](../LNT/decisions/D-18.md) When offline edits conflict, the newest change wins field by field, and the app keeps the other...
+- DECIDED_BY <- [Decision:D-226](../LNT/decisions/D-226.md) For the app badge, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-311](../IDN/decisions/D-311.md) For the audit log export, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-314](../LNT/decisions/D-314.md) For the deep link, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-333](../LNT/decisions/D-333.md) For the fingerprint unlock, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-346](../IDN/decisions/D-346.md) For the recovery code, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-348](../IDN/decisions/D-348.md) For the API keys page, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-350](../LNT/decisions/D-350.md) For the search bar, we add an alert before changing anything. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-395](../IDN/decisions/D-395.md) For the single sign-on, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-397](../IDN/decisions/D-397.md) For the profile page, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-404](../IDN/decisions/D-404.md) For the password reset, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-429](../IDN/decisions/D-429.md) For the password reset, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-434](../IDN/decisions/D-434.md) For the role editor, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-438](../LNT/decisions/D-438.md) For the sync banner, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-461](../IDN/decisions/D-461.md) For the single sign-on, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-468](../IDN/decisions/D-468.md) For the audit log export, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-487](../LNT/decisions/D-487.md) For the deep link, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-528](../IDN/decisions/D-528.md) For the single sign-on, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-557](../IDN/decisions/D-557.md) For the login history, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-567](../LNT/decisions/D-567.md) For the offline cache, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-580](../IDN/decisions/D-580.md) For the account deletion, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-581](../IDN/decisions/D-581.md) For the lockout timer, we add a limit and show a clear message.
+- REPORTED_BY <- [Ticket:HLP-109](../HLP/tickets/HLP-109.md) Community forum is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-107](../IDN/tickets/IDN-107.md) Magic link signs the user out
+- REPORTED_BY <- [Ticket:IDN-11](../IDN/tickets/IDN-11.md) Account deletion fails on a slow network
+- REPORTED_BY <- [Ticket:IDN-111](../IDN/tickets/IDN-111.md) Password reset is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-113](../IDN/tickets/IDN-113.md) Sign in screen signs the user out
+- REPORTED_BY <- [Ticket:IDN-123](../IDN/tickets/IDN-123.md) Audit log export keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-142](../IDN/tickets/IDN-142.md) Lockout timer loops back to the start
+- REPORTED_BY <- [Ticket:IDN-145](../IDN/tickets/IDN-145.md) API keys page shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-151](../IDN/tickets/IDN-151.md) Password reset shows stale data
+- REPORTED_BY <- [Ticket:IDN-159](../IDN/tickets/IDN-159.md) Single sign-on skips the second factor
+- REPORTED_BY <- [Ticket:IDN-166](../IDN/tickets/IDN-166.md) Single sign-on shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-167](../IDN/tickets/IDN-167.md) Profile page shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-170](../IDN/tickets/IDN-170.md) Profile page shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-176](../IDN/tickets/IDN-176.md) Profile page keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-184](../IDN/tickets/IDN-184.md) Audit log export accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-192](../IDN/tickets/IDN-192.md) Session token shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-205](../IDN/tickets/IDN-205.md) Invite email fails on a slow network
+- REPORTED_BY <- [Ticket:IDN-208](../IDN/tickets/IDN-208.md) Magic link keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-217](../IDN/tickets/IDN-217.md) Sign in screen ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-226](../IDN/tickets/IDN-226.md) Session token uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-232](../IDN/tickets/IDN-232.md) Lockout timer uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-28](../IDN/tickets/IDN-28.md) API keys page skips the second factor
+- REPORTED_BY <- [Ticket:IDN-37](../IDN/tickets/IDN-37.md) Audit log export ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-38](../IDN/tickets/IDN-38.md) Account deletion shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-46](../IDN/tickets/IDN-46.md) Sign in screen skips the second factor
+- REPORTED_BY <- [Ticket:IDN-51](../IDN/tickets/IDN-51.md) Account deletion locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-57](../IDN/tickets/IDN-57.md) Role editor locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-6](../IDN/tickets/IDN-6.md) Invite email expires too early
+- REPORTED_BY <- [Ticket:IDN-68](../IDN/tickets/IDN-68.md) Single sign-on accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-77](../IDN/tickets/IDN-77.md) Login history times out at the end of the month
+- REPORTED_BY <- [Ticket:IDN-81](../IDN/tickets/IDN-81.md) Profile page locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-90](../IDN/tickets/IDN-90.md) Profile page shows stale data
+- REPORTED_BY <- [Ticket:LNT-114](../LNT/tickets/LNT-114.md) Deep link crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-134](../LNT/tickets/LNT-134.md) Settings screen times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-148](../LNT/tickets/LNT-148.md) Offline cache breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-149](../LNT/tickets/LNT-149.md) App badge flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-156](../LNT/tickets/LNT-156.md) Fingerprint unlock is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-160](../LNT/tickets/LNT-160.md) Search bar times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-168](../LNT/tickets/LNT-168.md) Home widget uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-174](../LNT/tickets/LNT-174.md) Search bar shows a blank page offline
+- REPORTED_BY <- [Ticket:LNT-181](../LNT/tickets/LNT-181.md) Photo upload opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-189](../LNT/tickets/LNT-189.md) Share sheet is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-192](../LNT/tickets/LNT-192.md) Search bar fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-20](../LNT/tickets/LNT-20.md) Dark mode for the settings screens
+- REPORTED_BY <- [Ticket:LNT-202](../LNT/tickets/LNT-202.md) Session token shows stale data
+- REPORTED_BY <- [Ticket:LNT-207](../LNT/tickets/LNT-207.md) Photo upload signs the user out
+- REPORTED_BY <- [Ticket:LNT-215](../LNT/tickets/LNT-215.md) Search bar drains the battery
+- REPORTED_BY <- [Ticket:LNT-219](../LNT/tickets/LNT-219.md) Update prompt signs the user out
+- REPORTED_BY <- [Ticket:LNT-225](../LNT/tickets/LNT-225.md) Push notification is slow to open
+- REPORTED_BY <- [Ticket:LNT-228](../LNT/tickets/LNT-228.md) Note editor ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-231](../LNT/tickets/LNT-231.md) Home widget shows stale data
+- REPORTED_BY <- [Ticket:LNT-25](../LNT/tickets/LNT-25.md) Push notification signs the user out
+- REPORTED_BY <- [Ticket:LNT-44](../LNT/tickets/LNT-44.md) Settings screen uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-6](../LNT/tickets/LNT-6.md) Clear cached tokens when the password changes
+- REPORTED_BY <- [Ticket:LNT-67](../LNT/tickets/LNT-67.md) Fingerprint unlock fails on a slow network
+- REPORTED_BY <- [Ticket:LNT-7](../LNT/tickets/LNT-7.md) Offline cache ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-72](../LNT/tickets/LNT-72.md) Push notification loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-99](../LNT/tickets/LNT-99.md) App badge times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-153](../OPS/tickets/OPS-153.md) Disk cleanup job loses logs during a deploy
+- REPORTED_BY <- [Ticket:OPS-52](../OPS/tickets/OPS-52.md) Job queue uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-77](../OPS/tickets/OPS-77.md) Alert rule is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-101](../QRY/tickets/QRY-101.md) Shared report link goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-113](../QRY/tickets/QRY-113.md) Export worker fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-128](../QRY/tickets/QRY-128.md) Export email shows the wrong totals
+- REPORTED_BY <- [Ticket:QRY-207](../QRY/tickets/QRY-207.md) Audit log export misses the last row
+- REPORTED_BY <- [Ticket:SRH-126](../SRH/tickets/SRH-126.md) Synonyms list fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-196](../SRH/tickets/SRH-196.md) Saved search is slow on long queries
+- REPORTED_BY <- [Ticket:TLY-188](../TLY/tickets/TLY-188.md) Invoice PDF uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-58](../TLY/tickets/TLY-58.md) Tax line breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-84](../TLY/tickets/TLY-84.md) Tax line breaks on a plan change
+- REVIEWED_BY <- [Commit:01f2e64419](../LNT/commits/01f2e64419.md) LNT-58: log the settings screen
+- REVIEWED_BY <- [Commit:076185f3ac](../IDN/commits/076185f3ac.md) IDN-230, IDN-199: simplify the profile page
+- REVIEWED_BY <- [Commit:0a479e0547](../IDN/commits/0a479e0547.md) IDN-157, IDN-147: log the audit log export
+- REVIEWED_BY <- [Commit:0e43228f4a](../IDN/commits/0e43228f4a.md) Add a test for the role editor (IDN-36, IDN-43)
+- REVIEWED_BY <- [Commit:12ee4e205b](../LNT/commits/12ee4e205b.md) LNT-117, LNT-177: simplify the note editor
+- REVIEWED_BY <- [Commit:1894b28edc](../IDN/commits/1894b28edc.md) Add a test for the role editor (IDN-23)
+- REVIEWED_BY <- [Commit:1a00ee6a6e](../IDN/commits/1a00ee6a6e.md) IDN-173: guard the invite email
+- REVIEWED_BY <- [Commit:1e7a71111f](../IDN/commits/1e7a71111f.md) Add a test for the invite email (IDN-169)
+- REVIEWED_BY <- [Commit:30652b0548](../LNT/commits/30652b0548.md) Guard settings screen handling (LNT-15)
+- REVIEWED_BY <- [Commit:347a93c2e8](../IDN/commits/347a93c2e8.md) Add a test for the session token (IDN-79, IDN-220)
+- REVIEWED_BY <- [Commit:394eefa764](../IDN/commits/394eefa764.md) Retry audit log export handling (IDN-63)
+- REVIEWED_BY <- [Commit:3ead2e2876](../LNT/commits/3ead2e2876.md) Refactor the fingerprint unlock (LNT-109, LNT-63)
+- REVIEWED_BY <- [Commit:4fa74870eb](../LNT/commits/4fa74870eb.md) LNT-209, LNT-93: clean up the push notification
+- REVIEWED_BY <- [Commit:502939aa27](../LNT/commits/502939aa27.md) Add a test for the home widget (LNT-36)
+- REVIEWED_BY <- [Commit:549486a3fb](../IDN/commits/549486a3fb.md) IDN-103: speed up the two-factor prompt
+- REVIEWED_BY <- [Commit:5723ae3fea](../IDN/commits/5723ae3fea.md) Simplify the lockout timer (IDN-15)
+- REVIEWED_BY <- [Commit:5fe042c1fa](../IDN/commits/5fe042c1fa.md) IDN-124, IDN-174: speed up the audit log export
+- REVIEWED_BY <- [Commit:652f437254](../IDN/commits/652f437254.md) Add a test for the recovery code (IDN-209)
+- REVIEWED_BY <- [Commit:67ec0bd79a](../IDN/commits/67ec0bd79a.md) Simplify audit log export handling (IDN-129, IDN-50)
+- REVIEWED_BY <- [Commit:76e1bc9912](../IDN/commits/76e1bc9912.md) Speed up recovery code handling (IDN-133)
+- REVIEWED_BY <- [Commit:7b6fc4df76](../IDN/commits/7b6fc4df76.md) Add a test for the profile page (IDN-110)
+- REVIEWED_BY <- [Commit:7c4cd24f84](../LNT/commits/7c4cd24f84.md) Handle the update prompt (LNT-152, LNT-10)
+- REVIEWED_BY <- [Commit:7fde20da56](../LNT/commits/7fde20da56.md) LNT-23: retry the offline cache
+- REVIEWED_BY <- [Commit:8435c36a04](../LNT/commits/8435c36a04.md) Revoke refresh tokens when the password changes (LNT-6)
+- REVIEWED_BY <- [Commit:854a86b620](../IDN/commits/854a86b620.md) Handle session token handling (IDN-152)
+- REVIEWED_BY <- [Commit:8795d1938e](../IDN/commits/8795d1938e.md) Refactor recovery code handling (IDN-197, IDN-62)
+- REVIEWED_BY <- [Commit:883b4cec24](../IDN/commits/883b4cec24.md) Add a test for the role editor (IDN-156)
+- REVIEWED_BY <- [Commit:8dcdd1bfe0](../IDN/commits/8dcdd1bfe0.md) Add a test for the single sign-on (IDN-22, IDN-139)
+- REVIEWED_BY <- [Commit:925de33099](../IDN/commits/925de33099.md) Refactor the invite email (IDN-143)
+- REVIEWED_BY <- [Commit:9525aba8ec](../LNT/commits/9525aba8ec.md) Handle the app badge (LNT-88)
+- REVIEWED_BY <- [Commit:98689b78f2](../LNT/commits/98689b78f2.md) Simplify photo upload handling (LNT-183)
+- REVIEWED_BY <- [Commit:987ac65d4e](../IDN/commits/987ac65d4e.md) Handle invite email handling (IDN-169, IDN-186)
+- REVIEWED_BY <- [Commit:9934c305fd](../LNT/commits/9934c305fd.md) Guard the deep link (LNT-240)
+- REVIEWED_BY <- [Commit:9a3194339f](../IDN/commits/9a3194339f.md) IDN-106: clean up the login history
+- REVIEWED_BY <- [Commit:9c33205a22](../IDN/commits/9c33205a22.md) IDN-46: log the sign in screen
+- REVIEWED_BY <- [Commit:9d1b3f6b20](../IDN/commits/9d1b3f6b20.md) IDN-173, IDN-169: fix the invite email
+- REVIEWED_BY <- [Commit:a69142c2ba](../IDN/commits/a69142c2ba.md) IDN-200: speed up the login history
+- REVIEWED_BY <- [Commit:a773aebb7a](../IDN/commits/a773aebb7a.md) IDN-47: retry the API keys page
+- REVIEWED_BY <- [Commit:a8732002e9](../IDN/commits/a8732002e9.md) Log the session token (IDN-192)
+- REVIEWED_BY <- [Commit:a97cdd572a](../LNT/commits/a97cdd572a.md) Retry the push notification (LNT-233)
+- REVIEWED_BY <- [Commit:aeb5b3983e](../LNT/commits/aeb5b3983e.md) Handle the offline cache (LNT-185)
+- REVIEWED_BY <- [Commit:af36dab0b9](../LNT/commits/af36dab0b9.md) LNT-113: fix the offline cache
+- REVIEWED_BY <- [Commit:bb9f6f4055](../LNT/commits/bb9f6f4055.md) Clean up the push notification (LNT-209)
+- REVIEWED_BY <- [Commit:c0ac14fe52](../IDN/commits/c0ac14fe52.md) Add a test for the two-factor prompt (IDN-119)
+- REVIEWED_BY <- [Commit:c136e60964](../LNT/commits/c136e60964.md) Clean up fingerprint unlock handling (LNT-178)
+- REVIEWED_BY <- [Commit:c3f3223c04](../LNT/commits/c3f3223c04.md) Refactor the deep link (LNT-220, LNT-217)
+- REVIEWED_BY <- [Commit:c9b37c0df8](../LNT/commits/c9b37c0df8.md) Add a test for the update prompt (LNT-71)
+- REVIEWED_BY <- [Commit:ca77e1b29d](../IDN/commits/ca77e1b29d.md) Refactor password reset handling (IDN-41, IDN-64)
+- REVIEWED_BY <- [Commit:d20dd95698](../LNT/commits/d20dd95698.md) Clean up the session token (LNT-144)
+- REVIEWED_BY <- [Commit:d69e1c0e71](../IDN/commits/d69e1c0e71.md) Speed up the API keys page (IDN-48)
+- REVIEWED_BY <- [Commit:dbb926657d](../LNT/commits/dbb926657d.md) Clean up the update prompt (LNT-71)
+- REVIEWED_BY <- [Commit:de75c3f884](../IDN/commits/de75c3f884.md) Fix invite email handling (IDN-154)
+- REVIEWED_BY <- [Commit:df016823ea](../LNT/commits/df016823ea.md) Clean up push notification handling (LNT-68)
+- REVIEWED_BY <- [Commit:e1724669a4](../IDN/commits/e1724669a4.md) IDN-39, IDN-146: speed up the profile page
+- REVIEWED_BY <- [Commit:ea82f48316](../LNT/commits/ea82f48316.md) Add a test for the share sheet (LNT-196)
+- REVIEWED_BY <- [Commit:eb5bc9fc8f](../IDN/commits/eb5bc9fc8f.md) Retry the session token (IDN-79)
+- REVIEWED_BY <- [Commit:f5dbc3b1c4](../IDN/commits/f5dbc3b1c4.md) IDN-101: guard the session token
+- REVIEWED_BY <- [Commit:f6254bbda3](../LNT/commits/f6254bbda3.md) LNT-94: retry the session token
+- REVIEWED_BY <- [Commit:fb0006ee2d](../IDN/commits/fb0006ee2d.md) IDN-217: retry the sign in screen

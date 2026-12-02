@@ -1,16 +1,18 @@
 /* Edgewise explorer.
  *
- * The same ink and paper as the Edgewise status UI (ui/src/styles.css): one rounded board inside an ink
- * frame, nothing boxed, words and hairlines written straight onto the board. Instrument Serif italic for
- * display, Inter for reading, JetBrains Mono for labels and ids. Fonts ship with the build.
+ * A naked-eye night sky: near black, the night-sky package's stars, and the page written straight onto it in
+ * the Edgewise status UI's paper and hairlines. No glows, no tinted panels; where a panel must sit over the
+ * sky it is the sky's own black, nearly opaque. Instrument Serif italic for display, Inter for reading,
+ * JetBrains Mono for labels and ids. Fonts ship with the build.
  */
 
 :root {
   color-scheme: dark;
 
-  --ink: #0a0a0b;
-  --surface: #121214;
-  --raised: #18181b;
+  --ink: #020308;
+  --surface: #05060a;
+  --raised: #0b0d14;
+  --panel: rgba(2, 3, 8, 0.9);
   --paper: #f5f1e8;
   --text: #ede9e0;
   --body: #c9c5bc;
@@ -24,6 +26,9 @@
   --glow: #9d93ff;
   --glow-rgb: 139, 127, 255;
   --warm: #e8845a;
+  /* The sky's own line colours: a walked edge, and the answer's path. */
+  --walked: rgb(176, 200, 255);
+  --path: rgb(255, 226, 168);
 
   --good: #8cc58c;
   --warning: #e2b65c;
@@ -37,6 +42,7 @@
   --frame: 10px;
   --radius: 26px;
   --gutter: clamp(16px, 4vw, 48px);
+  --panel-w: clamp(380px, 31vw, 460px);
 }
 
 *,
@@ -142,21 +148,98 @@ textarea {
   border-radius: 8px;
 }
 
-/* ---------------------------------------------------------------- board */
+/* ---------------------------------------------------------------- boards */
+
+/* The first board is the sky. On a wide screen the night sky fills it, and the page is written onto it:
+ * the title and the grant at the top left, the legend and the picked node at the bottom left, and the
+ * question and the walk in one near-black column on the right. On a narrow screen the same parts stack:
+ * the grant, the question, the sky, then the walk under it. The second board holds the receipts and the
+ * grant in full. */
 
 .board {
-  min-height: calc(100vh - 2 * var(--frame));
-  padding: clamp(24px, 5vw, 56px) var(--gutter) 40px;
-  background: var(--surface);
+  position: relative;
   border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "sky"
+    "foot"
+    "region"
+    "controls"
+    "walk";
+  background: var(--ink);
+  overflow: hidden;
+}
+
+.second {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-areas:
+    "receipts details"
+    "foot foot";
+  gap: 0 clamp(32px, 5vw, 80px);
+  margin-top: var(--frame);
+  padding: clamp(32px, 4.5vw, 56px) var(--gutter) 40px;
+  background: var(--surface);
+}
+
+.receipts-section {
+  grid-area: receipts;
+  min-width: 0;
+}
+
+.details {
+  grid-area: details;
+  min-width: 0;
+}
+
+.second .foot {
+  grid-area: foot;
+}
+
+@media (max-width: 980px) {
+  .second {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "receipts"
+      "details"
+      "foot";
+  }
+
+  .details {
+    margin-top: 52px;
+  }
+}
+
+/* Narrow, the question and the walk are parts of the page like any other; wide, they share one column. */
+.console {
+  display: contents;
+}
+
+/* Words written on the sky keep a soft shadow of the sky behind them, so a star never cuts a letter. */
+.top,
+.region,
+.sky-foot {
+  position: relative;
+  z-index: 1;
+  text-shadow:
+    0 0 14px var(--ink),
+    0 0 3px var(--ink);
 }
 
 .top {
-  max-width: 980px;
+  grid-area: top;
+  padding: clamp(26px, 4vw, 40px) var(--gutter) 22px;
+  max-width: 760px;
 }
 
 h1 {
-  font: 400 clamp(40px, 6vw, 64px) / 1 var(--serif);
+  font: 400 clamp(38px, 5vw, 50px) / 1 var(--serif);
   color: var(--text);
   letter-spacing: -0.01em;
 }
@@ -166,21 +249,22 @@ h1 em {
 }
 
 .pitch {
-  margin-top: 16px;
-  max-width: 68ch;
-  font-size: 16px;
+  margin-top: 14px;
+  max-width: 60ch;
+  font-size: 15px;
   color: var(--body);
 }
 
 .status {
-  margin-top: 18px;
+  margin-top: 14px;
   color: var(--muted);
+  font-size: 11.5px;
 }
 
 h2 {
   font: italic 400 30px / 1.1 var(--serif);
   color: var(--text);
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 h3 {
@@ -190,6 +274,83 @@ h3 {
   text-transform: uppercase;
   color: var(--faint);
 }
+
+/* ---------------------------------------------------------------- the grant, at the top of the sky */
+
+.region {
+  grid-area: region;
+  padding: 30px var(--gutter) 0;
+  max-width: 760px;
+}
+
+.region > .label {
+  display: block;
+}
+
+.scope-select {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0 34px 2px 0;
+  font: italic 400 clamp(28px, 3.4vw, 36px) / 1.15 var(--serif);
+  color: var(--text);
+  background-color: transparent;
+  background-position:
+    calc(100% - 14px) 58%,
+    calc(100% - 9px) 58%;
+  border: 0;
+  border-radius: 4px;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.scope-select option {
+  font: 400 14px var(--sans);
+  background: var(--surface);
+}
+
+.lede {
+  margin-top: 6px;
+  max-width: 62ch;
+  color: var(--body);
+}
+
+.counts {
+  margin-top: 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.counts b {
+  font-weight: 400;
+  color: var(--text);
+}
+
+.outside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.outside .label {
+  margin-right: 4px;
+}
+
+.outside button.quiet {
+  padding: 2px 4px;
+  color: var(--text);
+}
+
+.outside .faint {
+  margin-left: 4px;
+}
+
 
 /* ---------------------------------------------------------------- status marks */
 
@@ -372,45 +533,362 @@ button[aria-pressed="true"]:not(.mark) {
   font-size: 13px;
 }
 
-/* ---------------------------------------------------------------- columns */
 
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  gap: 0 clamp(28px, 5vw, 72px);
-  margin-top: 36px;
+/* ---------------------------------------------------------------- the question and the walk */
+
+.controls {
+  grid-area: controls;
+  margin: 24px var(--gutter) 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--line-2);
 }
 
-@media (max-width: 980px) {
-  .columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .walk {
-    margin-top: 48px;
-  }
+.controls .field {
+  flex: 1 1 100%;
 }
 
-.lede {
+.walk {
+  grid-area: walk;
+  min-width: 0;
+  padding: 26px var(--gutter) 40px;
+}
+
+.walk:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- the sky */
+
+.sky {
+  grid-area: sky;
+  position: relative;
+  min-width: 0;
+  height: clamp(340px, 62svh, 560px);
+  background: var(--ink);
+}
+
+/* On a narrow screen the sky is a band between the text: its top and bottom fade into the same dark, so it has no hard edge. */
+body[data-sky="night"] .sky canvas {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+}
+
+.sky-canvas:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+
+.zoom {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: var(--panel);
+  color: var(--body);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+button.icon:hover:not(:disabled) {
   color: var(--text);
-  max-width: 60ch;
+  box-shadow: inset 0 0 0 1px var(--line-3);
 }
 
-.counts {
+.sky-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 260px;
+  padding: 9px 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: rgba(5, 6, 10, 0.95);
+  box-shadow: 0 16px 32px -14px #000;
+}
+
+.tt-sub {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 22px;
-  margin-top: 8px;
+  gap: 4px 10px;
+  font: 400 10px/1.3 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
-/* ---------------------------------------------------------------- the default sky: a ledger of marks */
-
-.sky {
-  margin-top: 22px;
-  padding: 18px 0 8px;
-  border-top: 1px solid var(--line);
+.tt-title {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
 }
+
+/* The ledger, where the night sky cannot draw: rows of marks instead of stars. */
+body[data-sky="ledger"] .sky {
+  height: auto;
+  padding: 18px var(--gutter) 8px;
+}
+
+/* ---------------------------------------------------------------- under the sky: the picked node and the legend */
+
+.sky-foot {
+  grid-area: foot;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px var(--gutter) 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  font-size: 12.5px;
+  color: var(--body);
+}
+
+.legend:empty {
+  display: none;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend .sym {
+  display: inline-flex;
+}
+
+.legend .count {
+  color: var(--faint);
+}
+
+.legend .line i {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 1.5px solid var(--walked);
+  opacity: 0.85;
+}
+
+.legend .line.path i {
+  border-top-width: 2px;
+  border-top-color: var(--path);
+  opacity: 1;
+}
+
+.legend .mark {
+  width: 10px;
+  height: 10px;
+}
+
+.node .hint {
+  font-size: 13px;
+}
+
+.node.is-open {
+  padding: 16px 18px 18px;
+  background: var(--panel);
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  text-shadow: none;
+}
+
+.node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+
+.node-head .id {
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.node-head .close {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.node-head .close:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+.props {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin-top: 12px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.props dt {
+  color: var(--faint);
+}
+
+.props dd {
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+
+.hidden-note {
+  margin-top: 10px;
+  color: var(--warning);
+}
+
+.hidden-note .mono {
+  color: var(--body);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.actions button {
+  padding: 6px 13px;
+  font-size: 13px;
+}
+
+/* ---------------------------------------------------------------- wide: the sky fills the board */
+
+@media (min-width: 1080px) {
+  /* The words on the left are written onto the sky; the console spans the right edge from top to bottom. */
+  .stage {
+    grid-template-columns: minmax(0, 1fr) var(--panel-w);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top console"
+      "region console"
+      "free console"
+      "foot console";
+    height: max(660px, calc(100svh - 2 * var(--frame)));
+  }
+
+  .top,
+  .region {
+    padding-left: 48px;
+    padding-right: 48px;
+    pointer-events: none;
+  }
+
+  .top {
+    padding-top: 40px;
+    padding-bottom: 0;
+  }
+
+  .region {
+    padding-top: 24px;
+  }
+
+  .region select,
+  .region button {
+    pointer-events: auto;
+  }
+
+  .sky {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    height: auto;
+  }
+
+  body[data-sky="night"] .sky canvas {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .zoom {
+    right: calc(var(--panel-w) + 24px);
+    bottom: 24px;
+  }
+
+  .sky-foot {
+    padding: 0 calc(48px + 60px) 26px 48px;
+    pointer-events: none;
+  }
+
+  .sky-foot .node.is-open,
+  .sky-foot button {
+    pointer-events: auto;
+  }
+
+  .node.is-open {
+    max-width: 420px;
+  }
+
+  /* The question and the walk: one near-black column over the edge of the sky. */
+  .console {
+    grid-area: console;
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--panel);
+    box-shadow: inset 1px 0 0 var(--line-2);
+  }
+
+  .controls {
+    flex: none;
+    margin: 0;
+    padding: 34px 30px 18px;
+    border-top: 0;
+  }
+
+  .walk {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 8px 30px 32px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-3) transparent;
+  }
+
+  /* Without the night sky, the ledger takes the free space on the left, between the grant and the legend. */
+  body[data-sky="ledger"] .sky {
+    position: relative;
+    inset: auto;
+    grid-area: free;
+    overflow-y: auto;
+    padding: 18px 48px 8px;
+  }
+
+  body[data-sky="ledger"] .sky-foot {
+    padding-top: 14px;
+  }
+}
+
+/* ---------------------------------------------------------------- the ledger: the sky without WebGL 2 */
 
 .ledger {
   display: grid;
@@ -497,84 +975,6 @@ button.mark:hover:not(:disabled) {
     0 0 0 3px var(--text);
 }
 
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin-top: 10px;
-  font-size: 12px;
-}
-
-.legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.legend .mark {
-  width: 10px;
-  height: 10px;
-}
-
-/* ---------------------------------------------------------------- the picked node */
-
-.node {
-  margin-top: 22px;
-  padding: 16px 0 0;
-  border-top: 1px solid var(--line);
-  min-height: 48px;
-}
-
-.node-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 14px;
-}
-
-.node-head .id {
-  font-size: 14px;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.props {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 16px;
-  margin-top: 12px;
-}
-
-.props dt {
-  color: var(--faint);
-}
-
-.props dd {
-  color: var(--body);
-  overflow-wrap: anywhere;
-}
-
-.hidden-note {
-  margin-top: 10px;
-  color: var(--warning);
-}
-
-.hidden-note .mono {
-  color: var(--body);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.actions button {
-  padding: 6px 13px;
-  font-size: 13px;
-}
-
 /* ---------------------------------------------------------------- region lines */
 
 .lines li {
@@ -641,17 +1041,21 @@ button.mark:hover:not(:disabled) {
 
 /* ---------------------------------------------------------------- budget */
 
+.budget-title {
+  display: block;
+  margin-bottom: 10px;
+}
+
+/* One grid for the three meters, so their bars start and end together. */
 .budget {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 96px minmax(0, 1fr) max-content;
+  gap: 8px 14px;
+  align-items: center;
 }
 
 .meter {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) max-content;
-  gap: 14px;
-  align-items: center;
+  display: contents;
 }
 
 .meter .name {
@@ -660,7 +1064,16 @@ button.mark:hover:not(:disabled) {
 
 .meter .value {
   text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter .used {
   color: var(--text);
+}
+
+.meter .spent {
+  color: var(--warning);
 }
 
 .bar {
@@ -679,8 +1092,8 @@ button.mark:hover:not(:disabled) {
   transition: width 420ms var(--ease);
 }
 
-.meter.is-empty .value {
-  color: var(--warning);
+.meter.is-full .fill {
+  background: var(--warning);
 }
 
 /* ---------------------------------------------------------------- the walk log */
@@ -699,7 +1112,11 @@ button.mark:hover:not(:disabled) {
 .log > li {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
-  animation: arrive 320ms var(--ease);
+}
+
+/* Only a call that just arrived fades in; the rest of the log holds still. */
+.log > li.is-new {
+  animation: arrive 420ms var(--ease);
 }
 
 .log > li.empty {
@@ -714,7 +1131,7 @@ button.mark:hover:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .log > li,
+  .log > li.is-new,
   .dot.is-busy {
     animation: none;
   }
@@ -835,7 +1252,7 @@ button.mark:hover:not(:disabled) {
 .chain .join {
   flex-basis: 100%;
   padding-left: 18px;
-  color: var(--warm);
+  color: var(--path);
   font-size: 12px;
 }
 
@@ -855,16 +1272,59 @@ button.mark:hover:not(:disabled) {
   border-top: 1px solid var(--line);
 }
 
+.compose {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.compose summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 2px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.compose summary::-webkit-details-marker {
+  display: none;
+}
+
+.compose summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.2px solid currentColor;
+  border-bottom: 1.2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 200ms var(--ease);
+}
+
+.compose[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.compose summary:hover {
+  color: var(--text);
+}
+
 .answer-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  justify-items: start;
+  justify-items: stretch;
   margin-top: 12px;
 }
 
+.answer-form button {
+  justify-self: start;
+}
+
 .why {
-  margin-top: 16px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -872,7 +1332,7 @@ button.mark:hover:not(:disabled) {
 
 .why blockquote {
   padding-left: 14px;
-  border-left: 2px solid var(--warm);
+  border-left: 2px solid var(--path);
   color: var(--text);
   font-size: 15px;
 }
@@ -889,6 +1349,10 @@ button.mark:hover:not(:disabled) {
 
 .tamper {
   flex-basis: 100%;
+}
+
+.tamper button.quiet {
+  padding-left: 0;
 }
 
 .receipts {
@@ -955,9 +1419,104 @@ button.mark:hover:not(:disabled) {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   max-width: 76ch;
-  margin-top: 64px;
+  margin-top: 56px;
   padding-top: 20px;
   border-top: 1px solid var(--line-2);
   color: var(--muted);
   font-size: 13.5px;
+}
+
+/* ---------------------------------------------------------------- the question picker */
+
+/* The select does the picking; the question shows over it in full, wrapping where the select would cut it. */
+.picker {
+  position: relative;
+  display: block;
+  padding: 10px 40px 11px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--text);
+  line-height: 1.45;
+  transition: border-color 160ms var(--ease);
+}
+
+.picker:hover {
+  border-color: var(--line-3);
+}
+
+.picker:focus-within {
+  outline: 2px solid var(--glow);
+  outline-offset: 2px;
+}
+
+.picker::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  right: 17px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.3px solid var(--muted);
+  border-bottom: 1.3px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.picker-text .qid {
+  margin-right: 4px;
+  color: var(--faint);
+}
+
+.picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.picker select:disabled {
+  cursor: default;
+}
+
+.picker:has(select:disabled) {
+  opacity: 0.55;
+}
+
+/* ---------------------------------------------------------------- the budget, held at the top of the walk */
+
+.budget-block {
+  padding-bottom: 4px;
+}
+
+@media (min-width: 1080px) {
+  .budget-block {
+    position: sticky;
+    top: -8px;
+    z-index: 1;
+    margin: 0 -30px;
+    padding: 22px 30px 16px;
+    background: rgb(3, 4, 9);
+    box-shadow: 0 1px 0 var(--line);
+  }
+
+  /* The calls scroll away under the budget through a short fade, not a hard cut. */
+  .budget-block::after {
+    content: "";
+    position: absolute;
+    top: calc(100% + 1px);
+    right: 0;
+    left: 0;
+    height: 22px;
+    background: linear-gradient(rgb(3, 4, 9), rgb(3 4 9 / 0));
+    pointer-events: none;
+  }
+}
+
+.grant-summary {
+  max-width: 62ch;
+  margin-bottom: 8px;
+  color: var(--body);
 }

@@ -228,15 +228,21 @@ def test_readme_lists_every_counted_set(tmp_path: Path) -> None:
         ("b-set", "anthropic", True, "2026-12-02T10:00:00"),
         ("a-set", "anthropic", False, "2026-12-01T10:00:00"),
         ("scripted-x", "scripted", True, "2026-12-03T10:00:00"),
+        ("pawl-sim-x", "anthropic", True, "2026-12-04T10:00:00"),
     ):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "manifest.json").write_text(json.dumps({"provider": provider, "started": started}))
+        arms = {"P": "pawl-api", "E": "pawl-crew"} if name.startswith("pawl-sim") else {"A": "none"}
+        manifest = {"provider": provider, "started": started, "arms": arms}
+        (tmp_path / name / "manifest.json").write_text(json.dumps(manifest))
         (tmp_path / name / "summary.json").write_text(
             json.dumps({"set": name, "runs": 1, "model": "m", "bar": {"met": met}})
         )
     (tmp_path / "unfinished").mkdir()
     sets = counted_sets(tmp_path)
-    assert [s["set"] for s in sets] == ["a-set", "b-set"]  # oldest first; scripted and unfinished left out
+    assert [s["set"] for s in sets] == [
+        "a-set",
+        "b-set",
+    ]  # oldest first; scripted, Pawl simulation and unfinished left out
     manifest = {"set": "b-set", "arms": {"A": "none", "C": "no-people"}, "runs": 1, "model": "m"}
     block = readme_block(
         summarize(manifest, [_s("A", "q01", "correct", 4), _s("C", "q01", "correct", 1)]), sets

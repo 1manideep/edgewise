@@ -1,0 +1,44 @@
+"""The five arms of bench v2, built by name (docs/specs/bench-v2.md section 4).
+
+F, A and R come from ``make_arm``; E and B from the Edgewise adapter. Every arm gets the same base
+prompt; E and B add the Edgewise server's own instructions after it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from .arm_edgewise_v2 import CREW_STORE, SCOPE, make_edgewise_arm
+from .arms import Arm, ToolSpec, make_arm
+from .v2 import BASE_PROMPT
+
+ARMS = ("F", "A", "R", "E", "B")
+LABELS = {
+    "F": "flat: search and read_item, no links",
+    "A": "typical: search and read_item with links",
+    "R": "Relate MCP: get_schema and read_cypher",
+    "E": "Edgewise, crew boundary",
+    "B": "Edgewise, nothing hidden",
+}
+
+
+@dataclass(frozen=True)
+class ArmSetup:
+    store: Path = Path("data/demo-v2.rl")
+    crew_store: Path = CREW_STORE
+    scope: Path = SCOPE
+    edgewise_tools: tuple[ToolSpec, ...] | None = None
+
+
+def make_v2_arm(name: str, setup: ArmSetup) -> Arm:
+    if name in ("E", "B"):
+        tools = list(setup.edgewise_tools) if setup.edgewise_tools is not None else None
+        return make_edgewise_arm(
+            name, store=setup.store, crew_store=setup.crew_store, scope=setup.scope, tools=tools
+        )
+    if name not in ("F", "A", "R"):
+        raise ValueError(f"no arm {name!r} in bench v2; the arms are {', '.join(ARMS)}")
+    arm = make_arm(name, setup.store, {})
+    arm.system = BASE_PROMPT
+    return arm

@@ -12,6 +12,7 @@ from typing import Annotated, NoReturn
 import typer
 
 from . import audit, region
+from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .grants import (
     GrantError,
@@ -26,6 +27,7 @@ from .grants import (
 from .graphio import Workspace, dump_store, write_store
 from .region import Region, RegionError
 from .relay.cli import relay_app
+from .resources import shipped
 from .schema import Schema, SchemaError
 from .scope import CompiledScope, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
@@ -110,7 +112,7 @@ def grant_issue(
     h = Home(home)
     try:
         grant = grant_for_store(
-            h, store, agent=agent, scope_path=scope, ttl_seconds=parse_ttl(ttl), human=human
+            h, shipped(store), agent=agent, scope_path=shipped(scope), ttl_seconds=parse_ttl(ttl), human=human
         )
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
@@ -167,25 +169,55 @@ def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_i
 @demo_app.command("generate")
 def demo_generate(
     seed: Annotated[int, typer.Option(help="The random seed; the same seed gives the same workspace.")] = 7,
-    out: OutOpt = Path("data/demo.rl"),
-    mirror: Annotated[Path | None, typer.Option(help="Folder for the markdown mirror.")] = Path(
-        "data/demo-graph"
-    ),
-    schema: SchemaOpt = Path("edgewise.schema.toml"),
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="The .rl store to create (v1: data/demo.rl, v2: data/demo-v2.rl)."),
+    ] = None,
+    mirror: Annotated[
+        Path | None,
+        typer.Option(
+            help="Folder for the markdown mirror (v1: data/demo-graph, v2 at scale 1: data/demo-v2-graph)."
+        ),
+    ] = None,
+    schema: Annotated[
+        Path | None,
+        typer.Option("--schema", help="The schema (v1: edgewise.schema.toml, v2: world-v2.schema.toml)."),
+    ] = None,
     scopes: Annotated[
-        Path, typer.Option(help="Store the region of every scope file here that fits the schema.")
+        Path, typer.Option(help="v1: store the region of every scope file here that fits the schema.")
     ] = Path("scopes"),
     overwrite: OverwriteOpt = False,
+    world: Annotated[
+        str,
+        typer.Option(help="v1: the 200-node demo. v2: the bench's 4,000-node world with a private project."),
+    ] = "v1",
+    scale: Annotated[
+        float,
+        typer.Option(help="v2 only: multiplies the filler (0.25 is about 1,000 nodes, 25 about 100,000)."),
+    ] = 1.0,
 ) -> None:
-    """Build the made-up demo workspace, the regions of its scopes, and its markdown mirror."""
+    """Build a made-up demo workspace, the regions of its scopes, and its markdown mirror."""
+    if world == "v2":
+        from .bench.commands import generate_v2_command
+
+        generate_v2_command(
+            seed=seed, scale=scale, out=out, mirror=mirror, schema=schema, overwrite=overwrite
+        )
+        return
+    if world != "v1":
+        _fail(f"unknown world {world!r}; use v1 or v2")
+    if scale != 1.0:
+        _fail("--scale is for --world v2")
     from .demo.generate import build_workspace, write_mirror
 
+    schema = shipped(schema or Path("edgewise.schema.toml"))
+    mirror = mirror or Path("data/demo-graph")
     ws = build_workspace(seed)
+    out = out or Path("data/demo.rl")
     _build(ws, out, schema, overwrite, store_id=f"demo-seed-{seed}")
-    _report_added(out, region.add(out, sorted(scopes.glob("*.toml"))), refresh=False)
-    if mirror is not None:
-        write_mirror(ws.to_json(Schema.load(schema)), mirror, Schema.load(schema))
-        typer.echo(f"{mirror}: markdown mirror written")
+    _report_added(out, region.add(out, sorted(shipped(scopes).glob("*.toml"))), refresh=False)
+    write_mirror(ws.to_json(Schema.load(schema)), mirror, Schema.load(schema))
+    typer.echo(f"{mirror}: markdown mirror written")
 
 
 @demo_app.command("pawl-sim")
@@ -516,6 +548,7 @@ def serve(
     from .mcp_server import http_app, serve_stdio
 
     h = Home(home)
+    store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
     if not http:
@@ -591,6 +624,7 @@ def bench_run(
     from .bench.runner import run_set
     from .demo.questions import load_questions
 
+    store, scope_b, scope_c = shipped(store), shipped(scope_b), shipped(scope_c)
     if env_file is not None:
         load_env_file(env_file)
     if provider != "anthropic":
@@ -744,11 +778,12 @@ def bench_report(
     from .bench.score import score_set, write_metrics
     from .demo.questions import load_questions
 
+    scope_c = shipped(scope_c)
     root = out / set_id
     if not (root / "manifest.json").exists():
         _fail(f"No run set at {root}.")
     manifest = json.loads((root / "manifest.json").read_text())
-    with Store.open(manifest["store"]) as st:
+    with Store.open(shipped(Path(manifest["store"]))) as st:
         schema = st.schema
     scores = score_set(root, load_questions(questions), schema, scope_c)
     write_metrics(root, scores)
@@ -770,6 +805,7 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
 
     from .ui_api import build_app
 
+    store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
     url = f"http://{host}:{port}"
@@ -804,6 +840,7 @@ def host(
 
     from .hosted import host_app
 
+    store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
     h = Home(home or Path(".edgewise/host"))
@@ -834,14 +871,17 @@ def demo(
     from .demo.seed import seed
 
     h = Home(home)
+    store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store. Build it with: edgewise demo generate --seed 7")
     if not any(r.decision == "RESULT" for r in audit.read_receipts(h.audit_path)):
         typer.echo("Setting up two demo agents and walking a few questions (first run only)...", err=True)
-        sessions = seed(h, store, Path("scopes"))
+        sessions = seed(h, store, shipped(Path("scopes")))
         typer.echo(f"{sessions} walks recorded in {h.audit_path}", err=True)
     _serve_ui(store, h, "127.0.0.1", port, open_browser)
 
+
+register_bench_v2(bench_app)
 
 if __name__ == "__main__":  # python -m edgewise.cli
     app()

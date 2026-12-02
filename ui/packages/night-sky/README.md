@@ -1,8 +1,9 @@
 # night-sky
 
-A graph drawn as a night sky. Nodes are stars with real colour temperatures, links are constellation
-lines, and the sky behind them has depth, airglow and a Milky Way with dust lanes. A walk through the
-graph draws itself as a constellation, step by step, at the pace it really happened.
+A graph drawn as a night sky, the way it looks to the eye on a dark night: near black, with sharp
+points of light, most of them barely there and a few bright. Nodes are stars in that sky, with real
+colour temperatures, and links are faint star-chart lines. A walk through the graph draws itself as a
+constellation, step by step, at the pace it really happened.
 
 React 19 and WebGL 2. One dependency, `d3-force`, for the layout.
 
@@ -14,10 +15,10 @@ import { NightSky } from "@manideep/night-sky";
   stars={[{ id: "a", kind: "project", name: "Lumen" }, { id: "b", kind: "task", designation: "T-12" }]}
   links={[{ id: "ab", from: "b", to: "a", kind: "in" }]}
   kinds={{
-    project: { kelvin: 9800, spikes: true, lettering: "constellation", base: 0.8 },
+    project: { kelvin: 9800, lettering: "constellation", base: 0.8 },
     task: { kelvin: 6400, lettering: "designation", symbol: "circle" },
   }}
-  linkKinds={{ in: { alpha: 0.2 } }}
+  linkKinds={{ in: { alpha: 0.12 } }}
   onSelect={(id) => console.log(id)}
 />;
 ```
@@ -26,15 +27,14 @@ The wrapper needs a real size: give it one through `style` or `className`.
 
 ## What it draws
 
-- **The sky.** It is painted once per size by a noise shader. It has a deep blue zenith and a lighter, slightly green horizon. The Milky Way runs across it with star clouds, a warm core and cool arms, dark dust lanes, a ragged rift, faint pink hydrogen, and grain made of unresolved stars. The sky drifts a little behind the stars as you pan.
-- **Field stars.** Between 3,000 and 30,000 faint points that are not part of the graph. They crowd into the band and come out brightest first as the sky opens.
-- **Stars.** Each star has a Gaussian core and a Moffat halo, like a real point spread. Bright kinds also get diffraction spikes. Where stars crowd closer than about 26 px on screen, as on a phone, they are drawn smaller so they stay points. Brightness follows how connected a star is, and colour follows its kind's temperature. Stars twinkle gently, and each one always twinkles the same way.
-- **Lines.** Lines are anti-aliased hairlines that stop short of each star. Their dash and weight come from the link kind. Past about 500 links they fade, so a large graph reads as a chart instead of a net.
-- **Lettering.** Lettering is drawn the way a star atlas does it:
-  - constellation names in spaced italic capitals under their hub, over their own stars as on a printed chart
+- **The sky.** A flat near black, `SKY_RGB` (rgb 5, 6, 11), with nothing painted on it: no Milky Way, no haze, no glow. Use `SKY_RGB` for the page behind the sky so the two meet without a seam.
+- **Field stars.** The stars that are not part of the graph, a few thousand in a laptop window. Their brightness follows real star counts (`FIELD_LAW`): about three times as many stars for each magnitude fainter, so most are barely there, a few dozen in a view are clearly seen and a handful are bright. They are spread at random with soft richer and poorer stretches and loose clumps of faint stars, in pale natural colours from blue white to orange. Each sits at its own depth and drifts a little behind the graph as you pan. The field is made cell by cell from the seed, so a bigger window shows more of the same sky and nothing already in view moves.
+- **Stars.** Every star, field or graph, has the same light: a narrow Gaussian core and a faint, tight wing. Faint stars are sharp points; brighter ones spread a little wider and clip to white in the middle, so the brightest are small discs with a coloured rim, as in a photograph. There are no halos and no spikes. Brightness follows a magnitude scale on how connected a star is, forty times from the least to the best connected, and colour follows its kind's temperature. Where stars crowd closer than about 26 px on screen, as on a phone, they are drawn smaller. A few stars twinkle very slowly, a swell every several seconds, and none do under reduced motion.
+- **Lines.** Thin, faint hairlines that stop short of each star, as on a star chart. Their dash and weight come from the link kind. Past about 500 links they fade, so a large graph reads as a chart instead of a net. Selected, hovered and walked lines are brighter, and the answer's path a little warmer.
+- **Lettering.** Quiet and small, the way a star atlas does it:
+  - constellation names in spaced italic capitals under their hub
   - designations in small mono, placed brightest first and never overlapping
   - chart symbols around stars once you zoom in, so colour is never the only signal
-- **Regions.** `regions` draws soft nebulae in an owner's colour around the stars they hold. The glow is summed at half size and shaped by noise fixed to the sky, so it frays at the edges.
 
 ## Walks
 
@@ -48,8 +48,8 @@ walk={{
 ```
 
 - **Timing.** Each step plays at its real gap divided by `speed`. Gaps shorter than 0.65 s are stretched, and gaps longer than 2.6 s are cut.
-- **Drawing.** Each line is drawn from the star that is already lit, and its tip glows like a pen of light. Each line gets its kind's name in small mono when it lands.
-- **The answer's path.** When the walk ends, the `path` links light up warm and bright, in the order they were drawn.
+- **Drawing.** Each line is drawn from the star that is already lit, its tip a little brighter, like a pen. Each line gets its kind's name in small mono when it lands.
+- **The answer's path.** When the walk ends, the `path` links turn a faint warm white, slightly brighter than the rest, in the order they were drawn.
 - **Replay.** Changing `id` replays the walk. `drawn: true` shows it finished, and reduced motion always does that.
 
 The timeline is a pure function, `planWalk`, and is tested on its own.
@@ -60,36 +60,37 @@ Compute the layout once from the whole graph and pass it as `layout`. Then pass 
 
 - no dimmed star
 - no line to a hidden star
-- no gap in a nebula where a hidden star would be
+- no gap where a hidden star would be: the field stars do not depend on the graph
 
 The view fits what is drawn. `revealFrom` makes the stars rise outward from one star, and a lower `skyGain` lets them rise out of the dark.
 
 ## Determinism
 
-`computeLayout` sorts its input, seeds the simulation and its jitter, and runs a fixed number of ticks. The same graph and seed give the same sky on every load, in any input order. Results are cached in memory and in `localStorage` (`storageKey`, or `null` to skip). The painted sky, the field stars and each star's twinkle are seeded too.
+`computeLayout` sorts its input, seeds the simulation and its jitter, and runs a fixed number of ticks. The same graph and seed give the same sky on every load, in any input order. Results are cached in memory and in `localStorage` (`storageKey`, or `null` to skip). The field stars and each star's twinkle are seeded too.
 
 ## Props
 
 | Prop | What it does |
 | --- | --- |
 | `stars`, `links` | The graph. Links whose ends are not both in `stars` are not drawn. |
-| `kinds`, `linkKinds` | How each kind looks: `kelvin` or `color`, `base` and `gain` brightness, `spikes`, `lettering`, `symbol`, `twinkle`; `dash`, `width`, `alpha`. |
+| `kinds`, `linkKinds` | How each kind looks: `kelvin` or `color`, `saturation`, `base` and `gain` brightness, `lettering`, `symbol`, `twinkle`; `dash`, `width`, `alpha`. |
 | `layout`, `layoutOptions`, `seed` | Positions, or options for the built-in layout. |
 | `selected`, `onSelect`, `onHover`, `renderTooltip` | Selection and hover. Click a star or a line; Escape clears. |
-| `regions` | Owners' nebulae. |
 | `walk`, `onWalkProgress`, `frameWalk` | A walk to draw, its progress, and whether the view moves to it when it starts (on by default). |
-| `revealFrom`, `skyGain`, `milkyWay` | The opening's origin, the far sky's brightness, and the band's strength. |
+| `revealFrom`, `skyGain` | The opening's origin and the field stars' brightness. |
 | `insets` | Space covered by your own panels, kept clear when fitting. |
 | `reducedMotion` | Forces the still sky. `prefers-reduced-motion` is respected anyway. |
 | `fonts`, `label`, `description` | Lettering fonts and the accessible name and summary. |
 
 The ref gives `zoomBy`, `fit`, `focus`, `frame`, `flash` (a pulse for live events), `replay` and `stats`.
 
+`regions`, `milkyWay` and a kind's `spikes` are still accepted, so older code keeps compiling, but they draw nothing: the sky has no nebulae, no band and no spikes.
+
 The keyboard works too: arrows pan, `+` and `-` zoom, `0` fits and Escape clears the selection.
 
 ## Speed
 
-On an Apple M2 (ANGLE on Metal) in Chromium, with 4,000 stars, 15,000 links and 29,425 field stars, and the camera moving the whole time:
+On an Apple M2 (ANGLE on Metal) in Chromium, with 4,000 stars and 15,000 links, and the camera moving the whole time:
 
 - **60 fps** with vsync, never lower.
 - About **575 fps** with vsync off. The CPU spends about 1.3 ms on a frame.

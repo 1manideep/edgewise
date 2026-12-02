@@ -1,8 +1,9 @@
 // The sky slot: the one place on the page that draws the store and the walk across it.
 //
-// Anything that implements MountSky can fill it. The default below draws a plain ledger: one row per
-// label, one mark per node. The night-sky component (ui/packages/night-sky) is meant to replace it by
-// exporting a function of the same type; main.ts imports the mount from this file and nothing else.
+// Anything that implements MountSky can fill it. The page draws the night sky (./night.tsx, the
+// night-sky package from ui/packages/night-sky) once the engine is ready, loaded on its own so the walk
+// never waits for it. The ledger below is the fallback: one row per label, one mark per node, for a
+// browser without WebGL 2 or a sky that did not load.
 
 import type { Edge } from "../engine/provenance.ts";
 import type { ViewEdge, ViewNode } from "../engine/region.ts";
@@ -20,10 +21,28 @@ export interface SkyScene {
   path: { nodes: readonly string[]; edges: readonly Edge[] } | null;
   /** The node the person picked, if any. */
   selected: string | null;
+  /** The walk as a sky draws it, call by call. A sky that draws only what is revealed can ignore it. */
+  walk?: SceneWalk | null;
+  /** Nodes that just came into view, to make them pulse once. A new seq is a new pulse. */
+  flash?: { ids: readonly string[]; seq: number } | null;
+  /** Room the page's own panels take over the sky, in CSS pixels, kept clear when the sky frames itself. */
+  insets?: { top: number; right: number; bottom: number; left: number };
+}
+
+/** A walk to draw. The same id means the same walk: a sky keeps drawing it and never starts it over. */
+export interface SceneWalk {
+  id: string;
+  /** One step per call, in order: the nodes it showed and the edges it walked for the first time. */
+  steps: readonly { stars: readonly string[]; edges: readonly Edge[] }[];
+  /** When each step lands, in milliseconds after the sky gets the walk. Null draws it all at once. */
+  times: readonly number[] | null;
+  /** The edges the answer rests on, lit last. */
+  path: readonly Edge[];
 }
 
 export interface SkyEvents {
-  select(nodeId: string): void;
+  /** The person picked a node, or picked nothing (null) to clear the pick. */
+  select(nodeId: string | null): void;
 }
 
 export interface Sky {
@@ -87,3 +106,14 @@ export const mountSky: MountSky = (host, first, events) => {
   draw(first);
   return { update: draw, destroy: () => root.remove() };
 };
+
+/** Whether this browser can draw the night sky. Checked before loading it, so the ledger shows at once without. */
+export function canDrawNightSky(): boolean {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}

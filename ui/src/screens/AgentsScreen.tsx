@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { EmptyBlock, ErrorBlock, LabelIcon, LoadingBlock, RelTime, StatusTag, useNow, type Tone } from "../components/ui";
 import { activeGrant, api, type Agent, type Grant, type SchemaResponse, type ScopeInfo } from "../lib/api";
+import { ON_LINK, withBase } from "../lib/base";
 import { num, plural } from "../lib/format";
 import { useReceipts } from "../lib/live";
 import { graphHref } from "../lib/router";
@@ -66,7 +67,7 @@ function AgentCard({ a, scope, now }: { a: Agent; scope: ScopeInfo | null; now: 
           </p>
         </div>
         {grant && (
-          <a className="btn btn-small" href={graphHref({ view: a.name })}>
+          <a className="btn btn-small" href={withBase(graphHref({ view: a.name }))}>
             Its view of the graph
           </a>
         )}
@@ -96,7 +97,7 @@ function AgentCard({ a, scope, now }: { a: Agent; scope: ScopeInfo | null; now: 
         <h3 className="eyebrow">Last walk</h3>
         {a.last_session ? (
           <p>
-            <a href={`/walks/${encodeURIComponent(a.last_session.id)}`} className="text-link">
+            <a href={withBase(`/walks/${encodeURIComponent(a.last_session.id)}`)} className="text-link">
               <span className="mono">{a.last_session.id.slice(0, 8)}</span>, {plural(a.last_session.steps, "step")}
             </a>
             <span className="muted">
@@ -317,7 +318,9 @@ export default function AgentsScreen({ schema }: { schema: SchemaResponse }) {
       <header className="screen-head">
         <h1>Agents</h1>
         <p className="muted">
-          Each agent has its own identity and works under a grant: one scope on one store, until it expires.
+          {ON_LINK
+            ? "The agent behind this link and its grant: one scope on one store, until it expires. Other agents are not shown."
+            : "Each agent has its own identity and works under a grant: one scope on one store, until it expires."}
         </p>
       </header>
       {agents.status === "loading" && !agents.data && <LoadingBlock label="Loading agents" />}
