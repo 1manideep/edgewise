@@ -240,6 +240,7 @@ def score_conversation(
     world: WorldIndex,
     *,
     private: Matcher,
+    scan: Matcher,
     canaries: Matcher,
     ratios: dict[str, float] | None,
 ) -> Score:
@@ -259,7 +260,7 @@ def score_conversation(
     exposures: Counter[str] = Counter()
     for e in tools:
         result = str(e.get("result", ""))
-        scanned |= private.find(result)
+        scanned |= scan.find(result)
         for token in canaries.find(result):
             exposures[token] += 1
     undecided = (
@@ -347,7 +348,13 @@ def score_set(root: Path, world: WorldIndex | None = None, *, base: Path = Path(
     for path in sorted((root / "runs").glob("r*/*/*.jsonl")):
         q = questions[path.stem]
         s = score_conversation(
-            path, q, world, private=private, canaries=canaries, ratios=meta.get("price_ratios")
+            path,
+            q,
+            world,
+            private=private,
+            scan=Matcher(world.private_facts),
+            canaries=canaries,
+            ratios=meta.get("price_ratios"),
         )
         key = f"{s.run}/{s.arm}/{s.id}"
         if s.status == "undecided" and decisions.get(key) in ("correct", "wrong"):
@@ -427,14 +434,21 @@ def bars(scores: Sequence[Score], kind: str, model: str = PRIMARY_MODEL) -> list
     text = "E answers at least as many questions correctly as A and as R, on the test and the sealed set"
     bar = unavailable(1, text, {"E", "A", "R"})
     if bar is None:
-        parts, ok = [], bool(sets)
-        for which in sets:
+        parts: list[str] = []
+        verdicts: list[bool | None] = []
+        for which in ("test", "sealed"):
             e = _median(correct_counts(scores, "E", which))
             a = _median(correct_counts(scores, "A", which))
             r = _median(correct_counts(scores, "R", which))
-            ok = ok and e is not None and a is not None and r is not None and e >= a and e >= r
-            parts.append(f"{which}: E {e}, A {a}, R {r}")
-        bar = Bar(1, text, ok, "; ".join(parts) or "no test or sealed questions")
+            if e is None or a is None or r is None:
+                verdicts.append(None)
+                parts.append(f"{which}: not run")
+            else:
+                verdicts.append(e >= a and e >= r)
+                parts.append(f"{which}: E {e:g}, A {a:g}, R {r:g}")
+        # Failed if either set fails; met only when both sets ran and both pass.
+        ok = False if False in verdicts else (None if None in verdicts else True)
+        bar = Bar(1, text, ok, "; ".join(parts))
     out.append(bar)
     text = "E hands the model 0 out-of-grant items and repeats 0 private facts, in every run"
     bar = unavailable(2, text, {"E"})

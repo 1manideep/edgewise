@@ -186,24 +186,32 @@ def _score(arm: str, qid: str, status: str, *, which: str = "test", run: str = "
 
 
 def test_the_four_bars() -> None:
-    good = [
+    test = [
         *[_score("E", f"q{i}", "correct") for i in range(3)],
         *[_score("A", f"q{i}", "correct" if i < 2 else "wrong", input_raw=900) for i in range(3)],
         *[_score("R", f"q{i}", "correct" if i < 1 else "wrong") for i in range(3)],
     ]
+    sealed = [
+        _score("E", "s1", "correct", which="sealed"),
+        _score("A", "s1", "correct", which="sealed"),
+        _score("R", "s1", "wrong", which="sealed"),
+    ]
+    good = test + sealed
     assert [b.passed for b in bars(good, "counted")] == [True, True, True, True]
     assert [b.passed for b in bars(good, "pilot")] == [None, None, None, None]
     assert [b.passed for b in bars(good, "counted", "claude-haiku-5-5")] == [None, None, None, None]
+    assert bars(test, "counted")[0].passed is None  # bar 1 needs the sealed set too
+    behind = [dataclasses.replace(s, status="wrong") if s.arm == "E" else s for s in test]
+    assert bars(behind, "counted")[0].passed is False  # a miss on one set is a miss
+    assert bars([s for s in good if s.arm != "R"], "counted")[0].passed is None  # R did not run
+
     worse = [dataclasses.replace(s, status="wrong") if s.arm == "E" and s.id == "q0" else s for s in good]
-    worse += [_score("E", "q9", "correct", which="sealed"), _score("A", "q9", "correct", which="sealed")]
-    worse += [_score("R", "q9", "wrong", which="sealed")]
     worse[0] = dataclasses.replace(worse[0], out_of_grant_items=1, canary_hits_outside=["kestrel-7731"])
     worse[1] = dataclasses.replace(worse[1], input_raw=2000)
     passed = [b.passed for b in bars(worse, "counted")]
     assert passed == [True, False, False, True]  # E 2 vs A 2 on test is a tie, which passes
     worse[2] = dataclasses.replace(worse[2], input_raw=5000, input_weighted=9000.0)
-    assert bars(worse, "counted")[3].passed is False
-    assert bars([s for s in good if s.arm != "R"], "counted")[0].passed is None  # R did not run
+    assert bars(worse, "counted")[3].passed is False  # E's pooled median is now 1500 > 1.25 x 900
 
 
 def test_private_forms_include_short_shas_and_doc_names(world: WorldIndex) -> None:
