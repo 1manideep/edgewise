@@ -62,8 +62,8 @@ def test_the_build_is_the_bench_world_with_both_regions(built: tuple[Path, list[
             stored = load(store, compile_scope(Scope.load(ROOT / scope), store.schema).region_id)
             assert stored is not None
             assert stored.members > 3000
-    assert said[0].startswith("  checking the graph")
-    assert [line.split("@")[0] for line in said[1:]] == ["  region v2-open", "  region v2-crew"]
+    assert [line.split("@")[0] for line in said[:2]] == ["  region v2-open", "  region v2-crew"]
+    assert said[-1].startswith("  checking the graph")
 
 
 def test_a_build_that_reads_back_wrong_leaves_nothing(
@@ -148,3 +148,42 @@ def test_the_command_names_its_worlds() -> None:
     assert result.exit_code != 0
     assert "unknown world 'v9'; the worlds are v2, v1" in result.output
     assert "--world" in runner.invoke(app, ["demo", "--help"], env={**os.environ, "COLUMNS": "200"}).output
+
+
+def _content(path: Path) -> list[object]:
+    """Everything a store holds, with Relate's internal ids: nodes, relationships, indexes, constraints."""
+    with Store.open(path) as store:
+        nodes = store.run("MATCH (n) RETURN id(n) AS i, labels(n) AS l, properties(n) AS p ORDER BY i")
+        rels = store.run(
+            "MATCH (a)-[r]->(b) RETURN id(r) AS i, id(a) AS a, type(r) AS t, id(b) AS b ORDER BY i"
+        )
+        out: list[object] = [
+            [
+                (r["i"], sorted(r["l"]), {k: getattr(v, "values", v) for k, v in dict(r["p"]).items()})
+                for r in nodes
+            ],
+            [(r["i"], r["a"], r["t"], r["b"]) for r in rels],
+        ]
+        for show in ("SHOW INDEXES", "SHOW CONSTRAINTS"):
+            out.append(
+                sorted(
+                    str(sorted((k, str(v)) for k, v in dict(r).items() if k != "id")) for r in store.run(show)
+                )
+            )
+    return out
+
+
+@pytest.mark.skipif(
+    worlds.relate_cli() is None, reason="no Relate 1.5.0 CLI here (edgewise bench install-relate)"
+)
+def test_compaction_keeps_every_node_id_vector_and_index(
+    built: tuple[Path, list[str]], tmp_path: Path
+) -> None:
+    copy = tmp_path / "demo-v2.rl"
+    copy.write_bytes(built[0].read_bytes())
+    said: list[str] = []
+    assert worlds.compact(copy, said.append)
+    assert copy.stat().st_size <= built[0].stat().st_size
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["demo-v2.rl"]
+    assert said[0].startswith("  compacted with relate clone:")
+    assert _content(copy) == _content(built[0])

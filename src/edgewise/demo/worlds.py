@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
@@ -41,7 +43,7 @@ class World:
     walks: Mapping[str, Sequence[str]]  # demo agent -> question ids it walks (demo/questions.toml)
     links: Mapping[str, str]  # MCP link name -> the demo agent whose grant it serves
     hidden: str | None = None  # a node the scoped agent asks for and is refused, so receipts show it
-    built: bool = field(default=False)  # True: the store is generated on first use, not shipped
+    built: bool = False  # True: the store is generated on first use, not shipped
 
     def scope_dir(self) -> Path:
         """The folder the UI lists scopes from: the one that holds this world's scope files."""
@@ -68,8 +70,7 @@ V2 = World(
     built=True,
 )
 
-WORLDS = {w.name: w for w in (V2, V1)}
-DEFAULT = V2.name
+WORLDS = {w.name: w for w in (V2, V1)}  # the first is the default
 
 
 def worlds_dir() -> Path:
@@ -179,6 +180,67 @@ class BuildError(RuntimeError):
     pass
 
 
+BENCH_RELATE = Path(".bench-tools/home/.local/bin/relate")  # where edgewise bench install-relate puts it
+RELATE_VERSION = "Relate v1.5.0"
+
+
+def _cli_env(binary: Path) -> dict[str, str]:
+    home = binary.parents[2] if binary == BENCH_RELATE.resolve() else Path.home()  # the bench's own HOME
+    return {
+        "HOME": str(home),
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "RELATE_TELEMETRY": "0",
+        "DO_NOT_TRACK": "1",
+    }
+
+
+def relate_cli() -> Path | None:
+    """A Relate 1.5.0 command line, if one is here: the bench's (``edgewise bench install-relate``),
+    else ``relate`` on PATH. ``pip install`` does not bring one."""
+    for found in (BENCH_RELATE, shutil.which("relate")):
+        if found is None or not Path(found).is_file():
+            continue
+        binary = Path(found).resolve()
+        out = subprocess.run(  # noqa: S603 - a relate binary, asked for its version
+            [str(binary), "--version"], env=_cli_env(binary), capture_output=True, text=True, timeout=60
+        )
+        if RELATE_VERSION in out.stdout:
+            return binary
+    return None
+
+
+def compact(path: Path, say: Callable[[str], None]) -> bool:
+    """Rewrite a store without the pages its build freed, with ``relate clone``, when a Relate 1.5.0 CLI
+    is here; return whether it did.
+
+    A build commits each label in one transaction, and the bundle keeps the space that transaction's
+    write-ahead log took (world v2: 72 of 119 MB) as free pages; Relate's Python API has no call that
+    gives it back. ``relate clone`` writes a new bundle with every node, relationship, property, vector,
+    internal id, index and constraint of the old one (compared in full on world v2) and no free pages.
+    The caller checks the graph digest again after it."""
+    cli = relate_cli()
+    if cli is None:
+        return False
+    before = path.stat().st_size
+    copy = path.with_name(path.stem + ".compact.rl")
+    copy.unlink(missing_ok=True)
+    try:
+        done = subprocess.run(  # noqa: S603 - the relate binary relate_cli() checked
+            [str(cli), "clone", str(path.resolve()), str(copy.resolve())],
+            env=_cli_env(cli),
+            capture_output=True,
+            text=True,
+            timeout=900,
+        )
+        if done.returncode != 0 or not copy.is_file():
+            raise BuildError(f"relate clone failed: {(done.stderr or done.stdout).strip()[:300]}")
+        copy.replace(path)
+    finally:
+        copy.unlink(missing_ok=True)
+    say(f"  compacted with relate clone: {before / 1e6:.0f} MB to {path.stat().st_size / 1e6:.0f} MB")
+    return True
+
+
 def build_v2(out: Path, say: Callable[[str], None]) -> float:
     """Build the world v2 store at ``out`` with its two bench regions and return the seconds it took.
 
@@ -208,15 +270,16 @@ def build_v2(out: Path, say: Callable[[str], None]) -> float:
         write_store(
             world.workspace, partial, schema, embedder, store_id=f"world-v2-seed-{world.seed}-scale-1"
         )
+        for added in add(partial, [shipped(f) for f in V2.agents.values()]):
+            if added.region is None:
+                raise BuildError(f"{added.file}: {added.note}")
+            say(f"  region {added.region.id}: {added.region.members:,} nodes")
+        compact(partial, say)
         say("  checking the graph against the digest the repository records...")
         with Store.open(partial) as store:
             stored = generate_v2.graph_digest(dump_store(store))
         if stored != digest:
             raise BuildError(f"the store reads back as {stored}, not {digest}")
-        for added in add(partial, [shipped(f) for f in V2.agents.values()]):
-            if added.region is None:
-                raise BuildError(f"{added.file}: {added.note}")
-            say(f"  region {added.region.id}: {added.region.members:,} nodes")
         partial.replace(out)
     finally:
         partial.unlink(missing_ok=True)

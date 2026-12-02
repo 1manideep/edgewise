@@ -59,7 +59,7 @@ def generate_v2_command(
 
     The mirror and the canary list are written by default only for seed 7 at scale 1, the world the
     bench runs on, so building a bigger world for timing never overwrites the committed mirror."""
-    from ..demo.worlds import Progress, texts_to_embed
+    from ..demo.worlds import BuildError, Progress, compact, texts_to_embed
     from ..embed import embedder_for
     from ..graphio import dump_store, write_store
     from ..schema import Schema, SchemaError
@@ -100,6 +100,14 @@ def generate_v2_command(
     edges = sum(len(pairs) for pairs in data["edges"].values())
     typer.echo(f"{out}: {nodes:,} nodes, {edges:,} relationships")
     _add_bench_regions(out)
+    try:
+        compacted = compact(out, lambda line: typer.echo(line.strip()))
+    except BuildError as e:
+        _fail(str(e))
+    if compacted:
+        with Store.open(out) as store:
+            if generate_v2.graph_digest(dump_store(store)) != digest:
+                _fail(f"{out}: the compacted store no longer reads back as {digest}")
     if mirror is not None:
         generate_v2.write_mirror(data, mirror, loaded, canaries=world.canaries, seed=seed)
         typer.echo(f"{mirror}: markdown mirror written")
