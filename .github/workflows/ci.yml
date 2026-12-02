@@ -30,6 +30,38 @@ jobs:
       - name: Tests (property test at 1000 cases)
         run: pytest -q -rs
 
+  fresh-install:
+    # What a judge does: take the built package alone, in an empty folder, and run the quick start.
+    # Nothing from the checkout is on the path, and the embedding model is not cached, so the log
+    # shows the real cold-start time of `edgewise demo`.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Build the sdist, then the wheel from it
+        run: |
+          pip install build==1.6.1
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          ls -l "$RUNNER_TEMP/dist"
+      - name: Install the wheel alone into a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          start=$(date +%s)
+          "$RUNNER_TEMP/venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
+          echo "install: $(( $(date +%s) - start ))s"
+      - name: The quick start, in an empty folder, with timings
+        run: |
+          mkdir "$RUNNER_TEMP/empty"
+          cp scripts/quickstart_check.py "$RUNNER_TEMP/quickstart_check.py"
+          cd "$RUNNER_TEMP/empty"
+          "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/quickstart_check.py" --workdir . --installed
+
   ui:
     runs-on: ubuntu-latest
     steps:

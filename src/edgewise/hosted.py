@@ -25,6 +25,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .grants import Home, grant_for_store
 from .mcp_server import Links, http_app
+from .resources import shipped
 from .ui_api import build_app
 
 PUBLIC_LINKS = {"open": "open", "scoped": "no-people"}  # link name -> scope id
@@ -77,15 +78,29 @@ class RateLimit:
         await self.app(scope, receive, send)
 
 
+_METHOD_NOT_ALLOWED = JSONResponse(
+    {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Method Not Allowed"}},
+    status_code=405,
+    headers={"Allow": "POST"},
+)
+
+
 class _Split:
-    """/mcp/... (and the lifespan, which starts MCP's session manager) to the MCP app; the rest to the UI."""
+    """/mcp/... (and the lifespan, which starts MCP's session manager) to the MCP app; the rest to the UI.
+
+    A link answers POST only. A GET is MCP's server-to-client event stream; nothing here changes while a
+    client is connected, so there is nothing to push, and a stream held open would never end. The relay
+    refuses it the same way (docs/specs/relay-and-hosted-demo.md, R8).
+    """
 
     def __init__(self, mcp: ASGIApp, ui: ASGIApp) -> None:
         self.mcp = mcp
         self.ui = ui
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan" or str(scope.get("path", "")).startswith("/mcp"):
+        if scope["type"] == "http" and str(scope["path"]).startswith("/mcp") and scope["method"] != "POST":
+            await _METHOD_NOT_ALLOWED(scope, receive, send)
+        elif scope["type"] == "lifespan" or str(scope.get("path", "")).startswith("/mcp"):
             await self.mcp(scope, receive, send)
         else:
             await self.ui(scope, receive, send)
@@ -114,6 +129,7 @@ def host_app(
     per_minute: int = PER_MINUTE,
     allowed_hosts: list[str] | None = None,
 ) -> Any:
+    scopes = shipped(scopes)
     prepare(home, store, scopes)
     mcp = http_app(store, home, allowed_hosts=allowed_hosts)
     ui = build_app(store, home, scope_dir=scopes, bench_dir=bench)

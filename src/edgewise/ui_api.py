@@ -26,6 +26,7 @@ from starlette.staticfiles import StaticFiles
 from . import audit, provenance
 from .grants import Home, grant_status, list_agents, list_grants
 from .query import jsonable, title_line
+from .resources import shipped
 from .schema import Schema
 from .scope import CompiledScope, Direction, Scope, ScopeError, compile_scope
 from .store import Store
@@ -195,6 +196,8 @@ def build_app(
     scope_dir: Path | None = Path("scopes"),
     bench_dir: Path | None = Path("bench/results"),
 ) -> Starlette:
+    scope_dir = shipped(scope_dir) if scope_dir is not None else None
+    bench_dir = shipped(bench_dir) if bench_dir is not None else None
     graph = Graph(store_path)
 
     def scope_param(request: Request) -> CompiledScope | None:
