@@ -23,6 +23,9 @@ import { sha256Hex } from "../src/engine/sha256.ts";
 import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
 import { compileScope } from "../src/engine/scope.ts";
 import { citedId, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
+import { render } from "../src/engine/render.ts";
+import { Schema } from "../src/engine/schema.ts";
+import type { ScopeJson } from "../src/engine/scope.ts";
 import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
@@ -295,5 +298,87 @@ describe("regions", () => {
     const next = ew.log.entries[ew.log.entries.length - 1];
     assert.ok(next);
     assert.equal(ReceiptLog.body(next).alarm, undefined);
+  });
+});
+
+describe("ranking reads the region alone", () => {
+  // The verifier's repro (tests/test_region_rank.py, test_h1_hidden_text_cannot_reorder_find): two stores
+  // with the same region of three commits, whose twenty hidden commits say different things. Searched
+  // on the store, BM25 counts the hidden ones too and their words reorder the members; find searches
+  // the region index, so what it returns cannot tell the two stores apart.
+  const near: ScopeJson = {
+    id: "near",
+    description: "",
+    labels: ["Project", "Ticket", "Decision", "Commit"],
+    relationships: { IN_PROJECT: "in", DECIDED_IN: "in", FIXES: "in" },
+    properties: {},
+    limits: { max_hops_per_session: 8, max_items_per_session: 25, max_chars_per_session: 12000, max_items_per_call: 10 },
+    region: { start: ["Project:IN"], depth: 2 },
+  };
+  const inside = ["falcon fix", "export fix", "falcon export cleanup of the long thing here"];
+
+  function store(outside: string): { db: RelateWasm; walker: Walker } {
+    const demo = demoBundle();
+    const db = new RelateWasm(relateDb());
+    const decisions = inside.map((text, i) => ({ _id: `Decision:D-${i + 1}`, id: `D-${i + 1}`, text }));
+    const commits = inside.map((message, i) => ({ _id: `Commit:c${i + 1}`, sha: `c${i + 1}`, message }));
+    const hidden = Array.from({ length: 20 }, (_, i) => String(i).padStart(2, "0"));
+    loadBundle(db, {
+      ...demo,
+      scopes: [],
+      questions: [],
+      nodes: {
+        Project: [
+          { _id: "Project:IN", key: "IN", name: "In" },
+          { _id: "Project:OUT", key: "OUT", name: "Out" },
+        ],
+        Ticket: [
+          { _id: "Ticket:IN-1", key: "IN-1", title: "t" },
+          { _id: "Ticket:OUT-1", key: "OUT-1", title: "t" },
+        ],
+        Decision: [...decisions, ...hidden.map((n) => ({ _id: `Decision:X-${n}`, id: `X-${n}`, text: outside }))],
+        Commit: [...commits, ...hidden.map((n) => ({ _id: `Commit:x${n}`, sha: `x${n}`, message: outside }))],
+      },
+      edges: {
+        IN_PROJECT: [
+          ["Ticket:IN-1", "Project:IN"],
+          ["Ticket:OUT-1", "Project:OUT"],
+        ],
+        DECIDED_IN: [
+          ...decisions.map((d): [string, string] => [d._id, "Ticket:IN-1"]),
+          ...hidden.map((n): [string, string] => [`Decision:X-${n}`, "Ticket:OUT-1"]),
+        ],
+        FIXES: [
+          ...commits.map((c): [string, string] => [c._id, "Ticket:IN-1"]),
+          ...hidden.map((n): [string, string] => [`Commit:x${n}`, "Ticket:OUT-1"]),
+        ],
+      },
+    });
+    const schema = new Schema(demo.schema);
+    const walker = new Walker(db, schema, { agent: "h1", scope: compileScope(near, schema), store_id: demo.store.store_id });
+    return { db, walker };
+  }
+
+  function onStore(db: RelateWasm, regionId: string): string[] {
+    const rows = db.run(
+      "MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Commit) SEARCH n IN (FULLTEXT INDEX ft_Commit_message FOR $q LIMIT 3) " +
+        "SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id",
+      { rid: regionId, q: '"falcon" "export"' },
+    );
+    return rows.map((r) => String(r.id));
+  }
+
+  test("hidden text reorders a search on the store, and nothing find returns", () => {
+    const plain = store("unrelated change");
+    const loaded = store("falcon falcon");
+    const read = (w: Walker): string[] =>
+      ["Decision", "Commit"].map((label) =>
+        render(w.find("falcon export", { labels: [label], k: 3 })).replace(/session [0-9a-f]{8}/g, "session S"),
+      );
+    const seen = read(plain.walker);
+    assert.deepEqual(read(loaded.walker), seen);
+    assert.match(seen[1] ?? "", /Commit:c3[^\n]*\n[^\n]*Commit:c1[^\n]*\n[^\n]*Commit:c2/);
+    assert.deepEqual(onStore(plain.db, plain.walker.scope.regionId), ["Commit:c3", "Commit:c1", "Commit:c2"]);
+    assert.deepEqual(onStore(loaded.db, loaded.walker.scope.regionId), ["Commit:c2", "Commit:c3", "Commit:c1"]);
   });
 });
