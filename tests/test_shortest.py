@@ -292,17 +292,54 @@ def test_the_search_in_the_store_is_the_search_in_memory(
     into = data.draw(st.sets(st.sampled_from(RELS), max_size=6))
     labels = data.draw(st.one_of(st.none(), st.sets(st.sampled_from(NAMES), min_size=2)))
     bound = data.draw(st.integers(1, 6))
+    by_id = data.draw(st.booleans())
 
     def run(cypher: str, params: dict[str, object]) -> list[dict[str, object]]:
         return store.run(cypher, {**params, "rid": rid} if inside else params)
 
-    expand = shortest.expander(
-        run, SCHEMA.label_of, out, into, labels, partial(shortest_level, region=inside)
-    )
+    template = partial(shortest_level, region=inside)
+    expand = shortest.expander(run, SCHEMA.label_of, out, into, labels, template, by_id=by_id)
     got = shortest.shortest(expand, starts, target, bound)
     walked = [e for e in edges if e[0] in members and e[2] in members] if inside else edges
     assert got == shortest.shortest(in_memory(walked, out, into, labels), starts, target, bound)
     event("found" if got is not None else "none")
+
+
+@SETTINGS
+@given(data=st.data())
+def test_a_level_by_the_stores_own_ids_is_the_same_level(
+    random_store: tuple[Store, list[Edge], set[str], str], data: st.DataObject
+) -> None:
+    """With ``frontier`` None the level looks its frontier up by the store's own ids and finds the
+    same links, each row with the store's own id of the node it reaches."""
+    store, edges, _, rid = random_store
+    everyone = sorted(n for e in edges for n in (e[0], e[2]))
+    frontier = data.draw(st.lists(st.sampled_from(everyone), min_size=1, max_size=8, unique=True))
+    out = sorted(data.draw(st.sets(st.sampled_from(RELS), max_size=4)))
+    into = sorted(data.draw(st.sets(st.sampled_from(RELS), min_size=0 if out else 1, max_size=4)))
+    labels = data.draw(st.one_of(st.none(), st.lists(st.sampled_from(NAMES), max_size=4, unique=True)))
+    back, first, inside = data.draw(st.booleans()), data.draw(st.booleans()), data.draw(st.booleans())
+    own = {
+        str(r["id"]): r["i"]
+        for r in store.run("MATCH (n) WHERE n._id IS NOT NULL RETURN n._id AS id, id(n) AS i")
+    }
+    groups: dict[str, list[str]] = {}
+    for node_id in frontier:
+        groups.setdefault(str(SCHEMA.label_of(node_id)), []).append(node_id)
+    names = sorted(groups)
+    extra = {"rid": rid} if inside else {}
+    level = partial(shortest_level, back=back, region=inside, first=first, ids=True)
+    by_index = store.run(
+        level(names, out, into, labels), {**extra, **{f"f{i}": groups[n] for i, n in enumerate(names)}}
+    )
+    by_own = store.run(level(None, out, into, labels), {**extra, "f": [own[n] for n in frontier]})
+
+    def rows(found: list[dict[str, object]]) -> Counter[tuple[object, ...]]:
+        return Counter((r["h"], r["t"], r["n"], r["i"], r["out"]) for r in found)
+
+    assert rows(by_own) == rows(by_index)
+    assert all(r["i"] == own[str(r["n"])] for r in by_own)
+    event("rows" if by_own else "no rows")
 
 
 def test_a_level_names_only_identifiers() -> None:
