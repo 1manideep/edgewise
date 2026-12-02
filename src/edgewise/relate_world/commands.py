@@ -114,6 +114,9 @@ def register(world_app: typer.Typer) -> None:
             Path | None,
             typer.Option(help="State folder for the sweep's grants (default: a new temp folder)."),
         ] = None,
+        max_words: Annotated[
+            int | None, typer.Option(help="Find at most this many single words per grant (default: all).")
+        ] = None,
         max_seeds: Annotated[
             int | None, typer.Option(help="Walk from at most this many seeds per grant (default: all).")
         ] = None,
@@ -136,7 +139,13 @@ def register(world_app: typer.Typer) -> None:
             h = Home(home if home is not None else Path(tmp) / "home")
             try:
                 sweeps = leaks.check(
-                    store, h, scopes_dir=scopes, max_seeds=max_seeds, max_pairs=max_pairs, log=typer.echo
+                    store,
+                    h,
+                    scopes_dir=scopes,
+                    max_words=max_words,
+                    max_seeds=max_seeds,
+                    max_pairs=max_pairs,
+                    log=typer.echo,
                 )
                 loose = (
                     leaks.control(store, Path(tmp) / "control", scopes_dir=scopes, max_pairs=max_pairs)
@@ -146,6 +155,7 @@ def register(world_app: typer.Typer) -> None:
             except leaks.LeakCheckError as e:
                 _fail(str(e))
         body = leaks.report(sweeps, control=loose)
+        body["budget"] = {"max_words": max_words, "max_seeds": max_seeds, "max_pairs": max_pairs}
         for row in body.get("control", []):
             typer.echo(
                 f"control, {row['role']} without its exclude: {row['calls']:,} calls, "

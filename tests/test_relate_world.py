@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from typer.testing import CliRunner
 
 from edgewise import HashEmbedder, Home, Schema, Store, region
+from edgewise.cli import app
 from edgewise.explorer_export import bundle
 from edgewise.relate_world import build as b
 from edgewise.relate_world import fetch, leaks, planted, timing
@@ -331,6 +333,23 @@ def test_timing_measures_every_tool(built: b.Built, tmp_path: Path) -> None:
     assert body["walk"]["n"] > 0
     assert body["store_open"]["n"] == 2
     assert body["region_members"] == t.members > 0
+
+
+def test_the_world_commands(built: b.Built, tmp_path: Path) -> None:
+    runner = CliRunner()
+    missing = runner.invoke(app, ["world", "relate-leaks", "--store", str(tmp_path / "none.rl")])
+    assert missing.exit_code == 1
+    assert "no such store" in missing.output
+    kept = runner.invoke(app, ["world", "relate", "--out", str(built.path)])
+    assert kept.exit_code == 1
+    assert "pass --overwrite" in kept.output
+    out = tmp_path / "timing.json"
+    timed = runner.invoke(
+        app, ["world", "relate-timing", "--store", str(built.path), "--samples", "3", "--json", str(out)]
+    )
+    assert timed.exit_code == 0, timed.output
+    assert "find: median" in timed.output
+    assert json.loads(out.read_text())["find"]["n"] == 3
 
 
 # The explorer bundle ------------------------------------------------------------------------------------
