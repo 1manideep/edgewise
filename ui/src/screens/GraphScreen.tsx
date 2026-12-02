@@ -1,4 +1,4 @@
-import { regionColor, type SkyRegion, type SkyWalk } from "@manideep/night-sky";
+import { type SkyWalk } from "@manideep/night-sky";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import GraphCanvas, { edgeKey } from "../components/GraphCanvas";
 import { GraphSearch, Legend, NodePanel } from "../components/GraphParts";
@@ -105,23 +105,6 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   }, [walk.data, replay, speed]);
   useEffect(() => setProgress(null), [walkId]);
 
-  // Each agent's grant, so the owner's view can show it as a nebula in the agent's colour.
-  const grantList = useMemo(
-    () => (scope === null && !view ? vps.agents.filter((v) => !v.disabled && v.scope) : []),
-    [scope, view, vps],
-  );
-  const grantKey = grantList.map((v) => `${v.name}=${v.scope}`).join(",");
-  const grants = useFetch(
-    (s) =>
-      Promise.all(
-        grantList.map(async (v) => ({
-          name: v.name,
-          ids: (await api.graph(v.scope, s)).nodes.filter((n) => n.in_scope).map((n) => n.id),
-        })),
-      ),
-    grantKey || "none",
-  );
-
   useReceipts((rows) => {
     const ids = new Set<string>();
     for (const r of rows) if (r.decision === "RESULT") for (const n of r.nodes) ids.add(n);
@@ -212,17 +195,6 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   // A grant that covers everything draws like the owner view.
   const partial = scoped && (inNodes < data.nodes.length || inEdges < data.edges.length);
   const sky = partial ? visibleSky(data) : { nodes: data.nodes, edges: data.edges, revealFrom: null };
-  const regions: SkyRegion[] = partial
-    ? [{ id: current.value, color: regionColor(current.value), stars: sky.nodes.map((n) => n.id) }]
-    : (grants.data ?? [])
-        .filter((g) => g.ids.length > 0 && g.ids.length < data.nodes.length)
-        .map((g) => ({
-          id: g.name,
-          color: regionColor(g.name),
-          stars: g.ids,
-          // A grant that reaches most of the sky is a fainter glow, so the stars still lead.
-          intensity: Math.max(0.35, Math.min(1, 1.25 - g.ids.length / data.nodes.length)),
-        }));
   const summary = partial
     ? `Seen as ${current.name}: ${plural(inNodes, "node")} and ${plural(inEdges, "edge")} inside the grant. Nothing outside it is drawn.`
     : `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}, all visible ${scoped ? `to ${current.name}` : "to the owner"}.`;
@@ -305,7 +277,6 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           onSelect={onSelect}
           walk={skyWalk}
           onWalkProgress={setProgress}
-          regions={regions}
           revealFrom={sky.revealFrom}
           skyGain={partial ? 0.5 : 1}
           focus={focus}

@@ -1,21 +1,11 @@
-import {
-  computeLayout,
-  NightSky,
-  type NightSkyHandle,
-  type SkyHit,
-  type SkyLink,
-  type SkyRegion,
-  type SkyStar,
-  type SkyWalk,
-} from "@manideep/night-sky";
+import { computeLayout, css, NightSky, SKY_RGB, type NightSkyHandle, type SkyHit, type SkyLink, type SkyStar, type SkyWalk } from "@manideep/night-sky";
 import { useEffect, useMemo, useRef } from "react";
 import type { GraphEdge, GraphNode } from "../lib/api";
 import { keyOf } from "../lib/format";
 import { LINK_KINDS, STAR_KINDS, starCss } from "./sky";
 
-// The graph as a night sky, drawn by the night-sky package. Nodes are stars, edges constellation
-// lines, a walk draws itself as a constellation, and each grant is a soft nebula in its agent's
-// colour.
+// The graph as a night sky, drawn by the night-sky package: the dark of a clear night, nodes as stars
+// in it, edges as faint star chart lines, and a walk drawing itself as a constellation.
 //
 // The layout is computed once from the whole graph, so every star keeps its place whichever
 // viewpoint is shown. A viewpoint that cannot see everything gets only the stars inside its grant:
@@ -39,10 +29,9 @@ interface Props {
   onSelect: (id: string | null) => void;
   walk: SkyWalk | null;
   onWalkProgress?: (p: { step: number; steps: number; done: boolean }) => void;
-  regions: SkyRegion[];
   /** The star an agent's view rises from. */
   revealFrom: string | null;
-  /** How bright the far sky is: lower for an agent's view, so its stars rise out of the dark. */
+  /** How bright the field stars behind the graph are: lower for an agent's view, so its own stars lead. */
   skyGain: number;
   /** Center a node. `reveal` only pans, and only when the node is out of view. */
   focus: { id: string; seq: number; reveal?: boolean } | null;
@@ -120,7 +109,6 @@ export default function GraphCanvas(p: Props) {
       selected={p.selectedId}
       onSelect={p.onSelect}
       renderTooltip={tooltip}
-      regions={p.regions}
       revealFrom={p.revealFrom}
       skyGain={p.skyGain}
       walk={p.walk}
@@ -129,7 +117,7 @@ export default function GraphCanvas(p: Props) {
       fonts={{ display: "'Instrument Serif', Georgia, serif", mono: "'JetBrains Mono', ui-monospace, Menlo, monospace" }}
       label="Graph of the store as a night sky. Arrow keys pan, plus and minus zoom, 0 fits the graph."
       description={p.summary}
-      style={{ position: "absolute", inset: 0, background: "#04060d" }}
+      style={{ position: "absolute", inset: 0, background: css(SKY_RGB) }}
     >
       <div className="zoom-controls" role="group" aria-label="Zoom">
         <button type="button" className="icon-btn" onClick={() => sky.current?.zoomBy(1.3)} aria-label="Zoom in" title="Zoom in">

@@ -13,11 +13,10 @@ import { computeLayout, type LayoutOptions } from "./layout.ts";
 import {
   buildField,
   buildScene,
-  buildSplats,
   crowding,
   linkNear,
   revealOrder,
-  skyLook,
+  SKY_RGB,
   starNear,
   writeLine,
   type Scene,
@@ -60,7 +59,10 @@ export interface NightSkyProps {
   onHover?: (hit: SkyHit | null) => void;
   /** What to show beside the pointer. Defaults to the star's name and kind. Return null for nothing. */
   renderTooltip?: (hit: SkyHit) => ReactNode;
-  /** Parts of the sky drawn as soft nebulae in their own colour. */
+  /**
+   * @deprecated No longer drawn: a dark night sky has no coloured haze. Still accepted, so code written
+   * for earlier versions keeps working.
+   */
   regions?: readonly SkyRegion[];
   /** Light the stars outward from this one, along links, instead of brightest first. */
   revealFrom?: string | null;
@@ -70,9 +72,12 @@ export interface NightSkyProps {
   frameWalk?: boolean;
   /** Room taken by your own controls over the sky, kept clear when fitting and lettering. */
   insets?: SkyInsets;
-  /** Strength of the Milky Way, 0 to 1. */
+  /**
+   * @deprecated No longer drawn: the sky is the dark of a clear night, with no band across it. Still
+   * accepted, so code written for earlier versions keeps working.
+   */
   milkyWay?: number;
-  /** Brightness of the far sky and its field stars, 0 to 1. Changes fade. */
+  /** Brightness of the field stars behind the graph, 0 to 1. The dark of the sky stays the same. Changes fade. */
   skyGain?: number;
   /** Force reduced motion on or off. Defaults to the user's setting. */
   reducedMotion?: boolean;
@@ -97,9 +102,14 @@ const STARS_MS = 3200;
 const PARALLAX = 0.03;
 const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 9;
-const LIT: Rgb = [214, 228, 255];
-const WALKED: Rgb = [176, 200, 255];
-const PATH: Rgb = [255, 226, 168];
+const LIT: Rgb = [200, 214, 244];
+const WALKED: Rgb = [168, 188, 232];
+const PATH: Rgb = [250, 222, 172];
+// The width of a star's core, in CSS pixels: a sharp point on any screen, never under 0.85 of a device
+// pixel, so on a plain screen a faint star is a soft speck, not a single dim pixel.
+const SIGMA = 0.6;
+const sigmaFor = (dpr: number) => Math.max(SIGMA, 0.85 / dpr);
+const SKY = [SKY_RGB[0] / 255, SKY_RGB[1] / 255, SKY_RGB[2] / 255] as const;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const sameStars = (a: { stars: readonly { id: string }[] }, b: { stars: readonly { id: string }[] }) =>
@@ -142,10 +152,8 @@ export function NightSky(props: NightSkyProps) {
     layoutOptions,
     seed = 7,
     selected = null,
-    regions,
     revealFrom = null,
     walk = null,
-    milkyWay = 1,
     label = "A graph drawn as a night sky. Arrow keys pan, plus and minus zoom, 0 fits.",
     description,
     className,
@@ -439,9 +447,10 @@ export function NightSky(props: NightSkyProps) {
   }, []);
 
   // ------------------------------------------------------------------------------------------------
-  // Size: the drawing buffers follow the box; the sky is painted again once the size settles.
+  // Size: the drawing buffers follow the box; the field of stars is made again once the size settles.
 
   const paintTimer = useRef(0);
+  const paintedRef = useRef(false);
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     const text = textRef.current;
@@ -452,11 +461,10 @@ export function NightSky(props: NightSkyProps) {
       const { w, h } = sizeRef.current;
       const tw = w + r.skyMargin * 2;
       const th = h + r.skyMargin * 2;
-      const look = skyLook(seed, tw / th, milkyWay);
-      r.paintSky(look);
-      const f = buildField(seed, tw, th, look);
+      const f = buildField(seed, tw, th);
       r.setField(f.data, f.count);
       fieldCountRef.current = f.count;
+      paintedRef.current = true;
       request.current();
     };
     const apply = () => {
@@ -467,7 +475,10 @@ export function NightSky(props: NightSkyProps) {
       const w = Math.max(1, Math.round(rect.width));
       const h = Math.max(1, Math.round(rect.height));
       const prev = sizeRef.current;
-      if (w === prev.w && h === prev.h && dpr === prev.dpr) return;
+      if (w === prev.w && h === prev.h && dpr === prev.dpr) {
+        if (!paintedRef.current && w > 1) paint();
+        return;
+      }
       if (prev.w && prev.h) {
         viewRef.current = { ...viewRef.current, x: viewRef.current.x + (w - prev.w) / 2, y: viewRef.current.y + (h - prev.h) / 2 };
       }
@@ -482,13 +493,15 @@ export function NightSky(props: NightSkyProps) {
         frameActiveWalk();
       }
       dirtyRef.current.text = true;
-      // The first sky is painted at once; after that, only when the size has settled, so dragging a
-      // window edge stays smooth (the old sky is stretched meanwhile).
+      // The first field is made at once; after that, only when the size has settled, so dragging a
+      // window edge stays smooth (the old field is stretched meanwhile).
       window.clearTimeout(paintTimer.current);
-      if (!r.hasSky) paint();
+      if (!paintedRef.current) paint();
       else paintTimer.current = window.setTimeout(paint, 160);
       draw(performance.now());
     };
+    // A new renderer or a new seed needs its field made again.
+    paintedRef.current = false;
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(wrap);
@@ -496,7 +509,7 @@ export function NightSky(props: NightSkyProps) {
       ro.disconnect();
       window.clearTimeout(paintTimer.current);
     };
-  }, [glVersion, seed, milkyWay]);
+  }, [glVersion, seed]);
 
   // ------------------------------------------------------------------------------------------------
   // Data: the scene, rebuilt when the stars, links, layout or looks change.
@@ -539,15 +552,6 @@ export function NightSky(props: NightSkyProps) {
     orderRef.current = revealOrder(scene, revealFrom);
     dirtyRef.current.state = true;
   }, [revealFrom, sceneVersion]);
-
-  useEffect(() => {
-    const r = rRef.current;
-    const scene = sceneRef.current;
-    if (!r || !scene) return;
-    const s = buildSplats(scene, regions ?? [], orderRef.current);
-    r.setSplats(s.data, s.count);
-    request.current();
-  }, [regions, sceneVersion, glVersion, revealFrom]);
 
   // A walk: planned against the scene; a new walk id replays from the start.
   useEffect(() => {
@@ -722,9 +726,9 @@ export function NightSky(props: NightSkyProps) {
       const around = (star: number, alpha: number) => {
         for (const li of scene.adj[star]!) lit.push({ li, a: scene.ends[li * 2]!, b: scene.ends[li * 2 + 1]!, rgb: LIT, alpha, width: 1, prog: 1 });
       };
-      if (sel >= 0) around(sel, 0.5);
-      if (hov.star >= 0 && hov.star !== sel) around(hov.star, 0.6);
-      if (hov.link >= 0) lit.push({ li: hov.link, a: scene.ends[hov.link * 2]!, b: scene.ends[hov.link * 2 + 1]!, rgb: LIT, alpha: 0.95, width: 1.5, prog: 1 });
+      if (sel >= 0) around(sel, 0.42);
+      if (hov.star >= 0 && hov.star !== sel) around(hov.star, 0.5);
+      if (hov.link >= 0) lit.push({ li: hov.link, a: scene.ends[hov.link * 2]!, b: scene.ends[hov.link * 2 + 1]!, rgb: LIT, alpha: 0.75, width: 1.2, prog: 1 });
       if (wk) {
         for (const [li, a, b] of wk.links) {
           const pl = wk.plan.links.get(scene.links[li]!.id);
@@ -738,8 +742,8 @@ export function NightSky(props: NightSkyProps) {
             a,
             b,
             rgb: onPath ? PATH : WALKED,
-            alpha: wk.path.size && wt >= wk.plan.pathAt && !onPath ? 0.42 : 0.62 + ignite * 0.38,
-            width: 1 + ignite * 0.7,
+            alpha: wk.path.size && wt >= wk.plan.pathAt && !onPath ? 0.3 : 0.46 + ignite * 0.3,
+            width: 0.9 + ignite * 0.3,
             prog,
           });
         }
@@ -771,12 +775,11 @@ export function NightSky(props: NightSkyProps) {
       size: Math.pow(Math.min(3, Math.max(0.6, zoom)), 0.4) * crowding(scene, v.k),
       shiftX: -dx / texW,
       shiftY: -dy / texH,
-      skyGain: smooth(0, 1, skyRev) * (0.15 + 0.85 * sky),
-      fieldGain: (0.25 + 0.75 * sky) * (wk ? 0.7 : 1),
+      sky: SKY,
+      sigma: sigmaFor(dpr),
+      fieldGain: smooth(0, 1, skyRev) * (0.3 + 0.7 * sky) * (wk ? 0.75 : 1),
       lineAlpha: smooth(0.42, 0.9, starRev) * (wk ? 0.35 : 1) * lineDensity(scene.links.length),
       litAlpha: 1,
-      nebulaGain: 0.5 * (wk ? 0.45 : 1),
-      nebulaReveal: starRev,
     });
 
     // Lettering.
@@ -1060,7 +1063,7 @@ export function NightSky(props: NightSkyProps) {
   const { w } = sizeRef.current;
 
   return (
-    <div ref={wrapRef} className={`night-sky ${className ?? ""}`} style={{ position: "relative", overflow: "hidden", background: "#03050b", ...style }}>
+    <div ref={wrapRef} className={`night-sky ${className ?? ""}`} style={{ position: "relative", overflow: "hidden", background: css(SKY_RGB), ...style }}>
       <canvas
         ref={glRef}
         tabIndex={0}
@@ -1116,7 +1119,7 @@ const SR_ONLY: CSSProperties = {
 
 function defaultTooltip(hit: SkyHit, scene: Scene | null): ReactNode {
   const box: CSSProperties = {
-    background: "rgba(6, 9, 20, 0.86)",
+    background: "rgba(10, 12, 20, 0.9)",
     border: "1px solid rgba(160, 184, 230, 0.18)",
     borderRadius: 8,
     padding: "6px 10px",

@@ -1,27 +1,27 @@
-// The demo: a made-up graph as a night sky, with the walk, regions and an agent's view to try.
+// The demo: a made-up graph as a night sky, with the walk and an agent's view to try.
 //
 //   ?n=4000&links=15000   size of the graph
 //   ?bench=1              keep the camera moving for six seconds and report frames per second
 
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { computeLayout, NightSky, regionColor, type NightSkyHandle, type SkyRegion, type SkyWalk, type StarKind } from "../src/index.ts";
+import { computeLayout, NightSky, type NightSkyHandle, type SkyWalk, type StarKind } from "../src/index.ts";
 import { synthetic } from "./synthetic.ts";
 
 const KINDS: Record<string, StarKind> = {
-  hub: { kelvin: 11000, saturation: 1.5, base: 0.75, gain: 0.25, spikes: true, lettering: "constellation", symbol: "hexagon", twinkle: 0.2, name: "Hub" },
-  person: { kelvin: 4200, saturation: 1.7, base: 0.4, gain: 0.5, symbol: "triangle", name: "Person" },
-  decision: { kelvin: 16000, saturation: 1.6, base: 0.2, gain: 0.6, symbol: "diamond", name: "Decision" },
-  task: { kelvin: 7200, base: 0.12, gain: 0.7, symbol: "circle", name: "Task" },
-  note: { kelvin: 5400, saturation: 1.8, base: 0.12, gain: 0.6, symbol: "square", name: "Note" },
-  change: { kelvin: 3300, saturation: 1.6, base: 0.06, gain: 0.45, symbol: "ring", name: "Change" },
+  hub: { kelvin: 11000, saturation: 1.2, base: 0.9, gain: 0.1, lettering: "constellation", symbol: "hexagon", twinkle: 0.2, name: "Hub" },
+  person: { kelvin: 4200, saturation: 1.35, base: 0.42, gain: 0.42, symbol: "triangle", name: "Person" },
+  decision: { kelvin: 16000, saturation: 1.35, base: 0.16, gain: 0.5, symbol: "diamond", name: "Decision" },
+  task: { kelvin: 7200, base: 0.02, gain: 0.5, symbol: "circle", name: "Task" },
+  note: { kelvin: 5400, saturation: 1.4, base: 0.1, gain: 0.45, symbol: "square", name: "Note" },
+  change: { kelvin: 3300, saturation: 1.3, base: 0, gain: 0.3, symbol: "ring", name: "Change" },
 };
 const LINKS = {
-  in: { alpha: 0.11, width: 0.7 },
-  owns: { alpha: 0.16, width: 0.8, dash: [1, 3] as const },
-  relates: { alpha: 0.18, width: 0.8, dash: [5, 3] as const },
-  blocks: { alpha: 0.26, width: 1.2 },
-  cites: { alpha: 0.18, width: 0.8, dash: [2, 2] as const },
+  in: { alpha: 0.06, width: 0.6 },
+  owns: { alpha: 0.08, width: 0.7, dash: [1, 3] as const },
+  relates: { alpha: 0.09, width: 0.7, dash: [5, 3] as const },
+  blocks: { alpha: 0.12, width: 0.9 },
+  cites: { alpha: 0.09, width: 0.7, dash: [2, 2] as const },
 };
 
 const q = new URLSearchParams(location.search);
@@ -41,23 +41,17 @@ function Demo() {
   const t0 = performance.now();
   const layout = useMemo(() => computeLayout(stars, links, { seed: 1, storageKey: null }), [stars, links]);
   const layoutMs = useRef(performance.now() - t0);
-  const [view, setView] = useState<"all" | "regions" | "agent">("all");
+  const [view, setView] = useState<"all" | "agent">("all");
   const [walk, setWalk] = useState<SkyWalk | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [stats, setStats] = useState("");
 
-  // Two made-up agents: each sees the clusters of two hubs.
-  const regions = useMemo(() => {
-    const byHub = new Map<string, Set<string>>();
-    for (const l of links) if (l.kind === "in") byHub.set(l.to, (byHub.get(l.to) ?? new Set([l.to])).add(l.from));
-    const pick = (hubs: string[]) => [...new Set(hubs.flatMap((h) => [...(byHub.get(h) ?? [])]))];
-    return [
-      { id: "quinn", color: regionColor("quinn"), stars: pick(["hub-0", "hub-3"]) },
-      { id: "mira", color: regionColor("mira"), stars: pick(["hub-1", "hub-2"]) },
-    ] satisfies SkyRegion[];
+  // A made-up agent that sees the clusters of two hubs.
+  const agentSet = useMemo(() => {
+    const seen = new Set(["hub-0", "hub-3"]);
+    for (const l of links) if (l.kind === "in" && (l.to === "hub-0" || l.to === "hub-3")) seen.add(l.from);
+    return seen;
   }, [links]);
-  const agent = regions[0]!;
-  const agentSet = useMemo(() => new Set(agent.stars), [agent]);
   const shownStars = useMemo(() => (view === "agent" ? stars.filter((s) => agentSet.has(s.id)) : stars), [view, stars, agentSet]);
   const shownLinks = useMemo(() => (view === "agent" ? links.filter((l) => agentSet.has(l.from) && agentSet.has(l.to)) : links), [view, links, agentSet]);
 
@@ -129,9 +123,8 @@ function Demo() {
         layout={layout}
         kinds={KINDS}
         linkKinds={LINKS}
-        regions={view === "regions" ? regions : view === "agent" ? [agent] : undefined}
         revealFrom={view === "agent" ? "hub-0" : null}
-        skyGain={view === "agent" ? 0.32 : 1}
+        skyGain={view === "agent" ? 0.5 : 1}
         selected={selected}
         onSelect={setSelected}
         walk={walk}
@@ -142,9 +135,9 @@ function Demo() {
         <h1>Night sky</h1>
         <p>A made-up graph of {N.toLocaleString()} stars. Drag to pan, scroll to zoom, click a star.</p>
         <div className="row" role="group" aria-label="View">
-          {(["all", "regions", "agent"] as const).map((v) => (
+          {(["all", "agent"] as const).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => { setWalk(null); setView(v); }}>
-              {v === "all" ? "Whole sky" : v === "regions" ? "Regions" : "One agent"}
+              {v === "all" ? "Whole sky" : "One agent"}
             </button>
           ))}
           <button type="button" onClick={playWalk}>Walk</button>
