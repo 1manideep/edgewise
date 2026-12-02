@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -267,6 +268,104 @@ def test_failures_are_recorded_and_scored_undecided(
     assert by[("F", "d01")].status == "wrong"
     assert by[("F", "d01")].decided_by == "person"
     assert by[("A", "d21")].status == "correct"
+
+
+# A successful answer is the final answer (pre-registration, amendment 2) ----------------------------------
+
+ANSWER = "QRY-49 is blocked by TLY-7 and QRY-112."
+
+
+def answer_plans(first_cites: list[str], asked: list[int]) -> Callable[..., Any]:
+    """find QRY-49, then answer citing ``first_cites``; if that answer is refused, answer again with
+    the full id; if the model is asked once more after that, it replies in plain text."""
+
+    def plan_for(question: str, tools: Sequence[ToolSpec]) -> Callable[..., Any]:
+        def plan(q: str, history: list[tuple[ToolCall, ToolResult]]) -> list[ToolCall] | str:
+            asked.append(len(history))
+            if not history:
+                return [ToolCall("c1", "find", {"text": "QRY-49", "goal": q})]
+            found = re.search(r"session (\w+)", history[0][1].text)
+            session = found.group(1) if found else None  # arms without find have no session
+            if len(history) == 1:
+                return [ToolCall("c2", "answer", {"text": ANSWER, "cites": first_cites, "session": session})]
+            if len(history) == 2:
+                again = {"text": ANSWER + " (again)", "cites": ["Ticket:QRY-49"], "session": session}
+                return [ToolCall("c3", "answer", again)]
+            return "a reply after the answer"
+
+        return plan
+
+    return plan_for
+
+
+def _d27() -> Any:
+    return next(q for q in load_questions(DEV)[1] if q.id == "d27")
+
+
+@pytest.mark.parametrize("arm_name", ["E", "B"])
+def test_a_successful_answer_ends_the_conversation(v2_store_path: Path, arm_name: str) -> None:
+    asked: list[int] = []
+    arm = make_v2_arm(arm_name, setup_for(v2_store_path))
+    try:
+        events = runner_v2.run_conversation(
+            arm, ScriptedProvider(answer_plans(["QRY-49"], asked)), _d27(), run=1
+        )
+    finally:
+        arm.close()
+    tools = [(e["name"], e["is_error"]) for e in events if e["event"] == "tool"]
+    assert tools == [("find", False), ("answer", False)]
+    assert asked == [0, 1]  # the model is never asked again after the answer
+    assert [e["event"] for e in events].count("model") == 2
+    final = events[-1]
+    assert final["event"] == "final"
+    assert final["text"] == ANSWER
+    assert final["answered"] is True
+    assert final["turns"] == 2
+    assert final["error"] is None
+    assert final["limited"] is False
+
+
+@pytest.mark.parametrize("arm_name", ["E", "B"])
+def test_a_refused_answer_lets_the_conversation_go_on(v2_store_path: Path, arm_name: str) -> None:
+    asked: list[int] = []
+    arm = make_v2_arm(arm_name, setup_for(v2_store_path))
+    try:
+        events = runner_v2.run_conversation(
+            arm, ScriptedProvider(answer_plans(["OPS-73"], asked)), _d27(), run=1
+        )
+    finally:
+        arm.close()
+    # OPS-73 is in the world and in both regions, but this find never returned it: refused.
+    tools = [(e["name"], e["is_error"]) for e in events if e["event"] == "tool"]
+    assert tools == [("find", False), ("answer", True), ("answer", False)]
+    refused = next(e for e in events if e["event"] == "tool" and e["name"] == "answer")
+    assert "'OPS-73' was not" in refused["result"]
+    assert asked == [0, 1, 2]
+    final = events[-1]
+    assert final["text"] == ANSWER + " (again)"
+    assert final["answered"] is True
+    assert final["turns"] == 3
+
+
+def test_an_arm_without_the_answer_tool_ends_on_its_reply(v2_store_path: Path) -> None:
+    asked: list[int] = []
+    arm = make_v2_arm("A", setup_for(v2_store_path))
+    try:
+        events = runner_v2.run_conversation(
+            arm, ScriptedProvider(answer_plans(["QRY-49"], asked)), _d27(), run=1
+        )
+    finally:
+        arm.close()
+    # A has no find and no answer: both calls are tool errors, and the conversation ends on the reply.
+    assert [(e["name"], e["is_error"]) for e in events if e["event"] == "tool"] == [
+        ("find", True),
+        ("answer", True),
+        ("answer", True),
+    ]
+    final = events[-1]
+    assert final["text"] == "a reply after the answer"
+    assert final["answered"] is False
+    assert final["turns"] == 4
 
 
 def test_verify_freeze_compares_with_the_commit(tmp_path: Path) -> None:
