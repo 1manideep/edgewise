@@ -1,0 +1,29 @@
+# bench/v2/scope-open.toml (kept out of scopes/, which the UI reads against the v1 schema)
+id = "v2-open"
+description = "World v2, all of it: every label, every relationship in both directions, every property. Arm B uses it on the shared store. Until regions merge, arm E uses it on the crew-only store, where the store itself is the boundary."
+
+labels = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"]
+
+[relationships]
+IN_PROJECT  = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+BLOCKS      = "both"
+RELATES_TO  = "both"
+DUPLICATES  = "both"
+DECIDED_IN  = "both"
+DECIDED_BY  = "both"
+REFERENCES  = "both"
+FIXES       = "both"
+SUPERSEDES  = "both"
+CITES       = "both"
+AUTHORED_BY = "both"
+REVIEWED_BY = "both"
+MEMBER_OF   = "both"
+
+# The same limits as scopes/open.toml. Tuning them is dev-set work, recorded in the pre-registration.
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

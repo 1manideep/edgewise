@@ -34,3 +34,6 @@ htmlcov/
 
 # The Pawl simulation stores (rebuilt by: edgewise demo pawl-sim)
 data/pawl-sim/*.rl
+
+# Bench tools (the relate binary, installed by edgewise bench install-relate)
+.bench-tools/

@@ -5,12 +5,15 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from edgewise import Edgewise, FastEmbedder, HashEmbedder, Home, Schema, Store, compile_scope, grant_for_store
 from edgewise.scope import CompiledScope, Scope
+
+if TYPE_CHECKING:
+    from edgewise.bench.v2 import WorldIndex
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "edgewise.schema.toml"
@@ -186,6 +189,24 @@ def v2_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
     path = tmp_path_factory.mktemp("v2") / "demo-v2.rl"
     write_store(build_world(7).workspace, path, v2_schema(), HashEmbedder(DIMS))
+    return path
+
+
+@pytest.fixture(scope="session")
+def world() -> WorldIndex:
+    """What the bench v2 scorer knows about world v2 at seed 7."""
+    from edgewise.bench.v2 import WorldIndex
+
+    return WorldIndex.build()
+
+
+@pytest.fixture(scope="session")
+def crew_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """World v2 without its private side, with hashed vectors: arm E's store until regions merge."""
+    from edgewise.bench.arm_edgewise_v2 import build_crew_store
+
+    path = tmp_path_factory.mktemp("crew") / "demo-v2-crew.rl"
+    build_crew_store(path, v2_schema(), HashEmbedder(DIMS))
     return path
 
 
