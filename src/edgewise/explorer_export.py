@@ -1,0 +1,399 @@
+"""Exports for the browser explorer (``explorer/``, docs/specs/browser-explorer.md).
+
+Relate's WebAssembly build cannot open a ``.rl`` file, so the explorer loads a bundle instead: the
+schema, the scopes that compile against it, and every node and edge of the store, without vectors (the
+page has no embedding model). The explorer loads the bundle into an in-memory Relate with the same
+statements ``Store.create`` uses.
+
+``parity`` runs the Python engine over the same store and records what the TypeScript port must
+reproduce: each scope's region, scope errors, keyword terms, and full walk transcripts with their
+receipts. ``explorer/tests/parity.test.ts`` runs it and diffs.
+
+    python -m edgewise.explorer_export bundle --out explorer/public/demo.bundle.json
+    python -m edgewise.explorer_export parity --out /tmp/parity.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+from collections.abc import Callable, Sequence
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from .embed import EmbedderUnavailable
+from .grants import Home, grant_for_store
+from .query import jsonable, keyword_terms
+from .schema import META_LABEL, Schema
+from .scope import Limits, Scope, ScopeError, compile_scope
+from .store import Store
+from .ui_api import Graph
+from .walker import Edgewise, EdgewiseError
+
+FORMAT = "edgewise-explorer/1"
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_STORE = ROOT / "data" / "demo.rl"
+DEFAULT_SCOPES = ROOT / "scopes"
+PARITY_AGENT = "explorer"
+
+# Texts for the keyword_terms parity check: plain words, operators, an unspaced script, a long word.
+TERM_CASES = (
+    "CSV export times out on large workspaces",
+    'title:"export" AND (csv OR tsv)* \\ -minus +plus',
+    "Who decided QRY-7? ask @orla_ about D-07 / design/ORB.md",
+    "東京の会議 カタカナ ひらがな mixed漢字words",
+    "".join(chr(ord(c) + 0xFEE0) for c in "Fullwidth") + " \uff21\uff22\uff23 and ligature \ufb01le",
+    "x" * 80 + " short",
+    " ".join(f"w{i}" for i in range(40)),
+    "___ _under_score_ __",
+)
+
+
+class _NoMeaning:
+    """The page's situation: the store's embedding model by name, but no model to run."""
+
+    def __init__(self, model_name: str, dimensions: int) -> None:
+        self._name = model_name
+        self._dims = dimensions
+
+    @property
+    def model_name(self) -> str:
+        return self._name
+
+    @property
+    def dimensions(self) -> int:
+        return self._dims
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        raise EmbedderUnavailable("no model in the browser")
+
+    def embed_query(self, text: str) -> list[float]:
+        raise EmbedderUnavailable("no model in the browser")
+
+
+def _scope_files(scope_dir: Path, schema: Schema) -> list[tuple[Scope, str]]:
+    out = []
+    for path in sorted(scope_dir.glob("*.toml")):
+        text = path.read_text(encoding="utf-8")
+        scope = Scope.from_toml(text)
+        try:
+            compile_scope(scope, schema)
+        except ScopeError:
+            continue  # a scope for another schema (the Pawl ones)
+        out.append((scope, text))
+    return out
+
+
+# The bundle ----------------------------------------------------------------------------------------------
+
+
+def bundle(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -> dict[str, Any]:
+    from .demo.questions import load_questions
+
+    with Store.open(store_path) as store:
+        schema = store.schema
+        meta = dict(vars(store.meta))
+        nodes: dict[str, list[dict[str, Any]]] = {}
+        for label in schema.labels:
+            # Store order, not sorted: the page loads nodes in the same order, so ties inside a
+            # full-text LIMIT fall the same way in both engines.
+            rows = store.run(f"MATCH (n:{label}) RETURN n {{.*}} AS p")
+            nodes[label] = [
+                {
+                    k: jsonable(v)
+                    for k, v in dict(r["p"]).items()
+                    if k == "_id" or (not k.startswith("_") and k in schema.label(label).properties)
+                }
+                for r in rows
+            ]
+        edges: dict[str, list[list[str]]] = {}
+        for rel in schema.relationships:
+            rows = store.run(f"MATCH (a)-[:{rel}]->(b) RETURN a._id AS a, b._id AS b ORDER BY a, b")
+            edges[rel] = [[str(r["a"]), str(r["b"])] for r in rows]
+        meta_rows = store.run(f"MATCH (m:{META_LABEL}) RETURN m.schema_toml AS t")
+        schema_toml = str(meta_rows[0]["t"])
+    scopes = [
+        {"scope": scope.model_dump(mode="json"), "toml": text}
+        for scope, text in _scope_files(scope_dir, schema)
+    ]
+    questions = [
+        {
+            "id": q.id,
+            "kind": q.kind,
+            "question": q.question,
+            "answer": q.answer,
+            "needs": list(q.needs),
+            "walk": [s.model_dump(mode="json", exclude_defaults=True) for s in q.walk],
+        }
+        for q in load_questions()
+    ]
+    return {
+        "format": FORMAT,
+        "store": meta,
+        "schema": schema.model_dump(mode="json", by_alias=True),
+        "schema_toml": schema_toml,
+        "scopes": scopes,
+        "nodes": nodes,
+        "edges": edges,
+        "questions": questions,
+    }
+
+
+# Parity ------------------------------------------------------------------------------------------------
+
+
+def _bad_scopes(schema: Schema) -> list[dict[str, Any]]:
+    """Scopes that ``compile_scope`` refuses, with the message it gives, and one it accepts."""
+    base: dict[str, Any] = {"id": "bad", "labels": ["Ticket"]}
+    cases: list[dict[str, Any]] = [
+        {**base, "labels": []},
+        {**base, "labels": ["Ticket", "Ticket"]},
+        {**base, "labels": ["Ticket", "Nope"]},
+        {**base, "relationships": {"NOPE": "both"}},
+        {**base, "properties": {"Nope": ["x"]}},
+        {**base, "properties": {"Person": ["handle"]}},
+        {**base, "properties": {"Ticket": ["key", "key"]}},
+        {**base, "properties": {"Ticket": ["key", "colour"]}},
+        {**base, "properties": {"Ticket": ["title"]}},
+        # A control: valid, so both sides must compile it.
+        {**base, "labels": ["Ticket", "Project"], "relationships": {"IN_PROJECT": "out"}},
+    ]
+    out = []
+    for case in cases:
+        scope = Scope.model_validate(case)
+        try:
+            compile_scope(scope, schema)
+            error = None
+        except ScopeError as e:
+            error = str(e)
+        out.append({"scope": scope.model_dump(mode="json"), "error": error})
+    return out
+
+
+def _python_cases() -> dict[str, Any]:
+    """Python behaviour the port re-implements: round(), pydantic float JSON, Ratchet's canonical JSON."""
+    from pydantic import TypeAdapter
+
+    shares = sorted({k / n for n in range(1, 33) for k in range(n + 1)} | {0.00005, 0.12345, 0.99995})
+    floats = [0.0, 1.0, 0.5, 0.0312, 0.3333, 1e-05, 1e16, 123456789.125, 2.5e-07, -3.0]
+    samples: list[Any] = [
+        {"b": 1, "a": [True, None, "x"], "é": "naïve 東京 \U0001f600", "c": "tab\tnew\nline\x7f\x01"},
+        {"session_id": None, "budget": {"hops_left": 8, "items_left": 25, "chars_left": 12000}},
+        ["Ticket:QRY-3", "BLOCKS", "Ticket:QRY-7"],
+    ]
+    spaces = ["  a b  ", "\x1ca\x1fb\x85", "\ufeffa\ufeff", "\u3000東京\u2028x\xa0", "\t\n\v\f\r"]
+    dump = TypeAdapter(float).dump_json
+    return {
+        "round4": [[x, round(x, 4)] for x in shares],
+        "float_json": [[x, dump(x).decode()] for x in floats],
+        "float_repr": [[x, repr(x)] for x in floats],
+        "canonical": [[obj, json.dumps(obj, sort_keys=True, separators=(",", ":"))] for obj in samples],
+        "whitespace": [[text, text.strip(), text.rstrip(), text.split()] for text in spaces],
+        "sorted": sorted(
+            ["b", "B", "a", "_", "-", "é", "z", "\U0001f600", "\uff5e", "Ticket:QRY-12", "Ticket:QRY-3"]
+        ),
+    }
+
+
+def _region(graph: Graph, scope: Scope | None) -> dict[str, Any]:
+    compiled = compile_scope(scope, graph.schema) if scope is not None else None
+    return {
+        "scope_id": scope.id if scope else None,
+        "view": graph.view(compiled),
+        "nodes": [graph.node(node_id, compiled) for node_id in sorted(graph.nodes)],
+        "summary": compiled.summary() if compiled else None,
+    }
+
+
+def _clean(value: Any, sid: str | None, answer_id: str | None) -> Any:
+    """Results as JSON, with the random session and answer ids replaced by placeholders."""
+    if isinstance(value, BaseModel):
+        value = value.model_dump(mode="json")
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if k == "seconds":
+                continue
+            out[k] = _clean(v, sid, answer_id)
+        return out
+    if isinstance(value, list | tuple):
+        return [_clean(v, sid, answer_id) for v in value]
+    if isinstance(value, str) and sid and value == sid:
+        return "<session>"
+    if isinstance(value, str) and answer_id and value == answer_id:
+        return "<answer>"
+    return value
+
+
+class _Transcript:
+    def __init__(self, ew: Edgewise) -> None:
+        self.ew = ew
+        self.steps: list[dict[str, Any]] = []
+        self.sid: str | None = None
+        self.answer_id: str | None = None
+
+    def call(self, op: dict[str, Any], work: Callable[[], Any]) -> Any:
+        try:
+            result = work()
+        except EdgewiseError as e:
+            self.steps.append({"op": op, "error": str(e)})
+            return None
+        if op["op"] == "begin":
+            self.sid = result.id
+        if op["op"] == "answer":
+            self.answer_id = result.answer_id
+        out = result
+        if op["op"] == "begin":
+            out = {"question": result.question, "budget": result.budget.model_dump()}
+        self.steps.append({"op": op, "result": _clean(out, self.sid, self.answer_id)})
+        return result
+
+
+def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None]:
+    t = _Transcript(ew)
+    s = t.call({"op": "begin", "question": q.question}, partial(ew.begin, q.question))
+    first_found: str | None = None
+    k = min(5, ew.scope.limits.max_items_per_call)
+    for step in q.walk:
+        if step.find is not None:
+            r = t.call({"op": "find", "text": step.find, "k": k}, partial(ew.find, s, step.find, k=k))
+            if r is not None and r.nodes and first_found is None:
+                first_found = r.nodes[0].id
+        else:
+            node_id = str(step.neighbors)
+            types = list(step.types) if step.types else None
+            op: dict[str, Any] = {"op": "neighbors", "node_id": node_id, "types": types}
+            t.call(op, partial(ew.neighbors, s, node_id, types=types))
+    # Probes past the written walk: label filters and bad arguments, ranking, a path, a refusal, the
+    # answer and its why.
+    for labels, n in ((["Ticket", "Person"], 2), (["Ticket"], 0)):
+        op = {"op": "find", "text": q.question, "labels": labels, "k": n}
+        t.call(op, partial(ew.find, s, q.question, labels=labels, k=n))
+    if first_found is not None:
+        op = {"op": "neighbors", "node_id": first_found, "types": ["ASSIGNED_TO"]}
+        t.call(op, partial(ew.neighbors, s, first_found, types=["ASSIGNED_TO"]))
+        op = {"op": "next_hop", "node_id": first_found, "goal": q.question, "k": k}
+        t.call(op, partial(ew.next_hop, s, first_found, q.question, k=k))
+        others = [n for n in sorted(s.seen, reverse=True) if n != first_found]
+        if others:
+            op = {"op": "path", "from_id": first_found, "to_id": others[0], "max_hops": 3}
+            t.call(op, partial(ew.path, s, first_found, others[0], max_hops=3))
+    hidden = "Person:orla"
+    if hidden not in s.seen:
+        t.call({"op": "neighbors", "node_id": hidden, "types": None}, partial(ew.neighbors, s, hidden))
+    cites = [i for i in q.needs if i in s.seen]
+    answered = t.call(
+        {"op": "answer", "text": q.answer, "cites": cites}, partial(ew.answer, s, q.answer, cites)
+    )
+    if answered is not None:
+        t.call({"op": "why"}, partial(ew.why, answered.answer_id))
+    t.call({"op": "end"}, partial(ew.end, s))
+    return t.steps, t.sid
+
+
+def _receipts(home: Home, sid: str | None) -> list[dict[str, Any]]:
+    """Edgewise's RESULT entries in the home's audit log: tool, reason and the receipt body."""
+    out: list[dict[str, Any]] = []
+    if not home.audit_path.exists():
+        return out
+    for line in home.audit_path.read_text(encoding="utf-8").splitlines():
+        rec = json.loads(line)
+        if rec.get("decision") != "RESULT":
+            continue
+        body = json.loads(rec["args_digest"])
+        out.append({"tool": rec["tool_name"], "reason": rec["reason_code"], "body": _clean(body, sid, None)})
+    return out
+
+
+# A scope with a small budget, so walks run out of hops, items and characters.
+TIGHT_SCOPE = """id = "tight"
+description = "No people, and a small budget: walks run out."
+labels = ["Project", "Ticket", "Decision", "Doc", "Commit"]
+
+[relationships]
+IN_PROJECT = "both"
+BLOCKS = "both"
+DUPLICATES = "both"
+DECIDED_IN = "both"
+FIXES = "both"
+
+[limits]
+max_hops_per_session = 2
+max_items_per_session = 7
+max_chars_per_session = 1800
+max_items_per_call = 4
+"""
+
+
+def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -> dict[str, Any]:
+    from .demo.questions import load_questions
+
+    graph = Graph(store_path)
+    scopes = _scope_files(scope_dir, graph.schema)
+    regions = [_region(graph, None)] + [_region(graph, scope) for scope, _ in scopes]
+    transcripts = []
+    questions = load_questions()
+    dims = int(graph.meta.embedding_dimensions)
+    tight = Scope.from_toml(TIGHT_SCOPE)
+    with tempfile.TemporaryDirectory() as tmp:
+        extra = Path(tmp) / "tight.toml"
+        extra.write_text(TIGHT_SCOPE, encoding="utf-8")
+        files = [(scope, scope_dir / f"{scope.id}.toml") for scope, _ in scopes] + [(tight, extra)]
+        for scope, scope_path in files:
+            for q in questions:
+                home = Home(Path(tmp) / f"{scope.id}-{q.id}")
+                grant = grant_for_store(
+                    home, store_path, agent=PARITY_AGENT, scope_path=scope_path, ttl_seconds=600
+                )
+                embedder = _NoMeaning(graph.meta.embedding_model, dims)
+                with Edgewise.open(store_path, grant=grant, home=home, embedder=embedder) as ew:
+                    steps, sid = _transcript(ew, q)
+                receipts = _receipts(home, sid)
+                transcripts.append(
+                    {"scope_id": scope.id, "question_id": q.id, "steps": steps, "receipts": receipts}
+                )
+    return {
+        "format": FORMAT,
+        "limits_default": Limits().model_dump(),
+        "bad_scopes": _bad_scopes(graph.schema),
+        "terms": [{"text": text, "terms": keyword_terms(text)} for text in TERM_CASES],
+        "python": _python_cases(),
+        "regions": regions,
+        "extra_scopes": [tight.model_dump(mode="json")],
+        "transcripts": transcripts,
+    }
+
+
+# CLI ---------------------------------------------------------------------------------------------------
+
+
+def dumps(data: dict[str, Any]) -> str:
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m edgewise.explorer_export", description=__doc__.split("\n")[0]
+    )
+    parser.add_argument("what", choices=["bundle", "parity"])
+    parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    parser.add_argument("--scopes", type=Path, default=DEFAULT_SCOPES)
+    parser.add_argument("--out", type=Path, help="Write here instead of standard output.")
+    args = parser.parse_args(argv)
+    data = bundle(args.store, args.scopes) if args.what == "bundle" else parity(args.store, args.scopes)
+    text = dumps(data)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
