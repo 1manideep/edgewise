@@ -2472,6 +2472,15 @@ main > .state-block,
   letter-spacing: 0;
 }
 
+/* A value written out in words, like the grant a run is scored against: kept on one line. */
+.facts > .facts-wide {
+  grid-column: span 2;
+}
+
+.facts > .facts-wide dd {
+  white-space: nowrap;
+}
+
 .facts dd:has(.mono) {
   font-size: 15px;
   letter-spacing: 0;
@@ -2479,8 +2488,7 @@ main > .state-block,
 }
 
 .arms-table th[scope="col"] {
-  white-space: normal;
-  max-width: 120px;
+  white-space: nowrap;
 }
 
 .arms-table th[scope="row"] {
@@ -2792,6 +2800,10 @@ main > .state-block,
 }
 
 @media (max-width: 700px) {
+  .facts > .facts-wide {
+    grid-column: 1 / -1;
+  }
+
   :root {
     --bite-w: 64px;
     --rbite-w: 124px;

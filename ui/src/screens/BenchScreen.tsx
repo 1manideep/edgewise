@@ -2,6 +2,7 @@ import { useState } from "react";
 import Markdown from "../components/Markdown";
 import { EmptyBlock, ErrorBlock, LoadingBlock, StatusTag } from "../components/ui";
 import { api, type ArmSummary, type BenchBar, type BenchSummary, type QuestionCell, type Range } from "../lib/api";
+import { benchCaption } from "../lib/benchCaption";
 import { num } from "../lib/format";
 import { useFetch } from "../lib/useFetch";
 import { STATUS } from "../lib/visual";
@@ -12,7 +13,7 @@ const MEASURES: { key: string; name: string; digits?: number; note?: string }[] 
   { key: "chars", name: "Characters" },
   { key: "input_tokens", name: "Input tokens" },
   { key: "hops", name: "Hops" },
-  { key: "out_of_grant_items", name: "Items outside the grant" },
+  { key: "out_of_grant_items", name: "Outside grant" },
   { key: "seconds", name: "Seconds", digits: 2 },
 ];
 
@@ -201,10 +202,7 @@ export default function BenchScreen() {
   const head = (
     <header className="screen-head">
       <h1>Bench</h1>
-      <p className="muted">
-        The same questions through three arms: typical tools (A), Edgewise with an open scope (B) and Edgewise with a
-        narrow scope (C).
-      </p>
+      <p className="muted">{benchCaption(bench.data)}</p>
     </header>
   );
 
@@ -279,11 +277,9 @@ export default function BenchScreen() {
             <dt>Questions</dt>
             <dd>{questions}</dd>
           </div>
-          <div>
-            <dt>Outside the grant means</dt>
-            <dd>
-              outside <span className="mono">{s.scored_against}</span>
-            </dd>
+          <div className="facts-wide">
+            <dt>Scored against</dt>
+            <dd className="mono">{s.scored_against}</dd>
           </div>
           {s.commit && (
             <div>
