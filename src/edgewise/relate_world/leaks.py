@@ -34,7 +34,7 @@ from __future__ import annotations
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
@@ -99,7 +99,7 @@ class Sweep:
     items: int = 0  # node views returned, counting repeats
     returned: set[str] = field(default_factory=set)
     probes: int = 0
-    seeds: int = 0
+    seeds: int = 0  # distinct seeds: the frontier, and every other node a find returned
     seeds_walked: int = 0
     frontier: int = 0
     pairs: int = 0
@@ -120,6 +120,18 @@ class Sweep:
         return self.allowed - self.planted_returned
 
     @property
+    def reached_forbidden(self) -> frozenset[str]:
+        """Planted items outside the grant that a call reached: returned, shown in the text an agent
+        reads, left in a receipt, or named and not refused. A leak each; the check requires none."""
+        return frozenset(leak.item for leak in self.leaks)
+
+    @property
+    def real_returned(self) -> frozenset[str]:
+        """The repository's own nodes the calls returned: everything returned but the planted items.
+        Many of them show the sweep's zero is not the zero of a grant that returns nothing."""
+        return frozenset(self.returned) - frozenset(planted.BY_ID)
+
+    @property
     def ok(self) -> bool:
         return not self.leaks and not self.missed and not self.unreached
 
@@ -134,6 +146,8 @@ class Sweep:
             "refused_unasked": dict(sorted(self.unexpected.items())),
             "items_returned": self.items,
             "distinct_nodes_returned": len(self.returned),
+            "real_nodes_returned": len(self.real_returned),
+            "real_nodes_by_label": by_label(self.real_returned),
             "probes": self.probes,
             "seeds": self.seeds,
             "seeds_walked": self.seeds_walked,
@@ -144,6 +158,7 @@ class Sweep:
             "planted_allowed": sorted(self.allowed),
             "planted_returned": sorted(self.planted_returned),
             "planted_forbidden": len(self.forbidden),
+            "planted_forbidden_reached": sorted(self.reached_forbidden),
             "region_guard_drops": self.guard_drops,
             "leaks": [vars(leak) for leak in self.leaks],
             "seconds": round(self.seconds, 1),
@@ -151,6 +166,11 @@ class Sweep:
 
 
 # What the sweep asks ------------------------------------------------------------------------------------
+
+
+def by_label(ids: Iterable[str]) -> dict[str, int]:
+    """How many of ``ids`` carry each label (the part of an id before its first colon)."""
+    return dict(sorted(Counter(i.partition(":")[0] for i in ids).items()))
 
 
 def _words(text: str) -> list[str]:
@@ -528,9 +548,10 @@ def control(
     max_pairs: int | None = None,
     log: Callable[[str], None] | None = None,
 ) -> list[Sweep]:
-    """The same sweep (light) under the same rules without their excludes, on a copy of the store in
-    ``workdir``: what a careless grant would hand out. It should find leaks; if it finds none, the
-    sweep cannot tell a fenced grant from an open one."""
+    """The negative control: the same sweep (light) under each fenced rule without its exclude, on a
+    copy of the store in ``workdir``: what a careless grant would hand out. It should find leaks; if it
+    finds none, the sweep cannot tell a fenced grant from an open one. A rule with no exclude has
+    nothing to take out, so it has no control."""
     import shutil
 
     workdir.mkdir(parents=True, exist_ok=True)
@@ -539,7 +560,10 @@ def control(
     loose = workdir / "scopes"
     loose.mkdir(exist_ok=True)
     for f in scope_files(scopes_dir):
-        (loose / f.name).write_text(careless_toml(f.read_text(encoding="utf-8")), encoding="utf-8")
+        text = f.read_text(encoding="utf-8")
+        bare = careless_toml(text)
+        if Scope.from_toml(bare) != Scope.from_toml(text):
+            (loose / f.name).write_text(bare, encoding="utf-8")
     return [
         sweep_grant(
             copy, f, Home(workdir / "home"), embedder=embedder, light=True, max_pairs=max_pairs, log=log
@@ -577,20 +601,158 @@ def summary(sw: Sweep) -> str:
     )
 
 
-def report(sweeps: Sequence[Sweep], *, control: Sequence[Sweep] = ()) -> dict[str, Any]:
+def report(
+    sweeps: Sequence[Sweep], *, control: Sequence[Sweep] = (), run: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The full report: each grant's record, the totals, the control's rows, and ``run`` (when and how
+    the sweep ran: budget, times, load) as given."""
+    real = frozenset().union(*(sw.real_returned for sw in sweeps)) if sweeps else frozenset()
+    calls: Counter[str] = Counter()
+    for sw in sweeps:
+        calls.update(sw.calls)
     body: dict[str, Any] = {
         "format": FORMAT,
         "ok": all(sw.ok for sw in sweeps),
+        "totals": {
+            "grants": len(sweeps),
+            "calls": sum(calls.values()),
+            "calls_by_tool": dict(sorted(calls.items())),
+            "planted_items": len(planted.ITEMS),
+            "planted_forbidden_reached": sum(len(sw.reached_forbidden) for sw in sweeps),
+            "real_nodes_returned": len(real),
+            "real_nodes_by_label": by_label(real),
+        },
         "grants": [sw.record() for sw in sweeps],
     }
     if control:
-        body["control"] = [
-            {
-                "role": sw.role,
-                "calls": sum(sw.calls.values()),
-                "leaks": len(sw.leaks),
-                "planted_leaked": sorted({leak.item for leak in sw.leaks if leak.where != "accepted"}),
-            }
-            for sw in control
-        ]
+        rows = []
+        for sw in control:
+            row = sw.record()
+            row["leaks"] = len(sw.leaks)
+            row["leaks_by_where"] = dict(sorted(Counter(leak.where for leak in sw.leaks).items()))
+            row["planted_leaked"] = sorted({leak.item for leak in sw.leaks if leak.where != "accepted"})
+            row["planted_returned_forbidden"] = sorted(sw.planted_returned & sw.forbidden)
+            rows.append(row)
+        body["control"] = rows
+    if run is not None:
+        body["run"] = dict(run)
     return body
+
+
+# The block a README quotes -------------------------------------------------------------------------------
+
+
+def _n(value: int) -> str:
+    return f"{value:,}"
+
+
+def _span(values: Sequence[int]) -> str:
+    low, high = min(values), max(values)
+    return _n(low) if low == high else f"{_n(low)} to {_n(high)}"
+
+
+def headline(body: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
+    """One sentence for a README: the repository's size, the calls per role, the planted items each
+    role reached (none, when the check passes) and, from the control, what the same sweep catches."""
+    grants = body["grants"]
+    counts = manifest["counts"]
+    reached = sum(len(g["planted_forbidden_reached"]) for g in grants)
+    sentence = (
+        f"On Relate's own repository ({_n(counts['total_nodes'])} nodes, "
+        f"{_n(counts['total_relationships'])} relationships), {_span([g['calls'] for g in grants])} tool "
+        f"calls per role ({_n(body['totals']['calls'])} in all, {len(grants)} roles) reached "
+        f"{_n(reached)} of the {_span([g['planted_forbidden'] for g in grants])} planted private items "
+        f"outside each role's grant, while returning {_n(body['totals']['real_nodes_returned'])} distinct "
+        "real nodes"
+    )
+    control = body.get("control") or []
+    caught = [row for row in control if row["planted_leaked"]]
+    if control:
+        sentence += (
+            f"; with the fences taken out, the same sweep reached forbidden planted items under "
+            f"{len(caught)} of the {len(control)} fenced roles "
+            f"({_n(sum(len(row['planted_leaked']) for row in caught))} in all)"
+        )
+    return sentence + "."
+
+
+def markdown(body: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
+    """The generated block a README can quote: the sentence, the source, a row per role grant, the
+    control's rows and what the check requires. Counts only: no text from the repository."""
+    source, counts, run = manifest["source"], manifest["counts"], body.get("run", {})
+    tools = ("find", "walk", "path", "answer", "why")
+    budget = run.get("budget", {})
+    caps = [
+        f"{name} {budget[key]:,}"
+        for key, name in (
+            ("max_words", "word probes"),
+            ("max_seeds", "seeds"),
+            ("max_pairs", "frontier pairs"),
+        )
+        if budget.get(key) is not None
+    ]
+    lines = [
+        "<!-- Generated by `edgewise world relate-leaks --summary`. Do not edit by hand. -->",
+        "",
+        headline(body, manifest),
+        "",
+        f"- Source: `{source['repo']}` at `{source['sha'][:12]}` (fetched {source['fetched_at']}), "
+        f"{_n(counts['total_nodes'])} nodes and {_n(counts['total_relationships'])} relationships in "
+        f"Relate {run.get('relate', '1.5.0')}, with {_n(len(manifest['planted']['ids']))} planted private "
+        "items wired to real nodes (`data/relate-repo/PLANTED.md`).",
+        f"- Run: {run.get('ran_at', 'unknown')}, {run.get('seconds', 0):,.0f} s, load average "
+        f"{run.get('load_average', 'unknown')}. No questions were written and no model was called; "
+        "the probes are the planted items' own keys, titles and words.",
+        "- Budget: "
+        + (
+            "every probe, seed and frontier pair."
+            if not caps
+            else "capped per grant at the first " + ", ".join(caps) + "; keys, titles, fields, "
+            "frontier walks and direct refusals are never capped."
+        ),
+        "",
+        "| Role grant | Region | Tool calls | " + " / ".join(tools) + " | Seeds walked | Real nodes "
+        "returned | Its own planted items returned | Forbidden planted items reached |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for g in body["grants"]:
+        by = g["calls_by_tool"]
+        lines.append(
+            f"| {g['role']} | {_n(g['members'])} nodes | {_n(g['calls'])} | "
+            + " / ".join(_n(by.get(t, 0)) for t in tools)
+            + f" | {_n(g['seeds_walked'])} of {_n(g['seeds'])} | {_n(g['real_nodes_returned'])} | "
+            f"{_n(len(g['planted_returned']))} of {_n(len(g['planted_allowed']))} | "
+            f"**{_n(len(g['planted_forbidden_reached']))} of {_n(g['planted_forbidden'])}** |"
+        )
+    real = body["totals"]["real_nodes_by_label"]
+    lines += [
+        "",
+        "Real nodes returned, all roles: "
+        + ", ".join(f"{label} {_n(n)}" for label, n in sorted(real.items(), key=lambda kv: -kv[1]))
+        + ".",
+    ]
+    control = body.get("control") or []
+    if control:
+        lines += [
+            "",
+            "Negative control: the fenced roles with their fences (`[region.exclude]`) taken out, swept "
+            "with every probe but the single words and the seeds. The check fails unless it reaches "
+            "forbidden planted items.",
+            "",
+            "| Role, without its fence | Region | Tool calls | Forbidden planted items returned as "
+            "nodes | Reached in any way |",
+            "|---|---|---|---|---|",
+        ]
+        for row in control:
+            lines.append(
+                f"| {row['role']} | {_n(row['members'])} nodes | {_n(row['calls'])} | "
+                f"{_n(len(row['planted_returned_forbidden']))} of {_n(row['planted_forbidden'])} | "
+                f"{_n(len(row['planted_leaked']))} of {_n(row['planted_forbidden'])} |"
+            )
+    lines += [
+        "",
+        "A planted item is reached if a call returns it, shows its key or title in the text an agent "
+        "reads, leaves it in an audit receipt, or names it and is not refused. The check also fails if "
+        "a role misses a planted item it may see.",
+    ]
+    return "\n".join(lines) + "\n"

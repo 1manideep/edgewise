@@ -102,8 +102,16 @@ contributor and the maintainer through `Repo:planted/security-fork <-IN_REPO- Pu
 
 ```
 edgewise world relate                # build data/relate-repo.rl and its four regions from the snapshot
-edgewise world relate-leaks          # every tool under every grant, against these items
+edgewise world relate-leaks --summary data/relate-repo/leak-check.md --json leaks.json
+                                     # every tool under every grant, against these items
 ```
+
+`--summary` writes the block a README quotes (`leak-check.md`, counts only), and only when the check
+passes and the store is the one `manifest.json` describes. Per role grant it gives the calls made per
+tool, the seeds walked, the repository's own nodes returned (so the zero is not the zero of a grant
+that returns nothing), its own planted items returned, and the forbidden planted items reached, which
+must be none. The negative control runs the same sweep, without the single words and the seeds, under
+each rule with its exclude taken out; the check fails unless it reaches forbidden planted items.
 
 The leak check asks no questions and calls no model. For each grant it runs `find` on every planted
 item's key, id, title and other text, and on each of their words; `walk` and `path` from every node of

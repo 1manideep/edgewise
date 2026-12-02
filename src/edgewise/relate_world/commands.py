@@ -128,13 +128,33 @@ def register(world_app: typer.Typer) -> None:
             bool, typer.Option("--control/--no-control", help="Also sweep the rules without their excludes.")
         ] = True,
         out: Annotated[Path | None, typer.Option("--json", help="Write the full report here.")] = None,
+        summary: Annotated[
+            Path | None,
+            typer.Option(help="Write the block a README quotes here (Markdown), when the check passes."),
+        ] = None,
+        manifest: Annotated[
+            Path, typer.Option(help="The world's manifest: the source and counts the summary states.")
+        ] = b.MANIFEST_FILE,
     ) -> None:
         """Sweep every tool under every role grant; fail if any planted item outside a grant comes back."""
+        import importlib.metadata
+        import os
+        import time
+        from datetime import UTC, datetime
+
         from ..grants import Home
         from . import leaks
 
         if not store.is_file():
             _fail(f"{store}: no such store. Build it with: edgewise world relate")
+        facts = None
+        if summary is not None:
+            if not manifest.is_file():
+                _fail(f"{manifest}: no such manifest; the summary states the source and counts from it")
+            facts = json.loads(manifest.read_text(encoding="utf-8"))
+        ran_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        load_before = os.getloadavg()[0]
+        t0 = time.perf_counter()
         with tempfile.TemporaryDirectory(prefix="edgewise-leaks-") as tmp:
             h = Home(home if home is not None else Path(tmp) / "home")
             try:
@@ -154,8 +174,14 @@ def register(world_app: typer.Typer) -> None:
                 )
             except leaks.LeakCheckError as e:
                 _fail(str(e))
-        body = leaks.report(sweeps, control=loose)
-        body["budget"] = {"max_words": max_words, "max_seeds": max_seeds, "max_pairs": max_pairs}
+        run = {
+            "ran_at": ran_at,
+            "seconds": round(time.perf_counter() - t0, 1),
+            "load_average": f"{load_before:.0f} at the start, {os.getloadavg()[0]:.0f} at the end",
+            "relate": importlib.metadata.version("relate-db"),
+            "budget": {"max_words": max_words, "max_seeds": max_seeds, "max_pairs": max_pairs},
+        }
+        body = leaks.report(sweeps, control=loose, run=run)
         for row in body.get("control", []):
             typer.echo(
                 f"control, {row['role']} without its exclude: {row['calls']:,} calls, "
@@ -179,8 +205,23 @@ def register(world_app: typer.Typer) -> None:
         if bad:
             raise typer.Exit(1)
         typer.echo(
-            f"no leaks: {sum(sum(sw.calls.values()) for sw in sweeps):,} calls under {len(sweeps)} grants"
+            leaks.headline(body, facts)
+            if facts is not None
+            else (f"no leaks: {body['totals']['calls']:,} calls under {len(sweeps)} grants")
         )
+        if summary is not None and facts is not None:
+            regions = facts.get("regions", {})
+            for sw in sweeps:
+                stated = regions.get(sw.role, {})
+                if (stated.get("region"), stated.get("members")) != (sw.region_id, sw.members):
+                    _fail(
+                        f"{manifest} does not describe {store}: its {sw.role} region is "
+                        f"{stated.get('region')} with {stated.get('members')} members, the store's is "
+                        f"{sw.region_id} with {sw.members}"
+                    )
+            summary.parent.mkdir(parents=True, exist_ok=True)
+            summary.write_text(leaks.markdown(body, facts), encoding="utf-8")
+            typer.echo(f"summary: {summary}")
 
     @world_app.command("relate-timing")
     def timing_command(
