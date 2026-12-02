@@ -71,10 +71,36 @@ describe("scope cards", () => {
 });
 
 describe("walking as the agent", () => {
-  test("a call before begin is refused, and still leaves a receipt", () => {
+  test("a call with no question open starts one, and its first result states the budget and region", () => {
     const ex = fresh();
-    const o = ex.call("open", { op: "find", text: "export", k: 5 });
-    assert.match(o.error ?? "", /Call begin first/);
+    const first = ex.call("no-people", { op: "find", text: "export" });
+    assert.equal(first.error, null);
+    assert.equal(first.receipt?.reason, "OK");
+    assert.ok(first.session);
+    assert.equal(first.ended, false);
+    const card = ex.card("no-people");
+    assert.equal(first.opening?.region, card.nodes.visible, "the region is every node the scope may see");
+    assert.equal(first.opening?.region, 273);
+    assert.deepEqual(
+      { hops: first.opening?.hops, nodes: first.opening?.nodes, chars: first.opening?.chars },
+      { hops: card.limits.max_hops_per_session, nodes: card.limits.max_items_per_session, chars: card.limits.max_chars_per_session },
+    );
+    assert.ok(first.text.startsWith(`session ${first.session}. Budget: `), first.text);
+    assert.match(first.text.split("\n")[0] ?? "", /Region: 273 nodes; /);
+    assert.ok(!first.text.includes("Person"), "the opening names no hidden label");
+
+    const second = ex.call("no-people", { op: "find", text: "release" });
+    assert.equal(second.session, first.session, "the next call stays on the open question");
+    assert.equal(second.opening, null, "only the first result states the opening");
+    assert.equal(second.text.split("\n")[0], `session ${first.session}`);
+  });
+
+  test("a refusal is the tool error the agent reads, and still leaves a receipt", () => {
+    const ex = fresh();
+    const o = ex.call("open", { op: "walk", node: "Ticket" });
+    assert.ok(o.error);
+    assert.equal(o.result, null);
+    assert.equal(o.text, `Error executing tool walk: ${o.error}`);
     assert.equal(o.receipt?.reason, "REFUSED");
     assert.equal(ex.receipts("open").breaksAt, null);
   });
@@ -84,9 +110,11 @@ describe("walking as the agent", () => {
     const q = ex.info().questions.find((x) => /assigned/i.test(x.question));
     assert.ok(q);
     const { question, calls } = ex.plan("no-people", q.id);
+    assert.ok(calls.every((c) => c.op === "find" || c.op === "walk"), "the written walk is finds and walks only");
     const outcomes = calls.map((c: Call) => ex.call("no-people", c));
     assert.equal(outcomes[0]?.error, null);
     assert.ok(outcomes.some((o) => o.error !== null), "the ASSIGNED_TO hop is refused");
+    assert.equal(new Set(outcomes.map((o) => o.session)).size, 1, "the whole walk is one question");
     const last = outcomes[outcomes.length - 1];
     assert.ok(last?.budget && last.budget.items_left < last.limits.max_items_per_session);
     assert.ok(last?.seen.length);
@@ -96,8 +124,12 @@ describe("walking as the agent", () => {
     assert.notEqual(answer.text, question.answer, "the scope hides part of the answer");
     const a = ex.call("no-people", { op: "answer", text: answer.text, cites: answer.cites });
     assert.equal(a.error, null);
+    assert.equal(a.ended, true, "answer ends the question");
+    assert.equal(a.session, last.session);
+    assert.deepEqual(a.seen, last.seen, "what the question saw still shows after its answer");
     const why = ex.call("no-people", { op: "why", answer_id: (a.result as { answer_id: string }).answer_id });
     assert.equal(why.error, null);
+    assert.equal(why.session, a.session, "why starts no question");
 
     const r = ex.receipts("no-people");
     assert.equal(r.entries.length, calls.length + 2);
@@ -105,6 +137,19 @@ describe("walking as the agent", () => {
     assert.ok(r.entries.some((e) => e.reason === "REFUSED"));
     assert.equal(ex.tamper("no-people", 2), 2, "editing an entry breaks the chain there");
     assert.equal(ex.receipts("no-people").breaksAt, null, "the real log is untouched");
+  });
+
+  test("after an answer, the next call starts a new question with the whole budget", () => {
+    const ex = fresh();
+    const f = ex.call("open", { op: "find", text: "export" });
+    const a = ex.call("open", { op: "answer", text: "The export.", cites: f.seen.slice(0, 1) });
+    assert.equal(a.error, null);
+    assert.equal(a.ended, true);
+    const next = ex.call("open", { op: "find", text: "export" });
+    assert.notEqual(next.session, f.session);
+    assert.equal(next.ended, false);
+    assert.ok(next.opening, "a new question states its opening again");
+    assert.deepEqual(next.budget, f.budget, "the same first call costs the same on a fresh budget");
   });
 
   test("the same walk under open answers in full", () => {
@@ -120,11 +165,13 @@ describe("walking as the agent", () => {
 
   test("start over gives a fresh grant and an empty log", () => {
     const ex = fresh();
-    ex.call("open", { op: "begin", question: "What blocks the export?" });
-    assert.equal(ex.receipts("open").entries.length, 1);
+    const f = ex.call("open", { op: "find", text: "What blocks the export?" });
+    const a = ex.call("open", { op: "answer", text: "The export.", cites: f.seen.slice(0, 1) });
+    const answerId = (a.result as { answer_id: string }).answer_id;
+    assert.equal(ex.receipts("open").entries.length, 2);
     ex.restart("open");
     assert.equal(ex.receipts("open").entries.length, 0);
-    assert.match(ex.call("open", { op: "end" }).error ?? "", /Unknown session/);
+    assert.match(ex.call("open", { op: "why", answer_id: answerId }).error ?? "", /Unknown answer id/);
   });
 });
 

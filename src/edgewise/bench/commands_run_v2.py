@@ -1,5 +1,5 @@
-"""Bench v2 commands for running and checking a set: install Relate, build the crew store, run, score,
-verify the freeze. ``commands.register`` adds them to the ``edgewise bench`` group."""
+"""Bench v2 commands for running and checking a set: install Relate, check arm E's boundary, run,
+score, verify the freeze. ``commands.register`` adds them to the ``edgewise bench`` group."""
 
 from __future__ import annotations
 
@@ -42,27 +42,33 @@ def register(bench_app: typer.Typer) -> None:
         typer.echo(f"Relate {found.version} at {found.path}")
         typer.echo(f"sha256 {found.sha256}")
 
-    @bench_app.command("crew-store")
-    def crew_store_command(
-        out: Annotated[Path, typer.Option(help="Where the crew store goes.")] = Path("data/demo-v2-crew.rl"),
-        schema: Annotated[Path, typer.Option(help="The world v2 schema.")] = Path("world-v2.schema.toml"),
-        overwrite: Annotated[bool, typer.Option("--overwrite", help="Replace an existing store.")] = False,
+    @bench_app.command("boundary")
+    def boundary_command(
+        store: Annotated[Path, typer.Option(help="The shared store.")] = Path("data/demo-v2.rl"),
+        scope: Annotated[Path, typer.Option(help="Arm E's scope.")] = Path("bench/v2/scope-crew.toml"),
     ) -> None:
-        """Build arm E's store: world v2 without its private side.
+        """Check arm E's crew region against the bench's own crew set (spec section 3.5).
 
-        It drops every Leadership item, private decision, doc and commit, and every link that touches
-        one. Used until regions merge."""
-        from ..embed import embedder_for
-        from ..schema import Schema
-        from .arm_edgewise_v2 import build_crew_store
+        The crew set comes from the world, never from the engine. Fails if the region holds a private
+        node or a node that is not in the world, or is not stored; names every crew node it does not
+        reach. The runner makes the same check before every conversation of arm E."""
+        from .arm_edgewise_v2 import SHOWN, BoundaryError, check_boundary
 
-        if out.exists() and not overwrite:
-            _fail(f"{out} exists; pass --overwrite to replace it")
-        out.unlink(missing_ok=True)
-        loaded = Schema.load(schema)
-        embedder = embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions)
-        digest = build_crew_store(out, loaded, embedder)
-        typer.echo(f"{out}: crew store, graph digest {digest}")
+        try:
+            found = check_boundary(store, scope)
+        except (BoundaryError, OSError, ValueError) as e:
+            _fail(str(e))
+        typer.echo(
+            f"{store}: region {found.region} holds {found.members:,} nodes; the crew set has {found.crew:,}. "
+            f"Private nodes inside: {len(found.private_inside)}. Not in the world: {len(found.unknown)}. "
+            f"Crew nodes it does not reach: {len(found.missing)}."
+        )
+        for node in found.missing[:SHOWN]:
+            typer.echo(f"  not reached: {node}")
+        if len(found.missing) > SHOWN:
+            typer.echo(f"  and {len(found.missing) - SHOWN} more")
+        if not found.ok:
+            _fail(found.refusal())
 
     @bench_app.command("run-v2")
     def run_v2_command(
@@ -82,11 +88,10 @@ def register(bench_app: typer.Typer) -> None:
         ] = None,
         effort: Annotated[str, typer.Option(help="Effort, the same for every arm.")] = "medium",
         counted: Annotated[
-            bool, typer.Option("--counted", help="A counted set: clean tree and the crew region only.")
+            bool, typer.Option("--counted", help="A counted set: it starts only from a clean tree.")
         ] = False,
         only: Annotated[str | None, typer.Option(help="Only these question ids, comma-separated.")] = None,
         store: Annotated[Path, typer.Option(help="The shared store.")] = Path("data/demo-v2.rl"),
-        crew_store: Annotated[Path, typer.Option(help="Arm E's store.")] = Path("data/demo-v2-crew.rl"),
         out: Annotated[Path, typer.Option(help="Where sets go.")] = Path("bench/results"),
         jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
         env_file: Annotated[
@@ -121,7 +126,7 @@ def register(bench_app: typer.Typer) -> None:
                 arms=chosen,
                 runs=runs,
                 jobs=jobs,
-                setup=ArmSetup(store=store, crew_store=crew_store),
+                setup=ArmSetup(store=store),
                 sealed_record=Path("bench/v2/sealed.json"),
                 only=[q.strip() for q in only.split(",") if q.strip()] if only else None,
                 progress=lambda m: typer.echo(m, err=True),

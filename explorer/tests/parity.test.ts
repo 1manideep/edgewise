@@ -9,6 +9,8 @@ import { before, describe, test } from "node:test";
 import { keywordTerms } from "../src/engine/query.ts";
 import { ReceiptLog } from "../src/engine/receipts.ts";
 import { Graph } from "../src/engine/region.ts";
+import { render } from "../src/engine/render.ts";
+import type { AnyResult } from "../src/engine/results.ts";
 import { compileScope, ScopeError, type ScopeJson } from "../src/engine/scope.ts";
 import { EdgewiseError, Walker, type Session } from "../src/engine/walker.ts";
 import { demoEngine, pythonParity } from "./helpers.ts";
@@ -17,6 +19,8 @@ type Op = { op: string } & Record<string, unknown>;
 interface Step {
   op: Op;
   result?: unknown;
+  /** The exact text an agent reads for the result (render), byte for byte. */
+  text?: string;
   error?: string;
 }
 interface Transcript {
@@ -47,16 +51,22 @@ before(() => {
   parity = pythonParity() as Parity;
 });
 
-/** Replace the random ids with the placeholders the Python side uses, and drop timings. */
+/** ``text`` with the random session and answer ids replaced by the placeholders Python uses. */
+function mask(text: string, sid: string | null, answerId: string | null): string {
+  if (sid) text = text.replaceAll(sid, "<session>");
+  if (answerId) text = text.replaceAll(answerId, "<answer>");
+  return text;
+}
+
+/** Results as JSON, with the random session and answer ids replaced by placeholders (Python's _clean). */
 function clean(value: unknown, sid: string | null, answerId: string | null): unknown {
   if (Array.isArray(value)) return value.map((v) => clean(v, sid, answerId));
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) if (k !== "seconds") out[k] = clean(v, sid, answerId);
+    for (const [k, v] of Object.entries(value)) out[k] = clean(v, sid, answerId);
     return out;
   }
-  if (typeof value === "string" && sid && value === sid) return "<session>";
-  if (typeof value === "string" && answerId && value === answerId) return "<answer>";
+  if (typeof value === "string") return mask(value, sid, answerId);
   return value;
 }
 
@@ -109,6 +119,8 @@ describe("regions: what each scope can and cannot see", () => {
   }
 });
 
+/** Each op names a tool and its arguments as an MCP client sends them; the session is the one start
+ * opened, passed explicitly as the Python side passes it. */
 function replay(t: Transcript): { steps: Step[]; receipts: Transcript["receipts"] } {
   const json = scopes.get(t.scope_id) ?? parity.extra_scopes.find((x) => x.id === t.scope_id);
   assert.ok(json, `no scope ${t.scope_id} in the bundle`);
@@ -118,52 +130,53 @@ function replay(t: Transcript): { steps: Step[]; receipts: Transcript["receipts"
   let s: Session | null = null;
   let answerId: string | null = null;
   const steps: Step[] = [];
+  const opt = <T>(v: unknown): T | null => (v === undefined ? null : (v as T));
   for (const { op } of t.steps) {
-    const sid = s?.id ?? "";
+    const session = s?.id ?? null;
     try {
-      let result: unknown;
+      if (op.op === "start") {
+        s = ew.start(op.question as string);
+        steps.push({ op, result: { question: s.question, budget: s.budget } });
+        continue;
+      }
+      let result: AnyResult;
       switch (op.op) {
-        case "begin":
-          s = ew.begin(op.question as string);
-          result = { question: s.question, budget: s.budget };
-          break;
         case "find":
-          result = ew.find(sid, op.text as string, (op.labels as string[] | undefined) ?? null, op.k as number);
+          result = ew.find(op.text as string, {
+            goal: opt<string>(op.goal),
+            labels: opt<string[]>(op.labels),
+            k: opt<number>(op.k),
+            session,
+          });
           break;
-        case "neighbors":
-          result = ew.neighbors(sid, op.node_id as string, (op.types as string[] | null) ?? null);
-          break;
-        case "next_hop":
-          result = ew.nextHop(sid, op.node_id as string, op.goal as string, op.k as number);
+        case "walk":
+          result = ew.walk(op.node as string, { goal: opt<string>(op.goal), types: opt<string[]>(op.types), session });
           break;
         case "path":
-          result = ew.path(sid, op.from_id as string, op.to_id as string, op.max_hops as number);
+          result = ew.path(op.from_id as string, op.to_id as string, { max_hops: op.max_hops as number, session });
           break;
         case "answer": {
-          const a = ew.answer(sid, op.text as string, op.cites as string[]);
+          const a = ew.answer(op.text as string, op.cites as string[], { session });
           answerId = a.answer_id;
           result = a;
           break;
         }
         case "why":
-          result = ew.why((op.answer_id as string | undefined) ?? answerId ?? "");
-          break;
-        case "end":
-          result = ew.end(sid);
+          result = ew.why(op.answer_id === "<answer>" ? (answerId ?? "") : (op.answer_id as string));
           break;
         default:
           throw new Error(`unknown op ${op.op}`);
       }
-      steps.push({ op, result: clean(result, s?.id ?? null, answerId) });
+      steps.push({ op, result: clean(result, session, answerId), text: mask(render(result, engine.schema), session, answerId) });
     } catch (e) {
       if (!(e instanceof EdgewiseError)) throw e;
-      steps.push({ op, error: e.message });
+      steps.push({ op, error: mask(e.message, session, answerId) });
     }
   }
   const receipts = log.entries.map((entry) => ({
     tool: entry.tool_name,
     reason: entry.reason_code,
-    body: clean(ReceiptLog.body(entry), s?.id ?? null, null) as Record<string, unknown>,
+    body: clean(ReceiptLog.body(entry), s?.id ?? null, answerId) as Record<string, unknown>,
   }));
   assert.equal(log.verify(), null, "the receipt chain holds");
   return { steps, receipts };

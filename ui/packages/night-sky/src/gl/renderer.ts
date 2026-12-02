@@ -2,6 +2,10 @@
 // stars, lines and stars from flat arrays the component fills. Everything costly happens once: programs
 // at start, static buffers when the data changes. A frame is a handful of instanced draws, which is what
 // holds 60 frames a second at thousands of stars.
+//
+// Programs compile in parallel where the browser offers KHR_parallel_shader_compile: the renderer asks
+// for all three at once and checks on them each frame (`ready()`), so the page's thread never waits on
+// the driver. Without the extension they are checked at once, as before.
 
 import { FIELD_FS, FIELD_VS, LINE_FS, LINE_VS, STAR_FS, STAR_VS } from "./shaders.ts";
 
@@ -37,33 +41,50 @@ export interface FrameUniforms {
 
 type Program = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 
+/** A program asked for but maybe not linked yet: its shaders are kept until it is checked. */
+interface Linking {
+  p: WebGLProgram;
+  shaders: WebGLShader[];
+  uniforms: string[];
+}
+
+/** KHR_parallel_shader_compile's one constant: true once a compile or link has finished. */
+const COMPLETION_STATUS_KHR = 0x91b1;
+
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
   const s = gl.createShader(type)!;
   gl.shaderSource(s, src);
   gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-    const log = gl.getShaderInfoLog(s);
-    gl.deleteShader(s);
-    throw new Error(`night-sky: shader did not compile: ${log}`);
-  }
   return s;
 }
 
-function program(gl: WebGL2RenderingContext, vs: string, fs: string, uniforms: string[]): Program {
+/** Start compiling and linking; nothing here waits on the driver. */
+function startProgram(gl: WebGL2RenderingContext, vs: string, fs: string, uniforms: string[]): Linking {
   const p = gl.createProgram()!;
-  const v = compile(gl, gl.VERTEX_SHADER, vs);
-  const f = compile(gl, gl.FRAGMENT_SHADER, fs);
-  gl.attachShader(p, v);
-  gl.attachShader(p, f);
+  const shaders = [compile(gl, gl.VERTEX_SHADER, vs), compile(gl, gl.FRAGMENT_SHADER, fs)];
+  for (const sh of shaders) gl.attachShader(p, sh);
   gl.linkProgram(p);
-  gl.deleteShader(v);
-  gl.deleteShader(f);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-    throw new Error(`night-sky: program did not link: ${gl.getProgramInfoLog(p)}`);
+  return { p, shaders, uniforms };
+}
+
+/** Check a started program, with the driver's log when it failed, and look up its uniforms. */
+function finishProgram(gl: WebGL2RenderingContext, l: Linking): Program {
+  if (!gl.getProgramParameter(l.p, gl.LINK_STATUS) && !gl.isContextLost()) {
+    // A shader that did not compile is the usual reason; its log says more than the link's.
+    for (const sh of l.shaders) {
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error(`night-sky: shader did not compile: ${gl.getShaderInfoLog(sh)}`);
+      }
+    }
+    throw new Error(`night-sky: program did not link: ${gl.getProgramInfoLog(l.p)}`);
+  }
+  for (const sh of l.shaders) {
+    gl.detachShader(l.p, sh);
+    gl.deleteShader(sh);
   }
   const u: Record<string, WebGLUniformLocation | null> = {};
-  for (const name of uniforms) u[name] = gl.getUniformLocation(p, name);
-  return { p, u };
+  for (const name of l.uniforms) u[name] = gl.getUniformLocation(l.p, name);
+  return { p: l.p, u };
 }
 
 interface Batch {
@@ -80,7 +101,10 @@ export class SkyRenderer {
   private h = 0;
   private dpr = 1;
   private margin = 0;
-  private progs: Record<"field" | "star" | "line", Program>;
+  private progs: Record<"field" | "star" | "line", Program> | null = null;
+  private linking: Record<"field" | "star" | "line", Linking> | null;
+  /** The browser compiles programs off this thread (KHR_parallel_shader_compile). */
+  readonly parallelCompile: boolean;
   private quad: WebGLBuffer;
   private strip: WebGLBuffer;
   private stars: { vao: WebGLVertexArrayObject; statics: WebGLBuffer; state: WebGLBuffer; count: number };
@@ -93,10 +117,12 @@ export class SkyRenderer {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     this.name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
     const view = ["uRes", "uView"];
-    this.progs = {
-      field: program(gl, FIELD_VS, FIELD_FS, ["uShift", "uScale", "uTime", "uTwinkle", "uReveal", "uDpr", "uGain", "uSigma"]),
-      star: program(gl, STAR_VS, STAR_FS, [...view, "uTime", "uTwinkle", "uReveal", "uDim", "uSize", "uSigma"]),
-      line: program(gl, LINE_VS, LINE_FS, [...view, "uAlpha"]),
+    // Asked for before anything else, so the driver compiles while the buffers below are set up.
+    this.parallelCompile = gl.getExtension("KHR_parallel_shader_compile") !== null;
+    this.linking = {
+      field: startProgram(gl, FIELD_VS, FIELD_FS, ["uShift", "uScale", "uTime", "uTwinkle", "uReveal", "uDpr", "uGain", "uSigma"]),
+      star: startProgram(gl, STAR_VS, STAR_FS, [...view, "uTime", "uTwinkle", "uReveal", "uDim", "uSize", "uSigma"]),
+      line: startProgram(gl, LINE_VS, LINE_FS, [...view, "uAlpha"]),
     };
     // A unit quad for stars (-1 to 1), and a strip for lines (0 to 1 along, -1 to 1 across).
     this.quad = this.buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
@@ -119,6 +145,27 @@ export class SkyRenderer {
     this.baseLines = this.lineBatch();
     this.litLines = this.lineBatch();
     this.field = this.fieldBatch();
+    // Without the extension, asking for a program's status waits for it anyway: check now, so a broken
+    // shader fails here, where the component catches it, as it always has.
+    if (!this.parallelCompile) this.ready();
+  }
+
+  /**
+   * The programs are linked and the renderer can draw. While the driver is still compiling this is
+   * false, and costs nothing to ask. Throws if a program failed.
+   */
+  ready(): boolean {
+    if (this.progs) return true;
+    const l = this.linking!;
+    const gl = this.gl;
+    if (this.parallelCompile && !gl.isContextLost()) {
+      for (const k of ["field", "star", "line"] as const) {
+        if (!gl.getProgramParameter(l[k].p, COMPLETION_STATUS_KHR)) return false;
+      }
+    }
+    this.progs = { field: finishProgram(gl, l.field), star: finishProgram(gl, l.star), line: finishProgram(gl, l.line) };
+    this.linking = null;
+    return true;
   }
 
   private buffer(data: Float32Array): WebGLBuffer {
@@ -236,7 +283,10 @@ export class SkyRenderer {
     return true;
   }
 
+  /** Draw one frame. Call only once `ready()` is true; before that it draws nothing. */
   render(f: FrameUniforms) {
+    const progs = this.progs;
+    if (!progs) return;
     const gl = this.gl;
     const W = Math.round(this.w * this.dpr);
     const H = Math.round(this.h * this.dpr);
@@ -255,7 +305,7 @@ export class SkyRenderer {
 
     // 2. Field stars.
     if (this.field.count) {
-      const { p, u } = this.progs.field;
+      const { p, u } = progs.field;
       gl.useProgram(p);
       gl.uniform2f(u.uShift!, f.shiftX, f.shiftY);
       gl.uniform2f(u.uScale!, scaleX, scaleY);
@@ -271,7 +321,7 @@ export class SkyRenderer {
 
     // 3. Lines: the faint ones at rest, then the lit ones over them.
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const line = this.progs.line;
+    const line = progs.line;
     gl.useProgram(line.p);
     gl.uniform2f(line.u.uRes!, this.w, this.h);
     gl.uniform3f(line.u.uView!, f.tx, f.ty, f.k);
@@ -290,7 +340,7 @@ export class SkyRenderer {
     // 4. The stars, added as light.
     if (this.stars.count) {
       gl.blendFunc(gl.ONE, gl.ONE);
-      const { p, u } = this.progs.star;
+      const { p, u } = progs.star;
       gl.useProgram(p);
       gl.uniform2f(u.uRes!, this.w, this.h);
       gl.uniform3f(u.uView!, f.tx, f.ty, f.k);
@@ -308,7 +358,8 @@ export class SkyRenderer {
 
   dispose() {
     const gl = this.gl;
-    for (const pr of Object.values(this.progs)) gl.deleteProgram(pr.p);
+    for (const pr of Object.values(this.progs ?? this.linking ?? {})) gl.deleteProgram(pr.p);
+    for (const l of Object.values(this.linking ?? {})) for (const sh of l.shaders) gl.deleteShader(sh);
     for (const b of [this.quad, this.strip, this.stars.statics, this.stars.state, this.baseLines.buf, this.litLines.buf, this.field.buf]) {
       gl.deleteBuffer(b);
     }

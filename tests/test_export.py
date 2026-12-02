@@ -3,8 +3,9 @@
 * Property test, over the random graphs and scopes of ``test_property.py``: the export holds exactly
   the region's nodes, the links of allowed types between two of them, the visible properties with their
   values, the vectors the scope may rank by, and the region itself. No hidden label, hidden property,
-  hidden vector, outside node or dangling link. The region recomputed from the export's own data is the
-  one it carries, and the agent's own grant opens the export.
+  hidden vector, outside node or dangling link, and no node the rule's exclude reaches. The region
+  recomputed from the export's own data is the one it carries (without the exclude, whose nodes the
+  export does not hold), and the agent's own grant opens the export.
 * Same answers: the same questions, asked through Edgewise on the export and on the shared store under
   the same grant, read the same, call for call, on the demo world and on world v2.
 * The command, and what it refuses.
@@ -17,6 +18,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +47,21 @@ from edgewise.graphio import Workspace, write_store
 from edgewise.query import REGION_LABEL
 from edgewise.render import render
 from edgewise.schema import META_LABEL, vector_property
-from edgewise.scope import CompiledScope
+from edgewise.scope import CompiledScope, Scope, compile_scope
 from tests.conftest import DIMS, SCOPES, STORE_SCOPES, build_store, test_schema, v2_schema
 from tests.test_fusion import ONE_PROJECT, _queries
-from tests.test_property import EXAMPLES, LABELS, RELS, SCHEMA, Edge, Node, graphs, scope_texts
+from tests.test_property import (
+    EXAMPLES,
+    LABELS,
+    RELS,
+    SCHEMA,
+    Edge,
+    Node,
+    excluded_oracle,
+    graphs,
+    region_oracle,
+    scope_texts,
+)
 
 # The property ------------------------------------------------------------------------------------------
 
@@ -112,7 +125,16 @@ def check_export(src: Store, out: Store, scope: CompiledScope, edges: set[Edge] 
     assert got == {(a, t, b) for a, t, b in edges if t in scope.all_types and a in members and b in members}
     # The region: the same members at the same depths, and what its rule gives on the export's own data.
     assert region.members(out, rid) == depths
-    assert region.drift(out, scope).none
+    if scope.exclude is None:
+        assert region.drift(out, scope).none
+    else:
+        # Nothing the exclude reaches is exported, its own start nodes included, so the rule cannot run
+        # on the export alone. Without its exclude, the rule gives the same region on the export's data:
+        # what the exclude removed is not there to reach.
+        assert not members & region.excluded(src, scope)
+        assert region.compute(out, replace(scope, exclude=None)) == depths
+        with pytest.raises(RegionError, match=r"The excluded start node \S+ is not in this store\."):
+            region.drift(out, scope)  # fails closed, as on any store that lacks an excluded start
 
 
 @settings(
@@ -136,6 +158,16 @@ def test_an_export_holds_exactly_its_region(world: tuple[tuple[dict[str, Node], 
                     store.add_edges(rel, pairs)
         (root / "scope.toml").write_text(scope_text)
         home = Home(root / "home")
+        rule = compile_scope(Scope.from_toml(scope_text), SCHEMA)
+        avoid = excluded_oracle(edges, rule)
+        if rule.start is not None and avoid & set(rule.start):
+            # The exclude reaches a start node: no grant is issued, so there is nothing to export.
+            with pytest.raises(RegionError, match="inside what the rule excludes"):
+                grant_for_store(
+                    home, root / "g.rl", agent="prop", scope_path=root / "scope.toml", ttl_seconds=600
+                )
+            event("region: a start node is excluded")
+            return
         grant = grant_for_store(
             home, root / "g.rl", agent="prop", scope_path=root / "scope.toml", ttl_seconds=600
         )
@@ -148,8 +180,18 @@ def test_an_export_holds_exactly_its_region(world: tuple[tuple[dict[str, Node], 
                 scope, members = ew.scope, ew.members
             check_export(src, out, scope, edges)
             assert sum(done.nodes.values()) == len(members)
+            # The exclude, by the oracle: no exported node is one it reaches.
+            exported = {
+                str(r["id"])
+                for label in out.schema.labels
+                for r in out.run(f"MATCH (n:{label}) RETURN n._id AS id")
+            }
+            assert not exported & avoid
             event("region: " + ("none" if scope.start is None else f"depth {scope.depth}"))
             event("export: " + ("empty" if not members else "links" if done.links else "nodes only"))
+            if scope.exclude is not None:
+                bites = set(region_oracle(nodes, edges, scope, avoid=set())) != set(members)
+                event("exclude: " + ("it changed the region" if bites else "it changed nothing"))
         with Edgewise.open(root / "out.rl", grant=grant, home=home) as ew:
             assert ew.members == members
 

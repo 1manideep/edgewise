@@ -105,7 +105,27 @@ max_items_per_call    = 10
 - Without `[region]`, the scope is a start-less region: every node of an allowed label. This is how today's scopes keep working.
 - `properties` and `limits` work as in v1. They do not change membership, so they are not part of the region's identity (section 5).
 
-**The rule digest.** `rule_digest` is the SHA-256 of the canonical JSON of `{"start": sorted ids or null, "depth": n or null, "labels": sorted, "relationships": sorted [type, direction] pairs}`. The region id is `<scope id>@<first 12 hex digits of rule_digest>`.
+**What a region never enters.** A reachability rule alone cannot draw a boundary that links cross. The bench world (`docs/specs/bench-v2.md` section 3.5) is built so that it cannot: crew tickets block and are blocked by private tickets, crew decisions cite private docs, and people are assigned on both sides, so a crew rule that follows `BLOCKS` or `ASSIGNED_TO` walks every one of the 240 private nodes into the region. `[region.exclude]` is a second, smaller rule that says what the region never enters:
+
+```toml
+[region]
+start = ["Project:HLP", "Project:IDN", "Project:LNT", "Project:OPS", "Project:QRY", "Project:SRH", "Project:TLY"]
+depth = 12
+
+[region.exclude]            # the private project, its tickets and docs, and what was decided in or fixes them
+start = ["Project:LDR"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+```
+
+- The exclude is computed first, breadth first like the region, from its own start nodes, through its own link types and directions, **through any label** (it is a fence, so it is never narrowed by what the region may enter).
+- The region's search never steps onto an excluded node, so it never walks through one either: a node reachable only through the fence stays out.
+- It fails closed: an excluded start that is not in the store fails the issue, as a missing start does, and a region whose start the exclude reaches is refused. A start node listed in both is a scope error.
+- `who-can-see` shows only paths that avoid the exclude, and `why-not` answers "the rule excludes it" (with the exclude's own path) before the start check, and "every path passes through a node the rule excludes" after the label check.
+
+On world v2 the rule above gives exactly the bench's own private set as the exclude (240 nodes), and a region of 3,708 nodes: the 3,709 crew nodes but one person whose only links are private ones.
+
+**The rule digest.** `rule_digest` is the SHA-256 of the canonical JSON of `{"start": sorted ids or null, "depth": n or null, "labels": sorted, "relationships": sorted [type, direction] pairs}`, plus `"exclude": {"start", "depth", "relationships"}` in the same forms when the rule has one. A rule without an exclude has exactly the form it had before, so every stored region keeps its id. The region id is `<scope id>@<first 12 hex digits of rule_digest>`.
 
 ---
 
@@ -309,13 +329,17 @@ flowchart TD
     B -- no --> B1["No such node."]
     B -- yes --> C{"its label is allowed?"}
     C -- no --> C1["Label Person is not in the rule."]
-    C -- yes --> D{"reachable from a start node<br/>through allowed types,<br/>ignoring direction?"}
+    C -- yes --> X{"outside the rule's exclude?"}
+    X -- no --> X1["The rule excludes it: shows the exclude's path to it."]
+    X -- yes --> D{"reachable from a start node<br/>through allowed types,<br/>ignoring direction?"}
     D -- no --> D1["No path through allowed link types.<br/>Nearest start and the type it would need."]
     D -- yes --> E{"reachable with directions?"}
     E -- no --> E1["Only against a direction: shows the path<br/>and the link walked the wrong way."]
     E -- yes --> F{"reachable through allowed labels?"}
     F -- no --> F1["Every path passes a hidden label: shows it."]
-    F -- yes --> G{"within the depth?"}
+    F -- yes --> Y{"reachable without passing<br/>an excluded node?"}
+    Y -- no --> Y1["Every path passes a node the rule excludes: shows it."]
+    Y -- yes --> G{"within the depth?"}
     G -- no --> G1["Reachable in 4 steps; depth is 3. Shows the path."]
     G -- yes --> H["In the rule but not in the stored region:<br/>stale, run edgewise region refresh."]
 ```
@@ -337,12 +361,12 @@ Ticket:ATL-1 is 3 steps away and the depth is 2: Project:BCN <-IN_PROJECT- Ticke
 - `edgewise region remove <id>`: delete a region no active grant uses.
 
 **`edgewise export --grant quinn quinn.rl`**: one grant's region as its own `.rl` file, a physical least-privilege copy for a sandboxed or offline agent (`src/edgewise/export.py`). `--grant` takes a grant file, or an agent that holds one active grant on the store; `edgewise export json` still dumps the whole graph. The export holds the region and nothing else:
-- the members, read from the stored region (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(n:L)`), so the export is exactly the region the engine computed, whatever rules made it (start, depth, directions, and any rule added later);
+- the members, read from the stored region (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(n:L)`), so the export is exactly the region the engine computed, whatever rules made it (start, depth, directions, the exclude), and holds no node the exclude reaches, its start nodes included;
 - each member's visible properties only, and the vectors the scope may rank it by, copied as stored and never recomputed (the vector over all of a label's embed properties only when all of them are visible);
 - the links of allowed types between two members (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(a)-[:T]->(b) WHERE (g)-[:SEES]->(b)`, one statement per allowed type);
 - the region itself, written again with each member's depth.
 
-It keeps the store's id and schema, so the grant the agent already holds opens the export unchanged; the schema names labels and properties, never their values, and its indexes over hidden properties are empty. The export is built in a private folder next to the target, opened again and checked (region intact, counts equal), and only then moved into place, so a refusal or a failure leaves nothing behind. It refuses an inactive grant, a grant for another store, a missing or stale region, a target that exists, and a name that is not `.rl`. Keyword statistics in the export count region nodes only, which is the answer to the keyword statistics channel in section 9; so the same question gets the same answer on the export as on the shared store wherever the region holds its labels whole, and, inside a region with a start, the same nodes match each keyword index and every answer is the same once keyword ranking is set aside (`tests/test_export.py`, demo world and world v2, every committed scope and a one-project region). The property test builds random graphs and scopes and checks that the export holds exactly the region's nodes, the allowed links between them and the visible properties, nothing else.
+It keeps the store's id and schema, so the grant the agent already holds opens the export unchanged; the schema names labels and properties, never their values, and its indexes over hidden properties are empty. The export is built in a private folder next to the target, opened again and checked (region intact, counts equal), and only then moved into place, so a refusal or a failure leaves nothing behind. It refuses an inactive grant, a grant for another store, a missing or stale region, a target that exists, and a name that is not `.rl`. Keyword statistics in the export count region nodes only, which is the answer to the keyword statistics channel in section 9; so the same question gets the same answer on the export as on the shared store wherever the region holds its labels whole, and, inside a region with a start, the same nodes match each keyword index and every answer is the same once keyword ranking is set aside (`tests/test_export.py`, demo world and world v2, every committed scope and a one-project region). The property test builds random graphs and scopes, one region rule in three with an exclude, and checks that the export holds exactly the region's nodes, the allowed links between them and the visible properties, nothing else. Run `edgewise region verify` on the shared store: on an export whose rule has an exclude, the exclude's start nodes are not there, and verify fails closed on a missing excluded start as it does on any store (section 3). The test checks instead that the rule without its exclude gives the same region on the export's own data, since nothing the exclude removed is there to reach.
 
 ---
 
@@ -676,7 +700,7 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
 - **Ledger.** Sync, verify, a tampered chain line, a tampered mirror node, a duplicate and a gap (refused by Relate's constraints).
 - **Ratchet.** A property test over random regions and usage: the proposal is never wider by rule or by members, and every used node stays inside.
 - **Fusion parity.** `combine`, `cypher` and `python` give equal rankings on the demo world and world v2, under every committed scope and a region with a start, for queries drawn from each store's own text; what an agent reads from `find` is byte for byte the same whichever path ran; a hidden property never moves a rank.
-- **Export.** Over the region property test's random graphs and rules (1,000 in CI): the export holds exactly the region's nodes, the allowed links between two members, their visible properties and allowed vectors, and nothing else; its stored region equals the source's with no drift, and the same grant opens it. The same questions give the same answers on the export as on the shared store (section 8), on the demo world and world v2.
+- **Export.** Over the region property test's random graphs and rules (1,000 in CI): the export holds exactly the region's nodes, the allowed links between two members, their visible properties and allowed vectors, and nothing else; its stored region equals the source's with no drift (for a rule with an exclude, the rule without it gives that region on the export's data, and no exported node is one the exclude reaches), and the same grant opens it. The same questions give the same answers on the export as on the shared store (section 8), on the demo world and world v2.
 - **COMBINE parity watch.** The section 14 case as a test that asserts today's behavior: joined outside only, `COMBINE` returns exactly its whole-label result cut to the region. An upgrade that narrows its sources fails it loudly, and the per-source filter can then go.
 - **Timing.** `scripts/region_timing.py` at 1k, 10k and 100k: issue, and one guarded walk step, p50 and p95.
 - ruff, mypy strict and the whole suite green at every commit.
@@ -699,8 +723,9 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
   - Receipts gain `alarm` (`REGION_GUARD`) and `dropped` when the second check drops rows. Both are absent from every receipt unless the two layers disagree.
   - Arm A of the bench keeps reading the whole store with its own statements, since it holds no grant. The walker's templates read only through a region.
   - The coordinator asked that `ui_api.py` stay unchanged while the status UI moves to per-grant filtering, so the UI API rows of section 15 wait for that work.
-- **v2.0.2, Dec 2 2026.** Hybrid fusion runs inside Relate. No change to the tool contract: what an agent reads from `find` is byte for byte the same on every path.
+- **v2.0.2, Dec 2 2026.** `[region.exclude]`: what a region never enters (section 3), so the bench's crew region is a region on the shared store and not a separate store. Rules without one keep their digest. No change to the tool contract.
+- **v2.0.3, Dec 2 2026.** Hybrid fusion runs inside Relate. No change to the tool contract: what an agent reads from `find` is byte for byte the same on every path.
   - `find` fuses with `COMBINE ... USING WRRF` where that is exact, with one plain Cypher statement elsewhere, and with Python as the fallback (section 14).
   - Every store Edgewise builds carries a `relate.yaml` that turns on the `hybrid-search` preview, and creates each label's nodes in id order.
-  - `edgewise export --grant` writes one grant's region as its own `.rl` file, which the same grant opens (section 8).
+  - `edgewise export --grant` writes one grant's region as its own `.rl` file, which the same grant opens; nothing the rule's exclude reaches is in it (section 8).
   - The relay forwards `User-Agent`, so nameless clients keep their own questions over a shared link as they do on a direct one.

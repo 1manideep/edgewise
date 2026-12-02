@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 404" width="680" height="404" role="img" aria-labelledby="hops-title hops-desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="hops-title">Accuracy by hop count</title>
+<desc id="hops-desc">Share of answers correct by hop count. F flat: 1 hops 50%. A typical: 1 hops 100%. R Relate MCP: 1 hops 75%. E Edgewise: 1 hops 50%. Questions: 1 hops 4.</desc>
+<style>
+svg { --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --arm-F: #f47230; --arm-A: #00b894; --arm-R: #f2a600; --arm-E: #257de0; }
+@media (prefers-color-scheme: dark) { svg:not([data-theme='light']) { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --arm-F: #e76624; --arm-A: #00a888; --arm-R: #d28e05; --arm-E: #338ced; } }
+svg[data-theme='dark'] { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --arm-F: #e76624; --arm-A: #00a888; --arm-R: #d28e05; --arm-E: #338ced; }
+.surface { fill: var(--surface); }
+.title { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.sub, .tick, .key { fill: var(--ink2); font-size: 12px; }
+.count { fill: var(--ink2); font-size: 11px; }
+.value { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.tick, .value, .count { font-variant-numeric: tabular-nums; }
+.key { fill: var(--ink); }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.range { stroke: var(--ink2); stroke-width: 1; fill: none; }
+.hit { fill: transparent; }
+.arm-F .bar, .key-F .bar { fill: var(--arm-F); }
+.arm-A .bar, .key-A .bar { fill: var(--arm-A); }
+.arm-R .bar, .key-R .bar { fill: var(--arm-R); }
+.arm-E .bar, .key-E .bar { fill: var(--arm-E); }
+</style>
+<rect class="surface" width="680" height="404" rx="8"/>
+<text class="title" x="24" y="34">Accuracy by hop count</text>
+<text class="sub" x="24" y="54">pilot-dev-1-2026-12-02, pilot: dev questions, claude-sonnet-5-5, 1 run</text>
+<g class="key-F"><rect class="bar" x="24" y="74" width="12" height="12" rx="3"/><text class="key" x="42" y="84">F flat</text></g>
+<g class="key-A"><rect class="bar" x="174" y="74" width="12" height="12" rx="3"/><text class="key" x="192" y="84">A typical</text></g>
+<g class="key-R"><rect class="bar" x="324" y="74" width="12" height="12" rx="3"/><text class="key" x="342" y="84">R Relate MCP</text></g>
+<g class="key-E"><rect class="bar" x="474" y="74" width="12" height="12" rx="3"/><text class="key" x="492" y="84">E Edgewise</text></g>
+<line class="grid" x1="56" y1="279.0" x2="656" y2="279.0"/>
+<line class="grid" x1="56" y1="226.0" x2="656" y2="226.0"/>
+<line class="grid" x1="56" y1="173.0" x2="656" y2="173.0"/>
+<line class="grid" x1="56" y1="120.0" x2="656" y2="120.0"/>
+<text class="tick" x="48" y="336.0" text-anchor="end">0%</text>
+<text class="tick" x="48" y="283.0" text-anchor="end">25%</text>
+<text class="tick" x="48" y="230.0" text-anchor="end">50%</text>
+<text class="tick" x="48" y="177.0" text-anchor="end">75%</text>
+<text class="tick" x="48" y="124.0" text-anchor="end">100%</text>
+<text class="tick" x="356.0" y="354" text-anchor="middle">1 hop</text>
+<text class="count" x="356.0" y="370" text-anchor="middle">4 questions</text>
+<g class="arm-F">
+<g><title>F flat, 1 hop: 2 of 4 answers correct (50%)</title><rect class="hit" x="313.0" y="120" width="20.0" height="212"/><path class="bar" d="M313.0,332.0 V230.0 Q313.0,226.0 317.0,226.0 H329.0 Q333.0,226.0 333.0,230.0 V332.0 Z"/></g>
+</g>
+<g class="arm-A">
+<g><title>A typical, 1 hop: 4 of 4 answers correct (100%)</title><rect class="hit" x="335.0" y="120" width="20.0" height="212"/><path class="bar" d="M335.0,332.0 V124.0 Q335.0,120.0 339.0,120.0 H351.0 Q355.0,120.0 355.0,124.0 V332.0 Z"/></g>
+</g>
+<g class="arm-R">
+<g><title>R Relate MCP, 1 hop: 3 of 4 answers correct (75%)</title><rect class="hit" x="357.0" y="120" width="20.0" height="212"/><path class="bar" d="M357.0,332.0 V177.0 Q357.0,173.0 361.0,173.0 H373.0 Q377.0,173.0 377.0,177.0 V332.0 Z"/></g>
+</g>
+<g class="arm-E">
+<g><title>E Edgewise, 1 hop: 2 of 4 answers correct (50%)</title><rect class="hit" x="379.0" y="120" width="20.0" height="212"/><path class="bar" d="M379.0,332.0 V230.0 Q379.0,226.0 383.0,226.0 H395.0 Q399.0,226.0 399.0,230.0 V332.0 Z"/><text class="value" x="389.0" y="220.0" text-anchor="middle">50%</text></g>
+</g>
+<line class="axis" x1="56" y1="332" x2="656" y2="332"/>
+</svg>

@@ -9,7 +9,8 @@ export count region nodes only, which closes the statistics channel of spec sect
 The export keeps the store's id and schema, so the grant the agent already holds opens it unchanged and
 every answer reads as it does on the shared store (the schema names labels and properties, never their
 values; indexes over hidden properties exist there and are empty). The members are the stored region, so
-the export is exactly the region the engine computed, whatever rules made it.
+the export is exactly the region the engine computed, whatever rules made it: nothing a rule's exclude
+reaches is in it, the exclude's own start nodes included.
 
 It is an owner command and never an agent tool. See ``docs/specs/regions-and-protocol-v2.md`` section 8.
 """

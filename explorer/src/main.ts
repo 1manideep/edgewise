@@ -19,12 +19,11 @@ import type {
   AnswerResult,
   EdgeView,
   FindResult,
-  NeighborsResult,
-  NextHopResult,
   NodeView,
+  Opening,
   PathResult,
   PathView,
-  SessionSummary,
+  WalkResult,
   WhyResult,
 } from "./engine/walker.ts";
 import { fmt, h, keyOf, labelOf, plural, replace } from "./ui/dom.ts";
@@ -172,7 +171,7 @@ function setupControls(): void {
     const input = $<HTMLInputElement>("find-text");
     const text = input.value;
     if (!text.trim()) return;
-    void run([{ op: "find", text, k: Math.min(5, state.card.limits.max_items_per_call) }]);
+    void run([{ op: "find", text }]);
   });
   $<HTMLFormElement>("answer-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -393,9 +392,11 @@ function lastWalked(): Edge[] {
   return [];
 }
 
-function sessionOpen(): boolean {
+/** A question is open: it has started and has not been answered. Any call starts one; only an open one
+ * can be answered. */
+function questionOpen(): boolean {
   const last = state.outcomes[state.outcomes.length - 1];
-  return Boolean(last?.session);
+  return Boolean(last?.session) && !last?.ended;
 }
 
 // Rendering ----------------------------------------------------------------------------------------------
@@ -420,11 +421,13 @@ function renderControls(): void {
   $<HTMLButtonElement>("restart").disabled = state.busy;
   $<HTMLSelectElement>("scope").disabled = state.busy;
   $<HTMLSelectElement>("question").disabled = state.busy;
-  const open = sessionOpen();
-  for (const id of ["find-text", "find-go", "answer-text", "answer-go"]) {
+  // Find works at any time: with no question open, it starts one. Only an open question can be answered.
+  const open = questionOpen();
+  for (const id of ["find-text", "find-go"]) ($(id) as HTMLInputElement | HTMLButtonElement).disabled = state.busy;
+  for (const id of ["answer-text", "answer-go"]) {
     ($(id) as HTMLInputElement | HTMLButtonElement).disabled = state.busy || !open;
   }
-  const total = state.plan ? state.plan.walk.length + 1 : 0;
+  const total = state.plan ? state.plan.walk.length : 0;
   const left = state.queue.length;
   const p = state.playing;
   $("progress").textContent = p
@@ -433,7 +436,7 @@ function renderControls(): void {
     ? done
       ? `Walk done. Keep going by hand: pick a ${skyKind === "ledger" ? "mark" : "star"}, or find something.`
       : left === total
-        ? `${plural(total + 2, "call")} queued: begin, the written walk, then answer and why.`
+        ? `${plural(total + 2, "call")} queued: the written walk, then answer and why.`
         : `${plural(left + (state.answered ? 0 : 2), "call")} left.`
     : "";
 }
@@ -673,9 +676,10 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
     replace(host, h("p", {}, `No node ${id}.`));
     return;
   }
-  const open = sessionOpen() && !state.busy;
+  // A walk or a path starts a question when none is open; a cite needs an open question to answer.
+  const free = !state.busy;
+  const open = questionOpen() && free;
   const goal = state.plan?.question ?? "";
-  const k = Math.min(5, state.card.limits.max_items_per_call);
   const prev = state.previous;
   const cited = state.cites.includes(id);
   const visibleEdges = d.edges.filter((e) => e.in_scope);
@@ -718,16 +722,21 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
     h(
       "div",
       { class: "actions" },
-      h("button", { type: "button", disabled: !open, onclick: () => void run([{ op: "neighbors", node_id: id }]) }, "Neighbors"),
+      h("button", { type: "button", disabled: !free, title: "Every link this agent may follow, titles only", onclick: () => void run([{ op: "walk", node: id }]) }, "Walk"),
       h(
         "button",
-        { type: "button", disabled: !open || !goal, onclick: () => void run([{ op: "next_hop", node_id: id, goal, k }]) },
-        "Next hop",
+        {
+          type: "button",
+          disabled: !free || !goal,
+          title: "The links ranked for the question, with their fields",
+          onclick: () => void run([{ op: "walk", node: id, goal }]),
+        },
+        "Walk toward the question",
       ),
       prev && prev !== id
         ? h(
             "button",
-            { type: "button", disabled: !open, onclick: () => void run([{ op: "path", from_id: prev, to_id: id, max_hops: 4 }]) },
+            { type: "button", disabled: !free, onclick: () => void run([{ op: "path", from_id: prev, to_id: id, max_hops: 4 }]) },
             `Path from ${keyOf(prev)}`,
           )
         : null,
@@ -735,7 +744,7 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
         "button",
         {
           type: "button",
-          disabled: !open,
+          disabled: !open && !cited,
           "aria-pressed": cited ? "true" : "false",
           onclick: () => {
             state.cites = cited ? state.cites.filter((c) => c !== id) : [...state.cites, id];
@@ -746,7 +755,7 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
         cited ? "Cited" : "Cite",
       ),
     ),
-    open ? null : h("p", { class: "faint small" }, "Start a walk to act on this node."),
+    open || state.busy ? null : h("p", { class: "faint small" }, "Walk or find to start a question; cite once one is open."),
   );
 }
 
@@ -814,22 +823,16 @@ function reasonTag(o: Outcome): HTMLElement {
 
 function callArgs(c: Call): string {
   switch (c.op) {
-    case "begin":
-      return c.question;
     case "find":
-      return `"${c.text}"${c.labels ? ` in ${c.labels.join(", ")}` : ""}, k ${c.k ?? 5}`;
-    case "neighbors":
-      return `${c.node_id}${c.types ? ` by ${c.types.join(", ")}` : ""}`;
-    case "next_hop":
-      return `${c.node_id} toward the question`;
+      return `"${c.text}"${c.labels ? ` in ${c.labels.join(", ")}` : ""}${c.goal ? " toward the question" : ""}${c.k != null ? `, k ${c.k}` : ""}`;
+    case "walk":
+      return `${c.node}${c.types ? ` by ${c.types.join(", ")}` : ""}${c.goal ? " toward the question" : ""}`;
     case "path":
       return `${c.from_id} to ${c.to_id}, ${c.max_hops ?? 4} hops at most`;
     case "answer":
       return c.cites.length ? `citing ${c.cites.join(", ")}` : "citing nothing";
     case "why":
       return "the answer's path";
-    case "end":
-      return "";
   }
 }
 
@@ -846,6 +849,7 @@ function callView(o: Outcome, i: number): HTMLElement {
       h("span", { class: "args" }, callArgs(o.call)),
     ),
     o.error ? h("p", { class: "refusal" }, o.error) : resultView(o),
+    h("details", { class: "reads" }, h("summary", {}, "What the agent reads"), h("pre", { class: "mono" }, o.text)),
   );
 }
 
@@ -872,38 +876,58 @@ function note(message: string | null): HTMLElement | null {
   return message ? h("p", { class: "note" }, message) : null;
 }
 
+/** The first result of a question states its whole budget and its region. */
+function opening(op: Opening | null): HTMLElement | null {
+  if (!op) return null;
+  return h(
+    "p",
+    { class: "faint" },
+    `A new question: ${fmt.format(op.region)} nodes in its region; ${plural(op.hops, "hop")}, ${plural(op.nodes, "node")}, ${fmt.format(op.chars)} characters to spend.`,
+  );
+}
+
 function resultView(o: Outcome): HTMLElement | null {
   const r = o.result;
   switch (o.call.op) {
-    case "begin": {
-      const lim = o.limits;
-      return h("p", { class: "faint" }, `Budget: ${lim.max_hops_per_session} hops, ${lim.max_items_per_session} items, ${fmt.format(lim.max_chars_per_session)} characters.`);
-    }
     case "find": {
       const f = r as FindResult;
-      return h("div", {}, f.nodes.length ? h("ul", { class: "found" }, f.nodes.map((n: NodeView) => h("li", {}, nodeLink(n)))) : h("p", { class: "faint" }, "Nothing found in scope."), note(f.message));
-    }
-    case "neighbors": {
-      const n = r as NeighborsResult;
       return h(
         "div",
         {},
-        n.edges.length ? h("ul", { class: "edges" }, n.edges.map(edgeLine)) : h("p", { class: "faint" }, "No edges this agent may follow."),
-        n.more ? h("p", { class: "faint" }, `${n.more} more not returned.`) : null,
-        note(n.message),
+        opening(o.opening),
+        f.nodes.length ? h("ul", { class: "found" }, f.nodes.map((n: NodeView) => h("li", {}, nodeLink(n)))) : h("p", { class: "faint" }, "Nothing found in scope."),
+        f.neighbors.length ? h("ul", { class: "edges" }, f.neighbors.map(edgeLine)) : null,
+        note(f.message),
       );
     }
-    case "next_hop": {
-      const n = r as NextHopResult;
-      return h("div", {}, n.edges.length ? h("ul", { class: "edges" }, n.edges.map(edgeLine)) : h("p", { class: "faint" }, "No next hop in scope."), note(n.message));
+    case "walk": {
+      const w = r as WalkResult;
+      return h(
+        "div",
+        {},
+        opening(o.opening),
+        w.edges.length ? h("ul", { class: "edges" }, w.edges.map(edgeLine)) : h("p", { class: "faint" }, "No links this agent may follow."),
+        w.more ? h("p", { class: "faint" }, `${w.more} more not returned.`) : null,
+        note(w.message),
+      );
     }
     case "path": {
       const p = r as PathResult;
-      return h("div", {}, p.path ? chain(p.path) : h("p", { class: "faint" }, "No path inside the scope."), note(p.message));
+      return h("div", {}, opening(o.opening), p.path ? chain(p.path) : h("p", { class: "faint" }, "No path inside the scope."), note(p.message));
     }
     case "answer": {
       const a = r as AnswerResult;
-      return h("div", {}, h("p", { class: "faint" }, `Recorded as answer ${a.answer_id.slice(0, 8)}. Its text is under Answer.`), note(a.message));
+      return h(
+        "div",
+        {},
+        opening(o.opening),
+        h(
+          "p",
+          { class: "faint" },
+          `Recorded as answer ${a.answer_id.slice(0, 8)}. The question took ${plural(a.calls, "call")}: ${plural(a.total.nodes, "node")}, ${fmt.format(a.total.chars)} characters, ${plural(a.total.hops, "hop")}. Its text is under Answer.`,
+        ),
+        note(a.message),
+      );
     }
     case "why": {
       const w = r as WhyResult;
@@ -917,10 +941,6 @@ function resultView(o: Outcome): HTMLElement | null {
         ),
         note(w.message),
       );
-    }
-    case "end": {
-      const s = r as SessionSummary;
-      return h("p", { class: "faint" }, `${plural(s.steps, "step")}, ${plural(s.items, "item")}, ${fmt.format(s.chars)} characters, ${plural(s.hops, "hop")}.`);
     }
   }
 }
