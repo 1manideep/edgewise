@@ -6,7 +6,14 @@ exact match against the compiled scope (which was itself checked against the sch
 travels as parameters: ``$q`` (keyword terms, sanitized first), ``$v`` (a vector), ``$id``, ``$ids``.
 Allowed labels and types are also passed as parameters and checked again in ``WHERE`` clauses.
 
-Verified against relate-db 1.5.0 (see ``spike/search_check.py`` and ``docs/DESIGN.md`` section 5).
+Every template reads nodes only through the grant's region, ``$rid``: each node it matches must be the
+end of a ``SEES`` link from that region node. This is the first of two independent checks; the walker
+checks every returned id against the region's members again in Python. The join is written by three
+small functions (``member``, ``region_match``, ``in_region``) so the forms stay the ones that were
+timed, and so a test can build every template without the join to prove the second check holds alone.
+
+Verified against relate-db 1.5.0 (see ``spike/search_check.py``, ``spike/region_check.py`` and
+``docs/specs/regions-and-protocol-v2.md`` sections 7 and 13).
 """
 
 from __future__ import annotations
@@ -19,6 +26,8 @@ from typing import Any
 
 from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope
+
+REGION_LABEL = "EwRegion"
 
 MAX_TERMS = 32
 MAX_TERM_CHARS = 64
@@ -85,59 +94,101 @@ def keyword_query(terms: Iterable[str]) -> str:
     return " ".join(f'"{t}"' for t in terms)
 
 
+# The region join -----------------------------------------------------------------------------------
+
+
+def member(var: str, label: str) -> str:
+    """A pattern for the region's members of one label, for ``SEARCH``: the join comes first, so the
+    index search runs over members only (a pre-filter) and still returns up to ``$k`` of them."""
+    return f"(:{REGION_LABEL} {{id: $rid}})-[:SEES]->({var}:{label})"
+
+
+def region_match() -> str:
+    """Binds ``g``, the grant's region node, for the ``in_region`` checks that follow."""
+    return f"MATCH (g:{REGION_LABEL} {{id: $rid}}) "
+
+
+def in_region(var: str) -> str:
+    """True when ``var`` is a member. Written after an index lookup of ``var`` by ``_id``, which is ten
+    times faster than expanding ``SEES`` from the region node first (0.12 ms against 1.18 ms at 100k)."""
+    return f"(g)-[:SEES]->({var})"
+
+
 # Templates -----------------------------------------------------------------------------------------
 
 
 def fulltext_search(scope: CompiledScope, label: str, prop: str) -> str:
-    """Keyword search over one visible property of one visible label. Params: ``$q``, ``$k``."""
+    """Keyword search over one visible property of one visible label. Params: ``$rid``, ``$q``, ``$k``."""
     label = _ident(label, scope.labels, "label")
     prop = _ident(prop, scope.search_props(label), "property")
     return (
-        f"MATCH (n:{label}) SEARCH n IN (FULLTEXT INDEX {fulltext_index(label, prop)} FOR $q LIMIT $k) "
+        f"MATCH {member('n', label)} "
+        f"SEARCH n IN (FULLTEXT INDEX {fulltext_index(label, prop)} FOR $q LIMIT $k) "
         f"SCORE AS score RETURN n._id AS id, score"
     )
 
 
 def vector_search(scope: CompiledScope, label: str, prop: str | None) -> str:
-    """Nearest neighbours of ``$v`` in one vector index the scope allows. Params: ``$v``, ``$k``.
+    """Nearest neighbours of ``$v`` in one vector index the scope allows.
 
-    Relate reports cosine similarity as ``(1 + cos) / 2``, so scores are in [0, 1].
+    Params: ``$rid``, ``$v``, ``$k``. Relate reports cosine similarity as ``(1 + cos) / 2``, so scores
+    are in [0, 1].
     """
     label = _ident(label, scope.labels, "label")
     if prop not in scope.vector_sources(label):
         raise QueryError(f"vector index {vector_index(label, prop)} is not allowed here")
     return (
-        f"MATCH (n:{label}) SEARCH n IN (VECTOR INDEX {vector_index(label, prop)} FOR $v LIMIT $k) "
+        f"MATCH {member('n', label)} "
+        f"SEARCH n IN (VECTOR INDEX {vector_index(label, prop)} FOR $v LIMIT $k) "
         f"SCORE AS score RETURN n._id AS id, score"
     )
 
 
+def exact_keys(scope: CompiledScope, label: str) -> str:
+    """Members of one label whose key is one of some words. Params: ``$rid``, ``$words``.
+
+    A scope always shows a label's key (``compile_scope`` refuses one that hides it), so matching on
+    the key reads nothing hidden.
+    """
+    label = _ident(label, scope.labels, "label")
+    key = _ident(scope.schema.label(label).key, scope.visible_props(label), "property")
+    return (
+        f"{region_match()}MATCH (n:{label}) WHERE n.{key} IN $words AND {in_region('n')} "
+        f"RETURN n._id AS id, n.{key} AS key"
+    )
+
+
 def fetch_props(scope: CompiledScope, label: str, props: Iterable[str]) -> str:
-    """Selected visible properties of nodes by id. Params: ``$ids``."""
+    """Selected visible properties of members by id. Params: ``$rid``, ``$ids``."""
     label = _ident(label, scope.labels, "label")
     names = [_ident(p, scope.visible_props(label), "property") for p in props]
     projection = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
-    return f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {projection} AS props"
+    return (
+        f"{region_match()}MATCH (n:{label}) WHERE n._id IN $ids AND {in_region('n')} "
+        f"RETURN n._id AS id, {projection} AS props"
+    )
 
 
 def neighbor_edges(scope: CompiledScope, label: str) -> str:
-    """Edges at one node that the scope allows, in the directions it allows.
+    """Edges at one member that the scope allows, in the directions it allows, to other members.
 
-    Params: ``$id``, ``$out_types``, ``$in_types``, ``$labels``.
+    Params: ``$rid``, ``$id``, ``$out_types``, ``$in_types``, ``$labels``.
     """
     label = _ident(label, scope.labels, "label")
     return (
-        f"MATCH (a:{label} {{_id: $id}})-[r]-(b) "
+        f"{region_match()}MATCH (a:{label} {{_id: $id}}) WHERE {in_region('a')} "
+        f"MATCH (a)-[r]-(b) "
         f"WHERE ((startNode(r) = a AND type(r) IN $out_types) OR (endNode(r) = a AND type(r) IN $in_types)) "
-        f"AND any(l IN labels(b) WHERE l IN $labels) "
+        f"AND any(l IN labels(b) WHERE l IN $labels) AND {in_region('b')} "
         f"RETURN type(r) AS type, startNode(r) = a AS out, b._id AS id, labels(b) AS labels"
     )
 
 
 def goal_scores(scope: CompiledScope, label: str, prop: str | None, dimensions: int) -> str:
-    """How well each of some nodes matches a goal vector, by one vector the scope allows.
+    """How well each of some members matches a goal vector, by one vector the scope allows.
 
-    Params: ``$ids``, ``$g``. Like ``SEARCH``, ``vector.similarity.cosine`` returns ``(1 + cos) / 2``.
+    Params: ``$rid``, ``$ids``, ``$g``. Like ``SEARCH``, ``vector.similarity.cosine`` returns
+    ``(1 + cos) / 2``.
     """
     label = _ident(label, scope.labels, "label")
     if prop not in scope.vector_sources(label):
@@ -146,29 +197,33 @@ def goal_scores(scope: CompiledScope, label: str, prop: str | None, dimensions: 
         raise QueryError("dimensions must be a positive whole number")
     vec = vector_property(prop)
     return (
-        f"MATCH (n:{label}) WHERE n._id IN $ids AND n.{vec} IS NOT NULL "
+        f"{region_match()}MATCH (n:{label}) WHERE n._id IN $ids AND {in_region('n')} "
+        f"AND n.{vec} IS NOT NULL "
         f"RETURN n._id AS id, vector.similarity.cosine(n.{vec}, vector($g, {dimensions}, FLOAT32)) AS score"
     )
 
 
 def shortest_paths(scope: CompiledScope, from_label: str, to_label: str, max_hops: int) -> str:
-    """Every shortest path between two nodes that uses only allowed types, in allowed directions,
-    through allowed labels. Params: ``$a``, ``$b``, ``$out_types``, ``$in_types``, ``$labels``.
+    """Every shortest path between two members that uses only allowed types, in allowed directions,
+    through members of allowed labels. Params: ``$rid``, ``$a``, ``$b``, ``$out_types``,
+    ``$in_types``, ``$labels``.
 
     Each step of the quantified pattern checks its own direction against the node it leaves from
-    (``x``), so a type allowed only "out" is never walked backwards. The hop bound must be a literal in
-    Relate's grammar, so it is a checked whole number.
+    (``x``), so a type allowed only "out" is never walked backwards, and checks that the node it
+    reaches (``y``) is a member, so no path passes outside the region even for one step. The hop bound
+    must be a literal in Relate's grammar, so it is a checked whole number.
     """
     a = _ident(from_label, scope.labels, "label")
     b = _ident(to_label, scope.labels, "label")
     if isinstance(max_hops, bool) or not isinstance(max_hops, int) or not 1 <= max_hops <= 64:
         raise QueryError("max_hops must be a whole number from 1 to 64")
     return (
-        f"MATCH p = ALL SHORTEST (a:{a} {{_id: $a}}) "
+        f"{region_match()}MATCH (a:{a} {{_id: $a}}) WHERE {in_region('a')} "
+        f"MATCH (b:{b} {{_id: $b}}) WHERE {in_region('b')} "
+        f"MATCH p = ALL SHORTEST (a) "
         f"((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) "
         f"OR (endNode(r) = x AND type(r) IN $in_types)) "
-        f"AND any(l IN labels(y) WHERE l IN $labels)){{1,{max_hops}}} "
-        f"(b:{b} {{_id: $b}}) "
+        f"AND any(l IN labels(y) WHERE l IN $labels) AND {in_region('y')}){{1,{max_hops}}} (b) "
         f"RETURN [n IN nodes(p) | n._id] AS nodes, "
         f"[r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges "
         f"LIMIT 256"
@@ -176,11 +231,14 @@ def shortest_paths(scope: CompiledScope, from_label: str, to_label: str, max_hop
 
 
 def edge_exists(scope: CompiledScope, rel: str, from_label: str, to_label: str) -> str:
-    """Whether one relationship still exists between two nodes. Params: ``$a``, ``$b``."""
+    """Whether one relationship still exists between two members. Params: ``$rid``, ``$a``, ``$b``."""
     rel = _ident(rel, scope.all_types, "relationship type")
     a = _ident(from_label, scope.labels, "label")
     b = _ident(to_label, scope.labels, "label")
-    return f"MATCH (a:{a} {{_id: $a}})-[r:{rel}]->(b:{b} {{_id: $b}}) RETURN count(r) AS n"
+    return (
+        f"{region_match()}MATCH (a:{a} {{_id: $a}}) WHERE {in_region('a')} "
+        f"MATCH (a)-[r:{rel}]->(b:{b} {{_id: $b}}) WHERE {in_region('b')} RETURN count(r) AS n"
+    )
 
 
 # Projection ----------------------------------------------------------------------------------------
@@ -218,16 +276,21 @@ def title_line(scope: CompiledScope, label: str, props: Mapping[str, Any], fallb
 
 __all__ = [
     "MAX_TERMS",
+    "REGION_LABEL",
     "QueryError",
     "edge_exists",
+    "exact_keys",
     "fetch_props",
     "fulltext_search",
     "goal_scores",
+    "in_region",
     "jsonable",
     "keyword_query",
     "keyword_terms",
+    "member",
     "neighbor_edges",
     "project",
+    "region_match",
     "shortest_paths",
     "title_line",
     "vector_search",

@@ -9,13 +9,25 @@ from typing import Any
 
 import pytest
 
-from edgewise import Edgewise, FastEmbedder, HashEmbedder, Home, Schema, Store, compile_scope, grant_for_store
+from edgewise import (
+    Edgewise,
+    FastEmbedder,
+    HashEmbedder,
+    Home,
+    Schema,
+    Store,
+    compile_scope,
+    grant_for_store,
+    region,
+)
 from edgewise.scope import CompiledScope, Scope
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "edgewise.schema.toml"
 SCOPES = ROOT / "scopes"
 DIMS = 64
+# The scopes in scopes/ written for this schema (the pawl-* ones are for pawl.schema.toml).
+STORE_SCOPES = ("no-people", "open", "project-only")
 
 
 def test_schema() -> Schema:
@@ -128,7 +140,8 @@ def build_store(
     store_id: str = "test-store",
     real_model: bool = False,
 ) -> Path:
-    """Build the workspace at ``path``. ``changes`` maps a node id to property overrides.
+    """Build the workspace at ``path``, with the region of every scope in ``STORE_SCOPES``. ``changes``
+    maps a node id to property overrides.
 
     ``real_model`` uses the default schema and the local embedding model instead of hashing.
     """
@@ -146,6 +159,9 @@ def build_store(
             store.add_nodes(label, out)
         for rel, pairs in EDGES.items():
             store.add_edges(rel, pairs)
+        for name in STORE_SCOPES:
+            compiled = compile_scope(Scope.load(SCOPES / f"{name}.toml"), schema)
+            region.write(store, compiled, region.compute(store, compiled))
     return path
 
 

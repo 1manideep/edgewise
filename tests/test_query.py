@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from datetime import UTC, datetime
 
 import pytest
@@ -72,11 +73,49 @@ def test_templates_only_build_inside_the_scope() -> None:
 def test_templates_use_parameters_for_values() -> None:
     np = scope("no-people")
     cy = query.fetch_props(np, "Ticket", ["key", "title"])
-    assert cy == "MATCH (n:Ticket) WHERE n._id IN $ids RETURN n._id AS id, n {.key, .title} AS props"
+    assert cy == (
+        "MATCH (g:EwRegion {id: $rid}) MATCH (n:Ticket) WHERE n._id IN $ids AND (g)-[:SEES]->(n) "
+        "RETURN n._id AS id, n {.key, .title} AS props"
+    )
     assert query.fetch_props(np, "Ticket", []).endswith("{} AS props")
     nb = query.neighbor_edges(np, "Ticket")
     for param in ("$id", "$out_types", "$in_types", "$labels"):
         assert param in nb
+
+
+def test_every_template_reads_through_the_region() -> None:
+    np = scope("no-people")
+    templates = {
+        "fulltext_search": query.fulltext_search(np, "Ticket", "title"),
+        "vector_search": query.vector_search(np, "Ticket", "title"),
+        "exact_keys": query.exact_keys(np, "Ticket"),
+        "fetch_props": query.fetch_props(np, "Ticket", ["key"]),
+        "neighbor_edges": query.neighbor_edges(np, "Ticket"),
+        "goal_scores": query.goal_scores(np, "Ticket", "title", 8),
+        "shortest_paths": query.shortest_paths(np, "Ticket", "Project", 3),
+        "edge_exists": query.edge_exists(np, "IN_PROJECT", "Ticket", "Project"),
+    }
+    joins = {
+        "fulltext_search": 1,
+        "vector_search": 1,
+        "exact_keys": 1,
+        "fetch_props": 1,
+        "neighbor_edges": 2,  # the start and every neighbor
+        "goal_scores": 1,
+        "shortest_paths": 3,  # both ends and every step of the path
+        "edge_exists": 2,
+    }
+    for name, cy in templates.items():
+        assert "{id: $rid}" in cy, name
+        assert cy.count(":SEES]->") == joins[name], name
+    # A new template must be added here, so it cannot skip the join unnoticed.
+    takes_scope = {
+        name
+        for name in query.__all__
+        if inspect.isfunction(fn := getattr(query, name))
+        and next(iter(inspect.signature(fn).parameters), None) == "scope"
+    }
+    assert takes_scope - {"project", "title_line"} == set(templates)
 
 
 def test_project_and_title() -> None:

@@ -56,7 +56,9 @@ def test_agent_supplied_scope_is_ignored(store_path: Path, home: Home) -> None:
     grant = _grant(home, store_path, "no-people")
     gate = Gate(home, grant, load_agent(home, "tester"), grant.store_id)
     # The agent claims a wider scope; the gate replaces it with the grant's own before Ratchet sees it.
-    decision = gate.authorize("find", {"text": "x", "scope": "open", "scope_digest": "forged"})
+    decision = gate.authorize(
+        "find", {"text": "x", "scope": "open", "scope_digest": "forged", "region": "open@forged"}
+    )
     assert decision.allowed
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
         s = ew.begin("q")
@@ -66,13 +68,43 @@ def test_agent_supplied_scope_is_ignored(store_path: Path, home: Home) -> None:
 
 def test_a_token_for_another_scope_is_denied(store_path: Path, home: Home) -> None:
     narrow = _grant(home, store_path, "no-people")
+    wide = _grant(home, store_path, "open")
     open_text = (SCOPES / "open.toml").read_text()
     open_scope = Scope.from_toml(open_text)
-    # Swap the scope in the grant file for the open one, digest and all: the token still says no-people.
-    forged = replace(narrow, scope_id="open", scope_toml=open_text, scope_digest=scope_digest(open_scope))
+    # Swap the scope in the grant file for the open one, digest and region and all: the file is
+    # consistent, but the token still says no-people, so Ratchet refuses the first call.
+    forged = replace(
+        narrow,
+        scope_id="open",
+        scope_toml=open_text,
+        scope_digest=scope_digest(open_scope),
+        region_id=wide.region_id,
+    )
     with Edgewise.open(store_path, grant=forged, home=home) as ew, pytest.raises(EdgewiseDenied) as e:
         ew.begin("q")
     assert e.value.reason == "CAVEAT_NOT_SATISFIED"
+
+
+def test_the_token_binds_the_region(store_path: Path, home: Home) -> None:
+    grant = _grant(home, store_path, "no-people")
+    assert grant.region_id.startswith("no-people@")
+    assert json.loads(home.grant_path("tester", "no-people").read_text())["region"] == grant.region_id
+    # A grant file pointed at another region is refused by Ratchet, even past the walker's own check.
+    moved = replace(grant, region_id="no-people@000000000000")
+    gate = Gate(home, moved, load_agent(home, "tester"), grant.store_id)
+    decision = gate.authorize("find", {"text": "x"})
+    assert not decision.allowed
+    assert decision.reason_code == "CAVEAT_NOT_SATISFIED"
+
+
+def test_a_scope_swap_that_keeps_the_old_region_is_refused_at_open(store_path: Path, home: Home) -> None:
+    narrow = _grant(home, store_path, "no-people")
+    open_text = (SCOPES / "open.toml").read_text()
+    forged = replace(
+        narrow, scope_id="open", scope_toml=open_text, scope_digest=scope_digest(Scope.from_toml(open_text))
+    )
+    with pytest.raises(EdgewiseError, match="region in this grant file does not match its scope"):
+        Edgewise.open(store_path, grant=forged, home=home)
 
 
 def test_an_edited_scope_in_the_grant_file_is_refused(store_path: Path, home: Home) -> None:
@@ -196,7 +228,7 @@ def test_bad_inputs(store_path: Path, home: Home, tmp_path: Path) -> None:
     with pytest.raises(GrantError, match="not a valid grant file"):
         Grant.load(tmp_path / "junk.token")
     (tmp_path / "v9.token").write_text(json.dumps({"version": 9}))
-    with pytest.raises(GrantError, match="unknown grant version"):
+    with pytest.raises(GrantError, match="from another version of Edgewise"):
         Grant.load(tmp_path / "v9.token")
     scope = Scope.from_toml((SCOPES / "open.toml").read_text())
     with pytest.raises(GrantError, match="must be positive"):

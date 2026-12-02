@@ -15,6 +15,7 @@ from .grants import (
     new_agent,
     revoke,
 )
+from .region import Region, RegionError
 from .schema import Schema, SchemaError
 from .scope import CompiledScope, Limits, Scope, ScopeError, compile_scope, load_scope
 from .store import Store, StoreError, StoreMeta
@@ -57,6 +58,8 @@ __all__ = [
     "PathResult",
     "PathView",
     "Receipt",
+    "Region",
+    "RegionError",
     "Schema",
     "SchemaError",
     "Scope",

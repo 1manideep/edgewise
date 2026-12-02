@@ -1,10 +1,18 @@
 """The walker: the only way an agent reaches the graph.
 
 Every call goes through the gate (Ratchet authorizes it against the agent's grant), then through the
-compiled scope (labels, relationship types and directions, properties), then is charged to the
-session's budget, and leaves a receipt. An agent opens a session for one question, finds entry points
-with ``find``, walks with ``neighbors`` and ``next_hop``, joins two nodes with ``path``, and ends. It
-can only name nodes this session has already returned to it.
+compiled scope (labels, relationship types and directions, properties) and the grant's region, then is
+charged to the session's budget, and leaves a receipt.
+
+The region is enforced twice, by checks that share no code. Every query template joins against the
+region's ``SEES`` links (``query.py``), and every id a query returns is checked again here against the
+member set loaded at open (``_member``). A drop by the second check means the first one failed: the
+item is left out, the call's receipt records a ``REGION_GUARD`` alarm, and the agent sees nothing
+different, so the check cannot be used as an oracle.
+
+An agent opens a session for one question, finds entry points with ``find``, walks with ``neighbors``
+and ``next_hop``, joins two nodes with ``path``, and ends. It can only name nodes this session has
+already returned to it.
 """
 
 from __future__ import annotations
@@ -27,6 +35,7 @@ from ratchet_core import WorkloadIdentity
 from . import provenance, query
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
+from .region import Region, RegionError, open_region
 from .scope import CompiledScope, Direction, Limits, compile_scope
 from .store import Store
 
@@ -229,6 +238,14 @@ class Edgewise:
         self.store = store
         self.gate = gate
         self.scope: CompiledScope = compile_scope(gate.grant.scope(), store.schema)
+        if gate.grant.region_id != self.scope.region_id:
+            raise EdgewiseError("The region in this grant file does not match its scope.")
+        try:
+            self.region: Region
+            self.region, self.members = open_region(store, self.scope)
+        except RegionError as e:
+            raise EdgewiseError(str(e)) from e
+        self._guard_drops = 0
         self.embedder = embedder or embedder_for(
             store.meta.embedding_model, int(store.meta.embedding_dimensions)
         )
@@ -296,11 +313,20 @@ class Edgewise:
             session.receipts += 1
         if error is not None:
             body["error"] = error
+        self._alarm(body)
         reason = "REFUSED" if error else "BUDGET_EXHAUSTED" if step and step.budget_exhausted else "OK"
         self.gate.receipt(tool, body, reason)
 
+    def _alarm(self, body: dict[str, Any]) -> None:
+        """Add the second check's drops in this call, if any, to the receipt body, and reset them."""
+        if self._guard_drops:
+            body["alarm"] = "REGION_GUARD"
+            body["dropped"] = self._guard_drops
+        self._guard_drops = 0
+
     def _run(self, tool: str, args: dict[str, Any], sid: Any, work: Callable[[Session], R]) -> R:
         self._authorize(tool, args)
+        self._guard_drops = 0
         session: Session | None = None
         try:
             session = self.session(sid)
@@ -443,13 +469,11 @@ class Edgewise:
                     except EmbedderUnavailable:
                         meaning_off = True
                         break
-                rows = self.store.run(
-                    query.vector_search(self.scope, label, prop), {"v": query_vector, "k": depth}
-                )
-                _keep_best(vector_best, rows)
+                rows = self._q(query.vector_search(self.scope, label, prop), {"v": query_vector, "k": depth})
+                _keep_best(vector_best, self._admit(rows))
             if terms:
                 for prop in self.scope.search_props(label):
-                    _keep_best(keyword_best, self._keyword(label, prop, terms, depth))
+                    _keep_best(keyword_best, self._admit(self._keyword(label, prop, terms, depth)))
 
         fused = [node_id for node_id, _ in rrf([ranked(vector_best), ranked(keyword_best)])]
         exact = self._exact(text, wanted)
@@ -483,11 +507,7 @@ class Edgewise:
         lowered = text.lower()
         found: dict[str, int] = {}
         for label in labels:
-            key = self.scope.schema.label(label).key
-            rows = self.store.run(
-                f"MATCH (n:{label}) WHERE n.{key} IN $words RETURN n._id AS id, n.{key} AS key",
-                {"words": words},
-            )
+            rows = self._admit(self._q(query.exact_keys(self.scope, label), {"words": words}))
             for r in rows:
                 found[str(r["id"])] = lowered.find(str(r["key"]).lower())
         return sorted(found, key=lambda i: (found[i], i))
@@ -495,20 +515,20 @@ class Edgewise:
     def _keyword(self, label: str, prop: str, terms: list[str], depth: int) -> list[dict[str, Any]]:
         cypher = query.fulltext_search(self.scope, label, prop)
         try:
-            return self.store.run(cypher, {"q": query.keyword_query(terms), "k": depth})
+            return self._q(cypher, {"q": query.keyword_query(terms), "k": depth})
         except relate.ProgrammingError:
             # A term Relate's query parser still rejects (an unusual script, say). Keep the terms
             # that parse on their own rather than failing the whole search.
             usable = []
             for term in terms:
                 try:
-                    self.store.run(cypher, {"q": query.keyword_query([term]), "k": 1})
+                    self._q(cypher, {"q": query.keyword_query([term]), "k": 1})
                     usable.append(term)
                 except relate.ProgrammingError:
                     continue
             if not usable:
                 return []
-            return self.store.run(cypher, {"q": query.keyword_query(usable), "k": depth})
+            return self._q(cypher, {"q": query.keyword_query(usable), "k": depth})
 
     # neighbors -------------------------------------------------------------------------------------
 
@@ -567,7 +587,7 @@ class Edgewise:
     def _edges(self, here: str, node_id: str, wanted: set[str]) -> list[tuple[str, Direction, str]]:
         out_types = [t for t in self.scope.types("out") if t in wanted]
         in_types = [t for t in self.scope.types("in") if t in wanted]
-        rows = self.store.run(
+        rows = self._q(
             query.neighbor_edges(self.scope, here),
             {
                 "id": node_id,
@@ -577,7 +597,7 @@ class Edgewise:
             },
         )
         found: set[tuple[str, Direction, str]] = set()
-        for row in rows:
+        for row in self._admit(rows):
             direction: Direction = "out" if row["out"] else "in"
             there = self.store.schema.label_of(str(row["id"]))
             if there is None or there not in row["labels"]:
@@ -646,10 +666,8 @@ class Edgewise:
             by_label.setdefault(str(self.store.schema.label_of(node_id)), []).append(node_id)
         for label, label_ids in by_label.items():
             for prop in self.scope.vector_sources(label):
-                rows = self.store.run(
-                    query.goal_scores(self.scope, label, prop, dims), {"ids": label_ids, "g": g}
-                )
-                _keep_best(scores, rows)
+                rows = self._q(query.goal_scores(self.scope, label, prop, dims), {"ids": label_ids, "g": g})
+                _keep_best(scores, self._admit(rows))
         missing = [i for i in ids if i not in scores]
         if missing:
             titles = self._views(missing, full=False)
@@ -688,7 +706,7 @@ class Edgewise:
                 session_id=s.id, path=None, budget=s.budget, budget_exhausted=True, message=NO_HOPS
             )
 
-        rows = self.store.run(
+        rows = self._q(
             query.shortest_paths(self.scope, a, b, bound),
             {
                 "a": from_id,
@@ -737,8 +755,11 @@ class Edgewise:
         return PathResult(session_id=s.id, path=PathView(nodes=ordered, edges=edges), budget=s.budget)
 
     def _path_ok(self, nodes: list[str], edges: list[tuple[str, str, str]]) -> bool:
-        """Check every step of a path against the scope again, independently of the query."""
+        """Check every step of a path against the scope and the region again, independently of the
+        query."""
         if len(nodes) != len(edges) + 1:
+            return False
+        if not all(self._member(n) for n in nodes):
             return False
         for i, (start, rel, end) in enumerate(edges):
             here, there = nodes[i], nodes[i + 1]
@@ -823,21 +844,27 @@ class Edgewise:
                 continue
             if not (self.scope.edge_ok(rel, "out", la, lb) or self.scope.edge_ok(rel, "in", lb, la)):
                 continue
-            found = self.store.run(query.edge_exists(self.scope, rel, la, lb), {"a": a, "b": b})
+            if not (self._member(a) and self._member(b)):
+                continue
+            found = self._q(query.edge_exists(self.scope, rel, la, lb), {"a": a, "b": b})
             if found and int(found[0]["n"]) > 0:
                 holding.append((a, rel, b))
         visible = [
-            n for n in record.nodes if (lab := self.store.schema.label_of(n)) and lab in self.scope.labels
+            n
+            for n in record.nodes
+            if (lab := self.store.schema.label_of(n)) and lab in self.scope.labels and self._member(n)
         ]
         views = self._views(visible, full=False)
         nodes = [n for n in visible if n in views]
         lost = len(record.edges) - len(holding) + len(record.nodes) - len(nodes)
         message = f"{lost} part{'s' if lost != 1 else ''} of this path no longer hold." if lost else None
-        self.gate.receipt(
-            "why",
-            {"session_id": record.session_id, "nodes": nodes, "edges": [list(e) for e in holding]},
-            "OK",
-        )
+        body: dict[str, Any] = {
+            "session_id": record.session_id,
+            "nodes": nodes,
+            "edges": [list(e) for e in holding],
+        }
+        self._alarm(body)
+        self.gate.receipt("why", body, "OK")
         return WhyResult(
             answer_id=record.answer_id,
             text=record.text,
@@ -845,6 +872,23 @@ class Edgewise:
             path=PathView(nodes=[views[n] for n in nodes], edges=holding),
             message=message,
         )
+
+    # The region ------------------------------------------------------------------------------------
+
+    def _q(self, cypher: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """Run a template from ``query.py`` with the grant's region as ``$rid``."""
+        return self.store.run(cypher, {**params, "rid": self.region.id})
+
+    def _member(self, node_id: str) -> bool:
+        """The second check: is ``node_id`` one of the region's members, as loaded at open?"""
+        if node_id in self.members:
+            return True
+        self._guard_drops += 1
+        return False
+
+    def _admit(self, rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The rows whose ``id`` passes the second check, in order."""
+        return [row for row in rows if self._member(str(row["id"]))]
 
     # Helpers ---------------------------------------------------------------------------------------
 
@@ -894,8 +938,8 @@ class Edgewise:
         views: dict[str, NodeView] = {}
         for label, label_ids in by_label.items():
             names = self.scope.visible_props(label) if full else self.scope.title_props(label)
-            rows = self.store.run(query.fetch_props(self.scope, label, names), {"ids": label_ids})
-            for row in rows:
+            rows = self._q(query.fetch_props(self.scope, label, names), {"ids": label_ids})
+            for row in self._admit(rows):
                 raw = dict(row["props"])
                 node_id = str(row["id"])
                 views[node_id] = NodeView(

@@ -11,10 +11,11 @@ Local state lives in an Edgewise home (``$EDGEWISE_HOME``, default ``./.edgewise
     revoked.json              revoked token ids and roots, read on every check
     audit.jsonl               the hash-chained audit log (Ratchet's decisions and Edgewise's receipts)
 
-A grant pins its scope twice over. The token carries ``scope`` (the id) and ``scope_digest`` (a hash of
-the scope's content) as argument constraints, and the gate adds both to every call from the grant
-itself, never from the agent. Editing the scope text in a grant file, or presenting a token with a
-different scope, fails authorization.
+A grant pins its scope three times over. The token carries ``scope`` (the id), ``scope_digest`` (a hash
+of the scope's content) and ``region`` (the id of the stored region its rule gives, see region.py) as
+argument constraints, and the gate adds all three to every call from the grant itself, never from the
+agent. Editing the scope text in a grant file, or presenting a token with a different scope or region,
+fails authorization.
 """
 
 from __future__ import annotations
@@ -61,7 +62,7 @@ from .scope import Scope
 
 TOOLS = ("begin", "find", "neighbors", "next_hop", "path", "answer", "why", "end")
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
-GRANT_VERSION = 1
+GRANT_VERSION = 2
 
 
 class GrantError(ValueError):
@@ -220,6 +221,7 @@ class Grant:
     store_id: str
     scope_id: str
     scope_digest: str
+    region_id: str
     scope_toml: str
     token: Token
     issued_at: str
@@ -249,6 +251,7 @@ class Grant:
                 "store_id": self.store_id,
                 "scope_id": self.scope_id,
                 "scope_digest": self.scope_digest,
+                "region": self.region_id,
                 "issued_at": self.issued_at,
                 "expires_at": datetime.fromtimestamp(self.expires_at, UTC).isoformat(),
                 "token_id": self.token_id,
@@ -267,13 +270,14 @@ class Grant:
         try:
             body = json.loads(Path(path).read_text())
             if body.get("version") != GRANT_VERSION:
-                raise GrantError(f"{path}: unknown grant version")
+                raise GrantError(f"{path} is from another version of Edgewise; issue a new grant.")
             return cls(
                 agent=str(body["agent"]),
                 fingerprint=str(body["fingerprint"]),
                 store_id=str(body["store_id"]),
                 scope_id=str(body["scope_id"]),
                 scope_digest=str(body["scope_digest"]),
+                region_id=str(body["region"]),
                 scope_toml=str(body["scope"]),
                 token=deserialize_token(str(body["token"])),
                 issued_at=str(body["issued_at"]),
@@ -316,6 +320,7 @@ def issue_grant(
             resource_caveat(re.escape(_resource(store_id))),
             arg_constraint_caveat("scope", equals=scope.id),
             arg_constraint_caveat("scope_digest", equals=digest),
+            arg_constraint_caveat("region", equals=scope.region_id),
             max_depth_caveat(0),
         ],
         ttl_seconds=ttl_seconds,
@@ -326,6 +331,7 @@ def issue_grant(
         store_id=store_id,
         scope_id=scope.id,
         scope_digest=digest,
+        region_id=scope.region_id,
         scope_toml=scope_toml,
         token=token,
         issued_at=datetime.now(UTC).replace(microsecond=0).isoformat(),
@@ -401,8 +407,13 @@ class Gate:
         self.broker.identity_registry.register(identity)
 
     def authorize(self, tool: str, args: Mapping[str, Any]) -> Decision:
-        # The scope comes from the grant, never from the agent: any agent-supplied value is replaced.
-        call_args = {**args, "scope": self.grant.scope_id, "scope_digest": self.grant.scope_digest}
+        # The scope and region come from the grant, never from the agent: agent values are replaced.
+        call_args = {
+            **args,
+            "scope": self.grant.scope_id,
+            "scope_digest": self.grant.scope_digest,
+            "region": self.grant.region_id,
+        }
         return self.broker.authorize(
             self.grant.token,
             presenting_identity=self.identity,
@@ -435,15 +446,18 @@ def grant_for_store(
     save: bool = True,
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
-    creates the agent if it does not exist yet, and saves the grant under the home."""
+    writes the scope's region into the store if it is not there yet, creates the agent if it does not
+    exist yet, and saves the grant under the home."""
+    from .region import ensure
     from .scope import compile_scope
     from .store import Store
 
     text = Path(scope_path).read_text(encoding="utf-8")
     scope = Scope.from_toml(text)
     with Store.open(store_path, read_only=True) as store:
-        compile_scope(scope, store.schema)
+        compiled = compile_scope(scope, store.schema)
         store_id = store.meta.store_id
+    ensure(store_path, compiled)
     if not home.agent_path(agent).exists():
         new_agent(home, agent)
     grant = issue_grant(

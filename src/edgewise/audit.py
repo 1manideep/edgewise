@@ -37,6 +37,10 @@ class Receipt(BaseModel):
     hops: int = 0
     budget: dict[str, int] | None = None
     error: str | None = None
+    # Set only when the second region check dropped rows the first check let through: the join and
+    # the member list disagree, which never happens unless the store or the code is wrong.
+    alarm: str | None = None
+    dropped: int = 0
 
 
 class ChainCheck(BaseModel):
@@ -82,6 +86,8 @@ def read_receipts(path: str | Path, after: int = 0) -> list[Receipt]:
                     hops=int(body.get("hops", 0)),
                     budget=body.get("budget"),
                     error=body.get("error"),
+                    alarm=body.get("alarm"),
+                    dropped=int(body.get("dropped", 0)),
                 )
             )
     return out

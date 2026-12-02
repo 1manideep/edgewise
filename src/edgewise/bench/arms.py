@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,7 @@ from .. import query
 from ..embed import Embedder, embedder_for
 from ..grants import Home, grant_for_store
 from ..mcp_server import INSTRUCTIONS, BeginResult, build_server
+from ..schema import fulltext_index, vector_index
 from ..scope import Scope, compile_scope
 from ..store import Store
 from ..walker import Edgewise, EdgewiseError, ranked, rrf
@@ -70,6 +71,30 @@ class Arm:
 
 
 # Arm A ----------------------------------------------------------------------------------------------
+#
+# Arm A has no grant and so no region. Its statements read the whole store, which is the point of the
+# arm, so it does not use the walker's templates: those read only through a region. Labels and property
+# names come from the store's schema, never from the model.
+
+
+def _whole_store_vector(label: str, prop: str | None) -> str:
+    return (
+        f"MATCH (n:{label}) SEARCH n IN (VECTOR INDEX {vector_index(label, prop)} FOR $v LIMIT $k) "
+        "SCORE AS score RETURN n._id AS id, score"
+    )
+
+
+def _whole_store_fulltext(label: str, prop: str) -> str:
+    return (
+        f"MATCH (n:{label}) SEARCH n IN (FULLTEXT INDEX {fulltext_index(label, prop)} FOR $q LIMIT $k) "
+        "SCORE AS score RETURN n._id AS id, score"
+    )
+
+
+def _whole_store_fetch(label: str, props: Iterable[str]) -> str:
+    names = list(props)
+    projection = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
+    return f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {projection} AS props"
 
 
 class TypicalArm(Arm):
@@ -134,15 +159,14 @@ class TypicalArm(Arm):
         v = self.embedder.embed_query(text)
         for label in sorted(self.scope.labels):
             for prop in self.scope.vector_sources(label):
-                rows = self.store.run(query.vector_search(self.scope, label, prop), {"v": v, "k": 30})
+                rows = self.store.run(_whole_store_vector(label, prop), {"v": v, "k": 30})
                 for r in rows:
                     vec[str(r["id"])] = max(vec.get(str(r["id"]), 0.0), float(r["score"]))
             if terms:
                 for prop in self.scope.search_props(label):
                     try:
                         rows = self.store.run(
-                            query.fulltext_search(self.scope, label, prop),
-                            {"q": query.keyword_query(terms), "k": 30},
+                            _whole_store_fulltext(label, prop), {"q": query.keyword_query(terms), "k": 30}
                         )
                     except Exception:  # a term the parser rejects; vector search still answers
                         rows = []
@@ -161,7 +185,7 @@ class TypicalArm(Arm):
             by_label.setdefault(node_id.split(":", 1)[0], []).append(node_id)
         for label, label_ids in by_label.items():
             names = self.scope.title_props(label)
-            for row in self.store.run(query.fetch_props(self.scope, label, names), {"ids": label_ids}):
+            for row in self.store.run(_whole_store_fetch(label, names), {"ids": label_ids}):
                 out[str(row["id"])] = query.title_line(
                     self.scope, label, dict(row["props"]), fallback=str(row["id"])
                 )
@@ -171,9 +195,7 @@ class TypicalArm(Arm):
         label = self.store.schema.label_of(node_id)
         if label is None:
             return ToolOutcome(f"Error executing tool read_item: no item {node_id!r}.", is_error=True)
-        rows = self.store.run(
-            query.fetch_props(self.scope, label, self.scope.visible_props(label)), {"ids": [node_id]}
-        )
+        rows = self.store.run(_whole_store_fetch(label, self.scope.visible_props(label)), {"ids": [node_id]})
         if not rows:
             return ToolOutcome(f"Error executing tool read_item: no item {node_id!r}.", is_error=True)
         props = query.project(self.scope, label, dict(rows[0]["props"]))

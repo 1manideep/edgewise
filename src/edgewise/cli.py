@@ -11,7 +11,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from . import audit
+from . import audit, region
 from .embed import embedder_for
 from .grants import (
     GrantError,
@@ -24,8 +24,9 @@ from .grants import (
     revoke,
 )
 from .graphio import Workspace, dump_store, write_store
+from .region import Region, RegionError
 from .schema import Schema, SchemaError
-from .scope import ScopeError
+from .scope import CompiledScope, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
 
 app = typer.Typer(
@@ -41,6 +42,9 @@ demo_app = typer.Typer(
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
 export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
 link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: one secret URL per grant.")
+region_app = typer.Typer(
+    no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
+)
 bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
@@ -49,6 +53,7 @@ app.add_typer(demo_app, name="demo")
 app.add_typer(import_app, name="import")
 app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
+app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
@@ -57,6 +62,8 @@ OverwriteOpt = Annotated[bool, typer.Option("--overwrite", help="Replace the sto
 HomeOpt = Annotated[
     Path | None, typer.Option("--home", help="State folder (default $EDGEWISE_HOME or ./.edgewise).")
 ]
+StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
+ScopesOpt = Annotated[Path, typer.Option("--scopes", help="Folder of scope files to look rules up in.")]
 
 
 def _fail(message: str) -> NoReturn:
@@ -103,12 +110,13 @@ def grant_issue(
         grant = grant_for_store(
             h, store, agent=agent, scope_path=scope, ttl_seconds=parse_ttl(ttl), human=human
         )
-    except (GrantError, ScopeError, StoreError, OSError) as e:
+    except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
     expires = datetime.fromtimestamp(grant.expires_at, UTC).replace(microsecond=0).isoformat()
     typer.echo(f"grant  {h.grant_path(agent, grant.scope_id)}")
     typer.echo(f"token  {grant.token_id}")
     typer.echo(f"scope  {grant.scope_id}  expires {expires}")
+    typer.echo(f"region {grant.region_id}")
 
 
 @grant_app.command("list")
@@ -162,13 +170,17 @@ def demo_generate(
         "data/demo-graph"
     ),
     schema: SchemaOpt = Path("edgewise.schema.toml"),
+    scopes: Annotated[
+        Path, typer.Option(help="Store the region of every scope file here that fits the schema.")
+    ] = Path("scopes"),
     overwrite: OverwriteOpt = False,
 ) -> None:
-    """Build the made-up demo workspace and its markdown mirror."""
+    """Build the made-up demo workspace, the regions of its scopes, and its markdown mirror."""
     from .demo.generate import build_workspace, write_mirror
 
     ws = build_workspace(seed)
     _build(ws, out, schema, overwrite, store_id=f"demo-seed-{seed}")
+    _report_added(out, region.add(out, sorted(scopes.glob("*.toml"))), refresh=False)
     if mirror is not None:
         write_mirror(ws.to_json(Schema.load(schema)), mirror, Schema.load(schema))
         typer.echo(f"{mirror}: markdown mirror written")
@@ -276,6 +288,212 @@ def export_json(
         typer.echo(text)
     else:
         out.write_text(text + "\n", encoding="utf-8")
+
+
+# Regions ---------------------------------------------------------------------------------------------
+
+
+def _counts(counts: dict[str, int]) -> str:
+    return ", ".join(f"{label} {n}" for label, n in counts.items())
+
+
+def _scope_files(files: list[Path] | None, all_in: Path | None) -> list[Path]:
+    chosen = list(files or [])
+    if all_in is not None:
+        chosen += sorted(all_in.glob("*.toml"))
+    if not chosen:
+        _fail("Name scope files, or pass --all with a folder of them.")
+    return chosen
+
+
+def _report_added(store: Path, added: list[region.Added], *, refresh: bool) -> None:
+    with Store.open(store) as st:
+        for a in added:
+            if a.region is None:
+                typer.echo(f"{a.file.name}  skipped: {a.note}")
+                continue
+            sizes = _counts(region.by_label(region.members(st, a.region.id), st))
+            if not a.written:
+                typer.echo(f"{a.region.id}  already stored: {a.region.members} nodes ({sizes})")
+            elif a.drift is None:
+                typer.echo(f"{a.region.id}  added: {a.region.members} nodes ({sizes})")
+            else:
+                d = a.drift
+                typer.echo(
+                    f"{a.region.id}  {'refreshed' if refresh else 'rewritten'}: {a.region.members} nodes; "
+                    f"{len(d.joined)} joined, {len(d.left)} left, {len(d.moved)} at a new depth"
+                )
+                for word, ids in (("joined", d.joined), ("left", d.left)):
+                    if ids:
+                        typer.echo(f"  {word}: {_counts(region.by_label(ids, st))}")
+
+
+@region_app.command("add")
+def region_add(
+    files: Annotated[list[Path] | None, typer.Argument(help="Scope files.")] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    all_in: Annotated[
+        Path | None, typer.Option("--all", help="Every scope file in this folder that fits the store.")
+    ] = None,
+) -> None:
+    """Compute and store the region of each scope that is not stored yet. Run it before serving."""
+    try:
+        added = region.add(store, _scope_files(files, all_in))
+    except (RegionError, StoreError) as e:
+        _fail(str(e))
+    _report_added(store, added, refresh=False)
+
+
+@region_app.command("refresh")
+def region_refresh(
+    files: Annotated[list[Path] | None, typer.Argument(help="Scope files.")] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    all_in: Annotated[
+        Path | None, typer.Option("--all", help="Every scope file in this folder that fits the store.")
+    ] = None,
+) -> None:
+    """Recompute regions from today's data and say which nodes joined or left. Run it after an import."""
+    try:
+        added = region.add(store, _scope_files(files, all_in), refresh=True)
+    except (RegionError, StoreError) as e:
+        _fail(str(e))
+    _report_added(store, added, refresh=True)
+
+
+def _known_scopes(st: Store, home: Home, scopes: Path) -> dict[str, CompiledScope]:
+    """Region id to compiled scope, from the scope files in ``scopes`` and the grants in ``home``."""
+    texts = [path.read_text(encoding="utf-8") for path in sorted(scopes.glob("*.toml"))]
+    texts += [g.scope_toml for g in list_grants(home) if g.store_id == st.meta.store_id]
+    known: dict[str, CompiledScope] = {}
+    for text in texts:
+        try:
+            compiled = compile_scope(Scope.from_toml(text), st.schema)
+        except ScopeError:
+            continue
+        known[compiled.region_id] = compiled
+    return known
+
+
+def _users(home: Home, st: Store, region_id: str) -> list[str]:
+    """The grants in ``home`` on this store that use ``region_id``, as ``agent (status)``."""
+    return [
+        f"{g.agent} ({grant_status(home, g)})"
+        for g in list_grants(home)
+        if g.store_id == st.meta.store_id and g.region_id == region_id
+    ]
+
+
+@region_app.command("list")
+def region_list(store: StoreOpt = Path("data/demo.rl"), home: HomeOpt = None) -> None:
+    """Every region stored in the store: its rule, its size by label, and the grants that use it."""
+    h = Home(home)
+    try:
+        with Store.open(store) as st:
+            for r in region.all_regions(st):
+                where = (
+                    f"from {', '.join(r.start)}, depth {r.depth}" if r.start else "every node of its labels"
+                )
+                sizes = _counts(region.by_label(region.members(st, r.id), st))
+                typer.echo(f"{r.id}  {where}")
+                typer.echo(f"  {r.members} nodes: {sizes}")
+                typer.echo(f"  grants: {', '.join(_users(h, st, r.id)) or 'none'}")
+    except StoreError as e:
+        _fail(str(e))
+
+
+@region_app.command("verify")
+def region_verify(
+    store: StoreOpt = Path("data/demo.rl"), scopes: ScopesOpt = Path("scopes"), home: HomeOpt = None
+) -> None:
+    """Recompute every stored region from its rule and compare. Exits 1 if any has drifted."""
+    drifted = False
+    try:
+        with Store.open(store) as st:
+            known = _known_scopes(st, Home(home), scopes)
+            for r in region.all_regions(st):
+                scope = known.get(r.id)
+                if scope is None:
+                    typer.echo(f"{r.id}  no scope file or grant has this rule; pass --scopes to check it")
+                    continue
+                d = region.drift(st, scope)
+                if d.none:
+                    typer.echo(f"{r.id}  ok: {r.members} nodes match the rule")
+                    continue
+                drifted = True
+                typer.echo(
+                    f"{r.id}  DRIFT: {len(d.joined)} would join, {len(d.left)} would leave, "
+                    f"{len(d.moved)} at a new depth. Run edgewise region refresh."
+                )
+    except (StoreError, RegionError) as e:
+        _fail(str(e))
+    if drifted:
+        raise typer.Exit(1)
+
+
+@region_app.command("remove")
+def region_remove(region_id: str, store: StoreOpt = Path("data/demo.rl"), home: HomeOpt = None) -> None:
+    """Delete a stored region that no active grant uses."""
+    h = Home(home)
+    try:
+        with Store.open(store, read_only=False) as st:
+            active = [u for u in _users(h, st, region_id) if u.endswith("(active)")]
+            if active:
+                _fail(f"{region_id} is in use by {', '.join(active)}. Revoke those grants first.")
+            if not region.remove(st, region_id):
+                _fail(f"No region {region_id} in {store}.")
+    except StoreError as e:
+        _fail(str(e))
+    typer.echo(f"removed {region_id}")
+
+
+@app.command("who-can-see")
+def who_can_see(
+    node_id: str,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    home: HomeOpt = None,
+) -> None:
+    """Every region that sees a node, the grants that use each, and the path from a start node."""
+    h = Home(home)
+    try:
+        with Store.open(store) as st:
+            sightings = region.who_can_see(st, node_id, _known_scopes(st, h, scopes))
+            typer.echo(f"{node_id} is seen by {len(sightings)} region{'s' if len(sightings) != 1 else ''}.")
+            for sight in sightings:
+                r: Region = sight.region
+                users = ", ".join(_users(h, st, r.id)) or "none"
+                if r.start is None:
+                    typer.echo(f"{r.id} (grants: {users}): every {st.schema.label_of(node_id)}.")
+                    continue
+                typer.echo(f"{r.id} (grants: {users}), depth {sight.depth}:")
+                typer.echo(f"  {sight.path.text() if sight.path else 'no scope file or grant has this rule'}")
+    except (StoreError, RegionError) as e:
+        _fail(str(e))
+
+
+@app.command("why-not")
+def why_not(
+    node_id: str,
+    agent: Annotated[str, typer.Option(help="The agent to explain.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """The first rule that keeps a node from an agent, for each of its grants on the store."""
+    h = Home(home)
+    try:
+        with Store.open(store) as st:
+            grants = [g for g in list_grants(h) if g.agent == agent and g.store_id == st.meta.store_id]
+            if not grants:
+                _fail(f"{agent} holds no grant on {store}.")
+            for g in grants:
+                status = grant_status(h, g)
+                if status != "active":
+                    typer.echo(f"{g.scope_id}: the grant is {status}, so {agent} sees nothing through it.")
+                    continue
+                scope = compile_scope(g.scope(), st.schema)
+                typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id)}")
+    except (StoreError, RegionError, ScopeError, GrantError) as e:
+        _fail(str(e))
 
 
 @app.command("serve")

@@ -1,11 +1,15 @@
-"""Property test (DESIGN.md section 16): random schema-valid graphs, random scopes, random sequences of
-tool calls. Every result is checked against a ground truth kept in Python:
+"""Property test (DESIGN.md section 16): random schema-valid graphs, random scopes with and without a
+region, random sequences of tool calls. Every result is checked against a ground truth kept in Python:
 
+* the region in the store is exactly what a breadth-first search in Python says, depth by depth
+* every returned node is a region member, and the second check never has to drop anything
 * no returned node has a hidden label; no returned property is outside the allow-list, and every
   value matches the graph; titles use visible properties only
 * no returned edge has a hidden type or direction, and every edge exists in the graph
-* neighbors returns exactly the allowed edges (a prefix of them in order, when capped or out of budget)
-* a path is valid step by step and as short as a breadth-first search over allowed edges says
+* neighbors returns exactly the allowed edges between members (a prefix of them in order, when capped
+  or out of budget)
+* a path is valid step by step and as short as a breadth-first search over allowed edges between
+  members says
 * budgets never go negative and match what came back
 * ids the session has not seen are refused
 * the audit chain verifies afterwards
@@ -26,7 +30,17 @@ from typing import Any
 from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 
-from edgewise import Edgewise, EdgewiseError, HashEmbedder, Home, Store, grant_for_store, verify
+from edgewise import (
+    Edgewise,
+    EdgewiseError,
+    HashEmbedder,
+    Home,
+    Store,
+    grant_for_store,
+    read_receipts,
+    region,
+    verify,
+)
 from edgewise.query import jsonable, title_line
 from edgewise.scope import CompiledScope, Direction
 from edgewise.walker import EdgeView, NodeView, Session
@@ -88,10 +102,16 @@ def graphs(draw: st.DrawFn) -> tuple[dict[str, Node], set[Edge]]:
 
 
 @st.composite
-def scope_texts(draw: st.DrawFn) -> str:
+def scope_texts(draw: st.DrawFn, nodes: dict[str, Node]) -> str:
     labels = [label for label in LABELS if draw(st.integers(0, 3)) != 3]  # each label in 3 times out of 4
     labels = labels or [draw(st.sampled_from(LABELS))]
-    lines = ['id = "random"', f"labels = {json.dumps(labels)}", "", "[relationships]"]
+    lines = ['id = "random"', f"labels = {json.dumps(labels)}"]
+    # Two scopes in three have a region: one to three start nodes of visible labels, 0 to 4 steps.
+    starts = sorted(i for i, (lab, _) in nodes.items() if lab in labels)
+    if starts and draw(st.integers(0, 2)) != 0:
+        start = draw(st.lists(st.sampled_from(starts), min_size=1, max_size=3, unique=True))
+        lines += ["", "[region]", f"start = {json.dumps(start)}", f"depth = {draw(st.integers(0, 4))}"]
+    lines += ["", "[relationships]"]
     for rel in RELS:
         allowed = draw(st.sampled_from([None, "out", "in", "both", "both"]))
         if allowed:
@@ -141,8 +161,11 @@ def expected_props(scope: CompiledScope, label: str, props: dict[str, Any]) -> d
     return {p: jsonable(props[p]) for p in scope.visible_props(label) if p in props}
 
 
-def check_node(view: NodeView, nodes: dict[str, Node], scope: CompiledScope, *, full: bool) -> None:
+def check_node(
+    view: NodeView, nodes: dict[str, Node], scope: CompiledScope, members: set[str], *, full: bool
+) -> None:
     assert view.id in nodes, view.id
+    assert view.id in members, view.id
     label, props = nodes[view.id]
     assert view.label == label
     assert label in scope.labels
@@ -150,9 +173,10 @@ def check_node(view: NodeView, nodes: dict[str, Node], scope: CompiledScope, *, 
     assert view.title == title_line(scope, label, props, fallback=view.id)
 
 
-def allowed_edges(
+def steps(
     here: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope
 ) -> list[tuple[str, Direction, str]]:
+    """Every link the scope lets an agent follow from ``here``, region or not."""
     out: list[tuple[str, Direction, str]] = []
     for a, rel, b in edges:
         if a == here and scope.edge_ok(rel, "out", nodes[a][0], nodes[b][0]):
@@ -162,14 +186,63 @@ def allowed_edges(
     return sorted(set(out))
 
 
-def bfs(start: str, goal: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope) -> int | None:
+def region_oracle(nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope) -> dict[str, int | None]:
+    """The region as the spec defines it: every node of a visible label without a start; otherwise the
+    nodes within ``depth`` allowed steps of a start, each with its fewest steps."""
+    if scope.start is None:
+        return {i: None for i, (label, _) in nodes.items() if label in scope.labels}
+    assert scope.depth is not None
+    depth_of: dict[str, int | None] = dict.fromkeys(scope.start, 0)
+    queue = deque((s, 0) for s in scope.start)
+    while queue:
+        here, dist = queue.popleft()
+        if dist == scope.depth:
+            continue
+        for _, _, there in steps(here, nodes, edges, scope):
+            if there not in depth_of:
+                depth_of[there] = dist + 1
+                queue.append((there, dist + 1))
+    return depth_of
+
+
+def pattern_oracle(store: Store, scope: CompiledScope) -> dict[str, int | None]:
+    """The region again, from Relate's quantified path pattern instead of the walker's frontier search
+    (spec section 6). It enumerates trails, so it is only run on small depths."""
+    found: dict[str, int | None] = {}
+    assert scope.start is not None
+    for label in sorted({i.split(":", 1)[0] for i in scope.start}):
+        rows = store.run(
+            f"MATCH (s:{label}) WHERE s._id IN $start "
+            f"MATCH p = (s) {region.STEP}{{0,{scope.depth}}} (n) "
+            "RETURN n._id AS id, min(length(p)) AS depth",
+            {"start": list(scope.start), **region.step_params(scope)},
+        )
+        for row in rows:
+            node_id, depth = str(row["id"]), int(row["depth"])
+            old = found.get(node_id)
+            found[node_id] = depth if old is None else min(old, depth)
+    return found
+
+
+def allowed_edges(
+    here: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, members: set[str]
+) -> list[tuple[str, Direction, str]]:
+    """The links a walk may show from ``here``: allowed by the scope, and to a member."""
+    if here not in members:
+        return []
+    return [x for x in steps(here, nodes, edges, scope) if x[2] in members]
+
+
+def bfs(
+    start: str, goal: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, members: set[str]
+) -> int | None:
     seen = {start}
     queue = deque([(start, 0)])
     while queue:
         here, dist = queue.popleft()
         if here == goal:
             return dist
-        for _, _, there in allowed_edges(here, nodes, edges, scope):
+        for _, _, there in allowed_edges(here, nodes, edges, scope, members):
             if there not in seen:
                 seen.add(there)
                 queue.append((there, dist + 1))
@@ -200,11 +273,11 @@ def check_budget(s: Session) -> None:
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
 )
-@given(graph=graphs(), scope_text=scope_texts(), ops=calls)
+@given(world=graphs().flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0]))), ops=calls)
 def test_no_walk_escapes_its_grant(
-    graph: tuple[dict[str, Node], set[Edge]], scope_text: str, ops: list[Any]
+    world: tuple[tuple[dict[str, Node], set[Edge]], str], ops: list[Any]
 ) -> None:
-    nodes, edges = graph
+    (nodes, edges), scope_text = world
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         with Store.create(root / "g.rl", SCHEMA, HashEmbedder(DIMS)) as store:
@@ -222,11 +295,20 @@ def test_no_walk_escapes_its_grant(
             home, root / "g.rl", agent="prop", scope_path=root / "scope.toml", ttl_seconds=600
         )
         with Edgewise.open(root / "g.rl", grant=grant, home=home) as ew:
-            run_ops(ew, nodes, edges, ops)
+            want = region_oracle(nodes, edges, ew.scope)
+            assert region.members(ew.store, ew.region.id) == want
+            if ew.scope.start is not None and ew.scope.depth in (1, 2, 3):
+                assert pattern_oracle(ew.store, ew.scope) == want
+            assert ew.members == frozenset(want)
+            event("region: " + ("none" if ew.scope.start is None else f"depth {ew.scope.depth}"))
+            run_ops(ew, nodes, edges, set(want), ops)
         assert verify(home.audit_path).ok
+        assert not [r for r in read_receipts(home.audit_path) if r.alarm or r.dropped]
 
 
-def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[Any]) -> None:
+def run_ops(
+    ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], members: set[str], ops: list[Any]
+) -> None:
     scope = ew.scope
     limits = scope.limits
     s = ew.begin("random walk")
@@ -251,7 +333,7 @@ def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[An
                 assert not bad
                 assert len(result.nodes) <= k
                 for view in result.nodes:
-                    check_node(view, nodes, scope, full=True)
+                    check_node(view, nodes, scope, members, full=True)
                     assert labels is None or view.label in labels
             elif kind == "neighbors":
                 _, i, types = op
@@ -268,11 +350,11 @@ def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[An
                     event("neighbors: answered with edges")
                 for e in result.edges:
                     check_edge(node_id, e, nodes, edges, scope)
-                    check_node(e.node, nodes, scope, full=False)
+                    check_node(e.node, nodes, scope, members, full=False)
                 if hops_before >= 1:
                     want = [
                         x
-                        for x in allowed_edges(node_id, nodes, edges, scope)
+                        for x in allowed_edges(node_id, nodes, edges, scope, members)
                         if types is None or x[0] in types
                     ]
                     got = [(e.type, e.direction, e.node.id) for e in result.edges]
@@ -294,9 +376,11 @@ def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[An
                     event("next_hop: answered with edges")
                 for e in result.edges:
                     check_edge(node_id, e, nodes, edges, scope)
-                    check_node(e.node, nodes, scope, full=True)
+                    check_node(e.node, nodes, scope, members, full=True)
                 if hops_before >= 1 and not result.budget_exhausted:
-                    assert len(result.edges) == min(k, len(allowed_edges(node_id, nodes, edges, scope)))
+                    assert len(result.edges) == min(
+                        k, len(allowed_edges(node_id, nodes, edges, scope, members))
+                    )
             else:
                 _, i, j, max_hops = op
                 a, b = chosen(i), chosen(j)
@@ -309,7 +393,7 @@ def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[An
                 bound = min(max_hops, s.hops_left)
                 result = ew.path(s, a, b, max_hops=max_hops)
                 assert not bad
-                dist = bfs(a, b, nodes, edges, scope)
+                dist = bfs(a, b, nodes, edges, scope, members)
                 if result.path is not None:
                     p = result.path
                     assert len(p.edges) == dist
@@ -322,7 +406,7 @@ def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[An
                         direction: Direction = "out" if start == here else "in"
                         assert scope.edge_ok(rel, direction, nodes[here][0], nodes[there][0])
                     for view in p.nodes:
-                        check_node(view, nodes, scope, full=False)
+                        check_node(view, nodes, scope, members, full=False)
                 elif not result.budget_exhausted:
                     assert dist is None or dist > bound
             event(f"{kind}: answered")
@@ -336,3 +420,4 @@ def run_ops(ew: Edgewise, nodes: dict[str, Node], edges: set[Edge], ops: list[An
             event(f"{kind}: refused")
         check_budget(s)
         assert all(nodes[n][0] in scope.labels for n in s.seen)
+        assert s.seen <= members

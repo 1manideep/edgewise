@@ -286,10 +286,12 @@ These are CLI commands for the owner. They are never agent tools, and they read 
 ```cypher
 MATCH (g:EwRegion)-[s:SEES]->(n:Ticket {_id: $id}) RETURN g.id AS region, g.scope AS scope, s.depth AS depth
 
-MATCH (g:EwRegion {id: $rid})-[:STARTS_AT]->(s)
-MATCH p = ANY SHORTEST (s) ((x)-[r]-(y) WHERE (...direction as above...) AND any(l IN labels(y) WHERE l IN $labels)){0,3} (n:Ticket {_id: $id})
-RETURN [x IN nodes(p) | x._id] AS nodes, [r IN relationships(p) | type(r)] AS types
+MATCH (s:Ticket) WHERE s._id IN $starts
+MATCH p = ALL SHORTEST (s) ((x)-[r]-(y) WHERE (...direction as above...) AND any(l IN labels(y) WHERE l IN $labels)){0,3} (n:Ticket {_id: $id})
+RETURN [x IN nodes(p) | x._id] AS nodes, [r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges
+LIMIT 256
 ```
+Of several shortest paths the owner sees the one whose node ids sort first, so the answer is the same on every run (`ANY SHORTEST` may pick a different one each time). A depth of 0 needs no query: Relate refuses a quantifier whose upper bound is 0 (verified), and the start node is its own path.
 Example output:
 ```
 Ticket:ORB-7 is seen by 2 regions.
@@ -317,7 +319,15 @@ flowchart TD
     G -- no --> G1["Reachable in 4 steps; depth is 3. Shows the path."]
     G -- yes --> H["In the rule but not in the stored region:<br/>stale, run edgewise region refresh."]
 ```
-Each check is one bounded `ANY SHORTEST` from the start nodes with one rule relaxed (verified forms: allowed types in any direction; with directions; with labels). The search for the "nearest" path is capped at depth 12. A start-less region skips the path checks. The agent never sees any of this: for it, the node does not exist.
+Each check is one bounded `ALL SHORTEST` from the start nodes with one rule relaxed (verified forms: allowed types in any direction; with directions; with labels), and the path whose ids sort first is shown. A start node is answered before any path check. When no allowed type reaches the node, one more search through every type of the schema names the types a path would need (the search lists the schema's types, because the region's own `SEES` links join every member through its region node). The search is capped at depth 12. A start-less region skips the path checks. The agent never sees any of this: for it, the node does not exist.
+
+Example sentences, from `tests/test_region.py` on the test workspace:
+```
+No start node reaches Ticket:BCN-3 through the link types the rule allows, even ignoring their directions. The shortest path through any link needs ASSIGNED_TO and REPORTED_BY, which the rule does not allow: Ticket:ATL-2 -BLOCKS-> Ticket:ATL-1 -REPORTED_BY-> Person:kofi <-ASSIGNED_TO- Ticket:BCN-3.
+Every path within 12 steps follows a link in a direction the rule does not allow. The shortest: Ticket:ATL-2 -IN_PROJECT-> Project:ATL <-IN_PROJECT- Ticket:ATL-5; IN_PROJECT (in) goes the wrong way.
+Every path within 12 steps passes through a label the rule does not allow (Person). The shortest: Project:BCN <-IN_PROJECT- Ticket:BCN-3 -ASSIGNED_TO-> Person:kofi <-REPORTED_BY- Ticket:ATL-1.
+Ticket:ATL-1 is 3 steps away and the depth is 2: Project:BCN <-IN_PROJECT- Ticket:BCN-3 -ASSIGNED_TO-> Person:kofi <-REPORTED_BY- Ticket:ATL-1.
+```
 
 **Region upkeep.**
 - `edgewise region add [--all] <scope.toml ...> --store <path>`: compute and write regions that are missing.
@@ -637,3 +647,8 @@ On a rule that allows every type in both directions: the frontier took 168 ms at
 ## 18. Changelog
 
 - **v2.0, Dec 2 2026.** First version. Tool names, parameters, defaults, output grammar and error messages are pinned for the bench adapter.
+- **v2.0.1, Dec 2 2026.** Regions built. No change to the tool contract.
+  - Owner paths use `ALL SHORTEST` and show the path whose ids sort first, so `who-can-see` and `why-not` print the same path on every run (section 8). `why-not` answers a start node first and names the link types a path would need.
+  - Receipts gain `alarm` (`REGION_GUARD`) and `dropped` when the second check drops rows. Both are absent from every receipt unless the two layers disagree.
+  - Arm A of the bench keeps reading the whole store with its own statements, since it holds no grant. The walker's templates read only through a region.
+  - The coordinator asked that `ui_api.py` stay unchanged while the status UI moves to per-grant filtering, so the UI API rows of section 15 wait for that work.
