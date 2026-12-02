@@ -289,7 +289,12 @@ export function namedTypes(goal: string, types: Iterable<string>): string[] {
  * and how many of those are of a type the goal names. ``edges`` are the node's allowed links in the
  * region, so a hidden link never counts. It asks for a walk only when one could show more of what the
  * goal names. */
-function cutNote(nodeId: string, edges: [string, Direction, string][], shown: EdgeView[], named: readonly string[]): string {
+export function cutNote(
+  nodeId: string,
+  edges: [string, Direction, string][],
+  shown: readonly Pick<EdgeView, "type">[],
+  named: readonly string[],
+): string {
   let note = `${nodeId} has ${count(edges.length - shown.length, "more link")}`;
   if (named.length) {
     const left = edges.filter(([t]) => named.includes(t)).length - shown.filter((e) => named.includes(e.type)).length;

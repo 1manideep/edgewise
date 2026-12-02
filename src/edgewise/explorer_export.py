@@ -32,11 +32,12 @@ from .embed import EmbedderUnavailable
 from .grants import Home, grant_for_store
 from .query import jsonable, keyword_terms
 from .render import render
+from .results import EdgeView
 from .schema import META_LABEL, Schema
 from .scope import Limits, Scope, ScopeError, compile_scope
 from .store import Store
 from .ui_api import Graph
-from .walker import Edgewise, EdgewiseError, named_types, rrf
+from .walker import Edgewise, EdgewiseError, cut_note, named_types, rrf
 
 FORMAT = "edgewise-explorer/1"
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,6 +89,20 @@ GOAL_CASES = (
     "is it in the bus? need a cent, an ice",
     "東京 blocks ÉCLAIR fixés",
     "",
+)
+_LINKS: list[tuple[str, str, str]] = [("BLOCKS", "in", f"Ticket:QRY-{n}") for n in (7, 112, 140)] + [
+    ("RELATES_TO", "out", "Ticket:QRY-3"),
+    ("ASSIGNED_TO", "out", "Person:ravi"),
+    ("REPORTED_BY", "out", "Person:ines"),
+    ("IN_PROJECT", "out", "Project:QRY"),
+]
+# The cut line: the top node, its links in the region, the types find attached, the types the goal names.
+CUT_CASES: tuple[tuple[str, list[tuple[str, str, str]], list[str], list[str]], ...] = (
+    ("Ticket:QRY-49", _LINKS, ["BLOCKS", "BLOCKS", "RELATES_TO"], ["BLOCKS"]),
+    ("Ticket:QRY-49", _LINKS, ["BLOCKS", "BLOCKS", "BLOCKS"], ["BLOCKS"]),
+    ("Ticket:QRY-49", _LINKS, ["BLOCKS", "BLOCKS", "BLOCKS"], []),
+    ("Ticket:QRY-49", _LINKS[:4], ["BLOCKS", "BLOCKS", "RELATES_TO"], ["BLOCKS", "FIXES"]),
+    ("Ticket:QRY-49", _LINKS[:4], ["BLOCKS", "BLOCKS", "BLOCKS"], ["BLOCKS", "FIXES"]),
 )
 
 
@@ -252,6 +267,16 @@ def _python_cases() -> dict[str, Any]:
         ),
         "link_types": list(LINK_TYPES),
         "named_types": [[goal, list(named_types(goal, LINK_TYPES))] for goal in GOAL_CASES],
+        "cut_notes": [
+            [
+                node,
+                links,
+                shown,
+                named,
+                cut_note(node, links, [EdgeView.model_construct(type=t) for t in shown], named),
+            ]
+            for node, links, shown, named in CUT_CASES
+        ],
     }
 
 

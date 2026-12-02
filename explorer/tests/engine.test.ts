@@ -21,8 +21,8 @@ import { GENESIS_HASH, ReceiptLog, UNSIGNED } from "../src/engine/receipts.ts";
 import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/relate.ts";
 import { sha256Hex } from "../src/engine/sha256.ts";
 import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
-import { compileScope } from "../src/engine/scope.ts";
-import { citedId, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
+import { compileScope, type Direction } from "../src/engine/scope.ts";
+import { citedId, cutNote, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
 import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
@@ -35,6 +35,7 @@ interface PythonCases {
   sorted: string[];
   link_types: string[];
   named_types: [string, string[]][];
+  cut_notes: [string, [string, Direction, string][], string[], string[], string][];
 }
 
 let py: PythonCases;
@@ -107,6 +108,16 @@ describe("link types a goal names", () => {
     assert.equal(stem("class"), "class", "a double s is not a plural");
     assert.deepEqual(namedTypes('the ticket "Blocks the export"', ["BLOCKS", "IN_PROJECT"]), []);
     assert.deepEqual(namedTypes("who is it assigned to", ["IN_PROJECT", "ASSIGNED_TO"]), ["ASSIGNED_TO"]);
+  });
+
+  test("find's cut line reads as Python's, with and without named links left", () => {
+    assert.ok(py.cut_notes.length >= 5);
+    const forms = new Set<string>();
+    for (const [node, links, shown, named, want] of py.cut_notes) {
+      assert.equal(cutNote(node, links, shown.map((type) => ({ type })), named), want);
+      forms.add(want.endsWith("walk it to see them.") ? (want.includes(" of type ") ? "counted" : "plain") : "none");
+    }
+    assert.deepEqual([...forms].sort(), ["counted", "none", "plain"]);
   });
 });
 

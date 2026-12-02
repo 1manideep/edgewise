@@ -539,7 +539,7 @@ class Edgewise:
                 s.hops_used += 1
                 links, dropped = self._fit(s, best, partial(link_line, full=True))
                 if len(edges) > len(best):
-                    notes.append(_cut_note(first.id, edges, best, named))
+                    notes.append(cut_note(first.id, edges, best, named))
         if dropped:
             notes.append(self._dropped(dropped))
         exhausted = dropped > 0 or no_hop
@@ -1243,7 +1243,7 @@ def named_types(goal: str, types: Iterable[str]) -> tuple[str, ...]:
     )
 
 
-def _cut_note(
+def cut_note(
     node_id: str, edges: Sequence[tuple[str, str, str]], shown: Sequence[EdgeView], named: Sequence[str]
 ) -> str:
     """The line find adds when it attached fewer of the top node's links than the node has: how many
