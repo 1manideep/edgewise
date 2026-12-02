@@ -7,14 +7,17 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
+from typer.core import TyperGroup
 
 from . import audit, region
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
+from .export import ExportError, export_region
 from .grants import (
+    Grant,
     GrantError,
     Home,
     grant_for_store,
@@ -43,7 +46,22 @@ demo_app = typer.Typer(
     help="The made-up demo workspace. With no command: the UI on data/demo.rl, with demo agents and walks.",
 )
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
-export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
+
+
+class _ExportGroup(TyperGroup):
+    """``edgewise export --grant <grant> <out.rl>`` is short for ``edgewise export region ...``."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:  # Any: Typer's context type is private
+        if args and args[0] not in self.commands and args[0] not in ("--help", "-h"):
+            args = ["region", *args]
+        return super().parse_args(ctx, args)
+
+
+export_app = typer.Typer(
+    cls=_ExportGroup,
+    no_args_is_help=True,
+    help="Read a store out: one grant's region as its own store, or the whole graph as JSON.",
+)
 link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: one secret URL per grant.")
 region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
@@ -322,6 +340,53 @@ def export_json(
         typer.echo(text)
     else:
         out.write_text(text + "\n", encoding="utf-8")
+
+
+@export_app.command("region")
+def export_region_cmd(
+    out: Annotated[Path, typer.Argument(help="The .rl file to write.")],
+    grant: Annotated[
+        str, typer.Option(help="A grant file, or an agent that holds one active grant on the store.")
+    ],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """One grant's region as its own .rl file, for a sandboxed or offline agent. The same grant opens it.
+
+    It holds the members with their visible properties, the allowed links between them, and the region."""
+    h = Home(home)
+    try:
+        g, grant_file = _export_grant(grant, shipped(store), h)
+        done = export_region(shipped(store), g, h, out)
+    except (ExportError, GrantError, RegionError, ScopeError, StoreError, OSError) as e:
+        _fail(str(e))
+    total = sum(done.nodes.values())
+    typer.echo(f"{done.path}  region {done.region.id} of {g.agent}'s grant, {total} nodes")
+    typer.echo(f"  nodes: {_counts(done.nodes) if done.nodes else 'none'}")
+    typer.echo(f"  links: {_counts(done.links) if done.links else 'none'}")
+    left_out = [f"{label}.{p}" for label, props in done.hidden.items() for p in props]
+    typer.echo(f"  left out: {', '.join(left_out) if left_out else 'no property'}")
+    typer.echo(f"  serve it: edgewise serve --store {done.path} --grant {grant_file}")
+
+
+def _export_grant(value: str, store: Path, home: Home) -> tuple[Grant, Path]:
+    """The grant ``--grant`` names, and its file: a grant file, or an agent with one grant on the store
+    that is active (or one grant only, whose status the export then reports)."""
+    path = Path(value)
+    if path.is_file():
+        return Grant.load(path), path
+    with Store.open(store, read_only=True) as st:
+        held = [g for g in list_grants(home) if g.agent == value and g.store_id == st.meta.store_id]
+    active = [g for g in held if grant_status(home, g) == "active"]
+    picked = active if active else held
+    if len(picked) == 1:
+        return picked[0], home.grant_path(picked[0].agent, picked[0].scope_id)
+    if not held:
+        _fail(f"{value} is neither a grant file nor an agent with a grant on {store}.")
+    if not active:
+        _fail(f"{value} holds no active grant on {store}; issue a new one to export its region.")
+    files = ", ".join(str(home.grant_path(g.agent, g.scope_id)) for g in active)
+    _fail(f"{value} holds {len(active)} active grants on {store}; pass one grant file: {files}.")
 
 
 # Regions ---------------------------------------------------------------------------------------------

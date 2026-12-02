@@ -1,0 +1,105 @@
+# What an agent reads from walk under open, on the demo world.
+
+>>> walk('Ticket:LNT-8')
+session X
+Ticket:LNT-8, 5 links:
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release.
+  <-FIXES- Commit:352c550f04 | Test the search bar (LNT-8)
+  -IN_PROJECT-> Project:LNT | Mobile app
+  -REPORTED_BY-> Person:dario | Dario Underhay
+
+>>> walk('Ticket:LNT-8', goal='Low impact, but it confuses people every time it happens.')
+session X
+Ticket:LNT-8, 5 links, best first:
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release. | decided_at: 2026-10-22T02:53:00Z
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather | role: human
+  -IN_PROJECT-> Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+  <-FIXES- Commit:352c550f04 | Test the search bar (LNT-8) | at: 2026-09-30T05:00:00Z
+  -REPORTED_BY-> Person:dario | Dario Underhay | role: human
+
+>>> walk('Ticket:LNT-8')
+session X
+Ticket:LNT-8, 5 links:
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release.
+  <-FIXES- Commit:352c550f04 | Test the search bar (LNT-8)
+  -IN_PROJECT-> Project:LNT | Mobile app
+  -REPORTED_BY-> Person:dario | Dario Underhay
+
+>>> walk('Ticket:LNT-8', goal='Low impact, but')
+session X
+Ticket:LNT-8, 5 links, best first:
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release. | decided_at: 2026-10-22T02:53:00Z
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather | role: human
+  -IN_PROJECT-> Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+  <-FIXES- Commit:352c550f04 | Test the search bar (LNT-8) | at: 2026-09-30T05:00:00Z
+  -REPORTED_BY-> Person:dario | Dario Underhay | role: human
+
+>>> walk('Ticket:TLY-15')
+session X
+Ticket:TLY-15, 5 links:
+  -ASSIGNED_TO-> Person:orla | Orla Fenwhistle
+  <-DECIDED_IN- Decision:D-16 | For the currency rounding, we put the change behind a feature flag first.
+  -IN_PROJECT-> Project:TLY | Billing
+  -REFERENCES-> Doc:docs/billing/invoice-pdf.md | Notes on the invoice PDF
+  -REPORTED_BY-> Person:priya | Priya Pennyweather
+
+>>> walk('Ticket:TLY-15', goal='Currency rounding skips zero amounts')
+session X
+Ticket:TLY-15, 5 links, best first:
+  -IN_PROJECT-> Project:TLY | Billing | summary: Billing: invoices, refunds, payment retries, currencies and tax.
+  <-DECIDED_IN- Decision:D-16 | For the currency rounding, we put the change behind a feature flag first. | decided_at: 2026-09-21T03:47:00Z
+  -ASSIGNED_TO-> Person:orla | Orla Fenwhistle | role: human
+  -REPORTED_BY-> Person:priya | Priya Pennyweather | role: human
+  -REFERENCES-> Doc:docs/billing/invoice-pdf.md | Notes on the invoice PDF | body: This page explains how the invoice PDF works and what to check when it misbehaves. Owners: the Billing team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+
+>>> walk('Ticket:TLY-15')
+session X
+Ticket:TLY-15, 5 links:
+  -ASSIGNED_TO-> Person:orla | Orla Fenwhistle
+  <-DECIDED_IN- Decision:D-16 | For the currency rounding, we put the change behind a feature flag first.
+  -IN_PROJECT-> Project:TLY | Billing
+  -REFERENCES-> Doc:docs/billing/invoice-pdf.md | Notes on the invoice PDF
+  -REPORTED_BY-> Person:priya | Priya Pennyweather
+
+>>> walk('Ticket:TLY-15', goal='Currency rounding skips')
+session X
+Ticket:TLY-15, 5 links, best first:
+  <-DECIDED_IN- Decision:D-16 | For the currency rounding, we put the change behind a feature flag first. | decided_at: 2026-09-21T03:47:00Z
+  -IN_PROJECT-> Project:TLY | Billing | summary: Billing: invoices, refunds, payment retries, currencies and tax.
+  -REFERENCES-> Doc:docs/billing/invoice-pdf.md | Notes on the invoice PDF | body: This page explains how the invoice PDF works and what to check when it misbehaves. Owners: the Billing team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+  -ASSIGNED_TO-> Person:orla | Orla Fenwhistle | role: human
+  -REPORTED_BY-> Person:priya | Priya Pennyweather | role: human
+
+>>> walk('Doc:docs/exports/scheduler.md')
+session X
+Doc:docs/exports/scheduler.md, 2 links:
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-REFERENCES- Ticket:QRY-20 | Report scheduler uses local server time
+
+>>> walk('Doc:docs/exports/scheduler.md', goal='table week')
+session X
+Doc:docs/exports/scheduler.md, 2 links, best first:
+  -IN_PROJECT-> Project:QRY | Exports and reports | summary: Exports and scheduled reports: CSV and PDF exports, the report scheduler, and the job queue that runs them.
+  <-REFERENCES- Ticket:QRY-20 | Report scheduler uses local server time | body: The scheduler compares run times in the server's local time zone, so clock changes shift runs. | status: done | priority: medium | created: 2026-10-28T09:00:00Z | updated: 2026-11-08T17:30:00Z
+
+>>> walk('Ticket:LNT-20')
+session X
+Ticket:LNT-20, 3 links:
+  -ASSIGNED_TO-> Person:priya | Priya Pennyweather
+  -IN_PROJECT-> Project:LNT | Mobile app
+  -REPORTED_BY-> Person:sefa | Sefa Quillfeather
+
+>>> walk('Ticket:LNT-20', goal='settings fractional')
+session X
+Ticket:LNT-20, 3 links, best first:
+  -IN_PROJECT-> Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+  -ASSIGNED_TO-> Person:priya | Priya Pennyweather | role: human
+  -REPORTED_BY-> Person:sefa | Sefa Quillfeather | role: human
+
+>>> walk('Ticket:ZZZ-999')
+Error executing tool walk: Unknown node id 'Ticket:ZZZ-999'. Use an id returned earlier in this session.
+
+>>> walk('Commit:036cb8be79')
+Error executing tool walk: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.

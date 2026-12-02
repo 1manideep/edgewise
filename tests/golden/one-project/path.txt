@@ -1,0 +1,47 @@
+# What an agent reads from path under one-project, on the demo world.
+
+>>> path('Decision:D-12', 'Ticket:QRY-4')
+session X
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time z...
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-4 | Audit log export uses the wrong time zone
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4')
+session X
+Ticket:QRY-14 | Export email times out at the end of the month
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-4 | Audit log export uses the wrong time zone
+
+>>> path('Ticket:QRY-15', 'Ticket:QRY-9')
+session X
+Ticket:QRY-15 | PDF report fonts look blurry when printed
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-9 | Job queue drops jobs during deploys
+
+>>> path('Decision:D-33', 'Ticket:QRY-34')
+session X
+Decision:D-33 | For the report chart, we ship a small fix now and a full fix next month.
+  -DECIDED_IN-> Ticket:QRY-13 | Report chart breaks on empty results
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-34 | Export worker goes to the wrong address
+
+>>> path('Decision:D-38', 'Ticket:QRY-30')
+session X
+Decision:D-38 | For the export email, we measure it for a week before deciding.
+  -DECIDED_IN-> Ticket:QRY-23 | Export email misses the last row
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-30 | Download link has no progress indicator
+
+>>> path('Decision:D-31', 'Ticket:QRY-33')
+session X
+Decision:D-31 | For the CSV export, we remove the option instead of fixing it.
+  -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-33 | CSV export is slow for large accounts
+
+>>> path('Decision:D-12', 'Ticket:ZZZ-999')
+Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned earlier in this session.
+
+>>> path('Decision:D-12', 'Decision:D-07')
+Error executing tool path: Unknown node id 'Decision:D-07'. Use an id returned earlier in this session.

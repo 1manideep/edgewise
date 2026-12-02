@@ -94,6 +94,12 @@ def test_every_template_reads_through_the_region() -> None:
         "goal_scores": query.goal_scores(np, "Ticket", "title", 8),
         "shortest_paths": query.shortest_paths(np, "Ticket", "Project", 3),
         "edge_exists": query.edge_exists(np, "IN_PROJECT", "Ticket", "Project"),
+        "hybrid_search": query.hybrid_search(
+            np, [("Ticket", "title"), ("Decision", None)], [("Ticket", "key"), ("Ticket", "title")]
+        ),
+        "combine_search": query.combine_search(np, "Decision", None, "text"),
+        "member_order": query.member_order(np, "Decision"),
+        "whole_label": query.whole_label(np, "Decision"),
     }
     joins = {
         "fulltext_search": 1,
@@ -104,10 +110,16 @@ def test_every_template_reads_through_the_region() -> None:
         "goal_scores": 1,
         "shortest_paths": 3,  # both ends and every step of the path
         "edge_exists": 2,
+        "hybrid_search": 4,  # one per source
+        "combine_search": 3,  # the match, and each source's own filter
+        "member_order": 1,
+        "whole_label": 1,  # the members it compares with the label's count; it returns one boolean
     }
     for name, cy in templates.items():
         assert "{id: $rid}" in cy, name
         assert cy.count(":SEES]->") == joins[name], name
+    # Without the filter in each source, when the region holds the whole label: the join alone.
+    assert query.combine_search(np, "Decision", None, "text", whole=True).count(":SEES]->") == 1
     # A new template must be added here, so it cannot skip the join unnoticed.
     takes_scope = {
         name

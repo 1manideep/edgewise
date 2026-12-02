@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import socket
 import threading
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import uvicorn
+from starlette.types import ASGIApp
 
 from edgewise import Home, grant_for_store
 from edgewise.mcp_server import Links
@@ -19,7 +21,14 @@ from edgewise.relay.protocol import HomeKey, Limits, relay_link
 from edgewise.relay.service import RelayService
 from tests.conftest import SCOPES
 
-PORTS = range(8820, 8830)  # the relay's ports on this machine
+
+def _ports() -> range:
+    """8820-8829, or ``EDGEWISE_TEST_PORTS=first-last`` when two checkouts run their tests side by side."""
+    first, _, last = os.environ.get("EDGEWISE_TEST_PORTS", "8820-8829").partition("-")
+    return range(int(first), int(last or first) + 1)
+
+
+PORTS = _ports()
 
 
 def free_port() -> int:
@@ -31,7 +40,7 @@ def free_port() -> int:
             except OSError:
                 continue
             return port
-    raise RuntimeError("No free port in 8820-8829.")
+    raise RuntimeError(f"No free port in {PORTS.start}-{PORTS.stop - 1}.")
 
 
 def wait_for(check: Callable[[], bool], timeout: float = 10.0, what: str = "a condition") -> None:
@@ -77,8 +86,16 @@ class RelayThread:
 class HomeThread:
     """A ``HomeBase`` with its own event loop on a thread."""
 
-    def __init__(self, store: Path, home: Home, relay_url: str, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        store: Path,
+        home: Home,
+        relay_url: str,
+        wrap: Callable[[ASGIApp], ASGIApp] | None = None,
+        **kwargs: Any,
+    ) -> None:
         self.store, self.home, self.relay_url, self.kwargs = store, home, relay_url, kwargs
+        self.wrap = wrap or (lambda app: app)
         self.base: HomeBase | None = None
         self.result: str | None = None
         self.error: BaseException | None = None
@@ -90,7 +107,8 @@ class HomeThread:
         async def main() -> None:
             self.loop = asyncio.get_running_loop()
             self.stop_event = asyncio.Event()
-            self.base = HomeBase(make_app(self.store, self.home), self.home, self.relay_url, **self.kwargs)
+            app = self.wrap(make_app(self.store, self.home))
+            self.base = HomeBase(app, self.home, self.relay_url, **self.kwargs)
             self.result = await self.base.run(self.stop_event)
 
         try:
