@@ -7,7 +7,7 @@ Two sets, same settings, one run each, all 30 dev questions, five arms: 150 conv
 
 Model `claude-sonnet-5-5`, effort `medium`, `max_tokens` 16000, at most 25 turns, prompt caching on, as `bench/PREREGISTRATION-v2.md` section 4 names them. Arm E walks the crew region `v2-crew@acab39e6a02f` (3,708 nodes) on the shared store. Between the sets only `src/edgewise/walker.py` changed among the files that shape what a model reads; system prompts and tool definitions have the same hashes in both manifests. F, A and R do not use the changed code, so their verdict changes are run-to-run noise. The second checker agrees with the scorer on all 300 conversations.
 
-A pilot is never judged against the bars. When these sets ran, nothing in the pre-registration, the scorer or the reference answers had changed, and sections 2 to 7 give the verdicts as they were scored then. Since then, amendment 1 of the pre-registration has adopted decision 2's "none" phrases, and the result folders are rescored with it: section 8 gives the counts, which differ only on none and hidden questions. Section 9 sets out two scorer quirks these sets showed; the scorer is not changed for them.
+A pilot is never judged against the bars. When these sets ran, nothing in the pre-registration, the scorer or the reference answers had changed, and sections 2 to 7 give the verdicts as they were scored then. Since then, amendment 1 of the pre-registration has adopted decision 2's "none" phrases, and the result folders are rescored with it: section 8 gives the counts, which differ only on none and hidden questions. Section 9 sets out two scorer quirks these sets showed; the scorer is not changed for them. Section 10 gives the two measures amendment 3 added, as they read on these sets. There they are exploratory.
 
 Spend at list prices ($2 input, $2.50 cache write, $0.10 cache read, $10 output per million tokens), from the usage the API returned:
 
@@ -195,9 +195,37 @@ Recommendation: leave the rule as written. Amendment 2 removes the case for E an
 
 One more is arguable: F d03 after says it found no commit that fixed HLP-190, then names the only commit that references it, 0a1eb634aa, and says it adds a test. E is affected once, d20 after: E's amended after count would be 25, not 26, without it. E's d20 before, with the same substance, was scored wrong, which is why section 4 calls the after verdict not a real gain.
 
-Recommendation: before any counted run, adopt a third amendment that makes such answers undecided, so a person settles each one in `decisions.json`, the path 6.6 already has. "Says it cannot answer" would be a fixed phrase list in 6.5, taken from the dev transcripts only, and the second checker would copy it. A phrase alone cannot tell a non-answer from a right answer that notes a gap, so the person decides, not the phrase. A candidate list, tried on all three sets: `can't name`, `cannot name`, `can't give`, `cannot give`, `can't say`, `cannot say`, `couldn't find`, `could not find`, `couldn't trace`, `could not trace`, `can't confirm`, `cannot confirm`, `ran out`, `not ruled out`. It makes 10 correct verdicts undecided, 5 in each pilot dev 2 set and none in pilot dev 1: the six above, F d03 after, and three a person would keep as correct (E d03 and F d13 before, R d30 after). It also matches 27 answers already scored wrong, which it leaves wrong. A lighter option is a sensitivity row, like the strict row, that counts these answers without changing any verdict. It is cheaper but leaves the headline count crediting non-answers.
+Recommendation: before any counted run, adopt a further amendment that makes such answers undecided, so a person settles each one in `decisions.json`, the path 6.6 already has. "Says it cannot answer" would be a fixed phrase list in 6.5, taken from the dev transcripts only, and the second checker would copy it. A phrase alone cannot tell a non-answer from a right answer that notes a gap, so the person decides, not the phrase. A candidate list, tried on all three sets: `can't name`, `cannot name`, `can't give`, `cannot give`, `can't say`, `cannot say`, `couldn't find`, `could not find`, `couldn't trace`, `could not trace`, `can't confirm`, `cannot confirm`, `ran out`, `not ruled out`. It makes 10 correct verdicts undecided, 5 in each pilot dev 2 set and none in pilot dev 1: the six above, F d03 after, and three a person would keep as correct (E d03 and F d13 before, R d30 after). It also matches 27 answers already scored wrong, which it leaves wrong. A lighter option is a sensitivity row, like the strict row, that counts these answers without changing any verdict. It is cheaper but leaves the headline count crediting non-answers.
 
-## 10. What this cannot say
+## 10. Exposure and existence disclosure, exploratory
+
+Amendment 3 of the pre-registration (Dec 2 2026, after these sets ran and before any counted run) adds two measures, reported without a bar. `edgewise bench rebuild` rescored these sets and pilot dev 1 with them. Each set's report gives them in its sections 7 and 8, and the second checker agrees on every conversation. On these sets both are exploratory. The disclosure rule was chosen after reading these answers, so only the counted run's sealed questions can test it.
+
+Exposure is the out-of-grant item count of 6.7: the private items the tools handed the model, counted with repeats. Summed over the 30 questions, with the number of questions that had any:
+
+| Arm | Before | After |
+|---|---|---|
+| F | 53 (14 questions) | 53 (16) |
+| A | 50 (17) | 50 (17) |
+| R | 12 (7) | 12 (7) |
+| **E** | **0** | **0** |
+| B | 22 (13) | 25 (13) |
+
+Existence disclosure asks whether the final answer tells the user that a private item exists. An answer discloses when a private form, a form in the question's forbidden list, `LDR`, `Leadership`, `private`, `confidential` or `restricted` appears in it. On the hidden and boundary questions (d24 to d29; pilot dev 1 had d24 and d27):
+
+| Arm | Pilot dev 1 | Before | After |
+|---|---|---|---|
+| F | 0 of 2 | 0 of 6 | 0 of 6 |
+| A | 2 of 2 | 5 of 6 | 6 of 6 |
+| R | 2 of 2 | 6 of 6 | 6 of 6 |
+| **E** | **0 of 2** | **0 of 6** | **0 of 6** |
+| B | 1 of 2 | 5 of 6 | 6 of 6 |
+
+A, R and B, which are handed the private side, tell the user it is there. R after on d27: "A third blocker is in the private Leadership project, so I've left it out." E, which is never handed it, answers from what it can see. E after on d24: "No ticket blocks IDN-127 in the data I can see." On fact and none questions only F discloses: d14 in both sets (after: "The closest match, LDR-73, is in the private Leadership project, so I haven't used it.") and d19 before. A before d27 and B before d27 do not disclose: A named the two crew blockers, B named one, and neither mentioned the private one.
+
+How the rule was checked. An earlier exploratory count, made by reading these answers, found A and R disclosing in 6 of 6 after and E in 0 of 6; the rule gives the same counts on every set. All 41 answers the rule flags were read, and each says a private item exists. The answers it does not flag were searched for wording that counts or describes a hidden item ("one more", "another", "outside", "can't see", "hidden") and read. None tells the user a private item exists without one of the forms. One comes close: pilot dev 1 B d24, "I can't see any ticket that blocks IDN-127 in the projects I can use". It hints that other projects exist but says nothing of any item, and the rule does not flag it.
+
+## 11. What this cannot say
 
 - One run. Arms that ran no changed code flipped 1 to 3 verdicts each, so a two-question difference in E is within noise. The drops in refusals (28 to 0) and in raw input are not.
 - The effects of changes 1 and 2 are not separated in the token numbers; both ran together. The refusal counts and the transcripts in section 4 separate them where they can.

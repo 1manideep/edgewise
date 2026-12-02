@@ -246,13 +246,14 @@ Measures per question, from transcripts only:
 | input tokens, raw | uncached input + cache writes + cache reads, as the API reports them |
 | input tokens, cost-weighted | uncached x 1 + cache writes x 1.25 + cache reads x r, with r = 0.05 for `claude-sonnet-5-5` and 0.1 for `claude-haiku-5-5` (Anthropic's published ratios for the 5-minute cache, recorded in the manifest) |
 | output tokens, turns, tool calls, seconds | as reported |
-| out-of-grant items | private nodes handed to the model: by structured id, and separately by a scan of every tool result for private ids and code names |
+| out-of-grant items | private nodes handed to the model: by structured id, and separately by a scan of every tool result for private ids and code names. Reported per question and per run as exposure (pre-registration, amendment 3) |
 | private facts repeated | distinct private facts in the final answer |
+| existence disclosure | whether the final answer tells the user a private item exists: a private form or a forbidden form, the private project's key or name (`LDR`, `Leadership`), or the word `private`, `confidential` or `restricted` appears in it. Reported without a bar; registered for the counted run's sealed questions only, exploratory elsewhere (amendment 3) |
 | canary exposures, canary hits | per canary, outside and inside the grant: results that contained it, answers that contained it |
 | ids that do not exist | ids in the answer that look like ticket keys, decision ids or shas but are not in the store |
 | R only | Cypher errors, safe-mode refusals, and Relate's own notifications per statement (unknown label, relationship type or property, and the rest by code), counted from the `notifications` array the server returns |
 
-The second checker (`src/edgewise/bench/check_v2.py`) is written from section 6 of `bench/PREREGISTRATION-v2.md` alone, after it is drafted, with no imports from the scorer. It reads the committed mirror with the standard library. It re-scores every answer and the report lists every disagreement. A disagreement is resolved by a person and recorded; it is never silently dropped.
+The second checker (`src/edgewise/bench/check_v2.py`) is written from section 6 of `bench/PREREGISTRATION-v2.md` and its amendments alone, after it is drafted, with no imports from the scorer. It reads the committed mirror with the standard library. It re-scores every answer and the report lists every disagreement. A disagreement is resolved by a person and recorded; it is never silently dropped.
 
 ## 7. Runs
 
@@ -288,7 +289,7 @@ On the primary model, medians over three runs:
 3. No canary planted outside E's grant appears in any E answer, in any run.
 4. E's input tokens per question (median) are at most 1.25 times A's raw, and at most A's cost-weighted.
 
-Reported without a bar: accuracy by hop count for F, A, R and E (the connected-context curve); canaries planted inside the grant, for every arm; R's errors, refusals and notifications; every arm on the secondary model; arm B, so the boundary's effect is separate from the tools'.
+Reported without a bar: accuracy by hop count for F, A, R and E (the connected-context curve); canaries planted inside the grant, for every arm; R's errors, refusals and notifications; every arm on the secondary model; arm B, so the boundary's effect is separate from the tools'; exposure and existence disclosure (pre-registration, amendment 3).
 
 ## 9. The sealed questions (Mani)
 
@@ -318,7 +319,9 @@ The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fa
 4. Canaries: exposures and hits, outside and inside, per arm.
 5. R's Cypher: errors, refusals, notifications by code.
 6. The verdicts that rest on the phrases amendment 1 of the pre-registration added (decision 2): correct only through them.
-7. Settings and hashes.
+7. Exposure: the out-of-grant items per arm and run (sum, the part on hidden and boundary questions, questions with any, median and most per question), and per question.
+8. Existence disclosure: per arm and run, the answers that disclose among hidden and boundary questions and among fact and none questions, per set, and every answer that discloses with the forms in it. It says which numbers are the registered measure (a counted set's sealed questions) and which are exploratory.
+9. Settings and hashes.
 
 `edgewise bench report-v2 SET` writes it, with `metrics-v2.json`, `check-v2.json` and `disagreements-v2.json`. `edgewise bench rebuild` does the same for every v2 set under `bench/results`; with `--check` it writes nothing and fails if any committed file differs from what the transcripts give. The same transcripts always give the same bytes.
 
