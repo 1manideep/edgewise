@@ -597,11 +597,50 @@ On a rule that allows every type in both directions: the frontier took 168 ms at
 
 ## 14. Relate-native depth: what moved into Cypher and what did not
 
-**Moved into Cypher.** Region computation, membership, the join in every template, who-can-see, why-not, region export, and the ledger. Agents still never write Cypher; the owner can run every recipe with the `relate` CLI.
+**Moved into Cypher.** Region computation, membership, the join in every template, who-can-see, why-not, region export, the ledger, and hybrid fusion. Agents still never write Cypher; the owner can run every recipe with the `relate` CLI.
 
-**Hybrid fusion stays in Python, and here is the evidence.** With the `hybrid-search` preview on (`relate.connect(path, preview="hybrid-search")`), `SEARCH n IN (COMBINE (VECTOR INDEX ... WEIGHT 1, FULLTEXT INDEX ... WEIGHT 1) USING WRRF WITH CONSTANT 60 LIMIT $k)` works. After the region join, on the spike graph with k = 3, it returned one node, `T3`, with score 1/61, while the same join gave three in-region hits for the vector index alone and two for the full-text index alone. Without the join, `COMBINE` ranked `T6` and `T7` (outside the region) first. So `COMBINE` fuses each source's global list and filters afterwards: inside a region it returns fewer than k, and each member's fused score depends on how many outside nodes rank above it. That breaks G1's spirit (outside nodes shape ranks) far more than the BM25 statistics do. Two further reasons from v1 still hold: ranking may only use per-property indexes, and `COMBINE` fuses by rank per source, so it cannot merge the best cosine across labels and properties by value first; and the preview grammar may change. Python RRF over pre-filtered sources is kept, and section 16 has a parity test that would show the day a later Relate pre-filters `COMBINE` sources.
+**Hybrid fusion runs inside Relate.** `find` fuses meaning and keyword search by reciprocal rank (k = 60): within each kind a node keeps its best score, each kind is ranked (ties by id), and rank r adds 1/(60 + r). The walker runs it one of three ways, and all three give the same ids in the same order with equal scores (`tests/test_fusion.py` compares them with `==` on the demo world and on world v2, under every committed scope and a region with a start). `Edgewise.fused_by` says which one ran.
 
-**Store-carried config.** Relate 1.5.0 can carry a `relate.yaml` inside a store; nothing in Edgewise needs a preview flag now, so no config is written.
+| Path | When | The statement |
+|---|---|---|
+| `combine` | The store's `relate.yaml` turns on the `hybrid-search` preview, the search has one meaning and one keyword source on one label, and that label's members were created in id order | `MATCH (region)-[:SEES]->(n:L) SEARCH n IN (COMBINE (VECTOR INDEX vec_L FOR $v WHERE n IN COLLECT {members} LIMIT $k, FULLTEXT INDEX ft_L_p FOR $q WHERE n IN COLLECT {members} LIMIT $k) USING WRRF WITH CONSTANT $c) SCORE AS score` |
+| `cypher` | Every other search | `CALL { one SEARCH per source, joined to the region, UNION ALL }`, then `max(s)` per kind and node, `collect` in rank order, and `sum(1.0 / ($c + i + 1))` |
+| `python` | A keyword term Relate's parser rejects (the statement fails), or a row outside the region (the two checks disagree) | One statement per source, the rows through the second check, RRF in Python |
+
+**Store-carried config.** Every store Edgewise builds carries `relate.yaml` (`version: 1`, `preview: [hybrid-search]`) inside its `.rl` file. Relate imports a `relate.yaml` that sits beside a store at a writable open and renames it `relate.loaded.yaml`, so `Store.create` makes the store in a private folder with the config beside it and then moves the `.rl` file into place: nothing but the store is left next to it, and the config travels with the file. Any client that opens the store admits `COMBINE`, the `relate` CLI included, and `SHOW SETTINGS YIELD name, value WHERE name STARTS WITH 'relate.preview'` shows `relate.preview.hybrid-search = true` ("enabled by the store's relate.yaml"). Without it, `COMBINE` fails with `preview feature 'hybrid-search' is not enabled` and `find` uses the `cypher` path. The committed `data/demo.rl` predates the config and is not rebuilt (a rebuild would change its bytes in every branch that reads it), so on it `find` uses the `cypher` path.
+
+**Evidence, relate-db 1.5.0.** The demo world with hashed vectors, a region with a start (`Project:QRY` at depth 2, 15 of the world's Decisions), the query "Clean up the report filter (QRY-40)", `$k = 20`:
+
+| Statement over `Decision` | Rows | In the region | D-27 | D-30 |
+|---|---|---|---|---|
+| Vector index alone, joined | 15 | 15 | | |
+| Full-text index alone, joined | 5 | 5 | | |
+| `COMBINE`, joined outside only | 9 | 9 | 0.031746 | 0.031545 |
+| `COMBINE`, no region at all | 20 | 9 | 0.031746 | 0.031545 |
+| `COMBINE`, a match filter in each source | 15 | 15 | 0.032266 | 0.032266 |
+| Python fusion over the joined sources | 15 | 15 | 0.032266 | 0.032266 |
+
+A single `SEARCH` is narrowed by the join before its top k. A `COMBINE` source is not: each source takes its top k over the whole label, `COMBINE` fuses those lists, and the join drops outsiders afterwards, so members are ranked among nodes the agent cannot see and some never appear (the spike found the same; Relate's ADR-0678, status proposed, describes outer constraints narrowing the window first). A match filter inside each source (`WHERE n IN COLLECT { MATCH (region)-[:SEES]->(m:L) RETURN m }`) does narrow it, and then `COMBINE` equals Python's fusion to the last digit. The join stays as well, so the statement reads through the region like every other template. When the region holds every node of the label (a region without a start, while no node has been added since it was written), the filter is left out, since no outsider can take a place in a source's top k: on world v2's 494 Decisions the filter cost 3 to 4 ms at p50 (5.25 and 6.00 ms under `open` and `no-people`), and without it `COMBINE` runs as fast as Python (2.23 and 2.17 ms, Python 2.27 and 2.23 ms). `query.whole_label` decides that by comparing the label's count in the store with the region's; it is the one statement that counts nodes outside the region, and it returns one boolean to the walker and nothing to the agent. `EXISTS { ... }` is not accepted there (`InvalidSearchFilterPredicate`), and binding the members to a list before the `SEARCH` gives the same rows and was no faster.
+
+**What stays out of `COMBINE`, and why.**
+- *Several sources of one kind.* `COMBINE` ranks each index on its own and adds 1/(c + rank) per source; Edgewise first keeps a node's best score over all the meaning indexes (and all the keyword indexes) it may use, then ranks each kind once. No `COMBINE` option merges sources by value, so a search over several labels, or a label with several visible search properties, takes the `cypher` path. Which searches qualify depends on the scope: in both schemas, `Decision` under every scope that shows it, and `Project` under `project-only`, which hides its summary.
+- *Ties.* Relate orders equal scores by internal node id (creation order), Edgewise by id. Five tickets created as T:9, T:10, T:2, T:30, T:1, the first four with the same title, come back in creation order from the full-text index, the vector index and `COMBINE` (`tests/test_fusion.py`), where Edgewise ranks the tied four T:10, T:2, T:30, T:9. So `combine` runs only when the region's members of the label have internal ids in id order (`query.member_order`, checked once per label and walker). `Store.add_nodes` now creates nodes in id order, and embeds them in the order and batches given, so a rebuilt store keeps every vector.
+- *Hidden properties.* Every source is an index on one allowed property (or the vector over all of a label's embed properties, only when all of them are visible), as before. `test_a_hidden_property_never_shapes_a_rank` rewrites every hidden property (Ticket.body, Project.summary) with the query's own words: the rankings under `project-only` do not move by a digit on any path, while under `open`, which shows those properties, they change.
+
+**Timing.** `scripts/fusion_timing.py` times the fusion step alone, with the query embedded once outside the clock, for the same plans on each path, and checks every timed result against Python's (M2, 16 GB, hashed 64-dimension vectors, p50 / p95 in ms):
+
+| World | Scope | One label, 1 + 1: `combine` | `cypher` | `python` | Other searches: `cypher` | `python` |
+|---|---|---|---|---|---|---|
+| demo | `open` | 0.37 / 0.49 | 0.70 / 0.90 | 0.41 / 0.52 | 0.86 / 4.25 | 0.55 / 3.63 |
+| demo | `no-people` | 0.36 / 0.44 | 0.69 / 0.87 | 0.40 / 0.52 | 0.92 / 3.31 | 0.61 / 2.77 |
+| demo | `project-only` | 0.10 / 0.13 | 0.35 / 0.47 | 0.13 / 0.16 | 1.36 / 1.68 | 1.03 / 1.29 |
+| demo | one project, depth 2 | 0.47 / 0.69 | 0.83 / 1.13 | 0.53 / 0.81 | 1.66 / 2.77 | 1.34 / 2.39 |
+| world v2 | `open` | 2.23 / 2.86 | 2.69 / 3.53 | 2.27 / 3.29 | 5.00 / 34.45 | 4.57 / 33.26 |
+| world v2 | `no-people` | 2.17 / 5.11 | 2.66 / 5.53 | 2.23 / 4.93 | 5.41 / 25.53 | 4.97 / 25.63 |
+| world v2 | `project-only` | 0.15 / 0.20 | 0.45 / 0.62 | 0.18 / 0.23 | 10.09 / 12.01 | 9.56 / 11.06 |
+| world v2 | one project, depth 2 | 2.64 / 3.31 | 3.54 / 5.42 | 3.21 / 5.41 | 13.06 / 21.34 | 12.53 / 19.91 |
+
+Each cell times 24 queries drawn mechanically from the store's own text (12 fields spread over the world, each whole and as its first three words), 20 runs of each search on each path: 480 timings in a one-label cell, and 960 to 2,880 for the other plans a scope allows (every label together, and each label on its own). `combine` is the fastest path wherever it runs: level with Python where the region holds the label whole, and 18% faster than Python on world v2's one-project region, where the match filter is in place. The `cypher` path pays 0.2 to 0.5 ms at p50 over Python (4 to 9% on world v2's other searches), for fusing in one statement instead of one statement per source plus a Python loop. Setting `Edgewise.fusion = "python"` keeps the old path; every path returns the same answer.
 
 ---
 
@@ -630,7 +669,8 @@ On a rule that allows every type in both directions: the frontier took 168 ms at
 - **Token ceiling.** Section 10.2.
 - **Ledger.** Sync, verify, a tampered chain line, a tampered mirror node, a duplicate and a gap (refused by Relate's constraints).
 - **Ratchet.** A property test over random regions and usage: the proposal is never wider by rule or by members, and every used node stays inside.
-- **COMBINE parity watch.** The section 14 case as a test that asserts today's behavior, so an upgrade that changes it fails loudly and gets looked at.
+- **Fusion parity.** `combine`, `cypher` and `python` give equal rankings on the demo world and world v2, under every committed scope and a region with a start, for queries drawn from each store's own text; what an agent reads from `find` is byte for byte the same whichever path ran; a hidden property never moves a rank.
+- **COMBINE parity watch.** The section 14 case as a test that asserts today's behavior: joined outside only, `COMBINE` returns exactly its whole-label result cut to the region. An upgrade that narrows its sources fails it loudly, and the per-source filter can then go.
 - **Timing.** `scripts/region_timing.py` at 1k, 10k and 100k: issue, and one guarded walk step, p50 and p95.
 - ruff, mypy strict and the whole suite green at every commit.
 
@@ -652,3 +692,7 @@ On a rule that allows every type in both directions: the frontier took 168 ms at
   - Receipts gain `alarm` (`REGION_GUARD`) and `dropped` when the second check drops rows. Both are absent from every receipt unless the two layers disagree.
   - Arm A of the bench keeps reading the whole store with its own statements, since it holds no grant. The walker's templates read only through a region.
   - The coordinator asked that `ui_api.py` stay unchanged while the status UI moves to per-grant filtering, so the UI API rows of section 15 wait for that work.
+- **v2.0.2, Dec 2 2026.** Hybrid fusion runs inside Relate. No change to the tool contract: what an agent reads from `find` is byte for byte the same on every path.
+  - `find` fuses with `COMBINE ... USING WRRF` where that is exact, with one plain Cypher statement elsewhere, and with Python as the fallback (section 14).
+  - Every store Edgewise builds carries a `relate.yaml` that turns on the `hybrid-search` preview, and creates each label's nodes in id order.
+  - The relay forwards `User-Agent`, so nameless clients keep their own questions over a shared link as they do on a direct one.
