@@ -60,8 +60,8 @@ INSTRUCTIONS = (
 DESCRIPTIONS = {
     "begin": "Start a question. Returns a session_id, your budget, and what this grant lets you see.",
     "find": (
-        "Entry points: keyword and meaning search over what this grant lets you see. "
-        "Returns nodes with their visible properties."
+        "Entry points: keyword and meaning search over what this grant lets you see. A key named exactly "
+        "(a ticket key like ABC-12) comes first. Returns nodes with their visible properties."
     ),
     "neighbors": (
         "Every edge this grant allows at a node, with a one-line summary of each neighbor. Costs one hop."

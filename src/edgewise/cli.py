@@ -404,7 +404,9 @@ def bench_pawl(
     set_id: Annotated[
         str, typer.Option("--set", help="A name for this run set, like pawl-sim-r3-2026-12-02.")
     ],
-    arms: Annotated[str, typer.Option(help="Which arms, comma-separated: P, W, E.")] = "P,W,E",
+    arms: Annotated[
+        str, typer.Option(help="Which arms, comma-separated: P, W, E (registered) and S (follow-up).")
+    ] = "P,W,E",
     runs: Annotated[int, typer.Option(help="Runs per arm.")] = 1,
     model: Annotated[
         str | None, typer.Option(help="Model id (default $BENCH_MODEL or claude-sonnet-5-5).")
@@ -432,7 +434,7 @@ def bench_pawl(
         load_env_file(env_file)
     chosen = tuple(a.strip().upper() for a in arms.split(",") if a.strip())
     if not chosen or any(a not in ARMS for a in chosen):
-        _fail("--arms takes P, W and E.")
+        _fail("--arms takes P, W, E and S.")
     if not (sim / "board.json").exists():
         _fail(f"No simulated board in {sim}: run edgewise demo pawl-sim first.")
     try:

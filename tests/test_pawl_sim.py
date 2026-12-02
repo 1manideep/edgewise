@@ -146,6 +146,30 @@ def test_pawl_arm_reports_what_it_hands_over(board: PawlBoard) -> None:
     assert arm.call("teleport", {}).is_error
 
 
+def test_crew_key_arm_never_hands_over_the_private_project(board: PawlBoard) -> None:
+    arm = PawlArm(board, CREW_PROJECTS)
+    hidden = board.node_ids(PRIVATE_PROJECTS)
+    calls = [
+        ("list_projects", {}),
+        ("list_issues", {"q": "noor"}),
+        ("list_issues", {"limit": 200}),
+        ("list_issues", {"project": "AVY"}),
+        ("get_issue", {"key": "AVY-6"}),
+        ("list_decisions", {}),
+        ("get_design", {"project": "AVY"}),
+    ]
+    for name, args in calls:
+        out = arm.call(name, args)
+        assert not {n["id"] for n in out.nodes} & hidden, name
+        if not out.is_error:  # an error may repeat the key the agent asked for, nothing more
+            assert "AVY" not in out.text, name
+    assert arm.call("get_issue", {"key": "AVY-6"}).text.endswith("No issue AVY-6")
+    assert arm.call("get_issue", {"key": "KTE-3"}).nodes[0]["id"] == "Ticket:KTE-3"
+    assert len(arm.call("list_issues", {"limit": 200}).nodes) == len(
+        board.node_ids(CREW_PROJECTS) & {f"Ticket:{k}" for k in board.issues}
+    )
+
+
 # The questions --------------------------------------------------------------------------------------
 
 

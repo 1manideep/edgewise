@@ -71,6 +71,15 @@ Checks 1 and 2 hold by construction, because the private project is not in E's s
 - Dropping questions, runs or arms from the report.
 - Re-running and reporting only the better set: every counted set stays in `bench/results/`.
 
+## Follow-up, written after the counted run and before the follow-up run
+
+The counted set is `pawl-sim-r3-2026-12-01` (commit f40a124). It stands as it is. Two questions it raised are measured in a separate set, `pawl-sim-followup-r3-2026-12-01`, which is exploratory: it changes no verdict above.
+
+1. **Arm E's one miss (q08, all three runs).** The agent searched for the key "FRN-4", and the ticket with that key did not come back: keyword search splits a key into the words "frn" and "4", and the fusion ranks comments that mention FRN above it. `find` now puts a node first when the text names its key exactly and the key looks like an identifier (a digit or a joiner in it). Keys are visible under every grant, so the boundary is unchanged. The follow-up runs arm E again with this change.
+2. **Could Pawl get the boundary without Edgewise?** Arm S is Pawl's own read API behind a key limited to the crew projects, which Pawl does not have today: lists leave other projects out, and a ticket, decision log or design of another project answers as if it did not exist. It measures what the cheapest fix inside Pawl would do.
+
+Same board, questions, model and settings; three runs of E and S. Reported next to the counted set, with P and W taken from the counted set.
+
 ## Reproduce
 
 ```

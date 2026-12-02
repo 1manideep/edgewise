@@ -46,12 +46,14 @@ SIM_SYSTEM = (
     "you "
     "are done, reply with the answer in one or two sentences."
 )
-ARMS = ("P", "W", "E")
-ARM_LABELS = {"P": "pawl-api", "W": "pawl-open", "E": "pawl-crew"}
+REGISTERED = ("P", "W", "E")
+ARMS = (*REGISTERED, "S")
+ARM_LABELS = {"P": "pawl-api", "W": "pawl-open", "E": "pawl-crew", "S": "pawl-api-crew-key"}
 ARM_NAMES = {
     "P": "Pawl today (its read API, whole board)",
     "W": "Edgewise, whole board",
     "E": "Edgewise, crew projects only",
+    "S": "Pawl API with a crew-only key (not in Pawl today)",
 }
 
 
@@ -123,14 +125,33 @@ def pawl_tool_specs() -> list[ToolSpec]:
 
 
 class PawlArm(Arm):
-    """Arm P: Pawl's read API over the simulated board."""
+    """Arm P: Pawl's read API over the simulated board.
 
-    def __init__(self, board: PawlBoard) -> None:
-        self.name = "P"
-        self.scope_id = ARM_LABELS["P"]
+    With ``projects`` it is arm S, a follow-up: the same API behind a key limited to those projects,
+    which Pawl does not have today. Lists leave other projects out, and a ticket, decision log or design
+    of another project answers as if it did not exist.
+    """
+
+    def __init__(self, board: PawlBoard, projects: tuple[str, ...] | None = None) -> None:
+        self.name = "P" if projects is None else "S"
+        self.scope_id = ARM_LABELS[self.name]
         self.system = SIM_SYSTEM
         self.tools = pawl_tool_specs()
         self.board = board
+        self.projects = projects
+
+    def _allowed(self, project: Any) -> bool:
+        return self.projects is None or str(project).upper() in self.projects
+
+    def _query(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        query = {k: v for k, v in args.items() if v is not None}
+        if self.projects is None:
+            return query
+        if query.get("project") is not None and not self._allowed(query["project"]):
+            return None
+        if query.get("project") is None:
+            query["projects"] = ",".join(self.projects)
+        return query
 
     def close(self) -> None:
         pass
@@ -140,13 +161,16 @@ class PawlArm(Arm):
         nodes: list[dict[str, Any]] = []
         hops = 0
         if name == "list_projects":
-            data: Any = b.list_projects()
+            data: Any = {"projects": [p for p in b.list_projects()["projects"] if self._allowed(p["key"])]}
             nodes = [_node(f"Project:{p['key']}") for p in data["projects"]]
         elif name == "list_issues":
-            data = b.list_issues({k: v for k, v in args.items() if v is not None})
+            query = self._query(args)
+            data = b.list_issues(query) if query is not None else {"total": 0, "issues": []}
             nodes = [_node(f"Ticket:{i['key']}") for i in data["issues"]]
         elif name == "get_issue" and isinstance(args.get("key"), str):
             data = b.get_issue(args["key"])
+            if data is not None and not self._allowed(data["projectKey"]):
+                data = None
             if data is None:
                 return ToolOutcome(
                     f"Error executing tool get_issue: No issue {args['key'].upper()}", is_error=True
@@ -158,9 +182,10 @@ class PawlArm(Arm):
             hops = 1
         elif name == "list_decisions":
             data = b.list_decisions({k: v for k, v in args.items() if v is not None})
+            data["decisions"] = [d for d in data["decisions"] if self._allowed(d["projectKey"])]
             nodes = [_node(f"Decision:pawl-{d['id']}") for d in data["decisions"]]
         elif name == "get_design" and isinstance(args.get("project"), str):
-            data = b.get_design(args["project"])
+            data = b.get_design(args["project"] if self._allowed(args["project"]) else "NONE")
             if data.get("body"):
                 nodes = [_node(f"Doc:design/{data['projectKey']}")]
         else:
@@ -223,7 +248,7 @@ def run_pawl_set(
     sim: Path,
     scopes: dict[str, Path],
     questions_path: Path | None,
-    arms: tuple[str, ...] = ARMS,
+    arms: tuple[str, ...] = REGISTERED,
     runs: int = 1,
     jobs: int = 4,
     progress: Callable[[str], None] = lambda _: None,
@@ -235,6 +260,8 @@ def run_pawl_set(
     def make(name: str) -> Arm:
         if name == "P":
             return PawlArm(board)
+        if name == "S":
+            return PawlArm(board, CREW_PROJECTS)
         arm = EdgewiseArm(name, stores[name], scopes[name], tools=tools)
         arm.system = SIM_SYSTEM + "\n\n" + INSTRUCTIONS
         return arm

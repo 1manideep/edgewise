@@ -10,8 +10,10 @@ can only name nodes this session has already returned to it.
 from __future__ import annotations
 
 import math
+import re
 import secrets
 import time
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +32,11 @@ from .store import Store
 
 RRF_K = 60
 MIN_DEPTH = 20
+MAX_EXACT_WORDS = 40
+# A word that may be a key: letters and digits joined by - . / : or _, with a digit or a joiner in it
+# (ABC-12, D-07, design/ORB, a1b2c3d). Plain words are left to keyword and meaning search.
+_KEYLIKE = re.compile(r"\w(?:[\w./:-]*\w)?")
+_KEY_MARK = re.compile(r"[\d./:_-]")
 MAX_TEXT_CHARS = 1000
 MAX_ANSWER_CHARS = 4000
 MAX_CITES = 50
@@ -401,6 +408,11 @@ class Edgewise:
     ) -> FindResult:
         """Entry points for a question: hybrid keyword and vector search over visible labels.
 
+        A node whose key the text names exactly comes first, in the order the text names them, when the
+        key looks like an identifier (a digit or a joiner in it: ABC-12, D-07, design/ORB; as typed or in
+        either case). Keys are visible under every grant, and an agent that knows a key should not have
+        to guess the words around it.
+
         Keyword scores come from one full-text index per visible ``search`` property; vector scores
         from the vector indexes ``CompiledScope.vector_sources`` allows. Each node keeps its best score
         per kind, the two rankings are fused with RRF (k = 60), and the top ``k`` nodes come back with
@@ -439,7 +451,9 @@ class Edgewise:
                 for prop in self.scope.search_props(label):
                     _keep_best(keyword_best, self._keyword(label, prop, terms, depth))
 
-        top = [node_id for node_id, _ in rrf([ranked(vector_best), ranked(keyword_best)])[:k]]
+        fused = [node_id for node_id, _ in rrf([ranked(vector_best), ranked(keyword_best)])]
+        exact = self._exact(text, wanted)
+        top = (exact + [i for i in fused if i not in exact])[:k]
         views = self._views(top, full=True)
         items0, chars0 = s.items_used, s.chars_used
         kept, dropped = self._fit(s, [views[i] for i in top])
@@ -455,6 +469,28 @@ class Edgewise:
             budget_exhausted=dropped > 0,
             message=" ".join(notes) or None,
         )
+
+    def _exact(self, text: str, labels: Sequence[str]) -> list[str]:
+        """Ids of nodes, among ``labels``, whose key appears in ``text`` as a whole word."""
+        words: list[str] = []
+        keylike = [w for w in _KEYLIKE.findall(unicodedata.normalize("NFKC", text)) if _KEY_MARK.search(w)]
+        for word in keylike[:MAX_EXACT_WORDS]:
+            for variant in (word, word.upper(), word.lower()):
+                if variant not in words:
+                    words.append(variant)
+        if not words:
+            return []
+        lowered = text.lower()
+        found: dict[str, int] = {}
+        for label in labels:
+            key = self.scope.schema.label(label).key
+            rows = self.store.run(
+                f"MATCH (n:{label}) WHERE n.{key} IN $words RETURN n._id AS id, n.{key} AS key",
+                {"words": words},
+            )
+            for r in rows:
+                found[str(r["id"])] = lowered.find(str(r["key"]).lower())
+        return sorted(found, key=lambda i: (found[i], i))
 
     def _keyword(self, label: str, prop: str, terms: list[str], depth: int) -> list[dict[str, Any]]:
         cypher = query.fulltext_search(self.scope, label, prop)

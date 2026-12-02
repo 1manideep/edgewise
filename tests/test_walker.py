@@ -38,6 +38,16 @@ def test_find_ranks_keyword_and_vector_matches_first(open_ew: Edgewise) -> None:
     }
 
 
+def test_find_puts_a_key_named_exactly_first(open_ew: Edgewise, no_people_ew: Edgewise) -> None:
+    s = open_ew.begin("q")
+    assert ids(open_ew.find(s, "what blocks ATL-2?", k=3).nodes)[0] == "Ticket:ATL-2"
+    assert ids(open_ew.find(s, "bcn-4 and atl-5", k=3).nodes)[:2] == ["Ticket:BCN-4", "Ticket:ATL-5"]
+    assert ids(open_ew.find(s, "ATL-2", labels=["Doc"], k=3).nodes) == ["Doc:docs/export.md"]
+    assert "Ticket:ATL-2" not in ids(open_ew.find(s, "ATL-22", k=5).nodes)[:1]
+    t = no_people_ew.begin("q")
+    assert all(n.label != "Person" for n in no_people_ew.find(t, "kofi ana", k=5).nodes)
+
+
 def test_find_is_deterministic(open_ew: Edgewise) -> None:
     s = open_ew.begin("q")
     first = open_ew.find(s, "export queue", k=5)
