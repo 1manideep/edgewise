@@ -68,13 +68,16 @@ An agent missing from the file shows under its agent name, with no slot. The fil
 A new command wraps what exists (`agent add`, `grant issue`, `link add`) and records the display name:
 
 ```
-edgewise client add NAME --display TEXT --scope FILE --store FILE [--write] [--ttl-days N] [--link] [--slot N]
+edgewise client add NAME --display TEXT --scope FILE --store FILE [--write] [--ttl-days N] [--link] [--base-url URL] [--slot N]
 ```
 
 - Creates the agent if it does not exist (`agent add`).
-- Issues a grant on the scope (`grant_for_store`). With `--write` the grant's tool caveat also allows `remember` (section 2.2). Without it the grant is exactly today's read grant.
-- With `--link`, makes a link and prints it once, as `edgewise link add` does.
-- Upserts the client in `clients.json`; the slot is the next free one unless `--slot` is given.
+- Issues a grant on the scope (`grant_for_store`). With `--write` the grant's tool caveat also allows `remember` (section 2.2). Without it the grant is exactly today's read grant. `--ttl-days` defaults to 30.
+- With `--link`, makes a link and prints it once, as `edgewise link add` does (`--base-url` as there).
+- Upserts the client in `clients.json`; the slot is the next free one unless `--slot` is given. A slot another client holds is refused; a fifth client gets no slot.
+- Checks the name, display name and slot before it makes anything. Run again, it keeps the agent's key and slot and issues a fresh grant (with or without `--write`, as the new command says).
+
+`edgewise client list` prints each client in slot order with its grants: scope, region, tools, status and expiry. `edgewise grant issue --write` issues a write grant for an agent that is not a client.
 
 For the demo:
 
