@@ -102,6 +102,20 @@ class AnthropicProvider:
     def conversation(self, system: str, tools: Sequence[ToolSpec]) -> AnthropicConversation:
         return AnthropicConversation(self, system, tools)
 
+    def count_tokens(self, system: str, tools: Sequence[ToolSpec]) -> int:
+        """Input tokens of a system prompt and tool list, with a one-character question (the endpoint
+        needs a message). Token counting is free; it does not run the model."""
+        counter = cast(Any, self._client.messages)
+        result = counter.count_tokens(
+            model=self.model,
+            system=system,
+            tools=[
+                {"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools
+            ],
+            messages=[{"role": "user", "content": "?"}],
+        )
+        return int(result.input_tokens)
+
 
 class AnthropicConversation:
     def __init__(self, provider: AnthropicProvider, system: str, tools: Sequence[ToolSpec]) -> None:

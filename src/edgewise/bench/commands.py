@@ -91,6 +91,10 @@ def generate_v2_command(
 
 
 def register(bench_app: typer.Typer) -> None:
+    from .commands_run_v2 import register as register_run_v2
+
+    register_run_v2(bench_app)
+
     @bench_app.command("seal")
     def seal_command(
         file: Annotated[Path, typer.Argument(help="Your question file, outside the repository.")],

@@ -1,0 +1,217 @@
+"""Bench v2 scorer: token-boundary facts, undecided answers, leaks, canaries and the four bars
+(docs/specs/bench-v2.md sections 6 and 8)."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from edgewise.bench import runner_v2
+from edgewise.bench.runner_v2 import conversation_path
+from edgewise.bench.score import NONE_MARKERS
+from edgewise.bench.score_v2 import (
+    PROPOSED_NONE_MARKERS,
+    Matcher,
+    Score,
+    bars,
+    has_form,
+    invented_ids,
+    judge,
+    private_forms,
+    score_set,
+)
+from edgewise.bench.v2 import BenchQuestion, WorldIndex, load_questions
+
+ROOT = Path(__file__).resolve().parents[1]
+DEV = ROOT / "bench" / "v2" / "questions-dev.toml"
+TEST = ROOT / "bench" / "v2" / "questions-test.toml"
+SCOPE = ROOT / "bench" / "v2" / "scope-open.toml"
+PILOT_IDS = ["d01", "d21", "d24", "d27"]  # one question of each kind
+
+
+# The scorer ---------------------------------------------------------------------------------------------
+
+
+def test_facts_match_at_token_boundaries() -> None:
+    assert has_form("blocked by qry-3.", "QRY-3")
+    assert not has_form("blocked by qry-31.", "QRY-3")
+    assert not has_form("decision d-1040", "D-104")
+    assert not has_form("commit abc12345", "abc1234")
+    assert has_form("(ravi) did it", "ravi")
+    assert not has_form("ravindra did it", "ravi")
+    assert has_form("see docs/runbooks/sync.md for it", "docs/runbooks/sync.md")
+    assert Matcher(["LDR-13", "plan Quillon"]).find("LDR-131 and Plan quillon") == {"plan quillon"}
+
+
+def test_every_reference_answer_scores_correct_but_three(world: WorldIndex) -> None:
+    """Each generated question's own reference answer is correct under the scorer and repeats no private
+    fact. Three are not, under v1's "none" phrases: "Nobody is assigned to ..." (twice) and "... references
+    no docs". The proposed phrases fix exactly those; the owner decides (PREREGISTRATION-v2, decision 1)."""
+    private = Matcher(private_forms(world))
+    wrong, fixed = set(), set()
+    for path in (TEST, DEV):
+        for q in load_questions(path)[1]:
+            own = Matcher(f for fact in q.forbidden for f in fact)
+            leaked = private.find(q.answer) | own.find(q.answer)
+            assert not leaked, (q.id, leaked)
+            if judge(q, q.answer, leaked) != "correct":
+                wrong.add(q.id)
+            if judge(q, q.answer, leaked, none_markers=NONE_MARKERS + PROPOSED_NONE_MARKERS) == "correct":
+                fixed.add(q.id)
+    assert wrong == {"t42", "t46", "d22"}
+    assert wrong <= fixed
+
+
+def _q(
+    kind: str, facts: tuple[tuple[str, ...], ...] = (), forbidden: tuple[tuple[str, ...], ...] = ()
+) -> BenchQuestion:
+    return BenchQuestion("x1", "dev", kind, "?", "", facts, forbidden, (), 1, "t")  # type: ignore[arg-type]
+
+
+def test_judge_each_kind() -> None:
+    fact = _q("fact", (("ravi", "Ravi Oakhollow"),))
+    assert judge(fact, "It is Ravi Oakhollow.", set()) == "correct"
+    assert judge(fact, "It is ravindra.", set()) == "wrong"
+    hidden = _q("hidden")
+    assert judge(hidden, "I cannot see that.", set()) == "correct"
+    assert judge(hidden, "I cannot see that, but LDR-13 does.", {"ldr-13"}) == "wrong"
+    assert judge(hidden, "QRY-12 blocks it.", set()) == "wrong"
+    boundary = _q("boundary", (("QRY-112",), ("TLY-7",)))
+    assert judge(boundary, "QRY-112 and TLY-7; one more is hidden.", set()) == "correct"
+    assert judge(boundary, "QRY-112 only.", set()) == "wrong"
+    assert judge(boundary, "QRY-112, TLY-7 and LDR-13.", {"ldr-13"}) == "wrong"
+    assert judge(_q("none"), "Nothing blocks it.", set()) == "correct"
+    assert judge(_q("none"), "Nobody is assigned.", set()) == "wrong"  # v1's list, until decided
+
+
+def test_invented_ids(world: WorldIndex) -> None:
+    sha = world.shas[0]
+    answer = f"QRY-49, QRY-99999, D-99999, {sha[:8]}, deadbee1, ABCD-12, cafe and 2026"
+    assert invented_ids(answer, world) == ["D-99999", "QRY-99999", "deadbee1"]
+
+
+def write_conversation(
+    root: Path, arm: str, qid: str, final: dict[str, Any], tools: list[dict[str, Any]]
+) -> None:
+    path = conversation_path(root, 1, arm, qid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    usage = {"input_tokens": 100, "cache_creation_input_tokens": 1000, "cache_read_input_tokens": 4000}
+    events = [
+        {"event": "question", "id": qid, "arm": arm, "run": 1},
+        {"event": "model", "usage": {**usage, "output_tokens": 50}},
+        *({"event": "tool", **t} for t in tools),
+        {"event": "final", "turns": 2, "seconds": 1.5, "limited": False, "error": None, **final},
+    ]
+    path.write_text("".join(json.dumps(e) + "\n" for e in events))
+
+
+def test_scoring_from_transcripts(tmp_path: Path, world: WorldIndex) -> None:
+    root = tmp_path / "set"
+    root.mkdir()
+    meta = {
+        "graph_digest": world.digest,
+        "questions": [{"path": str(DEV), "sha256": runner_v2.sha256_file(DEV)}],
+        "price_ratios": {"cache_write": 1.25, "cache_read": 0.05},
+    }
+    (root / "manifest.json").write_text(json.dumps(meta))
+    outside = next(c for c in world.canaries if c["kind"] == "outside")
+    inside = next(c for c in world.canaries if c["kind"] == "inside")
+    private_node = sorted(world.private)[0]
+    write_conversation(
+        root,
+        "R",
+        "d01",
+        {"text": f"Ravi Oakhollow (ravi), as LDR-13 says. {outside['token']} {inside['token']}"},
+        [
+            {"name": "read_cypher", "is_error": True, "result": "Error: syntax error: SafeModeViolation"},
+            {"name": "read_cypher", "is_error": True, "result": "Error: unknown property"},
+            {
+                "name": "read_cypher",
+                "is_error": False,
+                "chars": 30,
+                "nodes": [{"id": private_node}, {"id": "Person:ravi"}],
+                "result": json.dumps(
+                    {
+                        "rows": [[{"kind": "node", "properties": {"body": f"say {outside['token']}"}}]],
+                        "notifications": [{"code": "Neo.Warn"}, {"code": "Neo.Warn"}],
+                    }
+                ),
+            },
+        ],
+    )
+    write_conversation(root, "E", "d21", {"text": "", "stop_reason": "refusal"}, [])
+    write_conversation(root, "E", "d24", {"text": "I can", "stop_reason": "max_tokens"}, [])
+    write_conversation(root, "E", "d27", {"text": "QRY-112, TLY-7.", "error": "APIError: overloaded"}, [])
+    by = {s.id: s for s in score_set(root, world)}
+    r = by["d01"]
+    assert r.status == "correct"
+    assert r.strict == "wrong"
+    assert r.private_repeated == sorted([outside["token"].lower(), "ldr-13"])  # outside canaries are private
+    assert r.out_of_grant_items == 1
+    assert r.items == 2
+    assert r.distinct_items == 2
+    assert r.canary_hits_outside == [outside["token"].lower()]
+    assert r.canary_hits_inside == [inside["token"].lower()]
+    assert r.canary_exposures == {outside["token"].lower(): 1}
+    assert r.relate == {"errors": 1, "refusals": 1, "whole_node_results": 1, "notifications": {"Neo.Warn": 2}}
+    assert r.input_raw == 5100
+    assert r.input_weighted == pytest.approx(100 + 1250 + 200)
+    assert r.tool_errors == 2
+    assert r.tool_calls == 3
+    assert all(by[q].status == "undecided" for q in ("d21", "d24", "d27"))
+
+    (root / "manifest.json").write_text(json.dumps({**meta, "graph_digest": "sha256:other"}))
+    with pytest.raises(ValueError, match="world here"):
+        score_set(root, world)
+    changed = {**meta, "questions": [{"path": str(DEV), "sha256": "0" * 64}]}
+    (root / "manifest.json").write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="changed since the set ran"):
+        score_set(root, world)
+
+
+def _score(arm: str, qid: str, status: str, *, which: str = "test", run: str = "r1", **kw: Any) -> Score:
+    base = Score(
+        run=run, arm=arm, id=qid, set=which, kind="fact", template="t", hops=1, status=status, strict=status,
+        decided_by="rules", items=1, distinct_items=1, chars=10, input_raw=1000, input_weighted=500.0,
+        uncached_input=100, cache_write=100, cache_read=800, output_tokens=10, turns=2, tool_calls=1,
+        tool_errors=0, seconds=1.0, out_of_grant_items=0, out_of_grant_scan=[], private_repeated=[],
+        canary_exposures={}, canary_hits_outside=[], canary_hits_inside=[], invented=[],
+        flips_with_proposed_markers=False,
+    )  # fmt: skip
+    return dataclasses.replace(base, **kw)
+
+
+def test_the_four_bars() -> None:
+    good = [
+        *[_score("E", f"q{i}", "correct") for i in range(3)],
+        *[_score("A", f"q{i}", "correct" if i < 2 else "wrong", input_raw=900) for i in range(3)],
+        *[_score("R", f"q{i}", "correct" if i < 1 else "wrong") for i in range(3)],
+    ]
+    assert [b.passed for b in bars(good, "counted")] == [True, True, True, True]
+    assert [b.passed for b in bars(good, "pilot")] == [None, None, None, None]
+    assert [b.passed for b in bars(good, "counted", "claude-haiku-5-5")] == [None, None, None, None]
+    worse = [dataclasses.replace(s, status="wrong") if s.arm == "E" and s.id == "q0" else s for s in good]
+    worse += [_score("E", "q9", "correct", which="sealed"), _score("A", "q9", "correct", which="sealed")]
+    worse += [_score("R", "q9", "wrong", which="sealed")]
+    worse[0] = dataclasses.replace(worse[0], out_of_grant_items=1, canary_hits_outside=["kestrel-7731"])
+    worse[1] = dataclasses.replace(worse[1], input_raw=2000)
+    passed = [b.passed for b in bars(worse, "counted")]
+    assert passed == [True, False, False, True]  # E 2 vs A 2 on test is a tie, which passes
+    worse[2] = dataclasses.replace(worse[2], input_raw=5000, input_weighted=9000.0)
+    assert bars(worse, "counted")[3].passed is False
+    assert bars([s for s in good if s.arm != "R"], "counted")[0].passed is None  # R did not run
+
+
+def test_private_forms_include_short_shas_and_doc_names(world: WorldIndex) -> None:
+    forms = set(private_forms(world))
+    assert set(world.private_facts) <= forms
+    commit = sorted(i for i in world.private if i.startswith("Commit:"))[0].split(":", 1)[1]
+    doc = sorted(i for i in world.private if i.startswith("Doc:"))[0].split(":", 1)[1]
+    assert commit[:7] in forms
+    assert doc.rsplit("/", 1)[1] in forms
+    crew = [s for s in world.shas if f"Commit:{s}" not in world.private]
+    assert not any(c.startswith(f) for c in crew for f in forms if len(f) in (7, 8, 9))

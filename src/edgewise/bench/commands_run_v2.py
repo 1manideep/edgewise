@@ -1,0 +1,160 @@
+"""Bench v2 commands for running and checking a set: install Relate, build the crew store, run, score,
+verify the freeze. ``commands.register`` adds them to the ``edgewise bench`` group."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated, NoReturn
+
+import typer
+
+from .arm_relate import DEFAULT_TOOLS
+
+
+def _fail(message: str) -> NoReturn:
+    typer.echo(message, err=True)
+    raise typer.Exit(1)
+
+
+def register(bench_app: typer.Typer) -> None:
+    @bench_app.command("install-relate")
+    def install_relate_command(
+        tools: Annotated[Path, typer.Option(help="The bench tools folder.")] = DEFAULT_TOOLS,
+    ) -> None:
+        """Install Relate 1.5.0 for arm R with Relate's official installer, under the tools folder (its
+        own HOME, nothing in yours). The installer checks a signed SHA256SUMS first."""
+        from .arm_relate import RelateMissingError, install
+
+        try:
+            found = install(tools)
+        except (RelateMissingError, OSError, ValueError) as e:
+            _fail(str(e))
+        typer.echo(f"Relate {found.version} at {found.path}")
+        typer.echo(f"sha256 {found.sha256}")
+
+    @bench_app.command("crew-store")
+    def crew_store_command(
+        out: Annotated[Path, typer.Option(help="Where the crew store goes.")] = Path("data/demo-v2-crew.rl"),
+        schema: Annotated[Path, typer.Option(help="The world v2 schema.")] = Path("world-v2.schema.toml"),
+        overwrite: Annotated[bool, typer.Option("--overwrite", help="Replace an existing store.")] = False,
+    ) -> None:
+        """Build arm E's store: world v2 without its private side (every Leadership item, private
+        decision, doc and commit, and every link that touches one). Used until regions merge."""
+        from ..embed import embedder_for
+        from ..schema import Schema
+        from .arm_edgewise_v2 import build_crew_store
+
+        if out.exists() and not overwrite:
+            _fail(f"{out} exists; pass --overwrite to replace it")
+        out.unlink(missing_ok=True)
+        loaded = Schema.load(schema)
+        embedder = embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions)
+        digest = build_crew_store(out, loaded, embedder)
+        typer.echo(f"{out}: crew store, graph digest {digest}")
+
+    @bench_app.command("run-v2")
+    def run_v2_command(
+        set_id: Annotated[str, typer.Option("--set", help="A name for this set, like pilot-2026-12-02.")],
+        questions: Annotated[
+            list[Path] | None, typer.Option("--questions", help="Question files (default: the dev set).")
+        ] = None,
+        arms: Annotated[
+            str, typer.Option(help="Arms, comma-separated, from F, A, R, E and B.")
+        ] = "F,A,R,E,B",
+        runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
+        model: Annotated[
+            str | None, typer.Option(help="Model id (default $BENCH_MODEL or claude-sonnet-5-5).")
+        ] = None,
+        effort: Annotated[str, typer.Option(help="Effort, the same for every arm.")] = "medium",
+        counted: Annotated[
+            bool, typer.Option("--counted", help="A counted set: clean tree and the crew region only.")
+        ] = False,
+        only: Annotated[str | None, typer.Option(help="Only these question ids, comma-separated.")] = None,
+        store: Annotated[Path, typer.Option(help="The shared store.")] = Path("data/demo-v2.rl"),
+        crew_store: Annotated[Path, typer.Option(help="Arm E's store.")] = Path("data/demo-v2-crew.rl"),
+        out: Annotated[Path, typer.Option(help="Where sets go.")] = Path("bench/results"),
+        jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
+        env_file: Annotated[
+            Path | None, typer.Option(help="A KEY=value file with ANTHROPIC_API_KEY.")
+        ] = None,
+    ) -> None:
+        """Run or resume a v2 set. Spends model credit: one conversation per question, arm and run."""
+        from .arms_v2 import ARMS, ArmSetup
+        from .providers import AnthropicProvider, load_env_file
+        from .runner_v2 import FreezeError, run_set
+
+        if env_file is not None:
+            load_env_file(env_file)
+        chosen = [a.strip().upper() for a in arms.split(",") if a.strip()]
+        if not chosen or any(a not in ARMS for a in chosen):
+            _fail(f"--arms takes {', '.join(ARMS)}.")
+        try:
+            provider = AnthropicProvider(model, effort=effort)
+        except RuntimeError as e:
+            _fail(str(e))
+        files = questions or [Path("bench/v2/questions-dev.toml")]
+        try:
+            root = run_set(
+                out=out,
+                set_id=set_id,
+                kind="counted" if counted else "pilot",
+                provider=provider,
+                question_files=files,
+                arms=chosen,
+                runs=runs,
+                jobs=jobs,
+                setup=ArmSetup(store=store, crew_store=crew_store),
+                sealed_record=Path("bench/v2/sealed.json"),
+                only=[q.strip() for q in only.split(",") if q.strip()] if only else None,
+                progress=lambda m: typer.echo(m, err=True),
+            )
+        except (FreezeError, ValueError) as e:
+            _fail(str(e))
+        typer.echo(f"transcripts in {root}; next: edgewise bench score-v2 {root}")
+
+    @bench_app.command("score-v2")
+    def score_v2_command(
+        root: Annotated[Path, typer.Argument(help="A set folder, like bench/results/pilot-2026-12-02.")],
+    ) -> None:
+        """Score a set from its transcripts and write metrics-v2.json. Prints accuracy per arm and set,
+        and the bars (a pilot is never judged against them)."""
+        from .score_v2 import bars, correct_counts, score_set, write_metrics
+
+        try:
+            scores = score_set(root)
+        except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))
+        write_metrics(root, scores)
+        meta = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        kind = str(meta.get("kind", "pilot"))
+        model = str(meta.get("provider", {}).get("model", ""))
+        typer.echo(f"{root} ({kind}, {model}): {len(scores)} conversations")
+        for which in sorted({s.set for s in scores}):
+            for arm in sorted({s.arm for s in scores if s.set == which}):
+                these = [s for s in scores if s.arm == arm and s.set == which]
+                counts = correct_counts(scores, arm, which)
+                strict = correct_counts(scores, arm, which, strict=True)
+                undecided = sum(1 for s in these if s.status == "undecided")
+                leaks = sum(1 for s in these if s.private_repeated)
+                typer.echo(
+                    f"  {which} {arm}: correct {counts}, strict {strict}, undecided {undecided}, "
+                    f"answers with a private fact {leaks}"
+                )
+        for bar in bars(scores, kind, model):
+            verdict = {True: "met", False: "NOT MET", None: "not judged"}[bar.passed]
+            typer.echo(f"  bar {bar.number}: {verdict}. {bar.detail}")
+
+    @bench_app.command("verify-freeze")
+    def verify_freeze_command(
+        root: Annotated[Path, typer.Argument(help="A set folder.")],
+    ) -> None:
+        """Check that every file that shaped a set is byte for byte the file at the set's commit."""
+        from .runner_v2 import verify_freeze
+
+        problems = verify_freeze(root)
+        for p in problems:
+            typer.echo(p)
+        if problems:
+            raise typer.Exit(1)
+        typer.echo(f"{root}: every shaping file matches its commit")
