@@ -94,7 +94,7 @@ Read on substance, the changes are even on accuracy for E: two real gains from c
 **Change 2.** E's find printed 30 cut lines: 26 said none of the cut links were of a named type, 4 gave a count.
 
 - After "none": 20 times E did not walk the node, 4 times it walked it with a type filter, 2 times without one (d14, d28). Three of the typed walks asked for the very type the line had said was all shown, and got nothing new (d21, d23, d26).
-- After a count: 3 typed walks, each returning the missing links (d05 among them), 1 not walked.
+- After a count: 3 typed walks and 1 not walked. The walks in d05 and d20 returned the missing links; d30's asked for 48 and met the node budget.
 
 Conversations that hit the budget ("Budget reached"): E 3 to 5 (d14 and d18 added), B 2 to 5.
 
