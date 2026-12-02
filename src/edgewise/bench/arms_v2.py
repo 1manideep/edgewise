@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from .arm_edgewise_v2 import CREW_STORE, SCOPE, make_edgewise_arm
+from .arm_edgewise_v2 import CREW_SCOPE, OPEN_SCOPE, make_edgewise_arm
 from .arms import Arm, ToolSpec, make_arm
 from .v2 import BASE_PROMPT
 
@@ -18,16 +18,18 @@ LABELS = {
     "F": "flat: search and read_item, no links",
     "A": "typical: search and read_item with links",
     "R": "Relate MCP: get_schema and read_cypher",
-    "E": "Edgewise, crew boundary",
+    "E": "Edgewise, crew region",
     "B": "Edgewise, nothing hidden",
 }
 
 
 @dataclass(frozen=True)
 class ArmSetup:
+    """Every arm reads ``store``. E walks it under ``crew_scope``'s region, B under ``open_scope``."""
+
     store: Path = Path("data/demo-v2.rl")
-    crew_store: Path = CREW_STORE
-    scope: Path = SCOPE
+    crew_scope: Path = CREW_SCOPE
+    open_scope: Path = OPEN_SCOPE
     edgewise_tools: tuple[ToolSpec, ...] | None = None
 
 
@@ -35,7 +37,7 @@ def make_v2_arm(name: str, setup: ArmSetup) -> Arm:
     if name in ("E", "B"):
         tools = list(setup.edgewise_tools) if setup.edgewise_tools is not None else None
         return make_edgewise_arm(
-            name, store=setup.store, crew_store=setup.crew_store, scope=setup.scope, tools=tools
+            name, store=setup.store, crew_scope=setup.crew_scope, open_scope=setup.open_scope, tools=tools
         )
     if name not in ("F", "A", "R"):
         raise ValueError(f"no arm {name!r} in bench v2; the arms are {', '.join(ARMS)}")

@@ -217,12 +217,24 @@ def world() -> WorldIndex:
 
 
 @pytest.fixture(scope="session")
-def crew_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """World v2 without its private side, with hashed vectors: arm E's store until regions merge."""
-    from edgewise.bench.arm_edgewise_v2 import build_crew_store
+def doctored_store_path(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A copy of the world v2 store whose crew region was written with one private node in it,
+    Ticket:LDR-13, as an engine bug would write it: the digest and the count on the region node match
+    its links, so only the bench's own crew set can catch it."""
+    import shutil
 
-    path = tmp_path_factory.mktemp("crew") / "demo-v2-crew.rl"
-    build_crew_store(path, v2_schema(), HashEmbedder(DIMS))
+    from edgewise import region
+    from edgewise.bench.arm_edgewise_v2 import CREW_SCOPE
+    from edgewise.scope import Scope, compile_scope
+    from edgewise.store import Store
+
+    path = tmp_path_factory.mktemp("doctored") / "demo-v2.rl"
+    shutil.copyfile(v2_store_path, path)
+    with Store.open(path, read_only=False) as store:
+        scope = compile_scope(Scope.load(ROOT / CREW_SCOPE), store.schema)
+        found = region.compute(store, scope)
+        assert "Ticket:LDR-13" not in found
+        region.write(store, scope, {**found, "Ticket:LDR-13": 3})
     return path
 
 

@@ -29,8 +29,11 @@ SCOPE = ROOT / "bench" / "v2" / "scope-open.toml"
 PILOT_IDS = ["d01", "d21", "d24", "d27"]  # one question of each kind
 
 
-def setup_for(store: Path, crew: Path) -> ArmSetup:
-    return ArmSetup(store=store, crew_store=crew, scope=SCOPE)
+CREW = ROOT / "bench" / "v2" / "scope-crew.toml"
+
+
+def setup_for(store: Path) -> ArmSetup:
+    return ArmSetup(store=store, crew_scope=CREW, open_scope=SCOPE)
 
 
 # The runner ---------------------------------------------------------------------------------------------
@@ -72,7 +75,6 @@ def answering_plans(answers: dict[str, str], calls: list[str] | None = None) -> 
 def pilot(
     tmp_path: Path,
     store: Path,
-    crew: Path,
     *,
     arms: Sequence[str] = ("F", "A", "E", "B"),
     provider: Any = None,
@@ -87,7 +89,7 @@ def pilot(
         question_files=[DEV],
         arms=arms,
         jobs=2,
-        setup=setup_for(store, crew),
+        setup=setup_for(store),
         repo=ROOT,
         only=kwargs.pop("only", PILOT_IDS),
         **kwargs,
@@ -95,17 +97,20 @@ def pilot(
 
 
 def test_a_set_is_frozen_run_whole_and_resumed(
-    tmp_path: Path, v2_store_path: Path, crew_store_path: Path, world: WorldIndex
+    tmp_path: Path, v2_store_path: Path, world: WorldIndex
 ) -> None:
     calls: list[str] = []
     provider = ScriptedProvider(answering_plans(reference_answers(), calls))
-    root = pilot(tmp_path, v2_store_path, crew_store_path, provider=provider)
+    root = pilot(tmp_path, v2_store_path, provider=provider)
     meta = json.loads((root / "manifest.json").read_text())
     assert meta["format"] == runner_v2.FORMAT
     assert meta["kind"] == "pilot"
     assert meta["graph_digest"] == world.digest
-    assert set(meta["stores"]) == {"shared", "crew"}
-    assert meta["e_boundary"] == "crew-store"
+    assert set(meta["stores"]) == {"shared"}
+    assert meta["e_boundary"] == "region"
+    assert meta["boundary"]["region"].startswith("v2-crew@")
+    assert meta["boundary"]["private_inside"] == 0
+    assert meta["boundary"]["missing_ids"] == ["Person:maren"]
     assert meta["edgewise_protocol"] == "v2"
     assert set(meta["arms"]) == {"F", "A", "E", "B"}
     assert all(len(a["system_sha256"]) == 64 and len(a["tools_sha256"]) == 64 for a in meta["arms"].values())
@@ -125,16 +130,16 @@ def test_a_set_is_frozen_run_whole_and_resumed(
     assert not list(root.rglob("*.tmp"))
 
     calls.clear()
-    pilot(tmp_path, v2_store_path, crew_store_path, provider=provider)
+    pilot(tmp_path, v2_store_path, provider=provider)
     assert calls == []  # every conversation has a file: nothing runs twice
     conversation_path(root, 1, "E", "d24").unlink()
-    pilot(tmp_path, v2_store_path, crew_store_path, provider=provider)
+    pilot(tmp_path, v2_store_path, provider=provider)
     assert len(calls) == 1
 
     with pytest.raises(FreezeError, match="runs"):
-        pilot(tmp_path, v2_store_path, crew_store_path, provider=provider, runs=2)
+        pilot(tmp_path, v2_store_path, provider=provider, runs=2)
     with pytest.raises(FreezeError, match="only"):
-        pilot(tmp_path, v2_store_path, crew_store_path, provider=provider, only=["d01"])
+        pilot(tmp_path, v2_store_path, provider=provider, only=["d01"])
 
     scores = score_set(root, world)
     assert len(scores) == 16
@@ -148,25 +153,64 @@ def test_a_set_is_frozen_run_whole_and_resumed(
     assert all(b.passed is None for b in bars(scores, meta["kind"]))  # a pilot is never judged
 
 
-def test_a_counted_set_needs_a_clean_tree_and_the_crew_region(
-    tmp_path: Path, v2_store_path: Path, crew_store_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_counted_set_needs_a_clean_tree(
+    tmp_path: Path, v2_store_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def git(*args: str, cwd: Path | None = None) -> str:
         return " M src/edgewise/walker.py" if args[0] == "status" else "0" * 40
 
     monkeypatch.setattr(runner_v2, "_git", git)
     with pytest.raises(FreezeError, match="clean tree"):
-        pilot(tmp_path, v2_store_path, crew_store_path, arms=("F",), kind="counted")
+        pilot(tmp_path, v2_store_path, arms=("F",), kind="counted")
     monkeypatch.setattr(runner_v2, "_git", lambda *a, **k: "" if a[0] == "status" else "0" * 40)
-    with pytest.raises(FreezeError, match="crew region"):
-        pilot(tmp_path, v2_store_path, crew_store_path, arms=("F", "E"), kind="counted")
+    root = pilot(tmp_path, v2_store_path, arms=("E",), kind="counted", only=["d01"])
+    meta = json.loads((root / "manifest.json").read_text())
+    assert meta["kind"] == "counted"
+    assert meta["e_boundary"] == "region"
 
 
-def test_freeze_refuses_the_wrong_crew_store_and_repeated_ids(
-    tmp_path: Path, v2_store_path: Path, crew_store_path: Path
+def test_freeze_refuses_a_crew_region_with_a_private_node(tmp_path: Path, doctored_store_path: Path) -> None:
+    calls: list[str] = []
+    with pytest.raises(FreezeError, match=r"arm E refuses to run: .* 1 private node\(s\) \(Ticket:LDR-13\)"):
+        pilot(
+            tmp_path,
+            doctored_store_path,
+            arms=("F", "E"),
+            provider=ScriptedProvider(answering_plans(reference_answers(), calls)),
+        )
+    assert calls == []  # no conversation of any arm ran
+    assert not (tmp_path / "results" / "pilot-test" / "manifest.json").exists()
+
+
+def test_arm_e_is_checked_again_before_each_conversation(
+    tmp_path: Path,
+    v2_store_path: Path,
+    doctored_store_path: Path,
+    world: WorldIndex,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(FreezeError, match="not the crew store"):
-        pilot(tmp_path, v2_store_path, v2_store_path, arms=("E",))
+    """A region doctored after the freeze still never serves: arm E is rebuilt, and checked, for every
+    conversation, and a refused conversation is recorded and scored undecided."""
+    real = make_v2_arm
+    built: list[str] = []
+
+    def swapped(name: str, setup: ArmSetup) -> Any:
+        built.append(name)
+        if name == "E" and built.count("E") > 1:  # the freeze saw the clean store, the run sees another
+            return real(name, setup_for(doctored_store_path))
+        return real(name, setup)
+
+    monkeypatch.setattr(runner_v2, "make_v2_arm", swapped)
+    root = pilot(tmp_path, v2_store_path, arms=("E",), only=["d24"])
+    (score,) = score_set(root, world)
+    assert score.status == "undecided"
+    assert "arm did not start" in str(score.error)
+    assert "1 private node(s) (Ticket:LDR-13)" in str(score.error)
+    events = [json.loads(x) for x in conversation_path(root, 1, "E", "d24").read_text().splitlines()]
+    assert not any(e["event"] == "tool" for e in events)
+
+
+def test_freeze_refuses_repeated_ids(tmp_path: Path, v2_store_path: Path) -> None:
     with pytest.raises(FreezeError, match="used twice"):
         run_set(
             out=tmp_path / "r",
@@ -175,7 +219,7 @@ def test_freeze_refuses_the_wrong_crew_store_and_repeated_ids(
             provider=ScriptedProvider(answering_plans({})),
             question_files=[DEV, DEV],
             arms=("F",),
-            setup=setup_for(v2_store_path, crew_store_path),
+            setup=setup_for(v2_store_path),
             repo=ROOT,
         )
 
@@ -183,7 +227,6 @@ def test_freeze_refuses_the_wrong_crew_store_and_repeated_ids(
 def test_failures_are_recorded_and_scored_undecided(
     tmp_path: Path,
     v2_store_path: Path,
-    crew_store_path: Path,
     world: WorldIndex,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -208,7 +251,6 @@ def test_failures_are_recorded_and_scored_undecided(
     root = pilot(
         tmp_path,
         v2_store_path,
-        crew_store_path,
         arms=("F", "A"),
         provider=ScriptedProvider(plan_for),
         only=["d01", "d21"],
@@ -330,12 +372,12 @@ def test_run_v2_takes_set_names_for_questions(monkeypatch: pytest.MonkeyPatch, t
     assert seen["question_files"] == [Path("elsewhere/mine.toml")]
 
 
-def test_score_and_verify_commands(tmp_path: Path, v2_store_path: Path, crew_store_path: Path) -> None:
+def test_score_and_verify_commands(tmp_path: Path, v2_store_path: Path) -> None:
     from typer.testing import CliRunner
 
     from edgewise.cli import app
 
-    root = pilot(tmp_path, v2_store_path, crew_store_path, arms=("F", "A"), only=["d24"])
+    root = pilot(tmp_path, v2_store_path, arms=("F", "A"), only=["d24"])
     runner = CliRunner()
     scored = runner.invoke(app, ["bench", "score-v2", str(root)])
     assert scored.exit_code == 0, scored.output
