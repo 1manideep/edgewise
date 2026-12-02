@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0a0b" />
+    <meta
+      name="description"
+      content="Walk an invented workspace as a scoped agent. Edgewise and Relate run in this tab, compiled to WebAssembly. Nothing is installed and nothing leaves the page."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230a0a0b'/%3E%3Cpath d='M9 21 L16 11 L23 21' fill='none' stroke='%23f5f1e8' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='9' cy='21' r='2.8' fill='%23d4b896'/%3E%3Ccircle cx='16' cy='11' r='3.2' fill='%239d93ff'/%3E%3Ccircle cx='23' cy='21' r='2.8' fill='%23e8845a'/%3E%3C/svg%3E" />
+    <title>Edgewise explorer</title>
+  </head>
+  <body>
+    <a class="skip" href="#walk-section">Skip to the walk</a>
+    <div class="board">
+      <header class="top">
+        <h1>Edgewise <em>explorer</em></h1>
+        <p class="pitch">
+          An agent gets a grant: which labels, edges and fields it may see, and how much it may read. Walk an invented
+          workspace as that agent, see where the boundary stops it, and check the receipts it leaves.
+        </p>
+        <p id="status" class="status mono" role="status" aria-live="polite">
+          <span class="dot is-busy" aria-hidden="true"></span>Starting Relate in this tab.
+        </p>
+      </header>
+
+      <section class="controls" aria-label="Choose the agent and the question">
+        <label class="field">
+          <span class="mono label">scope</span>
+          <select id="scope"></select>
+        </label>
+        <label class="field grow">
+          <span class="mono label">question</span>
+          <select id="question"></select>
+        </label>
+        <div class="buttons">
+          <button id="walk" type="button" class="primary" disabled>Walk</button>
+          <button id="step" type="button" disabled>Step</button>
+          <button id="restart" type="button" disabled>Start over</button>
+        </div>
+        <p id="progress" class="progress faint" aria-live="polite"></p>
+      </section>
+
+      <main class="columns">
+        <section class="region" aria-labelledby="region-title">
+          <h2 id="region-title">What this agent can see</h2>
+          <div id="region-head"></div>
+          <div id="sky" class="sky" aria-label="The store and the walk"></div>
+          <p class="legend faint">
+            <span><i class="mark is-in"></i>in scope</span>
+            <span><i class="mark is-out"></i>outside the scope</span>
+            <span><i class="mark is-in is-seen"></i>shown to the agent</span>
+            <span><i class="mark is-in is-path"></i>on the why path</span>
+          </p>
+          <div id="node" class="node" aria-live="polite"></div>
+
+          <h3>Labels</h3>
+          <ul id="labels" class="lines"></ul>
+          <h3>Relationships</h3>
+          <ul id="relationships" class="lines"></ul>
+          <h3>Budget per question</h3>
+          <ul id="limits" class="lines"></ul>
+          <details class="file">
+            <summary class="mono" id="scope-file-name">scopes/</summary>
+            <pre id="scope-file" class="mono"></pre>
+          </details>
+        </section>
+
+        <section id="walk-section" class="walk" aria-labelledby="walk-title">
+          <h2 id="walk-title">The walk</h2>
+          <div id="budget" class="budget" aria-label="Budget left"></div>
+          <form id="find-form" class="inline-form" role="search">
+            <label class="sr-only" for="find-text">Find in scope</label>
+            <input id="find-text" type="search" placeholder="Find in scope, by words or a key like QRY-7" disabled />
+            <button id="find-go" type="submit" disabled>Find</button>
+          </form>
+          <ol id="log" class="log" aria-live="polite"></ol>
+
+          <h3>Answer</h3>
+          <ul id="cites" class="cites"></ul>
+          <form id="answer-form" class="answer-form">
+            <label class="sr-only" for="answer-text">Answer text</label>
+            <textarea id="answer-text" rows="3" placeholder="Write an answer and cite the nodes it rests on." disabled></textarea>
+            <button id="answer-go" type="submit" disabled>Answer</button>
+          </form>
+          <div id="why" class="why"></div>
+
+          <h3>Receipts</h3>
+          <p id="chain-status" class="chain-status"></p>
+          <ol id="receipts" class="receipts"></ol>
+        </section>
+      </main>
+
+      <footer class="foot">
+        <p>
+          Everything here runs in this tab: Relate 1.5.0 compiled to WebAssembly holds the store, and the Edgewise
+          walker runs beside it. Its results, refusals, budgets and receipts match the Python engine call for call;
+          the tests replay 80 recorded walks to check.
+        </p>
+        <p>
+          Two differences from the Python engine. Search here uses words and exact keys only: the page has no
+          embedding model, so meaning search is off. And the page holds no signing key, so its receipts are marked
+          unsigned; the Python engine signs them with a Ratchet token.
+        </p>
+        <p>Every name, ticket and fact in this workspace is invented.</p>
+        <p>
+          Built on <a href="https://github.com/relatedb/relate">Relate</a> by Neo4j. The idea of putting it in the
+          browser comes from the <a href="https://github.com/jexp/relate-ideas">Relate Ideas list</a>.
+        </p>
+      </footer>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
