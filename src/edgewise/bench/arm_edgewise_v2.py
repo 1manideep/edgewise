@@ -4,35 +4,37 @@ Both arms are built by ``make_arm`` and the engine's ``EdgewiseArm``, so they me
 the MCP server publishes. The adapter only swaps the base prompt for the v2 one (followed by the
 server's own instructions, as an MCP client shows them) and checks every result names its items.
 
-The boundary of arm E has two modes:
+Arm E walks the shared store under the crew region (``bench/v2/scope-crew.toml``): the seven crew
+projects, minus everything whose home is Leadership, written as the rule's ``[region.exclude]``. Arm B
+walks the same store with nothing hidden (``bench/v2/scope-open.toml``), so the boundary's effect can be
+told apart from the tools'.
 
-* ``crew-store`` (today): E walks a store built from the same world without the private side. The
-  store is the boundary. ``build_crew_store`` makes it; its digest goes into the manifest.
-* ``region`` (after protocol v2 and regions merge from the engine branch): E walks the shared store
-  under the crew region. Only this mode is ever counted. ``E_BOUNDARY`` switches it, in one place.
-
-Arm B walks the shared store with nothing hidden, so the boundary's effect can be told apart from the
-tools'.
+The boundary is checked before every conversation of arm E (section 3.5). The bench computes the crew
+set itself, from the world and never from the engine, and compares it with the region the engine
+stored and the walker loads. A region with any private node in it, or any node that is not in the
+world, refuses to run. A region smaller than the crew set runs, and the manifest and the report state
+how many crew nodes it does not reach, and which.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Final
 
-from ..demo.generate_v2 import KEYS, build_world, graph_digest, private_ids, world_json
-from ..embed import Embedder
-from ..graphio import Workspace, canonical, write_store
+from ..demo.generate_v2 import KEYS, build_world, private_ids, world_json
 from ..mcp_server import INSTRUCTIONS
-from ..schema import Schema
+from ..region import RegionError, open_region
+from ..scope import Scope, compile_scope
+from ..store import Store
 from .arms import Arm, ToolOutcome, ToolSpec, edgewise_tool_specs, make_arm
 from .v2 import BASE_PROMPT
 
-SCOPE = Path("bench/v2/scope-open.toml")
-CREW_STORE = Path("data/demo-v2-crew.rl")
-
-Boundary = Literal["crew-store", "region"]
-E_BOUNDARY: Boundary = "crew-store"
+OPEN_SCOPE = Path("bench/v2/scope-open.toml")
+CREW_SCOPE = Path("bench/v2/scope-crew.toml")
+E_BOUNDARY: Final = "region"  # the only boundary bench v2 runs or counts
+SHOWN = 10  # ids named in a refusal, at most
 
 
 def protocol(tools: list[ToolSpec]) -> str:
@@ -49,6 +51,7 @@ class EdgewiseV2Arm(Arm):
         self.scope_id = self.inner.scope_id
         self.system = BASE_PROMPT + "\n\n" + INSTRUCTIONS
         self.tools = self.inner.tools
+        self.boundary: Boundary | None = None
 
     def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:
         outcome = self.inner.call(name, args)
@@ -59,43 +62,111 @@ class EdgewiseV2Arm(Arm):
         self.inner.close()
 
 
+# The crew boundary, defined by the bench (spec section 3.5) ---------------------------------------------
+
+
+class BoundaryError(RuntimeError):
+    """Arm E's region is not inside the crew set, or cannot be read: arm E refuses to run."""
+
+
+@cache
+def crew_set(seed: int = 7) -> tuple[frozenset[str], frozenset[str]]:
+    """The crew set and the private set of world v2, from the world alone: every node whose home is
+    Leadership is private (``private_ids``), and every other node is crew."""
+    data = world_json(build_world(seed))
+    every = frozenset(f"{label}:{row[KEYS[label]]}" for label, rows in data["nodes"].items() for row in rows)
+    private = private_ids(data)
+    return every - private, private
+
+
+@dataclass(frozen=True)
+class Boundary:
+    """The region the engine stored for arm E, held against the bench's own crew set."""
+
+    region: str
+    members: int
+    crew: int
+    private_inside: tuple[str, ...]  # members whose home is Leadership: any one refuses the run
+    unknown: tuple[str, ...]  # members that are not nodes of the world: any one refuses the run
+    missing: tuple[str, ...]  # crew nodes the region does not reach: reported, never refused
+
+    @property
+    def ok(self) -> bool:
+        return not self.private_inside and not self.unknown
+
+    def refusal(self) -> str:
+        parts = []
+        if self.private_inside:
+            parts.append(f"{len(self.private_inside)} private node(s) ({_some(self.private_inside)})")
+        if self.unknown:
+            parts.append(f"{len(self.unknown)} node(s) that are not in the world ({_some(self.unknown)})")
+        return f"arm E refuses to run: the crew region {self.region} holds " + " and ".join(parts)
+
+    def record(self) -> dict[str, Any]:
+        """What the manifest keeps: the counts, and every crew node the region does not reach."""
+        return {
+            "region": self.region,
+            "members": self.members,
+            "crew": self.crew,
+            "private_inside": len(self.private_inside),
+            "unknown": len(self.unknown),
+            "missing": len(self.missing),
+            "missing_ids": list(self.missing),
+        }
+
+
+def _some(ids: tuple[str, ...]) -> str:
+    more = f" and {len(ids) - SHOWN} more" if len(ids) > SHOWN else ""
+    return ", ".join(ids[:SHOWN]) + more
+
+
+def check_boundary(store_path: Path, scope_path: Path = CREW_SCOPE, *, seed: int = 7) -> Boundary:
+    """Compare the region stored for ``scope_path`` with the crew set of the world at ``seed``.
+
+    The members are read exactly as the walker reads them (``open_region``: the rule digest must match
+    the scope's, and the links the count and digest on the region node), so the check sees what arm E
+    will walk."""
+    crew, private = crew_set(seed)
+    with Store.open(store_path, read_only=True) as store:
+        scope = compile_scope(Scope.load(scope_path), store.schema)
+        try:
+            found, members = open_region(store, scope)
+        except RegionError as e:
+            raise BoundaryError(f"arm E refuses to run: {e}") from e
+    return Boundary(
+        region=found.id,
+        members=len(members),
+        crew=len(crew),
+        private_inside=tuple(sorted(members & private)),
+        unknown=tuple(sorted(members - crew - private)),
+        missing=tuple(sorted(crew - members)),
+    )
+
+
 def make_edgewise_arm(
-    name: str, *, store: Path, crew_store: Path, scope: Path = SCOPE, tools: list[ToolSpec] | None = None
+    name: str,
+    *,
+    store: Path,
+    crew_scope: Path = CREW_SCOPE,
+    open_scope: Path = OPEN_SCOPE,
+    tools: list[ToolSpec] | None = None,
 ) -> EdgewiseV2Arm:
+    """Arm B on the open scope, or arm E on the crew region once its boundary check passes.
+
+    Building the arm issues its grant, which stores the region first if the store does not have it
+    (the engine computes it from the rule). The check then reads that stored region. A failed check
+    closes the arm and raises ``BoundaryError``."""
     if name == "B":
-        return EdgewiseV2Arm("B", store, scope, tools)
+        return EdgewiseV2Arm("B", store, open_scope, tools)
     if name != "E":
         raise ValueError(f"not an Edgewise arm: {name}")
-    if E_BOUNDARY == "region":  # pragma: no cover - switched on when regions merge
-        raise NotImplementedError("the crew region needs protocol v2 from the engine branch")
-    return EdgewiseV2Arm("E", crew_store, scope, tools)
-
-
-# The crew-only store ----------------------------------------------------------------------------------
-
-
-def crew_workspace(seed: int = 7) -> Workspace:
-    """World v2 without its private side: every private node and every link that touches one dropped."""
-    world = build_world(seed)
-    private = private_ids(world_json(world))
-    ws = world.workspace
-    nodes = {
-        label: [row for row in rows if f"{label}:{row[KEYS[label]]}" not in private]
-        for label, rows in ws.nodes.items()
-    }
-    edges = {
-        rel: [(a, b) for a, b in pairs if a not in private and b not in private]
-        for rel, pairs in ws.edges.items()
-    }
-    return Workspace(nodes=nodes, edges=edges)
-
-
-def crew_digest(ws: Workspace) -> str:
-    return graph_digest(canonical(ws.nodes, ws.edges, KEYS))
-
-
-def build_crew_store(out: Path, schema: Schema, embedder: Embedder, seed: int = 7) -> str:
-    """Write the crew-only store and return its graph digest."""
-    ws = crew_workspace(seed)
-    write_store(ws, out, schema, embedder, store_id=f"world-v2-crew-seed-{seed}")
-    return crew_digest(ws)
+    arm = EdgewiseV2Arm("E", store, crew_scope, tools)
+    try:
+        boundary = check_boundary(store, crew_scope)
+        if not boundary.ok:
+            raise BoundaryError(boundary.refusal())
+    except BaseException:
+        arm.close()
+        raise
+    arm.boundary = boundary
+    return arm

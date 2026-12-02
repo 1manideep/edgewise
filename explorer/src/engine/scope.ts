@@ -1,8 +1,9 @@
 // Scopes: what an agent may see. A port of src/edgewise/scope.py, kept line for line so the region a
 // grant gives is the same in the page as in the Python engine (explorer/tests/parity.test.ts checks).
 
-import { sorted } from "./py.ts";
+import { canonicalJson, sorted } from "./py.ts";
 import type { Schema } from "./schema.ts";
+import { sha256Hex } from "./sha256.ts";
 
 export type Direction = "out" | "in";
 export type Allowed = "out" | "in" | "both";
@@ -14,6 +15,12 @@ export interface Limits {
   max_items_per_call: number;
 }
 
+/** Where a region starts and how far it reaches. Depth 0 is the start nodes alone. */
+export interface RegionSpec {
+  start: string[];
+  depth: number;
+}
+
 /** A scope as Scope.model_dump(mode="json") writes it: already validated by pydantic. */
 export interface ScopeJson {
   id: string;
@@ -22,6 +29,24 @@ export interface ScopeJson {
   relationships: Record<string, Allowed>;
   properties: Record<string, string[]>;
   limits: Limits;
+  region?: RegionSpec | null;
+}
+
+/** The region rule as canonical JSON: start nodes, depth, labels, and (type, direction) pairs
+ * (Scope.rule). Properties and limits change what an agent sees of a node, never which nodes exist
+ * for it, so they are left out. */
+export function scopeRule(scope: ScopeJson): string {
+  const pairs: [string, Direction][] = [];
+  for (const [rel, allowed] of Object.entries(scope.relationships)) {
+    for (const d of ["out", "in"] as const) if (allowed === d || allowed === "both") pairs.push([rel, d]);
+  }
+  const region = scope.region ?? null;
+  return canonicalJson({
+    start: region ? sorted(region.start) : null,
+    depth: region ? region.depth : null,
+    labels: sorted(scope.labels),
+    relationships: sorted(pairs),
+  });
 }
 
 export class ScopeError extends Error {
@@ -37,6 +62,13 @@ export class CompiledScope {
   readonly edges: ReadonlySet<string>;
   readonly props: ReadonlyMap<string, readonly string[]>;
   readonly limits: Limits;
+  /** The region's start nodes, sorted, or null for a start-less region (every node of the labels). */
+  readonly start: readonly string[] | null;
+  readonly depth: number | null;
+  readonly rule: string;
+  readonly ruleDigest: string;
+  /** ``<scope id>@<first 12 hex digits of the rule digest>``: every grant of the rule shares it. */
+  readonly regionId: string;
 
   constructor(
     id: string,
@@ -46,6 +78,7 @@ export class CompiledScope {
     edges: Set<string>,
     props: Map<string, string[]>,
     limits: Limits,
+    region: { start: string[] | null; depth: number | null; rule: string } = { start: null, depth: null, rule: "" },
   ) {
     this.id = id;
     this.description = description;
@@ -54,6 +87,11 @@ export class CompiledScope {
     this.edges = edges;
     this.props = props;
     this.limits = limits;
+    this.start = region.start;
+    this.depth = region.depth;
+    this.rule = region.rule;
+    this.ruleDigest = sha256Hex(region.rule);
+    this.regionId = `${id}@${this.ruleDigest.slice(0, 12)}`;
   }
 
   visibleProps(label: string): readonly string[] {
@@ -183,7 +221,27 @@ export function compileScope(scope: ScopeJson, schema: Schema): CompiledScope {
     );
   }
 
-  return new CompiledScope(scope.id, scope.description, schema, new Set(labels), edges, props, scope.limits);
+  let start: string[] | null = null;
+  const region = scope.region ?? null;
+  if (region !== null) {
+    if (new Set(region.start).size !== region.start.length) throw new ScopeError(`scope ${scope.id} lists a start node twice`);
+    for (const nodeId of region.start) {
+      const startLabel = schema.labelOf(nodeId);
+      if (startLabel === null) {
+        throw new ScopeError(`scope ${scope.id}: the start ${pyRepr(nodeId)} is not a node id like Project:ORB`);
+      }
+      if (!labels.includes(startLabel)) {
+        throw new ScopeError(`scope ${scope.id}: the start ${nodeId} is a ${startLabel}, a label the scope hides`);
+      }
+    }
+    start = sorted(region.start);
+  }
+
+  return new CompiledScope(scope.id, scope.description, schema, new Set(labels), edges, props, scope.limits, {
+    start,
+    depth: region ? region.depth : null,
+    rule: scopeRule(scope),
+  });
 }
 
 function join(items: Iterable<string>): string {

@@ -29,6 +29,23 @@ def _recorded_digest(mirror: Path | None) -> str | None:
     return found.group(1) if found else None
 
 
+def _add_bench_regions(store: Path) -> None:
+    """Store the regions of arms B and E (spec section 15: a store gets its regions after its build),
+    so no conversation has to write one while other arms read the store."""
+    from ..region import RegionError, add
+    from .arm_edgewise_v2 import CREW_SCOPE, OPEN_SCOPE
+
+    files = [f for f in (OPEN_SCOPE, CREW_SCOPE) if f.is_file()]
+    try:
+        added = add(store, files)
+    except RegionError as e:
+        _fail(str(e))
+    for a in added:
+        if a.region is None:
+            _fail(f"{a.file}: {a.note}")
+        typer.echo(f"{store}: region {a.region.id} ({a.file}), {a.region.members:,} nodes")
+
+
 def generate_v2_command(
     *,
     seed: int,
@@ -78,6 +95,7 @@ def generate_v2_command(
     nodes = sum(len(rows) for rows in data["nodes"].values())
     edges = sum(len(pairs) for pairs in data["edges"].values())
     typer.echo(f"{out}: {nodes:,} nodes, {edges:,} relationships")
+    _add_bench_regions(out)
     if mirror is not None:
         generate_v2.write_mirror(data, mirror, loaded, canaries=world.canaries, seed=seed)
         typer.echo(f"{mirror}: markdown mirror written")

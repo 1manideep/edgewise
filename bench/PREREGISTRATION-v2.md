@@ -33,7 +33,7 @@ Same model, same settings, one conversation per question. Every arm gets the bas
 | E, Edgewise crew | the Edgewise tools as the MCP server publishes them | the crew region |
 | B, Edgewise open | the same tools | none |
 
-Only E behind the crew region is ever counted. Until regions merge, the runner refuses a counted set that includes E.
+Only E behind the crew region is ever counted. Regions merged on Dec 2 2026, and E has no other mode: the runner refuses to start E, counted or not, if its region holds any private node (spec section 3.5).
 
 ## 4. Model and settings
 

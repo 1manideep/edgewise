@@ -1,7 +1,7 @@
 // Measure the built page in headless Chromium: bytes over the wire, time until the engine is ready,
 // time for the first full walk, when the night sky is drawn, and screenshots. Run `npm run build` first.
 //
-//   node scripts/measure.mjs [--runs 3] [--shots DIR] [--port 8832]
+//   node scripts/measure.mjs [--runs 3] [--shots DIR] [--port 8860]
 //
 // The page is served from dist/ by a small static server that gzips text and wasm and sends a
 // ten-minute cache header, close to what GitHub Pages does. Each profile loads the page cold (a new
@@ -22,7 +22,7 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const RUNS = Number(opt("runs", "3"));
-const PORT = Number(opt("port", "8832"));
+const PORT = Number(opt("port", "8860"));
 const SHOTS = resolve(opt("shots", join(HERE, "../shots")));
 
 if (!existsSync(join(DIST, "index.html"))) {
@@ -134,9 +134,9 @@ async function shots(browser) {
 
   await page.click("#walk");
   await page.waitForSelector("#why blockquote");
-  // Pick a node outside the scope and ask for its neighbors: the engine refuses, with a receipt.
+  // Pick a node outside the scope and walk from it: the engine refuses, with a receipt.
   await page.locator(".outside button").first().click();
-  await page.click(".actions button:has-text('Neighbors')");
+  await page.click(".actions button:text-is('Walk')");
   await page.waitForSelector(".call.is-refused");
   await page.screenshot({ path: join(SHOTS, "2-walked.png"), fullPage: true });
   out.push("2-walked.png");

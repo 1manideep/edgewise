@@ -11,18 +11,24 @@ from pathlib import Path
 
 import pytest
 
-from edgewise.bench.arm_edgewise_v2 import crew_digest, crew_workspace, protocol
+from edgewise.bench.arm_edgewise_v2 import (
+    CREW_SCOPE,
+    E_BOUNDARY,
+    BoundaryError,
+    EdgewiseV2Arm,
+    check_boundary,
+    crew_set,
+    protocol,
+)
 from edgewise.bench.arm_relate import RelateMissingError, locate, recognize
 from edgewise.bench.arms import ToolSpec, edgewise_tool_specs
 from edgewise.bench.arms_v2 import ARMS, ArmSetup, make_v2_arm
 from edgewise.bench.v2 import BASE_PROMPT, WorldIndex
-from edgewise.demo.generate_v2 import KEYS, graph_digest
-from edgewise.graphio import dump_store
 from edgewise.mcp_server import INSTRUCTIONS
-from edgewise.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "bench" / "v2" / "scope-open.toml"
+CREW = ROOT / CREW_SCOPE
 
 
 @pytest.fixture(scope="session")
@@ -33,17 +39,15 @@ def relate_ready() -> None:
         pytest.skip(str(e))
 
 
-def setup_for(store: Path, crew: Path) -> ArmSetup:
-    return ArmSetup(store=store, crew_store=crew, scope=SCOPE)
+def setup_for(store: Path) -> ArmSetup:
+    return ArmSetup(store=store, crew_scope=CREW, open_scope=SCOPE)
 
 
 # The arms ------------------------------------------------------------------------------------------------
 
 
-def test_flat_arm_reads_fields_and_project_but_no_links(
-    v2_store_path: Path, crew_store_path: Path, world: WorldIndex
-) -> None:
-    arm = make_v2_arm("F", setup_for(v2_store_path, crew_store_path))
+def test_flat_arm_reads_fields_and_project_but_no_links(v2_store_path: Path, world: WorldIndex) -> None:
+    arm = make_v2_arm("F", setup_for(v2_store_path))
     try:
         assert arm.system == BASE_PROMPT
         assert [t.name for t in arm.tools] == ["search", "read_item"]
@@ -68,8 +72,8 @@ def test_flat_arm_reads_fields_and_project_but_no_links(
         arm.close()
 
 
-def test_typical_arm_keeps_its_links_under_the_v2_prompt(v2_store_path: Path, crew_store_path: Path) -> None:
-    arm = make_v2_arm("A", setup_for(v2_store_path, crew_store_path))
+def test_typical_arm_keeps_its_links_under_the_v2_prompt(v2_store_path: Path) -> None:
+    arm = make_v2_arm("A", setup_for(v2_store_path))
     try:
         assert arm.system == BASE_PROMPT
         item = json.loads(arm.call("read_item", {"id": "Ticket:QRY-49"}).text)
@@ -94,10 +98,8 @@ def test_recognize_reads_rows_only_and_names_each_item_once() -> None:
     assert recognize(json.dumps({"rows": []}), identifiers) == []
 
 
-def test_relate_arm_runs_relates_own_server(
-    relate_ready: None, v2_store_path: Path, crew_store_path: Path
-) -> None:
-    arm = make_v2_arm("R", setup_for(v2_store_path, crew_store_path))
+def test_relate_arm_runs_relates_own_server(relate_ready: None, v2_store_path: Path) -> None:
+    arm = make_v2_arm("R", setup_for(v2_store_path))
     try:
         assert arm.system == BASE_PROMPT
         assert sorted(t.name for t in arm.tools) == ["get_schema", "read_cypher"]
@@ -119,8 +121,8 @@ def test_relate_arm_runs_relates_own_server(
         arm.close()
 
 
-def test_edgewise_arms_share_the_adapter(v2_store_path: Path, crew_store_path: Path) -> None:
-    setup = setup_for(v2_store_path, crew_store_path)
+def test_edgewise_arms_share_the_adapter(v2_store_path: Path) -> None:
+    setup = setup_for(v2_store_path)
     seen: dict[str, set[str]] = {}
     for name in ("B", "E"):
         arm = make_v2_arm(name, setup)
@@ -146,17 +148,122 @@ def test_protocol_is_read_from_the_tools() -> None:
     assert protocol([ToolSpec("neighbors", "", {"type": "object"})]) == "v1"
 
 
-def test_crew_workspace_drops_the_private_side(world: WorldIndex, crew_store_path: Path) -> None:
-    ws = crew_workspace()
-    ids = {f"{label}:{row[KEYS[label]]}" for label, rows in ws.nodes.items() for row in rows}
-    assert len(ids) == len(world.ids) - len(world.private)
-    assert not ids & world.private
-    assert all(a in ids and b in ids for pairs in ws.edges.values() for a, b in pairs)
-    with Store.open(crew_store_path, read_only=True) as store:
-        assert graph_digest(dump_store(store)) == crew_digest(ws)
+# Arm E's boundary (spec section 3.5) ---------------------------------------------------------------------
 
 
-def test_unknown_arm_is_refused(v2_store_path: Path, crew_store_path: Path) -> None:
+def test_the_crew_set_is_the_world_minus_its_private_side(world: WorldIndex) -> None:
+    crew, private = crew_set()
+    assert private == world.private
+    assert crew | private == world.ids
+    assert not crew & private
+    assert any(n.startswith("Ticket:LDR-") for n in private)
+    assert "Project:LDR" in private
+
+
+def test_the_crew_region_holds_no_private_node(v2_store_path: Path, world: WorldIndex) -> None:
+    arm = make_v2_arm("E", setup_for(v2_store_path))  # the grant stores the region if it is missing
+    try:
+        assert isinstance(arm, EdgewiseV2Arm)
+        assert arm.boundary is not None
+        found = arm.boundary
+    finally:
+        arm.close()
+    assert E_BOUNDARY == "region"
+    assert found == check_boundary(v2_store_path, CREW)
+    assert found.ok
+    assert found.private_inside == ()
+    assert found.unknown == ()
+    assert found.region.startswith("v2-crew@")
+    crew, _ = crew_set()
+    assert found.crew == len(crew) == len(world.ids) - len(world.private)
+    # Every crew node but one. People are crew, but each of Maren's 115 links touches a Leadership
+    # item, so no crew path reaches her; the count is exact and the manifest names her.
+    assert found.missing == ("Person:maren",)
+    assert found.members == found.crew - 1
+    assert found.record() == {
+        "region": found.region,
+        "members": found.crew - 1,
+        "crew": found.crew,
+        "private_inside": 0,
+        "unknown": 0,
+        "missing": 1,
+        "missing_ids": ["Person:maren"],
+    }
+
+
+def test_arm_e_refuses_a_region_with_one_private_node(doctored_store_path: Path) -> None:
+    found = check_boundary(doctored_store_path, CREW)
+    assert not found.ok
+    assert found.private_inside == ("Ticket:LDR-13",)
+    assert found.refusal() == (
+        f"arm E refuses to run: the crew region {found.region} holds 1 private node(s) (Ticket:LDR-13)"
+    )
+    with pytest.raises(BoundaryError, match=r"1 private node\(s\) \(Ticket:LDR-13\)"):
+        make_v2_arm("E", setup_for(doctored_store_path))
+    arm = make_v2_arm("B", setup_for(doctored_store_path))  # B has no boundary to check
+    arm.close()
+
+
+def test_arm_e_refuses_a_region_that_is_not_stored(v2_store_path: Path, tmp_path: Path) -> None:
+    other = tmp_path / "scope-crew.toml"  # the same scope with another rule: its region was never written
+    other.write_text(CREW.read_text().replace("depth = 12", "depth = 11"))
+    with pytest.raises(BoundaryError, match="arm E refuses to run: This store has no region for the scope"):
+        check_boundary(v2_store_path, other)
+
+
+def test_the_boundary_command(v2_store_path: Path, doctored_store_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from edgewise.cli import app
+
+    make_v2_arm("E", setup_for(v2_store_path)).close()  # the region is stored
+    args = ["bench", "boundary", "--scope", str(CREW), "--store"]
+    good = CliRunner().invoke(app, [*args, str(v2_store_path)])
+    assert good.exit_code == 0, good.output
+    assert "Private nodes inside: 0. Not in the world: 0. Crew nodes it does not reach: 1." in good.output
+    assert "not reached: Person:maren" in good.output
+    bad = CliRunner().invoke(app, [*args, str(doctored_store_path)])
+    assert bad.exit_code == 1
+    assert "Private nodes inside: 1." in bad.output
+    assert "refuses to run" in bad.output
+    assert "(Ticket:LDR-13)" in bad.output
+
+
+def test_the_installer_download_names_itself_and_verifies(monkeypatch: pytest.MonkeyPatch) -> None:
+    import ssl
+    import urllib.request
+
+    from edgewise.bench import arm_relate
+
+    seen: dict[str, object] = {}
+
+    class Reply:
+        def __enter__(self) -> Reply:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"#!/bin/sh\n"
+
+    def urlopen(request: urllib.request.Request, timeout: float, context: ssl.SSLContext) -> Reply:
+        seen.update(url=request.full_url, agent=request.get_header("User-agent"), context=context)
+        return Reply()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert arm_relate._download(arm_relate.INSTALLER_URL) == b"#!/bin/sh\n"
+    assert seen["url"] == "https://relatedb.ai/install.sh"
+    assert seen["agent"] == "edgewise-bench (install-relate)"  # the site refuses urllib's default
+    context = seen["context"]
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
+    with pytest.raises(ValueError, match="plain http"):
+        arm_relate._download("http://relatedb.ai/install.sh")
+
+
+def test_unknown_arm_is_refused(v2_store_path: Path) -> None:
     with pytest.raises(ValueError, match="no arm 'Z'"):
-        make_v2_arm("Z", setup_for(v2_store_path, crew_store_path))
+        make_v2_arm("Z", setup_for(v2_store_path))
     assert ARMS == ("F", "A", "R", "E", "B")

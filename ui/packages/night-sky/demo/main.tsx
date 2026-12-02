@@ -5,7 +5,7 @@
 
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { computeLayout, NightSky, type NightSkyHandle, type SkyWalk, type StarKind } from "../src/index.ts";
+import { layoutInWorker, NightSky, type NightSkyHandle, type SkyLayout, type SkyLink, type SkyStar, type SkyWalk, type StarKind } from "../src/index.ts";
 import { synthetic } from "./synthetic.ts";
 
 const KINDS: Record<string, StarKind> = {
@@ -24,6 +24,10 @@ const LINKS = {
   cites: { alpha: 0.09, width: 0.7, dash: [2, 2] as const },
 };
 
+const NO_STARS: SkyStar[] = [];
+const NO_LINKS: SkyLink[] = [];
+const EMPTY: SkyLayout = new Map();
+
 const q = new URLSearchParams(location.search);
 const N = Number(q.get("n") ?? 900);
 const M = Number(q.get("links") ?? Math.round(N * 2.6));
@@ -32,15 +36,28 @@ const BENCH = q.get("bench") === "1";
 declare global {
   interface Window {
     __nightSky?: Record<string, unknown>;
+    /** Set once the sky has its stars, for scripts/longtasks.mjs. */
+    __skyStats?: Record<string, unknown> & { stars: number; drawnAt: number };
   }
 }
 
 function Demo() {
   const sky = useRef<NightSkyHandle>(null);
   const { stars, links } = useMemo(() => synthetic(N, M), []);
-  const t0 = performance.now();
-  const layout = useMemo(() => computeLayout(stars, links, { seed: 1, storageKey: null }), [stars, links]);
-  const layoutMs = useRef(performance.now() - t0);
+  // The whole graph's layout, worked out in the package's worker; the page stays free meanwhile.
+  const [layout, setLayout] = useState<SkyLayout | null>(null);
+  const layoutMs = useRef(0);
+  useEffect(() => {
+    const t0 = performance.now();
+    let alive = true;
+    void layoutInWorker(stars, links, { seed: 1, storageKey: null }).then((l) => {
+      layoutMs.current = performance.now() - t0;
+      if (alive) setLayout(l);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [stars, links]);
   const [view, setView] = useState<"all" | "agent">("all");
   const [walk, setWalk] = useState<SkyWalk | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -77,6 +94,17 @@ function Demo() {
     setWalk({ id: `walk-${Date.now()}`, steps, path, speed: 1 });
     sky.current?.frame([...seen]);
   };
+
+  // For scripts/longtasks.mjs: when the stars are up, and what the layout took.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const s = sky.current?.stats();
+      if (!s?.stars || s.fps === 0) return;
+      window.__skyStats = { ...s, drawnAt: performance.now(), layoutMs: layoutMs.current };
+      window.clearInterval(id);
+    }, 16);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -118,9 +146,9 @@ function Demo() {
       <NightSky
         ref={sky}
         style={{ position: "fixed", inset: 0 }}
-        stars={shownStars}
-        links={shownLinks}
-        layout={layout}
+        stars={layout ? shownStars : NO_STARS}
+        links={layout ? shownLinks : NO_LINKS}
+        layout={layout ?? EMPTY}
         kinds={KINDS}
         linkKinds={LINKS}
         revealFrom={view === "agent" ? "hub-0" : null}
