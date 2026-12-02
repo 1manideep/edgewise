@@ -27,6 +27,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from . import region
 from .embed import EmbedderUnavailable
 from .grants import Home, grant_for_store
 from .query import jsonable, keyword_terms
@@ -35,7 +36,7 @@ from .schema import META_LABEL, Schema
 from .scope import Limits, Scope, ScopeError, compile_scope
 from .store import Store
 from .ui_api import Graph
-from .walker import Edgewise, EdgewiseError, rrf
+from .walker import Edgewise, EdgewiseError, named_types, rrf
 
 FORMAT = "edgewise-explorer/1"
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +54,40 @@ TERM_CASES = (
     "x" * 80 + " short",
     " ".join(f"w{i}" for i in range(40)),
     "___ _under_score_ __",
+)
+# Goals for named_types, over every link type of both demo worlds: verb forms, nouns, quoted titles,
+# words that only look like a type, and text outside ASCII.
+LINK_TYPES = (
+    "IN_PROJECT",
+    "ASSIGNED_TO",
+    "REPORTED_BY",
+    "BLOCKS",
+    "RELATES_TO",
+    "DUPLICATES",
+    "DECIDED_IN",
+    "DECIDED_BY",
+    "REFERENCES",
+    "FIXES",
+    "SUPERSEDES",
+    "CITES",
+    "AUTHORED_BY",
+    "REVIEWED_BY",
+    "MEMBER_OF",
+)
+GOAL_CASES = (
+    "Which tickets block QRY-49?",
+    "What is QRY-49 blocked by, and who are the blockers?",
+    "Who is assigned to TLY-7 and who reported it?",
+    "the decision on QRY-12 and who decided it",
+    "commits that fixed LNT-3; the fixer",
+    'the ticket titled "Blocks the refunds export" and its project',
+    "\u201cDuplicate of TLY-2\u201d is a title, not a duplicate",
+    "the doc that cites the outage review, and its citations",
+    "which decision supersedes D-07, written by whom, reviewed by whom",
+    "members of the payments team",
+    "is it in the bus? need a cent, an ice",
+    "東京 blocks ÉCLAIR fixés",
+    "",
 )
 
 
@@ -165,6 +200,16 @@ def _bad_scopes(schema: Schema) -> list[dict[str, Any]]:
         # A control: valid, so both sides must compile it.
         {**base, "labels": ["Ticket", "Project"], "relationships": {"IN_PROJECT": "out"}},
     ]
+    fence = {"start": ["Project:LNT"], "depth": 1, "relationships": {"IN_PROJECT": "in"}}
+    for exclude in (
+        {**fence, "start": ["Project:LNT", "Project:LNT"]},
+        {**fence, "start": ["LNT"]},
+        {**fence, "start": ["Project:LNT", "Project:QRY"]},
+        {**fence, "relationships": {"NOPE": "in"}},
+        fence,
+    ):
+        rule = {"start": ["Project:QRY"], "depth": 2, "exclude": exclude}
+        cases.append({**base, "labels": ["Ticket", "Project"], "region": rule})
     out = []
     for case in cases:
         scope = Scope.model_validate(case)
@@ -205,6 +250,8 @@ def _python_cases() -> dict[str, Any]:
         "sorted": sorted(
             ["b", "B", "a", "_", "-", "é", "z", "\U0001f600", "\uff5e", "Ticket:QRY-12", "Ticket:QRY-3"]
         ),
+        "link_types": list(LINK_TYPES),
+        "named_types": [[goal, list(named_types(goal, LINK_TYPES))] for goal in GOAL_CASES],
     }
 
 
@@ -313,8 +360,15 @@ def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None,
     hidden = "Person:orla"
     if hidden not in s.seen:
         t.call({"op": "walk", "node": hidden}, partial(ew.walk, hidden, session=sid))
+        # Its bare key is refused as its full id is: an answer cites only what the session returned.
+        bare = ["orla"]
+        t.call(
+            {"op": "answer", "text": q.answer, "cites": bare}, partial(ew.answer, q.answer, bare, session=sid)
+        )
     t.call({"op": "walk", "node": "Ticket"}, partial(ew.walk, "Ticket", session=sid))
+    # The first cite by its bare key, as agents often write it; the answer records the full id.
     cites = [i for i in q.needs if i in s.seen]
+    cites[:1] = [i.partition(":")[2] for i in cites[:1]]
     answered = t.call(
         {"op": "answer", "text": q.answer, "cites": cites}, partial(ew.answer, q.answer, cites, session=sid)
     )
@@ -362,6 +416,52 @@ max_items_per_call = 4
 """
 
 
+# A region with an exclude: two projects, every link both ways, never anything whose home is LNT.
+FENCED_SCOPE = """id = "fenced"
+description = "QRY and TLY, and nothing whose home is the LNT project."
+labels = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"]
+
+[relationships]
+IN_PROJECT = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+BLOCKS = "both"
+RELATES_TO = "both"
+DUPLICATES = "both"
+DECIDED_IN = "both"
+DECIDED_BY = "both"
+REFERENCES = "both"
+FIXES = "both"
+
+[region]
+start = ["Project:QRY", "Project:TLY"]
+depth = 12
+
+[region.exclude]
+start = ["Project:LNT"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+"""
+
+
+def _region_errors(store: Store, fenced: Scope) -> list[dict[str, Any]]:
+    """Rules that compile but whose region cannot be computed, with the message: an excluded start
+    that is not in the store, and a start node inside what the rule excludes."""
+    rule = fenced.model_dump(mode="json")
+    missing = {**rule["region"], "exclude": {**rule["region"]["exclude"], "start": ["Project:NOPE"]}}
+    inside = {**rule["region"], "start": ["Project:QRY", "Ticket:LNT-1"]}
+    out = []
+    for broken in (missing, inside):
+        scope = Scope.model_validate({**rule, "region": broken})
+        try:
+            region.compute(store, compile_scope(scope, store.schema))
+            error = None
+        except region.RegionError as e:
+            error = str(e)
+        out.append({"scope": scope.model_dump(mode="json"), "error": error})
+    return out
+
+
 def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -> dict[str, Any]:
     from .demo.questions import load_questions
 
@@ -372,13 +472,20 @@ def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
     questions = load_questions()
     dims = int(graph.meta.embedding_dimensions)
     tight = Scope.from_toml(TIGHT_SCOPE)
+    fenced = Scope.from_toml(FENCED_SCOPE)
+    with Store.open(store_path) as store:
+        compiled = compile_scope(fenced, store.schema)
+        members = region.compute(store, compiled)
+        region_errors = _region_errors(store, fenced)
     with tempfile.TemporaryDirectory() as tmp:
         # A grant writes its scope's region into the store when it is missing, as the tight scope's
         # is, so the walks run on a copy and the committed store stays as it is.
         store_path = Path(shutil.copy(store_path, Path(tmp) / store_path.name))
-        extra = Path(tmp) / "tight.toml"
-        extra.write_text(TIGHT_SCOPE, encoding="utf-8")
-        files = [(scope, scope_dir / f"{scope.id}.toml") for scope, _ in scopes] + [(tight, extra)]
+        files = [(scope, scope_dir / f"{scope.id}.toml") for scope, _ in scopes]
+        for scope, text in ((tight, TIGHT_SCOPE), (fenced, FENCED_SCOPE)):
+            extra = Path(tmp) / f"{scope.id}.toml"
+            extra.write_text(text, encoding="utf-8")
+            files.append((scope, extra))
         for scope, scope_path in files:
             for q in questions:
                 home = Home(Path(tmp) / f"{scope.id}-{q.id}")
@@ -399,7 +506,12 @@ def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
         "terms": [{"text": text, "terms": keyword_terms(text)} for text in TERM_CASES],
         "python": _python_cases(),
         "regions": regions,
-        "extra_scopes": [tight.model_dump(mode="json")],
+        "extra_scopes": [tight.model_dump(mode="json"), fenced.model_dump(mode="json")],
+        "fenced": {
+            "region_id": compiled.region_id,
+            "members": sorted([node_id, depth] for node_id, depth in members.items()),
+        },
+        "region_errors": region_errors,
         "transcripts": transcripts,
     }
 

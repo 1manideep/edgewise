@@ -533,9 +533,13 @@ class Edgewise:
                 notes.append(NO_HOPS_FOR_LINKS)
             else:
                 first = kept[0]
-                _, best = self._best_links(first.label, first.id, goal, set(self.scope.all_types), room)
+                edges = self._edges(first.label, first.id, set(self.scope.all_types))
+                named = self._named_types(goal, first.label)
+                best = self._ranked_links(edges, goal, room, named)
                 s.hops_used += 1
                 links, dropped = self._fit(s, best, partial(link_line, full=True))
+                if len(edges) > len(best):
+                    notes.append(_cut_note(first.id, edges, best, named))
         if dropped:
             notes.append(self._dropped(dropped))
         exhausted = dropped > 0 or no_hop
@@ -801,12 +805,32 @@ class Edgewise:
     ) -> tuple[int, list[EdgeView]]:
         """How many allowed links ``node_id`` has, and the ``n`` best for ``goal``, as full views."""
         edges = self._edges(here, node_id, wanted)
+        return len(edges), self._ranked_links(edges, goal, n)
+
+    def _ranked_links(
+        self,
+        edges: Sequence[tuple[str, Direction, str]],
+        goal: str,
+        n: int,
+        named: Sequence[str] = (),
+    ) -> list[EdgeView]:
+        """The ``n`` best of ``edges`` for ``goal``, as full views: links of a ``named`` type first, then
+        by the goal score of the node at the other end."""
         scores = self._goal_scores(goal, sorted({other for _, _, other in edges}))
-        top = sorted(edges, key=lambda e: (-scores[e[2]], e))[:n]
+        top = sorted(edges, key=lambda e: (e[0] not in named, -scores[e[2]], e))[:n]
         views = self._views([other for _, _, other in top], full=True)
-        return len(edges), [
-            EdgeView(type=t, direction=d, node=views[o], score=round(scores[o], 4)) for t, d, o in top
-        ]
+        return [EdgeView(type=t, direction=d, node=views[o], score=round(scores[o], 4)) for t, d, o in top]
+
+    def _named_types(self, goal: str, here: str) -> tuple[str, ...]:
+        """The link types ``goal`` names (``named_types``) that a ``here`` node may follow under this
+        grant, in schema order. A hidden type is never named, so it is never ranked or counted."""
+
+        def followed(rel: str) -> bool:
+            return any(
+                self.scope.edge_ok(rel, d, here, there) for d in ("out", "in") for there in self.scope.labels
+            )
+
+        return tuple(t for t in named_types(goal, self.store.schema.relationships) if followed(t))
 
     def _goal_scores(self, goal: str, ids: list[str]) -> dict[str, float]:
         if not ids:
@@ -953,6 +977,9 @@ class Edgewise:
         return self._run("answer", args, session, client, lambda s: self._answer(s, text, cites))
 
     def _answer(self, s: Session, text: str, cites: Sequence[str]) -> AnswerResult:
+        """Each cite is an id this question returned, as written (``Ticket:QRY-49``) or as its bare key
+        (``QRY-49``, the part after the first colon) when exactly one returned id has that key. The
+        answer records the full ids."""
         if not isinstance(text, str) or not text.strip():
             raise EdgewiseError("Write the answer in text.")
         if len(text) > MAX_ANSWER_CHARS:
@@ -960,9 +987,8 @@ class Edgewise:
         if isinstance(cites, str) or not isinstance(cites, Sequence) or len(cites) > MAX_CITES:
             raise EdgewiseError(f"cites must be a list of at most {MAX_CITES} node ids.")
         ordered: list[str] = []
-        for node_id in cites:
-            if not isinstance(node_id, str) or node_id not in s.seen:
-                raise EdgewiseError(f"You can only cite ids returned in this session; {node_id!r} was not.")
+        for cited in cites:
+            node_id = _cited(s, cited)
             if node_id not in ordered:
                 ordered.append(node_id)
         walked = [edge for step in s.steps for edge in step.edges]
@@ -1161,6 +1187,73 @@ def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
         node_id, score = str(row["id"]), float(row["score"])
         if score > best.get(node_id, float("-inf")):
             best[node_id] = score
+
+
+def _cited(s: Session, cited: object) -> str:
+    """The returned id a cite names: the id as written, or the one returned id whose key (the part
+    after the first colon) the cite is. Anything else gets the one refusal, so it says nothing about
+    whether a node is missing, hidden or just not returned yet."""
+    if isinstance(cited, str):
+        if cited in s.seen:
+            return cited
+        keyed = sorted(i for i in s.seen if i.partition(":")[2] == cited)
+        if len(keyed) == 1:
+            return keyed[0]
+        if keyed:
+            raise EdgewiseError(
+                f"{cited!r} is the key of {len(keyed)} ids returned in this session "
+                f"({', '.join(keyed)}); cite one of them in full."
+            )
+    raise EdgewiseError(f"You can only cite ids returned in this session; {cited!r} was not.")
+
+
+# Link types a goal names ------------------------------------------------------------------------------
+
+# Words that join a link type's name but say nothing about it: ASSIGNED_TO, IN_PROJECT, DECIDED_BY.
+_JOINERS = frozenset({"by", "in", "of", "to"})
+# Nouns of a type's verb that the suffix rule cannot reach: "the decision on QRY-7" is DECIDED_IN.
+_NOUNS = {"decision": "decid", "citation": "cit"}
+_WORD = re.compile(r"[A-Za-z]+")
+# Quoted text is a name (a ticket's title), not words about links.
+_QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
+
+
+def stem(word: str) -> str:
+    """A word cut to the stem link type names are matched on: ``blocks``, ``blocked``, ``blocker`` and
+    ``blocking`` are all ``block``. ASCII letters, lower case; a plural ``s`` goes, then one of ``ing``,
+    ``ed``, ``er``, ``ee`` or ``e``, each only when three letters stay."""
+    w = word.lower()
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        w = w[:-1]
+    if w in _NOUNS:
+        return _NOUNS[w]
+    for suffix in ("ing", "ed", "er", "ee", "e"):
+        if w.endswith(suffix) and len(w) - len(suffix) >= 3:
+            return w[: -len(suffix)]
+    return w
+
+
+def named_types(goal: str, types: Iterable[str]) -> tuple[str, ...]:
+    """The ``types``, in the order given, that ``goal`` names: a word of the goal outside quotes has
+    the stem of a word of the type's name. "Which tickets is QRY-49 blocked by?" names ``BLOCKS``; "who
+    is assigned" names ``ASSIGNED_TO``."""
+    words = {stem(w) for w in _WORD.findall(_QUOTED.sub(" ", goal))}
+    return tuple(
+        t for t in types if any(stem(w) in words for w in t.lower().split("_") if w and w not in _JOINERS)
+    )
+
+
+def _cut_note(
+    node_id: str, edges: Sequence[tuple[str, str, str]], shown: Sequence[EdgeView], named: Sequence[str]
+) -> str:
+    """The line find adds when it attached fewer of the top node's links than the node has: how many
+    more, and how many of those are of a type the goal names. ``edges`` are the node's allowed links
+    in the region, so a hidden link never counts."""
+    note = f"{node_id} has {count(len(edges) - len(shown), 'more link')}"
+    if named:
+        left = sum(1 for t, _, _ in edges if t in named) - sum(1 for e in shown if e.type in named)
+        note += f", {left or 'none'} of type {' or '.join(named)}"
+    return f"{note}; walk it to see them."
 
 
 __all__ = [
