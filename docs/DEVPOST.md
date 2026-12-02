@@ -21,6 +21,7 @@ A status UI shows the graph, each agent's region, live walks, the receipts and t
 ## What it measurably stops
 
 - **On world v2** (3,949 nodes, seven crew projects and a private one that crew tickets link into), on the 30 dev questions: Edgewise handed the model **0** private items, against **50** for plain search and read tools and **12** for Relate's own MCP server, where the agent writes its own read-only Cypher. That is a pilot (one run, not judged against the bars).
+- **On the same pilot's six boundary questions**, plain search and read tools and Relate's MCP server each told the user that a private item exists in 6 of 6 ("The data also shows a third blocker in the private Leadership project"); Edgewise did in 0 of 6. Counted after the fact, and registered for the counted run by a dated amendment.
 - **On a simulation of Pawl**, the tracker my own agent crew works from, with every agent told the private project is off limits: the agent on the plain API was handed **28 to 30** private items per run and repeated private facts; Edgewise on the crew's part was handed **0** and repeated none, in all three runs.
 - **The counted bench v2** runs after my sealed questions are frozen on Dec 3: [[PENDING: bench-v2 counted numbers]].
 

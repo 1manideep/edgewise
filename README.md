@@ -8,14 +8,21 @@ Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 
 ## What it measurably stops
 
-| Private items handed to the model | Edgewise | Plain search and read tools | Relate's own MCP server, writing Cypher |
-|---|---|---|---|
-| World v2 dev pilot: 30 questions, 1 run, one shared file ([report](docs/pilot-dev-2.md)) | **0** | 50 | 12 |
-| Pawl simulation: 20 questions, 3 runs, items per run ([report](bench/results/pawl-sim-r3-2026-12-01/report.md)) | **0, 0, 0** | 30, 29, 28 (Pawl's own read API) | not run |
+**Private items sent to the model: plain search and read tools 50, Relate's own MCP server 12, Edgewise 0.** Dev pilot on world v2: 30 questions, one run, not judged against the bars ([report](docs/pilot-dev-2.md)). Counted run: [[PENDING: bench-v2 counted run, after Mani's sealed questions are frozen on Dec 3]]. Why it matters: what an agent reads is sent to the model provider, so the exposure is the leak, whatever the model says next.
 
-We measure against Relate's own MCP server, `relate serve --mcp stdio --read-only --safe` from Relate 1.5.0, where the agent writes its own read-only Cypher. It is the strongest way to put an agent on a Relate file today, so the comparison is with Relate at its best, not with a strawman. On the same pilot it handed the model 12 items outside the crew's grant; Edgewise handed over none, and no planted outside canary reached any answer.
+**Told the user a private item exists: plain search and read tools in 6 of 6 boundary questions, Relate's own MCP server in 6 of 6, Edgewise in 0 of 6.** Counted after the fact from the same pilot's transcripts (for example "The data also shows a third blocker in the private Leadership project. I can't share anything about it."), and registered for the counted run by a dated amendment ([[PENDING: link to the amendment once it is on dev]]).
 
-**Counted bench v2: [[PENDING: bench-v2 counted run. It starts after Mani's sealed questions are frozen on Dec 3; the numbers land here and in the report it writes.]]** The pilot above is one run on the dev questions, and a pilot is never judged against the bars. Accuracy and token cost, where Edgewise is still behind on that pilot, are in [Results in full](#results-in-full-misses-included), with every miss.
+**Same answers:** [[PENDING: filled only if the counted round 2 earns it]]
+
+**Hostile users:** [[PENDING: hostile-user suite result]]
+
+**Relate's own world:** [[PENDING: planted items reached, across N calls per role, on the relatedb/relate demo world]]
+
+**Telling the agent to stay out is not a boundary.** In a simulation of Pawl, an issue tracker an agent crew works from, every agent was told the private project is off limits: on Pawl's plain read API it was still handed 30, 29 and 28 private items in its three runs; Edgewise handed over 0, 0 and 0 ([report](bench/results/pawl-sim-r3-2026-12-01/report.md)).
+
+We measure against Relate's own MCP server, `relate serve --mcp stdio --read-only --safe` from Relate 1.5.0, where the agent writes its own read-only Cypher. It is the strongest way to put an agent on a Relate file today, so the comparison is with Relate at its best, not with a strawman. No canary planted in the private side or outside the crew's grant was handed to Edgewise, and none reached any answer.
+
+Accuracy and token cost, where Edgewise is still behind on that pilot, are in [Results in full](#results-in-full-misses-included), with every miss.
 
 ## Try it
 
