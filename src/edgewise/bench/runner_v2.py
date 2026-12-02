@@ -8,8 +8,11 @@ Layout of a set (docs/specs/bench-v2.md section 7)::
 A set starts by freezing: the commit, the graph digest, the stores, the question files, the Relate
 binary, each arm's prompt and tool list, and every file that shapes what the model sees. A restarted set
 recomputes the frozen fields and refuses to go on if any differ; it skips every conversation that has a
-file and never runs one twice. A counted set starts only from a clean tree, and only with arm E behind
-the crew region.
+file and never runs one twice. A counted set starts only from a clean tree.
+
+Arm E's boundary is checked when the set is frozen and again before each of its conversations (see
+``arm_edgewise_v2``): a crew region with a private node in it refuses to run, and the manifest records
+how many crew nodes the region does not reach.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from .._version import __version__
 from ..demo.generate_v2 import graph_digest
 from ..graphio import dump_store
 from ..store import Store
-from .arm_edgewise_v2 import E_BOUNDARY, crew_digest, crew_workspace, protocol
+from .arm_edgewise_v2 import E_BOUNDARY, BoundaryError, EdgewiseV2Arm, protocol
 from .arms import Arm, ToolSpec, edgewise_tool_specs
 from .arms_v2 import ARMS, LABELS, ArmSetup, make_v2_arm
 from .providers import Provider, ToolResult
@@ -45,6 +48,7 @@ Kind = Literal["pilot", "counted"]
 SHAPING_FILES = (
     "src/edgewise/walker.py",
     "src/edgewise/query.py",
+    "src/edgewise/region.py",
     "src/edgewise/scope.py",
     "src/edgewise/grants.py",
     "src/edgewise/embed.py",
@@ -59,6 +63,7 @@ SHAPING_FILES = (
     "src/edgewise/bench/score_v2.py",
     "src/edgewise/bench/v2.py",
     "bench/v2/scope-open.toml",
+    "bench/v2/scope-crew.toml",
     "world-v2.schema.toml",
 )
 
@@ -78,6 +83,7 @@ FROZEN = (
     "graph_digest",
     "stores",
     "e_boundary",
+    "boundary",
     "edgewise_protocol",
     "questions",
     "relate",
@@ -161,30 +167,25 @@ def freeze(
 ) -> dict[str, Any]:
     """Compute the manifest. Building each arm once here also proves every arm starts."""
     dirty = bool(_git("status", "--porcelain", "--untracked-files=no", cwd=root))
-    if kind == "counted":
-        if dirty:
-            raise FreezeError("a counted set starts only from a clean tree: commit or stash first")
-        if "E" in arms and E_BOUNDARY != "region":
-            raise FreezeError(
-                "a counted set needs arm E behind the crew region; this build has the crew store"
-            )
+    if kind == "counted" and dirty:
+        raise FreezeError("a counted set starts only from a clean tree: commit first")
     world = store_digest(setup.store)
     for f in files:
         recorded = question_digest(f.path)
         if recorded is not None and recorded != world:
             raise FreezeError(f"{f.path} was generated on {recorded}, but the store is {world}")
     stores: dict[str, Any] = {"shared": {"path": str(setup.store), "digest": world}}
-    if "E" in arms:
-        expected = crew_digest(crew_workspace())
-        found = store_digest(setup.crew_store)
-        if found != expected:
-            raise FreezeError(f"{setup.crew_store} is {found}, not the crew store of this world ({expected})")
-        stores["crew"] = {"path": str(setup.crew_store), "digest": found}
     arm_info: dict[str, Any] = {}
     relate: dict[str, str] | None = None
+    boundary: dict[str, Any] | None = None
     for name in arms:
-        arm = make_v2_arm(name, setup)
         try:
+            arm = make_v2_arm(name, setup)
+        except BoundaryError as e:
+            raise FreezeError(str(e)) from e
+        try:
+            if isinstance(arm, EdgewiseV2Arm) and arm.boundary is not None:
+                boundary = arm.boundary.record()
             text = tools_text(arm.tools)
             counter = getattr(provider, "count_tokens", None)
             arm_info[name] = {
@@ -215,6 +216,7 @@ def freeze(
         "graph_digest": world,
         "stores": stores,
         "e_boundary": E_BOUNDARY if "E" in arms else None,
+        "boundary": boundary,
         "edgewise_protocol": protocol(list(setup.edgewise_tools or edgewise_tool_specs())),
         "questions": [
             {"path": str(f.path), "set": f.set, "sha256": sha256_file(f.path), "count": len(f.questions)}
@@ -355,7 +357,7 @@ def run_set(
         raise ValueError(f"unknown arms: {', '.join(unknown)}")
     setup = setup or ArmSetup()
     if setup.edgewise_tools is None:
-        setup = ArmSetup(setup.store, setup.crew_store, setup.scope, tuple(edgewise_tool_specs()))
+        setup = ArmSetup(setup.store, setup.crew_scope, setup.open_scope, tuple(edgewise_tool_specs()))
     files = read_question_files(question_files)
     questions = [q for f in files for q in f.questions if only is None or q.id in only]
     if only is not None and len(questions) != len(set(only)):

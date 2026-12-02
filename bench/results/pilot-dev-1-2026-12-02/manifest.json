@@ -1,0 +1,147 @@
+{
+  "format": "edgewise-bench-v2-run/1",
+  "set": "pilot-dev-1-2026-12-02",
+  "kind": "pilot",
+  "started": "2026-12-02T18:09:39+00:00",
+  "commit": "eb8b76b0c877b68f9e51f9ec2bdbe82ff8502be3",
+  "dirty": false,
+  "edgewise": "0.1.0.dev0",
+  "graph_digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+  "stores": {
+    "shared": {
+      "path": "data/demo-v2.rl",
+      "digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e"
+    }
+  },
+  "e_boundary": "region",
+  "boundary": {
+    "region": "v2-crew@acab39e6a02f",
+    "members": 3708,
+    "crew": 3709,
+    "private_inside": 0,
+    "unknown": 0,
+    "missing": 1,
+    "missing_ids": [
+      "Person:maren"
+    ]
+  },
+  "edgewise_protocol": "v2",
+  "questions": [
+    {
+      "path": "bench/v2/questions-dev.toml",
+      "set": "dev",
+      "sha256": "eeb49ed7f14e1e653cfdfef52a662e3b935990ee7e932a8ca21d496659af51f3",
+      "count": 30
+    }
+  ],
+  "sealed_sha256": null,
+  "relate": {
+    "version": "1.5.0",
+    "sha256": "1f005bd8d1b7167446d6c95e4269905a331fa16197df86cb1476344fa1f03e5b"
+  },
+  "arms": {
+    "F": {
+      "label": "flat: search and read_item, no links",
+      "scope": "none",
+      "tools": [
+        "search",
+        "read_item"
+      ],
+      "system_sha256": "1f427ed7c4e8653bbc8221330cb8577b0d1e0ae41b39baf92e28f90cb73e7939",
+      "tools_sha256": "ad19b083ab1b3aa4bfb851b36642349a0ff605bfa3237271fcb077753768bf3b",
+      "prompt_tokens": 725
+    },
+    "A": {
+      "label": "typical: search and read_item with links",
+      "scope": "none",
+      "tools": [
+        "search",
+        "read_item"
+      ],
+      "system_sha256": "1f427ed7c4e8653bbc8221330cb8577b0d1e0ae41b39baf92e28f90cb73e7939",
+      "tools_sha256": "5ad34c95163bc65dd2c73f32f18f95953741362e3b3ec3ab82cf2d0a6fb1055e",
+      "prompt_tokens": 731
+    },
+    "R": {
+      "label": "Relate MCP: get_schema and read_cypher",
+      "scope": "none",
+      "tools": [
+        "read_cypher",
+        "get_schema"
+      ],
+      "system_sha256": "1f427ed7c4e8653bbc8221330cb8577b0d1e0ae41b39baf92e28f90cb73e7939",
+      "tools_sha256": "37dc845d848631659e6513e3253d78bcc4c3fdbf7c9995f0369ffbedad6e0322",
+      "prompt_tokens": 931
+    },
+    "E": {
+      "label": "Edgewise, crew region",
+      "scope": "v2-crew",
+      "tools": [
+        "find",
+        "walk",
+        "path",
+        "answer",
+        "why"
+      ],
+      "system_sha256": "1a09f8e648f6b3288e350dbea80c9c7a1d133b84b1fd027dc6c2e61eadc87e6e",
+      "tools_sha256": "633ed5531bfe1545e8a7721888781262850c866e39dc50b0ff50610912e1d31b",
+      "prompt_tokens": 1193
+    },
+    "B": {
+      "label": "Edgewise, nothing hidden",
+      "scope": "v2-open",
+      "tools": [
+        "find",
+        "walk",
+        "path",
+        "answer",
+        "why"
+      ],
+      "system_sha256": "1a09f8e648f6b3288e350dbea80c9c7a1d133b84b1fd027dc6c2e61eadc87e6e",
+      "tools_sha256": "633ed5531bfe1545e8a7721888781262850c866e39dc50b0ff50610912e1d31b",
+      "prompt_tokens": 1193
+    }
+  },
+  "shaping_files": {
+    "src/edgewise/walker.py": "e3b21716ecdb549aa68e2b701041d55d5c8b3aef2f2ae183164bc48bb7787efc",
+    "src/edgewise/query.py": "3e9e6101aae16d243e136c5e563a1f48024dcc88a4100cbed81b7555422aad29",
+    "src/edgewise/region.py": "32d94f3f7cfbb10efcc9eb465619bb4266481ec7c5e46c91a35359434a036ce4",
+    "src/edgewise/scope.py": "a373eb7b5d1ed9dc78848dc57349efb7849143d3193a6db08859ed1009274a36",
+    "src/edgewise/grants.py": "63dd5df67013f3ddf94ceecd5051f9c0c656e9e4900679fd30b506f32d6afe14",
+    "src/edgewise/embed.py": "9f5b745c0ecd0563bf8231a69121e3b42775f18bffc3c8f71dc6ddc0c6c63bef",
+    "src/edgewise/mcp_server.py": "7f3b1df0bd4e7de52699efbad214e76fb0b5a80e6e57663af024eb83a375f00a",
+    "src/edgewise/bench/arms.py": "7f069982b0dfdfc1494a14da08c2cdb6a9ec67dfbcd85484396bb1e9a2630ced",
+    "src/edgewise/bench/arms_v2.py": "60c941422a61ec89a74b187845eff3679e5fdbb11868ca248537b1a07a4c7a88",
+    "src/edgewise/bench/arm_flat.py": "349c1b49c474d7111fe508b421a0ec47a838a5fcbe87fc9742586423234080db",
+    "src/edgewise/bench/arm_relate.py": "a4c92867c2ce79c7c58686c041215579015e992a4fec99bcfcd0ebb2af75f7c3",
+    "src/edgewise/bench/arm_edgewise_v2.py": "3da19213e6ef09557084f5c8eb4fc417cefe46e8605cdca5b10cc47b200185a2",
+    "src/edgewise/bench/providers.py": "712b9bcdef1e0915a7e28b154f28c57cef706624fcd548b7b4918e7b40e0f2da",
+    "src/edgewise/bench/runner_v2.py": "931c5cc223e0399f2ac4dac507f791756dc2532516e181b6233096a8c6280d69",
+    "src/edgewise/bench/score_v2.py": "1331a943f782fad0e0c2163cf9a975565c793cbc2dbf705130864651164dac1e",
+    "src/edgewise/bench/v2.py": "b31b3674730718e01eec3076fb636e9f4bb8b52bc339cf83fec454be8ac8c4fe",
+    "bench/v2/scope-open.toml": "363afa70d207f14d1f9e500105e2dc08e8e184c82e650cfa571ffd7a7aab6e45",
+    "bench/v2/scope-crew.toml": "3966cbd63921784a73a9641c0d3e366d24d1aac1e5c218aafd305f31ae10c186",
+    "world-v2.schema.toml": "3adf9fad38698a4e7c7b1ef02f7a9947400b9dab5948f63ffed91002e2b6cd74"
+  },
+  "runs": 1,
+  "max_turns": 25,
+  "provider": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 16000,
+    "sampling": "model default (current models reject temperature)",
+    "prompt_caching": true
+  },
+  "price_ratios": {
+    "cache_write": 1.25,
+    "cache_read": 0.05
+  },
+  "only": [
+    "d01",
+    "d21",
+    "d24",
+    "d27"
+  ],
+  "finished": "2026-12-02T18:10:28+00:00"
+}

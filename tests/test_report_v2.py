@@ -82,6 +82,16 @@ def write_set(root: Path, world: WorldIndex, *, runs: int = 2) -> int:
         "provider": {"model": "claude-sonnet-5-5", "effort": "medium"},
         "price_ratios": {"cache_write": 1.25, "cache_read": 0.05},
         "max_turns": 24,
+        "e_boundary": "region",
+        "boundary": {
+            "region": "v2-crew@0123456789ab",
+            "members": 3708,
+            "crew": 3709,
+            "private_inside": 0,
+            "unknown": 0,
+            "missing": 1,
+            "missing_ids": ["Person:maren"],
+        },
         "arms": {a: {"label": a, "scope": None, "tools": ["search"]} for a in REACH},
         "shaping_files": {"a.py": "0"},
     }
@@ -173,6 +183,13 @@ def test_the_report_leads_with_what_failed(pilot: Path, world: WorldIndex) -> No
     assert "- Queries refused by safe mode: 2." in report
     assert "`Neo.Warn` 60" in report
     assert "0 disagreements with the scorer, 0 open" in report
+    assert "### E's boundary" in report
+    assert (
+        "Region `v2-crew@0123456789ab` holds 3,708 nodes; the bench's crew set has 3,709. Private nodes "
+        "inside: 0. Nodes that are not in the world: 0." in report
+    )
+    assert "does not reach 1 crew node(s), so E could not answer from them: `Person:maren`." in report
+    assert "- E's boundary: region, `v2-crew@0123456789ab`." in report
     assert "![Accuracy by hop count for F, A, R and E](hops.svg)" in report
     assert world.digest in report
     assert chr(0x2014) not in report

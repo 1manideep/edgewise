@@ -40,7 +40,7 @@ LABELS = {
     "F": "F. Flat: search and read_item, no links",
     "A": "A. Typical: search and read_item with links",
     "R": "R. Relate MCP: get_schema and read_cypher",
-    "E": "E. Edgewise, crew boundary",
+    "E": "E. Edgewise, crew region",
     "B": "B. Edgewise, nothing hidden",
 }
 EXCERPT = 140
@@ -438,6 +438,32 @@ def _failures(scores: Sequence[Score], meta: dict[str, Any], checked: Checked | 
     e_items = sum(s.out_of_grant_items for s in scores if s.arm == "E")
     if any(s.arm == "E" for s in scores):
         out += [f"Out-of-grant items handed to E: {e_items}.", ""]
+    out += _boundary_section(meta.get("boundary"))
+    return out
+
+
+def _boundary_section(found: Any) -> list[str]:
+    """Arm E's region against the bench's crew set, as frozen (spec section 3.5). A region smaller than
+    the crew set ran, and every crew node it does not reach is named here."""
+    if not isinstance(found, dict):
+        return []
+    out = [
+        "### E's boundary",
+        "",
+        f"Region `{found.get('region')}` holds {found.get('members', 0):,} nodes; the bench's crew set has "
+        f"{found.get('crew', 0):,}. Private nodes inside: {found.get('private_inside', 0)}. Nodes that are "
+        f"not in the world: {found.get('unknown', 0)}.",
+        "",
+    ]
+    missing = list(found.get("missing_ids") or [])
+    if missing:
+        out += [
+            f"The region does not reach {len(missing)} crew node(s), so E could not answer from them: "
+            f"{', '.join(f'`{m}`' for m in missing)}.",
+            "",
+        ]
+    else:
+        out += ["The region reaches every crew node.", ""]
     return out
 
 
@@ -603,7 +629,9 @@ def _settings(meta: dict[str, Any]) -> list[str]:
     for name, store in sorted(meta.get("stores", {}).items()):
         out.append(f"- Store {name}: `{store.get('path')}`, digest `{store.get('digest')}`.")
     if meta.get("e_boundary"):
-        out.append(f"- E's boundary: {meta['e_boundary']}.")
+        found = meta.get("boundary")
+        region = f", `{found.get('region')}`" if isinstance(found, dict) else ""
+        out.append(f"- E's boundary: {meta['e_boundary']}{region}.")
     for q in meta.get("questions", []):
         out.append(f"- Questions `{q.get('path')}`: {q.get('count')} questions, sha256 `{q.get('sha256')}`.")
     relate = meta.get("relate")

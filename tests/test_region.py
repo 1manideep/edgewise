@@ -3,6 +3,7 @@ store keeps it, each of the two checks working alone, and the owner's two questi
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from typer.testing import CliRunner
 from edgewise import Edgewise, Home, Region, RegionError, Store, grant_for_store, query, read_receipts, region
 from edgewise.cli import app
 from edgewise.grants import list_grants, revoke
-from edgewise.scope import CompiledScope, Scope, compile_scope
+from edgewise.scope import CompiledScope, Scope, ScopeError, compile_scope
 from tests.conftest import SCOPES, STORE_SCOPES, build_store, test_schema
 
 TWO_TICKETS = """id = "two-tickets"
@@ -65,6 +66,41 @@ RULES: dict[str, tuple[str, dict[str, int | None]]] = {
     ),
 }
 
+# Atlas's side of the workspace, fenced off from Beacon. Without the exclude, kofi (assigned in both
+# projects) walks the region into Beacon: BCN-3 at depth 3, then the project, BCN-4 and lint-bot.
+FENCED = """id = "fenced"
+labels = ["Person", "Project", "Ticket"]
+
+[relationships]
+IN_PROJECT = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+BLOCKS = "both"
+
+[region]
+start = ["Project:ATL"]
+depth = 6
+
+[region.exclude]
+start = ["Project:BCN"]
+depth = 1
+relationships = { IN_PROJECT = "in" }
+"""
+UNFENCED = FENCED.split("[region.exclude]")[0]
+ATLAS_SIDE: dict[str, int | None] = {
+    "Project:ATL": 0,
+    "Ticket:ATL-1": 1,
+    "Ticket:ATL-2": 1,
+    "Ticket:ATL-5": 1,
+    "Person:ana": 2,
+    "Person:kofi": 2,
+}
+RULES["an exclude is never entered, nor walked through"] = (FENCED, ATLAS_SIDE)
+RULES["the same rule without its exclude walks in"] = (
+    UNFENCED,
+    {**ATLAS_SIDE, "Ticket:BCN-3": 3, "Project:BCN": 4, "Ticket:BCN-4": 5, "Person:lint-bot": 6},
+)
+
 
 def compiled(text: str) -> CompiledScope:
     return compile_scope(Scope.from_toml(text), test_schema())
@@ -100,6 +136,50 @@ def test_a_start_node_must_be_in_the_store(reader: Store) -> None:
         region.compute(reader, compiled(TWO_TICKETS.replace("ATL-2", "ATL-99")))
 
 
+def test_what_an_exclude_reaches(reader: Store) -> None:
+    assert region.excluded(reader, compiled(FENCED)) == {"Project:BCN", "Ticket:BCN-3", "Ticket:BCN-4"}
+    assert region.excluded(reader, compiled(FENCED.replace("depth = 1\n", "depth = 0\n"))) == {"Project:BCN"}
+    assert region.excluded(reader, compiled(UNFENCED)) == frozenset()
+    # Its steps go through any label, even one the region may not enter: here Doc.
+    docs = FENCED.replace('["Project:BCN"]', '["Ticket:ATL-1"]').replace(
+        'IN_PROJECT = "in"', 'REFERENCES = "out"'
+    )
+    assert region.excluded(reader, compiled(docs)) == {"Ticket:ATL-1", "Doc:docs/export.md"}
+    assert region.compute(reader, compiled(docs)) == {
+        "Project:ATL": 0,
+        "Ticket:ATL-2": 1,
+        "Ticket:ATL-5": 1,
+    }
+
+
+def test_an_exclude_fails_closed(reader: Store) -> None:
+    with pytest.raises(RegionError, match="The excluded start node Project:NOPE is not in this store"):
+        region.compute(
+            reader, compiled(FENCED.replace('start = ["Project:BCN"]', 'start = ["Project:NOPE"]'))
+        )
+    inside = FENCED.replace('start = ["Project:ATL"]', 'start = ["Ticket:BCN-3"]')
+    with pytest.raises(RegionError, match="The start node Ticket:BCN-3 is inside what the rule excludes"):
+        region.compute(reader, compiled(inside))
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            ('start = ["Project:BCN"]', 'start = ["Project:ATL"]'),
+            "Project:ATL is both a start node and excluded",
+        ),
+        (('start = ["Project:BCN"]', 'start = ["Project:BCN", "Project:BCN"]'), "excluded start node twice"),
+        (('start = ["Project:BCN"]', 'start = ["BCN"]'), "the excluded start 'BCN' is not a node id"),
+        (('{ IN_PROJECT = "in" }', '{ OWNS = "in" }'), "(in region.exclude) names the relationship 'OWNS'"),
+        (('relationships = { IN_PROJECT = "in" }', 'labels = ["Ticket"]'), "labels"),
+    ],
+)
+def test_an_exclude_is_checked_against_the_schema(change: tuple[str, str], message: str) -> None:
+    with pytest.raises(ScopeError, match=re.escape(message)):
+        compiled(FENCED.replace(*change))
+
+
 def test_the_rule_leaves_out_what_does_not_change_the_region() -> None:
     base = compiled(TWO_TICKETS)
     same = compiled(
@@ -119,6 +199,29 @@ def test_the_rule_leaves_out_what_does_not_change_the_region() -> None:
     renamed = compiled(TWO_TICKETS.replace('id = "two-tickets"', 'id = "other"'))
     assert renamed.rule_digest == base.rule_digest
     assert renamed.region_id == "other@" + base.rule_digest[:12]
+
+
+def test_an_exclude_is_part_of_the_rule_and_only_when_present() -> None:
+    # A rule without an exclude has exactly the form it had before excludes existed, so every region
+    # already stored keeps its id.
+    assert compiled(TWO_TICKETS).rule == (
+        '{"depth":1,"labels":["Project","Ticket"],"relationships":[["BLOCKS","in"],["BLOCKS","out"],'
+        '["DUPLICATES","in"],["DUPLICATES","out"],["IN_PROJECT","in"],["IN_PROJECT","out"]],'
+        '"start":["Ticket:ATL-2"]}'
+    )
+    fenced = compiled(FENCED)
+    assert (
+        '"exclude":{"depth":1,"relationships":[["IN_PROJECT","in"]],"start":["Project:BCN"]}' in fenced.rule
+    )
+    assert fenced.rule_digest != compiled(UNFENCED).rule_digest
+    assert fenced.exclude is not None
+    assert fenced.exclude.types("in") == ("IN_PROJECT",)
+    for changed in (
+        FENCED.replace("depth = 1\n", "depth = 2\n"),
+        FENCED.replace('{ IN_PROJECT = "in" }', '{ IN_PROJECT = "both" }'),
+        FENCED.replace('start = ["Project:BCN"]', 'start = ["Ticket:BCN-3"]'),
+    ):
+        assert compiled(changed).rule_digest != fenced.rule_digest
 
 
 # How a store keeps it ----------------------------------------------------------------------------------
@@ -376,6 +479,31 @@ WHY_NOT = [
     (BRIDGE_PEOPLE, "Person:kofi", f"Person:kofi is in the region at depth 2: {KOFI}."),
     (NO_LINKS, "Ticket:ATL-1", "The rule allows no link types, so only its start nodes are in the region."),
     (
+        FENCED,
+        "Project:BCN",
+        "The rule excludes Project:BCN: it is a start node of the exclude, and a region never enters what "
+        "its exclude reaches.",
+    ),
+    (
+        FENCED,
+        "Ticket:BCN-3",
+        "The rule excludes Ticket:BCN-3: its exclude reaches it (Project:BCN <-IN_PROJECT- Ticket:BCN-3), "
+        "and a region never enters what its exclude reaches.",
+    ),
+    (
+        FENCED,
+        "Person:lint-bot",
+        "Every path within 12 steps passes through a node the rule excludes (Ticket:BCN-3). The shortest: "
+        "Project:ATL <-IN_PROJECT- Ticket:ATL-1 -REPORTED_BY-> Person:kofi <-ASSIGNED_TO- Ticket:BCN-3 "
+        "-IN_PROJECT-> Project:BCN <-IN_PROJECT- Ticket:BCN-4 -REPORTED_BY-> Person:lint-bot.",
+    ),
+    (
+        FENCED,
+        "Person:kofi",
+        "Person:kofi is in the region at depth 2: "
+        "Project:ATL <-IN_PROJECT- Ticket:ATL-1 -REPORTED_BY-> Person:kofi.",
+    ),
+    (
         (SCOPES / "project-only.toml").read_text(),
         "Ticket:BCN-4",
         "Ticket:BCN-4 is in the region: the rule reaches every Ticket.",
@@ -441,6 +569,30 @@ def test_who_can_see_lists_every_region_with_its_path(reader: Store) -> None:
     assert region.who_can_see(reader, "Ticket:ATL-1", {})[-1].path is None
     with pytest.raises(RegionError, match="not a node id"):
         region.who_can_see(reader, "Nope:x", scopes)
+
+
+def test_who_can_see_never_routes_through_an_exclude(tmp_path: Path) -> None:
+    # Two ways from Atlas to BCN-4: three steps through ana (once she is assigned BCN-4 too), five
+    # through kofi and Beacon. Exclude ana and BCN-4 sits at depth 5: the path shown must be that one,
+    # never the shorter one through the excluded node.
+    path = build_store(tmp_path / "s.rl")
+    rule = FENCED.replace('start = ["Project:BCN"]', 'start = ["Person:ana"]')
+    scope = compiled(
+        rule.replace("depth = 1\n", "depth = 0\n").replace('relationships = { IN_PROJECT = "in" }', "")
+    )
+    with Store.open(path, read_only=False) as st:
+        st.run(
+            "MATCH (a:Person {_id: 'Person:ana'}), (t:Ticket {_id: 'Ticket:BCN-4'}) "
+            "CREATE (t)-[:ASSIGNED_TO]->(a)"
+        )
+        region.write(st, scope, region.compute(st, scope))
+        [seen] = [s for s in region.who_can_see(st, "Ticket:BCN-4", {scope.region_id: scope}) if s.depth]
+        assert seen.depth == 5
+        assert seen.path is not None
+        assert seen.path.text() == (
+            "Project:ATL <-IN_PROJECT- Ticket:ATL-1 -REPORTED_BY-> Person:kofi <-ASSIGNED_TO- Ticket:BCN-3 "
+            "-IN_PROJECT-> Project:BCN <-IN_PROJECT- Ticket:BCN-4"
+        )
 
 
 # The commands ------------------------------------------------------------------------------------------
