@@ -52,7 +52,7 @@ The whole workspace, every agent's region included, is one `.rl` file, committed
 - hybrid fusion inside Relate with `COMBINE ... USING WRRF`, each source narrowed to the region;
 - typed neighbors filtered by type, direction and region inside the query;
 - `vector.similarity.cosine` for ranking the next hop;
-- direction-aware shortest paths with a quantified path pattern that never leaves the region;
+- direction-aware shortest paths that never leave the region, as a breadth-first search from both ends, one Cypher statement per level (a `path` call went from a median of 2,662 ms with `ALL SHORTEST` to 11.9 ms, on a shared laptop);
 - uniqueness constraints, and transactions for imports and region writes;
 - Relate's WebAssembly build for the browser explorer, checked call for call against the Python walker.
 

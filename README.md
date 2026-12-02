@@ -133,18 +133,17 @@ Identifiers are inserted only after an exact match against the agent's compiled 
   WHERE n._id IN $ids AND (g)-[:SEES]->(n) AND n._emb_title IS NOT NULL
   RETURN n._id AS id, vector.similarity.cosine(n._emb_title, vector($g, 384, FLOAT32)) AS score
   ```
-- **Direction-aware shortest paths that never leave the region**, with a quantified path pattern. Each step checks its direction against the node it leaves, so a relationship a grant allows only one way is never walked backwards:
+- **Direction-aware shortest paths that never leave the region**, as a breadth-first search from both ends, one statement per level, grown from whichever end has the smaller frontier until the two meet. Each branch follows only the link types the scope allows in that direction from the node it leaves, so a relationship a grant allows only one way is never walked backwards, and every step lands on a region member:
   ```cypher
-  MATCH (g:EwRegion {id: $rid})
-  MATCH (a:Ticket {_id: $a}) WHERE (g)-[:SEES]->(a)
-  MATCH (b:Commit {_id: $b}) WHERE (g)-[:SEES]->(b)
-  MATCH p = ALL SHORTEST (a)
-    ((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) OR (endNode(r) = x AND type(r) IN $in_types))
-                   AND any(l IN labels(y) WHERE l IN $labels) AND (g)-[:SEES]->(y)){1,4}
-    (b)
-  RETURN [n IN nodes(p) | n._id] AS nodes, [r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges
-  LIMIT 256
+  MATCH (g:EwRegion {id: $rid}) UNWIND $f0 AS id MATCH (h:Ticket {_id: id})
+  MATCH (h)-[r:BLOCKS|FIXES]->(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]->(n)
+  RETURN id AS h, type(r) AS t, n._id AS n, true AS out
+  UNION ALL
+  MATCH (g:EwRegion {id: $rid}) UNWIND $f0 AS id MATCH (h:Ticket {_id: id})
+  MATCH (h)<-[r:BLOCKS]-(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]->(n)
+  RETURN id AS h, type(r) AS t, n._id AS n, false AS out
   ```
+  The first version ran Relate's `ALL SHORTEST` over a quantified path pattern with a `WHERE` on every step, which enumerates trails. On world v2's crew region the level search took a `path` call from a median of 2,662 ms to 11.9 ms (p95 5,665 ms to 22.7 ms) over 211 calls, with byte-identical output, and `why-not` answers in under 30 ms (p95) per node on every v2 scope. Measured on a shared, noisy laptop.
 - **Regions computed in Cypher**, by a label-grouped frontier walk over the scope's allowed relationships, and written as `SEES` links in one transaction.
 - **Uniqueness constraints** on every node id, and **transactions**, so an import or a region write is all or nothing.
 - **Relate's WebAssembly build** (`@relate/relate-wasm` 1.5.0), which runs the same queries in the browser explorer.
