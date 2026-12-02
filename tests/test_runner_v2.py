@@ -265,20 +265,69 @@ def test_verify_freeze_compares_with_the_commit(tmp_path: Path) -> None:
 # The commands -------------------------------------------------------------------------------------------
 
 
-def test_run_v2_command_checks_arms_and_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_v2_command_checks_arms_and_the_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from typer.testing import CliRunner
 
     from edgewise.cli import app
 
+    monkeypatch.chdir(tmp_path)  # no .env here
     runner = CliRunner()
     bad = runner.invoke(app, ["bench", "run-v2", "--set", "x", "--arms", "A,Q"])
     assert bad.exit_code == 1
     assert "--arms takes F, A, R, E, B" in bad.output
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # Set first so that teardown restores the real state, whatever .env loading adds.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     keyless = runner.invoke(app, ["bench", "run-v2", "--set", "x", "--arms", "F"])
     assert keyless.exit_code == 1
     assert "ANTHROPIC_API_KEY" in keyless.output
+    (tmp_path / ".env").write_text("# a comment\nANTHROPIC_API_KEY=not-a-real-key\n")
+    seen: dict[str, Any] = {}
+
+    def fake_provider(model: str | None, effort: str) -> object:
+        import os
+
+        seen["key"] = os.environ.get("ANTHROPIC_API_KEY")
+        raise RuntimeError("stop here")
+
+    from edgewise.bench import providers
+
+    monkeypatch.setattr(providers, "AnthropicProvider", fake_provider)
+    with_env = runner.invoke(app, ["bench", "run-v2", "--set", "x", "--arms", "F"])
+    assert with_env.exit_code == 1
+    assert seen["key"] == "not-a-real-key"
+    assert "not-a-real-key" not in with_env.output
+
+
+def test_run_v2_takes_set_names_for_questions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from edgewise.bench import providers
+    from edgewise.cli import app
+
+    seen: dict[str, Any] = {}
+
+    def fake_run_set(**kwargs: Any) -> Path:
+        seen.update(kwargs)
+        return tmp_path
+
+    monkeypatch.setattr(runner_v2, "run_set", fake_run_set)
+    monkeypatch.setattr(providers, "AnthropicProvider", lambda model, effort: object())
+    runner = CliRunner()
+    named = runner.invoke(app, ["bench", "run-v2", "--set", "x", "--questions", "test", "--questions", "dev"])
+    assert named.exit_code == 0, named.output
+    assert seen["question_files"] == [
+        Path("bench/v2/questions-test.toml"),
+        Path("bench/v2/questions-dev.toml"),
+    ]
+    assert seen["kind"] == "pilot"
+    plain = runner.invoke(app, ["bench", "run-v2", "--set", "x"])
+    assert plain.exit_code == 0, plain.output
+    assert seen["question_files"] == [Path("bench/v2/questions-dev.toml")]
+    path = runner.invoke(app, ["bench", "run-v2", "--set", "x", "--questions", "elsewhere/mine.toml"])
+    assert path.exit_code == 0, path.output
+    assert seen["question_files"] == [Path("elsewhere/mine.toml")]
 
 
 def test_score_and_verify_commands(tmp_path: Path, v2_store_path: Path, crew_store_path: Path) -> None:

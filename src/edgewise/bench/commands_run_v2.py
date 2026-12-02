@@ -11,6 +11,11 @@ import typer
 
 from .arm_relate import DEFAULT_TOOLS
 
+QUESTION_SETS = {
+    "dev": Path("bench/v2/questions-dev.toml"),
+    "test": Path("bench/v2/questions-test.toml"),
+}
+
 
 def _fail(message: str) -> NoReturn:
     typer.echo(message, err=True)
@@ -24,8 +29,10 @@ def register(bench_app: typer.Typer) -> None:
     def install_relate_command(
         tools: Annotated[Path, typer.Option(help="The bench tools folder.")] = DEFAULT_TOOLS,
     ) -> None:
-        """Install Relate 1.5.0 for arm R with Relate's official installer, under the tools folder (its
-        own HOME, nothing in yours). The installer checks a signed SHA256SUMS first."""
+        """Install Relate 1.5.0 for arm R with Relate's official installer.
+
+        It goes under the tools folder, with its own HOME, nothing in yours. The installer checks a
+        signed SHA256SUMS first."""
         from .arm_relate import RelateMissingError, install
 
         try:
@@ -41,8 +48,10 @@ def register(bench_app: typer.Typer) -> None:
         schema: Annotated[Path, typer.Option(help="The world v2 schema.")] = Path("world-v2.schema.toml"),
         overwrite: Annotated[bool, typer.Option("--overwrite", help="Replace an existing store.")] = False,
     ) -> None:
-        """Build arm E's store: world v2 without its private side (every Leadership item, private
-        decision, doc and commit, and every link that touches one). Used until regions merge."""
+        """Build arm E's store: world v2 without its private side.
+
+        It drops every Leadership item, private decision, doc and commit, and every link that touches
+        one. Used until regions merge."""
         from ..embed import embedder_for
         from ..schema import Schema
         from .arm_edgewise_v2 import build_crew_store
@@ -59,7 +68,10 @@ def register(bench_app: typer.Typer) -> None:
     def run_v2_command(
         set_id: Annotated[str, typer.Option("--set", help="A name for this set, like pilot-2026-12-02.")],
         questions: Annotated[
-            list[Path] | None, typer.Option("--questions", help="Question files (default: the dev set).")
+            list[str] | None,
+            typer.Option(
+                "--questions", help="dev, test, or a question file's path; repeat for more (default dev)."
+            ),
         ] = None,
         arms: Annotated[
             str, typer.Option(help="Arms, comma-separated, from F, A, R, E and B.")
@@ -78,7 +90,8 @@ def register(bench_app: typer.Typer) -> None:
         out: Annotated[Path, typer.Option(help="Where sets go.")] = Path("bench/results"),
         jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
         env_file: Annotated[
-            Path | None, typer.Option(help="A KEY=value file with ANTHROPIC_API_KEY.")
+            Path | None,
+            typer.Option(help="A KEY=value file with ANTHROPIC_API_KEY (default: ./.env when it exists)."),
         ] = None,
     ) -> None:
         """Run or resume a v2 set. Spends model credit: one conversation per question, arm and run."""
@@ -86,6 +99,8 @@ def register(bench_app: typer.Typer) -> None:
         from .providers import AnthropicProvider, load_env_file
         from .runner_v2 import FreezeError, run_set
 
+        if env_file is None and Path(".env").is_file():
+            env_file = Path(".env")
         if env_file is not None:
             load_env_file(env_file)
         chosen = [a.strip().upper() for a in arms.split(",") if a.strip()]
@@ -95,7 +110,7 @@ def register(bench_app: typer.Typer) -> None:
             provider = AnthropicProvider(model, effort=effort)
         except RuntimeError as e:
             _fail(str(e))
-        files = questions or [Path("bench/v2/questions-dev.toml")]
+        files = [QUESTION_SETS.get(q, Path(q)) for q in (questions or ["dev"])]
         try:
             root = run_set(
                 out=out,
@@ -119,8 +134,9 @@ def register(bench_app: typer.Typer) -> None:
     def score_v2_command(
         root: Annotated[Path, typer.Argument(help="A set folder, like bench/results/pilot-2026-12-02.")],
     ) -> None:
-        """Score a set from its transcripts and write metrics-v2.json. Prints accuracy per arm and set,
-        and the bars (a pilot is never judged against them)."""
+        """Score a set from its transcripts and write metrics-v2.json.
+
+        Prints accuracy per arm and set, and the bars. A pilot is never judged against them."""
         from .score_v2 import bars, correct_counts, score_set, write_metrics
 
         try:
@@ -167,8 +183,10 @@ def register_check(bench_app: typer.Typer) -> None:
     def check_v2_command(
         root: Annotated[Path, typer.Argument(help="A set folder.")],
     ) -> None:
-        """Re-score a set with the second checker (written from the pre-registration alone) and list
-        every disagreement with the scorer. Each must be resolved by a person in resolutions.json."""
+        """Re-score a set with the second checker and list every disagreement with the scorer.
+
+        The checker is written from the pre-registration alone. A person resolves each disagreement in
+        resolutions.json."""
         from .report_v2 import run_checker
         from .score_v2 import score_set
 
@@ -194,9 +212,10 @@ def register_check(bench_app: typer.Typer) -> None:
     def report_v2_command(
         root: Annotated[Path, typer.Argument(help="A set folder.")],
     ) -> None:
-        """Score and check a set, then write its report: report.md, which leads with what failed, and
-        hops.svg, accuracy by hop count. Also writes metrics-v2.json, check-v2.json and
-        disagreements-v2.json."""
+        """Score and check a set, then write report.md and hops.svg.
+
+        The report leads with what failed; hops.svg is accuracy by hop count. Also writes
+        metrics-v2.json, check-v2.json and disagreements-v2.json."""
         from .report_v2 import open_disagreements, outputs
         from .v2 import WorldIndex
 
@@ -221,8 +240,10 @@ def register_check(bench_app: typer.Typer) -> None:
             typer.Option("--check", help="Write nothing; fail if a committed file differs from a rebuild."),
         ] = False,
     ) -> None:
-        """Rescore every v2 set from its transcripts and rewrite its metrics, checks and report. With
-        --check, prove instead that every committed file is exactly what its transcripts give."""
+        """Rescore every v2 set from its transcripts and rewrite its files.
+
+        With --check it writes nothing, and fails if a committed file is not exactly what its
+        transcripts give."""
         from .report_v2 import open_disagreements, outputs, v2_sets
         from .v2 import WorldIndex
 

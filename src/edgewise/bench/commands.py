@@ -141,8 +141,10 @@ def register(bench_app: typer.Typer) -> None:
             bool, typer.Option("--check", help="Regenerate and compare with the files; write nothing.")
         ] = False,
     ) -> None:
-        """Generate the v2 test set (60) and dev set (30). Every answer is computed by Cypher on the
-        store and again by an independent Python walk of its canonical JSON; any difference stops it."""
+        """Generate the v2 test set (60) and dev set (30).
+
+        Every answer is computed by Cypher on the store and again by an independent Python walk of its
+        canonical JSON; any difference stops it."""
         from ..store import Store, StoreError
         from . import qgen
 
