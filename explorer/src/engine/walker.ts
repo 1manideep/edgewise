@@ -227,6 +227,76 @@ function keepBest(best: Map<string, number>, rows: Iterable<Row>): void {
   }
 }
 
+/** The returned id a cite names: the id as written, or the one returned id whose key (the part after
+ * the first colon) the cite is. Anything else gets the one refusal, so it says nothing about whether a
+ * node is missing, hidden or just not returned yet. */
+export function citedId(s: Pick<Session, "seen">, cited: unknown): string {
+  if (typeof cited === "string") {
+    if (s.seen.has(cited)) return cited;
+    // Python's id.partition(":")[2]: the key, or "" for an id without a colon.
+    const keyOf = (i: string): string => (i.includes(":") ? i.slice(i.indexOf(":") + 1) : "");
+    const keyed = sorted([...s.seen].filter((i) => keyOf(i) === cited));
+    if (keyed.length === 1) return keyed[0] as string;
+    if (keyed.length) {
+      throw new EdgewiseError(
+        `${pyRepr(cited)} is the key of ${keyed.length} ids returned in this session (${keyed.join(", ")}); cite one of them in full.`,
+      );
+    }
+  }
+  throw new EdgewiseError(`You can only cite ids returned in this session; ${pyRepr(String(cited))} was not.`);
+}
+
+// Link types a goal names ------------------------------------------------------------------------------
+
+/** Words that join a link type's name but say nothing about it: ASSIGNED_TO, IN_PROJECT, DECIDED_BY. */
+const JOINERS = new Set(["by", "in", "of", "to"]);
+/** Nouns of a type's verb that the suffix rule cannot reach: "the decision on QRY-7" is DECIDED_IN. */
+const NOUNS = new Map([
+  ["decision", "decid"],
+  ["citation", "cit"],
+]);
+const WORD = /[A-Za-z]+/g;
+/** Quoted text is a name (a ticket's title), not words about links. */
+const QUOTED = /"[^"]*"|\u201c[^\u201d]*\u201d/g;
+
+/** A word cut to the stem link type names are matched on: blocks, blocked, blocker and blocking are
+ * all block. ASCII letters, lower case; a plural s goes, then one of ing, ed, er, ee or e, each only
+ * when three letters stay. */
+export function stem(word: string): string {
+  let w = word.toLowerCase();
+  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) w = w.slice(0, -1);
+  const noun = NOUNS.get(w);
+  if (noun !== undefined) return noun;
+  for (const suffix of ["ing", "ed", "er", "ee", "e"]) {
+    if (w.endsWith(suffix) && w.length - suffix.length >= 3) return w.slice(0, -suffix.length);
+  }
+  return w;
+}
+
+/** The ``types``, in the order given, that ``goal`` names: a word of the goal outside quotes has the
+ * stem of a word of the type's name. "Which tickets is QRY-49 blocked by?" names BLOCKS. */
+export function namedTypes(goal: string, types: Iterable<string>): string[] {
+  const words = new Set((goal.replace(QUOTED, " ").match(WORD) ?? []).map(stem));
+  return [...types].filter((t) =>
+    t
+      .toLowerCase()
+      .split("_")
+      .some((w) => w !== "" && !JOINERS.has(w) && words.has(stem(w))),
+  );
+}
+
+/** The line find adds when it attached fewer of the top node's links than the node has: how many more,
+ * and how many of those are of a type the goal names. ``edges`` are the node's allowed links in the
+ * region, so a hidden link never counts. */
+function cutNote(nodeId: string, edges: [string, Direction, string][], shown: EdgeView[], named: readonly string[]): string {
+  let note = `${nodeId} has ${count(edges.length - shown.length, "more link")}`;
+  if (named.length) {
+    const left = edges.filter(([t]) => named.includes(t)).length - shown.filter((e) => named.includes(e.type)).length;
+    note += `, ${left || "none"} of type ${named.join(" or ")}`;
+  }
+  return `${note}; walk it to see them.`;
+}
+
 function isWhole(k: unknown): k is number {
   return typeof k === "number" && Number.isInteger(k);
 }
@@ -509,9 +579,12 @@ export class Walker {
         notes.push(NO_HOPS_FOR_LINKS);
       } else {
         const first = kept[0] as NodeView;
-        const [, best] = this.bestLinks(first.label, first.id, goal, this.scope.allTypes, room);
+        const edges = this.edges(first.label, first.id, this.scope.allTypes);
+        const named = this.namedTypes(goal, first.label);
+        const best = this.rankedLinks(edges, goal, room, named);
         s.hops_used += 1;
         [links, dropped] = this.fit(s, best, (e) => linkLine(e, true, this.schema));
+        if (edges.length > best.length) notes.push(cutNote(first.id, edges, best, named));
       }
     }
     if (dropped) notes.push(budgetReached(dropped));
@@ -682,16 +755,27 @@ export class Walker {
   /** How many allowed links ``nodeId`` has, and the ``n`` best for ``goal``, as full views. */
   private bestLinks(here: string, nodeId: string, goal: string, wanted: ReadonlySet<string>, n: number): [number, EdgeView[]] {
     const edges = this.edges(here, nodeId, wanted);
+    return [edges.length, this.rankedLinks(edges, goal, n)];
+  }
+
+  /** The ``n`` best of ``edges`` for ``goal``, as full views: links of a ``named`` type first, then by
+   * the goal score of the node at the other end. */
+  private rankedLinks(edges: [string, Direction, string][], goal: string, n: number, named: readonly string[] = []): EdgeView[] {
     const scores = this.goalScores(goal, sorted(new Set(edges.map(([, , o]) => o))));
-    const top = sortedBy(edges, (e) => [-(scores.get(e[2]) as number), e as PyValue[]]).slice(0, n);
+    const top = sortedBy(edges, (e) => [!named.includes(e[0]), -(scores.get(e[2]) as number), e as PyValue[]]).slice(0, n);
     const views = this.views(
       top.map(([, , o]) => o),
       true,
     );
-    return [
-      edges.length,
-      top.map(([t, d, o]) => ({ type: t, direction: d, node: views.get(o) as NodeView, score: pyRound(scores.get(o) as number, 4) })),
-    ];
+    return top.map(([t, d, o]) => ({ type: t, direction: d, node: views.get(o) as NodeView, score: pyRound(scores.get(o) as number, 4) }));
+  }
+
+  /** The link types ``goal`` names (namedTypes) that a ``here`` node may follow under this grant, in
+   * schema order. A hidden type is never named, so it is never ranked or counted. */
+  private namedTypes(goal: string, here: string): string[] {
+    const followed = (rel: string): boolean =>
+      (["out", "in"] as const).some((d) => [...this.scope.labels].some((there) => this.scope.edgeOk(rel, d, here, there)));
+    return namedTypes(goal, this.schema.relationships.keys()).filter(followed);
   }
 
   /** Without the model: the share of the goal's words found in each neighbor's id and title. */
@@ -797,7 +881,9 @@ export class Walker {
   // answer and why -------------------------------------------------------------------------------------
 
   /** Record the agent's answer and the ids it rests on, and end the question. Every cited id must have
-   * come back in this question. The answer keeps the walked links that join the cited nodes. */
+   * come back in this question, as written (Ticket:QRY-49) or as its bare key (QRY-49) when exactly one
+   * returned id has that key; the answer records the full ids. It keeps the walked links that join the
+   * cited nodes. */
   answer(text: string, cites: string[], options: Asked = {}): AnswerResult {
     return this.run("answer", options, (s) => this._answer(s, text, cites));
   }
@@ -811,10 +897,8 @@ export class Walker {
       throw new EdgewiseError(`cites must be a list of at most ${MAX_CITES} node ids.`);
     }
     const ordered: string[] = [];
-    for (const nodeId of cites) {
-      if (typeof nodeId !== "string" || !s.seen.has(nodeId)) {
-        throw new EdgewiseError(`You can only cite ids returned in this session; ${pyRepr(String(nodeId))} was not.`);
-      }
+    for (const cited of cites) {
+      const nodeId = citedId(s, cited);
       if (!ordered.includes(nodeId)) ordered.push(nodeId);
     }
     const walked = s.steps.flatMap((step) => step.edges);

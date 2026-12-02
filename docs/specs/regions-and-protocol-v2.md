@@ -421,10 +421,10 @@ Parameter names, types, required flags and defaults are the contract the bench a
 
 | Tool | Parameters | Effect | Cost |
 |---|---|---|---|
-| `find` | `text` (string, required), `goal` (string), `labels` (list of strings), `session` (string) | Keyword and meaning search over the region, fused with RRF (k = 60). A node whose key the text names exactly comes first. Up to 5 nodes, each with its visible fields. With `goal`, the top hit's 3 best neighbors for that goal come too. | Items and characters for what it shows; 1 hop when `goal` adds neighbors |
+| `find` | `text` (string, required), `goal` (string), `labels` (list of strings), `session` (string) | Keyword and meaning search over the region, fused with RRF (k = 60). A node whose key the text names exactly comes first. Up to 5 nodes, each with its visible fields. With `goal`, the top hit's 3 best neighbors come too: links of a type the goal names first ("blocked by" names `BLOCKS`), then the best for the goal. | Items and characters for what it shows; 1 hop when `goal` adds neighbors |
 | `walk` | `node` (string, required), `goal` (string), `types` (list of strings), `session` (string) | Without `goal`: every allowed link of the node, titles only, up to the per-call limit, then a count of the rest. With `goal`: the 5 best neighbors for the goal, with their fields. | 1 hop, plus items and characters |
 | `path` | `from_id` (string, required), `to_id` (string, required), `session` (string) | The shortest chain of allowed links between two nodes this question returned, inside the region, up to 4 links. | Its length in hops, plus items and characters |
-| `answer` | `text` (string, required), `cites` (list of strings, required), `session` (string) | Records the answer and the ids it rests on (each must have been returned in this question). Ends the question. | Nothing |
+| `answer` | `text` (string, required), `cites` (list of strings, required), `session` (string) | Records the answer and the ids it rests on (each must have been returned in this question; a bare key such as `QRY-49` names the one returned id with that key). Ends the question. | Nothing |
 | `why` | `answer_id` (string, required) | An earlier answer, its cited nodes and the links between them, checked again against the graph under the current grant. | Nothing |
 
 The library methods keep `k` (find, walk) and `max_hops` (path) for programmatic callers; the MCP tools use the defaults above. A limit in the scope always wins over a default.
@@ -472,7 +472,7 @@ arrow     = "-" TYPE "->"          ; the link leaves the node above
 - The budget and region parts appear only on the first result of a question.
 - `TITLE` is the label's visible title properties without the key, which the id already carries, on one line and cut at 100 characters. A node with no visible title shows its id alone. Fields are the other visible properties, in schema order. A value's line breaks become spaces and `|` becomes `\|`.
 - In `walk`, every arrow reads from the walked node. In `path` and `why`, each arrow reads from the line above it.
-- Notes, each one plain sentence, appear only when they apply: `and 14 more links; pass types or goal to narrow.`, `Left: 1 hop, 4 nodes, 1,800 characters.` (when hops drop to 1 or fewer, nodes to 5 or fewer, or characters under 2,000), v1's budget-exhausted and meaning-off sentences.
+- Notes, each one plain sentence, appear only when they apply: `and 14 more links; pass types or goal to narrow.`, `Ticket:QRY-49 has 8 more links, none of type BLOCKS; walk it to see them.` (find, when it showed fewer of the top hit's links than the hit has in the region; the type part only when the goal names a type the region allows), `Left: 1 hop, 4 nodes, 1,800 characters.` (when hops drop to 1 or fewer, nodes to 5 or fewer, or characters under 2,000), v1's budget-exhausted and meaning-off sentences.
 
 Examples of the format, on the fixture graph of `tests/conftest.py` under the `no-people` scope. The golden files in `tests/golden/` pin the exact text of every tool; these examples are refreshed from them when the protocol lands.
 ```
@@ -512,7 +512,8 @@ Every refusal is one sentence, returned as an MCP tool error (`Error executing t
 | link type not in the region, or not in the schema | `Unknown relationship type 'X'.` |
 | unknown or ended session id | `Unknown session 'X'. Leave session out to start a new question.` |
 | question idle 15 minutes | `This question timed out after 15 minutes idle. Leave session out to start a new one.` |
-| cite not returned in this question | `You can only cite ids returned in this session; 'X' was not.` |
+| cite not returned in this question: a full id, or a key no returned id has | `You can only cite ids returned in this session; 'X' was not.` |
+| a bare key that several returned ids share | `'X' is the key of 2 ids returned in this session (Doc:X, Ticket:X); cite one of them in full.` |
 | unknown answer id | `Unknown answer id 'X'.` |
 | empty or too long text, bad list arguments | v1's sentences, unchanged |
 | Ratchet refusal | `Not allowed (REVOKED): this grant was revoked.` and the other v1 reasons |
@@ -729,3 +730,7 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
   - Every store Edgewise builds carries a `relate.yaml` that turns on the `hybrid-search` preview, and creates each label's nodes in id order.
   - `edgewise export --grant` writes one grant's region as its own `.rl` file, which the same grant opens; nothing the rule's exclude reaches is in it (section 8).
   - The relay forwards `User-Agent`, so nameless clients keep their own questions over a shared link as they do on a direct one.
+- **v2.0.4, Dec 2 2026.** Two changes from pilot dev 1, measured on all 30 dev questions in `docs/pilot-dev-2.md`. Parameters and defaults are unchanged.
+  - `answer` takes a bare key (`QRY-49`) for an id the question returned, and records the full id. A key no returned id has gets the refusal a full id gets, with the same receipt, so a refusal still never tells hidden from missing. A key two returned ids share is named back, not guessed (section 10.4).
+  - `find` with a goal shows links of a type the goal names first, and says when it cut links, with the count left and how many of those are of a named type (section 10.3). Only types the region allows can be named or counted. A type is named when a word of the goal outside quotes has the stem of a word of its name, so `blocked`, `blocker` and `blocks` all name `BLOCKS`.
+  - The explorer mirrors both, and computes regions with an exclude as the engine does. Its parity replay adds a fenced scope with an exclude (100 transcripts), the exclude's compile and region errors, and the named types for a fixed list of goals.
