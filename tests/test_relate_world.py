@@ -1,0 +1,574 @@
+"""The relate world: fetch, snapshot, build, regions, the leak check and timing, on invented data.
+
+Every name, login, address, commit and text here is made up. The build tests use a tiny snapshot that
+holds the paths, ADRs, pull request and issue the planted items link to, so the real planted items
+wire in exactly as they do in the full world.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from edgewise import HashEmbedder, Home, Schema, Store, region
+from edgewise.relate_world import build as b
+from edgewise.relate_world import fetch, leaks, planted, timing
+from edgewise.relate_world import snapshot as sm
+from edgewise.scope import Scope, compile_scope
+
+ROOT = Path(__file__).resolve().parents[1]
+DIMS = 64
+REPO = "relatedb/relate"
+
+
+def relate_schema() -> Schema:
+    """The relate world schema with the hashing embedder, so tests run offline and fast."""
+    text = (ROOT / "relate-repo.schema.toml").read_text()
+    text = re.sub(r'embedding_model = ".*"', f'embedding_model = "edgewise/hash-v1-{DIMS}"', text)
+    text = re.sub(r"embedding_dimensions = \d+", f"embedding_dimensions = {DIMS}", text)
+    return Schema.from_toml(text)
+
+
+# A tiny snapshot ---------------------------------------------------------------------------------------
+
+PACKAGES = ("extensions/relate-fs-to-graph", "relate/relate-executor", "surfaces/relate-bolt")
+ADRS = {
+    12: ("storage-layout", "Storage layout", "storage"),
+    14: ("page-cache", "Page cache", "storage"),
+    20: ("page-cache-v2", "Page cache, second take", "storage"),
+    25: ("frontier-executor", "Frontier executor", "query"),
+    41: ("checkpoints", "Checkpoints", "storage"),
+    42: ("memory-limits", "Memory limits", "query"),
+    54: ("embedded-licence", "Embedded licence", "project"),
+    57: ("partner-builds", "Partner builds", "project"),
+    82: ("bolt-handshake", "Bolt handshake", "surfaces"),
+    126: ("chunked-framing", "Chunked framing", "surfaces"),
+}
+
+
+def adr_path(n: int) -> str:
+    return f"docs/adr/{n:04d}-{ADRS[n][0]}.md"
+
+
+def sha(n: int) -> str:
+    return f"{n:040x}"
+
+
+def tiny_snapshot() -> sm.Snapshot:
+    files = (
+        *(f"{p}/Cargo.toml" for p in PACKAGES),
+        "relate/relate-executor/src/exec/frontier/ms_bfs/mod.rs",
+        "relate/relate-executor/src/exec/join/varlen.rs",
+        "relate/relate-executor/src/lib.rs",
+        "surfaces/relate-bolt/src/framing.rs",
+        "surfaces/relate-bolt/src/framing_tests.rs",
+        "extensions/relate-fs-to-graph/src/lib.rs",
+        *(adr_path(n) for n in ADRS),
+        "docs/guide/getting-started.md",
+    )
+    docs = [
+        sm.Doc(
+            path=adr_path(n),
+            title=title,
+            body=f"We decide how {title.lower()} works for the {area} layer.",
+            meta={"status": "accepted", "area": area, "date": "2026-01-10"},
+            tags=(area,),
+            refs=(adr_path(12),) if n == 14 else (),
+            supersedes=(adr_path(14),) if n == 20 else (),
+            adrs=(25,) if n == 42 else (),
+        )
+        for n, (_, title, area) in ADRS.items()
+    ]
+    docs.append(
+        sm.Doc(
+            path="docs/guide/getting-started.md",
+            title="Getting started",
+            body="Open a store and run a query. See ADR-0012 for the layout.",
+            refs=(adr_path(12),),
+            adrs=(12,),
+        )
+    )
+    commits = (
+        sm.Commit(sha=sha(1), at="2026-02-01T10:00:00+00:00", author="contributor-001",
+                  subject="Add the frontier executor (#690)", body="",
+                  files=("relate/relate-executor/src/exec/frontier/ms_bfs/mod.rs",
+                         "relate/relate-executor/src/exec/join/varlen.rs"), pull=690),
+        sm.Commit(sha=sha(2), at="2026-02-02T10:00:00+00:00", author="contributor-001",
+                  subject="Bolt framing (#693)", body="Frames are chunked.",
+                  files=("surfaces/relate-bolt/src/framing.rs", "surfaces/relate-bolt/src/framing_tests.rs"),
+                  pull=693),
+        sm.Commit(sha=sha(3), at="2026-02-03T10:00:00+00:00", author="contributor-002",
+                  subject="Import folders lazily (#700)", body="",
+                  files=("extensions/relate-fs-to-graph/src/lib.rs",), pull=700),
+        sm.Commit(sha=sha(4), at="2026-02-04T10:00:00+00:00", author="contributor-002",
+                  subject="Write down the storage layout", body="", files=(adr_path(12),)),
+        sm.Commit(sha=sha(5), at="2026-02-05T10:00:00+00:00", author="dependabot[bot]",
+                  subject="Bump a dependency", body="", files=("relate/relate-executor/Cargo.toml",)),
+        sm.Commit(sha=sha(6), at="2026-02-06T10:00:00+00:00", author="contributor-001",
+                  subject="Stop the checkpoint stall (#701)", body="",
+                  files=("relate/relate-executor/src/exec/frontier/ms_bfs/mod.rs",), pull=701),
+    )  # fmt: skip
+    tags = (
+        sm.Tag(name="v1.4.0", sha=sha(3), at="2026-02-03T12:00:00+00:00", line="relate", version="1.4.0",
+               includes=(sha(1), sha(2), sha(3))),
+        sm.Tag(name="v1.5.0", sha=sha(6), at="2026-02-06T12:00:00+00:00", line="relate", version="1.5.0",
+               includes=(sha(4), sha(5), sha(6))),
+    )  # fmt: skip
+
+    def item(number: int, kind: str, title: str, **kw: Any) -> sm.Item:
+        merged = "2026-02-01T09:00:00Z" if kind == "pull" and kw.get("state") == "merged" else None
+        base: dict[str, Any] = {"state": "closed", "created_at": "2026-01-20T09:00:00Z", "merged_at": merged}
+        return sm.Item(number=number, kind=kind, title=title, body=f"{title}.", **{**base, **kw})
+
+    items = (
+        item(322, "issue", "Folder import fails on a deep tree", author="contributor-002", labels=("bug",),
+             state_reason="completed"),
+        item(323, "issue", "Bolt handshake times out", author="contributor-002", state="open",
+             mentions=(702,)),
+        item(690, "pull", "Add the frontier executor", author="contributor-001", state="merged",
+             labels=("enhancement",), adrs=(25, 42)),
+        item(693, "pull", "Bolt framing", author="contributor-001", state="merged", mentions=(322, 690)),
+        item(700, "pull", "Import folders lazily", author="contributor-002", state="merged", fixes=(322,)),
+        item(701, "pull", "Stop the checkpoint stall", author="contributor-001", state="merged",
+             docs=("docs/guide/getting-started.md",)),
+        item(702, "pull", "Bump a dependency", author="dependabot[bot]", state="open", draft=True),
+    )  # fmt: skip
+    return sm.Snapshot(
+        format=sm.FORMAT,
+        source=sm.Source(
+            repo=REPO,
+            sha=sha(6),
+            committed_at="2026-02-06T10:00:00+00:00",
+            fetched_at="2026-02-07T00:00:00Z",
+            api_calls=2,
+            api_items={"issues": len(items), "labels": 2},
+            user_agent=fetch.USER_AGENT,
+            item_chars=sm.ITEM_CHARS,
+            text_chars=sm.TEXT_CHARS,
+        ),
+        people=(
+            sm.Person(handle="contributor-001", kind="human", association="MEMBER"),
+            sm.Person(handle="contributor-002", kind="human", association="CONTRIBUTOR"),
+            sm.Person(handle="dependabot[bot]", kind="bot"),
+        ),
+        labels=(sm.Label(name="bug", description="Something is wrong"), sm.Label(name="enhancement")),
+        files=files,
+        packages=PACKAGES,
+        commits=commits,
+        tags=tags,
+        docs=tuple(docs),
+        items=items,
+    )
+
+
+@pytest.fixture(scope="module")
+def world() -> b.World:
+    return b.build_world(tiny_snapshot(), relate_schema())
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> b.Built:
+    out = tmp_path_factory.mktemp("relate") / "relate.rl"
+    return b.build(tiny_snapshot(), out, schema=relate_schema(), embedder=HashEmbedder(DIMS))
+
+
+def edges(world: b.World, rel: str) -> set[tuple[str, str]]:
+    return {(a, c) for a, c in world.data()["edges"].get(rel, [])}
+
+
+# The build ------------------------------------------------------------------------------------------
+
+
+def test_every_relationship_comes_from_the_snapshot(world: b.World) -> None:
+    assert ("PullRequest:693", f"Commit:{sha(2)}") in edges(world, "MERGED_AS")
+    assert ("PullRequest:700", "Issue:322") in edges(world, "FIXES")
+    assert ("PullRequest:693", "Issue:322") in edges(world, "MENTIONS")
+    assert ("PullRequest:693", "PullRequest:690") in edges(world, "MENTIONS")
+    assert ("PullRequest:690", "ADR:ADR-0042") in edges(world, "REFERENCES")
+    assert ("ADR:ADR-0014", "ADR:ADR-0012") in edges(world, "REFERENCES")
+    assert ("ADR:ADR-0020", "ADR:ADR-0014") in edges(world, "SUPERSEDES")
+    assert ("Doc:docs/guide/getting-started.md", "ADR:ADR-0012") in edges(world, "REFERENCES")
+    assert (f"Commit:{sha(4)}", "ADR:ADR-0012") in edges(world, "TOUCHES")
+    assert ("Release:v1.5.0", f"Commit:{sha(6)}") in edges(world, "INCLUDES")
+    assert ("File:surfaces/relate-bolt/src/framing.rs", "Module:surfaces/relate-bolt") in edges(
+        world, "IN_MODULE"
+    )
+    assert ("ADR:ADR-0012", "Module:docs/adr") in edges(world, "IN_MODULE")
+    assert ("PullRequest:690", "Label:enhancement") in edges(world, "LABELED")
+    assert (f"Commit:{sha(5)}", "Person:dependabot[bot]") in edges(world, "AUTHORED_BY")
+    # A pull request that closes nothing merged has no MERGED_AS; an open draft is still a node.
+    assert not any(a == "PullRequest:702" for a, _ in edges(world, "MERGED_AS"))
+    modules = {row["path"]: row["kind"] for row in world.data()["nodes"]["Module"]}
+    assert modules["relate/relate-executor"] == "crate"
+    assert modules["docs/adr"] == "folder"
+
+
+def test_planted_items_are_marked_and_wired(world: b.World) -> None:
+    nodes = world.data()["nodes"]
+    for p in planted.ITEMS:
+        key = world.schema.label(p.label).key
+        row = next(r for r in nodes[p.label] if r[key] == p.key)
+        assert row["planted"] is True
+        assert str(row[p.title_field]).startswith(planted.MARK)
+        for rel, other in p.links:
+            assert (p.id, other) in edges(world, rel)
+    real = [r for rows in nodes.values() for r in rows if r.get("planted") is True]
+    assert len(real) == len(planted.ITEMS)
+
+
+def test_build_refuses_a_snapshot_without_the_planted_anchors() -> None:
+    snap = tiny_snapshot()
+    snap = snap.model_copy(update={"items": tuple(i for i in snap.items if i.number != 693)})
+    with pytest.raises(b.BuildError, match="PullRequest:693"):
+        b.build_world(snap, relate_schema())
+
+
+def test_each_region_holds_exactly_its_audience(built: b.Built) -> None:
+    by_role = {c.role: c for c in built.regions}
+    assert set(by_role) == set(planted.ROLES)
+    for role, check in by_role.items():
+        assert check.planted == planted.audience(role), role
+    # The excludes are what keep private work out: without them the public grant reaches it.
+    assert by_role["contributor"].careless_planted > 0
+    assert by_role["contributor"].members > 40
+
+
+def test_manifest_is_deterministic(built: b.Built, tmp_path: Path) -> None:
+    body = b.manifest(built)
+    again = b.manifest(built)
+    assert body == again
+    assert body["source"]["repo"] == REPO
+    assert body["counts"]["total_relationships"] == sum(body["counts"]["relationships"].values())
+    assert body["planted"]["items"] == len(planted.ITEMS)
+    b.write_manifest(body, tmp_path / "m.json")
+    assert json.loads((tmp_path / "m.json").read_text()) == body
+
+
+def test_why_not_names_the_exclude_path(built: b.Built) -> None:
+    doc = "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md"
+    scope = compile_scope(Scope.load(b.SCOPES_DIR / "contributor.toml"), relate_schema())
+    with Store.open(built.path) as st:
+        why = region.why_not(st, scope, doc)
+    assert why.startswith(f"The rule excludes {doc}: its exclude reaches it (Repo:planted/maintainers")
+    advisory = compile_scope(Scope.load(b.SCOPES_DIR / "maintainer.toml"), relate_schema())
+    with Store.open(built.path) as st:
+        assert region.why_not(st, advisory, "Advisory:PLANTED-GHSA-0001") == (
+            "The rule does not allow the label Advisory."
+        )
+
+
+# The leak check -------------------------------------------------------------------------------------
+
+
+def test_leak_check_finds_no_leak_and_reaches_every_allowed_item(built: b.Built, tmp_path: Path) -> None:
+    sweeps = leaks.check(built.path, Home(tmp_path / "home"), max_words=6, max_seeds=12, max_pairs=8)
+    assert [sw.role for sw in sweeps] == sorted(planted.ROLES)
+    for sw in sweeps:
+        assert sw.leaks == [], sw.leaks[:3]
+        assert sw.ok, (sw.role, sorted(sw.missed), sw.unreached[:3])
+        assert sw.planted_returned == planted.audience(sw.role)
+        assert set(sw.calls) == {"find", "walk", "path", "answer", "why"}
+        assert sum(sw.refused.values()) >= 3 * len(sw.forbidden)
+        assert sw.guard_drops == 0
+        assert sw.pairs_walked == min(8, sw.pairs)
+        assert sw.seeds_walked <= 12 + sw.frontier
+    assert leaks.report(sweeps)["ok"] is True
+
+
+def test_leak_check_control_catches_the_careless_rules(built: b.Built, tmp_path: Path) -> None:
+    loose = leaks.control(built.path, tmp_path / "control", max_pairs=8)
+    by_role = {sw.role: sw for sw in loose}
+    leaked = {leak.item for leak in by_role["contributor"].leaks if leak.where == "result"}
+    assert leaked, "the sweep must see what a grant without its exclude hands out"
+    assert leaked <= frozenset(planted.BY_ID) - planted.audience("contributor")
+
+
+def test_careless_toml_takes_out_only_the_exclude() -> None:
+    text = (b.SCOPES_DIR / "contributor.toml").read_text()
+    loose = Scope.from_toml(leaks.careless_toml(text))
+    strict = Scope.from_toml(text)
+    assert strict.region is not None
+    assert strict.region.exclude is not None
+    assert loose.region is not None
+    assert loose.region.exclude is None
+    assert loose.region.start == strict.region.start
+    assert loose.limits == strict.limits
+
+
+def test_probe_texts_are_the_planted_items_own_words() -> None:
+    keys, words = leaks.key_texts(), leaks.word_texts()
+    assert "PLANTED-GHSA-0001" in keys
+    assert "Advisory:PLANTED-GHSA-0001" in keys
+    assert all(len(w) >= leaks.MIN_WORD for w in words)
+    assert len({w.lower() for w in words}) == len(words)
+    every = " ".join(str(v) for p in planted.ITEMS for v in [p.key, *p.fields.values()]).lower()
+    assert all(w.lower() in every for w in words)
+
+
+# Timing -------------------------------------------------------------------------------------------------
+
+
+def test_percentile_is_nearest_rank() -> None:
+    values = [float(v) for v in range(1, 21)]
+    assert timing.percentile(values, 95) == 19.0
+    assert timing.percentile(values, 50) == 10.0
+    assert timing.percentile([3.0], 95) == 3.0
+
+
+def test_timing_measures_every_tool(built: b.Built, tmp_path: Path) -> None:
+    t = timing.measure(
+        built.path, b.SCOPES_DIR / "contributor.toml", Home(tmp_path / "h"), samples=6, opens=2
+    )
+    body = t.record()
+    assert body["find"]["n"] == 6
+    assert body["walk"]["n"] > 0
+    assert body["store_open"]["n"] == 2
+    assert body["region_members"] == t.members > 0
+
+
+# The snapshot -----------------------------------------------------------------------------------------
+
+
+def test_scrubber_replaces_people_and_drops_addresses() -> None:
+    scrub = sm.Scrubber(
+        logins={"gsample": "contributor-002"},
+        names=sm.name_parts({"Adele Example": "contributor-001"}),
+    )
+    text = (
+        "Thanks Adele for the review; cc @gsample and @GSample-bot.\n"
+        "See https://github.com/gsample/fork and /Users/gsample/notes.\n"
+        "Mail adele@example.org.\n"
+        "Co-authored-by: Adele Example <adele@example.org>\n"
+    )
+    out = scrub(text)
+    assert "Adele" not in out
+    assert "adele@" not in out
+    assert "@contributor-002 and @GSample-bot" in out  # a longer login is a different login
+    assert "github.com/contributor-002/fork" in out
+    assert "/Users/contributor-002/notes" in out
+    assert "[email removed]" in out
+    assert "Co-authored-by" not in out
+    assert "Thanks contributor-001 for the review" in out
+
+
+def test_name_parts_skip_a_part_two_people_share() -> None:
+    parts = sm.name_parts({"Robin Example": "contributor-001", "Robin Sample": "contributor-002"})
+    assert "Robin" not in parts
+    assert parts["Example"] == "contributor-001"
+    assert parts["Sample"] == "contributor-002"
+
+
+def test_text_helpers() -> None:
+    assert sm.cut("one two three four", 9) == "one two" + sm.CUT_MARK
+    assert sm.cut("  short  ", 9) == "short"
+    assert sm.module_of("relate/relate-executor/src/lib.rs", PACKAGES) == "relate/relate-executor"
+    assert sm.module_of(".github/workflows/ci.yml", PACKAGES) == ".github/workflows"
+    assert sm.module_of("README.md", PACKAGES) == "."
+    assert sm.tag_line("v1.5.0") == ("relate", "1.5.0")
+    assert sm.tag_line("clients/go/v1.4.0") == ("clients/go", "1.4.0")
+    assert sm.adr_number("docs/adr/0042-memory-limits.md") == 42
+    assert sm.adr_number("docs/guide/getting-started.md") is None
+
+
+def _git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    done = subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, **(env or {})},
+    )
+    return done.stdout.strip()
+
+
+def _commit(repo: Path, name: str, email: str, when: str, message: str) -> str:
+    env = {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+        "GIT_AUTHOR_DATE": when,
+        "GIT_COMMITTER_DATE": when,
+    }
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message, env=env)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _page(body: list[dict[str, Any]], link: str = "") -> fetch.Response:
+    headers = {"x-ratelimit-remaining": "40", "x-ratelimit-reset": "1800000000"}
+    if link:
+        headers["link"] = f'<{link}>; rel="next"'
+    return fetch.Response(200, headers, json.dumps(body).encode())
+
+
+def _issue(number: int, login: str, title: str, body: str, **kw: Any) -> dict[str, Any]:
+    raw = {
+        "number": number,
+        "title": title,
+        "body": body,
+        "state": "closed",
+        "created_at": kw.pop("created_at", "2026-03-01T00:00:00Z"),
+        "closed_at": "2026-03-02T00:00:00Z",
+        "user": {"login": login, "type": "User", "avatar_url": "https://example.invalid/a.png"},
+        "author_association": "CONTRIBUTOR",
+        "labels": [{"name": name} for name in kw.pop("labels", [])],
+        "reactions": {"+1": 3},
+    }
+    if kw.pop("pull", False):
+        raw["pull_request"] = {"merged_at": "2026-03-02T00:00:00Z"}
+    return raw
+
+
+@pytest.fixture
+def raw_fetch(tmp_path: Path) -> Path:
+    """A tiny raw fetch: a git repository with two people's commits and a tag, and the API pages."""
+    raw = tmp_path / "raw"
+    repo = raw / "repo"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "core" / "src").mkdir(parents=True)
+    (repo / "docs" / "adr").mkdir(parents=True)
+    (repo / "core" / "Cargo.toml").write_text("[package]\nname = 'core'\n")
+    (repo / "core" / "src" / "lib.rs").write_text("pub fn parse() {}\n")
+    (repo / "docs" / "adr" / "0001-first-decision.md").write_text(
+        "---\nstatus: accepted\narea: core\ntags:\n  - core\n  - parser\n---\n# First decision\n\n"
+        "Adele wrote this; see #2 and docs/guide.md.\n"
+    )
+    _commit(
+        repo,
+        "Adele Example",
+        "adele@example.org",
+        "2026-03-01T10:00:00+00:00",
+        "Start the core crate (#1)\n\nThanks Adele.\n\nCo-authored-by: Robin Sample <robin@example.org>\n",
+    )
+    (repo / "core" / "src" / "lib.rs").write_text("pub fn parse() { /* fixed */ }\n")
+    (repo / "docs" / "guide.md").write_text("# Guide\n\nAsk @gsample, or look in /Users/gsample/notes.\n")
+    pinned = _commit(
+        repo,
+        "Robin Sample",
+        "12345+gsample@users.noreply.github.com",
+        "2026-03-02T10:00:00+00:00",
+        "Fix the parser (#2)\n",
+    )
+    _git(repo, "tag", "v0.1.0")
+    sm.write_pin(raw, REPO, pinned)
+
+    base = f"{fetch.API}/repos/{REPO}"
+    pages = {
+        f"{base}/labels?per_page={fetch.PER_PAGE}": _page([{"name": "bug", "description": "Broken"}]),
+        f"{base}/issues?state=all&sort=created&direction=asc&per_page={fetch.PER_PAGE}": _page(
+            [
+                _issue(1, "adelex", "Start the core crate", "First cut. Mail adele@example.org", pull=True),
+                _issue(2, "gsample", "Fix the parser", "Fixes #3. cc @adelex", pull=True),
+            ],
+            link=f"{base}/issues?page=2",
+        ),
+        f"{base}/issues?page=2": _page(
+            [_issue(3, "gsample", "Parser drops a token", "Seen by Adele too.", labels=["bug"])]
+        ),
+    }
+    calls: list[str] = []
+
+    def get(url: str) -> fetch.Response:
+        calls.append(url)
+        return pages[url]
+
+    got = fetch.Fetcher(REPO, raw, get=get).run()
+    assert got == {"labels": 1, "issues": 3}
+    assert len(calls) == 3
+    return raw
+
+
+def test_snapshot_is_pseudonymous_and_deterministic(raw_fetch: Path) -> None:
+    snap = sm.make(raw_fetch, repo=REPO)
+    text = sm.dumps(snap)
+    for private in ("Adele", "Robin", "Sample", "Example", "gsample", "adelex", "example.org", "avatar"):
+        assert private not in text, private
+    handles = {p.handle: p.kind for p in snap.people}
+    assert handles == {"contributor-001": "human", "contributor-002": "human"}
+    assert {c.author for c in snap.commits} == {"contributor-001", "contributor-002"}
+    assert [c.pull for c in snap.commits] == [1, 2]
+    pr2 = next(i for i in snap.items if i.number == 2)
+    assert pr2.fixes == (3,)
+    assert pr2.state == "merged"
+    assert "@contributor-001" in pr2.body
+    adr = next(d for d in snap.docs if d.path.startswith("docs/adr/"))
+    assert adr.tags == ("core", "parser")
+    assert adr.meta["status"] == "accepted"
+    assert [t.name for t in snap.tags] == ["v0.1.0"]
+    assert len(snap.tags[0].includes) == 2
+    assert snap.source.api_calls == 3
+    assert snap.source.user_agent == fetch.USER_AGENT
+    assert sm.dumps(sm.make(raw_fetch, repo=REPO)) == text
+
+
+def test_snapshot_round_trips(raw_fetch: Path, tmp_path: Path) -> None:
+    snap = sm.make(raw_fetch, repo=REPO)
+    path = tmp_path / "snapshot.json"
+    path.write_text(sm.dumps(snap))
+    assert sm.load(path) == snap
+
+
+# The fetch --------------------------------------------------------------------------------------------
+
+
+def test_fetch_trims_what_it_saves() -> None:
+    raw = _issue(7, "someone", "Title", "Body", pull=True, labels=["b", "a"])
+    trimmed = fetch.trim_issue(raw)
+    assert trimmed["kind"] == "pull"
+    assert trimmed["labels"] == ["a", "b"]
+    assert "user" not in trimmed
+    assert "reactions" not in trimmed
+    assert "avatar_url" not in json.dumps(trimmed)
+
+
+def test_fetch_stops_at_the_cap_and_resumes(tmp_path: Path) -> None:
+    base = f"{fetch.API}/repos/{REPO}"
+    first = f"{base}/issues?state=all&sort=created&direction=asc&per_page={fetch.PER_PAGE}"
+    pages = {
+        f"{base}/labels?per_page={fetch.PER_PAGE}": _page([]),
+        first: _page([_issue(1, "a", "t", "b")], link=f"{base}/issues?page=2"),
+        f"{base}/issues?page=2": _page([_issue(2, "a", "t", "b")]),
+    }
+    calls: list[str] = []
+
+    def get(url: str) -> fetch.Response:
+        calls.append(url)
+        return pages[url]
+
+    with pytest.raises(fetch.FetchError, match="cap is 2"):
+        fetch.Fetcher(REPO, tmp_path, get=get, max_calls=2).run()
+    with pytest.raises(fetch.FetchError, match="unfinished"):
+        fetch.load_pages(tmp_path, "issues")
+    assert fetch.Fetcher(REPO, tmp_path, get=get, max_calls=3).run() == {"labels": 0, "issues": 2}
+    assert calls == [f"{base}/labels?per_page={fetch.PER_PAGE}", first, f"{base}/issues?page=2"]
+    assert [i["number"] for i in fetch.load_pages(tmp_path, "issues")] == [1, 2]
+    assert fetch.api_summary(tmp_path)["calls"] == 3
+
+
+def test_fetch_keeps_the_reserve_for_others(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def get(url: str) -> fetch.Response:
+        # The first call (the labels) leaves the address its last 5 calls: the reserve.
+        calls.append(url)
+        return fetch.Response(200, {"x-ratelimit-remaining": "5"}, b"[]")
+
+    with pytest.raises(fetch.FetchError, match="reserve is 5"):
+        fetch.Fetcher(REPO, tmp_path, get=get).run()
+    assert len(calls) == 1
+
+
+def test_fetch_reads_only_the_github_api() -> None:
+    with pytest.raises(fetch.FetchError, match=r"only https://api\.github\.com"):
+        fetch.http_get("https://example.invalid/repos")
+    with pytest.raises(fetch.FetchError, match="owner/name"):
+        fetch.Fetcher("not a repo", Path("unused"))

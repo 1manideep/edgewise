@@ -29,6 +29,7 @@ from .grants import (
 )
 from .graphio import Workspace, dump_store, write_store
 from .region import Region, RegionError
+from .relate_world.commands import register as register_world
 from .relay.cli import relay_app
 from .resources import shipped
 from .schema import Schema, SchemaError
@@ -67,6 +68,7 @@ region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
 )
 bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
+world_app = typer.Typer(no_args_is_help=True, help="Demo worlds built from real public data.")
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
 app.add_typer(audit_app, name="audit")
@@ -76,6 +78,7 @@ app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
+app.add_typer(world_app, name="world")
 app.add_typer(relay_app, name="relay")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
@@ -947,6 +950,7 @@ def demo(
 
 
 register_bench_v2(bench_app)
+register_world(world_app)
 
 if __name__ == "__main__":  # python -m edgewise.cli
     app()

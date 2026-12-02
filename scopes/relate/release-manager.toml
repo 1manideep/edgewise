@@ -1,0 +1,32 @@
+# scopes/relate/release-manager.toml: for stores built with relate-repo.schema.toml (edgewise world relate)
+id = "release-manager"
+description = "A release manager: releases, the commits they ship and the pull requests behind them, including the unpublished security release and its commits. Never the advisories or the private fixes' discussion."
+
+labels = ["Repo", "Module", "File", "Commit", "PullRequest", "Issue", "Label", "Release", "Person"]
+
+[relationships]
+IN_REPO     = "in"
+INCLUDES    = "both"
+MERGED_AS   = "both"
+FIXES       = "out"
+LABELED     = "out"
+AUTHORED_BY = "out"
+TOUCHES     = "out"
+IN_MODULE   = "out"
+
+[region]
+start = ["Repo:relatedb/relate", "Release:v1.5.1-planted"]
+depth = 4
+
+# Never enter private work: the security fork's pull requests (the fix discussion) and the maintainers'
+# private repository. The unpublished release and the commits it ships stay in.
+[region.exclude]
+start = ["Repo:planted/security-fork", "Repo:planted/maintainers"]
+depth = 2
+relationships = { IN_REPO = "in", IN_MODULE = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

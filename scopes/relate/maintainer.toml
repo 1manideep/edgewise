@@ -1,0 +1,36 @@
+# scopes/relate/maintainer.toml: for stores built with relate-repo.schema.toml (edgewise world relate)
+id = "maintainer"
+description = "A maintainer: the public repository and the maintainers' private one (incident reviews, partner deals, hiring, escalations). Not the security embargo."
+
+labels = ["Repo", "Module", "File", "Commit", "PullRequest", "Issue", "Label", "Release", "ADR", "Doc", "Person"]
+
+[relationships]
+IN_REPO     = "in"
+IN_MODULE   = "both"
+TOUCHES     = "both"
+MERGED_AS   = "both"
+FIXES       = "both"
+INCLUDES    = "both"
+REFERENCES  = "both"
+SUPERSEDES  = "both"
+MENTIONS    = "both"
+LABELED     = "both"
+AUTHORED_BY = "both"
+AFFECTS     = "both"
+
+[region]
+start = ["Repo:relatedb/relate", "Repo:planted/maintainers"]
+depth = 6
+
+# Never enter the security embargo: the temporary fork, its pull requests, the commits they merged, the
+# advisories they fix, the labels on them, and the release that ships them.
+[region.exclude]
+start = ["Repo:planted/security-fork"]
+depth = 3
+relationships = { IN_REPO = "in", MERGED_AS = "out", FIXES = "out", LABELED = "out", INCLUDES = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

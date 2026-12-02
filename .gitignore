@@ -46,3 +46,6 @@ explorer/shots/
 
 # Bench tools (the relate binary, installed by edgewise bench install-relate)
 .bench-tools/
+
+# The relate world's fetch: the clone, the API pages and the snapshot (edgewise world relate-fetch)
+.relate-snapshot/
