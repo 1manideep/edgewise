@@ -50,28 +50,34 @@ function byLabel(schema: Schema, ids: Iterable<string>): [string, string[]][] {
   return sorted([...groups.keys()]).map((label) => [label, sorted(groups.get(label) as string[])]);
 }
 
-/** Member id to depth (the fewest allowed steps from a start node; null without a start). Breadth
- * first, one statement per depth level and label of the frontier, so every lookup uses the label's
- * _id index. */
-export function compute(db: Db, schema: Schema, scope: CompiledScope): Map<string, number | null> {
-  const found = new Map<string, number | null>();
-  if (scope.start === null) {
-    for (const label of sorted(scope.labels)) {
-      for (const row of db.run(`MATCH (n:${ident(label)}) RETURN n._id AS id`)) found.set(String(row.id), null);
-    }
-    return found;
-  }
+function checkPresent(db: Db, schema: Schema, ids: readonly string[], what: string): void {
   const present = new Set<string>();
-  for (const [label, ids] of byLabel(schema, scope.start)) {
-    for (const r of db.run(`MATCH (n:${label}) WHERE n._id IN $ids RETURN n._id AS id`, { ids })) present.add(String(r.id));
+  for (const [label, group] of byLabel(schema, ids)) {
+    for (const r of db.run(`MATCH (n:${label}) WHERE n._id IN $ids RETURN n._id AS id`, { ids: group })) present.add(String(r.id));
   }
-  const missing = scope.start.filter((s) => !present.has(s));
-  if (missing.length) throw new RegionError(`The start node ${missing[0]} is not in this store.`);
+  const missing = ids.filter((s) => !present.has(s));
+  if (missing.length) throw new RegionError(`The ${what} ${missing[0]} is not in this store.`);
+}
 
-  for (const s of scope.start) found.set(s, 0);
-  let frontier = [...scope.start];
-  const params = { out_types: scope.types("out"), in_types: scope.types("in"), labels: sorted(scope.labels) };
-  for (let depth = 1; depth <= (scope.depth ?? 0); depth++) {
+interface StepParams {
+  out_types: string[];
+  in_types: string[];
+  labels: string[];
+}
+
+/** Breadth first from ``starts``: node id to its fewest steps, through steps that ``params`` allow and
+ * onto nodes that ``admit(id)`` accepts, in at most ``depth`` steps (region._reach). */
+function reach(
+  db: Db,
+  schema: Schema,
+  starts: readonly string[],
+  params: StepParams,
+  depth: number,
+  admit: (nodeId: string) => boolean,
+): Map<string, number | null> {
+  const depthOf = new Map<string, number | null>(starts.map((s) => [s, 0]));
+  let frontier = [...starts];
+  for (let level = 1; level <= depth; level++) {
     const reached = new Set<string>();
     for (const [label, ids] of byLabel(schema, frontier)) {
       const rows = db.run(
@@ -84,15 +90,46 @@ export function compute(db: Db, schema: Schema, scope: CompiledScope): Map<strin
       );
       for (const row of rows) {
         const nodeId = String(row.id);
-        const l = schema.labelOf(nodeId);
-        if (!found.has(nodeId) && l !== null && scope.labels.has(l)) reached.add(nodeId);
+        if (!depthOf.has(nodeId) && admit(nodeId)) reached.add(nodeId);
       }
     }
     if (!reached.size) break;
-    for (const nodeId of reached) found.set(nodeId, depth);
+    for (const nodeId of reached) depthOf.set(nodeId, level);
     frontier = sorted(reached);
   }
-  return found;
+  return depthOf;
+}
+
+/** Every node the scope's exclude reaches (none without one). An excluded start node that is not in
+ * the store fails, as a missing start does: a typo must never quietly exclude nothing. */
+export function excluded(db: Db, schema: Schema, scope: CompiledScope): ReadonlySet<string> {
+  const ex = scope.exclude;
+  if (ex === null) return new Set();
+  checkPresent(db, schema, ex.start, "excluded start node");
+  const params = { out_types: ex.types("out"), in_types: ex.types("in"), labels: sorted(schema.labels.keys()) };
+  return new Set(reach(db, schema, ex.start, params, ex.depth, () => true).keys());
+}
+
+/** Member id to depth (the fewest allowed steps from a start node; null without a start). Breadth
+ * first, one statement per depth level and label of the frontier, so every lookup uses the label's
+ * _id index. With an exclude, its nodes are found first and the search never steps onto one. */
+export function compute(db: Db, schema: Schema, scope: CompiledScope): Map<string, number | null> {
+  if (scope.start === null) {
+    const found = new Map<string, number | null>();
+    for (const label of sorted(scope.labels)) {
+      for (const row of db.run(`MATCH (n:${ident(label)}) RETURN n._id AS id`)) found.set(String(row.id), null);
+    }
+    return found;
+  }
+  checkPresent(db, schema, scope.start, "start node");
+  const avoid = excluded(db, schema, scope);
+  const inside = scope.start.filter((s) => avoid.has(s));
+  if (inside.length) throw new RegionError(`The start node ${inside[0]} is inside what the rule excludes.`);
+  const params = { out_types: scope.types("out"), in_types: scope.types("in"), labels: sorted(scope.labels) };
+  return reach(db, schema, scope.start, params, scope.depth ?? 0, (n) => {
+    const label = schema.labelOf(n);
+    return !avoid.has(n) && label !== null && scope.labels.has(label);
+  });
 }
 
 /** Write (or rewrite) the region for ``scope``. The in-memory store has one writer, the page itself. */

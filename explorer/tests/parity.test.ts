@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 import { keywordTerms } from "../src/engine/query.ts";
 import { ReceiptLog } from "../src/engine/receipts.ts";
+import { sortedBy } from "../src/engine/py.ts";
 import { Graph } from "../src/engine/region.ts";
+import { compute, RegionError } from "../src/engine/regions.ts";
 import { render } from "../src/engine/render.ts";
 import type { AnyResult } from "../src/engine/results.ts";
 import { compileScope, ScopeError, type ScopeJson } from "../src/engine/scope.ts";
@@ -40,6 +42,10 @@ interface Parity {
   terms: { text: string; terms: string[] }[];
   regions: Region[];
   extra_scopes: ScopeJson[];
+  /** The region of the fenced scope, whose rule has an exclude: its id, and member id to depth. */
+  fenced: { region_id: string; members: [string, number | null][] };
+  /** Rules that compile but whose region cannot be computed, with the message. */
+  region_errors: { scope: ScopeJson; error: string | null }[];
   transcripts: Transcript[];
 }
 
@@ -182,9 +188,48 @@ function replay(t: Transcript): { steps: Step[]; receipts: Transcript["receipts"
   return { steps, receipts };
 }
 
+describe("regions with an exclude", () => {
+  const extra = (id: string): ScopeJson => {
+    const json = parity.extra_scopes.find((x) => x.id === id);
+    assert.ok(json, `no extra scope ${id}`);
+    return json;
+  };
+
+  test("the bad scopes include every exclude compile error and an exclude that compiles", () => {
+    const excludes = parity.bad_scopes.filter(({ scope }) => scope.region?.exclude);
+    assert.equal(excludes.length, 5);
+    assert.deepEqual(
+      excludes.map(({ error }) => error === null),
+      [false, false, false, false, true],
+    );
+  });
+
+  test("the fenced region has the id and the members, at the same depths, that Python computes", () => {
+    const scope = compileScope(extra("fenced"), engine.schema);
+    assert.equal(scope.regionId, parity.fenced.region_id);
+    const got = sortedBy([...compute(engine.db, engine.schema, scope)], ([id]) => id);
+    assert.deepEqual(got, parity.fenced.members);
+    // The exclude is real: nothing whose home is LNT, though QRY and TLY link to it.
+    assert.ok(got.length > 100);
+    assert.ok(got.every(([id]) => !id.startsWith("Ticket:LNT-") && id !== "Project:LNT"));
+  });
+
+  test("a missing excluded start and a start inside the exclude are refused with Python's message", () => {
+    assert.equal(parity.region_errors.length, 2);
+    for (const { scope, error } of parity.region_errors) {
+      assert.ok(error, "every case must be refused");
+      assert.throws(() => compute(engine.db, engine.schema, compileScope(scope, engine.schema)), (e: unknown) => {
+        assert.ok(e instanceof RegionError);
+        assert.equal(e.message, error);
+        return true;
+      });
+    }
+  });
+});
+
 describe("walks: every demo question under every demo scope", () => {
-  test("the Python side recorded 20 questions under each of 3 demo scopes and a tight one", () => {
-    assert.equal(parity.transcripts.length, 80);
+  test("the Python side recorded 20 questions under each of 3 demo scopes, a tight one and a fenced one", () => {
+    assert.equal(parity.transcripts.length, 100);
     const reasons = new Set(parity.transcripts.flatMap((t) => t.receipts.map((r) => r.reason)));
     assert.deepEqual([...reasons].sort(), ["BUDGET_EXHAUSTED", "OK", "REFUSED"]);
   });

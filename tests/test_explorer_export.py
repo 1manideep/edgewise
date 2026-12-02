@@ -10,15 +10,17 @@ from pathlib import Path
 
 import pytest
 
-from edgewise import Store
+from edgewise import Store, region
 from edgewise.explorer_export import (
     DEFAULT_STORE,
+    FENCED_SCOPE,
     FORMAT,
     ROOT,
     TIGHT_SCOPE,
     _bad_scopes,
     _clean,
     _python_cases,
+    _region_errors,
     bundle,
     dumps,
     main,
@@ -78,10 +80,14 @@ def test_every_shipped_scope_compiles_and_matches_its_file(fresh: dict[str, obje
 def test_bad_scopes_cover_every_compile_error() -> None:
     with Store.open(DEFAULT_STORE) as store:
         cases = _bad_scopes(store.schema)
-    *bad, control = [c["error"] for c in cases]
-    assert all(bad), "every bad scope must be refused"
+    bad = [c["error"] for c in cases if c["error"] is not None]
     assert len(set(bad)) == len(bad), "each case should hit a different message"
-    assert control is None, "the last case is a valid control"
+    # Two valid controls, one without an exclude and one with: both sides must compile them.
+    controls = [c["scope"]["region"] for c in cases if c["error"] is None]
+    assert len(controls) == 2
+    assert controls[0] is None
+    assert controls[1]["exclude"] is not None
+    assert sum(1 for c in cases if c["error"] and c["scope"]["region"]) == 4  # the exclude's errors
 
 
 def test_the_tight_scope_is_smaller_than_the_defaults() -> None:
@@ -91,6 +97,22 @@ def test_the_tight_scope_is_smaller_than_the_defaults() -> None:
         scope.limits.max_chars_per_session
         < Scope.model_validate({"id": "x", "labels": ["Ticket"]}).limits.max_chars_per_session
     )
+
+
+def test_the_fenced_scope_keeps_out_what_its_exclude_reaches() -> None:
+    fenced = Scope.from_toml(FENCED_SCOPE)
+    with Store.open(DEFAULT_STORE) as store:
+        scope = compile_scope(fenced, store.schema)
+        members = region.compute(store, scope)
+        avoid = region.excluded(store, scope)
+        errors = [e["error"] for e in _region_errors(store, fenced)]
+    # QRY and TLY reach all 285 nodes without the exclude; LNT's 97 stay out.
+    assert (len(members), len(avoid)) == (188, 97)
+    assert not set(members) & avoid
+    assert errors == [
+        "The excluded start node Project:NOPE is not in this store.",
+        "The start node Ticket:LNT-1 is inside what the rule excludes.",
+    ]
 
 
 def test_python_cases_are_what_python_says() -> None:

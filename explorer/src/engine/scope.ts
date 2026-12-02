@@ -15,10 +15,20 @@ export interface Limits {
   max_items_per_call: number;
 }
 
-/** Where a region starts and how far it reaches. Depth 0 is the start nodes alone. */
+/** What a region never enters: every node this rule reaches from its own start nodes, through its link
+ * types in their directions, through any label, in at most ``depth`` steps (ExcludeSpec). */
+export interface ExcludeSpec {
+  start: string[];
+  depth: number;
+  relationships: Record<string, Allowed>;
+}
+
+/** Where a region starts, how far it reaches, and what it never enters. Depth 0 is the start nodes
+ * alone. */
 export interface RegionSpec {
   start: string[];
   depth: number;
+  exclude?: ExcludeSpec | null;
 }
 
 /** A scope as Scope.model_dump(mode="json") writes it: already validated by pydantic. */
@@ -32,25 +42,52 @@ export interface ScopeJson {
   region?: RegionSpec | null;
 }
 
-/** The region rule as canonical JSON: start nodes, depth, labels, and (type, direction) pairs
+/** ``{BLOCKS: "both"}`` as sorted [type, direction] pairs. */
+function pairs(relationships: Record<string, Allowed>): [string, Direction][] {
+  const out: [string, Direction][] = [];
+  for (const [rel, allowed] of Object.entries(relationships)) {
+    for (const d of ["out", "in"] as const) if (allowed === d || allowed === "both") out.push([rel, d]);
+  }
+  return sorted(out);
+}
+
+/** The region rule as canonical JSON: start nodes, depth, labels, (type, direction) pairs, and the
+ * exclude rule when there is one (left out otherwise, so a rule without one keeps its digest)
  * (Scope.rule). Properties and limits change what an agent sees of a node, never which nodes exist
  * for it, so they are left out. */
 export function scopeRule(scope: ScopeJson): string {
-  const pairs: [string, Direction][] = [];
-  for (const [rel, allowed] of Object.entries(scope.relationships)) {
-    for (const d of ["out", "in"] as const) if (allowed === d || allowed === "both") pairs.push([rel, d]);
-  }
   const region = scope.region ?? null;
-  return canonicalJson({
+  const body: Record<string, unknown> = {
     start: region ? sorted(region.start) : null,
     depth: region ? region.depth : null,
     labels: sorted(scope.labels),
-    relationships: sorted(pairs),
-  });
+    relationships: pairs(scope.relationships),
+  };
+  const ex = region?.exclude ?? null;
+  if (ex !== null) body.exclude = { start: sorted(ex.start), depth: ex.depth, relationships: pairs(ex.relationships) };
+  return canonicalJson(body);
 }
 
 export class ScopeError extends Error {
   override name = "ScopeError";
+}
+
+/** A compiled exclude rule: its start nodes, its depth, and the (type, direction) pairs it follows. */
+export class Exclusion {
+  readonly start: readonly string[];
+  readonly depth: number;
+  /** Followed (type, direction) pairs, as "TYPE>out" strings. */
+  readonly edges: ReadonlySet<string>;
+
+  constructor(start: string[], depth: number, edges: Set<string>) {
+    this.start = start;
+    this.depth = depth;
+    this.edges = edges;
+  }
+
+  types(direction: Direction): string[] {
+    return sorted([...this.edges].filter((e) => e.endsWith(`>${direction}`)).map((e) => e.split(">")[0] as string));
+  }
 }
 
 export class CompiledScope {
@@ -69,6 +106,8 @@ export class CompiledScope {
   readonly ruleDigest: string;
   /** ``<scope id>@<first 12 hex digits of the rule digest>``: every grant of the rule shares it. */
   readonly regionId: string;
+  /** What the region never enters, or null. */
+  readonly exclude: Exclusion | null;
 
   constructor(
     id: string,
@@ -78,7 +117,11 @@ export class CompiledScope {
     edges: Set<string>,
     props: Map<string, string[]>,
     limits: Limits,
-    region: { start: string[] | null; depth: number | null; rule: string } = { start: null, depth: null, rule: "" },
+    region: { start: string[] | null; depth: number | null; rule: string; exclude?: Exclusion | null } = {
+      start: null,
+      depth: null,
+      rule: "",
+    },
   ) {
     this.id = id;
     this.description = description;
@@ -92,6 +135,7 @@ export class CompiledScope {
     this.rule = region.rule;
     this.ruleDigest = sha256Hex(region.rule);
     this.regionId = `${id}@${this.ruleDigest.slice(0, 12)}`;
+    this.exclude = region.exclude ?? null;
   }
 
   visibleProps(label: string): readonly string[] {
@@ -183,14 +227,7 @@ export function compileScope(scope: ScopeJson, schema: Schema): CompiledScope {
     }
   }
 
-  const edges = new Set<string>();
-  for (const [rel, allowed] of Object.entries(scope.relationships)) {
-    if (!schema.relationships.has(rel)) {
-      throw new ScopeError(`scope ${scope.id} names the relationship ${pyRepr(rel)}, which is not in the schema`);
-    }
-    if (allowed === "out" || allowed === "both") edges.add(`${rel}>out`);
-    if (allowed === "in" || allowed === "both") edges.add(`${rel}>in`);
-  }
+  const edges = edgesOf(scope.id, scope.relationships, schema);
 
   const props = new Map<string, string[]>();
   for (const [label, names] of Object.entries(scope.properties)) {
@@ -236,12 +273,43 @@ export function compileScope(scope: ScopeJson, schema: Schema): CompiledScope {
     }
     start = sorted(region.start);
   }
+  const exclude = exclusion(scope, schema);
 
   return new CompiledScope(scope.id, scope.description, schema, new Set(labels), edges, props, scope.limits, {
     start,
     depth: region ? region.depth : null,
     rule: scopeRule(scope),
+    exclude,
   });
+}
+
+function edgesOf(scopeId: string, relationships: Record<string, Allowed>, schema: Schema, where = ""): Set<string> {
+  const edges = new Set<string>();
+  for (const [rel, allowed] of Object.entries(relationships)) {
+    if (!schema.relationships.has(rel)) {
+      throw new ScopeError(`scope ${scopeId}${where} names the relationship ${pyRepr(rel)}, which is not in the schema`);
+    }
+    if (allowed === "out" || allowed === "both") edges.add(`${rel}>out`);
+    if (allowed === "in" || allowed === "both") edges.add(`${rel}>in`);
+  }
+  return edges;
+}
+
+/** Check and compile ``[region.exclude]``. Its start nodes may have any label of the schema (a region
+ * may exclude what it could never enter anyway), but none may be a start of the region. */
+function exclusion(scope: ScopeJson, schema: Schema): Exclusion | null {
+  const region = scope.region ?? null;
+  const ex = region?.exclude ?? null;
+  if (region === null || ex === null) return null;
+  if (new Set(ex.start).size !== ex.start.length) throw new ScopeError(`scope ${scope.id} lists an excluded start node twice`);
+  for (const nodeId of ex.start) {
+    if (schema.labelOf(nodeId) === null) {
+      throw new ScopeError(`scope ${scope.id}: the excluded start ${pyRepr(nodeId)} is not a node id like Project:ORB`);
+    }
+    if (region.start.includes(nodeId)) throw new ScopeError(`scope ${scope.id}: ${nodeId} is both a start node and excluded`);
+  }
+  const edges = edgesOf(scope.id, ex.relationships, schema, " (in region.exclude)");
+  return new Exclusion(sorted(ex.start), ex.depth, edges);
 }
 
 function join(items: Iterable<string>): string {

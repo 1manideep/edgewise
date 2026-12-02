@@ -27,6 +27,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from . import region
 from .embed import EmbedderUnavailable
 from .grants import Home, grant_for_store
 from .query import jsonable, keyword_terms
@@ -165,6 +166,16 @@ def _bad_scopes(schema: Schema) -> list[dict[str, Any]]:
         # A control: valid, so both sides must compile it.
         {**base, "labels": ["Ticket", "Project"], "relationships": {"IN_PROJECT": "out"}},
     ]
+    fence = {"start": ["Project:LNT"], "depth": 1, "relationships": {"IN_PROJECT": "in"}}
+    for exclude in (
+        {**fence, "start": ["Project:LNT", "Project:LNT"]},
+        {**fence, "start": ["LNT"]},
+        {**fence, "start": ["Project:LNT", "Project:QRY"]},
+        {**fence, "relationships": {"NOPE": "in"}},
+        fence,
+    ):
+        rule = {"start": ["Project:QRY"], "depth": 2, "exclude": exclude}
+        cases.append({**base, "labels": ["Ticket", "Project"], "region": rule})
     out = []
     for case in cases:
         scope = Scope.model_validate(case)
@@ -362,6 +373,52 @@ max_items_per_call = 4
 """
 
 
+# A region with an exclude: two projects, every link both ways, never anything whose home is LNT.
+FENCED_SCOPE = """id = "fenced"
+description = "QRY and TLY, and nothing whose home is the LNT project."
+labels = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"]
+
+[relationships]
+IN_PROJECT = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+BLOCKS = "both"
+RELATES_TO = "both"
+DUPLICATES = "both"
+DECIDED_IN = "both"
+DECIDED_BY = "both"
+REFERENCES = "both"
+FIXES = "both"
+
+[region]
+start = ["Project:QRY", "Project:TLY"]
+depth = 12
+
+[region.exclude]
+start = ["Project:LNT"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+"""
+
+
+def _region_errors(store: Store, fenced: Scope) -> list[dict[str, Any]]:
+    """Rules that compile but whose region cannot be computed, with the message: an excluded start
+    that is not in the store, and a start node inside what the rule excludes."""
+    rule = fenced.model_dump(mode="json")
+    missing = {**rule["region"], "exclude": {**rule["region"]["exclude"], "start": ["Project:NOPE"]}}
+    inside = {**rule["region"], "start": ["Project:QRY", "Ticket:LNT-1"]}
+    out = []
+    for broken in (missing, inside):
+        scope = Scope.model_validate({**rule, "region": broken})
+        try:
+            region.compute(store, compile_scope(scope, store.schema))
+            error = None
+        except region.RegionError as e:
+            error = str(e)
+        out.append({"scope": scope.model_dump(mode="json"), "error": error})
+    return out
+
+
 def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -> dict[str, Any]:
     from .demo.questions import load_questions
 
@@ -372,13 +429,20 @@ def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
     questions = load_questions()
     dims = int(graph.meta.embedding_dimensions)
     tight = Scope.from_toml(TIGHT_SCOPE)
+    fenced = Scope.from_toml(FENCED_SCOPE)
+    with Store.open(store_path) as store:
+        compiled = compile_scope(fenced, store.schema)
+        members = region.compute(store, compiled)
+        region_errors = _region_errors(store, fenced)
     with tempfile.TemporaryDirectory() as tmp:
         # A grant writes its scope's region into the store when it is missing, as the tight scope's
         # is, so the walks run on a copy and the committed store stays as it is.
         store_path = Path(shutil.copy(store_path, Path(tmp) / store_path.name))
-        extra = Path(tmp) / "tight.toml"
-        extra.write_text(TIGHT_SCOPE, encoding="utf-8")
-        files = [(scope, scope_dir / f"{scope.id}.toml") for scope, _ in scopes] + [(tight, extra)]
+        files = [(scope, scope_dir / f"{scope.id}.toml") for scope, _ in scopes]
+        for scope, text in ((tight, TIGHT_SCOPE), (fenced, FENCED_SCOPE)):
+            extra = Path(tmp) / f"{scope.id}.toml"
+            extra.write_text(text, encoding="utf-8")
+            files.append((scope, extra))
         for scope, scope_path in files:
             for q in questions:
                 home = Home(Path(tmp) / f"{scope.id}-{q.id}")
@@ -399,7 +463,12 @@ def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
         "terms": [{"text": text, "terms": keyword_terms(text)} for text in TERM_CASES],
         "python": _python_cases(),
         "regions": regions,
-        "extra_scopes": [tight.model_dump(mode="json")],
+        "extra_scopes": [tight.model_dump(mode="json"), fenced.model_dump(mode="json")],
+        "fenced": {
+            "region_id": compiled.region_id,
+            "members": sorted([node_id, depth] for node_id, depth in members.items()),
+        },
+        "region_errors": region_errors,
         "transcripts": transcripts,
     }
 
