@@ -105,7 +105,27 @@ max_items_per_call    = 10
 - Without `[region]`, the scope is a start-less region: every node of an allowed label. This is how today's scopes keep working.
 - `properties` and `limits` work as in v1. They do not change membership, so they are not part of the region's identity (section 5).
 
-**The rule digest.** `rule_digest` is the SHA-256 of the canonical JSON of `{"start": sorted ids or null, "depth": n or null, "labels": sorted, "relationships": sorted [type, direction] pairs}`. The region id is `<scope id>@<first 12 hex digits of rule_digest>`.
+**What a region never enters.** A reachability rule alone cannot draw a boundary that links cross. The bench world (`docs/specs/bench-v2.md` section 3.5) is built so that it cannot: crew tickets block and are blocked by private tickets, crew decisions cite private docs, and people are assigned on both sides, so a crew rule that follows `BLOCKS` or `ASSIGNED_TO` walks every one of the 240 private nodes into the region. `[region.exclude]` is a second, smaller rule that says what the region never enters:
+
+```toml
+[region]
+start = ["Project:HLP", "Project:IDN", "Project:LNT", "Project:OPS", "Project:QRY", "Project:SRH", "Project:TLY"]
+depth = 12
+
+[region.exclude]            # the private project, its tickets and docs, and what was decided in or fixes them
+start = ["Project:LDR"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+```
+
+- The exclude is computed first, breadth first like the region, from its own start nodes, through its own link types and directions, **through any label** (it is a fence, so it is never narrowed by what the region may enter).
+- The region's search never steps onto an excluded node, so it never walks through one either: a node reachable only through the fence stays out.
+- It fails closed: an excluded start that is not in the store fails the issue, as a missing start does, and a region whose start the exclude reaches is refused. A start node listed in both is a scope error.
+- `who-can-see` shows only paths that avoid the exclude, and `why-not` answers "the rule excludes it" (with the exclude's own path) before the start check, and "every path passes through a node the rule excludes" after the label check.
+
+On world v2 the rule above gives exactly the bench's own private set as the exclude (240 nodes), and a region of 3,708 nodes: the 3,709 crew nodes but one person whose only links are private ones.
+
+**The rule digest.** `rule_digest` is the SHA-256 of the canonical JSON of `{"start": sorted ids or null, "depth": n or null, "labels": sorted, "relationships": sorted [type, direction] pairs}`, plus `"exclude": {"start", "depth", "relationships"}` in the same forms when the rule has one. A rule without an exclude has exactly the form it had before, so every stored region keeps its id. The region id is `<scope id>@<first 12 hex digits of rule_digest>`.
 
 ---
 
@@ -309,13 +329,17 @@ flowchart TD
     B -- no --> B1["No such node."]
     B -- yes --> C{"its label is allowed?"}
     C -- no --> C1["Label Person is not in the rule."]
-    C -- yes --> D{"reachable from a start node<br/>through allowed types,<br/>ignoring direction?"}
+    C -- yes --> X{"outside the rule's exclude?"}
+    X -- no --> X1["The rule excludes it: shows the exclude's path to it."]
+    X -- yes --> D{"reachable from a start node<br/>through allowed types,<br/>ignoring direction?"}
     D -- no --> D1["No path through allowed link types.<br/>Nearest start and the type it would need."]
     D -- yes --> E{"reachable with directions?"}
     E -- no --> E1["Only against a direction: shows the path<br/>and the link walked the wrong way."]
     E -- yes --> F{"reachable through allowed labels?"}
     F -- no --> F1["Every path passes a hidden label: shows it."]
-    F -- yes --> G{"within the depth?"}
+    F -- yes --> Y{"reachable without passing<br/>an excluded node?"}
+    Y -- no --> Y1["Every path passes a node the rule excludes: shows it."]
+    Y -- yes --> G{"within the depth?"}
     G -- no --> G1["Reachable in 4 steps; depth is 3. Shows the path."]
     G -- yes --> H["In the rule but not in the stored region:<br/>stale, run edgewise region refresh."]
 ```
@@ -652,3 +676,4 @@ On a rule that allows every type in both directions: the frontier took 168 ms at
   - Receipts gain `alarm` (`REGION_GUARD`) and `dropped` when the second check drops rows. Both are absent from every receipt unless the two layers disagree.
   - Arm A of the bench keeps reading the whole store with its own statements, since it holds no grant. The walker's templates read only through a region.
   - The coordinator asked that `ui_api.py` stay unchanged while the status UI moves to per-grant filtering, so the UI API rows of section 15 wait for that work.
+- **v2.0.2, Dec 2 2026.** `[region.exclude]`: what a region never enters (section 3), so the bench's crew region is a region on the shared store and not a separate store. Rules without one keep their digest. No change to the tool contract.
