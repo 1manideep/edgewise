@@ -129,6 +129,12 @@ export interface StarCardProps {
   box: { w: number; h: number };
   onClose: () => void;
   children: ReactNode;
+  /**
+   * Close on a click outside the card. Defaults to true. Pass false when the page under the card already
+   * clears the selection on a click of its own (a sky that deselects on a click of empty sky), so a drag
+   * to pan keeps the card with its star.
+   */
+  outside?: boolean;
   placement?: CardOptions;
   /** A free name for the card's look, written to `data-look`. */
   look?: string;
@@ -141,7 +147,7 @@ export interface StarCardProps {
  * star as the sky moves; and closes on Escape or a click outside it. Unstyled: the page gives `.sp-card`
  * its look.
  */
-export function StarCard({ at, box, onClose, children, placement, look, label, className }: StarCardProps) {
+export function StarCard({ at, box, onClose, children, outside = true, placement, look, label, className }: StarCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [card, setCard] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -157,17 +163,17 @@ export function StarCard({ at, box, onClose, children, placement, look, label, c
       if (e.key === "Escape") onClose();
     };
     // A click outside the card closes it, except the click that opened it: listen from the next tick.
-    const down = (e: PointerEvent) => {
+    const click = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    const t = window.setTimeout(() => document.addEventListener("pointerdown", down), 0);
+    const t = outside ? window.setTimeout(() => document.addEventListener("click", click), 0) : 0;
     document.addEventListener("keydown", key);
     return () => {
       window.clearTimeout(t);
-      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("click", click);
       document.removeEventListener("keydown", key);
     };
-  }, [at === null, onClose]);
+  }, [at === null, onClose, outside]);
   if (!at) return null;
   const spot = cardSpot(at, card, box, placement);
   return (

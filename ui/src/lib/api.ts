@@ -261,7 +261,35 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
   }
 }
 
+/** A stored region: the nodes its rule reaches, and the agents whose grants use it. */
+export interface RegionRow {
+  id: string;
+  scope: string;
+  description: string;
+  count: number;
+  members: string[];
+  intact?: boolean;
+  agents: { name: string; status: string; token: string }[];
+}
+
+/** One region's answer about one node: it sees it (and by which path), or the rule that keeps it out. */
+export interface AccessAnswer {
+  region: string;
+  scope: string;
+  agents: { name: string; status: string; token: string }[];
+  sees: boolean;
+  everything: boolean;
+  depth: number | null;
+  path: { nodes: string[]; edges: [string, string, string][] } | null;
+  why_not: string | null;
+  rule: string | null;
+  line: string | null;
+}
+
 export const api = {
+  regions: (signal?: AbortSignal) => getJSON<{ regions: RegionRow[] }>("/api/regions", signal),
+  access: (id: string, signal?: AbortSignal) =>
+    getJSON<{ id: string; regions: AccessAnswer[] }>(`/api/access/${encodeURIComponent(id)}`, signal),
   schema: (signal?: AbortSignal) => getJSON<SchemaResponse>("/api/schema", signal),
   graph: (scope: string | null, signal?: AbortSignal) =>
     getJSON<GraphResponse>(scope ? `/api/graph?scope=${encodeURIComponent(scope)}` : "/api/graph", signal),
