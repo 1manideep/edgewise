@@ -142,6 +142,11 @@ async def walk(client: Client, who: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workdir", type=Path, required=True, help="Where to run: the quick start's folder.")
+    ap.add_argument(
+        "--installed",
+        action="store_true",
+        help="Fail unless edgewise is imported from site-packages, so no checkout can be helping.",
+    )
     ap.add_argument("--bench-set", help="Also score this committed run set (needs bench/results here).")
     args = ap.parse_args()
     work: Path = args.workdir.resolve()
@@ -152,7 +157,10 @@ def main() -> None:
         fail("find edgewise", f"no edgewise script next to {sys.executable}")
     import edgewise as pkg
 
-    print(f"edgewise {pkg.__version__} from {Path(pkg.__file__).parent}", flush=True)
+    where = Path(pkg.__file__).parent
+    print(f"edgewise {pkg.__version__} from {where}", flush=True)
+    if args.installed and "site-packages" not in where.parts:
+        fail("installed", f"edgewise is imported from {where}, not from an installed package")
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
     env.pop("EDGEWISE_HOME", None)
 
