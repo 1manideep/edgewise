@@ -129,6 +129,42 @@ def register(bench_app: typer.Typer) -> None:
         typer.echo(f"Sealed {entry['questions']} questions: sha256 {entry['sha256']}")
         typer.echo(f"Recorded in {record or sealed.default_record()}. Do not change {file} from now on.")
 
+    @bench_app.command("questions-v2")
+    def questions_command(
+        store: Annotated[Path, typer.Option(help="The world v2 store.")] = Path("data/demo-v2.rl"),
+        out: Annotated[Path, typer.Option(help="Where the question files go.")] = Path("bench/v2"),
+        check: Annotated[
+            bool, typer.Option("--check", help="Regenerate and compare with the files; write nothing.")
+        ] = False,
+    ) -> None:
+        """Generate the v2 test set (60) and dev set (30). Every answer is computed by Cypher on the
+        store and again by an independent Python walk of its canonical JSON; any difference stops it."""
+        from ..store import Store, StoreError
+        from . import qgen
+
+        if not store.exists():
+            _fail(f"{store} does not exist; build it with: edgewise demo generate --world v2")
+        try:
+            with Store.open(store, read_only=True) as s:
+                made = qgen.generate(s)
+        except (StoreError, ValueError) as e:
+            _fail(str(e))
+        typer.echo(f"Cypher and the Python walk agree on all {made.anchors:,} eligible anchors.")
+        stale = []
+        for name, text in made.files.items():
+            path = out / name
+            if check:
+                same = path.is_file() and path.read_text(encoding="utf-8") == text
+                typer.echo(f"{path}: {'matches' if same else 'DIFFERS from'} a fresh generation")
+                stale += [] if same else [path]
+            else:
+                out.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+                typer.echo(f"{path}: {text.count('[[question]]')} questions")
+        typer.echo(f"graph digest {made.digest}")
+        if stale:
+            raise typer.Exit(1)
+
     @bench_app.command("reveal")
     def reveal_command(
         file: Annotated[Path, typer.Argument(help="The sealed question file.")],

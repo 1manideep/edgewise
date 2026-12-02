@@ -205,6 +205,14 @@ Anchors are named by key or, for half the questions, by title and project, prefe
 
 Aggregate questions are in the set on purpose: free Cypher may well win them, and the report shows it.
 
+How it is built:
+
+- **30 variants under the 12 templates.** Each variant is one Cypher statement in `qgen.CYPHER`. With `$anchor` null it lists every eligible anchor and its answer; with parameters it returns the one row for a question. The statement is written into the question file next to the question, so anyone can rerun it on the store.
+- **The second computation.** `src/edgewise/bench/oracle_v2.py` walks the canonical JSON dump in plain Python, from word definitions in its docstring, and shares no query code with the Cypher. `edgewise bench questions-v2` fails unless both agree on every eligible anchor of every variant (9,371 at seed 7). The check already caught one bug: a first draft of "blocked" tested the project of the wrong ticket.
+- **The draw.** A seeded draw spreads each variant over the seven crew projects and over hop counts. Half of the ticket anchors are named by title and project, preferring titles that also exist in another project. Facts accept the forms a reader would write: a ticket key, a person's handle or name, a commit sha prefix of 7 to 10 characters, a doc path or file name, a decision id, a count in digits or words.
+- **Dev is disjoint from test.** No ticket, decision, doc or commit that a test question names or needs is named by a dev question. People and projects are shared on purpose (32 people cannot be split). Aggregate questions are compared as whole (project, person, status) triples.
+- **Kept honest by tests.** `tests/test_qgen_v2.py` checks that the committed files match a fresh generation byte for byte, that each recorded statement reproduces its question, that no question text holds a private fact, and that a wrong statement makes generation fail. `edgewise bench questions-v2 --check` is the same check from the command line.
+
 ### 5.2 The sealed set
 
 Twelve questions Mani writes from the mirror. Only their SHA-256 is committed before any counted run; the file is revealed after. Procedure in section 9.
