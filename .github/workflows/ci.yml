@@ -103,3 +103,31 @@ jobs:
           npm run typecheck
           EDGEWISE_PARITY="$RUNNER_TEMP/parity.json" npm test
           npm run build
+
+  world-v2:
+    # The bench's stores are not committed. Build world v2 from the committed generator, prove it is
+    # the world the committed mirror, canaries and questions were made from, store arm B's and arm E's
+    # regions, check E's region against the bench's own crew set, and rescore every committed set.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/edgewise
+          key: edgewise-model-bge-small-en-v1.5
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Build data/demo-v2.rl and its regions (fails if the digest is not the mirror's)
+        run: edgewise demo generate --world v2
+      - name: The mirror and the canary list are byte for byte the committed ones
+        run: git diff --exit-code -- data/demo-v2-graph bench/v2/canaries.json
+      - name: The question files regenerate from this store exactly
+        run: edgewise bench questions-v2 --check
+      - name: Arm E's region holds no private node
+        run: edgewise bench boundary
+      - name: Every committed set rescores to its committed files
+        run: edgewise bench rebuild --check
