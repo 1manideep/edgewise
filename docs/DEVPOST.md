@@ -62,7 +62,7 @@ It is measured against Relate's own MCP server (`relate serve --mcp stdio --read
 
 Python on relate-db, Ratchet for grants and the audit chain, the MCP Python SDK for the server (stdio and HTTP links), React for the UI, and TypeScript on relate-wasm for the explorer.
 
-There are more than 560 Python tests, including a property test over 1,000 random graphs, scopes and walks, checked against an independent search for every path. Security tests cover expired, revoked, misbound and cross-store grants, and an edited audit log.
+There are more than 680 Python tests, including a property test over 1,000 random graphs, scopes and walks, checked against an independent search for every path. Security tests cover expired, revoked, misbound and cross-store grants, and an edited audit log.
 
 AI coding tools were used throughout. An AI coding agent wrote most of the code, tests, demo data and public questions from a design I directed, milestone by milestone, with every decision recorded in `docs/DESIGN.md`.
 
