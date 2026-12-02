@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 from edgewise import Home
 from edgewise.hosted import RateLimit, host_app
 from tests.conftest import SCOPES
+from tests.scripted import labels_in
 from tests.test_mcp import TOOLS, Rpc
 
 
@@ -26,16 +27,11 @@ def test_both_links_serve_the_tools_under_their_scopes(client: TestClient) -> No
         rpc = Rpc(client, path)
         assert sorted(t["name"] for t in rpc("tools/list")["tools"]) == TOOLS
     scoped = Rpc(client, "/mcp/scoped")
-    sid = scoped.tool("begin", question="who works on exports?")["structuredContent"]["session_id"]
-    found = scoped.tool("find", session_id=sid, text="Ana Kofi people", k=5)["structuredContent"]["nodes"]
+    found = labels_in(scoped.text("find", text="Ana Kofi people"))
     assert found
-    assert all(n["label"] != "Person" for n in found)
+    assert "Person" not in found
     opened = Rpc(client, "/mcp/open")
-    sid = opened.tool("begin", question="who?")["structuredContent"]["session_id"]
-    labels = {
-        n["label"]
-        for n in opened.tool("find", session_id=sid, text="Kofi", k=5)["structuredContent"]["nodes"]
-    }
+    labels = labels_in(opened.text("find", text="Kofi"))
     assert "Person" in labels
 
 

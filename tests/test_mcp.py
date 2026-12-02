@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,17 +18,18 @@ from edgewise.mcp_server import Links, http_app
 from tests.conftest import SCOPES
 
 H = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-TOOLS = ["answer", "begin", "end", "find", "neighbors", "next_hop", "path", "why"]
+TOOLS = ["answer", "find", "path", "walk", "why"]
 
 
 class Rpc:
-    def __init__(self, client: TestClient, url: str) -> None:
+    def __init__(self, client: TestClient, url: str, user_agent: str = "testclient") -> None:
         self.client, self.url, self.n = client, url, 0
+        self.user_agent = user_agent
 
     def raw(self, method: str, params: dict[str, Any] | None = None, **headers: str) -> Any:
         self.n += 1
         body = {"jsonrpc": "2.0", "id": self.n, "method": method, "params": params or {}}
-        return self.client.post(self.url, json=body, headers={**H, **headers})
+        return self.client.post(self.url, json=body, headers={**H, "user-agent": self.user_agent, **headers})
 
     def __call__(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         r = self.raw(method, params)
@@ -36,6 +38,19 @@ class Rpc:
 
     def tool(self, name: str, **args: Any) -> dict[str, Any]:
         return self("tools/call", {"name": name, "arguments": args})
+
+    def text(self, name: str, **args: Any) -> str:
+        """The text of a successful call: all an agent reads."""
+        out = self.tool(name, **args)
+        assert not out["isError"], out
+        assert "structuredContent" not in out
+        return str(out["content"][0]["text"])
+
+
+def session_in(text: str) -> str:
+    found = re.match(r"session ([0-9a-f]{8})\b", text)
+    assert found, text
+    return found.group(1)
 
 
 @pytest.fixture
@@ -61,77 +76,120 @@ def test_http_tools_and_a_full_walk(served: tuple[TestClient, Links, Home], stor
         {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}},
     )
     assert init["serverInfo"]["name"] == "edgewise"
-    assert "Use only ids Edgewise returned in this session" in init["instructions"]
+    assert "Use only ids Edgewise gave you." in init["instructions"]
     tools = {t["name"]: t for t in rpc("tools/list")["tools"]}
     assert sorted(tools) == TOOLS
-    assert set(tools["find"]["inputSchema"]["properties"]) == {"session_id", "text", "labels", "k"}
-    assert tools["find"]["outputSchema"]["title"] == "FindResult"
+    assert tools["find"]["inputSchema"] == {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string"},
+            "goal": {"type": "string"},
+            "labels": {"type": "array", "items": {"type": "string"}},
+            "session": {"type": "string"},
+        },
+        "required": ["text"],
+    }
+    assert all("outputSchema" not in t for t in tools.values())  # results are text
 
-    begun = rpc.tool("begin", question="why is the CSV export slow?")
-    assert not begun["isError"]
-    sid = begun["structuredContent"]["session_id"]
-    assert json.loads(begun["content"][0]["text"]) == begun["structuredContent"]
-    assert begun["structuredContent"]["allows"].startswith(
-        "You can see Commit, Decision, Doc, Person, Project and Ticket"
-    )
-
-    found = rpc.tool("find", session_id=sid, text="CSV export times out", k=1)["structuredContent"]
-    assert found["nodes"][0]["id"] == "Ticket:ATL-1"
-    nb = rpc.tool("neighbors", session_id=sid, node_id="Ticket:ATL-1", types=["BLOCKS"])["structuredContent"]
-    assert [e["node"]["id"] for e in nb["edges"]] == ["Ticket:ATL-2"]
-    hop = rpc.tool("next_hop", session_id=sid, node_id="Ticket:ATL-2", goal="the decision", k=1)
-    assert hop["structuredContent"]["edges"][0]["node"]["id"] == "Decision:D-1"
-    ans = rpc.tool(
-        "answer", session_id=sid, text="Exports moved to a queue.", cites=["Ticket:ATL-1", "Decision:D-1"]
-    )
-    answer = ans["structuredContent"]
-    assert [n["id"] for n in answer["path"]["nodes"]] == ["Ticket:ATL-1", "Ticket:ATL-2", "Decision:D-1"]
-    why = rpc.tool("why", answer_id=answer["answer_id"])["structuredContent"]
-    assert why["path"] == answer["path"]
+    found = rpc.text("find", text="CSV export times out")
+    sid = session_in(found)
+    head, first, *_ = found.splitlines()
+    assert head.startswith(f"session {sid}. Budget: 8 hops, 25 nodes, 12000 characters. Region: 13 nodes;")
+    assert first.startswith("Ticket:ATL-1 | Export to CSV times out | body: ")
+    walked = rpc.text("walk", node="Ticket:ATL-1", types=["BLOCKS"], session=sid)
+    assert walked.splitlines() == [
+        f"session {sid}",
+        "Ticket:ATL-1, 1 link:",
+        "  <-BLOCKS- Ticket:ATL-2 | Move the export worker to a queue",
+    ]
+    ranked = rpc.text("walk", node="Ticket:ATL-2", goal="the decision", session=sid).splitlines()
+    assert ranked[1] == "Ticket:ATL-2, 3 links, best first:"
+    assert ranked[2].startswith("  <-DECIDED_IN- Decision:D-1 | Exports run on the job queue")
     # Two shortest paths tie (through ATL-2, or through Ana, who decided D-1 and has ATL-1); the
     # smaller ids win, so the choice is stable.
-    p = rpc.tool("path", session_id=sid, from_id="Decision:D-1", to_id="Ticket:ATL-1")["structuredContent"]
-    assert [n["id"] for n in p["path"]["nodes"]] == ["Decision:D-1", "Person:ana", "Ticket:ATL-1"]
-    summary = rpc.tool("end", session_id=sid)["structuredContent"]
-    assert summary["steps"] == 5
-    assert summary["hops"] == 4
+    p = rpc.text("path", from_id="Decision:D-1", to_id="Ticket:ATL-1", session=sid)
+    assert p.splitlines()[1:] == [
+        "Decision:D-1 | Exports run on the job queue from now on.",
+        "  -DECIDED_BY-> Person:ana | Ana Lindqvist",
+        "  <-ASSIGNED_TO- Ticket:ATL-1 | Export to CSV times out",
+    ]
+    ans = rpc.text(
+        "answer", text="Exports moved to a queue.", cites=["Ticket:ATL-1", "Decision:D-1"], session=sid
+    )
+    found_id = re.fullmatch(
+        rf"session {sid} ended: 5 calls, 12 nodes, 4 hops\. Answer ([0-9a-f]{{16}}) rests on "
+        r"Ticket:ATL-1, Decision:D-1\.",
+        ans,
+    )
+    assert found_id, ans
+    why = rpc.text("why", answer_id=found_id.group(1)).splitlines()
+    assert why[:2] == [
+        f"answer {found_id.group(1)}, from session {sid}, rests on Ticket:ATL-1, Decision:D-1.",
+        "Exports moved to a queue.",
+    ]
+    assert "Decision:D-1 -DECIDED_BY-> Person:ana" in why
+    # The answer ended the question: its session is gone.
+    over = rpc.tool("find", text="export", session=sid)
+    assert over["content"][0]["text"] == (
+        f"Error executing tool find: Unknown session '{sid}'. Leave session out to start a new question."
+    )
 
 
 def test_http_errors_are_one_sentence(served: tuple[TestClient, Links, Home], store_path: Path) -> None:
     client, links, home = served
     rpc = Rpc(client, _link(home, store_path, "no-people", links))
-    sid = rpc.tool("begin", question="q")["structuredContent"]["session_id"]
-    refused = rpc.tool("neighbors", session_id=sid, node_id="Person:ana")
+    refused = rpc.tool("walk", node="Person:ana")
     assert refused["isError"]
     # The SDK names the tool first; the rest is Edgewise's own sentence.
     assert refused["content"][0]["text"] == (
-        "Error executing tool neighbors: Unknown node id 'Person:ana'. "
-        "Use an id returned earlier in this session."
+        "Error executing tool walk: Unknown node id 'Person:ana'. Use an id returned earlier in this session."
     )
-    hidden = rpc.tool("find", session_id=sid, text="ana", labels=["Person"])
+    hidden = rpc.tool("find", text="ana", labels=["Person"])
     assert hidden["content"][0]["text"] == "Error executing tool find: Unknown label 'Person'."
     # An agent-supplied scope is not a parameter, and does not widen anything.
-    widened = rpc.tool("find", session_id=sid, text="Ana Lindqvist Kofi", k=5, scope="open")
-    for node in widened.get("structuredContent", {}).get("nodes", []):
-        assert node["label"] != "Person"
+    widened = rpc.text("find", text="Ana Lindqvist Kofi", scope="open")
+    assert "Person:" not in widened
+
+
+def test_two_clients_on_one_link_keep_their_own_questions(
+    served: tuple[TestClient, Links, Home], store_path: Path
+) -> None:
+    client, links, home = served
+    url = _link(home, store_path, "open", links)
+    # Stateless HTTP clients that send no client info are told apart by their user agent.
+    one, two = Rpc(client, url, "agent-one/2.1"), Rpc(client, url, "agent-two/0.9")
+    first = one.text("find", text="CSV export times out")
+    second = two.text("find", text="queue decision")
+    assert session_in(first) != session_in(second)
+    assert "Budget: 8 hops" in second.splitlines()[0]  # its own budget, from the top
+    # Without a session, each client's next call joins its own open question.
+    walked = one.text("walk", node="Ticket:ATL-1")
+    assert walked.splitlines()[0] == f"session {session_in(first)}"
+    # One client ending its question leaves the other's open.
+    one.text("answer", text="Done.", cites=["Ticket:ATL-1"])
+    again = two.text("walk", node="Decision:D-1")
+    assert again.splitlines()[0] == f"session {session_in(second)}"
+    # A client that names a session joins that question, whichever client opened it.
+    shared = one.text("find", text="export", session=session_in(second))
+    assert shared.splitlines()[0] == f"session {session_in(second)}"
 
 
 def test_links_unknown_removed_and_revoked(served: tuple[TestClient, Links, Home], store_path: Path) -> None:
     client, links, home = served
     url = _link(home, store_path, "open", links)
     rpc = Rpc(client, url)
-    assert rpc.tool("begin", question="q")["isError"] is False
+    assert rpc.tool("find", text="q")["isError"] is False
     assert Rpc(client, "/mcp/not-a-real-secret").raw("tools/list").status_code == 404
     assert Rpc(client, "/mcp").raw("tools/list").status_code == 404
     assert rpc.raw("tools/list", host="evil.example").status_code == 421  # DNS rebinding guard
     stored = json.loads(links.path.read_text())["links"]
     assert url.rsplit("/", 1)[1] not in json.dumps(stored)  # only the hash is kept
     revoke(home, json.loads(home.grant_path("web-open", "open").read_text())["token_id"])
-    denied = rpc.tool("begin", question="q")
+    denied = rpc.tool("find", text="q")
     assert denied["isError"]
     assert (
         denied["content"][0]["text"]
-        == "Error executing tool begin: Not allowed (REVOKED): this grant was revoked."
+        == "Error executing tool find: Not allowed (REVOKED): this grant was revoked."
     )
     assert links.remove(stored[0]["hash"][:12]) == 1
     assert rpc.raw("tools/list").status_code == 404
@@ -149,20 +207,19 @@ def test_stdio_server_end_to_end(store_path: Path, tmp_path: Path) -> None:
               "--grant", str(home.grant_path("cli", "open")), "--home", str(home.root)],
     )  # fmt: skip
 
-    async def run() -> tuple[list[str], Any, Any]:
+    async def run() -> tuple[list[str], str, str]:
         async with Client(params) as client:
             names = sorted(t.name for t in (await client.list_tools()).tools)
-            begun = await client.call_tool("begin", {"question": "q"})
-            sid = begun.structured_content["session_id"]
-            found = await client.call_tool(
-                "find", {"session_id": sid, "text": "CSV export times out", "k": 1}
-            )
-            return names, begun, found
+            found = await client.call_tool("find", {"text": "CSV export times out"})
+            # No session passed: the call joins the question this client has open.
+            walked = await client.call_tool("walk", {"node": "Ticket:ATL-1", "types": ["BLOCKS"]})
+            return names, found.content[0].text, walked.content[0].text  # type: ignore[union-attr]
 
-    names, begun, found = asyncio.run(run())
+    names, found, walked = asyncio.run(run())
     assert names == TOOLS
-    assert begun.structured_content["budget"]["items_left"] == 25
-    assert found.structured_content["nodes"][0]["id"] == "Ticket:ATL-1"
+    assert "Budget: 8 hops, 25 nodes, 12000 characters." in found.splitlines()[0]
+    assert found.splitlines()[1].startswith("Ticket:ATL-1 | ")
+    assert walked.splitlines()[0] == f"session {session_in(found)}"
 
 
 def test_cli_links_and_serve_refusals(store_path: Path, tmp_path: Path) -> None:

@@ -265,8 +265,37 @@ def project(scope: CompiledScope, label: str, props: Mapping[str, Any]) -> dict[
     }
 
 
+def node_title(scope: CompiledScope, label: str, props: Mapping[str, Any]) -> str:
+    """A node's title in protocol v2: its visible title properties other than the key, on one line.
+
+    The key is left out because the node id already carries it. The title is whole here; a line that
+    shows titles only cuts it (``render.node_line``), a line with fields keeps it whole, because for some
+    labels (a decision's text) the title is the content."""
+    key = scope.schema.label(label).key
+    parts = [
+        str(jsonable(props[p]))
+        for p in scope.title_props(label)
+        if p != key and props.get(p) not in (None, "")
+    ]
+    return " ".join(" ".join(parts).split())
+
+
+def node_fields(scope: CompiledScope, label: str, props: Mapping[str, Any]) -> dict[str, Any]:
+    """The visible properties a full line shows after the title, in schema order: everything the scope
+    shows except the key and the title properties, which the id and the title already carry."""
+    spec = scope.schema.label(label)
+    shown = {spec.key, *spec.title}
+    return {
+        name: value
+        for name, value in project(scope, label, props).items()
+        if name not in shown and value != ""
+    }
+
+
 def title_line(scope: CompiledScope, label: str, props: Mapping[str, Any], fallback: str) -> str:
-    """The short line an agent sees for a node: its visible title properties, first line, 100 chars."""
+    """A node's title properties, key included, on one line of at most 100 characters. Arm A of the
+    bench lists search hits this way, and the owner's status page names nodes with it; agents of the
+    walker see ``node_title`` instead, which leaves out the key their id already carries."""
     parts = [str(jsonable(props[p])) for p in scope.title_props(label) if props.get(p) not in (None, "")]
     line = " ".join(" ".join(parts).split())
     if len(line) > 100:
@@ -289,6 +318,8 @@ __all__ = [
     "keyword_terms",
     "member",
     "neighbor_edges",
+    "node_fields",
+    "node_title",
     "project",
     "region_match",
     "shortest_paths",

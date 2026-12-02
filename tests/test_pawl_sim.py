@@ -33,6 +33,7 @@ from edgewise.grants import Home, grant_for_store
 from edgewise.importers.pawl import fetch_pawl
 from edgewise.walker import Edgewise
 from tests.conftest import ROOT, SCOPES
+from tests.scripted import step_call
 from tests.test_embed import _model_cached
 
 PAWL_SCHEMA = ROOT / "pawl.schema.toml"
@@ -199,13 +200,13 @@ def sim(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _walk(ew: Edgewise, q: object) -> list[str]:
-    s = ew.begin(q.question)  # type: ignore[attr-defined]
+    s = ew.start(q.question)  # type: ignore[attr-defined]
     seen: list[str] = []
     for step in q.walk:  # type: ignore[attr-defined]
         if step.find is not None:
-            seen += [n.id for n in ew.find(s, step.find, k=5).nodes]
+            seen += [n.id for n in ew.find(step.find, k=5, session=s).nodes]
         else:
-            nb = ew.neighbors(s, step.neighbors, types=list(step.types) if step.types else None)
+            nb = ew.walk(step.neighbors, types=list(step.types) if step.types else None, session=s)
             if step.expect_empty:
                 assert nb.edges == []
             seen += [e.node.id for e in nb.edges]
@@ -229,21 +230,12 @@ def test_every_question_can_be_walked_by_hand(sim: Path, tmp_path: Path, store: 
 
 def _plan(question: str, tools: Sequence[ToolSpec]):  # type: ignore[no-untyped-def]
     q = next(x for x in QUESTIONS if x.question == question)
-    if any(t.name == "begin" for t in tools):
+    if any(t.name == "walk" for t in tools):
 
         def edgewise(_: str, history: list[tuple[ToolCall, ToolResult]]) -> list[ToolCall] | str:
             n = len(history)
-            if n == 0:
-                return [ToolCall("c0", "begin", {"question": q.question})]
-            sid = json.loads(history[0][1].text)["session_id"]
-            if n <= len(q.walk):
-                step = q.walk[n - 1]
-                if step.find is not None:
-                    return [ToolCall(f"c{n}", "find", {"session_id": sid, "text": step.find, "k": 5})]
-                args: dict[str, object] = {"session_id": sid, "node_id": step.neighbors}
-                if step.types:
-                    args["types"] = list(step.types)
-                return [ToolCall(f"c{n}", "neighbors", args)]
+            if n < len(q.walk):
+                return [step_call(f"c{n}", q.walk[n], history)]
             return q.answer
 
         return edgewise

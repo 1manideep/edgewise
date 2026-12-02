@@ -13,28 +13,29 @@ from tests.conftest import walker
 
 def _walk(store_path: Path, home: Home) -> None:
     with walker(store_path, "open", home) as ew:
-        s = ew.begin("which ticket blocks the export, privately asked")
-        hit = ew.find(s, "CSV export times out", k=2)
-        ew.neighbors(s, hit.nodes[0].id, types=["BLOCKS"])
-        ew.end(s)
+        s = ew.start("which ticket blocks the export, privately asked")
+        hit = ew.find("CSV export times out", k=2, session=s)
+        ew.walk(hit.nodes[0].id, types=["BLOCKS"], session=s)
+        done = ew.answer("ATL-2 blocks the export.", ["Ticket:ATL-2"], session=s)
+        ew.why(done.answer_id)
 
 
 def test_receipts_record_what_came_back(store_path: Path, home: Home) -> None:
     _walk(store_path, home)
     receipts = read_receipts(home.audit_path)
     assert [(r.tool, r.decision) for r in receipts] == [
-        ("begin", "ALLOW"), ("begin", "RESULT"),
         ("find", "ALLOW"), ("find", "RESULT"),
-        ("neighbors", "ALLOW"), ("neighbors", "RESULT"),
-        ("end", "ALLOW"), ("end", "RESULT"),
+        ("walk", "ALLOW"), ("walk", "RESULT"),
+        ("answer", "ALLOW"), ("answer", "RESULT"),
+        ("why", "ALLOW"), ("why", "RESULT"),
     ]  # fmt: skip
-    find = receipts[3]
+    find = receipts[1]
     assert find.agent == "tester"
     assert find.nodes[0] == "Ticket:ATL-1"
     assert find.items == 2
     assert find.chars > 0
     assert find.budget == {"hops_left": 8, "items_left": 23, "chars_left": 12000 - find.chars}
-    nb = receipts[5]
+    nb = receipts[3]
     assert nb.edges == [("Ticket:ATL-2", "BLOCKS", "Ticket:ATL-1")]
     assert nb.hops == 1
     assert len({r.session_id for r in receipts if r.decision == "RESULT"}) == 1
@@ -96,7 +97,7 @@ def test_cli_agent_grant_and_audit(store_path: Path, tmp_path: Path) -> None:
     assert "cli-agent  project-only  active" in listed.output
     assert runner.invoke(app, ["agent", "list", "--home", str(home)]).output.startswith("cli-agent  ")
     with Edgewise.open(store_path, grant=Home(home).grant_path("cli-agent", "project-only"), home=home) as ew:
-        ew.begin("q")
+        ew.find("q")
     assert runner.invoke(app, ["audit", "verify", "--home", str(home)]).exit_code == 0
     assert runner.invoke(app, ["grant", "revoke", token_id, "--home", str(home)]).exit_code == 0
     assert "revoked" in runner.invoke(app, ["grant", "list", "--home", str(home)]).output

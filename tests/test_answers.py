@@ -7,22 +7,24 @@ from pathlib import Path
 
 import pytest
 
-from edgewise import Edgewise, EdgewiseError, Home, grant_for_store, read_receipts
+from edgewise import Edgewise, EdgewiseError, Home, grant_for_store, read_receipts, render
 from edgewise.provenance import connect
 from tests.conftest import SCOPES, walker
 
 
 def _walk_to_decision(ew: Edgewise) -> str:
-    s = ew.begin("who decided the export queue")
-    ew.find(s, "CSV export times out", labels=["Ticket"], k=1)
-    ew.neighbors(s, "Ticket:ATL-1", types=["BLOCKS"])
-    ew.neighbors(s, "Ticket:ATL-2", types=["DECIDED_IN"])
+    s = ew.start("who decided the export queue")
+    ew.find("CSV export times out", labels=["Ticket"], k=1, session=s)
+    ew.walk("Ticket:ATL-1", types=["BLOCKS"], session=s)
+    ew.walk("Ticket:ATL-2", types=["DECIDED_IN"], session=s)
     return s.id
 
 
 def test_answer_builds_the_path_from_the_walk(open_ew: Edgewise, home: Home) -> None:
     sid = _walk_to_decision(open_ew)
-    result = open_ew.answer(sid, "D-1 says exports run on the job queue.", ["Ticket:ATL-1", "Decision:D-1"])
+    result = open_ew.answer(
+        "D-1 says exports run on the job queue.", ["Ticket:ATL-1", "Decision:D-1"], session=sid
+    )
     assert [n.id for n in result.path.nodes] == ["Ticket:ATL-1", "Ticket:ATL-2", "Decision:D-1"]
     assert result.path.edges == [
         ("Ticket:ATL-2", "BLOCKS", "Ticket:ATL-1"),
@@ -44,22 +46,23 @@ def test_answer_builds_the_path_from_the_walk(open_ew: Edgewise, home: Home) -> 
 def test_answer_refuses_ids_not_seen(open_ew: Edgewise) -> None:
     sid = _walk_to_decision(open_ew)
     with pytest.raises(EdgewiseError, match="only cite ids returned in this session; 'Person:ana' was not"):
-        open_ew.answer(sid, "Ana decided.", ["Person:ana"])
+        open_ew.answer("Ana decided.", ["Person:ana"], session=sid)
     for bad in ("Ticket:ATL-1", [1], ["x"] * 51):
         with pytest.raises(EdgewiseError):
-            open_ew.answer(sid, "text", bad)  # type: ignore[arg-type]
+            open_ew.answer("text", bad, session=sid)  # type: ignore[arg-type]
     with pytest.raises(EdgewiseError, match="Write the answer"):
-        open_ew.answer(sid, " ", ["Ticket:ATL-1"])
+        open_ew.answer(" ", ["Ticket:ATL-1"], session=sid)
     with pytest.raises(EdgewiseError, match="too long"):
-        open_ew.answer(sid, "x" * 4001, ["Ticket:ATL-1"])
-    empty = open_ew.answer(sid, "I could not find it.", [])
+        open_ew.answer("x" * 4001, ["Ticket:ATL-1"], session=sid)
+    empty = open_ew.answer("I could not find it.", [], session=sid)
     assert empty.path.nodes == []
-    assert empty.message == "No ids cited: this answer rests on nothing Edgewise returned."
+    assert empty.message is None
+    assert render(empty).endswith(f"Answer {empty.answer_id} rests on nothing Edgewise returned.")
 
 
 def test_why_is_only_for_the_same_agent_scope_and_store(store_path: Path, home: Home) -> None:
     with walker(store_path, "open", home) as ew:
-        answer_id = ew.answer(_walk_to_decision(ew), "Done.", ["Decision:D-1"]).answer_id
+        answer_id = ew.answer("Done.", ["Decision:D-1"], session=_walk_to_decision(ew)).answer_id
     with (
         walker(store_path, "no-people", home) as other_scope,
         pytest.raises(EdgewiseError, match="Unknown answer"),
@@ -83,10 +86,10 @@ def test_why_keeps_edges_walked_against_their_direction(store_path: Path, tmp_pa
     home = Home(tmp_path / "home")
     grant = grant_for_store(home, store_path, agent="tester", scope_path=scope, ttl_seconds=600)
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
-        s = ew.begin("q")
-        ew.find(s, "CSV export times out", k=1)
-        ew.neighbors(s, "Ticket:ATL-1")  # BLOCKS walked "in": ATL-2 blocks ATL-1
-        result = ew.answer(s, "ATL-2 blocks it.", ["Ticket:ATL-1", "Ticket:ATL-2"])
+        s = ew.start("q")
+        ew.find("CSV export times out", k=1, session=s)
+        ew.walk("Ticket:ATL-1", session=s)  # BLOCKS walked "in": ATL-2 blocks ATL-1
+        result = ew.answer("ATL-2 blocks it.", ["Ticket:ATL-1", "Ticket:ATL-2"], session=s)
         assert result.path.edges == [("Ticket:ATL-2", "BLOCKS", "Ticket:ATL-1")]
         assert ew.why(result.answer_id).path.edges == result.path.edges
 

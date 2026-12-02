@@ -35,6 +35,7 @@ from edgewise.relay.protocol import (
 )
 from edgewise.relay.service import build_service, check_reply
 from tests.conftest import ROOT, SCOPES
+from tests.scripted import labels_in
 from tests.test_mcp import TOOLS, Rpc
 
 # The wire ------------------------------------------------------------------------------------------------
@@ -205,17 +206,15 @@ def demo(store_path: Path, tmp_path: Path) -> Iterator[TestClient]:
 
 
 def _labels(rpc: Rpc, text: str) -> set[str]:
-    sid = rpc.tool("begin", question="what is there?")["structuredContent"]["session_id"]
-    found = rpc.tool("find", session_id=sid, text=text, k=10)["structuredContent"]["nodes"]
-    return {n["label"] for n in found}
+    return labels_in(rpc.text("find", text=text))
 
 
 def test_each_demo_link_walks_under_its_own_scope(demo: TestClient) -> None:
     for name in ("owner", "no-people", "project-only"):
         assert sorted(t["name"] for t in Rpc(demo, f"/mcp/{name}")("tools/list")["tools"]) == TOOLS
+    assert "Person" in _labels(Rpc(demo, "/mcp/owner"), "Ana Kofi")
+    assert "Person" not in _labels(Rpc(demo, "/mcp/no-people"), "Ana Kofi")
     query = "Ana Kofi export login decision commit"
-    assert "Person" in _labels(Rpc(demo, "/mcp/owner"), query)
-    assert "Person" not in _labels(Rpc(demo, "/mcp/no-people"), query)
     assert _labels(Rpc(demo, "/mcp/project-only"), query) <= {"Project", "Ticket"}
 
 

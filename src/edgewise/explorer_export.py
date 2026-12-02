@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from .embed import EmbedderUnavailable
 from .grants import Home, grant_for_store
 from .query import jsonable, keyword_terms
+from .render import render
 from .schema import META_LABEL, Schema
 from .scope import Limits, Scope, ScopeError, compile_scope
 from .store import Store
@@ -217,27 +218,32 @@ def _region(graph: Graph, scope: Scope | None) -> dict[str, Any]:
     }
 
 
+def _mask(text: str, sid: str | None, answer_id: str | None) -> str:
+    """``text`` with the random session and answer ids replaced by placeholders."""
+    if sid:
+        text = text.replace(sid, "<session>")
+    if answer_id:
+        text = text.replace(answer_id, "<answer>")
+    return text
+
+
 def _clean(value: Any, sid: str | None, answer_id: str | None) -> Any:
     """Results as JSON, with the random session and answer ids replaced by placeholders."""
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json")
     if isinstance(value, dict):
-        out = {}
-        for k, v in value.items():
-            if k == "seconds":
-                continue
-            out[k] = _clean(v, sid, answer_id)
-        return out
+        return {k: _clean(v, sid, answer_id) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_clean(v, sid, answer_id) for v in value]
-    if isinstance(value, str) and sid and value == sid:
-        return "<session>"
-    if isinstance(value, str) and answer_id and value == answer_id:
-        return "<answer>"
+    if isinstance(value, str):
+        return _mask(value, sid, answer_id)
     return value
 
 
 class _Transcript:
+    """Each call of a walk with what it returned: the result as JSON, and the exact text an agent
+    reads (``render``), which the port must reproduce byte for byte."""
+
     def __init__(self, ew: Edgewise) -> None:
         self.ew = ew
         self.steps: list[dict[str, Any]] = []
@@ -248,66 +254,79 @@ class _Transcript:
         try:
             result = work()
         except EdgewiseError as e:
-            self.steps.append({"op": op, "error": str(e)})
+            self.steps.append({"op": op, "error": _mask(str(e), self.sid, self.answer_id)})
             return None
-        if op["op"] == "begin":
+        if op["op"] == "start":
             self.sid = result.id
+            self.steps.append(
+                {"op": op, "result": {"question": result.question, "budget": result.budget.model_dump()}}
+            )
+            return result
         if op["op"] == "answer":
             self.answer_id = result.answer_id
-        out = result
-        if op["op"] == "begin":
-            out = {"question": result.question, "budget": result.budget.model_dump()}
-        self.steps.append({"op": op, "result": _clean(out, self.sid, self.answer_id)})
+        self.steps.append(
+            {
+                "op": op,
+                "result": _clean(result, self.sid, self.answer_id),
+                "text": _mask(render(result), self.sid, self.answer_id),
+            }
+        )
         return result
 
 
-def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None]:
+def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None, str | None]:
+    """One question walked as an agent would, by session id, then probed past the written walk. Each
+    op names a tool and its arguments as an MCP client sends them; the session is the one ``start``
+    opened."""
     t = _Transcript(ew)
-    s = t.call({"op": "begin", "question": q.question}, partial(ew.begin, q.question))
+    s = t.call({"op": "start", "question": q.question}, partial(ew.start, q.question))
+    sid = s.id
     first_found: str | None = None
-    k = min(5, ew.scope.limits.max_items_per_call)
     for step in q.walk:
         if step.find is not None:
-            r = t.call({"op": "find", "text": step.find, "k": k}, partial(ew.find, s, step.find, k=k))
+            r = t.call({"op": "find", "text": step.find}, partial(ew.find, step.find, session=sid))
             if r is not None and r.nodes and first_found is None:
                 first_found = r.nodes[0].id
         else:
             node_id = str(step.neighbors)
             types = list(step.types) if step.types else None
-            op: dict[str, Any] = {"op": "neighbors", "node_id": node_id, "types": types}
-            t.call(op, partial(ew.neighbors, s, node_id, types=types))
-    # Probes past the written walk: label filters and bad arguments, ranking, a path, a refusal, the
-    # answer and its why.
-    for labels, n in ((["Ticket", "Person"], 2), (["Ticket"], 0)):
-        op = {"op": "find", "text": q.question, "labels": labels, "k": n}
-        t.call(op, partial(ew.find, s, q.question, labels=labels, k=n))
+            t.call(
+                {"op": "walk", "node": node_id, "types": types},
+                partial(ew.walk, node_id, types=types, session=sid),
+            )
+    # Probes past the written walk: label filters and bad arguments, a walk by type and by goal, find
+    # with a goal, a path, refusals, the answer and its why.
+    for labels, k in ((["Ticket", "Person"], 2), (["Ticket"], 0)):
+        op = {"op": "find", "text": q.question, "labels": labels, "k": k}
+        t.call(op, partial(ew.find, q.question, labels=labels, k=k, session=sid))
     if first_found is not None:
-        op = {"op": "neighbors", "node_id": first_found, "types": ["ASSIGNED_TO"]}
-        t.call(op, partial(ew.neighbors, s, first_found, types=["ASSIGNED_TO"]))
-        op = {"op": "next_hop", "node_id": first_found, "goal": q.question, "k": k}
-        t.call(op, partial(ew.next_hop, s, first_found, q.question, k=k))
+        op = {"op": "walk", "node": first_found, "types": ["ASSIGNED_TO"]}
+        t.call(op, partial(ew.walk, first_found, types=["ASSIGNED_TO"], session=sid))
+        op = {"op": "walk", "node": first_found, "goal": q.question}
+        t.call(op, partial(ew.walk, first_found, goal=q.question, session=sid))
+        op = {"op": "find", "text": q.question, "goal": q.question}
+        t.call(op, partial(ew.find, q.question, goal=q.question, session=sid))
         others = [n for n in sorted(s.seen, reverse=True) if n != first_found]
         if others:
             op = {"op": "path", "from_id": first_found, "to_id": others[0], "max_hops": 3}
-            t.call(op, partial(ew.path, s, first_found, others[0], max_hops=3))
+            t.call(op, partial(ew.path, first_found, others[0], max_hops=3, session=sid))
     hidden = "Person:orla"
     if hidden not in s.seen:
-        t.call({"op": "neighbors", "node_id": hidden, "types": None}, partial(ew.neighbors, s, hidden))
-    t.call({"op": "neighbors", "node_id": "Ticket", "types": None}, partial(ew.neighbors, s, "Ticket"))
+        t.call({"op": "walk", "node": hidden}, partial(ew.walk, hidden, session=sid))
+    t.call({"op": "walk", "node": "Ticket"}, partial(ew.walk, "Ticket", session=sid))
     cites = [i for i in q.needs if i in s.seen]
     answered = t.call(
-        {"op": "answer", "text": q.answer, "cites": cites}, partial(ew.answer, s, q.answer, cites)
+        {"op": "answer", "text": q.answer, "cites": cites}, partial(ew.answer, q.answer, cites, session=sid)
     )
     if answered is not None:
-        t.call({"op": "why"}, partial(ew.why, answered.answer_id))
-    t.call({"op": "end"}, partial(ew.end, s))
-    # After the end: a closed session and an unknown answer, each refused.
-    t.call({"op": "find", "text": q.question, "k": 1}, partial(ew.find, s, q.question, k=1))
+        t.call({"op": "why", "answer_id": "<answer>"}, partial(ew.why, answered.answer_id))
+    # After the answer: the ended session and an unknown answer, each refused.
+    t.call({"op": "find", "text": q.question, "k": 1}, partial(ew.find, q.question, k=1, session=sid))
     t.call({"op": "why", "answer_id": "0" * 16}, partial(ew.why, "0" * 16))
-    return t.steps, t.sid
+    return t.steps, t.sid, t.answer_id
 
 
-def _receipts(home: Home, sid: str | None) -> list[dict[str, Any]]:
+def _receipts(home: Home, sid: str | None, answer_id: str | None) -> list[dict[str, Any]]:
     """Edgewise's RESULT entries in the home's audit log: tool, reason and the receipt body."""
     out: list[dict[str, Any]] = []
     if not home.audit_path.exists():
@@ -317,7 +336,9 @@ def _receipts(home: Home, sid: str | None) -> list[dict[str, Any]]:
         if rec.get("decision") != "RESULT":
             continue
         body = json.loads(rec["args_digest"])
-        out.append({"tool": rec["tool_name"], "reason": rec["reason_code"], "body": _clean(body, sid, None)})
+        out.append(
+            {"tool": rec["tool_name"], "reason": rec["reason_code"], "body": _clean(body, sid, answer_id)}
+        )
     return out
 
 
@@ -366,8 +387,8 @@ def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
                 )
                 embedder = _NoMeaning(graph.meta.embedding_model, dims)
                 with Edgewise.open(store_path, grant=grant, home=home, embedder=embedder) as ew:
-                    steps, sid = _transcript(ew, q)
-                receipts = _receipts(home, sid)
+                    steps, sid, answer_id = _transcript(ew, q)
+                receipts = _receipts(home, sid, answer_id)
                 transcripts.append(
                     {"scope_id": scope.id, "question_id": q.id, "steps": steps, "receipts": receipts}
                 )

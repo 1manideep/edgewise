@@ -81,7 +81,7 @@ def test_agents_sessions_and_answers(client: tuple[TestClient, Home]) -> None:
     assert all(s["ended"] for s in sessions)
     one = next(s for s in sessions if s["agent"] == "demo" and s["hops"] == 3)
     detail = c.get(f"/api/sessions/{one['id']}").json()
-    assert detail["steps"][0]["tool"] == "begin"
+    assert detail["steps"][0]["tool"] == "find"
     assert detail["answers"]
     assert c.get("/api/sessions/nope").status_code == 404
 
@@ -89,7 +89,9 @@ def test_agents_sessions_and_answers(client: tuple[TestClient, Home]) -> None:
 def test_receipts_verify_and_nothing_secret(client: tuple[TestClient, Home]) -> None:
     c, home = client
     receipts = c.get("/api/receipts").json()["receipts"]
-    assert len(receipts) > 40
+    # Five seeded questions, each a find, its walks (nine in all) and an answer; every call writes an
+    # ALLOW receipt and then a RESULT one, the refused walk included.
+    assert len(receipts) == 5 * 2 * 2 + 9 * 2
     assert {r["decision"] for r in receipts} == {"ALLOW", "RESULT"}
     assert {len(r["token_id"]) for r in receipts} == {8}  # the same prefix /api/agents shows
     later = c.get(f"/api/receipts?after={receipts[-5]['line']}").json()["receipts"]

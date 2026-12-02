@@ -101,13 +101,49 @@ def test_python_cases_are_what_python_says() -> None:
     json.dumps(cases)  # plain JSON all the way down
 
 
-def test_clean_hides_random_ids_and_timings() -> None:
-    value = {"session_id": "abc", "answer_id": "def", "seconds": 0.2, "nested": [["abc", "x"]]}
+def test_clean_masks_random_ids_wherever_they_appear() -> None:
+    value = {"session_id": "abc", "answer_id": "def", "nested": [["abc", "x"]], "note": "session abc ended"}
     assert _clean(value, "abc", "def") == {
         "session_id": "<session>",
         "answer_id": "<answer>",
         "nested": [["<session>", "x"]],
+        "note": "session <session> ended",
     }
+
+
+def test_a_parity_transcript_records_the_text_an_agent_reads(tmp_path: Path) -> None:
+    from edgewise.demo.questions import load_questions
+    from edgewise.explorer_export import _NoMeaning, _receipts, _transcript
+    from edgewise.grants import Home, grant_for_store
+    from edgewise.walker import Edgewise
+
+    q = load_questions()[0]
+    home = Home(tmp_path / "home")
+    grant = grant_for_store(
+        home, DEFAULT_STORE, agent="explorer", scope_path=ROOT / "scopes" / "open.toml", ttl_seconds=60
+    )
+    with Store.open(DEFAULT_STORE) as store:
+        embedder = _NoMeaning(store.meta.embedding_model, int(store.meta.embedding_dimensions))
+    with Edgewise.open(DEFAULT_STORE, grant=grant, home=home, embedder=embedder) as ew:
+        steps, sid, answer_id = _transcript(ew, q)
+    assert sid is not None
+    assert answer_id is not None
+    assert steps[0]["op"] == {"op": "start", "question": q.question}
+    ops = [step["op"]["op"] for step in steps]
+    assert {"find", "walk", "path", "answer", "why"} <= set(ops)
+    for step in steps[1:]:
+        assert ("text" in step) != ("error" in step), step
+        shown = json.dumps(step)
+        assert sid not in shown
+        assert answer_id not in shown
+    first = next(step for step in steps if "text" in step)
+    assert first["text"].startswith("session <session>. Budget: ")  # the first result states the budget
+    answered = next(step for step in steps if step["op"]["op"] == "answer")
+    assert answered["text"].startswith("session <session> ended: ")
+    assert steps[-2]["error"] == "Unknown session '<session>'. Leave session out to start a new question."
+    assert steps[-1]["error"] == f"Unknown answer id {'0' * 16!r}."
+    receipts = _receipts(home, sid, answer_id)
+    assert any(r["body"].get("answer_id") == "<answer>" for r in receipts)
 
 
 def test_the_command_writes_the_bundle(tmp_path: Path, fresh: dict[str, object]) -> None:

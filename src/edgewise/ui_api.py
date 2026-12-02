@@ -170,7 +170,8 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
         s["hops"] += r.hops
         s["refused"] += 1 if r.reason == "REFUSED" else 0
         s["budget"] = r.budget or s["budget"]
-        s["ended"] = s["ended"] or r.tool == "end"
+        # An answer that came back ends its question (protocol v2); a refused one leaves it open.
+        s["ended"] = s["ended"] or (r.tool == "answer" and r.decision == "RESULT")
         s["steps"].append(
             {
                 "line": r.line,

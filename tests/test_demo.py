@@ -107,14 +107,14 @@ def test_committed_store_and_mirror_are_seed_7(tmp_path: Path) -> None:
 
 
 def _walk(ew: Edgewise, q: object) -> set[str]:
-    s = ew.begin(q.question)  # type: ignore[attr-defined]
+    s = ew.start(q.question)  # type: ignore[attr-defined]
     seen: set[str] = set()
     for step in q.walk:  # type: ignore[attr-defined]
         if step.find is not None:
-            result = ew.find(s, step.find, k=5)
+            result = ew.find(step.find, k=5, session=s)
             seen |= {n.id for n in result.nodes}
         else:
-            nb = ew.neighbors(s, step.neighbors, types=list(step.types) if step.types else None)
+            nb = ew.walk(step.neighbors, types=list(step.types) if step.types else None, session=s)
             if step.expect_empty:
                 assert nb.edges == [], (q.id, step)  # type: ignore[attr-defined]
             seen |= {e.node.id for e in nb.edges}

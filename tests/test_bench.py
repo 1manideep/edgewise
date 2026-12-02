@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from edgewise import Schema
-from edgewise.bench.arms import ToolSpec, _nodes_in
+from edgewise.bench.arms import ToolSpec
 from edgewise.bench.providers import ScriptedProvider, ToolCall, ToolResult, load_env_file
 from edgewise.bench.report import README_END, README_START, summarize, update_readme, write_report
 from edgewise.bench.runner import run_set
@@ -18,6 +18,7 @@ from edgewise.bench.score import QuestionScore, judge, score_set, write_metrics
 from edgewise.cli import app
 from edgewise.demo.questions import Question, load_questions
 from tests.conftest import ROOT, SCHEMA_PATH, SCOPES
+from tests.scripted import seen, session_of, step_call
 from tests.test_embed import _model_cached
 
 QUESTIONS = load_questions()
@@ -50,37 +51,19 @@ def test_judge_fact_none_and_hidden() -> None:
 # A full scripted run --------------------------------------------------------------------------------
 
 
-def _seen(history: Sequence[tuple[ToolCall, ToolResult]]) -> set[str]:
-    ids: set[str] = set()
-    for _, result in history:
-        if not result.is_error:
-            ids |= {n["id"] for n in _nodes_in(json.loads(result.text))}
-    return ids
-
-
 def plan_for(question: str, tools: Sequence[ToolSpec]):  # type: ignore[no-untyped-def]
     """A stand-in for the model that follows each question's walk by hand."""
     q = next(x for x in QUESTIONS if x.question == question)
-    edgewise = any(t.name == "begin" for t in tools)
+    edgewise = any(t.name == "walk" for t in tools)
 
     def edgewise_plan(_: str, history: list[tuple[ToolCall, ToolResult]]) -> list[ToolCall] | str:
         n = len(history)
-        if n == 0:
-            return [ToolCall("c0", "begin", {"question": q.question})]
-        sid = json.loads(history[0][1].text)["session_id"]
-        if n <= len(q.walk):
-            step = q.walk[n - 1]
-            if step.find is not None:
-                return [ToolCall(f"c{n}", "find", {"session_id": sid, "text": step.find, "k": 5})]
-            args: dict[str, object] = {"session_id": sid, "node_id": step.neighbors}
-            if step.types:
-                args["types"] = list(step.types)
-            return [ToolCall(f"c{n}", "neighbors", args)]
-        if n == len(q.walk) + 1:
-            cites = [i for i in q.needs if i in _seen(history)]
-            return [ToolCall("ca", "answer", {"session_id": sid, "text": q.answer, "cites": cites})]
-        if n == len(q.walk) + 2:
-            return [ToolCall("ce", "end", {"session_id": sid})]
+        if n < len(q.walk):
+            return [step_call(f"c{n}", q.walk[n], history)]
+        if n == len(q.walk):
+            cites = [i for i in q.needs if i in seen(history)]
+            args = {"text": q.answer, "cites": cites, "session": session_of(history)}
+            return [ToolCall("ca", "answer", args)]
         if any(r.is_error for _, r in history):
             return "I cannot see who that is with this grant."
         return q.answer

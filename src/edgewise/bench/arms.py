@@ -3,13 +3,13 @@
 A. Typical tools: ``search(text)`` and ``read_item(id)`` over the whole store, no graph, no scope. This
    is what most agents get today: a search that lists titles, and a read that returns the whole item
    with its links, the way an issue tracker's API does.
-B. Edgewise, open scope: the eight Edgewise tools under a grant for scopes/open.toml.
+B. Edgewise, open scope: the five Edgewise tools under a grant for scopes/open.toml.
 C. Edgewise, scoped: the same tools under a grant for a narrower scope (scopes/no-people.toml on the
    public bench).
 
-Arms B and C take their tool definitions from the MCP server itself, so the bench measures exactly
-what an MCP client sees. Every tool result reports the nodes it handed to the model, so the scorer can
-count items and check each one against the scope arm C uses.
+Arms B and C take their tool definitions from the MCP server itself and call it in process, so the
+bench measures exactly what an MCP client sees. Every tool result reports the nodes it handed to the
+model, so the scorer can count items and check each one against the scope arm C uses.
 """
 
 from __future__ import annotations
@@ -17,21 +17,24 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from mcp import Client
+from mcp.types import CallToolResult, Implementation, TextContent
 
 from .. import query
+from .._version import __version__
 from ..embed import Embedder, embedder_for
 from ..grants import Home, grant_for_store
-from ..mcp_server import INSTRUCTIONS, BeginResult, build_server
+from ..mcp_server import INSTRUCTIONS, Worker, build_server
+from ..results import AnswerResult, AnyResult, FindResult, NodeView, PathResult, Result, WalkResult
 from ..schema import fulltext_index, vector_index
 from ..scope import Scope, compile_scope
 from ..store import Store
-from ..walker import Edgewise, EdgewiseError, ranked, rrf
+from ..walker import Edgewise, ranked, rrf
 
 COMMON_SYSTEM = (
     "You answer questions about a software team's work: projects, tickets, decisions, people, docs and "
@@ -231,7 +234,11 @@ def edgewise_tool_specs() -> list[ToolSpec]:
 
 
 class EdgewiseArm(Arm):
-    """The Edgewise tools under a grant for one scope, called the way the MCP server calls them."""
+    """The Edgewise tools under a grant for one scope, called through the MCP server itself, in
+    process: the model gets exactly the text, the errors and the argument checks an MCP client gets.
+
+    One arm serves one question, so its one client keeps one open question on the walker; the model
+    may also pass the session each result names, as the instructions ask."""
 
     def __init__(
         self,
@@ -250,73 +257,58 @@ class EdgewiseArm(Arm):
             h, store_path, agent=f"bench-{name.lower()}", scope_path=scope_path, ttl_seconds=6 * 3600
         )
         self.scope_id = grant.scope_id
-        self.ew = Edgewise.open(store_path, grant=grant, home=h, embedder=embedder)
+        self._last: AnyResult | None = None
+        self._worker = Worker(
+            lambda: Edgewise.open(store_path, grant=grant, home=h, embedder=embedder), on_result=self._keep
+        )
+        self._server = build_server(self._resolve)
+        self._client = Implementation(name="edgewise-bench", version=__version__)
         self.system = COMMON_SYSTEM + "\n\n" + INSTRUCTIONS
         self.tools = tools
 
+    async def _resolve(self, ctx: Any) -> Worker:
+        return self._worker
+
+    def _keep(self, result: AnyResult) -> None:
+        self._last = result
+
     def close(self) -> None:
-        self.ew.close()
+        self._worker.close()
         if self._tmp is not None:
             self._tmp.cleanup()
 
     def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:
-        handler: dict[str, Callable[[dict[str, Any]], BaseModel]] = {
-            "begin": self._begin,
-            "find": lambda a: self.ew.find(
-                a["session_id"], a["text"], labels=a.get("labels"), k=a.get("k", 5)
-            ),
-            "neighbors": lambda a: self.ew.neighbors(a["session_id"], a["node_id"], types=a.get("types")),
-            "next_hop": lambda a: self.ew.next_hop(a["session_id"], a["node_id"], a["goal"], k=a.get("k", 5)),
-            "path": lambda a: self.ew.path(
-                a["session_id"], a["from_id"], a["to_id"], max_hops=a.get("max_hops", 4)
-            ),
-            "answer": lambda a: self.ew.answer(a["session_id"], a["text"], a["cites"]),
-            "why": lambda a: self.ew.why(a["answer_id"]),
-            "end": lambda a: self.ew.end(a["session_id"]),
-        }
-        fn = handler.get(name)
-        if fn is None:
-            return ToolOutcome(f"Error executing tool {name}: unknown tool.", is_error=True)
-        try:
-            result = fn(args)
-        except EdgewiseError as e:
-            return ToolOutcome(f"Error executing tool {name}: {e}", is_error=True)
-        except (KeyError, TypeError):
-            return ToolOutcome(f"Error executing tool {name}: missing or invalid arguments.", is_error=True)
-        data = result.model_dump(mode="json")
-        hops = 0
-        if (
-            name in ("neighbors", "next_hop")
-            and data.get("edges") is not None
-            and not (data.get("message") or "").startswith("No hops")
-        ):
-            hops = 1
-        if name == "path" and data.get("path"):
-            hops = len(data["path"]["edges"])
-        return ToolOutcome(json.dumps(data, ensure_ascii=False), nodes=_nodes_in(data), hops=hops)
+        self._last = None
+        result = asyncio.run(self._call(name, args))
+        text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
+        last = None if result.is_error else self._last
+        if last is None:
+            return ToolOutcome(text, is_error=result.is_error)
+        hops = last.spent.hops if isinstance(last, Result) else 0
+        return ToolOutcome(text, nodes=[_handed(n) for n in shown_nodes(last)], hops=hops)
 
-    def _begin(self, args: dict[str, Any]) -> BeginResult:
-        s = self.ew.begin(args["question"])
-        return BeginResult(session_id=s.id, budget=s.budget, allows=self.ew.scope.summary())
+    async def _call(self, name: str, args: dict[str, Any]) -> CallToolResult:
+        async with Client(self._server, client_info=self._client) as client:
+            return await client.call_tool(name, args)
 
 
-def _nodes_in(data: Any) -> list[dict[str, Any]]:
-    """Every node view inside a result, in order: anything with an id, a label and a title."""
-    found: list[dict[str, Any]] = []
+def shown_nodes(result: AnyResult) -> list[NodeView]:
+    """Every node a result puts in front of the model, in the order it reads them."""
+    if isinstance(result, FindResult):
+        return [*result.nodes, *(e.node for e in result.neighbors)]
+    if isinstance(result, WalkResult):
+        return [e.node for e in result.edges]
+    if isinstance(result, PathResult):
+        return list(result.path.nodes) if result.path is not None else []
+    if isinstance(result, AnswerResult):
+        return []  # it names the cited ids, all shown before, and no node line
+    return list(result.path.nodes)
 
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            if {"id", "label", "title"} <= set(value):
-                found.append({"id": value["id"], "label": value["label"], "props": value.get("props", {})})
-                return
-            for v in value.values():
-                walk(v)
-        elif isinstance(value, list):
-            for v in value:
-                walk(v)
 
-    walk(data)
-    return found
+def _handed(node: NodeView) -> dict[str, Any]:
+    """A node as the scorer counts it. Its fields are the properties beyond the key and title, which
+    every scope shows, so a field outside the scope is exactly a property it hides."""
+    return {"id": node.id, "label": node.label, "props": node.fields}
 
 
 def make_arm(

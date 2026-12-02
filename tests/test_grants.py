@@ -38,8 +38,7 @@ def _grant(
 
 
 def _first_call(ew: Edgewise) -> None:
-    s = ew.begin("q")
-    ew.find(s, "export", k=1)
+    ew.find("export", k=1)
 
 
 def test_a_valid_grant_works_and_is_audited(store_path: Path, home: Home) -> None:
@@ -48,7 +47,7 @@ def test_a_valid_grant_works_and_is_audited(store_path: Path, home: Home) -> Non
         assert ew.scope.id == "no-people"
         _first_call(ew)
     kinds = [(r.tool, r.decision) for r in read_receipts(home.audit_path)]
-    assert kinds == [("begin", "ALLOW"), ("begin", "RESULT"), ("find", "ALLOW"), ("find", "RESULT")]
+    assert kinds == [("find", "ALLOW"), ("find", "RESULT")]
     assert grant_status(home, grant) == "active"
 
 
@@ -61,8 +60,8 @@ def test_agent_supplied_scope_is_ignored(store_path: Path, home: Home) -> None:
     )
     assert decision.allowed
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
-        s = ew.begin("q")
-        for node in ew.find(s, "ana kofi", k=10).nodes:
+        s = ew.start("q")
+        for node in ew.find("ana kofi", k=10, session=s).nodes:
             assert node.label != "Person"
 
 
@@ -81,7 +80,7 @@ def test_a_token_for_another_scope_is_denied(store_path: Path, home: Home) -> No
         region_id=wide.region_id,
     )
     with Edgewise.open(store_path, grant=forged, home=home) as ew, pytest.raises(EdgewiseDenied) as e:
-        ew.begin("q")
+        ew.find("q")
     assert e.value.reason == "CAVEAT_NOT_SATISFIED"
 
 
@@ -117,6 +116,18 @@ def test_an_edited_scope_in_the_grant_file_is_refused(store_path: Path, home: Ho
         Edgewise.open(store_path, grant=path, home=home)
 
 
+def test_a_grant_for_the_v1_tools_asks_for_a_new_one(store_path: Path, home: Home) -> None:
+    _grant(home, store_path, "no-people")
+    path = home.grant_path("tester", "no-people")
+    body = json.loads(path.read_text())
+    path.write_text(json.dumps({**body, "version": 1}))
+    with pytest.raises(GrantError, match="is a grant for the v1 tools; issue a new one"):
+        Edgewise.open(store_path, grant=path, home=home)
+    path.write_text(json.dumps({**body, "version": 99}))
+    with pytest.raises(GrantError, match="from another version of Edgewise"):
+        Edgewise.open(store_path, grant=path, home=home)
+
+
 def test_a_token_for_another_store_is_denied(store_path: Path, home: Home, tmp_path: Path) -> None:
     other = build_store(tmp_path / "other.rl", store_id="other-store")
     grant = _grant(home, store_path)
@@ -125,23 +136,23 @@ def test_a_token_for_another_store_is_denied(store_path: Path, home: Home, tmp_p
     # Rewriting the grant's store id does not help: the token is signed for the first store.
     moved = replace(grant, store_id="other-store")
     with Edgewise.open(other, grant=moved, home=home) as ew, pytest.raises(EdgewiseDenied) as e:
-        ew.begin("q")
+        ew.find("q")
     assert e.value.reason == "INVALID_SIGNATURE"
     # Also once the other store has a secret of its own.
     _grant(home, other, agent="second")
     with Edgewise.open(other, grant=moved, home=home) as ew, pytest.raises(EdgewiseDenied) as e:
-        ew.begin("q")
+        ew.find("q")
     assert e.value.reason == "INVALID_SIGNATURE"
 
 
 def test_an_expired_token_is_denied(store_path: Path, home: Home, monkeypatch: pytest.MonkeyPatch) -> None:
     grant = _grant(home, store_path, ttl=60)
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
-        s = ew.begin("q")
+        s = ew.start("q")
         later = time.time() + 61
         monkeypatch.setattr(time, "time", lambda: later)
         with pytest.raises(EdgewiseDenied) as e:
-            ew.find(s, "export")
+            ew.find("export", session=s)
         assert e.value.reason == "EXPIRED"
         assert str(e.value) == "Not allowed (EXPIRED): this grant has expired."
         assert grant_status(home, grant) == "expired"
@@ -150,11 +161,11 @@ def test_an_expired_token_is_denied(store_path: Path, home: Home, monkeypatch: p
 def test_a_revoked_token_is_denied_in_a_running_walker(store_path: Path, home: Home) -> None:
     grant = _grant(home, store_path)
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
-        s = ew.begin("q")
-        ew.find(s, "export", k=1)
+        s = ew.start("q")
+        ew.find("export", k=1, session=s)
         revoke(home, grant.token_id)
         with pytest.raises(EdgewiseDenied) as e:
-            ew.find(s, "export", k=1)
+            ew.find("export", k=1, session=s)
         assert e.value.reason == "REVOKED"
     assert grant_status(home, grant) == "revoked"
     denials = [r for r in read_receipts(home.audit_path) if r.decision == "DENY"]
@@ -168,7 +179,7 @@ def test_a_token_presented_by_another_agent_is_denied(store_path: Path, home: Ho
         Edgewise.open(store_path, grant=grant, home=home, identity=stranger) as ew,
         pytest.raises(EdgewiseDenied) as e,
     ):
-        ew.begin("q")
+        ew.find("q")
     assert e.value.reason == "NOT_BOUND"
 
 
@@ -178,12 +189,12 @@ def test_attenuation_only_narrows(store_path: Path, home: Home) -> None:
     assert shorter.expires_at < grant.expires_at
     with pytest.raises(GrantError, match="only be narrowed"):
         attenuate_grant(home, shorter, ttl_seconds=7200)
-    find_only = attenuate_grant(home, grant, tools=["begin", "find", "end"])
+    find_only = attenuate_grant(home, grant, tools=["find", "answer"])
     with Edgewise.open(store_path, grant=find_only, home=home) as ew:
-        s = ew.begin("q")
-        node = ew.find(s, "export", k=1).nodes[0]
+        s = ew.start("q")
+        node = ew.find("export", k=1, session=s).nodes[0]
         with pytest.raises(EdgewiseDenied) as e:
-            ew.neighbors(s, node.id)
+            ew.walk(node.id, session=s)
         assert e.value.reason == "CAVEAT_NOT_SATISFIED"
     for bad in ([], ["find", "delete"]):
         with pytest.raises(GrantError, match="Unknown or empty"):

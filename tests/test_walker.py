@@ -20,16 +20,15 @@ def ids(nodes: list) -> list[str]:  # type: ignore[type-arg]
 
 
 def test_find_ranks_keyword_and_vector_matches_first(open_ew: Edgewise) -> None:
-    s = open_ew.begin("why does the CSV export time out?")
-    result = open_ew.find(s, "CSV export times out", k=3)
+    s = open_ew.start("why does the CSV export time out?")
+    result = open_ew.find("CSV export times out", k=3, session=s)
     assert result.session_id == s.id
     assert ids(result.nodes)[0] == "Ticket:ATL-1"
     top = result.nodes[0]
     assert top.label == "Ticket"
-    assert top.title == "ATL-1 Export to CSV times out"
-    assert top.props == {
-        "key": "ATL-1",
-        "title": "Export to CSV times out",
+    # The key is in the id, so the title leaves it out, and the fields leave out both.
+    assert top.title == "Export to CSV times out"
+    assert top.fields == {
         "body": "Large exports stop after sixty seconds.",
         "status": "open",
         "priority": "high",
@@ -39,74 +38,78 @@ def test_find_ranks_keyword_and_vector_matches_first(open_ew: Edgewise) -> None:
 
 
 def test_find_puts_a_key_named_exactly_first(open_ew: Edgewise, no_people_ew: Edgewise) -> None:
-    s = open_ew.begin("q")
-    assert ids(open_ew.find(s, "what blocks ATL-2?", k=3).nodes)[0] == "Ticket:ATL-2"
-    assert ids(open_ew.find(s, "bcn-4 and atl-5", k=3).nodes)[:2] == ["Ticket:BCN-4", "Ticket:ATL-5"]
-    assert ids(open_ew.find(s, "ATL-2", labels=["Doc"], k=3).nodes) == ["Doc:docs/export.md"]
-    assert "Ticket:ATL-2" not in ids(open_ew.find(s, "ATL-22", k=5).nodes)[:1]
-    t = no_people_ew.begin("q")
-    assert all(n.label != "Person" for n in no_people_ew.find(t, "kofi ana", k=5).nodes)
+    s = open_ew.start("q")
+    assert ids(open_ew.find("what blocks ATL-2?", k=3, session=s).nodes)[0] == "Ticket:ATL-2"
+    assert ids(open_ew.find("bcn-4 and atl-5", k=3, session=s).nodes)[:2] == ["Ticket:BCN-4", "Ticket:ATL-5"]
+    assert ids(open_ew.find("ATL-2", labels=["Doc"], k=3, session=s).nodes) == ["Doc:docs/export.md"]
+    assert "Ticket:ATL-2" not in ids(open_ew.find("ATL-22", k=5, session=s).nodes)[:1]
+    t = no_people_ew.start("q")
+    assert all(n.label != "Person" for n in no_people_ew.find("kofi ana", k=5, session=t).nodes)
 
 
 def test_find_is_deterministic(open_ew: Edgewise) -> None:
-    s = open_ew.begin("q")
-    first = open_ew.find(s, "export queue", k=5)
+    s = open_ew.start("q")
+    first = open_ew.find("export queue", k=5, session=s)
     for _ in range(3):
-        again = open_ew.find(s, "export queue", k=5)
+        again = open_ew.find("export queue", k=5, session=s)
         assert again.nodes == first.nodes
         assert again.budget.items_left < first.budget.items_left  # every call is charged
 
 
 def test_find_respects_labels_argument(open_ew: Edgewise) -> None:
-    s = open_ew.begin("q")
-    docs = open_ew.find(s, "export", labels=["Doc"])
+    s = open_ew.start("q")
+    docs = open_ew.find("export", labels=["Doc"], session=s)
     assert ids(docs.nodes) == ["Doc:docs/export.md"]
-    people = open_ew.find(s, "Kofi", labels=["Person", "Person"], k=1)
+    people = open_ew.find("Kofi", labels=["Person", "Person"], k=1, session=s)
     assert ids(people.nodes) == ["Person:kofi"]
 
 
 def test_find_never_returns_hidden_labels_or_properties(no_people_ew: Edgewise) -> None:
-    s = no_people_ew.begin("q")
+    s = no_people_ew.start("q")
     for text in ("Ana Lindqvist", "kofi", "lint bot agent", "export", "falcon codename"):
-        for node in no_people_ew.find(s, text, k=10).nodes:
+        for node in no_people_ew.find(text, k=10, session=s).nodes:
             assert node.label != "Person"
             if node.label == "Ticket":
-                assert "body" not in node.props
-                assert set(node.props) <= {"key", "title", "status", "priority", "updated"}
+                assert "body" not in node.fields
+                assert set(node.fields) <= {"status", "priority", "updated"}
 
 
 def test_hidden_label_and_unknown_label_get_the_same_answer(no_people_ew: Edgewise) -> None:
-    s = no_people_ew.begin("q")
+    s = no_people_ew.start("q")
     with pytest.raises(EdgewiseError) as hidden:
-        no_people_ew.find(s, "ana", labels=["Person"])
+        no_people_ew.find("ana", labels=["Person"], session=s)
     with pytest.raises(EdgewiseError) as unknown:
-        no_people_ew.find(s, "ana", labels=["Persona"])
+        no_people_ew.find("ana", labels=["Persona"], session=s)
     assert str(hidden.value) == "Unknown label 'Person'."
     assert str(unknown.value) == "Unknown label 'Persona'."
 
 
 def test_find_input_checks(open_ew: Edgewise) -> None:
-    s = open_ew.begin("q")
+    s = open_ew.start("q")
     for bad_text in ("", "   "):
         with pytest.raises(EdgewiseError, match="Give some text"):
-            open_ew.find(s, bad_text)
+            open_ew.find(bad_text, session=s)
     with pytest.raises(EdgewiseError, match="too long"):
-        open_ew.find(s, "x" * 1001)
+        open_ew.find("x" * 1001, session=s)
     for bad_k in (0, 11, True, 2.5):
         with pytest.raises(EdgewiseError, match="k must be"):
-            open_ew.find(s, "export", k=bad_k)  # type: ignore[arg-type]
+            open_ew.find("export", k=bad_k, session=s)  # type: ignore[arg-type]
     for bad_labels in ("Ticket", [], [3]):
         with pytest.raises(EdgewiseError):
-            open_ew.find(s, "export", labels=bad_labels)  # type: ignore[arg-type]
-    with pytest.raises(EdgewiseError, match="Unknown session"):
-        open_ew.find("nope", "export")
-    with pytest.raises(EdgewiseError, match="Say what the question is"):
-        open_ew.begin(" ")
+            open_ew.find("export", labels=bad_labels, session=s)  # type: ignore[arg-type]
+    with pytest.raises(EdgewiseError) as unknown:
+        open_ew.find("export", session="nope")
+    assert str(unknown.value) == "Unknown session 'nope'. Leave session out to start a new question."
+    with pytest.raises(EdgewiseError, match="must be text"):
+        open_ew.start(7)  # type: ignore[arg-type]
+    with pytest.raises(EdgewiseError, match="question is too long"):
+        open_ew.start("x" * 1001)
+    assert open_ew.start(" ").question is None
 
 
 def test_find_treats_cypher_and_lucene_as_plain_text(store_path: Path, open_ew: Edgewise) -> None:
     before = open_ew.store.counts()
-    s = open_ew.begin("q")
+    s = open_ew.start("q")
     for text in (
         "MATCH (n) DETACH DELETE n",
         "'}) MATCH (n) DETACH DELETE n //",
@@ -114,15 +117,15 @@ def test_find_treats_cypher_and_lucene_as_plain_text(store_path: Path, open_ew: 
         'title:"secret" body:* NOT ~2 ^3 /re/ [a TO b] \\',
         "$q $k $v",
     ):
-        open_ew.find(s, text)
+        open_ew.find(text, session=s)
     assert open_ew.store.counts() == before
 
 
 @settings(max_examples=150, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(text=st.text(min_size=1, max_size=200).filter(lambda t: t.strip()))
 def test_find_accepts_any_text(open_ew: Edgewise, text: str) -> None:
-    s = open_ew.begin("q")
-    result = open_ew.find(s, text)
+    s = open_ew.start("q")
+    result = open_ew.find(text, session=s)
     assert len(result.nodes) <= 5
 
 
@@ -141,22 +144,23 @@ def test_hidden_text_never_changes_find(tmp_path: Path) -> None:
     home = Home(tmp_path / "home")
     with walker(a, "no-people", home) as ea, walker(b, "no-people", home) as eb:
         for text in queries:
-            sa, sb = ea.begin(text), eb.begin(text)
-            assert ea.find(sa, text, k=10).nodes == eb.find(sb, text, k=10).nodes, text
+            sa, sb = ea.start(text), eb.start(text)
+            assert ea.find(text, k=10, session=sa).nodes == eb.find(text, k=10, session=sb).nodes, text
     # And the same edit does change results when the body is visible, so the test can fail.
     with walker(a, "open", home) as ea, walker(b, "open", home) as eb:
         assert any(
-            ea.find(ea.begin(t), t, k=10).nodes != eb.find(eb.begin(t), t, k=10).nodes for t in queries
+            ea.find(t, k=10, session=ea.start(t)).nodes != eb.find(t, k=10, session=eb.start(t)).nodes
+            for t in queries
         )
 
 
-# neighbors -------------------------------------------------------------------------------------------
+# walk without a goal ---------------------------------------------------------------------------------
 
 
-def test_neighbors_open_scope(open_ew: Edgewise) -> None:
-    s = open_ew.begin("q")
-    open_ew.find(s, "CSV export times out", k=1)
-    result = open_ew.neighbors(s, "Ticket:ATL-1")
+def test_walk_open_scope(open_ew: Edgewise) -> None:
+    s = open_ew.start("q")
+    open_ew.find("CSV export times out", k=1, session=s)
+    result = open_ew.walk("Ticket:ATL-1", session=s)
     got = [(e.type, e.direction, e.node.id) for e in result.edges]
     assert got == [
         ("ASSIGNED_TO", "out", "Person:ana"),
@@ -167,16 +171,17 @@ def test_neighbors_open_scope(open_ew: Edgewise) -> None:
         ("REFERENCES", "out", "Doc:docs/export.md"),
         ("REPORTED_BY", "out", "Person:kofi"),
     ]
+    assert (result.links, result.more, result.goal) == (7, 0, False)
     by_id = {e.node.id: e.node for e in result.edges}
-    assert by_id["Person:ana"].title == "ana Ana Lindqvist"
-    assert all(e.node.props == {} for e in result.edges)  # summaries only
+    assert by_id["Person:ana"].title == "Ana Lindqvist"
+    assert all(e.node.fields == {} for e in result.edges)  # titles only
     assert all(e.score is None for e in result.edges)
 
 
-def test_neighbors_no_people_scope(no_people_ew: Edgewise) -> None:
-    s = no_people_ew.begin("q")
-    no_people_ew.find(s, "CSV export times out", labels=["Ticket"], k=1)
-    got = [(e.type, e.direction, e.node.id) for e in no_people_ew.neighbors(s, "Ticket:ATL-1").edges]
+def test_walk_no_people_scope(no_people_ew: Edgewise) -> None:
+    s = no_people_ew.start("q")
+    no_people_ew.find("CSV export times out", labels=["Ticket"], k=1, session=s)
+    got = [(e.type, e.direction, e.node.id) for e in no_people_ew.walk("Ticket:ATL-1", session=s).edges]
     assert got == [
         ("BLOCKS", "in", "Ticket:ATL-2"),
         ("DUPLICATES", "in", "Ticket:ATL-5"),
@@ -185,46 +190,46 @@ def test_neighbors_no_people_scope(no_people_ew: Edgewise) -> None:
         ("REFERENCES", "out", "Doc:docs/export.md"),
     ]
     # IN_PROJECT is out-only in this scope: a Project does not list its tickets.
-    assert no_people_ew.neighbors(s, "Project:ATL").edges == []
+    assert no_people_ew.walk("Project:ATL", session=s).edges == []
 
 
-def test_neighbors_walks_on_from_returned_ids(open_ew: Edgewise) -> None:
-    s = open_ew.begin("who decided the export queue?")
-    open_ew.find(s, "CSV export times out", k=1)
-    blocks = open_ew.neighbors(s, "Ticket:ATL-1", types=["BLOCKS"])
+def test_walk_goes_on_from_returned_ids(open_ew: Edgewise) -> None:
+    s = open_ew.start("who decided the export queue?")
+    open_ew.find("CSV export times out", k=1, session=s)
+    blocks = open_ew.walk("Ticket:ATL-1", types=["BLOCKS"], session=s)
     assert [(e.type, e.node.id) for e in blocks.edges] == [("BLOCKS", "Ticket:ATL-2")]
-    decided = open_ew.neighbors(s, "Ticket:ATL-2", types=["DECIDED_IN"])
+    decided = open_ew.walk("Ticket:ATL-2", types=["DECIDED_IN"], session=s)
     assert [(e.direction, e.node.id) for e in decided.edges] == [("in", "Decision:D-1")]
-    by = open_ew.neighbors(s, "Decision:D-1", types=["DECIDED_BY"])
+    by = open_ew.walk("Decision:D-1", types=["DECIDED_BY"], session=s)
     assert [(e.direction, e.node.id, e.node.title) for e in by.edges] == [
-        ("out", "Person:ana", "ana Ana Lindqvist")
+        ("out", "Person:ana", "Ana Lindqvist")
     ]
 
 
-def test_neighbors_refuses_ids_not_seen_in_this_session(open_ew: Edgewise) -> None:
-    s = open_ew.begin("q")
+def test_walk_refuses_ids_not_seen_in_this_session(open_ew: Edgewise) -> None:
+    s = open_ew.start("q")
     for node_id in ("Ticket:ATL-1", "Ticket:NOPE", "Person:ana", "garbage", 7):
         with pytest.raises(EdgewiseError) as e:
-            open_ew.neighbors(s, node_id)  # type: ignore[arg-type]
+            open_ew.walk(node_id, session=s)  # type: ignore[arg-type]
         assert str(e.value) == f"Unknown node id {node_id!r}. Use an id returned earlier in this session."
-    other = open_ew.begin("another question")
-    open_ew.find(other, "CSV export times out", k=1)
+    other = open_ew.start("another question")
+    open_ew.find("CSV export times out", k=1, session=other)
     with pytest.raises(EdgewiseError, match="Unknown node id"):
-        open_ew.neighbors(s, "Ticket:ATL-1")  # seen in a different session
+        open_ew.walk("Ticket:ATL-1", session=s)  # seen in a different session
 
 
-def test_neighbors_type_checks(no_people_ew: Edgewise) -> None:
-    s = no_people_ew.begin("q")
-    no_people_ew.find(s, "CSV export times out", labels=["Ticket"], k=1)
+def test_walk_type_checks(no_people_ew: Edgewise) -> None:
+    s = no_people_ew.start("q")
+    no_people_ew.find("CSV export times out", labels=["Ticket"], k=1, session=s)
     with pytest.raises(EdgewiseError) as hidden:
-        no_people_ew.neighbors(s, "Ticket:ATL-1", types=["ASSIGNED_TO"])
+        no_people_ew.walk("Ticket:ATL-1", types=["ASSIGNED_TO"], session=s)
     with pytest.raises(EdgewiseError) as unknown:
-        no_people_ew.neighbors(s, "Ticket:ATL-1", types=["OWNS"])
+        no_people_ew.walk("Ticket:ATL-1", types=["OWNS"], session=s)
     assert str(hidden.value) == "Unknown relationship type 'ASSIGNED_TO'."
     assert str(unknown.value) == "Unknown relationship type 'OWNS'."
     with pytest.raises(EdgewiseError, match="must be a list"):
-        no_people_ew.neighbors(s, "Ticket:ATL-1", types="BLOCKS")  # type: ignore[arg-type]
-    assert no_people_ew.neighbors(s, "Ticket:ATL-1", types=[]).edges == []
+        no_people_ew.walk("Ticket:ATL-1", types="BLOCKS", session=s)
+    assert no_people_ew.walk("Ticket:ATL-1", types=[], session=s).edges == []
 
 
 # construction ------------------------------------------------------------------------------------------
@@ -258,11 +263,11 @@ def test_keyword_search_keeps_the_terms_relate_can_parse(
     # one, so force it, and check find still answers from the terms that parse.
     from edgewise import query
 
-    s = open_ew.begin("q")
+    s = open_ew.start("q")
     monkeypatch.setattr(query, "keyword_terms", lambda _text: ["two words", "timeout"])
-    assert ids(open_ew.find(s, "anything", labels=["Commit"], k=1).nodes) == ["Commit:a1b2c3d"]
+    assert ids(open_ew.find("anything", labels=["Commit"], k=1, session=s).nodes) == ["Commit:a1b2c3d"]
     monkeypatch.setattr(query, "keyword_terms", lambda _text: ["two words"])
-    assert open_ew.find(s, "anything", labels=["Commit"], k=1).nodes == []  # Commit has no vectors
+    assert open_ew.find("anything", labels=["Commit"], k=1, session=s).nodes == []  # Commit has no vectors
 
 
 @pytest.mark.model
@@ -270,9 +275,9 @@ def test_keyword_search_keeps_the_terms_relate_can_parse(
 def test_find_with_the_real_model_ranks_by_meaning(tmp_path: Path) -> None:
     path = build_store(tmp_path / "real.rl", real_model=True)
     with walker(path, "open", Home(tmp_path / "home")) as ew:
-        s = ew.begin("q")
+        s = ew.start("q")
         # No word in common with the ticket's title ("Login fails after password reset").
-        hit = ew.find(s, "people cannot sign in once they change their credentials", k=3)
+        hit = ew.find("people cannot sign in once they change their credentials", k=3, session=s)
         assert ids(hit.nodes)[0] == "Ticket:BCN-3"
-        dark = ew.find(s, "night theme for the preferences screen", labels=["Ticket"], k=1)
+        dark = ew.find("night theme for the preferences screen", labels=["Ticket"], k=1, session=s)
         assert ids(dark.nodes) == ["Ticket:BCN-4"]

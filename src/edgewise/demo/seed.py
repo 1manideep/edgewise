@@ -37,21 +37,20 @@ def ensure_grants(home: Home, store: Path, scopes: Path, ttl_seconds: float = 8 
 
 
 def walk(ew: Edgewise, q: Question) -> str | None:
-    """Walk one question by hand; return the answer id, or None if nothing could be cited."""
-    s = ew.begin(q.question)
+    """Walk one question by hand; return the answer id, or None if nothing could be cited. A question
+    file's ``neighbors`` step is a walk without a goal: every allowed link of that node."""
+    s = ew.start(q.question)
     for step in q.walk:
         try:
             if step.find is not None:
-                ew.find(s, step.find, k=5)
+                ew.find(step.find, k=5, session=s)
             else:
-                ew.neighbors(s, step.neighbors or "", types=list(step.types) if step.types else None)
+                ew.walk(step.neighbors or "", types=list(step.types) if step.types else None, session=s)
         except EdgewiseError:
             continue  # a refused step is part of the record
     cites = [i for i in q.needs if i in s.seen]
     answer = q.answer if len(cites) == len(q.needs) else "I can't see that with this grant."
-    result = ew.answer(s, answer, cites)
-    ew.end(s)
-    return result.answer_id
+    return ew.answer(answer, cites, session=s).answer_id
 
 
 def seed(home: Home, store: Path, scopes: Path) -> int:

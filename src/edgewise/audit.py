@@ -36,6 +36,7 @@ class Receipt(BaseModel):
     chars: int = 0
     hops: int = 0
     budget: dict[str, int] | None = None
+    answer_id: str | None = None  # on the answer call that ended a question
     error: str | None = None
     # Set only when the second region check dropped rows the first check let through: the join and
     # the member list disagree, which never happens unless the store or the code is wrong.
@@ -85,6 +86,7 @@ def read_receipts(path: str | Path, after: int = 0) -> list[Receipt]:
                     chars=int(body.get("chars", 0)),
                     hops=int(body.get("hops", 0)),
                     budget=body.get("budget"),
+                    answer_id=body.get("answer_id"),
                     error=body.get("error"),
                     alarm=body.get("alarm"),
                     dropped=int(body.get("dropped", 0)),

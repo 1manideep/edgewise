@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from contextlib import suppress
@@ -15,6 +16,7 @@ from typing import Any
 import httpx
 import pytest
 from mcp.client.client import Client
+from mcp.types import TextContent
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
@@ -36,6 +38,8 @@ from edgewise.relay.protocol import (
 from edgewise.relay.service import OFFLINE, RelayService, build_service
 from tests.conftest import SCOPES
 from tests.relay_support import HomeThread, RelayThread, add_relay_link, make_home, run, wait_for
+from tests.scripted import labels_in, node_ids
+from tests.test_mcp import session_in
 
 H = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 QUICK = {"backoff_base": 0.05, "backoff_cap": 0.2, "link_poll": 0.05}
@@ -52,33 +56,30 @@ def call(url: str, tool: str, **args: Any) -> dict[str, Any]:
     return r.json()["result"]  # type: ignore[no-any-return]
 
 
+def _text(result: Any) -> str:
+    return "\n".join(c.text for c in result.content if isinstance(c, TextContent))
+
+
 async def walk(url: str, mode: str) -> dict[str, Any]:
     """A full walk under no-people with the official client."""
     async with Client(url, mode=mode) as client:  # type: ignore[arg-type,unused-ignore]
         tools = sorted(t.name for t in (await client.list_tools()).tools)
-        begun = (
-            await client.call_tool("begin", {"question": "who decided how exports run?"})
-        ).structured_content
-        assert begun is not None
-        sid = begun["session_id"]
-        people = await client.call_tool("find", {"session_id": sid, "text": "Ana Kofi people", "k": 5})
-        export = await client.call_tool("find", {"session_id": sid, "text": "CSV export times out", "k": 1})
-        assert export.structured_content is not None
-        top = export.structured_content["nodes"][0]["id"]
+        people = _text(await client.call_tool("find", {"text": "Ana Kofi people"}))
+        export = _text(await client.call_tool("find", {"text": "CSV export times out"}))
+        sid = session_in(export)
+        top = node_ids(export)[0]
+        hidden = await client.call_tool("walk", {"node": "Person:ana", "session": sid})
         answered = await client.call_tool(
-            "answer", {"session_id": sid, "text": "The export ticket is ATL-1.", "cites": [top]}
+            "answer", {"session": sid, "text": "The export ticket is ATL-1.", "cites": [top]}
         )
-        hidden = await client.call_tool("neighbors", {"session_id": sid, "node_id": "Person:ana"})
-        ended = await client.call_tool("end", {"session_id": sid})
-        assert people.structured_content is not None
-        assert answered.structured_content is not None
         return {
             "tools": tools,
-            "people": [n["label"] for n in people.structured_content["nodes"]],
+            "people": labels_in(people),
+            "one_question": session_in(people) == sid,
             "top": top,
-            "answer_id": answered.structured_content["answer_id"],
             "hidden_error": hidden.is_error,
-            "ended": ended.structured_content,
+            "answered": _text(answered),
+            "sid": sid,
             "version": client.protocol_version,
         }
 
@@ -100,14 +101,19 @@ def test_the_official_client_walks_a_scoped_region_through_the_relay(
         result = run(walk(link, mode))
         assert hb.base is not None
         assert hb.base.handled >= 6
-    assert result["tools"] == ["answer", "begin", "end", "find", "neighbors", "next_hop", "path", "why"]
+    assert result["tools"] == ["answer", "find", "path", "walk", "why"]
     assert "Person" not in result["people"]  # the region has no people, through the relay as anywhere
+    assert result["one_question"]  # the second find joined the question the first one opened
     assert result["top"] == "Ticket:ATL-1"
-    assert result["answer_id"]
     assert result["hidden_error"]  # a hidden id is an error, never a node
+    # find, find and the answer; the refused walk is not a call that returned a result.
+    assert re.fullmatch(
+        rf"session {result['sid']} ended: 3 calls, \d+ nodes, 0 hops\. "
+        r"Answer [0-9a-f]{16} rests on Ticket:ATL-1\.",
+        result["answered"],
+    ), result["answered"]
     # The modern era checks Mcp-Method against the body, so it works only if the relay forwards it.
     assert result["version"] == ("2026-07-28" if mode == "auto" else "2025-11-25")
-    assert result["ended"]["steps"] >= 3  # find, find, answer; the refused hop is not a step
 
 
 MODERN = "2026-07-28"
@@ -420,9 +426,8 @@ def test_a_full_walk_logs_no_question_secret_or_home_id(
         hb.wait_connected()
         assert hb.base is not None
         home_id = hb.base.home_id
-        sid = call(link, "begin", question="the zebra-quartz question")["structuredContent"]["session_id"]
-        call(link, "find", session_id=sid, text="zebra-quartz export", k=3)
-        call(link, "end", session_id=sid)
+        call(link, "find", text="zebra-quartz export")
+        call(link, "answer", text="the zebra-quartz answer", cites=[])
     text = "\n".join(f"{r.name} {r.getMessage()}" for r in caplog.records)
     assert "relay_request" in text  # the relay's own events were captured
     for needle in ("zebra-quartz", secret, link_hash(secret), home_id, "/r/"):

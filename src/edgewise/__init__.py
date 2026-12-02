@@ -16,26 +16,29 @@ from .grants import (
     revoke,
 )
 from .region import Region, RegionError
+from .render import render
+from .results import (
+    AnswerResult,
+    AnyResult,
+    Budget,
+    EdgeView,
+    FindResult,
+    NodeView,
+    Opening,
+    PathResult,
+    PathView,
+    Spent,
+    WalkResult,
+    WhyResult,
+)
 from .schema import Schema, SchemaError
 from .scope import CompiledScope, Limits, Scope, ScopeError, compile_scope, load_scope
 from .store import Store, StoreError, StoreMeta
-from .walker import (
-    Budget,
-    EdgeView,
-    Edgewise,
-    EdgewiseDenied,
-    EdgewiseError,
-    FindResult,
-    NeighborsResult,
-    NextHopResult,
-    NodeView,
-    PathResult,
-    PathView,
-    Session,
-    SessionSummary,
-)
+from .walker import Edgewise, EdgewiseDenied, EdgewiseError, Session
 
 __all__ = [
+    "AnswerResult",
+    "AnyResult",
     "Budget",
     "ChainCheck",
     "CompiledScope",
@@ -52,9 +55,8 @@ __all__ = [
     "HashEmbedder",
     "Home",
     "Limits",
-    "NeighborsResult",
-    "NextHopResult",
     "NodeView",
+    "Opening",
     "PathResult",
     "PathView",
     "Receipt",
@@ -65,10 +67,12 @@ __all__ = [
     "Scope",
     "ScopeError",
     "Session",
-    "SessionSummary",
+    "Spent",
     "Store",
     "StoreError",
     "StoreMeta",
+    "WalkResult",
+    "WhyResult",
     "__version__",
     "attenuate_grant",
     "compile_scope",
@@ -79,6 +83,7 @@ __all__ = [
     "load_scope",
     "new_agent",
     "read_receipts",
+    "render",
     "revoke",
     "verify",
 ]

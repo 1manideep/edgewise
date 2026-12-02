@@ -6,8 +6,8 @@ region, random sequences of tool calls. Every result is checked against a ground
 * no returned node has a hidden label; no returned property is outside the allow-list, and every
   value matches the graph; titles use visible properties only
 * no returned edge has a hidden type or direction, and every edge exists in the graph
-* neighbors returns exactly the allowed edges between members (a prefix of them in order, when capped
-  or out of budget)
+* a walk without a goal returns exactly the allowed edges between members (a prefix of them in order,
+  when capped or out of budget)
 * a path is valid step by step and as short as a breadth-first search over allowed edges between
   members says
 * budgets never go negative and match what came back
@@ -41,9 +41,10 @@ from edgewise import (
     region,
     verify,
 )
-from edgewise.query import jsonable, title_line
+from edgewise.query import jsonable
+from edgewise.results import EdgeView, FindResult, NodeView, PathResult, WalkResult
 from edgewise.scope import CompiledScope, Direction
-from edgewise.walker import EdgeView, NodeView, Session
+from edgewise.walker import Session
 from tests.conftest import DIMS, test_schema
 
 SCHEMA = test_schema()
@@ -145,8 +146,8 @@ small_k = st.one_of(st.integers(1, 3), st.integers(1, 6))
 calls = st.lists(
     st.one_of(
         st.tuples(st.just("find"), words, some_labels, small_k),
-        st.tuples(st.just("neighbors"), pick, some_types),
-        st.tuples(st.just("next_hop"), pick, words, small_k),
+        st.tuples(st.just("walk"), pick, some_types),
+        st.tuples(st.just("walk-goal"), pick, words, small_k),
         st.tuples(st.just("path"), pick, pick, st.one_of(st.integers(1, 3), st.integers(1, 6))),
     ),
     min_size=1,
@@ -157,8 +158,26 @@ calls = st.lists(
 # Ground truth ----------------------------------------------------------------------------------------
 
 
-def expected_props(scope: CompiledScope, label: str, props: dict[str, Any]) -> dict[str, Any]:
-    return {p: jsonable(props[p]) for p in scope.visible_props(label) if p in props}
+def expected_fields(scope: CompiledScope, label: str, props: dict[str, Any]) -> dict[str, Any]:
+    """Every visible property but the key and the title ones, which the id and the title carry."""
+    spec = scope.schema.label(label)
+    return {
+        p: jsonable(props[p])
+        for p in scope.visible_props(label)
+        if p in props and p != spec.key and p not in spec.title and props[p] != ""
+    }
+
+
+def expected_title(scope: CompiledScope, label: str, props: dict[str, Any]) -> str:
+    """The visible title properties but the key, in schema order, white space folded."""
+    spec = scope.schema.label(label)
+    visible = scope.visible_props(label)
+    words = [
+        str(jsonable(props[p]))
+        for p in spec.title
+        if p in visible and p != spec.key and props.get(p) not in (None, "")
+    ]
+    return " ".join(" ".join(words).split())
 
 
 def check_node(
@@ -169,8 +188,8 @@ def check_node(
     label, props = nodes[view.id]
     assert view.label == label
     assert label in scope.labels
-    assert view.props == (expected_props(scope, label, props) if full else {})
-    assert view.title == title_line(scope, label, props, fallback=view.id)
+    assert view.fields == (expected_fields(scope, label, props) if full else {})
+    assert view.title == expected_title(scope, label, props)
 
 
 def steps(
@@ -311,7 +330,7 @@ def run_ops(
 ) -> None:
     scope = ew.scope
     limits = scope.limits
-    s = ew.begin("random walk")
+    s = ew.start("random walk")
     pool = [*sorted(nodes), "Ticket:nope", "Nope:x"]
 
     def chosen(choice: tuple[bool, int]) -> str:
@@ -321,6 +340,7 @@ def run_ops(
 
     ops = [("find", "export csv login queue worker", None, limits.max_items_per_call), *ops]
 
+    result: FindResult | WalkResult | PathResult
     for op in ops:
         kind = op[0]
         try:
@@ -329,13 +349,13 @@ def run_ops(
                 bad = (
                     labels is not None and any(lab not in scope.labels for lab in labels)
                 ) or k > limits.max_items_per_call
-                result = ew.find(s, text, labels=labels, k=k)
+                result = ew.find(text, labels=labels, k=k, session=s)
                 assert not bad
                 assert len(result.nodes) <= k
                 for view in result.nodes:
                     check_node(view, nodes, scope, members, full=True)
                     assert labels is None or view.label in labels
-            elif kind == "neighbors":
+            elif kind == "walk":
                 _, i, types = op
                 node_id = chosen(i)
                 bad = node_id not in s.seen or (
@@ -343,11 +363,11 @@ def run_ops(
                 )
                 was_seen = node_id in s.seen
                 hops_before = s.hops_left
-                result = ew.neighbors(s, node_id, types=types)
+                result = ew.walk(node_id, types=types, session=s)
                 assert not bad
                 assert was_seen
                 if result.edges:
-                    event("neighbors: answered with edges")
+                    event("walk: answered with edges")
                 for e in result.edges:
                     check_edge(node_id, e, nodes, edges, scope)
                     check_node(e.node, nodes, scope, members, full=False)
@@ -365,15 +385,15 @@ def run_ops(
                 else:
                     assert result.edges == []
                     assert result.budget_exhausted
-            elif kind == "next_hop":
+            elif kind == "walk-goal":
                 _, i, goal, k = op
                 node_id = chosen(i)
                 bad = node_id not in s.seen or k > limits.max_items_per_call
                 hops_before = s.hops_left
-                result = ew.next_hop(s, node_id, goal, k=k)
+                result = ew.walk(node_id, goal=goal, k=k, session=s)
                 assert not bad
                 if result.edges:
-                    event("next_hop: answered with edges")
+                    event("walk-goal: answered with edges")
                 for e in result.edges:
                     check_edge(node_id, e, nodes, edges, scope)
                     check_node(e.node, nodes, scope, members, full=True)
@@ -391,7 +411,7 @@ def run_ops(
                     or max_hops > max(1, limits.max_hops_per_session)
                 )
                 bound = min(max_hops, s.hops_left)
-                result = ew.path(s, a, b, max_hops=max_hops)
+                result = ew.path(a, b, max_hops=max_hops, session=s)
                 assert not bad
                 dist = bfs(a, b, nodes, edges, scope, members)
                 if result.path is not None:
@@ -410,7 +430,7 @@ def run_ops(
                 elif not result.budget_exhausted:
                     assert dist is None or dist > bound
             event(f"{kind}: answered")
-            if kind == "path":
+            if isinstance(result, PathResult):
                 event(f"path: {'found' if result.path is not None else 'none'}")
             if result.budget_exhausted:
                 event(f"{kind}: budget exhausted")

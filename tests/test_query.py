@@ -115,7 +115,9 @@ def test_every_template_reads_through_the_region() -> None:
         if inspect.isfunction(fn := getattr(query, name))
         and next(iter(inspect.signature(fn).parameters), None) == "scope"
     }
-    assert takes_scope - {"project", "title_line"} == set(templates)
+    # These shape a node's visible properties into text and run no statement.
+    projections = {"project", "title_line", "node_title", "node_fields"}
+    assert takes_scope - projections == set(templates)
 
 
 def test_project_and_title() -> None:

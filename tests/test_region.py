@@ -185,14 +185,16 @@ def test_new_data_stays_outside_until_refresh(tmp_path: Path) -> None:
             "stored region. The region is older than the data: run edgewise region refresh."
         )
     with Edgewise.open(path, grant=grant, home=home) as ew:
-        s = ew.begin("what blocks the queue move")
-        assert "Ticket:ATL-9" not in {n.id for n in ew.find(s, "ATL-9 export queue fills up", k=3).nodes}
+        s = ew.start("what blocks the queue move")
+        assert "Ticket:ATL-9" not in {
+            n.id for n in ew.find("ATL-9 export queue fills up", k=3, session=s).nodes
+        }
     [added] = region.add(path, [tmp_path / "two.toml"], refresh=True)
     assert added.written
     assert added.drift == region.Drift(joined=["Ticket:ATL-9"])
     with Edgewise.open(path, grant=grant, home=home) as ew:
-        s = ew.begin("what blocks the queue move")
-        assert "Ticket:ATL-9" in {n.id for n in ew.find(s, "ATL-9 export queue fills up", k=3).nodes}
+        s = ew.start("what blocks the queue move")
+        assert "Ticket:ATL-9" in {n.id for n in ew.find("ATL-9 export queue fills up", k=3, session=s).nodes}
 
 
 def test_ensure_writes_once_and_explains_a_busy_store(tmp_path: Path) -> None:
@@ -225,15 +227,19 @@ def test_add_skips_scopes_for_another_schema_and_keeps_what_is_stored(tmp_path: 
 
 def _walk(ew: Edgewise) -> dict[str, Any]:
     """Every call that reads nodes, from inside the two-ticket region toward what lies outside it."""
-    s = ew.begin("where does the export work stand")
+    s = ew.start("where does the export work stand")
     seen: dict[str, Any] = {}
-    seen["find"] = [n.id for n in ew.find(s, "export", k=5).nodes]
-    seen["find outside"] = [n.id for n in ew.find(s, "login fails password reset dark mode", k=5).nodes]
-    seen["find keys"] = [n.id for n in ew.find(s, "ATL-5 BCN-3 BCN", k=5).nodes]
+    seen["find"] = [n.id for n in ew.find("export", k=5, session=s).nodes]
+    seen["find outside"] = [
+        n.id for n in ew.find("login fails password reset dark mode", k=5, session=s).nodes
+    ]
+    seen["find keys"] = [n.id for n in ew.find("ATL-5 BCN-3 BCN", k=5, session=s).nodes]
     for node in ("Project:ATL", "Ticket:ATL-1"):
-        seen[node] = [(e.type, e.direction, e.node.id) for e in ew.neighbors(s, node).edges]
-    seen["next"] = [e.node.id for e in ew.next_hop(s, "Ticket:ATL-1", "the duplicate report", k=5).edges]
-    path = ew.path(s, "Ticket:ATL-1", "Ticket:ATL-2", max_hops=4).path
+        seen[node] = [(e.type, e.direction, e.node.id) for e in ew.walk(node, session=s).edges]
+    seen["next"] = [
+        e.node.id for e in ew.walk("Ticket:ATL-1", goal="the duplicate report", k=5, session=s).edges
+    ]
+    path = ew.path("Ticket:ATL-1", "Ticket:ATL-2", max_hops=4, session=s).path
     seen["path"] = [n.id for n in path.nodes] if path else None
     seen["ids"] = sorted(s.seen)
     return seen
@@ -296,7 +302,7 @@ def test_the_member_check_alone_keeps_a_walk_inside(
     assert seen == both
     # The queries now return outsiders, and the second check drops them and says so in the receipt.
     alarms = {r.tool: r.dropped for r in receipts if r.alarm == "REGION_GUARD"}
-    assert set(alarms) >= {"find", "neighbors", "next_hop"}
+    assert set(alarms) >= {"find", "walk"}
     assert all(n > 0 for n in alarms.values())
 
 

@@ -2,7 +2,7 @@
 
 Every call goes through the gate (Ratchet authorizes it against the agent's grant), then through the
 compiled scope (labels, relationship types and directions, properties) and the grant's region, then is
-charged to the session's budget, and leaves a receipt.
+charged to its question's budget, and leaves a receipt.
 
 The region is enforced twice, by checks that share no code. Every query template joins against the
 region's ``SEES`` links (``query.py``), and every id a query returns is checked again here against the
@@ -10,9 +10,15 @@ member set loaded at open (``_member``). A drop by the second check means the fi
 item is left out, the call's receipt records a ``REGION_GUARD`` alarm, and the agent sees nothing
 different, so the check cannot be used as an oracle.
 
-An agent opens a session for one question, finds entry points with ``find``, walks with ``neighbors``
-and ``next_hop``, joins two nodes with ``path``, and ends. It can only name nodes this session has
-already returned to it.
+Protocol v2 (spec section 10). A question starts with its first call and ends with ``answer``; there
+is no begin or end. ``find`` gives entry points (and, with a goal, the top node's best links),
+``walk`` follows one node's links, ``path`` joins two nodes, ``answer`` records the answer and the ids
+it rests on, and ``why`` checks an earlier answer again. An agent can only name nodes its question has
+returned to it.
+
+A call names its question with ``session``, or leaves it out and joins the open question of its
+``client``. The MCP server passes each client's name, so two agents from different vendors on one
+link each get their own question and budget without having to carry an id.
 """
 
 from __future__ import annotations
@@ -24,18 +30,34 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar
 
 import relate
-from pydantic import BaseModel
 from ratchet_core import WorkloadIdentity
 
 from . import provenance, query
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .region import Region, RegionError, open_region
+from .render import count, link_line, node_line, path_lines
+from .results import (
+    AnswerResult,
+    Budget,
+    EdgeView,
+    FindResult,
+    NodeView,
+    Opening,
+    PathResult,
+    PathView,
+    Result,
+    Spent,
+    WalkResult,
+    Way,
+    WhyResult,
+)
 from .scope import CompiledScope, Direction, Limits, compile_scope
 from .store import Store
 
@@ -49,8 +71,16 @@ _KEY_MARK = re.compile(r"[\d./:_-]")
 MAX_TEXT_CHARS = 1000
 MAX_ANSWER_CHARS = 4000
 MAX_CITES = 50
+FIND_K = 5
+WALK_K = 5
+FIND_LINKS = 3  # links of the top node that find adds when it has a goal
 IDLE_SECONDS = 15 * 60
+# Open questions per walker. Past this, a new question first forgets the ones idle past the timeout,
+# then the one idle longest, so a link shared by many clients cannot grow without bound.
+MAX_OPEN_QUESTIONS = 256
 NO_HOPS = "No hops left for this question. Answer with what you have and say what is missing."
+NO_HOPS_FOR_LINKS = "No hops left, so the top node's links are not shown."
+NOTHING_MATCHED = "Nothing matched."
 MEANING_OFF = (
     "Meaning search is off because the local model is not available; these are keyword matches only."
 )
@@ -68,86 +98,10 @@ class EdgewiseDenied(EdgewiseError):
         super().__init__(f"Not allowed ({reason}): {DENIED.get(reason, 'the grant does not allow it')}.")
 
 
-# Views and results (also the MCP output schemas) ------------------------------------------------------
-
-
-class NodeView(BaseModel):
-    id: str
-    label: str
-    title: str
-    props: dict[str, Any]
-
-
-class EdgeView(BaseModel):
-    type: str
-    direction: Literal["out", "in"]
-    node: NodeView
-    score: float | None = None
-
-
-class PathView(BaseModel):
-    nodes: list[NodeView]
-    edges: list[tuple[str, str, str]]  # (from_id, type, to_id), in the relationship's own direction
-
-
-class Budget(BaseModel):
-    hops_left: int
-    items_left: int
-    chars_left: int
-
-
-class _Result(BaseModel):
-    session_id: str
-    budget: Budget
-    budget_exhausted: bool = False
-    message: str | None = None
-
-
-class FindResult(_Result):
-    nodes: list[NodeView]
-
-
-class NeighborsResult(_Result):
-    node_id: str
-    edges: list[EdgeView]
-    more: int = 0
-
-
-class NextHopResult(_Result):
-    node_id: str
-    edges: list[EdgeView]
-
-
-class PathResult(_Result):
-    path: PathView | None
-
-
-class AnswerResult(_Result):
-    answer_id: str
-    path: PathView
-
-
-class WhyResult(BaseModel):
-    answer_id: str
-    text: str
-    cites: list[str]
-    path: PathView
-    message: str | None = None
-
-
-class SessionSummary(BaseModel):
-    session_id: str
-    question: str
-    steps: int
-    items: int
-    chars: int
-    hops: int
-    receipts: int
-    seconds: float
-
-
 @dataclass
 class Step:
+    """One call that returned a result: what it showed, and what it charged."""
+
     tool: str
     nodes: list[str]
     edges: list[tuple[str, str, str]]
@@ -156,19 +110,24 @@ class Step:
     hops: int
     budget_exhausted: bool
     at: float
+    answer_id: str | None = None
 
 
 @dataclass
 class Session:
+    """One question: its budget, the ids it has returned, and its calls."""
+
     id: str
-    question: str
+    question: str | None  # kept for the caller that started it; never logged
+    client: str
     limits: Limits
     started_at: float
     last_active: float
     hops_used: int = 0
     items_used: int = 0
     chars_used: int = 0
-    receipts: int = 0
+    announced: bool = False  # a result has stated the budget and the region
+    ended: bool = False
     seen: set[str] = field(default_factory=set)
     steps: list[Step] = field(default_factory=list)
 
@@ -213,12 +172,16 @@ def cosine01(a: Sequence[float], b: Sequence[float]) -> float:
     return (1.0 + (dot / norm if norm else 0.0)) / 2.0
 
 
-R = TypeVar("R", bound=_Result)
+R = TypeVar("R", bound=Result)
 V = TypeVar("V", NodeView, EdgeView)
+SessionRef = Session | str | None
 
 
-def _sid(session: Session | str) -> Any:
-    return session.id if isinstance(session, Session) else session
+def _sid(session: SessionRef) -> Any:
+    """The session as it goes into Ratchet's argument hash, which must be JSON."""
+    if isinstance(session, Session):
+        return session.id
+    return session if session is None or isinstance(session, str) else repr(session)
 
 
 # The walker ------------------------------------------------------------------------------------------
@@ -255,6 +218,8 @@ class Edgewise:
             )
         self._clock = clock
         self._sessions: dict[str, Session] = {}
+        self._open: dict[str, str] = {}  # client -> the id of its open question
+        self.opening = self._opening()
 
     @classmethod
     def open(
@@ -289,7 +254,29 @@ class Edgewise:
 
     @property
     def sessions(self) -> list[Session]:
+        """The open questions."""
         return list(self._sessions.values())
+
+    def _opening(self) -> Opening:
+        """What the first result of every question states: the budget, and what the region holds, in
+        schema order. It is the same for every question under this grant, so it is built once."""
+        lim = self.scope.limits
+        schema = self.store.schema
+        links: list[tuple[str, Way]] = []
+        for rel in schema.relationships:
+            out, into = (rel, "out") in self.scope.edges, (rel, "in") in self.scope.edges
+            if out and into:
+                links.append((rel, "both"))
+            elif out or into:
+                links.append((rel, "out" if out else "in"))
+        return Opening(
+            hops=lim.max_hops_per_session,
+            nodes=lim.max_items_per_session,
+            chars=lim.max_chars_per_session,
+            region=len(self.members),
+            labels=[label for label in schema.labels if label in self.scope.labels],
+            links=links,
+        )
 
     # The gate --------------------------------------------------------------------------------------
 
@@ -308,9 +295,10 @@ class Edgewise:
                 "chars": step.chars,
                 "hops": step.hops,
             }
+            if step.answer_id is not None:
+                body["answer_id"] = step.answer_id
         if session is not None:
             body["budget"] = session.budget.model_dump()
-            session.receipts += 1
         if error is not None:
             body["error"] = error
         self._alarm(body)
@@ -324,80 +312,101 @@ class Edgewise:
             body["dropped"] = self._guard_drops
         self._guard_drops = 0
 
-    def _run(self, tool: str, args: dict[str, Any], sid: Any, work: Callable[[Session], R]) -> R:
+    def _run(
+        self, tool: str, args: dict[str, Any], session: SessionRef, client: str, work: Callable[[Session], R]
+    ) -> R:
+        """Authorize, find the question, do the work, and leave a receipt, in that order, so a call the
+        grant refuses never touches a question. The first result of a question states its budget and
+        region; ``answer`` ends the question."""
         self._authorize(tool, args)
         self._guard_drops = 0
-        session: Session | None = None
+        s: Session | None = None
         try:
-            session = self.session(sid)
-            result = work(session)
+            s = self._resolve(session, client)
+            result = work(s)
         except EdgewiseError as e:
-            self._receipt(tool, session, None, str(e))
+            self._receipt(tool, s, None, str(e))
             raise
-        self._receipt(tool, session, session.steps[-1], None)
+        if not s.announced and not s.ended:
+            result.opening = self.opening
+            s.announced = True
+        self._receipt(tool, s, s.steps[-1], None)
+        if s.ended:
+            self._drop(s)
         return result
 
-    # Sessions --------------------------------------------------------------------------------------
+    # Questions -------------------------------------------------------------------------------------
 
-    def begin(self, question: str) -> Session:
-        self._authorize("begin", {"question": question})
-        if not isinstance(question, str) or not question.strip():
-            raise EdgewiseError("Say what the question is when you begin.")
-        if len(question) > MAX_TEXT_CHARS:
-            raise EdgewiseError(f"The question is too long; keep it under {MAX_TEXT_CHARS} characters.")
+    def start(self, question: str | None = None, *, client: str = "") -> Session:
+        """Start a question and make it ``client``'s open one, replacing any it had. Optional: a call
+        that names no session starts one by itself. A caller that runs many questions (the bench, a
+        script) starts each one so it can name it, and keeps the question text with it; the text is
+        never logged."""
+        if question is not None:
+            if not isinstance(question, str):
+                raise EdgewiseError("The question must be text.")
+            if len(question) > MAX_TEXT_CHARS:
+                raise EdgewiseError(f"The question is too long; keep it under {MAX_TEXT_CHARS} characters.")
+            question = question.strip() or None
+        return self._new(question, client)
+
+    def _resolve(self, session: SessionRef, client: str) -> Session:
+        """The question a call belongs to: the one it names, or else its client's open one, or else a
+        new one. A named question that is unknown, ended or idle past the timeout is refused, so an
+        agent never carries on a stale question by accident; an unnamed stale one is replaced."""
         now = self._clock()
-        session = Session(
-            id=secrets.token_hex(8),
-            question=question.strip(),
-            limits=self.scope.limits,
-            started_at=now,
-            last_active=now,
-        )
-        self._sessions[session.id] = session
-        self._receipt("begin", session, None, None)
-        return session
-
-    def session(self, session: Session | str) -> Session:
-        sid = _sid(session)
+        if session is None:
+            current = self._sessions.get(self._open.get(client, ""))
+            if current is None or now - current.last_active > IDLE_SECONDS:
+                if current is not None:
+                    self._drop(current)
+                return self._new(None, client)
+            current.last_active = now
+            return current
+        sid = session.id if isinstance(session, Session) else session
         found = self._sessions.get(sid) if isinstance(sid, str) else None
         if found is None:
-            raise EdgewiseError("Unknown session. Call begin first.")
-        now = self._clock()
+            raise EdgewiseError(f"Unknown session {sid!r}. Leave session out to start a new question.")
         if now - found.last_active > IDLE_SECONDS:
-            del self._sessions[found.id]
-            raise EdgewiseError("This session timed out after 15 minutes idle. Call begin again.")
+            self._drop(found)
+            raise EdgewiseError(
+                "This question timed out after 15 minutes idle. Leave session out to start a new one."
+            )
         found.last_active = now
         return found
 
-    def end(self, session: Session | str) -> SessionSummary:
-        sid = _sid(session)
-        self._authorize("end", {"session_id": sid})
-        s = self.session(sid)
+    def _new(self, question: str | None, client: str) -> Session:
+        if len(self._sessions) >= MAX_OPEN_QUESTIONS:
+            self._make_room()
+        sid = secrets.token_hex(4)
+        while sid in self._sessions:
+            sid = secrets.token_hex(4)
+        now = self._clock()
+        s = Session(sid, question, client, self.scope.limits, started_at=now, last_active=now)
+        self._sessions[sid] = s
+        self._open[client] = sid
+        return s
+
+    def _make_room(self) -> None:
+        now = self._clock()
+        for s in [s for s in self._sessions.values() if now - s.last_active > IDLE_SECONDS]:
+            self._drop(s)
+        if len(self._sessions) >= MAX_OPEN_QUESTIONS:
+            self._drop(min(self._sessions.values(), key=lambda s: s.last_active))
+
+    def _drop(self, s: Session) -> None:
         del self._sessions[s.id]
-        s.receipts += 1  # this call's own receipt, written below
-        summary = SessionSummary(
-            session_id=s.id,
-            question=s.question,
-            steps=len(s.steps),
-            items=s.items_used,
-            chars=s.chars_used,
-            hops=s.hops_used,
-            receipts=s.receipts,
-            seconds=round(self._clock() - s.started_at, 3),
-        )
-        # The question text stays out of the log: Ratchet stores only a hash of call arguments.
-        self.gate.receipt(
-            "end", {"session_id": s.id, "summary": summary.model_dump(exclude={"question"})}, "OK"
-        )
-        return summary
+        if self._open.get(s.client) == s.id:
+            del self._open[s.client]
 
     # Budget ----------------------------------------------------------------------------------------
 
-    def _fit(self, s: Session, views: Sequence[V]) -> tuple[list[V], int]:
-        """Charge items and characters for as many views as fit; return them and how many did not."""
+    def _fit(self, s: Session, views: Sequence[V], line: Callable[[V], str]) -> tuple[list[V], int]:
+        """Charge items and characters for as many views as fit, each at the length of the line the
+        agent reads for it; return them and how many did not fit."""
         kept: list[V] = []
         for view in views:
-            cost = len(view.model_dump_json())
+            cost = len(line(view))
             if s.items_left < 1 or cost > s.chars_left:
                 break
             kept.append(view)
@@ -405,34 +414,59 @@ class Edgewise:
             s.chars_used += cost
         return kept, len(views) - len(kept)
 
+    @staticmethod
+    def _mark(s: Session) -> tuple[int, int, int]:
+        """The question's totals before a call charges it, for ``_record``."""
+        return s.items_used, s.chars_used, s.hops_used
+
     def _record(
         self,
         s: Session,
         tool: str,
         nodes: Sequence[str],
         edges: Sequence[tuple[str, str, str]],
-        cost: tuple[int, int, int],
+        mark: tuple[int, int, int],
         exhausted: bool,
-    ) -> None:
-        items, chars, hops = cost
+        answer_id: str | None = None,
+    ) -> Spent:
+        """Note what a call returned and what it charged since ``mark``; return the charge."""
+        spent = Spent(nodes=s.items_used - mark[0], chars=s.chars_used - mark[1], hops=s.hops_used - mark[2])
         s.seen.update(nodes)
-        s.steps.append(Step(tool, list(nodes), list(edges), items, chars, hops, exhausted, self._clock()))
+        s.steps.append(
+            Step(
+                tool,
+                list(nodes),
+                list(edges),
+                spent.nodes,
+                spent.chars,
+                spent.hops,
+                exhausted,
+                self._clock(),
+                answer_id,
+            )
+        )
+        return spent
 
     @staticmethod
-    def _dropped(dropped: int) -> str | None:
-        if not dropped:
-            return None
+    def _dropped(dropped: int) -> str:
         return (
-            f"Budget reached: {dropped} more result{'s' if dropped != 1 else ''} not returned. "
+            f"Budget reached: {count(dropped, 'more result')} not returned. "
             "Answer with what you have and say what is missing."
         )
 
     # find ------------------------------------------------------------------------------------------
 
     def find(
-        self, session: Session | str, text: str, labels: Sequence[str] | None = None, k: int = 5
+        self,
+        text: str,
+        *,
+        goal: str | None = None,
+        labels: Sequence[str] | None = None,
+        k: int | None = None,
+        session: SessionRef = None,
+        client: str = "",
     ) -> FindResult:
-        """Entry points for a question: hybrid keyword and vector search over visible labels.
+        """Entry points for a question: hybrid keyword and vector search over the region.
 
         A node whose key the text names exactly comes first, in the order the text names them, when the
         key looks like an identifier (a digit or a joiner in it: ABC-12, D-07, design/ORB; as typed or in
@@ -441,20 +475,72 @@ class Edgewise:
 
         Keyword scores come from one full-text index per visible ``search`` property; vector scores
         from the vector indexes ``CompiledScope.vector_sources`` allows. Each node keeps its best score
-        per kind, the two rankings are fused with RRF (k = 60), and the top ``k`` nodes come back with
-        every visible property.
+        per kind, the two rankings are fused with RRF (k = 60), and the top ``k`` nodes (5, or the
+        scope's per-call limit if lower) come back with every visible property.
+
+        With ``goal``, the top node's best links for it come too (up to 3, within the per-call limit),
+        for one hop: the step an agent takes next anyway, without spending a turn on it.
         """
-        sid = _sid(session)
-        args = {"session_id": sid, "text": text, "labels": _jsonable_list(labels), "k": k}
-        return self._run("find", args, sid, lambda s: self._find(s, text, labels, k))
+        args = {
+            "session": _sid(session),
+            "text": text,
+            "goal": goal,
+            "labels": _jsonable_list(labels),
+            "k": k,
+        }
+        return self._run("find", args, session, client, lambda s: self._find(s, text, goal, labels, k))
 
-    def _find(self, s: Session, text: str, labels: Sequence[str] | None, k: int) -> FindResult:
+    def _find(
+        self, s: Session, text: str, goal: str | None, labels: Sequence[str] | None, k: int | None
+    ) -> FindResult:
         _check_text(text, "Give some text to search for.")
-        self._check_k(k)
-        wanted = self._labels(labels)
-        depth = max(MIN_DEPTH, 4 * k)
-        terms = query.keyword_terms(text)
+        if goal is not None:
+            _check_text(goal, "Say what you are looking for in goal.")
+        top, meaning_off = self._search(text, self._labels(labels), self._k(k, FIND_K))
+        views = self._views(top, full=True)
+        mark = self._mark(s)
+        kept, dropped = self._fit(s, [views[i] for i in top], partial(node_line, full=True))
+        notes = [MEANING_OFF] if meaning_off else []
+        if not top:
+            notes.append(NOTHING_MATCHED)
+        links: list[EdgeView] = []
+        no_hop = False
+        room = min(FIND_LINKS, self.scope.limits.max_items_per_call - len(top))
+        if goal is not None and kept and not dropped and room > 0:
+            if s.hops_left < 1:
+                no_hop = True
+                notes.append(NO_HOPS_FOR_LINKS)
+            else:
+                first = kept[0]
+                _, best = self._best_links(first.label, first.id, goal, set(self.scope.all_types), room)
+                s.hops_used += 1
+                links, dropped = self._fit(s, best, partial(link_line, full=True))
+        if dropped:
+            notes.append(self._dropped(dropped))
+        exhausted = dropped > 0 or no_hop
+        spent = self._record(
+            s,
+            "find",
+            [v.id for v in kept] + [e.node.id for e in links],
+            [_edge(kept[0].id, e) for e in links],
+            mark,
+            exhausted,
+        )
+        return FindResult(
+            session_id=s.id,
+            nodes=kept,
+            neighbors=links,
+            budget=s.budget,
+            spent=spent,
+            budget_exhausted=exhausted,
+            message=" ".join(notes) or None,
+        )
 
+    def _search(self, text: str, wanted: Sequence[str], n: int) -> tuple[list[str], bool]:
+        """The top ``n`` ids for ``text`` among the ``wanted`` labels, and whether meaning search was
+        off for want of the local model."""
+        depth = max(MIN_DEPTH, 4 * n)
+        terms = query.keyword_terms(text)
         vector_best: dict[str, float] = {}
         keyword_best: dict[str, float] = {}
         query_vector: list[float] | None = None
@@ -474,25 +560,9 @@ class Edgewise:
             if terms:
                 for prop in self.scope.search_props(label):
                     _keep_best(keyword_best, self._admit(self._keyword(label, prop, terms, depth)))
-
         fused = [node_id for node_id, _ in rrf([ranked(vector_best), ranked(keyword_best)])]
         exact = self._exact(text, wanted)
-        top = (exact + [i for i in fused if i not in exact])[:k]
-        views = self._views(top, full=True)
-        items0, chars0 = s.items_used, s.chars_used
-        kept, dropped = self._fit(s, [views[i] for i in top])
-        cost = (s.items_used - items0, s.chars_used - chars0, 0)
-        self._record(s, "find", [v.id for v in kept], [], cost, dropped > 0)
-        notes = [MEANING_OFF] if meaning_off else []
-        if dropped:
-            notes.append(str(self._dropped(dropped)))
-        return FindResult(
-            session_id=s.id,
-            nodes=kept,
-            budget=s.budget,
-            budget_exhausted=dropped > 0,
-            message=" ".join(notes) or None,
-        )
+        return (exact + [i for i in fused if i not in exact])[:n], meaning_off
 
     def _exact(self, text: str, labels: Sequence[str]) -> list[str]:
         """Ids of nodes, among ``labels``, whose key appears in ``text`` as a whole word."""
@@ -530,56 +600,80 @@ class Edgewise:
                 return []
             return self._q(cypher, {"q": query.keyword_query(usable), "k": depth})
 
-    # neighbors -------------------------------------------------------------------------------------
+    # walk ------------------------------------------------------------------------------------------
 
-    def neighbors(
-        self, session: Session | str, node_id: str, types: Sequence[str] | None = None
-    ) -> NeighborsResult:
-        """Every edge at a node that the scope allows, grouped by type, with a one-line summary of each
-        neighbor (its title, no other properties). Costs one hop. At most ``max_items_per_call`` edges
-        come back; ``more`` says how many were left out."""
-        sid = _sid(session)
-        args = {"session_id": sid, "node_id": node_id, "types": _jsonable_list(types)}
-        return self._run("neighbors", args, sid, lambda s: self._neighbors(s, node_id, types))
+    def walk(
+        self,
+        node: str,
+        *,
+        goal: str | None = None,
+        types: Sequence[str] | None = None,
+        k: int | None = None,
+        session: SessionRef = None,
+        client: str = "",
+    ) -> WalkResult:
+        """One hop from a node this question has returned.
 
-    def _neighbors(self, s: Session, node_id: str, types: Sequence[str] | None) -> NeighborsResult:
+        Without ``goal``: the node's allowed links, by type, each neighbor as a title-only line, up to
+        ``k`` (the per-call limit unless given), and how many more there are. With ``goal``: the ``k``
+        best neighbors for it (5 unless given), with every visible property. The score uses only what
+        the scope shows: the neighbor's allowed vectors, or for a label without one, its id and visible
+        title. ``types`` narrows either to some relationship types."""
+        args = {"session": _sid(session), "node": node, "goal": goal, "types": _jsonable_list(types), "k": k}
+        return self._run("walk", args, session, client, lambda s: self._walk(s, node, goal, types, k))
+
+    def _walk(
+        self, s: Session, node_id: str, goal: str | None, types: Sequence[str] | None, k: int | None
+    ) -> WalkResult:
         here = self._seen_label(s, node_id)
+        if goal is not None:
+            _check_text(goal, "Say what you are looking for in goal.")
         wanted = self._types(types)
+        ranking = goal is not None
+        n = self._k(k, WALK_K if ranking else self.scope.limits.max_items_per_call)
+        mark = self._mark(s)
         if s.hops_left < 1:
-            self._record(s, "neighbors", [], [], (0, 0, 0), True)
-            return NeighborsResult(
+            spent = self._record(s, "walk", [], [], mark, True)
+            return WalkResult(
                 session_id=s.id,
                 node_id=node_id,
+                goal=ranking,
+                links=None,
                 edges=[],
                 budget=s.budget,
+                spent=spent,
                 budget_exhausted=True,
                 message=NO_HOPS,
             )
-        edges = self._edges(here, node_id, wanted)
-        cap = self.scope.limits.max_items_per_call
-        more = max(0, len(edges) - cap)
-        shown = edges[:cap]
-        views = self._views([other for _, _, other in shown], full=False)
+        if goal is None:
+            edges = self._edges(here, node_id, wanted)
+            views = self._views([other for _, _, other in edges[:n]], full=False)
+            total = len(edges)
+            candidates = [EdgeView(type=t, direction=d, node=views[o]) for t, d, o in edges[:n]]
+        else:
+            total, candidates = self._best_links(here, node_id, goal, wanted, n)
         s.hops_used += 1
-        items0, chars0 = s.items_used, s.chars_used
-        kept, dropped = self._fit(s, [EdgeView(type=t, direction=d, node=views[o]) for t, d, o in shown])
-        cost = (s.items_used - items0, s.chars_used - chars0, 1)
-        self._record(
-            s, "neighbors", [e.node.id for e in kept], [_edge(node_id, e) for e in kept], cost, dropped > 0
+        kept, dropped = self._fit(s, candidates, partial(link_line, full=ranking))
+        spent = self._record(
+            s, "walk", [e.node.id for e in kept], [_edge(node_id, e) for e in kept], mark, dropped > 0
         )
-        notes = (
-            [f"{more} more edge{'s' if more != 1 else ''} not shown; pass types to narrow the list."]
-            if more
-            else []
-        )
+        more = total - len(candidates)
+        notes = []
+        if more and ranking:
+            notes.append(f"and {count(more, 'more link')}, ranked lower.")
+        elif more:
+            notes.append(f"and {count(more, 'more link')}; pass types or goal to narrow.")
         if dropped:
-            notes.append(str(self._dropped(dropped)))
-        return NeighborsResult(
+            notes.append(self._dropped(dropped))
+        return WalkResult(
             session_id=s.id,
             node_id=node_id,
+            goal=ranking,
+            links=total,
             edges=kept,
             more=more,
             budget=s.budget,
+            spent=spent,
             budget_exhausted=dropped > 0,
             message=" ".join(notes) or None,
         )
@@ -606,51 +700,17 @@ class Edgewise:
                 found.add((str(row["type"]), direction, str(row["id"])))
         return sorted(found)
 
-    # next_hop --------------------------------------------------------------------------------------
-
-    def next_hop(self, session: Session | str, node_id: str, goal: str, k: int = 5) -> NextHopResult:
-        """The neighbors of a node ranked by how well each matches ``goal``: the top ``k`` with every
-        visible property. Costs one hop. The score uses only what the scope shows: the neighbor's
-        allowed vectors, or for a label without one, its visible title line."""
-        sid = _sid(session)
-        args = {"session_id": sid, "node_id": node_id, "goal": goal, "k": k}
-        return self._run("next_hop", args, sid, lambda s: self._next_hop(s, node_id, goal, k))
-
-    def _next_hop(self, s: Session, node_id: str, goal: str, k: int) -> NextHopResult:
-        here = self._seen_label(s, node_id)
-        _check_text(goal, "Say what you are looking for in goal.")
-        self._check_k(k)
-        if s.hops_left < 1:
-            self._record(s, "next_hop", [], [], (0, 0, 0), True)
-            return NextHopResult(
-                session_id=s.id,
-                node_id=node_id,
-                edges=[],
-                budget=s.budget,
-                budget_exhausted=True,
-                message=NO_HOPS,
-            )
-        edges = self._edges(here, node_id, set(self.scope.all_types))
+    def _best_links(
+        self, here: str, node_id: str, goal: str, wanted: set[str], n: int
+    ) -> tuple[int, list[EdgeView]]:
+        """How many allowed links ``node_id`` has, and the ``n`` best for ``goal``, as full views."""
+        edges = self._edges(here, node_id, wanted)
         scores = self._goal_scores(goal, sorted({other for _, _, other in edges}))
-        top = sorted(edges, key=lambda e: (-scores[e[2]], e))[:k]
+        top = sorted(edges, key=lambda e: (-scores[e[2]], e))[:n]
         views = self._views([other for _, _, other in top], full=True)
-        s.hops_used += 1
-        items0, chars0 = s.items_used, s.chars_used
-        kept, dropped = self._fit(
-            s, [EdgeView(type=t, direction=d, node=views[o], score=round(scores[o], 4)) for t, d, o in top]
-        )
-        cost = (s.items_used - items0, s.chars_used - chars0, 1)
-        self._record(
-            s, "next_hop", [e.node.id for e in kept], [_edge(node_id, e) for e in kept], cost, dropped > 0
-        )
-        return NextHopResult(
-            session_id=s.id,
-            node_id=node_id,
-            edges=kept,
-            budget=s.budget,
-            budget_exhausted=dropped > 0,
-            message=self._dropped(dropped),
-        )
+        return len(edges), [
+            EdgeView(type=t, direction=d, node=views[o], score=round(scores[o], 4)) for t, d, o in top
+        ]
 
     def _goal_scores(self, goal: str, ids: list[str]) -> dict[str, float]:
         if not ids:
@@ -670,26 +730,32 @@ class Edgewise:
                 _keep_best(scores, self._admit(rows))
         missing = [i for i in ids if i not in scores]
         if missing:
-            titles = self._views(missing, full=False)
-            vectors = self.embedder.embed_passages([titles[i].title for i in missing])
+            shown = self._shown(missing)
+            vectors = self.embedder.embed_passages([shown[i] for i in missing])
             for node_id, vec in zip(missing, vectors, strict=True):
                 scores[node_id] = cosine01(g, vec)
         return scores
 
     def _keyword_scores(self, goal: str, ids: list[str]) -> dict[str, float]:
-        """Without the model: the share of the goal's words found in each neighbor's visible title."""
+        """Without the model: the share of the goal's words found in each neighbor's id and title."""
         wanted = set(query.keyword_terms(goal))
-        titles = self._views(ids, full=False)
-        return {i: len(wanted & set(query.keyword_terms(titles[i].title))) / max(1, len(wanted)) for i in ids}
+        shown = self._shown(ids)
+        return {i: len(wanted & set(query.keyword_terms(shown[i]))) / max(1, len(wanted)) for i in ids}
+
+    def _shown(self, ids: list[str]) -> dict[str, str]:
+        """What a title-only line shows of each node, its id and title, as plain words to score."""
+        views = self._views(ids, full=False)
+        return {i: f"{i} {views[i].title}".strip() for i in ids}
 
     # path ------------------------------------------------------------------------------------------
 
-    def path(self, session: Session | str, from_id: str, to_id: str, max_hops: int = 4) -> PathResult:
-        """The shortest allowed path between two nodes this session has seen, at most ``max_hops`` long
-        and never longer than the hops left. Costs its length in hops and one item per node."""
-        sid = _sid(session)
-        args = {"session_id": sid, "from_id": from_id, "to_id": to_id, "max_hops": max_hops}
-        return self._run("path", args, sid, lambda s: self._path(s, from_id, to_id, max_hops))
+    def path(
+        self, from_id: str, to_id: str, *, max_hops: int = 4, session: SessionRef = None, client: str = ""
+    ) -> PathResult:
+        """The shortest allowed path between two nodes this question has returned, at most ``max_hops``
+        long and never longer than the hops left. Costs its length in hops, and its lines."""
+        args = {"session": _sid(session), "from_id": from_id, "to_id": to_id, "max_hops": max_hops}
+        return self._run("path", args, session, client, lambda s: self._path(s, from_id, to_id, max_hops))
 
     def _path(self, s: Session, from_id: str, to_id: str, max_hops: int) -> PathResult:
         a = self._seen_label(s, from_id)
@@ -699,11 +765,17 @@ class Edgewise:
         limit = max(1, self.scope.limits.max_hops_per_session)
         if isinstance(max_hops, bool) or not isinstance(max_hops, int) or not 1 <= max_hops <= limit:
             raise EdgewiseError(f"max_hops must be a whole number from 1 to {limit}.")
+        mark = self._mark(s)
         bound = min(max_hops, s.hops_left)
         if bound < 1:
-            self._record(s, "path", [], [], (0, 0, 0), True)
+            spent = self._record(s, "path", [], [], mark, True)
             return PathResult(
-                session_id=s.id, path=None, budget=s.budget, budget_exhausted=True, message=NO_HOPS
+                session_id=s.id,
+                path=None,
+                budget=s.budget,
+                spent=spent,
+                budget_exhausted=True,
+                message=NO_HOPS,
             )
 
         rows = self._q(
@@ -723,25 +795,27 @@ class Edgewise:
             if self._path_ok(nodes, edges):
                 candidates.append((len(edges), nodes, edges))
         if not candidates:
-            self._record(s, "path", [], [], (0, 0, 0), False)
+            spent = self._record(s, "path", [], [], mark, False)
             note = " The hop budget limited the search." if bound < max_hops else ""
             return PathResult(
                 session_id=s.id,
                 path=None,
                 budget=s.budget,
-                message=f"No allowed path within {bound} hops.{note}",
+                spent=spent,
+                message=f"No allowed path within {count(bound, 'hop')}.{note}",
             )
         _, nodes, edges = min(candidates)
         views = self._views(nodes, full=False)
-        ordered = [views[n] for n in nodes]
-        items = len(ordered)
-        chars = sum(len(v.model_dump_json()) for v in ordered)
+        found = PathView(nodes=[views[n] for n in nodes], edges=edges)
+        drawn = path_lines(found)
+        items, chars = len(drawn), sum(len(line) for line in drawn)
         if items > s.items_left or chars > s.chars_left:
-            self._record(s, "path", [], [], (0, 0, 0), True)
+            spent = self._record(s, "path", [], [], mark, True)
             return PathResult(
                 session_id=s.id,
                 path=None,
                 budget=s.budget,
+                spent=spent,
                 budget_exhausted=True,
                 message=(
                     f"Budget reached: the path has {items} nodes, which do not fit in what is left. "
@@ -751,8 +825,8 @@ class Edgewise:
         s.hops_used += len(edges)
         s.items_used += items
         s.chars_used += chars
-        self._record(s, "path", nodes, edges, (items, chars, len(edges)), False)
-        return PathResult(session_id=s.id, path=PathView(nodes=ordered, edges=edges), budget=s.budget)
+        spent = self._record(s, "path", nodes, edges, mark, False)
+        return PathResult(session_id=s.id, path=found, budget=s.budget, spent=spent)
 
     def _path_ok(self, nodes: list[str], edges: list[tuple[str, str, str]]) -> bool:
         """Check every step of a path against the scope and the region again, independently of the
@@ -773,12 +847,14 @@ class Edgewise:
 
     # answer and why --------------------------------------------------------------------------------
 
-    def answer(self, session: Session | str, text: str, cites: Sequence[str]) -> AnswerResult:
-        """Record the agent's answer and the ids it rests on. Every cited id must have come back in this
-        session. Returns the answer id and its provenance: the walked edges that join the cited nodes."""
-        sid = _sid(session)
-        args = {"session_id": sid, "text": text, "cites": _jsonable_list(cites)}
-        return self._run("answer", args, sid, lambda s: self._answer(s, text, cites))
+    def answer(
+        self, text: str, cites: Sequence[str], *, session: SessionRef = None, client: str = ""
+    ) -> AnswerResult:
+        """Record the agent's answer and the ids it rests on, and end the question. Every cited id must
+        have come back in this question. The answer keeps its provenance, the walked links that join
+        the cited nodes, which ``why`` checks again later."""
+        args = {"session": _sid(session), "text": text, "cites": _jsonable_list(cites)}
+        return self._run("answer", args, session, client, lambda s: self._answer(s, text, cites))
 
     def _answer(self, s: Session, text: str, cites: Sequence[str]) -> AnswerResult:
         if not isinstance(text, str) or not text.strip():
@@ -809,14 +885,17 @@ class Edgewise:
         )
         provenance.save(self._answers, record)
         views = self._views(nodes, full=False)
-        self._record(s, "answer", nodes, edges, (0, 0, 0), False)
-        message = None if ordered else "No ids cited: this answer rests on nothing Edgewise returned."
+        spent = self._record(s, "answer", nodes, edges, self._mark(s), False, record.answer_id)
+        s.ended = True
         return AnswerResult(
             session_id=s.id,
             answer_id=record.answer_id,
+            cites=ordered,
             path=PathView(nodes=[views[n] for n in nodes], edges=edges),
+            calls=len(s.steps),
+            total=Spent(nodes=s.items_used, chars=s.chars_used, hops=s.hops_used),
             budget=s.budget,
-            message=message,
+            spent=spent,
         )
 
     @property
@@ -824,7 +903,8 @@ class Edgewise:
         return self.gate.home.root / "answers"
 
     def why(self, answer_id: str) -> WhyResult:
-        """The path behind an earlier answer, checked again against the store and this grant's scope."""
+        """The path behind an earlier answer, checked again against the store and this grant's scope.
+        It needs no open question: an answer outlives the question that gave it."""
         self._authorize("why", {"answer_id": answer_id})
         record = provenance.load(self._answers, answer_id)
         grant = self.gate.grant
@@ -857,7 +937,9 @@ class Edgewise:
         views = self._views(visible, full=False)
         nodes = [n for n in visible if n in views]
         lost = len(record.edges) - len(holding) + len(record.nodes) - len(nodes)
-        message = f"{lost} part{'s' if lost != 1 else ''} of this path no longer hold." if lost else None
+        message = None
+        if lost:
+            message = f"{count(lost, 'part')} of this path no longer hold{'s' if lost == 1 else ''}."
         body: dict[str, Any] = {
             "session_id": record.session_id,
             "nodes": nodes,
@@ -867,6 +949,7 @@ class Edgewise:
         self.gate.receipt("why", body, "OK")
         return WhyResult(
             answer_id=record.answer_id,
+            session_id=record.session_id,
             text=record.text,
             cites=record.cites,
             path=PathView(nodes=[views[n] for n in nodes], edges=holding),
@@ -892,10 +975,15 @@ class Edgewise:
 
     # Helpers ---------------------------------------------------------------------------------------
 
-    def _check_k(self, k: int) -> None:
+    def _k(self, k: int | None, default: int) -> int:
+        """``k`` as given, or the default; a default never goes past the scope's per-call limit,
+        because a limit in the scope always wins over a default."""
         limit = self.scope.limits.max_items_per_call
+        if k is None:
+            return min(default, limit)
         if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= limit:
             raise EdgewiseError(f"k must be a whole number from 1 to {limit}.")
+        return k
 
     def _labels(self, labels: Sequence[str] | None) -> list[str]:
         if labels is None:
@@ -945,8 +1033,8 @@ class Edgewise:
                 views[node_id] = NodeView(
                     id=node_id,
                     label=label,
-                    title=query.title_line(self.scope, label, raw, fallback=node_id),
-                    props=query.project(self.scope, label, raw) if full else {},
+                    title=query.node_title(self.scope, label, raw),
+                    fields=query.node_fields(self.scope, label, raw) if full else {},
                 )
         return views
 
@@ -980,21 +1068,13 @@ def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
 
 
 __all__ = [
-    "AnswerResult",
-    "Budget",
-    "EdgeView",
+    "MAX_OPEN_QUESTIONS",
     "Edgewise",
     "EdgewiseDenied",
     "EdgewiseError",
-    "FindResult",
-    "NeighborsResult",
-    "NextHopResult",
-    "NodeView",
-    "PathResult",
-    "PathView",
     "Session",
-    "SessionSummary",
-    "WhyResult",
+    "Step",
     "cosine01",
+    "ranked",
     "rrf",
 ]

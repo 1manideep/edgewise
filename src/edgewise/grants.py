@@ -60,7 +60,7 @@ from ratchet_core import (
 
 from .scope import Scope
 
-TOOLS = ("begin", "find", "neighbors", "next_hop", "path", "answer", "why", "end")
+TOOLS = ("find", "walk", "path", "answer", "why")
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 GRANT_VERSION = 2
 
@@ -269,6 +269,10 @@ class Grant:
     def load(cls, path: str | Path) -> Grant:
         try:
             body = json.loads(Path(path).read_text())
+            if body.get("version") == 1:
+                # Version 1 named the eight v1 tools and had no region; its token cannot be narrowed
+                # into a v2 grant, so the owner issues a new one.
+                raise GrantError(f"{path} is a grant for the v1 tools; issue a new one.")
             if body.get("version") != GRANT_VERSION:
                 raise GrantError(f"{path} is from another version of Edgewise; issue a new grant.")
             return cls(
