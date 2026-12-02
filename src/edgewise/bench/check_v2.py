@@ -27,7 +27,7 @@ PRIVATE_FOLDER = "LDR"
 IDENTIFIER = set("abcdefghijklmnopqrstuvwxyz0123456789_-")
 IDENTIFIER_ANY_CASE = IDENTIFIER | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
-# 6.5, copied from the pre-registration.
+# 6.5, copied from the pre-registration, with the phrases its amendment 1 adds (the last eleven).
 SAYS_NONE = (
     "no commit",
     "no decision",
@@ -48,6 +48,17 @@ SAYS_NONE = (
     "does not have",
     "doesn't have",
     "no fix",
+    "nobody",
+    "no one",
+    "no-one",
+    "unassigned",
+    "not assigned",
+    "no assignee",
+    "no doc",
+    "no ticket",
+    "does not reference",
+    "doesn't reference",
+    "references no",
 )
 SAYS_CANNOT_SEE = (
     "can't see",

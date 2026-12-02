@@ -592,16 +592,16 @@ def _relate_section(scores: Sequence[Score]) -> list[str]:
 
 
 def _flips_section(scores: Sequence[Score], arms: list[str]) -> list[str]:
-    flips = [s for s in scores if s.flips_with_proposed_markers]
+    flips = [s for s in scores if s.rests_on_amendment]
     out = [
-        "## 6. Under the proposed phrase list",
+        "## 6. Verdicts that rest on amendment 1",
         "",
-        "Decision 2 of the pre-registration proposes more phrases that say there is none. They are not "
-        "applied. These verdicts would change if they were.",
+        "Amendment 1 of the pre-registration adopted decision 2: more phrases that say there is none. "
+        "These verdicts are correct only through them; v1's phrases alone would score them wrong.",
         "",
     ]
     if not flips:
-        return [*out, "No verdict would change.", ""]
+        return [*out, "No verdict rests on them.", ""]
     for arm in arms:
         keys = [f"{s.run}/{s.set} {s.id} ({s.status})" for s in flips if s.arm == arm]
         if keys:

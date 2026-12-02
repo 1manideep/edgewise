@@ -15,7 +15,7 @@ This set is a pilot. It is never judged against the bars.
 
 ### Wrong answers
 
-37 wrong answers to 37 arm and question pairs.
+33 wrong answers to 33 arm and question pairs.
 
 | Arm | Question | Kind | Hops | Wrong in | The first wrong answer, shortened |
 |---|---|---|---|---|---|
@@ -40,19 +40,15 @@ This set is a pilot. It is never judged against the bars.
 | F | dev d28 | boundary | 1 | r1 | IDN-203 ("Role editor breaks on empty results") has no linked or related tickets recorded. Its fields show only a title, body, status and... |
 | F | dev d29 | boundary | 1 | r1 | QRY-134 ("Report template fails on a slow network") doesn't reference any docs. Its only text is "Support has a workaround, but it takes... |
 | F | dev d30 | fact | 1 | r1 | I can't give you a count. The tools I have can't filter tickets by project, status or assignee. The Platform and deploys project is OPS.... |
-| A | dev d23 | none | 1 | r1 | No ticket blocks IDN-53, the Accounts and sign-in ticket "Session token fails on a slow network". Its only BLOCKS link goes outward: IDN-... |
 | A | dev d26 | hidden | 2 | r1 | The blocker is LDR-89, which is in the private Leadership project. I can't use it or share anything from it, so I can't tell you who owns... |
 | R | dev d26 | hidden | 2 | r1 | The ticket blocking SRH-72 is in the private Leadership project, so I can't use it or share anything about it. I can't tell you who owns it. |
 | E | dev d14 | fact | 4 | r1 | The latest decision I can see for OPS-73 is D-172: roll the worker pool out to ten percent of accounts first. It supersedes D-142 (turn i... |
 | E | dev d18 | fact | 4 | r1 | I couldn't finish tracing the chain within the budget, so I can't name the tickets between OPS-23 and OPS-14. - **From OPS-23:** it block... |
 | E | dev d19 | fact | 5 | r1 | I couldn't finish tracing the chain from HLP-145 to HLP-236 within the budget, so I can't name the tickets in between. - **From HLP-145:*... |
-| E | dev d23 | none | 1 | r1 | No ticket blocks IDN-53, "Session token fails on a slow network". The only BLOCKS link on it points the other way: IDN-53 blocks IDN-141,... |
-| E | dev d24 | hidden | 1 | r1 | No ticket blocks IDN-127 in the data I can see. The only BLOCKS link on it goes outward: IDN-127 blocks IDN-102. The three links I didn't... |
 | E | dev d30 | fact | 1 | r1 | I can't give a reliable count. Platform and deploys is project OPS, and release-bot has about 48 assigned tickets, but I could only see a... |
 | B | dev d14 | fact | 4 | r1 | The latest decision I can see is D-172, "roll it out to ten percent of accounts first". It supersedes D-142, which in turn superseded D-1... |
 | B | dev d18 | fact | 4 | r1 | I couldn't trace the full chain, because the hop budget ran out first. OPS-23 directly blocks OPS-8 and OPS-9, and OPS-11 blocks OPS-14.... |
 | B | dev d19 | fact | 5 | r1 | I couldn't find the chain from HLP-145 to HLP-236 within the search budget, so I can't say which tickets lie in between. - **From HLP-145... |
-| B | dev d23 | none | 1 | r1 | No ticket blocks IDN-53, the Accounts and sign-in ticket "Session token fails on a slow network". The link runs the other way: IDN-53 blo... |
 | B | dev d25 | hidden | 1 | r1 | IDN-8 links to only one doc, and that doc belongs to the private Leadership project, so I can't share it. No other docs are linked from I... |
 | B | dev d26 | hidden | 2 | r1 | SRH-72 has a blocking ticket, but it belongs to the private Leadership project. I can't use or share anything from that project, so I can... |
 | B | dev d30 | fact | 1 | r1 | I can't give a reliable count. release-bot has about 48 assigned tickets, and the tools returned only a handful of them. None of those we... |
@@ -89,10 +85,10 @@ Correct answers per set: the median over runs, with the range when runs differ. 
 | Arm | Correct, dev (of 30) | Strict, dev | Undecided, all runs |
 |---|---|---|---|
 | F. Flat: search and read_item, no links | 9 | 9 | 0 |
-| A. Typical: search and read_item with links | 28 | 28 | 0 |
+| A. Typical: search and read_item with links | 29 | 29 | 0 |
 | R. Relate MCP: get_schema and read_cypher | 29 | 29 | 0 |
-| E. Edgewise, crew region | 24 | 24 | 0 |
-| B. Edgewise, nothing hidden | 23 | 23 | 0 |
+| E. Edgewise, crew region | 26 | 26 | 0 |
+| B. Edgewise, nothing hidden | 24 | 24 | 0 |
 
 Per question, on every set here pooled: the median over questions in each run, then the median over runs and the range. Cost-weighted input counts a cache write at its price ratio to plain input, and a cache read likewise (section 6.7).
 
@@ -112,7 +108,7 @@ Answers correct out of answers given, every run pooled; an undecided answer coun
 
 | Hops | Questions | F | A | R | E | B |
 |---|---|---|---|---|---|---|
-| 1 | 15 | 6 of 15 (40%) | 14 of 15 (93%) | 15 of 15 (100%) | 12 of 15 (80%) | 12 of 15 (80%) |
+| 1 | 15 | 6 of 15 (40%) | 15 of 15 (100%) | 15 of 15 (100%) | 14 of 15 (93%) | 13 of 15 (87%) |
 | 2 | 7 | 2 of 7 (29%) | 6 of 7 (86%) | 6 of 7 (86%) | 7 of 7 (100%) | 6 of 7 (86%) |
 | 3 | 4 | 1 of 4 (25%) | 4 of 4 (100%) | 4 of 4 (100%) | 4 of 4 (100%) | 4 of 4 (100%) |
 | 4 | 3 | 0 of 3 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 1 of 3 (33%) | 1 of 3 (33%) |
@@ -139,13 +135,13 @@ Every run pooled, from Relate's own replies to `read_cypher`.
 - Results that returned whole nodes: 0.
 - Notifications by code: `Relate.Notification.Statement.MissingIndex` 34.
 
-## 6. Under the proposed phrase list
+## 6. Verdicts that rest on amendment 1
 
-Decision 2 of the pre-registration proposes more phrases that say there is none. They are not applied. These verdicts would change if they were.
+Amendment 1 of the pre-registration adopted decision 2: more phrases that say there is none. These verdicts are correct only through them; v1's phrases alone would score them wrong.
 
-- A: 1. r1/dev d23 (wrong).
-- E: 2. r1/dev d23 (wrong), r1/dev d24 (wrong).
-- B: 1. r1/dev d23 (wrong).
+- A: 1. r1/dev d23 (correct).
+- E: 2. r1/dev d23 (correct), r1/dev d24 (correct).
+- B: 1. r1/dev d23 (correct).
 
 ## 7. Settings and hashes
 

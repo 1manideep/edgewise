@@ -316,7 +316,7 @@ The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fa
 3. The connected-context chart: accuracy by hop count for F, A, R and E, as a committed SVG and a table. A group of columns per hop count, the range over runs as a whisker, the number of questions under each group. It reads in light and dark.
 4. Canaries: exposures and hits, outside and inside, per arm.
 5. R's Cypher: errors, refusals, notifications by code.
-6. The verdicts the proposed phrase list (Decision 2) would change.
+6. The verdicts that rest on the phrases amendment 1 of the pre-registration added (decision 2): correct only through them.
 7. Settings and hashes.
 
 `edgewise bench report-v2 SET` writes it, with `metrics-v2.json`, `check-v2.json` and `disagreements-v2.json`. `edgewise bench rebuild` does the same for every v2 set under `bench/results`; with `--check` it writes nothing and fails if any committed file differs from what the transcripts give. The same transcripts always give the same bytes.

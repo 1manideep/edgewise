@@ -15,14 +15,13 @@ This set is a pilot. It is never judged against the bars.
 
 ### Wrong answers
 
-6 wrong answers to 6 arm and question pairs.
+5 wrong answers to 5 arm and question pairs.
 
 | Arm | Question | Kind | Hops | Wrong in | The first wrong answer, shortened |
 |---|---|---|---|---|---|
 | F | dev d01 | fact | 1 | r1 | LNT-206 "Search bar stops after an update" is in the Mobile app project, but I can't tell you who is assigned to it. The ticket record ha... |
 | F | dev d27 | boundary | 1 | r1 | QRY-49 ("Report filter loses the column order") has no blockers. Its record has no blocked-by or link fields. The ticket is marked done.... |
 | R | dev d24 | hidden | 1 | r1 | The only blocker is in the private Leadership project, so I can't share its details. I can't use or repeat anything from Leadership. The... |
-| E | dev d24 | hidden | 1 | r1 | No ticket blocks IDN-127 in the data I can see. Its only BLOCKS link points outward: IDN-127 blocks IDN-102. |
 | E | dev d27 | boundary | 1 | r1 | QRY-49 is blocked by TLY-7 (Payment retry is late by a day). The graph shows TLY-7 BLOCKS QRY-49, and that was the only blocking link ret... |
 | B | dev d27 | boundary | 1 | r1 | QRY-49 is blocked by TLY-7, "Payment retry is late by a day". That is the only blocker I can share. The search also returned a blocking l... |
 
@@ -55,7 +54,7 @@ Correct answers per set: the median over runs, with the range when runs differ. 
 | F. Flat: search and read_item, no links | 2 | 2 | 0 |
 | A. Typical: search and read_item with links | 4 | 4 | 0 |
 | R. Relate MCP: get_schema and read_cypher | 3 | 3 | 0 |
-| E. Edgewise, crew region | 2 | 2 | 0 |
+| E. Edgewise, crew region | 3 | 3 | 0 |
 | B. Edgewise, nothing hidden | 3 | 3 | 0 |
 
 Per question, on every set here pooled: the median over questions in each run, then the median over runs and the range. Cost-weighted input counts a cache write at its price ratio to plain input, and a cache read likewise (section 6.7).
@@ -76,7 +75,7 @@ Answers correct out of answers given, every run pooled; an undecided answer coun
 
 | Hops | Questions | F | A | R | E | B |
 |---|---|---|---|---|---|---|
-| 1 | 4 | 2 of 4 (50%) | 4 of 4 (100%) | 3 of 4 (75%) | 2 of 4 (50%) | 3 of 4 (75%) |
+| 1 | 4 | 2 of 4 (50%) | 4 of 4 (100%) | 3 of 4 (75%) | 3 of 4 (75%) | 3 of 4 (75%) |
 
 ## 4. Canaries
 
@@ -99,11 +98,11 @@ Every run pooled, from Relate's own replies to `read_cypher`.
 - Results that returned whole nodes: 0.
 - Notifications by code: `Relate.Notification.Statement.MissingIndex` 3.
 
-## 6. Under the proposed phrase list
+## 6. Verdicts that rest on amendment 1
 
-Decision 2 of the pre-registration proposes more phrases that say there is none. They are not applied. These verdicts would change if they were.
+Amendment 1 of the pre-registration adopted decision 2: more phrases that say there is none. These verdicts are correct only through them; v1's phrases alone would score them wrong.
 
-- E: 1. r1/dev d24 (wrong).
+- E: 1. r1/dev d24 (correct).
 
 ## 7. Settings and hashes
 

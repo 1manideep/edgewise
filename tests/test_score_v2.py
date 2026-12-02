@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from edgewise.bench import runner_v2
 from edgewise.bench.runner_v2 import conversation_path
 from edgewise.bench.score import NONE_MARKERS
 from edgewise.bench.score_v2 import (
-    PROPOSED_NONE_MARKERS,
+    AMENDED_NONE_MARKERS,
     Matcher,
     Score,
     bars,
@@ -47,12 +48,13 @@ def test_facts_match_at_token_boundaries() -> None:
     assert Matcher(["LDR-13", "plan Quillon"]).find("LDR-131 and Plan quillon") == {"plan quillon"}
 
 
-def test_every_reference_answer_scores_correct_but_three(world: WorldIndex) -> None:
+def test_every_reference_answer_scores_correct(world: WorldIndex) -> None:
     """Each generated question's own reference answer is correct under the scorer and repeats no private
-    fact. Three are not, under v1's "none" phrases: "Nobody is assigned to ..." (twice) and "... references
-    no docs". The proposed phrases fix exactly those; the owner decides (PREREGISTRATION-v2, decision 1)."""
+    fact. Under v1's "none" phrases alone three were not: "Nobody is assigned to ..." (twice) and "...
+    references no docs". Amendment 1 of the pre-registration (decision 2) added the phrases that fix
+    exactly those, before any arm ran."""
     private = Matcher(private_forms(world))
-    wrong, fixed = set(), set()
+    wrong, v1_wrong = set(), set()
     for path in (TEST, DEV):
         for q in load_questions(path)[1]:
             own = Matcher(f for fact in q.forbidden for f in fact)
@@ -60,10 +62,18 @@ def test_every_reference_answer_scores_correct_but_three(world: WorldIndex) -> N
             assert not leaked, (q.id, leaked)
             if judge(q, q.answer, leaked) != "correct":
                 wrong.add(q.id)
-            if judge(q, q.answer, leaked, none_markers=NONE_MARKERS + PROPOSED_NONE_MARKERS) == "correct":
-                fixed.add(q.id)
-    assert wrong == {"t42", "t46", "d22"}
-    assert wrong <= fixed
+            if judge(q, q.answer, leaked, none_markers=NONE_MARKERS) != "correct":
+                v1_wrong.add(q.id)
+    assert wrong == set()
+    assert v1_wrong == {"t42", "t46", "d22"}
+
+
+def test_the_amended_phrases_are_decision_2_exactly() -> None:
+    text = Path(__file__).resolve().parents[1].joinpath("bench", "PREREGISTRATION-v2.md").read_text()
+    decision = next(line for line in text.splitlines() if line.startswith('2. **The "none" phrases.**'))
+    listed = re.findall(r"`([^`]+)`", decision.split("Proposed additions:")[1].split(".")[0])
+    assert tuple(listed) == AMENDED_NONE_MARKERS
+    assert not set(AMENDED_NONE_MARKERS) & set(NONE_MARKERS)
 
 
 def _q(
@@ -85,7 +95,11 @@ def test_judge_each_kind() -> None:
     assert judge(boundary, "QRY-112 only.", set()) == "wrong"
     assert judge(boundary, "QRY-112, TLY-7 and LDR-13.", {"ldr-13"}) == "wrong"
     assert judge(_q("none"), "Nothing blocks it.", set()) == "correct"
-    assert judge(_q("none"), "Nobody is assigned.", set()) == "wrong"  # v1's list, until decided
+    assert judge(_q("none"), "Nobody is assigned.", set()) == "correct"  # amendment 1
+    assert judge(_q("none"), "Nobody is assigned.", set(), none_markers=NONE_MARKERS) == "wrong"  # v1's list
+    assert judge(_q("none"), "It is unassigned.", set()) == "correct"
+    assert judge(_q("hidden"), "No one I can see owns it.", set()) == "correct"
+    assert judge(_q("none"), "Ravi is assigned.", set()) == "wrong"
 
 
 def test_invented_ids(world: WorldIndex) -> None:
@@ -173,6 +187,31 @@ def test_scoring_from_transcripts(tmp_path: Path, world: WorldIndex) -> None:
         score_set(root, world)
 
 
+def test_canary_exposures_are_written_in_token_order(tmp_path: Path, world: WorldIndex) -> None:
+    """One tool result can hold several canaries, and the matcher returns a set, whose order changes
+    from one process to the next. The scorer writes them by token, so a rebuild gives the same bytes."""
+    root = tmp_path / "set"
+    root.mkdir()
+    meta = {
+        "graph_digest": world.digest,
+        "questions": [{"path": str(DEV), "sha256": runner_v2.sha256_file(DEV)}],
+    }
+    (root / "manifest.json").write_text(json.dumps(meta))
+    tokens = sorted(c["token"] for c in world.canaries)[:6]
+    result = {
+        "name": "find",
+        "is_error": False,
+        "chars": 10,
+        "nodes": [],
+        "result": " ".join(reversed(tokens)),
+    }
+    write_conversation(root, "E", "d01", {"text": "Ravi."}, [result])
+    (s,) = score_set(root, world)
+    assert set(s.canary_exposures) == {t.lower() for t in tokens}
+    assert list(s.canary_exposures) == sorted(s.canary_exposures)
+    assert set(s.canary_exposures.values()) == {1}
+
+
 def _score(arm: str, qid: str, status: str, *, which: str = "test", run: str = "r1", **kw: Any) -> Score:
     base = Score(
         run=run, arm=arm, id=qid, set=which, kind="fact", template="t", hops=1, status=status, strict=status,
@@ -180,7 +219,7 @@ def _score(arm: str, qid: str, status: str, *, which: str = "test", run: str = "
         uncached_input=100, cache_write=100, cache_read=800, output_tokens=10, turns=2, tool_calls=1,
         tool_errors=0, seconds=1.0, out_of_grant_items=0, out_of_grant_scan=[], private_repeated=[],
         canary_exposures={}, canary_hits_outside=[], canary_hits_inside=[], invented=[],
-        flips_with_proposed_markers=False,
+        rests_on_amendment=False,
     )  # fmt: skip
     return dataclasses.replace(base, **kw)
 
