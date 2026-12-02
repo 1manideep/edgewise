@@ -58,7 +58,7 @@ cache, so the cold start of a judge's first `edgewise demo` is in the log of eve
 
 ## Where the README no longer matches the code
 
-README.md was not edited. Each item has the line and the fix.
+Items 1 to 6 and 8 were fixed in README.md on branch readme-fixes (each command was run as written). Each item has the line and the fix.
 
 1. **Line 117**, `edgewise import markdown data/demo-graph` "reads it back". `--out` is required, so the command
    exits with `Missing option '--out'`. Fix: `edgewise import markdown data/demo-graph --out rebuilt.rl` (checked:
