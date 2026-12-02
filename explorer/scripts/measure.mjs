@@ -1,0 +1,200 @@
+// Measure the built page in headless Chromium: bytes over the wire, time until the engine is ready,
+// time for the first full walk, and screenshots. Run `npm run build` first.
+//
+//   node scripts/measure.mjs [--runs 3] [--shots DIR] [--port 8832]
+//
+// The page is served from dist/ by a small static server that gzips text and wasm and sends a
+// ten-minute cache header, close to what GitHub Pages does. Each profile loads the page cold (a new
+// browser context, empty cache) `runs` times and reports the median.
+
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { extname, join, normalize, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import { chromium } from "playwright";
+
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+const DIST = resolve(HERE, "../dist");
+const args = process.argv.slice(2);
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : fallback;
+};
+const RUNS = Number(opt("runs", "3"));
+const PORT = Number(opt("port", "8832"));
+const SHOTS = resolve(opt("shots", join(HERE, "../shots")));
+
+if (!existsSync(join(DIST, "index.html"))) {
+  console.error("No dist/index.html: run `npm run build` first.");
+  process.exit(1);
+}
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".wasm": "application/wasm",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+};
+const COMPRESS = new Set([".html", ".js", ".css", ".json", ".wasm"]);
+const gzipped = new Map();
+
+const server = createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+  let file = normalize(join(DIST, path === "/" ? "index.html" : path));
+  if (!file.startsWith(DIST)) {
+    res.writeHead(403).end();
+    return;
+  }
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+  if (!existsSync(file)) {
+    res.writeHead(404).end();
+    return;
+  }
+  const ext = extname(file);
+  let body = readFileSync(file);
+  const headers = { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": "max-age=600" };
+  if (COMPRESS.has(ext) && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
+    if (!gzipped.has(file)) gzipped.set(file, gzipSync(body, { level: 6 }));
+    body = gzipped.get(file);
+    headers["content-encoding"] = "gzip";
+  }
+  res.writeHead(200, { ...headers, "content-length": body.length }).end(body);
+});
+await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
+const URL_ = `http://127.0.0.1:${PORT}/`;
+
+const PROFILES = [
+  { name: "local", conditions: null },
+  // A good home connection: 50 Mbit/s down, 20 ms round trip.
+  { name: "50 Mbit/s, 20 ms", conditions: { latency: 20, downloadThroughput: (50e6 / 8) | 0, uploadThroughput: (10e6 / 8) | 0 } },
+  // A plain 4G phone: 9 Mbit/s down, 85 ms round trip.
+  { name: "9 Mbit/s, 85 ms", conditions: { latency: 85, downloadThroughput: (9e6 / 8) | 0, uploadThroughput: (2e6 / 8) | 0 } },
+];
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+};
+
+async function coldLoad(browser, profile) {
+  const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  if (profile.conditions) await cdp.send("Network.emulateNetworkConditions", { offline: false, ...profile.conditions });
+  const bytes = new Map();
+  page.on("requestfinished", async (request) => {
+    const sizes = await request.sizes().catch(() => null);
+    if (sizes) bytes.set(request.url(), sizes.responseBodySize + sizes.responseHeadersSize);
+  });
+  const t0 = Date.now();
+  await page.goto(URL_);
+  await page.waitForSelector("body[data-ready=true]", { timeout: 120_000 });
+  const wall = Date.now() - t0;
+  const nav = await page.evaluate(() => {
+    const n = performance.getEntriesByType("navigation")[0];
+    return { ready: performance.now(), dcl: n ? n.domContentLoadedEventEnd : 0, timings: window.explorerTimings };
+  });
+  // First walk: press Walk and wait for the why path. Reduced motion takes out the pauses between calls.
+  const w0 = await page.evaluate(() => performance.now());
+  await page.click("#walk");
+  await page.waitForSelector("#why blockquote", { timeout: 60_000 });
+  const walk = (await page.evaluate(() => performance.now())) - w0;
+  const calls = await page.locator("#log > li").count();
+  await page.waitForTimeout(200);
+  const wasmBytes = [...bytes.entries()].filter(([u]) => u.endsWith(".wasm")).reduce((a, [, b]) => a + b, 0);
+  const total = [...bytes.values()].reduce((a, b) => a + b, 0);
+  await context.close();
+  return { ready: nav.ready, wall, dcl: nav.dcl, timings: nav.timings, walk, calls, wasmBytes, total, requests: bytes.size };
+}
+
+async function shots(browser) {
+  mkdirSync(SHOTS, { recursive: true });
+  const out = [];
+  const desktop = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
+  const page = await desktop.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+
+  await page.goto(`${URL_}?scope=no-people&q=${encodeURIComponent((await firstQuestion(page)) ?? "")}`);
+  await page.waitForSelector("body[data-ready=true]");
+  await page.screenshot({ path: join(SHOTS, "1-ready.png") });
+  out.push("1-ready.png");
+
+  await page.click("#walk");
+  await page.waitForSelector("#why blockquote");
+  // Pick a node outside the scope and ask for its neighbors: the engine refuses, with a receipt.
+  const hidden = page.locator(".ledger-row.is-out .mark").first();
+  await hidden.click();
+  await page.click(".actions button:has-text('Neighbors')");
+  await page.waitForSelector(".call.is-refused");
+  await page.screenshot({ path: join(SHOTS, "2-walked.png"), fullPage: true });
+  out.push("2-walked.png");
+
+  await page.click("#chain-status button");
+  await page.locator("#walk-section h3:has-text('Receipts')").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(SHOTS, "3-receipts.png") });
+  out.push("3-receipts.png");
+  await desktop.close();
+
+  const phone = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const mobile = await phone.newPage();
+  mobile.on("pageerror", (e) => errors.push(e.message));
+  await mobile.goto(`${URL_}?scope=project-only`);
+  await mobile.waitForSelector("body[data-ready=true]");
+  await mobile.click("#walk");
+  await mobile.waitForSelector("#why blockquote");
+  // A page wider than the phone makes the browser zoom out, so compare with the device width itself.
+  const overflow = await mobile.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) - 390);
+  await mobile.screenshot({ path: join(SHOTS, "4-phone.png"), fullPage: true });
+  out.push("4-phone.png");
+  await phone.close();
+  return { files: out.map((f) => join(SHOTS, f)), errors, phoneOverflow: overflow };
+}
+
+async function firstQuestion(page) {
+  await page.goto(URL_);
+  await page.waitForSelector("body[data-ready=true]");
+  // A question whose written walk asks about a person: under no-people that part is refused.
+  return page.evaluate(() => {
+    const options = [...document.querySelectorAll("#question option")];
+    const pick = options.find((o) => /who|assign|review/i.test(o.textContent ?? "")) ?? options[0];
+    return pick?.value;
+  });
+}
+
+const browser = await chromium.launch();
+const results = {};
+try {
+  for (const profile of PROFILES) {
+    const runs = [];
+    for (let i = 0; i < RUNS; i++) runs.push(await coldLoad(browser, profile));
+    results[profile.name] = {
+      runs: runs.length,
+      ready_ms: Math.round(median(runs.map((r) => r.ready))),
+      wasm_ms: Math.round(median(runs.map((r) => r.timings.wasm))),
+      bundle_ms: Math.round(median(runs.map((r) => r.timings.bundle))),
+      load_ms: Math.round(median(runs.map((r) => r.timings.load))),
+      first_walk_ms: Math.round(median(runs.map((r) => r.walk))),
+      first_walk_calls: runs[0].calls,
+      transferred_bytes: median(runs.map((r) => r.total)),
+      wasm_transferred_bytes: median(runs.map((r) => r.wasmBytes)),
+      requests: runs[0].requests,
+    };
+    console.log(profile.name, JSON.stringify(results[profile.name]));
+  }
+  results.shots = await shots(browser);
+  console.log("shots", JSON.stringify(results.shots));
+} finally {
+  await browser.close();
+  server.close();
+}
+mkdirSync(SHOTS, { recursive: true });
+writeFileSync(join(SHOTS, "measure.json"), `${JSON.stringify({ chromium: chromium.name(), at: new Date().toISOString(), results }, null, 2)}\n`);
+if (results.shots.errors.length || results.shots.phoneOverflow > 0) process.exitCode = 1;

@@ -357,6 +357,11 @@ export class Walker {
     return found;
   }
 
+  /** A session's state for display, without touching its idle timer (no Python counterpart). */
+  peek(sid: string): Session | undefined {
+    return this.sessions.get(sid);
+  }
+
   end(sid: string): SessionSummary {
     this.authorize("end");
     const s = this.session(sid);

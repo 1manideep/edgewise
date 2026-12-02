@@ -38,3 +38,4 @@ data/pawl-sim/*.rl
 # The browser explorer
 explorer/node_modules/
 explorer/dist/
+explorer/shots/
