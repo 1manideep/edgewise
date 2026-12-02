@@ -163,7 +163,7 @@ def test_find_shows_the_links_a_goal_names_and_counts_the_cut_in_the_region(v2_s
     # three B shows depends on the vectors; that all three are BLOCKS links does not.
     blocks = {"<-BLOCKS- Ticket:TLY-7", "-BLOCKS-> Ticket:QRY-234", "<-BLOCKS- Ticket:QRY-112"}
     assert set(shown["E"]) == blocks
-    assert cut["E"] == "Ticket:QRY-49 has 8 more links, none of type BLOCKS; walk it to see them."
+    assert cut["E"] == "Ticket:QRY-49 has 8 more links, none of type BLOCKS."
     assert len(shown["B"]) == 3
     assert set(shown["B"]) <= blocks | {"<-BLOCKS- Ticket:LDR-13"}
     assert cut["B"] == "Ticket:QRY-49 has 9 more links, 1 of type BLOCKS; walk it to see them."

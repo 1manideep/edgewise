@@ -1152,11 +1152,15 @@ def _cut_note(
 ) -> str:
     """The line find adds when it attached fewer of the top node's links than the node has: how many
     more, and how many of those are of a type the goal names. ``edges`` are the node's allowed links
-    in the region, so a hidden link never counts."""
+    in the region, so a hidden link never counts. It asks for a walk only when one could show more of
+    what the goal names: after "none of type ..." a walk would spend a hop on links the goal does not
+    ask about."""
     note = f"{node_id} has {count(len(edges) - len(shown), 'more link')}"
     if named:
         left = sum(1 for t, _, _ in edges if t in named) - sum(1 for e in shown if e.type in named)
-        note += f", {left or 'none'} of type {' or '.join(named)}"
+        if not left:
+            return f"{note}, none of type {' or '.join(named)}."
+        note += f", {left} of type {' or '.join(named)}"
     return f"{note}; walk it to see them."
 
 
