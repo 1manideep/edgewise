@@ -36,14 +36,13 @@ from .protocol import (
     REFUSED,
     RELAY_PATH,
     REPLACED,
-    REQUEST_HEADERS,
-    RESPONSE_HEADERS,
     RESPONSE_TYPES,
     VERSION,
     Limits,
     ProtocolError,
     check_hashes,
     dumps,
+    forwarded_headers,
     link_hash,
     loads,
     new_nonce,
@@ -54,6 +53,8 @@ from .protocol import (
 OFFLINE = "This home base is not connected. Start edgewise relay connect on that computer."
 NOT_FOUND = "Not found."
 BUSY = "The home base is busy. Try again in a moment."
+STREAMS_FULL = "Too many live views are open. Try again in a minute."
+EVENTS_PATH = "/api/events"  # the demo UI's live view, the only response here that stays open
 TIMED_OUT = "The home base did not answer in time."
 DROPPED = "The home base disconnected."
 BAD_ANSWER = "The home base sent an answer the relay cannot pass on."
@@ -147,7 +148,8 @@ def check_reply(frame: dict[str, Any], limits: Limits) -> Reply:
     content_type = headers.get("content-type", "")
     if (data or content_type) and not content_type.startswith(RESPONSE_TYPES):
         return Reply.error(502, BAD_ANSWER)
-    extra = {k: v for k, v in headers.items() if k in RESPONSE_HEADERS and k != "content-type"}
+    passed = forwarded_headers(headers.items(), response=True)
+    extra = {k: v for k, v in passed.items() if k != "content-type"}
     return Reply(status, data, content_type or "application/json", extra)
 
 
@@ -299,6 +301,7 @@ class RelayService:
         self.limits = limits or Limits()
         self.demo = demo
         self.ui = ui
+        self.streams = 0
         self.trusted_proxies = trusted_proxies
         self.hub = Hub(self.limits, hosts=hosts, allow=allow, clock=clock)
         self.per_address = SlidingWindow(self.limits.per_address_per_minute, clock=clock)
@@ -349,9 +352,35 @@ class RelayService:
         elif path.startswith("/mcp/") and self.demo is not None:
             await self._demo(scope, receive, send)
         elif self.ui is not None and not path.startswith(("/mcp/", "/r/")):
-            await self.ui(scope, receive, send)
+            await self._ui(self.ui, scope, receive, send)
         else:
             await Reply.error(404, NOT_FOUND)(send)
+
+    async def _ui(self, ui: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+        """The demo UI. Its live view is a stream, so how many are open and for how long are capped."""
+        if scope["path"] != EVENTS_PATH:
+            await ui(scope, receive, send)
+            return
+        if self.streams >= self.limits.max_streams:
+            await Reply.error(503, STREAMS_FULL, **{"retry-after": "30"})(send)
+            return
+        started = False
+
+        async def tracked(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        self.streams += 1
+        try:
+            async with asyncio.timeout(self.limits.stream_seconds):
+                await ui(scope, receive, tracked)
+        except TimeoutError:
+            if started:  # end the response cleanly; EventSource reconnects by itself
+                with suppress(OSError):
+                    await send({"type": "http.response.body", "body": b"", "more_body": False})
+        finally:
+            self.streams -= 1
 
     async def _body(self, scope: Scope, receive: Receive, send: Send) -> bytes | None:
         if scope["method"] != "POST":
@@ -379,11 +408,8 @@ class RelayService:
             except UnicodeDecodeError:
                 reply = Reply.error(400, "The request body is not UTF-8 text.")
             else:
-                headers = {
-                    k.decode("latin-1"): v.decode("latin-1")
-                    for k, v in scope.get("headers", [])
-                    if k.decode("latin-1") in REQUEST_HEADERS
-                }
+                pairs = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in scope.get("headers", [])]
+                headers = forwarded_headers(pairs)
                 reply = await self.hub.forward(match[1], match[2], headers, text)
         await reply(send)
         log_event("relay_request", route="relay", status=reply.status, ms=_ms(started))

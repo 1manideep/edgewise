@@ -30,14 +30,13 @@ from .protocol import (
     LINK_SECRET,
     REFUSED,
     REPLACED,
-    REQUEST_HEADERS,
-    RESPONSE_HEADERS,
     UNSUPPORTED,
     HomeKey,
     Limits,
     ProtocolError,
     connect_url,
     dumps,
+    forwarded_headers,
     link_hash,
     loads,
     relay_host,
@@ -176,10 +175,8 @@ class LocalMcp:
             nonlocal status, size
             if message["type"] == "http.response.start":
                 status = int(message["status"])
-                for k, v in message.get("headers", []):
-                    name = k.decode("latin-1").lower()
-                    if name in RESPONSE_HEADERS:
-                        out_headers[name] = v.decode("latin-1")
+                pairs = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in message.get("headers", [])]
+                out_headers.update(forwarded_headers(pairs, response=True))
             elif message["type"] == "http.response.body":
                 chunk = message.get("body", b"")
                 size += len(chunk)
@@ -361,7 +358,7 @@ class HomeBase:
             return _error(404, "Not found.")
         if not isinstance(body, str) or len(body.encode()) > self.limits.max_body:
             return _error(413, "The request is too large.")
-        clean = {k: v for k, v in (headers or {}).items() if k in REQUEST_HEADERS and isinstance(v, str)}
+        clean = forwarded_headers(headers.items() if isinstance(headers, dict) else [])
         if self.before_request is not None:
             await self.before_request()
         try:

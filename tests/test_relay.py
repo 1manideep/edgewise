@@ -26,6 +26,7 @@ from edgewise.relay.protocol import (
     ProtocolError,
     check_hashes,
     connect_url,
+    forwarded_headers,
     home_id_for,
     link_hash,
     new_nonce,
@@ -75,6 +76,30 @@ def test_relay_urls() -> None:
     assert relay_host("https://Relay.Example:443/") == "relay.example"
     with pytest.raises(ValueError):
         connect_url("ftp://relay.example")
+
+
+def test_only_mcp_headers_cross_the_relay() -> None:
+    sent = [
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+        ("Mcp-Method", "tools/call"),
+        ("Mcp-Name", "find"),
+        ("Mcp-Param-Region", "x"),
+        ("Cookie", "a=b"),
+        ("Authorization", "Bearer t"),
+        ("X-Forwarded-For", "1.2.3.4"),
+        ("Mcp-Huge", "x" * 2000),
+        ("mcp-bad name", "x"),
+    ]
+    assert forwarded_headers(sent) == {
+        "content-type": "application/json",
+        "accept": "application/json, text/event-stream",
+        "mcp-method": "tools/call",
+        "mcp-name": "find",
+        "mcp-param-region": "x",
+    }
+    assert "accept" not in forwarded_headers(sent, response=True)
+    assert len(forwarded_headers([(f"mcp-x{i}", "v") for i in range(100)])) == 32
 
 
 def test_the_home_key_file_is_private_and_kept_unless_rotated(tmp_path: Path) -> None:
@@ -243,7 +268,7 @@ def test_per_address_limit_behind_cloud_runs_front_end(store_path: Path, tmp_pat
         rpc = Rpc(client, "/mcp/owner")
 
         def call(xff: str) -> int:
-            return int(rpc.raw("tools/list", **{"X-Forwarded-For": xff}).status_code)
+            return int(rpc.raw("tools/list", None, **{"X-Forwarded-For": xff}).status_code)
 
         assert [call("1.1.1.1"), call("7.7.7.7, 1.1.1.1"), call("8.8.8.8, 1.1.1.1")] == [200, 200, 429]
         assert call("2.2.2.2") == 200  # another client behind the same front end has its own budget

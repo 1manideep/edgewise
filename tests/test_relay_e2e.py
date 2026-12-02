@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import threading
+import time
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from mcp.client.client import Client
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
+from edgewise import Home
 from edgewise.mcp_server import Links
 from edgewise.relay.home import RelayLinks
 from edgewise.relay.logs import quiet_noisy_loggers
@@ -31,7 +33,8 @@ from edgewise.relay.protocol import (
     link_hash,
     relay_host,
 )
-from edgewise.relay.service import OFFLINE, RelayService
+from edgewise.relay.service import OFFLINE, RelayService, build_service
+from tests.conftest import SCOPES
 from tests.relay_support import HomeThread, RelayThread, add_relay_link, make_home, run, wait_for
 
 H = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -51,7 +54,7 @@ def call(url: str, tool: str, **args: Any) -> dict[str, Any]:
 
 async def walk(url: str, mode: str) -> dict[str, Any]:
     """A full walk under no-people with the official client."""
-    async with Client(url, mode=mode) as client:  # type: ignore[arg-type]
+    async with Client(url, mode=mode) as client:  # type: ignore[arg-type,unused-ignore]
         tools = sorted(t.name for t in (await client.list_tools()).tools)
         begun = (
             await client.call_tool("begin", {"question": "who decided how exports run?"})
@@ -76,6 +79,7 @@ async def walk(url: str, mode: str) -> dict[str, Any]:
             "answer_id": answered.structured_content["answer_id"],
             "hidden_error": hidden.is_error,
             "ended": ended.structured_content,
+            "version": client.protocol_version,
         }
 
 
@@ -101,7 +105,53 @@ def test_the_official_client_walks_a_scoped_region_through_the_relay(
     assert result["top"] == "Ticket:ATL-1"
     assert result["answer_id"]
     assert result["hidden_error"]  # a hidden id is an error, never a node
+    # The modern era checks Mcp-Method against the body, so it works only if the relay forwards it.
+    assert result["version"] == ("2026-07-28" if mode == "auto" else "2025-11-25")
     assert result["ended"]["steps"] >= 3  # find, find, answer; the refused hop is not a step
+
+
+MODERN = "2026-07-28"
+
+
+def modern_post(url: str, method: str, **params: Any) -> httpx.Response:
+    """One 2026-07-28 request, with the routing header the modern era checks against the body."""
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": MODERN,
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {**params, "_meta": meta}}
+    headers = {**H, "Mcp-Method": method, "Mcp-Protocol-Version": MODERN}
+    return httpx.post(url, json=body, headers=headers, timeout=15)
+
+
+def _refuses_listen(link: str) -> None:
+    found = modern_post(link, "server/discover")
+    assert found.status_code == 200, found.text
+    assert found.json()["result"]["capabilities"]["tools"]["listChanged"] is False
+    started = time.monotonic()
+    listen = modern_post(link, "subscriptions/listen", notifications={"toolsListChanged": True})
+    assert time.monotonic() - started < 2.0  # answered, not held until a timeout
+    assert listen.status_code == 404
+    assert listen.json()["error"]["code"] == -32601
+
+
+def test_no_listen_stream_holds_a_relay_slot(relay: RelayThread, store_path: Path, tmp_path: Path) -> None:
+    """Nothing changes while a client is connected: no listen stream is offered; one is refused at once."""
+    home = make_home(tmp_path / "home", store_path)
+    link = add_relay_link(home, relay.url)
+    with HomeThread(store_path, home, relay.url, **QUICK) as hb:
+        hb.wait_connected()
+        _refuses_listen(link)
+        assert all(not conn.pending for conn in relay.service.hub.homes.values())
+
+
+def test_no_listen_stream_holds_a_demo_request(store_path: Path, tmp_path: Path) -> None:
+    manifest = tmp_path / "demo-links.toml"
+    manifest.write_text(f'[links.owner]\nscope = "{SCOPES / "open.toml"}"\n')
+    service = build_service(home=Home(tmp_path / "home"), demo_store=store_path, manifest=manifest, ui=False)
+    with RelayThread(service) as demo:
+        _refuses_listen(f"{demo.url}/mcp/owner")
 
 
 def test_home_base_offline_then_online(relay: RelayThread, store_path: Path, tmp_path: Path) -> None:
@@ -249,7 +299,9 @@ def test_backpressure_refuses_past_the_in_flight_cap(store_path: Path, tmp_path:
             ]
             for t in threads:
                 t.start()
-            wait_for(lambda: len(relay.service.hub.homes[hb.base.home_id].pending) == 2, what="two in flight")
+            base = hb.base
+            assert base is not None
+            wait_for(lambda: len(relay.service.hub.homes[base.home_id].pending) == 2, what="two in flight")
             busy = post(link)
             assert busy.status_code == 503
             assert busy.headers["retry-after"] == "1"
@@ -332,7 +384,10 @@ async def _hello_closes(relay_url: str, frame_for: Any, **kwargs: Any) -> int:
 def test_hellos_that_are_refused(relay: RelayThread) -> None:
     key = HomeKey.generate()
     host = relay_host(relay.url)
-    good = lambda nonce: key.hello(nonce, host, [], "t")  # noqa: E731
+
+    def good(nonce: str) -> dict[str, Any]:
+        return key.hello(nonce, host, [], "t")
+
     assert run(_hello_closes(relay.url, lambda n: key.hello(n, "evil.example", [], "t"))) == REFUSED
     assert run(_hello_closes(relay.url, lambda n: {**good(n), "sig": good("x" * 43)["sig"]})) == REFUSED
     assert run(_hello_closes(relay.url, lambda n: {**good(n), "v": 9})) == UNSUPPORTED
@@ -372,3 +427,32 @@ def test_a_full_walk_logs_no_question_secret_or_home_id(
     assert "relay_request" in text  # the relay's own events were captured
     for needle in ("zebra-quartz", secret, link_hash(secret), home_id, "/r/"):
         assert needle not in text, needle
+
+
+def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tmp_path: Path) -> None:
+    """A browser tab left open holds a request; the cap keeps tabs from taking every slot."""
+    manifest = tmp_path / "demo-links.toml"
+    manifest.write_text(f'[links.owner]\nscope = "{SCOPES / "open.toml"}"\n')
+    service = build_service(
+        home=Home(tmp_path / "home"),
+        demo_store=store_path,
+        manifest=manifest,
+        scopes=SCOPES,
+        limits=Limits(max_streams=1, stream_seconds=1.0),
+    )
+    with RelayThread(service) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
+        started = time.monotonic()
+        with http.stream("GET", "/api/events") as live:
+            assert live.status_code == 200
+            lines = live.iter_lines()
+            assert next(lines) == "event: hello"
+            second = http.get("/api/events")
+            assert second.status_code == 503
+            assert second.headers["retry-after"] == "30"
+            assert http.get("/api/agents").status_code == 200  # the rest of the UI is not held up
+            for _ in lines:  # the relay ends the stream at the deadline
+                pass
+        assert 0.9 < time.monotonic() - started < 5.0
+        wait_for(lambda: service.streams == 0, what="the stream slot to free")
+        with http.stream("GET", "/api/events") as again:
+            assert again.status_code == 200

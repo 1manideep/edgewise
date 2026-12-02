@@ -110,7 +110,12 @@ Resolve = Callable[[Context[Any, Any]], Awaitable[Worker]]
 
 
 def build_server(resolve: Resolve) -> MCPServer[Any]:
-    server: MCPServer[Any] = MCPServer(name="edgewise", instructions=INSTRUCTIONS, version=__version__)
+    server: MCPServer[Any] = MCPServer(
+        name="edgewise",
+        instructions=INSTRUCTIONS,
+        version=__version__,
+        subscriptions=False,  # nothing here changes while a client is connected, so no listen streams
+    )
 
     @server.tool(
         name="begin",

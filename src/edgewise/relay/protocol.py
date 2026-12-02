@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -41,9 +42,25 @@ FULL = 4008
 UNSUPPORTED = 4009
 FINAL_CLOSE_CODES = frozenset({REPLACED, REFUSED, UNSUPPORTED})
 
-REQUEST_HEADERS = ("content-type", "accept", "mcp-protocol-version")
-RESPONSE_HEADERS = ("content-type", "mcp-session-id")
+# MCP's own headers all start with mcp- (Mcp-Protocol-Version, Mcp-Session-Id, and since 2026-07-28
+# Mcp-Method, Mcp-Name and Mcp-Param-*, which the server checks against the body), so those pass, with
+# caps. Nothing else does: no cookie, no authorization, no client address.
+MAX_FORWARDED_HEADERS = 32
+MAX_HEADER_VALUE = 1024
 RESPONSE_TYPES = ("application/json", "text/event-stream")
+
+
+def forwarded_headers(pairs: Iterable[tuple[str, str]], *, response: bool = False) -> dict[str, str]:
+    """The headers that cross the relay: content-type (and accept, on a request) and MCP's own."""
+    plain = ("content-type",) if response else ("content-type", "accept")
+    out: dict[str, str] = {}
+    for raw_name, value in pairs:
+        name = raw_name.lower()
+        if not isinstance(value, str) or len(value) > MAX_HEADER_VALUE or len(out) >= MAX_FORWARDED_HEADERS:
+            continue
+        if name in plain or (name.startswith("mcp-") and re.fullmatch(r"[a-z0-9-]{5,64}", name)):
+            out[name] = value
+    return out
 
 
 @dataclass(frozen=True)
@@ -59,6 +76,8 @@ class Limits:
     max_homes: int = 1000
     max_links: int = 256
     hello_timeout: float = 10.0
+    max_streams: int = 50  # open live views of the demo UI, so they cannot take every slot
+    stream_seconds: float = 900.0  # a live view is closed after this; the browser reconnects
 
     def public(self) -> dict[str, Any]:
         """What the relay tells a home base in its welcome."""

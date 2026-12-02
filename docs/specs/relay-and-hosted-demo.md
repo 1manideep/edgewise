@@ -55,7 +55,7 @@ flowchart LR
 | R5 | A home base is identified by an Ed25519 key that never leaves its machine. The home id is `base32(sha256(public key))[:26]` (130 bits). It proves itself by signing the relay's fresh challenge together with the relay's host name. | The relay keeps no account table and still cannot be fooled: only the key holder can serve a home id. Binding the signature to the host name stops a malicious relay from passing another relay's challenge through and logging in there as the home base. |
 | R6 | A link is `https://<relay>/r/<home id>/<link secret>`. The secret is 43 random URL-safe characters (256 bits), shown once by `edgewise relay link add`. The home keeps only its sha256 (the existing `links.json`). The relay learns the hashes of the current links when the home base says hello, and holds them in memory while the socket is up. | Junk and stale links stop at the relay and never reach the person's machine; the relay still stores nothing. |
 | R7 | The relay forwards the link secret itself to the home base, which checks it again with its own `links.json` on every request. | The relay sees the secret in the URL anyway (it terminates TLS), so hiding it from the home base buys nothing. The second check makes revocation immediate even if the relay is stale or hostile. |
-| R8 | POST only. `GET` (the optional server-to-client event stream) gets `405`, on demo links too. | The Edgewise server is stateless and never pushes. An open `GET` stream would hold a Cloud Run concurrency slot and an instance's CPU for as long as a client likes; `edgewise host` today leaves it open forever. MCP allows a server to refuse it with 405. |
+| R8 | No MCP stream stays open. `GET` (the 2025-11-25 event stream) gets `405`, on demo links too. The server is built with `subscriptions=False`, so at 2026-07-28 `server/discover` reports `listChanged: false` and `subscriptions/listen` is refused at once with `-32601`. | Nothing in Edgewise changes while a client is connected, so there is nothing to push. An open stream would hold a Cloud Run concurrency slot, bill the instance as busy, and hold one of the home base's 16 in-flight slots. Before this, a listen from Claude Code was held 25 s and then cut with `504`; `edgewise host` still leaves a `GET` stream open forever. MCP allows both refusals. |
 | R9 | Behind Cloud Run the client address for rate limits is the rightmost `X-Forwarded-For` entry (`--trusted-proxies 1`). Locally it is the socket address. | Behind Google's front end every socket address is the front end's, so a socket-keyed limit would be one budget for the whole world. A client can prepend any `X-Forwarded-For` it likes, but not the entry Google appends. Confirm on the first deploy (section 11). |
 | R10 | The public service answers MCP with `Host` set to `127.0.0.1` inside the process and drops `Origin`. It sends no CORS headers. | The DNS rebinding guard in `http_app` protects a local server; a public service has nothing to rebind to. Without CORS, a web page cannot make a visitor's browser call a link and read the answer. |
 
@@ -91,8 +91,8 @@ All frames are JSON text. `v` is the protocol version, 1.
 | home | `hello` | `v`, `key` (Ed25519 public key, base64url), `sig` over `edgewise-relay/v1\n<nonce>\n<relay host>`, `links` (sha256 hex of each link secret, at most 256), `agent` (`edgewise/<version>`) |
 | relay | `welcome` | `v`, `home` (the home id), `limits` (body, response, timeout, in flight) |
 | home | `links` | `hashes`: the full current set, sent whenever `links.json` changes |
-| relay | `req` | `id`, `link` (the secret), `headers` (only `content-type`, `accept`, `mcp-protocol-version`), `body` (UTF-8 text) |
-| home | `res` | `id`, `status`, `headers` (only `content-type`, `mcp-session-id`), `body` |
+| relay | `req` | `id`, `link` (the secret), `headers` (only `content-type`, `accept` and `mcp-*` headers, at most 32, each value at most 1024 characters), `body` (UTF-8 text) |
+| home | `res` | `id`, `status`, `headers` (only `content-type` and `mcp-*` headers, same caps), `body` |
 
 Close codes: `4000` replaced by a newer connection for the same home, `4001` bad or late hello, `4003` signature or allow-list refused, `4008` relay full or too many connects, `4009` unsupported version. The home base stops on 4000, 4003 and 4009 (retrying cannot help, and on 4000 two home bases would fight) and retries on everything else.
 
@@ -200,11 +200,23 @@ A cold start is the container start, Python imports, issuing the demo grants and
 - **Demo mode, min instances 0:** a tool call takes well under a second, so even 10,000 judge calls a month are a few thousand vCPU-seconds, inside the free tier. Cost: about zero.
 - **Demo mode, min instances 1:** an idle instance is billed at about $0.0000025 per vCPU-second and $0.0000025 per GiB-second, about $0.43 a day for 1 vCPU and 1 GiB. A week of judging is about $3.
 - **Home mode:** an open WebSocket is a request in flight, so while any home base is connected the instance is billed as busy: about $0.095 an hour, $2.30 a day. The free tier covers about 50 such hours a month. A home base connected all month is about $50 to $70. For the hackathon, connect a home base when it is being used; a relay that stays up for months should move to instance-based billing or a small VM.
+- **The demo UI's live view** (`/api/events`) is a server-sent event stream. A browser tab left open holds a request, so the instance is billed as busy while any tab is open, as with a home base. The relay allows at most 50 open at once (`503` past that) and ends each after 15 minutes; the browser reconnects by itself.
 - Max instances 1 means the bill cannot run away under load; the service gets slower instead.
 
 ### 7.4 Measured here
 
-Filled in from `tests/test_relay_e2e.py` timings and a local cold start of `edgewise relay serve --demo` (see the commit that adds this section).
+On this laptop (M2, 16 GB), the embedding model already cached, loopback only. Cloud Run adds the network, TLS and, on a cold instance, the image pull.
+
+| What | Time |
+|---|---|
+| `edgewise relay serve --demo` from process start to `/health` answering | 0.8 to 1.1 s |
+| First `find` after start (loads the embedding model) | 0.38 to 0.47 s |
+| A warm `find` on a demo link, in process | about 23 ms |
+| `find` over HTTP on a demo link, median and p90 | 11.2 ms, 13.6 ms |
+| `find` through the relay to a home base, median and p90 | 13.1 ms, 15.0 ms |
+| Refused `subscriptions/listen`, relay and demo | under 2 s in the tests, one round trip |
+
+The relay hop costs about 2 ms here. Over the internet the home base's own connection to the relay adds one round trip per request.
 
 ## 8. Past one instance
 
@@ -248,6 +260,8 @@ All local: a real relay on a local port (8820 to 8829), a real home base process
 | hello | bad signature, wrong host in the signature, late hello: each closed with its code |
 | logs | a full walk leaves no question text, secret or home id in any log record |
 | demo | every manifest link walks under its own scope, from a read-only directory; `GET` is `405` |
+| no open streams | `server/discover` says `listChanged: false`; `subscriptions/listen` is refused at once, on relay and demo links; the UI's live view is capped at the stream limit and ended at its deadline |
+| modern era | the official client in `auto` mode reaches 2026-07-28 through the relay, which needs every `mcp-*` header forwarded |
 
 ## 11. Verify on the first deploy
 
