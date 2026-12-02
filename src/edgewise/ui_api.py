@@ -448,6 +448,59 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
     return sessions
 
 
+V2_FORMAT = "edgewise-bench-v2-run/"
+FIGURE = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)\)[ \t]*$", re.MULTILINE)
+
+
+def _finished_sets(bench_dir: Path) -> list[tuple[str, Path, dict[str, Any]]]:
+    """Every set with a finished run, newest first: (finished, folder, manifest)."""
+    found = []
+    for manifest in bench_dir.glob("*/manifest.json"):
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if data.get("finished"):
+            found.append((str(data["finished"]), manifest.parent, data))
+    return sorted(found, key=lambda f: f[0], reverse=True)
+
+
+def bench_default(bench_dir: Path | None) -> dict[str, Any]:
+    """The set the Bench screen opens on, in this order:
+
+    1. the newest counted world-v2 set, once one exists. Its report is the result (it has no v1
+       ``summary.json``), so it goes out as the report alone, with each figure named by its file;
+    2. else the newest public bench set: a v1 set that is not the Pawl simulation;
+    3. else the newest finished set of any kind with a summary, as before.
+
+    Pilots are never the default: they are not judged against the bars."""
+    if bench_dir is None or not bench_dir.is_dir():
+        return {"summary": None}
+    sets = _finished_sets(bench_dir)
+    counted = [
+        root
+        for _, root, meta in sets
+        if str(meta.get("format", "")).startswith(V2_FORMAT)
+        and meta.get("kind") == "counted"
+        and (root / "report.md").exists()
+    ]
+    if counted:
+        where = f"bench/results/{counted[0].name}"
+        text = FIGURE.sub(
+            lambda m: f"Figure: {m.group(1)}, in `{where}/{m.group(2)}`.",
+            (counted[0] / "report.md").read_text(encoding="utf-8"),
+        )
+        return {"set": counted[0].name, "world": "v2", "summary": None, "report": text}
+    with_summary = [(root, meta) for _, root, meta in sets if (root / "summary.json").exists()]
+    public = [root for root, meta in with_summary if "bench" not in meta]  # the Pawl sets say bench
+    chosen = public[:1] or [root for root, _ in with_summary[:1]]
+    if chosen:
+        report = chosen[0] / "report.md"
+        return {
+            "set": chosen[0].name,
+            "summary": json.loads((chosen[0] / "summary.json").read_text(encoding="utf-8")),
+            "report": report.read_text(encoding="utf-8") if report.exists() else "",
+        }
+    return {"summary": None}
+
+
 def build_app(
     store_path: Path,
     home: Home,
@@ -821,19 +874,7 @@ def build_app(
     async def bench_latest(request: Request) -> Response:
         if _viewer(request).scope is not None:  # bench runs read the whole invented world
             return JSONResponse({"error": OWNER_ONLY_BENCH}, status_code=404)
-        if bench_dir is None or not bench_dir.is_dir():
-            return JSONResponse({"summary": None})
-        best: tuple[str, Path] | None = None
-        for manifest in bench_dir.glob("*/manifest.json"):
-            data = json.loads(manifest.read_text())
-            done = data.get("finished")
-            if done and (manifest.parent / "summary.json").exists() and (best is None or done > best[0]):
-                best = (done, manifest.parent)
-        if best is None:
-            return JSONResponse({"summary": None})
-        summary = json.loads((best[1] / "summary.json").read_text())
-        report = (best[1] / "report.md").read_text() if (best[1] / "report.md").exists() else ""
-        return JSONResponse({"set": best[1].name, "summary": summary, "report": report})
+        return JSONResponse(await run_in_threadpool(bench_default, bench_dir))
 
     async def events(request: Request) -> Response:
         v = _viewer(request)

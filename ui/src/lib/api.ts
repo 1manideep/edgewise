@@ -224,7 +224,9 @@ export interface BenchSummary {
 
 export type BenchResponse =
   | { summary: null }
-  | { set: string; summary: BenchSummary; report: string };
+  | { set: string; summary: BenchSummary; report: string }
+  /** A counted world-v2 set: its report is the result. */
+  | { set: string; world: "v2"; summary: null; report: string };
 
 export class ApiError extends Error {
   readonly status: number;
