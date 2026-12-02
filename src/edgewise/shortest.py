@@ -64,29 +64,46 @@ def expander(
     into: Iterable[str],
     labels: Iterable[str] | None,
     template: Template,
+    *,
+    by_id: bool = False,
 ) -> Expand:
     """An ``Expand`` that runs ``template`` (``query.shortest_level`` or ``query.path_level``) with
     ``run``: steps follow a type of ``out`` leaving the node they stand on or a type of ``into``
-    arriving at it, and land on a label of ``labels`` (any label when None)."""
+    arriving at it, and land on a label of ``labels`` (any label when None).
+
+    With ``by_id`` (``query.shortest_level`` only), a level after an end's first looks its frontier up
+    by the store's own ids, which the rows that reached it carried: a third of the cost of a lookup by
+    the ``_id`` index. An ``Expand`` holds those ids, so it serves one search on one open store."""
     out_types, in_types = sorted(set(out)), sorted(set(into))
     wanted = sorted(set(labels)) if labels is not None else None
+    own: dict[str, Any] = {}  # node id to the store's own id, with by_id
 
     def expand(frontier: Sequence[str], *, back: bool, first: bool) -> list[Row]:
         # Grown back from the target, a step arrives at the frontier node: the types swap ends.
         leave, arrive = (in_types, out_types) if back else (out_types, in_types)
-        groups: dict[str, list[str]] = {}
-        for node_id in frontier:
-            label = label_of(node_id)
-            if label is not None:
-                groups.setdefault(label, []).append(node_id)
-        if not (leave or arrive) or not groups:
+        if not (leave or arrive):
             return []
-        names = sorted(groups)
-        params: dict[str, Any] = {f"f{i}": groups[name] for i, name in enumerate(names)}
-        rows = run(template(names, leave, arrive, wanted, back=back, first=first), params)
+        if by_id and not first:
+            cypher = template(None, leave, arrive, wanted, back=back, first=False, ids=True)
+            params: dict[str, Any] = {"f": [own[node_id] for node_id in frontier]}
+        else:
+            groups: dict[str, list[str]] = {}
+            for node_id in frontier:
+                label = label_of(node_id)
+                if label is not None:
+                    groups.setdefault(label, []).append(node_id)
+            if not groups:
+                return []
+            names = sorted(groups)
+            params = {f"f{i}": groups[name] for i, name in enumerate(names)}
+            cypher = template(
+                names, leave, arrive, wanted, back=back, first=first, **({"ids": True} if by_id else {})
+            )
         found: list[Row] = []
-        for r in rows:
+        for r in run(cypher, params):
             here, rel, there = str(r["h"]), str(r["t"]), str(r["n"])
+            if by_id:
+                own[there] = r["i"]
             found.append((here, (here, rel, there) if r["out"] else (there, rel, here), there))
         return found
 
