@@ -132,3 +132,19 @@ Accuracy by hop count for F, A, R and E; canaries inside the crew side, for ever
 5. **Relate's version.** The official installer installs the latest release. The bench checks for 1.5.0 and stops otherwise. Recommendation: keep 1.5.0 for the counted runs and record its SHA-256; if a newer release ships first, decide then whether R moves to it.
 6. **Scope limits** for E and B (8 hops, 25 items, 12,000 characters, 10 per call) may be tuned on the dev set only, before the freeze (recommended).
 7. **Independence of the second checker.** It reads the mirror with the standard library and shares no code with the scorer, but the same author wrote both. Recommendation: a second reader checks section 6 against both before the counted runs.
+
+## 10. Amendments
+
+Each amendment is dated and made before any counted run. Sections 1 to 9 are not edited; where an amendment and an earlier section differ, the amendment holds. No amendment changes a bar, a threshold or a reference answer.
+
+### Amendment 1, Dec 2 2026: the "none" phrases (decision 2)
+
+Mani adopted decision 2 on Dec 2 2026, before any counted run and before any answer to a test or sealed question existed. The list in 6.5 of phrases that say there is none also includes these, exactly as decision 2 proposed them: `nobody`, `no one`, `no-one`, `unassigned`, `not assigned`, `no assignee`, `no doc`, `no ticket`, `does not reference`, `doesn't reference`, `references no`. They are matched as the rest of 6.5 is, by the scorer and by the second checker. With them, every generated reference answer is correct under 6.6. The report lists the verdicts that are correct only through them.
+
+Sets run before this amendment keep their transcripts; rescored, they use these phrases too.
+
+### Amendment 2, Dec 2 2026: a successful answer is the final answer (change 3)
+
+In an arm that has the `answer` tool (E and B), a conversation also ends when an `answer` call succeeds. The runner finishes the calls of that turn, asks the model nothing more, and records the final event with the `text` of the first `answer` call that succeeded in that turn, and `answered: true`. That text is the final answer 6.6 scores. A refused `answer` call is a tool error like any other, and the conversation goes on. F, A and R have no `answer` tool and are unchanged: their final answer is the text of the model's last turn.
+
+The reason: after a successful `answer`, the model's next turn only repeats what it sent to `answer`, and costs a whole turn of input. In pilot dev 2, 27 of E's 30 conversations paid it (`docs/pilot-dev-2.md`, section 7). This changes how a conversation runs, so it applies to sets run after it.
