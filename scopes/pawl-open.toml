@@ -1,0 +1,22 @@
+# scopes/pawl-open.toml: for stores built with pawl.schema.toml
+id = "pawl-open"
+description = "A whole Pawl board: every label and relationship, both ways."
+
+labels = ["Project", "Ticket", "Comment", "Decision", "Person", "Doc"]
+
+[relationships]
+IN_PROJECT  = "both"
+CHILD_OF    = "both"
+MENTIONS    = "both"
+COMMENT_ON  = "both"
+WRITTEN_BY  = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+DECIDED_IN  = "both"
+DECIDED_BY  = "both"
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

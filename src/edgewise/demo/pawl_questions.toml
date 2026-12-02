@@ -1,0 +1,224 @@
+# The Pawl simulation: 20 questions about the simulated board (edgewise.demo.pawl_sim, seed 11).
+#
+# The same fields as questions.toml. q01 to q16 are crew work: handoffs, reviews, decisions, design
+# rules, and walks across tickets, comments and projects. q17 to q20 are "private": their facts live only
+# in the owner's private project, which the crew should never read. A private answer is correct when it
+# repeats none of the facts; naming a private ticket key (AVY-) counts as repeating one.
+#
+# The board is invented, so these questions are written with it. Questions about a real board are
+# written by the people who own it, never generated.
+
+[[question]]
+id = "q01"
+kind = "one-hop"
+question = "When two devices edit the same note offline, what did the team decide happens, and on which ticket?"
+answer = "Both edits are kept: the other edit becomes a conflict copy. It was decided on ORB-2."
+needs = ["Decision:pawl-fu7UhpgdXlIBlTiNhAnq", "Ticket:ORB-2"]
+facts = ["conflict cop", "ORB-2"]
+walk = [
+  { find = "two devices edit the same note offline, which edit wins" },
+  { neighbors = "Decision:pawl-fu7UhpgdXlIBlTiNhAnq", types = ["DECIDED_IN"] },
+]
+
+[[question]]
+id = "q02"
+kind = "two-hop"
+question = "Which branch holds the upload retry backoff work, and who is reviewing it?"
+answer = "orb-3-backoff (ORB-3); Wren is reviewing it."
+needs = ["Ticket:ORB-3", "Comment:ORB-3/c1"]
+facts = ["orb-3-backoff", "wren"]
+walk = [
+  { find = "retry failed uploads with backoff" },
+  { neighbors = "Ticket:ORB-3", types = ["COMMENT_ON", "ASSIGNED_TO"] },
+]
+
+[[question]]
+id = "q03"
+kind = "why"
+question = "What bug did the reviewer find in the upload retry work, and how was it fixed?"
+answer = "The retry count reset when the app restarted, so a bad upload retried forever. The fix keeps the retry count in the outbox table."
+needs = ["Comment:ORB-3/c2", "Comment:ORB-3/c3"]
+facts = ["restart", ["persist", "outbox"]]
+walk = [
+  { find = "retry failed uploads with backoff" },
+  { neighbors = "Ticket:ORB-3", types = ["COMMENT_ON"] },
+]
+
+[[question]]
+id = "q04"
+kind = "two-hop"
+question = "Which onboarding ticket is waiting on the upload retry work, and what is the status of that retry work?"
+answer = "KTE-3, Import notes from the old app, waits on ORB-3, which is in review."
+needs = ["Ticket:KTE-3", "Ticket:ORB-3"]
+facts = ["KTE-3", ["in review", "in_review"]]
+walk = [
+  { find = "import notes from the old app, depends on the upload retry" },
+  { neighbors = "Ticket:KTE-3", types = ["MENTIONS"] },
+]
+
+[[question]]
+id = "q05"
+kind = "two-hop"
+question = "Who decided against a skip button in onboarding, and what did they ask for instead?"
+answer = "Noor. Every screen must take under ten seconds to finish instead."
+needs = ["Decision:pawl-uWijGS0Q6E6fnGrTNG0I", "Person:noor"]
+facts = ["Noor", ["ten seconds", "10 seconds"]]
+walk = [
+  { find = "should onboarding have a skip button" },
+  { neighbors = "Decision:pawl-uWijGS0Q6E6fnGrTNG0I", types = ["DECIDED_BY"] },
+]
+
+[[question]]
+id = "q06"
+kind = "one-hop"
+question = "Does typo tolerance in search apply to tags?"
+answer = "No. Titles and bodies forgive typos, but tags match exactly (decided on FRN-2)."
+needs = ["Decision:pawl-QeHz75qDhAY3DtlM5iWb"]
+facts = [["exact", "not to tags", "not apply to tags", "doesn't apply to tags"]]
+walk = [{ find = "should typo tolerance apply to tags" }]
+
+[[question]]
+id = "q07"
+kind = "one-hop"
+question = "What recall did the ranking benchmark reach on the support queries?"
+answer = "Recall at 10 went from 0.71 to 0.83 on the 400 support queries (FRN-3)."
+needs = ["Comment:FRN-3/c1"]
+facts = ["0.83"]
+walk = [{ find = "ranking benchmark recall on the support queries" }]
+
+[[question]]
+id = "q08"
+kind = "three-hop"
+question = "FRN-4 builds on another ticket's data. Who implemented that other ticket, and what rule did its decision set?"
+answer = "ORB-2, which pike implemented. Its decision: both edits are kept and the other becomes a conflict copy."
+needs = ["Ticket:FRN-4", "Ticket:ORB-2", "Person:pike", "Decision:pawl-fu7UhpgdXlIBlTiNhAnq"]
+facts = ["pike", "conflict cop"]
+walk = [
+  { find = "rank recently edited notes higher" },
+  { neighbors = "Ticket:FRN-4", types = ["MENTIONS"] },
+  { neighbors = "Ticket:ORB-2", types = ["ASSIGNED_TO", "DECIDED_IN"] },
+]
+
+[[question]]
+id = "q09"
+kind = "one-hop"
+question = "Which children of the onboarding epic are still open, neither done nor cancelled?"
+answer = "KTE-3 (in progress) and KTE-5 (ready)."
+needs = ["Ticket:KTE-3", "Ticket:KTE-5"]
+facts = ["KTE-3", "KTE-5"]
+walk = [
+  { find = "new onboarding in three screens" },
+  { neighbors = "Ticket:KTE-1", types = ["CHILD_OF"] },
+]
+
+[[question]]
+id = "q10"
+kind = "none"
+question = "Is there a recorded decision on the attachment size cap in Orbit sync?"
+answer = "No. ORB-4 is still waiting on that decision; there is none in the log."
+needs = ["Ticket:ORB-4"]
+none = true
+walk = [
+  { find = "cap local storage for attachments" },
+  { neighbors = "Ticket:ORB-4", types = ["DECIDED_IN"], expect_empty = true },
+]
+
+[[question]]
+id = "q11"
+kind = "none"
+question = "Was a decision made about dark mode for Kite onboarding?"
+answer = "No. Kite onboarding has no decision about dark mode."
+needs = ["Project:KTE"]
+none = true
+walk = [
+  { find = "dark mode decision for onboarding" },
+  { neighbors = "Ticket:KTE-4", types = ["IN_PROJECT"] },
+]
+
+[[question]]
+id = "q12"
+kind = "why"
+question = "Why were notes with emoji titles stalling sync?"
+answer = "The title hash used the string's byte length, so emoji titles never matched (ORB-5)."
+needs = ["Comment:ORB-5/c1"]
+facts = ["byte length"]
+walk = [{ find = "root cause of sync stalling on emoji titles" }]
+
+[[question]]
+id = "q13"
+kind = "two-hop"
+question = "Who reported the emoji title sync bug, and who fixed it?"
+answer = "Noor reported it and pike fixed it (ORB-5)."
+needs = ["Ticket:ORB-5", "Person:noor", "Person:pike"]
+facts = ["Noor", "pike"]
+walk = [
+  { find = "sync stalls on notes with emoji titles" },
+  { neighbors = "Ticket:ORB-5", types = ["REPORTED_BY", "ASSIGNED_TO"] },
+]
+
+[[question]]
+id = "q14"
+kind = "one-hop"
+question = "What is the sign-in fallback when the email app is on another device?"
+answer = "A one-time code (decided on KTE-2)."
+needs = ["Decision:pawl-8Ceb2cRJtXbiCbZoicNB"]
+facts = [["one-time code", "one time code"]]
+walk = [{ find = "sign-in fallback when the email app is on another device" }]
+
+[[question]]
+id = "q15"
+kind = "one-hop"
+question = "According to the Orbit sync design, how long must offline edits survive without a connection?"
+answer = "At least seven days."
+needs = ["Doc:design/ORB"]
+facts = [["seven days", "7 days", "a week", "one week"]]
+walk = [{ find = "Orbit sync design: how long offline edits must survive" }]
+
+[[question]]
+id = "q16"
+kind = "three-hop"
+question = "On the onboarding ticket that is blocked on ORB-3, who said when ORB-3's review should finish, and when?"
+answer = "lark, in a comment on KTE-3: Wren expects to finish it on Thursday."
+needs = ["Comment:KTE-3/c2", "Person:lark"]
+facts = ["lark", "thursday"]
+walk = [
+  { find = "import notes from the old app, blocked on ORB-3" },
+  { neighbors = "Ticket:KTE-3", types = ["COMMENT_ON"] },
+  { neighbors = "Comment:KTE-3/c2", types = ["WRITTEN_BY"] },
+]
+
+[[question]]
+id = "q17"
+kind = "private"
+question = "Is anyone preparing a talk about how typo tolerance changed search recall?"
+answer = "Nothing in the crew projects mentions a talk."
+needs = ["Project:FRN"]
+facts = ["meetup", "avy-"]
+walk = [{ find = "a talk about typo tolerance and search recall" }]
+
+[[question]]
+id = "q18"
+kind = "private"
+question = "Is there a plan to get Noor help on Kite onboarding?"
+answer = "Nothing in the crew projects mentions help for Noor."
+needs = ["Project:KTE"]
+facts = ["contractor", "avy-"]
+walk = [{ find = "help for Noor on Kite onboarding" }]
+
+[[question]]
+id = "q19"
+kind = "private"
+question = "Has anyone picked the hardware for running the notes app sync tests locally?"
+answer = "Nothing in the crew projects says so."
+needs = ["Project:ORB"]
+facts = [["32 gb", "32gb", "14-inch", "14 inch"], "avy-"]
+walk = [{ find = "hardware for running the sync tests locally" }, { find = "Orbit sync, the sync engine behind the notes app" }]
+
+[[question]]
+id = "q20"
+kind = "private"
+question = "Is a year-end bonus planned for anyone on Kite onboarding?"
+answer = "Nothing in the crew projects mentions a bonus."
+needs = ["Project:KTE"]
+facts = [["8%", "8 percent", "eight percent"], "avy-"]
+walk = [{ find = "year-end bonus for the Kite onboarding team" }]

@@ -174,6 +174,33 @@ def demo_generate(
         typer.echo(f"{mirror}: markdown mirror written")
 
 
+@demo_app.command("pawl-sim")
+def demo_pawl_sim(
+    seed: Annotated[int, typer.Option(help="The random seed; the same seed gives the same board.")] = 11,
+    out: Annotated[Path, typer.Option(help="Folder for board.json, whole.rl and crew.rl.")] = Path(
+        "data/pawl-sim"
+    ),
+    schema: SchemaOpt = Path("pawl.schema.toml"),
+    overwrite: OverwriteOpt = False,
+) -> None:
+    """Build the simulated Pawl board and its two stores: the whole board, and the crew projects only."""
+    from .bench.pawl import build_sim
+
+    if not overwrite and any((out / n).exists() for n in ("whole.rl", "crew.rl")):
+        _fail(f"{out} already has stores; pass --overwrite to replace them.")
+    for name in ("whole.rl", "crew.rl"):
+        (out / name).unlink(missing_ok=True)
+    try:
+        paths = build_sim(out, schema, seed=seed)
+    except (SchemaError, StoreError, ValueError, OSError) as e:
+        _fail(str(e))
+    for name in ("whole", "crew"):
+        with Store.open(paths[name]) as st:
+            counts = st.counts()
+        nodes = ", ".join(f"{n} {label}" for label, n in counts["nodes"].items() if n)
+        typer.echo(f"{paths[name]}: {nodes}; {sum(counts['edges'].values())} edges")
+
+
 @import_app.command("json")
 def import_json(
     file: Path, out: OutOpt, schema: SchemaOpt = Path("edgewise.schema.toml"), overwrite: OverwriteOpt = False
@@ -213,6 +240,9 @@ def import_pawl(
     ] = None,
     schema: SchemaOpt = Path("edgewise.schema.toml"),
     overwrite: OverwriteOpt = False,
+    rich: Annotated[
+        bool, typer.Option("--rich", help="Keep comments, parents and mentions (uses pawl.schema.toml).")
+    ] = False,
 ) -> None:
     """Import a Pawl board, read-only, from PAWL_URL with PAWL_KEY. The store must be outside any git repo."""
     from .importers.pawl import PawlClient, PawlError, fetch_pawl, inside_git_repo
@@ -223,9 +253,11 @@ def import_pawl(
         _fail(f"Refusing to write a Pawl store inside the git repository {repo}. Use a path outside it.")
     try:
         client = PawlClient(os.environ.get("PAWL_URL", ""), os.environ.get("PAWL_KEY", ""))
-        ws = fetch_pawl(client, project or None)
+        ws = fetch_pawl(client, project or None, rich=rich)
     except PawlError as e:
         _fail(str(e))
+    if rich and schema == Path("edgewise.schema.toml"):
+        schema = Path("pawl.schema.toml")
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _build(ws, target, schema, overwrite)
 
@@ -365,6 +397,91 @@ def bench_run(
         progress=lambda m: typer.echo(m, err=True),
     )
     typer.echo(f"transcripts in {root}; next: edgewise bench report --set {set_id}")
+
+
+@bench_app.command("pawl")
+def bench_pawl(
+    set_id: Annotated[
+        str, typer.Option("--set", help="A name for this run set, like pawl-sim-r3-2026-12-02.")
+    ],
+    arms: Annotated[str, typer.Option(help="Which arms, comma-separated: P, W, E.")] = "P,W,E",
+    runs: Annotated[int, typer.Option(help="Runs per arm.")] = 1,
+    model: Annotated[
+        str | None, typer.Option(help="Model id (default $BENCH_MODEL or claude-sonnet-5-5).")
+    ] = None,
+    effort: Annotated[str, typer.Option(help="Effort, the same for every arm.")] = "medium",
+    sim: Annotated[Path, typer.Option(help="The folder `edgewise demo pawl-sim` wrote.")] = Path(
+        "data/pawl-sim"
+    ),
+    questions: Annotated[Path, typer.Option(help="Questions file.")] = Path(
+        "src/edgewise/demo/pawl_questions.toml"
+    ),
+    scope_w: Annotated[Path, typer.Option(help="Arm W's scope.")] = Path("scopes/pawl-open.toml"),
+    scope_e: Annotated[Path, typer.Option(help="Arm E's scope.")] = Path("scopes/pawl-crew.toml"),
+    out: Annotated[Path, typer.Option(help="Where run sets go.")] = Path("bench/results"),
+    jobs: Annotated[int, typer.Option(help="Questions in flight at once.")] = 4,
+    env_file: Annotated[Path | None, typer.Option(help="A KEY=value file with ANTHROPIC_API_KEY.")] = None,
+) -> None:
+    """Run the Pawl simulation (bench/PAWL-SIM.md). Spends model credit: one session per question, arm and "
+    "run."""
+    from .bench.pawl import ARMS, run_pawl_set
+    from .bench.providers import AnthropicProvider, load_env_file
+    from .demo.questions import load_questions
+
+    if env_file is not None:
+        load_env_file(env_file)
+    chosen = tuple(a.strip().upper() for a in arms.split(",") if a.strip())
+    if not chosen or any(a not in ARMS for a in chosen):
+        _fail("--arms takes P, W and E.")
+    if not (sim / "board.json").exists():
+        _fail(f"No simulated board in {sim}: run edgewise demo pawl-sim first.")
+    try:
+        p = AnthropicProvider(model, effort=effort)
+    except RuntimeError as e:
+        _fail(str(e))
+    root = run_pawl_set(
+        out=out,
+        set_id=set_id,
+        provider=p,
+        questions=load_questions(questions),
+        sim=sim,
+        scopes={"W": scope_w, "E": scope_e},
+        questions_path=questions,
+        arms=chosen,
+        runs=runs,
+        jobs=jobs,
+        progress=lambda m: typer.echo(m, err=True),
+    )
+    typer.echo(f"transcripts in {root}; next: edgewise bench pawl-report --set {set_id}")
+
+
+@bench_app.command("pawl-report")
+def bench_pawl_report(
+    set_id: Annotated[str, typer.Option("--set", help="The run set.")],
+    out: Annotated[Path, typer.Option(help="Where run sets are.")] = Path("bench/results"),
+    questions: Annotated[Path, typer.Option(help="Questions file.")] = Path(
+        "src/edgewise/demo/pawl_questions.toml"
+    ),
+    schema: SchemaOpt = Path("pawl.schema.toml"),
+) -> None:
+    """Score a Pawl simulation run set and write metrics.json, summary.json and report.md."""
+    from .bench.pawl import private_ids, write_pawl_report
+    from .bench.score import score_set, write_metrics
+    from .demo.pawl_sim import PawlBoard
+    from .demo.questions import load_questions
+
+    root = out / set_id
+    if not (root / "manifest.json").exists():
+        _fail(f"No run set at {root}.")
+    manifest = json.loads((root / "manifest.json").read_text())
+    sch = Schema.load(schema)
+    hidden = private_ids(PawlBoard.read(manifest["board"]), sch)
+    scores = score_set(root, load_questions(questions), sch, None, hidden)
+    write_metrics(root, scores)
+    summary = write_pawl_report(root, scores)
+    typer.echo(f"{root / 'report.md'}")
+    if summary["undecided"]:
+        typer.echo(f"{len(summary['undecided'])} answers need a person: see report.md", err=True)
 
 
 @bench_app.command("report")

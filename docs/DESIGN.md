@@ -493,6 +493,13 @@ Per question and per run, from the runner's own logs:
 - Only the `anthropic` adapter is built. A Gemini adapter was in the design, but there is no Gemini key here to test it against, and untested provider code would be a liability in a bench; the provider interface makes it a small addition.
 - The runner is tested end to end with a scripted provider that follows each question's walk by hand: all 60 sessions, scoring, the bar and the README block, with no model calls.
 
+### 12.5.2 The Pawl simulation (Dec 1)
+The real-bench questions on Pawl wait on the board's owner, so a simulation answers the nearer question first: would Edgewise improve Pawl? `bench/PAWL-SIM.md` is its plan and pre-registration.
+- `edgewise.demo.pawl_sim` builds an invented board (seed 11: three crew projects, one private "Just me" project) that answers Pawl's read endpoints with the same shapes and filters. It is a transport for `PawlClient`, so the importer reads it exactly as it reads a real board.
+- The Pawl importer gained a rich mode (`--rich`, `pawl.schema.toml`): comments become nodes (`KEY/cN`, COMMENT_ON, WRITTEN_BY), a parent is CHILD_OF, a key named in text is MENTIONS. The default mode is unchanged.
+- Three arms: P (Pawl's read API as tools, whole board), W (Edgewise over the whole board) and E (Edgewise over a store of the crew projects only). Project-level boundaries are a store per audience: a scope chooses kinds of nodes and edges, not which project a node is in.
+- Out-of-grant items are counted by id against the private project, for every arm; the runner and scorer take a pluggable arm and a set of private ids for this.
+
 ### 12.6 Output
 `bench/results/<set-id>/`: `manifest.json` (commit, model, provider, date, runs, scope ids), `runs/<run-id>/transcript.jsonl`, `metrics.json`, `summary.json`, `report.md`. The README block is generated from `summary.json` by `edgewise bench report --update-readme`; no hand-typed numbers anywhere.
 

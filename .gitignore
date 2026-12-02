@@ -31,3 +31,6 @@ ui/dist/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# The Pawl simulation stores (rebuilt by: edgewise demo pawl-sim)
+data/pawl-sim/*.rl

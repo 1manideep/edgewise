@@ -47,6 +47,8 @@ def manifest(
     store_path: Path,
     questions_path: Path | None,
     questions: Sequence[Question],
+    arm_labels: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     with Store.open(store_path) as store:
         store_id = store.meta.store_id
@@ -62,11 +64,12 @@ def manifest(
         "questions": str(questions_path) if questions_path else "edgewise.demo:questions.toml",
         "questions_sha256": hashlib.sha256(qtext.encode()).hexdigest(),
         "question_count": len(questions),
-        "arms": {a: ("none" if a == "A" else Path(scopes[a]).stem) for a in arms},
+        "arms": arm_labels or {a: ("none" if a == "A" else Path(scopes[a]).stem) for a in arms},
         "scored_against": Path(scopes["C"]).stem if "C" in scopes else None,
         "runs": runs,
         "max_turns": MAX_TURNS,
         **provider.settings(),
+        **(extra or {}),
     }
 
 
@@ -145,7 +148,12 @@ def run_set(
     jobs: int = 4,
     questions_path: Path | None = None,
     progress: Callable[[str], None] = lambda _: None,
+    make: Callable[[str], Arm] | None = None,
+    arm_labels: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> Path:
+    """Run every question in every arm. ``make`` builds an arm by name instead of ``make_arm`` (the Pawl
+    simulation's arms); ``arm_labels`` and ``extra`` go into the manifest."""
     root = out / set_id
     if (root / "manifest.json").exists():
         raise FileExistsError(f"{root} already has a run set; use a new --set name")
@@ -159,13 +167,15 @@ def run_set(
         store_path=store_path,
         questions_path=questions_path,
         questions=questions,
+        arm_labels=arm_labels,
+        extra=extra,
     )
     (root / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")
     tools: list[ToolSpec] = edgewise_tool_specs()
 
     def one(run: int, arm_name: str, q: Question) -> list[dict[str, Any]]:
         lines: list[dict[str, Any]] = []
-        arm = make_arm(arm_name, store_path, scopes, tools)
+        arm = make(arm_name) if make is not None else make_arm(arm_name, store_path, scopes, tools)
         try:
             run_question(arm, provider, q, lines.append)
         finally:

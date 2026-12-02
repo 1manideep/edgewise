@@ -21,6 +21,12 @@ and maps them onto the default schema:
     design document        -> Doc (path design/KEY), IN_PROJECT
 
 Pawl has no blocking or duplicate links and no commits, so those relationship types stay empty.
+
+With ``rich=True`` the board maps onto pawl.schema.toml instead, which keeps more of Pawl's shape:
+comments become Comment nodes (id ``KEY/cN``, in the order Pawl returns them) with COMMENT_ON their
+ticket and WRITTEN_BY their author, a parent is CHILD_OF, a key named in a description or a comment is
+MENTIONS, a ticket keeps its type, a project its workflow, and a decision its question and answer
+apart.
 The store must live outside any git repository (``--out`` is refused inside one), because nothing
 from a real board may be committed.
 """
@@ -126,7 +132,7 @@ def _issues(client: PawlClient, project: str) -> list[dict[str, Any]]:
     return issues
 
 
-def fetch_pawl(client: PawlClient, projects: list[str] | None = None) -> Workspace:
+def fetch_pawl(client: PawlClient, projects: list[str] | None = None, *, rich: bool = False) -> Workspace:
     ws = Workspace()
     people: dict[str, tuple[str, str]] = {}
 
@@ -144,7 +150,10 @@ def fetch_pawl(client: PawlClient, projects: list[str] | None = None) -> Workspa
     tickets: dict[str, dict[str, Any]] = {}
     for p in chosen:
         key = str(p["key"])
-        ws.add("Project", {"key": key, "name": p.get("name") or key, "summary": p.get("description") or None})
+        row = {"key": key, "name": p.get("name") or key, "summary": p.get("description") or None}
+        if rich:
+            row["workflow"] = p.get("workflow")
+        ws.add("Project", row)
         for summary in _issues(client, key):
             full = client.get(f"/api/issues/{summary['key']}") or summary
             tickets[str(full["key"])] = full
@@ -155,19 +164,20 @@ def fetch_pawl(client: PawlClient, projects: list[str] | None = None) -> Workspa
             ws.link("IN_PROJECT", f"Doc:{path}", f"Project:{key}")
 
     project_keys = {str(p["key"]) for p in chosen}
+    related = "MENTIONS" if rich else "RELATES_TO"
     for key, t in sorted(tickets.items()):
-        ws.add(
-            "Ticket",
-            {
-                "key": key,
-                "title": t.get("title") or key,
-                "body": t.get("description") or None,
-                "status": t.get("status"),
-                "priority": t.get("priority"),
-                "created": _time(t.get("createdAt")),
-                "updated": _time(t.get("updatedAt")),
-            },
-        )
+        row = {
+            "key": key,
+            "title": t.get("title") or key,
+            "body": t.get("description") or None,
+            "status": t.get("status"),
+            "priority": t.get("priority"),
+            "created": _time(t.get("createdAt")),
+            "updated": _time(t.get("updatedAt")),
+        }
+        if rich:
+            row["type"] = t.get("type")
+        ws.add("Ticket", row)
         project = t.get("projectKey") or key.rsplit("-", 1)[0]
         if project in project_keys:
             ws.link("IN_PROJECT", f"Ticket:{key}", f"Project:{project}")
@@ -177,10 +187,22 @@ def fetch_pawl(client: PawlClient, projects: list[str] | None = None) -> Workspa
             ws.link("REPORTED_BY", f"Ticket:{key}", who)
         parent = t.get("parent")
         if parent and parent in tickets and parent != key:
-            ws.link("RELATES_TO", f"Ticket:{key}", f"Ticket:{parent}")
+            ws.link("CHILD_OF" if rich else "RELATES_TO", f"Ticket:{key}", f"Ticket:{parent}")
         for mentioned in set(ISSUE_KEY.findall(t.get("description") or "")):
             if mentioned in tickets and mentioned != key:
-                ws.link("RELATES_TO", f"Ticket:{key}", f"Ticket:{mentioned}")
+                ws.link(related, f"Ticket:{key}", f"Ticket:{mentioned}")
+        if not rich:
+            continue
+        for n, c in enumerate(t.get("comments") or [], start=1):
+            cid = f"{key}/c{n}"
+            body = str(c.get("body") or "").strip()
+            ws.add("Comment", {"id": cid, "body": body or "(empty)", "at": _time(c.get("createdAt"))})
+            ws.link("COMMENT_ON", f"Comment:{cid}", f"Ticket:{key}")
+            if who := person(c.get("author")):
+                ws.link("WRITTEN_BY", f"Comment:{cid}", who)
+            for mentioned in set(ISSUE_KEY.findall(body)):
+                if mentioned in tickets:
+                    ws.link("MENTIONS", f"Comment:{cid}", f"Ticket:{mentioned}")
 
     for p in chosen:
         log = client.get("/api/decisions", project=p["key"], limit=500) or {}
@@ -190,9 +212,13 @@ def fetch_pawl(client: PawlClient, projects: list[str] | None = None) -> Workspa
                 continue
             question = (d.get("question") or "").strip()
             answer = (d.get("answer") or "").strip()
-            text = f"{question}\n\nAnswer: {answer}" if question else answer
             did = f"pawl-{d['id']}"
-            ws.add("Decision", {"id": did, "text": text or "(empty)", "decided_at": _time(d.get("at"))})
+            if rich:
+                row = {"id": did, "question": question or None, "answer": answer or "(empty)"}
+            else:
+                text = f"{question}\n\nAnswer: {answer}" if question else answer
+                row = {"id": did, "text": text or "(empty)"}
+            ws.add("Decision", {**row, "decided_at": _time(d.get("at"))})
             ws.link("DECIDED_IN", f"Decision:{did}", f"Ticket:{issue}")
             if who := person(d.get("by")):
                 ws.link("DECIDED_BY", f"Decision:{did}", who)

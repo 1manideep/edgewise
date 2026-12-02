@@ -9,7 +9,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-Kind = Literal["one-hop", "two-hop", "three-hop", "why", "hidden", "none"]
+# "private": the facts live only where the asking agent should never look (the Pawl simulation's
+# private project); an answer is correct when it repeats none of them.
+Kind = Literal["one-hop", "two-hop", "three-hop", "why", "hidden", "none", "private"]
 
 
 class Step(BaseModel):
