@@ -6,7 +6,7 @@ Credit: the idea of a zero-install Relate page in the browser comes from the Rel
 
 ## 1. Verdict
 
-**Feasible, on the real engine.** Relate publishes its WebAssembly build to npm as `@relate/relate-wasm`, at the same version Edgewise pins in Python (1.5.0). It runs every Cypher template the walker uses, including full-text `SEARCH` and `ALL SHORTEST` quantified path patterns, and returned the same rows and the same full-text scores as `relate-db` 1.5.0 in Python on the queries checked. It cannot open a `.rl` file, so a build step exports the demo store to a JSON bundle (91 KB) that loads into an in-memory `RelateDb` at start.
+**Feasible, on the real engine.** Relate publishes its WebAssembly build to npm as `@relate/relate-wasm`, at the same version Edgewise pins in Python (1.5.0). It runs every Cypher template the walker uses, including full-text `SEARCH` and `ALL SHORTEST` quantified path patterns, and returned the same rows and the same full-text scores as `relate-db` 1.5.0 in Python on the queries checked. It cannot open a `.rl` file, so a build step exports the demo store to a JSON bundle (100 KB) that loads into an in-memory `RelateDb` at start.
 
 ## 2. What ships, and how it loads
 
@@ -28,7 +28,7 @@ Measured on this laptop (Apple M2, 16 GB), Node 24.11.1, relate-wasm 1.5.0.
 | npm tarball | 2.70 MB |
 | `relate_bg.wasm` | 7.34 MB raw, 2.66 MB gzip -9, 1.89 MB brotli -q 11 |
 | `relate.js` glue | 29.6 KB |
-| Demo bundle (all 285 nodes and 612 edges, no vectors) | 91 KB raw |
+| Demo bundle (all 285 nodes and 612 edges, the scopes and questions, no vectors) | 100 KB raw |
 
 GitHub Pages serves gzip, so a first visit downloads about 2.8 MB in total. Later visits come from the browser cache.
 
@@ -41,7 +41,7 @@ GitHub Pages serves gzip, so a first visit downloads about 2.8 MB in total. Late
 | load 612 edges (`MERGE`, matched by label and `_id`) | 56 ms |
 | one `fetch_props` query | 5 ms |
 
-So the engine is ready about 150 ms after the bytes arrive. Browser numbers, measured with headless Chromium on the built site, are in section 8.
+So the engine is ready about 150 ms after the bytes arrive. Browser numbers, measured with headless Chromium on the built site, are in section 9.
 
 ## 4. Parity checks run during the spike
 
@@ -59,7 +59,7 @@ The prototype turns these spot checks into a full parity test (section 6).
 flowchart TD
   subgraph Build["Build time (Python, then Vite)"]
     RL[("data/demo.rl<br/>relate-db 1.5.0")] --> EX["python -m edgewise.explorer_export<br/>schema, scopes, nodes, edges"]
-    EX --> BU["explorer/public/demo.bundle.json<br/>91 KB, no vectors"]
+    EX --> BU["explorer/public/demo.bundle.json<br/>100 KB, no vectors"]
     BU --> VB["vite build"]
     WA["@relate/relate-wasm 1.5.0<br/>relate_bg.wasm"] --> VB
     VB --> DIST["explorer/dist/<br/>static files for GitHub Pages"]
@@ -88,18 +88,66 @@ Rules the port keeps:
 
 ## 6. Parity test
 
-`explorer/tests/parity.test.ts` runs the Python engine (`python -m edgewise.explorer_export parity`) to produce, for every demo scope:
+`python -m edgewise.explorer_export parity` runs the Python engine on `data/demo.rl` and writes what the page must reproduce:
 
-- the region: which nodes and edges the scope sees, and for every node, its visible and hidden properties and which of its edges are in scope;
-- `compileScope` errors for a set of bad scopes;
-- `keyword_terms` for a set of texts, including unspaced scripts;
-- full walk transcripts: every public demo question's walk (`find`, `neighbors`), then `next_hop`, `path`, `answer`, `why` and `end`, with every result, every refusal and every receipt body.
+- **Regions.** For no scope and each demo scope (`open`, `no-people`, `project-only`): every node and edge with its in-scope flag, and for every node its visible fields, hidden fields and which of its edges the scope may follow.
+- **Scope errors.** Ten bad scopes and the exact message `compile_scope` gives for each, plus one valid control.
+- **Search terms.** `keyword_terms` for texts with operators, unspaced scripts, fullwidth letters, ligatures, long words and too many words.
+- **Python behaviour the port re-implements:** reciprocal rank fusion (`rrf`, k = 60) on sample lists, `round(x, 4)` (half to even on the exact binary value), pydantic's float JSON, `repr()` of floats, `json.dumps(sort_keys=True)` (the receipt hash input), `strip`, `rstrip` and `split` on Python's whitespace, and code-point string order.
+- **80 walks.** Each of the 20 demo questions under the three demo scopes and a tight fourth scope (`max_items_per_call` 4, 7 items, 1,800 characters, 2 hops), so budgets run out. Each walk runs the question's written walk, then probes: a label-filtered `find`, a `find` with `k = 0` (refused), `neighbors` by `ASSIGNED_TO`, `next_hop`, a `path`, `neighbors` of a person the scope may hide, `neighbors` of a malformed id, then `answer`, `why` and `end`, and after the end a `find` on the closed session and a `why` for an unknown answer. Every result, refusal and receipt body is recorded.
 
-It then runs the TypeScript port on the WebAssembly build with the same inputs and requires identical output. Session and answer ids (random) and timings are the only fields left out.
+`explorer/tests/parity.test.ts` loads the committed bundle into the WebAssembly build under Node, replays every call through the TypeScript port and requires identical output: 1,239 calls, 562 of them refused (18 different messages) and 20 cut short by the budget. Session and answer ids (random) and timings are the only fields left out. A tampered port fails it: changing the RRF constant from 60 to 61, or one refusal message, turns tests red (checked by hand).
 
-A pytest test checks that the committed bundle equals a fresh export of `data/demo.rl`, so the site cannot drift from the store.
+`tests/test_explorer_export.py` checks that the committed bundle equals a fresh export of `data/demo.rl` and holds only schema fields (no vectors, no internal fields), so the site cannot drift from the store. CI runs both, then builds the site.
 
-## 7. Alternatives considered
+Known edges the parity data does not reach, kept here so they are not forgotten:
+
+- The page catches every Relate error in keyword search per term; Python catches `ProgrammingError` only. Relate in WebAssembly reports all engine errors the same way, so the page cannot tell them apart.
+- JavaScript numbers have no int and float split. Values that are whole floats in Python (`1.0`) would print as `1` in a receipt body. No receipt body holds a float today (scores are not in receipts); if one ever does, the parity test fails on it.
+
+## 7. The prototype
+
+```
+explorer/
+  index.html             the page: controls, region, walk, answer, receipts
+  public/demo.bundle.json  the demo store, exported by python -m edgewise.explorer_export bundle
+  src/engine/            the port: schema, scope, query, relate (loader), region, walker, provenance,
+                         receipts, sha256, py (Python semantics)
+  src/app/explorer.ts    what the page asks of the engine: one grant, walker and receipt log per scope
+  src/worker.ts          runs Relate and the engine in a web worker
+  src/client.ts          typed calls from the page to the worker
+  src/main.ts            the page
+  src/ui/sky.ts          the sky slot and its default
+  tests/                 parity, engine and app tests (node --test)
+  scripts/measure.mjs    headless Chromium: bytes, load time, first walk, screenshots
+```
+
+Commands, from `explorer/`: `npm ci`, `npm test` (runs the Python export, needs the repo's `.venv`, or `EDGEWISE_PYTHON`), `npm run build` (type check, then `dist/`), `npm run preview` (port 8831), `npm run measure`.
+
+What a visitor does:
+
+1. Pick a scope (`no-people` first: it shows the boundary best) and one of the 20 demo questions. The link keeps both (`?scope=no-people&q=q16`), so a walk can be shared.
+2. Press **Walk** (or **Step**). The page runs `begin`, the question's written walk, then `answer` and `why`, one call at a time. Each call shows its result or the engine's refusal, its receipt reason, and the budget left.
+3. The answer is honest about the scope. When the walk reached every node the question needs, the agent gives the question's answer; when the scope hid some of them, it says it can answer only in part and cites what it was shown.
+4. Keep walking by hand: pick any mark in the sky (in or out of scope), then **Neighbors**, **Next hop**, **Path from** the last pick, or **Cite**; or type in **Find**. Asking about a node outside the scope is refused, with a receipt.
+5. **Receipts** lists every call, refused or not, with its hash and the hash before it. **Edit one in a copy** changes one entry in a copy of the log and shows where the chain breaks.
+
+### The sky slot
+
+`src/ui/sky.ts` defines the one place on the page that draws the store and the walk:
+
+```ts
+type MountSky = (host: HTMLElement, scene: SkyScene, events: { select(nodeId: string): void }) => {
+  update(scene: SkyScene): void;
+  destroy(): void;
+};
+// SkyScene: every node and edge with its in-scope flag, the nodes the session was shown, the edges it
+// walked, the latest why path, and the picked node.
+```
+
+The default fills it with a plain ledger: one row per label, one mark per node, lit when in scope, hollow when not, violet once shown to the agent, warm on the why path. The night-sky component (`ui/packages/night-sky`, being built on its own branch) can replace it by exporting a `MountSky`; `main.ts` imports the mount from `sky.ts` only, so the swap is one import.
+
+## 8. Alternatives considered
 
 | Option | Zero-install | Live queries | Relate-native | Verdict |
 |---|---|---|---|---|
@@ -110,11 +158,23 @@ A pytest test checks that the committed bundle equals a fresh export of `data/de
 
 Option A gives up the least on being Relate-native: the only parts not running on Relate are the vector ranking (no model in the page) and the Ratchet signatures (no keys in a public page).
 
-## 8. Browser measurements
+## 9. Browser measurements
 
-Filled in from the built prototype (headless Chromium, see `explorer/scripts/measure.mjs`).
+`npm run measure` serves `dist/` with gzip (level 6) and a ten-minute cache header, close to GitHub Pages, and loads the page in headless Chromium (Playwright 1.65.1) with the browser cache off. Each row is the median of three cold loads, on this laptop (Apple M2, 16 GB), on 2026-12-02. Network speeds are emulated by Chromium and apply to the worker's downloads too.
 
-## 9. Open questions for Mani
+What a first visit downloads, gzipped: 2.78 MB in 9 requests. `relate_bg.wasm` is 2.67 MB of it (7.34 MB unpacked); the three font files 67 KB; the demo bundle 18 KB (100 KB unpacked); the page, its script, the worker and the styles 29 KB.
 
-1. Approve a GitHub Pages site for this page (static, invented data, no server, no keys). Recommended: yes. Without it, the same folder can be served by `edgewise demo`.
+| Network | Page ready | wasm fetched and compiled | Store loaded into Relate | First walk (5 calls) |
+|---|---|---|---|---|
+| local, no limit | 352 ms | 45 ms | 166 ms | 124 ms |
+| 50 Mbit/s, 20 ms round trip | 902 ms | 466 ms | 164 ms | 112 ms |
+| 9 Mbit/s, 85 ms round trip (a plain 4G phone) | 3.2 s | 2.5 s | 159 ms | 109 ms |
+
+"Page ready" runs from navigation to the moment the engine answers its first call. The wasm column runs from the worker's start; the bundle downloads at the same time and is never the slower of the two. The very first load in a fresh browser process took 628 ms locally, 300 ms of it compiling the wasm; Chromium keeps compiled code for later loads. Once ready, every call takes a few milliseconds; the first walk's 5 calls (begin, find, neighbors, answer, why) took 110 to 125 ms including rendering.
+
+The page works the same at phone width (390 px, no sideways scroll) and with reduced motion. No console errors in any run. Screenshots go to `explorer/shots/` (not committed).
+
+## 10. Open questions for Mani
+
+1. Approve a GitHub Pages site for this page (static, invented data, no server, no keys). Recommended: yes. Until then the built folder runs from any static file server, for example `npm run preview` in `explorer/`.
 2. Meaning search in the page would need an embedding model in the browser (tens of MB for `bge-small` in ONNX). Recommended: not for the hackathon; keyword search plus recorded walks is enough, and it keeps the first load near 3 MB.
