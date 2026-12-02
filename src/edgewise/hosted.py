@@ -78,15 +78,29 @@ class RateLimit:
         await self.app(scope, receive, send)
 
 
+_METHOD_NOT_ALLOWED = JSONResponse(
+    {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Method Not Allowed"}},
+    status_code=405,
+    headers={"Allow": "POST"},
+)
+
+
 class _Split:
-    """/mcp/... (and the lifespan, which starts MCP's session manager) to the MCP app; the rest to the UI."""
+    """/mcp/... (and the lifespan, which starts MCP's session manager) to the MCP app; the rest to the UI.
+
+    A link answers POST only. A GET is MCP's server-to-client event stream; nothing here changes while a
+    client is connected, so there is nothing to push, and a stream held open would never end. The relay
+    refuses it the same way (docs/specs/relay-and-hosted-demo.md, R8).
+    """
 
     def __init__(self, mcp: ASGIApp, ui: ASGIApp) -> None:
         self.mcp = mcp
         self.ui = ui
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan" or str(scope.get("path", "")).startswith("/mcp"):
+        if scope["type"] == "http" and str(scope["path"]).startswith("/mcp") and scope["method"] != "POST":
+            await _METHOD_NOT_ALLOWED(scope, receive, send)
+        elif scope["type"] == "lifespan" or str(scope.get("path", "")).startswith("/mcp"):
             await self.mcp(scope, receive, send)
         else:
             await self.ui(scope, receive, send)

@@ -214,7 +214,7 @@ def main() -> None:
         with timed(f"MCP over stdio, {grant}: list tools, begin, find"):
             asyncio.run(stdio())
 
-    # edgewise host: the UI and both links on one port.
+    # edgewise host: the UI and both links on one port; a GET on a link is refused, not held open.
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     server = Server("edgewise host", [edgewise, "host", "--port", str(port)], f"{base}/", work, env)
@@ -228,6 +228,9 @@ def main() -> None:
 
         with timed("MCP over HTTP, /mcp/scoped: list tools, begin, find"):
             asyncio.run(http())
+        code, _ = get(f"{base}/mcp/open", {"Accept": "text/event-stream"})
+        if code != 405:
+            fail("GET /mcp/open", f"{code}, not 405: an event stream would stay open")
     finally:
         server.stop()
 
