@@ -64,7 +64,7 @@ def test_answer_refuses_ids_not_seen(open_ew: Edgewise) -> None:
 
 
 def test_answer_takes_the_bare_key_of_a_returned_id(open_ew: Edgewise, home: Home) -> None:
-    # A model often cites QRY-49 for Ticket:QRY-49. The key of an id this session returned names it,
+    # An agent often cites QRY-49 for Ticket:QRY-49. The key of an id this session returned names it,
     # and the answer, its path, its receipt and its why record the full id.
     sid = _walk_to_decision(open_ew)
     result = open_ew.answer("D-1 says exports run on the job queue.", ["ATL-1", "Decision:D-1"], session=sid)

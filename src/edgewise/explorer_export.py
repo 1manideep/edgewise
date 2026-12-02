@@ -366,7 +366,7 @@ def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None,
             {"op": "answer", "text": q.answer, "cites": bare}, partial(ew.answer, q.answer, bare, session=sid)
         )
     t.call({"op": "walk", "node": "Ticket"}, partial(ew.walk, "Ticket", session=sid))
-    # The first cite by its bare key, as a model often writes it; the answer records the full id.
+    # The first cite by its bare key, as agents often write it; the answer records the full id.
     cites = [i for i in q.needs if i in s.seen]
     cites[:1] = [i.partition(":")[2] for i in cites[:1]]
     answered = t.call(
