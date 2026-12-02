@@ -120,8 +120,10 @@ export function drawLettering(f: LetterFrame): void {
   const occ = new Occupancy();
   // Keep the edges of the view, where controls sit, clear of lettering.
   const ins = f.insets;
-  const free = (x0: number, y0: number, x1: number, y1: number) =>
-    x0 > ins.left + 6 && x1 < w - ins.right - 6 && y0 > ins.top + 4 && y1 < h - ins.bottom - 4 && !occ.hits(x0, y0, x1, y1);
+  const inside = (x0: number, y0: number, x1: number, y1: number) =>
+    x0 > ins.left + 6 && x1 < w - ins.right - 6 && y0 > ins.top + 4 && y1 < h - ins.bottom - 4;
+  const free = (x0: number, y0: number, x1: number, y1: number) => inside(x0, y0, x1, y1) && !occ.hits(x0, y0, x1, y1);
+  const names = new Occupancy();
   const sizeK = Math.pow(Math.min(3, Math.max(0.6, zoom)), 0.4);
   ctx.textBaseline = "middle";
   ctx.shadowColor = "rgba(3, 5, 12, 0.95)";
@@ -199,11 +201,17 @@ export function drawLettering(f: LetterFrame): void {
     const width = spaced(ctx, conFont, name, x, y, spacing, false);
     const box: [number, number, number, number] = [x - width / 2 - 4, y - conSize * 0.6, x + width / 2 + 4, y + conSize * 0.6];
     const strong = i === f.hovered || i === f.selected || f.must.has(i);
-    if (!strong && !free(...box)) continue;
+    // A constellation's name may run over its own stars, as on a printed chart; it only gives way to
+    // another name and to the edges of the view.
+    if (!strong && (!inside(...box) || names.hits(...box))) continue;
+    names.add(...box);
     occ.add(...box);
-    ctx.globalAlpha = f.alpha * (strong ? 0.95 : 0.62 * f.rest + 0.18);
+    ctx.globalAlpha = f.alpha * (strong ? 0.95 : 0.7 * f.rest + 0.18);
     ctx.fillStyle = css(INK, 1);
-    ctx.shadowBlur = 8;
+    // A wide dark halo first, so a name stays legible over the bright band, then a tight one.
+    ctx.shadowBlur = 18;
+    spaced(ctx, conFont, name, x, y, spacing);
+    ctx.shadowBlur = 6;
     spaced(ctx, conFont, name, x, y, spacing);
   }
 

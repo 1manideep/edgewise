@@ -28,10 +28,10 @@ The wrapper needs a real size: give it one through `style` or `className`.
 
 - **The sky.** It is painted once per size by a noise shader. It has a deep blue zenith and a lighter, slightly green horizon. The Milky Way runs across it with star clouds, a warm core and cool arms, dark dust lanes, a ragged rift, faint pink hydrogen, and grain made of unresolved stars. The sky drifts a little behind the stars as you pan.
 - **Field stars.** Between 3,000 and 30,000 faint points that are not part of the graph. They crowd into the band and come out brightest first as the sky opens.
-- **Stars.** Each star has a Gaussian core and a Moffat halo, like a real point spread. Bright kinds also get diffraction spikes. Brightness follows how connected a star is, and colour follows its kind's temperature. Stars twinkle gently, and each one always twinkles the same way.
+- **Stars.** Each star has a Gaussian core and a Moffat halo, like a real point spread. Bright kinds also get diffraction spikes. Where stars crowd closer than about 26 px on screen, as on a phone, they are drawn smaller so they stay points. Brightness follows how connected a star is, and colour follows its kind's temperature. Stars twinkle gently, and each one always twinkles the same way.
 - **Lines.** Lines are anti-aliased hairlines that stop short of each star. Their dash and weight come from the link kind. Past about 500 links they fade, so a large graph reads as a chart instead of a net.
 - **Lettering.** Lettering is drawn the way a star atlas does it:
-  - constellation names in spaced italic capitals under their hub
+  - constellation names in spaced italic capitals under their hub, over their own stars as on a printed chart
   - designations in small mono, placed brightest first and never overlapping
   - chart symbols around stars once you zoom in, so colour is never the only signal
 - **Regions.** `regions` draws soft nebulae in an owner's colour around the stars they hold. The glow is summed at half size and shaped by noise fixed to the sky, so it frays at the edges.
@@ -77,7 +77,7 @@ The view fits what is drawn. `revealFrom` makes the stars rise outward from one 
 | `layout`, `layoutOptions`, `seed` | Positions, or options for the built-in layout. |
 | `selected`, `onSelect`, `onHover`, `renderTooltip` | Selection and hover. Click a star or a line; Escape clears. |
 | `regions` | Owners' nebulae. |
-| `walk`, `onWalkProgress` | A walk to draw. |
+| `walk`, `onWalkProgress`, `frameWalk` | A walk to draw, its progress, and whether the view moves to it when it starts (on by default). |
 | `revealFrom`, `skyGain`, `milkyWay` | The opening's origin, the far sky's brightness, and the band's strength. |
 | `insets` | Space covered by your own panels, kept clear when fitting. |
 | `reducedMotion` | Forces the still sky. `prefers-reduced-motion` is respected anyway. |

@@ -14,6 +14,7 @@ import {
   buildField,
   buildScene,
   buildSplats,
+  crowding,
   linkNear,
   revealOrder,
   skyLook,
@@ -65,6 +66,8 @@ export interface NightSkyProps {
   revealFrom?: string | null;
   walk?: SkyWalk | null;
   onWalkProgress?: (progress: { step: number; steps: number; done: boolean }) => void;
+  /** Move the view to the walk's stars when a walk starts. Defaults to true. */
+  frameWalk?: boolean;
   /** Room taken by your own controls over the sky, kept clear when fitting and lettering. */
   insets?: SkyInsets;
   /** Strength of the Milky Way, 0 to 1. */
@@ -568,6 +571,8 @@ export function NightSky(props: NightSkyProps) {
     }
     walkRef.current = { plan, start: performance.now(), walk, stars: starsLit, links: linkList, path };
     progressRef.current = -1;
+    // Bring the walk into view, so its constellation is drawn where it can be seen.
+    if (live.current.frameWalk !== false && starsLit.size) frameIds([...plan.stars.keys()]);
     dirtyRef.current = { state: true, lit: true, text: true };
     request.current();
   }, [walk?.id, walk?.speed, walk?.drawn, walk?.steps, walk?.path, sceneVersion]);
@@ -752,7 +757,7 @@ export function NightSky(props: NightSkyProps) {
       twinkle,
       reveal: starRev,
       dim: wk ? 0.3 : 1,
-      size: Math.pow(Math.min(3, Math.max(0.6, zoom)), 0.4),
+      size: Math.pow(Math.min(3, Math.max(0.6, zoom)), 0.4) * crowding(scene, v.k),
       shiftX: -dx / texW,
       shiftY: -dy / texH,
       skyGain: smooth(0, 1, skyRev) * (0.15 + 0.85 * sky),

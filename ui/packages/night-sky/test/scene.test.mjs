@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildScene, buildSplats, revealOrder } from "../src/scene.ts";
+import { buildScene, buildSplats, crowding, revealOrder } from "../src/scene.ts";
 
 const layout = new Map([
   ["a", { x: 0, y: 0 }],
@@ -43,4 +43,13 @@ test("the reveal starts from the given star", () => {
 test("stars with no place are left out", () => {
   const scene = buildScene([...all, { id: "lost", kind: "task" }], links, layout, {}, {});
   assert.equal(scene.index.has("lost"), false);
+});
+
+test("crowded stars are drawn smaller, down to a floor, and spaced ones at full size", () => {
+  const sky = (n, side) => ({ stars: new Array(n).fill(0), bounds: { x0: 0, y0: 0, x1: side, y1: side } });
+  assert.equal(crowding(sky(100, 1000), 1), 1); // 100 px apart
+  assert.equal(crowding(sky(100, 130), 1), 0.55); // 13 px apart, held at the floor
+  assert.ok(Math.abs(crowding(sky(100, 200), 1) - 20 / 26) < 1e-9); // 20 px apart
+  assert.equal(crowding(sky(100, 200), 2), 1); // zoomed in, they spread out again
+  assert.equal(crowding(sky(0, 0), 1), 0.55);
 });

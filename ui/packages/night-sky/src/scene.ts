@@ -313,18 +313,32 @@ export function buildSplats(scene: Scene, regions: readonly SkyRegion[], order: 
 // ---------------------------------------------------------------------------------------------------
 // The far sky: its look, and the field of background stars that go with it.
 
+/**
+ * How much smaller stars are drawn when they sit closer than about 26 px apart on screen (a small
+ * phone, say), so the sky stays a field of points instead of a blur of halos. 1 means full size;
+ * it never goes below 0.55. `k` is the view's scale, screen pixels per layout unit.
+ */
+export function crowding(scene: { stars: readonly unknown[]; bounds: { x0: number; y0: number; x1: number; y1: number } }, k: number): number {
+  const n = Math.max(1, scene.stars.length);
+  const b = scene.bounds;
+  const spacing = Math.sqrt(Math.max(1, (b.x1 - b.x0) * (b.y1 - b.y0)) / n) * k;
+  return Math.max(0.55, Math.min(1, spacing / 26));
+}
+
 export function skyLook(seed: number, aspect: number, band: number): SkyLook {
   const r = rng(seed * 7919 + 11);
-  // The Milky Way rises from low left to high right, its bright core in the lower third, the way it
-  // stands over a summer horizon. A tall view gets a steeper band.
+  // The Milky Way rises from low left to high right, the way it stands over a summer horizon. A tall
+  // view gets a steeper band.
   const half = aspect / 2;
   return {
     seed: (seed % 97) + r() * 0.5,
     band,
-    bandA: [-half * 1.1, 0.46 - r() * 0.06],
-    bandB: [half * 1.1, -0.52 + r() * 0.06],
+    // It passes above the middle of the view, where a graph usually sits, and its bright core sits
+    // low and to the left, so the stars that matter are seen against the darker sky.
+    bandA: [-half * 1.1, 0.4 - r() * 0.06],
+    bandB: [half * 1.1, -0.66 + r() * 0.06],
     bow: 0.05 + r() * 0.03,
-    bulgeAt: 0.3 + r() * 0.06,
+    bulgeAt: 0.17 + r() * 0.05,
     zenith: [0.010, 0.015, 0.036],
     mid: [0.016, 0.030, 0.060],
     horizon: [0.028, 0.066, 0.088],
