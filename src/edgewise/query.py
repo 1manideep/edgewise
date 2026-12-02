@@ -215,11 +215,12 @@ def combine_search(
     filter would only cost time. The join stays either way, so the statement reads through the region
     like every other template.
 
-    Needs the ``hybrid-search`` preview, which every store Edgewise builds turns on in its own
-    ``relate.yaml``. Relate breaks score ties by internal node id where Edgewise breaks them by id, so
-    the walker uses this only when the region's members of ``label`` have internal ids in id order
-    (``member_order``), as every store built by ``Store.add_nodes`` has. Params: ``$rid``, ``$v``,
-    ``$q``, ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
+    Needs the ``hybrid-search`` preview, which no store Edgewise builds turns on (Relate is hiding it,
+    and a hidden name in a store's own ``relate.yaml`` fails the open): only ``RELATE_PREVIEW`` or a
+    typed opt-in at open admits it. Relate breaks score ties by internal node id where Edgewise breaks
+    them by id, so the walker uses this only when the region's members of ``label`` have internal ids
+    in id order (``member_order``), as every store built by ``Store.add_nodes`` has. Params: ``$rid``,
+    ``$v``, ``$q``, ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
     """
     label = _ident(label, scope.labels, "label")
     where = "" if whole else f"WHERE n IN COLLECT {{ MATCH {member('m', label)} RETURN m }} "

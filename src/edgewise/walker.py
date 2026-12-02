@@ -63,9 +63,10 @@ from .store import Store
 
 RRF_K = 60
 MIN_DEPTH = 20
-# How find fuses keyword and meaning search. "auto" fuses inside Relate: by Relate's own COMBINE where
-# that is exact, else by one plain Cypher statement. Python fuses only when Relate cannot run the
-# statement. The others force one way, for the parity tests and the timing script.
+# How find fuses keyword and meaning search. "auto" fuses inside Relate: by one plain Cypher statement,
+# or by Relate's own COMBINE where that is exact and the open admits the hybrid-search preview (only
+# RELATE_PREVIEW does; no store turns it on, see store.STORE_CONFIG). Python fuses only when Relate
+# cannot run the statement. The others force one way, for the parity tests and the timing script.
 FUSIONS = ("auto", "combine", "cypher", "python")
 HYBRID_SEARCH = "hybrid-search"
 MAX_EXACT_WORDS = 40
@@ -630,10 +631,10 @@ class Edgewise:
 
     def _combine_cypher(self, plan: SearchPlan) -> str | None:
         """Relate's ``COMBINE ... USING WRRF`` statement for the plan, when it is exactly the fusion:
-        the store's relate.yaml turns on the hybrid-search preview, the plan has one meaning and one
-        keyword source on one label, and that label's members have internal ids in id order, since
-        Relate breaks score ties by internal id and Edgewise by id. The filter in each source is left out
-        when the region holds the whole label."""
+        the open admits the hybrid-search preview (RELATE_PREVIEW; no store turns it on), the plan has
+        one meaning and one keyword source on one label, and that label's members have internal ids in
+        id order, since Relate breaks score ties by internal id and Edgewise by id. The filter in each
+        source is left out when the region holds the whole label."""
         if not self._combine_on or len(plan.meaning) != 1 or len(plan.keyword) != 1:
             return None
         (label, meaning), (keyword_label, keyword) = plan.meaning[0], plan.keyword[0]

@@ -13,9 +13,12 @@ Indexes are per property so a scope that hides a property also hides it from ran
 and vector scores only ever come from properties the agent may see.
 
 Every store carries a ``relate.yaml`` inside its ``.rl`` file (``STORE_CONFIG``, new in Relate 1.5.0)
-that turns on the ``hybrid-search`` preview, so any Relate client that opens the store, the ``relate``
-CLI included, admits ``SEARCH ... COMBINE``. Nodes of a label are created in id order, so Relate's
-internal node order agrees with Edgewise's: Relate breaks score ties by internal id, Edgewise by id.
+that names no preview feature. Relate's main branch has since hidden the ``hybrid-search`` preview
+(ADR-0756), and a hidden name in a store's own ``preview:`` list fails closed, so a store that turned
+it on would not open in the next release. ``find`` fuses with one plain Cypher statement, which needs no
+preview; ``RELATE_PREVIEW=hybrid-search`` at open still admits ``SEARCH ... COMBINE`` for the walker's
+``combine`` path. Nodes of a label are created in id order, so Relate's internal node order agrees with
+Edgewise's: Relate breaks score ties by internal id, Edgewise by id.
 
 A Relate connection is thread-affine: use a ``Store`` only on the thread that opened it.
 """
@@ -49,7 +52,8 @@ from .schema import (
 )
 
 BATCH = 256
-STORE_CONFIG = "version: 1\npreview:\n  - hybrid-search\n"
+# No preview names: a name Relate later hides fails the open closed (ADR-0756), so a store never opts in.
+STORE_CONFIG = "version: 1\n"
 
 
 class StoreError(RuntimeError):
