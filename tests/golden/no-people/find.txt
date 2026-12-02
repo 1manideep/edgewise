@@ -55,3 +55,30 @@ Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priori
 Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
 Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
 Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='blocks and decided in and duplicates and fixes and in project and references and relates to')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high | updated: 2026-11-10T03:53:00Z
+Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='decided in')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high | updated: 2026-11-10T03:53:00Z
+Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='anything at all')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high | updated: 2026-11-10T03:53:00Z
+Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z

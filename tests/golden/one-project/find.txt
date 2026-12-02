@@ -55,3 +55,30 @@ Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
 Ticket:QRY-14 | Export email times out at the end of the month | status: open
 Ticket:QRY-20 | Report scheduler uses local server time | status: done
 Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='decided in and in project')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='decided in')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='anything at all')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done

@@ -55,3 +55,30 @@ Ticket:QRY-14 | Export email times out at the end of the month | status: open | 
 Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
 Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
 Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='blocks and duplicates and in project')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high
+  -IN_PROJECT-> Project:QRY | Exports and reports
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
+Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='in project')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high
+  -IN_PROJECT-> Project:QRY | Exports and reports
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
+Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='anything at all')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high
+  -IN_PROJECT-> Project:QRY | Exports and reports
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
+Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium

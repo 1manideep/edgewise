@@ -4,7 +4,8 @@ Spec section 16. One file per tool and scope, ``tests/golden/<scope>/<tool>.txt`
 model reads over MCP: the rendered result, or ``Error executing tool <name>: <sentence>`` for a refusal.
 The calls are mechanical: questions taken from the store's own text, each step chosen from what came
 back before, and then the refusals each tool gives (an id outside the region, an id that was never
-there, a node the question has not returned, an answer citing such a node, an unknown answer id).
+there, a node the question has not returned, an answer citing such a node, an unknown answer id), and
+last find with a goal and an answer citing bare keys (``goal_finds``).
 Session and answer ids are random and read as ``X``. ``EDGEWISE_UPDATE_GOLDEN=1`` writes the files
 again; review that diff like code, since it is exactly what agents will read differently.
 """
@@ -99,7 +100,37 @@ def transcript(ew: Edgewise, ids: list[str], texts: list[str]) -> dict[str, list
         t("path", ew.path, first, unreturned, session=s)
         t("answer", ew.answer, f"It rests on {unreturned}.", [unreturned], session=s)
     t("why", ew.why, UNKNOWN_ANSWER)
+    goal_finds(t, ew, texts[0])
     return t.calls
+
+
+def _naming(types: list[str]) -> str:
+    """A goal that names ``types``, in words: ``IN_PROJECT`` reads ``in project``."""
+    return " and ".join(t.lower().replace("_", " ") for t in types)
+
+
+def goal_finds(t: Transcript, ew: Edgewise, text: str) -> None:
+    """find with a goal (spec 10.3), each on a question of its own. Links of the types the goal names
+    come first. When find attaches fewer of the top node's links than the node has, a line says how
+    many it left and how many of those are of a named type, and asks for a walk only when some are.
+    The goals name every type the region allows, then the types of the links that call attached, then
+    none. Last, an answer cites bare keys (spec 10.4): one the question returned, recorded as its full
+    id, and one it did not, refused as the full id is."""
+    found = t("find", ew.find, text, goal=_naming(sorted(ew.scope.all_types)), session=ew.start().id)
+    if found is None or not found.nodes:
+        return
+    attached = sorted({e.type for e in found.neighbors})
+    if attached:
+        t("find", ew.find, text, goal=_naming(attached), session=ew.start().id)
+    s = ew.start().id
+    found = t("find", ew.find, text, goal="anything at all", session=s)
+    if found is None or not found.nodes:
+        return
+    first = found.nodes[0].id
+    seen = next(x for x in ew.sessions if x.id == s).seen
+    unreturned = next(i for i in sorted(ew.members) if i not in seen)
+    for node in (unreturned, first):
+        t("answer", ew.answer, f"It rests on {node}.", [node.partition(":")[2]], session=s)
 
 
 @pytest.mark.parametrize("scope_name", SCOPE_NAMES)
