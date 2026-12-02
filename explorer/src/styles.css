@@ -374,19 +374,43 @@ button[aria-pressed="true"]:not(.mark) {
 
 /* ---------------------------------------------------------------- columns */
 
+/* Wide: what the agent can see on the left, the grant in full under it, the walk on the right. Narrow:
+ * the sky first, then the walk, then the grant in full, so the walk sits next to the button that starts it. */
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "region walk"
+    "details walk";
   gap: 0 clamp(28px, 5vw, 72px);
   margin-top: 36px;
+}
+
+.region {
+  grid-area: region;
+}
+
+.details {
+  grid-area: details;
+}
+
+.walk {
+  grid-area: walk;
 }
 
 @media (max-width: 980px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "region"
+      "walk"
+      "details";
   }
 
-  .walk {
+  .walk,
+  .details {
     margin-top: 48px;
   }
 }
@@ -641,17 +665,21 @@ button.mark:hover:not(:disabled) {
 
 /* ---------------------------------------------------------------- budget */
 
+.budget-title {
+  display: block;
+  margin-bottom: 10px;
+}
+
+/* One grid for the three meters, so their bars start and end together. */
 .budget {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 96px minmax(0, 1fr) max-content;
+  gap: 8px 14px;
+  align-items: center;
 }
 
 .meter {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) max-content;
-  gap: 14px;
-  align-items: center;
+  display: contents;
 }
 
 .meter .name {
@@ -660,7 +688,16 @@ button.mark:hover:not(:disabled) {
 
 .meter .value {
   text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter .used {
   color: var(--text);
+}
+
+.meter .spent {
+  color: var(--warning);
 }
 
 .bar {
@@ -679,8 +716,8 @@ button.mark:hover:not(:disabled) {
   transition: width 420ms var(--ease);
 }
 
-.meter.is-empty .value {
-  color: var(--warning);
+.meter.is-full .fill {
+  background: var(--warning);
 }
 
 /* ---------------------------------------------------------------- the walk log */
@@ -859,12 +896,20 @@ button.mark:hover:not(:disabled) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  justify-items: start;
-  margin-top: 12px;
+  justify-items: stretch;
+  margin-top: 26px;
+}
+
+.answer-form button {
+  justify-self: start;
+}
+
+.compose-title {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .why {
-  margin-top: 16px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -889,6 +934,10 @@ button.mark:hover:not(:disabled) {
 
 .tamper {
   flex-basis: 100%;
+}
+
+.tamper button.quiet {
+  padding-left: 0;
 }
 
 .receipts {

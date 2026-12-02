@@ -8,6 +8,7 @@ import "./styles.css";
 
 import type { Call, Info, Outcome, Receipts, Region, ScopeCard } from "./app/explorer.ts";
 import { honestAnswer } from "./app/answer.ts";
+import { budgetMeters } from "./app/meters.ts";
 import { RELATE_WASM } from "./app/version.ts";
 import { connect } from "./client.ts";
 import type { Edge } from "./engine/provenance.ts";
@@ -141,8 +142,16 @@ function setupControls(): void {
   });
   $<HTMLFormElement>("answer-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    const text = $<HTMLTextAreaElement>("answer-text").value;
-    void run([{ op: "answer", text, cites: [...state.cites] }]).then(afterAnswer);
+    const box = $<HTMLTextAreaElement>("answer-text");
+    void run([{ op: "answer", text: box.value, cites: [...state.cites] }]).then(async () => {
+      const last = state.outcomes[state.outcomes.length - 1];
+      // A recorded answer shows under Answer with its path; the composer starts empty again.
+      if (last?.call.op === "answer" && !last.error) {
+        box.value = "";
+        state.cites = [];
+      }
+      await afterAnswer();
+    });
   });
 }
 
@@ -216,10 +225,8 @@ async function stepOnce(): Promise<void> {
   if (state.plan && !state.answered) {
     // The written walk is done. Answer with what the agent was shown: the question's answer when the
     // walk reached everything it needs, and a plain "not in full" when the scope kept some of it out.
-    const text = honestAnswer(state.plan, lastSeen());
-    $<HTMLTextAreaElement>("answer-text").value = text.text;
-    state.cites = text.cites;
-    await runOne({ op: "answer", text: text.text, cites: text.cites });
+    const answer = honestAnswer(state.plan, lastSeen());
+    await runOne({ op: "answer", text: answer.text, cites: answer.cites });
     await afterAnswer();
   }
 }
@@ -492,22 +499,35 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
 
 function renderBudget(): void {
   const last = [...state.outcomes].reverse().find((o) => o.budget);
-  const lim = state.card.limits;
-  const b = last?.budget ?? { hops_left: lim.max_hops_per_session, items_left: lim.max_items_per_session, chars_left: lim.max_chars_per_session };
-  const row = (name: string, left: number, total: number) =>
-    h(
-      "div",
-      { class: `meter${left === 0 ? " is-empty" : ""}` },
-      h("span", { class: "mono name" }, name),
-      h("span", { class: "bar", role: "meter", "aria-valuemin": 0, "aria-valuemax": total, "aria-valuenow": left, "aria-label": `${name} left` },
-        h("span", { class: "fill", style: `width:${total ? (100 * left) / total : 0}%` })),
-      h("span", { class: "mono value" }, `${fmt.format(left)} / ${fmt.format(total)}`),
-    );
   replace(
     $("budget"),
-    row("hops", b.hops_left, lim.max_hops_per_session),
-    row("items", b.items_left, lim.max_items_per_session),
-    row("characters", b.chars_left, lim.max_chars_per_session),
+    budgetMeters(state.card.limits, last?.budget ?? null).map((m) =>
+      h(
+        "div",
+        { class: `meter${m.full ? " is-full" : ""}` },
+        h("span", { class: "mono name" }, m.name),
+        h(
+          "span",
+          {
+            class: "bar",
+            role: "meter",
+            "aria-valuemin": 0,
+            "aria-valuemax": m.total,
+            "aria-valuenow": m.used,
+            "aria-valuetext": `${fmt.format(m.used)} of ${fmt.format(m.total)} ${m.name} used`,
+            "aria-label": `${m.name} used`,
+          },
+          h("span", { class: "fill", style: `width:${(100 * m.share).toFixed(2)}%` }),
+        ),
+        h(
+          "span",
+          { class: "mono value" },
+          h("span", { class: "used" }, fmt.format(m.used)),
+          ` of ${fmt.format(m.total)}`,
+          m.full ? h("span", { class: "spent" }, " spent") : null,
+        ),
+      ),
+    ),
   );
 }
 
@@ -618,11 +638,20 @@ function resultView(o: Outcome): HTMLElement | null {
     }
     case "answer": {
       const a = r as AnswerResult;
-      return h("div", {}, h("p", { class: "faint" }, `Answer ${a.answer_id} recorded.`), note(a.message));
+      return h("div", {}, h("p", { class: "faint" }, `Recorded as answer ${a.answer_id.slice(0, 8)}. Its text is under Answer.`), note(a.message));
     }
     case "why": {
       const w = r as WhyResult;
-      return h("div", {}, chain(w.path), note(w.message));
+      return h(
+        "div",
+        {},
+        h(
+          "p",
+          { class: "faint" },
+          `A path of ${plural(w.path.nodes.length, "node")}${w.path.edges.length ? ` and ${plural(w.path.edges.length, "edge")}` : ""}, drawn under Answer.`,
+        ),
+        note(w.message),
+      );
     }
     case "end": {
       const s = r as SessionSummary;
@@ -657,6 +686,17 @@ function chain(path: PathView): HTMLElement {
 }
 
 function renderAnswer(): void {
+  const why = state.why;
+  replace(
+    $("why"),
+    why
+      ? [
+          h("blockquote", {}, why.text),
+          h("p", { class: "faint" }, "It rests on these nodes, joined over the edges this session walked:"),
+          chain(why.path),
+        ]
+      : h("p", { class: "faint" }, "The agent's answer and the path it rests on show here when the walk ends."),
+  );
   replace(
     $("cites"),
     state.cites.length
@@ -682,17 +722,6 @@ function renderAnswer(): void {
           ),
         )
       : h("li", { class: "faint" }, "Nothing cited yet. Pick a node and press Cite."),
-  );
-  const why = state.why;
-  replace(
-    $("why"),
-    why
-      ? [
-          h("blockquote", {}, why.text),
-          h("p", { class: "faint" }, "Why: the cited nodes, joined over the edges this session walked."),
-          chain(why.path),
-        ]
-      : h("p", { class: "faint" }, "The answer and its why path show here."),
   );
 }
 

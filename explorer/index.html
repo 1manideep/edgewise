@@ -55,7 +55,10 @@
             <span><i class="mark is-in is-path"></i>on the why path</span>
           </p>
           <div id="node" class="node" aria-live="polite"></div>
+        </section>
 
+        <section class="details" aria-labelledby="details-title">
+          <h2 id="details-title" class="sr-only">The grant in full</h2>
           <h3>Labels</h3>
           <ul id="labels" class="lines"></ul>
           <h3>Relationships</h3>
@@ -70,7 +73,8 @@
 
         <section id="walk-section" class="walk" aria-labelledby="walk-title">
           <h2 id="walk-title">The walk</h2>
-          <div id="budget" class="budget" aria-label="Budget left"></div>
+          <p class="mono label budget-title" id="budget-title">Budget used on this question</p>
+          <div id="budget" class="budget" role="group" aria-labelledby="budget-title"></div>
           <form id="find-form" class="inline-form" role="search">
             <label class="sr-only" for="find-text">Find in scope</label>
             <input id="find-text" type="search" placeholder="Find in scope, by words or a key like QRY-7" disabled />
@@ -79,13 +83,14 @@
           <ol id="log" class="log" aria-live="polite"></ol>
 
           <h3>Answer</h3>
-          <ul id="cites" class="cites"></ul>
-          <form id="answer-form" class="answer-form">
+          <div id="why" class="why" aria-live="polite"></div>
+          <form id="answer-form" class="answer-form" aria-labelledby="compose-title">
+            <p id="compose-title" class="compose-title">Answer by hand</p>
+            <ul id="cites" class="cites"></ul>
             <label class="sr-only" for="answer-text">Answer text</label>
             <textarea id="answer-text" rows="3" placeholder="Write an answer and cite the nodes it rests on." disabled></textarea>
             <button id="answer-go" type="submit" disabled>Answer</button>
           </form>
-          <div id="why" class="why"></div>
 
           <h3>Receipts</h3>
           <p id="chain-status" class="chain-status"></p>
