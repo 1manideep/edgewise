@@ -227,6 +227,25 @@ function keepBest(best: Map<string, number>, rows: Iterable<Row>): void {
   }
 }
 
+/** The returned id a cite names: the id as written, or the one returned id whose key (the part after
+ * the first colon) the cite is. Anything else gets the one refusal, so it says nothing about whether a
+ * node is missing, hidden or just not returned yet. */
+export function citedId(s: Pick<Session, "seen">, cited: unknown): string {
+  if (typeof cited === "string") {
+    if (s.seen.has(cited)) return cited;
+    // Python's id.partition(":")[2]: the key, or "" for an id without a colon.
+    const keyOf = (i: string): string => (i.includes(":") ? i.slice(i.indexOf(":") + 1) : "");
+    const keyed = sorted([...s.seen].filter((i) => keyOf(i) === cited));
+    if (keyed.length === 1) return keyed[0] as string;
+    if (keyed.length) {
+      throw new EdgewiseError(
+        `${pyRepr(cited)} is the key of ${keyed.length} ids returned in this session (${keyed.join(", ")}); cite one of them in full.`,
+      );
+    }
+  }
+  throw new EdgewiseError(`You can only cite ids returned in this session; ${pyRepr(String(cited))} was not.`);
+}
+
 function isWhole(k: unknown): k is number {
   return typeof k === "number" && Number.isInteger(k);
 }
@@ -797,7 +816,9 @@ export class Walker {
   // answer and why -------------------------------------------------------------------------------------
 
   /** Record the agent's answer and the ids it rests on, and end the question. Every cited id must have
-   * come back in this question. The answer keeps the walked links that join the cited nodes. */
+   * come back in this question, as written (Ticket:QRY-49) or as its bare key (QRY-49) when exactly one
+   * returned id has that key; the answer records the full ids. It keeps the walked links that join the
+   * cited nodes. */
   answer(text: string, cites: string[], options: Asked = {}): AnswerResult {
     return this.run("answer", options, (s) => this._answer(s, text, cites));
   }
@@ -811,10 +832,8 @@ export class Walker {
       throw new EdgewiseError(`cites must be a list of at most ${MAX_CITES} node ids.`);
     }
     const ordered: string[] = [];
-    for (const nodeId of cites) {
-      if (typeof nodeId !== "string" || !s.seen.has(nodeId)) {
-        throw new EdgewiseError(`You can only cite ids returned in this session; ${pyRepr(String(nodeId))} was not.`);
-      }
+    for (const cited of cites) {
+      const nodeId = citedId(s, cited);
       if (!ordered.includes(nodeId)) ordered.push(nodeId);
     }
     const walked = s.steps.flatMap((step) => step.edges);

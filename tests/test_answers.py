@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import stat
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from edgewise import Edgewise, EdgewiseError, Home, grant_for_store, read_receipts, render
 from edgewise.provenance import connect
+from edgewise.walker import Session, _cited
 from tests.conftest import SCOPES, walker
 
 
@@ -58,6 +61,52 @@ def test_answer_refuses_ids_not_seen(open_ew: Edgewise) -> None:
     assert empty.path.nodes == []
     assert empty.message is None
     assert render(empty).endswith(f"Answer {empty.answer_id} rests on nothing Edgewise returned.")
+
+
+def test_answer_takes_the_bare_key_of_a_returned_id(open_ew: Edgewise, home: Home) -> None:
+    # A model often cites QRY-49 for Ticket:QRY-49. The key of an id this session returned names it,
+    # and the answer, its path, its receipt and its why record the full id.
+    sid = _walk_to_decision(open_ew)
+    result = open_ew.answer("D-1 says exports run on the job queue.", ["ATL-1", "Decision:D-1"], session=sid)
+    assert [n.id for n in result.path.nodes] == ["Ticket:ATL-1", "Ticket:ATL-2", "Decision:D-1"]
+    assert open_ew.why(result.answer_id).cites == ["Ticket:ATL-1", "Decision:D-1"]
+    receipt = next(r for r in read_receipts(home.audit_path) if r.answer_id == result.answer_id)
+    assert receipt.nodes == ["Ticket:ATL-1", "Ticket:ATL-2", "Decision:D-1"]
+
+
+def test_a_bare_key_is_refused_as_its_full_id_is(store_path: Path, tmp_path: Path) -> None:
+    # A bare key names only an id this session returned. The key of a node outside the region, of
+    # one not returned yet, or in another case gets the refusal and the receipt its full id gets,
+    # apart from the text cited, so a refusal never tells hidden from missing.
+    home = Home(tmp_path / "home")
+    with walker(store_path, "no-people", home) as ew:
+        sid = _walk_to_decision(ew)
+        cited = ["Person:ana", "ana", "ATL-5", "atl-1", "Ticket:ATL-9", "ATL-9"]
+        for cite in cited:
+            with pytest.raises(EdgewiseError) as e:
+                ew.answer("Ana decided.", [cite], session=sid)
+            assert str(e.value) == f"You can only cite ids returned in this session; {cite!r} was not."
+        refusals = [r for r in read_receipts(home.audit_path) if r.decision == "RESULT"][-len(cited) :]
+        assert [r.error for r in refusals] == [
+            f"You can only cite ids returned in this session; {cite!r} was not." for cite in cited
+        ]
+        bodies = [r.model_dump(exclude={"line", "at", "error"}) for r in refusals]
+        assert all(body == bodies[0] for body in bodies)
+        assert bodies[0]["reason"] == "REFUSED"
+        # The session is still open: its returned ids, bare or in full, can be cited.
+        assert ew.answer("ATL-2 blocks it.", ["ATL-1", "Ticket:ATL-2"], session=sid).message is None
+
+
+def test_a_key_two_returned_ids_share_is_named_back_not_guessed() -> None:
+    seen = {"Ticket:TLY-7", "Doc:TLY-7", "Ticket:QRY-49"}
+    s = cast(Session, SimpleNamespace(seen=seen))
+    assert _cited(s, "QRY-49") == "Ticket:QRY-49"
+    with pytest.raises(EdgewiseError) as e:
+        _cited(s, "TLY-7")
+    assert str(e.value) == (
+        "'TLY-7' is the key of 2 ids returned in this session (Doc:TLY-7, Ticket:TLY-7); "
+        "cite one of them in full."
+    )
 
 
 def test_why_is_only_for_the_same_agent_scope_and_store(store_path: Path, home: Home) -> None:

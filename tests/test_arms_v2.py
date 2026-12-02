@@ -142,6 +142,27 @@ def test_edgewise_arms_share_the_adapter(v2_store_path: Path) -> None:
     assert {"Ticket:QRY-112", "Ticket:TLY-7"} <= seen["E"]
 
 
+def test_an_answer_cites_bare_keys_in_both_edgewise_arms(v2_store_path: Path) -> None:
+    # Most refusals in pilot dev 2's baseline were bare keys the session had returned. Under the
+    # crew region the private LDR-13's key is refused exactly as its full id is.
+    for name in ("E", "B"):
+        arm = make_v2_arm(name, setup_for(v2_store_path))
+        try:
+            found = arm.call("find", {"text": "QRY-49", "goal": "Which tickets is QRY-49 blocked by?"})
+            assert not found.is_error, found.text
+            if name == "E":
+                for cite in ("LDR-13", "Ticket:LDR-13"):
+                    out = arm.call("answer", {"text": "LDR-13 blocks it.", "cites": ["QRY-49", cite]})
+                    assert out.is_error
+                    assert out.text.endswith(
+                        f"You can only cite ids returned in this session; {cite!r} was not."
+                    )
+            out = arm.call("answer", {"text": "TLY-7 blocks it.", "cites": ["QRY-49", "TLY-7"]})
+            assert not out.is_error, out.text
+        finally:
+            arm.close()
+
+
 def test_protocol_is_read_from_the_tools() -> None:
     assert protocol(edgewise_tool_specs()) == "v2"
     assert protocol([ToolSpec("walk", "", {"type": "object"})]) == "v2"

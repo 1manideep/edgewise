@@ -160,8 +160,13 @@ def test_a_parity_transcript_records_the_text_an_agent_reads(tmp_path: Path) -> 
         assert answer_id not in shown
     first = next(step for step in steps if "text" in step)
     assert first["text"].startswith("session <session>. Budget: ")  # the first result states the budget
-    answered = next(step for step in steps if step["op"]["op"] == "answer")
+    # A bare key the session never returned is refused; the answer cites its first id by bare key.
+    bare, answered = (step for step in steps if step["op"]["op"] == "answer")
+    assert bare["op"]["cites"] == ["orla"]
+    assert bare["error"] == "You can only cite ids returned in this session; 'orla' was not."
+    assert ":" not in answered["op"]["cites"][0]
     assert answered["text"].startswith("session <session> ended: ")
+    assert all(":" in i for i in answered["result"]["cites"])
     assert steps[-2]["error"] == "Unknown session '<session>'. Leave session out to start a new question."
     assert steps[-1]["error"] == f"Unknown answer id {'0' * 16!r}."
     receipts = _receipts(home, sid, answer_id)

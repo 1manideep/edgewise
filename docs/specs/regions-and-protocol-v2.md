@@ -418,7 +418,7 @@ Parameter names, types, required flags and defaults are the contract the bench a
 | `find` | `text` (string, required), `goal` (string), `labels` (list of strings), `session` (string) | Keyword and meaning search over the region, fused with RRF (k = 60). A node whose key the text names exactly comes first. Up to 5 nodes, each with its visible fields. With `goal`, the top hit's 3 best neighbors for that goal come too. | Items and characters for what it shows; 1 hop when `goal` adds neighbors |
 | `walk` | `node` (string, required), `goal` (string), `types` (list of strings), `session` (string) | Without `goal`: every allowed link of the node, titles only, up to the per-call limit, then a count of the rest. With `goal`: the 5 best neighbors for the goal, with their fields. | 1 hop, plus items and characters |
 | `path` | `from_id` (string, required), `to_id` (string, required), `session` (string) | The shortest chain of allowed links between two nodes this question returned, inside the region, up to 4 links. | Its length in hops, plus items and characters |
-| `answer` | `text` (string, required), `cites` (list of strings, required), `session` (string) | Records the answer and the ids it rests on (each must have been returned in this question). Ends the question. | Nothing |
+| `answer` | `text` (string, required), `cites` (list of strings, required), `session` (string) | Records the answer and the ids it rests on (each must have been returned in this question; a bare key such as `QRY-49` names the one returned id with that key). Ends the question. | Nothing |
 | `why` | `answer_id` (string, required) | An earlier answer, its cited nodes and the links between them, checked again against the graph under the current grant. | Nothing |
 
 The library methods keep `k` (find, walk) and `max_hops` (path) for programmatic callers; the MCP tools use the defaults above. A limit in the scope always wins over a default.
@@ -506,7 +506,8 @@ Every refusal is one sentence, returned as an MCP tool error (`Error executing t
 | link type not in the region, or not in the schema | `Unknown relationship type 'X'.` |
 | unknown or ended session id | `Unknown session 'X'. Leave session out to start a new question.` |
 | question idle 15 minutes | `This question timed out after 15 minutes idle. Leave session out to start a new one.` |
-| cite not returned in this question | `You can only cite ids returned in this session; 'X' was not.` |
+| cite not returned in this question: a full id, or a key no returned id has | `You can only cite ids returned in this session; 'X' was not.` |
+| a bare key that several returned ids share | `'X' is the key of 2 ids returned in this session (Doc:X, Ticket:X); cite one of them in full.` |
 | unknown answer id | `Unknown answer id 'X'.` |
 | empty or too long text, bad list arguments | v1's sentences, unchanged |
 | Ratchet refusal | `Not allowed (REVOKED): this grant was revoked.` and the other v1 reasons |
@@ -677,3 +678,5 @@ On a rule that allows every type in both directions: the frontier took 168 ms at
   - Arm A of the bench keeps reading the whole store with its own statements, since it holds no grant. The walker's templates read only through a region.
   - The coordinator asked that `ui_api.py` stay unchanged while the status UI moves to per-grant filtering, so the UI API rows of section 15 wait for that work.
 - **v2.0.2, Dec 2 2026.** `[region.exclude]`: what a region never enters (section 3), so the bench's crew region is a region on the shared store and not a separate store. Rules without one keep their digest. No change to the tool contract.
+- **v2.0.3, Dec 2 2026.** A change from pilot dev 1. Parameters and defaults are unchanged.
+  - `answer` takes a bare key (`QRY-49`) for an id the question returned, and records the full id. A key no returned id has gets the refusal a full id gets, with the same receipt, so a refusal still never tells hidden from missing. A key two returned ids share is named back, not guessed (section 10.4).

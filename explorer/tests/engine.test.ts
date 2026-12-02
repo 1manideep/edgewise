@@ -22,7 +22,7 @@ import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/
 import { sha256Hex } from "../src/engine/sha256.ts";
 import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
 import { compileScope } from "../src/engine/scope.ts";
-import { pyRound, rrf, Walker } from "../src/engine/walker.ts";
+import { citedId, EdgewiseError, pyRound, rrf, Walker } from "../src/engine/walker.ts";
 import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
@@ -88,6 +88,28 @@ describe("Python semantics, checked against Python", () => {
     assert.equal(pyLen("a\u{1F600}b"), 3);
     assert.equal(pySlice("a\u{1F600}b", 2), "a\u{1F600}");
     assert.equal(pySlice("abc", 0), "");
+  });
+});
+
+describe("citing by bare key", () => {
+  const s = { seen: new Set(["Ticket:QRY-49", "Ticket:TLY-7", "Doc:TLY-7", "Project:QRY"]) };
+  const refused = (cited: unknown, message: string) =>
+    assert.throws(() => citedId(s, cited), (e: unknown) => e instanceof EdgewiseError && e.message === message);
+
+  test("a returned id is cited as written, and its bare key names it", () => {
+    assert.equal(citedId(s, "Ticket:QRY-49"), "Ticket:QRY-49");
+    assert.equal(citedId(s, "QRY-49"), "Ticket:QRY-49");
+    assert.equal(citedId(s, "QRY"), "Project:QRY");
+  });
+
+  test("a key two returned ids share is named back, not guessed", () => {
+    refused("TLY-7", "'TLY-7' is the key of 2 ids returned in this session (Doc:TLY-7, Ticket:TLY-7); cite one of them in full.");
+  });
+
+  test("anything else gets the one refusal: unseen keys, other cases, labels, empty text", () => {
+    for (const cited of ["QRY-50", "qry-49", "Ticket", "", "Ticket:QRY-4"]) {
+      refused(cited, `You can only cite ids returned in this session; '${cited}' was not.`);
+    }
   });
 });
 

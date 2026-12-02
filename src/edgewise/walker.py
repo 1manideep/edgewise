@@ -857,6 +857,9 @@ class Edgewise:
         return self._run("answer", args, session, client, lambda s: self._answer(s, text, cites))
 
     def _answer(self, s: Session, text: str, cites: Sequence[str]) -> AnswerResult:
+        """Each cite is an id this question returned, as written (``Ticket:QRY-49``) or as its bare key
+        (``QRY-49``, the part after the first colon) when exactly one returned id has that key. The
+        answer records the full ids."""
         if not isinstance(text, str) or not text.strip():
             raise EdgewiseError("Write the answer in text.")
         if len(text) > MAX_ANSWER_CHARS:
@@ -864,9 +867,8 @@ class Edgewise:
         if isinstance(cites, str) or not isinstance(cites, Sequence) or len(cites) > MAX_CITES:
             raise EdgewiseError(f"cites must be a list of at most {MAX_CITES} node ids.")
         ordered: list[str] = []
-        for node_id in cites:
-            if not isinstance(node_id, str) or node_id not in s.seen:
-                raise EdgewiseError(f"You can only cite ids returned in this session; {node_id!r} was not.")
+        for cited in cites:
+            node_id = _cited(s, cited)
             if node_id not in ordered:
                 ordered.append(node_id)
         walked = [edge for step in s.steps for edge in step.edges]
@@ -1065,6 +1067,24 @@ def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
         node_id, score = str(row["id"]), float(row["score"])
         if score > best.get(node_id, float("-inf")):
             best[node_id] = score
+
+
+def _cited(s: Session, cited: object) -> str:
+    """The returned id a cite names: the id as written, or the one returned id whose key (the part
+    after the first colon) the cite is. Anything else gets the one refusal, so it says nothing about
+    whether a node is missing, hidden or just not returned yet."""
+    if isinstance(cited, str):
+        if cited in s.seen:
+            return cited
+        keyed = sorted(i for i in s.seen if i.partition(":")[2] == cited)
+        if len(keyed) == 1:
+            return keyed[0]
+        if keyed:
+            raise EdgewiseError(
+                f"{cited!r} is the key of {len(keyed)} ids returned in this session "
+                f"({', '.join(keyed)}); cite one of them in full."
+            )
+    raise EdgewiseError(f"You can only cite ids returned in this session; {cited!r} was not.")
 
 
 __all__ = [
