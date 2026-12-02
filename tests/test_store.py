@@ -127,3 +127,23 @@ def test_store_survives_reopen_for_writing(tmp_path: Path) -> None:
         with pytest.raises(StoreError, match=r"Store\.create"):
             store.add_nodes("Person", [{"handle": "bo"}])
         assert store.counts()["nodes"]["Person"] == 1
+
+
+def test_a_transaction_is_all_or_nothing(tmp_path: Path) -> None:
+    with _new(tmp_path) as store:
+        store.add_nodes("Project", [{"key": "ATL", "name": "Atlas"}])
+
+        def rename_then_fail() -> None:
+            with store.transaction():
+                store.run("MATCH (p:Project {_id: 'Project:ATL'}) SET p.name = 'Renamed'")
+                store.run("RETURN 1 +")  # a syntax error after a write
+
+        with pytest.raises(relate.Error):
+            rename_then_fail()
+        with store.transaction():
+            store.run("MATCH (p:Project {_id: 'Project:ATL'}) SET p.summary = 'kept'")
+        rows = store.run("MATCH (p:Project) RETURN p.name AS name, p.summary AS summary")
+        assert rows == [{"name": "Atlas", "summary": "kept"}]
+        assert store._conn.autocommit
+    with Store.open(tmp_path / "s.rl") as reader, pytest.raises(StoreError, match="read-only"):
+        reader.transaction().__enter__()

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -189,6 +190,20 @@ class Store:
         if self.read_only:
             raise StoreError("this store is open read-only")
 
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Run the statements inside as one transaction: all of them, or none if one fails."""
+        self._writable()
+        self._conn.autocommit = False
+        try:
+            yield
+            self._conn.commit()
+        except BaseException:
+            self._conn.rollback()
+            raise
+        finally:
+            self._conn.autocommit = True
+
     def _create_indexes(self) -> None:
         analyzers = {
             str(r["name"])
@@ -235,37 +250,40 @@ class Store:
         if spec.embed:
             vector_props = [None, *spec.embed] if len(spec.embed) > 1 else [None]
         dims = int(self.meta.embedding_dimensions)
-        self._conn.autocommit = False
         try:
-            for chunk_rows, chunk_ids in zip(_batches(coerced), _batches(ids), strict=True):
-                payload = [{"id": i, "props": r} for i, r in zip(chunk_ids, chunk_rows, strict=True)]
-                self.run(
-                    f"UNWIND $rows AS r CREATE (n:{label}) SET n = r.props SET n._id = r.id",
-                    {"rows": payload},
-                )
-                for prop in vector_props:
-                    texts = [
-                        (i, embed_text(spec, r, prop)) for i, r in zip(chunk_ids, chunk_rows, strict=True)
-                    ]
-                    texts = [(i, t) for i, t in texts if t]
-                    if not texts:
-                        continue
-                    vectors = self._embedder.embed_passages([t for _, t in texts])
-                    self.run(
-                        f"UNWIND $rows AS r MATCH (n:{label} {{_id: r.id}}) "
-                        f"SET n.{vector_property(prop)} = vector(r.v, {dims}, FLOAT32)",
-                        {"rows": [{"id": i, "v": v} for (i, _), v in zip(texts, vectors, strict=True)]},
-                    )
-            self._conn.commit()
+            with self.transaction():
+                self._add_node_rows(label, spec, coerced, ids, vector_props, dims)
         except relate.IntegrityError as e:
-            self._conn.rollback()
             raise StoreError(f"{label}: a node with one of these keys is already in the store ({e})") from e
-        except Exception:
-            self._conn.rollback()
-            raise
-        finally:
-            self._conn.autocommit = True
         return len(coerced)
+
+    def _add_node_rows(
+        self,
+        label: str,
+        spec: LabelSpec,
+        coerced: Sequence[dict[str, Any]],
+        ids: Sequence[str],
+        vector_props: Sequence[str | None],
+        dims: int,
+    ) -> None:
+        assert self._embedder is not None  # add_nodes checks it first
+        for chunk_rows, chunk_ids in zip(_batches(coerced), _batches(ids), strict=True):
+            payload = [{"id": i, "props": r} for i, r in zip(chunk_ids, chunk_rows, strict=True)]
+            self.run(
+                f"UNWIND $rows AS r CREATE (n:{label}) SET n = r.props SET n._id = r.id",
+                {"rows": payload},
+            )
+            for prop in vector_props:
+                texts = [(i, embed_text(spec, r, prop)) for i, r in zip(chunk_ids, chunk_rows, strict=True)]
+                texts = [(i, t) for i, t in texts if t]
+                if not texts:
+                    continue
+                vectors = self._embedder.embed_passages([t for _, t in texts])
+                self.run(
+                    f"UNWIND $rows AS r MATCH (n:{label} {{_id: r.id}}) "
+                    f"SET n.{vector_property(prop)} = vector(r.v, {dims}, FLOAT32)",
+                    {"rows": [{"id": i, "v": v} for (i, _), v in zip(texts, vectors, strict=True)]},
+                )
 
     def add_edges(self, rel: str, pairs: Iterable[tuple[str, str]]) -> int:
         """Add relationships of one type between existing nodes, by node id. All or nothing."""
@@ -281,8 +299,7 @@ class Store:
                 raise StoreError(f"{rel}: {a} cannot point to itself")
             groups.setdefault((la, lb), []).append({"a": a, "b": b})
             count += 1
-        self._conn.autocommit = False
-        try:
+        with self.transaction():
             for (la, lb), rows in groups.items():
                 for chunk in _batches(rows):
                     made = self.run(
@@ -292,10 +309,4 @@ class Store:
                     )
                     if int(made[0]["c"]) != len(chunk):
                         raise StoreError(f"{rel}: an edge names a node that is not in the store")
-            self._conn.commit()
-        except Exception:
-            self._conn.rollback()
-            raise
-        finally:
-            self._conn.autocommit = True
         return count
