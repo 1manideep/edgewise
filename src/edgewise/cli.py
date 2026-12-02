@@ -180,14 +180,65 @@ def grant_revoke(token_id: str, home: HomeOpt = None) -> None:
 
 
 @audit_app.command("verify")
-def audit_verify(home: HomeOpt = None) -> None:
-    """Replay the hash chain. Exits 1 if any line was edited, removed or reordered."""
+def audit_verify(
+    checkpoint: Annotated[
+        str | None,
+        typer.Option(
+            help="A checkpoint an earlier verify printed (N:HASH), kept somewhere else. Fails if the log "
+            "no longer holds it: the one rollback a home cannot see by itself."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Check the log: the hash chain, its signed head and the answers it vouches for. Exits 1, with the
+    reason, if an entry was edited, removed, reordered, cut off or forged, or an answer was changed."""
+    path = Home(home).audit_path
+    try:
+        at = audit.parse_checkpoint(checkpoint) if checkpoint is not None else None
+    except ValueError as e:
+        _fail(str(e))
+    check = audit.verify(path, checkpoint=at)
+    if not check.ok:
+        _fail(f"BROKEN: {check.reason} ({path})")
+    typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+    if check.checkpoint is not None:
+        typer.echo(
+            f"checkpoint {check.checkpoint} (keep it outside this home; verify --checkpoint checks it)"
+        )
+
+
+AUDIT_SEAL_NEEDS_YES = "Sealing needs a yes: run it in a terminal, or pass --yes after reading what it signs."
+
+
+@audit_app.command("seal")
+def audit_seal(
+    yes: Annotated[bool, typer.Option("--yes", help="Sign without the prompt.")] = False,
+    home: HomeOpt = None,
+) -> None:
+    """Sign the log's head as it stands now: for a log from before signed heads, or after a writer
+    stopped between an entry and its head. Whatever the log holds becomes vouched for, so read it first."""
     path = Home(home).audit_path
     check = audit.verify(path)
     if check.ok:
-        typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+        typer.echo(f"Nothing to seal: {check.entries} entries, chain intact ({path}).")
         return
-    _fail(f"BROKEN: the chain fails at entry {check.first_bad_line} of {check.entries} ({path})")
+    typer.echo(f"Now: {check.reason}.")
+    if not yes:
+        if not _interactive():
+            _fail(AUDIT_SEAL_NEEDS_YES)
+        answer = typer.prompt(
+            "Sign the log as it stands? [y/N]", default="", show_default=False, prompt_suffix=" "
+        )
+        if answer.strip().lower() not in ("y", "yes"):
+            _fail("Not sealed.")
+    try:
+        count, last = audit.seal(path)
+    except (audit.AuditError, GrantError, OSError) as e:
+        _fail(str(e))
+    after = audit.verify(path)
+    if not after.ok:
+        _fail(f"Sealed {count} entries, but the log still fails: {after.reason} ({path})")
+    typer.echo(f"Sealed {count} entries; the head names {last[:12]}. edgewise audit verify now passes.")
 
 
 def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_id: str | None = None) -> None:

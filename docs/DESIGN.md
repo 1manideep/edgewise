@@ -333,6 +333,60 @@ decision = broker.authorize(
 
 **Audit (`audit.py`).** Use `JsonlAuditSink(".edgewise/audit.jsonl")`; Ratchet's broker appends an entry per authorization. Edgewise appends its own entry per completed call with: session id, tool, the `_id`s of nodes and the `(from, type, to)` of edges returned, character count, budget left. Both live in the same hash chain (use `build_entry` and the sink, never write the file directly). `edgewise audit verify` runs `verify_audit_chain` and fails loudly if any line was edited. The receipts in the UI are read from this file.
 
+### 8.1 The audit head (as built Dec 2)
+
+Ratchet's chain is unkeyed: each entry is the sha256 of its body and the hash before it. That proves the lines agree with each other, nothing more. Cutting entries off the end, deleting the file (`verify_audit_chain` calls a missing log valid), or editing a line and recomputing every hash after it with plain sha256 all leave a chain Ratchet accepts. And an answer's record in `answers/` was bound to nothing, so `why` served an edited answer as the one given.
+
+Edgewise wraps the chain; it does not change `ratchet-authz-core`.
+
+- **The signed head.** `audit.head` sits beside `audit.jsonl`: `{"entries":N,"last":H,"macs":{store_id:mac},"v":1}`. Each mac is HMAC-SHA256 of `{"entries","last","v"}` under `derive(store secret, b"edgewise log head v1")` (`agent_text.derive`; the raw secret signs grants only). Every store secret in the home signs it, so a home holding several stores has one head that all of them vouch for.
+- **Who moves it.** Every append, under the log's exclusive lock: write the line, fsync, then move the head one entry forward. A writer moves only a head that every key signs and that names the line its new entry linked to, so a cut, a rewrite or a deleted head is never signed over; verify keeps reporting it. A home's first store secret writes the first head over the empty log; a later secret re-signs the head under the same lock.
+- **Sealed answers.** An answer record carries `digest`, HMAC-SHA256 of the record's canonical JSON under `derive(store secret, b"edgewise answer digest v1")`, and its receipt carries the same value as `answer_digest`. The field is internal: the `Receipt` model and the UI do not read it, and the explorer export drops it. `why` refuses a record that no longer matches its seal (and logs the refusal); the UI shows "This answer was changed after it was given" in place of its text.
+- **Verify** checks, in order, and stops at the first failure with a one-line reason: every line is an entry exactly as written (canonical bytes, linked, hashing to its own hash), Ratchet's own `verify_audit_chain`, the head exists and parses byte for byte, every store secret signs it, its count and last hash are the log's real end, every allowed call names a store whose secret is here, every answer record matches its receipt byte for byte and by seal, no answer file lacks a receipt, and an optional checkpoint is still in the log.
+
+```mermaid
+flowchart TD
+    A[audit verify] --> B{every line canonical,\nlinked and hashed?}
+    B -- no --> F1[the chain fails at entry N]
+    B -- yes --> C{store secrets\nin the home?}
+    C -- none --> C1{entries, a head\nor grant files?}
+    C1 -- yes --> F2[nothing vouches for the log /\ngrants issued but secrets gone]
+    C1 -- no --> K
+    C -- yes --> D{audit.head present,\nexact, signed by every secret?}
+    D -- no --> F3[head missing / edited / forged]
+    D -- yes --> E{head count and last hash\n= the log's real end?}
+    E -- no --> F4[cut off / rewritten /\nwritten past the head]
+    E -- yes --> G{every answer matches\nits sealed receipt?}
+    G -- no --> F5[answer changed / gone / planted]
+    G -- yes --> K{--checkpoint N:HASH\nstill in the log?}
+    K -- no --> F6[rolled back since the checkpoint]
+    K -- yes or none given --> OK[ok: N entries, chain intact\n+ a checkpoint to keep elsewhere]
+```
+
+| Attack | `edgewise audit verify` says |
+|---|---|
+| Cut the last 2 entries | `BROKEN: the log has 36 entries, but its signed head says 38: the last 2 were cut off` |
+| Edit a receipt, recompute every hash with sha256 | `BROKEN: the log was rewritten: its last entry is not the one its signed head names (...)` |
+| Delete the log | `BROKEN: the log is gone, but its signed head says it held 38 entries` |
+| Delete the log and the head | `BROKEN: the log and its signed head, audit.head, are both missing, but this home holds the store secrets that sign them: ...` |
+| Also delete `secrets/` | `BROKEN: grants were issued in this home, but its store secrets are gone` (and every grant stops working) |
+| Edit `answers/<id>.json` | `BROKEN: answer <id> (entry 24) was changed after it was given: ...`; `why` refuses it |
+| Forge the head without the key | `BROKEN: audit.head's signature for store <id> does not match: ...` |
+| Plant a new store secret | `BROKEN: audit.head is not signed for store <id>: it was replaced or forged` |
+| Append with Ratchet's own sink (no key) | `BROKEN: entry 39 came after the signed head: ...` |
+| Roll the whole home back to an older copy | passes alone; `verify --checkpoint N:HASH` fails: `the log no longer holds checkpoint ...` |
+
+**Where the truth lives.** In the store secret, the same file that signs every grant. While a secret is in the home, the head must exist and match, so deleting the head and the log together fails. Deleting the secrets as well breaks every grant (`INVALID_SIGNATURE`), and verify fails while any grant file remains.
+
+**What stays undetectable, exactly.**
+1. A rewrite by anyone who can read a store secret: the owner, or anyone with the owner's file access. The head proves the log was written by a holder of the secret, not that a holder never rewrote it.
+2. A rollback of the whole home (log, head, answers, secrets and grants together) to an earlier copy of itself, and a complete wipe of the home: both are consistent on their own. A successful verify prints `checkpoint N:HASH`; kept outside the home (a note, another machine), `edgewise audit verify --checkpoint N:HASH` catches both.
+3. What the receipts do not record: Ratchet's ALLOW and DENY entries keep a plain sha256 of the raw arguments, which anyone can test guesses against; agent free text (`text`, `goal`) is digested under a key before it reaches Ratchet.
+
+**Not silent, but needing the owner.** A writer that stops between writing a line and moving the head (a crash, a kill) leaves `entry N came after the signed head`. A log from before heads existed has none. `edgewise audit seal` prints what is wrong and, after a yes, signs the log as it stands. It refuses to sign over a log that lost or changed entries a head already signed.
+
+**Cost.** About 0.6 ms more per append (the head's write and fsync): 0.8 ms in all on this Mac. Verify of 500 entries takes 8 ms.
+
 ---
 
 ## 9. The walker: library API
@@ -518,7 +572,8 @@ edgewise grant revoke <token-id>
 edgewise export --grant <file|agent> <out.rl>           # one grant's region as its own store (spec section 8)
 edgewise serve [--http --port 7480] --store <store> --grant <path>
 edgewise ui --store <store>
-edgewise audit verify
+edgewise audit verify [--checkpoint N:HASH]            # chain, signed head and sealed answers
+edgewise audit seal [--yes]                             # sign a log from before heads, or after a crash
 edgewise bench run --arms A,B,C --runs 3 --set <id> [--provider anthropic|gemini]
 edgewise bench report --set <id> [--update-readme]
 edgewise demo                                            # one command for judges: opens the UI on data/demo.rl with a demo agent and grant

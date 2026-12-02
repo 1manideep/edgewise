@@ -63,6 +63,8 @@ from ratchet_core import (
     tool_name_caveat,
 )
 
+from . import audit, provenance
+from .agent_text import derive
 from .audit import SharedAuditSink
 from .scope import Scope
 
@@ -70,6 +72,7 @@ TOOLS = ("find", "walk", "path", "answer", "why")
 WRITE_TOOL = "remember"
 WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
+STORE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 GRANT_VERSION = 2
 
 
@@ -100,7 +103,7 @@ class Home:
         return self.root / "grants" / f"{_agent_name(agent)}.{scope_id}.token"
 
     def secret_path(self, store_id: str) -> Path:
-        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", store_id):
+        if not isinstance(store_id, str) or not STORE_ID.fullmatch(store_id):
             raise GrantError(f"store id {store_id!r} is not valid")
         return self.root / "secrets" / store_id
 
@@ -113,9 +116,27 @@ class Home:
             return data
         if not create:
             raise GrantError("No grant has been issued for this store yet (no store secret).")
-        data = secrets.token_bytes(32)
-        _write_private(path, data)
+        # Under the audit log's lock, so no append signs the head between the secret appearing and the
+        # head being signed for it (audit.admit).
+        with audit.log_lock(self.audit_path):
+            if path.exists():
+                return self.store_secret(store_id)
+            before = self.keys(audit.HEAD_LABEL)
+            data = secrets.token_bytes(32)
+            _write_private(path, data)
+            audit.admit(self.audit_path, before, self.keys(audit.HEAD_LABEL))
         return data
+
+    def store_ids(self) -> list[str]:
+        """The stores this home holds a secret for."""
+        folder = self.root / "secrets"
+        if not folder.is_dir():
+            return []
+        return sorted(p.name for p in folder.iterdir() if STORE_ID.fullmatch(p.name) and p.is_file())
+
+    def keys(self, label: bytes) -> dict[str, bytes]:
+        """One key per store secret in this home, each derived for the use ``label`` names."""
+        return {sid: derive(self.store_secret(sid), label) for sid in self.store_ids()}
 
 
 def _agent_name(name: str) -> str:
@@ -440,6 +461,8 @@ class Gate:
             secret = home.store_secret(store_id)
         except GrantError:
             secret = secrets.token_bytes(32)  # nothing was issued here, so every token fails to verify
+        # The key that seals this store's answers (provenance.seal), derived once, like the secret.
+        self.answer_key = derive(secret, provenance.DIGEST_LABEL)
         self.broker = Broker(
             secret=secret, revocation_store=FileRevocationStore(home.revoked_path), audit_sink=self.audit
         )

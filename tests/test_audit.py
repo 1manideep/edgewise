@@ -145,6 +145,13 @@ for i in range(n):
 """
 
 
+def _signed_log(tmp_path: Path) -> Path:
+    """A home's log, with a store secret beside it to sign the head every append moves."""
+    home = Home(tmp_path)
+    home.store_secret("s-1", create=True)
+    return home.audit_path
+
+
 def _line(sink: Any, n: int) -> None:
     from ratchet_core import build_entry
 
@@ -178,7 +185,7 @@ def test_ratchets_own_sink_breaks_the_chain_when_another_process_appends(tmp_pat
 def test_a_long_running_writer_links_to_the_real_last_line(tmp_path: Path) -> None:
     from edgewise.audit import SharedAuditSink
 
-    path = tmp_path / "audit.jsonl"
+    path = _signed_log(tmp_path)
     server = SharedAuditSink(path)
     _line(server, 1)
     _line(SharedAuditSink(path), 2)
@@ -192,7 +199,7 @@ def test_an_entry_that_went_stale_is_relinked(tmp_path: Path) -> None:
 
     from edgewise.audit import SharedAuditSink
 
-    path = tmp_path / "audit.jsonl"
+    path = _signed_log(tmp_path)
     sink = SharedAuditSink(path)
     stale = build_entry(
         prev_hash=sink.last_hash(), delegation_chain=("x",), tool_name="t", args={"n": 0},
@@ -212,7 +219,7 @@ def test_the_last_hash_is_read_from_the_end_of_long_lines(tmp_path: Path) -> Non
 
     from edgewise.audit import TAIL_CHUNK, SharedAuditSink
 
-    path = tmp_path / "audit.jsonl"
+    path = _signed_log(tmp_path)
     sink = SharedAuditSink(path)
     assert sink.last_hash() == "0" * 64
     for n in range(3):
@@ -223,9 +230,10 @@ def test_the_last_hash_is_read_from_the_end_of_long_lines(tmp_path: Path) -> Non
         )  # fmt: skip
         sink.append(entry)
         assert sink.last_hash() == entry.entry_hash
+    assert verify(path).ok
     path.write_text(path.read_text() + "\n\n")  # trailing blank lines are not entries
     assert sink.last_hash() == entry.entry_hash
-    assert verify(path).ok
+    assert not verify(path).ok  # but they are not the bytes that were written either
 
 
 def test_four_processes_append_at_once_and_the_chain_holds(tmp_path: Path) -> None:
@@ -233,7 +241,7 @@ def test_four_processes_append_at_once_and_the_chain_holds(tmp_path: Path) -> No
     import subprocess
     import sys
 
-    path = tmp_path / "audit.jsonl"
+    path = _signed_log(tmp_path)
     procs = [
         subprocess.Popen(
             [sys.executable, "-c", APPENDER, str(path), f"w{i}", "100"],
