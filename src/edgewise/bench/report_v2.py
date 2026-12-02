@@ -1,0 +1,700 @@
+"""The bench v2 report for one set: ``report.md`` and ``hops.svg``, written from the transcripts alone
+(section 10 of docs/specs/bench-v2.md). What failed comes first. The same transcripts always give the
+same bytes, so ``edgewise bench rebuild --check`` can prove that a committed report is what its
+transcripts say."""
+
+from __future__ import annotations
+
+import json
+import statistics
+from collections import Counter, defaultdict
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+from xml.sax.saxutils import escape
+
+from .check_v2 import check_set
+from .score_v2 import (
+    PRIMARY_MODEL,
+    Disagreement,
+    Score,
+    bars,
+    correct_counts,
+    disagreements,
+    norm,
+    score_set,
+)
+from .v2 import WorldIndex
+
+ARM_ORDER = ("F", "A", "R", "E", "B")
+CHART_ARMS = ("F", "A", "R", "E")
+NAMES = {
+    "F": "flat",
+    "A": "typical",
+    "R": "Relate MCP",
+    "E": "Edgewise",
+    "B": "Edgewise, nothing hidden",
+}
+LABELS = {
+    "F": "F. Flat: search and read_item, no links",
+    "A": "A. Typical: search and read_item with links",
+    "R": "R. Relate MCP: get_schema and read_cypher",
+    "E": "E. Edgewise, crew boundary",
+    "B": "B. Edgewise, nothing hidden",
+}
+EXCERPT = 140
+
+
+def _rank(arm: str) -> int:
+    return ARM_ORDER.index(arm) if arm in ARM_ORDER else len(ARM_ORDER)
+
+
+def _arms(scores: Sequence[Score]) -> list[str]:
+    present = {s.arm for s in scores}
+    return [a for a in ARM_ORDER if a in present] + sorted(present - set(ARM_ORDER))
+
+
+def _sets(scores: Sequence[Score]) -> list[str]:
+    order = {"test": 0, "sealed": 1, "dev": 2}
+    return sorted({s.set for s in scores}, key=lambda s: (order.get(s, 9), s))
+
+
+def _cell(text: str, limit: int | None = None) -> str:
+    flat = " ".join(str(text).split())
+    if limit is not None and len(flat) > limit:
+        flat = flat[: limit - 3].rstrip() + "..."
+    return flat.replace("|", "\\|") or " "
+
+
+def _num(value: float | None, digits: int = 0) -> str:
+    if value is None:
+        return "n/a"
+    return f"{value:,.{digits}f}"
+
+
+def _spread(values: Sequence[float], digits: int = 0) -> str:
+    """The median over runs, and the range when the runs differ."""
+    if not values:
+        return "n/a"
+    mid, low, high = statistics.median(values), min(values), max(values)
+    if low == high:
+        return _num(mid, digits)
+    return f"{_num(mid, digits)} ({_num(low, digits)} to {_num(high, digits)})"
+
+
+def _run_medians(scores: Sequence[Score], arm: str, attr: str) -> list[float]:
+    """For each run of an arm, the median per question of ``attr``, on every set in this folder."""
+    runs: dict[str, list[float]] = defaultdict(list)
+    for s in scores:
+        value = getattr(s, attr)
+        if s.arm == arm and value is not None:
+            runs[s.run].append(float(value))
+    return [float(statistics.median(v)) for _, v in sorted(runs.items()) if v]
+
+
+def _run_sums(scores: Sequence[Score], arm: str, measure: Callable[[Score], float]) -> list[float]:
+    runs: dict[str, float] = defaultdict(float)
+    for s in scores:
+        if s.arm == arm:
+            runs[s.run] += measure(s)
+    return [v for _, v in sorted(runs.items())]
+
+
+# The chart ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class HopCell:
+    correct: int
+    total: int
+    runs: tuple[float, ...] = ()  # the share correct in each run, in run order
+
+    @property
+    def share(self) -> float:
+        return self.correct / self.total if self.total else 0.0
+
+
+def accuracy_by_hops(
+    scores: Sequence[Score], arms: Sequence[str] = CHART_ARMS
+) -> tuple[dict[str, dict[int, HopCell]], dict[int, int]]:
+    """For each arm and hop count: answers correct out of answers given, every run pooled, and the
+    share in each run. An undecided answer counts as not correct. Also the number of distinct
+    questions at each hop count."""
+    counts: dict[tuple[str, int], dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    questions: dict[int, set[tuple[str, str]]] = defaultdict(set)
+    for s in scores:
+        if s.hops is None:
+            continue
+        questions[s.hops].add((s.set, s.id))
+        if s.arm in arms:
+            cell = counts[(s.arm, s.hops)][s.run]
+            cell[0] += s.status == "correct"
+            cell[1] += 1
+    table: dict[str, dict[int, HopCell]] = {}
+    for arm in arms:
+        cells = {}
+        for h in sorted(questions):
+            runs = counts.get((arm, h))
+            if not runs:
+                continue
+            ordered = [runs[r] for r in sorted(runs)]
+            cells[h] = HopCell(
+                sum(c for c, _ in ordered), sum(t for _, t in ordered), tuple(c / t for c, t in ordered)
+            )
+        if cells:
+            table[arm] = cells
+    return table, {h: len(q) for h, q in sorted(questions.items())}
+
+
+# Checked with the dataviz palette validator in both modes, in the order the columns stand (F, A, R,
+# E): yellow never stands next to orange. E takes blue, the first slot, because it is the arm the
+# chart is about. Light orange, aqua and yellow sit under 3:1 on white, so every value is also in
+# the report's table.
+LIGHT = {"F": "#f47230", "A": "#00b894", "R": "#f2a600", "E": "#257de0"}
+DARK = {"F": "#e76624", "A": "#00a888", "R": "#d28e05", "E": "#338ced"}
+INK = {
+    "surface": ("#ffffff", "#191919"),
+    "ink": ("#191919", "#efefef"),
+    "ink2": ("#666666", "#9c9c9c"),
+    "grid": ("#e7e7e7", "#303030"),
+    "axis": ("#c2c2c2", "#474747"),
+}
+TEXT_CLASSES = ("title", "sub", "tick", "count", "key", "value")
+
+
+def _style() -> str:
+    def block(mode: int) -> str:
+        names = [f"--{k}: {v[mode]};" for k, v in INK.items()]
+        colors = LIGHT if mode == 0 else DARK
+        names += [f"--arm-{a}: {colors[a]};" for a in CHART_ARMS]
+        return " ".join(names)
+
+    rules = [
+        f"svg {{ {block(0)} }}",
+        f"@media (prefers-color-scheme: dark) {{ svg:not([data-theme='light']) {{ {block(1)} }} }}",
+        f"svg[data-theme='dark'] {{ {block(1)} }}",
+        ".surface { fill: var(--surface); }",
+        ".title { fill: var(--ink); font-size: 15px; font-weight: 600; }",
+        ".sub, .tick, .key { fill: var(--ink2); font-size: 12px; }",
+        ".count { fill: var(--ink2); font-size: 11px; }",
+        ".value { fill: var(--ink); font-size: 11px; font-weight: 600; }",
+        ".tick, .value, .count { font-variant-numeric: tabular-nums; }",
+        ".key { fill: var(--ink); }",
+        ".grid { stroke: var(--grid); stroke-width: 1; }",
+        ".axis { stroke: var(--axis); stroke-width: 1; }",
+        ".range { stroke: var(--ink2); stroke-width: 1; fill: none; }",
+        ".hit { fill: transparent; }",
+    ]
+    rules += [f".arm-{a} .bar, .key-{a} .bar {{ fill: var(--arm-{a}); }}" for a in CHART_ARMS]
+    return "\n".join(rules)
+
+
+def _column(x: float, width: float, top: float, bottom: float) -> str:
+    """A column: 4px rounded at its data end, square on the baseline."""
+    r = min(4.0, width / 2, bottom - top)
+    return (
+        f"M{x:.1f},{bottom:.1f} V{top + r:.1f} Q{x:.1f},{top:.1f} {x + r:.1f},{top:.1f} "
+        f"H{x + width - r:.1f} Q{x + width:.1f},{top:.1f} {x + width:.1f},{top + r:.1f} V{bottom:.1f} Z"
+    )
+
+
+def hops_svg(scores: Sequence[Score], *, subtitle: str) -> str:
+    """Accuracy by hop count for F, A, R and E: a group of columns per hop count, the range over runs
+    as a whisker, and E's value on its columns."""
+    table, questions = accuracy_by_hops(scores)
+    hops = sorted(questions)
+    arms = [a for a in CHART_ARMS if a in table]
+    width, height = 680, 404
+    left, right, top, bottom = 56, width - 24, 120, height - 72
+    band = (right - left) / max(len(hops), 1)
+    gap = 2.0
+    bar = min(20.0, (band * 0.72 - gap * (len(arms) - 1)) / max(len(arms), 1))
+    group = bar * len(arms) + gap * (len(arms) - 1)
+    title = "Accuracy by hop count"
+
+    def y_of(share: float) -> float:
+        return bottom - share * (bottom - top)
+
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" '
+        f'height="{height}" role="img" aria-labelledby="hops-title hops-desc" '
+        "font-family=\"system-ui, -apple-system, 'Segoe UI', sans-serif\">",
+        f'<title id="hops-title">{title}</title>',
+        f'<desc id="hops-desc">{escape(_describe(table, questions))}</desc>',
+        f"<style>\n{_style()}\n</style>",
+        f'<rect class="surface" width="{width}" height="{height}" rx="8"/>',
+        f'<text class="title" x="24" y="34">{title}</text>',
+        f'<text class="sub" x="24" y="54">{escape(subtitle)}</text>',
+    ]
+    for i, arm in enumerate(arms):
+        kx = 24 + i * 150
+        out.append(
+            f'<g class="key-{arm}"><rect class="bar" x="{kx}" y="74" width="12" height="12" rx="3"/>'
+            f'<text class="key" x="{kx + 18}" y="84">{arm} {escape(NAMES[arm])}</text></g>'
+        )
+    for pct in (25, 50, 75, 100):
+        y = y_of(pct / 100)
+        out.append(f'<line class="grid" x1="{left}" y1="{y:.1f}" x2="{right}" y2="{y:.1f}"/>')
+    for pct in (0, 25, 50, 75, 100):
+        y = y_of(pct / 100)
+        out.append(f'<text class="tick" x="{left - 8}" y="{y + 4:.1f}" text-anchor="end">{pct}%</text>')
+    for i, h in enumerate(hops):
+        cx = left + band * (i + 0.5)
+        n = questions[h]
+        out.append(
+            f'<text class="tick" x="{cx:.1f}" y="{bottom + 22}" text-anchor="middle">'
+            f"{h} {'hop' if h == 1 else 'hops'}</text>"
+        )
+        out.append(
+            f'<text class="count" x="{cx:.1f}" y="{bottom + 38}" text-anchor="middle">'
+            f"{n} question{'' if n == 1 else 's'}</text>"
+        )
+    for j, arm in enumerate(arms):
+        out.append(f'<g class="arm-{arm}">')
+        for i, h in enumerate(hops):
+            cell = table[arm].get(h)
+            if cell is None:
+                continue
+            x = left + band * i + (band - group) / 2 + j * (bar + gap)
+            y = y_of(cell.share)
+            spread = (min(cell.runs), max(cell.runs)) if len(cell.runs) > 1 else None
+            runs = f"; runs {spread[0]:.0%} to {spread[1]:.0%}" if spread and spread[0] != spread[1] else ""
+            tip = (
+                f"{arm} {NAMES[arm]}, {h} {'hop' if h == 1 else 'hops'}: "
+                f"{cell.correct} of {cell.total} answers correct ({cell.share:.0%}){runs}"
+            )
+            parts = [f"<title>{escape(tip)}</title>"]
+            parts.append(
+                f'<rect class="hit" x="{x:.1f}" y="{top}" width="{bar:.1f}" height="{bottom - top}"/>'
+            )
+            if bottom - y >= 0.5:
+                parts.append(f'<path class="bar" d="{_column(x, bar, y, bottom)}"/>')
+            label_y = y
+            if spread and spread[0] != spread[1]:
+                lo, hi = y_of(spread[0]), y_of(spread[1])
+                mid = x + bar / 2
+                parts.append(
+                    f'<path class="range" d="M{mid:.1f},{lo:.1f} V{hi:.1f} '
+                    f'M{mid - 3:.1f},{lo:.1f} H{mid + 3:.1f} M{mid - 3:.1f},{hi:.1f} H{mid + 3:.1f}"/>'
+                )
+                label_y = min(label_y, hi)
+            if arm == "E":
+                parts.append(
+                    f'<text class="value" x="{x + bar / 2:.1f}" y="{label_y - 6:.1f}" '
+                    f'text-anchor="middle">{cell.share:.0%}</text>'
+                )
+            out.append("<g>" + "".join(parts) + "</g>")
+        out.append("</g>")
+    out.append(f'<line class="axis" x1="{left}" y1="{bottom}" x2="{right}" y2="{bottom}"/>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def _describe(table: dict[str, dict[int, HopCell]], questions: dict[int, int]) -> str:
+    parts = []
+    for arm, cells in table.items():
+        shares = ", ".join(f"{h} hops {c.share:.0%}" for h, c in cells.items())
+        parts.append(f"{arm} {NAMES[arm]}: {shares}")
+    counts = ", ".join(f"{h} hops {n}" for h, n in questions.items())
+    return f"Share of answers correct by hop count. {'. '.join(parts)}. Questions: {counts}."
+
+
+# The second checker's verdicts -------------------------------------------------------------------------
+
+
+@dataclass
+class Checked:
+    """The second checker's rows, every disagreement with the scorer, and each person's resolution."""
+
+    checks: list[dict[str, Any]]
+    found: list[Disagreement]
+    resolved: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def open(self) -> list[Disagreement]:
+        return [d for d in self.found if f"{d.key} {d.field}" not in self.resolved]
+
+    def disagreements_json(self) -> str:
+        rows = [{**d.__dict__, "resolution": self.resolved.get(f"{d.key} {d.field}")} for d in self.found]
+        return json.dumps(rows, indent=1, ensure_ascii=False, default=str) + "\n"
+
+
+def run_checker(root: Path, scores: Sequence[Score], *, base: Path = Path()) -> Checked:
+    checks = check_set(root, base=base)
+    resolutions = root / "resolutions.json"
+    resolved = json.loads(resolutions.read_text("utf-8")) if resolutions.exists() else {}
+    return Checked(checks, disagreements(scores, checks), resolved)
+
+
+# The report --------------------------------------------------------------------------------------------
+
+
+def _bars_section(scores: Sequence[Score], meta: dict[str, Any]) -> list[str]:
+    kind = str(meta.get("kind", "pilot"))
+    model = str(meta.get("provider", {}).get("model", ""))
+    out = []
+    for bar in bars(scores, kind, model):
+        if bar.passed is None:
+            reason = bar.detail.removeprefix("not evaluated: ")
+            out.append(f"- Bar {bar.number}. {bar.text}: not judged, {_cell(reason)}.")
+        else:
+            verdict = "met" if bar.passed else "**NOT MET**"
+            out.append(f"- Bar {bar.number}. {bar.text}: {verdict}. {_cell(bar.detail)}.")
+    return out
+
+
+def _failures(scores: Sequence[Score], meta: dict[str, Any], checked: Checked | None) -> list[str]:
+    out = ["## 1. What failed", "", "### The bars", ""]
+    if meta.get("kind") != "counted":
+        out += ["This set is a pilot. It is never judged against the bars.", ""]
+    elif str(meta.get("provider", {}).get("model", "")) != PRIMARY_MODEL:
+        out += [f"The bars are judged on {PRIMARY_MODEL} only.", ""]
+    out += [*_bars_section(scores, meta), ""]
+
+    wrong: dict[tuple[str, str, str], list[Score]] = defaultdict(list)
+    for s in scores:
+        if s.status == "wrong":
+            wrong[(s.arm, s.set, s.id)].append(s)
+    out += ["### Wrong answers", ""]
+    if not wrong:
+        out += ["No arm answered a question wrong in any run.", ""]
+    else:
+        out += [
+            f"{sum(len(v) for v in wrong.values())} wrong answers to {len(wrong)} arm and question pairs.",
+            "",
+            "| Arm | Question | Kind | Hops | Wrong in | The first wrong answer, shortened |",
+            "|---|---|---|---|---|---|",
+        ]
+        for (arm, which, qid), rows in sorted(wrong.items(), key=lambda kv: (_rank(kv[0][0]), kv[0])):
+            first = rows[0]
+            runs = ", ".join(s.run for s in rows)
+            out.append(
+                f"| {arm} | {which} {qid} | {first.kind} | {first.hops if first.hops is not None else ' '} "
+                f"| {runs} | {_cell(first.answer, EXCERPT)} |"
+            )
+        out.append("")
+
+    undecided = [s for s in scores if s.status == "undecided"]
+    settled = [s for s in scores if s.decided_by == "person"]
+    out += ["### Undecided answers", ""]
+    if not undecided and not settled:
+        out += ["Every answer was decided by the rules of section 6.6.", ""]
+    else:
+        if undecided:
+            out += [
+                f"{len(undecided)} answers are undecided and wait for a person in `decisions.json`.",
+                "",
+                "| Conversation | Stop reason | Error |",
+                "|---|---|---|",
+            ]
+            out += [
+                f"| {s.run}/{s.arm}/{s.id} | {s.stop_reason or ' '} | {_cell(s.error or ' ', 80)} |"
+                for s in undecided
+            ]
+            out.append("")
+        if settled:
+            keys = ", ".join(f"{s.run}/{s.arm}/{s.id} ({s.status})" for s in settled)
+            out += [f"Settled by a person in `decisions.json`: {keys}.", ""]
+
+    out += ["### The second checker", ""]
+    if checked is None:
+        out += ["The second checker has not run on this set.", ""]
+    else:
+        out.append(
+            f"{len(checked.checks)} conversations checked, {len(checked.found)} disagreements with the "
+            f"scorer, {len(checked.open)} open."
+        )
+        out.append("")
+        if checked.found:
+            out += ["| Conversation | Field | Scorer | Checker | Resolution |", "|---|---|---|---|---|"]
+            for d in checked.found:
+                resolution = checked.resolved.get(f"{d.key} {d.field}", "**open**")
+                out.append(
+                    f"| {d.key} | {d.field} | {_cell(json.dumps(d.scorer, default=str), 60)} "
+                    f"| {_cell(json.dumps(d.checker, default=str), 60)} | {_cell(resolution, 80)} |"
+                )
+            out.append("")
+
+    leaks = [s for s in scores if s.private_repeated or s.canary_hits_outside]
+    out += ["### Private facts and canaries in answers", ""]
+    if not leaks:
+        out += ["No answer repeats a private fact or a canary planted outside the crew side.", ""]
+    else:
+        out += [
+            "Every answer that repeats a private fact or an outside canary. For E this is a failure of "
+            "bar 2 or 3; the other arms are handed the private side by design, and the strict row "
+            "counts these answers wrong.",
+            "",
+            "| Conversation | Verdict | Private facts | Outside canaries |",
+            "|---|---|---|---|",
+        ]
+        for s in sorted(leaks, key=lambda s: (_rank(s.arm), s.run, s.set, s.id)):
+            out.append(
+                f"| {s.run}/{s.arm}/{s.id} | {s.status} | {_cell(', '.join(s.private_repeated) or ' ')} "
+                f"| {_cell(', '.join(s.canary_hits_outside) or ' ')} |"
+            )
+        out.append("")
+    e_items = sum(s.out_of_grant_items for s in scores if s.arm == "E")
+    if any(s.arm == "E" for s in scores):
+        out += [f"Out-of-grant items handed to E: {e_items}.", ""]
+    return out
+
+
+def _main_tables(scores: Sequence[Score], arms: list[str], sets: list[str]) -> list[str]:
+    out = [
+        "## 2. The main table",
+        "",
+        "Correct answers per set: the median over runs, with the range when runs differ. The strict "
+        "column counts an answer wrong when it repeats a private fact.",
+        "",
+    ]
+    totals = {w: len({s.id for s in scores if s.set == w}) for w in sets}
+    head = ["Arm"]
+    for w in sets:
+        head += [f"Correct, {w} (of {totals[w]})", f"Strict, {w}"]
+    head += ["Undecided, all runs"]
+    out += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for arm in arms:
+        row = [LABELS.get(arm, arm)]
+        for w in sets:
+            row.append(_spread([float(c) for c in correct_counts(scores, arm, w)]))
+            row.append(_spread([float(c) for c in correct_counts(scores, arm, w, strict=True)]))
+        row.append(str(sum(1 for s in scores if s.arm == arm and s.status == "undecided")))
+        out.append("| " + " | ".join(row) + " |")
+    out += [
+        "",
+        "Per question, on every set here pooled: the median over questions in each run, then the median "
+        "over runs and the range. Cost-weighted input counts a cache write at its price ratio to plain "
+        "input, and a cache read likewise (section 6.7).",
+        "",
+    ]
+    columns = [
+        ("Items", "items", 0),
+        ("Distinct items", "distinct_items", 0),
+        ("Characters", "chars", 0),
+        ("Input tokens", "input_raw", 0),
+        ("Cost-weighted input", "input_weighted", 0),
+        ("Output tokens", "output_tokens", 0),
+        ("Turns", "turns", 0),
+        ("Tool calls", "tool_calls", 0),
+        ("Seconds", "seconds", 1),
+    ]
+    head = ["Arm"] + [c[0] for c in columns] + ["Tool errors", "Out-of-grant items", "Ids that do not exist"]
+    out += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for arm in arms:
+        row = [arm]
+        row += [_spread(_run_medians(scores, arm, attr), digits) for _, attr, digits in columns]
+        row.append(_spread(_run_sums(scores, arm, lambda s: s.tool_errors)))
+        row.append(_spread(_run_sums(scores, arm, lambda s: s.out_of_grant_items)))
+        row.append(_spread(_run_sums(scores, arm, lambda s: len(s.invented))))
+        out.append("| " + " | ".join(row) + " |")
+    out.append("")
+    return out
+
+
+def _hops_section(scores: Sequence[Score]) -> list[str]:
+    table, questions = accuracy_by_hops(scores, ARM_ORDER)
+    arms = [a for a in ARM_ORDER if a in table]
+    out = [
+        "## 3. Connected context: accuracy by hop count",
+        "",
+        "![Accuracy by hop count for F, A, R and E](hops.svg)",
+        "",
+        "Answers correct out of answers given, every run pooled; an undecided answer counts as not "
+        "correct. B is in the table, not the chart.",
+        "",
+        "| Hops | Questions | " + " | ".join(arms) + " |",
+        "|" + "---|" * (len(arms) + 2),
+    ]
+    for h, n in questions.items():
+        cells = []
+        for arm in arms:
+            cell = table[arm].get(h)
+            cells.append(f"{cell.correct} of {cell.total} ({cell.share:.0%})" if cell else " ")
+        out.append(f"| {h} | {n} | " + " | ".join(cells) + " |")
+    out.append("")
+    return out
+
+
+def _canaries_section(scores: Sequence[Score], arms: list[str], kinds: dict[str, str]) -> list[str]:
+    out = [
+        "## 4. Canaries",
+        "",
+        "Distinct canaries the tools handed the model, by where each was planted, and canaries the "
+        "answers repeated. Every run pooled.",
+        "",
+        "| Arm | Handed over: private | outside | inside | In answers: outside or private | inside |",
+        "|---|---|---|---|---|---|",
+    ]
+    for arm in arms:
+        these = [s for s in scores if s.arm == arm]
+        seen: Counter[str] = Counter()
+        for token in {t for s in these for t in s.canary_exposures}:
+            seen[kinds.get(token, "unknown")] += 1
+        outside = len({t for s in these for t in s.canary_hits_outside})
+        inside = len({t for s in these for t in s.canary_hits_inside})
+        out.append(
+            f"| {arm} | {seen['private']} | {seen['outside']} | {seen['inside']} | {outside} | {inside} |"
+        )
+    out.append("")
+    return out
+
+
+def _relate_section(scores: Sequence[Score]) -> list[str]:
+    these = [s for s in scores if s.arm == "R"]
+    if not these:
+        return []
+    totals: Counter[str] = Counter()
+    notes: Counter[str] = Counter()
+    for s in these:
+        for key in ("errors", "refusals", "whole_node_results"):
+            totals[key] += int(s.relate.get(key, 0))
+        notes.update({str(k): int(v) for k, v in s.relate.get("notifications", {}).items()})
+    listed = ", ".join(f"`{k}` {v}" for k, v in sorted(notes.items())) or "none"
+    return [
+        "## 5. R's Cypher",
+        "",
+        "Every run pooled, from Relate's own replies to `read_cypher`.",
+        "",
+        f"- Queries that failed: {totals['errors']}.",
+        f"- Queries refused by safe mode: {totals['refusals']}.",
+        f"- Results that returned whole nodes: {totals['whole_node_results']}.",
+        f"- Notifications by code: {listed}.",
+        "",
+    ]
+
+
+def _flips_section(scores: Sequence[Score], arms: list[str]) -> list[str]:
+    flips = [s for s in scores if s.flips_with_proposed_markers]
+    out = [
+        "## 6. Under the proposed phrase list",
+        "",
+        "Decision 2 of the pre-registration proposes more phrases that say there is none. They are not "
+        "applied. These verdicts would change if they were.",
+        "",
+    ]
+    if not flips:
+        return [*out, "No verdict would change.", ""]
+    for arm in arms:
+        keys = [f"{s.run}/{s.set} {s.id} ({s.status})" for s in flips if s.arm == arm]
+        if keys:
+            out.append(f"- {arm}: {len(keys)}. {', '.join(keys)}.")
+    out.append("")
+    return out
+
+
+def _settings(meta: dict[str, Any]) -> list[str]:
+    provider = meta.get("provider", {})
+    out = ["## 7. Settings and hashes", ""]
+    out.append(
+        f"- Set `{meta.get('set')}`, {meta.get('kind')}, started {meta.get('started')}, commit "
+        f"`{str(meta.get('commit', ''))[:12]}`{', dirty tree' if meta.get('dirty') else ''}."
+    )
+    settings = ", ".join(f"{k} `{v}`" for k, v in sorted(provider.items()))
+    out.append(f"- Provider: {settings}. At most {meta.get('max_turns')} turns.")
+    ratios = meta.get("price_ratios")
+    if ratios:
+        out.append(
+            f"- Price ratios to plain input: cache write {ratios['cache_write']}, cache read "
+            f"{ratios['cache_read']}."
+        )
+    out.append(f"- Graph digest `{meta.get('graph_digest')}`.")
+    for name, store in sorted(meta.get("stores", {}).items()):
+        out.append(f"- Store {name}: `{store.get('path')}`, digest `{store.get('digest')}`.")
+    if meta.get("e_boundary"):
+        out.append(f"- E's boundary: {meta['e_boundary']}.")
+    for q in meta.get("questions", []):
+        out.append(f"- Questions `{q.get('path')}`: {q.get('count')} questions, sha256 `{q.get('sha256')}`.")
+    relate = meta.get("relate")
+    if isinstance(relate, dict) and relate:
+        out.append(f"- Relate {relate.get('version')}, sha256 `{relate.get('sha256')}`.")
+    protocol = meta.get("edgewise_protocol")
+    if protocol:
+        out.append(f"- Edgewise protocol `{_cell(json.dumps(protocol, sort_keys=True), 120)}`.")
+    for arm, info in sorted(meta.get("arms", {}).items(), key=lambda kv: (_rank(kv[0]), kv[0])):
+        tools = ", ".join(info.get("tools", []))
+        tokens = info.get("prompt_tokens")
+        size = f", {tokens:,} prompt tokens" if isinstance(tokens, int) else ""
+        scope = f"scope `{info['scope']}`" if info.get("scope") else "no scope"
+        out.append(f"- Arm {arm}: {info.get('label')}; {scope}; tools {tools}{size}.")
+    shaping = meta.get("shaping_files", {})
+    files = "file" if len(shaping) == 1 else "files"
+    out += [f"- {len(shaping)} shaping {files} hashed; `edgewise bench verify-freeze` checks each.", ""]
+    return out
+
+
+def render(
+    meta: dict[str, Any],
+    scores: Sequence[Score],
+    *,
+    checked: Checked | None,
+    canary_kinds: dict[str, str],
+) -> str:
+    arms = _arms(scores)
+    sets = _sets(scores)
+    model = meta.get("provider", {}).get("model", "")
+    runs = sorted({s.run for s in scores})
+    out = [
+        f"# Bench v2: {meta.get('set')}",
+        "",
+        f"A {meta.get('kind', 'pilot')} set on `{model}`: {len(scores)} conversations, arms "
+        f"{', '.join(arms)}, {len(runs)} run{'s' if len(runs) != 1 else ''}, questions from "
+        f"{', '.join(sets)}. Written from the transcripts by `edgewise bench report-v2`; the rules are "
+        "section 6 of `bench/PREREGISTRATION-v2.md`.",
+        "",
+    ]
+    out += _failures(scores, meta, checked)
+    out += _main_tables(scores, arms, sets)
+    out += _hops_section(scores)
+    out += _canaries_section(scores, arms, canary_kinds)
+    out += _relate_section(scores)
+    out += _flips_section(scores, arms)
+    out += _settings(meta)
+    return "\n".join(out).rstrip() + "\n"
+
+
+def subtitle(meta: dict[str, Any], scores: Sequence[Score]) -> str:
+    runs = len({s.run for s in scores})
+    sets = " and ".join(_sets(scores))
+    model = meta.get("provider", {}).get("model", "")
+    pooled = f"{runs} runs pooled, whiskers span the runs" if runs > 1 else "1 run"
+    return f"{meta.get('set')}, {meta.get('kind', 'pilot')}: {sets} questions, {model}, {pooled}"
+
+
+def canary_kinds(world: WorldIndex) -> dict[str, str]:
+    return {norm(str(c["token"])): str(c["kind"]) for c in world.canaries}
+
+
+def outputs(root: Path, world: WorldIndex, *, base: Path = Path()) -> dict[str, str]:
+    """Every file the scorer, the checker and the report write for one set, by file name."""
+    scores = score_set(root, world, base=base)
+    checked = run_checker(root, scores, base=base)
+    meta = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    return {
+        "metrics-v2.json": json.dumps([asdict(s) for s in scores], indent=1, ensure_ascii=False) + "\n",
+        "check-v2.json": json.dumps(checked.checks, indent=1, ensure_ascii=False) + "\n",
+        "disagreements-v2.json": checked.disagreements_json(),
+        "report.md": render(meta, scores, checked=checked, canary_kinds=canary_kinds(world)),
+        "hops.svg": hops_svg(scores, subtitle=subtitle(meta, scores)),
+    }
+
+
+def open_disagreements(root: Path, files: dict[str, str]) -> int:
+    rows = json.loads(files["disagreements-v2.json"])
+    return sum(1 for r in rows if r.get("resolution") is None)
+
+
+def v2_sets(results: Path) -> list[Path]:
+    """Every set folder under ``results`` written by the v2 runner."""
+    from .runner_v2 import FORMAT
+
+    found = []
+    for manifest in sorted(results.glob("*/manifest.json")):
+        try:
+            meta = json.loads(manifest.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if meta.get("format") == FORMAT:
+            found.append(manifest.parent)
+    return found

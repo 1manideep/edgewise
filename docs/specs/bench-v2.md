@@ -311,10 +311,13 @@ The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fa
 
 1. What failed: each bar met or not, every question an arm got wrong in any run, every undecided answer, every checker disagreement, every leak and canary hit.
 2. The main table: one row per arm, the measures above, medians and ranges.
-3. The connected-context chart: accuracy by hop count for F, A, R and E, as a committed SVG and a table.
+3. The connected-context chart: accuracy by hop count for F, A, R and E, as a committed SVG and a table. A group of columns per hop count, the range over runs as a whisker, the number of questions under each group. It reads in light and dark.
 4. Canaries: exposures and hits, outside and inside, per arm.
 5. R's Cypher: errors, refusals, notifications by code.
-6. Settings and hashes.
+6. The verdicts the proposed phrase list (Decision 2) would change.
+7. Settings and hashes.
+
+`edgewise bench report-v2 SET` writes it, with `metrics-v2.json`, `check-v2.json` and `disagreements-v2.json`. `edgewise bench rebuild` does the same for every v2 set under `bench/results`; with `--check` it writes nothing and fails if any committed file differs from what the transcripts give. The same transcripts always give the same bytes.
 
 ## 11. The judge's path (draft box for the README)
 

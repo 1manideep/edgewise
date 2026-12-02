@@ -169,33 +169,87 @@ def register_check(bench_app: typer.Typer) -> None:
     ) -> None:
         """Re-score a set with the second checker (written from the pre-registration alone) and list
         every disagreement with the scorer. Each must be resolved by a person in resolutions.json."""
-        from .check_v2 import check_set
-        from .score_v2 import disagreements, score_set
+        from .report_v2 import run_checker
+        from .score_v2 import score_set
 
         try:
-            checks = check_set(root)
             scores = score_set(root)
+            checked = run_checker(root, scores)
         except (OSError, ValueError, KeyError) as e:
             _fail(str(e))
-        (root / "check-v2.json").write_text(json.dumps(checks, indent=1, ensure_ascii=False) + "\n", "utf-8")
-        found = disagreements(scores, checks)
-        resolutions_file = root / "resolutions.json"
-        resolved = json.loads(resolutions_file.read_text("utf-8")) if resolutions_file.exists() else {}
-        open_ = [d for d in found if f"{d.key} {d.field}" not in resolved]
-        (root / "disagreements-v2.json").write_text(
-            json.dumps(
-                [{**d.__dict__, "resolution": resolved.get(f"{d.key} {d.field}")} for d in found],
-                indent=1,
-                ensure_ascii=False,
-                default=str,
-            )
-            + "\n",
-            "utf-8",
+        (root / "check-v2.json").write_text(
+            json.dumps(checked.checks, indent=1, ensure_ascii=False) + "\n", "utf-8"
         )
+        (root / "disagreements-v2.json").write_text(checked.disagreements_json(), "utf-8")
         typer.echo(
-            f"{root}: {len(checks)} conversations checked, {len(found)} disagreements, {len(open_)} open"
+            f"{root}: {len(checked.checks)} conversations checked, {len(checked.found)} disagreements, "
+            f"{len(checked.open)} open"
         )
-        for d in open_:
+        for d in checked.open:
             typer.echo(f"  {d.key} {d.field}: scorer {d.scorer!r}, checker {d.checker!r}")
-        if open_:
+        if checked.open:
+            raise typer.Exit(1)
+
+    @bench_app.command("report-v2")
+    def report_v2_command(
+        root: Annotated[Path, typer.Argument(help="A set folder.")],
+    ) -> None:
+        """Score and check a set, then write its report: report.md, which leads with what failed, and
+        hops.svg, accuracy by hop count. Also writes metrics-v2.json, check-v2.json and
+        disagreements-v2.json."""
+        from .report_v2 import open_disagreements, outputs
+        from .v2 import WorldIndex
+
+        try:
+            files = outputs(root, WorldIndex.build())
+        except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))
+        for name, text in files.items():
+            (root / name).write_text(text, encoding="utf-8")
+        typer.echo(f"{root / 'report.md'} and {root / 'hops.svg'} written")
+        if open_disagreements(root, files):
+            typer.echo("open disagreements with the second checker: see the report", err=True)
+            raise typer.Exit(1)
+
+    @bench_app.command("rebuild")
+    def rebuild_command(
+        results: Annotated[Path, typer.Option(help="The folder that holds the sets.")] = Path(
+            "bench/results"
+        ),
+        check: Annotated[
+            bool,
+            typer.Option("--check", help="Write nothing; fail if a committed file differs from a rebuild."),
+        ] = False,
+    ) -> None:
+        """Rescore every v2 set from its transcripts and rewrite its metrics, checks and report. With
+        --check, prove instead that every committed file is exactly what its transcripts give."""
+        from .report_v2 import open_disagreements, outputs, v2_sets
+        from .v2 import WorldIndex
+
+        sets = v2_sets(results)
+        if not sets:
+            typer.echo(f"no v2 sets under {results}")
+            return
+        world = WorldIndex.build()
+        failed = False
+        for root in sets:
+            try:
+                files = outputs(root, world)
+            except (OSError, ValueError, KeyError) as e:
+                typer.echo(f"{root}: {e}", err=True)
+                failed = True
+                continue
+            changed = [
+                name
+                for name, text in files.items()
+                if not (root / name).exists() or (root / name).read_text(encoding="utf-8") != text
+            ]
+            if not check:
+                for name in changed:
+                    (root / name).write_text(files[name], encoding="utf-8")
+            opened = open_disagreements(root, files)
+            state = "matches its transcripts" if not changed else ("differs: " if check else "rewrote: ")
+            typer.echo(f"{root}: {state}{', '.join(changed)}; {opened} open disagreements")
+            failed = failed or opened > 0 or (check and bool(changed))
+        if failed:
             raise typer.Exit(1)
