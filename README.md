@@ -187,6 +187,7 @@ Edgewise uses [Ratchet](https://pypi.org/project/ratchet-authz-core/) for every 
 - The scope comes from the grant, never from the agent: an agent that passes its own `scope` argument changes nothing.
 - Every call is authorized first (Ratchet writes an ALLOW or DENY entry) and leaves a receipt after (the nodes and edges that came back, characters, hops, the budget left). Both go into one hash-chained log, `.edgewise/audit.jsonl`. Agent text (questions, search terms) is stored only as a hash.
 - `edgewise audit verify` replays the chain and names the first entry that was edited, removed or reordered. The UI's Receipts screen has the same check.
+- `edgewise ratchet --agent <name> --since 7d` compares what an agent's grant allows with what its receipts show it used, and proposes a narrower rule: fewer kinds of node, links, start points or steps, never more. It says in plain sentences what goes and how many nodes leave the agent's sky. Only on your yes does it issue the narrower grant, as a Ratchet attenuation; the old grant is refused from then on. It reads the receipts from the ledger ([docs/relate-recipes-ledger.md](docs/relate-recipes-ledger.md)).
 
 ## Built during the hackathon, and pre-existing work
 

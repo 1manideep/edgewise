@@ -11,7 +11,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from . import audit, ledger, region
+from . import audit, ledger, ratchet, region
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .grants import (
@@ -26,6 +26,7 @@ from .grants import (
 )
 from .graphio import Workspace, dump_store, write_store
 from .ledger import LedgerError
+from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relay.cli import relay_app
 from .resources import shipped
@@ -609,6 +610,84 @@ def why_not(
                 typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id)}")
     except (StoreError, RegionError, ScopeError, GrantError) as e:
         _fail(str(e))
+
+
+@app.command("ratchet")
+def ratchet_grant(
+    agent: Annotated[str, typer.Option("--agent", help="The agent whose grant to narrow.")],
+    since: Annotated[
+        str, typer.Option("--since", help="How far back to read its calls: 7d, 24h or 90m.")
+    ] = "7d",
+    scope_id: Annotated[
+        str | None,
+        typer.Option("--scope", help="Which grant, when the agent holds more than one on the store."),
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Issue the narrower grant without asking.")] = False,
+) -> None:
+    """Compare what an agent's grant allows with what it used, and propose a narrower grant. It is issued
+    only on your yes, as a Ratchet attenuation, and the old grant stops working."""
+    h = Home(home)
+    path = shipped(store)
+    try:
+        window = ratchet.parse_since(since)
+        with Store.open(path, read_only=True) as st:
+            store_id = st.meta.store_id
+        grants = [
+            g
+            for g in list_grants(h)
+            if g.agent == agent and g.store_id == store_id and scope_id in (None, g.scope_id)
+        ]
+        if not grants:
+            _fail(f"{agent} holds no grant on {store}{f' for the scope {scope_id}' if scope_id else ''}.")
+        if len(grants) > 1:
+            names = ", ".join(sorted(g.scope_id for g in grants))
+            _fail(
+                f"{agent} holds grants for more than one scope on {store} ({names}). Pick one with --scope."
+            )
+        grant = grants[0]
+        status = grant_status(h, grant)
+        if status != "active":
+            _fail(f"The {grant.scope_id} grant of {agent} is {status}, so there is nothing to narrow.")
+        ledger_path = ledger_file or ledger.default_path(h)
+        ledger.sync(h, [path], ledger_path)
+        mirror = ledger.check(h, ledger_path)
+        if not mirror.ok:
+            _fail(
+                f"The ledger disagrees with the audit chain ({mirror.problem}), so the ratchet will not "
+                "learn from it. Run: edgewise audit verify"
+            )
+        found = ratchet.calls(ledger_path, grant, ratchet.now() - window)
+        with Store.open(path, read_only=True) as st:
+            proposal = ratchet.propose(st, grant.scope(), found)
+    except (StoreError, RegionError, ScopeError, GrantError, LedgerError, NarrowingError) as e:
+        _fail(str(e))
+    typer.echo(ratchet.render(proposal, agent, since), nl=False)
+    if proposal.new is None:
+        return
+    question = f"\nIssue this narrower grant to {agent}? The current one stops working."
+    try:
+        agreed = yes or typer.confirm(question, default=False)
+    except typer.Abort:
+        agreed = False
+    if not agreed:
+        typer.echo("Nothing was issued.")
+        return
+    note = (
+        f"Narrowed by edgewise ratchet from what {agent} used in the {ratchet.span_words(since)} "
+        f"to {ratchet.now().date().isoformat()}."
+    )
+    try:
+        narrowed = ratchet.issue(h, path, grant, proposal, note=note)
+    except (StoreError, RegionError, ScopeError, GrantError, NarrowingError) as e:
+        _fail(str(e))
+    typer.echo(
+        f"Issued. {agent}'s grant now covers {len(proposal.after):,} nodes, from {len(proposal.before):,}. "
+        "The old grant is refused from now on. A server that uses it loads the new one when restarted: "
+        f"{h.grant_path(agent, narrowed.scope_id)}"
+    )
 
 
 @app.command("serve")

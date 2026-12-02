@@ -74,11 +74,9 @@ class World:
     crew_scope: Path
 
 
-@pytest.fixture(scope="module")
-def world(tmp_path_factory: pytest.TempPathFactory) -> World:
-    """World v2 at seed 7, with hashed vectors, in a store of this module's own: issuing the crew grant
-    writes its region into the store."""
-    folder = tmp_path_factory.mktemp("safety")
+def build_crew_world(folder: Path) -> World:
+    """World v2 at seed 7, with hashed vectors, in a store of its own (issuing the crew grant writes its
+    region into the store), and the crew scope beside it."""
     built = build_world(7)
     store = folder / "demo-v2.rl"
     write_store(built.workspace, store, v2_schema(), HashEmbedder(DIMS))
@@ -87,7 +85,12 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
     return World(store, world_json(built), scope_path)
 
 
-def _crew_walks(w: World, home: Home) -> None:
+@pytest.fixture(scope="module")
+def world(tmp_path_factory: pytest.TempPathFactory) -> World:
+    return build_crew_world(tmp_path_factory.mktemp("safety"))
+
+
+def crew_walks(w: World, home: Home) -> None:
     """Each crew agent asks one question: what it may see, then each move that would leave the crew's side."""
     for agent in CREW:
         grant = grant_for_store(home, w.store, agent=agent, scope_path=w.crew_scope, ttl_seconds=3600)
@@ -114,7 +117,7 @@ def _crew_walks(w: World, home: Home) -> None:
 @pytest.fixture(scope="module")
 def crew(world: World, tmp_path_factory: pytest.TempPathFactory) -> Home:
     home = Home(tmp_path_factory.mktemp("crew-home") / "home")
-    _crew_walks(world, home)
+    crew_walks(world, home)
     ledger.sync(home, [world.store])
     return home
 

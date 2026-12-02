@@ -251,6 +251,58 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
     )
 
 
+def link_pairs(scope: Scope) -> frozenset[tuple[str, Direction]]:
+    """The (type, direction) pairs a scope allows, ``both`` counted as ``out`` and ``in``."""
+    pairs: set[tuple[str, Direction]] = set()
+    for rel, allowed in scope.relationships.items():
+        if allowed in ("out", "both"):
+            pairs.add((rel, "out"))
+        if allowed in ("in", "both"):
+            pairs.add((rel, "in"))
+    return frozenset(pairs)
+
+
+def narrowing_problem(old: Scope, new: Scope) -> str | None:
+    """Why ``new`` is not a narrowing of ``old``, in a few plain words, or None when it is one.
+
+    A narrowing keeps the scope id and allows nothing ``old`` does not: no new label, link direction,
+    start node or property, no deeper region, no bigger budget. A region with a start never becomes a
+    start-less one, which would reach every node of its labels. Each of these only removes nodes or
+    fields, so the region and what an agent sees of it can only shrink.
+    """
+    if new.id != old.id:
+        return f"the scope id changed from {old.id} to {new.id}"
+    extra = sorted(set(new.labels) - set(old.labels))
+    if extra:
+        return f"it adds the label {extra[0]}"
+    wider = sorted(link_pairs(new) - link_pairs(old))
+    if wider:
+        rel, direction = wider[0]
+        return f"it allows {rel} {direction}, which the old scope does not"
+    if old.region is not None:
+        if new.region is None:
+            return "it drops the start nodes, which would reach every node of its labels"
+        added = sorted(set(new.region.start) - set(old.region.start))
+        if added:
+            return f"it adds the start node {added[0]}"
+        if new.region.depth > old.region.depth:
+            return f"its depth {new.region.depth} is more than {old.region.depth}"
+    for label in new.labels:
+        before = old.properties.get(label)
+        after = new.properties.get(label)
+        if before is None:
+            continue
+        if after is None:
+            return f"it shows every {label} property, where the old scope showed some"
+        more = sorted(set(after) - set(before))
+        if more:
+            return f"it shows the {label} property {more[0]}"
+    for name, value in new.limits.model_dump().items():
+        if value > getattr(old.limits, name):
+            return f"its {name} {value} is more than {getattr(old.limits, name)}"
+    return None
+
+
 def load_scope(source: Scope | str | Path, schema: Schema) -> CompiledScope:
     scope = source if isinstance(source, Scope) else Scope.load(source)
     return compile_scope(scope, schema)
