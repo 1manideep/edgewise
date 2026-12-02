@@ -292,7 +292,8 @@ export function NightSky(props: NightSkyProps) {
 
   const frameIds = (ids: readonly string[]) => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    // Before the sky has a size there is nothing to frame against; the first fit frames the walk.
+    if (!scene || !sizeRef.current.w) return;
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -306,7 +307,9 @@ export function NightSky(props: NightSkyProps) {
       y1 = Math.max(y1, scene.xy[i * 2 + 1]!);
     }
     if (!Number.isFinite(x0)) return;
-    const spanMin = 160 / fitKRef.current;
+    // A walk over a few close stars is still shown with some sky around it: at least a fifth of the
+    // free width each side at the fitted zoom, and no more than 160 px, so a phone does not zoom out.
+    const spanMin = Math.min(160, freeArea().aw * 0.2) / fitKRef.current;
     const mx = (x0 + x1) / 2;
     const my = (y0 + y1) / 2;
     x0 = Math.min(x0, mx - spanMin);
@@ -314,6 +317,12 @@ export function NightSky(props: NightSkyProps) {
     y0 = Math.min(y0, my - spanMin * 0.6);
     y1 = Math.max(y1, my + spanMin * 0.6);
     animateTo(fitView({ x0, y0, x1, y1 }, 0.14, fitKRef.current * 4), 1100);
+  };
+
+  /** Frame the walk being drawn, if there is one and framing is on. */
+  const frameActiveWalk = () => {
+    const wk = walkRef.current;
+    if (wk && live.current.frameWalk !== false) frameIds([...wk.plan.stars.keys()]);
   };
 
   const focusId = (id: string, options?: { reveal?: boolean; zoom?: number }) => {
@@ -470,6 +479,7 @@ export function NightSky(props: NightSkyProps) {
       if (!fittedRef.current && sceneRef.current) {
         fittedRef.current = true;
         fit(false);
+        frameActiveWalk();
       }
       dirtyRef.current.text = true;
       // The first sky is painted at once; after that, only when the size has settled, so dragging a
@@ -512,6 +522,7 @@ export function NightSky(props: NightSkyProps) {
     if (!fittedRef.current && sizeRef.current.w) {
       fittedRef.current = true;
       fit(false);
+      frameActiveWalk();
     } else if (prev && sizeRef.current.w && !sameStars(prev, scene)) {
       // A different set of stars (another agent's view, say) is framed on its own.
       fit(!reducedRef.current);
