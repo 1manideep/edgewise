@@ -1,0 +1,114 @@
+"""The browser explorer's data: the committed bundle is current, holds only what the page may show,
+and the parity export records what the page must reproduce. The page side of the parity check lives
+in explorer/tests and runs under Node."""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from edgewise import Store
+from edgewise.explorer_export import (
+    DEFAULT_STORE,
+    FORMAT,
+    ROOT,
+    TIGHT_SCOPE,
+    _bad_scopes,
+    _clean,
+    _python_cases,
+    bundle,
+    dumps,
+    main,
+)
+from edgewise.scope import Scope, compile_scope
+
+COMMITTED = ROOT / "explorer" / "public" / "demo.bundle.json"
+
+
+@pytest.fixture(scope="module")
+def fresh() -> dict[str, object]:
+    return bundle()
+
+
+def test_the_committed_bundle_is_a_fresh_export(fresh: dict[str, object]) -> None:
+    assert COMMITTED.read_text(encoding="utf-8") == dumps(fresh), (
+        "explorer/public/demo.bundle.json is stale: run "
+        "python -m edgewise.explorer_export bundle --out explorer/public/demo.bundle.json"
+    )
+
+
+def test_the_bundle_holds_the_whole_demo_store_and_nothing_else(fresh: dict[str, object]) -> None:
+    nodes = fresh["nodes"]
+    edges = fresh["edges"]
+    assert isinstance(nodes, dict)
+    assert isinstance(edges, dict)
+    with Store.open(DEFAULT_STORE) as store:
+        schema = store.schema
+        assert fresh["format"] == FORMAT
+        assert fresh["store"] == dict(vars(store.meta))
+        for label, rows in nodes.items():
+            allowed = set(schema.label(label).properties) | {"_id"}
+            assert rows, label
+            for row in rows:
+                # Only schema properties: no embeddings, no internal fields.
+                assert set(row) <= allowed, (label, sorted(set(row) - allowed))
+                assert row["_id"].startswith(f"{label}:")
+        counted = store.run("MATCH (n) WHERE NOT n:EdgewiseMeta RETURN count(n) AS n")[0]["n"]
+        assert sum(len(rows) for rows in nodes.values()) == counted == 285
+        assert sum(len(pairs) for pairs in edges.values()) == 612
+
+
+def test_every_shipped_scope_compiles_and_matches_its_file(fresh: dict[str, object]) -> None:
+    scopes = fresh["scopes"]
+    assert isinstance(scopes, list)
+    ids = [s["scope"]["id"] for s in scopes]
+    assert ids == ["no-people", "open", "project-only"]
+    with Store.open(DEFAULT_STORE) as store:
+        for entry in scopes:
+            scope = Scope.model_validate(entry["scope"])
+            compile_scope(scope, store.schema)
+            assert (ROOT / "scopes" / f"{scope.id}.toml").read_text(encoding="utf-8") == entry["toml"]
+
+
+def test_bad_scopes_cover_every_compile_error() -> None:
+    with Store.open(DEFAULT_STORE) as store:
+        cases = _bad_scopes(store.schema)
+    *bad, control = [c["error"] for c in cases]
+    assert all(bad), "every bad scope must be refused"
+    assert len(set(bad)) == len(bad), "each case should hit a different message"
+    assert control is None, "the last case is a valid control"
+
+
+def test_the_tight_scope_is_smaller_than_the_defaults() -> None:
+    scope = Scope.model_validate(tomllib.loads(TIGHT_SCOPE))
+    assert scope.limits.max_items_per_call < 5
+    assert (
+        scope.limits.max_chars_per_session
+        < Scope.model_validate({"id": "x", "labels": ["Ticket"]}).limits.max_chars_per_session
+    )
+
+
+def test_python_cases_are_what_python_says() -> None:
+    cases = _python_cases()
+    assert [0.03125, 0.0312] in cases["round4"]  # half to even, not half up
+    assert [1.0, "1.0"] in cases["float_json"]
+    assert ["\ufeffa\ufeff", "\ufeffa\ufeff", "\ufeffa\ufeff", ["\ufeffa\ufeff"]] in cases["whitespace"]
+    json.dumps(cases)  # plain JSON all the way down
+
+
+def test_clean_hides_random_ids_and_timings() -> None:
+    value = {"session_id": "abc", "answer_id": "def", "seconds": 0.2, "nested": [["abc", "x"]]}
+    assert _clean(value, "abc", "def") == {
+        "session_id": "<session>",
+        "answer_id": "<answer>",
+        "nested": [["<session>", "x"]],
+    }
+
+
+def test_the_command_writes_the_bundle(tmp_path: Path, fresh: dict[str, object]) -> None:
+    out = tmp_path / "b.json"
+    assert main(["bundle", "--out", str(out)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8")) == json.loads(dumps(fresh))

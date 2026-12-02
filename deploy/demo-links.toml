@@ -1,0 +1,16 @@
+# The public demo links the hosted service serves, one per demo agent: https://<service>/mcp/<name>.
+# Each name is public on purpose; everything behind it is invented (data/NAMES.md).
+# Scope paths are relative to this file. When the agent regions land (quinn, mira, scout), each is one
+# table here and one link; nothing else changes.
+
+[links.owner]
+scope = "../scopes/open.toml"
+note = "The owner's view: everything in the invented world."
+
+[links.no-people]
+scope = "../scopes/no-people.toml"
+note = "Tickets, decisions, docs and commits, but nothing about people."
+
+[links.project-only]
+scope = "../scopes/project-only.toml"
+note = "Projects and tickets, titles and status only."
