@@ -29,9 +29,15 @@ import { AccessList, RegionPicker, RoutePath } from "@manideep/sky-panels";
 | `AccessList` | Who can see a node and why; for the owner, why not. Props: `rows`, `viewer`, `paths`, `renderNode`, `onPick`, `look`, `title`. |
 | `RoutePath` | A path as an ordered list of nodes and the links between them, each link with `data-way="out"` or `"in"`. |
 | `RegionPicker` | One `<select>`: all regions, one, or none. `value` is `""` for all, an id, or `null` for none. |
+| `AtlasBorders` | A canvas over the sky: each region's border as a dotted star-atlas line in its hue, and its name in spaced capitals where it has a clear place. Props: `regions` (`id`, `name`, `rgb`, `lines`, `alpha`), `view`, `look` (defaults `ATLAS_1C`), `clear`. |
+| `StarCard` | A small card beside a star: right of it, else left, else under or over; inside the view, clear of `clear`; closes on Escape or a click outside. Props: `at`, `box`, `onClose`, `placement`, `look`, `label`. |
+
+The overlays follow the sky through a view transform, `{ k, tx, ty }`: a world point is drawn at
+`x·k + tx, y·k + ty`. They draw nothing of the sky itself. `INK_3C` is a walk-ink preset (pale atlas
+blue, the answer's lines brighter) for a sky that takes its walk colours as a prop.
 
 Pure helpers, tested on their own: `visibleRows`, `routeSteps`, `routeText` (the path as the owner's
-command line prints it), `seenBy`, `joinNames`.
+command line prints it), `seenBy`, `joinNames`, `cardSpot`, `nameSpots`, `atlasName`.
 
 ## Demo and tests
 
