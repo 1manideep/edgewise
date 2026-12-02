@@ -56,6 +56,26 @@ BATCH = 256
 STORE_CONFIG = "version: 1\n"
 
 
+def fulltext_index_ddl(label: str, prop: str, analyzer: str) -> str:
+    """The statement that makes one full-text index. The store and the region index (``region_index.py``)
+    both make theirs with it, so a keyword score means the same in each."""
+    return (
+        f"CREATE FULLTEXT INDEX {fulltext_index(label, prop)} IF NOT EXISTS "
+        f"FOR (n:{label}) ON EACH [n.{prop}] "
+        f"OPTIONS {{indexConfig: {{`fulltext.analyzer`: '{analyzer}'}}}}"
+    )
+
+
+def vector_index_ddl(label: str, source: str | None, dimensions: int) -> str:
+    """The statement that makes one vector index (cosine), shared with the region index the same way."""
+    return (
+        f"CREATE VECTOR INDEX {vector_index(label, source)} IF NOT EXISTS "
+        f"FOR (n:{label}) ON n.{vector_property(source)} "
+        f"OPTIONS {{indexConfig: {{`vector.dimensions`: {dimensions}, "
+        f"`vector.similarity_function`: 'cosine'}}}}"
+    )
+
+
 class StoreError(RuntimeError):
     """The store cannot be opened, or a write to it was refused."""
 
@@ -237,22 +257,13 @@ class Store:
         for label, spec in self.schema.labels.items():
             self.run(f"CREATE CONSTRAINT {label}_id IF NOT EXISTS FOR (n:{label}) REQUIRE n._id IS UNIQUE")
             for prop in spec.search:
-                self.run(
-                    f"CREATE FULLTEXT INDEX {fulltext_index(label, prop)} IF NOT EXISTS "
-                    f"FOR (n:{label}) ON EACH [n.{prop}] "
-                    f"OPTIONS {{indexConfig: {{`fulltext.analyzer`: '{analyzer}'}}}}"
-                )
+                self.run(fulltext_index_ddl(label, prop, analyzer))
             if spec.embed:
                 sources: list[str | None] = [None]
                 if len(spec.embed) > 1:
                     sources.extend(spec.embed)
                 for source in sources:
-                    self.run(
-                        f"CREATE VECTOR INDEX {vector_index(label, source)} IF NOT EXISTS "
-                        f"FOR (n:{label}) ON n.{vector_property(source)} "
-                        f"OPTIONS {{indexConfig: {{`vector.dimensions`: {dims}, "
-                        f"`vector.similarity_function`: 'cosine'}}}}"
-                    )
+                    self.run(vector_index_ddl(label, source, dims))
 
     def add_nodes(self, label: str, rows: Iterable[Mapping[str, Any]]) -> int:
         """Add nodes of one label. All or nothing: a bad row aborts the whole call."""

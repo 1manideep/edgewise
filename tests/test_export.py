@@ -36,7 +36,6 @@ from edgewise import (
     Schema,
     Store,
     grant_for_store,
-    query,
     region,
 )
 from edgewise.cli import app
@@ -244,39 +243,20 @@ def _compare(shared: Edgewise, own: Edgewise, texts: list[str]) -> int:
     return calls
 
 
-def _answers_match(
-    path: Path, out: Path, grant: Grant, home: Home, texts: list[str], monkeypatch: pytest.MonkeyPatch
-) -> int:
-    """Calls compared on the shared store and on its export under one grant. Where the region holds its
-    labels whole, every call. Where it does not, keyword scores in the export count region nodes only
-    (spec section 9: the export closes that channel), so there the same nodes match each keyword index,
-    and with keyword ranking set aside every call is the same again."""
+def _answers_match(path: Path, out: Path, grant: Grant, home: Home, texts: list[str]) -> int:
+    """Calls compared on the shared store and on its export under one grant: every call, to the byte. The
+    export holds the region and nothing else, so this is the guarantee itself. What an agent gets on the
+    shared store depends on its region alone, scores included (``region_index.py``)."""
     with (
         Edgewise.open(path, grant=grant, home=home) as shared,
         Edgewise.open(out, grant=grant, home=home) as own,
     ):
         assert own.members == shared.members
         assert own.opening == shared.opening
-        labels = sorted(shared.scope.labels)
-        if all(shared._whole_label(label) for label in labels):
-            return _compare(shared, own, texts)
-        assert all(own._whole_label(label) for label in labels)  # the export holds nothing else
-        for label in labels:
-            for prop in shared.scope.search_props(label):
-                cypher = query.fulltext_search(shared.scope, label, prop)
-                for text in texts:
-                    terms = query.keyword_terms(text)
-                    params = {"q": query.keyword_query(terms), "k": len(shared.members)}
-                    matched = [{str(r["id"]) for r in ew._q(cypher, params)} for ew in (shared, own)]
-                    assert matched[0] == matched[1], (label, prop, text)
-        with monkeypatch.context() as m:
-            m.setattr(query, "keyword_terms", lambda text: [])
-            return _compare(shared, own, texts)
+        return _compare(shared, own, texts)
 
 
-def _same_answers(
-    path: Path, ws: Workspace, schema: Schema, tmp: Path, seed: int, monkeypatch: pytest.MonkeyPatch
-) -> dict[str, int]:
+def _same_answers(path: Path, ws: Workspace, schema: Schema, tmp: Path, seed: int) -> dict[str, int]:
     """Calls compared per scope, over every committed scope and a one-project region."""
     (tmp / "one-project.toml").write_text(ONE_PROJECT)
     home = Home(tmp / "home")
@@ -286,36 +266,30 @@ def _same_answers(
         grant = grant_for_store(home, path, agent="same", scope_path=scope_path, ttl_seconds=600)
         out = tmp / f"{grant.scope_id}.rl"
         export_region(path, grant, home, out)
-        calls[grant.scope_id] = _answers_match(path, out, grant, home, texts, monkeypatch)
+        calls[grant.scope_id] = _answers_match(path, out, grant, home, texts)
     return calls
 
 
-def test_the_same_questions_get_the_same_answers_on_the_demo_world(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_same_questions_get_the_same_answers_on_the_demo_world(tmp_path: Path) -> None:
     path = tmp_path / "demo.rl"
     ws, schema = build_workspace(7), test_schema()
     write_store(ws, path, schema, HashEmbedder(DIMS), store_id="demo-seed-7")
-    calls = _same_answers(path, ws, schema, tmp_path, 6, monkeypatch)
+    calls = _same_answers(path, ws, schema, tmp_path, 6)
     assert sorted(calls) == ["no-people", "one-project", "open", "project-only"]
     assert min(calls.values()) >= 5 * 4
 
 
-def test_the_same_questions_get_the_same_answers_on_world_v2(
-    v2_store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_same_questions_get_the_same_answers_on_world_v2(v2_store_path: Path, tmp_path: Path) -> None:
     from edgewise.demo.generate_v2 import build_world
 
     path = tmp_path / "demo-v2.rl"
     shutil.copy(v2_store_path, path)
-    calls = _same_answers(path, build_world(7).workspace, v2_schema(), tmp_path, 7, monkeypatch)
+    calls = _same_answers(path, build_world(7).workspace, v2_schema(), tmp_path, 7)
     assert sorted(calls) == ["no-people", "one-project", "open", "project-only"]
     assert min(calls.values()) >= 5 * 4
 
 
-def test_the_bench_crew_region_exports_without_a_private_node(
-    v2_store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_bench_crew_region_exports_without_a_private_node(v2_store_path: Path, tmp_path: Path) -> None:
     """Bench arm E's region on world v2 (seven crew projects, depth 12, and an exclude that fences off
     Leadership) as its own store: every check of the property test, none of the 240 private nodes, and
     the same answers as on the shared store."""
@@ -344,7 +318,7 @@ def test_the_bench_crew_region_exports_without_a_private_node(
     assert not exported & private
     assert len(exported) == sum(done.nodes.values()) == 3708
     texts = _queries(world.workspace, v2_schema(), 5, 7)
-    assert _answers_match(path, out, grant, home, texts, monkeypatch) >= 5 * 4
+    assert _answers_match(path, out, grant, home, texts) >= 5 * 4
 
 
 # The command -------------------------------------------------------------------------------------------

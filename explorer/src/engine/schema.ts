@@ -76,3 +76,7 @@ export function fulltextIndex(label: string, prop: string): string {
 export function vectorIndex(label: string, prop: string | null): string {
   return prop === null ? `vec_${label}` : `vec_${label}_${prop}`;
 }
+
+export function vectorProperty(prop: string | null): string {
+  return prop === null ? "_embedding" : `_emb_${prop}`;
+}

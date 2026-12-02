@@ -3,9 +3,10 @@
 // Same five tools (find, walk, path, answer, why), same checks, same messages, same budgets, the same
 // text an agent reads (render.ts) and the same receipts. A question starts with its first call and ends
 // with answer; there is no begin or end. The grant's region is enforced twice, by checks that share no
-// code: every template joins the region's SEES links (query.ts), and every id a query returns is
-// checked again here against the member set loaded at open. Two things differ from Python, both because
-// a public page holds nothing secret and runs no model:
+// code: every template that reads the store joins the region's SEES links (query.ts), and every id a
+// query returns is checked again here against the member set loaded at open. Search runs on the region
+// index (region-index.ts), filled through both, so no score counts a node outside the region. Two
+// things differ from Python, both because a public page holds nothing secret and runs no model:
 //   * no embedding model: find and walk take the walker's own no-model path (keyword and exact-key
 //     search; title words for a goal), exactly as the Python walker does when the model is missing;
 //   * no Ratchet token: the grant is the scope itself, and receipts go to an in-page log chained with
@@ -16,6 +17,7 @@ import { pyLen, pyStrip, sorted, sortedBy, type PyValue } from "./py.ts";
 import * as query from "./query.ts";
 import type { Props } from "./query.ts";
 import { ReceiptLog } from "./receipts.ts";
+import { RegionIndex } from "./region-index.ts";
 import { ensure, openRegion, RegionError, type Region } from "./regions.ts";
 import { RelateError, type Db, type Row } from "./relate.ts";
 import { count, linkLine, nodeLine, pathLines } from "./render.ts";
@@ -332,6 +334,8 @@ export class Walker {
   /** client -> the id of its open question */
   private readonly open = new Map<string, string>();
   private guardDrops = 0;
+  /** What find searches: the region's members alone, never the store (region-index.ts). */
+  private readonly index: RegionIndex;
 
   constructor(db: Db, schema: Schema, grant: Grant, options: WalkerOptions = {}) {
     this.db = db;
@@ -349,6 +353,12 @@ export class Walker {
     this.now = options.now ?? (() => new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00"));
     this.log = options.log ?? new ReceiptLog(`browser://${grant.agent}`, `edgewise://${grant.store_id}`);
     this.opening = this.makeOpening();
+    this.index = new RegionIndex(
+      () => db.fresh(),
+      this.scope,
+      (label) => this.admit(this.q(query.regionRows(this.scope, label), {})),
+      schema.store.analyzer,
+    );
   }
 
   /** The open questions. */
@@ -653,22 +663,23 @@ export class Walker {
 
   private keyword(label: string, prop: string, terms: string[], depth: number): Row[] {
     const cypher = query.fulltextSearch(this.scope, label, prop);
+    const search = (words: string[], k: number): Row[] => this.index.run([label], cypher, { q: query.keywordQuery(words), k });
     try {
-      return this.q(cypher, { q: query.keywordQuery(terms), k: depth });
+      return search(terms, depth);
     } catch (e) {
       if (!(e instanceof RelateError)) throw e;
       // A term Relate's query parser still rejects: keep the terms that parse on their own.
       const usable: string[] = [];
       for (const term of terms) {
         try {
-          this.q(cypher, { q: query.keywordQuery([term]), k: 1 });
+          search([term], 1);
           usable.push(term);
         } catch (inner) {
           if (!(inner instanceof RelateError)) throw inner;
         }
       }
       if (!usable.length) return [];
-      return this.q(cypher, { q: query.keywordQuery(usable), k: depth });
+      return search(usable, depth);
     }
   }
 
@@ -984,7 +995,7 @@ export class Walker {
 
   // The region -----------------------------------------------------------------------------------------
 
-  /** Run a template from query.ts with the grant's region as $rid. */
+  /** Run a template from query.ts on the store, with the grant's region as $rid. */
   private q(cypher: string, params: Record<string, unknown>): Row[] {
     return this.db.run(cypher, { ...params, rid: this.region.id });
   }
