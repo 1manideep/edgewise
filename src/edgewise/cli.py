@@ -12,6 +12,7 @@ from typing import Annotated, NoReturn
 import typer
 
 from . import audit
+from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .grants import (
     GrantError,
@@ -157,21 +158,50 @@ def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_i
 @demo_app.command("generate")
 def demo_generate(
     seed: Annotated[int, typer.Option(help="The random seed; the same seed gives the same workspace.")] = 7,
-    out: OutOpt = Path("data/demo.rl"),
-    mirror: Annotated[Path | None, typer.Option(help="Folder for the markdown mirror.")] = Path(
-        "data/demo-graph"
-    ),
-    schema: SchemaOpt = Path("edgewise.schema.toml"),
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="The .rl store to create (v1: data/demo.rl, v2: data/demo-v2.rl)."),
+    ] = None,
+    mirror: Annotated[
+        Path | None,
+        typer.Option(
+            help="Folder for the markdown mirror (v1: data/demo-graph, v2 at scale 1: data/demo-v2-graph)."
+        ),
+    ] = None,
+    schema: Annotated[
+        Path | None,
+        typer.Option("--schema", help="The schema (v1: edgewise.schema.toml, v2: world-v2.schema.toml)."),
+    ] = None,
     overwrite: OverwriteOpt = False,
+    world: Annotated[
+        str,
+        typer.Option(help="v1: the 200-node demo. v2: the bench's 4,000-node world with a private project."),
+    ] = "v1",
+    scale: Annotated[
+        float,
+        typer.Option(help="v2 only: multiplies the filler (0.25 is about 1,000 nodes, 25 about 100,000)."),
+    ] = 1.0,
 ) -> None:
-    """Build the made-up demo workspace and its markdown mirror."""
+    """Build a made-up demo workspace and its markdown mirror."""
+    if world == "v2":
+        from .bench.commands import generate_v2_command
+
+        generate_v2_command(
+            seed=seed, scale=scale, out=out, mirror=mirror, schema=schema, overwrite=overwrite
+        )
+        return
+    if world != "v1":
+        _fail(f"unknown world {world!r}; use v1 or v2")
+    if scale != 1.0:
+        _fail("--scale is for --world v2")
     from .demo.generate import build_workspace, write_mirror
 
+    schema = schema or Path("edgewise.schema.toml")
+    mirror = mirror or Path("data/demo-graph")
     ws = build_workspace(seed)
-    _build(ws, out, schema, overwrite, store_id=f"demo-seed-{seed}")
-    if mirror is not None:
-        write_mirror(ws.to_json(Schema.load(schema)), mirror, Schema.load(schema))
-        typer.echo(f"{mirror}: markdown mirror written")
+    _build(ws, out or Path("data/demo.rl"), schema, overwrite, store_id=f"demo-seed-{seed}")
+    write_mirror(ws.to_json(Schema.load(schema)), mirror, Schema.load(schema))
+    typer.echo(f"{mirror}: markdown mirror written")
 
 
 @demo_app.command("pawl-sim")
@@ -622,6 +652,8 @@ def demo(
         typer.echo(f"{sessions} walks recorded in {h.audit_path}", err=True)
     _serve_ui(store, h, "127.0.0.1", port, open_browser)
 
+
+register_bench_v2(bench_app)
 
 if __name__ == "__main__":  # python -m edgewise.cli
     app()
