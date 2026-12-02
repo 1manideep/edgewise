@@ -68,3 +68,8 @@ Error executing tool walk: Unknown node id 'Ticket:ZZZ-999'. Use an id returned 
 
 >>> walk('Decision:D-07')
 Error executing tool walk: Unknown node id 'Decision:D-07'. Use an id returned earlier in this session.
+
+>>> walk('Decision:D-31')
+session X
+Decision:D-31, 1 link:
+  -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals

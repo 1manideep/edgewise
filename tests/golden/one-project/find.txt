@@ -55,3 +55,11 @@ Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
 Ticket:QRY-14 | Export email times out at the end of the month | status: open
 Ticket:QRY-20 | Report scheduler uses local server time | status: done
 Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
+>>> find('settings fractional')
+session X
+Decision:D-31 | For the CSV export, we remove the option instead of fixing it. | decided_at: 2026-09-20T16:54:00Z
+Ticket:QRY-33 | CSV export is slow for large accounts | status: open
+Decision:D-20 | For the Excel export, we write a failing test before changing anything. | decided_at: 2026-11-09T00:31:00Z
+Decision:D-38 | For the export email, we measure it for a week before deciding. | decided_at: 2026-11-26T20:49:00Z
+Decision:D-33 | For the report chart, we ship a small fix now and a full fix next month. | decided_at: 2026-11-01T02:36:00Z

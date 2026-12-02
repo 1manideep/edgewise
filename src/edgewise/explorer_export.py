@@ -310,6 +310,10 @@ def _transcript(ew: Edgewise, q: Any) -> tuple[list[dict[str, Any]], str | None,
         if others:
             op = {"op": "path", "from_id": first_found, "to_id": others[0], "max_hops": 3}
             t.call(op, partial(ew.path, first_found, others[0], max_hops=3, session=sid))
+            # Through some link types only: two the scope may hide, so some scopes refuse them.
+            for types in (["BLOCKS", "IN_PROJECT"], ["ASSIGNED_TO"]):
+                op = {"op": "path", "from_id": first_found, "to_id": others[0], "max_hops": 3, "types": types}
+                t.call(op, partial(ew.path, first_found, others[0], max_hops=3, types=types, session=sid))
     hidden = "Person:orla"
     if hidden not in s.seen:
         t.call({"op": "walk", "node": hidden}, partial(ew.walk, hidden, session=sid))

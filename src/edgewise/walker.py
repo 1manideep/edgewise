@@ -38,7 +38,7 @@ from typing import Any, TypeVar
 import relate
 from ratchet_core import WorkloadIdentity
 
-from . import provenance, query
+from . import provenance, query, shortest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .region import Region, RegionError, open_region
@@ -846,21 +846,41 @@ class Edgewise:
     # path ------------------------------------------------------------------------------------------
 
     def path(
-        self, from_id: str, to_id: str, *, max_hops: int = 4, session: SessionRef = None, client: str = ""
+        self,
+        from_id: str,
+        to_id: str,
+        *,
+        max_hops: int = 4,
+        types: Sequence[str] | None = None,
+        session: SessionRef = None,
+        client: str = "",
     ) -> PathResult:
         """The shortest allowed path between two nodes this question has returned, at most ``max_hops``
-        long and never longer than the hops left. Costs its length in hops, and its lines."""
-        args = {"session": _sid(session), "from_id": from_id, "to_id": to_id, "max_hops": max_hops}
-        return self._run("path", args, session, client, lambda s: self._path(s, from_id, to_id, max_hops))
+        long and never longer than the hops left; ``types`` narrows it to some relationship types. Costs
+        its length in hops, and its lines. Of several shortest paths, the one whose node ids, then
+        links, sort first."""
+        args = {
+            "session": _sid(session),
+            "from_id": from_id,
+            "to_id": to_id,
+            "max_hops": max_hops,
+            "types": _jsonable_list(types),
+        }
+        return self._run(
+            "path", args, session, client, lambda s: self._path(s, from_id, to_id, max_hops, types)
+        )
 
-    def _path(self, s: Session, from_id: str, to_id: str, max_hops: int) -> PathResult:
-        a = self._seen_label(s, from_id)
-        b = self._seen_label(s, to_id)
+    def _path(
+        self, s: Session, from_id: str, to_id: str, max_hops: int, types: Sequence[str] | None
+    ) -> PathResult:
+        self._seen_label(s, from_id)
+        self._seen_label(s, to_id)
         if from_id == to_id:
             raise EdgewiseError("from_id and to_id are the same node.")
         limit = max(1, self.scope.limits.max_hops_per_session)
         if isinstance(max_hops, bool) or not isinstance(max_hops, int) or not 1 <= max_hops <= limit:
             raise EdgewiseError(f"max_hops must be a whole number from 1 to {limit}.")
+        wanted = self._types(types)
         mark = self._mark(s)
         bound = min(max_hops, s.hops_left)
         if bound < 1:
@@ -874,23 +894,16 @@ class Edgewise:
                 message=NO_HOPS,
             )
 
-        rows = self._q(
-            query.shortest_paths(self.scope, a, b, bound),
-            {
-                "a": from_id,
-                "b": to_id,
-                "out_types": list(self.scope.types("out")),
-                "in_types": list(self.scope.types("in")),
-                "labels": sorted(self.scope.labels),
-            },
+        expand = shortest.expander(
+            self._q,
+            self.store.schema.label_of,
+            [t for t in self.scope.types("out") if t in wanted],
+            [t for t in self.scope.types("in") if t in wanted],
+            self.scope.labels,
+            partial(query.path_level, self.scope),
         )
-        candidates = []
-        for row in rows:
-            nodes = [str(n) for n in row["nodes"]]
-            edges = [(str(e[0]), str(e[1]), str(e[2])) for e in row["edges"]]
-            if self._path_ok(nodes, edges):
-                candidates.append((len(edges), nodes, edges))
-        if not candidates:
+        route = shortest.shortest(expand, [from_id], to_id, bound)
+        if route is None or not self._path_ok(route.nodes, route.edges):
             spent = self._record(s, "path", [], [], mark, False)
             note = " The hop budget limited the search." if bound < max_hops else ""
             return PathResult(
@@ -900,7 +913,7 @@ class Edgewise:
                 spent=spent,
                 message=f"No allowed path within {count(bound, 'hop')}.{note}",
             )
-        _, nodes, edges = min(candidates)
+        nodes, edges = route.nodes, route.edges
         views = self._views(nodes, full=False)
         found = PathView(nodes=[views[n] for n in nodes], edges=edges)
         drawn = path_lines(found)

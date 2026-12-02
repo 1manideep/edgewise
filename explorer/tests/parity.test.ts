@@ -153,7 +153,11 @@ function replay(t: Transcript): { steps: Step[]; receipts: Transcript["receipts"
           result = ew.walk(op.node as string, { goal: opt<string>(op.goal), types: opt<string[]>(op.types), session });
           break;
         case "path":
-          result = ew.path(op.from_id as string, op.to_id as string, { max_hops: op.max_hops as number, session });
+          result = ew.path(op.from_id as string, op.to_id as string, {
+            max_hops: op.max_hops as number,
+            types: opt<string[]>(op.types),
+            session,
+          });
           break;
         case "answer": {
           const a = ew.answer(op.text as string, op.cites as string[], { session });

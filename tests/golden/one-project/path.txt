@@ -45,3 +45,15 @@ Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned 
 
 >>> path('Decision:D-12', 'Decision:D-07')
 Error executing tool path: Unknown node id 'Decision:D-07'. Use an id returned earlier in this session.
+
+>>> path('Decision:D-31', 'Ticket:QRY-26', types=['DECIDED_IN'])
+session X
+Decision:D-31 | For the CSV export, we remove the option instead of fixing it.
+  -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals
+
+>>> path('Decision:D-31', 'Ticket:QRY-26', max_hops=3, types=['IN_PROJECT'])
+session X
+No allowed path within 3 hops.
+
+>>> path('Decision:D-31', 'Ticket:QRY-26', types=['ASSIGNED_TO'])
+Error executing tool path: Unknown relationship type 'ASSIGNED_TO'.
