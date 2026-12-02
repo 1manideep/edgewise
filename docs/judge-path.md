@@ -8,9 +8,14 @@ empty embedding-model cache; "warm" means both are filled.
 The quick start is exercised by `scripts/quickstart_check.py`, which CI runs against the built wheel alone in an
 empty folder (job `fresh-install`). It checks: `edgewise --help`; `edgewise demo` (first run, second run, the UI
 page and its script at `/`, `/api/agents`); the Claude Code line (`edgewise serve --store data/demo.rl --grant
-...`) over stdio with both demo grants, listing the eight tools and running `begin` and `find`; `edgewise host`
-(UI at `/`, the MCP client over HTTP on `/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run
---help`; and, in a checkout, `edgewise bench report` on a committed run set.
+...`) over stdio with both demo grants, listing protocol v2's five tools and walking one question through all
+of them (`find`, `walk` along `BLOCKS`, `path`, `answer`, `why`), and checking that the scoped grant is refused
+the `Person` label and never sees a ticket's body; `edgewise host` (UI at `/`, the same walk over HTTP on
+`/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run --help`; and, in a checkout, `edgewise bench
+report` on a committed run set.
+
+The timing tables below were measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`); the
+Dec 2 re-run on protocol v2 is at the end.
 
 ## What broke, and the fix
 
