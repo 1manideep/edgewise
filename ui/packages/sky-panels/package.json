@@ -1,0 +1,35 @@
+{
+  "name": "@manideep/sky-panels",
+  "version": "0.1.0",
+  "description": "Panels that go beside a graph drawn as a sky: who can see a node and why, why not, the path a rule reaches it by, and a key to the regions. React, unstyled: every look is a prop or a class.",
+  "license": "Apache-2.0",
+  "author": "Manideep Pendyala",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": ["dist", "src", "README.md", "LICENSE"],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "demo": "vite demo --port 8903",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "keywords": ["graph", "access", "regions", "least-privilege", "react"],
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  }
+}

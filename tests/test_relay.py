@@ -79,28 +79,44 @@ def test_relay_urls() -> None:
         connect_url("ftp://relay.example")
 
 
-def test_only_mcp_headers_cross_the_relay() -> None:
+def test_only_mcp_headers_and_the_user_agent_cross_the_relay() -> None:
     sent = [
         ("Content-Type", "application/json"),
         ("Accept", "application/json, text/event-stream"),
+        ("User-Agent", "agent-one/2.1 (darwin)"),
         ("Mcp-Method", "tools/call"),
         ("Mcp-Name", "find"),
         ("Mcp-Param-Region", "x"),
         ("Cookie", "a=b"),
         ("Authorization", "Bearer t"),
+        ("Proxy-Authorization", "Basic dTpw"),
         ("X-Forwarded-For", "1.2.3.4"),
+        ("Forwarded", "for=1.2.3.4"),
+        ("X-Real-IP", "1.2.3.4"),
+        ("Referer", "https://example.com/me"),
+        ("Origin", "https://example.com"),
+        ("From", "me@example.com"),
         ("Mcp-Huge", "x" * 2000),
         ("mcp-bad name", "x"),
     ]
     assert forwarded_headers(sent) == {
         "content-type": "application/json",
         "accept": "application/json, text/event-stream",
+        "user-agent": "agent-one/2.1 (darwin)",
         "mcp-method": "tools/call",
         "mcp-name": "find",
         "mcp-param-region": "x",
     }
-    assert "accept" not in forwarded_headers(sent, response=True)
+    back = forwarded_headers(sent, response=True)
+    assert "accept" not in back  # a reply carries neither
+    assert "user-agent" not in back
     assert len(forwarded_headers([(f"mcp-x{i}", "v") for i in range(100)])) == 32
+
+
+@pytest.mark.parametrize("agent", ["", "a\r\nX-Injected: 1", "caf\u00e9/1", "tab\there", "x" * 1025])
+def test_a_user_agent_crosses_only_as_printable_ascii_within_the_cap(agent: str) -> None:
+    assert "user-agent" not in forwarded_headers([("User-Agent", agent)])
+    assert forwarded_headers([("User-Agent", "x" * 1024)]) == {"user-agent": "x" * 1024}
 
 
 def test_the_home_key_file_is_private_and_kept_unless_rotated(tmp_path: Path) -> None:

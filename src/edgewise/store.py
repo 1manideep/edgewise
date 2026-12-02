@@ -12,11 +12,19 @@ Indexes, per label:
 Indexes are per property so a scope that hides a property also hides it from ranking: keyword scores
 and vector scores only ever come from properties the agent may see.
 
+Every store carries a ``relate.yaml`` inside its ``.rl`` file (``STORE_CONFIG``, new in Relate 1.5.0)
+that turns on the ``hybrid-search`` preview, so any Relate client that opens the store, the ``relate``
+CLI included, admits ``SEARCH ... COMBINE``. Nodes of a label are created in id order, so Relate's
+internal node order agrees with Edgewise's: Relate breaks score ties by internal id, Edgewise by id.
+
 A Relate connection is thread-affine: use a ``Store`` only on the thread that opened it.
 """
 
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -41,6 +49,7 @@ from .schema import (
 )
 
 BATCH = 256
+STORE_CONFIG = "version: 1\npreview:\n  - hybrid-search\n"
 
 
 class StoreError(RuntimeError):
@@ -118,12 +127,9 @@ class Store:
             created_at=datetime.now(UTC).replace(microsecond=0).isoformat(),
             edgewise_version=__version__,
         )
+        _new_bundle(p, {**meta.__dict__, "schema_toml": schema.source})
         conn = relate.connect(str(p))
         try:
-            conn.execute(
-                f"CREATE (m:{META_LABEL}) SET m = $meta",
-                {"meta": {**meta.__dict__, "schema_toml": schema.source}},
-            )
             store = cls(conn, p, schema, meta, read_only=False, embedder=embedder)
             store._create_indexes()
         except Exception:
@@ -183,6 +189,15 @@ class Store:
 
     def index_names(self) -> set[str]:
         return {str(r["name"]) for r in self.run("SHOW INDEXES YIELD name RETURN name")}
+
+    def preview_features(self) -> frozenset[str]:
+        """The Relate preview features this open admits: the store's relate.yaml, ``RELATE_PREVIEW`` and
+        the typed opt-in together, as Relate itself reports them."""
+        rows = self.run(
+            "SHOW SETTINGS YIELD name, value WHERE name STARTS WITH 'relate.preview.' RETURN name, value"
+        )
+        prefix = len("relate.preview.")
+        return frozenset(str(r["name"])[prefix:] for r in rows if str(r["value"]).lower() == "true")
 
     # Writing (importers only) ---------------------------------------------------------------------
 
@@ -267,12 +282,16 @@ class Store:
         dims: int,
     ) -> None:
         assert self._embedder is not None  # add_nodes checks it first
-        for chunk_rows, chunk_ids in zip(_batches(coerced), _batches(ids), strict=True):
-            payload = [{"id": i, "props": r} for i, r in zip(chunk_ids, chunk_rows, strict=True)]
+        # Created in id order, so Relate's internal order (its tie-break) agrees with Edgewise's.
+        by_id = sorted(zip(ids, coerced, strict=True), key=lambda pair: pair[0])
+        for chunk in _batches(by_id):
             self.run(
                 f"UNWIND $rows AS r CREATE (n:{label}) SET n = r.props SET n._id = r.id",
-                {"rows": payload},
+                {"rows": [{"id": i, "props": r} for i, r in chunk]},
             )
+        # Embedded in the order given, batch by batch as before, so a rebuild keeps every vector: the
+        # model's output moves in the fourth decimal place when a batch holds other texts.
+        for chunk_rows, chunk_ids in zip(_batches(coerced), _batches(ids), strict=True):
             for prop in vector_props:
                 texts = [(i, embed_text(spec, r, prop)) for i, r in zip(chunk_ids, chunk_rows, strict=True)]
                 texts = [(i, t) for i, t in texts if t]
@@ -284,6 +303,49 @@ class Store:
                     f"SET n.{vector_property(prop)} = vector(r.v, {dims}, FLOAT32)",
                     {"rows": [{"id": i, "v": v} for (i, _), v in zip(texts, vectors, strict=True)]},
                 )
+
+    def add_copies(
+        self, label: str, rows: Iterable[tuple[Mapping[str, Any], Mapping[str, Sequence[float]]]]
+    ) -> int:
+        """Add nodes of one label with their vectors copied from another store, so nothing is embedded
+        again and every score stays the same: each row is a node's properties and its vectors by
+        property name (``_embedding``, ``_emb_<prop>``). Checked like ``add_nodes``, created in id order,
+        all or nothing."""
+        self._writable()
+        spec = self.schema.label(label)
+        names = {vector_property(None), *(vector_property(p) for p in spec.embed)} if spec.embed else set()
+        dims = int(self.meta.embedding_dimensions)
+        made: dict[str, tuple[dict[str, Any], Mapping[str, Sequence[float]]]] = {}
+        for props, vectors in rows:
+            coerced = self.schema.coerce_node(label, props)
+            node_id = self.schema.node_id(label, coerced[spec.key])
+            if node_id in made:
+                raise StoreError(f"{node_id} appears twice")
+            for name, values in vectors.items():
+                if name not in names:
+                    raise StoreError(f"{label} has no vector {name!r}")
+                if len(values) != dims:
+                    raise StoreError(f"{node_id}: the vector {name} has {len(values)} dimensions, not {dims}")
+            made[node_id] = (coerced, vectors)
+        ids = sorted(made)  # Relate's internal order, its tie-break, then agrees with Edgewise's
+        try:
+            with self.transaction():
+                for chunk in _batches(ids):
+                    self.run(
+                        f"UNWIND $rows AS r CREATE (n:{label}) SET n = r.props SET n._id = r.id",
+                        {"rows": [{"id": i, "props": made[i][0]} for i in chunk]},
+                    )
+                for name in sorted(names):
+                    with_vector = [{"id": i, "v": list(made[i][1][name])} for i in ids if name in made[i][1]]
+                    for chunk in _batches(with_vector):
+                        self.run(
+                            f"UNWIND $rows AS r MATCH (n:{label} {{_id: r.id}}) "
+                            f"SET n.{name} = vector(r.v, {dims}, FLOAT32)",
+                            {"rows": list(chunk)},
+                        )
+        except relate.IntegrityError as e:
+            raise StoreError(f"{label}: a node with one of these keys is already in the store ({e})") from e
+        return len(ids)
 
     def add_edges(self, rel: str, pairs: Iterable[tuple[str, str]]) -> int:
         """Add relationships of one type between existing nodes, by node id. All or nothing."""
@@ -310,3 +372,23 @@ class Store:
                     if int(made[0]["c"]) != len(chunk):
                         raise StoreError(f"{rel}: an edge names a node that is not in the store")
         return count
+
+
+def _new_bundle(path: Path, meta: dict[str, Any]) -> None:
+    """Create the ``.rl`` file with its meta node and ``STORE_CONFIG`` inside it.
+
+    Relate imports a ``relate.yaml`` that sits beside a bundle at a writable open and renames it to
+    ``relate.loaded.yaml``. The bundle is made in a private folder next to ``path``, with the config
+    beside it, and then moved into place, so nothing is written next to ``path`` but the store itself.
+    """
+    staging = Path(tempfile.mkdtemp(prefix=f".{path.name}.", dir=path.parent))
+    try:
+        (staging / "relate.yaml").write_text(STORE_CONFIG)
+        conn = relate.connect(str(staging / path.name))
+        try:
+            conn.execute(f"CREATE (m:{META_LABEL}) SET m = $meta", {"meta": meta})
+        finally:
+            conn.close()
+        os.replace(staging / path.name, path)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)

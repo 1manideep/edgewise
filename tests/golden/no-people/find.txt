@@ -1,0 +1,57 @@
+# What an agent reads from find under no-people, on the demo world.
+
+>>> find('Low impact, but it confuses people every time it happens.')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high | updated: 2026-11-10T03:53:00Z
+Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Decision:D-13 | For the search bar, we fix it in the next release. | decided_at: 2026-10-22T02:53:00Z
+Ticket:LNT-8 | Search bar is slow to open | status: open | priority: medium | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
+Decision:D-03 | For the search bar, we measure it for a week before deciding. | decided_at: 2026-11-14T13:44:00Z
+Doc:docs/mobile/search-bar.md | Notes on the search bar | body: This page explains how the search bar works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+
+>>> find('Currency rounding skips zero amounts')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Ticket:TLY-15 | Currency rounding skips zero amounts | status: in progress | priority: medium | updated: 2026-10-03T20:30:00Z
+Ticket:TLY-14 | Receipt skips zero amounts | status: in review | priority: medium | updated: 2026-11-09T17:20:00Z
+Ticket:TLY-30 | Refund skips zero amounts | status: in review | priority: low | updated: 2026-10-31T18:03:00Z
+Ticket:TLY-31 | Card update form skips zero amounts | status: open | priority: low | updated: 2026-10-21T02:04:00Z
+Ticket:TLY-26 | Currency rounding shows the wrong currency | status: in review | priority: highest | updated: 2026-09-15T12:32:00Z
+
+>>> find('Currency rounding skips')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Ticket:TLY-15 | Currency rounding skips zero amounts | status: in progress | priority: medium | updated: 2026-10-03T20:30:00Z
+Ticket:TLY-26 | Currency rounding shows the wrong currency | status: in review | priority: highest | updated: 2026-09-15T12:32:00Z
+Ticket:TLY-24 | Currency rounding is sent twice | status: done | priority: high | updated: 2026-11-27T19:04:00Z
+Ticket:TLY-36 | Currency rounding ignores the discount | status: in review | priority: lowest | updated: 2026-11-13T06:47:00Z
+Ticket:TLY-37 | Currency rounding is wrong for annual plans | status: done | priority: high | updated: 2026-11-04T06:51:00Z
+
+>>> find('table week')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Doc:docs/exports/scheduler.md | Report scheduler | body: Scheduled reports run from a table of run times. Every time is stored in UTC.
+Decision:D-03 | For the search bar, we measure it for a week before deciding. | decided_at: 2026-11-14T13:44:00Z
+Decision:D-38 | For the export email, we measure it for a week before deciding. | decided_at: 2026-11-26T20:49:00Z
+Decision:D-09 | For the share sheet, we measure it for a week before deciding. | decided_at: 2026-11-27T06:45:00Z
+Ticket:LNT-40 | Share sheet has no accessibility label | status: open | priority: low | updated: 2026-11-10T03:49:00Z
+
+>>> find('settings fractional')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Ticket:LNT-20 | Dark mode for the settings screens | status: done | priority: low | updated: 2026-10-30T16:00:00Z
+Ticket:LNT-27 | Settings screen is slow to open | status: done | priority: medium | updated: 2026-10-24T22:49:00Z
+Ticket:LNT-34 | Settings screen fails on a slow network | status: open | priority: medium | updated: 2026-09-21T01:58:00Z
+Doc:docs/mobile/settings-screen.md | Notes on the settings screen | body: This page explains how the settings screen works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+
+>>> find('Low impact, but it confuses people every time it happens.')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 273 nodes; Project, Ticket, Decision, Doc, Commit; links IN_PROJECT out, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, REFERENCES both, FIXES both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high | updated: 2026-11-10T03:53:00Z
+Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z

@@ -1,0 +1,32 @@
+# What an agent reads from path under no-people, on the demo world.
+
+>>> path('Decision:D-12', 'Ticket:QRY-4')
+session X
+No allowed path within 4 hops.
+
+>>> path('Decision:D-13', 'Ticket:QRY-14')
+session X
+No allowed path within 4 hops.
+
+>>> path('Ticket:TLY-15', 'Ticket:TLY-31')
+session X
+No allowed path within 4 hops.
+
+>>> path('Ticket:TLY-15', 'Ticket:TLY-37')
+session X
+No allowed path within 4 hops.
+
+>>> path('Doc:docs/exports/scheduler.md', 'Ticket:QRY-20')
+session X
+Doc:docs/exports/scheduler.md | Report scheduler
+  <-REFERENCES- Ticket:QRY-20 | Report scheduler uses local server time
+
+>>> path('Ticket:LNT-20', 'Ticket:LNT-34')
+session X
+No allowed path within 4 hops.
+
+>>> path('Decision:D-12', 'Ticket:ZZZ-999')
+Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned earlier in this session.
+
+>>> path('Decision:D-12', 'Commit:036cb8be79')
+Error executing tool path: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.

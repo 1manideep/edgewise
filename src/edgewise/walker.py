@@ -63,6 +63,11 @@ from .store import Store
 
 RRF_K = 60
 MIN_DEPTH = 20
+# How find fuses keyword and meaning search. "auto" fuses inside Relate: by Relate's own COMBINE where
+# that is exact, else by one plain Cypher statement. Python fuses only when Relate cannot run the
+# statement. The others force one way, for the parity tests and the timing script.
+FUSIONS = ("auto", "combine", "cypher", "python")
+HYBRID_SEARCH = "hybrid-search"
 MAX_EXACT_WORDS = 40
 # A word that may be a key: letters and digits joined by - . / : or _, with a digit or a joiner in it
 # (ABC-12, D-07, design/ORB, a1b2c3d). Plain words are left to keyword and meaning search.
@@ -184,6 +189,17 @@ def _sid(session: SessionRef) -> Any:
     return session if session is None or isinstance(session, str) else repr(session)
 
 
+@dataclass(frozen=True)
+class SearchPlan:
+    """What one search reads: its (label, property) sources by kind, and the query in each kind's form."""
+
+    meaning: tuple[tuple[str, str | None], ...]
+    keyword: tuple[tuple[str, str], ...]
+    vector: list[float] | None
+    terms: tuple[str, ...]
+    meaning_off: bool
+
+
 # The walker ------------------------------------------------------------------------------------------
 
 
@@ -220,6 +236,11 @@ class Edgewise:
         self._sessions: dict[str, Session] = {}
         self._open: dict[str, str] = {}  # client -> the id of its open question
         self.opening = self._opening()
+        self.fusion = "auto"
+        self.fused_by: str | None = None  # how the last find fused: "combine", "cypher" or "python"
+        self._combine_on = HYBRID_SEARCH in store.preview_features()
+        self._in_id_order: dict[str, bool] = {}
+        self._whole: dict[str, bool] = {}
 
     @classmethod
     def open(
@@ -543,30 +564,105 @@ class Edgewise:
     def _search(self, text: str, wanted: Sequence[str], n: int) -> tuple[list[str], bool]:
         """The top ``n`` ids for ``text`` among the ``wanted`` labels, and whether meaning search was
         off for want of the local model."""
-        depth = max(MIN_DEPTH, 4 * n)
+        plan = self._plan(text, wanted)
+        fused = [node_id for node_id, _ in self._fuse(plan, max(MIN_DEPTH, 4 * n))]
+        exact = self._exact(text, wanted)
+        return (exact + [i for i in fused if i not in exact])[:n], plan.meaning_off
+
+    def _plan(self, text: str, wanted: Sequence[str]) -> SearchPlan:
+        """The sources a search reads: every allowed vector index and every visible searchable property
+        of the wanted labels, and the query in each one's form."""
         terms = query.keyword_terms(text)
+        meaning = [(label, prop) for label in wanted for prop in self.scope.vector_sources(label)]
+        keyword = (
+            [(label, prop) for label in wanted for prop in self.scope.search_props(label)] if terms else []
+        )
+        vector: list[float] | None = None
+        meaning_off = False
+        if meaning:
+            try:
+                vector = self.embedder.embed_query(text)
+            except EmbedderUnavailable:
+                meaning, meaning_off = [], True
+        return SearchPlan(tuple(meaning), tuple(keyword), vector, tuple(terms), meaning_off)
+
+    def _fuse(self, plan: SearchPlan, depth: int, how: str | None = None) -> list[tuple[str, float]]:
+        """Reciprocal rank fusion (k = 60) of the plan's meaning and keyword sources: ids with their
+        fused scores, best first, ties by id. Each source returns up to ``depth`` region members; within
+        a kind a node keeps its best score; each kind is ranked; rank r (from 1) adds 1 / (60 + r)."""
+        how = how or self.fusion
+        if how not in FUSIONS:
+            raise ValueError(f"fusion must be one of {', '.join(FUSIONS)}")
+        if not plan.meaning and not plan.keyword:
+            self.fused_by = None
+            return []
+        if how != "python":
+            fused = self._fuse_in_relate(plan, depth, how)
+            if fused is not None:
+                return fused
+        self.fused_by = "python"
+        return self._fuse_in_python(plan, depth)
+
+    def _fuse_in_relate(self, plan: SearchPlan, depth: int, how: str) -> list[tuple[str, float]] | None:
+        """Fusion as one statement inside Relate, or None when Python must do it: a keyword term that
+        Relate's parser rejects fails the statement (Python then keeps the terms that parse), and a row
+        outside the region means the two checks disagree (Python's path drops it and records why)."""
+        combine = self._combine_cypher(plan)
+        if how == "combine" and combine is None:
+            raise EdgewiseError("COMBINE cannot fuse this search exactly.")
+        if combine is not None and how != "cypher":
+            cypher, fused_by = combine, "combine"
+        else:
+            cypher, fused_by = query.hybrid_search(self.scope, plan.meaning, plan.keyword), "cypher"
+        params: dict[str, Any] = {"k": depth, "c": RRF_K}
+        if plan.meaning:
+            params["v"] = plan.vector
+        if plan.keyword:
+            params["q"] = query.keyword_query(plan.terms)
+        try:
+            rows = self._q(cypher, params)
+        except relate.ProgrammingError:
+            return None
+        if any(str(row["id"]) not in self.members for row in rows):
+            return None
+        self.fused_by = fused_by
+        return [(str(row["id"]), float(row["score"])) for row in rows]
+
+    def _combine_cypher(self, plan: SearchPlan) -> str | None:
+        """Relate's ``COMBINE ... USING WRRF`` statement for the plan, when it is exactly the fusion:
+        the store's relate.yaml turns on the hybrid-search preview, the plan has one meaning and one
+        keyword source on one label, and that label's members have internal ids in id order, since
+        Relate breaks score ties by internal id and Edgewise by id. The filter in each source is left out
+        when the region holds the whole label."""
+        if not self._combine_on or len(plan.meaning) != 1 or len(plan.keyword) != 1:
+            return None
+        (label, meaning), (keyword_label, keyword) = plan.meaning[0], plan.keyword[0]
+        if label != keyword_label or not self._members_in_id_order(label):
+            return None
+        return query.combine_search(self.scope, label, meaning, keyword, whole=self._whole_label(label))
+
+    def _members_in_id_order(self, label: str) -> bool:
+        if label not in self._in_id_order:
+            ids = [str(r["id"]) for r in self._q(query.member_order(self.scope, label), {})]
+            self._in_id_order[label] = ids == sorted(ids)
+        return self._in_id_order[label]
+
+    def _whole_label(self, label: str) -> bool:
+        # The store is open read only, so neither answer can change while this walker lives.
+        if label not in self._whole:
+            self._whole[label] = bool(self._q(query.whole_label(self.scope, label), {})[0]["whole"])
+        return self._whole[label]
+
+    def _fuse_in_python(self, plan: SearchPlan, depth: int) -> list[tuple[str, float]]:
+        """The same fusion one source at a time, each source's rows through the second check first."""
         vector_best: dict[str, float] = {}
         keyword_best: dict[str, float] = {}
-        query_vector: list[float] | None = None
-        meaning_off = False
-        for label in wanted:
-            for prop in self.scope.vector_sources(label):
-                if meaning_off:
-                    break
-                if query_vector is None:
-                    try:
-                        query_vector = self.embedder.embed_query(text)
-                    except EmbedderUnavailable:
-                        meaning_off = True
-                        break
-                rows = self._q(query.vector_search(self.scope, label, prop), {"v": query_vector, "k": depth})
-                _keep_best(vector_best, self._admit(rows))
-            if terms:
-                for prop in self.scope.search_props(label):
-                    _keep_best(keyword_best, self._admit(self._keyword(label, prop, terms, depth)))
-        fused = [node_id for node_id, _ in rrf([ranked(vector_best), ranked(keyword_best)])]
-        exact = self._exact(text, wanted)
-        return (exact + [i for i in fused if i not in exact])[:n], meaning_off
+        for label, prop in plan.meaning:
+            rows = self._q(query.vector_search(self.scope, label, prop), {"v": plan.vector, "k": depth})
+            _keep_best(vector_best, self._admit(rows))
+        for label, prop in plan.keyword:
+            _keep_best(keyword_best, self._admit(self._keyword(label, prop, list(plan.terms), depth)))
+        return rrf([ranked(vector_best), ranked(keyword_best)])
 
     def _exact(self, text: str, labels: Sequence[str]) -> list[str]:
         """Ids of nodes, among ``labels``, whose key appears in ``text`` as a whole word."""

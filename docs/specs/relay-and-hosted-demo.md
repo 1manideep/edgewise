@@ -92,7 +92,7 @@ All frames are JSON text. `v` is the protocol version, 1.
 | home | `hello` | `v`, `key` (Ed25519 public key, base64url), `sig` over `edgewise-relay/v1\n<nonce>\n<relay host>`, `links` (sha256 hex of each link secret, at most 256), `agent` (`edgewise/<version>`) |
 | relay | `welcome` | `v`, `home` (the home id), `limits` (body, response, timeout, in flight) |
 | home | `links` | `hashes`: the full current set, sent whenever `links.json` changes |
-| relay | `req` | `id`, `link` (the secret), `headers` (only `content-type`, `accept` and `mcp-*` headers, at most 32, each value at most 1024 characters), `body` (UTF-8 text) |
+| relay | `req` | `id`, `link` (the secret), `headers` (only `content-type`, `accept`, `user-agent` (printable ASCII) and `mcp-*` headers, at most 32, each value at most 1024 characters), `body` (UTF-8 text) |
 | home | `res` | `id`, `status`, `headers` (only `content-type` and `mcp-*` headers, same caps), `body` |
 
 Close codes: `4000` replaced by a newer connection for the same home, `4001` bad or late hello, `4003` signature or allow-list refused, `4008` relay full or too many connects, `4009` unsupported version. The home base stops on 4000, 4003 and 4009 (retrying cannot help, and on 4000 two home bases would fight) and retries on everything else.
@@ -245,7 +245,7 @@ Existing modules are used through their current interfaces only: `mcp_server.htt
 
 ## 10. Tests
 
-All local: a real relay on a local port (8820 to 8829), a real home base process side (the WebSocket client and in-process MCP app), and the official MCP Python client walking a scoped region through the relay.
+All local: a real relay on a local port (8820 to 8829, or the range in `EDGEWISE_TEST_PORTS`), a real home base process side (the WebSocket client and in-process MCP app), and the official MCP Python client walking a scoped region through the relay.
 
 | Test | What it proves |
 |---|---|
@@ -263,6 +263,7 @@ All local: a real relay on a local port (8820 to 8829), a real home base process
 | demo | every manifest link walks under its own scope, from a read-only directory; `GET` is `405` |
 | no open streams | `server/discover` says `listChanged: false`; `subscriptions/listen` is refused at once, on relay and demo links; the UI's live view is capped at the stream limit and ended at its deadline |
 | modern era | the official client in `auto` mode reaches 2026-07-28 through the relay, which needs every `mcp-*` header forwarded |
+| nameless clients | two clients that send no client name, only different `User-Agent` headers, keep their own questions and budgets through the relay, as on a direct link; the home base's app sees `host`, `content-type`, `accept` and `user-agent` and never a cookie, authorization, referer, origin, `From` or client address |
 
 ## 11. Verify on the first deploy
 
