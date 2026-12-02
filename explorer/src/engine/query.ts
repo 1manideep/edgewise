@@ -161,25 +161,75 @@ export function neighborEdges(scope: CompiledScope, label: string): string {
   );
 }
 
-/** Every shortest path between two members that uses only allowed types, in allowed directions,
- * through members of allowed labels. Params: $rid, $a, $b, $out_types, $in_types, $labels. Each step
- * checks its direction against the node it leaves (x) and that the node it reaches (y) is a member. */
-export function shortestPaths(scope: CompiledScope, fromLabel: string, toLabel: string, maxHops: number): string {
-  const a = ident(fromLabel, scope.labels, "label");
-  const b = ident(toLabel, scope.labels, "label");
-  if (!Number.isInteger(maxHops) || maxHops < 1 || maxHops > 64) {
-    throw new QueryError("max_hops must be a whole number from 1 to 64");
+/** One level of a breadth first search (shortest.ts): every link at the frontier nodes h whose type is
+ * in ``outTypes`` and leaves h, or is in ``inTypes`` and arrives at h, to a node n. ``frontier`` names the
+ * frontier's labels, so each node is looked up by its label's _id index. Params: $f0, $f1, ... (the
+ * frontier's ids, one list per label), and $rid with ``region``. Each row is h, the link's type t, n, and
+ * out: true when the link leaves h. One branch per label and direction, joined by UNION ALL, each a
+ * directed pattern of its types only. With ``labels``, the node a step lands on has one of them: n when
+ * the search grows from the start, h when it grows back from the target (``back``). With ``region``, n
+ * is a member, and on the ``first`` level so is h. A test on h runs once per frontier node. */
+export function shortestLevel(
+  frontier: readonly string[],
+  outTypes: readonly string[],
+  inTypes: readonly string[],
+  labels: readonly string[] | null,
+  opts: { back: boolean; region: boolean; first: boolean },
+): string {
+  if (!frontier.length || !(outTypes.length || inTypes.length)) {
+    throw new QueryError("a search level needs a frontier and a relationship type");
   }
-  return (
-    `${regionMatch()}MATCH (a:${a} {_id: $a}) WHERE ${inRegion("a")} ` +
-    `MATCH (b:${b} {_id: $b}) WHERE ${inRegion("b")} ` +
-    `MATCH p = ALL SHORTEST (a) ` +
-    `((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) ` +
-    `OR (endNode(r) = x AND type(r) IN $in_types)) ` +
-    `AND any(l IN labels(y) WHERE l IN $labels) AND ${inRegion("y")}){1,${maxHops}} (b) ` +
-    `RETURN [n IN nodes(p) | n._id] AS nodes, ` +
-    `[r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges ` +
-    `LIMIT 256`
+  for (const name of [...frontier, ...outTypes, ...inTypes, ...(labels ?? [])]) {
+    if (!IDENT.test(name)) throw new QueryError(`'${name}' is not a label or relationship type`);
+  }
+  const atH: string[] = [];
+  const atN: string[] = [];
+  if (labels !== null) {
+    const v = opts.back ? "h" : "n";
+    (opts.back ? atH : atN).push(`(${labels.map((label) => `${v}:${label}`).join(" OR ") || "false"})`);
+  }
+  if (opts.region) {
+    atN.push(inRegion("n"));
+    if (opts.first) atH.push(inRegion("h"));
+  }
+  const hWhere = atH.length ? ` WHERE ${atH.join(" AND ")}` : "";
+  const nWhere = atN.length ? ` WHERE ${atN.join(" AND ")}` : "";
+  const ways: [readonly string[], string, string, string][] = [
+    [outTypes, "-", "->", "true"],
+    [inTypes, "<-", "-", "false"],
+  ];
+  const branches: string[] = [];
+  frontier.forEach((label, i) => {
+    for (const [types, left, right, out] of ways) {
+      if (!types.length) continue;
+      branches.push(
+        `${opts.region ? regionMatch() : ""}UNWIND $f${i} AS id MATCH (h:${label} {_id: id})${hWhere} ` +
+          `MATCH (h)${left}[r:${types.join("|")}]${right}(n)${nWhere} ` +
+          `RETURN id AS h, type(r) AS t, n._id AS n, ${out} AS out`,
+      );
+    }
+  });
+  return branches.join(" UNION ALL ");
+}
+
+/** One level of the walker's path search: shortestLevel through the region, every step landing on a
+ * member of ``labels``. Each step follows its type only in a direction the scope allows from the node it
+ * leaves, so a type allowed only "out" is never walked backwards, and lands on a member, so no path
+ * passes outside the region even for one step. */
+export function pathLevel(
+  scope: CompiledScope,
+  frontier: readonly string[],
+  outTypes: readonly string[],
+  inTypes: readonly string[],
+  labels: readonly string[],
+  opts: { back: boolean; first: boolean },
+): string {
+  return shortestLevel(
+    frontier.map((label) => ident(label, scope.labels, "label")),
+    outTypes.map((rel) => ident(rel, scope.allTypes, "relationship type")),
+    inTypes.map((rel) => ident(rel, scope.allTypes, "relationship type")),
+    labels.map((label) => ident(label, scope.labels, "label")),
+    { ...opts, region: true },
   );
 }
 

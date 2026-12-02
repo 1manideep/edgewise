@@ -55,3 +55,11 @@ Ticket:QRY-14 | Export email times out at the end of the month | status: open | 
 Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
 Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
 Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium
+
+>>> find('settings fractional')
+session X
+Ticket:LNT-20 | Dark mode for the settings screens | status: done | priority: low
+Ticket:LNT-27 | Settings screen is slow to open | status: done | priority: medium
+Ticket:LNT-34 | Settings screen fails on a slow network | status: open | priority: medium
+Ticket:LNT-18 | Push notification fails on a slow network | status: in progress | priority: highest
+Ticket:TLY-5 | Store money as integer minor units | status: in progress | priority: high

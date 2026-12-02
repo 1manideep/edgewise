@@ -5,7 +5,9 @@ a walker under each committed scope and under a region with a start (one project
 decisions), and times the fusion step of ``find`` alone for the same plans
 (the query is embedded once per plan, outside the clock). COMBINE runs only where it is exact, one
 meaning and one keyword source on one label, so its rows compare it with the other two on those plans
-only. Every timed result is checked against Python's before it counts.
+only. Every timed result is checked against Python's before it counts. No store turns the
+hybrid-search preview on (see edgewise.store.STORE_CONFIG), so this script opts in for its own process
+with ``RELATE_PREVIEW``, as anyone who wants the COMBINE path must.
 
     python scripts/fusion_timing.py --repeat 20
 
@@ -15,6 +17,7 @@ Prints p50 and p95 in milliseconds per world, scope, plan shape and path.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import statistics
 import tempfile
@@ -118,6 +121,7 @@ def main() -> None:
     parser.add_argument("--queries", type=int, default=12, help="fields drawn from each world")
     parser.add_argument("--repeat", type=int, default=20, help="timed runs of each plan and path")
     args = parser.parse_args()
+    os.environ["RELATE_PREVIEW"] = "hybrid-search"  # COMBINE is opt-in at open; no store carries it
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
         demo, demo_schema = build_workspace(7), hashed("edgewise.schema.toml")

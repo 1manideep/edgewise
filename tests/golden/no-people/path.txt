@@ -30,3 +30,15 @@ Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned 
 
 >>> path('Decision:D-12', 'Commit:036cb8be79')
 Error executing tool path: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.
+
+>>> path('Ticket:LNT-20', 'Project:LNT', types=['IN_PROJECT'])
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -IN_PROJECT-> Project:LNT | Mobile app
+
+>>> path('Ticket:LNT-20', 'Project:LNT', max_hops=3, types=['BLOCKS', 'DECIDED_IN', 'DUPLICATES', 'FIXES', 'REFERENCES', 'RELATES_TO'])
+session X
+No allowed path within 3 hops.
+
+>>> path('Ticket:LNT-20', 'Project:LNT', types=['ASSIGNED_TO'])
+Error executing tool path: Unknown relationship type 'ASSIGNED_TO'.
