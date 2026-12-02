@@ -17,8 +17,9 @@ vectors ``CompiledScope.vector_sources`` allows. It creates them in id order, so
 score is the store's to the last digit. Every search statement then runs here.
 
 What ``find`` returns is then a function of the region's data and the query alone: which ids, their
-order, their scores and where the list is cut. On world v2's crew region (3708 nodes, 384 dimensions)
-all six labels copy in about 0.4 s and 25 MB, once per walker.
+order, their scores and where the list is cut. On world v2's crew region (3,708 members, 384
+dimensions) all six labels copy in about 0.3 s and 25 MB, once per walker, and a search there is faster
+than on the store, which holds every node.
 
 A Relate connection is thread-affine, like the store's: the walker builds and reads the region index on
 its own thread.
