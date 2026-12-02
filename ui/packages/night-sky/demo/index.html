@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Night sky</title>
+    <style>
+      html, body, #root { margin: 0; height: 100%; background: #03050b; color: #dfe7f7; }
+      body { font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+      .demo { position: fixed; inset: 0; }
+      .panel { position: fixed; left: 20px; top: 18px; display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
+      .panel h1 { margin: 0; font: italic 400 30px Georgia, serif; letter-spacing: 0.01em; }
+      .panel p { margin: 0; color: #9fb0cf; font-size: 13px; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; }
+      .row button { font: inherit; font-size: 12.5px; color: #e6ecfa; background: rgba(10, 14, 30, 0.6); border: 1px solid rgba(160, 184, 230, 0.25); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+      .row button[aria-pressed="true"] { background: rgba(200, 214, 255, 0.16); border-color: rgba(200, 214, 255, 0.5); }
+      .stats { position: fixed; right: 18px; top: 16px; font: 11px ui-monospace, Menlo, monospace; color: #8ea0c4; text-align: right; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>
