@@ -12,10 +12,21 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
+    "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    // The sky is the night-sky package, read from source in ../ui. Its imports resolve to this folder's
+    // node_modules, the only ones the explorer installs.
+    "paths": {
+      "@manideep/night-sky": ["../ui/packages/night-sky/src/index.ts"],
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
+      "react-dom": ["./node_modules/@types/react-dom/index.d.ts"],
+      "react-dom/client": ["./node_modules/@types/react-dom/client.d.ts"],
+      "d3-force": ["./node_modules/@types/d3-force/index.d.ts"]
+    }
   },
   "include": ["src", "tests", "scripts", "vite.config.ts"]
 }

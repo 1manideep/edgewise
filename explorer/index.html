@@ -4,17 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0a0a0b" />
+    <meta name="theme-color" content="#020308" />
     <meta
       name="description"
       content="Walk an invented workspace as a scoped agent. Edgewise and Relate run in this tab, compiled to WebAssembly. Nothing is installed and nothing leaves the page."
     />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230a0a0b'/%3E%3Cpath d='M9 21 L16 11 L23 21' fill='none' stroke='%23f5f1e8' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='9' cy='21' r='2.8' fill='%23d4b896'/%3E%3Ccircle cx='16' cy='11' r='3.2' fill='%239d93ff'/%3E%3Ccircle cx='23' cy='21' r='2.8' fill='%23e8845a'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23020308'/%3E%3Cpath d='M9 21 L16 11 L23 21' fill='none' stroke='%23f5f1e8' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='9' cy='21' r='2.8' fill='%23d4b896'/%3E%3Ccircle cx='16' cy='11' r='3.2' fill='%239d93ff'/%3E%3Ccircle cx='23' cy='21' r='2.8' fill='%23e8845a'/%3E%3C/svg%3E" />
     <title>Edgewise explorer</title>
   </head>
   <body>
     <a class="skip" href="#walk-section">Skip to the walk</a>
-    <div class="board">
+    <div id="stage" class="board stage">
       <header class="top">
         <h1>Edgewise <em>explorer</em></h1>
         <p class="pitch">
@@ -26,77 +26,87 @@
         </p>
       </header>
 
-      <section class="controls" aria-label="Choose the agent and the question">
-        <label class="field">
-          <span class="mono label">scope</span>
-          <select id="scope"></select>
-        </label>
-        <label class="field grow">
-          <span class="mono label">question</span>
-          <select id="question"></select>
-        </label>
-        <div class="buttons">
-          <button id="walk" type="button" class="primary" disabled>Walk</button>
-          <button id="step" type="button" disabled>Step</button>
-          <button id="restart" type="button" disabled>Start over</button>
-        </div>
-        <p id="progress" class="progress faint" aria-live="polite"></p>
+      <div id="sky" class="sky" role="region" aria-label="The store as this agent sees it"></div>
+
+      <div id="sky-foot" class="sky-foot">
+        <div id="node" class="node" aria-live="polite"></div>
+        <p id="legend" class="legend"></p>
+      </div>
+
+      <section id="region" class="region" aria-labelledby="region-title">
+        <h2 id="region-title" class="sr-only">What this agent can see</h2>
+        <label class="mono label" for="scope">Seen as</label>
+        <select id="scope" class="scope-select"></select>
+        <div id="region-head"></div>
       </section>
 
-      <main class="columns">
-        <section class="region" aria-labelledby="region-title">
-          <h2 id="region-title">What this agent can see</h2>
-          <div id="region-head"></div>
-          <div id="sky" class="sky" aria-label="The store and the walk"></div>
-          <p class="legend faint">
-            <span><i class="mark is-in"></i>in scope</span>
-            <span><i class="mark is-out"></i>outside the scope</span>
-            <span><i class="mark is-in is-seen"></i>shown to the agent</span>
-            <span><i class="mark is-in is-path"></i>on the why path</span>
-          </p>
-          <div id="node" class="node" aria-live="polite"></div>
+      <div id="console" class="console">
+        <section id="controls" class="controls" aria-label="The question and the walk">
+          <label class="field">
+            <span class="mono label">question</span>
+            <span class="picker">
+              <span id="question-text" class="picker-text" aria-hidden="true"></span>
+              <select id="question"></select>
+            </span>
+          </label>
+          <div class="buttons">
+            <button id="walk" type="button" class="primary" disabled>Walk</button>
+            <button id="step" type="button" disabled>Step</button>
+            <button id="restart" type="button" disabled>Start over</button>
+          </div>
+          <p id="progress" class="progress faint" aria-live="polite"></p>
         </section>
 
-        <section class="details" aria-labelledby="details-title">
-          <h2 id="details-title" class="sr-only">The grant in full</h2>
-          <h3>Labels</h3>
-          <ul id="labels" class="lines"></ul>
-          <h3>Relationships</h3>
-          <ul id="relationships" class="lines"></ul>
-          <h3>Budget per question</h3>
-          <ul id="limits" class="lines"></ul>
-          <details class="file">
-            <summary class="mono" id="scope-file-name">scopes/</summary>
-            <pre id="scope-file" class="mono"></pre>
-          </details>
-        </section>
-
-        <section id="walk-section" class="walk" aria-labelledby="walk-title">
-          <h2 id="walk-title">The walk</h2>
-          <p class="mono label budget-title" id="budget-title">Budget used on this question</p>
-          <div id="budget" class="budget" role="group" aria-labelledby="budget-title"></div>
+        <section id="walk-section" class="walk" aria-labelledby="walk-title" tabindex="-1">
+          <h2 id="walk-title" class="sr-only">The walk</h2>
+          <div id="budget-block" class="budget-block">
+            <p class="mono label budget-title" id="budget-title">Budget used on this question</p>
+            <div id="budget" class="budget" role="group" aria-labelledby="budget-title"></div>
+          </div>
           <form id="find-form" class="inline-form" role="search">
             <label class="sr-only" for="find-text">Find in scope</label>
-            <input id="find-text" type="search" placeholder="Find in scope, by words or a key like QRY-7" disabled />
+            <input id="find-text" type="search" placeholder="Find by words, or a key like QRY-7" disabled />
             <button id="find-go" type="submit" disabled>Find</button>
           </form>
-          <ol id="log" class="log" aria-live="polite"></ol>
+          <h3 id="log-title">Calls</h3>
+          <ol id="log" class="log" aria-labelledby="log-title" aria-live="polite"></ol>
 
-          <h3>Answer</h3>
+          <h3 id="answer-title">Answer</h3>
           <div id="why" class="why" aria-live="polite"></div>
-          <form id="answer-form" class="answer-form" aria-labelledby="compose-title">
-            <p id="compose-title" class="compose-title">Answer by hand</p>
-            <ul id="cites" class="cites"></ul>
-            <label class="sr-only" for="answer-text">Answer text</label>
-            <textarea id="answer-text" rows="3" placeholder="Write an answer and cite the nodes it rests on." disabled></textarea>
-            <button id="answer-go" type="submit" disabled>Answer</button>
-          </form>
-
-          <h3>Receipts</h3>
-          <p id="chain-status" class="chain-status"></p>
-          <ol id="receipts" class="receipts"></ol>
+          <details id="compose" class="compose">
+            <summary class="mono">Answer by hand</summary>
+            <form id="answer-form" class="answer-form" aria-label="Answer by hand">
+              <ul id="cites" class="cites"></ul>
+              <label class="sr-only" for="answer-text">Answer text</label>
+              <textarea id="answer-text" rows="3" placeholder="Write an answer and cite the nodes it rests on." disabled></textarea>
+              <button id="answer-go" type="submit" disabled>Answer</button>
+            </form>
+          </details>
         </section>
-      </main>
+      </div>
+    </div>
+
+    <div class="board second">
+      <section class="receipts-section" aria-labelledby="receipts-title">
+        <h2 id="receipts-title">Receipts</h2>
+        <p id="chain-status" class="chain-status"></p>
+        <ol id="receipts" class="receipts"></ol>
+      </section>
+
+      <section class="details" aria-labelledby="details-title">
+        <h2 id="details-title">The grant in full</h2>
+        <p id="grant-summary" class="grant-summary"></p>
+        <h3>Labels</h3>
+        <ul id="labels" class="lines"></ul>
+        <h3>Relationships</h3>
+        <ul id="relationships" class="lines"></ul>
+        <h3>Budget per question</h3>
+        <ul id="limits" class="lines"></ul>
+        <details class="file">
+          <summary class="mono" id="scope-file-name">scopes/</summary>
+          <pre id="scope-file" class="mono"></pre>
+        </details>
+      </section>
 
       <footer class="foot">
         <p>

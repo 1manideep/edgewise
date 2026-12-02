@@ -9,6 +9,7 @@ import "./styles.css";
 import type { Call, Info, Outcome, Receipts, Region, ScopeCard } from "./app/explorer.ts";
 import { honestAnswer } from "./app/answer.ts";
 import { budgetMeters } from "./app/meters.ts";
+import { playback, visibleSky, walkSteps } from "./app/skyview.ts";
 import { RELATE_WASM } from "./app/version.ts";
 import { connect } from "./client.ts";
 import type { Edge } from "./engine/provenance.ts";
@@ -27,9 +28,11 @@ import type {
   WhyResult,
 } from "./engine/walker.ts";
 import { fmt, h, keyOf, labelOf, plural, replace } from "./ui/dom.ts";
-import { mountSky, type Sky, type SkyScene } from "./ui/sky.ts";
+import { STAR_KINDS, starCss } from "../../ui/src/components/sky.ts";
+import { canDrawNightSky, mountSky, type MountSky, type SceneWalk, type Sky, type SkyScene } from "./ui/sky.ts";
 
-const STEP_MS = 420;
+/** The question a first visit opens on: a walk of several hops, so the sky draws a real constellation. */
+const FIRST_QUESTION = "q09";
 
 const engine = connect(new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -52,10 +55,28 @@ interface State {
   receipts: Receipts;
   tampered: { index: number; breaksAt: number | null } | null;
   busy: boolean;
+  /** The walk as the sky draws it. A new one replays; the same one keeps drawing. */
+  skyWalk: SceneWalk | null;
+  /** Stars to pulse once: what a call done by hand just showed. */
+  flash: { ids: string[]; seq: number } | null;
+  /** A walk being played back: its calls are done, and the page shows them one by one with the sky. */
+  playing: { done: number; total: number } | null;
+}
+
+/** A call the engine has answered, with the receipts as they stood after it. */
+interface Done {
+  outcome: Outcome;
+  receipts: Receipts;
 }
 
 let state: State;
 let sky: Sky | null = null;
+/** Which sky fills the slot: the night sky, or the ledger where it cannot draw. */
+let skyKind: "night" | "ledger" | null = null;
+let walkSeq = 0;
+let flashSeq = 0;
+/** Bumped by Start over and by a new scope or question, so a playback still running stops showing calls. */
+let epoch = 0;
 
 // Start --------------------------------------------------------------------------------------------------
 
@@ -68,7 +89,10 @@ async function start(): Promise<void> {
     const ready = performance.now() - t0;
     const params = new URLSearchParams(location.search);
     const scope = info.scopes.find((s) => s.id === params.get("scope"))?.id ?? "no-people";
-    const question = info.questions.find((q) => q.id === params.get("q"))?.id ?? (info.questions[0]?.id as string);
+    const question =
+      info.questions.find((q) => q.id === params.get("q"))?.id ??
+      info.questions.find((q) => q.id === FIRST_QUESTION)?.id ??
+      (info.questions[0]?.id as string);
     state = {
       info,
       scope,
@@ -86,21 +110,25 @@ async function start(): Promise<void> {
       receipts: { entries: [], breaksAt: null },
       tampered: null,
       busy: false,
+      skyWalk: null,
+      flash: null,
+      playing: null,
     };
     replace(
       status,
       h("span", { class: "dot is-good", "aria-hidden": "true" }),
-      `Relate ${RELATE_WASM} running in this tab. ${fmt.format(info.load.nodes)} nodes and ${fmt.format(info.load.edges)} edges ready in ${fmt.format(Math.round(ready))} ms `,
+      `Relate ${RELATE_WASM} in this tab: ${fmt.format(info.load.nodes)} nodes, ${fmt.format(info.load.edges)} edges, ready in ${fmt.format(Math.round(ready))} ms `,
       h(
         "span",
         { class: "faint" },
-        `(engine ${fmt.format(Math.round(timings.wasm))} ms, store ${fmt.format(Math.round(timings.bundle))} ms, load ${fmt.format(Math.round(timings.load))} ms)`,
+        `(engine ${fmt.format(Math.round(timings.wasm))}, store ${fmt.format(Math.round(timings.bundle))}, load ${fmt.format(Math.round(timings.load))})`,
       ),
     );
     document.body.dataset.ready = "true";
     (window as unknown as { explorerTimings: unknown }).explorerTimings = { ...timings, ready };
     setupControls();
     await prepare();
+    void loadSky();
   } catch (e) {
     replace(status, h("span", { class: "dot is-bad", "aria-hidden": "true" }), `The engine did not start: ${(e as Error).message}`);
     document.body.dataset.ready = "error";
@@ -113,7 +141,7 @@ function setupControls(): void {
   const scopeSelect = $<HTMLSelectElement>("scope");
   replace(
     scopeSelect,
-    state.info.scopes.map((s) => h("option", { value: s.id, selected: s.id === state.scope }, `${s.id}: ${s.description}`)),
+    state.info.scopes.map((s) => h("option", { value: s.id, selected: s.id === state.scope, title: s.description }, s.id)),
   );
   scopeSelect.addEventListener("change", () => {
     state.scope = scopeSelect.value;
@@ -127,10 +155,16 @@ function setupControls(): void {
   );
   questionSelect.addEventListener("change", () => {
     state.question = questionSelect.value;
+    showQuestion();
     void prepare();
   });
+  showQuestion();
 
-  $("walk").addEventListener("click", () => void walk());
+  $("walk").addEventListener("click", () => {
+    // On a phone the sky sits above the controls: bring it into view so the walk is seen as it is drawn.
+    if (!wide.matches && skyKind === "night") $("sky").scrollIntoView({ block: "start", behavior: reducedMotion.matches ? "auto" : "smooth" });
+    void walk();
+  });
   $("step").addEventListener("click", () => void step());
   $("restart").addEventListener("click", () => void prepare());
   $<HTMLFormElement>("find-form").addEventListener("submit", (event) => {
@@ -155,9 +189,16 @@ function setupControls(): void {
   });
 }
 
+/** The picked question in full, over its select, which a long question would cut short. */
+function showQuestion(): void {
+  const q = state.info.questions.find((x) => x.id === state.question);
+  replace($("question-text"), h("span", { class: "mono qid" }, state.question), " ", q?.question ?? "");
+}
+
 /** A fresh agent for the chosen scope, with the chosen question's walk queued. */
 async function prepare(): Promise<void> {
   if (state.busy) return;
+  epoch += 1;
   const url = new URL(location.href);
   url.searchParams.set("scope", state.scope);
   url.searchParams.set("q", state.question);
@@ -181,52 +222,85 @@ async function prepare(): Promise<void> {
     why: null,
     tampered: null,
     receipts: { entries: [], breaksAt: null },
+    skyWalk: null,
+    flash: null,
+    playing: null,
   });
   $<HTMLTextAreaElement>("answer-text").value = "";
   render();
 }
 
 // Walking ------------------------------------------------------------------------------------------------
+//
+// Walk runs every call first, then plays them back: each call shows in the log as the sky draws it, at
+// the pace in app/skyview.ts. Step, and anything done by hand, shows at once and makes the new stars pulse.
 
-const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, reducedMotion.matches ? 0 : ms));
+const later = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 async function walk(): Promise<void> {
   if (state.busy) return;
   state.busy = true;
+  const mine = epoch;
   render();
   try {
-    while (state.queue.length || (state.plan && !state.answered)) {
-      await stepOnce();
-      await pause(STEP_MS);
+    const done: Done[] = [];
+    while (state.queue.length) done.push(await compute(state.queue.shift() as Call));
+    if (state.plan && !state.answered) {
+      // The written walk is done. Answer with what the agent was shown: the question's answer when the
+      // walk reached everything it needs, and a plain "not in full" when the scope kept some of it out.
+      const answer = honestAnswer(state.plan, seenIn([...state.outcomes, ...done.map((d) => d.outcome)]));
+      const recorded = await compute({ op: "answer", text: answer.text, cites: answer.cites });
+      done.push(recorded);
+      state.answered = true;
+      if (!recorded.outcome.error) {
+        done.push(await compute({ op: "why", answer_id: (recorded.outcome.result as AnswerResult).answer_id }));
+      }
     }
+    await play(done, mine);
   } finally {
     state.busy = false;
+    state.playing = null;
     render();
+  }
+}
+
+/** Shows finished calls one by one, each when the sky draws it. */
+async function play(done: Done[], mine: number): Promise<void> {
+  if (!done.length) return;
+  const steps = walkSteps([...state.outcomes, ...done.map((d) => d.outcome)]);
+  const shown = steps.slice(0, state.outcomes.length);
+  const pb = playback(shown, steps.slice(state.outcomes.length));
+  const why = done.find((d) => d.outcome.call.op === "why" && !d.outcome.error)?.outcome.result as WhyResult | undefined;
+  const still = reducedMotion.matches;
+  state.skyWalk = {
+    id: `walk-${++walkSeq}`,
+    steps: pb.steps,
+    times: still ? null : pb.times,
+    path: (why ?? state.why)?.path.edges ?? [],
+  };
+  state.playing = { done: 0, total: done.length };
+  render();
+  const t0 = performance.now();
+  for (const [k, d] of done.entries()) {
+    if (!still) await later(t0 + (pb.reveal[k] as number) - performance.now());
+    if (mine !== epoch) return;
+    commit(d);
+    state.playing = { done: k + 1, total: done.length };
+    render();
+    showLatest();
   }
 }
 
 async function step(): Promise<void> {
   if (state.busy) return;
-  state.busy = true;
-  try {
-    await stepOnce();
-  } finally {
-    state.busy = false;
-    render();
-  }
-}
-
-async function stepOnce(): Promise<void> {
   const next = state.queue.shift();
   if (next) {
-    await runOne(next);
+    await run([next]);
     return;
   }
   if (state.plan && !state.answered) {
-    // The written walk is done. Answer with what the agent was shown: the question's answer when the
-    // walk reached everything it needs, and a plain "not in full" when the scope kept some of it out.
-    const answer = honestAnswer(state.plan, lastSeen());
-    await runOne({ op: "answer", text: answer.text, cites: answer.cites });
+    const answer = honestAnswer(state.plan, seenIn(state.outcomes));
+    await run([{ op: "answer", text: answer.text, cites: answer.cites }]);
     await afterAnswer();
   }
 }
@@ -235,36 +309,77 @@ async function afterAnswer(): Promise<void> {
   state.answered = true;
   const last = state.outcomes[state.outcomes.length - 1];
   if (last && last.call.op === "answer" && !last.error) {
-    await runOne({ op: "why", answer_id: (last.result as AnswerResult).answer_id });
+    await run([{ op: "why", answer_id: (last.result as AnswerResult).answer_id }]);
   }
   render();
 }
 
+/** Calls made one at a time: each shows at once, and the sky lights what it showed. */
 async function run(calls: Call[]): Promise<void> {
   if (state.busy) return;
   state.busy = true;
+  const mine = epoch;
   try {
-    for (const call of calls) await runOne(call);
+    for (const call of calls) {
+      const d = await compute(call);
+      if (mine !== epoch) return;
+      const before = new Set(seenIn(state.outcomes));
+      commit(d);
+      const why = d.outcome.call.op === "why" && !d.outcome.error ? (d.outcome.result as WhyResult) : null;
+      const lit = why ? why.path.nodes.map((n) => n.id) : d.outcome.seen.filter((id) => !before.has(id));
+      state.skyWalk = {
+        id: `walk-${++walkSeq}`,
+        steps: walkSteps(state.outcomes),
+        times: null,
+        path: state.why?.path.edges ?? [],
+      };
+      if (lit.length) state.flash = { ids: lit, seq: ++flashSeq };
+      render();
+      showLatest();
+    }
   } finally {
     state.busy = false;
     render();
   }
 }
 
-async function runOne(call: Call): Promise<void> {
+async function compute(call: Call): Promise<Done> {
   const outcome = await engine.call(state.scope, call);
-  state.outcomes.push(outcome);
-  if (call.op === "why" && !outcome.error) state.why = outcome.result as WhyResult;
-  state.receipts = await engine.receipts(state.scope);
-  state.tampered = null;
-  render();
-  const log = $("log");
-  log.lastElementChild?.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+  return { outcome, receipts: await engine.receipts(state.scope) };
 }
 
-function lastSeen(): string[] {
-  for (let i = state.outcomes.length - 1; i >= 0; i--) {
-    const o = state.outcomes[i] as Outcome;
+function commit(d: Done): void {
+  state.outcomes.push(d.outcome);
+  if (d.outcome.call.op === "why" && !d.outcome.error) state.why = d.outcome.result as WhyResult;
+  state.receipts = d.receipts;
+  state.tampered = null;
+}
+
+/** Keeps the newest call in view. Where the walk has its own scroll, that scrolls; the page itself never jumps. */
+function showLatest(): void {
+  const panel = $("walk-section");
+  if (panel.scrollHeight <= panel.clientHeight + 1) return;
+  const answered = Boolean(state.why) && state.outcomes[state.outcomes.length - 1]?.call.op === "why";
+  const target = answered ? $("answer-title") : $("log").lastElementChild;
+  if (!(target instanceof HTMLElement)) return;
+  const top = target.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+  const pinned = $("budget-block").offsetHeight;
+  if (answered) {
+    // The walk ends on its answer: bring it up under the budget.
+    panel.scrollTo({ top: Math.max(0, top - pinned - 8), behavior: reducedMotion.matches ? "auto" : "smooth" });
+    return;
+  }
+  const bottom = top + target.offsetHeight;
+  const view = panel.scrollTop + panel.clientHeight;
+  if (bottom > view - 12 || top < panel.scrollTop + pinned) {
+    panel.scrollTo({ top: Math.max(0, Math.min(top - pinned - 8, bottom - panel.clientHeight + 24)), behavior: reducedMotion.matches ? "auto" : "smooth" });
+  }
+}
+
+/** Everything the session had been shown by the last of these calls. */
+function seenIn(outcomes: readonly Outcome[]): string[] {
+  for (let i = outcomes.length - 1; i >= 0; i--) {
+    const o = outcomes[i] as Outcome;
     if (o.session) return o.seen;
   }
   return [];
@@ -288,12 +403,14 @@ function sessionOpen(): boolean {
 function render(): void {
   renderControls();
   renderRegion();
-  renderSky();
+  renderLegend();
   renderNode();
   renderBudget();
   renderLog();
   renderAnswer();
   renderReceipts();
+  // Last: the sky keeps its stars clear of the panels, so it measures them once they are drawn.
+  renderSky();
 }
 
 function renderControls(): void {
@@ -301,15 +418,20 @@ function renderControls(): void {
   $<HTMLButtonElement>("walk").disabled = state.busy || done;
   $<HTMLButtonElement>("step").disabled = state.busy || done;
   $<HTMLButtonElement>("restart").disabled = state.busy;
+  $<HTMLSelectElement>("scope").disabled = state.busy;
+  $<HTMLSelectElement>("question").disabled = state.busy;
   const open = sessionOpen();
   for (const id of ["find-text", "find-go", "answer-text", "answer-go"]) {
     ($(id) as HTMLInputElement | HTMLButtonElement).disabled = state.busy || !open;
   }
   const total = state.plan ? state.plan.walk.length + 1 : 0;
   const left = state.queue.length;
-  $("progress").textContent = state.plan
+  const p = state.playing;
+  $("progress").textContent = p
+    ? `Walking: ${p.done} of ${plural(p.total, "call")} shown.`
+    : state.plan
     ? done
-      ? "Walk done. Keep walking by hand: pick a node, or find something."
+      ? `Walk done. Keep going by hand: pick a ${skyKind === "ledger" ? "mark" : "star"}, or find something.`
       : left === total
         ? `${plural(total + 2, "call")} queued: begin, the written walk, then answer and why.`
         : `${plural(left + (state.answered ? 0 : 2), "call")} left.`
@@ -318,15 +440,41 @@ function renderControls(): void {
 
 function renderRegion(): void {
   const c = state.card;
+  const out = c.labels.filter((l) => !l.visible);
   replace(
     $("region-head"),
-    h("p", { class: "lede" }, c.summary),
+    h("p", { class: "lede" }, c.description),
     h(
       "p",
       { class: "counts mono" },
-      h("span", {}, `${fmt.format(c.nodes.visible)} of ${fmt.format(c.nodes.total)} nodes`),
-      h("span", {}, `${fmt.format(c.edges.visible)} of ${fmt.format(c.edges.total)} edges`),
+      h("b", {}, fmt.format(c.nodes.visible)),
+      ` of ${fmt.format(c.nodes.total)} nodes, `,
+      h("b", {}, fmt.format(c.edges.visible)),
+      ` of ${fmt.format(c.edges.total)} edges inside the grant`,
     ),
+    out.length
+      ? h(
+          "p",
+          { class: "outside" },
+          h("span", { class: "mono label" }, "Outside the grant"),
+          out.map((l) =>
+            h(
+              "button",
+              {
+                type: "button",
+                class: "quiet",
+                title: `Pick a ${l.label} node and ask for it anyway`,
+                onclick: () => {
+                  const first = state.region.nodes.find((n) => n.label === l.label);
+                  if (first) void select(first.id);
+                },
+              },
+              `${l.label} ${fmt.format(state.region.nodes.filter((n) => n.label === l.label).length)}`,
+            ),
+          ),
+          h("span", { class: "faint" }, "Try one: the engine refuses, with a receipt."),
+        )
+      : null,
   );
 
   replace(
@@ -362,6 +510,7 @@ function renderRegion(): void {
     ),
   );
 
+  $("grant-summary").textContent = c.summary;
   const lim = c.limits;
   replace(
     $("limits"),
@@ -385,25 +534,119 @@ function scene(): SkyScene {
   return {
     nodes: state.region.nodes,
     edges: state.region.edges,
-    seen: new Set(lastSeen()),
+    seen: new Set(seenIn(state.outcomes)),
     walked: lastWalked(),
     path: why ? { nodes: why.path.nodes.map((n) => n.id), edges: why.path.edges } : null,
     selected: state.selected,
+    walk: state.skyWalk,
+    flash: state.flash,
+    insets: insets(),
   };
 }
 
 function renderSky(): void {
-  if (sky) sky.update(scene());
-  else sky = mountSky($("sky"), scene(), { select: (id) => void select(id) });
+  sky?.update(scene());
 }
 
-async function select(nodeId: string): Promise<void> {
+/**
+ * Fills the sky slot once the engine is ready, so the first walk never waits for it: the night sky, loaded
+ * as its own file, or the ledger where the browser cannot draw it or the file does not load.
+ */
+async function loadSky(): Promise<void> {
+  let mount: MountSky = mountSky;
+  let kind: "night" | "ledger" = "ledger";
+  if (canDrawNightSky()) {
+    try {
+      mount = await (await import("./ui/night.tsx")).nightSky(scene());
+      kind = "night";
+    } catch {
+      // The ledger draws the same store and walk without WebGL.
+    }
+  }
+  skyKind = kind;
+  document.body.dataset.sky = kind;
+  // The legend for this sky first: the sky's first frame is measured against it.
+  render();
+  sky = mount($("sky"), scene(), { select: (id) => void select(id) });
+  // When the sky was drawn, after the page was ready: scripts/measure.mjs reports it.
+  const timings = (window as unknown as { explorerTimings?: Record<string, number> }).explorerTimings;
+  if (timings) timings.sky = performance.now();
+  new ResizeObserver(() => renderSky()).observe($("stage"));
+  for (const id of ["region", "legend", "console"]) new ResizeObserver(() => renderSky()).observe($(id));
+}
+
+const wide = window.matchMedia("(min-width: 1080px)");
+
+/** On a wide screen the sky fills the board and the page's panels sit over it; the sky keeps its stars clear of them. */
+function insets(): { top: number; right: number; bottom: number; left: number } {
+  if (!wide.matches || skyKind !== "night") return { top: 0, right: 0, bottom: 0, left: 0 };
+  const stage = $("stage").getBoundingClientRect();
+  const legend = $("legend").getBoundingClientRect();
+  const round = (v: number) => Math.max(0, Math.round(v));
+  return {
+    top: round($("region").getBoundingClientRect().bottom - stage.top + 8),
+    right: round(stage.right - $("console").getBoundingClientRect().left),
+    // The legend and the hint above it; a picked node's card may cover a few stars without moving the sky.
+    // A legend with no box yet (still empty) counts as the strip it will take, and the strip never takes
+    // more than a fifth of the sky.
+    bottom: round(Math.min(stage.height * 0.2, legend.height ? stage.bottom - legend.top + 40 : 80)),
+    left: 24,
+  };
+}
+
+async function select(nodeId: string | null): Promise<void> {
   if (state.selected !== nodeId) {
-    state.previous = state.selected;
+    state.previous = state.selected ?? state.previous;
     state.selected = nodeId;
   }
   render();
-  $("node").scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+  if (nodeId && !wide.matches) $("node").scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+}
+
+/** Each label's chart symbol, as the sky draws it when zoomed in, so colour is never the only signal. */
+const SYMBOLS: Record<string, string> = {
+  hexagon: '<path d="M8 2.2 13 5.1v5.8L8 13.8 3 10.9V5.1Z"/>',
+  circle: '<circle cx="8" cy="8" r="5.4"/>',
+  diamond: '<path d="M8 2.2 13.8 8 8 13.8 2.2 8Z"/>',
+  square: '<rect x="3" y="3" width="10" height="10" rx=".6"/>',
+  triangle: '<path d="M8 2.4 13.8 12.8H2.2Z"/>',
+  ring: '<circle cx="8" cy="8" r="5.6"/><circle cx="8" cy="8" r="3.4"/>',
+};
+
+function symbol(label: string): HTMLElement {
+  const shape = SYMBOLS[STAR_KINDS[label]?.symbol ?? "circle"] ?? SYMBOLS.circle;
+  const el = h("span", { class: "sym", "aria-hidden": "true" });
+  el.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="${starCss(label, 0.85)}" stroke-width="1.1">${shape}<circle cx="8" cy="8" r="1.7" fill="${starCss(label)}" stroke="none"/></svg>`;
+  return el;
+}
+
+/** What the sky's marks mean: each label's star with its count in the grant, then the walk's two kinds of line. */
+function renderLegend(): void {
+  const host = $("legend");
+  if (skyKind !== "night") {
+    replace(
+      host,
+      skyKind
+        ? [
+            h("span", {}, h("i", { class: "mark is-in" }), "in scope"),
+            h("span", {}, h("i", { class: "mark is-out" }), "outside the scope"),
+            h("span", {}, h("i", { class: "mark is-in is-seen" }), "shown to the agent"),
+            h("span", {}, h("i", { class: "mark is-in is-path" }), "on the why path"),
+          ]
+        : null,
+    );
+    return;
+  }
+  const visible = visibleSky(state.region.nodes, state.region.edges).nodes;
+  const counts = new Map<string, number>();
+  for (const n of visible) counts.set(n.label, (counts.get(n.label) ?? 0) + 1);
+  const labels = Object.keys(STAR_KINDS).filter((l) => counts.has(l));
+  replace(
+    host,
+    labels.map((l) => h("span", { class: "kind" }, symbol(l), l, h("span", { class: "mono count" }, fmt.format(counts.get(l) ?? 0)))),
+    h("span", { class: "line walked" }, h("i", { "aria-hidden": "true" }), "walked"),
+    h("span", { class: "line path" }, h("i", { "aria-hidden": "true" }), "answer path"),
+  );
 }
 
 let nodeToken = 0;
@@ -411,8 +654,12 @@ let nodeToken = 0;
 function renderNode(): void {
   const host = $("node");
   const id = state.selected;
+  host.classList.toggle("is-open", Boolean(id));
   if (!id) {
-    replace(host, h("p", { class: "faint" }, "Pick a mark above, or a node in the walk, to see it as this agent does."));
+    replace(
+      host,
+      h("p", { class: "hint faint" }, `Pick a ${skyKind === "ledger" ? "mark" : "star"}, or a node in the calls, to see it as this agent does.`),
+    );
     return;
   }
   const token = ++nodeToken;
@@ -440,6 +687,11 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
       { class: "node-head" },
       h("span", { class: "mono id" }, id),
       h("span", { class: `tag ${d.in_scope ? "is-in" : "is-out"}` }, d.in_scope ? "in scope" : "outside the scope"),
+      h(
+        "button",
+        { type: "button", class: "close", "aria-label": "Close", title: "Close", onclick: () => void select(null) },
+        h("span", { "aria-hidden": "true" }, "\u00d7"),
+      ),
     ),
     d.in_scope
       ? [
@@ -487,6 +739,7 @@ function drawNode(host: HTMLElement, id: string, d: NodeDetail | null): void {
           "aria-pressed": cited ? "true" : "false",
           onclick: () => {
             state.cites = cited ? state.cites.filter((c) => c !== id) : [...state.cites, id];
+            if (state.cites.length) $<HTMLDetailsElement>("compose").open = true;
             render();
           },
         },
@@ -531,13 +784,25 @@ function renderBudget(): void {
   );
 }
 
+/** How many calls the log showed last time, so only a call that just arrived fades in. */
+let logShown = 0;
+
 function renderLog(): void {
   const log = $("log");
+  const from = logShown;
+  logShown = state.outcomes.length;
   if (!state.outcomes.length) {
     replace(log, h("li", { class: "faint empty" }, "No calls yet. Press Walk to run the question's written walk, or Step to go one call at a time."));
     return;
   }
-  replace(log, state.outcomes.map((o, i) => callView(o, i)));
+  replace(
+    log,
+    state.outcomes.map((o, i) => {
+      const li = callView(o, i);
+      if (i >= from) li.classList.add("is-new");
+      return li;
+    }),
+  );
 }
 
 function reasonTag(o: Outcome): HTMLElement {

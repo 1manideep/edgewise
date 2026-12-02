@@ -114,10 +114,12 @@ explorer/
   src/engine/            the port: schema, scope, query, relate (loader), region, walker, provenance,
                          receipts, sha256, py (Python semantics)
   src/app/explorer.ts    what the page asks of the engine: one grant, walker and receipt log per scope
+  src/app/skyview.ts     what the sky draws: an agent's stars and lines, each call's step, the playback pace
   src/worker.ts          runs Relate and the engine in a web worker
   src/client.ts          typed calls from the page to the worker
   src/main.ts            the page
-  src/ui/sky.ts          the sky slot and its default
+  src/ui/sky.ts          the sky slot, its ledger default and the WebGL 2 check
+  src/ui/night.tsx       the night sky in the slot, loaded on its own after the page is ready
   tests/                 parity, engine and app tests (node --test)
   scripts/measure.mjs    headless Chromium: bytes, load time, first walk, screenshots
 ```
@@ -129,7 +131,7 @@ What a visitor does:
 1. Pick a scope (`no-people` first: it shows the boundary best) and one of the 20 demo questions. The link keeps both (`?scope=no-people&q=q16`), so a walk can be shared.
 2. Press **Walk** (or **Step**). The page runs `begin`, the question's written walk, then `answer` and `why`, one call at a time. Each call shows its result or the engine's refusal, its receipt reason, and the budget left.
 3. The answer is honest about the scope. When the walk reached every node the question needs, the agent gives the question's answer; when the scope hid some of them, it says it can answer only in part and cites what it was shown.
-4. Keep walking by hand: pick any mark in the sky (in or out of scope), then **Neighbors**, **Next hop**, **Path from** the last pick, or **Cite**; or type in **Find**. Asking about a node outside the scope is refused, with a receipt.
+4. Keep walking by hand: pick any star in the sky, or a label under **Outside the grant**, then **Neighbors**, **Next hop**, **Path from** the last pick, or **Cite**; or type in **Find**. Asking about a node outside the scope is refused, with a receipt.
 5. **Receipts** lists every call, refused or not, with its hash and the hash before it. **Edit one in a copy** changes one entry in a copy of the log and shows where the chain breaks.
 
 ### The sky slot
@@ -137,15 +139,22 @@ What a visitor does:
 `src/ui/sky.ts` defines the one place on the page that draws the store and the walk:
 
 ```ts
-type MountSky = (host: HTMLElement, scene: SkyScene, events: { select(nodeId: string): void }) => {
+type MountSky = (host: HTMLElement, scene: SkyScene, events: { select(nodeId: string | null): void }) => {
   update(scene: SkyScene): void;
   destroy(): void;
 };
 // SkyScene: every node and edge with its in-scope flag, the nodes the session was shown, the edges it
-// walked, the latest why path, and the picked node.
+// walked, the latest why path, the picked node, the walk to play, ids to flash, and the panels' insets.
 ```
 
-The default fills it with a plain ledger: one row per label, one mark per node, lit when in scope, hollow when not, violet once shown to the agent, warm on the why path. The night-sky component (`ui/packages/night-sky`, being built on its own branch) can replace it by exporting a `MountSky`; `main.ts` imports the mount from `sky.ts` only, so the swap is one import.
+Two mounts fill it:
+
+- **The night sky** (`src/ui/night.tsx`): the night-sky package from `ui/packages/night-sky`, with the main UI's star and line kinds and lettering, in one fixed layout of the whole store so a star keeps its place under every grant. An agent's sky holds only what its grant lets it see: nodes in scope, and edges in scope between two of them. A walk draws itself call by call, and the why path lights last.
+- **The ledger** (the default in `sky.ts`): one row per label, one mark per node, lit when in scope, hollow when not, violet once shown to the agent, warm on the why path. The page uses it when the browser has no WebGL 2.
+
+The page owns the clock of a walk. It computes every call first, then shows call k in the log at `500 + k * 680` ms, and hands the sky the same steps at the same times (`src/app/skyview.ts`). The package starts a walk after a 500 ms lead and keeps any gap of 650 to 2,600 ms as it is, so the sky and the log land together; `tests/skyview.test.ts` checks this against the package's own planner. With reduced motion the walk is shown at once.
+
+The night sky is its own chunk (React, React DOM, d3-force and the package: 293 KB, 96 KB gzipped). The page asks for it only after the engine is ready, so it never delays the first call. The package is used from source through a Vite alias, with React and d3-force from `explorer/node_modules`, so `npm ci` in `explorer/` is the only install the site needs.
 
 ## 8. Alternatives considered
 
@@ -160,19 +169,21 @@ Option A gives up the least on being Relate-native: the only parts not running o
 
 ## 9. Browser measurements
 
-`npm run measure` serves `dist/` with gzip (level 6) and a ten-minute cache header, close to GitHub Pages, and loads the page in headless Chromium (Playwright 1.65.1) with the browser cache off. Each row is the median of three cold loads, on this laptop (Apple M2, 16 GB), on 2026-12-02. Network speeds are emulated by Chromium and apply to the worker's downloads too.
+`npm run measure` serves `dist/` with gzip (level 6) and a ten-minute cache header, close to GitHub Pages, and loads the page in Chromium's new headless mode (Playwright 1.65.1), which draws WebGL with the machine's GPU as a visitor's browser does, with the browser cache off. Each row is the median of three cold loads, on this laptop (Apple M2, 16 GB, WebGL through ANGLE on Metal), on 2026-12-02. Network speeds are emulated by Chromium and apply to the workers' downloads too.
 
-What a first visit downloads, gzipped: 2.78 MB in 9 requests. `relate_bg.wasm` is 2.67 MB of it (7.34 MB unpacked); the three font files 67 KB; the demo bundle 18 KB (100 KB unpacked); the page, its script, the worker and the styles 29 KB.
+What a first visit downloads, gzipped: 2.87 MB in 11 requests. `relate_bg.wasm` is 2.67 MB of it (7.34 MB unpacked); the night sky's chunk 95 KB and its layout worker 6 KB, both asked for only after the page is ready; the three font files 67 KB; the demo bundle 18 KB (100 KB unpacked); the page, its script, the engine worker and the styles 30 KB.
 
-| Network | Page ready | wasm fetched and compiled | Store loaded into Relate | First walk (5 calls) |
-|---|---|---|---|---|
-| local, no limit | 352 ms | 45 ms | 166 ms | 124 ms |
-| 50 Mbit/s, 20 ms round trip | 902 ms | 466 ms | 164 ms | 112 ms |
-| 9 Mbit/s, 85 ms round trip (a plain 4G phone) | 3.2 s | 2.5 s | 159 ms | 109 ms |
+| Network | Page ready | wasm fetched and compiled | Store loaded into Relate | First walk (7 calls) | Sky drawn, after ready |
+|---|---|---|---|---|---|
+| local, no limit | 340 ms | 29 ms | 160 ms | 112 ms | 185 ms |
+| 50 Mbit/s, 20 ms round trip | 892 ms | 463 ms | 154 ms | 104 ms | 181 ms |
+| 9 Mbit/s, 85 ms round trip (a plain 4G phone) | 3.2 s | 2.5 s | 166 ms | 110 ms | 414 ms |
 
-"Page ready" runs from navigation to the moment the engine answers its first call. The wasm column runs from the worker's start; the bundle downloads at the same time and is never the slower of the two. The very first load in a fresh browser process took 628 ms locally, 300 ms of it compiling the wasm; Chromium keeps compiled code for later loads. Once ready, every call takes a few milliseconds; the first walk's 5 calls (begin, find, neighbors, answer, why) took 110 to 125 ms including rendering.
+"Page ready" runs from navigation to the moment the engine answers its first call, measured from the test's side, so any work that holds the page's thread counts. The wasm column runs from the worker's start; the bundle downloads at the same time and is never the slower of the two. The first walk is pressed the moment the page is ready, before the sky is up; it never waits for the sky. "Sky drawn" is when the night sky is mounted in its slot: its chunk is fetched and its stars placed in a worker meanwhile. Mounting takes one task of about 300 ms on the page's thread, most of it the sky's WebGL programs being compiled. Once ready, every call takes a few milliseconds.
 
-The page works the same at phone width (390 px, no sideways scroll) and with reduced motion. No console errors in any run. Screenshots go to `explorer/shots/` (not committed).
+The same page before the night sky, on the same browser: ready in 333 ms, 909 ms and 3.2 s, first walk (5 calls, a different first question) 115 to 124 ms, 2.77 MB in 9 requests. The sky adds 101 KB and no time to ready.
+
+The page works the same at phone width (390 px, no sideways scroll), with reduced motion, and without WebGL 2 (the ledger fills the sky slot; the script checks this with WebGL 2 switched off). No console errors in any run. Screenshots go to `explorer/shots/` (not committed).
 
 ## 10. Open questions for Mani
 
