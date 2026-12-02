@@ -1,0 +1,145 @@
+---
+_id: "Person:ezra"
+_label: "Person"
+handle: "ezra"
+name: "Ezra Fenbrook"
+role: "human"
+---
+
+# ezra Ezra Fenbrook
+
+Human. Member of OPS.
+
+## Links
+
+- MEMBER_OF -> [Project:OPS](../OPS/README.md) Platform and deploys
+- ASSIGNED_TO <- [Ticket:OPS-114](../OPS/tickets/OPS-114.md) Canary deploy loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-125](../OPS/tickets/OPS-125.md) Alert rule drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-129](../OPS/tickets/OPS-129.md) Worker pool shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-136](../OPS/tickets/OPS-136.md) Load balancer starts before the database is ready
+- ASSIGNED_TO <- [Ticket:OPS-144](../OPS/tickets/OPS-144.md) Worker pool fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-15](../OPS/tickets/OPS-15.md) Canary deploy drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-158](../OPS/tickets/OPS-158.md) Certificate renewal runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-160](../OPS/tickets/OPS-160.md) Secrets store times out at the end of the month
+- ASSIGNED_TO <- [Ticket:OPS-163](../OPS/tickets/OPS-163.md) Database backup rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-197](../OPS/tickets/OPS-197.md) Worker pool breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-21](../OPS/tickets/OPS-21.md) Log shipping skips the health check
+- ASSIGNED_TO <- [Ticket:OPS-239](../OPS/tickets/OPS-239.md) Worker pool drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-33](../OPS/tickets/OPS-33.md) Staging cluster drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-41](../OPS/tickets/OPS-41.md) Worker pool runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-58](../OPS/tickets/OPS-58.md) Disk cleanup job shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-61](../OPS/tickets/OPS-61.md) Job queue fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-74](../OPS/tickets/OPS-74.md) Disk cleanup job drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-81](../OPS/tickets/OPS-81.md) Staging cluster is slow for large accounts
+- ASSIGNED_TO <- [Ticket:OPS-85](../OPS/tickets/OPS-85.md) Database backup times out at the end of the month
+- ASSIGNED_TO <- [Ticket:OPS-86](../OPS/tickets/OPS-86.md) Database backup pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-92](../OPS/tickets/OPS-92.md) Log shipping is slow for large accounts
+- ASSIGNED_TO <- [Ticket:OPS-93](../OPS/tickets/OPS-93.md) Build cache breaks on empty results
+- AUTHORED_BY <- [Commit:00abb3edd8](../OPS/commits/00abb3edd8.md) OPS-230: refactor the disk cleanup job
+- AUTHORED_BY <- [Commit:010b3b6d9d](../OPS/commits/010b3b6d9d.md) OPS-235: speed up the deploy pipeline
+- AUTHORED_BY <- [Commit:0152c369fe](../OPS/commits/0152c369fe.md) OPS-198: speed up the load balancer
+- AUTHORED_BY <- [Commit:050ee0ad1b](../OPS/commits/050ee0ad1b.md) OPS-139, OPS-20: fix the alert rule
+- AUTHORED_BY <- [Commit:0b2b1280f4](../OPS/commits/0b2b1280f4.md) Add a test for the load balancer (OPS-55)
+- AUTHORED_BY <- [Commit:130f5b667a](../OPS/commits/130f5b667a.md) Log the deploy pipeline (OPS-206, OPS-107)
+- AUTHORED_BY <- [Commit:258d854e18](../OPS/commits/258d854e18.md) OPS-226, OPS-222: handle the rate limiter
+- AUTHORED_BY <- [Commit:3172c37a55](../OPS/commits/3172c37a55.md) Log the alert rule (OPS-126)
+- AUTHORED_BY <- [Commit:3e4636be8c](../OPS/commits/3e4636be8c.md) Fix the deploy pipeline (OPS-193)
+- AUTHORED_BY <- [Commit:40ffa8013d](../OPS/commits/40ffa8013d.md) Add a test for the secrets store (OPS-146)
+- AUTHORED_BY <- [Commit:506a7b89c3](../OPS/commits/506a7b89c3.md) OPS-59: retry the rate limiter
+- AUTHORED_BY <- [Commit:58904b96d7](../OPS/commits/58904b96d7.md) OPS-124: retry the alert rule
+- AUTHORED_BY <- [Commit:5fc6654d4c](../OPS/commits/5fc6654d4c.md) Fix the load balancer (OPS-173, OPS-112)
+- AUTHORED_BY <- [Commit:68b0f83ec7](../OPS/commits/68b0f83ec7.md) Guard canary deploy handling (OPS-15)
+- AUTHORED_BY <- [Commit:7af2a4136f](../OPS/commits/7af2a4136f.md) Guard the deploy pipeline (OPS-206)
+- AUTHORED_BY <- [Commit:8731269533](../OPS/commits/8731269533.md) Guard deploy pipeline handling (OPS-238)
+- AUTHORED_BY <- [Commit:897013a8d3](../OPS/commits/897013a8d3.md) OPS-192: refactor the certificate renewal
+- AUTHORED_BY <- [Commit:8d58512be9](../OPS/commits/8d58512be9.md) Guard certificate renewal handling (OPS-95)
+- AUTHORED_BY <- [Commit:8dc285c3da](../OPS/commits/8dc285c3da.md) OPS-76: log the load balancer
+- AUTHORED_BY <- [Commit:924672896a](../OPS/commits/924672896a.md) Add a test for the secrets store (OPS-160)
+- AUTHORED_BY <- [Commit:93ad930c07](../OPS/commits/93ad930c07.md) Add a test for the status page (OPS-234)
+- AUTHORED_BY <- [Commit:99beaa8329](../OPS/commits/99beaa8329.md) Add a test for the job queue (OPS-9, OPS-104)
+- AUTHORED_BY <- [Commit:9c58faba38](../OPS/commits/9c58faba38.md) Add a test for the database backup (OPS-202)
+- AUTHORED_BY <- [Commit:9f942b8f5a](../OPS/commits/9f942b8f5a.md) Handle the load balancer (OPS-145)
+- AUTHORED_BY <- [Commit:a9019fdb66](../OPS/commits/a9019fdb66.md) Handle the alert rule (OPS-183)
+- AUTHORED_BY <- [Commit:ada4145318](../OPS/commits/ada4145318.md) OPS-20, OPS-14: refactor the alert rule
+- AUTHORED_BY <- [Commit:b8a7e7e116](../OPS/commits/b8a7e7e116.md) Log worker pool handling (OPS-170)
+- AUTHORED_BY <- [Commit:ba1610932d](../OPS/commits/ba1610932d.md) OPS-182: guard the status page
+- AUTHORED_BY <- [Commit:c441ef1f92](../OPS/commits/c441ef1f92.md) Clean up the worker pool (OPS-200)
+- AUTHORED_BY <- [Commit:c5467b70f0](../OPS/commits/c5467b70f0.md) Clean up rate limiter handling (OPS-66)
+- AUTHORED_BY <- [Commit:c5c913ec8b](../OPS/commits/c5c913ec8b.md) Add a test for the build cache (OPS-177)
+- AUTHORED_BY <- [Commit:c9226024f4](../OPS/commits/c9226024f4.md) OPS-130: clean up the log shipping
+- AUTHORED_BY <- [Commit:ceb9a3598b](../OPS/commits/ceb9a3598b.md) Add a test for the alert rule (OPS-139)
+- AUTHORED_BY <- [Commit:d51bdae0f4](../OPS/commits/d51bdae0f4.md) Add a test for the certificate renewal (OPS-192)
+- AUTHORED_BY <- [Commit:f7bd5f0184](../OPS/commits/f7bd5f0184.md) OPS-35, OPS-158: fix the certificate renewal
+- AUTHORED_BY <- [Commit:f9e99711aa](../OPS/commits/f9e99711aa.md) Handle rate limiter handling (OPS-83)
+- AUTHORED_BY <- [Commit:fe74ba6a66](../OPS/commits/fe74ba6a66.md) OPS-83, OPS-5: handle the rate limiter
+- AUTHORED_BY <- [Doc:docs/platform/alert-rule-limits.md](../OPS/docs/alert-rule-limits.md) Alert rule limits
+- AUTHORED_BY <- [Doc:docs/platform/certificate-renewal-debugging.md](../OPS/docs/certificate-renewal-debugging.md) Debugging the certificate renewal
+- AUTHORED_BY <- [Doc:docs/platform/database-backup-overview.md](../OPS/docs/database-backup-overview.md) How the database backup works
+- AUTHORED_BY <- [Doc:docs/platform/deploy-pipeline-limits.md](../OPS/docs/deploy-pipeline-limits.md) Deploy pipeline limits
+- AUTHORED_BY <- [Doc:docs/platform/disk-cleanup-job-debugging.md](../OPS/docs/disk-cleanup-job-debugging.md) Debugging the disk cleanup job
+- AUTHORED_BY <- [Doc:docs/platform/disk-cleanup-job-limits.md](../OPS/docs/disk-cleanup-job-limits.md) Disk cleanup job limits
+- AUTHORED_BY <- [Doc:docs/platform/job-queue-overview.md](../OPS/docs/job-queue-overview.md) How the job queue works
+- AUTHORED_BY <- [Doc:docs/platform/log-shipping-limits.md](../OPS/docs/log-shipping-limits.md) Log shipping limits
+- AUTHORED_BY <- [Doc:docs/platform/secrets-store-debugging.md](../OPS/docs/secrets-store-debugging.md) Debugging the secrets store
+- AUTHORED_BY <- [Doc:docs/platform/worker-pool-debugging.md](../OPS/docs/worker-pool-debugging.md) Debugging the worker pool
+- DECIDED_BY <- [Decision:D-104](../OPS/decisions/D-104.md) For the rate limiter, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-111](../OPS/decisions/D-111.md) For the secrets store, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-126](../OPS/decisions/D-126.md) For the worker pool, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-153](../OPS/decisions/D-153.md) For the job queue, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-268](../OPS/decisions/D-268.md) For the build cache, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-278](../OPS/decisions/D-278.md) For the log shipping, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-316](../OPS/decisions/D-316.md) For the database backup, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-475](../OPS/decisions/D-475.md) For the job queue, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-548](../OPS/decisions/D-548.md) For the secrets store, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-553](../OPS/decisions/D-553.md) For the secrets store, we ship a small fix now and a full fix next month.
+- REPORTED_BY <- [Ticket:HLP-127](../HLP/tickets/HLP-127.md) Support inbox fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-167](../HLP/tickets/HLP-167.md) Satisfaction survey has broken images
+- REPORTED_BY <- [Ticket:HLP-212](../HLP/tickets/HLP-212.md) Help widget is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-155](../LNT/tickets/LNT-155.md) Sync banner uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-57](../LNT/tickets/LNT-57.md) Fingerprint unlock signs the user out
+- REPORTED_BY <- [Ticket:OPS-101](../OPS/tickets/OPS-101.md) Secrets store runs out of disk
+- REPORTED_BY <- [Ticket:OPS-122](../OPS/tickets/OPS-122.md) Canary deploy starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-132](../OPS/tickets/OPS-132.md) Status page starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-164](../OPS/tickets/OPS-164.md) Build cache is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-180](../OPS/tickets/OPS-180.md) Log shipping breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-187](../OPS/tickets/OPS-187.md) Deploy pipeline retries forever
+- REPORTED_BY <- [Ticket:OPS-194](../OPS/tickets/OPS-194.md) Canary deploy misses one region
+- REPORTED_BY <- [Ticket:OPS-205](../OPS/tickets/OPS-205.md) Staging cluster rolls back too late
+- REPORTED_BY <- [Ticket:OPS-216](../OPS/tickets/OPS-216.md) Disk cleanup job uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-237](../OPS/tickets/OPS-237.md) Disk cleanup job skips the health check
+- REPORTED_BY <- [Ticket:OPS-34](../OPS/tickets/OPS-34.md) Worker pool pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-57](../OPS/tickets/OPS-57.md) Disk cleanup job retries forever
+- REPORTED_BY <- [Ticket:OPS-67](../OPS/tickets/OPS-67.md) Build cache keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-74](../OPS/tickets/OPS-74.md) Disk cleanup job drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-89](../OPS/tickets/OPS-89.md) Alert rule retries forever
+- REPORTED_BY <- [Ticket:OPS-9](../OPS/tickets/OPS-9.md) Job queue drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-90](../OPS/tickets/OPS-90.md) Status page fails without a clear error
+- REPORTED_BY <- [Ticket:SRH-130](../SRH/tickets/SRH-130.md) CSV export ranks old items first
+- REPORTED_BY <- [Ticket:SRH-232](../SRH/tickets/SRH-232.md) Spell check is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-27](../SRH/tickets/SRH-27.md) Result snippet misses accented words
+- REPORTED_BY <- [Ticket:TLY-239](../TLY/tickets/TLY-239.md) Refund rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-88](../TLY/tickets/TLY-88.md) Proration charges the old price
+- REVIEWED_BY <- [Commit:151689fb03](../OPS/commits/151689fb03.md) Clean up the build cache (OPS-11)
+- REVIEWED_BY <- [Commit:176c14b51c](../OPS/commits/176c14b51c.md) Add a test for the status page (OPS-234)
+- REVIEWED_BY <- [Commit:17a8f416be](../OPS/commits/17a8f416be.md) OPS-201: simplify the build cache
+- REVIEWED_BY <- [Commit:2599569c7f](../OPS/commits/2599569c7f.md) OPS-2: log the disk cleanup job
+- REVIEWED_BY <- [Commit:2ae50cc13b](../OPS/commits/2ae50cc13b.md) OPS-80: retry the database backup
+- REVIEWED_BY <- [Commit:2afd0d56fe](../OPS/commits/2afd0d56fe.md) OPS-35: handle the certificate renewal
+- REVIEWED_BY <- [Commit:3959b23698](../OPS/commits/3959b23698.md) OPS-35, OPS-217: clean up the certificate renewal
+- REVIEWED_BY <- [Commit:473a44213b](../OPS/commits/473a44213b.md) Log build cache handling (OPS-11)
+- REVIEWED_BY <- [Commit:535984b58c](../OPS/commits/535984b58c.md) OPS-38: log the job queue
+- REVIEWED_BY <- [Commit:54fc8fa5d6](../OPS/commits/54fc8fa5d6.md) Add a test for the deploy pipeline (OPS-213)
+- REVIEWED_BY <- [Commit:5806977846](../OPS/commits/5806977846.md) Clean up the load balancer (OPS-207)
+- REVIEWED_BY <- [Commit:5ea1451ecb](../OPS/commits/5ea1451ecb.md) Handle database backup handling (OPS-168)
+- REVIEWED_BY <- [Commit:7475ae882f](../OPS/commits/7475ae882f.md) Speed up the database backup (OPS-91)
+- REVIEWED_BY <- [Commit:7796c07429](../OPS/commits/7796c07429.md) Add a test for the secrets store (OPS-225, OPS-49)
+- REVIEWED_BY <- [Commit:90695d348e](../OPS/commits/90695d348e.md) Add a test for the database backup (OPS-168)
+- REVIEWED_BY <- [Commit:92bcc77c6b](../OPS/commits/92bcc77c6b.md) Speed up the secrets store (OPS-49)
+- REVIEWED_BY <- [Commit:95503b6f3f](../OPS/commits/95503b6f3f.md) Log build cache handling (OPS-201)
+- REVIEWED_BY <- [Commit:9c8e99e882](../OPS/commits/9c8e99e882.md) Fix the build cache (OPS-60, OPS-11)
+- REVIEWED_BY <- [Commit:a20464d927](../OPS/commits/a20464d927.md) Clean up the staging cluster (OPS-118)
+- REVIEWED_BY <- [Commit:ab15f4ff24](../OPS/commits/ab15f4ff24.md) Simplify staging cluster handling (OPS-81)
+- REVIEWED_BY <- [Commit:ac86fd2dfb](../OPS/commits/ac86fd2dfb.md) Add a test for the rate limiter (OPS-149)
+- REVIEWED_BY <- [Commit:c45c17ffe8](../OPS/commits/c45c17ffe8.md) Clean up the rate limiter (OPS-59)
+- REVIEWED_BY <- [Commit:d551cea2ae](../OPS/commits/d551cea2ae.md) Handle the log shipping (OPS-21)
+- REVIEWED_BY <- [Commit:f9f5b19601](../OPS/commits/f9f5b19601.md) Add a test for the build cache (OPS-67)

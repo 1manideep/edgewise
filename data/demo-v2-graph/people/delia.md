@@ -1,0 +1,182 @@
+---
+_id: "Person:delia"
+_label: "Person"
+handle: "delia"
+name: "Delia Rookhaven"
+role: "human"
+---
+
+# delia Delia Rookhaven
+
+Human. Member of IDN.
+
+## Links
+
+- MEMBER_OF -> [Project:IDN](../IDN/README.md) Accounts and sign-in
+- ASSIGNED_TO <- [Ticket:IDN-104](../IDN/tickets/IDN-104.md) Two-factor prompt loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-116](../IDN/tickets/IDN-116.md) Magic link times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-118](../IDN/tickets/IDN-118.md) API keys page repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-124](../IDN/tickets/IDN-124.md) Audit log export skips the second factor
+- ASSIGNED_TO <- [Ticket:IDN-136](../IDN/tickets/IDN-136.md) Login history signs the user out
+- ASSIGNED_TO <- [Ticket:IDN-158](../IDN/tickets/IDN-158.md) Magic link shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-168](../IDN/tickets/IDN-168.md) Lockout timer shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-172](../IDN/tickets/IDN-172.md) Magic link repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-176](../IDN/tickets/IDN-176.md) Profile page keeps old permissions
+- ASSIGNED_TO <- [Ticket:IDN-182](../IDN/tickets/IDN-182.md) Profile page is slow for large accounts
+- ASSIGNED_TO <- [Ticket:IDN-183](../IDN/tickets/IDN-183.md) Recovery code ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-190](../IDN/tickets/IDN-190.md) Single sign-on uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-198](../IDN/tickets/IDN-198.md) Sign in screen expires too early
+- ASSIGNED_TO <- [Ticket:IDN-211](../IDN/tickets/IDN-211.md) Account deletion times out at the end of the month
+- ASSIGNED_TO <- [Ticket:IDN-218](../IDN/tickets/IDN-218.md) Sign in screen uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:IDN-233](../IDN/tickets/IDN-233.md) Sign in screen loops back to the start
+- ASSIGNED_TO <- [Ticket:IDN-236](../IDN/tickets/IDN-236.md) Sign in screen shows the account email to strangers
+- ASSIGNED_TO <- [Ticket:IDN-35](../IDN/tickets/IDN-35.md) Password reset locks out the wrong user
+- ASSIGNED_TO <- [Ticket:IDN-39](../IDN/tickets/IDN-39.md) Profile page ignores the lockout
+- ASSIGNED_TO <- [Ticket:IDN-49](../IDN/tickets/IDN-49.md) Lockout timer repeats after a reset
+- ASSIGNED_TO <- [Ticket:IDN-61](../IDN/tickets/IDN-61.md) Lockout timer accepts an expired code
+- ASSIGNED_TO <- [Ticket:IDN-65](../IDN/tickets/IDN-65.md) Login history breaks on empty results
+- ASSIGNED_TO <- [Ticket:IDN-66](../IDN/tickets/IDN-66.md) Lockout timer keeps old permissions
+- ASSIGNED_TO <- [Ticket:IDN-74](../IDN/tickets/IDN-74.md) Lockout timer fails for long email addresses
+- ASSIGNED_TO <- [Ticket:IDN-79](../IDN/tickets/IDN-79.md) Session token shows the wrong account
+- ASSIGNED_TO <- [Ticket:IDN-86](../IDN/tickets/IDN-86.md) Recovery code skips the second factor
+- ASSIGNED_TO <- [Ticket:IDN-9](../IDN/tickets/IDN-9.md) Password reset loops back to the start
+- AUTHORED_BY <- [Commit:039a9c5cbf](../IDN/commits/039a9c5cbf.md) Handle the invite email (IDN-126, IDN-173)
+- AUTHORED_BY <- [Commit:0a479e0547](../IDN/commits/0a479e0547.md) IDN-157, IDN-147: log the audit log export
+- AUTHORED_BY <- [Commit:0a84b607c3](../IDN/commits/0a84b607c3.md) Refactor invite email handling (IDN-173)
+- AUTHORED_BY <- [Commit:117b38dc41](../IDN/commits/117b38dc41.md) IDN-207: fix the profile page
+- AUTHORED_BY <- [Commit:1801c0b49d](../IDN/commits/1801c0b49d.md) IDN-129: handle the audit log export
+- AUTHORED_BY <- [Commit:1894b28edc](../IDN/commits/1894b28edc.md) Add a test for the role editor (IDN-23)
+- AUTHORED_BY <- [Commit:2a9f413777](../IDN/commits/2a9f413777.md) IDN-224: fix the session token
+- AUTHORED_BY <- [Commit:38113fef4a](../IDN/commits/38113fef4a.md) Retry API keys page handling (IDN-47)
+- AUTHORED_BY <- [Commit:394eefa764](../IDN/commits/394eefa764.md) Retry audit log export handling (IDN-63)
+- AUTHORED_BY <- [Commit:45036f630d](../IDN/commits/45036f630d.md) Add a test for the lockout timer (IDN-30)
+- AUTHORED_BY <- [Commit:49b5fdde79](../IDN/commits/49b5fdde79.md) Guard the login history (IDN-223, IDN-77)
+- AUTHORED_BY <- [Commit:4a263a786e](../IDN/commits/4a263a786e.md) Fix profile page handling (IDN-170)
+- AUTHORED_BY <- [Commit:549486a3fb](../IDN/commits/549486a3fb.md) IDN-103: speed up the two-factor prompt
+- AUTHORED_BY <- [Commit:65c4e27159](../IDN/commits/65c4e27159.md) Add a test for the sign in screen (IDN-217)
+- AUTHORED_BY <- [Commit:6c53a9e055](../IDN/commits/6c53a9e055.md) Clean up session token handling (IDN-101)
+- AUTHORED_BY <- [Commit:76e1bc9912](../IDN/commits/76e1bc9912.md) Speed up recovery code handling (IDN-133)
+- AUTHORED_BY <- [Commit:833a47425c](../IDN/commits/833a47425c.md) Refactor the two-factor prompt (IDN-33)
+- AUTHORED_BY <- [Commit:849907fb24](../IDN/commits/849907fb24.md) Simplify audit log export handling (IDN-124, IDN-26)
+- AUTHORED_BY <- [Commit:85edcc2a2a](../IDN/commits/85edcc2a2a.md) Add a test for the login history (IDN-200)
+- AUTHORED_BY <- [Commit:8dcdd1bfe0](../IDN/commits/8dcdd1bfe0.md) Add a test for the single sign-on (IDN-22, IDN-139)
+- AUTHORED_BY <- [Commit:8f397d9e8f](../IDN/commits/8f397d9e8f.md) Refactor audit log export handling (IDN-202, IDN-147)
+- AUTHORED_BY <- [Commit:9d821127aa](../IDN/commits/9d821127aa.md) IDN-42: speed up the profile page
+- AUTHORED_BY <- [Commit:c1ce9a8e29](../IDN/commits/c1ce9a8e29.md) Handle the single sign-on (IDN-32, IDN-222)
+- AUTHORED_BY <- [Commit:cd6e1f1399](../IDN/commits/cd6e1f1399.md) Refactor the login history (IDN-196, IDN-3)
+- AUTHORED_BY <- [Commit:ce15583edb](../IDN/commits/ce15583edb.md) Add a test for the role editor (IDN-54)
+- AUTHORED_BY <- [Commit:e387d2d17a](../IDN/commits/e387d2d17a.md) Guard the recovery code (IDN-165)
+- AUTHORED_BY <- [Commit:e8a7a91af3](../IDN/commits/e8a7a91af3.md) Add a test for the invite email (IDN-126, IDN-237)
+- AUTHORED_BY <- [Commit:eaf924fcf2](../IDN/commits/eaf924fcf2.md) Add a test for the role editor (IDN-219, IDN-73)
+- AUTHORED_BY <- [Commit:eb5bc9fc8f](../IDN/commits/eb5bc9fc8f.md) Retry the session token (IDN-79)
+- AUTHORED_BY <- [Commit:ee9be6fe56](../IDN/commits/ee9be6fe56.md) Retry the two-factor prompt (IDN-8)
+- AUTHORED_BY <- [Commit:eef92c63cb](../IDN/commits/eef92c63cb.md) IDN-55, IDN-212: retry the account deletion
+- AUTHORED_BY <- [Commit:f52f6b8f5c](../IDN/commits/f52f6b8f5c.md) Add a test for the magic link (IDN-150, IDN-107)
+- AUTHORED_BY <- [Commit:fb0006ee2d](../IDN/commits/fb0006ee2d.md) IDN-217: retry the sign in screen
+- AUTHORED_BY <- [Commit:fb2e57be2c](../IDN/commits/fb2e57be2c.md) Add a test for the two-factor prompt (IDN-155)
+- AUTHORED_BY <- [Doc:docs/accounts/api-keys-page-overview.md](../IDN/docs/api-keys-page-overview.md) How the API keys page works
+- AUTHORED_BY <- [Doc:docs/accounts/audit-log-export-faq.md](../IDN/docs/audit-log-export-faq.md) Audit log export questions
+- AUTHORED_BY <- [Doc:docs/accounts/audit-log-export-overview.md](../IDN/docs/audit-log-export-overview.md) How the audit log export works
+- AUTHORED_BY <- [Doc:docs/accounts/lockout-timer-limits.md](../IDN/docs/lockout-timer-limits.md) Lockout timer limits
+- AUTHORED_BY <- [Doc:docs/accounts/lockout-timer-runbook.md](../IDN/docs/lockout-timer-runbook.md) Lockout timer runbook
+- AUTHORED_BY <- [Doc:docs/accounts/magic-link-runbook.md](../IDN/docs/magic-link-runbook.md) Magic link runbook
+- AUTHORED_BY <- [Doc:docs/accounts/role-editor-limits.md](../IDN/docs/role-editor-limits.md) Role editor limits
+- AUTHORED_BY <- [Doc:docs/accounts/sign-in-screen-overview.md](../IDN/docs/sign-in-screen-overview.md) How the sign in screen works
+- DECIDED_BY <- [Decision:D-146](../IDN/decisions/D-146.md) For the password reset, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-170](../IDN/decisions/D-170.md) For the login history, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-189](../IDN/decisions/D-189.md) For the profile page, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-214](../IDN/decisions/D-214.md) For the account deletion, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-234](../IDN/decisions/D-234.md) For the recovery code, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-238](../IDN/decisions/D-238.md) For the profile page, we fix it in the next release. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-253](../IDN/decisions/D-253.md) For the two-factor prompt, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-284](../IDN/decisions/D-284.md) For the recovery code, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-307](../IDN/decisions/D-307.md) For the profile page, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-368](../IDN/decisions/D-368.md) For the audit log export, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-412](../IDN/decisions/D-412.md) For the profile page, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-418](../IDN/decisions/D-418.md) For the password reset, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-421](../IDN/decisions/D-421.md) For the magic link, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-447](../IDN/decisions/D-447.md) For the profile page, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-449](../IDN/decisions/D-449.md) For the role editor, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-466](../IDN/decisions/D-466.md) For the login history, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-492](../IDN/decisions/D-492.md) For the profile page, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-522](../IDN/decisions/D-522.md) For the profile page, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-529](../IDN/decisions/D-529.md) For the lockout timer, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-560](../IDN/decisions/D-560.md) For the API keys page, we rewrite it as a background job.
+- REPORTED_BY <- [Ticket:IDN-1](../IDN/tickets/IDN-1.md) Login history shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-102](../IDN/tickets/IDN-102.md) Session token accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-103](../IDN/tickets/IDN-103.md) Two-factor prompt repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-105](../IDN/tickets/IDN-105.md) Session token times out at the end of the month
+- REPORTED_BY <- [Ticket:IDN-109](../IDN/tickets/IDN-109.md) Recovery code shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-121](../IDN/tickets/IDN-121.md) Recovery code locks out the wrong user
+- REPORTED_BY <- [Ticket:IDN-132](../IDN/tickets/IDN-132.md) Audit log export fails on a slow network
+- REPORTED_BY <- [Ticket:IDN-134](../IDN/tickets/IDN-134.md) Invite email breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-138](../IDN/tickets/IDN-138.md) Role editor ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-139](../IDN/tickets/IDN-139.md) Single sign-on breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-157](../IDN/tickets/IDN-157.md) Audit log export shows the wrong account
+- REPORTED_BY <- [Ticket:IDN-168](../IDN/tickets/IDN-168.md) Lockout timer shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-175](../IDN/tickets/IDN-175.md) Recovery code is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-181](../IDN/tickets/IDN-181.md) Two-factor prompt uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-185](../IDN/tickets/IDN-185.md) Role editor expires too early
+- REPORTED_BY <- [Ticket:IDN-187](../IDN/tickets/IDN-187.md) Account deletion is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-190](../IDN/tickets/IDN-190.md) Single sign-on uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-194](../IDN/tickets/IDN-194.md) Invite email repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-197](../IDN/tickets/IDN-197.md) Recovery code signs the user out
+- REPORTED_BY <- [Ticket:IDN-204](../IDN/tickets/IDN-204.md) Sign in screen fails for long email addresses
+- REPORTED_BY <- [Ticket:IDN-213](../IDN/tickets/IDN-213.md) Two-factor prompt signs the user out
+- REPORTED_BY <- [Ticket:IDN-215](../IDN/tickets/IDN-215.md) Session token fails for long email addresses
+- REPORTED_BY <- [Ticket:IDN-216](../IDN/tickets/IDN-216.md) Profile page times out at the end of the month
+- REPORTED_BY <- [Ticket:IDN-237](../IDN/tickets/IDN-237.md) Invite email fails for long email addresses
+- REPORTED_BY <- [Ticket:IDN-239](../IDN/tickets/IDN-239.md) Magic link uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-27](../IDN/tickets/IDN-27.md) Role editor keeps old permissions
+- REPORTED_BY <- [Ticket:IDN-29](../IDN/tickets/IDN-29.md) Recovery code accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-41](../IDN/tickets/IDN-41.md) Password reset accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-49](../IDN/tickets/IDN-49.md) Lockout timer repeats after a reset
+- REPORTED_BY <- [Ticket:IDN-50](../IDN/tickets/IDN-50.md) Audit log export breaks on empty results
+- REPORTED_BY <- [Ticket:IDN-63](../IDN/tickets/IDN-63.md) Audit log export uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-85](../IDN/tickets/IDN-85.md) Sign in screen is slow for large accounts
+- REPORTED_BY <- [Ticket:IDN-92](../IDN/tickets/IDN-92.md) Magic link breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-117](../LNT/tickets/LNT-117.md) Note editor breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-169](../QRY/tickets/QRY-169.md) PDF report times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-186](../SRH/tickets/SRH-186.md) Search API misses accented words
+- REPORTED_BY <- [Ticket:SRH-81](../SRH/tickets/SRH-81.md) Reindex job misses accented words
+- REPORTED_BY <- [Ticket:TLY-25](../TLY/tickets/TLY-25.md) Refund is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-27](../TLY/tickets/TLY-27.md) Payment retry misses the VAT number
+- REPORTED_BY <- [Ticket:TLY-96](../TLY/tickets/TLY-96.md) Receipt uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-99](../TLY/tickets/TLY-99.md) Card update form charges the old price
+- REVIEWED_BY <- [Commit:05baa433e7](../IDN/commits/05baa433e7.md) Handle sign in screen handling (IDN-217)
+- REVIEWED_BY <- [Commit:07f3add597](../IDN/commits/07f3add597.md) Add a test for the single sign-on (IDN-22)
+- REVIEWED_BY <- [Commit:0dc884f5bc](../IDN/commits/0dc884f5bc.md) IDN-224: fix the session token
+- REVIEWED_BY <- [Commit:1081f64d2a](../IDN/commits/1081f64d2a.md) Retry the password reset (IDN-151, IDN-111)
+- REVIEWED_BY <- [Commit:1432f97a8b](../IDN/commits/1432f97a8b.md) Fix the API keys page (IDN-118)
+- REVIEWED_BY <- [Commit:1b62946f53](../IDN/commits/1b62946f53.md) Guard the audit log export (IDN-149)
+- REVIEWED_BY <- [Commit:25bc8075bb](../IDN/commits/25bc8075bb.md) Add a test for the password reset (IDN-35, IDN-25)
+- REVIEWED_BY <- [Commit:322327e33c](../IDN/commits/322327e33c.md) Refactor the role editor (IDN-43)
+- REVIEWED_BY <- [Commit:34c2d01a1b](../IDN/commits/34c2d01a1b.md) Retry the recovery code (IDN-209)
+- REVIEWED_BY <- [Commit:3a0d501d48](../IDN/commits/3a0d501d48.md) Clean up the magic link (IDN-52)
+- REVIEWED_BY <- [Commit:50e24097d8](../IDN/commits/50e24097d8.md) IDN-2: speed up the audit log export
+- REVIEWED_BY <- [Commit:6178ce0fc5](../IDN/commits/6178ce0fc5.md) Add a test for the magic link (IDN-161)
+- REVIEWED_BY <- [Commit:69745a9262](../IDN/commits/69745a9262.md) Retry the sign in screen (IDN-78)
+- REVIEWED_BY <- [Commit:69d2efce35](../IDN/commits/69d2efce35.md) Add a test for the single sign-on (IDN-231, IDN-56)
+- REVIEWED_BY <- [Commit:71bcab4d46](../IDN/commits/71bcab4d46.md) IDN-51: simplify the account deletion
+- REVIEWED_BY <- [Commit:85e63bbe4c](../IDN/commits/85e63bbe4c.md) Add a test for the profile page (IDN-81)
+- REVIEWED_BY <- [Commit:881f730c67](../IDN/commits/881f730c67.md) IDN-123: log the audit log export
+- REVIEWED_BY <- [Commit:916256248b](../IDN/commits/916256248b.md) IDN-205: log the invite email
+- REVIEWED_BY <- [Commit:95ad897c5a](../IDN/commits/95ad897c5a.md) IDN-138, IDN-57: refactor the role editor
+- REVIEWED_BY <- [Commit:9c4b50eb8f](../IDN/commits/9c4b50eb8f.md) IDN-48: guard the API keys page
+- REVIEWED_BY <- [Commit:a3f8a67cf6](../IDN/commits/a3f8a67cf6.md) IDN-73: simplify the role editor
+- REVIEWED_BY <- [Commit:ab8459dec3](../IDN/commits/ab8459dec3.md) Simplify two-factor prompt handling (IDN-8)
+- REVIEWED_BY <- [Commit:af19212278](../IDN/commits/af19212278.md) Add a test for the account deletion (IDN-127, IDN-212)
+- REVIEWED_BY <- [Commit:b05569c971](../IDN/commits/b05569c971.md) Add a test for the invite email (IDN-205)
+- REVIEWED_BY <- [Commit:b17089883a](../IDN/commits/b17089883a.md) Guard the audit log export (IDN-37)
+- REVIEWED_BY <- [Commit:b19968ec78](../IDN/commits/b19968ec78.md) Clean up the password reset (IDN-45, IDN-9)
+- REVIEWED_BY <- [Commit:b1a588034c](../IDN/commits/b1a588034c.md) Log the profile page (IDN-230)
+- REVIEWED_BY <- [Commit:bec8a3d9a3](../IDN/commits/bec8a3d9a3.md) Clean up the magic link (IDN-108, IDN-5)
+- REVIEWED_BY <- [Commit:c9922a0b5a](../IDN/commits/c9922a0b5a.md) IDN-2: clean up the audit log export
+- REVIEWED_BY <- [Commit:d40e069298](../IDN/commits/d40e069298.md) Log single sign-on handling (IDN-178)
+- REVIEWED_BY <- [Commit:d4d9d7cd15](../IDN/commits/d4d9d7cd15.md) IDN-200: speed up the login history
+- REVIEWED_BY <- [Commit:e14d69a3ac](../IDN/commits/e14d69a3ac.md) Add a test for the lockout timer (IDN-15, IDN-168)
+- REVIEWED_BY <- [Commit:e388cdeea4](../IDN/commits/e388cdeea4.md) Log single sign-on handling (IDN-139, IDN-56)
+- REVIEWED_BY <- [Commit:e583e30997](../IDN/commits/e583e30997.md) Add a test for the sign in screen (IDN-204, IDN-46)
+- REVIEWED_BY <- [Commit:e859cb0495](../IDN/commits/e859cb0495.md) Log the login history (IDN-106)
+- REVIEWED_BY <- [Commit:e955d1e08c](../IDN/commits/e955d1e08c.md) Add a test for the sign in screen (IDN-233)
+- REVIEWED_BY <- [Commit:fc3aef3ceb](../IDN/commits/fc3aef3ceb.md) Clean up password reset handling (IDN-59)

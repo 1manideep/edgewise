@@ -1,0 +1,273 @@
+---
+_id: "Person:joss"
+_label: "Person"
+handle: "joss"
+name: "Joss Windlemere"
+role: "human"
+---
+
+# joss Joss Windlemere
+
+Human. Member of HLP, OPS.
+
+## Links
+
+- MEMBER_OF -> [Project:HLP](../HLP/README.md) Help center
+- MEMBER_OF -> [Project:OPS](../OPS/README.md) Platform and deploys
+- ASSIGNED_TO <- [Ticket:HLP-111](../HLP/tickets/HLP-111.md) Article feedback assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-112](../HLP/tickets/HLP-112.md) Search bar shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-120](../HLP/tickets/HLP-120.md) Article feedback uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-121](../HLP/tickets/HLP-121.md) Billing email misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-163](../HLP/tickets/HLP-163.md) Status page is slow for large accounts
+- ASSIGNED_TO <- [Ticket:HLP-182](../HLP/tickets/HLP-182.md) Release notes page goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-185](../HLP/tickets/HLP-185.md) Search bar hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-20](../HLP/tickets/HLP-20.md) Community forum breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-205](../HLP/tickets/HLP-205.md) Tag editor hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-210](../HLP/tickets/HLP-210.md) Contact form has broken images
+- ASSIGNED_TO <- [Ticket:HLP-234](../HLP/tickets/HLP-234.md) Help article loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-29](../HLP/tickets/HLP-29.md) Satisfaction survey breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-3](../HLP/tickets/HLP-3.md) Search bar times out at the end of the month
+- ASSIGNED_TO <- [Ticket:HLP-45](../HLP/tickets/HLP-45.md) Contact form uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-53](../HLP/tickets/HLP-53.md) Contact form ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-54](../HLP/tickets/HLP-54.md) Help widget assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-76](../HLP/tickets/HLP-76.md) Help widget breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-83](../HLP/tickets/HLP-83.md) Release notes page fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-9](../HLP/tickets/HLP-9.md) Help article has broken images
+- ASSIGNED_TO <- [Ticket:HLP-91](../HLP/tickets/HLP-91.md) Satisfaction survey counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-94](../HLP/tickets/HLP-94.md) Tag editor shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-10](../OPS/tickets/OPS-10.md) Staging cluster keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-106](../OPS/tickets/OPS-106.md) Disk cleanup job breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-108](../OPS/tickets/OPS-108.md) Build cache skips the health check
+- ASSIGNED_TO <- [Ticket:OPS-110](../OPS/tickets/OPS-110.md) Job queue misses one region
+- ASSIGNED_TO <- [Ticket:OPS-119](../OPS/tickets/OPS-119.md) Build cache rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-133](../OPS/tickets/OPS-133.md) Deploy pipeline shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-135](../OPS/tickets/OPS-135.md) Database backup uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-140](../OPS/tickets/OPS-140.md) Status page shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-146](../OPS/tickets/OPS-146.md) Secrets store keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-153](../OPS/tickets/OPS-153.md) Disk cleanup job loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-155](../OPS/tickets/OPS-155.md) Worker pool alerts too often
+- ASSIGNED_TO <- [Ticket:OPS-161](../OPS/tickets/OPS-161.md) Job queue shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-170](../OPS/tickets/OPS-170.md) Worker pool uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-18](../OPS/tickets/OPS-18.md) Secrets store uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-180](../OPS/tickets/OPS-180.md) Log shipping breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-182](../OPS/tickets/OPS-182.md) Status page uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-187](../OPS/tickets/OPS-187.md) Deploy pipeline retries forever
+- ASSIGNED_TO <- [Ticket:OPS-194](../OPS/tickets/OPS-194.md) Canary deploy misses one region
+- ASSIGNED_TO <- [Ticket:OPS-196](../OPS/tickets/OPS-196.md) Build cache pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-198](../OPS/tickets/OPS-198.md) Load balancer times out at the end of the month
+- ASSIGNED_TO <- [Ticket:OPS-208](../OPS/tickets/OPS-208.md) Alert rule starts before the database is ready
+- ASSIGNED_TO <- [Ticket:OPS-234](../OPS/tickets/OPS-234.md) Status page retries forever
+- ASSIGNED_TO <- [Ticket:OPS-240](../OPS/tickets/OPS-240.md) Alert rule runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-29](../OPS/tickets/OPS-29.md) Log shipping retries forever
+- ASSIGNED_TO <- [Ticket:OPS-34](../OPS/tickets/OPS-34.md) Worker pool pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-53](../OPS/tickets/OPS-53.md) Load balancer breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-65](../OPS/tickets/OPS-65.md) Canary deploy uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-67](../OPS/tickets/OPS-67.md) Build cache keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-7](../OPS/tickets/OPS-7.md) Secrets store drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-71](../OPS/tickets/OPS-71.md) Job queue fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-94](../OPS/tickets/OPS-94.md) Deploy pipeline times out at the end of the month
+- AUTHORED_BY <- [Commit:02c626be8a](../HLP/commits/02c626be8a.md) Clean up the help article (HLP-186)
+- AUTHORED_BY <- [Commit:09571e78f6](../OPS/commits/09571e78f6.md) Add a test for the disk cleanup job (OPS-23)
+- AUTHORED_BY <- [Commit:0aa54a5c31](../HLP/commits/0aa54a5c31.md) Add a test for the search bar (HLP-191)
+- AUTHORED_BY <- [Commit:0b1f0b8c25](../OPS/commits/0b1f0b8c25.md) Add a test for the disk cleanup job (OPS-74)
+- AUTHORED_BY <- [Commit:0dcda57cc3](../HLP/commits/0dcda57cc3.md) Add a test for the help article (HLP-41)
+- AUTHORED_BY <- [Commit:0ea6fe265f](../OPS/commits/0ea6fe265f.md) Log the alert rule (OPS-39)
+- AUTHORED_BY <- [Commit:12130a1b22](../HLP/commits/12130a1b22.md) Clean up the search bar (HLP-123)
+- AUTHORED_BY <- [Commit:1345060064](../OPS/commits/1345060064.md) Refactor database backup handling (OPS-223)
+- AUTHORED_BY <- [Commit:134bb55c96](../HLP/commits/134bb55c96.md) HLP-146: retry the community forum
+- AUTHORED_BY <- [Commit:1d5c96155d](../HLP/commits/1d5c96155d.md) Speed up reply macro handling (HLP-69, HLP-103)
+- AUTHORED_BY <- [Commit:1f0a7d335c](../OPS/commits/1f0a7d335c.md) Add a test for the load balancer (OPS-207)
+- AUTHORED_BY <- [Commit:2734800d46](../OPS/commits/2734800d46.md) Simplify the staging cluster (OPS-186)
+- AUTHORED_BY <- [Commit:2ae50cc13b](../OPS/commits/2ae50cc13b.md) OPS-80: retry the database backup
+- AUTHORED_BY <- [Commit:2eb1246f8e](../HLP/commits/2eb1246f8e.md) Refactor billing email handling (HLP-157)
+- AUTHORED_BY <- [Commit:2f9d0b8d5e](../HLP/commits/2f9d0b8d5e.md) Handle reply macro handling (HLP-187)
+- AUTHORED_BY <- [Commit:318eed1e46](../HLP/commits/318eed1e46.md) Add a test for the help article (HLP-169)
+- AUTHORED_BY <- [Commit:34cfa6eb4e](../HLP/commits/34cfa6eb4e.md) Handle the community forum (HLP-146)
+- AUTHORED_BY <- [Commit:34ed30a982](../HLP/commits/34ed30a982.md) HLP-193: refactor the reply macro
+- AUTHORED_BY <- [Commit:3723e5bf19](../HLP/commits/3723e5bf19.md) Guard the release notes page (HLP-209)
+- AUTHORED_BY <- [Commit:3d1748ea9a](../OPS/commits/3d1748ea9a.md) OPS-203, OPS-191: refactor the job queue
+- AUTHORED_BY <- [Commit:3f24f87e32](../HLP/commits/3f24f87e32.md) Add a test for the billing email (HLP-219)
+- AUTHORED_BY <- [Commit:41a3bb938e](../HLP/commits/41a3bb938e.md) Fix the billing email (HLP-44, HLP-62)
+- AUTHORED_BY <- [Commit:427e712e0a](../OPS/commits/427e712e0a.md) Add a test for the log shipping (OPS-21, OPS-92)
+- AUTHORED_BY <- [Commit:45cdcae37b](../HLP/commits/45cdcae37b.md) Guard billing email handling (HLP-82)
+- AUTHORED_BY <- [Commit:480442a37c](../OPS/commits/480442a37c.md) OPS-233, OPS-90: fix the status page
+- AUTHORED_BY <- [Commit:4948bdc63f](../OPS/commits/4948bdc63f.md) Simplify worker pool handling (OPS-41)
+- AUTHORED_BY <- [Commit:501ee49d98](../HLP/commits/501ee49d98.md) Add a test for the contact form (HLP-236)
+- AUTHORED_BY <- [Commit:56af8afd6a](../HLP/commits/56af8afd6a.md) Handle satisfaction survey handling (HLP-147)
+- AUTHORED_BY <- [Commit:62f19c06ea](../HLP/commits/62f19c06ea.md) Retry the release notes page (HLP-99, HLP-239)
+- AUTHORED_BY <- [Commit:66d5ab8e5f](../OPS/commits/66d5ab8e5f.md) OPS-139: simplify the alert rule
+- AUTHORED_BY <- [Commit:66d93dcf4b](../OPS/commits/66d93dcf4b.md) Handle secrets store handling (OPS-128)
+- AUTHORED_BY <- [Commit:7054a28376](../HLP/commits/7054a28376.md) HLP-145: log the satisfaction survey
+- AUTHORED_BY <- [Commit:74509aa48b](../HLP/commits/74509aa48b.md) HLP-41: clean up the help article
+- AUTHORED_BY <- [Commit:76a21904c3](../OPS/commits/76a21904c3.md) OPS-44: log the certificate renewal
+- AUTHORED_BY <- [Commit:7ecb18019b](../OPS/commits/7ecb18019b.md) Add a test for the log shipping (OPS-21, OPS-221)
+- AUTHORED_BY <- [Commit:7fcf426894](../HLP/commits/7fcf426894.md) Speed up the article feedback (HLP-223)
+- AUTHORED_BY <- [Commit:9622667c7b](../OPS/commits/9622667c7b.md) Log database backup handling (OPS-135, OPS-202)
+- AUTHORED_BY <- [Commit:9d38263e04](../HLP/commits/9d38263e04.md) Fix the reply macro (HLP-176)
+- AUTHORED_BY <- [Commit:9fade74dbc](../HLP/commits/9fade74dbc.md) Log tag editor handling (HLP-67)
+- AUTHORED_BY <- [Commit:a3e96df8cf](../HLP/commits/a3e96df8cf.md) Add a test for the help widget (HLP-95)
+- AUTHORED_BY <- [Commit:a5a9f72095](../HLP/commits/a5a9f72095.md) Add a test for the satisfaction survey (HLP-153)
+- AUTHORED_BY <- [Commit:aadf441a8c](../OPS/commits/aadf441a8c.md) Handle job queue handling (OPS-16)
+- AUTHORED_BY <- [Commit:b46de6976f](../HLP/commits/b46de6976f.md) Refactor billing email handling (HLP-82)
+- AUTHORED_BY <- [Commit:ba760fd1c8](../HLP/commits/ba760fd1c8.md) Retry article feedback handling (HLP-80)
+- AUTHORED_BY <- [Commit:be9e7f6279](../OPS/commits/be9e7f6279.md) Handle the database backup (OPS-91)
+- AUTHORED_BY <- [Commit:c4193da44d](../HLP/commits/c4193da44d.md) Add a test for the contact form (HLP-220)
+- AUTHORED_BY <- [Commit:ccf0fb3085](../HLP/commits/ccf0fb3085.md) Add a test for the satisfaction survey (HLP-167)
+- AUTHORED_BY <- [Commit:d1db1fe5d7](../HLP/commits/d1db1fe5d7.md) Fix the billing email (HLP-113)
+- AUTHORED_BY <- [Commit:d52ae96fd5](../HLP/commits/d52ae96fd5.md) Refactor the billing email (HLP-82)
+- AUTHORED_BY <- [Commit:d59bbf976e](../OPS/commits/d59bbf976e.md) Speed up canary deploy handling (OPS-194)
+- AUTHORED_BY <- [Commit:d69f17e145](../HLP/commits/d69f17e145.md) Speed up the support inbox (HLP-110, HLP-162)
+- AUTHORED_BY <- [Commit:d80de02c4d](../HLP/commits/d80de02c4d.md) Speed up satisfaction survey handling (HLP-188)
+- AUTHORED_BY <- [Commit:de20381c81](../HLP/commits/de20381c81.md) Fix the help widget (HLP-30)
+- AUTHORED_BY <- [Commit:f5729488c2](../OPS/commits/f5729488c2.md) Refactor the alert rule (OPS-126)
+- AUTHORED_BY <- [Doc:docs/help/article-feedback-faq.md](../HLP/docs/article-feedback-faq.md) Article feedback questions
+- AUTHORED_BY <- [Doc:docs/help/chat-widget-faq.md](../HLP/docs/chat-widget-faq.md) Chat widget questions
+- AUTHORED_BY <- [Doc:docs/help/search-bar-debugging.md](../HLP/docs/search-bar-debugging.md) Debugging the search bar
+- AUTHORED_BY <- [Doc:docs/help/status-page-limits.md](../HLP/docs/status-page-limits.md) Status page limits
+- AUTHORED_BY <- [Doc:docs/platform/build-cache-faq.md](../OPS/docs/build-cache-faq.md) Build cache questions
+- AUTHORED_BY <- [Doc:docs/platform/build-cache-overview.md](../OPS/docs/build-cache-overview.md) How the build cache works
+- AUTHORED_BY <- [Doc:docs/platform/canary-deploy-limits.md](../OPS/docs/canary-deploy-limits.md) Canary deploy limits
+- AUTHORED_BY <- [Doc:docs/platform/certificate-renewal-runbook.md](../OPS/docs/certificate-renewal-runbook.md) Certificate renewal runbook
+- AUTHORED_BY <- [Doc:docs/platform/log-shipping-faq.md](../OPS/docs/log-shipping-faq.md) Log shipping questions
+- AUTHORED_BY <- [Doc:docs/platform/log-shipping-runbook.md](../OPS/docs/log-shipping-runbook.md) Log shipping runbook
+- AUTHORED_BY <- [Doc:docs/platform/rate-limiter-faq.md](../OPS/docs/rate-limiter-faq.md) Rate limiter questions
+- AUTHORED_BY <- [Doc:docs/platform/status-page-runbook.md](../OPS/docs/status-page-runbook.md) Status page runbook
+- AUTHORED_BY <- [Doc:docs/platform/worker-pool-limits.md](../OPS/docs/worker-pool-limits.md) Worker pool limits
+- AUTHORED_BY <- [Doc:docs/platform/worker-pool-overview.md](../OPS/docs/worker-pool-overview.md) How the worker pool works
+- DECIDED_BY <- [Decision:D-127](../HLP/decisions/D-127.md) For the community forum, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-142](../OPS/decisions/D-142.md) For the worker pool, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-187](../HLP/decisions/D-187.md) For the billing email, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-188](../HLP/decisions/D-188.md) For the status page, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-202](../OPS/decisions/D-202.md) For the worker pool, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-242](../HLP/decisions/D-242.md) For the help widget, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-251](../HLP/decisions/D-251.md) For the tag editor, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-297](../HLP/decisions/D-297.md) For the help article, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-320](../HLP/decisions/D-320.md) For the article feedback, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-366](../OPS/decisions/D-366.md) For the database backup, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-374](../OPS/decisions/D-374.md) For the certificate renewal, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-409](../OPS/decisions/D-409.md) For the status page, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-458](../HLP/decisions/D-458.md) For the community forum, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-532](../HLP/decisions/D-532.md) For the reply macro, we keep the current behavior and document it.
+- REPORTED_BY <- [Ticket:HLP-107](../HLP/tickets/HLP-107.md) Help article loses attachments
+- REPORTED_BY <- [Ticket:HLP-118](../HLP/tickets/HLP-118.md) Chat widget loses attachments
+- REPORTED_BY <- [Ticket:HLP-130](../HLP/tickets/HLP-130.md) Status page loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-140](../HLP/tickets/HLP-140.md) Article feedback breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-153](../HLP/tickets/HLP-153.md) Satisfaction survey misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-174](../HLP/tickets/HLP-174.md) Satisfaction survey times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-176](../HLP/tickets/HLP-176.md) Reply macro hides recent replies
+- REPORTED_BY <- [Ticket:HLP-179](../HLP/tickets/HLP-179.md) Tag editor breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-18](../HLP/tickets/HLP-18.md) Community forum shows the old version
+- REPORTED_BY <- [Ticket:HLP-180](../HLP/tickets/HLP-180.md) Reply macro loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-185](../HLP/tickets/HLP-185.md) Search bar hides recent replies
+- REPORTED_BY <- [Ticket:HLP-186](../HLP/tickets/HLP-186.md) Help article ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-189](../HLP/tickets/HLP-189.md) Tag editor times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-190](../HLP/tickets/HLP-190.md) Chat widget assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-191](../HLP/tickets/HLP-191.md) Search bar shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-21](../HLP/tickets/HLP-21.md) Status page loses attachments
+- REPORTED_BY <- [Ticket:HLP-22](../HLP/tickets/HLP-22.md) Satisfaction survey goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-238](../HLP/tickets/HLP-238.md) Billing email uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-31](../HLP/tickets/HLP-31.md) Article feedback breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-36](../HLP/tickets/HLP-36.md) Help widget shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-37](../HLP/tickets/HLP-37.md) Status page hides recent replies
+- REPORTED_BY <- [Ticket:HLP-47](../HLP/tickets/HLP-47.md) Billing email loses attachments
+- REPORTED_BY <- [Ticket:HLP-53](../HLP/tickets/HLP-53.md) Contact form ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-55](../HLP/tickets/HLP-55.md) Support inbox breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-65](../HLP/tickets/HLP-65.md) Satisfaction survey fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-70](../HLP/tickets/HLP-70.md) Chat widget loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-72](../HLP/tickets/HLP-72.md) Support inbox hides recent replies
+- REPORTED_BY <- [Ticket:HLP-81](../HLP/tickets/HLP-81.md) Chat widget goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-96](../HLP/tickets/HLP-96.md) Translated article goes to the wrong address
+- REPORTED_BY <- [Ticket:LNT-152](../LNT/tickets/LNT-152.md) Update prompt opens the wrong screen
+- REPORTED_BY <- [Ticket:LNT-171](../LNT/tickets/LNT-171.md) Share sheet flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-220](../LNT/tickets/LNT-220.md) Deep link is slow to open
+- REPORTED_BY <- [Ticket:OPS-106](../OPS/tickets/OPS-106.md) Disk cleanup job breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-126](../OPS/tickets/OPS-126.md) Alert rule keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-127](../OPS/tickets/OPS-127.md) Certificate renewal shows stale data
+- REPORTED_BY <- [Ticket:OPS-129](../OPS/tickets/OPS-129.md) Worker pool shows stale data
+- REPORTED_BY <- [Ticket:OPS-130](../OPS/tickets/OPS-130.md) Log shipping pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-136](../OPS/tickets/OPS-136.md) Load balancer starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-138](../OPS/tickets/OPS-138.md) Job queue breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-148](../OPS/tickets/OPS-148.md) Log shipping times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-160](../OPS/tickets/OPS-160.md) Secrets store times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-161](../OPS/tickets/OPS-161.md) Job queue shows stale data
+- REPORTED_BY <- [Ticket:OPS-165](../OPS/tickets/OPS-165.md) Log shipping drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-167](../OPS/tickets/OPS-167.md) Alert rule misses one region
+- REPORTED_BY <- [Ticket:OPS-179](../OPS/tickets/OPS-179.md) Worker pool rolls back too late
+- REPORTED_BY <- [Ticket:OPS-181](../OPS/tickets/OPS-181.md) Status page skips the health check
+- REPORTED_BY <- [Ticket:OPS-188](../OPS/tickets/OPS-188.md) Status page fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-190](../OPS/tickets/OPS-190.md) Canary deploy skips the health check
+- REPORTED_BY <- [Ticket:OPS-195](../OPS/tickets/OPS-195.md) Certificate renewal retries forever
+- REPORTED_BY <- [Ticket:OPS-200](../OPS/tickets/OPS-200.md) Worker pool starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-202](../OPS/tickets/OPS-202.md) Database backup fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-209](../OPS/tickets/OPS-209.md) Log shipping keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-212](../OPS/tickets/OPS-212.md) Load balancer fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-22](../OPS/tickets/OPS-22.md) Status page misses one region
+- REPORTED_BY <- [Ticket:OPS-221](../OPS/tickets/OPS-221.md) Log shipping misses one region
+- REPORTED_BY <- [Ticket:OPS-226](../OPS/tickets/OPS-226.md) Rate limiter is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-233](../OPS/tickets/OPS-233.md) Status page runs out of disk
+- REPORTED_BY <- [Ticket:OPS-27](../OPS/tickets/OPS-27.md) Deploy pipeline drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-39](../OPS/tickets/OPS-39.md) Alert rule rolls back too late
+- REPORTED_BY <- [Ticket:OPS-63](../OPS/tickets/OPS-63.md) Certificate renewal uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-83](../OPS/tickets/OPS-83.md) Rate limiter fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-96](../OPS/tickets/OPS-96.md) Worker pool keeps old secrets
+- REPORTED_BY <- [Ticket:QRY-10](../QRY/tickets/QRY-10.md) Report filter uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-111](../SRH/tickets/SRH-111.md) Query parser misses accented words
+- REPORTED_BY <- [Ticket:SRH-39](../SRH/tickets/SRH-39.md) Search filter uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-140](../TLY/tickets/TLY-140.md) Dunning email ignores the discount
+- REPORTED_BY <- [Ticket:TLY-15](../TLY/tickets/TLY-15.md) Refund is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-160](../TLY/tickets/TLY-160.md) Currency rounding counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-214](../TLY/tickets/TLY-214.md) Payment retry is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-81](../TLY/tickets/TLY-81.md) Card update form is slow for large accounts
+- REVIEWED_BY <- [Commit:02041e4b97](../HLP/commits/02041e4b97.md) Retry community forum handling (HLP-109, HLP-86)
+- REVIEWED_BY <- [Commit:04605687ab](../HLP/commits/04605687ab.md) Add a test for the reply macro (HLP-187)
+- REVIEWED_BY <- [Commit:11f5613566](../HLP/commits/11f5613566.md) Retry the tag editor (HLP-215)
+- REVIEWED_BY <- [Commit:17719aeb78](../HLP/commits/17719aeb78.md) HLP-60, HLP-66: log the contact form
+- REVIEWED_BY <- [Commit:194a13bd97](../HLP/commits/194a13bd97.md) Handle the status page (HLP-202)
+- REVIEWED_BY <- [Commit:199d5e5df0](../OPS/commits/199d5e5df0.md) Add a test for the load balancer (OPS-198)
+- REVIEWED_BY <- [Commit:23fce627a1](../HLP/commits/23fce627a1.md) Add a test for the billing email (HLP-62)
+- REVIEWED_BY <- [Commit:24feb449b7](../HLP/commits/24feb449b7.md) HLP-120: handle the article feedback
+- REVIEWED_BY <- [Commit:258d854e18](../OPS/commits/258d854e18.md) OPS-226, OPS-222: handle the rate limiter
+- REVIEWED_BY <- [Commit:2c673cddef](../HLP/commits/2c673cddef.md) Log the tag editor (HLP-149)
+- REVIEWED_BY <- [Commit:2ec986ac03](../HLP/commits/2ec986ac03.md) HLP-161: handle the tag editor
+- REVIEWED_BY <- [Commit:2fea8d284e](../HLP/commits/2fea8d284e.md) Add a test for the translated article (HLP-233)
+- REVIEWED_BY <- [Commit:328174cd16](../HLP/commits/328174cd16.md) Guard the status page (HLP-237)
+- REVIEWED_BY <- [Commit:35d4fc189d](../OPS/commits/35d4fc189d.md) OPS-205: log the staging cluster
+- REVIEWED_BY <- [Commit:3b0c47cda3](../HLP/commits/3b0c47cda3.md) Guard the billing email (HLP-62)
+- REVIEWED_BY <- [Commit:3e98690e50](../OPS/commits/3e98690e50.md) Fix the certificate renewal (OPS-192)
+- REVIEWED_BY <- [Commit:40ffa8013d](../OPS/commits/40ffa8013d.md) Add a test for the secrets store (OPS-146)
+- REVIEWED_BY <- [Commit:46e8fb2275](../HLP/commits/46e8fb2275.md) Guard the reply macro (HLP-208)
+- REVIEWED_BY <- [Commit:488c600a39](../OPS/commits/488c600a39.md) Fix load balancer handling (OPS-198)
+- REVIEWED_BY <- [Commit:4b3d3d9d87](../HLP/commits/4b3d3d9d87.md) Speed up chat widget handling (HLP-70, HLP-52)
+- REVIEWED_BY <- [Commit:5aa4c23aec](../OPS/commits/5aa4c23aec.md) Add a test for the log shipping (OPS-131)
+- REVIEWED_BY <- [Commit:5c4d2639c0](../OPS/commits/5c4d2639c0.md) Add a test for the certificate renewal (OPS-63)
+- REVIEWED_BY <- [Commit:629b3b6e7c](../HLP/commits/629b3b6e7c.md) HLP-65, HLP-29: fix the satisfaction survey
+- REVIEWED_BY <- [Commit:6e09bef15d](../HLP/commits/6e09bef15d.md) Add a test for the community forum (HLP-86)
+- REVIEWED_BY <- [Commit:714057fa0d](../HLP/commits/714057fa0d.md) HLP-44: fix the billing email
+- REVIEWED_BY <- [Commit:754a8a7778](../HLP/commits/754a8a7778.md) Add a test for the billing email (HLP-44)
+- REVIEWED_BY <- [Commit:7fa5ab83a6](../HLP/commits/7fa5ab83a6.md) Add a test for the billing email (HLP-219)
+- REVIEWED_BY <- [Commit:7fdbd9d40d](../HLP/commits/7fdbd9d40d.md) Speed up tag editor handling (HLP-48)
+- REVIEWED_BY <- [Commit:81fd0dbaf4](../HLP/commits/81fd0dbaf4.md) Simplify the support inbox (HLP-35)
+- REVIEWED_BY <- [Commit:8731269533](../OPS/commits/8731269533.md) Guard deploy pipeline handling (OPS-238)
+- REVIEWED_BY <- [Commit:8ee2dc838e](../HLP/commits/8ee2dc838e.md) HLP-226: clean up the contact form
+- REVIEWED_BY <- [Commit:924672896a](../OPS/commits/924672896a.md) Add a test for the secrets store (OPS-160)
+- REVIEWED_BY <- [Commit:93ad930c07](../OPS/commits/93ad930c07.md) Add a test for the status page (OPS-234)
+- REVIEWED_BY <- [Commit:9c0fdc7231](../OPS/commits/9c0fdc7231.md) Add a test for the canary deploy (OPS-68)
+- REVIEWED_BY <- [Commit:a0b079a826](../OPS/commits/a0b079a826.md) Guard the canary deploy (OPS-103)
+- REVIEWED_BY <- [Commit:a22a03a0af](../OPS/commits/a22a03a0af.md) OPS-55: speed up the load balancer
+- REVIEWED_BY <- [Commit:b51f47e6db](../HLP/commits/b51f47e6db.md) Refactor reply macro handling (HLP-208)
+- REVIEWED_BY <- [Commit:b6e0722e13](../HLP/commits/b6e0722e13.md) Simplify the reply macro (HLP-68)
+- REVIEWED_BY <- [Commit:b807c791db](../HLP/commits/b807c791db.md) HLP-50: speed up the chat widget
+- REVIEWED_BY <- [Commit:c23a8072ee](../OPS/commits/c23a8072ee.md) OPS-175: handle the log shipping
+- REVIEWED_BY <- [Commit:c5467b70f0](../OPS/commits/c5467b70f0.md) Clean up rate limiter handling (OPS-66)
+- REVIEWED_BY <- [Commit:c6599860c7](../OPS/commits/c6599860c7.md) Simplify the build cache (OPS-201)
+- REVIEWED_BY <- [Commit:cbc28fb75d](../OPS/commits/cbc28fb75d.md) Retry certificate renewal handling (OPS-195)
+- REVIEWED_BY <- [Commit:d4312fd1b2](../HLP/commits/d4312fd1b2.md) Add a test for the satisfaction survey (HLP-145)
+- REVIEWED_BY <- [Commit:d9204ad64e](../HLP/commits/d9204ad64e.md) Guard support inbox handling (HLP-100)
+- REVIEWED_BY <- [Commit:e13144e673](../HLP/commits/e13144e673.md) Add a test for the search bar (HLP-191, HLP-57)
+- REVIEWED_BY <- [Commit:e23480a11b](../OPS/commits/e23480a11b.md) Log worker pool handling (OPS-37, OPS-200)
+- REVIEWED_BY <- [Commit:ea11a1234b](../OPS/commits/ea11a1234b.md) Guard deploy pipeline handling (OPS-238)
+- REVIEWED_BY <- [Commit:ebd7a2cd8b](../OPS/commits/ebd7a2cd8b.md) Simplify the job queue (OPS-191)
+- REVIEWED_BY <- [Commit:f43bd85c92](../HLP/commits/f43bd85c92.md) Add a test for the community forum (HLP-128)
+- REVIEWED_BY <- [Commit:f6f5a81cc3](../HLP/commits/f6f5a81cc3.md) HLP-218: speed up the tag editor
+- REVIEWED_BY <- [Commit:f7adba34c2](../HLP/commits/f7adba34c2.md) HLP-74: fix the release notes page
+- REVIEWED_BY <- [Commit:f9b6f384b3](../OPS/commits/f9b6f384b3.md) OPS-35: fix the certificate renewal

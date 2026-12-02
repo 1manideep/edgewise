@@ -1,0 +1,283 @@
+---
+_id: "Person:hugo"
+_label: "Person"
+handle: "hugo"
+name: "Hugo Pennering"
+role: "human"
+---
+
+# hugo Hugo Pennering
+
+Human. Member of OPS, SRH.
+
+## Links
+
+- MEMBER_OF -> [Project:OPS](../OPS/README.md) Platform and deploys
+- MEMBER_OF -> [Project:SRH](../SRH/README.md) Search
+- ASSIGNED_TO <- [Ticket:OPS-100](../OPS/tickets/OPS-100.md) Canary deploy rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-121](../OPS/tickets/OPS-121.md) Canary deploy keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-152](../OPS/tickets/OPS-152.md) Staging cluster pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-167](../OPS/tickets/OPS-167.md) Alert rule misses one region
+- ASSIGNED_TO <- [Ticket:OPS-171](../OPS/tickets/OPS-171.md) Secrets store retries forever
+- ASSIGNED_TO <- [Ticket:OPS-176](../OPS/tickets/OPS-176.md) Rate limiter fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-193](../OPS/tickets/OPS-193.md) Deploy pipeline runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-213](../OPS/tickets/OPS-213.md) Deploy pipeline misses one region
+- ASSIGNED_TO <- [Ticket:OPS-214](../OPS/tickets/OPS-214.md) Build cache runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-228](../OPS/tickets/OPS-228.md) Secrets store breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-229](../OPS/tickets/OPS-229.md) Build cache loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-36](../OPS/tickets/OPS-36.md) Job queue loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-39](../OPS/tickets/OPS-39.md) Alert rule rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-46](../OPS/tickets/OPS-46.md) Alert rule times out at the end of the month
+- ASSIGNED_TO <- [Ticket:OPS-5](../OPS/tickets/OPS-5.md) Rate limiter breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-50](../OPS/tickets/OPS-50.md) Database backup keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-51](../OPS/tickets/OPS-51.md) Log shipping fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-66](../OPS/tickets/OPS-66.md) Rate limiter loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-78](../OPS/tickets/OPS-78.md) Log shipping shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-88](../OPS/tickets/OPS-88.md) Job queue rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-90](../OPS/tickets/OPS-90.md) Status page fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-96](../OPS/tickets/OPS-96.md) Worker pool keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-99](../OPS/tickets/OPS-99.md) Database backup skips the health check
+- ASSIGNED_TO <- [Ticket:SRH-10](../SRH/tickets/SRH-10.md) Search analytics misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-102](../SRH/tickets/SRH-102.md) Search bar fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-104](../SRH/tickets/SRH-104.md) Facet count crashes on an empty query
+- ASSIGNED_TO <- [Ticket:SRH-124](../SRH/tickets/SRH-124.md) Search API is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-127](../SRH/tickets/SRH-127.md) Search index lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-131](../SRH/tickets/SRH-131.md) Saved search uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-134](../SRH/tickets/SRH-134.md) Result snippet fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-139](../SRH/tickets/SRH-139.md) CSV export uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-147](../SRH/tickets/SRH-147.md) Facet count counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-153](../SRH/tickets/SRH-153.md) Facet count times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-16](../SRH/tickets/SRH-16.md) CSV export misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-17](../SRH/tickets/SRH-17.md) Search filter times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-172](../SRH/tickets/SRH-172.md) Search filter counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-173](../SRH/tickets/SRH-173.md) Reindex job is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-182](../SRH/tickets/SRH-182.md) Autocomplete breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-188](../SRH/tickets/SRH-188.md) Spell check fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-194](../SRH/tickets/SRH-194.md) Ranking returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-204](../SRH/tickets/SRH-204.md) Synonyms list lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-205](../SRH/tickets/SRH-205.md) Saved search returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-213](../SRH/tickets/SRH-213.md) Query parser is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-218](../SRH/tickets/SRH-218.md) Synonyms list highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-223](../SRH/tickets/SRH-223.md) Facet count returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-60](../SRH/tickets/SRH-60.md) Search index misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-7](../SRH/tickets/SRH-7.md) Search analytics counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-86](../SRH/tickets/SRH-86.md) Synonyms list is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-90](../SRH/tickets/SRH-90.md) Spell check ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-91](../SRH/tickets/SRH-91.md) Autocomplete is slow for large accounts
+- AUTHORED_BY <- [Commit:04dd56cbae](../OPS/commits/04dd56cbae.md) Log rate limiter handling (OPS-54)
+- AUTHORED_BY <- [Commit:04e57f86b4](../SRH/commits/04e57f86b4.md) SRH-50: simplify the search analytics
+- AUTHORED_BY <- [Commit:05f79408a4](../SRH/commits/05f79408a4.md) Add a test for the ranking (SRH-160)
+- AUTHORED_BY <- [Commit:0bde11f19a](../OPS/commits/0bde11f19a.md) Retry the log shipping (OPS-56)
+- AUTHORED_BY <- [Commit:14a9663cd7](../OPS/commits/14a9663cd7.md) OPS-183: handle the alert rule
+- AUTHORED_BY <- [Commit:181746e3bf](../SRH/commits/181746e3bf.md) SRH-145: fix the result snippet
+- AUTHORED_BY <- [Commit:23cc49c6c5](../SRH/commits/23cc49c6c5.md) SRH-182: clean up the autocomplete
+- AUTHORED_BY <- [Commit:25e209aa34](../SRH/commits/25e209aa34.md) Add a test for the ranking (SRH-48)
+- AUTHORED_BY <- [Commit:2d93a2125f](../SRH/commits/2d93a2125f.md) Log query parser handling (SRH-85)
+- AUTHORED_BY <- [Commit:2f83a7e6be](../OPS/commits/2f83a7e6be.md) Clean up the load balancer (OPS-207)
+- AUTHORED_BY <- [Commit:2fb9b308a1](../SRH/commits/2fb9b308a1.md) SRH-226: clean up the CSV export
+- AUTHORED_BY <- [Commit:318340863e](../OPS/commits/318340863e.md) OPS-213, OPS-238: fix the deploy pipeline
+- AUTHORED_BY <- [Commit:33c7ca7b0c](../SRH/commits/33c7ca7b0c.md) SRH-180: log the facet count
+- AUTHORED_BY <- [Commit:352ca668c5](../OPS/commits/352ca668c5.md) Log alert rule handling (OPS-70)
+- AUTHORED_BY <- [Commit:35b2c6c720](../SRH/commits/35b2c6c720.md) Add a test for the reindex job (SRH-206)
+- AUTHORED_BY <- [Commit:35d4fc189d](../OPS/commits/35d4fc189d.md) OPS-205: log the staging cluster
+- AUTHORED_BY <- [Commit:36f52c9190](../OPS/commits/36f52c9190.md) Clean up the deploy pipeline (OPS-27)
+- AUTHORED_BY <- [Commit:38d0101630](../SRH/commits/38d0101630.md) SRH-208: log the search index
+- AUTHORED_BY <- [Commit:3908a0a3d3](../SRH/commits/3908a0a3d3.md) Refactor the search index (SRH-99)
+- AUTHORED_BY <- [Commit:4d8ee9f9c5](../OPS/commits/4d8ee9f9c5.md) Refactor job queue handling (OPS-71)
+- AUTHORED_BY <- [Commit:4dc1684c7d](../OPS/commits/4dc1684c7d.md) Log the deploy pipeline (OPS-206)
+- AUTHORED_BY <- [Commit:54fc8fa5d6](../OPS/commits/54fc8fa5d6.md) Add a test for the deploy pipeline (OPS-213)
+- AUTHORED_BY <- [Commit:605d4000af](../SRH/commits/605d4000af.md) Log the reindex job (SRH-173)
+- AUTHORED_BY <- [Commit:61aa932ab3](../SRH/commits/61aa932ab3.md) Handle synonyms list handling (SRH-9)
+- AUTHORED_BY <- [Commit:631c009f47](../SRH/commits/631c009f47.md) Guard the saved search (SRH-205, SRH-131)
+- AUTHORED_BY <- [Commit:6563c133f1](../OPS/commits/6563c133f1.md) OPS-201: handle the build cache
+- AUTHORED_BY <- [Commit:6a1bde8469](../SRH/commits/6a1bde8469.md) Retry facet count handling (SRH-219)
+- AUTHORED_BY <- [Commit:6c04ab0c18](../SRH/commits/6c04ab0c18.md) Refactor saved search handling (SRH-205)
+- AUTHORED_BY <- [Commit:779a248861](../SRH/commits/779a248861.md) Add a test for the autocomplete (SRH-224, SRH-184)
+- AUTHORED_BY <- [Commit:7c1bb4f3c6](../SRH/commits/7c1bb4f3c6.md) SRH-198: handle the spell check
+- AUTHORED_BY <- [Commit:826309632b](../SRH/commits/826309632b.md) Refactor synonyms list handling (SRH-38)
+- AUTHORED_BY <- [Commit:90623cc9a9](../SRH/commits/90623cc9a9.md) Add a test for the autocomplete (SRH-12)
+- AUTHORED_BY <- [Commit:90695d348e](../OPS/commits/90695d348e.md) Add a test for the database backup (OPS-168)
+- AUTHORED_BY <- [Commit:96d3f29e49](../SRH/commits/96d3f29e49.md) Add a test for the autocomplete (SRH-93)
+- AUTHORED_BY <- [Commit:994d4c0d54](../SRH/commits/994d4c0d54.md) Clean up search API handling (SRH-1, SRH-138)
+- AUTHORED_BY <- [Commit:9c8e99e882](../OPS/commits/9c8e99e882.md) Fix the build cache (OPS-60, OPS-11)
+- AUTHORED_BY <- [Commit:9eae7b5e9a](../SRH/commits/9eae7b5e9a.md) Refactor the ranking (SRH-230)
+- AUTHORED_BY <- [Commit:a20464d927](../OPS/commits/a20464d927.md) Clean up the staging cluster (OPS-118)
+- AUTHORED_BY <- [Commit:a22a03a0af](../OPS/commits/a22a03a0af.md) OPS-55: speed up the load balancer
+- AUTHORED_BY <- [Commit:a2b24c50f9](../SRH/commits/a2b24c50f9.md) Retry the search filter (SRH-148, SRH-87)
+- AUTHORED_BY <- [Commit:a49247f736](../SRH/commits/a49247f736.md) SRH-118, SRH-134: retry the result snippet
+- AUTHORED_BY <- [Commit:aaab1002ed](../OPS/commits/aaab1002ed.md) Add a test for the canary deploy (OPS-114)
+- AUTHORED_BY <- [Commit:ab15f4ff24](../OPS/commits/ab15f4ff24.md) Simplify staging cluster handling (OPS-81)
+- AUTHORED_BY <- [Commit:b2322c7ea7](../OPS/commits/b2322c7ea7.md) Refactor certificate renewal handling (OPS-150, OPS-192)
+- AUTHORED_BY <- [Commit:b3d3a652af](../SRH/commits/b3d3a652af.md) Retry the spell check (SRH-151)
+- AUTHORED_BY <- [Commit:bc59faa600](../OPS/commits/bc59faa600.md) Add a test for the rate limiter (OPS-204)
+- AUTHORED_BY <- [Commit:c6599860c7](../OPS/commits/c6599860c7.md) Simplify the build cache (OPS-201)
+- AUTHORED_BY <- [Commit:c8c73da7d3](../SRH/commits/c8c73da7d3.md) SRH-37: simplify the autocomplete
+- AUTHORED_BY <- [Commit:d31a5f7c89](../SRH/commits/d31a5f7c89.md) SRH-134: retry the result snippet
+- AUTHORED_BY <- [Commit:d6e8100f47](../SRH/commits/d6e8100f47.md) SRH-33: guard the search filter
+- AUTHORED_BY <- [Commit:dccdf4694c](../OPS/commits/dccdf4694c.md) Handle canary deploy handling (OPS-190)
+- AUTHORED_BY <- [Commit:dce438775f](../SRH/commits/dce438775f.md) Log search analytics handling (SRH-167)
+- AUTHORED_BY <- [Commit:e54d157f92](../SRH/commits/e54d157f92.md) Add a test for the autocomplete (SRH-224)
+- AUTHORED_BY <- [Commit:eeb9ce5da5](../SRH/commits/eeb9ce5da5.md) SRH-199: handle the saved search
+- AUTHORED_BY <- [Commit:f39569749f](../OPS/commits/f39569749f.md) OPS-89: clean up the alert rule
+- AUTHORED_BY <- [Commit:f427ec737c](../SRH/commits/f427ec737c.md) Add a test for the saved search (SRH-205)
+- AUTHORED_BY <- [Commit:f5619a2562](../OPS/commits/f5619a2562.md) Fix the certificate renewal (OPS-210)
+- AUTHORED_BY <- [Commit:f767ba7fe0](../OPS/commits/f767ba7fe0.md) Guard the secrets store (OPS-18)
+- AUTHORED_BY <- [Commit:f9f5b19601](../OPS/commits/f9f5b19601.md) Add a test for the build cache (OPS-67)
+- AUTHORED_BY <- [Commit:fa5c3828da](../SRH/commits/fa5c3828da.md) Speed up search analytics handling (SRH-55, SRH-105)
+- AUTHORED_BY <- [Doc:docs/platform/canary-deploy-faq.md](../OPS/docs/canary-deploy-faq.md) Canary deploy questions
+- AUTHORED_BY <- [Doc:docs/platform/certificate-renewal-overview.md](../OPS/docs/certificate-renewal-overview.md) How the certificate renewal works
+- AUTHORED_BY <- [Doc:docs/platform/disk-cleanup-job-faq.md](../OPS/docs/disk-cleanup-job-faq.md) Disk cleanup job questions
+- AUTHORED_BY <- [Doc:docs/platform/job-queue-debugging.md](../OPS/docs/job-queue-debugging.md) Debugging the job queue
+- AUTHORED_BY <- [Doc:docs/platform/job-queue-limits.md](../OPS/docs/job-queue-limits.md) Job queue limits
+- AUTHORED_BY <- [Doc:docs/platform/load-balancer-faq.md](../OPS/docs/load-balancer-faq.md) Load balancer questions
+- AUTHORED_BY <- [Doc:docs/platform/rate-limiter-limits.md](../OPS/docs/rate-limiter-limits.md) Rate limiter limits
+- AUTHORED_BY <- [Doc:docs/platform/secrets-store-runbook.md](../OPS/docs/secrets-store-runbook.md) Secrets store runbook
+- AUTHORED_BY <- [Doc:docs/search/autocomplete-debugging.md](../SRH/docs/autocomplete-debugging.md) Debugging the autocomplete
+- AUTHORED_BY <- [Doc:docs/search/autocomplete-faq.md](../SRH/docs/autocomplete-faq.md) Autocomplete questions
+- AUTHORED_BY <- [Doc:docs/search/autocomplete-limits.md](../SRH/docs/autocomplete-limits.md) Autocomplete limits
+- AUTHORED_BY <- [Doc:docs/search/csv-export-debugging.md](../SRH/docs/csv-export-debugging.md) Debugging the CSV export
+- AUTHORED_BY <- [Doc:docs/search/csv-export-limits.md](../SRH/docs/csv-export-limits.md) CSV export limits
+- AUTHORED_BY <- [Doc:docs/search/query-parser-runbook.md](../SRH/docs/query-parser-runbook.md) Query parser runbook
+- AUTHORED_BY <- [Doc:docs/search/ranking-limits.md](../SRH/docs/ranking-limits.md) Ranking limits
+- AUTHORED_BY <- [Doc:docs/search/result-snippet-runbook.md](../SRH/docs/result-snippet-runbook.md) Result snippet runbook
+- AUTHORED_BY <- [Doc:docs/search/saved-search-limits.md](../SRH/docs/saved-search-limits.md) Saved search limits
+- AUTHORED_BY <- [Doc:docs/search/search-bar-faq.md](../SRH/docs/search-bar-faq.md) Search bar questions
+- AUTHORED_BY <- [Doc:docs/search/search-bar-limits.md](../SRH/docs/search-bar-limits.md) Search bar limits
+- DECIDED_BY <- [Decision:D-113](../OPS/decisions/D-113.md) For the alert rule, we rewrite it as a background job. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-114](../OPS/decisions/D-114.md) For the secrets store, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-195](../OPS/decisions/D-195.md) For the alert rule, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-219](../SRH/decisions/D-219.md) For the query parser, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-223](../OPS/decisions/D-223.md) For the database backup, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-275](../SRH/decisions/D-275.md) For the spell check, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-290](../SRH/decisions/D-290.md) For the search bar, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-292](../OPS/decisions/D-292.md) For the job queue, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-309](../SRH/decisions/D-309.md) For the spell check, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-321](../OPS/decisions/D-321.md) For the certificate renewal, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-345](../SRH/decisions/D-345.md) For the synonyms list, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-364](../SRH/decisions/D-364.md) For the spell check, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-367](../OPS/decisions/D-367.md) For the disk cleanup job, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-381](../OPS/decisions/D-381.md) For the load balancer, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-391](../SRH/decisions/D-391.md) For the synonyms list, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-393](../SRH/decisions/D-393.md) For the synonyms list, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-394](../SRH/decisions/D-394.md) For the search filter, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-410](../SRH/decisions/D-410.md) For the result snippet, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-431](../OPS/decisions/D-431.md) For the status page, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-459](../OPS/decisions/D-459.md) For the disk cleanup job, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-502](../SRH/decisions/D-502.md) For the saved search, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-503](../SRH/decisions/D-503.md) For the result snippet, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-518](../SRH/decisions/D-518.md) For the ranking, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-520](../OPS/decisions/D-520.md) For the staging cluster, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-554](../OPS/decisions/D-554.md) For the build cache, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-561](../OPS/decisions/D-561.md) For the load balancer, we rewrite it as a background job.
+- REPORTED_BY <- [Ticket:HLP-49](../HLP/tickets/HLP-49.md) Contact form misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-95](../HLP/tickets/HLP-95.md) Help widget counts spam as replies
+- REPORTED_BY <- [Ticket:IDN-224](../IDN/tickets/IDN-224.md) Session token signs the user out
+- REPORTED_BY <- [Ticket:OPS-100](../OPS/tickets/OPS-100.md) Canary deploy rolls back too late
+- REPORTED_BY <- [Ticket:OPS-102](../OPS/tickets/OPS-102.md) Database backup is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-104](../OPS/tickets/OPS-104.md) Job queue times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-117](../OPS/tickets/OPS-117.md) Build cache retries forever
+- REPORTED_BY <- [Ticket:OPS-118](../OPS/tickets/OPS-118.md) Staging cluster times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-120](../OPS/tickets/OPS-120.md) Disk cleanup job keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-128](../OPS/tickets/OPS-128.md) Secrets store rolls back too late
+- REPORTED_BY <- [Ticket:OPS-133](../OPS/tickets/OPS-133.md) Deploy pipeline shows stale data
+- REPORTED_BY <- [Ticket:OPS-145](../OPS/tickets/OPS-145.md) Load balancer misses one region
+- REPORTED_BY <- [Ticket:OPS-150](../OPS/tickets/OPS-150.md) Certificate renewal times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-162](../OPS/tickets/OPS-162.md) Log shipping uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-169](../OPS/tickets/OPS-169.md) Deploy pipeline alerts too often
+- REPORTED_BY <- [Ticket:OPS-170](../OPS/tickets/OPS-170.md) Worker pool uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-199](../OPS/tickets/OPS-199.md) Load balancer is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-203](../OPS/tickets/OPS-203.md) Job queue skips the health check
+- REPORTED_BY <- [Ticket:OPS-204](../OPS/tickets/OPS-204.md) Rate limiter uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-210](../OPS/tickets/OPS-210.md) Certificate renewal pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-214](../OPS/tickets/OPS-214.md) Build cache runs out of disk
+- REPORTED_BY <- [Ticket:OPS-227](../OPS/tickets/OPS-227.md) Rate limiter shows stale data
+- REPORTED_BY <- [Ticket:OPS-231](../OPS/tickets/OPS-231.md) Staging cluster alerts too often
+- REPORTED_BY <- [Ticket:OPS-238](../OPS/tickets/OPS-238.md) Deploy pipeline uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-25](../OPS/tickets/OPS-25.md) Status page rolls back too late
+- REPORTED_BY <- [Ticket:OPS-3](../OPS/tickets/OPS-3.md) Status page pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-37](../OPS/tickets/OPS-37.md) Worker pool is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-48](../OPS/tickets/OPS-48.md) Secrets store misses one region
+- REPORTED_BY <- [Ticket:OPS-50](../OPS/tickets/OPS-50.md) Database backup keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-61](../OPS/tickets/OPS-61.md) Job queue fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-73](../OPS/tickets/OPS-73.md) Worker pool loses logs during a deploy
+- REPORTED_BY <- [Ticket:OPS-87](../OPS/tickets/OPS-87.md) Load balancer alerts too often
+- REPORTED_BY <- [Ticket:OPS-97](../OPS/tickets/OPS-97.md) Worker pool fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-99](../OPS/tickets/OPS-99.md) Database backup skips the health check
+- REPORTED_BY <- [Ticket:QRY-227](../QRY/tickets/QRY-227.md) Excel export uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-25](../QRY/tickets/QRY-25.md) Report filter cuts off long names
+- REPORTED_BY <- [Ticket:SRH-106](../SRH/tickets/SRH-106.md) Query parser shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-109](../SRH/tickets/SRH-109.md) Ranking ranks old items first
+- REPORTED_BY <- [Ticket:SRH-114](../SRH/tickets/SRH-114.md) Reindex job is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-155](../SRH/tickets/SRH-155.md) Ranking breaks on emoji
+- REPORTED_BY <- [Ticket:SRH-178](../SRH/tickets/SRH-178.md) Search index breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-184](../SRH/tickets/SRH-184.md) Autocomplete drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-185](../SRH/tickets/SRH-185.md) CSV export returns deleted items
+- REPORTED_BY <- [Ticket:SRH-187](../SRH/tickets/SRH-187.md) Facet count uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-190](../SRH/tickets/SRH-190.md) Reindex job highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-215](../SRH/tickets/SRH-215.md) Ranking uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-229](../SRH/tickets/SRH-229.md) Reindex job shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-236](../SRH/tickets/SRH-236.md) Synonyms list shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-34](../SRH/tickets/SRH-34.md) Spell check is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-55](../SRH/tickets/SRH-55.md) Search analytics returns deleted items
+- REPORTED_BY <- [Ticket:SRH-57](../SRH/tickets/SRH-57.md) Spell check misses accented words
+- REPORTED_BY <- [Ticket:SRH-61](../SRH/tickets/SRH-61.md) Search filter drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-64](../SRH/tickets/SRH-64.md) Spell check drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-66](../SRH/tickets/SRH-66.md) Saved search misses accented words
+- REPORTED_BY <- [Ticket:SRH-68](../SRH/tickets/SRH-68.md) Result snippet shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-70](../SRH/tickets/SRH-70.md) Search analytics ranks old items first
+- REPORTED_BY <- [Ticket:SRH-71](../SRH/tickets/SRH-71.md) Query parser highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-74](../SRH/tickets/SRH-74.md) Search filter ranks old items first
+- REPORTED_BY <- [Ticket:SRH-80](../SRH/tickets/SRH-80.md) Result snippet uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-99](../SRH/tickets/SRH-99.md) Search index uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-91](../TLY/tickets/TLY-91.md) Tax line charges the old price
+- REVIEWED_BY <- [Commit:010b3b6d9d](../OPS/commits/010b3b6d9d.md) OPS-235: speed up the deploy pipeline
+- REVIEWED_BY <- [Commit:0bc2f9a56b](../SRH/commits/0bc2f9a56b.md) Fix the autocomplete (SRH-224)
+- REVIEWED_BY <- [Commit:130f5b667a](../OPS/commits/130f5b667a.md) Log the deploy pipeline (OPS-206, OPS-107)
+- REVIEWED_BY <- [Commit:1c185d5b90](../OPS/commits/1c185d5b90.md) OPS-167: refactor the alert rule
+- REVIEWED_BY <- [Commit:2658298ccc](../SRH/commits/2658298ccc.md) Clean up the search filter (SRH-74)
+- REVIEWED_BY <- [Commit:2b119ef32f](../SRH/commits/2b119ef32f.md) Add a test for the query parser (SRH-106, SRH-239)
+- REVIEWED_BY <- [Commit:3e4636be8c](../OPS/commits/3e4636be8c.md) Fix the deploy pipeline (OPS-193)
+- REVIEWED_BY <- [Commit:427e712e0a](../OPS/commits/427e712e0a.md) Add a test for the log shipping (OPS-21, OPS-92)
+- REVIEWED_BY <- [Commit:47cf8d2206](../OPS/commits/47cf8d2206.md) Add a test for the job queue (OPS-110)
+- REVIEWED_BY <- [Commit:480442a37c](../OPS/commits/480442a37c.md) OPS-233, OPS-90: fix the status page
+- REVIEWED_BY <- [Commit:4abcc1a874](../OPS/commits/4abcc1a874.md) Add a test for the job queue (OPS-203)
+- REVIEWED_BY <- [Commit:4e26f6d3f2](../SRH/commits/4e26f6d3f2.md) Handle the search API (SRH-41)
+- REVIEWED_BY <- [Commit:5859a0d11b](../SRH/commits/5859a0d11b.md) Add a test for the autocomplete (SRH-224)
+- REVIEWED_BY <- [Commit:58904b96d7](../OPS/commits/58904b96d7.md) OPS-124: retry the alert rule
+- REVIEWED_BY <- [Commit:5a5ba44e6b](../SRH/commits/5a5ba44e6b.md) SRH-216: handle the search API
+- REVIEWED_BY <- [Commit:5e37cf1abf](../SRH/commits/5e37cf1abf.md) Simplify the saved search (SRH-166, SRH-96)
+- REVIEWED_BY <- [Commit:60ba2a5247](../OPS/commits/60ba2a5247.md) Guard the log shipping (OPS-175)
+- REVIEWED_BY <- [Commit:742d2c356d](../OPS/commits/742d2c356d.md) Refactor the certificate renewal (OPS-75)
+- REVIEWED_BY <- [Commit:7a7c68f903](../SRH/commits/7a7c68f903.md) Fix the facet count (SRH-14)
+- REVIEWED_BY <- [Commit:7f6d9f90d7](../OPS/commits/7f6d9f90d7.md) OPS-206: simplify the deploy pipeline
+- REVIEWED_BY <- [Commit:83a7ad176e](../SRH/commits/83a7ad176e.md) SRH-71: log the query parser
+- REVIEWED_BY <- [Commit:897013a8d3](../OPS/commits/897013a8d3.md) OPS-192: refactor the certificate renewal
+- REVIEWED_BY <- [Commit:8d58512be9](../OPS/commits/8d58512be9.md) Guard certificate renewal handling (OPS-95)
+- REVIEWED_BY <- [Commit:91f3c485b8](../SRH/commits/91f3c485b8.md) Add a test for the autocomplete (SRH-26)
+- REVIEWED_BY <- [Commit:93902b438d](../OPS/commits/93902b438d.md) Add a test for the log shipping (OPS-209, OPS-131)
+- REVIEWED_BY <- [Commit:93a9fd2981](../SRH/commits/93a9fd2981.md) Log spell check handling (SRH-235)
+- REVIEWED_BY <- [Commit:97eda5251c](../SRH/commits/97eda5251c.md) Guard the ranking (SRH-149)
+- REVIEWED_BY <- [Commit:99beaa8329](../OPS/commits/99beaa8329.md) Add a test for the job queue (OPS-9, OPS-104)
+- REVIEWED_BY <- [Commit:9c28537e3d](../SRH/commits/9c28537e3d.md) Fix facet count handling (SRH-223)
+- REVIEWED_BY <- [Commit:aa77eff956](../SRH/commits/aa77eff956.md) SRH-216: guard the search API
+- REVIEWED_BY <- [Commit:aadf441a8c](../OPS/commits/aadf441a8c.md) Handle job queue handling (OPS-16)
+- REVIEWED_BY <- [Commit:ada4145318](../OPS/commits/ada4145318.md) OPS-20, OPS-14: refactor the alert rule
+- REVIEWED_BY <- [Commit:b2ef7cb044](../SRH/commits/b2ef7cb044.md) Simplify the query parser (SRH-71)
+- REVIEWED_BY <- [Commit:b502ee2387](../SRH/commits/b502ee2387.md) SRH-112: speed up the search index
+- REVIEWED_BY <- [Commit:b6ba1a91ff](../SRH/commits/b6ba1a91ff.md) Add a test for the synonyms list (SRH-210)
+- REVIEWED_BY <- [Commit:b85803a9f2](../OPS/commits/b85803a9f2.md) Retry the canary deploy (OPS-15)
+- REVIEWED_BY <- [Commit:b97b413e44](../OPS/commits/b97b413e44.md) Guard disk cleanup job handling (OPS-216, OPS-159)
+- REVIEWED_BY <- [Commit:ba1610932d](../OPS/commits/ba1610932d.md) OPS-182: guard the status page
+- REVIEWED_BY <- [Commit:bceb92cc3d](../SRH/commits/bceb92cc3d.md) Add a test for the search index (SRH-32)
+- REVIEWED_BY <- [Commit:c441ef1f92](../OPS/commits/c441ef1f92.md) Clean up the worker pool (OPS-200)
+- REVIEWED_BY <- [Commit:c9226024f4](../OPS/commits/c9226024f4.md) OPS-130: clean up the log shipping
+- REVIEWED_BY <- [Commit:ca16a1cd3d](../SRH/commits/ca16a1cd3d.md) Add a test for the saved search (SRH-166)
+- REVIEWED_BY <- [Commit:d4eb2cc79a](../SRH/commits/d4eb2cc79a.md) Simplify facet count handling (SRH-14, SRH-227)
+- REVIEWED_BY <- [Commit:d51bdae0f4](../OPS/commits/d51bdae0f4.md) Add a test for the certificate renewal (OPS-192)
+- REVIEWED_BY <- [Commit:dc7c5c80c7](../OPS/commits/dc7c5c80c7.md) Add a test for the alert rule (OPS-124)
+- REVIEWED_BY <- [Commit:dece4d3815](../SRH/commits/dece4d3815.md) SRH-3: retry the ranking
+- REVIEWED_BY <- [Commit:e7697d7c33](../SRH/commits/e7697d7c33.md) SRH-113: handle the search index
+- REVIEWED_BY <- [Commit:efedcc094c](../SRH/commits/efedcc094c.md) SRH-14: simplify the facet count
+- REVIEWED_BY <- [Commit:f1197cfe61](../SRH/commits/f1197cfe61.md) SRH-70: fix the search analytics
+- REVIEWED_BY <- [Commit:fa5ca54c04](../SRH/commits/fa5ca54c04.md) Add a test for the search index (SRH-127)
+- REVIEWED_BY <- [Commit:fe934ed783](../SRH/commits/fe934ed783.md) Add a test for the search filter (SRH-148)

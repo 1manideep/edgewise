@@ -1,0 +1,138 @@
+---
+_id: "Person:ravi"
+_label: "Person"
+handle: "ravi"
+name: "Ravi Oakhollow"
+role: "human"
+---
+
+# ravi Ravi Oakhollow
+
+Human. Member of LNT.
+
+## Links
+
+- MEMBER_OF -> [Project:LNT](../LNT/README.md) Mobile app
+- ASSIGNED_TO <- [Ticket:LNT-102](../LNT/tickets/LNT-102.md) App badge shows a blank page offline
+- ASSIGNED_TO <- [Ticket:LNT-131](../LNT/tickets/LNT-131.md) Deep link flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-157](../LNT/tickets/LNT-157.md) Update prompt shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-171](../LNT/tickets/LNT-171.md) Share sheet flickers on scroll
+- ASSIGNED_TO <- [Ticket:LNT-175](../LNT/tickets/LNT-175.md) Sign in screen drains the battery
+- ASSIGNED_TO <- [Ticket:LNT-176](../LNT/tickets/LNT-176.md) Home widget times out at the end of the month
+- ASSIGNED_TO <- [Ticket:LNT-178](../LNT/tickets/LNT-178.md) Fingerprint unlock is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-206](../LNT/tickets/LNT-206.md) Search bar stops after an update
+- ASSIGNED_TO <- [Ticket:LNT-224](../LNT/tickets/LNT-224.md) Settings screen ignores dark mode
+- ASSIGNED_TO <- [Ticket:LNT-225](../LNT/tickets/LNT-225.md) Push notification is slow to open
+- ASSIGNED_TO <- [Ticket:LNT-226](../LNT/tickets/LNT-226.md) Offline cache ignores the system font size
+- ASSIGNED_TO <- [Ticket:LNT-36](../LNT/tickets/LNT-36.md) Home widget signs the user out
+- ASSIGNED_TO <- [Ticket:LNT-37](../LNT/tickets/LNT-37.md) Search bar crashes on older phones
+- ASSIGNED_TO <- [Ticket:LNT-43](../LNT/tickets/LNT-43.md) App badge shows stale data
+- ASSIGNED_TO <- [Ticket:LNT-54](../LNT/tickets/LNT-54.md) Offline cache repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-55](../LNT/tickets/LNT-55.md) Search bar breaks on empty results
+- ASSIGNED_TO <- [Ticket:LNT-71](../LNT/tickets/LNT-71.md) Update prompt fails on a slow network
+- ASSIGNED_TO <- [Ticket:LNT-91](../LNT/tickets/LNT-91.md) Settings screen repeats after a reset
+- ASSIGNED_TO <- [Ticket:LNT-99](../LNT/tickets/LNT-99.md) App badge times out at the end of the month
+- AUTHORED_BY <- [Commit:08b22bcfc9](../LNT/commits/08b22bcfc9.md) LNT-123: handle the update prompt
+- AUTHORED_BY <- [Commit:0a448b1ff6](../LNT/commits/0a448b1ff6.md) LNT-223, LNT-185: retry the offline cache
+- AUTHORED_BY <- [Commit:0e591ea82e](../LNT/commits/0e591ea82e.md) Add a test for the sync banner (LNT-159)
+- AUTHORED_BY <- [Commit:0efe1b7838](../LNT/commits/0efe1b7838.md) Add a test for the session token (LNT-2)
+- AUTHORED_BY <- [Commit:21c2c14da6](../LNT/commits/21c2c14da6.md) Simplify the settings screen (LNT-69)
+- AUTHORED_BY <- [Commit:30652b0548](../LNT/commits/30652b0548.md) Guard settings screen handling (LNT-15)
+- AUTHORED_BY <- [Commit:364a654b91](../LNT/commits/364a654b91.md) Refactor share sheet handling (LNT-171)
+- AUTHORED_BY <- [Commit:37077046fd](../LNT/commits/37077046fd.md) Add a test for the note editor (LNT-127)
+- AUTHORED_BY <- [Commit:4f36f4f236](../LNT/commits/4f36f4f236.md) Guard settings screen handling (LNT-204)
+- AUTHORED_BY <- [Commit:624f0d6dc1](../LNT/commits/624f0d6dc1.md) Guard the update prompt (LNT-219)
+- AUTHORED_BY <- [Commit:67a096166e](../LNT/commits/67a096166e.md) Handle the push notification (LNT-209)
+- AUTHORED_BY <- [Commit:90b85de3a7](../LNT/commits/90b85de3a7.md) Fix sign in screen handling (LNT-151)
+- AUTHORED_BY <- [Commit:9348e58a27](../LNT/commits/9348e58a27.md) LNT-114, LNT-73: refactor the deep link
+- AUTHORED_BY <- [Commit:98689b78f2](../LNT/commits/98689b78f2.md) Simplify photo upload handling (LNT-183)
+- AUTHORED_BY <- [Commit:a62b059746](../LNT/commits/a62b059746.md) LNT-24: clean up the app badge
+- AUTHORED_BY <- [Commit:a9bbcfb1a5](../LNT/commits/a9bbcfb1a5.md) Handle the push notification (LNT-72)
+- AUTHORED_BY <- [Commit:ab57c92188](../LNT/commits/ab57c92188.md) Add a test for the push notification (LNT-3)
+- AUTHORED_BY <- [Commit:b337f1574d](../LNT/commits/b337f1574d.md) Log the photo upload (LNT-66)
+- AUTHORED_BY <- [Commit:b46a64df7c](../LNT/commits/b46a64df7c.md) Clean up the search bar (LNT-37)
+- AUTHORED_BY <- [Commit:bb9f6f4055](../LNT/commits/bb9f6f4055.md) Clean up the push notification (LNT-209)
+- AUTHORED_BY <- [Commit:bef6d64a6a](../LNT/commits/bef6d64a6a.md) Clean up home widget handling (LNT-188)
+- AUTHORED_BY <- [Commit:c285010423](../LNT/commits/c285010423.md) LNT-93: guard the push notification
+- AUTHORED_BY <- [Commit:c9b37c0df8](../LNT/commits/c9b37c0df8.md) Add a test for the update prompt (LNT-71)
+- AUTHORED_BY <- [Commit:ccc3c7c8f6](../LNT/commits/ccc3c7c8f6.md) LNT-54: clean up the offline cache
+- AUTHORED_BY <- [Commit:f40be49aa7](../LNT/commits/f40be49aa7.md) Clean up app badge handling (LNT-88)
+- AUTHORED_BY <- [Commit:fd0e79c6c2](../LNT/commits/fd0e79c6c2.md) Speed up the offline cache (LNT-216)
+- AUTHORED_BY <- [Doc:docs/mobile/app-badge-limits.md](../LNT/docs/app-badge-limits.md) App badge limits
+- AUTHORED_BY <- [Doc:docs/mobile/app-badge-overview.md](../LNT/docs/app-badge-overview.md) How the app badge works
+- AUTHORED_BY <- [Doc:docs/mobile/fingerprint-unlock-limits.md](../LNT/docs/fingerprint-unlock-limits.md) Fingerprint unlock limits
+- AUTHORED_BY <- [Doc:docs/mobile/fingerprint-unlock-overview.md](../LNT/docs/fingerprint-unlock-overview.md) How the fingerprint unlock works
+- AUTHORED_BY <- [Doc:docs/mobile/home-widget-runbook.md](../LNT/docs/home-widget-runbook.md) Home widget runbook
+- AUTHORED_BY <- [Doc:docs/mobile/note-editor-limits.md](../LNT/docs/note-editor-limits.md) Note editor limits
+- AUTHORED_BY <- [Doc:docs/mobile/photo-upload-limits.md](../LNT/docs/photo-upload-limits.md) Photo upload limits
+- AUTHORED_BY <- [Doc:docs/mobile/push-notification-debugging.md](../LNT/docs/push-notification-debugging.md) Debugging the push notification
+- AUTHORED_BY <- [Doc:docs/mobile/search-bar-runbook.md](../LNT/docs/search-bar-runbook.md) Search bar runbook
+- AUTHORED_BY <- [Doc:docs/mobile/session-token-limits.md](../LNT/docs/session-token-limits.md) Session token limits
+- DECIDED_BY <- [Decision:D-156](../LNT/decisions/D-156.md) For the note editor, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-177](../LNT/decisions/D-177.md) For the sign in screen, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-208](../LNT/decisions/D-208.md) For the settings screen, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-236](../LNT/decisions/D-236.md) For the share sheet, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-267](../LNT/decisions/D-267.md) For the share sheet, we put the change behind a feature flag first.
+- REPORTED_BY <- [Ticket:HLP-10](../HLP/tickets/HLP-10.md) Status page breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-156](../HLP/tickets/HLP-156.md) Status page uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-73](../HLP/tickets/HLP-73.md) Chat widget is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-87](../HLP/tickets/HLP-87.md) Help widget hides recent replies
+- REPORTED_BY <- [Ticket:IDN-195](../IDN/tickets/IDN-195.md) Invite email shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-65](../IDN/tickets/IDN-65.md) Login history breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-110](../LNT/tickets/LNT-110.md) Sync banner signs the user out
+- REPORTED_BY <- [Ticket:LNT-111](../LNT/tickets/LNT-111.md) Sync banner ignores dark mode
+- REPORTED_BY <- [Ticket:LNT-124](../LNT/tickets/LNT-124.md) Sign in screen times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-127](../LNT/tickets/LNT-127.md) Note editor is slow to open
+- REPORTED_BY <- [Ticket:LNT-129](../LNT/tickets/LNT-129.md) Offline cache crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-169](../LNT/tickets/LNT-169.md) Update prompt shows a blank page offline
+- REPORTED_BY <- [Ticket:LNT-17](../LNT/tickets/LNT-17.md) App badge stops after an update
+- REPORTED_BY <- [Ticket:LNT-195](../LNT/tickets/LNT-195.md) Fingerprint unlock flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-209](../LNT/tickets/LNT-209.md) Push notification crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-210](../LNT/tickets/LNT-210.md) Home widget breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-223](../LNT/tickets/LNT-223.md) Offline cache uses the wrong time zone
+- REPORTED_BY <- [Ticket:LNT-234](../LNT/tickets/LNT-234.md) Sign in screen is slow to open
+- REPORTED_BY <- [Ticket:LNT-238](../LNT/tickets/LNT-238.md) Home widget stops after an update
+- REPORTED_BY <- [Ticket:LNT-3](../LNT/tickets/LNT-3.md) Push notification drains the battery
+- REPORTED_BY <- [Ticket:LNT-31](../LNT/tickets/LNT-31.md) Share sheet shows stale data
+- REPORTED_BY <- [Ticket:LNT-47](../LNT/tickets/LNT-47.md) Photo upload shows a blank page offline
+- REPORTED_BY <- [Ticket:LNT-64](../LNT/tickets/LNT-64.md) Settings screen shows a blank page offline
+- REPORTED_BY <- [Ticket:LNT-70](../LNT/tickets/LNT-70.md) Fingerprint unlock ignores the system font size
+- REPORTED_BY <- [Ticket:LNT-90](../LNT/tickets/LNT-90.md) Note editor repeats after a reset
+- REPORTED_BY <- [Ticket:OPS-36](../OPS/tickets/OPS-36.md) Job queue loses logs during a deploy
+- REPORTED_BY <- [Ticket:SRH-189](../SRH/tickets/SRH-189.md) CSV export drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-207](../SRH/tickets/SRH-207.md) Query parser drops results after page ten
+- REPORTED_BY <- [Ticket:TLY-207](../TLY/tickets/TLY-207.md) Refund shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-31](../TLY/tickets/TLY-31.md) Plan change page times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-42](../TLY/tickets/TLY-42.md) Receipt misses the VAT number
+- REVIEWED_BY <- [Commit:15ae1b22d6](../LNT/commits/15ae1b22d6.md) Log the update prompt (LNT-152)
+- REVIEWED_BY <- [Commit:290857885f](../LNT/commits/290857885f.md) Retry sync banner handling (LNT-111)
+- REVIEWED_BY <- [Commit:2bed78b53a](../LNT/commits/2bed78b53a.md) Add a test for the update prompt (LNT-219)
+- REVIEWED_BY <- [Commit:2d1b7aa8bd](../LNT/commits/2d1b7aa8bd.md) Add a test for the home widget (LNT-168, LNT-132)
+- REVIEWED_BY <- [Commit:3c793773fb](../LNT/commits/3c793773fb.md) Handle the sync banner (LNT-121)
+- REVIEWED_BY <- [Commit:3fc606c193](../LNT/commits/3fc606c193.md) Refactor fingerprint unlock handling (LNT-57, LNT-195)
+- REVIEWED_BY <- [Commit:45baace79e](../LNT/commits/45baace79e.md) Refactor the push notification (LNT-237)
+- REVIEWED_BY <- [Commit:49941c4c3f](../LNT/commits/49941c4c3f.md) Simplify home widget handling (LNT-168)
+- REVIEWED_BY <- [Commit:4a1d86a65a](../LNT/commits/4a1d86a65a.md) Add a test for the sync banner (LNT-145)
+- REVIEWED_BY <- [Commit:4c717b0d05](../LNT/commits/4c717b0d05.md) Simplify the session token (LNT-100)
+- REVIEWED_BY <- [Commit:515deefa0c](../LNT/commits/515deefa0c.md) Add a test for the settings screen (LNT-134)
+- REVIEWED_BY <- [Commit:5cf75e59f9](../LNT/commits/5cf75e59f9.md) LNT-68: fix the push notification
+- REVIEWED_BY <- [Commit:687ef062e2](../LNT/commits/687ef062e2.md) Clean up app badge handling (LNT-154)
+- REVIEWED_BY <- [Commit:6ac0e07c56](../LNT/commits/6ac0e07c56.md) Add a test for the offline cache (LNT-12, LNT-129)
+- REVIEWED_BY <- [Commit:6f99b86c6c](../LNT/commits/6f99b86c6c.md) Add a test for the note editor (LNT-199)
+- REVIEWED_BY <- [Commit:707c5ca9cc](../LNT/commits/707c5ca9cc.md) LNT-115: guard the photo upload
+- REVIEWED_BY <- [Commit:7e3103ed2b](../LNT/commits/7e3103ed2b.md) Add a test for the session token (LNT-2, LNT-94)
+- REVIEWED_BY <- [Commit:932337c372](../LNT/commits/932337c372.md) LNT-176, LNT-210: clean up the home widget
+- REVIEWED_BY <- [Commit:9b8458a109](../LNT/commits/9b8458a109.md) Clean up fingerprint unlock handling (LNT-42)
+- REVIEWED_BY <- [Commit:a5ea2565fa](../LNT/commits/a5ea2565fa.md) Speed up the deep link (LNT-131)
+- REVIEWED_BY <- [Commit:a6e038767e](../LNT/commits/a6e038767e.md) Add a test for the session token (LNT-2, LNT-100)
+- REVIEWED_BY <- [Commit:c337de6392](../LNT/commits/c337de6392.md) LNT-23: speed up the offline cache
+- REVIEWED_BY <- [Commit:c4613769cd](../LNT/commits/c4613769cd.md) LNT-154: speed up the app badge
+- REVIEWED_BY <- [Commit:c47ae8c09a](../LNT/commits/c47ae8c09a.md) Add a test for the sync banner (LNT-82)
+- REVIEWED_BY <- [Commit:c69bbb9fff](../LNT/commits/c69bbb9fff.md) Retry the share sheet (LNT-118)
+- REVIEWED_BY <- [Commit:ca7ff9dde3](../LNT/commits/ca7ff9dde3.md) Speed up sign in screen handling (LNT-175, LNT-75)
+- REVIEWED_BY <- [Commit:dd45019cd1](../LNT/commits/dd45019cd1.md) Handle the deep link (LNT-170)
+- REVIEWED_BY <- [Commit:e6514c4553](../LNT/commits/e6514c4553.md) Handle the deep link (LNT-114)
+- REVIEWED_BY <- [Commit:e96752a8ab](../LNT/commits/e96752a8ab.md) LNT-234: guard the sign in screen
+- REVIEWED_BY <- [Commit:e98f58ef63](../LNT/commits/e98f58ef63.md) Add a test for the offline cache (LNT-184)
+- REVIEWED_BY <- [Commit:f7a2cba987](../LNT/commits/f7a2cba987.md) Add a test for the photo upload (LNT-46)
+- REVIEWED_BY <- [Commit:fd04a6926c](../LNT/commits/fd04a6926c.md) Handle sign in screen handling (LNT-75)

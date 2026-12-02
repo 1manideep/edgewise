@@ -1,0 +1,181 @@
+---
+_id: "Person:research-bot"
+_label: "Person"
+handle: "research-bot"
+name: "Research Bot"
+role: "agent"
+---
+
+# research-bot Research Bot
+
+Agent. Member of QRY, SRH, TLY.
+
+## Links
+
+- MEMBER_OF -> [Project:QRY](../QRY/README.md) Exports and reports
+- MEMBER_OF -> [Project:SRH](../SRH/README.md) Search
+- MEMBER_OF -> [Project:TLY](../TLY/README.md) Billing
+- ASSIGNED_TO <- [Ticket:QRY-116](../QRY/tickets/QRY-116.md) Report template shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-125](../QRY/tickets/QRY-125.md) Job queue shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-128](../QRY/tickets/QRY-128.md) Export email shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-162](../QRY/tickets/QRY-162.md) Audit log export fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-187](../QRY/tickets/QRY-187.md) Report template cuts off long names
+- ASSIGNED_TO <- [Ticket:QRY-188](../QRY/tickets/QRY-188.md) Report chart breaks on empty results
+- ASSIGNED_TO <- [Ticket:QRY-189](../QRY/tickets/QRY-189.md) Shared report link shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-197](../QRY/tickets/QRY-197.md) CSV export fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-199](../QRY/tickets/QRY-199.md) Report template runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-219](../QRY/tickets/QRY-219.md) Audit log export times out at the end of the month
+- ASSIGNED_TO <- [Ticket:QRY-237](../QRY/tickets/QRY-237.md) Usage report shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-31](../QRY/tickets/QRY-31.md) Export email misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-35](../QRY/tickets/QRY-35.md) Download link retries forever
+- ASSIGNED_TO <- [Ticket:QRY-5](../QRY/tickets/QRY-5.md) PDF report uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:QRY-54](../QRY/tickets/QRY-54.md) Report filter has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-6](../QRY/tickets/QRY-6.md) Usage report shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-62](../QRY/tickets/QRY-62.md) Job queue fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-66](../QRY/tickets/QRY-66.md) PDF report runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-79](../QRY/tickets/QRY-79.md) Warehouse sync repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-84](../QRY/tickets/QRY-84.md) Report filter goes to the wrong address
+- ASSIGNED_TO <- [Ticket:QRY-94](../QRY/tickets/QRY-94.md) Report scheduler misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-96](../QRY/tickets/QRY-96.md) Export worker retries forever
+- ASSIGNED_TO <- [Ticket:SRH-103](../SRH/tickets/SRH-103.md) Search analytics breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-115](../SRH/tickets/SRH-115.md) Autocomplete crashes on an empty query
+- ASSIGNED_TO <- [Ticket:SRH-120](../SRH/tickets/SRH-120.md) Ranking counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-123](../SRH/tickets/SRH-123.md) Search filter ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-135](../SRH/tickets/SRH-135.md) Spell check uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-152](../SRH/tickets/SRH-152.md) Query parser counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-169](../SRH/tickets/SRH-169.md) Search bar shows stale data
+- ASSIGNED_TO <- [Ticket:SRH-171](../SRH/tickets/SRH-171.md) Search API crashes on an empty query
+- ASSIGNED_TO <- [Ticket:SRH-176](../SRH/tickets/SRH-176.md) Search API counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-178](../SRH/tickets/SRH-178.md) Search index breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-184](../SRH/tickets/SRH-184.md) Autocomplete drops results after page ten
+- ASSIGNED_TO <- [Ticket:SRH-209](../SRH/tickets/SRH-209.md) CSV export is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-212](../SRH/tickets/SRH-212.md) Reindex job lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-228](../SRH/tickets/SRH-228.md) Result snippet highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-25](../SRH/tickets/SRH-25.md) Search analytics ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-32](../SRH/tickets/SRH-32.md) Search index highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-38](../SRH/tickets/SRH-38.md) Synonyms list counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-42](../SRH/tickets/SRH-42.md) Spell check breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-67](../SRH/tickets/SRH-67.md) Saved search shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-73](../SRH/tickets/SRH-73.md) Search bar crashes on an empty query
+- ASSIGNED_TO <- [Ticket:TLY-100](../TLY/tickets/TLY-100.md) Currency rounding charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-104](../TLY/tickets/TLY-104.md) Tax line counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-106](../TLY/tickets/TLY-106.md) Card update form times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-108](../TLY/tickets/TLY-108.md) Currency rounding breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-115](../TLY/tickets/TLY-115.md) Credit note is late by a day
+- ASSIGNED_TO <- [Ticket:TLY-131](../TLY/tickets/TLY-131.md) Dunning email skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-140](../TLY/tickets/TLY-140.md) Dunning email ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-143](../TLY/tickets/TLY-143.md) Coupon ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-16](../TLY/tickets/TLY-16.md) Tax line misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-171](../TLY/tickets/TLY-171.md) Receipt shows stale data
+- ASSIGNED_TO <- [Ticket:TLY-176](../TLY/tickets/TLY-176.md) Payout report has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-187](../TLY/tickets/TLY-187.md) Credit note ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-200](../TLY/tickets/TLY-200.md) Proration counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-207](../TLY/tickets/TLY-207.md) Refund shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-213](../TLY/tickets/TLY-213.md) Usage meter breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-217](../TLY/tickets/TLY-217.md) Card update form has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-219](../TLY/tickets/TLY-219.md) Invoice PDF skips zero amounts
+- ASSIGNED_TO <- [Ticket:TLY-222](../TLY/tickets/TLY-222.md) Invoice PDF breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-230](../TLY/tickets/TLY-230.md) Receipt rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-234](../TLY/tickets/TLY-234.md) Tax line times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-24](../TLY/tickets/TLY-24.md) Credit note uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-34](../TLY/tickets/TLY-34.md) Dunning email counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-42](../TLY/tickets/TLY-42.md) Receipt misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-45](../TLY/tickets/TLY-45.md) Plan change page fails for some cards
+- ASSIGNED_TO <- [Ticket:TLY-52](../TLY/tickets/TLY-52.md) Payout report uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-53](../TLY/tickets/TLY-53.md) Dunning email breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-54](../TLY/tickets/TLY-54.md) Usage meter rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-59](../TLY/tickets/TLY-59.md) Payment retry uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-69](../TLY/tickets/TLY-69.md) Plan change page is wrong for annual plans
+- ASSIGNED_TO <- [Ticket:TLY-72](../TLY/tickets/TLY-72.md) Billing email times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-75](../TLY/tickets/TLY-75.md) Usage meter shows stale data
+- ASSIGNED_TO <- [Ticket:TLY-76](../TLY/tickets/TLY-76.md) Payment retry charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-85](../TLY/tickets/TLY-85.md) Billing email has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-87](../TLY/tickets/TLY-87.md) Refund times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-91](../TLY/tickets/TLY-91.md) Tax line charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-94](../TLY/tickets/TLY-94.md) Dunning email fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-95](../TLY/tickets/TLY-95.md) Plan change page shows stale data
+- AUTHORED_BY <- [Commit:46fdebc416](../SRH/commits/46fdebc416.md) Add a test for the autocomplete (SRH-93)
+- AUTHORED_BY <- [Commit:4fb731f517](../TLY/commits/4fb731f517.md) Clean up the refund (TLY-118)
+- AUTHORED_BY <- [Commit:56699a0b17](../SRH/commits/56699a0b17.md) Simplify the spell check (SRH-151)
+- AUTHORED_BY <- [Commit:a0c7a8412b](../TLY/commits/a0c7a8412b.md) Speed up usage meter handling (TLY-37)
+- AUTHORED_BY <- [Commit:a48fe9729f](../TLY/commits/a48fe9729f.md) Add a test for the refund (TLY-215)
+- AUTHORED_BY <- [Commit:a5c50e881c](../TLY/commits/a5c50e881c.md) Fix the plan change page (TLY-98, TLY-61)
+- AUTHORED_BY <- [Commit:b6ba1a91ff](../SRH/commits/b6ba1a91ff.md) Add a test for the synonyms list (SRH-210)
+- AUTHORED_BY <- [Commit:d43e887ff7](../SRH/commits/d43e887ff7.md) SRH-31: handle the query parser
+- REPORTED_BY <- [Ticket:HLP-121](../HLP/tickets/HLP-121.md) Billing email misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-57](../HLP/tickets/HLP-57.md) Search bar uses the wrong time zone
+- REPORTED_BY <- [Ticket:IDN-158](../IDN/tickets/IDN-158.md) Magic link shows the account email to strangers
+- REPORTED_BY <- [Ticket:IDN-222](../IDN/tickets/IDN-222.md) Single sign-on fails for long email addresses
+- REPORTED_BY <- [Ticket:OPS-88](../OPS/tickets/OPS-88.md) Job queue rolls back too late
+- REPORTED_BY <- [Ticket:QRY-120](../QRY/tickets/QRY-120.md) Excel export cuts off long names
+- REPORTED_BY <- [Ticket:QRY-121](../QRY/tickets/QRY-121.md) PDF report fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-122](../QRY/tickets/QRY-122.md) Report template has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-142](../QRY/tickets/QRY-142.md) Shared report link shows the wrong totals
+- REPORTED_BY <- [Ticket:QRY-152](../QRY/tickets/QRY-152.md) Report chart fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-156](../QRY/tickets/QRY-156.md) Excel export fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-173](../QRY/tickets/QRY-173.md) Report scheduler fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-18](../QRY/tickets/QRY-18.md) Scheduled reports send twice on the daylight saving change
+- REPORTED_BY <- [Ticket:QRY-180](../QRY/tickets/QRY-180.md) Audit log export repeats the header row
+- REPORTED_BY <- [Ticket:QRY-182](../QRY/tickets/QRY-182.md) Report chart loses the column order
+- REPORTED_BY <- [Ticket:QRY-184](../QRY/tickets/QRY-184.md) Warehouse sync has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-186](../QRY/tickets/QRY-186.md) Report chart fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-202](../QRY/tickets/QRY-202.md) Report template is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-206](../QRY/tickets/QRY-206.md) Job queue runs after the account is closed
+- REPORTED_BY <- [Ticket:QRY-216](../QRY/tickets/QRY-216.md) Export email loses the column order
+- REPORTED_BY <- [Ticket:QRY-225](../QRY/tickets/QRY-225.md) Report template goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-29](../QRY/tickets/QRY-29.md) Export worker is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-33](../QRY/tickets/QRY-33.md) Audit log export fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-4](../QRY/tickets/QRY-4.md) Shared report link fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-50](../QRY/tickets/QRY-50.md) Warehouse sync is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-54](../QRY/tickets/QRY-54.md) Report filter has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-75](../QRY/tickets/QRY-75.md) Export worker runs after the account is closed
+- REPORTED_BY <- [Ticket:SRH-108](../SRH/tickets/SRH-108.md) CSV export crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-11](../SRH/tickets/SRH-11.md) Search index returns deleted items
+- REPORTED_BY <- [Ticket:SRH-110](../SRH/tickets/SRH-110.md) Query parser breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-117](../SRH/tickets/SRH-117.md) Spell check crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-122](../SRH/tickets/SRH-122.md) Search bar returns deleted items
+- REPORTED_BY <- [Ticket:SRH-124](../SRH/tickets/SRH-124.md) Search API is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-129](../SRH/tickets/SRH-129.md) Search bar drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-13](../SRH/tickets/SRH-13.md) Search bar counts archived items
+- REPORTED_BY <- [Ticket:SRH-132](../SRH/tickets/SRH-132.md) Search API drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-149](../SRH/tickets/SRH-149.md) Ranking shows stale data
+- REPORTED_BY <- [Ticket:SRH-154](../SRH/tickets/SRH-154.md) Search analytics shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-173](../SRH/tickets/SRH-173.md) Reindex job is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-176](../SRH/tickets/SRH-176.md) Search API counts archived items
+- REPORTED_BY <- [Ticket:SRH-180](../SRH/tickets/SRH-180.md) Facet count drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-191](../SRH/tickets/SRH-191.md) Facet count is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-199](../SRH/tickets/SRH-199.md) Saved search lags behind new items
+- REPORTED_BY <- [Ticket:SRH-214](../SRH/tickets/SRH-214.md) Search API uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-22](../SRH/tickets/SRH-22.md) Synonyms list drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-222](../SRH/tickets/SRH-222.md) Search bar lags behind new items
+- REPORTED_BY <- [Ticket:SRH-40](../SRH/tickets/SRH-40.md) Result snippet is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-46](../SRH/tickets/SRH-46.md) Query parser is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-59](../SRH/tickets/SRH-59.md) Reindex job breaks on emoji
+- REPORTED_BY <- [Ticket:SRH-6](../SRH/tickets/SRH-6.md) Facet count ranks old items first
+- REPORTED_BY <- [Ticket:SRH-67](../SRH/tickets/SRH-67.md) Saved search shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-69](../SRH/tickets/SRH-69.md) Search filter misses accented words
+- REPORTED_BY <- [Ticket:SRH-78](../SRH/tickets/SRH-78.md) Query parser uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-79](../SRH/tickets/SRH-79.md) Synonyms list misses accented words
+- REPORTED_BY <- [Ticket:SRH-85](../SRH/tickets/SRH-85.md) Query parser ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-88](../SRH/tickets/SRH-88.md) Search index ranks old items first
+- REPORTED_BY <- [Ticket:SRH-9](../SRH/tickets/SRH-9.md) Synonyms list uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-98](../SRH/tickets/SRH-98.md) Reindex job ignores quoted phrases
+- REPORTED_BY <- [Ticket:TLY-12](../TLY/tickets/TLY-12.md) Currency rounding fails for some cards
+- REPORTED_BY <- [Ticket:TLY-123](../TLY/tickets/TLY-123.md) Coupon times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-125](../TLY/tickets/TLY-125.md) Payment retry ignores the discount
+- REPORTED_BY <- [Ticket:TLY-133](../TLY/tickets/TLY-133.md) Payment retry breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-144](../TLY/tickets/TLY-144.md) Plan change page has the wrong due date
+- REPORTED_BY <- [Ticket:TLY-166](../TLY/tickets/TLY-166.md) Currency rounding breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-183](../TLY/tickets/TLY-183.md) Payout report skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-190](../TLY/tickets/TLY-190.md) Usage meter is late by a day
+- REPORTED_BY <- [Ticket:TLY-206](../TLY/tickets/TLY-206.md) Billing email charges the old price
+- REPORTED_BY <- [Ticket:TLY-213](../TLY/tickets/TLY-213.md) Usage meter breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-230](../TLY/tickets/TLY-230.md) Receipt rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-231](../TLY/tickets/TLY-231.md) Invoice PDF shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-38](../TLY/tickets/TLY-38.md) Dunning email is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-54](../TLY/tickets/TLY-54.md) Usage meter rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-7](../TLY/tickets/TLY-7.md) Payment retry is late by a day
+- REPORTED_BY <- [Ticket:TLY-73](../TLY/tickets/TLY-73.md) Proration times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-77](../TLY/tickets/TLY-77.md) Usage meter breaks on a plan change
+- REPORTED_BY <- [Ticket:TLY-8](../TLY/tickets/TLY-8.md) Payment retries charge cards twice
+- REPORTED_BY <- [Ticket:TLY-83](../TLY/tickets/TLY-83.md) Dunning email shows the wrong currency

@@ -1,0 +1,249 @@
+---
+_id: "Person:omar"
+_label: "Person"
+handle: "omar"
+name: "Omar Tidewell"
+role: "human"
+---
+
+# omar Omar Tidewell
+
+Human. Member of OPS, TLY.
+
+## Links
+
+- MEMBER_OF -> [Project:OPS](../OPS/README.md) Platform and deploys
+- MEMBER_OF -> [Project:TLY](../TLY/README.md) Billing
+- ASSIGNED_TO <- [Ticket:OPS-124](../OPS/tickets/OPS-124.md) Alert rule fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-126](../OPS/tickets/OPS-126.md) Alert rule keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-13](../OPS/tickets/OPS-13.md) Staging cluster fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-151](../OPS/tickets/OPS-151.md) Build cache shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-154](../OPS/tickets/OPS-154.md) Staging cluster loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-159](../OPS/tickets/OPS-159.md) Disk cleanup job fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-16](../OPS/tickets/OPS-16.md) Job queue pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-184](../OPS/tickets/OPS-184.md) Secrets store fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-204](../OPS/tickets/OPS-204.md) Rate limiter uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-207](../OPS/tickets/OPS-207.md) Load balancer pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-210](../OPS/tickets/OPS-210.md) Certificate renewal pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-211](../OPS/tickets/OPS-211.md) Canary deploy is slow for large accounts
+- ASSIGNED_TO <- [Ticket:OPS-218](../OPS/tickets/OPS-218.md) Worker pool retries forever
+- ASSIGNED_TO <- [Ticket:OPS-22](../OPS/tickets/OPS-22.md) Status page misses one region
+- ASSIGNED_TO <- [Ticket:OPS-222](../OPS/tickets/OPS-222.md) Rate limiter pages the wrong team
+- ASSIGNED_TO <- [Ticket:OPS-233](../OPS/tickets/OPS-233.md) Status page runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-238](../OPS/tickets/OPS-238.md) Deploy pipeline uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-40](../OPS/tickets/OPS-40.md) Load balancer runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-42](../OPS/tickets/OPS-42.md) Status page drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-45](../OPS/tickets/OPS-45.md) Deploy pipeline starts before the database is ready
+- ASSIGNED_TO <- [Ticket:OPS-47](../OPS/tickets/OPS-47.md) Secrets store skips the health check
+- ASSIGNED_TO <- [Ticket:OPS-48](../OPS/tickets/OPS-48.md) Secrets store misses one region
+- ASSIGNED_TO <- [Ticket:OPS-56](../OPS/tickets/OPS-56.md) Log shipping fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-63](../OPS/tickets/OPS-63.md) Certificate renewal uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-64](../OPS/tickets/OPS-64.md) Rate limiter starts before the database is ready
+- ASSIGNED_TO <- [Ticket:OPS-69](../OPS/tickets/OPS-69.md) Job queue starts before the database is ready
+- ASSIGNED_TO <- [Ticket:OPS-83](../OPS/tickets/OPS-83.md) Rate limiter fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-114](../TLY/tickets/TLY-114.md) Invoice PDF rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-125](../TLY/tickets/TLY-125.md) Payment retry ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-126](../TLY/tickets/TLY-126.md) Receipt ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-142](../TLY/tickets/TLY-142.md) Plan change page uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-149](../TLY/tickets/TLY-149.md) Currency rounding uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-167](../TLY/tickets/TLY-167.md) Credit note misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-195](../TLY/tickets/TLY-195.md) Refund uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-206](../TLY/tickets/TLY-206.md) Billing email charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-21](../TLY/tickets/TLY-21.md) Credit note fails for some cards
+- ASSIGNED_TO <- [Ticket:TLY-212](../TLY/tickets/TLY-212.md) Usage meter has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-221](../TLY/tickets/TLY-221.md) Plan change page counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-226](../TLY/tickets/TLY-226.md) Receipt shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-240](../TLY/tickets/TLY-240.md) Payout report rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-33](../TLY/tickets/TLY-33.md) Usage meter is wrong for annual plans
+- ASSIGNED_TO <- [Ticket:TLY-67](../TLY/tickets/TLY-67.md) Tax line shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-68](../TLY/tickets/TLY-68.md) Tax line is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-81](../TLY/tickets/TLY-81.md) Card update form is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-89](../TLY/tickets/TLY-89.md) Payment retry has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-98](../TLY/tickets/TLY-98.md) Plan change page rounds the wrong way
+- AUTHORED_BY <- [Commit:03a8068a8c](../TLY/commits/03a8068a8c.md) TLY-122, TLY-88: log the proration
+- AUTHORED_BY <- [Commit:0f97ec505a](../TLY/commits/0f97ec505a.md) Add a test for the tax line (TLY-84)
+- AUTHORED_BY <- [Commit:15515b3c13](../TLY/commits/15515b3c13.md) TLY-131: refactor the dunning email
+- AUTHORED_BY <- [Commit:176c14b51c](../OPS/commits/176c14b51c.md) Add a test for the status page (OPS-234)
+- AUTHORED_BY <- [Commit:2599569c7f](../OPS/commits/2599569c7f.md) OPS-2: log the disk cleanup job
+- AUTHORED_BY <- [Commit:2765f128e0](../TLY/commits/2765f128e0.md) Add a test for the invoice PDF (TLY-26)
+- AUTHORED_BY <- [Commit:283de41ea4](../OPS/commits/283de41ea4.md) OPS-15, OPS-31: guard the canary deploy
+- AUTHORED_BY <- [Commit:38a3aeffd8](../OPS/commits/38a3aeffd8.md) Speed up the status page (OPS-233, OPS-141)
+- AUTHORED_BY <- [Commit:3959b23698](../OPS/commits/3959b23698.md) OPS-35, OPS-217: clean up the certificate renewal
+- AUTHORED_BY <- [Commit:3a42d0bce5](../TLY/commits/3a42d0bce5.md) Clean up the tax line (TLY-169)
+- AUTHORED_BY <- [Commit:43d0cc31b6](../TLY/commits/43d0cc31b6.md) Clean up payment retry handling (TLY-198)
+- AUTHORED_BY <- [Commit:4abcc1a874](../OPS/commits/4abcc1a874.md) Add a test for the job queue (OPS-203)
+- AUTHORED_BY <- [Commit:56ad7ff693](../OPS/commits/56ad7ff693.md) Speed up the job queue (OPS-88)
+- AUTHORED_BY <- [Commit:5aa4c23aec](../OPS/commits/5aa4c23aec.md) Add a test for the log shipping (OPS-131)
+- AUTHORED_BY <- [Commit:5e56581208](../TLY/commits/5e56581208.md) Clean up billing email handling (TLY-225, TLY-22)
+- AUTHORED_BY <- [Commit:5ea1451ecb](../OPS/commits/5ea1451ecb.md) Handle database backup handling (OPS-168)
+- AUTHORED_BY <- [Commit:60ba2a5247](../OPS/commits/60ba2a5247.md) Guard the log shipping (OPS-175)
+- AUTHORED_BY <- [Commit:61cbdc1e18](../TLY/commits/61cbdc1e18.md) TLY-82: simplify the tax line
+- AUTHORED_BY <- [Commit:68bba5d29c](../OPS/commits/68bba5d29c.md) OPS-189: log the status page
+- AUTHORED_BY <- [Commit:68f74ad7a7](../TLY/commits/68f74ad7a7.md) Add a test for the dunning email (TLY-1)
+- AUTHORED_BY <- [Commit:6c7325f67f](../OPS/commits/6c7325f67f.md) Log load balancer handling (OPS-198)
+- AUTHORED_BY <- [Commit:7fd7c1a441](../TLY/commits/7fd7c1a441.md) Add a test for the credit note (TLY-165)
+- AUTHORED_BY <- [Commit:985b25b23f](../TLY/commits/985b25b23f.md) Clean up refund handling (TLY-87, TLY-209)
+- AUTHORED_BY <- [Commit:9bcb48dc8f](../TLY/commits/9bcb48dc8f.md) Refactor receipt handling (TLY-96)
+- AUTHORED_BY <- [Commit:9e2b69704d](../TLY/commits/9e2b69704d.md) Add a test for the coupon (TLY-235)
+- AUTHORED_BY <- [Commit:9e510a8976](../OPS/commits/9e510a8976.md) OPS-68: clean up the canary deploy
+- AUTHORED_BY <- [Commit:9eb1ba861f](../TLY/commits/9eb1ba861f.md) TLY-107: retry the payout report
+- AUTHORED_BY <- [Commit:a2783967d2](../TLY/commits/a2783967d2.md) Refactor the card update form (TLY-159)
+- AUTHORED_BY <- [Commit:a28b53ef82](../TLY/commits/a28b53ef82.md) Speed up the receipt (TLY-14)
+- AUTHORED_BY <- [Commit:b4bb371a41](../OPS/commits/b4bb371a41.md) Fix the job queue (OPS-61)
+- AUTHORED_BY <- [Commit:b85803a9f2](../OPS/commits/b85803a9f2.md) Retry the canary deploy (OPS-15)
+- AUTHORED_BY <- [Commit:b912d5ac6c](../OPS/commits/b912d5ac6c.md) Simplify rate limiter handling (OPS-123)
+- AUTHORED_BY <- [Commit:bc7dd1508b](../OPS/commits/bc7dd1508b.md) Clean up the staging cluster (OPS-81)
+- AUTHORED_BY <- [Commit:c15746b957](../OPS/commits/c15746b957.md) Log the job queue (OPS-16, OPS-61)
+- AUTHORED_BY <- [Commit:d10eab9c5f](../TLY/commits/d10eab9c5f.md) Clean up the usage meter (TLY-75)
+- AUTHORED_BY <- [Commit:d75d4e75af](../OPS/commits/d75d4e75af.md) Guard status page handling (OPS-189)
+- AUTHORED_BY <- [Commit:dc727f70c3](../OPS/commits/dc727f70c3.md) Add a test for the disk cleanup job (OPS-236)
+- AUTHORED_BY <- [Commit:e13be683e5](../TLY/commits/e13be683e5.md) TLY-239: log the refund
+- AUTHORED_BY <- [Commit:e954a8a3ee](../TLY/commits/e954a8a3ee.md) Add a test for the tax line (TLY-4, TLY-91)
+- AUTHORED_BY <- [Commit:f9b6f384b3](../OPS/commits/f9b6f384b3.md) OPS-35: fix the certificate renewal
+- AUTHORED_BY <- [Commit:ff02d99c95](../TLY/commits/ff02d99c95.md) Handle refund handling (TLY-141, TLY-11)
+- AUTHORED_BY <- [Doc:docs/billing/billing-email-runbook.md](../TLY/docs/billing-email-runbook.md) Billing email runbook
+- AUTHORED_BY <- [Doc:docs/billing/credit-note-faq.md](../TLY/docs/credit-note-faq.md) Credit note questions
+- AUTHORED_BY <- [Doc:docs/billing/refund-faq.md](../TLY/docs/refund-faq.md) Refund questions
+- AUTHORED_BY <- [Doc:docs/billing/tax-line-overview.md](../TLY/docs/tax-line-overview.md) How the tax line works
+- AUTHORED_BY <- [Doc:docs/billing/usage-meter-runbook.md](../TLY/docs/usage-meter-runbook.md) Usage meter runbook
+- AUTHORED_BY <- [Doc:docs/platform/database-backup-faq.md](../OPS/docs/database-backup-faq.md) Database backup questions
+- AUTHORED_BY <- [Doc:docs/platform/job-queue-faq.md](../OPS/docs/job-queue-faq.md) Job queue questions
+- AUTHORED_BY <- [Doc:docs/platform/worker-pool-runbook.md](../OPS/docs/worker-pool-runbook.md) Worker pool runbook
+- DECIDED_BY <- [Decision:D-110](../OPS/decisions/D-110.md) For the staging cluster, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-123](../OPS/decisions/D-123.md) For the rate limiter, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-124](../OPS/decisions/D-124.md) For the worker pool, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-138](../OPS/decisions/D-138.md) For the certificate renewal, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-172](../OPS/decisions/D-172.md) For the worker pool, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-207](../OPS/decisions/D-207.md) For the log shipping, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-212](../OPS/decisions/D-212.md) For the certificate renewal, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-254](../OPS/decisions/D-254.md) For the log shipping, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-261](../OPS/decisions/D-261.md) For the disk cleanup job, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-279](../TLY/decisions/D-279.md) For the payment retry, we add a limit and show a clear message. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-291](../OPS/decisions/D-291.md) For the disk cleanup job, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-295](../OPS/decisions/D-295.md) For the worker pool, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-324](../OPS/decisions/D-324.md) For the log shipping, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-376](../TLY/decisions/D-376.md) For the invoice PDF, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-382](../OPS/decisions/D-382.md) For the worker pool, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-386](../OPS/decisions/D-386.md) For the database backup, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-396](../TLY/decisions/D-396.md) For the billing email, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-444](../OPS/decisions/D-444.md) For the secrets store, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-454](../OPS/decisions/D-454.md) For the log shipping, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-463](../TLY/decisions/D-463.md) For the invoice PDF, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-467](../OPS/decisions/D-467.md) For the job queue, we add a limit and show a clear message.
+- DECIDED_BY <- [Decision:D-470](../OPS/decisions/D-470.md) For the worker pool, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-498](../TLY/decisions/D-498.md) For the receipt, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-509](../OPS/decisions/D-509.md) For the canary deploy, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-513](../OPS/decisions/D-513.md) For the disk cleanup job, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-517](../OPS/decisions/D-517.md) For the certificate renewal, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-523](../OPS/decisions/D-523.md) For the job queue, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-536](../OPS/decisions/D-536.md) For the disk cleanup job, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-552](../TLY/decisions/D-552.md) For the credit note, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-559](../OPS/decisions/D-559.md) For the worker pool, we roll it out to ten percent of accounts first.
+- REPORTED_BY <- [Ticket:HLP-90](../HLP/tickets/HLP-90.md) Community forum ignores dark mode
+- REPORTED_BY <- [Ticket:IDN-201](../IDN/tickets/IDN-201.md) API keys page ignores the lockout
+- REPORTED_BY <- [Ticket:LNT-187](../LNT/tickets/LNT-187.md) Note editor signs the user out
+- REPORTED_BY <- [Ticket:LNT-32](../LNT/tickets/LNT-32.md) Offline cache fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-1](../OPS/tickets/OPS-1.md) Staging cluster uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-105](../OPS/tickets/OPS-105.md) Staging cluster shows stale data
+- REPORTED_BY <- [Ticket:OPS-109](../OPS/tickets/OPS-109.md) Canary deploy fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-110](../OPS/tickets/OPS-110.md) Job queue misses one region
+- REPORTED_BY <- [Ticket:OPS-134](../OPS/tickets/OPS-134.md) Job queue alerts too often
+- REPORTED_BY <- [Ticket:OPS-135](../OPS/tickets/OPS-135.md) Database backup uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-141](../OPS/tickets/OPS-141.md) Status page is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-144](../OPS/tickets/OPS-144.md) Worker pool fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-16](../OPS/tickets/OPS-16.md) Job queue pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-166](../OPS/tickets/OPS-166.md) Database backup starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-17](../OPS/tickets/OPS-17.md) Canary deploy pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-173](../OPS/tickets/OPS-173.md) Load balancer loses logs during a deploy
+- REPORTED_BY <- [Ticket:OPS-174](../OPS/tickets/OPS-174.md) Load balancer rolls back too late
+- REPORTED_BY <- [Ticket:OPS-18](../OPS/tickets/OPS-18.md) Secrets store uses the wrong time zone
+- REPORTED_BY <- [Ticket:OPS-196](../OPS/tickets/OPS-196.md) Build cache pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-197](../OPS/tickets/OPS-197.md) Worker pool breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-20](../OPS/tickets/OPS-20.md) Alert rule breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-206](../OPS/tickets/OPS-206.md) Deploy pipeline skips the health check
+- REPORTED_BY <- [Ticket:OPS-207](../OPS/tickets/OPS-207.md) Load balancer pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-21](../OPS/tickets/OPS-21.md) Log shipping skips the health check
+- REPORTED_BY <- [Ticket:OPS-220](../OPS/tickets/OPS-220.md) Deploy pipeline pages the wrong team
+- REPORTED_BY <- [Ticket:OPS-232](../OPS/tickets/OPS-232.md) Disk cleanup job misses one region
+- REPORTED_BY <- [Ticket:OPS-33](../OPS/tickets/OPS-33.md) Staging cluster drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-44](../OPS/tickets/OPS-44.md) Certificate renewal drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-56](../OPS/tickets/OPS-56.md) Log shipping fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-72](../OPS/tickets/OPS-72.md) Staging cluster fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-76](../OPS/tickets/OPS-76.md) Load balancer fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-82](../OPS/tickets/OPS-82.md) Rate limiter drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-85](../OPS/tickets/OPS-85.md) Database backup times out at the end of the month
+- REPORTED_BY <- [Ticket:OPS-86](../OPS/tickets/OPS-86.md) Database backup pages the wrong team
+- REPORTED_BY <- [Ticket:QRY-177](../QRY/tickets/QRY-177.md) PDF report retries forever
+- REPORTED_BY <- [Ticket:SRH-120](../SRH/tickets/SRH-120.md) Ranking counts archived items
+- REPORTED_BY <- [Ticket:SRH-24](../SRH/tickets/SRH-24.md) Search API lags behind new items
+- REPORTED_BY <- [Ticket:TLY-128](../TLY/tickets/TLY-128.md) Refund fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-129](../TLY/tickets/TLY-129.md) Receipt is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-131](../TLY/tickets/TLY-131.md) Dunning email skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-134](../TLY/tickets/TLY-134.md) Refund is late by a day
+- REPORTED_BY <- [Ticket:TLY-142](../TLY/tickets/TLY-142.md) Plan change page uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-175](../TLY/tickets/TLY-175.md) Billing email fails for some cards
+- REPORTED_BY <- [Ticket:TLY-220](../TLY/tickets/TLY-220.md) Tax line is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-226](../TLY/tickets/TLY-226.md) Receipt shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-32](../TLY/tickets/TLY-32.md) Credit note is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-41](../TLY/tickets/TLY-41.md) Plan change page shows the wrong currency
+- REPORTED_BY <- [Ticket:TLY-43](../TLY/tickets/TLY-43.md) Proration shows stale data
+- REPORTED_BY <- [Ticket:TLY-55](../TLY/tickets/TLY-55.md) Billing email counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-57](../TLY/tickets/TLY-57.md) Currency rounding is late by a day
+- REPORTED_BY <- [Ticket:TLY-72](../TLY/tickets/TLY-72.md) Billing email times out at the end of the month
+- REPORTED_BY <- [Ticket:TLY-89](../TLY/tickets/TLY-89.md) Payment retry has the wrong due date
+- REVIEWED_BY <- [Commit:04dd56cbae](../OPS/commits/04dd56cbae.md) Log rate limiter handling (OPS-54)
+- REVIEWED_BY <- [Commit:0a8c439a26](../OPS/commits/0a8c439a26.md) Add a test for the certificate renewal (OPS-195)
+- REVIEWED_BY <- [Commit:0b660c25bc](../TLY/commits/0b660c25bc.md) Speed up the card update form (TLY-194)
+- REVIEWED_BY <- [Commit:0bde11f19a](../OPS/commits/0bde11f19a.md) Retry the log shipping (OPS-56)
+- REVIEWED_BY <- [Commit:0db1abcbb8](../OPS/commits/0db1abcbb8.md) Simplify staging cluster handling (OPS-1)
+- REVIEWED_BY <- [Commit:0ea6fe265f](../OPS/commits/0ea6fe265f.md) Log the alert rule (OPS-39)
+- REVIEWED_BY <- [Commit:15e42c5730](../TLY/commits/15e42c5730.md) Simplify refund handling (TLY-141)
+- REVIEWED_BY <- [Commit:275daca1ca](../TLY/commits/275daca1ca.md) Refactor the tax line (TLY-67, TLY-68)
+- REVIEWED_BY <- [Commit:2d6c7a8268](../OPS/commits/2d6c7a8268.md) Add a test for the status page (OPS-181)
+- REVIEWED_BY <- [Commit:318340863e](../OPS/commits/318340863e.md) OPS-213, OPS-238: fix the deploy pipeline
+- REVIEWED_BY <- [Commit:3d1748ea9a](../OPS/commits/3d1748ea9a.md) OPS-203, OPS-191: refactor the job queue
+- REVIEWED_BY <- [Commit:4832b07232](../OPS/commits/4832b07232.md) Add a test for the deploy pipeline (OPS-235)
+- REVIEWED_BY <- [Commit:49966bfc35](../TLY/commits/49966bfc35.md) Add a test for the card update form (TLY-161)
+- REVIEWED_BY <- [Commit:4b9cba9a63](../OPS/commits/4b9cba9a63.md) Clean up the canary deploy (OPS-109)
+- REVIEWED_BY <- [Commit:501338d985](../TLY/commits/501338d985.md) Add a test for the billing email (TLY-132)
+- REVIEWED_BY <- [Commit:5083006897](../TLY/commits/5083006897.md) Add a test for the currency rounding (TLY-189)
+- REVIEWED_BY <- [Commit:5208b0e037](../TLY/commits/5208b0e037.md) Guard the payment retry (TLY-6)
+- REVIEWED_BY <- [Commit:56a17f0426](../OPS/commits/56a17f0426.md) Guard the deploy pipeline (OPS-235)
+- REVIEWED_BY <- [Commit:63760cfb09](../OPS/commits/63760cfb09.md) Simplify the load balancer (OPS-76, OPS-53)
+- REVIEWED_BY <- [Commit:6820745842](../TLY/commits/6820745842.md) TLY-43: fix the proration
+- REVIEWED_BY <- [Commit:69f910db2d](../OPS/commits/69f910db2d.md) OPS-145, OPS-8: speed up the load balancer
+- REVIEWED_BY <- [Commit:6f21d08046](../OPS/commits/6f21d08046.md) OPS-61: speed up the job queue
+- REVIEWED_BY <- [Commit:7af2a4136f](../OPS/commits/7af2a4136f.md) Guard the deploy pipeline (OPS-206)
+- REVIEWED_BY <- [Commit:7f6aa0c147](../OPS/commits/7f6aa0c147.md) Guard job queue handling (OPS-134)
+- REVIEWED_BY <- [Commit:87be910478](../TLY/commits/87be910478.md) TLY-184: refactor the tax line
+- REVIEWED_BY <- [Commit:8b0d3db4fb](../OPS/commits/8b0d3db4fb.md) OPS-110: speed up the job queue
+- REVIEWED_BY <- [Commit:8c4349975f](../TLY/commits/8c4349975f.md) Fix payment retry handling (TLY-177)
+- REVIEWED_BY <- [Commit:8fec2fe434](../TLY/commits/8fec2fe434.md) TLY-84: retry the tax line
+- REVIEWED_BY <- [Commit:9034557b2e](../TLY/commits/9034557b2e.md) Add a test for the payment retry (TLY-105)
+- REVIEWED_BY <- [Commit:9170dd29f2](../TLY/commits/9170dd29f2.md) Add a test for the invoice PDF (TLY-231, TLY-90)
+- REVIEWED_BY <- [Commit:93402f2f38](../TLY/commits/93402f2f38.md) TLY-6: fix the payment retry
+- REVIEWED_BY <- [Commit:a31b587d15](../TLY/commits/a31b587d15.md) Fix tax line handling (TLY-208)
+- REVIEWED_BY <- [Commit:a60fece5c0](../OPS/commits/a60fece5c0.md) Add a test for the database backup (OPS-163)
+- REVIEWED_BY <- [Commit:acfaf198f3](../TLY/commits/acfaf198f3.md) Simplify the invoice PDF (TLY-155)
+- REVIEWED_BY <- [Commit:b570542e70](../OPS/commits/b570542e70.md) Refactor log shipping handling (OPS-56)
+- REVIEWED_BY <- [Commit:ca394022a9](../TLY/commits/ca394022a9.md) Retry refund handling (TLY-229)
+- REVIEWED_BY <- [Commit:cd6eb92088](../TLY/commits/cd6eb92088.md) Add a test for the tax line (TLY-104, TLY-124)
+- REVIEWED_BY <- [Commit:ceb9a3598b](../OPS/commits/ceb9a3598b.md) Add a test for the alert rule (OPS-139)
+- REVIEWED_BY <- [Commit:dbb263fa78](../OPS/commits/dbb263fa78.md) Add a test for the secrets store (OPS-47, OPS-6)
+- REVIEWED_BY <- [Commit:dccdf4694c](../OPS/commits/dccdf4694c.md) Handle canary deploy handling (OPS-190)
+- REVIEWED_BY <- [Commit:dcf653c98d](../TLY/commits/dcf653c98d.md) Clean up the billing email (TLY-225)
+- REVIEWED_BY <- [Commit:e1d6458d72](../TLY/commits/e1d6458d72.md) Speed up the tax line (TLY-91)
+- REVIEWED_BY <- [Commit:e342f8c347](../OPS/commits/e342f8c347.md) Retry build cache handling (OPS-177)
+- REVIEWED_BY <- [Commit:e450b7ad06](../OPS/commits/e450b7ad06.md) Retry secrets store handling (OPS-6, OPS-128)
+- REVIEWED_BY <- [Commit:ea1634a1f5](../TLY/commits/ea1634a1f5.md) Guard the payment retry (TLY-7)
+- REVIEWED_BY <- [Commit:ed1751f71e](../TLY/commits/ed1751f71e.md) Add a test for the plan change page (TLY-142, TLY-41)
+- REVIEWED_BY <- [Commit:ede75d9eaa](../TLY/commits/ede75d9eaa.md) Add a test for the usage meter (TLY-201)
+- REVIEWED_BY <- [Commit:f161e37fcd](../OPS/commits/f161e37fcd.md) Speed up the load balancer (OPS-87, OPS-174)
+- REVIEWED_BY <- [Commit:f2d189932a](../OPS/commits/f2d189932a.md) Handle the secrets store (OPS-49)
+- REVIEWED_BY <- [Commit:f39569749f](../OPS/commits/f39569749f.md) OPS-89: clean up the alert rule
+- REVIEWED_BY <- [Commit:f5619a2562](../OPS/commits/f5619a2562.md) Fix the certificate renewal (OPS-210)
+- REVIEWED_BY <- [Commit:f5729488c2](../OPS/commits/f5729488c2.md) Refactor the alert rule (OPS-126)
+- REVIEWED_BY <- [Commit:f7bd5f0184](../OPS/commits/f7bd5f0184.md) OPS-35, OPS-158: fix the certificate renewal
+- REVIEWED_BY <- [Commit:fdc000c0e8](../TLY/commits/fdc000c0e8.md) Add a test for the credit note (TLY-186)
+- REVIEWED_BY <- [Commit:fe74ba6a66](../OPS/commits/fe74ba6a66.md) OPS-83, OPS-5: handle the rate limiter
+- REVIEWED_BY <- [Commit:ff01fa94da](../TLY/commits/ff01fa94da.md) Retry card update form handling (TLY-159)

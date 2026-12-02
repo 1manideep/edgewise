@@ -5,12 +5,15 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from edgewise import Edgewise, FastEmbedder, HashEmbedder, Home, Schema, Store, compile_scope, grant_for_store
 from edgewise.scope import CompiledScope, Scope
+
+if TYPE_CHECKING:
+    from edgewise.bench.v2 import WorldIndex
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "edgewise.schema.toml"
@@ -164,6 +167,47 @@ def walker(store_path: Path, scope_name: str, home: Home, *, agent: str = "teste
 @pytest.fixture(scope="session")
 def store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_store(tmp_path_factory.mktemp("store") / "work.rl")
+
+
+V2_SCHEMA = ROOT / "world-v2.schema.toml"
+
+
+def v2_schema() -> Schema:
+    """The world v2 schema with the hashing embedder, so tests run offline and fast."""
+    text = V2_SCHEMA.read_text()
+    text = re.sub(r'embedding_model = ".*"', f'embedding_model = "edgewise/hash-v1-{DIMS}"', text)
+    text = re.sub(r"embedding_dimensions = \d+", f"embedding_dimensions = {DIMS}", text)
+    return Schema.from_toml(text)
+
+
+@pytest.fixture(scope="session")
+def v2_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """World v2 at seed 7 and scale 1, the bench's world, with hashed vectors. Every Cypher answer is
+    the same as on the real store: only the vectors differ, and no question reads them."""
+    from edgewise.demo.generate_v2 import build_world
+    from edgewise.graphio import write_store
+
+    path = tmp_path_factory.mktemp("v2") / "demo-v2.rl"
+    write_store(build_world(7).workspace, path, v2_schema(), HashEmbedder(DIMS))
+    return path
+
+
+@pytest.fixture(scope="session")
+def world() -> WorldIndex:
+    """What the bench v2 scorer knows about world v2 at seed 7."""
+    from edgewise.bench.v2 import WorldIndex
+
+    return WorldIndex.build()
+
+
+@pytest.fixture(scope="session")
+def crew_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """World v2 without its private side, with hashed vectors: arm E's store until regions merge."""
+    from edgewise.bench.arm_edgewise_v2 import build_crew_store
+
+    path = tmp_path_factory.mktemp("crew") / "demo-v2-crew.rl"
+    build_crew_store(path, v2_schema(), HashEmbedder(DIMS))
+    return path
 
 
 @pytest.fixture

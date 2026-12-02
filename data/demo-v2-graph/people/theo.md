@@ -1,0 +1,260 @@
+---
+_id: "Person:theo"
+_label: "Person"
+handle: "theo"
+name: "Theo Larkwhistle"
+role: "human"
+---
+
+# theo Theo Larkwhistle
+
+Human. Member of QRY, SRH.
+
+## Links
+
+- MEMBER_OF -> [Project:QRY](../QRY/README.md) Exports and reports
+- MEMBER_OF -> [Project:SRH](../SRH/README.md) Search
+- ASSIGNED_TO <- [Ticket:QRY-103](../QRY/tickets/QRY-103.md) Audit log export is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-104](../QRY/tickets/QRY-104.md) Usage report retries forever
+- ASSIGNED_TO <- [Ticket:QRY-114](../QRY/tickets/QRY-114.md) CSV export is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-121](../QRY/tickets/QRY-121.md) PDF report fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-13](../QRY/tickets/QRY-13.md) Excel export retries forever
+- ASSIGNED_TO <- [Ticket:QRY-135](../QRY/tickets/QRY-135.md) Export worker goes to the wrong address
+- ASSIGNED_TO <- [Ticket:QRY-145](../QRY/tickets/QRY-145.md) CSV export repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-150](../QRY/tickets/QRY-150.md) Report scheduler has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-163](../QRY/tickets/QRY-163.md) Shared report link drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-19](../QRY/tickets/QRY-19.md) Usage report repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-207](../QRY/tickets/QRY-207.md) Audit log export misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-211](../QRY/tickets/QRY-211.md) Download link is slow for large accounts
+- ASSIGNED_TO <- [Ticket:QRY-215](../QRY/tickets/QRY-215.md) Job queue fails for names with commas
+- ASSIGNED_TO <- [Ticket:QRY-223](../QRY/tickets/QRY-223.md) Shared report link times out at the end of the month
+- ASSIGNED_TO <- [Ticket:QRY-42](../QRY/tickets/QRY-42.md) Report filter ignores the date filter
+- ASSIGNED_TO <- [Ticket:QRY-61](../QRY/tickets/QRY-61.md) Audit log export cuts off long names
+- ASSIGNED_TO <- [Ticket:QRY-70](../QRY/tickets/QRY-70.md) Download link loses the column order
+- ASSIGNED_TO <- [Ticket:QRY-71](../QRY/tickets/QRY-71.md) CSV export uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:QRY-78](../QRY/tickets/QRY-78.md) Job queue drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-8](../QRY/tickets/QRY-8.md) Usage report ignores the date filter
+- ASSIGNED_TO <- [Ticket:QRY-89](../QRY/tickets/QRY-89.md) Download link breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-1](../SRH/tickets/SRH-1.md) Search API ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-101](../SRH/tickets/SRH-101.md) Autocomplete is slow on long queries
+- ASSIGNED_TO <- [Ticket:SRH-126](../SRH/tickets/SRH-126.md) Synonyms list fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-128](../SRH/tickets/SRH-128.md) Search bar breaks on empty results
+- ASSIGNED_TO <- [Ticket:SRH-13](../SRH/tickets/SRH-13.md) Search bar counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-136](../SRH/tickets/SRH-136.md) Search index counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-143](../SRH/tickets/SRH-143.md) Query parser returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-145](../SRH/tickets/SRH-145.md) Result snippet lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-150](../SRH/tickets/SRH-150.md) Search index drops results after page ten
+- ASSIGNED_TO <- [Ticket:SRH-159](../SRH/tickets/SRH-159.md) Search bar times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-175](../SRH/tickets/SRH-175.md) Autocomplete ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-177](../SRH/tickets/SRH-177.md) Result snippet drops results after page ten
+- ASSIGNED_TO <- [Ticket:SRH-195](../SRH/tickets/SRH-195.md) Autocomplete uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-208](../SRH/tickets/SRH-208.md) Search index breaks on emoji
+- ASSIGNED_TO <- [Ticket:SRH-222](../SRH/tickets/SRH-222.md) Search bar lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-23](../SRH/tickets/SRH-23.md) Facet count misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-231](../SRH/tickets/SRH-231.md) Synonyms list crashes on an empty query
+- ASSIGNED_TO <- [Ticket:SRH-233](../SRH/tickets/SRH-233.md) Search bar breaks on emoji
+- ASSIGNED_TO <- [Ticket:SRH-235](../SRH/tickets/SRH-235.md) Spell check times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-3](../SRH/tickets/SRH-3.md) Ranking shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-31](../SRH/tickets/SRH-31.md) Query parser ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-40](../SRH/tickets/SRH-40.md) Result snippet is slow for large accounts
+- ASSIGNED_TO <- [Ticket:SRH-43](../SRH/tickets/SRH-43.md) Ranking ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-47](../SRH/tickets/SRH-47.md) Search index shows stale data
+- ASSIGNED_TO <- [Ticket:SRH-54](../SRH/tickets/SRH-54.md) Search index ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-75](../SRH/tickets/SRH-75.md) Search index fails on a slow network
+- ASSIGNED_TO <- [Ticket:SRH-76](../SRH/tickets/SRH-76.md) CSV export lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-78](../SRH/tickets/SRH-78.md) Query parser uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-80](../SRH/tickets/SRH-80.md) Result snippet uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-92](../SRH/tickets/SRH-92.md) Result snippet is slow on long queries
+- ASSIGNED_TO <- [Ticket:SRH-98](../SRH/tickets/SRH-98.md) Reindex job ignores quoted phrases
+- AUTHORED_BY <- [Commit:000e98ec76](../QRY/commits/000e98ec76.md) QRY-143: speed up the job queue
+- AUTHORED_BY <- [Commit:03fdf71b3f](../SRH/commits/03fdf71b3f.md) Handle the search analytics (SRH-50)
+- AUTHORED_BY <- [Commit:049e5a4c20](../SRH/commits/049e5a4c20.md) SRH-93: retry the autocomplete
+- AUTHORED_BY <- [Commit:10044c7026](../QRY/commits/10044c7026.md) Simplify the report chart (QRY-182, QRY-93)
+- AUTHORED_BY <- [Commit:114973c834](../SRH/commits/114973c834.md) Add a test for the synonyms list (SRH-38, SRH-116)
+- AUTHORED_BY <- [Commit:1580c32b21](../QRY/commits/1580c32b21.md) Clean up the report scheduler (QRY-150)
+- AUTHORED_BY <- [Commit:1ad0061f1d](../QRY/commits/1ad0061f1d.md) Add a test for the usage report (QRY-6)
+- AUTHORED_BY <- [Commit:2379edf5aa](../SRH/commits/2379edf5aa.md) Speed up the query parser (SRH-78)
+- AUTHORED_BY <- [Commit:2f55b4e539](../SRH/commits/2f55b4e539.md) SRH-148: log the search filter
+- AUTHORED_BY <- [Commit:39fed4667e](../SRH/commits/39fed4667e.md) Log search filter handling (SRH-17)
+- AUTHORED_BY <- [Commit:3a093bce59](../QRY/commits/3a093bce59.md) Log export email handling (QRY-198, QRY-128)
+- AUTHORED_BY <- [Commit:409aec09e9](../SRH/commits/409aec09e9.md) Retry the ranking (SRH-62)
+- AUTHORED_BY <- [Commit:436e6670b8](../SRH/commits/436e6670b8.md) SRH-100: clean up the autocomplete
+- AUTHORED_BY <- [Commit:54374d9715](../QRY/commits/54374d9715.md) Add a test for the audit log export (QRY-219)
+- AUTHORED_BY <- [Commit:55c124b63b](../QRY/commits/55c124b63b.md) Add a test for the export email (QRY-95, QRY-119)
+- AUTHORED_BY <- [Commit:58545cc82d](../QRY/commits/58545cc82d.md) Simplify the CSV export (QRY-16, QRY-74)
+- AUTHORED_BY <- [Commit:5b808fde4b](../SRH/commits/5b808fde4b.md) SRH-96, SRH-2: retry the saved search
+- AUTHORED_BY <- [Commit:5d97b93d47](../QRY/commits/5d97b93d47.md) Simplify audit log export handling (QRY-207)
+- AUTHORED_BY <- [Commit:6785699f6b](../QRY/commits/6785699f6b.md) QRY-93: log the report chart
+- AUTHORED_BY <- [Commit:7163598051](../QRY/commits/7163598051.md) Fix CSV export handling (QRY-71)
+- AUTHORED_BY <- [Commit:824d9739ef](../QRY/commits/824d9739ef.md) Add a test for the export email (QRY-68)
+- AUTHORED_BY <- [Commit:85b96d9d99](../SRH/commits/85b96d9d99.md) Retry result snippet handling (SRH-80)
+- AUTHORED_BY <- [Commit:8bed27c552](../SRH/commits/8bed27c552.md) SRH-82: guard the search analytics
+- AUTHORED_BY <- [Commit:a24c7c0fbb](../QRY/commits/a24c7c0fbb.md) Add a test for the download link (QRY-201, QRY-81)
+- AUTHORED_BY <- [Commit:a3b052907f](../QRY/commits/a3b052907f.md) QRY-98: retry the warehouse sync
+- AUTHORED_BY <- [Commit:a65f26bda2](../SRH/commits/a65f26bda2.md) SRH-230: simplify the ranking
+- AUTHORED_BY <- [Commit:a9ce187158](../QRY/commits/a9ce187158.md) Clean up the job queue (QRY-117)
+- AUTHORED_BY <- [Commit:aace05d6e4](../SRH/commits/aace05d6e4.md) SRH-112: simplify the search index
+- AUTHORED_BY <- [Commit:add55b8514](../SRH/commits/add55b8514.md) Guard the spell check (SRH-151, SRH-117)
+- AUTHORED_BY <- [Commit:b502ee2387](../SRH/commits/b502ee2387.md) SRH-112: speed up the search index
+- AUTHORED_BY <- [Commit:b66e5de45e](../SRH/commits/b66e5de45e.md) SRH-26: fix the autocomplete
+- AUTHORED_BY <- [Commit:c0ca5c929b](../QRY/commits/c0ca5c929b.md) Retry export worker handling (QRY-57)
+- AUTHORED_BY <- [Commit:c15f85f6a1](../QRY/commits/c15f85f6a1.md) Add a test for the PDF report (QRY-59)
+- AUTHORED_BY <- [Commit:c1911dbde9](../QRY/commits/c1911dbde9.md) QRY-1: log the report template
+- AUTHORED_BY <- [Commit:c2fd3115f4](../QRY/commits/c2fd3115f4.md) QRY-17: simplify the download link
+- AUTHORED_BY <- [Commit:c46e75ca4d](../SRH/commits/c46e75ca4d.md) SRH-210: speed up the synonyms list
+- AUTHORED_BY <- [Commit:c8d691318d](../QRY/commits/c8d691318d.md) Clean up the report chart (QRY-204)
+- AUTHORED_BY <- [Commit:cd9f3b3d80](../QRY/commits/cd9f3b3d80.md) Refactor export email handling (QRY-128)
+- AUTHORED_BY <- [Commit:ceb5516693](../QRY/commits/ceb5516693.md) QRY-69: simplify the shared report link
+- AUTHORED_BY <- [Commit:cfea5b68bb](../SRH/commits/cfea5b68bb.md) SRH-102, SRH-192: refactor the search bar
+- AUTHORED_BY <- [Commit:d14ba909e6](../SRH/commits/d14ba909e6.md) Add a test for the query parser (SRH-58)
+- AUTHORED_BY <- [Commit:d2a5dd38ca](../QRY/commits/d2a5dd38ca.md) Add a test for the PDF report (QRY-126)
+- AUTHORED_BY <- [Commit:d538de0b41](../QRY/commits/d538de0b41.md) Add a test for the usage report (QRY-104)
+- AUTHORED_BY <- [Commit:d628e15dc6](../QRY/commits/d628e15dc6.md) Add a test for the job queue (QRY-45)
+- AUTHORED_BY <- [Commit:db826395e7](../QRY/commits/db826395e7.md) Refactor the report template (QRY-187)
+- AUTHORED_BY <- [Commit:e2a2a644e2](../SRH/commits/e2a2a644e2.md) Add a test for the synonyms list (SRH-218, SRH-38)
+- AUTHORED_BY <- [Commit:e48a31d141](../QRY/commits/e48a31d141.md) Guard export email handling (QRY-95)
+- AUTHORED_BY <- [Commit:e7697d7c33](../SRH/commits/e7697d7c33.md) SRH-113: handle the search index
+- AUTHORED_BY <- [Commit:e87ce62d00](../SRH/commits/e87ce62d00.md) Add a test for the search bar (SRH-102)
+- AUTHORED_BY <- [Commit:e8afb044aa](../QRY/commits/e8afb044aa.md) Simplify the report template (QRY-1)
+- AUTHORED_BY <- [Commit:e9caded764](../SRH/commits/e9caded764.md) SRH-34: handle the spell check
+- AUTHORED_BY <- [Commit:fa5ca54c04](../SRH/commits/fa5ca54c04.md) Add a test for the search index (SRH-127)
+- AUTHORED_BY <- [Commit:fc828cc5e6](../QRY/commits/fc828cc5e6.md) QRY-8: clean up the usage report
+- AUTHORED_BY <- [Doc:docs/exports/audit-log-export-faq.md](../QRY/docs/audit-log-export-faq.md) Audit log export questions
+- AUTHORED_BY <- [Doc:docs/exports/csv-export-limits.md](../QRY/docs/csv-export-limits.md) CSV export limits
+- AUTHORED_BY <- [Doc:docs/exports/export-worker-faq.md](../QRY/docs/export-worker-faq.md) Export worker questions
+- AUTHORED_BY <- [Doc:docs/exports/shared-report-link-overview.md](../QRY/docs/shared-report-link-overview.md) How the shared report link works
+- AUTHORED_BY <- [Doc:docs/exports/usage-report-debugging.md](../QRY/docs/usage-report-debugging.md) Debugging the usage report
+- AUTHORED_BY <- [Doc:docs/exports/usage-report-limits.md](../QRY/docs/usage-report-limits.md) Usage report limits
+- AUTHORED_BY <- [Doc:docs/search/saved-search-debugging.md](../SRH/docs/saved-search-debugging.md) Debugging the saved search
+- AUTHORED_BY <- [Doc:docs/search/search-analytics-limits.md](../SRH/docs/search-analytics-limits.md) Search analytics limits
+- AUTHORED_BY <- [Doc:docs/search/search-analytics-overview.md](../SRH/docs/search-analytics-overview.md) How the search analytics works
+- AUTHORED_BY <- [Doc:docs/search/search-api-limits.md](../SRH/docs/search-api-limits.md) Search API limits
+- AUTHORED_BY <- [Doc:docs/search/search-bar-debugging.md](../SRH/docs/search-bar-debugging.md) Debugging the search bar
+- AUTHORED_BY <- [Doc:docs/search/search-filter-faq.md](../SRH/docs/search-filter-faq.md) Search filter questions
+- AUTHORED_BY <- [Doc:docs/search/synonyms-list-faq.md](../SRH/docs/synonyms-list-faq.md) Synonyms list questions
+- AUTHORED_BY <- [Doc:docs/search/synonyms-list-overview.md](../SRH/docs/synonyms-list-overview.md) How the synonyms list works
+- DECIDED_BY <- [Decision:D-107](../QRY/decisions/D-107.md) For the report chart, we add an alert before changing anything. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-125](../QRY/decisions/D-125.md) For the report template, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-181](../SRH/decisions/D-181.md) For the synonyms list, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-252](../SRH/decisions/D-252.md) For the search API, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-260](../QRY/decisions/D-260.md) For the CSV export, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-264](../QRY/decisions/D-264.md) For the PDF report, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-288](../SRH/decisions/D-288.md) For the search analytics, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-298](../QRY/decisions/D-298.md) For the Excel export, we rewrite it as a background job.
+- DECIDED_BY <- [Decision:D-301](../SRH/decisions/D-301.md) For the search analytics, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-303](../SRH/decisions/D-303.md) For the search analytics, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-338](../QRY/decisions/D-338.md) For the report filter, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-353](../QRY/decisions/D-353.md) For the job queue, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-362](../QRY/decisions/D-362.md) For the audit log export, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-378](../QRY/decisions/D-378.md) For the Excel export, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-406](../SRH/decisions/D-406.md) For the search index, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-425](../SRH/decisions/D-425.md) For the search API, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-426](../QRY/decisions/D-426.md) For the export worker, we move it to the shared library.
+- DECIDED_BY <- [Decision:D-428](../QRY/decisions/D-428.md) For the CSV export, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-435](../QRY/decisions/D-435.md) For the export email, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-436](../SRH/decisions/D-436.md) For the synonyms list, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-480](../SRH/decisions/D-480.md) For the search filter, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-483](../SRH/decisions/D-483.md) For the search filter, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-490](../SRH/decisions/D-490.md) For the search filter, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-530](../SRH/decisions/D-530.md) For the autocomplete, we remove the option instead of fixing it.
+- DECIDED_BY <- [Decision:D-584](../SRH/decisions/D-584.md) For the search filter, we move it to the shared library.
+- REPORTED_BY <- [Ticket:HLP-23](../HLP/tickets/HLP-23.md) Search bar breaks links to old articles
+- REPORTED_BY <- [Ticket:IDN-189](../IDN/tickets/IDN-189.md) Recovery code expires too early
+- REPORTED_BY <- [Ticket:IDN-198](../IDN/tickets/IDN-198.md) Sign in screen expires too early
+- REPORTED_BY <- [Ticket:LNT-125](../LNT/tickets/LNT-125.md) Photo upload is slow to open
+- REPORTED_BY <- [Ticket:LNT-167](../LNT/tickets/LNT-167.md) Photo upload loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-23](../LNT/tickets/LNT-23.md) Offline cache times out at the end of the month
+- REPORTED_BY <- [Ticket:LNT-60](../LNT/tickets/LNT-60.md) App badge uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-119](../QRY/tickets/QRY-119.md) Export email fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-130](../QRY/tickets/QRY-130.md) Job queue times out at the end of the month
+- REPORTED_BY <- [Ticket:QRY-162](../QRY/tickets/QRY-162.md) Audit log export fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-176](../QRY/tickets/QRY-176.md) Export worker misses the last row
+- REPORTED_BY <- [Ticket:QRY-195](../QRY/tickets/QRY-195.md) Report chart drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-2](../QRY/tickets/QRY-2.md) Warehouse sync retries forever
+- REPORTED_BY <- [Ticket:QRY-213](../QRY/tickets/QRY-213.md) Report chart goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-222](../QRY/tickets/QRY-222.md) Report filter runs after the account is closed
+- REPORTED_BY <- [Ticket:QRY-233](../QRY/tickets/QRY-233.md) Excel export goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-234](../QRY/tickets/QRY-234.md) Audit log export goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-28](../QRY/tickets/QRY-28.md) Job queue shows the wrong totals
+- REPORTED_BY <- [Ticket:QRY-35](../QRY/tickets/QRY-35.md) Download link retries forever
+- REPORTED_BY <- [Ticket:QRY-43](../QRY/tickets/QRY-43.md) CSV export ignores the date filter
+- REPORTED_BY <- [Ticket:QRY-44](../QRY/tickets/QRY-44.md) Usage report cuts off long names
+- REPORTED_BY <- [Ticket:QRY-52](../QRY/tickets/QRY-52.md) Report scheduler times out at the end of the month
+- REPORTED_BY <- [Ticket:QRY-55](../QRY/tickets/QRY-55.md) Warehouse sync fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-79](../QRY/tickets/QRY-79.md) Warehouse sync repeats the header row
+- REPORTED_BY <- [Ticket:QRY-84](../QRY/tickets/QRY-84.md) Report filter goes to the wrong address
+- REPORTED_BY <- [Ticket:QRY-87](../QRY/tickets/QRY-87.md) Export worker shows stale data
+- REPORTED_BY <- [Ticket:QRY-90](../QRY/tickets/QRY-90.md) CSV export fails for names with commas
+- REPORTED_BY <- [Ticket:QRY-99](../QRY/tickets/QRY-99.md) Shared report link misses the last row
+- REPORTED_BY <- [Ticket:SRH-103](../SRH/tickets/SRH-103.md) Search analytics breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-104](../SRH/tickets/SRH-104.md) Facet count crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-113](../SRH/tickets/SRH-113.md) Search index times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-140](../SRH/tickets/SRH-140.md) Search bar ranks old items first
+- REPORTED_BY <- [Ticket:SRH-147](../SRH/tickets/SRH-147.md) Facet count counts archived items
+- REPORTED_BY <- [Ticket:SRH-158](../SRH/tickets/SRH-158.md) Result snippet breaks on emoji
+- REPORTED_BY <- [Ticket:SRH-160](../SRH/tickets/SRH-160.md) Ranking is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-179](../SRH/tickets/SRH-179.md) Saved search drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-182](../SRH/tickets/SRH-182.md) Autocomplete breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-2](../SRH/tickets/SRH-2.md) Saved search counts archived items
+- REPORTED_BY <- [Ticket:SRH-200](../SRH/tickets/SRH-200.md) Search analytics is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-23](../SRH/tickets/SRH-23.md) Facet count misses accented words
+- REPORTED_BY <- [Ticket:SRH-230](../SRH/tickets/SRH-230.md) Ranking fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-231](../SRH/tickets/SRH-231.md) Synonyms list crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-235](../SRH/tickets/SRH-235.md) Spell check times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-238](../SRH/tickets/SRH-238.md) Search bar uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-28](../SRH/tickets/SRH-28.md) Synonyms list ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-29](../SRH/tickets/SRH-29.md) Facet count fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-3](../SRH/tickets/SRH-3.md) Ranking shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-37](../SRH/tickets/SRH-37.md) Autocomplete misses accented words
+- REPORTED_BY <- [Ticket:SRH-45](../SRH/tickets/SRH-45.md) Result snippet times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-53](../SRH/tickets/SRH-53.md) Reindex job drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-7](../SRH/tickets/SRH-7.md) Search analytics counts archived items
+- REPORTED_BY <- [Ticket:TLY-223](../TLY/tickets/TLY-223.md) Payment retry fails on a slow network
+- REVIEWED_BY <- [Commit:006804d7e3](../QRY/commits/006804d7e3.md) Add a test for the shared report link (QRY-69)
+- REVIEWED_BY <- [Commit:0a91ba8dc7](../QRY/commits/0a91ba8dc7.md) Speed up the PDF report (QRY-40)
+- REVIEWED_BY <- [Commit:1723f32556](../SRH/commits/1723f32556.md) SRH-210: guard the synonyms list
+- REVIEWED_BY <- [Commit:1acbb6cf0e](../SRH/commits/1acbb6cf0e.md) Add a test for the search API (SRH-171, SRH-176)
+- REVIEWED_BY <- [Commit:22f052be84](../QRY/commits/22f052be84.md) Simplify report template handling (QRY-1)
+- REVIEWED_BY <- [Commit:2e9667fc0a](../QRY/commits/2e9667fc0a.md) QRY-165: refactor the warehouse sync
+- REVIEWED_BY <- [Commit:2fb9b308a1](../SRH/commits/2fb9b308a1.md) SRH-226: clean up the CSV export
+- REVIEWED_BY <- [Commit:308339a0a3](../QRY/commits/308339a0a3.md) Add a test for the usage report (QRY-82)
+- REVIEWED_BY <- [Commit:314d48089a](../SRH/commits/314d48089a.md) Add a test for the saved search (SRH-166)
+- REVIEWED_BY <- [Commit:3222ea10a7](../SRH/commits/3222ea10a7.md) Log the search filter (SRH-56)
+- REVIEWED_BY <- [Commit:355684a946](../SRH/commits/355684a946.md) SRH-134: guard the result snippet
+- REVIEWED_BY <- [Commit:35ca3840b7](../QRY/commits/35ca3840b7.md) Refactor the report template (QRY-225)
+- REVIEWED_BY <- [Commit:3a026283a0](../SRH/commits/3a026283a0.md) Speed up the query parser (SRH-207)
+- REVIEWED_BY <- [Commit:3cf82f5118](../QRY/commits/3cf82f5118.md) Add a test for the CSV export (QRY-145)
+- REVIEWED_BY <- [Commit:4f3e886552](../QRY/commits/4f3e886552.md) Add a test for the report template (QRY-1)
+- REVIEWED_BY <- [Commit:4f8fd7ef74](../SRH/commits/4f8fd7ef74.md) Handle the reindex job (SRH-173)
+- REVIEWED_BY <- [Commit:56699a0b17](../SRH/commits/56699a0b17.md) Simplify the spell check (SRH-151)
+- REVIEWED_BY <- [Commit:64aa742cd4](../QRY/commits/64aa742cd4.md) Log report template handling (QRY-124)
+- REVIEWED_BY <- [Commit:6c1b808508](../QRY/commits/6c1b808508.md) QRY-137, QRY-204: fix the report chart
+- REVIEWED_BY <- [Commit:77256fe500](../SRH/commits/77256fe500.md) Log result snippet handling (SRH-133, SRH-45)
+- REVIEWED_BY <- [Commit:77afe14d06](../SRH/commits/77afe14d06.md) Speed up the result snippet (SRH-95)
+- REVIEWED_BY <- [Commit:7c1bb4f3c6](../SRH/commits/7c1bb4f3c6.md) SRH-198: handle the spell check
+- REVIEWED_BY <- [Commit:86648c60df](../SRH/commits/86648c60df.md) Clean up the search analytics (SRH-154)
+- REVIEWED_BY <- [Commit:8a6eae7388](../SRH/commits/8a6eae7388.md) Refactor the search index (SRH-54, SRH-178)
+- REVIEWED_BY <- [Commit:8a92a97705](../SRH/commits/8a92a97705.md) Add a test for the facet count (SRH-14)
+- REVIEWED_BY <- [Commit:8bcc6bd7ca](../QRY/commits/8bcc6bd7ca.md) Add a test for the Excel export (QRY-235)
+- REVIEWED_BY <- [Commit:8fdeaad817](../QRY/commits/8fdeaad817.md) QRY-167: log the job queue
+- REVIEWED_BY <- [Commit:931ef157c0](../SRH/commits/931ef157c0.md) Retry the ranking (SRH-43)
+- REVIEWED_BY <- [Commit:99d6c42e3e](../SRH/commits/99d6c42e3e.md) Guard facet count handling (SRH-104)
+- REVIEWED_BY <- [Commit:9eae7b5e9a](../SRH/commits/9eae7b5e9a.md) Refactor the ranking (SRH-230)
+- REVIEWED_BY <- [Commit:a36804a76a](../QRY/commits/a36804a76a.md) QRY-101, QRY-4: fix the shared report link
+- REVIEWED_BY <- [Commit:a868995a68](../QRY/commits/a868995a68.md) Handle the CSV export (QRY-149, QRY-16)
+- REVIEWED_BY <- [Commit:a9f46f225c](../SRH/commits/a9f46f225c.md) Handle ranking handling (SRH-201)
+- REVIEWED_BY <- [Commit:abaa6bd6b3](../QRY/commits/abaa6bd6b3.md) Add a test for the report template (QRY-225)
+- REVIEWED_BY <- [Commit:b09328ccf3](../SRH/commits/b09328ccf3.md) SRH-145: fix the result snippet
+- REVIEWED_BY <- [Commit:b0ae81f6e0](../QRY/commits/b0ae81f6e0.md) Retry shared report link handling (QRY-223)
+- REVIEWED_BY <- [Commit:b0e63e1207](../SRH/commits/b0e63e1207.md) SRH-205: handle the saved search
+- REVIEWED_BY <- [Commit:b8e1d78f94](../QRY/commits/b8e1d78f94.md) Log the shared report link (QRY-231)
+- REVIEWED_BY <- [Commit:b97771d40d](../QRY/commits/b97771d40d.md) QRY-165: retry the warehouse sync
+- REVIEWED_BY <- [Commit:c169228532](../SRH/commits/c169228532.md) Add a test for the facet count (SRH-104)
+- REVIEWED_BY <- [Commit:d6e8100f47](../SRH/commits/d6e8100f47.md) SRH-33: guard the search filter
+- REVIEWED_BY <- [Commit:dce438775f](../SRH/commits/dce438775f.md) Log search analytics handling (SRH-167)
+- REVIEWED_BY <- [Commit:eae229f5ac](../SRH/commits/eae229f5ac.md) Add a test for the ranking (SRH-149)
+- REVIEWED_BY <- [Commit:f32cda1b13](../QRY/commits/f32cda1b13.md) QRY-17, QRY-81: log the download link
+- REVIEWED_BY <- [Commit:f394cf49c1](../QRY/commits/f394cf49c1.md) QRY-21: handle the report scheduler
+- REVIEWED_BY <- [Commit:f83453d9ac](../SRH/commits/f83453d9ac.md) Speed up the search API (SRH-124)
+- REVIEWED_BY <- [Commit:fa5c3828da](../SRH/commits/fa5c3828da.md) Speed up search analytics handling (SRH-55, SRH-105)
+- REVIEWED_BY <- [Commit:fe557bf682](../SRH/commits/fe557bf682.md) SRH-68, SRH-80: handle the result snippet

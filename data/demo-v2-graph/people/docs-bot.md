@@ -1,0 +1,160 @@
+---
+_id: "Person:docs-bot"
+_label: "Person"
+handle: "docs-bot"
+name: "Docs Bot"
+role: "agent"
+---
+
+# docs-bot Docs Bot
+
+Agent. Member of HLP, TLY.
+
+## Links
+
+- MEMBER_OF -> [Project:HLP](../HLP/README.md) Help center
+- MEMBER_OF -> [Project:TLY](../TLY/README.md) Billing
+- ASSIGNED_TO <- [Ticket:HLP-10](../HLP/tickets/HLP-10.md) Status page breaks on empty results
+- ASSIGNED_TO <- [Ticket:HLP-105](../HLP/tickets/HLP-105.md) Help widget loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-108](../HLP/tickets/HLP-108.md) Release notes page shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-115](../HLP/tickets/HLP-115.md) Support inbox shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-12](../HLP/tickets/HLP-12.md) Community forum misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-129](../HLP/tickets/HLP-129.md) Release notes page has broken images
+- ASSIGNED_TO <- [Ticket:HLP-131](../HLP/tickets/HLP-131.md) Reply macro counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-139](../HLP/tickets/HLP-139.md) Translated article shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-140](../HLP/tickets/HLP-140.md) Article feedback breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-142](../HLP/tickets/HLP-142.md) Translated article hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-167](../HLP/tickets/HLP-167.md) Satisfaction survey has broken images
+- ASSIGNED_TO <- [Ticket:HLP-169](../HLP/tickets/HLP-169.md) Help article counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-17](../HLP/tickets/HLP-17.md) Translated article assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-171](../HLP/tickets/HLP-171.md) Contact form goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-172](../HLP/tickets/HLP-172.md) Billing email shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-18](../HLP/tickets/HLP-18.md) Community forum shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-195](../HLP/tickets/HLP-195.md) Help widget goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-2](../HLP/tickets/HLP-2.md) Status page counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-200](../HLP/tickets/HLP-200.md) Help article uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-204](../HLP/tickets/HLP-204.md) Translated article uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-219](../HLP/tickets/HLP-219.md) Billing email shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-224](../HLP/tickets/HLP-224.md) Contact form shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-226](../HLP/tickets/HLP-226.md) Contact form counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-228](../HLP/tickets/HLP-228.md) Community forum fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-233](../HLP/tickets/HLP-233.md) Translated article loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-237](../HLP/tickets/HLP-237.md) Status page ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-238](../HLP/tickets/HLP-238.md) Billing email uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-32](../HLP/tickets/HLP-32.md) Status page assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-33](../HLP/tickets/HLP-33.md) Release notes page shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-37](../HLP/tickets/HLP-37.md) Status page hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-43](../HLP/tickets/HLP-43.md) Article feedback counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-50](../HLP/tickets/HLP-50.md) Chat widget shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-69](../HLP/tickets/HLP-69.md) Reply macro fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-72](../HLP/tickets/HLP-72.md) Support inbox hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-8](../HLP/tickets/HLP-8.md) Contact form hides recent replies
+- ASSIGNED_TO <- [Ticket:HLP-92](../HLP/tickets/HLP-92.md) Help article times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-120](../TLY/tickets/TLY-120.md) Credit note fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-124](../TLY/tickets/TLY-124.md) Tax line ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-128](../TLY/tickets/TLY-128.md) Refund fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-135](../TLY/tickets/TLY-135.md) Invoice PDF is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-137](../TLY/tickets/TLY-137.md) Refund ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-157](../TLY/tickets/TLY-157.md) Proration is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-158](../TLY/tickets/TLY-158.md) Credit note is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-165](../TLY/tickets/TLY-165.md) Credit note breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-17](../TLY/tickets/TLY-17.md) Coupon has the wrong due date
+- ASSIGNED_TO <- [Ticket:TLY-173](../TLY/tickets/TLY-173.md) Dunning email charges the old price
+- ASSIGNED_TO <- [Ticket:TLY-174](../TLY/tickets/TLY-174.md) Receipt counts a trial day twice
+- ASSIGNED_TO <- [Ticket:TLY-177](../TLY/tickets/TLY-177.md) Payment retry shows stale data
+- ASSIGNED_TO <- [Ticket:TLY-19](../TLY/tickets/TLY-19.md) Credit note times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-197](../TLY/tickets/TLY-197.md) Usage meter times out at the end of the month
+- ASSIGNED_TO <- [Ticket:TLY-210](../TLY/tickets/TLY-210.md) Invoice PDF fails on a slow network
+- ASSIGNED_TO <- [Ticket:TLY-233](../TLY/tickets/TLY-233.md) Payout report breaks on empty results
+- ASSIGNED_TO <- [Ticket:TLY-235](../TLY/tickets/TLY-235.md) Coupon rounds the wrong way
+- ASSIGNED_TO <- [Ticket:TLY-40](../TLY/tickets/TLY-40.md) Card update form shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-44](../TLY/tickets/TLY-44.md) Card update form misses the VAT number
+- ASSIGNED_TO <- [Ticket:TLY-47](../TLY/tickets/TLY-47.md) Billing email is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-51](../TLY/tickets/TLY-51.md) Currency rounding ignores the discount
+- ASSIGNED_TO <- [Ticket:TLY-6](../TLY/tickets/TLY-6.md) Payment retry shows the wrong currency
+- ASSIGNED_TO <- [Ticket:TLY-65](../TLY/tickets/TLY-65.md) Currency rounding is slow for large accounts
+- ASSIGNED_TO <- [Ticket:TLY-66](../TLY/tickets/TLY-66.md) Proration uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:TLY-82](../TLY/tickets/TLY-82.md) Tax line fails for some cards
+- ASSIGNED_TO <- [Ticket:TLY-93](../TLY/tickets/TLY-93.md) Card update form shows stale data
+- AUTHORED_BY <- [Commit:0efd4c8e56](../HLP/commits/0efd4c8e56.md) HLP-234: refactor the help article
+- AUTHORED_BY <- [Commit:2bf66cad67](../HLP/commits/2bf66cad67.md) HLP-214, HLP-150: refactor the help article
+- AUTHORED_BY <- [Commit:9b3a4b4f17](../TLY/commits/9b3a4b4f17.md) Clean up the payout report (TLY-185)
+- AUTHORED_BY <- [Commit:a702d64bf8](../HLP/commits/a702d64bf8.md) Refactor community forum handling (HLP-159)
+- AUTHORED_BY <- [Commit:b7440be323](../HLP/commits/b7440be323.md) Add a test for the billing email (HLP-157)
+- AUTHORED_BY <- [Commit:c453b0a874](../HLP/commits/c453b0a874.md) Add a test for the support inbox (HLP-100)
+- AUTHORED_BY <- [Commit:dc7e1a0bbe](../TLY/commits/dc7e1a0bbe.md) Guard the tax line (TLY-234)
+- AUTHORED_BY <- [Commit:e2eae02b30](../HLP/commits/e2eae02b30.md) Speed up the help article (HLP-150, HLP-13)
+- AUTHORED_BY <- [Doc:docs/billing/plan-change-page-overview.md](../TLY/docs/plan-change-page-overview.md) How the plan change page works
+- AUTHORED_BY <- [Doc:docs/billing/refund-limits.md](../TLY/docs/refund-limits.md) Refund limits
+- AUTHORED_BY <- [Doc:docs/billing/tax-line-limits.md](../TLY/docs/tax-line-limits.md) Tax line limits
+- AUTHORED_BY <- [Doc:docs/billing/tax-line-runbook.md](../TLY/docs/tax-line-runbook.md) Tax line runbook
+- AUTHORED_BY <- [Doc:docs/help/billing-email-debugging.md](../HLP/docs/billing-email-debugging.md) Debugging the billing email
+- AUTHORED_BY <- [Doc:docs/help/billing-email-limits.md](../HLP/docs/billing-email-limits.md) Billing email limits
+- AUTHORED_BY <- [Doc:docs/help/help-widget-limits.md](../HLP/docs/help-widget-limits.md) Help widget limits
+- AUTHORED_BY <- [Doc:docs/help/support-inbox-debugging.md](../HLP/docs/support-inbox-debugging.md) Debugging the support inbox
+- REPORTED_BY <- [Ticket:HLP-1](../HLP/tickets/HLP-1.md) Status page goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-100](../HLP/tickets/HLP-100.md) Support inbox breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-102](../HLP/tickets/HLP-102.md) Community forum has broken images
+- REPORTED_BY <- [Ticket:HLP-13](../HLP/tickets/HLP-13.md) Help article goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-133](../HLP/tickets/HLP-133.md) Search bar misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-134](../HLP/tickets/HLP-134.md) Article feedback shows stale data
+- REPORTED_BY <- [Ticket:HLP-14](../HLP/tickets/HLP-14.md) Search bar has broken images
+- REPORTED_BY <- [Ticket:HLP-16](../HLP/tickets/HLP-16.md) Status page shows stale data
+- REPORTED_BY <- [Ticket:HLP-172](../HLP/tickets/HLP-172.md) Billing email shows stale data
+- REPORTED_BY <- [Ticket:HLP-181](../HLP/tickets/HLP-181.md) Status page misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-198](../HLP/tickets/HLP-198.md) Release notes page breaks on empty results
+- REPORTED_BY <- [Ticket:HLP-2](../HLP/tickets/HLP-2.md) Status page counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-200](../HLP/tickets/HLP-200.md) Help article uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-203](../HLP/tickets/HLP-203.md) Support inbox ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-216](../HLP/tickets/HLP-216.md) Chat widget counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-228](../HLP/tickets/HLP-228.md) Community forum fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-233](../HLP/tickets/HLP-233.md) Translated article loses attachments
+- REPORTED_BY <- [Ticket:HLP-234](../HLP/tickets/HLP-234.md) Help article loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-24](../HLP/tickets/HLP-24.md) Satisfaction survey shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-4](../HLP/tickets/HLP-4.md) Release notes page misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-40](../HLP/tickets/HLP-40.md) Chat widget shows stale data
+- REPORTED_BY <- [Ticket:HLP-50](../HLP/tickets/HLP-50.md) Chat widget shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-58](../HLP/tickets/HLP-58.md) Search bar fails on a slow network
+- REPORTED_BY <- [Ticket:HLP-63](../HLP/tickets/HLP-63.md) Help widget loses attachments
+- REPORTED_BY <- [Ticket:HLP-78](../HLP/tickets/HLP-78.md) Reply macro assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-82](../HLP/tickets/HLP-82.md) Billing email counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-84](../HLP/tickets/HLP-84.md) Billing email assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-9](../HLP/tickets/HLP-9.md) Help article has broken images
+- REPORTED_BY <- [Ticket:HLP-99](../HLP/tickets/HLP-99.md) Release notes page assigns the wrong agent
+- REPORTED_BY <- [Ticket:IDN-141](../IDN/tickets/IDN-141.md) Profile page accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-233](../IDN/tickets/IDN-233.md) Sign in screen loops back to the start
+- REPORTED_BY <- [Ticket:IDN-34](../IDN/tickets/IDN-34.md) Sign in screen accepts an expired code
+- REPORTED_BY <- [Ticket:IDN-45](../IDN/tickets/IDN-45.md) Password reset shows the wrong account
+- REPORTED_BY <- [Ticket:LNT-118](../LNT/tickets/LNT-118.md) Share sheet loses its state after rotation
+- REPORTED_BY <- [Ticket:LNT-26](../LNT/tickets/LNT-26.md) Sync banner breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-176](../OPS/tickets/OPS-176.md) Rate limiter fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-215](../OPS/tickets/OPS-215.md) Certificate renewal fails without a clear error
+- REPORTED_BY <- [Ticket:QRY-123](../QRY/tickets/QRY-123.md) Report scheduler shows stale data
+- REPORTED_BY <- [Ticket:QRY-144](../QRY/tickets/QRY-144.md) Usage report has no progress indicator
+- REPORTED_BY <- [Ticket:QRY-15](../QRY/tickets/QRY-15.md) PDF report fonts look blurry when printed
+- REPORTED_BY <- [Ticket:QRY-159](../QRY/tickets/QRY-159.md) Report chart times out at the end of the month
+- REPORTED_BY <- [Ticket:QRY-205](../QRY/tickets/QRY-205.md) Report filter times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-115](../SRH/tickets/SRH-115.md) Autocomplete crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-161](../SRH/tickets/SRH-161.md) CSV export breaks on empty results
+- REPORTED_BY <- [Ticket:TLY-104](../TLY/tickets/TLY-104.md) Tax line counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-11](../TLY/tickets/TLY-11.md) Refund has the wrong due date
+- REPORTED_BY <- [Ticket:TLY-114](../TLY/tickets/TLY-114.md) Invoice PDF rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-116](../TLY/tickets/TLY-116.md) Coupon counts a trial day twice
+- REPORTED_BY <- [Ticket:TLY-120](../TLY/tickets/TLY-120.md) Credit note fails on a slow network
+- REPORTED_BY <- [Ticket:TLY-13](../TLY/tickets/TLY-13.md) VAT is missing on invoices for EU customers
+- REPORTED_BY <- [Ticket:TLY-154](../TLY/tickets/TLY-154.md) Plan change page is slow for large accounts
+- REPORTED_BY <- [Ticket:TLY-164](../TLY/tickets/TLY-164.md) Invoice PDF ignores the discount
+- REPORTED_BY <- [Ticket:TLY-177](../TLY/tickets/TLY-177.md) Payment retry shows stale data
+- REPORTED_BY <- [Ticket:TLY-189](../TLY/tickets/TLY-189.md) Currency rounding shows stale data
+- REPORTED_BY <- [Ticket:TLY-193](../TLY/tickets/TLY-193.md) Invoice PDF charges the old price
+- REPORTED_BY <- [Ticket:TLY-195](../TLY/tickets/TLY-195.md) Refund uses the wrong time zone
+- REPORTED_BY <- [Ticket:TLY-198](../TLY/tickets/TLY-198.md) Payment retry rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-29](../TLY/tickets/TLY-29.md) Usage meter skips zero amounts
+- REPORTED_BY <- [Ticket:TLY-45](../TLY/tickets/TLY-45.md) Plan change page fails for some cards
+- REPORTED_BY <- [Ticket:TLY-50](../TLY/tickets/TLY-50.md) Currency rounding is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-63](../TLY/tickets/TLY-63.md) Coupon is wrong for annual plans
+- REPORTED_BY <- [Ticket:TLY-64](../TLY/tickets/TLY-64.md) Credit note rounds the wrong way
+- REPORTED_BY <- [Ticket:TLY-70](../TLY/tickets/TLY-70.md) Dunning email has the wrong due date
+- REPORTED_BY <- [Ticket:TLY-79](../TLY/tickets/TLY-79.md) Refund fails for some cards
+- REPORTED_BY <- [Ticket:TLY-90](../TLY/tickets/TLY-90.md) Invoice PDF is late by a day
+- REPORTED_BY <- [Ticket:TLY-93](../TLY/tickets/TLY-93.md) Card update form shows stale data

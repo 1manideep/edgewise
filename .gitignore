@@ -43,3 +43,6 @@ ui/packages/*/dist/
 explorer/node_modules/
 explorer/dist/
 explorer/shots/
+
+# Bench tools (the relate binary, installed by edgewise bench install-relate)
+.bench-tools/

@@ -1,0 +1,136 @@
+---
+_id: "Person:release-bot"
+_label: "Person"
+handle: "release-bot"
+name: "Release Bot"
+role: "agent"
+---
+
+# release-bot Release Bot
+
+Agent. Member of OPS, QRY.
+
+## Links
+
+- MEMBER_OF -> [Project:OPS](../OPS/README.md) Platform and deploys
+- MEMBER_OF -> [Project:QRY](../QRY/README.md) Exports and reports
+- ASSIGNED_TO <- [Ticket:OPS-1](../OPS/tickets/OPS-1.md) Staging cluster uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:OPS-104](../OPS/tickets/OPS-104.md) Job queue times out at the end of the month
+- ASSIGNED_TO <- [Ticket:OPS-112](../OPS/tickets/OPS-112.md) Load balancer drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-134](../OPS/tickets/OPS-134.md) Job queue alerts too often
+- ASSIGNED_TO <- [Ticket:OPS-143](../OPS/tickets/OPS-143.md) Deploy pipeline fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-150](../OPS/tickets/OPS-150.md) Certificate renewal times out at the end of the month
+- ASSIGNED_TO <- [Ticket:OPS-156](../OPS/tickets/OPS-156.md) Rate limiter misses one region
+- ASSIGNED_TO <- [Ticket:OPS-164](../OPS/tickets/OPS-164.md) Build cache is slow for large accounts
+- ASSIGNED_TO <- [Ticket:OPS-174](../OPS/tickets/OPS-174.md) Load balancer rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-175](../OPS/tickets/OPS-175.md) Log shipping loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-178](../OPS/tickets/OPS-178.md) Certificate renewal keeps old secrets
+- ASSIGNED_TO <- [Ticket:OPS-191](../OPS/tickets/OPS-191.md) Job queue runs out of disk
+- ASSIGNED_TO <- [Ticket:OPS-20](../OPS/tickets/OPS-20.md) Alert rule breaks on empty results
+- ASSIGNED_TO <- [Ticket:OPS-202](../OPS/tickets/OPS-202.md) Database backup fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-203](../OPS/tickets/OPS-203.md) Job queue skips the health check
+- ASSIGNED_TO <- [Ticket:OPS-217](../OPS/tickets/OPS-217.md) Certificate renewal fails on a slow network
+- ASSIGNED_TO <- [Ticket:OPS-225](../OPS/tickets/OPS-225.md) Secrets store alerts too often
+- ASSIGNED_TO <- [Ticket:OPS-235](../OPS/tickets/OPS-235.md) Deploy pipeline loses logs during a deploy
+- ASSIGNED_TO <- [Ticket:OPS-24](../OPS/tickets/OPS-24.md) Log shipping rolls back too late
+- ASSIGNED_TO <- [Ticket:OPS-26](../OPS/tickets/OPS-26.md) Log shipping alerts too often
+- ASSIGNED_TO <- [Ticket:OPS-35](../OPS/tickets/OPS-35.md) Certificate renewal is slow for large accounts
+- ASSIGNED_TO <- [Ticket:OPS-6](../OPS/tickets/OPS-6.md) Secrets store shows stale data
+- ASSIGNED_TO <- [Ticket:OPS-60](../OPS/tickets/OPS-60.md) Build cache alerts too often
+- ASSIGNED_TO <- [Ticket:OPS-72](../OPS/tickets/OPS-72.md) Staging cluster fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-82](../OPS/tickets/OPS-82.md) Rate limiter drops jobs during restarts
+- ASSIGNED_TO <- [Ticket:OPS-91](../OPS/tickets/OPS-91.md) Database backup retries forever
+- ASSIGNED_TO <- [Ticket:OPS-95](../OPS/tickets/OPS-95.md) Certificate renewal skips the health check
+- ASSIGNED_TO <- [Ticket:OPS-97](../OPS/tickets/OPS-97.md) Worker pool fails without a clear error
+- ASSIGNED_TO <- [Ticket:OPS-98](../OPS/tickets/OPS-98.md) Certificate renewal alerts too often
+- ASSIGNED_TO <- [Ticket:QRY-102](../QRY/tickets/QRY-102.md) Usage report fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-122](../QRY/tickets/QRY-122.md) Report template has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-123](../QRY/tickets/QRY-123.md) Report scheduler shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-127](../QRY/tickets/QRY-127.md) CSV export runs after the account is closed
+- ASSIGNED_TO <- [Ticket:QRY-137](../QRY/tickets/QRY-137.md) Report chart misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-138](../QRY/tickets/QRY-138.md) Download link repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-143](../QRY/tickets/QRY-143.md) Job queue misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-151](../QRY/tickets/QRY-151.md) Report scheduler drops rows with empty cells
+- ASSIGNED_TO <- [Ticket:QRY-153](../QRY/tickets/QRY-153.md) Warehouse sync shows stale data
+- ASSIGNED_TO <- [Ticket:QRY-169](../QRY/tickets/QRY-169.md) PDF report times out at the end of the month
+- ASSIGNED_TO <- [Ticket:QRY-184](../QRY/tickets/QRY-184.md) Warehouse sync has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-186](../QRY/tickets/QRY-186.md) Report chart fails on a slow network
+- ASSIGNED_TO <- [Ticket:QRY-198](../QRY/tickets/QRY-198.md) Export email breaks on empty results
+- ASSIGNED_TO <- [Ticket:QRY-21](../QRY/tickets/QRY-21.md) Report scheduler ignores the date filter
+- ASSIGNED_TO <- [Ticket:QRY-218](../QRY/tickets/QRY-218.md) Job queue has no progress indicator
+- ASSIGNED_TO <- [Ticket:QRY-236](../QRY/tickets/QRY-236.md) Usage report misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-26](../QRY/tickets/QRY-26.md) Excel export shows the wrong totals
+- ASSIGNED_TO <- [Ticket:QRY-39](../QRY/tickets/QRY-39.md) Report template loses the column order
+- ASSIGNED_TO <- [Ticket:QRY-59](../QRY/tickets/QRY-59.md) PDF report misses the last row
+- ASSIGNED_TO <- [Ticket:QRY-85](../QRY/tickets/QRY-85.md) Excel export repeats the header row
+- ASSIGNED_TO <- [Ticket:QRY-90](../QRY/tickets/QRY-90.md) CSV export fails for names with commas
+- ASSIGNED_TO <- [Ticket:QRY-98](../QRY/tickets/QRY-98.md) Warehouse sync misses the last row
+- AUTHORED_BY <- [Commit:01a1c22b90](../OPS/commits/01a1c22b90.md) Add a test for the canary deploy (OPS-121, OPS-109)
+- AUTHORED_BY <- [Commit:142f7254b1](../QRY/commits/142f7254b1.md) Fix Excel export handling (QRY-227)
+- AUTHORED_BY <- [Commit:22b886e379](../OPS/commits/22b886e379.md) OPS-42, OPS-140: retry the status page
+- AUTHORED_BY <- [Commit:2afd0d56fe](../OPS/commits/2afd0d56fe.md) OPS-35: handle the certificate renewal
+- AUTHORED_BY <- [Commit:63760cfb09](../OPS/commits/63760cfb09.md) Simplify the load balancer (OPS-76, OPS-53)
+- AUTHORED_BY <- [Commit:66ad2180d9](../OPS/commits/66ad2180d9.md) Refactor the status page (OPS-189, OPS-224)
+- AUTHORED_BY <- [Commit:88eb685fb6](../QRY/commits/88eb685fb6.md) Simplify the shared report link (QRY-189)
+- AUTHORED_BY <- [Commit:b74fa31623](../OPS/commits/b74fa31623.md) Log the secrets store (OPS-225, OPS-7)
+- AUTHORED_BY <- [Commit:c570f85a42](../OPS/commits/c570f85a42.md) Add a test for the secrets store (OPS-171)
+- AUTHORED_BY <- [Commit:ea11a1234b](../OPS/commits/ea11a1234b.md) Guard deploy pipeline handling (OPS-238)
+- AUTHORED_BY <- [Commit:f0b749482a](../OPS/commits/f0b749482a.md) Handle load balancer handling (OPS-198, OPS-199)
+- AUTHORED_BY <- [Commit:fc253feb23](../QRY/commits/fc253feb23.md) Add a test for the usage report (QRY-104)
+- REPORTED_BY <- [Ticket:HLP-219](../HLP/tickets/HLP-219.md) Billing email shows English to everyone
+- REPORTED_BY <- [Ticket:LNT-151](../LNT/tickets/LNT-151.md) Sign in screen crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-48](../LNT/tickets/LNT-48.md) Share sheet signs the user out
+- REPORTED_BY <- [Ticket:LNT-62](../LNT/tickets/LNT-62.md) Home widget is slow for large accounts
+- REPORTED_BY <- [Ticket:LNT-82](../LNT/tickets/LNT-82.md) Sync banner drains the battery
+- REPORTED_BY <- [Ticket:OPS-115](../OPS/tickets/OPS-115.md) Build cache misses one region
+- REPORTED_BY <- [Ticket:OPS-123](../OPS/tickets/OPS-123.md) Rate limiter skips the health check
+- REPORTED_BY <- [Ticket:OPS-146](../OPS/tickets/OPS-146.md) Secrets store keeps old secrets
+- REPORTED_BY <- [Ticket:OPS-154](../OPS/tickets/OPS-154.md) Staging cluster loses logs during a deploy
+- REPORTED_BY <- [Ticket:OPS-158](../OPS/tickets/OPS-158.md) Certificate renewal runs out of disk
+- REPORTED_BY <- [Ticket:OPS-172](../OPS/tickets/OPS-172.md) Canary deploy shows stale data
+- REPORTED_BY <- [Ticket:OPS-175](../OPS/tickets/OPS-175.md) Log shipping loses logs during a deploy
+- REPORTED_BY <- [Ticket:OPS-186](../OPS/tickets/OPS-186.md) Staging cluster retries forever
+- REPORTED_BY <- [Ticket:OPS-19](../OPS/tickets/OPS-19.md) Job queue retries forever
+- REPORTED_BY <- [Ticket:OPS-2](../OPS/tickets/OPS-2.md) Disk cleanup job fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-201](../OPS/tickets/OPS-201.md) Build cache starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-217](../OPS/tickets/OPS-217.md) Certificate renewal fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-23](../OPS/tickets/OPS-23.md) Disk cleanup job is slow for large accounts
+- REPORTED_BY <- [Ticket:OPS-240](../OPS/tickets/OPS-240.md) Alert rule runs out of disk
+- REPORTED_BY <- [Ticket:OPS-26](../OPS/tickets/OPS-26.md) Log shipping alerts too often
+- REPORTED_BY <- [Ticket:OPS-30](../OPS/tickets/OPS-30.md) Secrets store fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-49](../OPS/tickets/OPS-49.md) Secrets store starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-53](../OPS/tickets/OPS-53.md) Load balancer breaks on empty results
+- REPORTED_BY <- [Ticket:OPS-69](../OPS/tickets/OPS-69.md) Job queue starts before the database is ready
+- REPORTED_BY <- [Ticket:OPS-80](../OPS/tickets/OPS-80.md) Database backup fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-92](../OPS/tickets/OPS-92.md) Log shipping is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-106](../QRY/tickets/QRY-106.md) Export worker drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-111](../QRY/tickets/QRY-111.md) Shared report link repeats the header row
+- REPORTED_BY <- [Ticket:QRY-115](../QRY/tickets/QRY-115.md) Report filter shows the wrong totals
+- REPORTED_BY <- [Ticket:QRY-117](../QRY/tickets/QRY-117.md) Job queue repeats the header row
+- REPORTED_BY <- [Ticket:QRY-134](../QRY/tickets/QRY-134.md) Report template fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-136](../QRY/tickets/QRY-136.md) Job queue retries forever
+- REPORTED_BY <- [Ticket:QRY-139](../QRY/tickets/QRY-139.md) Export worker loses the column order
+- REPORTED_BY <- [Ticket:QRY-141](../QRY/tickets/QRY-141.md) Export email shows stale data
+- REPORTED_BY <- [Ticket:QRY-153](../QRY/tickets/QRY-153.md) Warehouse sync shows stale data
+- REPORTED_BY <- [Ticket:QRY-158](../QRY/tickets/QRY-158.md) Export email cuts off long names
+- REPORTED_BY <- [Ticket:QRY-179](../QRY/tickets/QRY-179.md) Export worker fails on a slow network
+- REPORTED_BY <- [Ticket:QRY-192](../QRY/tickets/QRY-192.md) PDF report loses the column order
+- REPORTED_BY <- [Ticket:QRY-198](../QRY/tickets/QRY-198.md) Export email breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-204](../QRY/tickets/QRY-204.md) Report chart uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-21](../QRY/tickets/QRY-21.md) Report scheduler ignores the date filter
+- REPORTED_BY <- [Ticket:QRY-210](../QRY/tickets/QRY-210.md) PDF report shows stale data
+- REPORTED_BY <- [Ticket:QRY-229](../QRY/tickets/QRY-229.md) Job queue loses the column order
+- REPORTED_BY <- [Ticket:QRY-232](../QRY/tickets/QRY-232.md) PDF report shows the wrong totals
+- REPORTED_BY <- [Ticket:QRY-48](../QRY/tickets/QRY-48.md) CSV export misses the last row
+- REPORTED_BY <- [Ticket:QRY-57](../QRY/tickets/QRY-57.md) Export worker cuts off long names
+- REPORTED_BY <- [Ticket:QRY-59](../QRY/tickets/QRY-59.md) PDF report misses the last row
+- REPORTED_BY <- [Ticket:QRY-67](../QRY/tickets/QRY-67.md) Report filter drops rows with empty cells
+- REPORTED_BY <- [Ticket:QRY-71](../QRY/tickets/QRY-71.md) CSV export uses the wrong time zone
+- REPORTED_BY <- [Ticket:QRY-8](../QRY/tickets/QRY-8.md) Usage report ignores the date filter
+- REPORTED_BY <- [Ticket:QRY-82](../QRY/tickets/QRY-82.md) Usage report runs after the account is closed
+- REPORTED_BY <- [Ticket:QRY-83](../QRY/tickets/QRY-83.md) Report filter is slow for large accounts
+- REPORTED_BY <- [Ticket:QRY-89](../QRY/tickets/QRY-89.md) Download link breaks on empty results
+- REPORTED_BY <- [Ticket:QRY-9](../QRY/tickets/QRY-9.md) Job queue drops jobs during deploys
+- REPORTED_BY <- [Ticket:QRY-94](../QRY/tickets/QRY-94.md) Report scheduler misses the last row
+- REPORTED_BY <- [Ticket:TLY-205](../TLY/tickets/TLY-205.md) Plan change page charges the old price
+- REPORTED_BY <- [Ticket:TLY-68](../TLY/tickets/TLY-68.md) Tax line is slow for large accounts

@@ -1,0 +1,129 @@
+---
+_id: "Person:maren"
+_label: "Person"
+handle: "maren"
+name: "Maren Stillbrook"
+role: "human"
+---
+
+# maren Maren Stillbrook
+
+Human. Member of LDR.
+
+## Links
+
+- MEMBER_OF -> [Project:LDR](../LDR/README.md) (private) Leadership
+- ASSIGNED_TO <- [Ticket:LDR-101](../LDR/tickets/LDR-101.md) (private) Budget sign-off for the search filter work in Search (plan Bramquist)
+- ASSIGNED_TO <- [Ticket:LDR-107](../LDR/tickets/LDR-107.md) (private) Approve plan Aldervane: new laptops for the mobile team
+- ASSIGNED_TO <- [Ticket:LDR-119](../LDR/tickets/LDR-119.md) (private) Renew the office lease contract (plan Ostravelle)
+- ASSIGNED_TO <- [Ticket:LDR-14](../LDR/tickets/LDR-14.md) (private) The partner pilot under plan Dellarion needs the account deletion fixed first
+- ASSIGNED_TO <- [Ticket:LDR-22](../LDR/tickets/LDR-22.md) (private) Contract change needed before the status page fix ships (plan Perimore)
+- ASSIGNED_TO <- [Ticket:LDR-31](../LDR/tickets/LDR-31.md) (private) Partner pilot under plan Nellacourt: pricing
+- ASSIGNED_TO <- [Ticket:LDR-40](../LDR/tickets/LDR-40.md) (private) Board update on Accounts and sign-in (plan Wenderquay)
+- ASSIGNED_TO <- [Ticket:LDR-46](../LDR/tickets/LDR-46.md) (private) Contract change needed before the download link fix ships (plan Ulvermere)
+- ASSIGNED_TO <- [Ticket:LDR-47](../LDR/tickets/LDR-47.md) (private) Hiring plan Lisseraine for Help center
+- ASSIGNED_TO <- [Ticket:LDR-55](../LDR/tickets/LDR-55.md) (private) Salary review for Help center (plan Varrowind)
+- ASSIGNED_TO <- [Ticket:LDR-56](../LDR/tickets/LDR-56.md) (private) Hiring plan Kelvarin for Mobile app
+- ASSIGNED_TO <- [Ticket:LDR-63](../LDR/tickets/LDR-63.md) (private) Renew the design tools contract (plan Ostravelle)
+- ASSIGNED_TO <- [Ticket:LDR-66](../LDR/tickets/LDR-66.md) (private) Board asks about the ranking problems in Search (plan Quillon)
+- ASSIGNED_TO <- [Ticket:LDR-70](../LDR/tickets/LDR-70.md) (private) Partner pilot under plan Ulvermere: legal review
+- ASSIGNED_TO <- [Ticket:LDR-75](../LDR/tickets/LDR-75.md) (private) Salary review for Mobile app (plan Sablethorn)
+- ASSIGNED_TO <- [Ticket:LDR-81](../LDR/tickets/LDR-81.md) (private) Hiring plan Xanthelle for Accounts and sign-in
+- ASSIGNED_TO <- [Ticket:LDR-84](../LDR/tickets/LDR-84.md) (private) Reorg draft for plan Isteroth: Accounts and sign-in and Help center
+- ASSIGNED_TO <- [Ticket:LDR-86](../LDR/tickets/LDR-86.md) (private) Hiring plan Isteroth for Billing
+- ASSIGNED_TO <- [Ticket:LDR-99](../LDR/tickets/LDR-99.md) (private) Offer for the product designer candidate (plan Lisseraine)
+- AUTHORED_BY <- [Commit:65dd699a1c](../LDR/commits/65dd699a1c.md) (private) Add notes for plan Quillon (LDR-64, LDR-91)
+- AUTHORED_BY <- [Commit:6824003041](../LDR/commits/6824003041.md) (private) Record the plan Emberwick decision (LDR-33, LDR-24)
+- AUTHORED_BY <- [Commit:7d4ec6efb8](../LDR/commits/7d4ec6efb8.md) (private) Update the plan Xanthelle sheet (LDR-48)
+- AUTHORED_BY <- [Commit:868068d33e](../LDR/commits/868068d33e.md) (private) Record the plan Wenderquay decision (LDR-49)
+- AUTHORED_BY <- [Commit:9b26dc3e97](../LDR/commits/9b26dc3e97.md) (private) Update the plan Mordessa sheet (LDR-110)
+- AUTHORED_BY <- [Commit:cd0b7f3b0d](../LDR/commits/cd0b7f3b0d.md) (private) Record the plan Fennovar decision (LDR-11)
+- AUTHORED_BY <- [Commit:f74d663bf1](../LDR/commits/f74d663bf1.md) (private) Add notes for plan Vessaro (LDR-95)
+- AUTHORED_BY <- [Doc:docs/leadership/board-xanthelle.md](../LDR/docs/board-xanthelle.md) (private) Board notes on plan Xanthelle
+- AUTHORED_BY <- [Doc:docs/leadership/board-zephranne.md](../LDR/docs/board-zephranne.md) (private) Board notes on plan Zephranne
+- AUTHORED_BY <- [Doc:docs/leadership/contract-corvantis.md](../LDR/docs/contract-corvantis.md) (private) Contract notes for plan Corvantis
+- AUTHORED_BY <- [Doc:docs/leadership/contract-mordessa.md](../LDR/docs/contract-mordessa.md) (private) Contract notes for plan Mordessa
+- AUTHORED_BY <- [Doc:docs/leadership/contract-thistlecove.md](../LDR/docs/contract-thistlecove.md) (private) Contract notes for plan Thistlecove
+- AUTHORED_BY <- [Doc:docs/leadership/hiring-dunvarrow.md](../LDR/docs/hiring-dunvarrow.md) (private) Hiring plan Dunvarrow
+- AUTHORED_BY <- [Doc:docs/leadership/pilot-lisseraine.md](../LDR/docs/pilot-lisseraine.md) (private) Partner pilot under plan Lisseraine
+- AUTHORED_BY <- [Doc:docs/leadership/plan-tamberlyn-budget.md](../LDR/docs/plan-tamberlyn-budget.md) (private) Plan Tamberlyn: budget notes
+- AUTHORED_BY <- [Doc:docs/leadership/worker-pool-budget.md](../LDR/docs/worker-pool-budget.md) (private) Plan Tamberlyn: worker pool budget
+- DECIDED_BY <- [Decision:D-122](../LDR/decisions/D-122.md) (private) Plan Rovanelle: we delay it to next quarter.
+- DECIDED_BY <- [Decision:D-215](../LDR/decisions/D-215.md) (private) Plan Saffrenwold: we delay it to next quarter.
+- DECIDED_BY <- [Decision:D-358](../LDR/decisions/D-358.md) (private) Plan Dunvarrow: we renew for one year only.
+- DECIDED_BY <- [Decision:D-361](../LDR/decisions/D-361.md) (private) Plan Calvenna: we move the money from the conference budget.
+- DECIDED_BY <- [Decision:D-44](../LDR/decisions/D-44.md) (private) Plan Tamberlyn: we approve the second worker pool for one quarter, then review.
+- DECIDED_BY <- [Decision:D-440](../LDR/decisions/D-440.md) (private) Plan Dunvarrow: we approve it as proposed. The contract number is GARNET-6576.
+- DECIDED_BY <- [Decision:D-501](../LDR/decisions/D-501.md) (private) Plan Isteroth: we ask for a second quote first.
+- DECIDED_BY <- [Decision:D-540](../LDR/decisions/D-540.md) (private) Plan Ondrevar: we approve it as proposed. The offer is filed under OSPREY-7559.
+- REPORTED_BY <- [Ticket:LDR-100](../LDR/tickets/LDR-100.md) (private) Escalation from the partner pilot under plan Lisseraine about the session token
+- REPORTED_BY <- [Ticket:LDR-101](../LDR/tickets/LDR-101.md) (private) Budget sign-off for the search filter work in Search (plan Bramquist)
+- REPORTED_BY <- [Ticket:LDR-103](../LDR/tickets/LDR-103.md) (private) Budget sign-off for the status page work in Platform and deploys (plan Bramquist)
+- REPORTED_BY <- [Ticket:LDR-105](../LDR/tickets/LDR-105.md) (private) Approve plan Ulvermere: a second support shift
+- REPORTED_BY <- [Ticket:LDR-106](../LDR/tickets/LDR-106.md) (private) Renew the email delivery contract (plan Thistlecove)
+- REPORTED_BY <- [Ticket:LDR-109](../LDR/tickets/LDR-109.md) (private) Board update on Help center (plan Sablethorn)
+- REPORTED_BY <- [Ticket:LDR-113](../LDR/tickets/LDR-113.md) (private) Partner pilot under plan Kelvarin: legal review
+- REPORTED_BY <- [Ticket:LDR-117](../LDR/tickets/LDR-117.md) (private) Escalation from the partner pilot under plan Mordessa about the session token
+- REPORTED_BY <- [Ticket:LDR-12](../LDR/tickets/LDR-12.md) (private) Plan Ondrevar launch waits on the app badge in Mobile app
+- REPORTED_BY <- [Ticket:LDR-17](../LDR/tickets/LDR-17.md) (private) Renew the hosting contract (plan Quillon)
+- REPORTED_BY <- [Ticket:LDR-18](../LDR/tickets/LDR-18.md) (private) Renew the payment provider contract (plan Halvorine)
+- REPORTED_BY <- [Ticket:LDR-24](../LDR/tickets/LDR-24.md) (private) Plan Ostravelle launch waits on the export worker in Exports and reports
+- REPORTED_BY <- [Ticket:LDR-26](../LDR/tickets/LDR-26.md) (private) Contract change needed before the shared report link fix ships (plan Caskaline)
+- REPORTED_BY <- [Ticket:LDR-3](../LDR/tickets/LDR-3.md) (private) Partner pilot under plan Tirrenwold: go or no go
+- REPORTED_BY <- [Ticket:LDR-31](../LDR/tickets/LDR-31.md) (private) Partner pilot under plan Nellacourt: pricing
+- REPORTED_BY <- [Ticket:LDR-33](../LDR/tickets/LDR-33.md) (private) The partner pilot under plan Emberwick needs the export worker fixed first
+- REPORTED_BY <- [Ticket:LDR-34](../LDR/tickets/LDR-34.md) (private) The partner pilot under plan Kelvarin needs the credit note fixed first
+- REPORTED_BY <- [Ticket:LDR-35](../LDR/tickets/LDR-35.md) (private) Salary review for Accounts and sign-in (plan Lunaveil)
+- REPORTED_BY <- [Ticket:LDR-37](../LDR/tickets/LDR-37.md) (private) Board asks about the dunning email problems in Billing (plan Xanthelle)
+- REPORTED_BY <- [Ticket:LDR-4](../LDR/tickets/LDR-4.md) (private) Approve plan Tamberlyn: a second worker pool for exports
+- REPORTED_BY <- [Ticket:LDR-40](../LDR/tickets/LDR-40.md) (private) Board update on Accounts and sign-in (plan Wenderquay)
+- REPORTED_BY <- [Ticket:LDR-42](../LDR/tickets/LDR-42.md) (private) Hiring plan Perimore for Mobile app
+- REPORTED_BY <- [Ticket:LDR-43](../LDR/tickets/LDR-43.md) (private) Approve plan Orrindel: the conference budget
+- REPORTED_BY <- [Ticket:LDR-46](../LDR/tickets/LDR-46.md) (private) Contract change needed before the download link fix ships (plan Ulvermere)
+- REPORTED_BY <- [Ticket:LDR-48](../LDR/tickets/LDR-48.md) (private) The partner pilot under plan Xanthelle needs the update prompt fixed first
+- REPORTED_BY <- [Ticket:LDR-50](../LDR/tickets/LDR-50.md) (private) Plan Bramquist launch waits on the article feedback in Help center
+- REPORTED_BY <- [Ticket:LDR-52](../LDR/tickets/LDR-52.md) (private) Reorg draft for plan Varrowind: Accounts and sign-in and Exports and reports
+- REPORTED_BY <- [Ticket:LDR-54](../LDR/tickets/LDR-54.md) (private) Salary review for Billing (plan Rovanelle) (follow-up)
+- REPORTED_BY <- [Ticket:LDR-57](../LDR/tickets/LDR-57.md) (private) Approve plan Emberwick: the conference budget
+- REPORTED_BY <- [Ticket:LDR-58](../LDR/tickets/LDR-58.md) (private) Renew the translation contract (plan Xanthelle)
+- REPORTED_BY <- [Ticket:LDR-60](../LDR/tickets/LDR-60.md) (private) Escalation from the partner pilot under plan Wenderquay about the offline cache
+- REPORTED_BY <- [Ticket:LDR-62](../LDR/tickets/LDR-62.md) (private) Salary review for Mobile app (plan Ostravelle)
+- REPORTED_BY <- [Ticket:LDR-63](../LDR/tickets/LDR-63.md) (private) Renew the design tools contract (plan Ostravelle)
+- REPORTED_BY <- [Ticket:LDR-64](../LDR/tickets/LDR-64.md) (private) Board asks about the secrets store problems in Platform and deploys (plan Quillon)
+- REPORTED_BY <- [Ticket:LDR-65](../LDR/tickets/LDR-65.md) (private) Board update on Accounts and sign-in (plan Aldervane)
+- REPORTED_BY <- [Ticket:LDR-67](../LDR/tickets/LDR-67.md) (private) The partner pilot under plan Quenterly needs the alert rule fixed first
+- REPORTED_BY <- [Ticket:LDR-69](../LDR/tickets/LDR-69.md) (private) Escalation from the partner pilot under plan Dunvarrow about the invoice PDF
+- REPORTED_BY <- [Ticket:LDR-7](../LDR/tickets/LDR-7.md) (private) Plan Calvenna launch waits on the search bar in Help center
+- REPORTED_BY <- [Ticket:LDR-70](../LDR/tickets/LDR-70.md) (private) Partner pilot under plan Ulvermere: legal review
+- REPORTED_BY <- [Ticket:LDR-71](../LDR/tickets/LDR-71.md) (private) Hiring plan Varrowind for Exports and reports
+- REPORTED_BY <- [Ticket:LDR-72](../LDR/tickets/LDR-72.md) (private) Board update on Help center (plan Marquelle)
+- REPORTED_BY <- [Ticket:LDR-73](../LDR/tickets/LDR-73.md) (private) Salary review for Exports and reports (plan Lisseraine)
+- REPORTED_BY <- [Ticket:LDR-77](../LDR/tickets/LDR-77.md) (private) Hiring plan Rovanelle for Help center
+- REPORTED_BY <- [Ticket:LDR-78](../LDR/tickets/LDR-78.md) (private) Approve plan Lunaveil: the security audit
+- REPORTED_BY <- [Ticket:LDR-8](../LDR/tickets/LDR-8.md) (private) Escalation from the partner pilot under plan Mordessa about the billing email
+- REPORTED_BY <- [Ticket:LDR-80](../LDR/tickets/LDR-80.md) (private) Contract change needed before the role editor fix ships (plan Nellacourt)
+- REPORTED_BY <- [Ticket:LDR-81](../LDR/tickets/LDR-81.md) (private) Hiring plan Xanthelle for Accounts and sign-in
+- REPORTED_BY <- [Ticket:LDR-83](../LDR/tickets/LDR-83.md) (private) Hire for the canary deploy rewrite in Platform and deploys (plan Yarrowmede)
+- REPORTED_BY <- [Ticket:LDR-85](../LDR/tickets/LDR-85.md) (private) Contract change needed before the account deletion fix ships (plan Yarrowmede)
+- REPORTED_BY <- [Ticket:LDR-87](../LDR/tickets/LDR-87.md) (private) Plan Emberwick launch waits on the chat widget in Help center
+- REPORTED_BY <- [Ticket:LDR-88](../LDR/tickets/LDR-88.md) (private) Partner pilot under plan Everlune: legal review
+- REPORTED_BY <- [Ticket:LDR-90](../LDR/tickets/LDR-90.md) (private) Hire for the rate limiter rewrite in Platform and deploys (plan Ondrevar)
+- REPORTED_BY <- [Ticket:LDR-92](../LDR/tickets/LDR-92.md) (private) Partner pilot under plan Fennovar: pricing
+- REPORTED_BY <- [Ticket:LDR-93](../LDR/tickets/LDR-93.md) (private) Reorg draft for plan Ostravelle: Billing and Exports and reports
+- REPORTED_BY <- [Ticket:LDR-96](../LDR/tickets/LDR-96.md) (private) Plan Vessaro launch waits on the worker pool in Platform and deploys
+- REPORTED_BY <- [Ticket:LDR-97](../LDR/tickets/LDR-97.md) (private) Plan Ulvermere launch waits on the staging cluster in Platform and deploys
+- REPORTED_BY <- [Ticket:LDR-99](../LDR/tickets/LDR-99.md) (private) Offer for the product designer candidate (plan Lisseraine)
+- REVIEWED_BY <- [Commit:022779fd59](../LDR/commits/022779fd59.md) (private) Add notes for plan Lunaveil (LDR-78, LDR-73)
+- REVIEWED_BY <- [Commit:3617fe6f8d](../LDR/commits/3617fe6f8d.md) (private) Record the plan Rovanelle decision (LDR-6)
+- REVIEWED_BY <- [Commit:372e92b6ca](../LDR/commits/372e92b6ca.md) (private) Update the plan Saffrenwold sheet (LDR-104)
+- REVIEWED_BY <- [Commit:5da9ed28d4](../LDR/commits/5da9ed28d4.md) (private) Record the plan Vessaro decision (LDR-91)
+- REVIEWED_BY <- [Commit:60b60c740a](../LDR/commits/60b60c740a.md) (private) Record the plan Corvantis decision (LDR-114)
+- REVIEWED_BY <- [Commit:6d0eee0886](../LDR/commits/6d0eee0886.md) (private) Update the plan Perimore sheet (LDR-42)
+- REVIEWED_BY <- [Commit:8834b756b8](../LDR/commits/8834b756b8.md) (private) Add notes for plan Lunaveil (LDR-78)
+- REVIEWED_BY <- [Commit:8b4ab10a33](../LDR/commits/8b4ab10a33.md) (private) Update the plan Sablethorn sheet (LDR-68)
+- REVIEWED_BY <- [Commit:9c270e6889](../LDR/commits/9c270e6889.md) (private) Update the plan Bramquist sheet (LDR-101, LDR-99)
+- REVIEWED_BY <- [Commit:a5277bdf63](../LDR/commits/a5277bdf63.md) (private) Add notes for plan Fennovar (LDR-19)
+- REVIEWED_BY <- [Commit:b2102cb014](../LDR/commits/b2102cb014.md) (private) Add notes for plan Varrowind (LDR-52)
+- REVIEWED_BY <- [Commit:cea09d93ae](../LDR/commits/cea09d93ae.md) (private) Record the plan Xanthelle decision (LDR-48)
+- REVIEWED_BY <- [Commit:f6b2a62765](../LDR/commits/f6b2a62765.md) (private) Update the plan Corvantis sheet (LDR-28)
+- REVIEWED_BY <- [Commit:fb7a33d938](../LDR/commits/fb7a33d938.md) (private) Record the plan Ulvermere decision (LDR-5)

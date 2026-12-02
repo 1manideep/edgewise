@@ -1,0 +1,314 @@
+---
+_id: "Person:asha"
+_label: "Person"
+handle: "asha"
+name: "Asha Larchmere"
+role: "human"
+---
+
+# asha Asha Larchmere
+
+Human. Member of HLP, SRH.
+
+## Links
+
+- MEMBER_OF -> [Project:HLP](../HLP/README.md) Help center
+- MEMBER_OF -> [Project:SRH](../SRH/README.md) Search
+- ASSIGNED_TO <- [Ticket:HLP-102](../HLP/tickets/HLP-102.md) Community forum has broken images
+- ASSIGNED_TO <- [Ticket:HLP-114](../HLP/tickets/HLP-114.md) Community forum shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-138](../HLP/tickets/HLP-138.md) Contact form breaks links to old articles
+- ASSIGNED_TO <- [Ticket:HLP-148](../HLP/tickets/HLP-148.md) Satisfaction survey shows stale data
+- ASSIGNED_TO <- [Ticket:HLP-151](../HLP/tickets/HLP-151.md) Article feedback ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-157](../HLP/tickets/HLP-157.md) Billing email shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-166](../HLP/tickets/HLP-166.md) Satisfaction survey shows the old version
+- ASSIGNED_TO <- [Ticket:HLP-173](../HLP/tickets/HLP-173.md) Search bar counts spam as replies
+- ASSIGNED_TO <- [Ticket:HLP-189](../HLP/tickets/HLP-189.md) Tag editor times out at the end of the month
+- ASSIGNED_TO <- [Ticket:HLP-193](../HLP/tickets/HLP-193.md) Reply macro has broken images
+- ASSIGNED_TO <- [Ticket:HLP-197](../HLP/tickets/HLP-197.md) Chat widget misses weekend messages
+- ASSIGNED_TO <- [Ticket:HLP-201](../HLP/tickets/HLP-201.md) Contact form assigns the wrong agent
+- ASSIGNED_TO <- [Ticket:HLP-21](../HLP/tickets/HLP-21.md) Status page loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-217](../HLP/tickets/HLP-217.md) Support inbox shows English to everyone
+- ASSIGNED_TO <- [Ticket:HLP-221](../HLP/tickets/HLP-221.md) Contact form loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-230](../HLP/tickets/HLP-230.md) Tag editor fails on a slow network
+- ASSIGNED_TO <- [Ticket:HLP-26](../HLP/tickets/HLP-26.md) Reply macro uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-30](../HLP/tickets/HLP-30.md) Help widget uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-47](../HLP/tickets/HLP-47.md) Billing email loses attachments
+- ASSIGNED_TO <- [Ticket:HLP-57](../HLP/tickets/HLP-57.md) Search bar uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:HLP-62](../HLP/tickets/HLP-62.md) Billing email ignores dark mode
+- ASSIGNED_TO <- [Ticket:HLP-86](../HLP/tickets/HLP-86.md) Community forum loses the customer's draft
+- ASSIGNED_TO <- [Ticket:HLP-96](../HLP/tickets/HLP-96.md) Translated article goes to the wrong address
+- ASSIGNED_TO <- [Ticket:HLP-98](../HLP/tickets/HLP-98.md) Satisfaction survey loses the customer's draft
+- ASSIGNED_TO <- [Ticket:SRH-119](../SRH/tickets/SRH-119.md) CSV export shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-14](../SRH/tickets/SRH-14.md) Facet count lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-140](../SRH/tickets/SRH-140.md) Search bar ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-148](../SRH/tickets/SRH-148.md) Search filter shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-183](../SRH/tickets/SRH-183.md) Search bar ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-20](../SRH/tickets/SRH-20.md) Saved search highlights the wrong words
+- ASSIGNED_TO <- [Ticket:SRH-200](../SRH/tickets/SRH-200.md) Search analytics is slow on long queries
+- ASSIGNED_TO <- [Ticket:SRH-203](../SRH/tickets/SRH-203.md) Reindex job counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-24](../SRH/tickets/SRH-24.md) Search API lags behind new items
+- ASSIGNED_TO <- [Ticket:SRH-26](../SRH/tickets/SRH-26.md) Autocomplete returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-34](../SRH/tickets/SRH-34.md) Spell check is slow on long queries
+- ASSIGNED_TO <- [Ticket:SRH-35](../SRH/tickets/SRH-35.md) CSV export times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-36](../SRH/tickets/SRH-36.md) Spell check counts archived items
+- ASSIGNED_TO <- [Ticket:SRH-4](../SRH/tickets/SRH-4.md) CSV export ignores quoted phrases
+- ASSIGNED_TO <- [Ticket:SRH-41](../SRH/tickets/SRH-41.md) Search API returns deleted items
+- ASSIGNED_TO <- [Ticket:SRH-44](../SRH/tickets/SRH-44.md) Spell check breaks on emoji
+- ASSIGNED_TO <- [Ticket:SRH-49](../SRH/tickets/SRH-49.md) Saved search ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-57](../SRH/tickets/SRH-57.md) Spell check misses accented words
+- ASSIGNED_TO <- [Ticket:SRH-59](../SRH/tickets/SRH-59.md) Reindex job breaks on emoji
+- ASSIGNED_TO <- [Ticket:SRH-65](../SRH/tickets/SRH-65.md) Search API shows stale data
+- ASSIGNED_TO <- [Ticket:SRH-77](../SRH/tickets/SRH-77.md) Search analytics times out at the end of the month
+- ASSIGNED_TO <- [Ticket:SRH-88](../SRH/tickets/SRH-88.md) Search index ranks old items first
+- ASSIGNED_TO <- [Ticket:SRH-9](../SRH/tickets/SRH-9.md) Synonyms list uses the wrong time zone
+- ASSIGNED_TO <- [Ticket:SRH-94](../SRH/tickets/SRH-94.md) Search bar shows results from another workspace
+- ASSIGNED_TO <- [Ticket:SRH-95](../SRH/tickets/SRH-95.md) Result snippet returns deleted items
+- AUTHORED_BY <- [Commit:02041e4b97](../HLP/commits/02041e4b97.md) Retry community forum handling (HLP-109, HLP-86)
+- AUTHORED_BY <- [Commit:08cb9e7ade](../HLP/commits/08cb9e7ade.md) Handle tag editor handling (HLP-215)
+- AUTHORED_BY <- [Commit:095f3ea6b7](../SRH/commits/095f3ea6b7.md) Add a test for the spell check (SRH-15)
+- AUTHORED_BY <- [Commit:0bc2f9a56b](../SRH/commits/0bc2f9a56b.md) Fix the autocomplete (SRH-224)
+- AUTHORED_BY <- [Commit:17719aeb78](../HLP/commits/17719aeb78.md) HLP-60, HLP-66: log the contact form
+- AUTHORED_BY <- [Commit:210717d06a](../SRH/commits/210717d06a.md) SRH-151: guard the spell check
+- AUTHORED_BY <- [Commit:251efbf553](../HLP/commits/251efbf553.md) Retry the status page (HLP-10)
+- AUTHORED_BY <- [Commit:2fea8d284e](../HLP/commits/2fea8d284e.md) Add a test for the translated article (HLP-233)
+- AUTHORED_BY <- [Commit:3222ea10a7](../SRH/commits/3222ea10a7.md) Log the search filter (SRH-56)
+- AUTHORED_BY <- [Commit:328174cd16](../HLP/commits/328174cd16.md) Guard the status page (HLP-237)
+- AUTHORED_BY <- [Commit:32ff47f842](../HLP/commits/32ff47f842.md) Simplify the support inbox (HLP-141)
+- AUTHORED_BY <- [Commit:346e4c8710](../SRH/commits/346e4c8710.md) Add a test for the spell check (SRH-235)
+- AUTHORED_BY <- [Commit:34eafc558d](../SRH/commits/34eafc558d.md) Handle the facet count (SRH-180)
+- AUTHORED_BY <- [Commit:355684a946](../SRH/commits/355684a946.md) SRH-134: guard the result snippet
+- AUTHORED_BY <- [Commit:382e1bc13a](../HLP/commits/382e1bc13a.md) Guard article feedback handling (HLP-206)
+- AUTHORED_BY <- [Commit:38a8e6acb8](../HLP/commits/38a8e6acb8.md) Simplify the translated article (HLP-119)
+- AUTHORED_BY <- [Commit:443b09682b](../SRH/commits/443b09682b.md) Speed up result snippet handling (SRH-145)
+- AUTHORED_BY <- [Commit:4549468b1b](../SRH/commits/4549468b1b.md) Add a test for the facet count (SRH-223)
+- AUTHORED_BY <- [Commit:4d28a2accf](../HLP/commits/4d28a2accf.md) HLP-145: guard the satisfaction survey
+- AUTHORED_BY <- [Commit:515770b607](../HLP/commits/515770b607.md) Add a test for the reply macro (HLP-193)
+- AUTHORED_BY <- [Commit:52a2d0fb10](../SRH/commits/52a2d0fb10.md) SRH-93: guard the autocomplete
+- AUTHORED_BY <- [Commit:5840a05c81](../HLP/commits/5840a05c81.md) HLP-223: log the article feedback
+- AUTHORED_BY <- [Commit:5859a0d11b](../SRH/commits/5859a0d11b.md) Add a test for the autocomplete (SRH-224)
+- AUTHORED_BY <- [Commit:5ed3fe1e33](../HLP/commits/5ed3fe1e33.md) HLP-141, HLP-152: clean up the support inbox
+- AUTHORED_BY <- [Commit:627f047759](../HLP/commits/627f047759.md) Guard release notes page handling (HLP-213)
+- AUTHORED_BY <- [Commit:68e8289d45](../SRH/commits/68e8289d45.md) Add a test for the ranking (SRH-149)
+- AUTHORED_BY <- [Commit:697222e2d9](../SRH/commits/697222e2d9.md) SRH-63: speed up the ranking
+- AUTHORED_BY <- [Commit:69e13b9045](../HLP/commits/69e13b9045.md) Handle support inbox handling (HLP-203, HLP-35)
+- AUTHORED_BY <- [Commit:69f6c3a2af](../HLP/commits/69f6c3a2af.md) HLP-43: refactor the article feedback
+- AUTHORED_BY <- [Commit:6f56f835ed](../HLP/commits/6f56f835ed.md) Add a test for the community forum (HLP-86)
+- AUTHORED_BY <- [Commit:71e637d83a](../SRH/commits/71e637d83a.md) Speed up the search analytics (SRH-154)
+- AUTHORED_BY <- [Commit:79a5d26d81](../HLP/commits/79a5d26d81.md) Add a test for the article feedback (HLP-120)
+- AUTHORED_BY <- [Commit:7eb4f2a5a5](../SRH/commits/7eb4f2a5a5.md) Fix the autocomplete (SRH-93)
+- AUTHORED_BY <- [Commit:82fcf111b4](../SRH/commits/82fcf111b4.md) SRH-143: retry the query parser
+- AUTHORED_BY <- [Commit:86d89f8bee](../SRH/commits/86d89f8bee.md) Refactor reindex job handling (SRH-206)
+- AUTHORED_BY <- [Commit:88b87b68d3](../HLP/commits/88b87b68d3.md) Clean up the billing email (HLP-122)
+- AUTHORED_BY <- [Commit:893ca8d41f](../SRH/commits/893ca8d41f.md) Handle saved search handling (SRH-157)
+- AUTHORED_BY <- [Commit:8ae65033b0](../HLP/commits/8ae65033b0.md) Retry article feedback handling (HLP-155, HLP-225)
+- AUTHORED_BY <- [Commit:8ee2dc838e](../HLP/commits/8ee2dc838e.md) HLP-226: clean up the contact form
+- AUTHORED_BY <- [Commit:93a9fd2981](../SRH/commits/93a9fd2981.md) Log spell check handling (SRH-235)
+- AUTHORED_BY <- [Commit:97afb31885](../SRH/commits/97afb31885.md) Speed up the search API (SRH-171)
+- AUTHORED_BY <- [Commit:97eda5251c](../SRH/commits/97eda5251c.md) Guard the ranking (SRH-149)
+- AUTHORED_BY <- [Commit:9c28537e3d](../SRH/commits/9c28537e3d.md) Fix facet count handling (SRH-223)
+- AUTHORED_BY <- [Commit:a8ab4db2e3](../SRH/commits/a8ab4db2e3.md) Retry the CSV export (SRH-35)
+- AUTHORED_BY <- [Commit:a945f070d3](../HLP/commits/a945f070d3.md) Simplify the chat widget (HLP-70)
+- AUTHORED_BY <- [Commit:a9f46f225c](../SRH/commits/a9f46f225c.md) Handle ranking handling (SRH-201)
+- AUTHORED_BY <- [Commit:b11a5b0a7d](../SRH/commits/b11a5b0a7d.md) SRH-78: clean up the query parser
+- AUTHORED_BY <- [Commit:b2ef7cb044](../SRH/commits/b2ef7cb044.md) Simplify the query parser (SRH-71)
+- AUTHORED_BY <- [Commit:b51f47e6db](../HLP/commits/b51f47e6db.md) Refactor reply macro handling (HLP-208)
+- AUTHORED_BY <- [Commit:b6c47b7d15](../HLP/commits/b6c47b7d15.md) Refactor the community forum (HLP-20)
+- AUTHORED_BY <- [Commit:bb7dcaf7cd](../SRH/commits/bb7dcaf7cd.md) SRH-102: fix the search bar
+- AUTHORED_BY <- [Commit:bb818b0162](../SRH/commits/bb818b0162.md) Clean up ranking handling (SRH-149)
+- AUTHORED_BY <- [Commit:beafa7e212](../HLP/commits/beafa7e212.md) Retry release notes page handling (HLP-75)
+- AUTHORED_BY <- [Commit:c169228532](../SRH/commits/c169228532.md) Add a test for the facet count (SRH-104)
+- AUTHORED_BY <- [Commit:c4a7277c90](../SRH/commits/c4a7277c90.md) Handle result snippet handling (SRH-228)
+- AUTHORED_BY <- [Commit:ce15b965f7](../HLP/commits/ce15b965f7.md) Speed up the help article (HLP-186)
+- AUTHORED_BY <- [Commit:d3dab73743](../SRH/commits/d3dab73743.md) Refactor search analytics handling (SRH-103)
+- AUTHORED_BY <- [Commit:d4eb2cc79a](../SRH/commits/d4eb2cc79a.md) Simplify facet count handling (SRH-14, SRH-227)
+- AUTHORED_BY <- [Commit:e394db3421](../HLP/commits/e394db3421.md) Add a test for the help article (HLP-186)
+- AUTHORED_BY <- [Commit:e4ff54c33b](../SRH/commits/e4ff54c33b.md) Add a test for the result snippet (SRH-237)
+- AUTHORED_BY <- [Commit:f351a1b956](../HLP/commits/f351a1b956.md) Guard contact form handling (HLP-236)
+- AUTHORED_BY <- [Commit:f82bdf3faf](../SRH/commits/f82bdf3faf.md) SRH-143: fix the query parser
+- AUTHORED_BY <- [Commit:ffd4aba655](../SRH/commits/ffd4aba655.md) Add a test for the search analytics (SRH-82, SRH-154)
+- AUTHORED_BY <- [Doc:docs/help/article-feedback-overview.md](../HLP/docs/article-feedback-overview.md) How the article feedback works
+- AUTHORED_BY <- [Doc:docs/help/billing-email-faq.md](../HLP/docs/billing-email-faq.md) Billing email questions
+- AUTHORED_BY <- [Doc:docs/help/chat-widget-overview.md](../HLP/docs/chat-widget-overview.md) How the chat widget works
+- AUTHORED_BY <- [Doc:docs/help/contact-form-faq.md](../HLP/docs/contact-form-faq.md) Contact form questions
+- AUTHORED_BY <- [Doc:docs/help/help-article-debugging.md](../HLP/docs/help-article-debugging.md) Debugging the help article
+- AUTHORED_BY <- [Doc:docs/help/help-article-overview.md](../HLP/docs/help-article-overview.md) How the help article works
+- AUTHORED_BY <- [Doc:docs/help/help-widget-runbook.md](../HLP/docs/help-widget-runbook.md) Help widget runbook
+- AUTHORED_BY <- [Doc:docs/help/tag-editor-debugging.md](../HLP/docs/tag-editor-debugging.md) Debugging the tag editor
+- AUTHORED_BY <- [Doc:docs/help/translated-article-limits.md](../HLP/docs/translated-article-limits.md) Translated article limits
+- AUTHORED_BY <- [Doc:docs/search/facet-count-faq.md](../SRH/docs/facet-count-faq.md) Facet count questions
+- AUTHORED_BY <- [Doc:docs/search/facet-count-runbook.md](../SRH/docs/facet-count-runbook.md) Facet count runbook
+- AUTHORED_BY <- [Doc:docs/search/ranking-debugging.md](../SRH/docs/ranking-debugging.md) Debugging the ranking
+- AUTHORED_BY <- [Doc:docs/search/ranking-faq.md](../SRH/docs/ranking-faq.md) Ranking questions
+- AUTHORED_BY <- [Doc:docs/search/reindex-job-debugging.md](../SRH/docs/reindex-job-debugging.md) Debugging the reindex job
+- AUTHORED_BY <- [Doc:docs/search/reindex-job-runbook.md](../SRH/docs/reindex-job-runbook.md) Reindex job runbook
+- AUTHORED_BY <- [Doc:docs/search/result-snippet-limits.md](../SRH/docs/result-snippet-limits.md) Result snippet limits
+- AUTHORED_BY <- [Doc:docs/search/saved-search-overview.md](../SRH/docs/saved-search-overview.md) How the saved search works
+- AUTHORED_BY <- [Doc:docs/search/search-api-debugging.md](../SRH/docs/search-api-debugging.md) Debugging the search API
+- AUTHORED_BY <- [Doc:docs/search/search-api-overview.md](../SRH/docs/search-api-overview.md) How the search API works
+- AUTHORED_BY <- [Doc:docs/search/search-bar-overview.md](../SRH/docs/search-bar-overview.md) How the search bar works
+- AUTHORED_BY <- [Doc:docs/search/search-filter-debugging.md](../SRH/docs/search-filter-debugging.md) Debugging the search filter
+- AUTHORED_BY <- [Doc:docs/search/search-index-debugging.md](../SRH/docs/search-index-debugging.md) Debugging the search index
+- AUTHORED_BY <- [Doc:docs/search/synonyms-list-debugging.md](../SRH/docs/synonyms-list-debugging.md) Debugging the synonyms list
+- DECIDED_BY <- [Decision:D-132](../SRH/decisions/D-132.md) For the search index, we roll it out to ten percent of accounts first.
+- DECIDED_BY <- [Decision:D-149](../SRH/decisions/D-149.md) For the query parser, we add an alert before changing anything.
+- DECIDED_BY <- [Decision:D-190](../SRH/decisions/D-190.md) For the synonyms list, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-199](../SRH/decisions/D-199.md) For the facet count, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-206](../HLP/decisions/D-206.md) For the release notes page, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-218](../SRH/decisions/D-218.md) For the facet count, we add an alert before changing anything. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-222](../HLP/decisions/D-222.md) For the article feedback, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-229](../HLP/decisions/D-229.md) For the article feedback, we write a failing test before changing anything.
+- DECIDED_BY <- [Decision:D-248](../SRH/decisions/D-248.md) For the spell check, we measure it for a week before deciding.
+- DECIDED_BY <- [Decision:D-256](../HLP/decisions/D-256.md) For the status page, we ship a small fix now and a full fix next month.
+- DECIDED_BY <- [Decision:D-312](../HLP/decisions/D-312.md) For the help article, we fix it in the next release. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-329](../HLP/decisions/D-329.md) For the tag editor, we move it to the shared library. This replaces an earlier decision.
+- DECIDED_BY <- [Decision:D-339](../SRH/decisions/D-339.md) For the search index, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-384](../SRH/decisions/D-384.md) For the CSV export, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-460](../SRH/decisions/D-460.md) For the query parser, we fix it in the next release.
+- DECIDED_BY <- [Decision:D-469](../SRH/decisions/D-469.md) For the ranking, we turn it off for the largest accounts until it is fixed.
+- DECIDED_BY <- [Decision:D-474](../HLP/decisions/D-474.md) For the release notes page, we keep the current behavior and document it.
+- DECIDED_BY <- [Decision:D-482](../HLP/decisions/D-482.md) For the article feedback, we put the change behind a feature flag first.
+- DECIDED_BY <- [Decision:D-533](../HLP/decisions/D-533.md) For the support inbox, we ask support to collect two more examples first.
+- DECIDED_BY <- [Decision:D-556](../SRH/decisions/D-556.md) For the saved search, we turn it off for the largest accounts until it is fixed.
+- REPORTED_BY <- [Ticket:HLP-104](../HLP/tickets/HLP-104.md) Billing email has broken images
+- REPORTED_BY <- [Ticket:HLP-11](../HLP/tickets/HLP-11.md) Support inbox goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-12](../HLP/tickets/HLP-12.md) Community forum misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-137](../HLP/tickets/HLP-137.md) Tag editor goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-138](../HLP/tickets/HLP-138.md) Contact form breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-142](../HLP/tickets/HLP-142.md) Translated article hides recent replies
+- REPORTED_BY <- [Ticket:HLP-144](../HLP/tickets/HLP-144.md) Article feedback goes to the wrong address
+- REPORTED_BY <- [Ticket:HLP-145](../HLP/tickets/HLP-145.md) Satisfaction survey loses attachments
+- REPORTED_BY <- [Ticket:HLP-151](../HLP/tickets/HLP-151.md) Article feedback ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-154](../HLP/tickets/HLP-154.md) Billing email times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-166](../HLP/tickets/HLP-166.md) Satisfaction survey shows the old version
+- REPORTED_BY <- [Ticket:HLP-175](../HLP/tickets/HLP-175.md) Release notes page breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-178](../HLP/tickets/HLP-178.md) Translated article counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-183](../HLP/tickets/HLP-183.md) Help widget times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-205](../HLP/tickets/HLP-205.md) Tag editor hides recent replies
+- REPORTED_BY <- [Ticket:HLP-206](../HLP/tickets/HLP-206.md) Article feedback shows the old version
+- REPORTED_BY <- [Ticket:HLP-210](../HLP/tickets/HLP-210.md) Contact form has broken images
+- REPORTED_BY <- [Ticket:HLP-213](../HLP/tickets/HLP-213.md) Release notes page loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-217](../HLP/tickets/HLP-217.md) Support inbox shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-218](../HLP/tickets/HLP-218.md) Tag editor breaks links to old articles
+- REPORTED_BY <- [Ticket:HLP-221](../HLP/tickets/HLP-221.md) Contact form loses attachments
+- REPORTED_BY <- [Ticket:HLP-222](../HLP/tickets/HLP-222.md) Status page shows the old version
+- REPORTED_BY <- [Ticket:HLP-226](../HLP/tickets/HLP-226.md) Contact form counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-232](../HLP/tickets/HLP-232.md) Help widget shows the old version
+- REPORTED_BY <- [Ticket:HLP-30](../HLP/tickets/HLP-30.md) Help widget uses the wrong time zone
+- REPORTED_BY <- [Ticket:HLP-34](../HLP/tickets/HLP-34.md) Release notes page counts spam as replies
+- REPORTED_BY <- [Ticket:HLP-44](../HLP/tickets/HLP-44.md) Billing email loses the customer's draft
+- REPORTED_BY <- [Ticket:HLP-5](../HLP/tickets/HLP-5.md) Translated article misses weekend messages
+- REPORTED_BY <- [Ticket:HLP-52](../HLP/tickets/HLP-52.md) Chat widget times out at the end of the month
+- REPORTED_BY <- [Ticket:HLP-54](../HLP/tickets/HLP-54.md) Help widget assigns the wrong agent
+- REPORTED_BY <- [Ticket:HLP-56](../HLP/tickets/HLP-56.md) Help article is slow for large accounts
+- REPORTED_BY <- [Ticket:HLP-59](../HLP/tickets/HLP-59.md) Reply macro ignores dark mode
+- REPORTED_BY <- [Ticket:HLP-7](../HLP/tickets/HLP-7.md) Status page shows English to everyone
+- REPORTED_BY <- [Ticket:HLP-74](../HLP/tickets/HLP-74.md) Release notes page loses attachments
+- REPORTED_BY <- [Ticket:HLP-8](../HLP/tickets/HLP-8.md) Contact form hides recent replies
+- REPORTED_BY <- [Ticket:IDN-120](../IDN/tickets/IDN-120.md) Account deletion ignores the lockout
+- REPORTED_BY <- [Ticket:IDN-61](../IDN/tickets/IDN-61.md) Lockout timer accepts an expired code
+- REPORTED_BY <- [Ticket:LNT-104](../LNT/tickets/LNT-104.md) App badge crashes on older phones
+- REPORTED_BY <- [Ticket:LNT-142](../LNT/tickets/LNT-142.md) Search bar flickers on scroll
+- REPORTED_BY <- [Ticket:LNT-40](../LNT/tickets/LNT-40.md) Session token breaks on empty results
+- REPORTED_BY <- [Ticket:LNT-66](../LNT/tickets/LNT-66.md) Photo upload drains the battery
+- REPORTED_BY <- [Ticket:OPS-159](../OPS/tickets/OPS-159.md) Disk cleanup job fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-177](../OPS/tickets/OPS-177.md) Build cache drops jobs during restarts
+- REPORTED_BY <- [Ticket:OPS-219](../OPS/tickets/OPS-219.md) Deploy pipeline fails on a slow network
+- REPORTED_BY <- [Ticket:OPS-71](../OPS/tickets/OPS-71.md) Job queue fails without a clear error
+- REPORTED_BY <- [Ticket:OPS-94](../OPS/tickets/OPS-94.md) Deploy pipeline times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-105](../SRH/tickets/SRH-105.md) Search analytics highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-118](../SRH/tickets/SRH-118.md) Result snippet ranks old items first
+- REPORTED_BY <- [Ticket:SRH-121](../SRH/tickets/SRH-121.md) Search filter fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-131](../SRH/tickets/SRH-131.md) Saved search uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-134](../SRH/tickets/SRH-134.md) Result snippet fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-141](../SRH/tickets/SRH-141.md) Result snippet crashes on an empty query
+- REPORTED_BY <- [Ticket:SRH-143](../SRH/tickets/SRH-143.md) Query parser returns deleted items
+- REPORTED_BY <- [Ticket:SRH-148](../SRH/tickets/SRH-148.md) Search filter shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-150](../SRH/tickets/SRH-150.md) Search index drops results after page ten
+- REPORTED_BY <- [Ticket:SRH-151](../SRH/tickets/SRH-151.md) Spell check shows results from another workspace
+- REPORTED_BY <- [Ticket:SRH-152](../SRH/tickets/SRH-152.md) Query parser counts archived items
+- REPORTED_BY <- [Ticket:SRH-156](../SRH/tickets/SRH-156.md) CSV export fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-16](../SRH/tickets/SRH-16.md) CSV export misses accented words
+- REPORTED_BY <- [Ticket:SRH-174](../SRH/tickets/SRH-174.md) Spell check returns deleted items
+- REPORTED_BY <- [Ticket:SRH-181](../SRH/tickets/SRH-181.md) CSV export highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-192](../SRH/tickets/SRH-192.md) Search bar misses accented words
+- REPORTED_BY <- [Ticket:SRH-195](../SRH/tickets/SRH-195.md) Autocomplete uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-197](../SRH/tickets/SRH-197.md) Search analytics is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-204](../SRH/tickets/SRH-204.md) Synonyms list lags behind new items
+- REPORTED_BY <- [Ticket:SRH-206](../SRH/tickets/SRH-206.md) Reindex job uses the wrong time zone
+- REPORTED_BY <- [Ticket:SRH-210](../SRH/tickets/SRH-210.md) Synonyms list returns deleted items
+- REPORTED_BY <- [Ticket:SRH-212](../SRH/tickets/SRH-212.md) Reindex job lags behind new items
+- REPORTED_BY <- [Ticket:SRH-213](../SRH/tickets/SRH-213.md) Query parser is slow for large accounts
+- REPORTED_BY <- [Ticket:SRH-226](../SRH/tickets/SRH-226.md) CSV export is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-227](../SRH/tickets/SRH-227.md) Facet count breaks on empty results
+- REPORTED_BY <- [Ticket:SRH-240](../SRH/tickets/SRH-240.md) Search API highlights the wrong words
+- REPORTED_BY <- [Ticket:SRH-30](../SRH/tickets/SRH-30.md) Reindex job fails on a slow network
+- REPORTED_BY <- [Ticket:SRH-36](../SRH/tickets/SRH-36.md) Spell check counts archived items
+- REPORTED_BY <- [Ticket:SRH-4](../SRH/tickets/SRH-4.md) CSV export ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-43](../SRH/tickets/SRH-43.md) Ranking ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-54](../SRH/tickets/SRH-54.md) Search index ignores quoted phrases
+- REPORTED_BY <- [Ticket:SRH-62](../SRH/tickets/SRH-62.md) Ranking times out at the end of the month
+- REPORTED_BY <- [Ticket:SRH-76](../SRH/tickets/SRH-76.md) CSV export lags behind new items
+- REPORTED_BY <- [Ticket:SRH-89](../SRH/tickets/SRH-89.md) Search analytics lags behind new items
+- REPORTED_BY <- [Ticket:SRH-92](../SRH/tickets/SRH-92.md) Result snippet is slow on long queries
+- REPORTED_BY <- [Ticket:SRH-95](../SRH/tickets/SRH-95.md) Result snippet returns deleted items
+- REVIEWED_BY <- [Commit:03908b7429](../SRH/commits/03908b7429.md) Refactor synonyms list handling (SRH-218)
+- REVIEWED_BY <- [Commit:09ac55ffe1](../HLP/commits/09ac55ffe1.md) HLP-124, HLP-8: refactor the contact form
+- REVIEWED_BY <- [Commit:0a1eb634aa](../HLP/commits/0a1eb634aa.md) Add a test for the chat widget (HLP-190)
+- REVIEWED_BY <- [Commit:0efd4c8e56](../HLP/commits/0efd4c8e56.md) HLP-234: refactor the help article
+- REVIEWED_BY <- [Commit:122a47ee1c](../SRH/commits/122a47ee1c.md) Guard autocomplete handling (SRH-100)
+- REVIEWED_BY <- [Commit:181746e3bf](../SRH/commits/181746e3bf.md) SRH-145: fix the result snippet
+- REVIEWED_BY <- [Commit:20a97d6491](../SRH/commits/20a97d6491.md) SRH-157, SRH-205: clean up the saved search
+- REVIEWED_BY <- [Commit:2379edf5aa](../SRH/commits/2379edf5aa.md) Speed up the query parser (SRH-78)
+- REVIEWED_BY <- [Commit:2677e7b7ea](../SRH/commits/2677e7b7ea.md) Add a test for the query parser (SRH-46)
+- REVIEWED_BY <- [Commit:2de85ba231](../HLP/commits/2de85ba231.md) Refactor billing email handling (HLP-47)
+- REVIEWED_BY <- [Commit:30b2367cc6](../HLP/commits/30b2367cc6.md) Add a test for the support inbox (HLP-184, HLP-11)
+- REVIEWED_BY <- [Commit:318eed1e46](../HLP/commits/318eed1e46.md) Add a test for the help article (HLP-169)
+- REVIEWED_BY <- [Commit:34ed30a982](../HLP/commits/34ed30a982.md) HLP-193: refactor the reply macro
+- REVIEWED_BY <- [Commit:3526088b47](../HLP/commits/3526088b47.md) Clean up translated article handling (HLP-142, HLP-139)
+- REVIEWED_BY <- [Commit:372a9a08a9](../HLP/commits/372a9a08a9.md) HLP-179, HLP-218: speed up the tag editor
+- REVIEWED_BY <- [Commit:39fed4667e](../SRH/commits/39fed4667e.md) Log search filter handling (SRH-17)
+- REVIEWED_BY <- [Commit:409aec09e9](../SRH/commits/409aec09e9.md) Retry the ranking (SRH-62)
+- REVIEWED_BY <- [Commit:433a99c934](../HLP/commits/433a99c934.md) Add a test for the release notes page (HLP-213, HLP-239)
+- REVIEWED_BY <- [Commit:45cdcae37b](../HLP/commits/45cdcae37b.md) Guard billing email handling (HLP-82)
+- REVIEWED_BY <- [Commit:465ba40fba](../SRH/commits/465ba40fba.md) Log the autocomplete (SRH-107, SRH-175)
+- REVIEWED_BY <- [Commit:46f464d976](../HLP/commits/46f464d976.md) Simplify billing email handling (HLP-121, HLP-172)
+- REVIEWED_BY <- [Commit:475682f717](../HLP/commits/475682f717.md) Clean up the reply macro (HLP-69)
+- REVIEWED_BY <- [Commit:49d6de3a62](../HLP/commits/49d6de3a62.md) Fix tag editor handling (HLP-158)
+- REVIEWED_BY <- [Commit:4e5301645d](../SRH/commits/4e5301645d.md) SRH-105: speed up the search analytics
+- REVIEWED_BY <- [Commit:56af8afd6a](../HLP/commits/56af8afd6a.md) Handle satisfaction survey handling (HLP-147)
+- REVIEWED_BY <- [Commit:5a6fcbfc90](../SRH/commits/5a6fcbfc90.md) Clean up autocomplete handling (SRH-125)
+- REVIEWED_BY <- [Commit:605d4000af](../SRH/commits/605d4000af.md) Log the reindex job (SRH-173)
+- REVIEWED_BY <- [Commit:631c009f47](../SRH/commits/631c009f47.md) Guard the saved search (SRH-205, SRH-131)
+- REVIEWED_BY <- [Commit:6a752049be](../HLP/commits/6a752049be.md) Speed up the billing email (HLP-154)
+- REVIEWED_BY <- [Commit:6da298ea6d](../HLP/commits/6da298ea6d.md) Add a test for the community forum (HLP-102)
+- REVIEWED_BY <- [Commit:7054a28376](../HLP/commits/7054a28376.md) HLP-145: log the satisfaction survey
+- REVIEWED_BY <- [Commit:72f2683b06](../HLP/commits/72f2683b06.md) HLP-176: speed up the reply macro
+- REVIEWED_BY <- [Commit:73c0558591](../HLP/commits/73c0558591.md) Simplify the search bar (HLP-132)
+- REVIEWED_BY <- [Commit:748c5d447a](../HLP/commits/748c5d447a.md) Fix article feedback handling (HLP-97, HLP-80)
+- REVIEWED_BY <- [Commit:7635e26d9f](../HLP/commits/7635e26d9f.md) Add a test for the billing email (HLP-154, HLP-104)
+- REVIEWED_BY <- [Commit:823c234193](../SRH/commits/823c234193.md) Speed up the search index (SRH-32)
+- REVIEWED_BY <- [Commit:9051a86b94](../SRH/commits/9051a86b94.md) Fix the result snippet (SRH-134)
+- REVIEWED_BY <- [Commit:91e5302bc3](../HLP/commits/91e5302bc3.md) HLP-70: clean up the chat widget
+- REVIEWED_BY <- [Commit:9ed987c23f](../HLP/commits/9ed987c23f.md) Log the status page (HLP-37, HLP-16)
+- REVIEWED_BY <- [Commit:a017beeb7c](../HLP/commits/a017beeb7c.md) Refactor tag editor handling (HLP-161)
+- REVIEWED_BY <- [Commit:a51e2ce386](../HLP/commits/a51e2ce386.md) Guard the reply macro (HLP-136)
+- REVIEWED_BY <- [Commit:a702d64bf8](../HLP/commits/a702d64bf8.md) Refactor community forum handling (HLP-159)
+- REVIEWED_BY <- [Commit:a9b22a988f](../SRH/commits/a9b22a988f.md) Retry the search filter (SRH-61)
+- REVIEWED_BY <- [Commit:b349a191c8](../HLP/commits/b349a191c8.md) Add a test for the chat widget (HLP-70)
+- REVIEWED_BY <- [Commit:b46de6976f](../HLP/commits/b46de6976f.md) Refactor billing email handling (HLP-82)
+- REVIEWED_BY <- [Commit:b77930f884](../HLP/commits/b77930f884.md) Simplify contact form handling (HLP-226)
+- REVIEWED_BY <- [Commit:b85f2ce18a](../SRH/commits/b85f2ce18a.md) SRH-127, SRH-150: clean up the search index
+- REVIEWED_BY <- [Commit:ba760fd1c8](../HLP/commits/ba760fd1c8.md) Retry article feedback handling (HLP-80)
+- REVIEWED_BY <- [Commit:c46e75ca4d](../SRH/commits/c46e75ca4d.md) SRH-210: speed up the synonyms list
+- REVIEWED_BY <- [Commit:cb0be26983](../HLP/commits/cb0be26983.md) Clean up community forum handling (HLP-86, HLP-42)
+- REVIEWED_BY <- [Commit:cca2f33918](../SRH/commits/cca2f33918.md) Add a test for the search analytics (SRH-10)
+- REVIEWED_BY <- [Commit:cf0ca7748d](../SRH/commits/cf0ca7748d.md) Clean up search bar handling (SRH-128)
+- REVIEWED_BY <- [Commit:d453b963f0](../HLP/commits/d453b963f0.md) Add a test for the help article (HLP-92)
+- REVIEWED_BY <- [Commit:df76e9175c](../HLP/commits/df76e9175c.md) Clean up the help article (HLP-92)
+- REVIEWED_BY <- [Commit:dfb283d9ae](../SRH/commits/dfb283d9ae.md) SRH-113: log the search index
+- REVIEWED_BY <- [Commit:e54d157f92](../SRH/commits/e54d157f92.md) Add a test for the autocomplete (SRH-224)
+- REVIEWED_BY <- [Commit:e9caded764](../SRH/commits/e9caded764.md) SRH-34: handle the spell check
+- REVIEWED_BY <- [Commit:f0605e5cec](../SRH/commits/f0605e5cec.md) Add a test for the result snippet (SRH-134)
+- REVIEWED_BY <- [Commit:f32935d48b](../SRH/commits/f32935d48b.md) SRH-71: fix the query parser
+- REVIEWED_BY <- [Commit:f5d1ecad38](../HLP/commits/f5d1ecad38.md) HLP-32: fix the status page
+- REVIEWED_BY <- [Commit:fd8f63e7d4](../HLP/commits/fd8f63e7d4.md) Handle the release notes page (HLP-75, HLP-74)
