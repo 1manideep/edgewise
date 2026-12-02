@@ -59,6 +59,16 @@ def test_graph_and_nodes_follow_the_scope(client: tuple[TestClient, Home]) -> No
     assert "body" not in node["props"]
     assert set(node["hidden_props"]) == {"body", "created"}
     assert {e["id"]: e["in_scope"] for e in node["edges"]}["Person:orla"] is False
+    # A node's edges are judged from its own side: no-people allows IN_PROJECT only outward, so a
+    # project's incoming IN_PROJECT edges are out of scope from the project, in scope from the ticket.
+    project = c.get("/api/nodes/Project:QRY?scope=no-people").json()
+    incoming = [e for e in project["edges"] if e["type"] == "IN_PROJECT"]
+    assert incoming
+    assert all(e["direction"] == "in" for e in incoming)
+    assert not any(e["in_scope"] for e in incoming)
+    ticket = {e["type"]: e for e in node["edges"]}["IN_PROJECT"]
+    assert ticket["direction"] == "out"
+    assert ticket["in_scope"] is True
     full = c.get("/api/nodes/Doc:docs/exports/export-pipeline.md").json()
     assert full["props"]["title"] == "Export pipeline"
     assert c.get("/api/nodes/Ticket:NOPE").status_code == 404

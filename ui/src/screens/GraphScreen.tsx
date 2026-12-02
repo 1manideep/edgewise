@@ -8,7 +8,7 @@ import { ON_LINK, withBase } from "../lib/base";
 import { plural } from "../lib/format";
 import { useReceipts } from "../lib/live";
 import { visibleSky } from "../lib/skyView";
-import { graphHref, navigate, type Route } from "../lib/router";
+import { graphHref, navigate, SPEEDS, walkParams, type Route } from "../lib/router";
 import { useFetch } from "../lib/useFetch";
 import { useMedia } from "../lib/useMedia";
 
@@ -32,14 +32,11 @@ function viewpoints(agents: Agent[], schema: SchemaResponse): { agents: Viewpoin
   return { agents: forAgents, scopes };
 }
 
-const SPEEDS = [1, 2, 4];
-
 export default function GraphScreen({ route, schema }: { route: Route; schema: SchemaResponse }) {
   const view = route.query.get("view") ?? "";
   const selected = route.query.get("node");
-  const walkId = route.query.get("walk");
-  const speedParam = Number(route.query.get("speed") ?? 1);
-  const speed = SPEEDS.includes(speedParam) ? speedParam : 1;
+  // `?replay=<id>` is a walk that plays by itself, for a recorded take; `?walk=<id>` shows one.
+  const { walkId, replay: replayMode, speed } = walkParams(route.query);
   const speedId = useId();
   const [replay, setReplay] = useState(0);
   const [progress, setProgress] = useState<{ step: number; steps: number; done: boolean } | null>(null);
@@ -86,7 +83,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     const w = walk.data;
     if (!w || !agents.data || ON_LINK) return;
     if (view !== w.agent && agents.data.agents.some((a) => a.name === w.agent)) {
-      navigate(graphHref({ view: w.agent, walk: walkId, node: selected }), { replace: true });
+      navigate(graphHref({ view: w.agent, walk: walkId, node: selected, speed, replay: replayMode }), { replace: true });
     }
   }, [walk.data, agents.data]);
 
@@ -123,11 +120,12 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           node: patch.node !== undefined ? patch.node : selected,
           walk: patch.walk !== undefined ? patch.walk : walkId,
           speed: patch.speed !== undefined ? patch.speed : speed,
+          replay: replayMode,
         }),
         { replace },
       );
     },
-    [view, selected, walkId, speed],
+    [view, selected, walkId, speed, replayMode],
   );
 
   const onSelect = useCallback((id: string | null) => setQuery({ node: id }), [setQuery]);
@@ -208,6 +206,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   return (
     <div
       className={`graph-screen ${selected ? "has-panel" : ""}`}
+      data-replay={replayMode ? "" : undefined}
       style={{ "--toolbar-h": `${toolbarH}px` } as CSSProperties}
     >
       <h1 className="sr-only">Graph</h1>

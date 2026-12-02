@@ -1,0 +1,28 @@
+# scopes/v2/mira.toml: for stores built with world-v2.schema.toml (edgewise demo generate --world v2)
+id = "mira"
+description = "Product: the decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people."
+
+labels = ["Project", "Ticket", "Decision", "Doc"]
+
+[relationships]
+IN_PROJECT = "in"
+DECIDED_IN = "in"
+CITES      = "out"
+SUPERSEDES = "both"
+
+[region]
+start = ["Project:TLY", "Project:SRH", "Project:IDN"]
+depth = 3
+
+# Never enter the owner's private Leadership project: the project, its tickets and docs, the decisions
+# made in its tickets and the commits that fix them (docs/specs/bench-v2.md section 3.5).
+[region.exclude]
+start = ["Project:LDR"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

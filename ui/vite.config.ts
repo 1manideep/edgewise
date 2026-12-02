@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@manideep/night-sky": fileURLToPath(new URL("./packages/night-sky/src/index.ts", import.meta.url)),
+      "@manideep/sky-panels": fileURLToPath(new URL("./packages/sky-panels/src/index.ts", import.meta.url)),
     },
   },
   build: {
