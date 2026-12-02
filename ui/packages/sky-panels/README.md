@@ -30,7 +30,7 @@ import { AccessList, RegionPicker, RoutePath } from "@manideep/sky-panels";
 | `RoutePath` | A path as an ordered list of nodes and the links between them, each link with `data-way="out"` or `"in"`. |
 | `RegionPicker` | One `<select>`: all regions, one, or none. `value` is `""` for all, an id, or `null` for none. |
 | `AtlasBorders` | A canvas over the sky: each region's border as a dotted star-atlas line in its hue, and its name in spaced capitals where it has a clear place. Props: `regions` (`id`, `name`, `rgb`, `lines`, `alpha`), `view`, `look` (defaults `ATLAS_1C`), `clear`. |
-| `StarCard` | A small card beside a star: right of it, else left, else under or over; inside the view, clear of `clear`; closes on Escape or a click outside. Props: `at`, `box`, `onClose`, `placement`, `look`, `label`. |
+| `StarCard` | A small card beside a star: right of it, else left, else under or over; inside the view, clear of `clear`; closes on Escape, and on a click outside unless `outside={false}` (for a page whose sky already clears a selection on a click). Props: `at`, `box`, `onClose`, `outside`, `placement`, `look`, `label`. |
 
 The overlays follow the sky through a view transform, `{ k, tx, ty }`: a world point is drawn at
 `x·k + tx, y·k + ty`. They draw nothing of the sky itself. `INK_3C` is a walk-ink preset (pale atlas

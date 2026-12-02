@@ -78,3 +78,8 @@ Error executing tool walk: Unknown node id 'Ticket:ZZZ-999'. Use an id returned 
 
 >>> walk('Commit:036cb8be79')
 Error executing tool walk: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.
+
+>>> walk('Ticket:LNT-20')
+session X
+Ticket:LNT-20, 1 link:
+  -IN_PROJECT-> Project:LNT | Mobile app

@@ -55,3 +55,11 @@ Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priori
 Decision:D-15 | When a password changes, the server revokes every refresh token for the account, and the app clears its token cache the next time it starts. | decided_at: 2026-11-03T10:00:00Z
 Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium | updated: 2026-10-13T13:44:00Z
 Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium | updated: 2026-11-08T17:30:00Z
+
+>>> find('settings fractional')
+session X
+Ticket:LNT-20 | Dark mode for the settings screens | status: done | priority: low | updated: 2026-10-30T16:00:00Z
+Ticket:LNT-27 | Settings screen is slow to open | status: done | priority: medium | updated: 2026-10-24T22:49:00Z
+Ticket:LNT-34 | Settings screen fails on a slow network | status: open | priority: medium | updated: 2026-09-21T01:58:00Z
+Doc:docs/mobile/settings-screen.md | Notes on the settings screen | body: This page explains how the settings screen works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.

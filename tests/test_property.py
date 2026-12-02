@@ -9,8 +9,8 @@ region, random sequences of tool calls. Every result is checked against a ground
 * no returned edge has a hidden type or direction, and every edge exists in the graph
 * a walk without a goal returns exactly the allowed edges between members (a prefix of them in order,
   when capped or out of budget)
-* a path is valid step by step and as short as a breadth-first search over allowed edges between
-  members says
+* a path is valid step by step, through the types asked for only, and is exactly the path whose node
+  ids, then links, sort first of every shortest path over allowed edges between members
 * budgets never go negative and match what came back
 * ids the session has not seen are refused
 * the audit chain verifies afterwards
@@ -161,7 +161,7 @@ calls = st.lists(
         st.tuples(st.just("find"), words, some_labels, small_k),
         st.tuples(st.just("walk"), pick, some_types),
         st.tuples(st.just("walk-goal"), pick, words, small_k),
-        st.tuples(st.just("path"), pick, pick, st.one_of(st.integers(1, 3), st.integers(1, 6))),
+        st.tuples(st.just("path"), pick, pick, st.one_of(st.integers(1, 3), st.integers(1, 6)), some_types),
     ),
     min_size=1,
     max_size=12,
@@ -291,20 +291,49 @@ def allowed_edges(
     return [x for x in steps(here, nodes, edges, scope) if x[2] in members]
 
 
-def bfs(
-    start: str, goal: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, members: set[str]
-) -> int | None:
-    seen = {start}
-    queue = deque([(start, 0)])
+def shortest_oracle(
+    start: str,
+    goal: str,
+    nodes: dict[str, Node],
+    edges: set[Edge],
+    scope: CompiledScope,
+    members: set[str],
+    types: list[str] | None,
+) -> tuple[list[str], list[Edge]] | None:
+    """Every shortest path over allowed links between members (of ``types`` only, when given), listed
+    one by one; the one whose node ids, then links, sort first. None when no path exists."""
+
+    def links(here: str) -> list[tuple[str, Edge]]:
+        out = []
+        for rel, direction, there in allowed_edges(here, nodes, edges, scope, members):
+            if types is None or rel in types:
+                out.append((there, (here, rel, there) if direction == "out" else (there, rel, here)))
+        return out
+
+    dist = {goal: 0}  # fewest steps to the goal, over the same links walked backwards
+    queue = deque([goal])
     while queue:
-        here, dist = queue.popleft()
+        here = queue.popleft()
+        for other in members:
+            if other not in dist and any(there == here for there, _ in links(other)):
+                dist[other] = dist[here] + 1
+                queue.append(other)
+    if start not in dist:
+        return None
+    paths: list[tuple[list[str], list[Edge]]] = []
+
+    def extend(trail: list[str], taken: list[Edge]) -> None:
+        here = trail[-1]
         if here == goal:
-            return dist
-        for _, _, there in allowed_edges(here, nodes, edges, scope, members):
-            if there not in seen:
-                seen.add(there)
-                queue.append((there, dist + 1))
-    return None
+            paths.append((trail, taken))
+            return
+        for there, edge in links(here):
+            if dist.get(there) == dist[here] - 1:
+                extend([*trail, there], [*taken, edge])
+
+    extend([start], [])
+    assert all(len(t) == dist[start] for _, t in paths)
+    return min(paths)
 
 
 def check_edge(
@@ -455,20 +484,25 @@ def run_ops(
                         k, len(allowed_edges(node_id, nodes, edges, scope, members))
                     )
             else:
-                _, i, j, max_hops = op
+                _, i, j, max_hops, types = op
                 a, b = chosen(i), chosen(j)
                 bad = (
                     a not in s.seen
                     or b not in s.seen
                     or a == b
                     or max_hops > max(1, limits.max_hops_per_session)
+                    or (types is not None and any(t not in scope.all_types for t in types))
                 )
                 bound = min(max_hops, s.hops_left)
-                result = ew.path(a, b, max_hops=max_hops, session=s)
+                result = ew.path(a, b, max_hops=max_hops, types=types, session=s)
                 assert not bad
-                dist = bfs(a, b, nodes, edges, scope, members)
+                best = shortest_oracle(a, b, nodes, edges, scope, members, types)
+                dist = None if best is None else len(best[1])
                 if result.path is not None:
                     p = result.path
+                    # The very path that sorts first, of every shortest one, through the types asked.
+                    assert ([v.id for v in p.nodes], p.edges) == best
+                    assert types is None or all(rel in types for _, rel, _ in p.edges)
                     assert len(p.edges) == dist
                     assert dist <= bound
                     assert p.nodes[0].id == a
@@ -485,6 +519,8 @@ def run_ops(
             event(f"{kind}: answered")
             if isinstance(result, PathResult):
                 event(f"path: {'found' if result.path is not None else 'none'}")
+                if result.path is not None and types is not None:
+                    event("path: found through some types only")
             if result.budget_exhausted:
                 event(f"{kind}: budget exhausted")
         except EdgewiseError as err:

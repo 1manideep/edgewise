@@ -99,6 +99,20 @@ def transcript(ew: Edgewise, ids: list[str], texts: list[str]) -> dict[str, list
         t("path", ew.path, first, unreturned, session=s)
         t("answer", ew.answer, f"It rests on {unreturned}.", [unreturned], session=s)
     t("why", ew.why, UNKNOWN_ANSWER)
+    # Paths through some link types only, on a question of their own, to the last neighbor a walk
+    # shows: through that link's type (the link itself), through every other type the scope allows (a
+    # way around it, or none), and through a type the scope hides (or no such type), which is refused.
+    found = t("find", ew.find, texts[-1])
+    if found is not None and found.nodes:
+        s, first = found.session_id, found.nodes[0].id
+        walked = t("walk", ew.walk, first, session=s)
+        if walked is not None and walked.edges:
+            near, used = walked.edges[-1].node.id, walked.edges[-1].type
+            t("path", ew.path, first, near, types=[used], session=s)
+            t("path", ew.path, first, near, max_hops=3, types=sorted(ew.scope.all_types - {used}), session=s)
+            schema = ew.store.schema.relationships
+            hidden = next((r for r in sorted(schema) if r not in ew.scope.all_types), "NO_SUCH_TYPE")
+            t("path", ew.path, first, near, types=[hidden], session=s)
     return t.calls
 
 

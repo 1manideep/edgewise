@@ -83,7 +83,7 @@ relate --read-only --database data/demo.rl --markdown \
 
 ## 3. One agent's grant, and the region it reads through
 
-A grant is a file in the owner's home, never in the store. Its `region` field names the one region every tool call of that grant reads through. `edgewise demo` gives the agent `demo-scoped` the `no-people` scope; this reads only that field (the token stays in the file) and counts, label by label, what the region holds and what it leaves out:
+A grant is a file in the owner's home, never in the store. Its `region` field names the one region every tool call of that grant reads through. `edgewise demo --world v1` gives the agent `demo-scoped` the `no-people` scope; this reads only that field (the token stays in the file) and counts, label by label, what the region holds and what it leaves out:
 
 ```sh
 RID=$(jq -r .region .edgewise/grants/demo-scoped.no-people.token)
