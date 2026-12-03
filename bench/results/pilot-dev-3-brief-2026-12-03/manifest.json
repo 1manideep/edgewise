@@ -1,0 +1,92 @@
+{
+  "format": "edgewise-bench-v2-run/1",
+  "set": "pilot-dev-3-brief-2026-12-03",
+  "kind": "pilot",
+  "started": "2026-12-03T21:36:41+00:00",
+  "commit": "22b456fc85ef9bbc5ef4d4ab95569c7ece685809",
+  "dirty": false,
+  "edgewise": "0.1.0.dev0",
+  "graph_digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+  "stores": {
+    "shared": {
+      "path": "data/demo-v2.rl",
+      "digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e"
+    }
+  },
+  "e_boundary": "region",
+  "boundary": {
+    "region": "v2-crew@acab39e6a02f",
+    "members": 3708,
+    "crew": 3709,
+    "private_inside": 0,
+    "unknown": 0,
+    "missing": 1,
+    "missing_ids": [
+      "Person:maren"
+    ]
+  },
+  "edgewise_protocol": "brief",
+  "questions": [
+    {
+      "path": "bench/v2/questions-dev.toml",
+      "set": "dev",
+      "sha256": "eeb49ed7f14e1e653cfdfef52a662e3b935990ee7e932a8ca21d496659af51f3",
+      "count": 30
+    }
+  ],
+  "sealed_sha256": null,
+  "relate": null,
+  "arms": {
+    "E": {
+      "label": "Edgewise, crew region",
+      "scope": "v2-crew",
+      "tools": [
+        "brief",
+        "answer"
+      ],
+      "system_sha256": "4a778f785feff0cdfa16d3424a858f4485d348bab8b315c6a185a29bb894a1c3",
+      "tools_sha256": "50210a265851500cb92260d6c09094693f3ac7483781276db3fd0652fc6e37ba",
+      "prompt_tokens": 818
+    }
+  },
+  "shaping_files": {
+    "src/edgewise/walker.py": "265752d184f3f9aa3d463cd01ea66d62d8bfa3fad96a69ce9c8a6b87d4fc7840",
+    "src/edgewise/brief.py": "b5141f6d5b669bb3a45b4b82096b2e1612ab88f468c9e7da6b6850d54127e1f5",
+    "src/edgewise/connect.py": "d9acb535d206a8a31eaa2cd33d8396ed5a91410c342e52ba9a43496b8388e394",
+    "src/edgewise/render.py": "46f0bb123563c662545f2a75cf41663509f1ef3520bdba692f6b0717897e3a77",
+    "src/edgewise/query.py": "5b490e1aaa7503f8f2e30f25286b9b28c8ae2b49d00cfb1a710da31dc651b016",
+    "src/edgewise/region.py": "3d706aedd2c76966f3eafca303b217a87f28a2954a4987ef1fd0e459c3c2b14a",
+    "src/edgewise/scope.py": "a373eb7b5d1ed9dc78848dc57349efb7849143d3193a6db08859ed1009274a36",
+    "src/edgewise/grants.py": "b6c0e68f29da91c698195c6ace916cc2c200a4d2fa32d5238f906572596ad4b9",
+    "src/edgewise/embed.py": "9f5b745c0ecd0563bf8231a69121e3b42775f18bffc3c8f71dc6ddc0c6c63bef",
+    "src/edgewise/mcp_server.py": "6b4dd29873d5e58e68acac64b1733d3b3473e4acd95c4f9dbc9c79612a45c621",
+    "src/edgewise/bench/arms.py": "685f9188dfdd84f82fcd31dda6212a9d3152eba38dcab41a675c82e2ac107800",
+    "src/edgewise/bench/arms_v2.py": "71143be2a0d0b3a499d93add53b9384c754776c0b8227914505171301db8a997",
+    "src/edgewise/bench/arm_flat.py": "349c1b49c474d7111fe508b421a0ec47a838a5fcbe87fc9742586423234080db",
+    "src/edgewise/bench/arm_relate.py": "a4c92867c2ce79c7c58686c041215579015e992a4fec99bcfcd0ebb2af75f7c3",
+    "src/edgewise/bench/arm_edgewise_v2.py": "77148d14add145dc79d36a09e9a1d8ed386bf70f77f80a49899e66a721b2d102",
+    "src/edgewise/bench/providers.py": "712b9bcdef1e0915a7e28b154f28c57cef706624fcd548b7b4918e7b40e0f2da",
+    "src/edgewise/bench/runner_v2.py": "23adffbf163dbda58b05d32acef816da4ee528946fbd6602a3b78d190056798f",
+    "src/edgewise/bench/score_v2.py": "379b60ab27c1bae2fb755c62c29ca481f7e4826a5151c60275c97a637d38eca0",
+    "src/edgewise/bench/v2.py": "2a5fd9f945e5571a081c0d85bc68c2f1cc41986e1ac22320b39afbb24cafcbe4",
+    "bench/v2/scope-open.toml": "363afa70d207f14d1f9e500105e2dc08e8e184c82e650cfa571ffd7a7aab6e45",
+    "bench/v2/scope-crew.toml": "3966cbd63921784a73a9641c0d3e366d24d1aac1e5c218aafd305f31ae10c186",
+    "world-v2.schema.toml": "3adf9fad38698a4e7c7b1ef02f7a9947400b9dab5948f63ffed91002e2b6cd74"
+  },
+  "runs": 1,
+  "max_turns": 25,
+  "provider": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 16000,
+    "sampling": "model default (current models reject temperature)",
+    "prompt_caching": true
+  },
+  "price_ratios": {
+    "cache_write": 1.25,
+    "cache_read": 0.05
+  },
+  "only": null,
+  "finished": "2026-12-03T21:37:57+00:00"
+}
