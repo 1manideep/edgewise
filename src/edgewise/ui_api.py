@@ -461,15 +461,20 @@ def _public(r: audit.Receipt) -> dict[str, Any]:
     return r.model_dump() | {"token_id": r.token_id[:8]}
 
 
-def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[str, dict[str, Any]]:
-    """Sessions from the receipts, each with the scope of the grant it ran under (by token id)."""
+def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> list[dict[str, Any]]:
+    """Sessions from the receipts, each with the scope of the grant it ran under (by token id).
+
+    A session is its grant's (token id) and its id together: ids are short, because an agent reads
+    them, so two grants' sessions can share one, and each stays its own here. ``_answers`` holds the
+    answer ids its own receipts name, the only answers that are the session's; keys starting with
+    ``_`` are never sent."""
     scope_of = {g.token_id: g.scope_id for g in list_grants(home)} if home is not None else {}
-    sessions: dict[str, dict[str, Any]] = {}
+    sessions: dict[tuple[str, str], dict[str, Any]] = {}
     for r in receipts:
         if r.decision != "RESULT" or not r.session_id:
             continue
         s = sessions.setdefault(
-            r.session_id,
+            (r.token_id, r.session_id),
             {
                 "id": r.session_id,
                 "agent": r.agent,
@@ -484,6 +489,7 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
                 "hops": 0,
                 "refused": 0,
                 "budget": None,
+                "_answers": [],
             },
         )
         s["last"] = r.at
@@ -494,6 +500,8 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
         s["budget"] = r.budget or s["budget"]
         # An answer that came back ends its question (protocol v2); a refused one leaves it open.
         s["ended"] = s["ended"] or (r.tool == "answer" and r.decision == "RESULT")
+        if r.tool == "answer" and r.answer_id:
+            s["_answers"].append(r.answer_id)
         s["steps"].append(
             {
                 "line": r.line,
@@ -508,7 +516,12 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
                 "error": r.error,
             },
         )
-    return sessions
+    return list(sessions.values())
+
+
+def _shown(session: dict[str, Any]) -> dict[str, Any]:
+    """A session as the API sends it: without the fields only the server reads."""
+    return {k: v for k, v in session.items() if not k.startswith("_")}
 
 
 V2_FORMAT = "edgewise-bench-v2-run/"
@@ -853,7 +866,7 @@ def build_app(
         v = _viewer(request)
         receipts = receipts_for(v)
         last: dict[str, dict[str, Any]] = {}
-        for s in _sessions(receipts, home).values():
+        for s in _sessions(receipts, home):
             if s["agent"] not in last or s["last"] > last[s["agent"]]["last"]:
                 last[s["agent"]] = {"id": s["id"], "last": s["last"], "steps": len(s["steps"])}
         now = time.time()
@@ -882,17 +895,20 @@ def build_app(
     async def sessions(request: Request) -> Response:
         all_sessions = _sessions(receipts_for(_viewer(request)), home)
         rows = [
-            {k: val for k, val in s.items() if k != "steps"} | {"step_count": len(s["steps"])}
-            for s in sorted(all_sessions.values(), key=lambda s: s["last"], reverse=True)
+            {k: val for k, val in _shown(s).items() if k != "steps"} | {"step_count": len(s["steps"])}
+            for s in sorted(all_sessions, key=lambda s: s["last"], reverse=True)
         ]
         return JSONResponse({"sessions": rows})
 
     async def session(request: Request) -> Response:
         v = _viewer(request)
         sid = request.path_params["session_id"]
-        found = _sessions(receipts_for(v), home).get(sid)
-        if found is None:
+        # A link's receipts are its own grant's, so at most one of its sessions has this id. The owner
+        # can find two grants' sessions sharing one, and is shown the latest of them, whole.
+        matching = [s for s in _sessions(receipts_for(v), home) if s["id"] == sid]
+        if not matching:
             return JSONResponse({"error": "Unknown session."}, status_code=404)
+        found = max(matching, key=lambda s: str(s["last"]))
         members = graph.members(v.scope) if v.scope is not None else None
 
         def shown(n: str) -> bool:
@@ -902,45 +918,56 @@ def build_app(
             a, rel, b = e
             return v.scope is None or members is None or graph.edge_in(v.scope, members, a, rel, b)
 
+        def its_own(record: provenance.AnswerRecord) -> bool:
+            """The record says what the receipt that named it says: this session, agent and grant."""
+            return (
+                record.session_id == sid
+                and record.agent == found["agent"]
+                and record.store_id == graph.store_id
+                and (v.scope is None or record.scope_id == v.scope.id)
+            )
+
         answers = []
         folder = home.root / "answers"
-        for path in sorted(folder.glob("*.json")) if folder.exists() else []:
+        # The session's answers are the ones its own receipts name, never every answer with its id.
+        for answer_id in found["_answers"]:
             try:
-                record = provenance.load(folder, path.stem)
+                record = provenance.load(folder, answer_id)
             except ValueError:
-                continue  # not a record any more, so it names no session; audit verify reports it
-            if record and record.session_id == sid:
-                if not _sealed(home, record, path.stem):
-                    # Edited after it was given, or never sealed: say so and never show the text,
-                    # as why refuses it.
-                    answers.append(
-                        {
-                            "intact": False,
-                            "answer_id": path.stem,
-                            "text": CHANGED_ANSWER if record.digest else UNSEALED_ANSWER,
-                            "cites": [],
-                            "nodes": [],
-                            "edges": [],
-                            "created_at": record.created_at,
-                        }
-                    )
-                    continue
+                continue  # not a record any more; audit verify reports it
+            if record is None:
+                continue
+            if not _sealed(home, record, answer_id) or not its_own(record):
+                # Edited after it was given, or never sealed: say so and never show the text,
+                # as why refuses it.
                 answers.append(
                     {
-                        "intact": True,
-                        "answer_id": record.answer_id,
-                        "text": record.text,
-                        "cites": [c for c in record.cites if shown(c)],
-                        "nodes": [
-                            {"id": n, "title": graph.title(n, v.scope) if n in graph.nodes else n}
-                            for n in record.nodes
-                            if shown(n)
-                        ],
-                        "edges": [list(e) for e in record.edges if edge_shown(e)],
+                        "intact": False,
+                        "answer_id": answer_id,
+                        "text": CHANGED_ANSWER if record.digest else UNSEALED_ANSWER,
+                        "cites": [],
+                        "nodes": [],
+                        "edges": [],
                         "created_at": record.created_at,
                     }
                 )
-        return JSONResponse(found | {"answers": answers})
+                continue
+            answers.append(
+                {
+                    "intact": True,
+                    "answer_id": record.answer_id,
+                    "text": record.text,
+                    "cites": [c for c in record.cites if shown(c)],
+                    "nodes": [
+                        {"id": n, "title": graph.title(n, v.scope) if n in graph.nodes else n}
+                        for n in record.nodes
+                        if shown(n)
+                    ],
+                    "edges": [list(e) for e in record.edges if edge_shown(e)],
+                    "created_at": record.created_at,
+                }
+            )
+        return JSONResponse(_shown(found) | {"answers": answers})
 
     async def receipts(request: Request) -> Response:
         try:
