@@ -115,7 +115,46 @@ def transcript(ew: Edgewise, ids: list[str], texts: list[str]) -> dict[str, list
             schema = ew.store.schema.relationships
             hidden = next((r for r in sorted(schema) if r not in ew.scope.all_types), "NO_SUCH_TYPE")
             t("path", ew.path, first, near, types=[hidden], session=s)
+    hop_bounds(t, ew, texts[1 % len(texts)])
     return t.calls
+
+
+def hop_bounds(t: Transcript, ew: Edgewise, text: str) -> None:
+    """path's ``max_hops`` (spec 10.1), on questions of their own, to the node the question returned last:
+    a bound of one link and the session's whole limit, then the values the tool refuses (zero, a negative,
+    one past the limit), then a bound the hops left cut short, after walks have spent most of the hops."""
+    limit = ew.scope.limits.max_hops_per_session
+
+    def fresh() -> tuple[str, str, str] | None:
+        found = t("find", ew.find, text, session=ew.start().id)
+        if found is None or not found.nodes:
+            return None
+        seen = sorted(next(x for x in ew.sessions if x.id == found.session_id).seen)
+        first = found.nodes[0].id
+        return (found.session_id, first, seen[-1]) if seen[-1] != first else None
+
+    began = fresh()
+    if began is None:
+        return
+    s, first, last = began
+    for bound in (1, limit, 0, -1, limit + 1):
+        t("path", ew.path, first, last, max_hops=bound, session=s)
+    began = fresh()
+    if began is None:
+        return
+    s, first, last = began
+    # Walks along a link type the node has none of cost a hop each and hand over nothing, so the hops
+    # run out before the nodes do.
+    walked = t("walk", ew.walk, first, session=s)
+    if walked is None:
+        return
+    held = {e.type for e in walked.edges}
+    idle = next((r for r in sorted(ew.scope.all_types) if r not in held), None)
+    if idle is None:
+        return
+    for _ in range(limit - 2):
+        t("walk", ew.walk, first, types=[idle], session=s)
+    t("path", ew.path, first, last, max_hops=limit, session=s)
 
 
 def _naming(types: list[str]) -> str:

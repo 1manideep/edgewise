@@ -73,3 +73,33 @@ Error executing tool walk: Unknown node id 'Decision:D-07'. Use an id returned e
 session X
 Decision:D-31, 1 link:
   -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals
+
+>>> walk('Ticket:QRY-14')
+session X
+Ticket:QRY-14, 1 link:
+  -IN_PROJECT-> Project:QRY | Exports and reports
+
+>>> walk('Ticket:QRY-14', types=['DECIDED_IN'])
+session X
+Ticket:QRY-14, no links.
+
+>>> walk('Ticket:QRY-14', types=['DECIDED_IN'])
+session X
+Ticket:QRY-14, no links.
+
+>>> walk('Ticket:QRY-14', types=['DECIDED_IN'])
+session X
+Ticket:QRY-14, no links.
+
+>>> walk('Ticket:QRY-14', types=['DECIDED_IN'])
+session X
+Ticket:QRY-14, no links.
+
+>>> walk('Ticket:QRY-14', types=['DECIDED_IN'])
+session X
+Ticket:QRY-14, no links.
+
+>>> walk('Ticket:QRY-14', types=['DECIDED_IN'])
+session X
+Ticket:QRY-14, no links.
+Left: 1 hop, 19 nodes, 11434 characters.

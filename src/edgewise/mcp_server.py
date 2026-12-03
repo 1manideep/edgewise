@@ -19,12 +19,13 @@ from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool as MCPTool
+from pydantic import WithJsonSchema
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
@@ -35,6 +36,11 @@ from .grants import Grant, GrantError, Home
 from .render import render
 from .results import AnyResult
 from .walker import Edgewise, EdgewiseError
+
+# ``path``'s hop bound is published as an integer with default 4. The server does not coerce it (pydantic
+# would turn True, "5" and 5.0 into a number): the walker checks the value as sent and refuses anything but
+# a whole number from 1 to the session's hop limit with one sentence.
+MaxHops = Annotated[Any, WithJsonSchema({"type": "integer", "default": 4})]
 
 INSTRUCTIONS = (
     "Edgewise shows you one region of a work graph.\n"
@@ -184,11 +190,12 @@ def build_server(resolve: Resolve) -> MCPServer[Any]:
         from_id: str,
         to_id: str,
         types: list[str] | None = None,
+        max_hops: MaxHops = 4,
         session: str | None = None,
     ) -> str:
         worker, client = await resolve(ctx), client_of(ctx)
         return await worker.text(
-            lambda ew: ew.path(from_id, to_id, types=types, session=session, client=client)
+            lambda ew: ew.path(from_id, to_id, types=types, max_hops=max_hops, session=session, client=client)
         )
 
     @server.tool(name="answer", description=DESCRIPTIONS["answer"], structured_output=False)

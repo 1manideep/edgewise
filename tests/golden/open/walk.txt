@@ -110,3 +110,37 @@ Ticket:LNT-20, 3 links:
   -ASSIGNED_TO-> Person:priya | Priya Pennyweather
   -IN_PROJECT-> Project:LNT | Mobile app
   -REPORTED_BY-> Person:sefa | Sefa Quillfeather
+
+>>> walk('Ticket:LNT-8')
+session X
+Ticket:LNT-8, 5 links:
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release.
+  <-FIXES- Commit:352c550f04 | Test the search bar (LNT-8)
+  -IN_PROJECT-> Project:LNT | Mobile app
+  -REPORTED_BY-> Person:dario | Dario Underhay
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+Left: 1 hop, 15 nodes, 10635 characters.
