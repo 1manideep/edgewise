@@ -60,7 +60,7 @@ A grant used to be a list of labels. Now it is a region of the graph: the nodes 
 | Old label-only scopes? | They compile to a region with no start: every node of the allowed labels. Also stored as `SEES` links. | One code path. Nothing breaks. |
 | Do new nodes join a region? | No, not until `edgewise region refresh`. | Fail closed. The refresh prints what joined and what left. |
 | Revocation | Stays in Ratchet's revocation list in the home. It works at once, even while a server runs. | Deleting a node needs the writer, and a running server holds the file. |
-| Protocol | Five tools (`find`, `walk`, `path`, `answer`, `why`), plain text, one line per node, no `begin` or `end`. 986 tokens for the tool list and instructions, measured, including the API's own tool preamble. v1 was 2,185 by the same measure. | Section 10. |
+| Protocol | Five tools (`find`, `walk`, `path`, `answer`, `why`), plain text, one line per node, no `begin` or `end`. 994 tokens for the tool list and instructions, measured (v2.0.10), including the API's own tool preamble. v1 was 2,185 by the same measure. | Section 10. |
 | Hybrid fusion in Cypher (`COMBINE ... USING WRRF`) | Not adopted. Python RRF stays. | Verified: `COMBINE` does not apply the region join to its sources. It fuses global lists and filters afterwards, so it returns fewer than k and ranks by positions that count nodes outside the region. Section 14. |
 | Ledger | A graph mirror of the hash chain in `<home>/ledger.rl`, written by `edgewise ledger sync`, checked by `edgewise audit verify`. | Walkers never take a writer lock in the hot path. The chain proves; the graph answers. |
 | Ratchet | `edgewise ratchet <agent>` proposes a narrower rule from the ledger, by rule and never by single node, and issues it as a Ratchet attenuation on the owner's yes. | Section 12. |
@@ -438,11 +438,11 @@ If the budget runs out or the region hides what you need, say what is missing. R
 ```
 
 **Descriptions.**
-- `find`: "Search by words and meaning, one line per node. With goal, also the top hit's best neighbors."
-- `walk`: "A node's neighbors, one line each. With goal, the best few with fields. One hop."
-- `path`: "The shortest chain of links between two nodes you have seen."
-- `answer`: "Your answer and the ids it rests on."
-- `why`: "An earlier answer and its evidence, checked again."
+- `find`: "Search by words and meaning; goal adds neighbors."
+- `walk`: "A node's neighbors; goal ranks them."
+- `path`: "Shortest link chain between two seen nodes."
+- `answer`: "Your answer and its ids."
+- `why`: "A past answer's evidence."
 
 **Schemas are compact.** The server publishes each input schema without titles and without `null` branches (an optional string is `{"type": "string"}`, absent from `required`). Arguments are still validated by the same pydantic model as before. This is an override of the public `MCPServer.list_tools`, not a patch of the SDK.
 
@@ -454,10 +454,13 @@ Measured with the token counting endpoint (`messages.count_tokens`, model `claud
 |---|---|---|
 | v1 (8 tools, structured output) | 2,185 | 2,324 |
 | v2 draft above (5 tools, compact) | 986 | 1,125 |
+| v2.0.10 as published: `types` and `max_hops` on `path`, trimmed descriptions (arms E and B, counted Dec 2 2026) | 994 | not re-measured |
 
 **The tool list is guarded, offline.** `tests/golden/tool_tokens.json` records the tool list of each bench arm that has one of its own to publish (F, A, E and B; R's list is Relate's, pinned by the binary's SHA-256 in every manifest): every tool's description and input schema, with a SHA-256 of each tool and of the arm's whole list, plus the server instructions for E and B. `tests/test_tool_surface.py` fails on any difference, with one sentence per change naming the arm and the tool ("arm E: the input schema of tool path changed: parameter max_hops was added"), and tells the reader to rewrite the golden on purpose with `python scripts/count_tool_tokens.py --write`, review its diff, and record the change in this changelog and, where a counted run depends on it, in the pre-registration.
 
-What differs from the guard this section first promised. Counting tokens is an API endpoint, and CI never calls the API, so the golden records exact characters and an estimate of tokens (characters over 2.4, plus the preamble's 285; the 2.4 is the ratio the 986 above implies), not a count, and the "1,000 or more" ceiling is not tested. By that estimate the surface with `types` and `max_hops` is about 1,030 tokens. The manifest of every set already records the endpoint's count of each arm's whole prompt (`prompt_tokens`), so the counted run measures it.
+**The ceiling, measured.** The table's 994 was counted with the endpoint once, for arm E and again for arm B (the same list, the same count), as the tokens the request gains over the same request with only the question (9 tokens). With `types` and `max_hops` and the descriptions of v2.0.8 the list counted 1,032 for both arms, over the ceiling, so the descriptions were shortened (v2.0.10) until the real count was under 1,000: 1,009 on a first trim and 994 on the second. Descriptions only; no tool accepts or does anything different. The ceiling is a measured number in this table, not a CI test, because CI never calls the API.
+
+What differs from the guard this section first promised. The golden records exact characters and an estimate of tokens (characters over 2.4, plus the preamble's 285), not a count, and the "1,000 or more" test is not run offline. The estimate tracked the endpoint within about 2 percent (1,033 against 1,032; 973 against 994). Re-count with the endpoint after any change that adds text to a tool list; the manifest of every set also records the endpoint's count of each arm's whole prompt (`prompt_tokens`).
 
 ### 10.3 Results: one line per node
 
@@ -743,3 +746,4 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
 - **v2.0.7, Dec 2 2026.** `path`'s `types` is registered (pre-registration, amendment 4). The MCP tool took it from dev's commit 7b96d7c, which did not update this table. It changes the tool list of arms E and B. The tool does not change.
 - **v2.0.8, Dec 2 2026.** `path` takes `max_hops` over MCP (pre-registration, amendment 5): a whole number from 1 to the session's hop limit, default 4, never past the hops left. It was library-only; dev d19's chain is 5 links. The golden files add `max_hops` cases to every scope: one link, the whole limit, the refused values, and a bound cut short by the hops left.
 - **v2.0.9, Dec 2 2026.** The tool-list guard of 10.2 exists: `tests/golden/tool_tokens.json`, `scripts/count_tool_tokens.py` and `tests/test_tool_surface.py`. It pins the list as published after v2.0.8, offline, and cannot test the token ceiling (section 10.2 says what differs). No change to the tool contract.
+- **v2.0.10, Dec 2 2026.** Tool descriptions shortened to bring the measured tool list under the 1,000-token ceiling of 10.2 (1,032 before, 994 after, by the token counting endpoint). Descriptions only: parameters, defaults, validation, results and errors are unchanged, and no tool lost a parameter. The wording lost: `find` no longer says "one line per node" or "top hit's"; `walk` no longer says "one line each", "the best few with fields" or "One hop"; `path` and `why` are shorter. The golden is rewritten.

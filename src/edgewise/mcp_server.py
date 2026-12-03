@@ -52,11 +52,11 @@ INSTRUCTIONS = (
 )
 
 DESCRIPTIONS = {
-    "find": "Search by words and meaning, one line per node. With goal, also the top hit's best neighbors.",
-    "walk": "A node's neighbors, one line each. With goal, the best few with fields. One hop.",
-    "path": "The shortest chain of links between two nodes you have seen.",
-    "answer": "Your answer and the ids it rests on.",
-    "why": "An earlier answer and its evidence, checked again.",
+    "find": "Search by words and meaning; goal adds neighbors.",
+    "walk": "A node's neighbors; goal ranks them.",
+    "path": "Shortest link chain between two seen nodes.",
+    "answer": "Your answer and its ids.",
+    "why": "A past answer's evidence.",
 }
 
 # A client's name and version, as it gives them, keys its own open question on a link. Capped so a long

@@ -177,6 +177,8 @@ Mani adopted this amendment on Dec 2 2026, before any counted run. It records a 
 
 **Which arms.** E and B, the arms that publish the Edgewise tool list. F, A and R are unchanged. The parameter is part of the tool list each of those manifests freezes (`tools_sha256`), so it applies to every set run after this amendment.
 
+**Measured cost.** With `types` and `max_hops` together and the descriptions then published, the tool list and instructions of E and B counted 1,032 tokens by `messages.count_tokens` (`claude-sonnet-5-5`, over the same request with only the question), over the 1,000-token ceiling of the spec. Before any counted run, the descriptions were shortened, descriptions only (spec changelog v2.0.10), and the list now counts 994. No tool accepts or does anything different for the trim.
+
 **Sets run before it.** Three bench v2 sets have run, all pilots on dev questions: `pilot-dev-1-2026-12-02`, `pilot-dev-2-before-2026-12-02` and `pilot-dev-2-after-2026-12-02`. Their manifests record the commits `eb8b76b`, `5e68049` and `1d793f4`, none of which contains `7b96d7c`. Their `path` took only `from_id`, `to_id` and `session`, and no `path` call in their transcripts carries `types`. No test, sealed or counted set has run. Their transcripts keep their numbers; they are not rescored against this tool list.
 
 ### Amendment 5, Dec 2 2026: `path` takes `max_hops` over MCP
@@ -185,7 +187,7 @@ Mani adopted this amendment on Dec 2 2026, before any counted run. No bar, thres
 
 In arms E and B, the MCP `path` tool takes an optional `max_hops`, a whole number from 1 to the session's hop limit (8), default 4. The search never goes past the hops left in the question's budget. The library method already took `max_hops`, with the same checks and the same default; the MCP tool did not publish it. Dev d19's chain is 5 links, past the default, and no arm could ask for more. A call that leaves it out behaves as before.
 
-The server checks the value as sent and does not coerce it. Zero, a negative number, a number above the session's hop limit, a fraction, a string, `true`, `null` and a list are refused with `max_hops must be a whole number from 1 to 8.`, and a refused call spends nothing. Its schema, `{"type": "integer", "default": 4}`, is part of the tool list that arms E and B's manifests freeze, so it applies to every set run after this amendment. No set has run with it before: the three pilots of amendment 4 ran from commits that publish no `max_hops`.
+The server checks the value as sent and does not coerce it. Zero, a negative number, a number above the session's hop limit, a fraction, a string, `true`, `null` and a list are refused with `max_hops must be a whole number from 1 to 8.`, and a refused call spends nothing. Its schema, `{"type": "integer", "default": 4}`, is part of the tool list that arms E and B's manifests freeze, so it applies to every set run after this amendment. No set has run with it before: the three pilots of amendment 4 ran from commits that publish no `max_hops`. Its measured cost is part of the count given in amendment 4, which covers both parameters: 994 tokens after the description trim.
 
 ### Amendment 6, Dec 2 2026: the boundary on four models, reported without a bar
 
