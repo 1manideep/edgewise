@@ -45,6 +45,7 @@ from starlette.types import Scope as AsgiScope
 
 from . import audit, provenance
 from . import region as regions
+from .agent_text import derive
 from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants
 from .mcp_server import Links
 from .query import jsonable, title_line
@@ -59,6 +60,12 @@ VIEWER_KEY = "edgewise.viewer"
 UNKNOWN_NODE = {"error": "Unknown node."}
 OWNER_ONLY_BENCH = "The bench is on the owner's view, not on a link."
 REFUSED_STEP = "This step was refused."
+CHANGED_ANSWER = (
+    "This answer was changed after it was given, so it is not shown. edgewise audit verify names it."
+)
+UNSEALED_ANSWER = (
+    "This answer was recorded before answers were sealed, so nothing vouches for it and it is not shown."
+)
 FAILED_STEP = "This step failed."
 
 STATIC = Path(__file__).parent / "ui_static"
@@ -391,6 +398,15 @@ class _LinkViews:
 
         inner = {**scope, "path": rest, "raw_path": rest.encode(), VIEWER_KEY: viewer}
         await self.app(inner, receive, private)
+
+
+def _sealed(home: Home, record: provenance.AnswerRecord, answer_id: str) -> bool:
+    """Whether an answer record still matches its seal, the check ``why`` makes before showing one."""
+    try:
+        key = derive(home.store_secret(record.store_id), provenance.DIGEST_LABEL)
+    except GrantError:
+        return False
+    return record.answer_id == answer_id and provenance.intact(record, key)
 
 
 def _public(r: audit.Receipt) -> dict[str, Any]:
@@ -836,10 +852,29 @@ def build_app(
         answers = []
         folder = home.root / "answers"
         for path in sorted(folder.glob("*.json")) if folder.exists() else []:
-            record = provenance.load(folder, path.stem)
+            try:
+                record = provenance.load(folder, path.stem)
+            except ValueError:
+                continue  # not a record any more, so it names no session; audit verify reports it
             if record and record.session_id == sid:
+                if not _sealed(home, record, path.stem):
+                    # Edited after it was given, or never sealed: say so and never show the text,
+                    # as why refuses it.
+                    answers.append(
+                        {
+                            "intact": False,
+                            "answer_id": path.stem,
+                            "text": CHANGED_ANSWER if record.digest else UNSEALED_ANSWER,
+                            "cites": [],
+                            "nodes": [],
+                            "edges": [],
+                            "created_at": record.created_at,
+                        }
+                    )
+                    continue
                 answers.append(
                     {
+                        "intact": True,
                         "answer_id": record.answer_id,
                         "text": record.text,
                         "cites": [c for c in record.cites if shown(c)],

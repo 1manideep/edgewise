@@ -5,6 +5,9 @@
 //     result    = header { NL line } [ NL note ] [ NL left ]
 //     node-line = ID [ " | " TITLE ] { " | " FIELD ": " VALUE }
 //     link-line = "  " ( "-" TYPE "->" | "<-" TYPE "-" ) " " node-line
+//
+// Characters that would not show (visible.ts) are dropped from titles, values and answer text, and
+// escaped in ids.
 
 import { pyLen, pyRstrip, pySlice, pySplit, pyStr } from "./py.ts";
 import {
@@ -25,6 +28,7 @@ import {
 } from "./results.ts";
 import type { Schema } from "./schema.ts";
 import type { Direction } from "./scope.ts";
+import { escapeId, visible } from "./visible.ts";
 
 export const TITLE_CHARS = 100;
 // Below these, a result ends with what is left of the budget, so an agent can plan its last calls.
@@ -32,8 +36,8 @@ export const LOW_HOPS = 1;
 export const LOW_NODES = 5;
 export const LOW_CHARS = 2000;
 
-function clean(text: string): string {
-  return pySplit(text).join(" ").replaceAll("|", "\\|");
+export function clean(text: string): string {
+  return pySplit(visible(text)).join(" ").replaceAll("|", "\\|");
 }
 
 /** A field value as Python's str() writes it, given its schema type when the schema is known. */
@@ -50,9 +54,9 @@ export function count(n: number, word: string): string {
 /** A node on one line. A full line adds the fields and keeps the title whole; a title-only line cuts
  * the title at 100 characters. */
 export function nodeLine(view: NodeView, full: boolean, schema?: Schema): string {
-  let title = pySplit(view.title).join(" ");
+  let title = pySplit(visible(view.title)).join(" ");
   if (!full && pyLen(title) > TITLE_CHARS) title = `${pyRstrip(pySlice(title, TITLE_CHARS - 3))}...`;
-  const parts = [view.id];
+  const parts = [escapeId(view.id)];
   if (title) parts.push(title.replaceAll("|", "\\|"));
   if (full) {
     const kinds = schema?.labels.get(view.label)?.properties ?? {};
@@ -82,8 +86,9 @@ export function pathLines(path: PathView): string[] {
 
 /** The line that opens a walk: the node and how many allowed links it has. */
 export function walkHead(result: WalkResult): string {
-  if (!result.links) return `${result.node_id}, no links.`;
-  return `${result.node_id}, ${count(result.links, "link")}${result.goal ? ", best first" : ""}:`;
+  const node = escapeId(result.node_id);
+  if (!result.links) return `${node}, no links.`;
+  return `${node}, ${count(result.links, "link")}${result.goal ? ", best first" : ""}:`;
 }
 
 /** The node lines of a result: exactly what the walker charged for, in order. */
@@ -117,21 +122,24 @@ function left(result: ResultBase): string[] {
   return [`Left: ${count(b.hops_left, "hop")}, ${count(b.items_left, "node")}, ${count(b.chars_left, "character")}.`];
 }
 
+function rests(cites: string[]): string {
+  return cites.length ? cites.map(escapeId).join(", ") : "nothing Edgewise returned";
+}
+
 function answerText(result: AnswerResult): string {
   const t = result.total;
-  const rests = result.cites.length ? result.cites.join(", ") : "nothing Edgewise returned";
   return (
     `session ${result.session_id} ended: ${count(result.calls, "call")}, ${count(t.nodes, "node")}, ` +
-    `${count(t.hops, "hop")}. Answer ${result.answer_id} rests on ${rests}.`
+    `${count(t.hops, "hop")}. Answer ${result.answer_id} rests on ${rests(result.cites)}.`
   );
 }
 
 function whyLines(result: WhyResult): string[] {
-  const rests = result.cites.length ? result.cites.join(", ") : "nothing Edgewise returned";
-  const out = [`answer ${result.answer_id}, from session ${result.session_id}, rests on ${rests}.`];
-  out.push(pySplit(result.text).join(" "));
+  const head = `answer ${result.answer_id}, from session ${result.session_id}, rests on ${rests(result.cites)}.`;
+  const out = [head];
+  out.push(pySplit(visible(result.text)).join(" "));
   for (const n of result.path.nodes) out.push(nodeLine(n, false));
-  for (const [a, type, b] of result.path.edges) out.push(`${a} -${type}-> ${b}`);
+  for (const [a, type, b] of result.path.edges) out.push(`${escapeId(a)} -${type}-> ${escapeId(b)}`);
   if (result.message) out.push(result.message);
   return out;
 }

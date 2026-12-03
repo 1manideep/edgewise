@@ -107,7 +107,15 @@ def test_receipts_verify_and_nothing_secret(client: tuple[TestClient, Home]) -> 
     later = c.get(f"/api/receipts?after={receipts[-5]['line']}").json()["receipts"]
     assert len(later) == 4
     assert c.get("/api/receipts?after=x").status_code == 200
-    assert c.get("/api/audit/verify").json() == {"ok": True, "entries": len(receipts), "first_bad_line": None}
+    last = json.loads(home.audit_path.read_text().splitlines()[-1])["entry_hash"]
+    check = c.get("/api/audit/verify").json()
+    assert check == {
+        "ok": True,
+        "entries": len(receipts),
+        "first_bad_line": None,
+        "reason": None,
+        "checkpoint": f"{len(receipts)}:{last}",
+    }
     # No response carries a secret, a full token or a vector.
     secret = next((home.root / "secrets").iterdir()).read_bytes().hex()
     grant = json.loads(home.grant_path("demo", "open").read_text())
@@ -205,3 +213,38 @@ def test_a_grant_shows_its_pinned_scope_not_an_edited_file(
         scopes = {x["id"]: x for x in c.get("/api/schema").json()["scopes"]}
         assert "Person" not in scopes["no-people"]["labels"]  # what the grant allows, not the edited file
         assert c.get("/assets/missing.js").status_code == 404
+
+
+def test_an_answer_changed_on_disk_is_never_shown(client: tuple[TestClient, Home]) -> None:
+    from edgewise.ui_api import CHANGED_ANSWER
+
+    c, home = client
+    one = next(
+        s for s in c.get("/api/sessions").json()["sessions"] if s["agent"] == "demo" and s["hops"] == 3
+    )
+    answer = c.get(f"/api/sessions/{one['id']}").json()["answers"][0]
+    assert answer["intact"] is True
+    path = home.root / "answers" / f"{answer['answer_id']}.json"
+    original = path.read_bytes()
+    try:
+        record = json.loads(original)
+        record["text"] = "Something the agent never said."
+        path.write_text(json.dumps(record, indent=2))
+        shown = c.get(f"/api/sessions/{one['id']}").json()["answers"][0]
+        assert shown == {
+            "intact": False,
+            "answer_id": answer["answer_id"],
+            "text": CHANGED_ANSWER,
+            "cites": [],
+            "nodes": [],
+            "edges": [],
+            "created_at": answer["created_at"],
+        }
+        check = c.get("/api/audit/verify").json()
+        assert not check["ok"]
+        assert check["reason"].startswith(f"answer {answer['answer_id']} (entry ")
+        path.write_bytes(b"{not json")
+        assert c.get(f"/api/sessions/{one['id']}").status_code == 200  # a broken file never takes it down
+    finally:
+        path.write_bytes(original)
+    assert c.get("/api/audit/verify").json()["ok"]

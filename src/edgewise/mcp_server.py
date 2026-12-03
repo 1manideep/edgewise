@@ -29,6 +29,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
+from . import durable
 from ._version import __version__
 from .grants import Grant, GrantError, Home
 from .render import render
@@ -231,24 +232,38 @@ class Links:
 
     def __init__(self, home: Home) -> None:
         self.path = home.root / "links.json"
-        self._mtime: float | None = None
+        self._seen: tuple[int, int, int] | None = None
         self._links: dict[str, dict[str, str]] = {}
 
+    @staticmethod
+    def _parse(raw: str) -> dict[str, dict[str, str]]:
+        return {row["hash"]: row for row in json.loads(raw).get("links", [])}
+
     def _read(self) -> dict[str, dict[str, str]]:
-        if not self.path.exists():
+        """The links, re-read whenever the file is a new one. Every write renames a new file into
+        place, so its inode changes even when two writes land within one tick of the clock."""
+        try:
+            st = self.path.stat()
+        except FileNotFoundError:
+            self._seen, self._links = None, {}
             return {}
-        mtime = self.path.stat().st_mtime
-        if mtime != self._mtime:
-            self._links = {row["hash"]: row for row in json.loads(self.path.read_text()).get("links", [])}
-            self._mtime = mtime
+        seen = (st.st_ino, st.st_mtime_ns, st.st_size)
+        if seen != self._seen:
+            self._links = self._parse(self.path.read_text())
+            self._seen = seen
         return self._links
 
+    def _fresh(self) -> dict[str, dict[str, str]]:
+        """The links as they are on disk now, for a change made under the lock."""
+        try:
+            return self._parse(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+
     def _write(self, links: dict[str, dict[str, str]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"links": sorted(links.values(), key=lambda r: r["created"])}, indent=2))
-        tmp.chmod(0o600)
-        tmp.replace(self.path)
+        """Called under ``durable.locked(self.path)``: write the whole file durably, never in place."""
+        body = json.dumps({"links": sorted(links.values(), key=lambda r: r["created"])}, indent=2)
+        durable.replace(self.path, body.encode("utf-8"))
 
     def add(self, grant: Path, secret: str | None = None) -> str:
         """Make a new link for a grant file and return its secret. The secret is shown only here.
@@ -256,19 +271,22 @@ class Links:
         ``secret`` names the link instead of a random one; only a demo meant to be public does that."""
         Grant.load(grant)  # refuse a path that is not a grant
         secret = secret or secrets.token_urlsafe(24)
-        links = dict(self._read())
-        links[_hash(secret)] = {
-            "hash": _hash(secret),
-            "grant": str(grant.resolve()),
-            "created": datetime.now(UTC).replace(microsecond=0).isoformat(),
-        }
-        self._write(links)
+        with durable.locked(self.path):  # two adds at once both stick
+            links = self._fresh()
+            links[_hash(secret)] = {
+                "hash": _hash(secret),
+                "grant": str(grant.resolve()),
+                "created": datetime.now(UTC).replace(microsecond=0).isoformat(),
+            }
+            self._write(links)
         return secret
 
     def remove(self, prefix: str) -> int:
-        links = self._read()
-        keep = {h: row for h, row in links.items() if not h.startswith(prefix)} if len(prefix) >= 8 else links
-        self._write(keep)
+        with durable.locked(self.path):  # a removal is never undone by an add racing it
+            links = self._fresh()
+            short = len(prefix) < 8  # a prefix that short could match more than one link: remove none
+            keep = links if short else {h: row for h, row in links.items() if not h.startswith(prefix)}
+            self._write(keep)
         return len(links) - len(keep)
 
     def list(self) -> list[dict[str, str]]:
