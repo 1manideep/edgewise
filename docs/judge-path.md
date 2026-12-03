@@ -8,9 +8,14 @@ empty embedding-model cache; "warm" means both are filled.
 The quick start is exercised by `scripts/quickstart_check.py`, which CI runs against the built wheel alone in an
 empty folder (job `fresh-install`). It checks: `edgewise --help`; `edgewise demo` (first run, second run, the UI
 page and its script at `/`, `/api/agents`); the Claude Code line (`edgewise serve --store data/demo.rl --grant
-...`) over stdio with both demo grants, listing the eight tools and running `begin` and `find`; `edgewise host`
-(UI at `/`, the MCP client over HTTP on `/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run
---help`; and, in a checkout, `edgewise bench report` on a committed run set.
+...`) over stdio with both demo grants, listing protocol v2's five tools and walking one question through all
+of them (`find`, `walk` along `BLOCKS`, `path`, `answer`, `why`), and checking that the scoped grant is refused
+the `Person` label and never sees a ticket's body; `edgewise host` (UI at `/`, the same walk over HTTP on
+`/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run --help`; and, in a checkout, `edgewise bench
+report` on a committed run set.
+
+The timing tables below were measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`); the
+Dec 2 re-run on protocol v2 is at the end.
 
 ## What broke, and the fix
 
@@ -95,3 +100,18 @@ Checked and correct: the demo store counts (3 projects, 120 tickets, 40 decision
 `claude-sonnet-5-5`, the `bench run` and `bench report` flags, `grant issue` flags, `audit verify`, `.edgewise/audit.jsonl`,
 the Cypher templates for full-text, vector search and typed neighbors, every relative link in the README, and the
 two generated result blocks.
+
+## Dec 2 re-run: protocol v2 and the one-world demo
+
+A fresh clone of branch `judge-path-2` (commit `0897af2`, with dev `a73eb54` merged), following the README's "Try it" as written, with a temporary `HOME`, an empty pip cache and an empty model cache, on the same laptop while other jobs were running. Two deviations, both forced by the machine: the clone came from the local repository (the public one does not exist yet), and `edgewise demo` ran with `--port 8960 --no-open` because port 7470 was taken.
+
+| Step | Seconds from start |
+|---|---|
+| Python version check | 0.0 |
+| `git clone` | 9.0 |
+| `python3 -m venv .venv` | 11.0 |
+| `pip install -e .`, cold cache | 403.0 |
+| `edgewise demo` until the UI answers (world v2 built in 56 s, two agents seeded in 5 s) | 466.9 |
+| `who-can-see` and `why-not` on `Project:LDR` | 469.5 |
+
+No step failed. `/v/scoped/` answered, `GET /mcp/scoped` returned `405`, the grant files were `demo.v2-open.token` and `demo-scoped.v2-crew.token`, and the outputs of `who-can-see` and `why-not` are the ones the README shows. With no `relate` on the path, the README's check line printed its hint. The only warning was the Hugging Face Hub's note about unauthenticated requests during the model download, which the README now names.

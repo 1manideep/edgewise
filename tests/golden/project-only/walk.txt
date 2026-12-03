@@ -77,3 +77,25 @@ Error executing tool walk: Unknown node id 'Project:LNT'. Use an id returned ear
 session X
 Ticket:LNT-20, 1 link:
   -IN_PROJECT-> Project:LNT | Mobile app
+
+>>> walk('Ticket:LNT-8')
+session X
+Ticket:LNT-8, 1 link:
+  -IN_PROJECT-> Project:LNT | Mobile app
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+
+>>> walk('Ticket:LNT-8', types=['BLOCKS'])
+session X
+Ticket:LNT-8, no links.
+Left: 1 hop, 14 nodes, 5526 characters.

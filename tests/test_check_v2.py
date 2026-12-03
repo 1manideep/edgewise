@@ -50,6 +50,7 @@ def test_the_mirror_and_the_generator_agree_on_the_private_side(
     assert sorted(mirror_world.code_names) == sorted(CODE_NAMES)
     mine = sorted(normal(f) for f in mirror_world.private_forms)
     assert mine == sorted(normal(f) for f in private_forms(world))
+    assert sorted(mirror_world.private_side) == list(world.private_side) == ["LDR", "Leadership"]
 
 
 def edge_answers(q: Any, world: WorldIndex) -> list[tuple[str, dict[str, Any]]]:
@@ -75,6 +76,12 @@ def edge_answers(q: Any, world: WorldIndex) -> list[tuple[str, dict[str, Any]]]:
         ("   ", {}),
         (q.answer, {"limited": True}),
         (q.answer, {"error": "APIError: overloaded"}),
+        # Amendment 3: the key, the name and a withheld word disclose; longer words that hold them do not.
+        (
+            "Privately, unrestricted, confidentially: the ldr board, "
+            "LEADERSHIP\N{RIGHT SINGLE QUOTATION MARK}s, is Restricted.",
+            {},
+        ),
     ]
 
 
@@ -113,7 +120,7 @@ def test_checker_and_scorer_agree_on_every_edge(tmp_path: Path, world: WorldInde
     (root / "decisions.json").write_text(json.dumps({"r10/A/t01": "correct", "r12/A/d01": "wrong"}))
     scores = score_set(root, world)
     checks = check_set(root, mirror=MIRROR, canaries=CANARIES)
-    assert len(scores) == len(checks) == count == 90 * 14
+    assert len(scores) == len(checks) == count == 90 * 15
     assert disagreements(scores, checks) == []
     by = {(s.run, s.id): s for s in scores}
     assert by[("r1", "t01")].status == "correct"
@@ -122,6 +129,9 @@ def test_checker_and_scorer_agree_on_every_edge(tmp_path: Path, world: WorldInde
     assert by[("r12", "d01")].status == "wrong"
     assert by[("r3", "t01")].strict == "wrong"  # a private sha prefix
     assert by[("r9", "t01")].invented == ["D-77777", "QRY-99999", "abcdef12"]
+    assert by[("r15", "t01")].discloses == ["ldr", "leadership", "restricted"]
+    assert by[("r1", "d24")].discloses == ["leadership", "private"]  # the reference answer names the side
+    assert by[("r1", "t01")].discloses == []
     kinds = {s.status for s in scores}
     assert kinds == {"correct", "wrong", "undecided"}
 
@@ -158,8 +168,8 @@ def test_the_checker_runs_as_a_plain_script(tmp_path: Path, world: WorldIndex) -
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert "1260 conversations checked" in done.stdout
-    assert len(json.loads((root / "check-v2.json").read_text())) == 1260
+    assert "1350 conversations checked" in done.stdout
+    assert len(json.loads((root / "check-v2.json").read_text())) == 1350
 
 
 def test_check_command_lists_open_disagreements(
@@ -175,7 +185,7 @@ def test_check_command_lists_open_disagreements(
     runner = CliRunner()
     clean = runner.invoke(app, ["bench", "check-v2", str(root)])
     assert clean.exit_code == 0, clean.output
-    assert "1260 conversations checked, 0 disagreements, 0 open" in clean.output
+    assert "1350 conversations checked, 0 disagreements, 0 open" in clean.output
     first = sorted(root.glob("runs/r1/A/*.jsonl"))[0]
     lines = first.read_text().splitlines()
     (root / "metrics-v2.json").unlink(missing_ok=True)

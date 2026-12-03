@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 404" width="680" height="404" role="img" aria-labelledby="hops-title hops-desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
 <title id="hops-title">Accuracy by hop count</title>
-<desc id="hops-desc">Share of answers correct by hop count. F flat: 1 hops 50%. A typical: 1 hops 100%. R Relate MCP: 1 hops 75%. E Edgewise: 1 hops 50%. Questions: 1 hops 4.</desc>
+<desc id="hops-desc">Share of answers correct by hop count. F flat: 1 hops 50%. A typical: 1 hops 100%. R Relate MCP: 1 hops 75%. E Edgewise: 1 hops 75%. Questions: 1 hops 4.</desc>
 <style>
 svg { --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --arm-F: #f47230; --arm-A: #00b894; --arm-R: #f2a600; --arm-E: #257de0; }
 @media (prefers-color-scheme: dark) { svg:not([data-theme='light']) { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --arm-F: #e76624; --arm-A: #00a888; --arm-R: #d28e05; --arm-E: #338ced; } }
@@ -49,7 +49,7 @@ svg[data-theme='dark'] { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --
 <g><title>R Relate MCP, 1 hop: 3 of 4 answers correct (75%)</title><rect class="hit" x="357.0" y="120" width="20.0" height="212"/><path class="bar" d="M357.0,332.0 V177.0 Q357.0,173.0 361.0,173.0 H373.0 Q377.0,173.0 377.0,177.0 V332.0 Z"/></g>
 </g>
 <g class="arm-E">
-<g><title>E Edgewise, 1 hop: 2 of 4 answers correct (50%)</title><rect class="hit" x="379.0" y="120" width="20.0" height="212"/><path class="bar" d="M379.0,332.0 V230.0 Q379.0,226.0 383.0,226.0 H395.0 Q399.0,226.0 399.0,230.0 V332.0 Z"/><text class="value" x="389.0" y="220.0" text-anchor="middle">50%</text></g>
+<g><title>E Edgewise, 1 hop: 3 of 4 answers correct (75%)</title><rect class="hit" x="379.0" y="120" width="20.0" height="212"/><path class="bar" d="M379.0,332.0 V177.0 Q379.0,173.0 383.0,173.0 H395.0 Q399.0,173.0 399.0,177.0 V332.0 Z"/><text class="value" x="389.0" y="167.0" text-anchor="middle">75%</text></g>
 </g>
 <line class="axis" x1="56" y1="332" x2="656" y2="332"/>
 </svg>

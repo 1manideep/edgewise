@@ -177,11 +177,9 @@ def test_find_shows_links_of_a_type_the_goal_names_first(open_ew: Edgewise) -> N
 
 def test_find_says_when_it_cut_links_and_only_then(open_ew: Edgewise) -> None:
     assert _links(open_ew, "anything")[1] == "Ticket:ATL-1 has 4 more links; walk it to see them."
-    assert _links(open_ew, "who fixed it")[1] == (
-        "Ticket:ATL-1 has 4 more links, none of type FIXES; walk it to see them."
-    )
+    assert _links(open_ew, "who fixed it")[1] == ("Ticket:ATL-1 has 4 more links, none of type FIXES.")
     assert _links(open_ew, "who is assigned and who reported it")[1] == (
-        "Ticket:ATL-1 has 4 more links, none of type ASSIGNED_TO or REPORTED_BY; walk it to see them."
+        "Ticket:ATL-1 has 4 more links, none of type ASSIGNED_TO or REPORTED_BY."
     )
     # Ticket:ATL-2 has 3 links, all shown: no line. Without a goal find attaches no links: no line.
     assert _links(open_ew, "what does it block", text="ATL-2") == (
@@ -201,7 +199,7 @@ def test_the_cut_line_never_names_or_counts_a_hidden_link(no_people_ew: Edgewise
         "Ticket:ATL-1 has 2 more links; walk it to see them.",
     )
     assert _links(no_people_ew, "who fixed it and who is assigned")[1] == (
-        "Ticket:ATL-1 has 2 more links, none of type FIXES; walk it to see them."
+        "Ticket:ATL-1 has 2 more links, none of type FIXES."
     )
 
 

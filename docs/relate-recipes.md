@@ -6,7 +6,10 @@ Every recipe opens the committed demo store `data/demo.rl` read only, from the r
 
 ## Before you start
 
+The `relate` command is not in the `relate-db` Python package, which is the library only. It is a separate binary from Relate's official installer, which puts it in `~/.local/bin`. This line checks for it and says how to get it:
+
 ```console
+$ command -v relate >/dev/null || echo "No relate CLI. Get it with: curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin)"
 $ relate --version
 Relate v1.5.0
 License: Apache 2.0 (binary)

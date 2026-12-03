@@ -60,7 +60,7 @@ A grant used to be a list of labels. Now it is a region of the graph: the nodes 
 | Old label-only scopes? | They compile to a region with no start: every node of the allowed labels. Also stored as `SEES` links. | One code path. Nothing breaks. |
 | Do new nodes join a region? | No, not until `edgewise region refresh`. | Fail closed. The refresh prints what joined and what left. |
 | Revocation | Stays in Ratchet's revocation list in the home. It works at once, even while a server runs. | Deleting a node needs the writer, and a running server holds the file. |
-| Protocol | Five tools (`find`, `walk`, `path`, `answer`, `why`), plain text, one line per node, no `begin` or `end`. 986 tokens for the tool list and instructions, measured, including the API's own tool preamble. v1 was 2,185 by the same measure. | Section 10. |
+| Protocol | Five tools (`find`, `walk`, `path`, `answer`, `why`), plain text, one line per node, no `begin` or `end`. 994 tokens for the tool list and instructions, measured (v2.0.10), including the API's own tool preamble. v1 was 2,185 by the same measure. | Section 10. |
 | Hybrid fusion in Cypher (`COMBINE ... USING WRRF`) | Not adopted. Python RRF stays. | Verified: `COMBINE` does not apply the region join to its sources. It fuses global lists and filters afterwards, so it returns fewer than k and ranks by positions that count nodes outside the region. Section 14. |
 | Ledger | A graph mirror of the hash chain in `<home>/ledger.rl`, written by `edgewise ledger sync`, checked by `edgewise audit verify`. | Walkers never take a writer lock in the hot path. The chain proves; the graph answers. |
 | Ratchet | `edgewise ratchet <agent>` proposes a narrower rule from the ledger, by rule and never by single node, and issues it as a Ratchet attenuation on the owner's yes. | Section 12. |
@@ -423,11 +423,11 @@ Parameter names, types, required flags and defaults are the contract the bench a
 |---|---|---|---|
 | `find` | `text` (string, required), `goal` (string), `labels` (list of strings), `session` (string) | Keyword and meaning search over the region, fused with RRF (k = 60). A node whose key the text names exactly comes first. Up to 5 nodes, each with its visible fields. With `goal`, the top hit's 3 best neighbors come too: links of a type the goal names first ("blocked by" names `BLOCKS`), then the best for the goal. | Items and characters for what it shows; 1 hop when `goal` adds neighbors |
 | `walk` | `node` (string, required), `goal` (string), `types` (list of strings), `session` (string) | Without `goal`: every allowed link of the node, titles only, up to the per-call limit, then a count of the rest. With `goal`: the 5 best neighbors for the goal, with their fields. | 1 hop, plus items and characters |
-| `path` | `from_id` (string, required), `to_id` (string, required), `session` (string) | The shortest chain of allowed links between two nodes this question returned, inside the region, up to 4 links. | Its length in hops, plus items and characters |
+| `path` | `from_id` (string, required), `to_id` (string, required), `types` (list of strings), `max_hops` (whole number, default 4), `session` (string) | The shortest chain of allowed links between two nodes this question returned, inside the region, at most `max_hops` links long and never longer than the hops left in the question. With `types`, only links of those relationship types; a name that is not an allowed type is refused as in `walk`. `max_hops` is a whole number from 1 to the session's hop limit (8); anything else is refused with `max_hops must be a whole number from 1 to 8.` | Its length in hops, plus items and characters |
 | `answer` | `text` (string, required), `cites` (list of strings, required), `session` (string) | Records the answer and the ids it rests on (each must have been returned in this question; a bare key such as `QRY-49` names the one returned id with that key). Ends the question. | Nothing |
 | `why` | `answer_id` (string, required) | An earlier answer, its cited nodes and the links between them, checked again against the graph under the current grant. | Nothing |
 
-The library methods keep `k` (find, walk) and `max_hops` (path) for programmatic callers; the MCP tools use the defaults above. A limit in the scope always wins over a default.
+The library methods keep `k` (find, walk) for programmatic callers; the MCP tools use the defaults above. `path`'s `types` (pre-registration, amendment 4) and `max_hops` (amendment 5) are tool parameters as well as library ones. The server does not coerce `max_hops`: `true`, `"5"`, `5.0` and `2.5` are refused as `0` is. A limit in the scope always wins over a default.
 
 **Instructions** (the MCP server instructions, also appended to the bench system prompt):
 ```
@@ -438,11 +438,11 @@ If the budget runs out or the region hides what you need, say what is missing. R
 ```
 
 **Descriptions.**
-- `find`: "Search by words and meaning, one line per node. With goal, also the top hit's best neighbors."
-- `walk`: "A node's neighbors, one line each. With goal, the best few with fields. One hop."
-- `path`: "The shortest chain of links between two nodes you have seen."
-- `answer`: "Your answer and the ids it rests on."
-- `why`: "An earlier answer and its evidence, checked again."
+- `find`: "Search by words and meaning; goal adds neighbors."
+- `walk`: "A node's neighbors; goal ranks them."
+- `path`: "Shortest link chain between two seen nodes."
+- `answer`: "Your answer and its ids."
+- `why`: "A past answer's evidence."
 
 **Schemas are compact.** The server publishes each input schema without titles and without `null` branches (an optional string is `{"type": "string"}`, absent from `required`). Arguments are still validated by the same pydantic model as before. This is an override of the public `MCPServer.list_tools`, not a patch of the SDK.
 
@@ -454,8 +454,13 @@ Measured with the token counting endpoint (`messages.count_tokens`, model `claud
 |---|---|---|
 | v1 (8 tools, structured output) | 2,185 | 2,324 |
 | v2 draft above (5 tools, compact) | 986 | 1,125 |
+| v2.0.10 as published: `types` and `max_hops` on `path`, trimmed descriptions (arms E and B, counted Dec 2 2026) | 994 | not re-measured |
 
-**The ceiling is guarded.** `tests/golden/tool_tokens.json` records the measured count and a SHA-256 of the exact tool list and instructions the server publishes. A test fails if the published surface no longer matches that hash (re-measure with `scripts/count_tool_tokens.py`, which needs an API key and prints counts only), or if the recorded count is 1,000 or more. CI never calls the API.
+**The tool list is guarded, offline.** `tests/golden/tool_tokens.json` records the tool list of each bench arm that has one of its own to publish (F, A, E and B; R's list is Relate's, pinned by the binary's SHA-256 in every manifest): every tool's description and input schema, with a SHA-256 of each tool and of the arm's whole list, plus the server instructions for E and B. `tests/test_tool_surface.py` fails on any difference, with one sentence per change naming the arm and the tool ("arm E: the input schema of tool path changed: parameter max_hops was added"), and tells the reader to rewrite the golden on purpose with `python scripts/count_tool_tokens.py --write`, review its diff, and record the change in this changelog and, where a counted run depends on it, in the pre-registration.
+
+**The ceiling, measured.** The table's 994 was counted with the endpoint once, for arm E and again for arm B (the same list, the same count), as the tokens the request gains over the same request with only the question (9 tokens). With `types` and `max_hops` and the descriptions of v2.0.8 the list counted 1,032 for both arms, over the ceiling, so the descriptions were shortened (v2.0.10) until the real count was under 1,000: 1,009 on a first trim and 994 on the second. Descriptions only; no tool accepts or does anything different. The ceiling is a measured number in this table, not a CI test, because CI never calls the API.
+
+What differs from the guard this section first promised. The golden records exact characters and an estimate of tokens (characters over 2.4, plus the preamble's 285), not a count, and the "1,000 or more" test is not run offline. The estimate tracked the endpoint within about 2 percent (1,033 against 1,032; 973 against 994). Re-count with the endpoint after any change that adds text to a tool list; the manifest of every set also records the endpoint's count of each arm's whole prompt (`prompt_tokens`).
 
 ### 10.3 Results: one line per node
 
@@ -472,7 +477,7 @@ arrow     = "-" TYPE "->"          ; the link leaves the node above
 - The budget and region parts appear only on the first result of a question.
 - `TITLE` is the label's visible title properties without the key, which the id already carries, on one line and cut at 100 characters. A node with no visible title shows its id alone. Fields are the other visible properties, in schema order. A value's line breaks become spaces and `|` becomes `\|`.
 - In `walk`, every arrow reads from the walked node. In `path` and `why`, each arrow reads from the line above it.
-- Notes, each one plain sentence, appear only when they apply: `and 14 more links; pass types or goal to narrow.`, `Ticket:QRY-49 has 8 more links, none of type BLOCKS; walk it to see them.` (find, when it showed fewer of the top hit's links than the hit has in the region; the type part only when the goal names a type the region allows), `Left: 1 hop, 4 nodes, 1,800 characters.` (when hops drop to 1 or fewer, nodes to 5 or fewer, or characters under 2,000), v1's budget-exhausted and meaning-off sentences.
+- Notes, each one plain sentence, appear only when they apply: `and 14 more links; pass types or goal to narrow.`, `Ticket:QRY-49 has 9 more links, 1 of type BLOCKS; walk it to see them.` (find, when it showed fewer of the top hit's links than the hit has in the region; the type part only when the goal names a type the region allows; when none of the links left is of a named type, the line ends at the count, as in `Ticket:QRY-49 has 8 more links, none of type BLOCKS.`, since a walk would show nothing the goal asks for), `Left: 1 hop, 4 nodes, 1,800 characters.` (when hops drop to 1 or fewer, nodes to 5 or fewer, or characters under 2,000), v1's budget-exhausted and meaning-off sentences.
 
 Examples of the format, on the fixture graph of `tests/conftest.py` under the `no-people` scope. The golden files in `tests/golden/` pin the exact text of every tool; these examples are refreshed from them when the protocol lands.
 ```
@@ -735,3 +740,10 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
   - `find` with a goal shows links of a type the goal names first, and says when it cut links, with the count left and how many of those are of a named type (section 10.3). Only types the region allows can be named or counted. A type is named when a word of the goal outside quotes has the stem of a word of its name, so `blocked`, `blocker` and `blocks` all name `BLOCKS`.
   - The explorer mirrors both, and computes regions with an exclude as the engine does. Its parity replay adds a fenced scope with an exclude (100 transcripts), the exclude's compile and region errors, and the named types for a fixed list of goals.
 - **v2.0.5, Dec 2 2026.** No store turns on a Relate preview any more. Relate is hiding `hybrid-search`, and a hidden name in a store's own `relate.yaml` would make the next release refuse the store (section 14). `find` fuses with the plain Cypher statement by default, to the same ids, order and scores; `COMBINE` stays, behind `RELATE_PREVIEW=hybrid-search`. No change to the tool contract.
+- **v2.0.6, Dec 2 2026.** One wording change from pilot dev 2 (`docs/pilot-dev-2.md`). Parameters and defaults are unchanged.
+  - `find`'s cut line asks for a walk only when some of the links it left are of a named type. When none are, it ends at the count: `Ticket:QRY-49 has 8 more links, none of type BLOCKS.` (section 10.3). In pilot dev 2 the invitation drew a walk with no type filter that spent the node budget a 4-hop question needed.
+  - The golden files add find with a goal, in all three forms of the cut line, and answers that cite bare keys. The explorer mirrors the change, and its parity replay checks the three forms against Python's own output.
+- **v2.0.7, Dec 2 2026.** `path`'s `types` is registered (pre-registration, amendment 4). The MCP tool took it from dev's commit 7b96d7c, which did not update this table. It changes the tool list of arms E and B. The tool does not change.
+- **v2.0.8, Dec 2 2026.** `path` takes `max_hops` over MCP (pre-registration, amendment 5): a whole number from 1 to the session's hop limit, default 4, never past the hops left. It was library-only; dev d19's chain is 5 links. The golden files add `max_hops` cases to every scope: one link, the whole limit, the refused values, and a bound cut short by the hops left.
+- **v2.0.9, Dec 2 2026.** The tool-list guard of 10.2 exists: `tests/golden/tool_tokens.json`, `scripts/count_tool_tokens.py` and `tests/test_tool_surface.py`. It pins the list as published after v2.0.8, offline, and cannot test the token ceiling (section 10.2 says what differs). No change to the tool contract.
+- **v2.0.10, Dec 2 2026.** Tool descriptions shortened to bring the measured tool list under the 1,000-token ceiling of 10.2 (1,032 before, 994 after, by the token counting endpoint). Descriptions only: parameters, defaults, validation, results and errors are unchanged, and no tool lost a parameter. The wording lost: `find` no longer says "one line per node" or "top hit's"; `walk` no longer says "one line each", "the best few with fields" or "One hop"; `path` and `why` are shorter. The golden is rewritten.

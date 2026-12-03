@@ -288,20 +288,26 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
     )
 
 
+def _link_set(relationships: Mapping[str, Allowed]) -> frozenset[tuple[str, Direction]]:
+    """The (type, direction) pairs, ``both`` counted as ``out`` and ``in``."""
+    pairs: set[tuple[str, Direction]] = set()
+    for rel, allowed in relationships.items():
+        if allowed in ("out", "both"):
+            pairs.add((rel, "out"))
+        if allowed in ("in", "both"):
+            pairs.add((rel, "in"))
+    return frozenset(pairs)
+
+
 def _edges(
     scope_id: str, relationships: Mapping[str, Allowed], schema: Schema, where: str = ""
 ) -> frozenset[tuple[str, Direction]]:
-    edges: set[tuple[str, Direction]] = set()
-    for rel, allowed in relationships.items():
+    for rel in relationships:
         if rel not in schema.relationships:
             raise ScopeError(
                 f"scope {scope_id}{where} names the relationship {rel!r}, which is not in the schema"
             )
-        if allowed in ("out", "both"):
-            edges.add((rel, "out"))
-        if allowed in ("in", "both"):
-            edges.add((rel, "in"))
-    return frozenset(edges)
+    return _link_set(relationships)
 
 
 def _exclusion(scope: Scope, schema: Schema) -> Exclusion | None:
@@ -326,16 +332,6 @@ def _exclusion(scope: Scope, schema: Schema) -> Exclusion | None:
 def link_pairs(scope: Scope) -> frozenset[tuple[str, Direction]]:
     """The (type, direction) pairs a scope allows, ``both`` counted as ``out`` and ``in``."""
     return _link_set(scope.relationships)
-
-
-def _link_set(relationships: Mapping[str, Allowed]) -> frozenset[tuple[str, Direction]]:
-    pairs: set[tuple[str, Direction]] = set()
-    for rel, allowed in relationships.items():
-        if allowed in ("out", "both"):
-            pairs.add((rel, "out"))
-        if allowed in ("in", "both"):
-            pairs.add((rel, "in"))
-    return frozenset(pairs)
 
 
 def narrowing_problem(old: Scope, new: Scope) -> str | None:

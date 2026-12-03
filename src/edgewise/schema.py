@@ -18,6 +18,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from .visible import char_name, id_unsafe
+
 IDENT = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,62}")
 ANALYZER = re.compile(r"[a-z][a-z0-9-]{0,40}")
 META_LABEL = "EdgewiseMeta"
@@ -198,6 +200,12 @@ class Schema(_Frozen):
             raise SchemaError(f"{label} row has no {spec.key!r}")
         if key != key.strip() or "\n" in key:
             raise SchemaError(f"{label}.{spec.key} {key!r} has surrounding spaces or a line break")
+        bad = id_unsafe(key)
+        if bad is not None:
+            raise SchemaError(
+                f"{label}.{spec.key} {key!r} holds {char_name(bad)}: a key is an id agents read and copy "
+                "back, so it holds no line break, tab, invisible character or '|'"
+            )
         return out
 
     def check_edge(self, rel: str, from_label: str, to_label: str) -> None:

@@ -250,7 +250,7 @@ def test_a_broken_chain_is_not_mirrored(store_path: Path, home: Home) -> None:
     _walk(store_path, home)
     lines = home.audit_path.read_text().splitlines()
     home.audit_path.write_text("\n".join(lines[:2] + lines[3:]) + "\n")
-    with pytest.raises(LedgerError, match="broken at entry 3"):
+    with pytest.raises(LedgerError, match="the ledger was not changed: the chain fails at entry 3"):
         ledger.sync(home, [store_path])
     assert not ledger.default_path(home).exists()
 

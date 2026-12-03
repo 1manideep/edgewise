@@ -415,7 +415,7 @@ def sync(home: Home, stores: Sequence[str | Path], ledger: str | Path | None = N
     chain = audit.verify(home.audit_path)
     if not chain.ok:
         raise LedgerError(
-            f"The audit chain is broken at entry {chain.first_bad_line}, so the ledger was not changed. "
+            f"The audit log fails its check, so the ledger was not changed: {chain.reason}. "
             "Run: edgewise audit verify"
         )
     records = read_chain(home.audit_path)

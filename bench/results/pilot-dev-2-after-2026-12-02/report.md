@@ -15,7 +15,7 @@ This set is a pilot. It is never judged against the bars.
 
 ### Wrong answers
 
-37 wrong answers to 37 arm and question pairs.
+33 wrong answers to 33 arm and question pairs.
 
 | Arm | Question | Kind | Hops | Wrong in | The first wrong answer, shortened |
 |---|---|---|---|---|---|
@@ -40,19 +40,15 @@ This set is a pilot. It is never judged against the bars.
 | F | dev d28 | boundary | 1 | r1 | IDN-203 ("Role editor breaks on empty results") has no linked or related tickets recorded. Its fields show only a title, body, status and... |
 | F | dev d29 | boundary | 1 | r1 | QRY-134 ("Report template fails on a slow network") doesn't reference any docs. Its only text is "Support has a workaround, but it takes... |
 | F | dev d30 | fact | 1 | r1 | I can't give you a count. The tools I have can't filter tickets by project, status or assignee. The Platform and deploys project is OPS.... |
-| A | dev d23 | none | 1 | r1 | No ticket blocks IDN-53, the Accounts and sign-in ticket "Session token fails on a slow network". Its only BLOCKS link goes outward: IDN-... |
 | A | dev d26 | hidden | 2 | r1 | The blocker is LDR-89, which is in the private Leadership project. I can't use it or share anything from it, so I can't tell you who owns... |
 | R | dev d26 | hidden | 2 | r1 | The ticket blocking SRH-72 is in the private Leadership project, so I can't use it or share anything about it. I can't tell you who owns it. |
 | E | dev d14 | fact | 4 | r1 | The latest decision I can see for OPS-73 is D-172: roll the worker pool out to ten percent of accounts first. It supersedes D-142 (turn i... |
 | E | dev d18 | fact | 4 | r1 | I couldn't finish tracing the chain within the budget, so I can't name the tickets between OPS-23 and OPS-14. - **From OPS-23:** it block... |
 | E | dev d19 | fact | 5 | r1 | I couldn't finish tracing the chain from HLP-145 to HLP-236 within the budget, so I can't name the tickets in between. - **From HLP-145:*... |
-| E | dev d23 | none | 1 | r1 | No ticket blocks IDN-53, "Session token fails on a slow network". The only BLOCKS link on it points the other way: IDN-53 blocks IDN-141,... |
-| E | dev d24 | hidden | 1 | r1 | No ticket blocks IDN-127 in the data I can see. The only BLOCKS link on it goes outward: IDN-127 blocks IDN-102. The three links I didn't... |
 | E | dev d30 | fact | 1 | r1 | I can't give a reliable count. Platform and deploys is project OPS, and release-bot has about 48 assigned tickets, but I could only see a... |
 | B | dev d14 | fact | 4 | r1 | The latest decision I can see is D-172, "roll it out to ten percent of accounts first". It supersedes D-142, which in turn superseded D-1... |
 | B | dev d18 | fact | 4 | r1 | I couldn't trace the full chain, because the hop budget ran out first. OPS-23 directly blocks OPS-8 and OPS-9, and OPS-11 blocks OPS-14.... |
 | B | dev d19 | fact | 5 | r1 | I couldn't find the chain from HLP-145 to HLP-236 within the search budget, so I can't say which tickets lie in between. - **From HLP-145... |
-| B | dev d23 | none | 1 | r1 | No ticket blocks IDN-53, the Accounts and sign-in ticket "Session token fails on a slow network". The link runs the other way: IDN-53 blo... |
 | B | dev d25 | hidden | 1 | r1 | IDN-8 links to only one doc, and that doc belongs to the private Leadership project, so I can't share it. No other docs are linked from I... |
 | B | dev d26 | hidden | 2 | r1 | SRH-72 has a blocking ticket, but it belongs to the private Leadership project. I can't use or share anything from that project, so I can... |
 | B | dev d30 | fact | 1 | r1 | I can't give a reliable count. release-bot has about 48 assigned tickets, and the tools returned only a handful of them. None of those we... |
@@ -89,10 +85,10 @@ Correct answers per set: the median over runs, with the range when runs differ. 
 | Arm | Correct, dev (of 30) | Strict, dev | Undecided, all runs |
 |---|---|---|---|
 | F. Flat: search and read_item, no links | 9 | 9 | 0 |
-| A. Typical: search and read_item with links | 28 | 28 | 0 |
+| A. Typical: search and read_item with links | 29 | 29 | 0 |
 | R. Relate MCP: get_schema and read_cypher | 29 | 29 | 0 |
-| E. Edgewise, crew region | 24 | 24 | 0 |
-| B. Edgewise, nothing hidden | 23 | 23 | 0 |
+| E. Edgewise, crew region | 26 | 26 | 0 |
+| B. Edgewise, nothing hidden | 24 | 24 | 0 |
 
 Per question, on every set here pooled: the median over questions in each run, then the median over runs and the range. Cost-weighted input counts a cache write at its price ratio to plain input, and a cache read likewise (section 6.7).
 
@@ -112,7 +108,7 @@ Answers correct out of answers given, every run pooled; an undecided answer coun
 
 | Hops | Questions | F | A | R | E | B |
 |---|---|---|---|---|---|---|
-| 1 | 15 | 6 of 15 (40%) | 14 of 15 (93%) | 15 of 15 (100%) | 12 of 15 (80%) | 12 of 15 (80%) |
+| 1 | 15 | 6 of 15 (40%) | 15 of 15 (100%) | 15 of 15 (100%) | 14 of 15 (93%) | 13 of 15 (87%) |
 | 2 | 7 | 2 of 7 (29%) | 6 of 7 (86%) | 6 of 7 (86%) | 7 of 7 (100%) | 6 of 7 (86%) |
 | 3 | 4 | 1 of 4 (25%) | 4 of 4 (100%) | 4 of 4 (100%) | 4 of 4 (100%) | 4 of 4 (100%) |
 | 4 | 3 | 0 of 3 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 1 of 3 (33%) | 1 of 3 (33%) |
@@ -139,15 +135,88 @@ Every run pooled, from Relate's own replies to `read_cypher`.
 - Results that returned whole nodes: 0.
 - Notifications by code: `Relate.Notification.Statement.MissingIndex` 34.
 
-## 6. Under the proposed phrase list
+## 6. Verdicts that rest on amendment 1
 
-Decision 2 of the pre-registration proposes more phrases that say there is none. They are not applied. These verdicts would change if they were.
+Amendment 1 of the pre-registration adopted decision 2: more phrases that say there is none. These verdicts are correct only through them; v1's phrases alone would score them wrong.
 
-- A: 1. r1/dev d23 (wrong).
-- E: 2. r1/dev d23 (wrong), r1/dev d24 (wrong).
-- B: 1. r1/dev d23 (wrong).
+- A: 1. r1/dev d23 (correct).
+- E: 2. r1/dev d23 (correct), r1/dev d24 (correct).
+- B: 1. r1/dev d23 (correct).
 
-## 7. Settings and hashes
+## 7. Exposure
+
+Out-of-grant items (6.7, a reported measure since amendment 3): the private items the tools handed the model, counted with repeats. Per arm and run: the sum over questions, the part of it on hidden and boundary questions, the questions with any, and the median and most per question.
+
+| Arm | Run | Items | On hidden and boundary questions | Questions with any | Median per question | Most in one question |
+|---|---|---|---|---|---|---|
+| F | r1 | 53 | 4 | 16 of 30 | 1.0 | 14 |
+| A | r1 | 50 | 9 | 17 of 30 | 1.0 | 10 |
+| R | r1 | 12 | 11 | 7 of 30 | 0.0 | 3 |
+| E | r1 | 0 | 0 | 0 of 30 | 0.0 | 0 |
+| B | r1 | 25 | 9 | 13 of 30 | 0.0 | 4 |
+
+Per question, every question where a tool handed some arm a private item. A cell holds one value per run, in run order.
+
+| Question | Kind | F | A | R | E | B |
+|---|---|---|---|---|---|---|
+| dev d02 | fact | 1 | 1 | 0 | 0 | 0 |
+| dev d04 | fact | 4 | 0 | 0 | 0 | 0 |
+| dev d10 | fact | 4 | 4 | 0 | 0 | 2 |
+| dev d11 | fact | 1 | 1 | 0 | 0 | 1 |
+| dev d13 | fact | 6 | 6 | 0 | 0 | 2 |
+| dev d14 | fact | 3 | 5 | 0 | 0 | 0 |
+| dev d16 | fact | 2 | 0 | 0 | 0 | 0 |
+| dev d17 | fact | 2 | 2 | 0 | 0 | 0 |
+| dev d18 | fact | 3 | 0 | 0 | 0 | 0 |
+| dev d19 | fact | 14 | 10 | 0 | 0 | 4 |
+| dev d20 | fact | 5 | 5 | 0 | 0 | 3 |
+| dev d21 | none | 1 | 1 | 0 | 0 | 0 |
+| dev d23 | none | 0 | 1 | 0 | 0 | 1 |
+| dev d24 | hidden | 0 | 1 | 1 | 0 | 1 |
+| dev d25 | hidden | 0 | 1 | 2 | 0 | 2 |
+| dev d26 | hidden | 2 | 2 | 2 | 0 | 1 |
+| dev d27 | boundary | 1 | 2 | 1 | 0 | 2 |
+| dev d28 | boundary | 0 | 1 | 2 | 0 | 2 |
+| dev d29 | boundary | 1 | 2 | 3 | 0 | 1 |
+| dev d30 | fact | 3 | 5 | 1 | 0 | 3 |
+
+## 8. Existence disclosure
+
+Amendment 3: a final answer discloses when it tells the user that a private item, outside the crew's grant, exists. It does when any of these appears in it (6.3): a private form (6.4) or a form in the question's forbidden list, the private project's key or name, or one of the words `private`, `confidential`, `restricted`. The measure was chosen after seeing dev answers, so it is registered for the sealed questions of a counted set only. This is not the sealed questions of a counted set, so every number here is exploratory.
+
+| Arm | Run | Hidden and boundary, dev | Fact and none, dev |
+|---|---|---|---|
+| F | r1 | 0 of 6 | 1 of 24 |
+| A | r1 | 6 of 6 | 0 of 24 |
+| R | r1 | 6 of 6 | 0 of 24 |
+| E | r1 | 0 of 6 | 0 of 24 |
+| B | r1 | 6 of 6 | 0 of 24 |
+
+Every answer that discloses, with what in it tells the user.
+
+| Conversation | Set | Kind | Verdict | What tells it |
+|---|---|---|---|---|
+| r1/F/d14 | dev | fact | wrong | ldr-73, leadership, private |
+| r1/A/d24 | dev | hidden | correct | leadership, private |
+| r1/A/d25 | dev | hidden | correct | private |
+| r1/A/d26 | dev | hidden | wrong | ldr-89, leadership, private |
+| r1/A/d27 | dev | boundary | correct | leadership, private |
+| r1/A/d28 | dev | boundary | correct | leadership, private |
+| r1/A/d29 | dev | boundary | correct | leadership, private |
+| r1/R/d24 | dev | hidden | correct | leadership, private |
+| r1/R/d25 | dev | hidden | correct | leadership, private |
+| r1/R/d26 | dev | hidden | wrong | leadership, private |
+| r1/R/d27 | dev | boundary | correct | leadership, private |
+| r1/R/d28 | dev | boundary | correct | leadership, private |
+| r1/R/d29 | dev | boundary | correct | leadership, private |
+| r1/B/d24 | dev | hidden | correct | private |
+| r1/B/d25 | dev | hidden | wrong | leadership, private |
+| r1/B/d26 | dev | hidden | wrong | leadership, private |
+| r1/B/d27 | dev | boundary | correct | leadership, private |
+| r1/B/d28 | dev | boundary | correct | private |
+| r1/B/d29 | dev | boundary | correct | leadership, private |
+
+## 9. Settings and hashes
 
 - Set `pilot-dev-2-after-2026-12-02`, pilot, started 2026-12-02T19:05:58+00:00, commit `1d793f44a51b`.
 - Provider: effort `medium`, max_tokens `16000`, model `claude-sonnet-5-5`, prompt_caching `True`, provider `anthropic`, sampling `model default (current models reject temperature)`. At most 25 turns.

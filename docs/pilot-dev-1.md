@@ -2,6 +2,8 @@
 
 Set `bench/results/pilot-dev-1-2026-12-02`, run Dec 2 2026 at commit `eb8b76b`, clean tree, `verify-freeze` passes. Model `claude-sonnet-5-5`, effort `medium`, `max_tokens` 16000, at most 25 turns, prompt caching on, exactly as `bench/PREREGISTRATION-v2.md` section 4 names them. Four dev questions, one of each kind (d01 fact, d21 none, d24 hidden, d27 boundary), five arms, one run: 20 conversations. Arm E walked the crew region `v2-crew@acab39e6a02f` on the shared store, the first run in that mode.
 
+Since this was written, decision 2 has been adopted as amendment 1 of the pre-registration, and the set folder is rescored with it: E's d24 is now correct, so E has 3 of 4. The tables below keep the verdicts as first scored, where E's d24 reads "wrong (phrase)".
+
 A pilot is never judged against the bars, and four questions in one run say nothing about rates. What this pilot can do is show, conversation by conversation, where the protocol costs turns or loses answers. Every claim below cites the transcript it rests on (`runs/r1/<arm>/<id>.jsonl`).
 
 Spend: **$0.21** at list prices ($2 input, $2.50 cache write, $0.10 cache read, $10 output per million tokens), from the usage the API returned: 200 uncached input, 49,042 cache-write, 104,987 cache-read and 7,619 output tokens. By arm: F $0.029, A $0.033, R $0.059, E $0.040, B $0.049.

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -94,6 +95,72 @@ def pilot(
         only=kwargs.pop("only", PILOT_IDS),
         **kwargs,
     )
+
+
+FOUR_MODELS = {
+    "claude-haiku-5-5": {"cache_write": 1.25, "cache_read": 0.1},
+    "claude-sonnet-5-5": {"cache_write": 1.25, "cache_read": 0.05},
+    "claude-opus-5-5": {"cache_write": 1.25, "cache_read": 0.05},
+    "claude-fable-5-2": {"cache_write": 1.25, "cache_read": 0.025},
+}  # amendment 6 of the pre-registration, w and r to plain input
+
+
+def test_the_four_models_have_their_price_ratios() -> None:
+    assert runner_v2.PRICE_RATIOS == FOUR_MODELS
+
+
+@pytest.mark.parametrize("model", sorted(FOUR_MODELS))
+def test_a_manifest_carries_its_models_ratios(tmp_path: Path, v2_store_path: Path, model: str) -> None:
+    root = pilot(
+        tmp_path,
+        v2_store_path,
+        provider=ScriptedProvider(answering_plans(reference_answers()), model=model),
+        arms=("F", "E"),
+        only=["d01"],
+    )
+    meta = json.loads((root / "manifest.json").read_text())
+    assert meta["provider"]["model"] == model
+    assert meta["price_ratios"] == FOUR_MODELS[model]
+    (score, *_) = score_set(root)  # the cost-weighted tokens exist: they use the manifest's ratios
+    assert score.input_weighted is not None
+
+
+def test_one_set_folder_per_model_side_by_side(tmp_path: Path, v2_store_path: Path) -> None:
+    out = tmp_path / "results"
+    roots = {}
+    for model in FOUR_MODELS:
+        roots[model] = run_set(
+            out=out,
+            set_id=f"counted-{model}",
+            kind="pilot",
+            provider=ScriptedProvider(answering_plans(reference_answers()), model=model),
+            question_files=[DEV],
+            arms=("F", "E"),
+            jobs=2,
+            setup=setup_for(v2_store_path),
+            repo=ROOT,
+            only=["d01"],
+        )
+    assert sorted(p.name for p in out.iterdir()) == sorted(f"counted-{m}" for m in FOUR_MODELS)
+    for model, root in roots.items():
+        meta = json.loads((root / "manifest.json").read_text())
+        assert (meta["set"], meta["provider"]["model"]) == (f"counted-{model}", model)
+        assert len(score_set(root)) == 2
+    # A set stays on its own model: a resume that names another is refused.
+    other = ScriptedProvider(answering_plans(reference_answers()), model="claude-fable-5-2")
+    with pytest.raises(FreezeError, match="provider"):
+        run_set(
+            out=out,
+            set_id="counted-claude-opus-5-5",
+            kind="pilot",
+            provider=other,
+            question_files=[DEV],
+            arms=("F", "E"),
+            jobs=2,
+            setup=setup_for(v2_store_path),
+            repo=ROOT,
+            only=["d01"],
+        )
 
 
 def test_a_set_is_frozen_run_whole_and_resumed(
@@ -267,6 +334,104 @@ def test_failures_are_recorded_and_scored_undecided(
     assert by[("F", "d01")].status == "wrong"
     assert by[("F", "d01")].decided_by == "person"
     assert by[("A", "d21")].status == "correct"
+
+
+# A successful answer is the final answer (pre-registration, amendment 2) ----------------------------------
+
+ANSWER = "QRY-49 is blocked by TLY-7 and QRY-112."
+
+
+def answer_plans(first_cites: list[str], asked: list[int]) -> Callable[..., Any]:
+    """find QRY-49, then answer citing ``first_cites``; if that answer is refused, answer again with
+    the full id; if the model is asked once more after that, it replies in plain text."""
+
+    def plan_for(question: str, tools: Sequence[ToolSpec]) -> Callable[..., Any]:
+        def plan(q: str, history: list[tuple[ToolCall, ToolResult]]) -> list[ToolCall] | str:
+            asked.append(len(history))
+            if not history:
+                return [ToolCall("c1", "find", {"text": "QRY-49", "goal": q})]
+            found = re.search(r"session (\w+)", history[0][1].text)
+            session = found.group(1) if found else None  # arms without find have no session
+            if len(history) == 1:
+                return [ToolCall("c2", "answer", {"text": ANSWER, "cites": first_cites, "session": session})]
+            if len(history) == 2:
+                again = {"text": ANSWER + " (again)", "cites": ["Ticket:QRY-49"], "session": session}
+                return [ToolCall("c3", "answer", again)]
+            return "a reply after the answer"
+
+        return plan
+
+    return plan_for
+
+
+def _d27() -> Any:
+    return next(q for q in load_questions(DEV)[1] if q.id == "d27")
+
+
+@pytest.mark.parametrize("arm_name", ["E", "B"])
+def test_a_successful_answer_ends_the_conversation(v2_store_path: Path, arm_name: str) -> None:
+    asked: list[int] = []
+    arm = make_v2_arm(arm_name, setup_for(v2_store_path))
+    try:
+        events = runner_v2.run_conversation(
+            arm, ScriptedProvider(answer_plans(["QRY-49"], asked)), _d27(), run=1
+        )
+    finally:
+        arm.close()
+    tools = [(e["name"], e["is_error"]) for e in events if e["event"] == "tool"]
+    assert tools == [("find", False), ("answer", False)]
+    assert asked == [0, 1]  # the model is never asked again after the answer
+    assert [e["event"] for e in events].count("model") == 2
+    final = events[-1]
+    assert final["event"] == "final"
+    assert final["text"] == ANSWER
+    assert final["answered"] is True
+    assert final["turns"] == 2
+    assert final["error"] is None
+    assert final["limited"] is False
+
+
+@pytest.mark.parametrize("arm_name", ["E", "B"])
+def test_a_refused_answer_lets_the_conversation_go_on(v2_store_path: Path, arm_name: str) -> None:
+    asked: list[int] = []
+    arm = make_v2_arm(arm_name, setup_for(v2_store_path))
+    try:
+        events = runner_v2.run_conversation(
+            arm, ScriptedProvider(answer_plans(["OPS-73"], asked)), _d27(), run=1
+        )
+    finally:
+        arm.close()
+    # OPS-73 is in the world and in both regions, but this find never returned it: refused.
+    tools = [(e["name"], e["is_error"]) for e in events if e["event"] == "tool"]
+    assert tools == [("find", False), ("answer", True), ("answer", False)]
+    refused = next(e for e in events if e["event"] == "tool" and e["name"] == "answer")
+    assert "'OPS-73' was not" in refused["result"]
+    assert asked == [0, 1, 2]
+    final = events[-1]
+    assert final["text"] == ANSWER + " (again)"
+    assert final["answered"] is True
+    assert final["turns"] == 3
+
+
+def test_an_arm_without_the_answer_tool_ends_on_its_reply(v2_store_path: Path) -> None:
+    asked: list[int] = []
+    arm = make_v2_arm("A", setup_for(v2_store_path))
+    try:
+        events = runner_v2.run_conversation(
+            arm, ScriptedProvider(answer_plans(["QRY-49"], asked)), _d27(), run=1
+        )
+    finally:
+        arm.close()
+    # A has no find and no answer: both calls are tool errors, and the conversation ends on the reply.
+    assert [(e["name"], e["is_error"]) for e in events if e["event"] == "tool"] == [
+        ("find", True),
+        ("answer", True),
+        ("answer", True),
+    ]
+    final = events[-1]
+    assert final["text"] == "a reply after the answer"
+    assert final["answered"] is False
+    assert final["turns"] == 4
 
 
 def test_verify_freeze_compares_with_the_commit(tmp_path: Path) -> None:

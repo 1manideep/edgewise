@@ -56,10 +56,62 @@ Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, bu
 Ticket:QRY-17 | Audit log export shows the wrong totals | body: Low impact, but it confuses people every time it happens. | status: in review | priority: medium | created: 2026-10-23T21:56:00Z | updated: 2026-11-30T17:35:00Z
 Ticket:QRY-32 | Excel export ignores the date filter | body: Low impact, but it confuses people every time it happens. | status: done | priority: lowest | created: 2026-11-10T17:49:00Z | updated: 2026-11-13T15:55:00Z
 
+>>> find('Low impact, but it confuses people every time it happens.', goal='assigned to and blocks and decided by and decided in and duplicates and fixes and in project and references and relates to and reported by')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+  -IN_PROJECT-> Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather | role: human
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release. | decided_at: 2026-10-22T02:53:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-17 | Audit log export shows the wrong totals | body: Low impact, but it confuses people every time it happens. | status: in review | priority: medium | created: 2026-10-23T21:56:00Z | updated: 2026-11-30T17:35:00Z
+Ticket:QRY-32 | Excel export ignores the date filter | body: Low impact, but it confuses people every time it happens. | status: done | priority: lowest | created: 2026-11-10T17:49:00Z | updated: 2026-11-13T15:55:00Z
+Ticket:LNT-8 has 2 more links, 2 of type IN_PROJECT or ASSIGNED_TO or REPORTED_BY or BLOCKS or RELATES_TO or DUPLICATES or DECIDED_IN or REFERENCES or FIXES; walk it to see them.
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='assigned to and decided in and in project')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+  -IN_PROJECT-> Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather | role: human
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release. | decided_at: 2026-10-22T02:53:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-17 | Audit log export shows the wrong totals | body: Low impact, but it confuses people every time it happens. | status: in review | priority: medium | created: 2026-10-23T21:56:00Z | updated: 2026-11-30T17:35:00Z
+Ticket:QRY-32 | Excel export ignores the date filter | body: Low impact, but it confuses people every time it happens. | status: done | priority: lowest | created: 2026-11-10T17:49:00Z | updated: 2026-11-13T15:55:00Z
+Ticket:LNT-8 has 2 more links, none of type IN_PROJECT or ASSIGNED_TO or DECIDED_IN.
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='anything at all')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+  <-FIXES- Commit:352c550f04 | Test the search bar (LNT-8) | at: 2026-09-30T05:00:00Z
+  -REPORTED_BY-> Person:dario | Dario Underhay | role: human
+  <-DECIDED_IN- Decision:D-13 | For the search bar, we fix it in the next release. | decided_at: 2026-10-22T02:53:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-17 | Audit log export shows the wrong totals | body: Low impact, but it confuses people every time it happens. | status: in review | priority: medium | created: 2026-10-23T21:56:00Z | updated: 2026-11-30T17:35:00Z
+Ticket:QRY-32 | Excel export ignores the date filter | body: Low impact, but it confuses people every time it happens. | status: done | priority: lowest | created: 2026-11-10T17:49:00Z | updated: 2026-11-13T15:55:00Z
+Ticket:LNT-8 has 2 more links; walk it to see them.
+
 >>> find('settings fractional')
-session X
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
 Ticket:LNT-20 | Dark mode for the settings screens | body: The settings screens ignore the system dark mode and stay bright. | status: done | priority: low | created: 2026-10-12T10:00:00Z | updated: 2026-10-30T16:00:00Z
 Ticket:LNT-27 | Settings screen is slow to open | body: Seen by 20 customers this week. It started after the last release. | status: done | priority: medium | created: 2026-09-20T08:06:00Z | updated: 2026-10-24T22:49:00Z
 Ticket:LNT-34 | Settings screen fails on a slow network | body: Found while testing something else. Not urgent, but easy to reproduce. | status: open | priority: medium | created: 2026-09-12T23:01:00Z | updated: 2026-09-21T01:58:00Z
 Doc:docs/mobile/settings-screen.md | Notes on the settings screen | body: This page explains how the settings screen works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
 Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-10 | Report chart is slow for large accounts | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: medium | created: 2026-11-25T05:20:00Z | updated: 2026-11-26T11:37:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:QRY-39 | Report chart uses the wrong time zone | body: Low impact, but it confuses people every time it happens. | status: done | priority: low | created: 2026-11-08T21:51:00Z | updated: 2026-11-19T09:13:00Z
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-10 | Report chart is slow for large accounts | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: medium | created: 2026-11-25T05:20:00Z | updated: 2026-11-26T11:37:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:QRY-39 | Report chart uses the wrong time zone | body: Low impact, but it confuses people every time it happens. | status: done | priority: low | created: 2026-11-08T21:51:00Z | updated: 2026-11-19T09:13:00Z

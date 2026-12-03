@@ -28,6 +28,7 @@ from .grants import (
     list_grants,
     new_agent,
     revoke,
+    scan_grants,
 )
 from .graphio import Workspace, dump_store, write_store
 from .ledger import LedgerError
@@ -175,10 +176,14 @@ def grant_issue(
 
 @grant_app.command("list")
 def grant_list(home: HomeOpt = None) -> None:
+    """Every grant with its status; then any file in grants/ that is not a valid grant, with why."""
     h = Home(home)
-    for g in list_grants(h):
+    good, bad = scan_grants(h)
+    for g in good:
         expires = datetime.fromtimestamp(g.expires_at, UTC).replace(microsecond=0).isoformat()
         typer.echo(f"{g.agent}  {g.scope_id}  {grant_status(h, g)}  expires {expires}  token {g.token_id}")
+    for item in bad:
+        typer.echo(item.line)
 
 
 @grant_app.command("revoke")
@@ -189,15 +194,39 @@ def grant_revoke(token_id: str, home: HomeOpt = None) -> None:
 
 
 @audit_app.command("verify")
-def audit_verify(home: HomeOpt = None, ledger_file: LedgerOpt = None) -> None:
-    """Replay the hash chain, then check that the ledger agrees with it entry by entry. Exits 1 if any
-    line was edited, removed or reordered, or if the ledger says anything the chain does not."""
-    h = Home(home)
-    path = h.audit_path
-    check = audit.verify(path)
+def audit_verify(
+    checkpoint: Annotated[
+        str | None,
+        typer.Option(
+            help="A checkpoint an earlier verify printed (N:HASH), kept somewhere else. Fails if the log "
+            "no longer holds it: the one rollback a home cannot see by itself."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Check the log: the hash chain, its signed head and the answers it vouches for. Exits 1, with the
+    reason, if an entry was edited, removed, reordered, cut off or forged, or an answer was changed.
+    Then check that the ledger agrees with the log entry by entry: exits 1 if it says anything the log
+    does not."""
+    path = Home(home).audit_path
+    try:
+        at = audit.parse_checkpoint(checkpoint) if checkpoint is not None else None
+    except ValueError as e:
+        _fail(str(e))
+    check = audit.verify(path, checkpoint=at)
     if not check.ok:
-        _fail(f"BROKEN: the chain fails at entry {check.first_bad_line} of {check.entries} ({path})")
+        _fail(f"BROKEN: {check.reason} ({path})")
     typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+    if check.checkpoint is not None:
+        typer.echo(
+            f"checkpoint {check.checkpoint} (keep it outside this home; verify --checkpoint checks it)"
+        )
+    _verify_ledger(Home(home), ledger_file)
+
+
+def _verify_ledger(h: Home, ledger_file: Path | None) -> None:
+    """The ledger's line, after the log's own: run only once the log has passed its check."""
     where = ledger_file or ledger.default_path(h)
     try:
         mirror = ledger.check(h, ledger_file)
@@ -213,6 +242,40 @@ def audit_verify(home: HomeOpt = None, ledger_file: LedgerOpt = None) -> None:
     )
     agreed = f"{mirror.mirrored} of {mirror.entries} entries"
     typer.echo(f"ok: the ledger agrees with the chain, {agreed}{behind} ({where})")
+
+
+AUDIT_SEAL_NEEDS_YES = "Sealing needs a yes: run it in a terminal, or pass --yes after reading what it signs."
+
+
+@audit_app.command("seal")
+def audit_seal(
+    yes: Annotated[bool, typer.Option("--yes", help="Sign without the prompt.")] = False,
+    home: HomeOpt = None,
+) -> None:
+    """Sign the log's head as it stands now: for a log from before signed heads, or after a writer
+    stopped between an entry and its head. Whatever the log holds becomes vouched for, so read it first."""
+    path = Home(home).audit_path
+    check = audit.verify(path)
+    if check.ok:
+        typer.echo(f"Nothing to seal: {check.entries} entries, chain intact ({path}).")
+        return
+    typer.echo(f"Now: {check.reason}.")
+    if not yes:
+        if not _interactive():
+            _fail(AUDIT_SEAL_NEEDS_YES)
+        answer = typer.prompt(
+            "Sign the log as it stands? [y/N]", default="", show_default=False, prompt_suffix=" "
+        )
+        if answer.strip().lower() not in ("y", "yes"):
+            _fail("Not sealed.")
+    try:
+        count, last = audit.seal(path)
+    except (audit.AuditError, GrantError, OSError) as e:
+        _fail(str(e))
+    after = audit.verify(path)
+    if not after.ok:
+        _fail(f"Sealed {count} entries, but the log still fails: {after.reason} ({path})")
+    typer.echo(f"Sealed {count} entries; the head names {last[:12]}. edgewise audit verify now passes.")
 
 
 @ledger_app.command("sync")
@@ -968,7 +1031,7 @@ def client_list(home: HomeOpt = None) -> None:
         typer.echo("No clients yet. Add one with: edgewise client add NAME --display TEXT --scope FILE ...")
         return
     fingerprints = dict(list_agents(h))
-    grants = list_grants(h)
+    grants, bad = scan_grants(h)
     for c in rows:
         slot = str(c.slot) if c.slot is not None else "-"
         typer.echo(f"{slot}  {c.name}  {c.display}  {fingerprints.get(c.name, 'no key')[:8]}")
@@ -980,6 +1043,8 @@ def client_list(home: HomeOpt = None) -> None:
                 f"   {g.scope_id}  {g.region_id}  {', '.join(g.tools)}  "
                 f"{grant_status(h, g)} until {_expiry(g)} UTC"
             )
+    for item in bad:
+        typer.echo(item.line)
 
 
 @memory_app.command("verify")

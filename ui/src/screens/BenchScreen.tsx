@@ -221,6 +221,22 @@ export default function BenchScreen() {
       </div>
     );
   const data = bench.data;
+  if (data && "world" in data) {
+    return (
+      <div className="page bench">
+        {head}
+        <section className="card" aria-labelledby="bench-report-h">
+          <h2 id="bench-report-h" className="section-title">
+            Set <span className="mono">{data.set}</span>
+          </h2>
+          <p className="muted small">
+            Transcripts: <span className="mono">bench/results/{data.set}/runs/</span>
+          </p>
+          <Markdown source={data.report} />
+        </section>
+      </div>
+    );
+  }
   if (!data || data.summary === null || !("set" in data)) {
     return (
       <div className="page">
