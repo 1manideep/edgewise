@@ -48,6 +48,9 @@ Kind = Literal["pilot", "counted"]
 # Every file whose content shapes what the model sees, or how an answer is counted.
 SHAPING_FILES = (
     "src/edgewise/walker.py",
+    "src/edgewise/brief.py",
+    "src/edgewise/connect.py",
+    "src/edgewise/render.py",
     "src/edgewise/query.py",
     "src/edgewise/region.py",
     "src/edgewise/scope.py",
@@ -218,7 +221,9 @@ def freeze(
         "stores": stores,
         "e_boundary": E_BOUNDARY if "E" in arms else None,
         "boundary": boundary,
-        "edgewise_protocol": protocol(list(setup.edgewise_tools or edgewise_tool_specs())),
+        "edgewise_protocol": protocol(
+            list(setup.edgewise_tools or edgewise_tool_specs(setup.edgewise_profile))
+        ),
         "questions": [
             {"path": str(f.path), "set": f.set, "sha256": sha256_file(f.path), "count": len(f.questions)}
             for f in files
@@ -370,7 +375,13 @@ def run_set(
         raise ValueError(f"unknown arms: {', '.join(unknown)}")
     setup = setup or ArmSetup()
     if setup.edgewise_tools is None:
-        setup = ArmSetup(setup.store, setup.crew_scope, setup.open_scope, tuple(edgewise_tool_specs()))
+        setup = ArmSetup(
+            setup.store,
+            setup.crew_scope,
+            setup.open_scope,
+            tuple(edgewise_tool_specs(setup.edgewise_profile)),
+            setup.edgewise_profile,
+        )
     files = read_question_files(question_files)
     questions = [q for f in files for q in f.questions if only is None or q.id in only]
     if only is not None and len(questions) != len(set(only)):

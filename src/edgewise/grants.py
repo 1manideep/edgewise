@@ -67,8 +67,11 @@ from .audit import SharedAuditSink
 from .scope import Scope
 
 TOOLS = ("find", "walk", "path", "answer", "why")
+BRIEF_TOOL = "brief"
 WRITE_TOOL = "remember"
 WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
+# Every tool a grant can name, in protocol order. ``brief`` is opt-in: today's read grant keeps its caveat.
+KNOWN_TOOLS = (*TOOLS, BRIEF_TOOL, WRITE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 GRANT_VERSION = 2
 
@@ -250,7 +253,7 @@ class Grant:
         patterns = [c.params.get("pattern") for c in self.token.caveats if c.kind is CaveatKind.TOOL_NAME]
         return tuple(
             tool
-            for tool in WRITE_TOOLS
+            for tool in KNOWN_TOOLS
             if all(isinstance(p, str) and re.fullmatch(p, tool) for p in patterns)
         )
 
@@ -327,6 +330,10 @@ def tool_pattern(tools: Sequence[str]) -> str:
     return "(" + "|".join(re.escape(t) for t in tools) + ")"
 
 
+def _tools(*, write: bool, brief: bool) -> tuple[str, ...]:
+    return (*TOOLS, *((BRIEF_TOOL,) if brief else ()), *((WRITE_TOOL,) if write else ()))
+
+
 def issue_grant(
     home: Home,
     *,
@@ -337,6 +344,7 @@ def issue_grant(
     ttl_seconds: float,
     human: str = "owner",
     write: bool = False,
+    brief: bool = False,
 ) -> Grant:
     """Mint a grant. The scope must already have been compiled against the store's schema. A write grant
     may also leave notes (``remember``); a read grant is exactly the five read tools."""
@@ -351,7 +359,7 @@ def issue_grant(
         human_identity=human,
         primary_identity=identity,
         caveats=[
-            tool_name_caveat(tool_pattern(WRITE_TOOLS if write else TOOLS)),
+            tool_name_caveat(tool_pattern(_tools(write=write, brief=brief))),
             resource_caveat(re.escape(_resource(store_id))),
             arg_constraint_caveat("scope", equals=scope.id),
             arg_constraint_caveat("scope_digest", equals=digest),
@@ -383,7 +391,7 @@ def attenuate_grant(
     if ttl_seconds is not None:
         caveats.append(expires_at_caveat(time.time() + ttl_seconds))
     if tools is not None:
-        unknown = [t for t in tools if t not in WRITE_TOOLS]
+        unknown = [t for t in tools if t not in KNOWN_TOOLS]
         if unknown or not tools:
             raise GrantError(f"Unknown or empty tool list: {', '.join(unknown) or 'none given'}")
         if not set(tools) <= set(grant.tools):
@@ -484,10 +492,11 @@ def grant_for_store(
     human: str = "owner",
     save: bool = True,
     write: bool = False,
+    brief: bool = False,
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
-    exist yet, and saves the grant under the home. ``write`` adds ``remember``."""
+    exist yet, and saves the grant under the home. ``write`` adds ``remember``; ``brief`` adds ``brief``."""
     from .region import ensure
     from .scope import compile_scope
     from .store import Store
@@ -509,6 +518,7 @@ def grant_for_store(
         ttl_seconds=ttl_seconds,
         human=human,
         write=write,
+        brief=brief,
     )
     if save:
         grant.save(home.grant_path(agent, scope.id))

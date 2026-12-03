@@ -29,8 +29,17 @@ from .. import query
 from .._version import __version__
 from ..embed import Embedder, embedder_for
 from ..grants import Home, grant_for_store
-from ..mcp_server import INSTRUCTIONS, Worker, build_server
-from ..results import AnswerResult, AnyResult, FindResult, NodeView, PathResult, Result, WalkResult
+from ..mcp_server import Worker, build_server, instructions_for
+from ..results import (
+    AnswerResult,
+    AnyResult,
+    BriefResult,
+    FindResult,
+    NodeView,
+    PathResult,
+    Result,
+    WalkResult,
+)
 from ..schema import fulltext_index, vector_index
 from ..scope import Scope, compile_scope
 from ..store import Store
@@ -223,13 +232,13 @@ class TypicalArm(Arm):
 # Arms B and C -------------------------------------------------------------------------------------
 
 
-def edgewise_tool_specs() -> list[ToolSpec]:
-    """The tool definitions the MCP server publishes."""
+def edgewise_tool_specs(profile: str = "full") -> list[ToolSpec]:
+    """The tool definitions the MCP server publishes under ``profile``."""
 
     async def resolve(ctx: Any) -> Any:  # pragma: no cover - never called while listing
         raise RuntimeError("listing only")
 
-    tools = asyncio.run(build_server(resolve).list_tools())
+    tools = asyncio.run(build_server(resolve, profile).list_tools())
     return [ToolSpec(t.name, t.description or "", dict(t.input_schema)) for t in tools]
 
 
@@ -249,21 +258,28 @@ class EdgewiseArm(Arm):
         tools: list[ToolSpec],
         home: Home | None = None,
         embedder: Embedder | None = None,
+        profile: str = "full",
     ) -> None:
         self.name = name
+        self.profile = profile
         self._tmp = None if home is not None else tempfile.TemporaryDirectory(prefix="edgewise-bench-")
         h = home or Home(Path(self._tmp.name) if self._tmp else None)
         grant = grant_for_store(
-            h, store_path, agent=f"bench-{name.lower()}", scope_path=scope_path, ttl_seconds=6 * 3600
+            h,
+            store_path,
+            agent=f"bench-{name.lower()}",
+            scope_path=scope_path,
+            ttl_seconds=6 * 3600,
+            brief=profile == "brief",
         )
         self.scope_id = grant.scope_id
         self._last: AnyResult | None = None
         self._worker = Worker(
             lambda: Edgewise.open(store_path, grant=grant, home=h, embedder=embedder), on_result=self._keep
         )
-        self._server = build_server(self._resolve)
+        self._server = build_server(self._resolve, profile)
         self._client = Implementation(name="edgewise-bench", version=__version__)
-        self.system = COMMON_SYSTEM + "\n\n" + INSTRUCTIONS
+        self.system = COMMON_SYSTEM + "\n\n" + instructions_for(profile)
         self.tools = tools
 
     async def _resolve(self, ctx: Any) -> Worker:
@@ -302,6 +318,8 @@ def shown_nodes(result: AnyResult) -> list[NodeView]:
         return list(result.path.nodes) if result.path is not None else []
     if isinstance(result, AnswerResult):
         return []  # it names the cited ids, all shown before, and no node line
+    if isinstance(result, BriefResult):
+        return list(result.nodes)
     return list(result.path.nodes)
 
 
@@ -312,7 +330,11 @@ def _handed(node: NodeView) -> dict[str, Any]:
 
 
 def make_arm(
-    name: str, store_path: Path, scopes: dict[str, Path], tools: list[ToolSpec] | None = None
+    name: str,
+    store_path: Path,
+    scopes: dict[str, Path],
+    tools: list[ToolSpec] | None = None,
+    profile: str = "full",
 ) -> Arm:
     if name == "A":
         return TypicalArm(store_path)
@@ -324,4 +346,6 @@ def make_arm(
         from .arm_relate import RelateArm, locate
 
         return RelateArm(store_path, locate())
-    return EdgewiseArm(name, store_path, scopes[name], tools=tools or edgewise_tool_specs())
+    return EdgewiseArm(
+        name, store_path, scopes[name], tools=tools or edgewise_tool_specs(profile), profile=profile
+    )

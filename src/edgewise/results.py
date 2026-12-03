@@ -97,6 +97,15 @@ class AnswerResult(Result):
     total: Spent  # what the whole question charged
 
 
+class BriefResult(Result):
+    """A one-call brief: the evidence lines an agent reads, and the nodes and links they show."""
+
+    text: str
+    shape: str  # "typed", "linked", "weak", "join", "count" or "none"
+    nodes: list[NodeView] = Field(default_factory=list)  # every item the text names, in order
+    edges: list[tuple[str, str, str]] = Field(default_factory=list)  # (from_id, type, to_id), as stored
+
+
 class WhyResult(BaseModel):
     answer_id: str
     session_id: str
@@ -107,12 +116,13 @@ class WhyResult(BaseModel):
 
 
 # What a tool call returns: one of these, rendered by ``render.render``.
-AnyResult = FindResult | WalkResult | PathResult | AnswerResult | WhyResult
+AnyResult = FindResult | WalkResult | PathResult | AnswerResult | WhyResult | BriefResult
 
 
 __all__ = [
     "AnswerResult",
     "AnyResult",
+    "BriefResult",
     "Budget",
     "EdgeView",
     "FindResult",

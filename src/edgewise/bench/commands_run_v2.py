@@ -98,6 +98,10 @@ def register(bench_app: typer.Typer) -> None:
             Path | None,
             typer.Option(help="A KEY=value file with ANTHROPIC_API_KEY (default: ./.env when it exists)."),
         ] = None,
+        edgewise_profile: Annotated[
+            str,
+            typer.Option(help="Tools of arms E and B: full (find, walk, path, answer, why) or brief."),
+        ] = "full",
     ) -> None:
         """Run or resume a v2 set. Spends model credit: one conversation per question, arm and run."""
         from .arms_v2 import ARMS, ArmSetup
@@ -126,7 +130,7 @@ def register(bench_app: typer.Typer) -> None:
                 arms=chosen,
                 runs=runs,
                 jobs=jobs,
-                setup=ArmSetup(store=store),
+                setup=ArmSetup(store=store, edgewise_profile=edgewise_profile),
                 sealed_record=Path("bench/v2/sealed.json"),
                 only=[q.strip() for q in only.split(",") if q.strip()] if only else None,
                 progress=lambda m: typer.echo(m, err=True),

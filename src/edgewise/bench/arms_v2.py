@@ -31,13 +31,19 @@ class ArmSetup:
     crew_scope: Path = CREW_SCOPE
     open_scope: Path = OPEN_SCOPE
     edgewise_tools: tuple[ToolSpec, ...] | None = None
+    edgewise_profile: str = "full"  # "brief": E and B get brief and answer only (mcp_server.PROFILES)
 
 
 def make_v2_arm(name: str, setup: ArmSetup) -> Arm:
     if name in ("E", "B"):
         tools = list(setup.edgewise_tools) if setup.edgewise_tools is not None else None
         return make_edgewise_arm(
-            name, store=setup.store, crew_scope=setup.crew_scope, open_scope=setup.open_scope, tools=tools
+            name,
+            store=setup.store,
+            crew_scope=setup.crew_scope,
+            open_scope=setup.open_scope,
+            tools=tools,
+            profile=setup.edgewise_profile,
         )
     if name not in ("F", "A", "R"):
         raise ValueError(f"no arm {name!r} in bench v2; the arms are {', '.join(ARMS)}")

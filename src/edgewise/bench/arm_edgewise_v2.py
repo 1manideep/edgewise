@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from ..demo.generate_v2 import KEYS, build_world, private_ids, world_json
-from ..mcp_server import INSTRUCTIONS
+from ..mcp_server import instructions_for
 from ..region import RegionError, open_region
 from ..scope import Scope, compile_scope
 from ..store import Store
@@ -38,18 +38,32 @@ SHOWN = 10  # ids named in a refusal, at most
 
 
 def protocol(tools: list[ToolSpec]) -> str:
-    """Which Edgewise protocol the server publishes: "v2" has walk, "v1" has neighbors and next_hop."""
-    return "v2" if any(t.name == "walk" for t in tools) else "v1"
+    """Which Edgewise protocol the server publishes: "brief" has brief and no walk, "v2" has walk, "v1"
+    has neighbors and next_hop."""
+    names = {t.name for t in tools}
+    if "brief" in names and "walk" not in names:
+        return "brief"
+    return "v2" if "walk" in names else "v1"
 
 
 class EdgewiseV2Arm(Arm):
     """Arm E or B: ``make_arm``'s Edgewise arm with the v2 base prompt."""
 
-    def __init__(self, name: str, store_path: Path, scope_path: Path, tools: list[ToolSpec] | None) -> None:
-        self.inner = make_arm(name, store_path, {name: scope_path}, tools or edgewise_tool_specs())
+    def __init__(
+        self,
+        name: str,
+        store_path: Path,
+        scope_path: Path,
+        tools: list[ToolSpec] | None,
+        profile: str = "full",
+    ) -> None:
+        self.inner = make_arm(
+            name, store_path, {name: scope_path}, tools or edgewise_tool_specs(profile), profile
+        )
         self.name = name
+        self.profile = profile
         self.scope_id = self.inner.scope_id
-        self.system = BASE_PROMPT + "\n\n" + INSTRUCTIONS
+        self.system = BASE_PROMPT + "\n\n" + instructions_for(profile)
         self.tools = self.inner.tools
         self.boundary: Boundary | None = None
 
@@ -150,6 +164,7 @@ def make_edgewise_arm(
     crew_scope: Path = CREW_SCOPE,
     open_scope: Path = OPEN_SCOPE,
     tools: list[ToolSpec] | None = None,
+    profile: str = "full",
 ) -> EdgewiseV2Arm:
     """Arm B on the open scope, or arm E on the crew region once its boundary check passes.
 
@@ -157,10 +172,10 @@ def make_edgewise_arm(
     (the engine computes it from the rule). The check then reads that stored region. A failed check
     closes the arm and raises ``BoundaryError``."""
     if name == "B":
-        return EdgewiseV2Arm("B", store, open_scope, tools)
+        return EdgewiseV2Arm("B", store, open_scope, tools, profile)
     if name != "E":
         raise ValueError(f"not an Edgewise arm: {name}")
-    arm = EdgewiseV2Arm("E", store, crew_scope, tools)
+    arm = EdgewiseV2Arm("E", store, crew_scope, tools, profile)
     try:
         boundary = check_boundary(store, crew_scope)
         if not boundary.ok:

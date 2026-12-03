@@ -18,6 +18,7 @@ from __future__ import annotations
 from .results import (
     AnswerResult,
     AnyResult,
+    BriefResult,
     EdgeView,
     FindResult,
     NodeView,
@@ -152,6 +153,8 @@ def render(result: AnyResult) -> str:
         return "\n".join(_why(result))
     if isinstance(result, AnswerResult):
         return _answer(result)
+    if isinstance(result, BriefResult):
+        return result.text  # no header, no budget line: the brief is the whole reply
     out = [_header(result)]
     if isinstance(result, WalkResult) and result.links is not None:
         out.append(walk_head(result))

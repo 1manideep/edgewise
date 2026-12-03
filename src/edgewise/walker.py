@@ -38,13 +38,15 @@ from typing import Any, TypeVar
 import relate
 from ratchet_core import WorkloadIdentity
 
-from . import provenance, query, shortest
+from . import brief as briefing
+from . import connect, provenance, query, shortest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .region import Region, RegionError, open_region
 from .render import count, link_line, node_line, path_lines
 from .results import (
     AnswerResult,
+    BriefResult,
     Budget,
     EdgeView,
     FindResult,
@@ -242,6 +244,7 @@ class Edgewise:
         self._combine_on = HYBRID_SEARCH in store.preview_features()
         self._in_id_order: dict[str, bool] = {}
         self._whole: dict[str, bool] = {}
+        self._briefer: briefing.Briefer | None = None
 
     @classmethod
     def open(
@@ -978,6 +981,117 @@ class Edgewise:
             if lh is None or lt is None or not self.scope.edge_ok(rel, direction, lh, lt):
                 return False
         return True
+
+    # brief -----------------------------------------------------------------------------------------
+
+    def brief(
+        self,
+        question: str,
+        *,
+        keys: Sequence[str] | None = None,
+        types: Sequence[str] | None = None,
+        session: SessionRef = None,
+        client: str = "",
+    ) -> BriefResult:
+        """The evidence for a question in one call (``brief.py``): the items it names, the shape it asks
+        for, worked out on the region's links by the hub-aware engine (``connect.py``), and packed as a
+        few text lines. Every item it shows comes back in this question, so ``answer`` may cite it."""
+        args = {
+            "session": _sid(session),
+            "question": question,
+            "keys": _jsonable_list(keys),
+            "types": _jsonable_list(types),
+        }
+        return self._run("brief", args, session, client, lambda s: self._brief(s, question, keys, types))
+
+    def _brief(
+        self, s: Session, question: str, keys: Sequence[str] | None, types: Sequence[str] | None
+    ) -> BriefResult:
+        _check_text(question, "Give the question.")
+        if len(question) > MAX_TEXT_CHARS:
+            raise EdgewiseError(f"The question is too long; keep it under {MAX_TEXT_CHARS} characters.")
+        if keys is not None and (isinstance(keys, str) or not isinstance(keys, Sequence)):
+            raise EdgewiseError("keys must be a list of item keys.")
+        wanted = sorted(self._types(types)) if types else []
+        b = self.briefer.brief(
+            question,
+            keys=[k for k in keys or [] if isinstance(k, str)],
+            types=wanted,
+            fields=self._field_values,
+            search=self._top_hit,
+        )
+        mark = self._mark(s)
+        views = self._views(b.nodes, full=False) if b.nodes else {}
+        nodes = [views[n] for n in b.nodes if n in views]
+        s.hops_used += 1
+        s.items_used += min(len(nodes), s.items_left)
+        s.chars_used += min(len(b.text), s.chars_left)
+        spent = self._record(s, "brief", [v.id for v in nodes], b.edges, mark, False)
+        return BriefResult(
+            session_id=s.id,
+            text=b.text,
+            shape=b.shape,
+            nodes=nodes,
+            edges=b.edges,
+            budget=s.budget,
+            spent=spent,
+        )
+
+    @property
+    def briefer(self) -> briefing.Briefer:
+        """The region's links and names, read once per walker: only members, only links the scope
+        allows, only titles the scope shows."""
+        if self._briefer is None:
+            links = self.region_links()
+            members = sorted(self.members)
+            views = self._views(members, full=False)
+            self._briefer = briefing.Briefer(
+                graph=connect.RegionGraph.build(members, self._label, links, self._walkable),
+                lex=briefing.Lexicon.build({i: v.title for i, v in views.items()}),
+                schema_types=tuple(self.store.schema.relationships),
+                allowed_types=tuple(t for t in self.store.schema.relationships if t in self.scope.all_types),
+                labels=tuple(label for label in self.store.schema.labels if label in self.scope.labels),
+                ends={
+                    t: (frozenset(spec.from_), frozenset(spec.to))
+                    for t, spec in self.store.schema.relationships.items()
+                },
+            )
+        return self._briefer
+
+    def region_links(self) -> list[tuple[str, str, str]]:
+        """Every stored link whose two ends are members, of a type the scope names, as
+        ``(from id, type, to id)``; which way each may be walked is the scope's call (``_walkable``)."""
+        out: list[tuple[str, str, str]] = []
+        for rel in sorted(self.scope.all_types):
+            name = query._ident(rel, self.scope.all_types, "relationship type")
+            rows = self._q(
+                f"{query.region_match()}MATCH (g)-[:SEES]->(a)-[r:{name}]->(b) "
+                f"WHERE {query.in_region('b')} RETURN a._id AS a, b._id AS b",
+                {},
+            )
+            for row in rows:
+                a, b = str(row["a"]), str(row["b"])
+                if a in self.members and b in self.members:
+                    out.append((a, rel, b))
+        out.sort()
+        return out
+
+    def _label(self, node_id: str) -> str:
+        return str(self.store.schema.label_of(node_id))
+
+    def _walkable(self, rel: str, direction: str, here: str, there: str) -> bool:
+        if here not in self.scope.labels or there not in self.scope.labels:
+            return False
+        return self.scope.edge_ok(rel, "out" if direction == "out" else "in", here, there)
+
+    def _field_values(self, ids: list[str]) -> dict[str, dict[str, object]]:
+        """The visible fields of ``ids``, for a count's filters. Never shown to the agent as such."""
+        views = self._views(ids, full=True)
+        return {i: dict(v.fields) for i, v in views.items()}
+
+    def _top_hit(self, question: str) -> str | None:
+        top, _ = self._search(question, sorted(self.scope.labels), 1)
+        return top[0] if top else None
 
     # answer and why --------------------------------------------------------------------------------
 
