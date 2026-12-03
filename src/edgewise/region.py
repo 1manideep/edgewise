@@ -225,6 +225,32 @@ def _excluded_by(store: Store, exclusion: Exclusion) -> frozenset[str]:
     return frozenset(_reach(store, exclusion.start, params, exclusion.depth, lambda n: True))
 
 
+def fenced(store: Store) -> dict[str, frozenset[str]]:
+    """What the owner has fenced off in this store: for each stored region whose rule has an exclude,
+    every node that exclude reaches here. A link anyone can reach must show none of them (``hosted.py``).
+
+    The rules are read from the regions themselves, so the answer needs no scope file. A sealed rule
+    (an export's) names no start node, and an export holds nothing its exclude reaches, so it adds
+    nothing. A rule whose excluded start is missing, or whose types the schema lacks, fails: what it
+    meant to fence cannot be known, so nothing may be served as if it fenced nothing."""
+    out: dict[str, frozenset[str]] = {}
+    for stored in all_regions(store):
+        ex = json.loads(stored.rule).get("exclude")
+        if ex is None or not isinstance(ex.get("start"), list):
+            continue
+        pairs = [(str(t), str(d)) for t, d in ex["relationships"]]
+        bad = [f"{t} {d}" for t, d in pairs if t not in store.schema.relationships or d not in ("out", "in")]
+        if bad:
+            raise RegionError(f"The region {stored.id} excludes by a link this store lacks: {bad[0]}.")
+        exclusion = Exclusion(
+            start=tuple(sorted(str(s) for s in ex["start"])),
+            depth=int(ex["depth"]),
+            edges=frozenset((t, "out" if d == "out" else "in") for t, d in pairs),
+        )
+        out[stored.id] = _excluded_by(store, exclusion)
+    return out
+
+
 def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
     """Member id to depth (the fewest allowed steps from a start node; None without a start).
 

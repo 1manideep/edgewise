@@ -1331,18 +1331,20 @@ def host(
     home: HomeOpt = None,
 ) -> None:
     """The public demo on this machine: MCP links /mcp/open and /mcp/scoped and each link's view of the
-    UI, on one port. Anyone who reaches it holds both links, so it has no owner's view."""
+    UI, on one port. Anyone who reaches it holds both links, so it has no owner's view. On world v2 the
+    links use scopes/v2, which never enter the owner's private project."""
     import uvicorn
 
-    from .hosted import host_app
+    from .hosted import PublicLinkError, host_app, public_scopes
 
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
     h = Home(home or Path(".edgewise/host"))
     try:
-        app_ = host_app(store, h, per_minute=per_minute, allowed_hosts=allowed_host)
-    except HostsError as e:
+        scopes, table = public_scopes(store)
+        app_ = host_app(store, h, scopes=scopes, per_minute=per_minute, allowed_hosts=allowed_host)
+    except (HostsError, PublicLinkError) as e:
         _fail(str(e))
     base = f"http://{_netloc(bind, port)}"
     names = ", ".join([*LOOPBACK_BINDS, *(allowed_host or [])])
@@ -1352,6 +1354,7 @@ def host(
         f"  UI, scoped   {base}/v/scoped/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
+        f"  Scopes       open: {table['open']}, scoped: {table['scoped']} (in {scopes})\n"
         f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped\n"
         f"  Answers to:  {names} (add a public name with --allowed-host)\n"
         f"  Your own view of everything, on this computer only: edgewise ui --home {h.root} --store {store}",
