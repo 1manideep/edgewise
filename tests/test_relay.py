@@ -216,6 +216,7 @@ def demo(store_path: Path, tmp_path: Path) -> Iterator[TestClient]:
         manifest=_manifest(tmp_path),
         scopes=SCOPES,
         limits=Limits(per_address_per_minute=1000),
+        hosts=["edgewise-demo.example.run.app"],  # as deployed: --public-host names the service
     )
     with TestClient(service, base_url="https://edgewise-demo.example.run.app") as client:
         yield client
@@ -247,10 +248,14 @@ def test_demo_gate_refuses_streams_unknown_links_and_big_bodies(demo: TestClient
 
 
 def test_the_demo_ui_is_served_read_only(demo: TestClient) -> None:
-    agents = demo.get("/api/agents").json()
-    names = {a["name"] for a in (agents["agents"] if isinstance(agents, dict) else agents)}
-    assert {"demo-owner", "demo-no-people", "demo-project-only"} <= names
-    assert demo.post("/api/agents").status_code in (404, 405)
+    """Every demo link is public, so the UI is each link's own view and there is no owner's view."""
+    for name in ("owner", "no-people", "project-only"):
+        agents = demo.get(f"/v/{name}/api/agents").json()["agents"]
+        assert [a["name"] for a in agents] == [f"demo-{name}"]
+        assert demo.post(f"/v/{name}/api/agents").status_code in (404, 405)
+    assert demo.get("/api/agents").status_code == 404
+    landing = demo.get("/", follow_redirects=False)
+    assert (landing.status_code, landing.headers["location"]) == (307, "/v/owner/")
 
 
 def test_demo_store_opens_from_a_read_only_directory(store_path: Path, tmp_path: Path) -> None:
@@ -262,7 +267,11 @@ def test_demo_store_opens_from_a_read_only_directory(store_path: Path, tmp_path:
     folder.chmod(0o555)
     try:
         service = build_service(
-            home=Home(tmp_path / "home"), demo_store=store, manifest=_manifest(tmp_path), ui=False
+            home=Home(tmp_path / "home"),
+            demo_store=store,
+            manifest=_manifest(tmp_path),
+            ui=False,
+            hosts=["demo.example"],
         )
         with TestClient(service, base_url="https://demo.example") as client:
             assert "Ticket" in _labels(Rpc(client, "/mcp/no-people"), "export")
@@ -278,6 +287,7 @@ def test_per_address_limit_behind_cloud_runs_front_end(store_path: Path, tmp_pat
         ui=False,
         limits=Limits(per_address_per_minute=2),
         trusted_proxies=1,
+        hosts=["demo.example"],
     )
     with TestClient(service, base_url="https://demo.example") as client:
         rpc = Rpc(client, "/mcp/owner")

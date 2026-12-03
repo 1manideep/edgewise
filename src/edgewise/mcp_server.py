@@ -15,7 +15,7 @@ import hashlib
 import json
 import secrets
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +33,7 @@ from starlette.types import Receive, Scope, Send
 from . import durable
 from ._version import __version__
 from .grants import Grant, GrantError, Home
+from .hosts import HostGuard, Hosts
 from .render import render
 from .results import AnyResult
 from .walker import Edgewise, EdgewiseError
@@ -331,7 +332,10 @@ class _LinkGate:
         await self.app(scope, receive, send)
 
 
-def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None) -> Any:
+def http_app(store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = None) -> Any:
+    """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
+    ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up."""
+    names = Hosts(allowed_hosts)
     links = Links(home)
     workers: dict[str, Worker] = {}
     lock = threading.Lock()
@@ -357,11 +361,8 @@ def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None)
                 created.close()
         return worker
 
-    hosts = allowed_hosts or ["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*"]
-    security = TransportSecuritySettings(
-        allowed_hosts=hosts,
-        allowed_origins=[f"http://{h}" for h in hosts] + [f"https://{h}" for h in hosts],
-    )
+    # MCP's own check stays on behind the guard, with the same names.
+    security = TransportSecuritySettings(allowed_hosts=names.patterns(), allowed_origins=names.origins())
     app = build_server(resolve).streamable_http_app(
         streamable_http_path="/mcp/{secret}",
         stateless_http=True,
@@ -375,4 +376,4 @@ def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None)
                 worker.close()
             workers.clear()
 
-    return _LinkGate(app, links, close_all)
+    return HostGuard(_LinkGate(app, links, close_all), names)

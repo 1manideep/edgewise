@@ -31,6 +31,7 @@ from .grants import (
     scan_grants,
 )
 from .graphio import Workspace, dump_store, write_store
+from .hosts import HostsError
 from .region import Region, RegionError
 from .relay.cli import relay_app
 from .resources import shipped
@@ -684,7 +685,11 @@ def serve(
     host: Annotated[str, typer.Option(help="HTTP address to bind.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="HTTP port.")] = 7480,
     allowed_host: Annotated[
-        list[str] | None, typer.Option(help="Host header values the HTTP server accepts (repeatable).")
+        list[str] | None,
+        typer.Option(
+            help="A name the HTTP server answers to besides the loopback names, like "
+            "edgewise.example.com or 192.168.1.20:7480 (repeatable). Any other Host gets 421."
+        ),
     ] = None,
     home: HomeOpt = None,
 ) -> None:
@@ -702,10 +707,15 @@ def serve(
         return
     import uvicorn
 
+    try:
+        app_ = http_app(store, h, allowed_hosts=allowed_host)
+    except HostsError as e:
+        _fail(str(e))
     typer.echo(
-        f"Edgewise MCP on http://{host}:{port}/mcp/<link secret>  (edgewise link add makes one)", err=True
+        f"Edgewise MCP on http://{_netloc(host, port)}/mcp/<link secret>  (edgewise link add makes one)",
+        err=True,
     )
-    uvicorn.run(http_app(store, h, allowed_hosts=allowed_host), host=host, port=port, log_level="warning")
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 
 @link_app.command("add")
@@ -1209,6 +1219,13 @@ def bench_report(
         typer.echo("README.md bench block updated")
 
 
+LOOPBACK_BINDS = ("127.0.0.1", "localhost", "::1")
+
+
+def _netloc(host: str, port: int) -> str:
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+
+
 def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool) -> None:
     import threading
     import webbrowser
@@ -1217,10 +1234,18 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
 
     from .ui_api import build_app
 
+    if host.lower() not in LOOPBACK_BINDS:
+        # The Host check stops a browser, not a neighbour: anyone who reaches the port can send
+        # Host: 127.0.0.1. The owner's view of the whole home never listens where others can reach it.
+        _fail(
+            f"edgewise ui shows the whole home, so it listens on a loopback address only "
+            f"({', '.join(LOOPBACK_BINDS)}), not {host}. To show someone else a part of it, give them "
+            "a link: its view is /v/<link>/ on edgewise host or the relay."
+        )
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
-    url = f"http://{host}:{port}"
+    url = f"http://{_netloc(host, port)}"
     typer.echo(f"Edgewise UI on {url}  (Ctrl+C to stop)", err=True)
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
@@ -1230,12 +1255,15 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
 @app.command("ui")
 def ui(
     store: Annotated[Path, typer.Option(help="The .rl store to show.")] = Path("data/demo.rl"),
-    host: Annotated[str, typer.Option(help="Address to bind; keep it local.")] = "127.0.0.1",
+    host: Annotated[
+        str, typer.Option(help="Address to bind: a loopback address (127.0.0.1, localhost or ::1).")
+    ] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = False,
     home: HomeOpt = None,
 ) -> None:
-    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only."""
+    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only, and
+    on this computer only."""
     _serve_ui(store, Home(home), host, port, open_browser)
 
 
@@ -1245,9 +1273,17 @@ def host(
     bind: Annotated[str, typer.Option("--host", help="Address to bind; keep it local.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port.")] = 7490,
     per_minute: Annotated[int, typer.Option(help="Requests per client address per minute.")] = 120,
+    allowed_host: Annotated[
+        list[str] | None,
+        typer.Option(
+            help="A public name the demo is reached by, like demo.example.com (repeatable). The loopback "
+            "names are always answered; any other Host gets 421."
+        ),
+    ] = None,
     home: HomeOpt = None,
 ) -> None:
-    """The public demo on this machine: MCP links /mcp/open and /mcp/scoped, and the UI, on one port."""
+    """The public demo on this machine: MCP links /mcp/open and /mcp/scoped and each link's view of the
+    UI, on one port. Anyone who reaches it holds both links, so it has no owner's view."""
     import uvicorn
 
     from .hosted import host_app
@@ -1256,14 +1292,21 @@ def host(
     if not store.is_file():
         _fail(f"{store}: no such store")
     h = Home(home or Path(".edgewise/host"))
-    app_ = host_app(store, h, per_minute=per_minute)
-    base = f"http://{bind}:{port}"
+    try:
+        app_ = host_app(store, h, per_minute=per_minute, allowed_hosts=allowed_host)
+    except HostsError as e:
+        _fail(str(e))
+    base = f"http://{_netloc(bind, port)}"
+    names = ", ".join([*LOOPBACK_BINDS, *(allowed_host or [])])
     typer.echo(
         f"Edgewise demo on {base}  (Ctrl+C to stop)\n"
-        f"  UI           {base}/\n"
+        f"  UI, open     {base}/v/open/\n"
+        f"  UI, scoped   {base}/v/scoped/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
-        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped",
+        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped\n"
+        f"  Answers to:  {names} (add a public name with --allowed-host)\n"
+        f"  Your own view of everything, on this computer only: edgewise ui --home {h.root} --store {store}",
         err=True,
     )
     uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
@@ -1325,7 +1368,8 @@ def demo(
         _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
     grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
     links = {name: h.grant_path(agent, grants[agent].scope_id) for name, agent in the_world.links.items()}
-    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links)
+    # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
+    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
     base = f"http://127.0.0.1:{port}"
     others = ", ".join(f"--world {w}" for w in WORLDS if w != world)
     _say(

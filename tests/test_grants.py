@@ -422,7 +422,7 @@ def test_the_demo_starts_beside_bad_token_files(store_path: Path, tmp_path: Path
     first = next(iter(grants.values()))
     _bad_tokens(home, home.grant_path(first.agent, first.scope_id))
     assert seeded(home, grants) is False  # this crashed on the first stale token
-    app = host_app(store_path, home, scopes=SCOPES, bench=None, per_minute=1000)
+    app = host_app(store_path, home, scopes=SCOPES, bench=None, per_minute=1000, owner=True)
     with TestClient(app, base_url="http://127.0.0.1:7490") as c:
         agents = c.get("/api/agents")
         assert agents.status_code == 200

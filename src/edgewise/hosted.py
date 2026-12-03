@@ -4,11 +4,19 @@ One port serves what a hosted demo would:
 
     /mcp/open      the Edgewise tools under scopes/open.toml
     /mcp/scoped    the same tools under scopes/no-people.toml
-    anything else  the status UI, read-only
+    /v/open/       the status UI, read-only, as the open link's grant sees it
+    /v/scoped/     the same for the scoped link
+    /              a redirect to /v/open/
 
-The store is opened read-only. Each client address gets a request budget per minute and a 429 past
-it. Request bodies are never logged, and receipts never hold question text, so a question asked
-through a link is written nowhere.
+Anyone who can reach the port holds both links, so there is no owner's view here: every page and every
+``/api`` call is one link's grant and nothing else (ui_api.py), and an ``/api`` path outside ``/v/`` is
+a plain 404. The owner reads the whole home with ``edgewise ui --home <the host's home>``, which listens
+on a loopback address only.
+
+The server answers only to the loopback names and the names given as ``allowed_hosts`` (hosts.py). The
+store is opened read-only. Each client address gets a request budget per minute and a 429 past it.
+Request bodies are never logged and receipts never hold question text. An answer given through a link
+is kept in the home, like every answer, and is shown on that link's own view and nowhere else.
 """
 
 from __future__ import annotations
@@ -16,7 +24,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +32,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .grants import Home, grant_for_store
+from .hosts import HostGuard, Hosts
 from .mcp_server import Links, http_app
 from .resources import shipped
 from .ui_api import build_app
@@ -127,12 +136,19 @@ def host_app(
     scopes: Path = Path("scopes"),
     bench: Path | None = Path("bench/results"),
     per_minute: int = PER_MINUTE,
-    allowed_hosts: list[str] | None = None,
+    allowed_hosts: Iterable[str] | None = None,
     grants: Mapping[str, Path] | None = None,
+    owner: bool = False,
 ) -> Any:
     """The MCP links and the UI on one ASGI app. ``grants`` names the grant file each link serves
     (link name -> grant file, as ``edgewise demo`` passes its demo agents'); without it each public
-    link gets a fresh grant under its scope in ``scopes``, which the UI also lists."""
+    link gets a fresh grant under its scope in ``scopes``.
+
+    The UI is the links' views only, ``/`` sending a browser to the first link's. ``owner=True`` adds the
+    owner's view at ``/``: only ``edgewise demo`` asks for it, on a loopback address, where the links
+    are the owner's own."""
+    allowed = list(allowed_hosts or ())
+    names = Hosts(allowed)  # a bad name fails here, before a grant is issued
     scopes = shipped(scopes)
     if grants is None:
         prepare(home, store, scopes)
@@ -140,6 +156,16 @@ def host_app(
         links = Links(home)
         for name, grant in grants.items():
             links.add(grant, secret=name)
-    mcp = http_app(store, home, allowed_hosts=allowed_hosts)
-    ui = build_app(store, home, scope_dir=scopes, bench_dir=bench)
-    return RateLimit(_Split(mcp, ui), per_minute)
+    landing = next(iter(grants or PUBLIC_LINKS))
+    mcp = http_app(store, home, allowed_hosts=allowed)
+    ui = build_app(
+        store,
+        home,
+        scope_dir=scopes,
+        bench_dir=bench,
+        allowed_hosts=allowed,
+        owner=owner,
+        landing=None if owner else landing,
+    )
+    # The guard comes first, so a request for another name is not even counted.
+    return HostGuard(RateLimit(_Split(mcp, ui), per_minute), names)

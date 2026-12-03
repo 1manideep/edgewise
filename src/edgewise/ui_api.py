@@ -1,13 +1,17 @@
 """The status UI's read-only HTTP API (DESIGN.md section 11), and the server that hosts the built UI.
 
-Everything is read-only and bound to 127.0.0.1 by default. The graph is read once at startup. Sessions,
-walks and receipts come from the home's audit log, so walks made by any MCP server that shares the home
-show up here as they happen (``/api/events`` streams new receipts as server-sent events). No response
-carries vectors, secrets, link secrets or tokens; grants are shown by scope, expiry, status and the first
-characters of their token id.
+Everything is read-only and bound to 127.0.0.1 by default, and the server answers only to the loopback
+names and the names it is given (hosts.py), so a page that rebinds its own name to 127.0.0.1 gets 421.
+The graph is read once at startup. Sessions, walks and receipts come from the home's audit log, so walks
+made by any MCP server that shares the home show up here as they happen (``/api/events`` streams new
+receipts as server-sent events). No response carries vectors, secrets, link secrets or tokens; grants are
+shown by scope, expiry, status and the first characters of their token id.
 
 Two kinds of caller. The owner (any path without a link) sees the whole graph and may look through any
 scope with ``?scope=``: every node and edge comes back, marked ``in_scope``, so stars keep their places.
+The owner's view exists only on the owner's own servers (``edgewise ui`` and ``edgewise demo``, on a
+loopback address); a server that anyone holding a link can reach (``edgewise host``, the relay's demo)
+is built with ``owner=False`` and serves the link views alone.
 A link holder (``/v/<link secret>/...``, the same secret as the link's ``/mcp/<secret>``) is that link's
 grant and nothing else: the server drops every node, edge, label, relationship type and property outside
 the grant before anything is serialized, sends no totals of what it dropped, ignores ``?scope=``, and
@@ -33,11 +37,19 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from starlette.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Send
@@ -47,6 +59,7 @@ from . import audit, provenance
 from . import region as regions
 from .agent_text import derive
 from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants
+from .hosts import guarded
 from .mcp_server import Links
 from .query import jsonable, title_line
 from .resources import shipped
@@ -360,19 +373,40 @@ OWNER = Viewer()
 
 
 def _viewer(request: Request) -> Viewer:
+    """The viewer _LinkViews set. A request that did not pass through it is nobody's and fails."""
     found = request.scope.get(VIEWER_KEY)
-    return found if isinstance(found, Viewer) else OWNER
+    if not isinstance(found, Viewer):
+        raise RuntimeError("no viewer: the UI app is served only behind _LinkViews")
+    return found
+
+
+NOT_FOUND = {"error": "Not found."}
+STATIC_PREFIX = "/assets/"
 
 
 class _LinkViews:
-    """``/v/<secret>/<rest>`` is ``<rest>`` seen by that link's grant; every other path is the owner's.
+    """``/v/<secret>/<rest>`` is ``<rest>`` seen by that link's grant; every other path is the owner's,
+    on a server that has one (``owner``).
+
+    Without an owner's view, ``/`` sends a browser to ``/v/<landing>/`` (or is a 404 with no landing),
+    the built UI's files under ``/assets/`` are served as they are, and every other path is the same 404
+    as an unknown link: nothing outside a link's view is answered.
 
     The viewer is set here and nowhere else, so no header or query parameter can choose one. A secret
     that is unknown, revoked, expired or for another store gets the same plain 404."""
 
-    def __init__(self, app: ASGIApp, resolve: Callable[[str], Viewer | None]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        resolve: Callable[[str], Viewer | None],
+        *,
+        owner: bool = True,
+        landing: str | None = None,
+    ) -> None:
         self.app = app
         self.resolve = resolve
+        self.owner = owner
+        self.landing = landing
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -380,12 +414,22 @@ class _LinkViews:
             return
         path: str = scope["path"]
         if not (path == "/v" or path.startswith("/v/")):
-            await self.app({**scope, VIEWER_KEY: OWNER}, receive, send)
+            if self.owner:
+                await self.app({**scope, VIEWER_KEY: OWNER}, receive, send)
+            elif path.startswith(STATIC_PREFIX):
+                # The built UI's files, the same for everyone. No viewer is set, so a route that
+                # asked for one here would fail rather than answer as the owner.
+                await self.app({k: v for k, v in scope.items() if k != VIEWER_KEY}, receive, send)
+            elif path == "/" and self.landing is not None:
+                where = f"/v/{quote(self.landing, safe='')}/"
+                await RedirectResponse(where, status_code=307)(scope, receive, send)
+            else:
+                await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
         match = LINK_VIEW.fullmatch(path)
         viewer = self.resolve(match[1]) if match else None
         if match is None or viewer is None:
-            await JSONResponse({"error": "Not found."}, status_code=404)(scope, receive, send)
+            await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
         rest = match[2] or "/"
 
@@ -523,7 +567,13 @@ def build_app(
     *,
     scope_dir: Path | None = Path("scopes"),
     bench_dir: Path | None = Path("bench/results"),
+    allowed_hosts: Iterable[str] | None = None,
+    owner: bool = True,
+    landing: str | None = None,
 ) -> ASGIApp:
+    """The UI and its API, answering only to the loopback names and ``allowed_hosts``. ``owner=False``
+    leaves out the owner's view (see _LinkViews), for a server anyone holding a link can reach;
+    ``landing`` is the link whose view ``/`` then sends a browser to."""
     scope_dir = shipped(scope_dir) if scope_dir is not None else None
     bench_dir = shipped(bench_dir) if bench_dir is not None else None
     graph = Graph(store_path)
@@ -964,4 +1014,5 @@ def build_app(
     # check_dir=False: a UI built after the server started is served without a restart.
     routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets", check_dir=False), name="assets"))
     routes.append(Route("/{path:path}", index))  # the UI's own routes
-    return _LinkViews(Starlette(routes=routes), link_viewer)
+    views = _LinkViews(Starlette(routes=routes), link_viewer, owner=owner, landing=landing)
+    return guarded(views, allowed_hosts)

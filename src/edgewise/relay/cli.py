@@ -52,7 +52,12 @@ def serve(
         int, typer.Option(help="Proxies in front that append X-Forwarded-For (1 on Cloud Run).")
     ] = 0,
     public_host: Annotated[
-        list[str] | None, typer.Option(help="Host names home bases dial (repeatable; default: the Host).")
+        list[str] | None,
+        typer.Option(
+            help="A public name the service is reached by, like edgewise-demo-abc123.a.run.app (repeatable). "
+            "It answers only to these and the loopback names (any other Host gets 421), and home bases "
+            "sign them."
+        ),
     ] = None,
     allow_home: Annotated[
         list[str] | None, typer.Option(help="Serve only these home ids (repeatable; default: any).")

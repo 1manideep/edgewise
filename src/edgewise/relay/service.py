@@ -2,13 +2,18 @@
 
     /health                 a plain 200, for Cloud Run
     /mcp/<agent>            a demo link over the invented world (with --demo)
+    /v/<agent>/             that link's status UI, read-only (with the demo); / redirects to the first
     /r/<home id>/<secret>   a link to someone's home base, forwarded over its WebSocket
     /home/connect           the WebSocket a home base dials out to
-    anything else           the status UI, read-only (with the demo), or 404
+    anything else           404
 
-The front gate allows POST only on MCP routes, caps the body, and rate-limits per client address; relay
-links also have a per-link limit and a cap on requests in flight per home base. Nothing is written to
-disk, and no body, secret, home id or path is logged.
+The front gate answers only to the service's own names (``hosts``: the public names it is reached by,
+which home bases also sign; the loopback names always), with 421 for any other Host and 403 for a
+request that can change something sent from a page on another site; ``/health`` alone is answered for
+any Host and says nothing. It allows POST only on MCP routes, caps the body, and rate-limits per client
+address; relay links also have a per-link limit and a cap on requests in flight per home base. Every
+demo link is public, so the demo UI has no owner's view: each page is one link's grant. Nothing is
+written to disk, and no body, secret, home id or path is logged.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from ..grants import Home
+from ..hosts import HostGuard, Hosts
 from .limits import SlidingWindow, client_address
 from .logs import home_ref, log_event
 from .protocol import (
@@ -55,8 +61,8 @@ OFFLINE = "This home base is not connected. Start edgewise relay connect on that
 NOT_FOUND = "Not found."
 BUSY = "The home base is busy. Try again in a moment."
 STREAMS_FULL = "Too many live views are open. Try again in a minute."
-EVENTS_PATH = "/api/events"  # the demo UI's live view, the only response here that stays open
-LINK_EVENTS = re.compile(r"/v/[^/]+/api/events")  # the same view, seen through a public link
+HEALTH_PATH = "/health"
+LINK_EVENTS = re.compile(r"/v/[^/]+/api/events")  # a demo link's live view, the one response that stays open
 TIMED_OUT = "The home base did not answer in time."
 DROPPED = "The home base disconnected."
 BAD_ANSWER = "The home base sent an answer the relay cannot pass on."
@@ -307,8 +313,12 @@ class RelayService:
         self.trusted_proxies = trusted_proxies
         self.hub = Hub(self.limits, hosts=hosts, allow=allow, clock=clock)
         self.per_address = SlidingWindow(self.limits.per_address_per_minute, clock=clock)
+        self.guard = HostGuard(self._route, Hosts(hosts), exempt={HEALTH_PATH})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await self.guard(scope, receive, send)
+
+    async def _route(self, scope: Scope, receive: Receive, send: Send) -> None:
         kind = scope["type"]
         if kind == "lifespan":
             await self._lifespan(scope, receive, send)
@@ -340,7 +350,7 @@ class RelayService:
 
     async def _http(self, scope: Scope, receive: Receive, send: Send) -> None:
         path: str = scope["path"]
-        if path == "/health":
+        if path == HEALTH_PATH:
             await Reply(200, b'{"ok":true}')(send)
             return
         wait = self.per_address.take(client_address(scope, self.trusted_proxies))
@@ -360,7 +370,7 @@ class RelayService:
 
     async def _ui(self, ui: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
         """The demo UI. Its live view is a stream, so how many are open and for how long are capped."""
-        if scope["path"] != EVENTS_PATH and not LINK_EVENTS.fullmatch(scope["path"]):
+        if not LINK_EVENTS.fullmatch(scope["path"]):
             await ui(scope, receive, send)
             return
         if self.streams >= self.limits.max_streams:
@@ -465,7 +475,9 @@ def build_service(
     hosts: list[str] | None = None,
     allow: set[str] | None = None,
 ) -> RelayService:
-    """The relay, with demo links over ``demo_store`` when a manifest is given."""
+    """The relay, with demo links over ``demo_store`` when a manifest is given. ``hosts`` are the public
+    names the service answers to, besides the loopback names."""
+    Hosts(hosts)  # a bad name fails here, before a grant is issued
     demo_app = ui_app = None
     if manifest is not None:
         from ..mcp_server import http_app
@@ -473,12 +485,21 @@ def build_service(
 
         if demo_store is None:
             raise ValueError("Demo links need the demo store.")
-        prepare_demo(home, demo_store, load_manifest(manifest))
-        demo_app = http_app(demo_store, home)
+        links = load_manifest(manifest)
+        prepare_demo(home, demo_store, links)
+        demo_app = http_app(demo_store, home)  # reached only through _demo, which names it 127.0.0.1
         if ui:
             from ..ui_api import build_app
 
-            ui_app = build_app(demo_store, home, scope_dir=scopes, bench_dir=bench)
+            ui_app = build_app(
+                demo_store,
+                home,
+                scope_dir=scopes,
+                bench_dir=bench,
+                allowed_hosts=hosts,
+                owner=False,
+                landing=links[0].name,
+            )
     return RelayService(
         limits=limits, demo=demo_app, ui=ui_app, trusted_proxies=trusted_proxies, hosts=hosts, allow=allow
     )

@@ -155,7 +155,6 @@ IDENTIFYING = {
     "Forwarded": "for=203.0.113.9",
     "X-Real-IP": "203.0.113.9",
     "Referer": "https://example.com/me",
-    "Origin": "https://example.com",
     "From": "me@example.com",
 }
 
@@ -168,7 +167,9 @@ def test_two_nameless_clients_keep_their_own_questions_and_budgets_through_the_r
     seen: list[dict[str, str]] = []
     with HomeThread(store_path, home, relay.url, wrap=recording(seen), **QUICK) as hb:
         hb.wait_connected()
-        one = Nameless(link, "agent-one/2.1", **IDENTIFYING)
+        # An Origin from the relay's own site passes its gate and still never reaches the home base; one
+        # from another site is refused at the gate (test_hosts).
+        one = Nameless(link, "agent-one/2.1", **IDENTIFYING, Origin=relay.url.rstrip("/"))
         two = Nameless(link, "agent-two/0.9")
         first = one.text("find", text="CSV export times out")
         assert "Budget: 8 hops" in first.splitlines()[0]
@@ -525,26 +526,23 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
         scopes=SCOPES,
         limits=Limits(max_streams=1, stream_seconds=1.0),
     )
+    live_view = "/v/owner/api/events"  # the demo UI is the links' views: there is no owner's view
     with RelayThread(service) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
         started = time.monotonic()
-        with http.stream("GET", "/api/events") as live:
+        with http.stream("GET", live_view) as live:
             assert live.status_code == 200
             lines = live.iter_lines()
             assert next(lines) == "event: hello"
-            second = http.get("/api/events")
+            second = http.get(live_view)
             assert second.status_code == 503
             assert second.headers["retry-after"] == "30"
-            assert http.get("/v/owner/api/events").status_code == 503  # a link's live view counts too
-            assert http.get("/v/owner/api/agents").status_code == 200
-            assert http.get("/api/agents").status_code == 200  # the rest of the UI is not held up
+            assert http.get("/v/owner/api/agents").status_code == 200  # the rest of the UI is not held up
             for _ in lines:  # the relay ends the stream at the deadline
                 pass
         assert 0.9 < time.monotonic() - started < 5.0
         wait_for(lambda: service.streams == 0, what="the stream slot to free")
-        with http.stream("GET", "/api/events") as again:
+        with http.stream("GET", live_view) as again:
             assert again.status_code == 200
-        wait_for(lambda: service.streams == 0, what="the stream slot to free")
-        with http.stream("GET", "/v/owner/api/events") as through_link:
-            assert through_link.status_code == 200
-            assert next(through_link.iter_lines()) == "event: hello"
+            assert next(again.iter_lines()) == "event: hello"
             assert service.streams == 1
+        assert http.get("/api/events").status_code == 404  # nothing outside a link's view
