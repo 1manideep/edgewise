@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 
 from edgewise import Home
 from edgewise.demo.seed import seed
-from edgewise.ui_api import build_app
+from edgewise.ui_api import bench_default, build_app
 from tests.conftest import ROOT, SCOPES
 from tests.test_embed import _model_cached
 
@@ -133,6 +133,50 @@ def test_bench_latest_and_pages(client: tuple[TestClient, Home], tmp_path: Path)
     assert c.get("/").status_code == 200
     assert c.get("/walks").status_code == 200
     assert c.get("/api/nope").status_code == 404
+
+
+def _bench_set(root: Path, name: str, manifest: dict[str, object], *, summary: bool = True) -> Path:
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    if summary:
+        (folder / "summary.json").write_text(json.dumps({"set": name}))
+    (folder / "report.md").write_text(f"# {name}\n\n![Accuracy by hop count](hops.svg)\n")
+    return folder
+
+
+def test_the_bench_opens_on_the_public_bench_then_on_counted_world_v2(tmp_path: Path) -> None:
+    v2 = {"format": "edgewise-bench-v2-run/1", "kind": "pilot"}
+    bench = tmp_path / "bench"
+    _bench_set(bench, "public-r3", {"finished": "2026-12-01T23:01:14+00:00"})
+    _bench_set(bench, "pawl-sim", {"finished": "2026-12-02T00:07:57+00:00", "bench": "pawl-sim"})
+    _bench_set(bench, "pawl-followup", {"finished": "2026-12-02T00:15:06+00:00", "bench": "pawl-sim"})
+    _bench_set(bench, "pilot", {**v2, "finished": "2026-12-02T19:11:44+00:00"}, summary=False)
+    # The Pawl sets and the pilot are newer, and the public bench still comes first.
+    assert bench_default(bench)["set"] == "public-r3"
+    _bench_set(bench, "counted-unfinished", {**v2, "kind": "counted"}, summary=False)
+    assert bench_default(bench)["set"] == "public-r3"
+    counted = {**v2, "kind": "counted", "finished": "2026-12-04T09:00:00+00:00"}
+    _bench_set(bench, "counted", counted, summary=False)
+    shown = bench_default(bench)
+    assert (shown["set"], shown["world"], shown["summary"]) == ("counted", "v2", None)
+    assert shown["report"] == (
+        "# counted\n\nFigure: Accuracy by hop count, in `bench/results/counted/hops.svg`.\n"
+    )
+
+
+def test_with_no_public_set_the_newest_set_with_a_summary_opens(tmp_path: Path) -> None:
+    bench = tmp_path / "bench"
+    assert bench_default(bench) == {"summary": None}
+    _bench_set(bench, "pawl-sim", {"finished": "2026-12-02T00:07:57+00:00", "bench": "pawl-sim"})
+    _bench_set(bench, "pawl-followup", {"finished": "2026-12-02T00:15:06+00:00", "bench": "pawl-sim"})
+    assert bench_default(bench)["set"] == "pawl-followup"
+
+
+def test_the_shipped_bench_opens_on_the_public_bench() -> None:
+    shown = bench_default(ROOT / "bench" / "results")
+    assert shown["set"].startswith("public-")
+    assert "pawl" not in shown["set"]
 
 
 def test_events_stream_starts_with_hello(client: tuple[TestClient, Home]) -> None:

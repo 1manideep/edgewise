@@ -30,7 +30,9 @@ from typing import NoReturn
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-TOOLS = {"answer", "begin", "end", "find", "neighbors", "next_hop", "path", "why"}
+TOOLS = {"find", "walk", "path", "answer", "why"}  # protocol v2
+# The scoped demo grant (no-people) hides every person and every ticket body.
+SCOPED_GRANTS = {"demo-scoped.no-people.token", "/mcp/scoped"}
 RESULTS: list[tuple[str, float]] = []
 
 
@@ -121,22 +123,51 @@ def run(step: str, args: list[str], cwd: Path, env: dict[str, str], expect: str 
     return p.stdout
 
 
-async def walk(client: Client, who: str) -> None:
+async def call(client: Client, who: str, tool: str, args: dict[str, object], *, error: bool = False) -> str:
+    """One tool call; its text, after checking it failed exactly when ``error`` says it should."""
+    result = await client.call_tool(tool, args)
+    text = "\n".join(getattr(c, "text", "") for c in result.content)
+    if bool(result.is_error) != error:
+        fail(who, f"{tool} {args} {'should have been refused' if error else 'failed'}: {text}")
+    return text
+
+
+async def walk(client: Client, who: str, scoped: bool) -> None:
+    """A question end to end with protocol v2's five tools: find, walk, path, answer, why. Under the
+    scoped grant, a person is an unknown label and a ticket's body never comes back."""
     names = {t.name for t in (await client.list_tools()).tools}
     if names != TOOLS:
-        fail(who, f"tools are {sorted(names)}")
-    begun = (
-        await client.call_tool("begin", {"question": "What blocks the CSV export timeout?"})
-    ).structured_content
-    if not begun or "session_id" not in begun:
-        fail(who, f"begin gave {begun}")
-    found = (
-        await client.call_tool(
-            "find", {"session_id": begun["session_id"], "text": "CSV export times out", "k": 1}
-        )
-    ).structured_content
-    if not found or not found["nodes"] or "CSV export times out" not in found["nodes"][0]["title"]:
-        fail(who, f"find gave {found}")
+        fail(who, f"tools are {sorted(names)}, not {sorted(TOOLS)}")
+    found = await call(client, who, "find", {"text": "CSV export times out"})
+    session = re.match(r"session (\S+)\. Budget: ", found)
+    first = re.search(r"^(Ticket:[A-Z]+-\d+) \| CSV export times out", found, re.MULTILINE)
+    if not session or not first:
+        fail(who, f"find gave {found[:300]!r}")
+    sid, ticket = session.group(1), first.group(1)
+    if scoped == ("body: " in found):
+        fail(who, f"find {'showed' if scoped else 'hid'} ticket bodies: {found[:300]!r}")
+    walked = await call(client, who, "walk", {"node": ticket, "types": ["BLOCKS"], "session": sid})
+    blocker = re.search(r"<-BLOCKS- (Ticket:[A-Z]+-\d+) \| ", walked)
+    if not blocker:
+        fail(who, f"walk gave {walked!r}")
+    path = await call(client, who, "path", {"from_id": blocker.group(1), "to_id": ticket, "session": sid})
+    if f"-BLOCKS-> {ticket}" not in path:
+        fail(who, f"path gave {path!r}")
+    asked = {"text": "bram", "labels": ["Person"], "session": sid}
+    person = await call(client, who, "find", asked, error=scoped)
+    expected = "Unknown label 'Person'." if scoped else "Person:bram | "
+    if expected not in person:
+        fail(who, f"find Person gave {person!r}")
+    cites = [ticket, blocker.group(1)]
+    answered = await call(
+        client, who, "answer", {"text": "Moving exports to the job queue.", "cites": cites, "session": sid}
+    )
+    answer_id = re.search(rf"Answer ([0-9a-f]{{16}}) rests on {ticket}, {blocker.group(1)}\.", answered)
+    if not answer_id:
+        fail(who, f"answer gave {answered!r}")
+    why = await call(client, who, "why", {"answer_id": answer_id.group(1)})
+    if not why.startswith(f"answer {answer_id.group(1)}, from session {sid}, rests on {ticket}"):
+        fail(who, f"why gave {why!r}")
 
 
 def main() -> None:
@@ -218,9 +249,9 @@ def main() -> None:
 
         async def stdio(p: StdioServerParameters = params, g: str = grant) -> None:
             async with Client(p) as client:
-                await walk(client, f"MCP stdio {g}")
+                await walk(client, f"MCP stdio {g}", g in SCOPED_GRANTS)
 
-        with timed(f"MCP over stdio, {grant}: list tools, begin, find"):
+        with timed(f"MCP over stdio, {grant}: find, walk, path, answer, why"):
             asyncio.run(stdio())
 
     # edgewise host: the UI and both links on one port; a GET on a link is refused, not held open.
@@ -233,9 +264,9 @@ def main() -> None:
 
         async def http() -> None:
             async with Client(f"{base}/mcp/scoped") as client:
-                await walk(client, "MCP over HTTP /mcp/scoped")
+                await walk(client, "MCP over HTTP /mcp/scoped", "/mcp/scoped" in SCOPED_GRANTS)
 
-        with timed("MCP over HTTP, /mcp/scoped: list tools, begin, find"):
+        with timed("MCP over HTTP, /mcp/scoped: find, walk, path, answer, why"):
             asyncio.run(http())
         code, _ = get(f"{base}/mcp/open", {"Accept": "text/event-stream"})
         if code != 405:
