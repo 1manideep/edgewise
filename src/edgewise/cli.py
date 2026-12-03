@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
@@ -19,6 +20,7 @@ from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
 from .grants import (
+    FileRevocationStore,
     Grant,
     GrantError,
     Home,
@@ -189,10 +191,38 @@ def grant_list(home: HomeOpt = None) -> None:
         typer.echo(item.line)
 
 
+def _known_tokens(h: Home) -> set[str]:
+    """The token ids this home can name: each token in the chain of every grant file it holds (in its
+    grants folder, and the files its links open), and each token its audit log has seen."""
+    from .mcp_server import Links
+
+    files = [*(h.root / "grants").glob("*.token"), *(Path(row["grant"]) for row in Links(h).list())]
+    known: set[str] = set()
+    for path in files:
+        try:
+            known.update(Grant.load(path).token.chain)
+        except (GrantError, OSError):
+            continue  # not a grant: it names no token
+    # A damaged log (audit verify says how) names nothing; the grant files still name their tokens.
+    with suppress(OSError, ValueError, KeyError):
+        known.update(r.token_id for r in audit.read_receipts(h.audit_path))
+    return known
+
+
 @grant_app.command("revoke")
 def grant_revoke(token_id: str, home: HomeOpt = None) -> None:
-    """Revoke a grant by token id. Takes effect on the next call, also in running servers."""
-    revoke(Home(home), token_id)
+    """Revoke a grant by token id, as grant list shows it. Takes effect on the next call, also in running
+    servers. An id this home does not know fails and revokes nothing."""
+    h = Home(home)
+    if token_id not in _known_tokens(h):
+        _fail(
+            f"No grant this home knows has token {token_id!r}, so nothing was revoked. "
+            "edgewise grant list shows each grant's token."
+        )
+    if FileRevocationStore(h.revoked_path).is_any_token_revoked([token_id]):
+        typer.echo(f"{token_id} was already revoked")
+        return
+    revoke(h, token_id)
     typer.echo(f"revoked {token_id}")
 
 
