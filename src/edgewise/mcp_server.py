@@ -32,7 +32,7 @@ from starlette.types import Receive, Scope, Send
 
 from . import durable
 from ._version import __version__
-from .grants import Grant, GrantError, Home
+from .grants import Grant, GrantError, Home, verify_grant
 from .hosts import HostGuard, Hosts
 from .render import render
 from .results import AnyResult
@@ -216,7 +216,9 @@ def build_server(resolve: Resolve) -> MCPServer[Any]:
 
 
 def serve_stdio(store: Path, grant: Path, home: Home) -> None:
+    """Serve one grant over stdio. A grant file that does not verify is refused before anything is served."""
     g = Grant.load(grant)
+    verify_grant(home, g)
     worker = Worker(lambda: Edgewise.open(store, grant=g, home=home))
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
@@ -239,6 +241,7 @@ class Links:
     """Link secrets for the HTTP server. Only their sha256 is stored, never the secret itself."""
 
     def __init__(self, home: Home) -> None:
+        self.home = home
         self.path = home.root / "links.json"
         self._seen: tuple[int, int, int] | None = None
         self._links: dict[str, dict[str, str]] = {}
@@ -277,7 +280,7 @@ class Links:
         """Make a new link for a grant file and return its secret. The secret is shown only here.
 
         ``secret`` names the link instead of a random one; only a demo meant to be public does that."""
-        Grant.load(grant)  # refuse a path that is not a grant
+        verify_grant(self.home, Grant.load(grant))  # refuse a file that is not a grant this home issued
         secret = secret or secrets.token_urlsafe(24)
         with durable.locked(self.path):  # two adds at once both stick
             links = self._fresh()
@@ -352,6 +355,7 @@ def http_app(store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = N
         if worker is None:
             try:
                 g = Grant.load(grant)
+                verify_grant(home, g)  # the file is read again here, so it is checked again
             except GrantError as e:
                 raise ToolError(str(e)) from None
             created = await asyncio.to_thread(Worker, lambda: Edgewise.open(store, grant=g, home=home))

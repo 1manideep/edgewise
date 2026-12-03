@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from . import region
-from .grants import Grant, Home, grant_status
+from .grants import Grant, GrantError, Home, grant_status, verify_grant
 from .query import REGION_LABEL, member
 from .region import Region
 from .schema import vector_property
@@ -77,7 +77,8 @@ def vector_props(scope: CompiledScope, label: str) -> tuple[str, ...]:
 def export_region(store_path: str | Path, grant: Grant, home: Home, out: str | Path) -> Exported:
     """Write the region of ``grant`` on the store at ``store_path`` to the new store ``out``.
 
-    The grant must be active and for this store, and its region must be in the store and intact. The
+    The grant must verify (verify_grant: a forged or altered file is refused before any field of it is
+    read), be active and for this store, and its region must be in the store and intact. The
     export is built next to ``out`` and moved into place when it is complete and checked, so a failure
     leaves nothing behind.
     """
@@ -86,6 +87,10 @@ def export_region(store_path: str | Path, grant: Grant, home: Home, out: str | P
         raise ExportError(f"{target}: an export is a single .rl file")
     if target.exists():
         raise ExportError(f"{target} already exists; remove it first")
+    try:
+        verify_grant(home, grant)
+    except GrantError as e:
+        raise ExportError(str(e)) from e
     status = grant_status(home, grant)
     if status != "active":
         raise ExportError(f"The grant for {grant.agent} is {status}; issue a new one to export its region.")

@@ -17,6 +17,12 @@ argument constraints, and the gate adds all three to every call from the grant i
 agent. Editing the scope text in a grant file, or presenting a token with a different scope or region,
 fails authorization.
 
+Every field of a grant file is a claim until it is checked against the signed token. ``verify_grant`` makes
+the gate's own checks before anything reads a field: the token's signature under this home's key for the
+store, its binding to the key of the agent the file names, and the file's store, scope, digest and region
+against the token's caveats. Every path that takes a grant file (export, ``serve``, a link, a link's view,
+the demo's grants, ``grant list`` and the grants the UI shows) runs it first.
+
 A read grant's tool caveat names the five read tools. A write grant's also names ``remember``, the one
 tool that writes (a note in the shared memory, see memory.py). Which tools a grant has is read from its
 signed token, never from a field of the grant file, and narrowing can drop ``remember`` but nothing can
@@ -42,6 +48,7 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from ratchet_core import (
+    ACTION_CAVEAT_KINDS,
     Broker,
     CaveatKind,
     Decision,
@@ -56,12 +63,15 @@ from ratchet_core import (
     attenuate,
     build_entry,
     deserialize_token,
+    evaluate_caveat,
     expires_at_caveat,
+    extract_bound_to,
     extract_expires_at,
     max_depth_caveat,
     resource_caveat,
     serialize_token,
     tool_name_caveat,
+    verify_signature,
 )
 
 from . import audit, durable, provenance
@@ -451,7 +461,8 @@ def revoke(home: Home, token_id: str) -> None:
 
 @dataclass(frozen=True)
 class InvalidGrant:
-    """A file in ``grants/`` that does not load as a grant: stale, from another version, or damaged."""
+    """A file in ``grants/`` that is not a grant this home issued: stale, from another version, damaged,
+    or one that does not verify (forged, or from another home)."""
 
     path: Path
     reason: str  # GrantError's message, which names the path
@@ -462,18 +473,25 @@ class InvalidGrant:
 
 
 def scan_grants(home: Home) -> tuple[list[Grant], list[InvalidGrant]]:
-    """Every grant file in the home: the ones that load, and the ones that do not, each with its reason.
-    One bad file never hides the others, and is never taken for a grant. Nothing is deleted."""
+    """Every grant file in the home: the ones that load and verify, and the ones that do not, each with its
+    reason. One bad file never hides the others, and is never taken for a grant. Nothing is deleted."""
     folder = home.root / "grants"
     good: list[Grant] = []
     bad: list[InvalidGrant] = []
     for path in sorted(folder.glob("*.token")) if folder.is_dir() else []:
         try:
-            good.append(Grant.load(path))
+            grant = Grant.load(path)
         except GrantError as e:
             bad.append(InvalidGrant(path, str(e)))
+            continue
         except OSError as e:  # unreadable: a folder by that name, or no permission
             bad.append(InvalidGrant(path, f"{path} cannot be read: {e.strerror or e}"))
+            continue
+        why = _unverified(home, grant)
+        if why is None:
+            good.append(grant)
+        else:
+            bad.append(InvalidGrant(path, f"{path} does not verify: {why}"))
     return good, bad
 
 
@@ -493,7 +511,56 @@ def list_grants(home: Home) -> list[Grant]:
     return good
 
 
+def _unverified(home: Home, grant: Grant) -> str | None:
+    """Why ``grant`` would fail the gate's own checks, in a few words, or None if it passes them."""
+    try:
+        secret = home.store_secret(grant.store_id)
+    except GrantError:
+        return f"this home holds no key for store {grant.store_id}"
+    if not verify_signature(grant.token, secret):
+        return "its token is not signed with this home's key for the store (forged, or from another home)"
+    try:
+        identity = load_agent(home, grant.agent)
+    except GrantError:
+        return f"this home holds no agent named {grant.agent}"
+    bound = extract_bound_to(grant.token.caveats)
+    if bound != identity.fingerprint or grant.fingerprint != identity.fingerprint:
+        return f"its token is bound to another agent's key, not {grant.agent}'s"
+    try:
+        scope = grant.scope()
+    except ValueError:  # GrantError for a changed text, ScopeError or a TOML error for a broken one
+        return "its scope text does not match the scope id and digest it names"
+    if scope.region_id != grant.region_id:
+        return "its region does not match its scope"
+    tools = grant.tools
+    if not tools:
+        return "its token allows no Edgewise tool"
+    # The call the gate builds from this file: its own store, scope, digest and region, and one tool the
+    # token allows. Every action caveat the token carries must hold for it.
+    call = ProposedToolCall(
+        tool_name=tools[0],
+        args={"scope": grant.scope_id, "scope_digest": grant.scope_digest, "region": grant.region_id},
+        resource=_resource(grant.store_id),
+    )
+    if not all(evaluate_caveat(c, call) for c in grant.token.caveats if c.kind in ACTION_CAVEAT_KINDS):
+        return "its store, scope, digest or region is not the one its token was signed for"
+    return None
+
+
+def verify_grant(home: Home, grant: Grant) -> None:
+    """Refuse a grant file the gate would refuse: one whose token is not signed with this home's key for
+    its store, is bound to another key than its agent's, or was signed for another store, scope, digest or
+    region than the file names. It checks what a file can claim, not revocation or expiry (grant_status).
+    Raises GrantError; the message says why."""
+    why = _unverified(home, grant)
+    if why is not None:
+        raise GrantError(f"The grant for {grant.agent} on scope {grant.scope_id} does not verify: {why}.")
+
+
 def grant_status(home: Home, grant: Grant, now: float | None = None) -> str:
+    """``active``, ``revoked``, ``expired``, or ``invalid`` for a file that fails verify_grant."""
+    if _unverified(home, grant) is not None:
+        return "invalid"
     store = FileRevocationStore(home.revoked_path)
     if store.is_root_revoked(grant.token.root_id) or store.is_any_token_revoked(grant.token.chain):
         return "revoked"

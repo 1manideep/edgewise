@@ -58,7 +58,7 @@ from starlette.types import Scope as AsgiScope
 from . import audit, provenance
 from . import region as regions
 from .agent_text import derive
-from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants
+from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants, verify_grant
 from .hosts import guarded
 from .mcp_server import Links
 from .query import jsonable, title_line
@@ -601,6 +601,7 @@ def build_app(
             return None
         try:
             grant = Grant.load(found)
+            verify_grant(home, grant)  # before any field of the file is trusted
             pinned = grant.scope()
             scope = compile_scope(pinned, graph.schema)
         except (GrantError, ScopeError, ValueError, OSError):

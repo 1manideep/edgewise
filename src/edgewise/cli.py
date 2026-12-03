@@ -703,7 +703,10 @@ def serve(
     if not http:
         if grant is None:
             _fail("Pass --grant with the grant file to serve over stdio.")
-        serve_stdio(store, grant, h)
+        try:
+            serve_stdio(store, grant, h)
+        except GrantError as e:
+            _fail(str(e))
         return
     import uvicorn
 
