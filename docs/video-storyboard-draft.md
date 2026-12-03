@@ -183,7 +183,7 @@ Full cut only: two seconds of a live bench run on the dev set in a terminal (`ed
 
 ### 12. Try it (2:50 to 3:00)
 
-**On screen.** A clean browser opens the explorer: [[PENDING: explorer: GitHub Pages URL]]. The status line reads "Relate 1.5.0 running in this tab". Then the end card over the full sky, every region in its own colour: the repo URL [[PENDING: Mani: public repo URL]], the demo link base [[PENDING: relay-v1: hosted base URL]], "Apache-2.0".
+**On screen.** A clean browser opens the explorer: [[PENDING: explorer: GitHub Pages URL]]. The status line reads "Relate 1.5.0 running in this tab". Then the end card over the full sky, every region in its own colour: the repo URL github.com/1manideep/edgewise, the demo link base [[PENDING: relay-v1: hosted base URL]], "Apache-2.0".
 
 **Mani.**
 > You can try it in your browser. Nothing to install, Relate runs right in the tab.

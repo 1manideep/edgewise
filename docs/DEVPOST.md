@@ -4,6 +4,11 @@
 
 Least-privilege context for AI agents, on Relate.
 
+## Links
+
+- Code: https://github.com/1manideep/edgewise (Apache-2.0)
+- Browser explorer, Relate running in the tab: [[PENDING: Pages URL]]
+
 ## Inspiration
 
 I give agents access to my own work: a tracker with my projects, tickets, decisions and notes. The usual way is a search tool and a read tool. An agent that needs one fact then lists and reads far more than it needs, including people and text it has no business seeing. I already built Ratchet (what an agent may do) and Sieve (what data leaves). Edgewise is the third piece: which relationships an agent may follow.
@@ -40,11 +45,11 @@ Every bar is written down before the run it judges, and every number comes from 
 - **Items per question:** 11.5 against 22. That is not under half, so **the bar is not met**, by half an item.
 - **Cost:** the scoped agent used more characters (3,446 against 2,612), about 3.7 times the input tokens, and about twice the time. The tools carried a larger fixed description, and a walk took more steps than search and read.
 
-The README says all of this, with the generated result tables.
+Version 2 is the answer to that cost: five tools instead of eight, and a tool list cut from 2,185 to 986 tokens. The README says all of this, with the generated result tables.
 
 ## How it uses Relate
 
-The whole workspace, every agent's region included, is one `.rl` file, committed in the repo and opened read-only in-process. Edgewise uses:
+The whole workspace, every agent's region included, is one `.rl` file, opened read-only in-process: world v1's is committed, and world v2's is rebuilt on your machine and checked against the graph digest the repo records. Edgewise uses:
 
 - regions as `EwRegion` nodes with `SEES` links to their members, computed in Cypher and written in one transaction, and joined by every query;
 - full-text search, with one index per property so hidden properties never shape a score;
