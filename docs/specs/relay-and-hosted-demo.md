@@ -57,15 +57,16 @@ flowchart LR
 | R7 | The relay forwards the link secret itself to the home base, which checks it again with its own `links.json` on every request. | The relay sees the secret in the URL anyway (it terminates TLS), so hiding it from the home base buys nothing. The second check makes revocation immediate even if the relay is stale or hostile. |
 | R8 | No MCP stream stays open. `GET` (the 2025-11-25 event stream) gets `405`, on demo links too. The server is built with `subscriptions=False`, so at 2026-07-28 `server/discover` reports `listChanged: false` and `subscriptions/listen` is refused at once with `-32601`. | Nothing in Edgewise changes while a client is connected, so there is nothing to push. An open stream would hold a Cloud Run concurrency slot, bill the instance as busy, and hold one of the home base's 16 in-flight slots. Before this, a listen from Claude Code was held 25 s and then cut with `504`; `edgewise host` still leaves a `GET` stream open forever. MCP allows both refusals. |
 | R9 | Behind Cloud Run the client address for rate limits is the rightmost `X-Forwarded-For` entry (`--trusted-proxies 1`). Locally it is the socket address. | Behind Google's front end every socket address is the front end's, so a socket-keyed limit would be one budget for the whole world. A client can prepend any `X-Forwarded-For` it likes, but not the entry Google appends. Confirm on the first deploy (section 11). |
-| R10 | The public service answers MCP with `Host` set to `127.0.0.1` inside the process and drops `Origin`. It sends no CORS headers. | The DNS rebinding guard in `http_app` protects a local server; a public service has nothing to rebind to. Without CORS, a web page cannot make a visitor's browser call a link and read the answer. |
+| R10 | The front gate answers only to the service's own names: the public names given with `--public-host` (which home bases also sign) and the loopback names. Any other `Host`, or none, gets an empty `421`, and a request from another site's page that could change something gets `403`; only `/health` answers any `Host`, and says nothing. Inside the process the demo's MCP app is called with `Host` set to `127.0.0.1`. It sends no CORS headers. | Every Edgewise server has the same Host guard (red team, Dec 2), so none answers a name it was not given: a page that points its own name at a server's address reads nothing. Without CORS, a web page cannot make a visitor's browser call a link and read the answer. A deploy must pass the service's URL as `--public-host` (section 7.1). |
 
 ## 3. Demo mode
 
 - `deploy/demo-links.toml` names each public link and the scope it opens. Today it lists `owner` (scopes/open.toml), `no-people` and `project-only`. When the region scopes land from the engine work (`quinn`, `mira`, `scout`), each becomes one line here and one link; nothing else changes.
 - At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (30 days, renewed at every start, because an instance kept warm for judging can live for weeks) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
 - The store is opened read-only from a read-only directory in the image. A test opens it from a directory with no write permission.
-- The status UI is served read-only at `/`, as `edgewise host` does, so a judge can watch the walks. Receipts never hold question text (DESIGN section 8).
-- Each demo link also has a view of the UI at `/v/<link>/`, answered as that link's grant: only the nodes, edges, labels, relationship types and properties inside it, no totals of what was left out, only its own agent, walks and receipts (numbered among themselves), no bench, and the same 404 for an id outside the grant as for one that does not exist. Those pages send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, since the link is in the URL.
+- There is no owner's view. Every demo link is public, so a view of the whole store would show every link's walks to anyone (red team, Dec 2). `/` redirects to the first link's view, and every UI path outside `/v/<link>/` is the same 404 as an unknown link; `edgewise host` does the same. A judge watches the walks in a link's view. Receipts never hold question text (DESIGN section 8).
+- A demo link that would show a node the store fences off is refused at start, and the service does not start (`hosted.check_public`, red team, Dec 2). The fence is read from the store's own stored regions: each rule's exclude, walked. So a manifest of world v1's scopes cannot serve world v2's private project; `edgewise host` checks its links the same way, and on a world v2 store uses `scopes/v2`.
+- Each demo link has a view of the UI at `/v/<link>/`, answered as that link's grant, with the store named "Shared view": only the nodes, edges, labels, relationship types and properties inside it, no totals of what was left out, only its own agent, walks and receipts (numbered among themselves), no bench, and the same 404 for an id outside the grant as for one that does not exist. Those pages send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, since the link is in the URL.
 - The embedding model is downloaded at image build time into `EDGEWISE_MODEL_CACHE`, so a cold start never touches the network.
 
 ## 4. Home mode
@@ -157,7 +158,7 @@ The relay is a forwarder with limits. The guarantees about what an agent may see
 
 **A malicious client (no link, or someone else's).**
 - Can: call the public demo links within the rate limits; open a WebSocket and become a home base for its own new key; send malformed or huge requests and get 4xx answers.
-- Cannot: reach a home base without its home id and a current link secret (130 plus 256 random bits; an unknown pair gets `503` or `404`, never a hint); serve someone else's home id (needs their private key); widen a grant or write to any store; keep a stream open (R8); make the relay store anything; exhaust a home base past 16 requests in flight.
+- Cannot: get an answer by sending a `Host` the service was not given (`421`, R10); reach a home base without its home id and a current link secret (130 plus 256 random bits; an unknown pair gets `503` or `404`, never a hint); serve someone else's home id (needs their private key); widen a grant or write to any store; keep a stream open (R8); make the relay store anything; exhaust a home base past 16 requests in flight.
 - Limits that hold it: per-address and per-link rate limits, the 64 KiB body cap, connects per address, home bases per instance, max one instance with a fixed concurrency (the worst case is a slow service, not a large bill).
 
 **A malicious relay operator (or a compromised Cloud Run service).**
@@ -173,7 +174,7 @@ The relay is a forwarder with limits. The guarantees about what an agent may see
 
 **A stolen home key** (`<home>/relay/home.key`, mode 600). The thief can connect as the home base, receive the requests meant for it (and so their questions) and answer them falsely. The thief still cannot read the `.rl` file. `edgewise relay pair --rotate` makes a new key and a new home id.
 
-**Not addressed.** Timing and traffic analysis (how many requests, how large); prompt injection inside an agent's own region (the grant is the blast radius, DESIGN section 8); a compromised home computer; denial of service beyond the limits above (Cloud Run's own front end absorbs volume, max instances caps the bill).
+**Not addressed.** Timing and traffic analysis (how many requests, how large; what `find`'s time says about nodes outside a region is measured in regions-and-protocol-v2 section 9); prompt injection inside an agent's own region (the grant is the blast radius, DESIGN section 8); a compromised home computer; denial of service beyond the limits above (Cloud Run's own front end absorbs volume, max instances caps the bill).
 
 ## 7. Cloud Run
 
@@ -189,6 +190,7 @@ The relay is a forwarder with limits. The guarantees about what an agent may see
 | `--cpu-boost` | on | faster cold starts |
 | `--allow-unauthenticated` | yes | the link is the credential, as with Sieve's connector links |
 | Health check path | `/health` | Cloud Run reserves some paths that end in `z`, so not `/healthz` |
+| `--public-host` | the service's `run.app` name, and any custom domain | the front gate answers only to names it is given (R10); without it every request but `/health` gets `421` |
 | Log exclusion | `/r/` and `/mcp/` request URLs | section 5 |
 
 ### 7.2 Cold start
@@ -269,6 +271,7 @@ All local: a real relay on a local port (8820 to 8829, or the range in `EDGEWISE
 
 - The rightmost `X-Forwarded-For` entry is the client address on Cloud Run (R9). If not, the per-address limit falls back to the per-link limit and the deploy script's `--trusted-proxies` changes.
 - The log exclusion filter keeps `/r/` and `/mcp/` URLs out of `_Default`.
+- The service answers its own URL (not `421`), so `--public-host` names the URL Cloud Run gave it, and answers `421` to the same request sent with any other `Host`.
 - WebSocket pings pass through Cloud Run's front end for the full 60 minutes.
 - Each client in the README table, tested by hand against the deployed URL before the freeze.
 
