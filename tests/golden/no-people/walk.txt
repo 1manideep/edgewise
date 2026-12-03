@@ -83,3 +83,33 @@ Error executing tool walk: Unknown node id 'Commit:036cb8be79'. Use an id return
 session X
 Ticket:LNT-20, 1 link:
   -IN_PROJECT-> Project:LNT | Mobile app
+
+>>> walk('Decision:D-13')
+session X
+Decision:D-13, 1 link:
+  -DECIDED_IN-> Ticket:LNT-8 | Search bar is slow to open
+
+>>> walk('Decision:D-13', types=['BLOCKS'])
+session X
+Decision:D-13, no links.
+
+>>> walk('Decision:D-13', types=['BLOCKS'])
+session X
+Decision:D-13, no links.
+
+>>> walk('Decision:D-13', types=['BLOCKS'])
+session X
+Decision:D-13, no links.
+
+>>> walk('Decision:D-13', types=['BLOCKS'])
+session X
+Decision:D-13, no links.
+
+>>> walk('Decision:D-13', types=['BLOCKS'])
+session X
+Decision:D-13, no links.
+
+>>> walk('Decision:D-13', types=['BLOCKS'])
+session X
+Decision:D-13, no links.
+Left: 1 hop, 19 nodes, 11211 characters.

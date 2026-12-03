@@ -21,3 +21,9 @@ test("three or more arms read as a list", () => {
 test("never names arms before a run exists", () => {
   for (const d of [null, undefined, { summary: null }]) assert.doesNotMatch(benchCaption(d), /\(A\)|three/);
 });
+
+test("a counted world-v2 set says so, and names no arm it cannot read", () => {
+  const c = benchCaption({ set: "v2", world: "v2", summary: null, report: "# Bench v2" });
+  assert.match(c, /^World v2, counted/);
+  assert.doesNotMatch(c, /\(A\)/);
+});

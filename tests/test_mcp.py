@@ -135,6 +135,99 @@ def test_http_tools_and_a_full_walk(served: tuple[TestClient, Links, Home], stor
     )
 
 
+def _two_ends(rpc: Rpc) -> str:
+    """Open a question that has returned Project:BCN and Decision:D-1, five links apart in the test world
+    (BCN, BCN-3, kofi, ATL-1, ana, D-1), and return its session."""
+    first = rpc.text("find", text="Beacon mobile app login flow")
+    sid = session_in(first)
+    assert "Project:BCN | Beacon" in first
+    assert "Decision:D-1" in rpc.text("find", text="exports run on the job queue decision", session=sid)
+    return sid
+
+
+def test_path_schema_publishes_max_hops_with_its_default(
+    served: tuple[TestClient, Links, Home], store_path: Path
+) -> None:
+    client, links, home = served
+    rpc = Rpc(client, _link(home, store_path, "open", links))
+    rpc(
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}},
+    )
+    tools = {t["name"]: t for t in rpc("tools/list")["tools"]}
+    assert tools["path"]["inputSchema"] == {
+        "type": "object",
+        "properties": {
+            "from_id": {"type": "string"},
+            "to_id": {"type": "string"},
+            "types": {"type": "array", "items": {"type": "string"}},
+            "max_hops": {"type": "integer", "default": 4},
+            "session": {"type": "string"},
+        },
+        "required": ["from_id", "to_id"],
+    }  # fmt: skip
+
+
+def test_path_max_hops_reaches_a_chain_of_five_links(
+    served: tuple[TestClient, Links, Home], store_path: Path
+) -> None:
+    client, links, home = served
+    rpc = Rpc(client, _link(home, store_path, "open", links))
+    ends = {"from_id": "Project:BCN", "to_id": "Decision:D-1"}
+    sid = _two_ends(rpc)
+    # The default is 4 links: five is out of reach until the model asks for more.
+    assert rpc.text("path", **ends, session=sid).splitlines()[1:] == ["No allowed path within 4 hops."]
+    assert rpc.text("path", **ends, max_hops=4, session=sid).splitlines()[1:] == [
+        "No allowed path within 4 hops."
+    ]  # the same bound, said out loud
+    found = rpc.text("path", **ends, max_hops=5, session=sid).splitlines()[1:]
+    assert [line.split(" | ")[0].split()[-1] for line in found] == [
+        "Project:BCN", "Ticket:BCN-3", "Person:kofi", "Ticket:ATL-1", "Person:ana", "Decision:D-1",
+    ]  # fmt: skip
+    # The path charged its five links; the question had 8 hops (four spent by the one with the default).
+    assert rpc.text("find", text="export", session=sid).splitlines()[0].startswith(f"session {sid}")
+
+
+def test_path_max_hops_is_checked_as_sent(served: tuple[TestClient, Links, Home], store_path: Path) -> None:
+    client, links, home = served
+    rpc = Rpc(client, _link(home, store_path, "open", links))
+    ends = {"from_id": "Project:BCN", "to_id": "Decision:D-1"}
+    sid = _two_ends(rpc)
+    sentence = "Error executing tool path: max_hops must be a whole number from 1 to 8."
+    for bad in (0, -1, 9, 1000, 2.5, 5.0, "5", "x", True, None, [5]):
+        assert rpc.tool("path", **ends, max_hops=bad, session=sid)["content"][0]["text"] == sentence, bad
+    # A refused call spent nothing: the whole question's hops are still there for a good one.
+    got = rpc.text("path", **ends, max_hops=5, session=sid).splitlines()[1:]
+    assert got[0].startswith("Project:BCN")
+    assert "Decision:D-1" in got[-1]
+
+
+@pytest.mark.parametrize(
+    ("bound", "outcome"), [(1, "No allowed path within 1 hop."), (8, "Project:BCN | Beacon")]
+)
+def test_path_max_hops_accepts_both_ends_of_its_range(
+    served: tuple[TestClient, Links, Home], store_path: Path, bound: int, outcome: str
+) -> None:
+    client, links, home = served
+    rpc = Rpc(client, _link(home, store_path, "open", links))
+    sid = _two_ends(rpc)
+    out = rpc.text("path", from_id="Project:BCN", to_id="Decision:D-1", max_hops=bound, session=sid)
+    assert out.splitlines()[1] == outcome
+
+
+def test_path_max_hops_never_passes_the_hops_left(
+    served: tuple[TestClient, Links, Home], store_path: Path
+) -> None:
+    client, links, home = served
+    rpc = Rpc(client, _link(home, store_path, "open", links))
+    sid = _two_ends(rpc)
+    for _ in range(5):
+        rpc.text("walk", node="Ticket:BCN-3", session=sid)  # one hop each: three of the eight are left
+    left = 3
+    out = rpc.text("path", from_id="Project:BCN", to_id="Decision:D-1", max_hops=8, session=sid)
+    assert out.splitlines()[1] == f"No allowed path within {left} hops. The hop budget limited the search."
+
+
 def test_http_errors_are_one_sentence(served: tuple[TestClient, Links, Home], store_path: Path) -> None:
     client, links, home = served
     rpc = Rpc(client, _link(home, store_path, "no-people", links))

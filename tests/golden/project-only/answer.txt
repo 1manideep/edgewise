@@ -20,3 +20,9 @@ session X ended: 5 calls, 7 nodes, 2 hops. Answer X rests on Ticket:LNT-20.
 
 >>> answer('It rests on Project:LNT.', ['Project:LNT'])
 Error executing tool answer: You can only cite ids returned in this session; 'Project:LNT' was not.
+
+>>> answer('It rests on Project:LNT.', ['LNT'])
+Error executing tool answer: You can only cite ids returned in this session; 'LNT' was not.
+
+>>> answer('It rests on Ticket:QRY-4.', ['QRY-4'])
+session X ended: 2 calls, 6 nodes, 1 hop. Answer X rests on Ticket:QRY-4.

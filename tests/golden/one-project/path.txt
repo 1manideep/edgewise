@@ -57,3 +57,27 @@ No allowed path within 3 hops.
 
 >>> path('Decision:D-31', 'Ticket:QRY-26', types=['ASSIGNED_TO'])
 Error executing tool path: Unknown relationship type 'ASSIGNED_TO'.
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4', max_hops=1)
+session X
+No allowed path within 1 hop.
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4', max_hops=8)
+session X
+Ticket:QRY-14 | Export email times out at the end of the month
+  -IN_PROJECT-> Project:QRY | Exports and reports
+  <-IN_PROJECT- Ticket:QRY-4 | Audit log export uses the wrong time zone
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4', max_hops=0)
+Error executing tool path: max_hops must be a whole number from 1 to 8.
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4', max_hops=-1)
+Error executing tool path: max_hops must be a whole number from 1 to 8.
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4', max_hops=9)
+Error executing tool path: max_hops must be a whole number from 1 to 8.
+
+>>> path('Ticket:QRY-14', 'Ticket:QRY-4', max_hops=8)
+session X
+No allowed path within 1 hop. The hop budget limited the search.
+Left: 1 hop, 19 nodes, 11434 characters.

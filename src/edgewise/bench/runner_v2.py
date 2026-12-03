@@ -42,6 +42,7 @@ from .v2 import BenchQuestion, load_questions, question_digest
 
 FORMAT = "edgewise-bench-v2-run/1"
 MAX_TURNS = 25
+ANSWER_TOOL = "answer"  # in an arm that has it, a successful call is the final answer
 Kind = Literal["pilot", "counted"]
 
 # Every file whose content shapes what the model sees, or how an answer is counted.
@@ -69,10 +70,14 @@ SHAPING_FILES = (
 
 # Price ratios of cache writes (5-minute) and cache reads to uncached input, per model, from Anthropic's
 # published prices (claude-sonnet-5-5: $2 input, $0.10 cache read; claude-haiku-5-5: $0.10 input,
-# cache reads at 0.1x; 5-minute cache writes at 1.25x on both). Recorded in each manifest.
+# cache reads at 0.1x; claude-opus-5-5: $4 input, $0.20 cache read; claude-fable-5-2: $8 input, $0.20
+# cache read; 5-minute cache writes at 1.25x on all four). Recorded in each manifest. Opus and Fable are
+# registered by amendment 6 of the pre-registration.
 PRICE_RATIOS: dict[str, dict[str, float]] = {
     "claude-sonnet-5-5": {"cache_write": 1.25, "cache_read": 0.05},
     "claude-haiku-5-5": {"cache_write": 1.25, "cache_read": 0.1},
+    "claude-opus-5-5": {"cache_write": 1.25, "cache_read": 0.05},
+    "claude-fable-5-2": {"cache_write": 1.25, "cache_read": 0.025},
 }
 
 # The manifest fields a resumed set must match exactly.
@@ -241,8 +246,15 @@ def _differences(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 
 
 def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int) -> list[dict[str, Any]]:
-    """Ask one question in one arm. Every model turn and tool call is an event; the last is "final"."""
+    """Ask one question in one arm. Every model turn and tool call is an event; the last is "final".
+
+    In an arm that has the answer tool, a successful answer call is the final answer (pre-registration,
+    amendment 2): the conversation ends after that turn's calls, and the final text is the text of the
+    first answer call that succeeded. A refused answer call is a tool error like any other, and the
+    conversation goes on."""
     events: list[dict[str, Any]] = []
+    answers = ANSWER_TOOL in {t.name for t in arm.tools}
+    answered: str | None = None
     started = time.monotonic()
     events.append(
         {
@@ -298,14 +310,19 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                     }
                 )
                 results.append(ToolResult(call.id, outcome.text, outcome.is_error))
+                if answers and answered is None and call.name == ANSWER_TOOL and not outcome.is_error:
+                    answered = str(call.input.get("text", ""))
+            if answered is not None:
+                break
             turn = conv.reply(results)
     except Exception as e:  # recorded; one failure does not stop the set
         error = f"{type(e).__name__}: {e}"
     events.append(
         {
             "event": "final",
-            "text": "" if limited or turn is None else turn.text,
+            "text": answered if answered is not None else ("" if limited or turn is None else turn.text),
             "stop_reason": turn.stop_reason if turn else None,
+            "answered": answered is not None,
             "turns": turns,
             "limited": limited,
             "seconds": round(time.monotonic() - started, 3),

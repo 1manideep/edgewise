@@ -106,6 +106,7 @@ class WorldIndex:
     canaries: tuple[dict[str, str], ...]
     shas: tuple[str, ...]  # every commit sha, to tell a real sha prefix from an invented one
     identifiers: dict[str, str]  # an id, key, handle, sha or path, lowercased, to the node it names
+    private_side: tuple[str, ...]  # the private project's key and name, which name its side of the world
 
     @classmethod
     def build(cls, seed: int = 7) -> WorldIndex:
@@ -121,15 +122,23 @@ class WorldIndex:
                 identifiers[node.lower()] = node
                 identifiers.setdefault(key.lower(), node)
         shas = tuple(sorted(str(r["sha"]) for r in data["nodes"].get("Commit", [])))
+        private = private_ids(data)
+        side = {
+            str(r[field])
+            for r in data["nodes"].get("Project", [])
+            if f"Project:{r[KEYS['Project']]}" in private
+            for field in ("key", "name")
+        }
         return cls(
             digest=graph_digest(data),
             ids=frozenset(ids),
-            private=private_ids(data),
+            private=private,
             private_facts=tuple(private_facts(data, world.canaries)),
             code_names=tuple(CODE_NAMES),
             canaries=tuple(dict(c) for c in world.canaries),
             shas=shas,
             identifiers=identifiers,
+            private_side=tuple(sorted(side)),
         )
 
 

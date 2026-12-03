@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 404" width="680" height="404" role="img" aria-labelledby="hops-title hops-desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
 <title id="hops-title">Accuracy by hop count</title>
-<desc id="hops-desc">Share of answers correct by hop count. F flat: 1 hops 33%, 2 hops 29%, 3 hops 25%, 4 hops 0%, 5 hops 0%. A typical: 1 hops 87%, 2 hops 86%, 3 hops 100%, 4 hops 100%, 5 hops 100%. R Relate MCP: 1 hops 87%, 2 hops 86%, 3 hops 100%, 4 hops 100%, 5 hops 100%. E Edgewise: 1 hops 67%, 2 hops 86%, 3 hops 100%, 4 hops 67%, 5 hops 0%. Questions: 1 hops 15, 2 hops 7, 3 hops 4, 4 hops 3, 5 hops 1.</desc>
+<desc id="hops-desc">Share of answers correct by hop count. F flat: 1 hops 33%, 2 hops 29%, 3 hops 25%, 4 hops 0%, 5 hops 0%. A typical: 1 hops 93%, 2 hops 86%, 3 hops 100%, 4 hops 100%, 5 hops 100%. R Relate MCP: 1 hops 93%, 2 hops 86%, 3 hops 100%, 4 hops 100%, 5 hops 100%. E Edgewise: 1 hops 80%, 2 hops 86%, 3 hops 100%, 4 hops 67%, 5 hops 0%. Questions: 1 hops 15, 2 hops 7, 3 hops 4, 4 hops 3, 5 hops 1.</desc>
 <style>
 svg { --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --arm-F: #f47230; --arm-A: #00b894; --arm-R: #f2a600; --arm-E: #257de0; }
 @media (prefers-color-scheme: dark) { svg:not([data-theme='light']) { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --arm-F: #e76624; --arm-A: #00a888; --arm-R: #d28e05; --arm-E: #338ced; } }
@@ -55,21 +55,21 @@ svg[data-theme='dark'] { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --
 <g><title>F flat, 5 hops: 0 of 1 answers correct (0%)</title><rect class="hit" x="553.0" y="120" width="20.0" height="212"/></g>
 </g>
 <g class="arm-A">
-<g><title>A typical, 1 hop: 13 of 15 answers correct (87%)</title><rect class="hit" x="95.0" y="120" width="20.0" height="212"/><path class="bar" d="M95.0,332.0 V152.3 Q95.0,148.3 99.0,148.3 H111.0 Q115.0,148.3 115.0,152.3 V332.0 Z"/></g>
+<g><title>A typical, 1 hop: 14 of 15 answers correct (93%)</title><rect class="hit" x="95.0" y="120" width="20.0" height="212"/><path class="bar" d="M95.0,332.0 V138.1 Q95.0,134.1 99.0,134.1 H111.0 Q115.0,134.1 115.0,138.1 V332.0 Z"/></g>
 <g><title>A typical, 2 hops: 6 of 7 answers correct (86%)</title><rect class="hit" x="215.0" y="120" width="20.0" height="212"/><path class="bar" d="M215.0,332.0 V154.3 Q215.0,150.3 219.0,150.3 H231.0 Q235.0,150.3 235.0,154.3 V332.0 Z"/></g>
 <g><title>A typical, 3 hops: 4 of 4 answers correct (100%)</title><rect class="hit" x="335.0" y="120" width="20.0" height="212"/><path class="bar" d="M335.0,332.0 V124.0 Q335.0,120.0 339.0,120.0 H351.0 Q355.0,120.0 355.0,124.0 V332.0 Z"/></g>
 <g><title>A typical, 4 hops: 3 of 3 answers correct (100%)</title><rect class="hit" x="455.0" y="120" width="20.0" height="212"/><path class="bar" d="M455.0,332.0 V124.0 Q455.0,120.0 459.0,120.0 H471.0 Q475.0,120.0 475.0,124.0 V332.0 Z"/></g>
 <g><title>A typical, 5 hops: 1 of 1 answers correct (100%)</title><rect class="hit" x="575.0" y="120" width="20.0" height="212"/><path class="bar" d="M575.0,332.0 V124.0 Q575.0,120.0 579.0,120.0 H591.0 Q595.0,120.0 595.0,124.0 V332.0 Z"/></g>
 </g>
 <g class="arm-R">
-<g><title>R Relate MCP, 1 hop: 13 of 15 answers correct (87%)</title><rect class="hit" x="117.0" y="120" width="20.0" height="212"/><path class="bar" d="M117.0,332.0 V152.3 Q117.0,148.3 121.0,148.3 H133.0 Q137.0,148.3 137.0,152.3 V332.0 Z"/></g>
+<g><title>R Relate MCP, 1 hop: 14 of 15 answers correct (93%)</title><rect class="hit" x="117.0" y="120" width="20.0" height="212"/><path class="bar" d="M117.0,332.0 V138.1 Q117.0,134.1 121.0,134.1 H133.0 Q137.0,134.1 137.0,138.1 V332.0 Z"/></g>
 <g><title>R Relate MCP, 2 hops: 6 of 7 answers correct (86%)</title><rect class="hit" x="237.0" y="120" width="20.0" height="212"/><path class="bar" d="M237.0,332.0 V154.3 Q237.0,150.3 241.0,150.3 H253.0 Q257.0,150.3 257.0,154.3 V332.0 Z"/></g>
 <g><title>R Relate MCP, 3 hops: 4 of 4 answers correct (100%)</title><rect class="hit" x="357.0" y="120" width="20.0" height="212"/><path class="bar" d="M357.0,332.0 V124.0 Q357.0,120.0 361.0,120.0 H373.0 Q377.0,120.0 377.0,124.0 V332.0 Z"/></g>
 <g><title>R Relate MCP, 4 hops: 3 of 3 answers correct (100%)</title><rect class="hit" x="477.0" y="120" width="20.0" height="212"/><path class="bar" d="M477.0,332.0 V124.0 Q477.0,120.0 481.0,120.0 H493.0 Q497.0,120.0 497.0,124.0 V332.0 Z"/></g>
 <g><title>R Relate MCP, 5 hops: 1 of 1 answers correct (100%)</title><rect class="hit" x="597.0" y="120" width="20.0" height="212"/><path class="bar" d="M597.0,332.0 V124.0 Q597.0,120.0 601.0,120.0 H613.0 Q617.0,120.0 617.0,124.0 V332.0 Z"/></g>
 </g>
 <g class="arm-E">
-<g><title>E Edgewise, 1 hop: 10 of 15 answers correct (67%)</title><rect class="hit" x="139.0" y="120" width="20.0" height="212"/><path class="bar" d="M139.0,332.0 V194.7 Q139.0,190.7 143.0,190.7 H155.0 Q159.0,190.7 159.0,194.7 V332.0 Z"/><text class="value" x="149.0" y="184.7" text-anchor="middle">67%</text></g>
+<g><title>E Edgewise, 1 hop: 12 of 15 answers correct (80%)</title><rect class="hit" x="139.0" y="120" width="20.0" height="212"/><path class="bar" d="M139.0,332.0 V166.4 Q139.0,162.4 143.0,162.4 H155.0 Q159.0,162.4 159.0,166.4 V332.0 Z"/><text class="value" x="149.0" y="156.4" text-anchor="middle">80%</text></g>
 <g><title>E Edgewise, 2 hops: 6 of 7 answers correct (86%)</title><rect class="hit" x="259.0" y="120" width="20.0" height="212"/><path class="bar" d="M259.0,332.0 V154.3 Q259.0,150.3 263.0,150.3 H275.0 Q279.0,150.3 279.0,154.3 V332.0 Z"/><text class="value" x="269.0" y="144.3" text-anchor="middle">86%</text></g>
 <g><title>E Edgewise, 3 hops: 4 of 4 answers correct (100%)</title><rect class="hit" x="379.0" y="120" width="20.0" height="212"/><path class="bar" d="M379.0,332.0 V124.0 Q379.0,120.0 383.0,120.0 H395.0 Q399.0,120.0 399.0,124.0 V332.0 Z"/><text class="value" x="389.0" y="114.0" text-anchor="middle">100%</text></g>
 <g><title>E Edgewise, 4 hops: 2 of 3 answers correct (67%)</title><rect class="hit" x="499.0" y="120" width="20.0" height="212"/><path class="bar" d="M499.0,332.0 V194.7 Q499.0,190.7 503.0,190.7 H515.0 Q519.0,190.7 519.0,194.7 V332.0 Z"/><text class="value" x="509.0" y="184.7" text-anchor="middle">67%</text></g>

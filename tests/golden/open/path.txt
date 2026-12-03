@@ -55,3 +55,27 @@ Ticket:LNT-20 | Dark mode for the settings screens
 
 >>> path('Ticket:LNT-20', 'Person:sefa', types=['NO_SUCH_TYPE'])
 Error executing tool path: Unknown relationship type 'NO_SUCH_TYPE'.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39', max_hops=1)
+session X
+No allowed path within 1 hop.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39', max_hops=8)
+session X
+Ticket:LNT-8 | Search bar is slow to open
+  -REPORTED_BY-> Person:dario | Dario Underhay
+  <-ASSIGNED_TO- Ticket:QRY-39 | Report chart uses the wrong time zone
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39', max_hops=0)
+Error executing tool path: max_hops must be a whole number from 1 to 8.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39', max_hops=-1)
+Error executing tool path: max_hops must be a whole number from 1 to 8.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39', max_hops=9)
+Error executing tool path: max_hops must be a whole number from 1 to 8.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39', max_hops=8)
+session X
+No allowed path within 1 hop. The hop budget limited the search.
+Left: 1 hop, 15 nodes, 10635 characters.

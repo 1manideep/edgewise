@@ -124,6 +124,7 @@ class Step:
     budget_exhausted: bool
     at: float
     answer_id: str | None = None
+    answer_digest: str | None = None  # the answer record's seal, carried into its receipt
 
 
 @dataclass
@@ -334,6 +335,8 @@ class Edgewise:
             }
             if step.answer_id is not None:
                 body["answer_id"] = step.answer_id
+            if step.answer_digest is not None:
+                body["answer_digest"] = step.answer_digest
         if session is not None:
             body["budget"] = session.budget.model_dump()
         if error is not None:
@@ -465,6 +468,7 @@ class Edgewise:
         mark: tuple[int, int, int],
         exhausted: bool,
         answer_id: str | None = None,
+        answer_digest: str | None = None,
     ) -> Spent:
         """Note what a call returned and what it charged since ``mark``; return the charge."""
         spent = Spent(nodes=s.items_used - mark[0], chars=s.chars_used - mark[1], hops=s.hops_used - mark[2])
@@ -480,6 +484,7 @@ class Edgewise:
                 exhausted,
                 self._clock(),
                 answer_id,
+                answer_digest,
             )
         )
         return spent
@@ -555,7 +560,7 @@ class Edgewise:
                 s.hops_used += 1
                 links, dropped = self._fit(s, best, partial(link_line, full=True))
                 if len(edges) > len(best):
-                    notes.append(_cut_note(first.id, edges, best, named))
+                    notes.append(cut_note(first.id, edges, best, named))
         if dropped:
             notes.append(self._dropped(dropped))
         exhausted = dropped > 0 or no_hop
@@ -1017,7 +1022,7 @@ class Edgewise:
                 ordered.append(node_id)
         walked = [edge for step in s.steps for edge in step.edges]
         nodes, edges = provenance.connect(ordered, walked)
-        record = provenance.AnswerRecord(
+        unsealed = provenance.AnswerRecord(
             answer_id=provenance.new_answer_id(),
             session_id=s.id,
             agent=self.gate.grant.agent,
@@ -1029,9 +1034,10 @@ class Edgewise:
             edges=edges,
             created_at=provenance.now(),
         )
-        provenance.save(self._answers, record)
+        record = provenance.seal(unsealed, self.gate.answer_key)
         views = self._views(nodes, full=False)
-        spent = self._record(s, "answer", nodes, edges, self._mark(s), False, record.answer_id)
+        provenance.save(self._answers, record)
+        spent = self._record(s, "answer", nodes, edges, self._mark(s), False, record.answer_id, record.digest)
         s.ended = True
         return AnswerResult(
             session_id=s.id,
@@ -1052,7 +1058,13 @@ class Edgewise:
         """The path behind an earlier answer, checked again against the store and this grant's scope.
         It needs no open question: an answer outlives the question that gave it."""
         self._authorize("why", {"answer_id": answer_id})
-        record = provenance.load(self._answers, answer_id)
+        try:
+            record = provenance.load(self._answers, answer_id)
+        except ValueError:  # not a record any more: its bytes were edited or cut
+            self.gate.receipt("why", {"session_id": None, "error": "answer changed"}, "REFUSED")
+            raise EdgewiseError(
+                f"Answer {answer_id} was changed after it was given, so why will not show it."
+            ) from None
         grant = self.gate.grant
         if (
             record is None
@@ -1062,6 +1074,14 @@ class Edgewise:
         ):
             self.gate.receipt("why", {"session_id": None, "error": "unknown answer"}, "REFUSED")
             raise EdgewiseError(f"Unknown answer id {answer_id!r}.")
+        if record.answer_id != answer_id or not provenance.intact(record, self.gate.answer_key):
+            # The record on disk is not the one sealed when the answer was given: never serve it.
+            self.gate.receipt("why", {"session_id": None, "error": "answer changed"}, "REFUSED")
+            raise EdgewiseError(
+                f"Answer {answer_id} was changed after it was given, so why will not show it."
+                if record.digest
+                else f"Answer {answer_id} was recorded without a seal, so why cannot vouch for it."
+            )
         holding: list[tuple[str, str, str]] = []
         for a, rel, b in record.edges:
             la, lb = self.store.schema.label_of(a), self.store.schema.label_of(b)
@@ -1275,16 +1295,20 @@ def named_types(goal: str, types: Iterable[str]) -> tuple[str, ...]:
     )
 
 
-def _cut_note(
+def cut_note(
     node_id: str, edges: Sequence[tuple[str, str, str]], shown: Sequence[EdgeView], named: Sequence[str]
 ) -> str:
     """The line find adds when it attached fewer of the top node's links than the node has: how many
     more, and how many of those are of a type the goal names. ``edges`` are the node's allowed links
-    in the region, so a hidden link never counts."""
+    in the region, so a hidden link never counts. It asks for a walk only when one could show more of
+    what the goal names: after "none of type ..." a walk would spend a hop on links the goal does not
+    ask about."""
     note = f"{node_id} has {count(len(edges) - len(shown), 'more link')}"
     if named:
         left = sum(1 for t, _, _ in edges if t in named) - sum(1 for e in shown if e.type in named)
-        note += f", {left or 'none'} of type {' or '.join(named)}"
+        if not left:
+            return f"{note}, none of type {' or '.join(named)}."
+        note += f", {left} of type {' or '.join(named)}"
     return f"{note}; walk it to see them."
 
 

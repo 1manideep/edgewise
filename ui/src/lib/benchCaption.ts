@@ -7,6 +7,7 @@ const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eig
  * does not have. Arms are listed in letter order with their names.
  */
 export function benchCaption(data: BenchResponse | null | undefined): string {
+  if (data && "world" in data) return "World v2, counted: the same questions through every arm, scored from the transcripts.";
   if (!data || data.summary === null || !("set" in data)) return "The same questions through every arm, scored against one grant.";
   const s = data.summary;
   const n = Object.keys(s.by_question).length;

@@ -131,7 +131,11 @@ def test_each_recipe_prints_the_page_through_relate_db(workdir: Path, sh: str, o
 def test_each_recipe_prints_the_page_through_the_relate_cli(workdir: Path, sh: str, out: str) -> None:
     cli = relate_cli()
     if cli is None:
-        pytest.skip("the relate CLI is not installed; the relate-db run covers these recipes")
+        pytest.skip(
+            "No relate CLI (relate-db is the library only). Get it with: "
+            "curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin). "
+            "The relate-db run covers these recipes meanwhile."
+        )
     check(workdir, sh, out, cli)
 
 

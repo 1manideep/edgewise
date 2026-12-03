@@ -327,11 +327,77 @@ decision = broker.authorize(
 - The tool caveat also lists `answer` (section 10 has it; the example above missed it).
 - Secrets are per store: `.edgewise/secrets/<store_id>`. A grant for another store fails with `INVALID_SIGNATURE`.
 - Revocations live in `.edgewise/revoked.json`, read on every check, so `edgewise grant revoke` stops a server that is already running.
+- Revocations and links (`links.json`) are security state, so every change to them is a read-modify-write under an exclusive `flock` on a lock file beside them, written whole to a fresh temporary file (`mkstemp`), flushed (`F_FULLFSYNC` on macOS), renamed over the old file, and followed by a flush of the folder (`durable.py`, Dec 2). Eight processes revoking 120 grants at once lose none, and a reader never sees half a file; before, two processes at once corrupted the file or lost revokes that had reported success.
+- A file in `grants/` that does not load (a v1 token, another version, cut off, not text) is never taken for a grant and never deleted: `list_grants` skips it and reports it once on stderr, one line with its path and reason, and `edgewise grant list` lists it. One stale token no longer stops `edgewise demo`.
 - The human in the token defaults to `owner` (`--human` to change it), so nothing personal is written by default.
 - `.edgewise/` can be moved with `EDGEWISE_HOME` (the private Pawl bench uses its own).
 - A DENY receipt is Ratchet's own DENY entry. After every allowed call, the gate writes a RESULT entry (reason `OK`, `BUDGET_EXHAUSTED` or `REFUSED` for a tool error) with `build_entry(..., store_raw_args=True)`, so the receipt body sits in `args_digest` in the same chain. Agent arguments (questions, search text, goals) are only ever stored as Ratchet's hash; the question text is not in any receipt.
 
 **Audit (`audit.py`).** Use `JsonlAuditSink(".edgewise/audit.jsonl")`; Ratchet's broker appends an entry per authorization. Edgewise appends its own entry per completed call with: session id, tool, the `_id`s of nodes and the `(from, type, to)` of edges returned, character count, budget left. Both live in the same hash chain (use `build_entry` and the sink, never write the file directly). `edgewise audit verify` runs `verify_audit_chain` and fails loudly if any line was edited. The receipts in the UI are read from this file.
+
+### 8.1 The audit head (as built Dec 2)
+
+Ratchet's chain is unkeyed: each entry is the sha256 of its body and the hash before it. That proves the lines agree with each other, nothing more. Cutting entries off the end, deleting the file (`verify_audit_chain` calls a missing log valid), or editing a line and recomputing every hash after it with plain sha256 all leave a chain Ratchet accepts. And an answer's record in `answers/` was bound to nothing, so `why` served an edited answer as the one given.
+
+Edgewise wraps the chain; it does not change `ratchet-authz-core`.
+
+- **The signed head.** `audit.head` sits beside `audit.jsonl`: `{"entries":N,"last":H,"macs":{store_id:mac},"v":1}`. Each mac is HMAC-SHA256 of `{"entries","last","v"}` under `derive(store secret, b"edgewise log head v1")` (`agent_text.derive`; the raw secret signs grants only). Every store secret in the home signs it, so a home holding several stores has one head that all of them vouch for.
+- **Who moves it.** Every append, under the log's exclusive lock: write the line, fsync, then move the head one entry forward. A writer moves only a head that every key signs and that names the line its new entry linked to, so a cut, a rewrite or a deleted head is never signed over; verify keeps reporting it. A home's first store secret writes the first head over the empty log; a later secret re-signs the head under the same lock.
+- **Sealed answers.** An answer record carries `digest`, HMAC-SHA256 of the record's canonical JSON under `derive(store secret, b"edgewise answer digest v1")`, and its receipt carries the same value as `answer_digest`. The field is internal: the `Receipt` model and the UI do not read it, and the explorer export drops it. `why` refuses a record that no longer matches its seal (and logs the refusal); the UI shows "This answer was changed after it was given" in place of its text.
+- **Verify** checks, in order, and stops at the first failure with a one-line reason: every line is an entry exactly as written (canonical bytes, linked, hashing to its own hash), Ratchet's own `verify_audit_chain`, the head exists and parses byte for byte, every store secret signs it, its count and last hash are the log's real end, every allowed call names a store whose secret is here, every answer record matches its receipt byte for byte and by seal, no answer file lacks a receipt, and an optional checkpoint is still in the log.
+
+```mermaid
+flowchart TD
+    A[audit verify] --> B{every line canonical,\nlinked and hashed?}
+    B -- no --> F1[the chain fails at entry N]
+    B -- yes --> C{store secrets\nin the home?}
+    C -- none --> C1{entries, a head\nor grant files?}
+    C1 -- yes --> F2[nothing vouches for the log /\ngrants issued but secrets gone]
+    C1 -- no --> K
+    C -- yes --> D{audit.head present,\nexact, signed by every secret?}
+    D -- no --> F3[head missing / edited / forged]
+    D -- yes --> E{head count and last hash\n= the log's real end?}
+    E -- no --> F4[cut off / rewritten /\nwritten past the head]
+    E -- yes --> G{every answer matches\nits sealed receipt?}
+    G -- no --> F5[answer changed / gone / planted]
+    G -- yes --> K{--checkpoint N:HASH\nstill in the log?}
+    K -- no --> F6[rolled back since the checkpoint]
+    K -- yes or none given --> OK[ok: N entries, chain intact\n+ a checkpoint to keep elsewhere]
+```
+
+| Attack | `edgewise audit verify` says |
+|---|---|
+| Cut the last 2 entries | `BROKEN: the log has 36 entries, but its signed head says 38: the last 2 were cut off` |
+| Edit a receipt, recompute every hash with sha256 | `BROKEN: the log was rewritten: its last entry is not the one its signed head names (...)` |
+| Delete the log | `BROKEN: the log is gone, but its signed head says it held 38 entries` |
+| Delete the log and the head | `BROKEN: the log and its signed head, audit.head, are both missing, but this home holds the store secrets that sign them: ...` |
+| Also delete `secrets/` | `BROKEN: grants were issued in this home, but its store secrets are gone` (and every grant stops working) |
+| Edit `answers/<id>.json` | `BROKEN: answer <id> (entry 24) was changed after it was given: ...`; `why` refuses it |
+| Forge the head without the key | `BROKEN: audit.head's signature for store <id> does not match: ...` |
+| Plant a new store secret | `BROKEN: audit.head is not signed for store <id>: it was replaced or forged` |
+| Append with Ratchet's own sink (no key) | `BROKEN: entry 39 came after the signed head: ...` |
+| Roll the whole home back to an older copy | passes alone; `verify --checkpoint N:HASH` fails: `the log no longer holds checkpoint ...` |
+
+**Where the truth lives.** In the store secret, the same file that signs every grant. While a secret is in the home, the head must exist and match, so deleting the head and the log together fails. Deleting the secrets as well breaks every grant (`INVALID_SIGNATURE`), and verify fails while any grant file remains.
+
+**What stays undetectable, exactly.**
+1. A rewrite by anyone who can read a store secret: the owner, or anyone with the owner's file access. The head proves the log was written by a holder of the secret, not that a holder never rewrote it.
+2. A rollback of the whole home (log, head, answers, secrets and grants together) to an earlier copy of itself, and a complete wipe of the home: both are consistent on their own. A successful verify prints `checkpoint N:HASH`; kept outside the home (a note, another machine), `edgewise audit verify --checkpoint N:HASH` catches both.
+3. What the receipts do not record: Ratchet's ALLOW and DENY entries keep a plain sha256 of the raw arguments, which anyone can test guesses against; agent free text (`text`, `goal`) is digested under a key before it reaches Ratchet.
+
+**Not silent, but needing the owner.** A writer that stops between writing a line and moving the head (a crash, a kill) leaves `entry N came after the signed head`. A log from before heads existed has none. `edgewise audit seal` prints what is wrong and, after a yes, signs the log as it stands. It refuses to sign over a log that lost or changed entries a head already signed.
+
+**Cost.** About 0.6 ms more per append (the head's write and fsync): 0.8 ms in all on this Mac. Verify of 500 entries takes 8 ms.
+
+### 8.2 Hidden characters (as built Dec 2)
+
+Graph text can carry characters a screen shows as nothing but a model still reads: zero-width spaces and joiners, bidi controls that reorder what is shown, the tag block (U+E0000 to U+E0FFF) that spells whole hidden sentences, variation selectors and control codes. `edgewise.visible` holds them as one written-out table (every non-white-space control, every format character and every default-ignorable code point of Unicode 15.1), shared byte for byte with the explorer's `visible.ts`, since Python and Node ship different Unicode versions.
+
+- **Titles and values:** render drops them, before it folds white space.
+- **Ids** (which an agent copies back): render escapes them instead, `|` as `\|` and the rest as `\uXXXX`, so a line keeps its shape and nothing hides in it.
+- **Keys:** the importer refuses any key holding a line break, a tab, U+0085, U+2028, U+2029, an invisible character or `|`, naming the character.
+
+None of the bench worlds holds such a character, so the goldens, the bench transcripts and the explorer bundle are byte for byte the same.
 
 ---
 
@@ -518,7 +584,8 @@ edgewise grant revoke <token-id>
 edgewise export --grant <file|agent> <out.rl>           # one grant's region as its own store (spec section 8)
 edgewise serve [--http --port 7480] --store <store> --grant <path>
 edgewise ui --store <store>
-edgewise audit verify
+edgewise audit verify [--checkpoint N:HASH]            # chain, signed head and sealed answers
+edgewise audit seal [--yes]                             # sign a log from before heads, or after a crash
 edgewise bench run --arms A,B,C --runs 3 --set <id> [--provider anthropic|gemini]
 edgewise bench report --set <id> [--update-readme]
 edgewise demo                                            # one command for judges: opens the UI on data/demo.rl with a demo agent and grant
@@ -527,6 +594,8 @@ edgewise demo                                            # one command for judge
 `edgewise demo` must work on a fresh clone with only `pip install -e .` (or `uv run edgewise demo`), no keys, no network after install.
 
 **As built (Dec 6 and 8).** The embedding model downloads once on first use (about 64 MB, into `~/.cache/edgewise/fastembed` or `$EDGEWISE_MODEL_CACHE`), then loads in offline mode. If it cannot load, `find` answers from keywords only and `next_hop` ranks by keyword overlap, and both say so in their message (decision (a) of Dec 1). A fresh clone on this Mac, following only the README with an empty model cache: `pip install -e .` 10 s, model download about 3 s, `edgewise demo` serving the UI with five seeded walks about 9 s later, audit chain intact.
+
+**As built (Dec 2, pinned model).** The model is pinned to one commit of `Qdrant/bge-small-en-v1.5-onnx-Q` (`aa8f8b06`), with the weights' sha256 checked when they download and their size on every load, so a new upload to that repo never changes a store's vectors and a cut-off file never loads. A cached model loads from its commit folder with no network call; `HF_HUB_OFFLINE` is no longer set for the whole process (it stayed set for the rest of the process and every process it started). A model that will not load is still reported plainly, and `find` falls back to keywords.
 
 **As built (Dec 3).** Also `edgewise export json <store>` (the canonical form that `import json` reads). `edgewise import pawl` reads `PAWL_URL` and `PAWL_KEY`, sends only GET requests, and refuses an `--out` inside any git repository. Pawl has no blocking, duplicate or commit data, so the Pawl store has none of those edges; a ticket's parent and any ticket key mentioned in its description become `RELATES_TO`, the decision log becomes `Decision`s, and each project's design document becomes a `Doc`. A person seen only as an assignee string gets role `unknown` until an actor record says human or agent. The importer is tested only against a made-up board served by a fake transport.
 

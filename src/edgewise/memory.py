@@ -590,8 +590,7 @@ def verify(home: Home) -> list[str]:
     chain = audit.verify(home.audit_path)
     if not chain.ok:
         problems.append(
-            f"audit.jsonl: the chain fails at entry {chain.first_bad_line}, so its receipts cannot be "
-            "trusted (edgewise audit verify)."
+            f"audit.jsonl: {chain.reason}, so its receipts cannot be trusted (edgewise audit verify)."
         )
     receipts = _remember_receipts(home)
     rows: list[dict[str, Any]] = []

@@ -56,10 +56,53 @@ Ticket:QRY-14 | Export email times out at the end of the month | status: open
 Ticket:QRY-20 | Report scheduler uses local server time | status: done
 Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
 
+>>> find('Low impact, but it confuses people every time it happens.', goal='decided in and in project')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='decided in')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
+>>> find('Low impact, but it confuses people every time it happens.', goal='anything at all')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time zone only for display. | decided_at: 2026-11-05T11:00:00Z
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-20 | Report scheduler uses local server time | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+
 >>> find('settings fractional')
-session X
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
 Decision:D-31 | For the CSV export, we remove the option instead of fixing it. | decided_at: 2026-09-20T16:54:00Z
 Ticket:QRY-33 | CSV export is slow for large accounts | status: open
 Decision:D-20 | For the Excel export, we write a failing test before changing anything. | decided_at: 2026-11-09T00:31:00Z
 Decision:D-38 | For the export email, we measure it for a week before deciding. | decided_at: 2026-11-26T20:49:00Z
 Decision:D-33 | For the report chart, we ship a small fix now and a full fix next month. | decided_at: 2026-11-01T02:36:00Z
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+Decision:D-30 | For the usage report, we fix it in the next release. | decided_at: 2026-09-02T12:46:00Z
+Decision:D-07 | Exports run as background jobs on the job queue, never inside the web request. When the file is ready, the user gets an email with a download link. | decided_at: 2026-10-14T15:00:00Z
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 56 nodes; Project, Ticket, Decision; links IN_PROJECT both, DECIDED_IN both.
+Ticket:QRY-14 | Export email times out at the end of the month | status: open
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done
+Decision:D-30 | For the usage report, we fix it in the next release. | decided_at: 2026-09-02T12:46:00Z
+Decision:D-07 | Exports run as background jobs on the job queue, never inside the web request. When the file is ready, the user gets an email with a download link. | decided_at: 2026-10-14T15:00:00Z
