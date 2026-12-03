@@ -434,6 +434,7 @@ def _receipts(home: Home, sid: str | None, answer_id: str | None) -> list[dict[s
             continue
         body = json.loads(rec["args_digest"])
         body.pop("answer_digest", None)  # keyed by the store secret, which the browser never holds
+        body.pop("question_hash", None)  # keyed the same way
         out.append(
             {"tool": rec["tool_name"], "reason": rec["reason_code"], "body": _clean(body, sid, answer_id)}
         )

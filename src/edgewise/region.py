@@ -266,11 +266,7 @@ def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
                 found[str(row["id"])] = None
         return found
 
-    _check_present(store, scope.start, "start node")
-    avoid = excluded(store, scope)
-    inside = [s for s in scope.start if s in avoid]
-    if inside:
-        raise RegionError(f"The start node {inside[0]} is inside what the rule excludes.")
+    avoid = _fence(store, scope)
     assert scope.depth is not None  # a scope with start nodes always has a depth
     return _reach(
         store,
@@ -279,6 +275,18 @@ def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
         scope.depth,
         lambda n: n not in avoid and store.schema.label_of(n) in scope.labels,
     )
+
+
+def _fence(store: Store, scope: CompiledScope) -> frozenset[str]:
+    """What the rule of ``scope`` (one with start nodes) excludes. Fails when a start node is missing
+    or excluded, as a typo must never quietly change a region."""
+    assert scope.start is not None
+    _check_present(store, scope.start, "start node")
+    avoid = excluded(store, scope)
+    inside = [s for s in scope.start if s in avoid]
+    if inside:
+        raise RegionError(f"The start node {inside[0]} is inside what the rule excludes.")
+    return avoid
 
 
 def member_step(store: Store, scope: CompiledScope) -> tuple[str, dict[str, Any]]:
@@ -525,6 +533,28 @@ def _shortest(
     return shortest.shortest(expand, starts, target, bound, avoid)
 
 
+def route(store: Store, scope: CompiledScope, target: str) -> Route | None:
+    """The rule's own shortest path from one of its start nodes to ``target``, or None when its region
+    does not hold ``target`` (or the rule has no start nodes). Every step is one ``compute`` takes: an
+    allowed link onto a node of an allowed label that the rule does not exclude, at most its depth. Of
+    several, the one whose node ids, then links, sort first (``_shortest``), so it is the same on every
+    run. Fails as ``compute`` does on a missing or excluded start node."""
+    if scope.start is None:
+        return None
+    avoid = _fence(store, scope)
+    assert scope.depth is not None  # a scope with start nodes always has a depth
+    return _shortest(
+        store,
+        scope.start,
+        target,
+        scope.types("out"),
+        scope.types("in"),
+        labels=scope.labels,
+        avoid=avoid,
+        bound=scope.depth,
+    )
+
+
 @dataclass(frozen=True)
 class Sighting:
     region: Region
@@ -751,6 +781,7 @@ __all__ = [
     "members_digest",
     "open_region",
     "remove",
+    "route",
     "who_can_see",
     "why_not",
     "write",

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -593,6 +594,78 @@ def test_who_can_see_never_routes_through_an_exclude(tmp_path: Path) -> None:
             "Project:ATL <-IN_PROJECT- Ticket:ATL-1 -REPORTED_BY-> Person:kofi <-ASSIGNED_TO- Ticket:BCN-3 "
             "-IN_PROJECT-> Project:BCN <-IN_PROJECT- Ticket:BCN-4"
         )
+
+
+def _all_shortest_first(store: Store, scope: CompiledScope, target: str) -> list[str]:
+    """The nodes of the shortest path from a start node to ``target`` through the rule's own step
+    pattern (``member_step``), by Relate's ``ALL SHORTEST``: of several, the one whose node ids sort
+    first. Too slow for a real rule, exact on this store."""
+    assert scope.start is not None
+    assert scope.depth is not None
+    if target in scope.start:
+        return [target]
+    step, params = region.member_step(store, scope)
+    rows = store.run(
+        f"MATCH (s) WHERE s._id IN $starts "
+        f"MATCH p = ALL SHORTEST (s) {step}{{1,{scope.depth}}} (n {{_id: $target}}) "
+        "RETURN [x IN nodes(p) | x._id] AS nodes",
+        {**params, "starts": list(scope.start), "target": target},
+    )
+    paths = [[str(n) for n in row["nodes"]] for row in rows]
+    assert paths, target
+    return min(paths, key=lambda nodes: (len(nodes), nodes))
+
+
+@pytest.mark.parametrize("name", sorted(RULES))
+def test_a_route_is_the_rules_own_first_shortest_path(reader: Store, name: str) -> None:
+    """``route`` against Relate's own ``ALL SHORTEST`` on a store small enough for it: the same length
+    and the same nodes for every member, each step one the rule allows, and None for every node the
+    region does not hold."""
+    text, members = RULES[name]
+    scope = compiled(text)
+    everyone = [str(r["id"]) for r in reader.run("MATCH (n) WHERE n._id IS NOT NULL RETURN n._id AS id")]
+    for node_id in sorted(everyone):
+        got = region.route(reader, scope, node_id)
+        if scope.start is None or node_id not in members:
+            assert got is None, node_id
+            continue
+        assert got is not None, node_id
+        assert len(got) == members[node_id]
+        assert got.nodes[0] in scope.start
+        assert got.nodes[-1] == node_id
+        assert set(got.nodes) <= members.keys()
+        for (here, there), (a, rel, b) in zip(pairwise(got.nodes), got.edges, strict=True):
+            direction = "out" if a == here else "in"
+            assert {a, b} == {here, there}
+            assert scope.edge_ok(rel, direction, *(reader.schema.label_of(n) for n in (here, there)))
+        assert got.nodes == _all_shortest_first(reader, scope, node_id)
+
+
+def test_a_route_never_steps_on_what_the_rule_keeps_out(tmp_path: Path) -> None:
+    # The same two ways from Atlas to BCN-4 as above: with ana excluded, the five-step one.
+    path = build_store(tmp_path / "s.rl")
+    rule = (
+        FENCED.replace('start = ["Project:BCN"]', 'start = ["Person:ana"]')
+        .replace("depth = 1\n", "depth = 0\n")
+        .replace('relationships = { IN_PROJECT = "in" }', "")
+    )
+    with Store.open(path, read_only=False) as st:
+        st.run(
+            "MATCH (a:Person {_id: 'Person:ana'}), (t:Ticket {_id: 'Ticket:BCN-4'}) "
+            "CREATE (t)-[:ASSIGNED_TO]->(a)"
+        )
+        got = region.route(st, compiled(rule), "Ticket:BCN-4")
+        assert got is not None
+        assert got.text() == (
+            "Project:ATL <-IN_PROJECT- Ticket:ATL-1 -REPORTED_BY-> Person:kofi <-ASSIGNED_TO- Ticket:BCN-3 "
+            "-IN_PROJECT-> Project:BCN <-IN_PROJECT- Ticket:BCN-4"
+        )
+        assert region.route(st, compiled(rule), "Person:ana") is None
+        # One step short of BCN-4, it is out of reach.
+        assert region.route(st, compiled(rule.replace("depth = 6", "depth = 4")), "Ticket:BCN-4") is None
+        inside = compiled(FENCED.replace('start = ["Project:ATL"]', 'start = ["Ticket:BCN-3"]'))
+        with pytest.raises(RegionError, match="The start node Ticket:BCN-3 is inside what the rule excludes"):
+            region.route(st, inside, "Ticket:BCN-4")
 
 
 # The commands ------------------------------------------------------------------------------------------

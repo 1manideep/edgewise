@@ -137,6 +137,9 @@ class Session:
     ended: bool = False
     seen: set[str] = field(default_factory=set)
     steps: list[Step] = field(default_factory=list)
+    # The question's keyed hash (agent_text.py), in every receipt: from the text ``start`` was given,
+    # or else from the goal of the question's first call when that is a find, as the protocol asks.
+    question_hash: str | None = None
 
     @property
     def hops_left(self) -> int:
@@ -310,6 +313,8 @@ class Edgewise:
 
     def _receipt(self, tool: str, session: Session | None, step: Step | None, error: str | None) -> None:
         body: dict[str, Any] = {"session_id": session.id if session else None}
+        if session is not None and session.question_hash is not None:
+            body["question_hash"] = session.question_hash
         if step is not None:
             body |= {
                 "nodes": step.nodes,
@@ -408,6 +413,8 @@ class Edgewise:
             sid = secrets.token_hex(4)
         now = self._clock()
         s = Session(sid, question, client, self.scope.limits, started_at=now, last_active=now)
+        if question is not None:
+            s.question_hash = self.gate.question_hash(question)
         self._sessions[sid] = s
         self._open[client] = sid
         return s
@@ -523,6 +530,8 @@ class Edgewise:
         _check_text(text, "Give some text to search for.")
         if goal is not None:
             _check_text(goal, "Say what you are looking for in goal.")
+            if not s.steps and s.question_hash is None:
+                s.question_hash = self.gate.question_hash(goal)
         top, meaning_off = self._search(text, self._labels(labels), self._k(k, FIND_K))
         views = self._views(top, full=True)
         mark = self._mark(s)

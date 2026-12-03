@@ -15,7 +15,7 @@ from typing import Annotated, Any, NoReturn
 import typer
 from typer.core import TyperGroup
 
-from . import audit, clients, memory, region, shares
+from . import audit, clients, ledger, memory, ratchet, region, shares
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
@@ -35,6 +35,8 @@ from .grants import (
 )
 from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
+from .ledger import LedgerError
+from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relay.cli import relay_app
 from .resources import shipped
@@ -74,6 +76,9 @@ region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
 )
 bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
+ledger_app = typer.Typer(
+    no_args_is_help=True, help="The ledger: the audit chain as a Relate graph you can ask in Cypher."
+)
 client_app = typer.Typer(
     no_args_is_help=True, help="AI clients: one agent, grant and link each, with a name and a hue for the UI."
 )
@@ -86,6 +91,7 @@ app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
+app.add_typer(ledger_app, name="ledger")
 app.add_typer(relay_app, name="relay")
 memory_app = typer.Typer(no_args_is_help=True, help="The shared memory: notes the AI clients leave on nodes.")
 share_app = typer.Typer(
@@ -103,6 +109,9 @@ HomeOpt = Annotated[
 ]
 StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
 ScopesOpt = Annotated[Path, typer.Option("--scopes", help="Folder of scope files to look rules up in.")]
+LedgerOpt = Annotated[
+    Path | None, typer.Option("--ledger", help="The ledger file (default: ledger.rl in the home folder).")
+]
 
 
 def _fail(message: str) -> NoReturn:
@@ -236,9 +245,12 @@ def audit_verify(
         ),
     ] = None,
     home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
 ) -> None:
     """Check the log: the hash chain, its signed head and the answers it vouches for. Exits 1, with the
-    reason, if an entry was edited, removed, reordered, cut off or forged, or an answer was changed."""
+    reason, if an entry was edited, removed, reordered, cut off or forged, or an answer was changed.
+    Then check that the ledger agrees with the log entry by entry: exits 1 if it says anything the log
+    does not."""
     path = Home(home).audit_path
     try:
         at = audit.parse_checkpoint(checkpoint) if checkpoint is not None else None
@@ -252,6 +264,26 @@ def audit_verify(
         typer.echo(
             f"checkpoint {check.checkpoint} (keep it outside this home; verify --checkpoint checks it)"
         )
+    _verify_ledger(Home(home), ledger_file)
+
+
+def _verify_ledger(h: Home, ledger_file: Path | None) -> None:
+    """The ledger's line, after the log's own: run only once the log has passed its check."""
+    where = ledger_file or ledger.default_path(h)
+    try:
+        mirror = ledger.check(h, ledger_file)
+    except LedgerError as e:
+        _fail(f"BROKEN: {e}")
+    if not mirror.exists:
+        typer.echo(f"no ledger yet at {where}: edgewise ledger sync makes it")
+        return
+    if not mirror.ok:
+        _fail(f"BROKEN: the ledger disagrees with the chain: {mirror.problem} ({where})")
+    behind = (
+        f"; the newest {mirror.behind} are not mirrored yet (edgewise ledger sync)" if mirror.behind else ""
+    )
+    agreed = f"{mirror.mirrored} of {mirror.entries} entries"
+    typer.echo(f"ok: the ledger agrees with the chain, {agreed}{behind} ({where})")
 
 
 AUDIT_SEAL_NEEDS_YES = "Sealing needs a yes: run it in a terminal, or pass --yes after reading what it signs."
@@ -286,6 +318,63 @@ def audit_seal(
     if not after.ok:
         _fail(f"Sealed {count} entries, but the log still fails: {after.reason} ({path})")
     typer.echo(f"Sealed {count} entries; the head names {last[:12]}. edgewise audit verify now passes.")
+
+
+@ledger_app.command("sync")
+def ledger_sync(
+    store: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--store", help="A store the receipts came from (repeat for more). Default data/demo.rl."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Mirror the audit entries the ledger does not hold yet. Only an intact chain is mirrored."""
+    stores = [shipped(p) for p in (store or [Path("data/demo.rl")])]
+    try:
+        done = ledger.sync(Home(home), stores, ledger_file)
+    except LedgerError as e:
+        _fail(str(e))
+    typer.echo(
+        f"ledger: {done.added} new entries ({done.steps} walker steps in {done.walks} walks), "
+        f"{done.entries} in all ({done.path})"
+    )
+
+
+def _table(rows: list[dict[str, object]]) -> None:
+    if not rows:
+        typer.echo("(no rows)")
+        return
+    cols = list(rows[0])
+    cells = [[("" if r.get(c) is None else str(r.get(c))) for c in cols] for r in rows]
+    widths = [max(len(c), *(len(row[i]) for row in cells)) for i, c in enumerate(cols)]
+    typer.echo("  ".join(c.ljust(w) for c, w in zip(cols, widths, strict=True)).rstrip())
+    for row in cells:
+        typer.echo("  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip())
+
+
+@ledger_app.command("touched")
+def ledger_touched(home: HomeOpt = None, ledger_file: LedgerOpt = None) -> None:
+    """Every node any agent was shown, by project and label. A project nobody touched shows 0."""
+    try:
+        _table(ledger.touched_by_project(ledger_file or ledger.default_path(Home(home))))
+    except LedgerError as e:
+        _fail(str(e))
+
+
+@ledger_app.command("query")
+def ledger_query(
+    cypher: Annotated[str, typer.Argument(help="A Cypher statement, run read only.")],
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Run one Cypher statement on the ledger, read only, and print the rows."""
+    try:
+        _table(ledger.query(ledger_file or ledger.default_path(Home(home)), cypher))
+    except LedgerError as e:
+        _fail(str(e))
 
 
 def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_id: str | None = None) -> None:
@@ -714,6 +803,143 @@ def why_not(
                 typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id)}")
     except (StoreError, RegionError, ScopeError, GrantError) as e:
         _fail(str(e))
+
+
+@app.command("ratchet")
+def ratchet_grant(
+    agent: Annotated[str, typer.Option("--agent", help="The agent whose grant to narrow.")],
+    since: Annotated[
+        str,
+        typer.Option(
+            "--since",
+            help="How far back to read its calls: 30d, 7d or 24h. A long window keeps what it needs now "
+            "and then.",
+        ),
+    ] = "30d",
+    scope_id: Annotated[
+        str | None,
+        typer.Option("--scope", help="Which grant, when the agent holds more than one on the store."),
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Issue the narrower grant without asking.")] = False,
+) -> None:
+    """Compare what an agent's grant allows with what it used, and propose a narrower grant. It is issued
+    only on your yes, as a Ratchet attenuation, and the old grant stops working. It learns from the last
+    30 days by default: a grant narrowed to one quiet day would refuse what the agent needs next week. A
+    server loads the narrower grant when it starts."""
+    h = Home(home)
+    path = shipped(store)
+    try:
+        window = ratchet.parse_since(since)
+        with Store.open(path, read_only=True) as st:
+            store_id = st.meta.store_id
+        grants = [
+            g
+            for g in list_grants(h)
+            if g.agent == agent and g.store_id == store_id and scope_id in (None, g.scope_id)
+        ]
+        if not grants:
+            _fail(f"{agent} holds no grant on {store}{f' for the scope {scope_id}' if scope_id else ''}.")
+        if len(grants) > 1:
+            names = ", ".join(sorted(g.scope_id for g in grants))
+            _fail(
+                f"{agent} holds grants for more than one scope on {store} ({names}). Pick one with --scope."
+            )
+        grant = grants[0]
+        status = grant_status(h, grant)
+        if status != "active":
+            _fail(f"The {grant.scope_id} grant of {agent} is {status}, so there is nothing to narrow.")
+        ledger_path = ledger_file or ledger.default_path(h)
+        ledger.sync(h, [path], ledger_path)
+        mirror = ledger.check(h, ledger_path)
+        if not mirror.ok:
+            _fail(
+                f"The ledger disagrees with the audit chain ({mirror.problem}), so the ratchet will not "
+                "learn from it. Run: edgewise audit verify"
+            )
+        found = ratchet.calls(ledger_path, grant, ratchet.now() - window)
+        with Store.open(path, read_only=True) as st:
+            proposal = ratchet.propose(st, grant.scope(), found)
+    except (StoreError, RegionError, ScopeError, GrantError, LedgerError, NarrowingError) as e:
+        _fail(str(e))
+    typer.echo(ratchet.render(proposal, agent, since), nl=False)
+    if proposal.new is None:
+        return
+    question = f"\nIssue this narrower grant to {agent}? The current one stops working."
+    try:
+        agreed = yes or typer.confirm(question, default=False)
+    except typer.Abort:
+        agreed = False
+    if not agreed:
+        typer.echo("Nothing was issued.")
+        return
+    note = (
+        f"Narrowed by edgewise ratchet from what {agent} used in the {ratchet.span_words(since)} "
+        f"to {ratchet.now().date().isoformat()}."
+    )
+    try:
+        narrowed = ratchet.issue(h, path, grant, proposal, note=note)
+    except (StoreError, RegionError, ScopeError, GrantError, NarrowingError) as e:
+        _fail(str(e))
+    typer.echo(
+        f"Issued. {agent}'s grant now covers {len(proposal.after):,} nodes, from {len(proposal.before):,}. "
+        "The old grant is refused from now on. A server loads the narrower grant when it starts, so "
+        f"restart any server {agent} uses: {h.grant_path(agent, narrowed.scope_id)}"
+    )
+
+
+@app.command("ratchet-measure")
+def ratchet_measure(
+    recorded: Annotated[
+        list[Path],
+        typer.Argument(
+            help="Recorded conversations: <question id>.jsonl files, or folders such as a bench run."
+        ),
+    ],
+    store: Annotated[Path, typer.Option("--store", help="The store the agent walked.")] = Path(
+        "data/demo-v2.rl"
+    ),
+    scope_file: Annotated[
+        Path, typer.Option("--scope", help="The scope of the grant the agent walked with.")
+    ] = Path("bench/v2/scope-crew.toml"),
+    questions: Annotated[
+        Path | None,
+        typer.Option("--questions", help="The question file, for the nodes each answer needs."),
+    ] = Path("bench/v2/questions-dev.toml"),
+    arm: Annotated[str, typer.Option("--arm", help="Whose conversations to read in a bench run.")] = "E",
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Also write the result as JSON here.")
+    ] = None,
+) -> None:
+    """Measure the ratchet on recorded walks, with no model call: replay them under the grant they were
+    walked with, learn a narrower grant from their receipts, replay them under it, and compare. Then the
+    same, learning from every other question and replaying the rest. Works on scratch copies only."""
+    from . import ratchet_measure as rm
+    from .bench.arms_v2 import ArmSetup
+
+    if store == ArmSetup.store and not store.exists():
+        _fail(f"There is no store at {store}. Make world v2's store with: edgewise demo generate --world v2")
+    try:
+        conversations = rm.find_conversations(recorded, arm)
+        needs = rm.read_needs(questions) if questions is not None and questions.is_file() else {}
+        result = rm.measure(
+            shipped(store), scope_file, conversations, needs, progress=lambda s: typer.echo(s, err=True)
+        )
+    except (
+        rm.MeasureError,
+        StoreError,
+        RegionError,
+        ScopeError,
+        GrantError,
+        LedgerError,
+        NarrowingError,
+    ) as e:
+        _fail(str(e))
+    typer.echo(rm.report(result), nl=False)
+    if json_out is not None:
+        json_out.write_text(json.dumps(rm.as_json(result), indent=2) + "\n", encoding="utf-8")
 
 
 @app.command("serve")

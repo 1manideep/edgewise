@@ -3,7 +3,9 @@
 Ratchet's broker appends an ALLOW or DENY entry for every call. After a call completes, the gate
 appends a RESULT entry built with ``ratchet_core.build_entry``, so both kinds share one chain. A RESULT
 entry's ``args_digest`` holds the receipt itself as JSON: the session, the node ids and edges that
-came back, the characters, and the budget left. Agent arguments are only ever stored as a hash.
+came back, the characters, and the budget left, and the question's keyed hash. An agent's own words
+are never stored: Ratchet hashes the call arguments with them replaced by keyed digests
+(agent_text.py).
 
 One home's log is written by many processes at once: a stdio server per local client, the HTTP host, and
 the owner's own commands (``share add`` and ``share revoke`` append SHARE and UNSHARE lines). Every writer
@@ -67,6 +69,7 @@ class Receipt(BaseModel):
     reason: str
     token_id: str
     session_id: str | None = None
+    question_hash: str | None = None  # the question's keyed hash; receipts written before it have none
     nodes: list[str] = []
     edges: list[tuple[str, str, str]] = []
     items: int = 0
@@ -122,6 +125,7 @@ def read_receipts(path: str | Path, after: int = 0) -> list[Receipt]:
                     reason=str(rec["reason_code"]),
                     token_id=str(rec["token_id"]),
                     session_id=body.get("session_id"),
+                    question_hash=body.get("question_hash"),
                     nodes=list(body.get("nodes", [])),
                     edges=[tuple(e) for e in body.get("edges", [])],
                     items=int(body.get("items", 0)),
