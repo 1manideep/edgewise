@@ -28,9 +28,11 @@ refused when presented itself, while the narrower token that descends from it ke
 
 Every field of a grant file is a claim until it is checked against the signed token. ``verify_grant`` makes
 the gate's own checks before anything reads a field: the token's signature under this home's key for the
-store, its binding to the key of the agent the file names, and the file's store, scope, digest and region
-against the token's caveats. Every path that takes a grant file (export, ``serve``, a link, a link's view,
-the demo's grants, ``grant list`` and the grants the UI shows) runs it first.
+store, its binding to the key of the agent the file names, the scopes it was narrowed through against
+the narrowings the token pins, and the file's store, scopes, digests and region against the token's
+caveats, in the call the gate itself builds (``Grant.call_args``). Every path that takes a grant file
+(export, ``serve``, a link, a link's view, the demo's grants, ``grant list`` and the grants the UI shows)
+runs it first.
 
 A read grant's tool caveat names the five read tools. A write grant's also names ``remember``, the one
 tool that writes (a note in the shared memory, see memory.py). Which tools a grant has is read from its
@@ -609,7 +611,12 @@ def save_grant(home: Home, grant: Grant) -> str | None:
     scope's grant, names no token to revoke. The read, the revoke (durable, under the revocation store's
     own lock) and the write happen under one lock, so two re-issues at once leave one live token. The old
     token is revoked before the new file is written: a failure in between leaves no working grant, never
-    two. Returns the revoked token id, or None."""
+    two. Returns the revoked token id, or None.
+
+    The revoke goes through the revocation store's one writer (``FileRevocationStore._add``), which keeps
+    the tokens ``edgewise ratchet`` superseded. It runs where a grant is issued (``grant_for_store``,
+    ``grant issue``, ``client add``), never in ``Grant.save``: the ratchet saves a narrowed grant over the
+    file of the token it supersedes, and revoking that token would take down the narrowed one with it."""
     path = home.grant_path(grant.agent, grant.scope_id)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with durable.locked(path.parent):
@@ -699,21 +706,22 @@ def _unverified(home: Home, grant: Grant) -> str | None:
     if bound != identity.fingerprint or grant.fingerprint != identity.fingerprint:
         return f"its token is bound to another agent's key, not {grant.agent}'s"
     try:
-        scope = grant.scope()
+        scopes = [binding.scope() for binding in grant.bindings]
     except ValueError:  # GrantError for a changed text, ScopeError or a TOML error for a broken one
         return "its scope text does not match the scope id and digest it names"
-    if scope.region_id != grant.region_id:
+    if any(s.region_id != b.region_id for s, b in zip(scopes, grant.bindings, strict=True)):
         return "its region does not match its scope"
+    try:
+        grant.check_narrowings()
+    except ValueError:
+        return "the narrowings it records are not the ones its token pins"
     tools = grant.tools
     if not tools:
         return "its token allows no Edgewise tool"
-    # The call the gate builds from this file: its own store, scope, digest and region, and one tool the
-    # token allows. Every action caveat the token carries must hold for it.
-    call = ProposedToolCall(
-        tool_name=tools[0],
-        args={"scope": grant.scope_id, "scope_digest": grant.scope_digest, "region": grant.region_id},
-        resource=_resource(grant.store_id),
-    )
+    # The call the gate builds from this file (Gate.authorize): the store, the scope, digest and region it
+    # was issued for, the digest of each scope it was narrowed to, and one tool the token allows. Every
+    # action caveat the token carries must hold for it.
+    call = ProposedToolCall(tool_name=tools[0], args=grant.call_args(), resource=_resource(grant.store_id))
     if not all(evaluate_caveat(c, call) for c in grant.token.caveats if c.kind in ACTION_CAVEAT_KINDS):
         return "its store, scope, digest or region is not the one its token was signed for"
     return None
@@ -721,8 +729,9 @@ def _unverified(home: Home, grant: Grant) -> str | None:
 
 def verify_grant(home: Home, grant: Grant) -> None:
     """Refuse a grant file the gate would refuse: one whose token is not signed with this home's key for
-    its store, is bound to another key than its agent's, or was signed for another store, scope, digest or
-    region than the file names. It checks what a file can claim, not revocation or expiry (grant_status).
+    its store, is bound to another key than its agent's, was signed for another store, scope, digest or
+    region than the file names, or pins other narrowings than the file records. It checks what a file can
+    claim, not revocation, supersession or expiry (grant_status).
     Raises GrantError; the message says why."""
     why = _unverified(home, grant)
     if why is not None:
