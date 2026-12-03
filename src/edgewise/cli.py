@@ -238,6 +238,16 @@ def demo_generate(
     ] = 1.0,
 ) -> None:
     """Build a made-up demo workspace, the regions of its scopes, and its markdown mirror."""
+    from .demo.firstrun import fetch_model, model_on_disk, quiet_token_nudge, schema_model
+    from .embed import EmbedderUnavailable
+
+    quiet_token_nudge()
+    if world in ("v1", "v2") and not model_on_disk():
+        default = "world-v2.schema.toml" if world == "v2" else "edgewise.schema.toml"
+        try:
+            fetch_model(*schema_model(schema or Path(default)), _say)
+        except (EmbedderUnavailable, SchemaError, OSError) as e:
+            _fail(str(e))
     if world == "v2":
         from .bench.commands import generate_v2_command
 
@@ -1205,7 +1215,8 @@ def host(
         f"  UI           {base}/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
-        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped",
+        f"  Claude Code: claude mcp add --transport http edgewise-scoped {base}/mcp/scoped\n"
+        f"               claude mcp add --transport http edgewise-open {base}/mcp/open",
         err=True,
     )
     uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
@@ -1238,20 +1249,29 @@ def demo(
 
     import uvicorn
 
+    from .demo import generate_v2
+    from .demo.firstrun import fetch_model, model_of, model_on_disk, quiet_token_nudge
     from .demo.seed import ensure_grants, seed
     from .demo.worlds import WORLDS, BuildError, build_v2, clock, store_path
+    from .embed import EmbedderUnavailable
     from .hosted import host_app
 
+    quiet_token_nudge()
     the_world = WORLDS.get(world)
     if the_world is None:
         _fail(f"unknown world {world!r}; the worlds are {', '.join(WORLDS)}")
     path = store_path(the_world, store)
+    if not path.is_file() and not the_world.built:
+        _fail(f"{path}: no such store. Build it with: edgewise demo generate --world {world}")
+    if not model_on_disk():
+        try:
+            fetch_model(*model_of(path, Path(generate_v2.SCHEMA_FILE)), _say)
+        except (EmbedderUnavailable, StoreError, SchemaError, OSError) as e:
+            _fail(str(e))
     if not path.is_file():
-        if not the_world.built:
-            _fail(f"{path}: no such store. Build it with: edgewise demo generate --world {world}")
         _say(
             f"World {world} is not built here yet. Building it once, at {path}: every text is embedded on "
-            "this machine (no key; the embedding model, about 64 MB, downloads the first time)."
+            "this machine, with no key."
         )
         try:
             took = build_v2(path, _say)
@@ -1275,7 +1295,8 @@ def demo(
         f"  UI           {base}/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
-        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped\n"
+        f"  Claude Code: claude mcp add --transport http edgewise-scoped {base}/mcp/scoped\n"
+        f"               claude mcp add --transport http edgewise-open {base}/mcp/open\n"
         f"  Other worlds: edgewise demo {others}"
     )
     if open_browser:
