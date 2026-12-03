@@ -767,8 +767,13 @@ def why_not(
 def ratchet_grant(
     agent: Annotated[str, typer.Option("--agent", help="The agent whose grant to narrow.")],
     since: Annotated[
-        str, typer.Option("--since", help="How far back to read its calls: 7d, 24h or 90m.")
-    ] = "7d",
+        str,
+        typer.Option(
+            "--since",
+            help="How far back to read its calls: 30d, 7d or 24h. A long window keeps what it needs now "
+            "and then.",
+        ),
+    ] = "30d",
     scope_id: Annotated[
         str | None,
         typer.Option("--scope", help="Which grant, when the agent holds more than one on the store."),
@@ -779,7 +784,9 @@ def ratchet_grant(
     yes: Annotated[bool, typer.Option("--yes", help="Issue the narrower grant without asking.")] = False,
 ) -> None:
     """Compare what an agent's grant allows with what it used, and propose a narrower grant. It is issued
-    only on your yes, as a Ratchet attenuation, and the old grant stops working."""
+    only on your yes, as a Ratchet attenuation, and the old grant stops working. It learns from the last
+    30 days by default: a grant narrowed to one quiet day would refuse what the agent needs next week. A
+    server loads the narrower grant when it starts."""
     h = Home(home)
     path = shipped(store)
     try:
@@ -836,8 +843,8 @@ def ratchet_grant(
         _fail(str(e))
     typer.echo(
         f"Issued. {agent}'s grant now covers {len(proposal.after):,} nodes, from {len(proposal.before):,}. "
-        "The old grant is refused from now on. A server that uses it loads the new one when restarted: "
-        f"{h.grant_path(agent, narrowed.scope_id)}"
+        "The old grant is refused from now on. A server loads the narrower grant when it starts, so "
+        f"restart any server {agent} uses: {h.grant_path(agent, narrowed.scope_id)}"
     )
 
 

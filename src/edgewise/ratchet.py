@@ -1,6 +1,6 @@
 """The ratchet: a narrower grant, learned from what an agent actually used. It only ever narrows.
 
-``edgewise ratchet --agent quinn --since 7d`` reads the agent's calls from the ledger (``ledger.py``),
+``edgewise ratchet --agent quinn --since 30d`` reads the agent's calls from the ledger (``ledger.py``),
 compares what its grant allows with what it used, and proposes a narrower rule:
 
 * the kinds of node it was shown,

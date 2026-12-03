@@ -350,6 +350,7 @@ def test_yes_issues_a_narrower_grant_and_the_old_one_stops_working(
     assert "Issue this narrower grant" not in out
     assert out.splitlines()[-1].startswith("Issued. dex's grant now covers ")
     assert "The old grant is refused from now on." in out
+    assert f"A server loads the narrower grant when it starts, so restart any server dex uses: {path}" in out
 
     new = Grant.load(path)
     assert new.scope_id == old.scope_id == "crew"
@@ -357,7 +358,8 @@ def test_yes_issues_a_narrower_grant_and_the_old_one_stops_working(
     assert new.token.root_id == old.token.root_id
     assert new.token.chain[:-1] == old.token.chain
     assert new.scope().region == RegionSpec(start=("Project:OPS",), depth=2)
-    assert new.scope_toml.startswith("# Narrowed by edgewise ratchet from what dex used in the 7 days to ")
+    # The window is the last 30 days unless the owner gives --since.
+    assert new.scope_toml.startswith("# Narrowed by edgewise ratchet from what dex used in the 30 days to ")
     assert (grant_status(fresh, old), grant_status(fresh, new)) == ("revoked", "active")
     assert [g.token_id for g in list_grants(fresh) if g.agent == "dex"] == [new.token_id]
 
