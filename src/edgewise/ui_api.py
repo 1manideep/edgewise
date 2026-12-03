@@ -80,6 +80,9 @@ UNSEALED_ANSWER = (
     "This answer was recorded before answers were sealed, so nothing vouches for it and it is not shown."
 )
 FAILED_STEP = "This step failed."
+# The store's name as a link's view gives it. The owner's own name for a store can say what a link was
+# kept from ("eight projects, one of them private"), so a link is told only that the view is shared.
+LINK_STORE_NAME = "Shared view"
 
 STATIC = Path(__file__).parent / "ui_static"
 NOT_BUILT = """<!doctype html><html><head><meta charset="utf-8"><title>Edgewise</title></head>
@@ -658,7 +661,7 @@ def build_app(
             }
             store = {
                 "id": graph.store_id,
-                "name": graph.schema.store.name,
+                "name": LINK_STORE_NAME,
                 "embedding_model": graph.meta.embedding_model,
             }
             return JSONResponse({"store": store, "labels": labels, "relationships": rels, "scopes": [mine]})
