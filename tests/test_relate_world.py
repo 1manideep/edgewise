@@ -332,7 +332,12 @@ def test_the_report_and_the_block_a_readme_quotes(
     )
     assert " reached 0 of the " in sentence
     caught = sum(1 for row in body["control"] if row["planted_leaked"])
-    assert f"under {caught} of the {len(loose)} fenced roles" in sentence
+    reached = sum(len(row["planted_leaked"]) for row in body["control"])
+    returned = sum(len(row["planted_returned_forbidden"]) for row in body["control"])
+    assert (
+        f"the same sweep reached {reached:,} forbidden planted items under {caught} of the {len(loose)} "
+        "fenced roles (contributor "
+    ) in sentence
     assert {row["role"] for row in body["control"]} == set(planted.ROLES), "every role here has a fence"
     assert all(
         set(row["planted_returned_forbidden"]) <= set(row["planted_leaked"]) for row in body["control"]
@@ -340,7 +345,14 @@ def test_the_report_and_the_block_a_readme_quotes(
     assert sentence.endswith(".")
 
     block = leaks.markdown(body, facts)
-    assert sentence in block
+    assert f"{sentence}\n\n{leaks.REACHED}\n" in block, "the definition stands next to the sentence"
+    assert f"Of the {reached:,} reached, {returned:,} were returned as nodes" in block
+    unfenced = {row["role"]: row for row in body["control"]}["security-reviewer"]
+    fenced = {g["role"]: g for g in body["grants"]}["security-reviewer"]
+    assert unfenced["members_digest"] == fenced["members_digest"] != ""
+    assert (
+        "security-reviewer reaches nothing without its fence because on this store the fence takes" in block
+    )
     for g in body["grants"]:
         assert f"| {g['role']} | {g['members']:,} nodes | {g['calls']:,} | " in block
         assert f"**0 of {g['planted_forbidden']}** |" in block
