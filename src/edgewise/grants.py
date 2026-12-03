@@ -22,6 +22,11 @@ by a Ratchet attenuation: one more argument constraint, ``narrowing_<n>``, equal
 digest. The grant file keeps the scopes it was narrowed from, so the gate can still satisfy the root's
 constraints, and each one is checked to narrow the one before. The token it replaces is superseded:
 refused when presented itself, while the narrower token that descends from it keeps working.
+
+A read grant's tool caveat names the five read tools. A write grant's also names ``remember``, the one
+tool that writes (a note in the shared memory, see memory.py). Which tools a grant has is read from its
+signed token, never from a field of the grant file, and narrowing can drop ``remember`` but nothing can
+add it: Ratchet ANDs a new tool caveat with the old one, so a read grant stays a read grant.
 """
 
 from __future__ import annotations
@@ -46,7 +51,6 @@ from ratchet_core import (
     CaveatKind,
     Decision,
     Ed25519WorkloadIdentity,
-    JsonlAuditSink,
     ProposedToolCall,
     RatchetError,
     RatchetNotNarrowing,
@@ -65,9 +69,12 @@ from ratchet_core import (
     tool_name_caveat,
 )
 
+from .audit import SharedAuditSink
 from .scope import Scope, narrowing_problem
 
 TOOLS = ("find", "walk", "path", "answer", "why")
+WRITE_TOOL = "remember"
+WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 GRANT_VERSION = 2
 NARROWING = "narrowing_"
@@ -318,6 +325,22 @@ class Grant:
         value = extract_expires_at(self.token.caveats)
         return float(value) if value is not None else 0.0
 
+    @property
+    def tools(self) -> tuple[str, ...]:
+        """The Edgewise tools the signed token allows, in protocol order: those every tool caveat on it
+        matches, as Ratchet checks them (the caveats AND together)."""
+        patterns = [c.params.get("pattern") for c in self.token.caveats if c.kind is CaveatKind.TOOL_NAME]
+        return tuple(
+            tool
+            for tool in WRITE_TOOLS
+            if all(isinstance(p, str) and re.fullmatch(p, tool) for p in patterns)
+        )
+
+    @property
+    def can_write(self) -> bool:
+        """Whether this grant may call ``remember``."""
+        return WRITE_TOOL in self.tools
+
     def scope(self) -> Scope:
         """The scope in force: the issued one, or the narrowest. Refuses a scope text that no longer
         matches the token."""
@@ -397,6 +420,11 @@ def _resource(store_id: str) -> str:
     return f"edgewise://{store_id}"
 
 
+def tool_pattern(tools: Sequence[str]) -> str:
+    """The tool caveat's pattern for ``tools``: ``(find|walk|path|answer|why)`` for a read grant."""
+    return "(" + "|".join(re.escape(t) for t in tools) + ")"
+
+
 def issue_grant(
     home: Home,
     *,
@@ -406,8 +434,10 @@ def issue_grant(
     scope_toml: str,
     ttl_seconds: float,
     human: str = "owner",
+    write: bool = False,
 ) -> Grant:
-    """Mint a grant. The scope must already have been compiled against the store's schema."""
+    """Mint a grant. The scope must already have been compiled against the store's schema. A write grant
+    may also leave notes (``remember``); a read grant is exactly the five read tools."""
     if ttl_seconds <= 0:
         raise GrantError("The time to live must be positive.")
     if Scope.from_toml(scope_toml) != scope:
@@ -419,7 +449,7 @@ def issue_grant(
         human_identity=human,
         primary_identity=identity,
         caveats=[
-            tool_name_caveat("(" + "|".join(TOOLS) + ")"),
+            tool_name_caveat(tool_pattern(WRITE_TOOLS if write else TOOLS)),
             resource_caveat(re.escape(_resource(store_id))),
             arg_constraint_caveat("scope", equals=scope.id),
             arg_constraint_caveat("scope_digest", equals=digest),
@@ -444,15 +474,19 @@ def issue_grant(
 def attenuate_grant(
     home: Home, grant: Grant, *, ttl_seconds: float | None = None, tools: Sequence[str] | None = None
 ) -> Grant:
-    """A narrower copy of a grant: a sooner expiry, fewer tools, or both. Never wider."""
+    """A narrower copy of a grant: a sooner expiry, fewer tools, or both. Never wider: asking for a tool
+    the grant does not have (``remember`` on a read grant) is refused, and Ratchet would refuse its calls
+    anyway, since a new tool caveat only ever ANDs with the old one."""
     caveats = []
     if ttl_seconds is not None:
         caveats.append(expires_at_caveat(time.time() + ttl_seconds))
     if tools is not None:
-        unknown = [t for t in tools if t not in TOOLS]
+        unknown = [t for t in tools if t not in WRITE_TOOLS]
         if unknown or not tools:
             raise GrantError(f"Unknown or empty tool list: {', '.join(unknown) or 'none given'}")
-        caveats.append(tool_name_caveat("(" + "|".join(re.escape(t) for t in tools) + ")"))
+        if not set(tools) <= set(grant.tools):
+            raise GrantError("A grant can only be narrowed. Issue a new grant to widen it.")
+        caveats.append(tool_name_caveat(tool_pattern(tools)))
     if not caveats:
         raise GrantError("Say what to narrow: a shorter time to live, fewer tools, or both.")
     try:
@@ -539,7 +573,7 @@ class Gate:
         self.grant = grant
         self.identity = identity
         self.resource = _resource(store_id)
-        self.audit = JsonlAuditSink(home.audit_path)
+        self.audit = SharedAuditSink(home.audit_path)  # other processes append to the same log
         try:
             secret = home.store_secret(store_id)
         except GrantError:
@@ -585,10 +619,11 @@ def grant_for_store(
     ttl_seconds: float,
     human: str = "owner",
     save: bool = True,
+    write: bool = False,
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
-    exist yet, and saves the grant under the home."""
+    exist yet, and saves the grant under the home. ``write`` adds ``remember``."""
     from .region import ensure
     from .scope import compile_scope
     from .store import Store
@@ -609,6 +644,7 @@ def grant_for_store(
         scope_toml=text,
         ttl_seconds=ttl_seconds,
         human=human,
+        write=write,
     )
     if save:
         grant.save(home.grant_path(agent, scope.id))

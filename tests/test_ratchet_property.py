@@ -1,10 +1,10 @@
-"""Property test of the ratchet: random graphs, random grants (with and without a region), random
-receipts. The receipts are an agent's walks under the old grant, in the walker's own receipt layout, mixed
-with receipts that make no sense at all: nodes outside the grant, ids that do not exist, links that were
-never there, refused calls. For every case:
+"""Property test of the ratchet: random graphs, random grants (with and without a region, with and
+without an exclude rule), random receipts. The receipts are an agent's walks under the old grant, in the
+walker's own receipt layout, mixed with receipts that make no sense at all: nodes outside the grant, ids
+that do not exist, links that were never there, refused calls. For every case:
 
 * the proposed scope is a narrowing of the old one (``scope.narrowing_problem``): nothing is added, no
-  start, no depth, no label, no link direction, no field, no budget
+  start, no depth, no label, no link direction, no field, no budget, and the exclude rule stays as it is
 * its region, by a breadth-first search in Python, is inside the old one, and is the ``after`` the
   proposal reports (``before`` likewise is the old region)
 * every node the agent was shown inside the old region is inside the new one
@@ -18,13 +18,16 @@ test_property.py.
 from __future__ import annotations
 
 import tempfile
+from functools import cache
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import pytest
 from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 
-from edgewise import HashEmbedder, Store, ratchet
+from edgewise import HashEmbedder, RegionError, Store, ratchet, region
 from edgewise.ratchet import Call
 from edgewise.scope import CompiledScope, Direction, Scope, compile_scope, narrowing_problem
 from tests.conftest import DIMS
@@ -36,9 +39,11 @@ from tests.test_property import (
     Edge,
     Node,
     allowed_edges,
+    excluded_oracle,
     graphs,
     region_oracle,
     scope_texts,
+    steps,
 )
 
 Walked = tuple[str, str, Direction, str]  # here, link type, direction, there
@@ -164,6 +169,9 @@ def test_the_ratchet_only_narrows_and_keeps_every_walk(
     (nodes, edges), scope_text = world
     old = Scope.from_toml(scope_text)
     old_c = compile_scope(old, SCHEMA)
+    if old_c.start is not None and set(old_c.start) & excluded_oracle(edges, old_c):
+        event("no grant: a start node is excluded, and such a region is refused")
+        return
     before = region_oracle(nodes, edges, old_c)
     found, walked = draw_receipts(data, nodes, edges, old_c, set(before))
     shown = {n for c in found for n in (*c.nodes, *(x for a, _, b in c.edges for x in (a, b)))} & set(before)
@@ -195,6 +203,9 @@ def test_the_ratchet_only_narrows_and_keeps_every_walk(
             event("dropped a start point")
         if new.region.depth < old.region.depth:
             event("took steps off the depth")
+        if old.region.exclude is not None:
+            event("narrowed a grant that keeps nodes out")
+        assert new.region.exclude == old.region.exclude
     if len(new.labels) < len(old.labels):
         event("dropped a kind of node")
     if p.needed:
@@ -219,6 +230,74 @@ def test_the_ratchet_only_narrows_and_keeps_every_walk(
         assert there in members, step
         assert new_c.edge_ok(rel, direction, nodes[here][0], nodes[there][0]), step
         assert (rel, direction, there) in allowed_edges(here, nodes, edges, new_c, members), step
+
+
+def first_shortest_oracle(
+    nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, target: str
+) -> tuple[list[str], list[Edge]] | None:
+    """Every shortest allowed path from a start node to ``target``, listed in full, and the one whose
+    node ids sort first, with the first link between each two of its nodes. None outside the region."""
+    depth_of = region_oracle(nodes, edges, scope)
+    if scope.start is None or target not in depth_of:
+        return None
+
+    @cache
+    def paths(here: str) -> tuple[tuple[str, ...], ...]:
+        if depth_of[here] == 0:
+            return ((here,),)
+        return tuple(
+            (*path, here)
+            for before in sorted(depth_of)
+            if depth_of[before] == (depth_of[here] or 0) - 1
+            and any(there == here for _, _, there in steps(before, nodes, edges, scope))
+            for path in paths(before)
+        )
+
+    best = list(min(paths(target)))
+    links = [
+        min(_canon(a, rel, way, b) for rel, way, there in steps(a, nodes, edges, scope) if there == b)
+        for a, b in pairwise(best)
+    ]
+    return best, links
+
+
+@settings(
+    max_examples=EXAMPLES,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
+)
+@given(world=graphs().flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0]))), data=st.data())
+def test_a_route_is_the_first_of_all_shortest_paths(
+    world: tuple[tuple[dict[str, Node], set[Edge]], str], data: st.DataObject
+) -> None:
+    """``region.route``, the path the ratchet adds when a search showed a node its links do not reach,
+    against every shortest path listed in Python: the same nodes and links, never a step onto an
+    excluded node, and None for a node outside the region."""
+    (nodes, edges), scope_text = world
+    scope = compile_scope(Scope.from_toml(scope_text), SCHEMA)
+    targets = data.draw(st.lists(st.sampled_from(sorted(nodes)), min_size=1, max_size=4, unique=True))
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        Store.open(_store(Path(tmp), nodes, edges), read_only=True) as st_,
+    ):
+        if scope.start is not None and set(scope.start) & excluded_oracle(edges, scope):
+            event("a start node is excluded: refused")
+            with pytest.raises(RegionError, match="inside what the rule excludes"):
+                region.route(st_, scope, targets[0])
+            return
+        for target in targets:
+            got = region.route(st_, scope, target)
+            want = first_shortest_oracle(nodes, edges, scope, target)
+            if want is None:
+                event("no route: outside the region, or no start nodes")
+                assert got is None, target
+                continue
+            event(f"a route of {min(len(want[1]), 3)}{'+' if len(want[1]) >= 3 else ''} steps")
+            if scope.exclude is not None:
+                event("a route around an exclude")
+            assert got is not None, target
+            assert (got.nodes, got.edges) == want, target
+            assert not set(got.nodes) & excluded_oracle(edges, scope)
 
 
 def test_the_strategies_reach_every_kind_of_call() -> None:

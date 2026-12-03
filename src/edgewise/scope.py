@@ -10,6 +10,13 @@ the depth, the labels and the relationship types with their directions. A region
 agent could walk to from a start node within the depth; a scope without ``[region]`` reaches every node
 of its labels. The rule has a digest, and the region id (``<scope id>@<12 hex digits>``) is built from
 it, so every grant of a scope shares one stored region and any change to the rule makes a new one.
+
+A region may also name an ``exclude``: a second, smaller rule (its own start nodes, link types with
+directions, and depth, through any label) whose nodes the region never enters. A crew region over a
+store that also holds the owner's private project is the seven crew projects minus everything the
+private project reaches through ``IN_PROJECT``, ``DECIDED_IN`` and ``FIXES``. Without it, any link
+type the crew may follow (a ticket blocked by a private ticket, a person assigned in both) walks
+straight in.
 """
 
 from __future__ import annotations
@@ -21,7 +28,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -46,13 +53,33 @@ class Limits(BaseModel):
     max_items_per_call: int = Field(default=10, ge=1, le=1000)
 
 
-class RegionSpec(BaseModel):
-    """Where a region starts and how far it reaches. Depth 0 is the start nodes alone."""
+class ExcludeSpec(BaseModel):
+    """What a region never enters: every node this rule reaches from its own start nodes, through its
+    link types in their directions, through any label, in at most ``depth`` steps."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     start: tuple[str, ...] = Field(min_length=1, max_length=MAX_START)
     depth: int = Field(ge=0, le=MAX_DEPTH)
+    relationships: dict[str, Allowed] = Field(default_factory=dict)
+
+
+class RegionSpec(BaseModel):
+    """Where a region starts, how far it reaches, and what it never enters. Depth 0 is the start nodes
+    alone."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    start: tuple[str, ...] = Field(min_length=1, max_length=MAX_START)
+    depth: int = Field(ge=0, le=MAX_DEPTH)
+    exclude: ExcludeSpec | None = None
+
+
+def _pairs(relationships: Mapping[str, Allowed]) -> list[list[str]]:
+    """``{"BLOCKS": "both"}`` as sorted ``[type, direction]`` pairs."""
+    return sorted(
+        [rel, d] for rel, allowed in relationships.items() for d in ("out", "in") if allowed in (d, "both")
+    )
 
 
 class Scope(BaseModel):
@@ -68,23 +95,25 @@ class Scope(BaseModel):
 
     @property
     def rule(self) -> str:
-        """The region rule as canonical JSON: start nodes, depth, labels, and (type, direction) pairs.
+        """The region rule as canonical JSON: start nodes, depth, labels, (type, direction) pairs, and
+        the exclude rule when there is one (left out otherwise, so a rule without one keeps its digest).
 
         Properties and limits are left out on purpose. They change what an agent sees of a node and how
         much it may read, never which nodes exist for it, so they do not change the region.
         """
-        pairs = sorted(
-            [rel, d]
-            for rel, allowed in self.relationships.items()
-            for d in ("out", "in")
-            if allowed in (d, "both")
-        )
-        body = {
+        body: dict[str, Any] = {
             "start": sorted(self.region.start) if self.region else None,
             "depth": self.region.depth if self.region else None,
             "labels": sorted(self.labels),
-            "relationships": pairs,
+            "relationships": _pairs(self.relationships),
         }
+        if self.region is not None and self.region.exclude is not None:
+            ex = self.region.exclude
+            body["exclude"] = {
+                "start": sorted(ex.start),
+                "depth": ex.depth,
+                "relationships": _pairs(ex.relationships),
+            }
         return json.dumps(body, sort_keys=True, separators=(",", ":"))
 
     @property
@@ -112,6 +141,18 @@ class Scope(BaseModel):
 
 
 @dataclass(frozen=True)
+class Exclusion:
+    """A compiled exclude rule: its start nodes, its depth, and the (type, direction) pairs it follows."""
+
+    start: tuple[str, ...]
+    depth: int
+    edges: frozenset[tuple[str, Direction]]
+
+    def types(self, direction: Direction) -> tuple[str, ...]:
+        return tuple(sorted(t for t, d in self.edges if d == direction))
+
+
+@dataclass(frozen=True)
 class CompiledScope:
     id: str
     description: str
@@ -125,6 +166,7 @@ class CompiledScope:
     rule: str
     rule_digest: str
     region_id: str
+    exclude: Exclusion | None = None
 
     def visible_props(self, label: str) -> tuple[str, ...]:
         return self.props.get(label, ())
@@ -190,14 +232,7 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
         if label not in schema.labels:
             raise ScopeError(f"scope {scope.id} names the label {label!r}, which is not in the schema")
 
-    edges: set[tuple[str, Direction]] = set()
-    for rel, allowed in scope.relationships.items():
-        if rel not in schema.relationships:
-            raise ScopeError(f"scope {scope.id} names the relationship {rel!r}, which is not in the schema")
-        if allowed in ("out", "both"):
-            edges.add((rel, "out"))
-        if allowed in ("in", "both"):
-            edges.add((rel, "in"))
+    edges = _edges(scope.id, scope.relationships, schema)
 
     props: dict[str, tuple[str, ...]] = {}
     for label, names in scope.properties.items():
@@ -234,13 +269,14 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
                     f"scope {scope.id}: the start {node_id} is a {start_label}, a label the scope hides"
                 )
         start = tuple(sorted(scope.region.start))
+    exclude = _exclusion(scope, schema)
 
     return CompiledScope(
         id=scope.id,
         description=scope.description,
         schema=schema,
         labels=frozenset(labels),
-        edges=frozenset(edges),
+        edges=edges,
         props=MappingProxyType(props),
         limits=scope.limits,
         start=start,
@@ -248,13 +284,53 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
         rule=scope.rule,
         rule_digest=scope.rule_digest,
         region_id=scope.region_id,
+        exclude=exclude,
     )
+
+
+def _edges(
+    scope_id: str, relationships: Mapping[str, Allowed], schema: Schema, where: str = ""
+) -> frozenset[tuple[str, Direction]]:
+    edges: set[tuple[str, Direction]] = set()
+    for rel, allowed in relationships.items():
+        if rel not in schema.relationships:
+            raise ScopeError(
+                f"scope {scope_id}{where} names the relationship {rel!r}, which is not in the schema"
+            )
+        if allowed in ("out", "both"):
+            edges.add((rel, "out"))
+        if allowed in ("in", "both"):
+            edges.add((rel, "in"))
+    return frozenset(edges)
+
+
+def _exclusion(scope: Scope, schema: Schema) -> Exclusion | None:
+    """Check and compile ``[region.exclude]``. Its start nodes may have any label of the schema (a
+    region may exclude what it could never enter anyway), but none may be a start of the region."""
+    if scope.region is None or scope.region.exclude is None:
+        return None
+    ex = scope.region.exclude
+    if len(set(ex.start)) != len(ex.start):
+        raise ScopeError(f"scope {scope.id} lists an excluded start node twice")
+    for node_id in ex.start:
+        if schema.label_of(node_id) is None:
+            raise ScopeError(
+                f"scope {scope.id}: the excluded start {node_id!r} is not a node id like Project:ORB"
+            )
+        if node_id in scope.region.start:
+            raise ScopeError(f"scope {scope.id}: {node_id} is both a start node and excluded")
+    edges = _edges(scope.id, ex.relationships, schema, where=" (in region.exclude)")
+    return Exclusion(start=tuple(sorted(ex.start)), depth=ex.depth, edges=edges)
 
 
 def link_pairs(scope: Scope) -> frozenset[tuple[str, Direction]]:
     """The (type, direction) pairs a scope allows, ``both`` counted as ``out`` and ``in``."""
+    return _link_set(scope.relationships)
+
+
+def _link_set(relationships: Mapping[str, Allowed]) -> frozenset[tuple[str, Direction]]:
     pairs: set[tuple[str, Direction]] = set()
-    for rel, allowed in scope.relationships.items():
+    for rel, allowed in relationships.items():
         if allowed in ("out", "both"):
             pairs.add((rel, "out"))
         if allowed in ("in", "both"):
@@ -267,8 +343,10 @@ def narrowing_problem(old: Scope, new: Scope) -> str | None:
 
     A narrowing keeps the scope id and allows nothing ``old`` does not: no new label, link direction,
     start node or property, no deeper region, no bigger budget. A region with a start never becomes a
-    start-less one, which would reach every node of its labels. Each of these only removes nodes or
-    fields, so the region and what an agent sees of it can only shrink.
+    start-less one, which would reach every node of its labels, and it keeps out at least what the old
+    region kept out: its exclude rule stays, with the same or more start nodes, depth and link
+    directions. Each of these only removes nodes or fields, so the region and what an agent sees of it
+    can only shrink.
     """
     if new.id != old.id:
         return f"the scope id changed from {old.id} to {new.id}"
@@ -287,6 +365,9 @@ def narrowing_problem(old: Scope, new: Scope) -> str | None:
             return f"it adds the start node {added[0]}"
         if new.region.depth > old.region.depth:
             return f"its depth {new.region.depth} is more than {old.region.depth}"
+        kept_out = _exclude_problem(old.region.exclude, new.region.exclude)
+        if kept_out:
+            return kept_out
     for label in new.labels:
         before = old.properties.get(label)
         after = new.properties.get(label)
@@ -300,6 +381,25 @@ def narrowing_problem(old: Scope, new: Scope) -> str | None:
     for name, value in new.limits.model_dump().items():
         if value > getattr(old.limits, name):
             return f"its {name} {value} is more than {getattr(old.limits, name)}"
+    return None
+
+
+def _exclude_problem(old: ExcludeSpec | None, new: ExcludeSpec | None) -> str | None:
+    """Why ``new`` keeps out less than ``old``, or None. An exclude rule with more start nodes, more
+    depth or more link directions reaches more nodes, so its region can only lose nodes."""
+    if old is None:
+        return None
+    if new is None:
+        return "it drops the exclude rule, so the region could enter what it never entered"
+    gone = sorted(set(old.start) - set(new.start))
+    if gone:
+        return f"it no longer keeps out what {gone[0]} reaches"
+    if new.depth < old.depth:
+        return f"its exclude depth {new.depth} is less than {old.depth}"
+    fewer = sorted(_link_set(old.relationships) - _link_set(new.relationships))
+    if fewer:
+        rel, direction = fewer[0]
+        return f"its exclude rule no longer follows {rel} {direction}"
     return None
 
 

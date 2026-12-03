@@ -149,4 +149,31 @@ export interface NightSkyHandle {
   /** Play the current walk again from the start. */
   replay(): void;
   stats(): SkyStats;
+  /** Where a star is drawn now, in CSS pixels from the sky's top left; null for a star not drawn. */
+  toScreen(id: string): { x: number; y: number } | null;
+}
+
+/**
+ * The sky's view: a layout point (x, y) is drawn at (x·k + tx, y·k + ty) CSS pixels from its top left.
+ * `w`, `h` and `dpr` are the sky's size and pixel ratio, so overlays can match it.
+ */
+export interface SkyView {
+  k: number;
+  tx: number;
+  ty: number;
+  w: number;
+  h: number;
+  dpr: number;
+}
+
+/**
+ * How a walk is inked: the lines walked, the answer's path and the names along the lines, each an
+ * RGB colour and an alpha, and the widths of a walked line and a path line.
+ */
+export interface WalkInk {
+  walked: readonly [Rgb, number];
+  path: readonly [Rgb, number];
+  label: readonly [Rgb, number];
+  width: number;
+  pathWidth: number;
 }

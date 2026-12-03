@@ -44,21 +44,27 @@ FINAL_CLOSE_CODES = frozenset({REPLACED, REFUSED, UNSUPPORTED})
 
 # MCP's own headers all start with mcp- (Mcp-Protocol-Version, Mcp-Session-Id, and since 2026-07-28
 # Mcp-Method, Mcp-Name and Mcp-Param-*, which the server checks against the body), so those pass, with
-# caps. Nothing else does: no cookie, no authorization, no client address.
+# caps. A request also carries its User-Agent, as printable ASCII: an older client that names itself only
+# at initialize is told apart by it, so each such app keeps its own question over the relay exactly as on
+# a direct link. It names the client program, never the person. Nothing else crosses: no cookie, no
+# authorization, no referer or origin, no client address.
 MAX_FORWARDED_HEADERS = 32
 MAX_HEADER_VALUE = 1024
 RESPONSE_TYPES = ("application/json", "text/event-stream")
+PRINTABLE = re.compile(r"[\x20-\x7e]+")
 
 
 def forwarded_headers(pairs: Iterable[tuple[str, str]], *, response: bool = False) -> dict[str, str]:
-    """The headers that cross the relay: content-type (and accept, on a request) and MCP's own."""
+    """What crosses the relay: content-type and MCP's own headers, plus accept and user-agent on a request."""
     plain = ("content-type",) if response else ("content-type", "accept")
     out: dict[str, str] = {}
     for raw_name, value in pairs:
         name = raw_name.lower()
         if not isinstance(value, str) or len(value) > MAX_HEADER_VALUE or len(out) >= MAX_FORWARDED_HEADERS:
             continue
-        if name in plain or (name.startswith("mcp-") and re.fullmatch(r"[a-z0-9-]{5,64}", name)):
+        mcp = name.startswith("mcp-") and re.fullmatch(r"[a-z0-9-]{5,64}", name)
+        agent = name == "user-agent" and not response and PRINTABLE.fullmatch(value)
+        if name in plain or mcp or agent:
             out[name] = value
     return out
 

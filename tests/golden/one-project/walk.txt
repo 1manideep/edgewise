@@ -1,0 +1,75 @@
+# What an agent reads from walk under one-project, on the demo world.
+
+>>> walk('Decision:D-12')
+session X
+Decision:D-12, 1 link:
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time
+
+>>> walk('Decision:D-12', goal='Low impact, but it confuses people every time it happens.')
+session X
+Decision:D-12, 1 link, best first:
+  -DECIDED_IN-> Ticket:QRY-20 | Report scheduler uses local server time | status: done
+
+>>> walk('Ticket:QRY-14')
+session X
+Ticket:QRY-14, 1 link:
+  -IN_PROJECT-> Project:QRY | Exports and reports
+
+>>> walk('Ticket:QRY-14', goal='Low impact, but')
+session X
+Ticket:QRY-14, 1 link, best first:
+  -IN_PROJECT-> Project:QRY | Exports and reports | summary: Exports and scheduled reports: CSV and PDF exports, the report scheduler, and the job queue that runs them.
+
+>>> walk('Ticket:QRY-15')
+session X
+Ticket:QRY-15, 1 link:
+  -IN_PROJECT-> Project:QRY | Exports and reports
+
+>>> walk('Ticket:QRY-15', goal='Currency rounding skips zero amounts')
+session X
+Ticket:QRY-15, 1 link, best first:
+  -IN_PROJECT-> Project:QRY | Exports and reports | summary: Exports and scheduled reports: CSV and PDF exports, the report scheduler, and the job queue that runs them.
+
+>>> walk('Decision:D-33')
+session X
+Decision:D-33, 1 link:
+  -DECIDED_IN-> Ticket:QRY-13 | Report chart breaks on empty results
+
+>>> walk('Decision:D-33', goal='Currency rounding skips')
+session X
+Decision:D-33, 1 link, best first:
+  -DECIDED_IN-> Ticket:QRY-13 | Report chart breaks on empty results | status: cancelled
+
+>>> walk('Decision:D-38')
+session X
+Decision:D-38, 1 link:
+  -DECIDED_IN-> Ticket:QRY-23 | Export email misses the last row
+
+>>> walk('Decision:D-38', goal='table week')
+session X
+Decision:D-38, 1 link, best first:
+  -DECIDED_IN-> Ticket:QRY-23 | Export email misses the last row | status: cancelled
+
+>>> walk('Decision:D-31')
+session X
+Decision:D-31, 1 link:
+  -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals
+
+>>> walk('Decision:D-31', goal='settings fractional')
+session X
+Decision:D-31, 1 link, best first:
+  -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals | status: open
+
+>>> walk('Commit:036cb8be79')
+Error executing tool walk: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.
+
+>>> walk('Ticket:ZZZ-999')
+Error executing tool walk: Unknown node id 'Ticket:ZZZ-999'. Use an id returned earlier in this session.
+
+>>> walk('Decision:D-07')
+Error executing tool walk: Unknown node id 'Decision:D-07'. Use an id returned earlier in this session.
+
+>>> walk('Decision:D-31')
+session X
+Decision:D-31, 1 link:
+  -DECIDED_IN-> Ticket:QRY-26 | CSV export shows the wrong totals

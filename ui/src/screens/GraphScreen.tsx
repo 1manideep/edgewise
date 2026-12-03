@@ -1,14 +1,15 @@
-import { type SkyWalk } from "@manideep/night-sky";
+import { regionColor, type SkyWalk } from "@manideep/night-sky";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import GraphCanvas, { edgeKey } from "../components/GraphCanvas";
 import { GraphSearch, Legend, NodePanel } from "../components/GraphParts";
+import StarCardBody from "../components/StarCardBody";
 import { ErrorBlock, LoadingBlock, Spinner } from "../components/ui";
 import { activeGrant, api, type Agent, type GraphResponse, type SchemaResponse } from "../lib/api";
 import { ON_LINK, withBase } from "../lib/base";
 import { plural } from "../lib/format";
 import { useReceipts } from "../lib/live";
 import { visibleSky } from "../lib/skyView";
-import { graphHref, navigate, type Route } from "../lib/router";
+import { graphHref, navigate, SPEEDS, walkParams, type Route } from "../lib/router";
 import { useFetch } from "../lib/useFetch";
 import { useMedia } from "../lib/useMedia";
 
@@ -32,14 +33,11 @@ function viewpoints(agents: Agent[], schema: SchemaResponse): { agents: Viewpoin
   return { agents: forAgents, scopes };
 }
 
-const SPEEDS = [1, 2, 4];
-
 export default function GraphScreen({ route, schema }: { route: Route; schema: SchemaResponse }) {
   const view = route.query.get("view") ?? "";
   const selected = route.query.get("node");
-  const walkId = route.query.get("walk");
-  const speedParam = Number(route.query.get("speed") ?? 1);
-  const speed = SPEEDS.includes(speedParam) ? speedParam : 1;
+  // `?replay=<id>` is a walk that plays by itself, for a recorded take; `?walk=<id>` shows one.
+  const { walkId, replay: replayMode, speed } = walkParams(route.query);
   const speedId = useId();
   const [replay, setReplay] = useState(0);
   const [progress, setProgress] = useState<{ step: number; steps: number; done: boolean } | null>(null);
@@ -55,6 +53,14 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   const [toolbarH, setToolbarH] = useState(() => (window.matchMedia("(min-width: 900px)").matches ? 104 : 0));
 
   const agents = useFetch((s) => api.agents(s), "agents");
+  const regions = useFetch((s) => api.regions(s), "regions");
+  // A click opens the small card by the star (Mani's 4A); its button opens the full panel.
+  const [details, setDetails] = useState(() => route.query.get("panel") === "1");
+  const lastSelected = useRef(selected);
+  if (lastSelected.current !== selected) {
+    lastSelected.current = selected;
+    if (details) setDetails(false);
+  }
   const vps = useMemo(
     () => (agents.data ? viewpoints(agents.data.agents, schema) : { agents: [], scopes: [] }),
     [agents.data, schema],
@@ -86,7 +92,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     const w = walk.data;
     if (!w || !agents.data || ON_LINK) return;
     if (view !== w.agent && agents.data.agents.some((a) => a.name === w.agent)) {
-      navigate(graphHref({ view: w.agent, walk: walkId, node: selected }), { replace: true });
+      navigate(graphHref({ view: w.agent, walk: walkId, node: selected, speed, replay: replayMode }), { replace: true });
     }
   }, [walk.data, agents.data]);
 
@@ -123,11 +129,12 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           node: patch.node !== undefined ? patch.node : selected,
           walk: patch.walk !== undefined ? patch.walk : walkId,
           speed: patch.speed !== undefined ? patch.speed : speed,
+          replay: replayMode,
         }),
         { replace },
       );
     },
-    [view, selected, walkId, speed],
+    [view, selected, walkId, speed, replayMode],
   );
 
   const onSelect = useCallback((id: string | null) => setQuery({ node: id }), [setQuery]);
@@ -199,6 +206,17 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   // A grant that covers everything draws like the owner view.
   const partial = scoped && (inNodes < data.nodes.length || inEdges < data.edges.length);
   const sky = partial ? visibleSky(data) : { nodes: data.nodes, edges: data.edges, revealFrom: null };
+  // Star-atlas borders (Mani's 1C) in the owner's view: a scoped view already shows only its region.
+  const atlas = (regions.data?.regions ?? [])
+    .filter((r) => r.intact !== false && !scoped)
+    .map((r) => ({
+      id: r.id,
+      name: r.agents.length ? r.agents.map((a) => a.name).join(" · ") : r.scope,
+      rgb: regionColor(r.scope),
+      members: r.members,
+    }));
+  const selectedNode = selected ? data.nodes.find((n) => n.id === selected) : undefined;
+  const panelOpen = Boolean(selected) && details;
   const summary = partial
     ? `Seen as ${current.name}: ${plural(inNodes, "node")} and ${plural(inEdges, "edge")} inside the grant. Nothing outside it is drawn.`
     : `${plural(data.nodes.length, "node")} and ${plural(data.edges.length, "edge")}, all visible ${scoped || ON_LINK ? `to ${current.name}` : "to the owner"}.`;
@@ -207,7 +225,8 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
 
   return (
     <div
-      className={`graph-screen ${selected ? "has-panel" : ""}`}
+      className={`graph-screen ${panelOpen ? "has-panel" : ""}`}
+      data-replay={replayMode ? "" : undefined}
       style={{ "--toolbar-h": `${toolbarH}px` } as CSSProperties}
     >
       <h1 className="sr-only">Graph</h1>
@@ -297,11 +316,24 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
           flash={flash}
           insets={{
             top: walkId ? Math.max(bannerH, toolbarH) : toolbarH,
-            right: selected && wide ? 400 : 0,
+            right: panelOpen && wide ? 400 : 0,
             bottom: legendH + 16,
             left: 0,
           }}
           summary={summary}
+          regions={atlas}
+          card={
+            selected && !details ? (
+              <StarCardBody
+                key={selected}
+                id={selected}
+                label={selectedNode?.label ?? ""}
+                title={nodeTitle}
+                onDetails={() => setDetails(true)}
+              />
+            ) : null
+          }
+          cardLabel={nodeTitle}
         />
         {walkId && (
           <div className="walk-banner" role="status" ref={bannerRef}>
@@ -366,14 +398,14 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
         />
       </div>
 
-      {selected && (
+      {panelOpen && selected && (
         <NodePanel
           key={selected}
           nodeId={selected}
           title={nodeTitle}
           scope={shown.scope}
           viewName={current.name}
-          onClose={() => onSelect(null)}
+          onClose={() => setDetails(false)}
           onPick={pick}
         />
       )}

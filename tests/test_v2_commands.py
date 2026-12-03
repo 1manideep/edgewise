@@ -74,6 +74,12 @@ def test_generate_command_builds_v2(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     digest = graph_digest(world_json(build_world(7, 0.25)))
     assert f"graph digest {digest}" in result.output
+    assert re.search(
+        r"region v2-open@[0-9a-f]{12} \(bench/v2/scope-open\.toml\), [\d,]+ nodes", result.output
+    )
+    assert re.search(
+        r"region v2-crew@[0-9a-f]{12} \(bench/v2/scope-crew\.toml\), [\d,]+ nodes", result.output
+    )
     assert (mirror / "README.md").is_file()
     again = CliRunner().invoke(app, args)
     assert again.exit_code == 1

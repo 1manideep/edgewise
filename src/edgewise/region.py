@@ -14,6 +14,10 @@ nothing, and the region carries no timestamps, so the same rule on the same data
 region. Who may use a region, until when, and whether that was revoked, stays in the home, signed by
 Ratchet.
 
+A rule may name an exclude: a second rule whose nodes the region never enters. The exclude is
+computed first, from its own start nodes, through any label; the region's search then never steps
+onto an excluded node, so it never walks through one either.
+
 A region is a snapshot. Nodes added later stay outside it until ``refresh`` (it fails closed), and
 ``verify`` reports drift. See ``docs/specs/regions-and-protocol-v2.md`` sections 3 to 8.
 """
@@ -21,12 +25,14 @@ A region is a snapshot. Nodes added later stay outside it until ``refresh`` (it 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
-from .query import REGION_LABEL
+from . import shortest
+from .query import REGION_LABEL, shortest_level
 from .schema import IDENT
 from .scope import MAX_DEPTH, CompiledScope, Scope, ScopeError, compile_scope, join_words
 from .store import Store, StoreError
@@ -116,13 +122,78 @@ def step_params(scope: CompiledScope) -> dict[str, list[str]]:
     }
 
 
-# One step through any of ``$types`` in either direction. The schema's types, not "any link": the
-# region's own SEES links join every member through its region node.
-ANY_TYPE = "((x)-[r]-(y) WHERE type(r) IN $types)"
+def exclude_params(store: Store, scope: CompiledScope) -> dict[str, list[str]]:
+    """The parameters of one step of the scope's exclude: its types out and in, and every label."""
+    assert scope.exclude is not None
+    return {
+        "out_types": list(scope.exclude.types("out")),
+        "in_types": list(scope.exclude.types("in")),
+        "labels": sorted(store.schema.labels),
+    }
+
+
+# One allowed step as a quantified path pattern: the region as spec section 6 defines it, which the
+# property tests hold ``compute`` to on small depths (a pattern enumerates trails, so it is too slow to
+# compute or explain a region with; ``_reach`` and ``_shortest`` search level by level instead).
 STEP = (
     "((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) "
     "OR (endNode(r) = x AND type(r) IN $in_types)) AND any(l IN labels(y) WHERE l IN $labels))"
 )
+# An allowed step that never lands on an excluded node: a rule with an exclude walks only these.
+STEP_AVOIDING = STEP[:-1] + " AND NOT y._id IN $excluded)"
+
+
+def _check_present(store: Store, ids: Sequence[str], what: str) -> None:
+    present: set[str] = set()
+    for label, group in _by_label(store, ids).items():
+        rows = store.run(f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {"ids": group})
+        present.update(str(r["id"]) for r in rows)
+    missing = [s for s in ids if s not in present]
+    if missing:
+        raise RegionError(f"The {what} {missing[0]} is not in this store.")
+
+
+def _reach(
+    store: Store,
+    starts: Sequence[str],
+    params: Mapping[str, Any],
+    depth: int,
+    admit: Callable[[str], bool],
+) -> dict[str, int | None]:
+    """Breadth first from ``starts``: node id to its fewest steps, through steps that ``params`` allow
+    and onto nodes that ``admit(id)`` accepts, in at most ``depth`` steps. One statement per level
+    (``query.shortest_level``, as the path searches run it)."""
+    depth_of: dict[str, int | None] = dict.fromkeys(starts, 0)
+    expand = shortest.expander(
+        store.run,
+        store.schema.label_of,
+        params["out_types"],
+        params["in_types"],
+        params["labels"],
+        partial(shortest_level, region=False),
+        by_id=True,
+    )
+    frontier = list(starts)
+    for level in range(1, depth + 1):
+        rows = expand(frontier, back=False, first=level == 1)
+        reached = {there for _, _, there in rows if there not in depth_of and admit(there)}
+        if not reached:
+            break
+        for node_id in reached:
+            depth_of[node_id] = level
+        frontier = sorted(reached)
+    return depth_of
+
+
+def excluded(store: Store, scope: CompiledScope) -> frozenset[str]:
+    """Every node the scope's exclude reaches (none without one). An excluded start node that is not
+    in the store fails, as a missing start does: a typo must never quietly exclude nothing."""
+    if scope.exclude is None:
+        return frozenset()
+    _check_present(store, scope.exclude.start, "excluded start node")
+    params = exclude_params(store, scope)
+    reach = _reach(store, scope.exclude.start, params, scope.exclude.depth, lambda n: True)
+    return frozenset(reach)
 
 
 def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
@@ -131,6 +202,7 @@ def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
     Breadth first, one statement per depth level and label of the frontier, so every lookup uses the
     label's ``_id`` index: linear in the links it touches (158 ms for 7k members in a 100k store). A
     single quantified path pattern enumerates trails, not nodes, and was 9 times slower on a dense rule.
+    With an exclude, its nodes are found first and the search never steps onto one.
     """
     if scope.start is None:
         found: dict[str, int | None] = {}
@@ -139,39 +211,35 @@ def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
                 found[str(row["id"])] = None
         return found
 
-    present: set[str] = set()
-    for label, ids in _by_label(store, scope.start).items():
-        rows = store.run(f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {"ids": ids})
-        present.update(str(r["id"]) for r in rows)
-    missing = [s for s in scope.start if s not in present]
-    if missing:
-        raise RegionError(f"The start node {missing[0]} is not in this store.")
-
-    depth_of: dict[str, int | None] = dict.fromkeys(scope.start, 0)
-    frontier = list(scope.start)
-    params = step_params(scope)
+    avoid = _fence(store, scope)
     assert scope.depth is not None  # a scope with start nodes always has a depth
-    for depth in range(1, scope.depth + 1):
-        reached: set[str] = set()
-        for label, ids in _by_label(store, frontier).items():
-            rows = store.run(
-                f"UNWIND $frontier AS fid MATCH (x:{label} {{_id: fid}})-[r]-(y) "
-                "WHERE ((startNode(r) = x AND type(r) IN $out_types) "
-                "OR (endNode(r) = x AND type(r) IN $in_types)) "
-                "AND any(l IN labels(y) WHERE l IN $labels) "
-                "RETURN DISTINCT y._id AS id",
-                {"frontier": ids, **params},
-            )
-            for row in rows:
-                node_id = str(row["id"])
-                if node_id not in depth_of and store.schema.label_of(node_id) in scope.labels:
-                    reached.add(node_id)
-        if not reached:
-            break
-        for node_id in reached:
-            depth_of[node_id] = depth
-        frontier = sorted(reached)
-    return depth_of
+    return _reach(
+        store,
+        scope.start,
+        step_params(scope),
+        scope.depth,
+        lambda n: n not in avoid and store.schema.label_of(n) in scope.labels,
+    )
+
+
+def _fence(store: Store, scope: CompiledScope) -> frozenset[str]:
+    """What the rule of ``scope`` (one with start nodes) excludes. Fails when a start node is missing
+    or excluded, as a typo must never quietly change a region."""
+    assert scope.start is not None
+    _check_present(store, scope.start, "start node")
+    avoid = excluded(store, scope)
+    inside = [s for s in scope.start if s in avoid]
+    if inside:
+        raise RegionError(f"The start node {inside[0]} is inside what the rule excludes.")
+    return avoid
+
+
+def member_step(store: Store, scope: CompiledScope) -> tuple[str, dict[str, Any]]:
+    """The quantified step that stays on nodes the rule can reach, with its parameters: ``STEP``, or
+    ``STEP_AVOIDING`` and the excluded ids when the rule has an exclude."""
+    if scope.exclude is None:
+        return STEP, step_params(scope)
+    return STEP_AVOIDING, {**step_params(scope), "excluded": sorted(excluded(store, scope))}
 
 
 # Writing and reading -----------------------------------------------------------------------------------
@@ -365,60 +433,52 @@ def _diff(stored: Mapping[str, int | None], fresh: Mapping[str, int | None]) -> 
 # Owner questions ---------------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Route:
-    """A path as node ids and the links between them, each ``(from id, type, to id)``."""
-
-    nodes: list[str]
-    edges: list[tuple[str, str, str]]
-
-    def __len__(self) -> int:
-        return len(self.edges)
-
-    def text(self) -> str:
-        """``Project:ORB <-IN_PROJECT- Ticket:ORB-3 -BLOCKS-> Ticket:ORB-7``: each arrow reads from the
-        node before it."""
-        out = [self.nodes[0]] if self.nodes else []
-        for here, (start, rel, _), there in zip(self.nodes, self.edges, self.nodes[1:], strict=False):
-            arrow = f"-{rel}->" if start == here else f"<-{rel}-"
-            out += [arrow, there]
-        return " ".join(out)
+# A path as node ids and links; ``shortest`` finds it.
+Route = shortest.Route
 
 
-SHORTEST_ROWS = 256
-
-
-def _shortest_from_starts(
-    store: Store, starts: Sequence[str], target: str, step: str, params: Mapping[str, Any], bound: int
+def _shortest(
+    store: Store,
+    starts: Iterable[str],
+    target: str,
+    out: Iterable[str],
+    into: Iterable[str],
+    *,
+    labels: Iterable[str] | None = None,
+    avoid: frozenset[str] = frozenset(),
+    bound: int = MAX_DEPTH,
 ) -> Route | None:
-    """The shortest path from any start node to ``target`` whose every step satisfies ``step``.
+    """The shortest path of at most ``bound`` steps from any start node to ``target``: each step
+    follows a type of ``out`` leaving the node it stands on or a type of ``into`` arriving at it, lands
+    on a label of ``labels`` (any label when None), and never on a node of ``avoid``. Of several, the
+    one whose node ids, then links, sort first, so the owner sees the same path on every run. Breadth
+    first from both ends in the store (``shortest.py``): milliseconds where a quantified path pattern of
+    12 steps took minutes on world v2."""
+    template = partial(shortest_level, region=False)
+    expand = shortest.expander(store.run, store.schema.label_of, out, into, labels, template, by_id=True)
+    return shortest.shortest(expand, starts, target, bound, avoid)
 
-    Of several shortest paths, the one whose node ids sort first, so the owner sees the same path on
-    every run (``ANY SHORTEST`` may pick a different one each time). The rows are capped like the
-    walker's ``path``; with more shortest paths than that, the pick is among the ones returned.
-    """
-    label = store.schema.label_of(target)
-    if label is None or not 0 <= bound <= MAX_DEPTH:
+
+def route(store: Store, scope: CompiledScope, target: str) -> Route | None:
+    """The rule's own shortest path from one of its start nodes to ``target``, or None when its region
+    does not hold ``target`` (or the rule has no start nodes). Every step is one ``compute`` takes: an
+    allowed link onto a node of an allowed label that the rule does not exclude, at most its depth. Of
+    several, the one whose node ids, then links, sort first (``_shortest``), so it is the same on every
+    run. Fails as ``compute`` does on a missing or excluded start node."""
+    if scope.start is None:
         return None
-    if bound == 0:  # Relate refuses a quantifier whose upper bound is 0
-        return Route([target], []) if target in starts else None
-    best: Route | None = None
-    for start_label, ids in _by_label(store, starts).items():
-        rows = store.run(
-            f"MATCH (s:{start_label}) WHERE s._id IN $starts "
-            f"MATCH p = ALL SHORTEST (s) {step}{{0,{bound}}} (n:{_ident(label)} {{_id: $target}}) "
-            "RETURN [x IN nodes(p) | x._id] AS nodes, "
-            "[r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges "
-            f"LIMIT {SHORTEST_ROWS}",
-            {**params, "starts": ids, "target": target},
-        )
-        for row in rows:
-            found = Route(
-                [str(n) for n in row["nodes"]], [(str(a), str(t), str(b)) for a, t, b in row["edges"]]
-            )
-            if best is None or (len(found), found.nodes) < (len(best), best.nodes):
-                best = found
-    return best
+    avoid = _fence(store, scope)
+    assert scope.depth is not None  # a scope with start nodes always has a depth
+    return _shortest(
+        store,
+        scope.start,
+        target,
+        scope.types("out"),
+        scope.types("in"),
+        labels=scope.labels,
+        avoid=avoid,
+        bound=scope.depth,
+    )
 
 
 @dataclass(frozen=True)
@@ -449,7 +509,16 @@ def who_can_see(store: Store, node_id: str, scopes: Mapping[str, CompiledScope])
         scope = scopes.get(region.id)
         path = None
         if scope is not None and region.start is not None and depth is not None:
-            path = _shortest_from_starts(store, region.start, node_id, STEP, step_params(scope), depth)
+            path = _shortest(
+                store,
+                region.start,
+                node_id,
+                scope.types("out"),
+                scope.types("in"),
+                labels=scope.labels,
+                avoid=excluded(store, scope),
+                bound=depth,
+            )
         out.append(Sighting(region, depth, path))
     return out
 
@@ -458,11 +527,15 @@ def why_not(store: Store, scope: CompiledScope, node_id: str) -> str:
     """The first rule of ``scope`` that keeps ``node_id`` out of its region, as one or two sentences.
 
     The checks run in a fixed order and stop at the first that fails: the node exists, its label is
-    allowed, it is a start node, it is reachable from a start node through allowed types ignoring
-    direction, then with directions, then through allowed labels only, then within the depth. Each
-    path check is one shortest path search from the start nodes with one rule relaxed, capped at
-    ``MAX_DEPTH`` steps. When no allowed type reaches the node, one more search through every type
-    names the types a path would need.
+    allowed, the exclude does not reach it, it is a start node, it is reachable from a start node
+    through allowed types ignoring direction, then with directions, then through allowed labels only,
+    then around what the exclude reaches, then within the depth. Each path check is the shortest path
+    from the start nodes with one rule relaxed, capped at ``MAX_DEPTH`` steps. When no allowed type
+    reaches the node, one more search through every type names the types a path would need.
+
+    The checks need fewer searches than rules (see ``_Rules``): a member is searched for with every
+    rule first, any other node with the loosest first, and a path one search finds answers every
+    stricter rule it keeps.
     """
     label = store.schema.label_of(node_id)
     exists = label is not None and bool(
@@ -472,9 +545,17 @@ def why_not(store: Store, scope: CompiledScope, node_id: str) -> str:
         return f"There is no node {node_id} in this store."
     if label not in scope.labels:
         return f"The rule does not allow the label {label}."
-    stored = members(store, scope.region_id)
+    fenced = excluded(store, scope)
+    if scope.exclude is not None and node_id in fenced:
+        never = "and a region never enters what its exclude reaches."
+        if node_id in scope.exclude.start:
+            return f"The rule excludes {node_id}: it is a start node of the exclude, {never}"
+        ex = scope.exclude
+        route = _shortest(store, ex.start, node_id, ex.types("out"), ex.types("in"), bound=ex.depth)
+        assert route is not None  # every excluded node is reached by the exclude's own steps
+        return f"The rule excludes {node_id}: its exclude reaches it ({route.text()}), {never}"
     if scope.start is None:
-        if node_id in stored:
+        if _stored(store, scope, label, node_id) is not None:
             return f"{node_id} is in the region: the rule reaches every {label}."
         return f"{node_id} is allowed by the rule but missing from the stored region. {REFRESH}"
 
@@ -483,37 +564,48 @@ def why_not(store: Store, scope: CompiledScope, node_id: str) -> str:
     types = sorted(scope.all_types)
     if not types:
         return "The rule allows no link types, so only its start nodes are in the region."
-    any_way = _shortest_from_starts(store, scope.start, node_id, ANY_TYPE, {"types": types}, MAX_DEPTH)
-    if any_way is None:
-        anything = _shortest_from_starts(
-            store, scope.start, node_id, ANY_TYPE, {"types": sorted(store.schema.relationships)}, MAX_DEPTH
-        )
-        if anything is None:
-            return f"No start node is linked to {node_id} within {MAX_DEPTH} steps, by any link."
-        needed = sorted({rel for _, rel, _ in anything.edges} - scope.all_types)
-        return (
-            f"No start node reaches {node_id} through the link types the rule allows, even ignoring their "
-            f"directions. The shortest path through any link needs {join_words(needed)}, which the rule "
-            f"does not allow: {anything.text()}."
-        )
-    params = step_params(scope)
-    directed = _shortest_from_starts(
+    out, into = scope.types("out"), scope.types("in")
+    rules = _Rules(
         store,
         scope.start,
         node_id,
-        "((x)-[r]-(y) WHERE (startNode(r) = x AND type(r) IN $out_types) "
-        "OR (endNode(r) = x AND type(r) IN $in_types))",
-        params,
-        MAX_DEPTH,
+        [
+            (out, into, scope.labels, fenced),  # every rule
+            (out, into, scope.labels, frozenset()),  # through what the exclude reaches
+            (out, into, None, frozenset()),  # through any label
+            (types, types, None, frozenset()),  # either way along an allowed type
+        ],
     )
-    if directed is None:
-        wrong = _wrong_way(any_way, scope)
+    stored = _stored(store, scope, label, node_id)
+    if stored is None:
+        rules.loosest_first()
+    allowed = rules.path(0)
+    if allowed is None and (around := rules.path(1)) is not None:
+        first = next(n for n in around.nodes if n in fenced)
         return (
-            f"Every path within {MAX_DEPTH} steps follows a link in a direction the rule does not allow. "
-            f"The shortest: {any_way.text()}; {wrong} goes the wrong way."
+            f"Every path within {MAX_DEPTH} steps passes through a node the rule excludes ({first}). "
+            f"The shortest: {around.text()}."
         )
-    allowed = _shortest_from_starts(store, scope.start, node_id, STEP, params, MAX_DEPTH)
     if allowed is None:
+        any_way = rules.path(3)
+        if any_way is None:
+            everything = sorted(store.schema.relationships)
+            anything = _shortest(store, scope.start, node_id, everything, everything)
+            if anything is None:
+                return f"No start node is linked to {node_id} within {MAX_DEPTH} steps, by any link."
+            needed = sorted({rel for _, rel, _ in anything.edges} - scope.all_types)
+            return (
+                f"No start node reaches {node_id} through the link types the rule allows, even ignoring "
+                f"their directions. The shortest path through any link needs {join_words(needed)}, which "
+                f"the rule does not allow: {anything.text()}."
+            )
+        directed = rules.path(2)
+        if directed is None:
+            wrong = _wrong_way(any_way, scope)
+            return (
+                f"Every path within {MAX_DEPTH} steps follows a link in a direction the rule does not "
+                f"allow. The shortest: {any_way.text()}; {wrong} goes the wrong way."
+            )
         hidden = sorted({lab for n in directed.nodes if (lab := store.schema.label_of(n))} - scope.labels)
         return (
             f"Every path within {MAX_DEPTH} steps passes through a label the rule does not allow "
@@ -522,9 +614,69 @@ def why_not(store: Store, scope: CompiledScope, node_id: str) -> str:
     assert scope.depth is not None  # a scope with start nodes always has a depth
     if len(allowed) > scope.depth:
         return f"{node_id} is {len(allowed)} steps away and the depth is {scope.depth}: {allowed.text()}."
-    if node_id in stored:
-        return f"{node_id} is in the region at depth {stored[node_id]}: {allowed.text()}."
+    if stored is not None:
+        return f"{node_id} is in the region at depth {stored[0]}: {allowed.text()}."
     return f"{node_id} is within the rule ({allowed.text()}) but missing from the stored region. {REFRESH}"
+
+
+class _Rules:
+    """The shortest path to one node under each of a chain of rules, strictest first: each rule is
+    ``(out types, in types, labels or None for any, nodes to avoid)``, and every path a rule keeps, the
+    next one keeps too. A search runs only when no other answers the rule: with no path under a looser
+    rule there is none under this one, and a looser rule's shortest path that keeps this rule is this
+    rule's too (as short as any path this rule keeps, and the first to sort of those both keep)."""
+
+    def __init__(
+        self,
+        store: Store,
+        starts: Iterable[str],
+        target: str,
+        rules: Sequence[tuple[Sequence[str], Sequence[str], Collection[str] | None, frozenset[str]]],
+    ) -> None:
+        self.store, self.starts, self.target, self.rules = store, list(starts), target, rules
+        self.found: dict[int, Route | None] = {}
+
+    def path(self, k: int) -> Route | None:
+        if k not in self.found:
+            looser = next((j for j in range(k + 1, len(self.rules)) if j in self.found), None)
+            route = self.found[looser] if looser is not None else None
+            if looser is not None and (route is None or self._keeps(route, k)):
+                self.found[k] = route
+            else:
+                out, into, labels, avoid = self.rules[k]
+                self.found[k] = _shortest(
+                    self.store, self.starts, self.target, out, into, labels=labels, avoid=avoid
+                )
+        return self.found[k]
+
+    def loosest_first(self) -> None:
+        """Search the loosest rule first: for a node outside the region, whose path most often breaks a
+        rule, one search then answers several."""
+        for k in reversed(range(len(self.rules))):
+            self.path(k)
+
+    def _keeps(self, route: Route, k: int) -> bool:
+        out, into, labels, avoid = self.rules[k]
+        if avoid.intersection(route.nodes):
+            return False
+        for here, (start, rel, _), there in zip(route.nodes, route.edges, route.nodes[1:], strict=False):
+            if rel not in (out if start == here else into):
+                return False
+            if labels is not None and self.store.schema.label_of(there) not in labels:
+                return False
+        return True
+
+
+def _stored(store: Store, scope: CompiledScope, label: str, node_id: str) -> tuple[int | None] | None:
+    """``(depth,)`` when the stored region holds ``node_id``, else None: one member, not all of them."""
+    rows = store.run(
+        f"MATCH (n:{_ident(label)} {{_id: $node}}) MATCH (:{REGION_LABEL} {{id: $id}})-[s:SEES]->(n) "
+        "RETURN s.depth AS depth",
+        {"node": node_id, "id": scope.region_id},
+    )
+    if not rows:
+        return None
+    return (int(rows[0]["depth"]) if rows[0]["depth"] is not None else None,)
 
 
 def _wrong_way(path: Route, scope: CompiledScope) -> str:
@@ -549,11 +701,13 @@ __all__ = [
     "compute",
     "drift",
     "ensure",
+    "excluded",
     "load",
     "members",
     "members_digest",
     "open_region",
     "remove",
+    "route",
     "who_can_see",
     "why_not",
     "write",

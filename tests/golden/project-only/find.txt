@@ -1,0 +1,65 @@
+# What an agent reads from find under project-only, on the demo world.
+
+>>> find('Low impact, but it confuses people every time it happens.')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
+Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium
+
+>>> find('Low impact, but')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:LNT-8 | Search bar is slow to open | status: open | priority: medium
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high
+Ticket:LNT-35 | Session token drains the battery | status: done | priority: lowest
+Ticket:LNT-22 | Note editor has no accessibility label | status: cancelled | priority: medium
+
+>>> find('Currency rounding skips zero amounts')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:TLY-15 | Currency rounding skips zero amounts | status: in progress | priority: medium
+Ticket:TLY-14 | Receipt skips zero amounts | status: in review | priority: medium
+Ticket:TLY-30 | Refund skips zero amounts | status: in review | priority: low
+Ticket:TLY-31 | Card update form skips zero amounts | status: open | priority: low
+Ticket:TLY-24 | Currency rounding is sent twice | status: done | priority: high
+
+>>> find('Currency rounding skips')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:TLY-15 | Currency rounding skips zero amounts | status: in progress | priority: medium
+Ticket:TLY-26 | Currency rounding shows the wrong currency | status: in review | priority: highest
+Ticket:TLY-24 | Currency rounding is sent twice | status: done | priority: high
+Ticket:TLY-36 | Currency rounding ignores the discount | status: in review | priority: lowest
+Ticket:TLY-37 | Currency rounding is wrong for annual plans | status: done | priority: high
+
+>>> find('table week')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:LNT-40 | Share sheet has no accessibility label | status: open | priority: low
+Ticket:QRY-12 | Large CSV export never finishes | status: cancelled | priority: medium
+Ticket:LNT-29 | Fingerprint unlock has no accessibility label | status: done | priority: low
+Ticket:QRY-30 | Download link has no progress indicator | status: backlog | priority: high
+Ticket:LNT-22 | Note editor has no accessibility label | status: cancelled | priority: medium
+
+>>> find('settings fractional')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:LNT-20 | Dark mode for the settings screens | status: done | priority: low
+Ticket:LNT-27 | Settings screen is slow to open | status: done | priority: medium
+Ticket:LNT-34 | Settings screen fails on a slow network | status: open | priority: medium
+Ticket:LNT-18 | Push notification fails on a slow network | status: in progress | priority: highest
+Ticket:TLY-5 | Store money as integer minor units | status: in progress | priority: high
+
+>>> find('Low impact, but it confuses people every time it happens.')
+session X. Budget: 6 hops, 20 nodes, 6000 characters. Region: 123 nodes; Project, Ticket; links IN_PROJECT both, BLOCKS both, DUPLICATES both.
+Ticket:QRY-4 | Audit log export uses the wrong time zone | status: done | priority: high
+Ticket:QRY-14 | Export email times out at the end of the month | status: open | priority: medium
+Ticket:QRY-20 | Report scheduler uses local server time | status: done | priority: medium
+Ticket:QRY-39 | Report chart uses the wrong time zone | status: done | priority: low
+Ticket:QRY-37 | Audit log export goes to the wrong address | status: in progress | priority: medium
+
+>>> find('settings fractional')
+session X
+Ticket:LNT-20 | Dark mode for the settings screens | status: done | priority: low
+Ticket:LNT-27 | Settings screen is slow to open | status: done | priority: medium
+Ticket:LNT-34 | Settings screen fails on a slow network | status: open | priority: medium
+Ticket:LNT-18 | Push notification fails on a slow network | status: in progress | priority: highest
+Ticket:TLY-5 | Store money as integer minor units | status: in progress | priority: high

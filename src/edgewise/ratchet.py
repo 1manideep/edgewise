@@ -242,7 +242,10 @@ class _Reach:
 
 def candidate(old: Scope, labels: Iterable[str], pairs: Iterable[Pair], spec: RegionSpec | None) -> Scope:
     """``old`` with only these labels and link directions, and this region. Everything else is kept:
-    the owner's order, the description, the fields of each kept label, the budgets."""
+    the owner's order, the description, the fields of each kept label, the budgets, and what the old
+    region never enters (its exclude rule), so a narrower rule keeps out all the old one kept out."""
+    if spec is not None and old.region is not None and old.region.exclude is not None:
+        spec = spec.model_copy(update={"exclude": old.region.exclude})
     keep = set(labels)
     allowed = set(pairs)
     rels: dict[str, Any] = {}
@@ -271,7 +274,10 @@ def propose(store: Store, old: Scope, found: Sequence[Call]) -> Proposal:
     schema_links = {
         rel: (tuple(spec.from_), tuple(spec.to)) for rel, spec in store.schema.relationships.items()
     }
-    names = _names(store, old.region.start if old.region else ())
+    names = _names(
+        store,
+        (*old.region.start, *(old.region.exclude.start if old.region.exclude else ())) if old.region else (),
+    )
 
     def nothing(reason: str) -> Proposal:
         return Proposal(old, None, reason, use, before, before, schema_links=schema_links, names=names)
@@ -300,13 +306,13 @@ def propose(store: Store, old: Scope, found: Sequence[Call]) -> Proposal:
 
         # 1. A node shown that the links followed do not reach: add the links and kinds of node on the
         #    grant's own shortest path to it, then look again. Each round adds a whole path, so it ends.
-        step = region.step_params(compiled)
+        #    The path never steps on a node the grant keeps out, as the region's own walk never does.
         while True:
             spec = RegionSpec(start=tuple(sorted(starts)), depth=depth)
             missing = sorted(shown - reach(candidate(old, labels, pairs, spec)).keys())
             if not missing:
                 break
-            route = region._shortest_from_starts(store, sorted(starts), missing[0], region.STEP, step, depth)
+            route = region.route(store, compiled, missing[0])
             if route is None:  # pragma: no cover - every node shown is in the old region
                 raise NarrowingError(f"No allowed path reaches a node the agent was shown ({missing[0]}).")
             for i, (a, t, _) in enumerate(route.edges):
@@ -322,12 +328,19 @@ def propose(store: Store, old: Scope, found: Sequence[Call]) -> Proposal:
                 pairs.discard(pair)
                 needed.discard(pair)
 
-        # 3. The fewest start nodes that still reach every node shown: greedy, ties to the first id.
+        # 3. The fewest start nodes that still reach every node shown: greedy. Of two starts that reach
+        #    as many, the one that reaches them in fewer steps (the depth it needs), then the first id: on
+        #    a deep grant a far start can reach the same nodes, through a far bigger region.
         each = {s: reach(candidate(old, labels, pairs, RegionSpec(start=(s,), depth=depth))) for s in starts}
         left: set[str] = set(shown)
         chosen: list[str] = []
+
+        def gain(s: str) -> tuple[int, int]:
+            covered = left & each[s].keys()
+            return len(covered), -max((each[s][n] or 0 for n in covered), default=0)
+
         while left:
-            best = max(sorted(starts - set(chosen)), key=lambda s: len(left & each[s].keys()))
+            best = max(sorted(starts - set(chosen)), key=gain)
             if not left & each[best].keys():  # pragma: no cover - the starts together reach every node
                 raise NarrowingError("The start nodes do not reach every node the agent was shown.")
             chosen.append(best)
@@ -489,6 +502,12 @@ def render(p: Proposal, agent: str, since: str) -> str:
             )
         else:
             lines.append(f"Steps out from a start point: {p.old.region.depth}, unchanged.")
+        ex = p.old.region.exclude
+        if ex is not None:
+            lines.append(
+                f"Kept out: everything {_join([p.names.get(s, s) for s in ex.start])} reaches within "
+                f"{ex.depth} {'step' if ex.depth == 1 else 'steps'} stays out of its sky, unchanged."
+            )
     else:
         lines.append("No start points: the grant covers every node of its kinds, and still will.")
     lines.append("Fields: unchanged. Receipts say which nodes came back, not which fields were read.")
@@ -542,6 +561,16 @@ def scope_toml(scope: Scope, note: str = "") -> str:
             f"start = {_toml_list(scope.region.start)}",
             f"depth = {scope.region.depth}",
         ]
+        ex = scope.region.exclude
+        if ex is not None:
+            rels = ", ".join(f"{rel} = {json.dumps(d)}" for rel, d in ex.relationships.items())
+            lines += [
+                "",
+                "[region.exclude]",
+                f"start = {_toml_list(ex.start)}",
+                f"depth = {ex.depth}",
+                f"relationships = {{ {rels} }}" if rels else "relationships = {}",
+            ]
     lines += ["", "[limits]"]
     lines += [f"{name} = {value}" for name, value in scope.limits.model_dump().items()]
     text = "\n".join(lines) + "\n"

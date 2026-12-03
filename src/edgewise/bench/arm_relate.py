@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import urllib.request
 from collections.abc import AsyncIterator, Callable
@@ -40,6 +41,7 @@ from .v2 import BASE_PROMPT
 
 RELATE_VERSION = "1.5.0"
 INSTALLER_URL = "https://relatedb.ai/install.sh"
+USER_AGENT = "edgewise-bench (install-relate)"
 DEFAULT_TOOLS = Path(".bench-tools")
 CALL_TIMEOUT = 120.0  # seconds; a statement may ask the server for no bound, the client still waits no longer
 _PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -65,9 +67,15 @@ def binary_path(tools: Path) -> Path:
 
 
 def _download(url: str) -> bytes:
+    """Fetch over https only, verified against certifi's CA bundle (a python.org Python on macOS has no
+    system bundle). The site refuses urllib's default User-Agent, so the request names this tool."""
     if not url.startswith("https://"):
         raise ValueError(f"refusing to download over plain http: {url}")
-    with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 - https only, checked above
+    import certifi
+
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - https only
+    context = ssl.create_default_context(cafile=certifi.where())
+    with urllib.request.urlopen(request, timeout=60, context=context) as response:  # noqa: S310
         return bytes(response.read())
 
 

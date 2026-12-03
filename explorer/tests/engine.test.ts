@@ -20,8 +20,10 @@ import {
 import { GENESIS_HASH, ReceiptLog, UNSIGNED } from "../src/engine/receipts.ts";
 import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/relate.ts";
 import { sha256Hex } from "../src/engine/sha256.ts";
-import { pyRound, rrf } from "../src/engine/walker.ts";
-import { demoBundle, pythonParity, relateDb } from "./helpers.ts";
+import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
+import { compileScope } from "../src/engine/scope.ts";
+import { citedId, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
+import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
   round4: [number, number][];
@@ -31,6 +33,8 @@ interface PythonCases {
   rrf: [string[][], [string, number][]][];
   whitespace: [string, string, string, string[]][];
   sorted: string[];
+  link_types: string[];
+  named_types: [string, string[]][];
 }
 
 let py: PythonCases;
@@ -86,6 +90,45 @@ describe("Python semantics, checked against Python", () => {
     assert.equal(pyLen("a\u{1F600}b"), 3);
     assert.equal(pySlice("a\u{1F600}b", 2), "a\u{1F600}");
     assert.equal(pySlice("abc", 0), "");
+  });
+});
+
+describe("link types a goal names", () => {
+  test("the same types as Python, in the order given, for every goal", () => {
+    assert.ok(py.named_types.length >= 10);
+    for (const [goal, want] of py.named_types) assert.deepEqual(namedTypes(goal, py.link_types), want, goal);
+  });
+
+  test("verb forms meet at one stem; a quoted title and a short word name nothing", () => {
+    for (const w of ["block", "blocks", "blocked", "blocker", "blockers", "blocking"]) assert.equal(stem(w), "block", w);
+    assert.equal(stem("assignee"), "assign");
+    assert.equal(stem("decision"), stem("DECIDED"));
+    assert.equal(stem("bus"), "bus", "three letters always stay");
+    assert.equal(stem("class"), "class", "a double s is not a plural");
+    assert.deepEqual(namedTypes('the ticket "Blocks the export"', ["BLOCKS", "IN_PROJECT"]), []);
+    assert.deepEqual(namedTypes("who is it assigned to", ["IN_PROJECT", "ASSIGNED_TO"]), ["ASSIGNED_TO"]);
+  });
+});
+
+describe("citing by bare key", () => {
+  const s = { seen: new Set(["Ticket:QRY-49", "Ticket:TLY-7", "Doc:TLY-7", "Project:QRY"]) };
+  const refused = (cited: unknown, message: string) =>
+    assert.throws(() => citedId(s, cited), (e: unknown) => e instanceof EdgewiseError && e.message === message);
+
+  test("a returned id is cited as written, and its bare key names it", () => {
+    assert.equal(citedId(s, "Ticket:QRY-49"), "Ticket:QRY-49");
+    assert.equal(citedId(s, "QRY-49"), "Ticket:QRY-49");
+    assert.equal(citedId(s, "QRY"), "Project:QRY");
+  });
+
+  test("a key two returned ids share is named back, not guessed", () => {
+    refused("TLY-7", "'TLY-7' is the key of 2 ids returned in this session (Doc:TLY-7, Ticket:TLY-7); cite one of them in full.");
+  });
+
+  test("anything else gets the one refusal: unseen keys, other cases, labels, empty text", () => {
+    for (const cited of ["QRY-50", "qry-49", "Ticket", "", "Ticket:QRY-4"]) {
+      refused(cited, `You can only cite ids returned in this session; '${cited}' was not.`);
+    }
   });
 });
 
@@ -189,5 +232,68 @@ describe("loading the demo store into Relate", () => {
   test("a bundle in another format is refused", () => {
     const db = new RelateWasm(relateDb());
     assert.throws(() => loadBundle(db, { ...demoBundle(), format: "edgewise-explorer/0" } as unknown as Bundle), /format/);
+  });
+});
+
+describe("regions", () => {
+  const scopeOf = (id: string, schema: ReturnType<typeof demoEngine>["schema"], bundle: Bundle) =>
+    compileScope((bundle.scopes.find((s) => s.scope.id === id) as Bundle["scopes"][number]).scope, schema);
+
+  test("each demo scope's region id is the one Python computes from its rule", () => {
+    const { schema, bundle } = demoEngine();
+    // From the Python engine: CompiledScope.region_id for the committed scope files.
+    const python = { "no-people": "no-people@4d2a7bd34ef8", open: "open@c01172340644", "project-only": "project-only@81c0f9127cc6" };
+    for (const [id, regionId] of Object.entries(python)) {
+      const scope = scopeOf(id, schema, bundle);
+      assert.equal(scope.regionId, regionId);
+      assert.equal(scope.regionId, `${id}@${sha256Hex(scope.rule).slice(0, 12)}`);
+    }
+  });
+
+  test("a start-less region is every node of the allowed labels, written once and checked at open", () => {
+    const { db, schema, bundle } = demoEngine();
+    const scope = scopeOf("no-people", schema, bundle);
+    const [region, wrote] = ensure(db, schema, scope);
+    assert.equal(wrote, true);
+    assert.equal(region.members, 273);
+    assert.deepEqual(ensure(db, schema, scope)[1], false, "the same rule on the same data is not written again");
+    const [, ids] = openRegion(db, scope);
+    assert.equal(ids.size, 273);
+    assert.ok([...ids].every((id) => !id.startsWith("Person:")), "no person is a member");
+    assert.equal(membersDigest(ids), region.members_digest);
+    // A SEES link added behind the region's back fails the digest check at the next open.
+    db.run(`MATCH (g:EwRegion {id: $rid}) MATCH (n:Person) WITH g, n LIMIT 1 CREATE (g)-[:SEES]->(n)`, { rid: scope.regionId });
+    assert.throws(() => openRegion(db, scope), RegionError);
+  });
+
+  test("the second check drops a node joined to the region after open, and the receipt raises REGION_GUARD", () => {
+    const { db, schema, bundle } = demoEngine();
+    const scope = scopeOf("no-people", schema, bundle);
+    const ew = new Walker(db, schema, { agent: "test", scope, store_id: bundle.store.store_id });
+    const clean = ew.find("ZZ-9 guard probe");
+    const before = ew.log.entries[ew.log.entries.length - 1];
+    assert.equal(before ? ReceiptLog.body(before).alarm : "none", undefined);
+    // A ticket the region did not hold when the walker opened, joined to it after: the Cypher join
+    // (layer one) now matches it, the member set loaded at open (layer two) does not.
+    db.run(`CREATE (n:Ticket {_id: "Ticket:ZZ-9", key: "ZZ-9", title: "Guard probe", status: "open", priority: "low"})`, {});
+    db.run(`MATCH (g:EwRegion {id: $rid}) MATCH (n:Ticket {_id: "Ticket:ZZ-9"}) CREATE (g)-[:SEES]->(n)`, { rid: scope.regionId });
+    const joined = db.run(`MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket {_id: "Ticket:ZZ-9"}) RETURN count(n) AS n`, { rid: scope.regionId });
+    assert.equal(joined[0]?.n, 1, "layer one would let it through");
+    const r = ew.find("ZZ-9 guard probe", { session: clean.session_id });
+    assert.ok(r.nodes.every((n) => n.id !== "Ticket:ZZ-9"), "the node is never returned");
+    const entry = ew.log.entries[ew.log.entries.length - 1];
+    assert.ok(entry);
+    const body = ReceiptLog.body(entry);
+    assert.equal(body.alarm, "REGION_GUARD");
+    assert.ok(Number(body.dropped) >= 1, String(body.dropped));
+    assert.equal(entry.reason_code, "OK");
+    assert.equal(ew.log.verify(), null);
+    // The alarm belongs to the call that dropped: a call that drops nothing has none.
+    const member = [...ew.members].find((id) => id.startsWith("Ticket:")) as string;
+    const w = ew.walk(member, { session: clean.session_id });
+    assert.ok(w.edges.every((e) => e.node.id !== "Ticket:ZZ-9"));
+    const next = ew.log.entries[ew.log.entries.length - 1];
+    assert.ok(next);
+    assert.equal(ReceiptLog.body(next).alarm, undefined);
   });
 });

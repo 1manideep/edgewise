@@ -5,16 +5,21 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
+from typer.core import TyperGroup
 
-from . import audit, ledger, ratchet, region
+from . import audit, clients, ledger, memory, ratchet, region, shares
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
+from .export import ExportError, export_region
 from .grants import (
+    Grant,
     GrantError,
     Home,
     grant_for_store,
@@ -42,10 +47,25 @@ grant_app = typer.Typer(no_args_is_help=True, help="Grants: one agent, one scope
 audit_app = typer.Typer(no_args_is_help=True, help="The hash-chained audit log.")
 demo_app = typer.Typer(
     invoke_without_command=True,
-    help="The made-up demo workspace. With no command: the UI on data/demo.rl, with demo agents and walks.",
+    help="The made-up demo worlds. With no command: world v2 on one port, the UI and MCP links, no key.",
 )
 import_app = typer.Typer(no_args_is_help=True, help="Build a store from other data.")
-export_app = typer.Typer(no_args_is_help=True, help="Read a store's graph out.")
+
+
+class _ExportGroup(TyperGroup):
+    """``edgewise export --grant <grant> <out.rl>`` is short for ``edgewise export region ...``."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:  # Any: Typer's context type is private
+        if args and args[0] not in self.commands and args[0] not in ("--help", "-h"):
+            args = ["region", *args]
+        return super().parse_args(ctx, args)
+
+
+export_app = typer.Typer(
+    cls=_ExportGroup,
+    no_args_is_help=True,
+    help="Read a store out: one grant's region as its own store, or the whole graph as JSON.",
+)
 link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: one secret URL per grant.")
 region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
@@ -53,6 +73,9 @@ region_app = typer.Typer(
 bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
 ledger_app = typer.Typer(
     no_args_is_help=True, help="The ledger: the audit chain as a Relate graph you can ask in Cypher."
+)
+client_app = typer.Typer(
+    no_args_is_help=True, help="AI clients: one agent, grant and link each, with a name and a hue for the UI."
 )
 app.add_typer(agent_app, name="agent")
 app.add_typer(grant_app, name="grant")
@@ -65,6 +88,13 @@ app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
 app.add_typer(ledger_app, name="ledger")
 app.add_typer(relay_app, name="relay")
+memory_app = typer.Typer(no_args_is_help=True, help="The shared memory: notes the AI clients leave on nodes.")
+share_app = typer.Typer(
+    no_args_is_help=True, help="Shares: let one AI read the notes another wrote, on nodes it can already see."
+)
+app.add_typer(client_app, name="client")
+app.add_typer(memory_app, name="memory")
+app.add_typer(share_app, name="share")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -115,13 +145,22 @@ def grant_issue(
     store: Annotated[Path, typer.Option(help="The .rl store this grant is for.")] = Path("data/demo.rl"),
     ttl: Annotated[str, typer.Option(help="Time to live, like 8h.")] = "8h",
     human: Annotated[str, typer.Option(help="Who grants it, recorded in the token.")] = "owner",
+    write: Annotated[
+        bool, typer.Option("--write", help="Also allow remember: short notes on nodes it was shown.")
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """Issue a grant and save it under the home folder."""
     h = Home(home)
     try:
         grant = grant_for_store(
-            h, shipped(store), agent=agent, scope_path=shipped(scope), ttl_seconds=parse_ttl(ttl), human=human
+            h,
+            shipped(store),
+            agent=agent,
+            scope_path=shipped(scope),
+            ttl_seconds=parse_ttl(ttl),
+            human=human,
+            write=write,
         )
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
@@ -130,6 +169,8 @@ def grant_issue(
     typer.echo(f"token  {grant.token_id}")
     typer.echo(f"scope  {grant.scope_id}  expires {expires}")
     typer.echo(f"region {grant.region_id}")
+    if grant.can_write:
+        typer.echo(f"tools  {', '.join(grant.tools)}")
 
 
 @grant_app.command("list")
@@ -404,6 +445,53 @@ def export_json(
         typer.echo(text)
     else:
         out.write_text(text + "\n", encoding="utf-8")
+
+
+@export_app.command("region")
+def export_region_cmd(
+    out: Annotated[Path, typer.Argument(help="The .rl file to write.")],
+    grant: Annotated[
+        str, typer.Option(help="A grant file, or an agent that holds one active grant on the store.")
+    ],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """One grant's region as its own .rl file, for a sandboxed or offline agent. The same grant opens it.
+
+    It holds the members with their visible properties, the allowed links between them, and the region."""
+    h = Home(home)
+    try:
+        g, grant_file = _export_grant(grant, shipped(store), h)
+        done = export_region(shipped(store), g, h, out)
+    except (ExportError, GrantError, RegionError, ScopeError, StoreError, OSError) as e:
+        _fail(str(e))
+    total = sum(done.nodes.values())
+    typer.echo(f"{done.path}  region {done.region.id} of {g.agent}'s grant, {total} nodes")
+    typer.echo(f"  nodes: {_counts(done.nodes) if done.nodes else 'none'}")
+    typer.echo(f"  links: {_counts(done.links) if done.links else 'none'}")
+    left_out = [f"{label}.{p}" for label, props in done.hidden.items() for p in props]
+    typer.echo(f"  left out: {', '.join(left_out) if left_out else 'no property'}")
+    typer.echo(f"  serve it: edgewise serve --store {done.path} --grant {grant_file}")
+
+
+def _export_grant(value: str, store: Path, home: Home) -> tuple[Grant, Path]:
+    """The grant ``--grant`` names, and its file: a grant file, or an agent with one grant on the store
+    that is active (or one grant only, whose status the export then reports)."""
+    path = Path(value)
+    if path.is_file():
+        return Grant.load(path), path
+    with Store.open(store, read_only=True) as st:
+        held = [g for g in list_grants(home) if g.agent == value and g.store_id == st.meta.store_id]
+    active = [g for g in held if grant_status(home, g) == "active"]
+    picked = active if active else held
+    if len(picked) == 1:
+        return picked[0], home.grant_path(picked[0].agent, picked[0].scope_id)
+    if not held:
+        _fail(f"{value} is neither a grant file nor an agent with a grant on {store}.")
+    if not active:
+        _fail(f"{value} holds no active grant on {store}; issue a new one to export its region.")
+    files = ", ".join(str(home.grant_path(g.agent, g.scope_id)) for g in active)
+    _fail(f"{value} holds {len(active)} active grants on {store}; pass one grant file: {files}.")
 
 
 # Regions ---------------------------------------------------------------------------------------------
@@ -699,11 +787,11 @@ def ratchet_measure(
         ),
     ],
     store: Annotated[Path, typer.Option("--store", help="The store the agent walked.")] = Path(
-        "data/demo-v2-crew.rl"
+        "data/demo-v2.rl"
     ),
     scope_file: Annotated[
         Path, typer.Option("--scope", help="The scope of the grant the agent walked with.")
-    ] = Path("bench/v2/scope-open.toml"),
+    ] = Path("bench/v2/scope-crew.toml"),
     questions: Annotated[
         Path | None,
         typer.Option("--questions", help="The question file, for the nodes each answer needs."),
@@ -717,10 +805,10 @@ def ratchet_measure(
     walked with, learn a narrower grant from their receipts, replay them under it, and compare. Then the
     same, learning from every other question and replaying the rest. Works on scratch copies only."""
     from . import ratchet_measure as rm
-    from .bench.arm_edgewise_v2 import CREW_STORE
+    from .bench.arms_v2 import ArmSetup
 
-    if store == CREW_STORE and not store.exists():
-        _fail(f"There is no store at {store}. Arm E walks a store of its own: edgewise bench crew-store")
+    if store == ArmSetup.store and not store.exists():
+        _fail(f"There is no store at {store}. Make world v2's store with: edgewise demo generate --world v2")
     try:
         conversations = rm.find_conversations(recorded, arm)
         needs = rm.read_needs(questions) if questions is not None and questions.is_file() else {}
@@ -811,6 +899,272 @@ def link_remove(prefix: str, home: HomeOpt = None) -> None:
     if not removed:
         _fail("No link matches (give at least 8 characters of its hash).")
     typer.echo(f"removed {removed} link{'s' if removed != 1 else ''}")
+
+
+def _expiry(grant: Grant) -> str:
+    return datetime.fromtimestamp(grant.expires_at, UTC).strftime("%Y-%m-%d %H:%M")
+
+
+@client_app.command("add")
+def client_add(
+    name: Annotated[str, typer.Argument(help="Agent name, like claude-code. Created if it does not exist.")],
+    display: Annotated[str, typer.Option(help='How the UI names it, like "Claude Code".')],
+    scope: Annotated[Path, typer.Option(help="Scope file, like scopes/v2/claude-code.toml.")],
+    store: Annotated[Path, typer.Option(help="The .rl store this client reads.")],
+    write: Annotated[
+        bool, typer.Option("--write", help="Also allow remember: short notes on nodes it was shown.")
+    ] = False,
+    ttl_days: Annotated[float, typer.Option("--ttl-days", help="Days until the grant expires.")] = 30,
+    link: Annotated[bool, typer.Option("--link", help="Also make an HTTP link and show it once.")] = False,
+    base_url: Annotated[
+        str, typer.Option(help="Where the HTTP server is reachable, for --link.")
+    ] = "http://127.0.0.1:7480",
+    slot: Annotated[
+        int | None, typer.Option(help="Hue slot 0 to 3 in the UI; the next free one by default.")
+    ] = None,
+    human: Annotated[str, typer.Option(help="Who grants it, recorded in the token.")] = "owner",
+    home: HomeOpt = None,
+) -> None:
+    """Set up one AI client: its agent, a grant on the scope, its name and hue slot, and a link if asked.
+    Running it again keeps the agent's key and slot, renames it, and issues a fresh grant."""
+    from .mcp_server import Links
+
+    h = Home(home)
+    if ttl_days <= 0:
+        _fail("--ttl-days must be positive.")
+    try:
+        clients.place(h, name, display, slot)  # checks the name, display and slot before anything is made
+        grant = grant_for_store(
+            h,
+            shipped(store),
+            agent=name,
+            scope_path=shipped(scope),
+            ttl_seconds=ttl_days * 86400,
+            human=human,
+            write=write,
+        )
+        client = clients.upsert(h, name, display, slot)
+    except (clients.ClientError, GrantError, ScopeError, StoreError, RegionError, OSError) as e:
+        _fail(str(e))
+    where = f"slot {client.slot}" if client.slot is not None else "no slot (all four are taken)"
+    typer.echo(f"client {name}  {client.display}  {where}  {grant.fingerprint[:8]}")
+    typer.echo(f"grant  {h.grant_path(name, grant.scope_id)}")
+    typer.echo(f"region {grant.region_id}")
+    typer.echo(f"tools  {', '.join(grant.tools)}  until {_expiry(grant)} UTC")
+    if link:
+        secret = Links(h).add(h.grant_path(name, grant.scope_id))
+        typer.echo(f"link   {base_url.rstrip('/')}/mcp/{secret}  (shown once; keep it like a password)")
+
+
+@client_app.command("list")
+def client_list(home: HomeOpt = None) -> None:
+    """Each client in slot order, with its grants: scope, region, tools and status."""
+    h = Home(home)
+    try:
+        rows = clients.load(h)
+    except clients.ClientError as e:
+        _fail(str(e))
+    if not rows:
+        typer.echo("No clients yet. Add one with: edgewise client add NAME --display TEXT --scope FILE ...")
+        return
+    fingerprints = dict(list_agents(h))
+    grants = list_grants(h)
+    for c in rows:
+        slot = str(c.slot) if c.slot is not None else "-"
+        typer.echo(f"{slot}  {c.name}  {c.display}  {fingerprints.get(c.name, 'no key')[:8]}")
+        mine = [g for g in grants if g.agent == c.name]
+        if not mine:
+            typer.echo("   no grant")
+        for g in mine:
+            typer.echo(
+                f"   {g.scope_id}  {g.region_id}  {', '.join(g.tools)}  "
+                f"{grant_status(h, g)} until {_expiry(g)} UTC"
+            )
+
+
+@memory_app.command("verify")
+def memory_verify(
+    every: Annotated[bool, typer.Option("--all", help="List every problem, not only the first.")] = False,
+    home: HomeOpt = None,
+) -> None:
+    """Check the memory: the note chain, each note against its remember receipt, and the head file.
+    Exits 1 at the first problem, naming the note."""
+    h = Home(home)
+    try:
+        problems = memory.verify(h)
+    except memory.MemoryBusy as e:
+        _fail(str(e))
+    if not problems:
+        head = memory.read_head(h)
+        count = head[0] if head else 0
+        noun = "note" if count == 1 else "notes"
+        typer.echo(f"ok: {count} {noun}, chain, receipts and head intact ({memory.store_path(h)})")
+        return
+    typer.echo(f"BROKEN: {problems[0]}")
+    rest = problems[1:]
+    if every:
+        for line in rest:
+            typer.echo(line)
+    elif rest:
+        noun = "problem" if len(rest) == 1 else "problems"
+        typer.echo(f"and {len(rest)} more {noun} (edgewise memory verify --all lists every one)")
+    raise typer.Exit(1)
+
+
+NEEDS_YES = "Sharing needs a yes: run it in a terminal, or pass --yes after reading the preview."
+SHARE_FAILS = (shares.ShareError, GrantError, ScopeError, StoreError, RegionError, OSError)
+
+
+def _interactive() -> bool:
+    """Whether a person can answer the share prompt here."""
+    return sys.stdin.isatty()
+
+
+def _and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
+def _preview_lines(h: Home, p: shares.Preview, ends: str) -> list[str]:
+    """The preview ``share add`` prints before the yes (spec sections 3.2 and 3.4): every note the share
+    would show now, text included, how many more stay hidden, and that the reader's region is unchanged."""
+    reader, author = clients.display_name(h, p.reader), clients.display_name(h, p.author)
+    shown, hidden = len(p.would_show), p.outside
+    if shown == 0:
+        lines = [f"{reader} would read no notes by {author} now: none are on nodes {reader} can see."]
+    elif shown == 1:
+        lines = [f"{reader} would read 1 note by {author} now, on a node {reader} can already see:"]
+    else:
+        lines = [
+            f"{reader} would read {shown:,} notes by {author} now, all on nodes {reader} can already see:"
+        ]
+    lines += [f"  {n.ref} on {n.about}, {memory.minute(n.at)}: {memory.quoted(n.text)}" for n in p.would_show]
+    more = "more " if shown else ""
+    if hidden == 1:
+        lines.append(f"1 {more}note by {author} is on a node {reader} cannot see; it stays hidden.")
+    elif hidden:
+        lines.append(
+            f"{hidden:,} {more}notes by {author} are on nodes {reader} cannot see; they stay hidden."
+        )
+    lines.append(
+        f"Notes {author} writes later show too, on nodes {reader} can see, until this share ends on {ends}."
+    )
+    regions = [f"{region_id} ({count:,} nodes)" for region_id, count in p.regions.items()]
+    stays = "region stays" if len(regions) == 1 else "regions stay"
+    lines.append(f"Nothing else changes: {reader}'s {stays} {_and(regions)}.")
+    return lines
+
+
+@share_app.command("add")
+def share_add(
+    reader: Annotated[str, typer.Option(help="The AI that will read the notes, like claude.")],
+    author: Annotated[str, typer.Option(help="The AI whose notes it will read, like chatgpt.")],
+    store: Annotated[Path, typer.Option(help="The .rl store the notes are about.")],
+    ttl_days: Annotated[float, typer.Option("--ttl-days", help="Days until the share ends.")] = 14,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Say yes without the prompt, after reading the preview.")
+    ] = False,
+    human: Annotated[str, typer.Option(help="Who says yes, recorded in the token and the log.")] = "owner",
+    home: HomeOpt = None,
+) -> None:
+    """Let READER read the notes AUTHOR writes, on nodes READER can already see. Prints every note it
+    would show now, then asks for a yes. Nothing is shared without one."""
+    h = Home(home)
+    if ttl_days <= 0:
+        _fail("--ttl-days must be positive.")
+    ttl = ttl_days * 86400
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            preview = shares.preview(h, st, reader=reader, author=author)
+        shares.check_new(h, reader, author)
+    except SHARE_FAILS as e:
+        _fail(str(e))
+    for line in _preview_lines(h, preview, shares.ends_on(time.time() + ttl)):
+        typer.echo(line)
+    if not yes:
+        if not _interactive():
+            _fail(NEEDS_YES)
+        answer = typer.prompt("Share? [y/N]", default="", show_default=False, prompt_suffix=" ")
+        if answer.strip().lower() not in ("y", "yes"):
+            _fail("Not shared.")
+    try:
+        share = shares.issue(
+            h, reader=reader, author=author, store_id=preview.store_id, ttl_seconds=ttl, human=human
+        )
+        shares.add(h, share, human=human)
+    except SHARE_FAILS as e:
+        _fail(str(e))
+    typer.echo(f"Shared {share.id}. Revoke it with: edgewise share revoke {share.id}")
+
+
+@share_app.command("revoke")
+def share_revoke(
+    share_id: Annotated[str, typer.Argument(help="The share, like s-3f9a2c1b (edgewise share list).")],
+    human: Annotated[str, typer.Option(help="Who revokes it, recorded in the log.")] = "owner",
+    home: HomeOpt = None,
+) -> None:
+    """End a share. The reader stops seeing the author's notes on its next call, with no restart."""
+    h = Home(home)
+    try:
+        share = shares.revoke(h, share_id, human=human)
+    except SHARE_FAILS as e:
+        _fail(str(e))
+    reader, author = clients.display_name(h, share.reader), clients.display_name(h, share.author)
+    typer.echo(f"Revoked {share.id}. {reader} stops seeing {author}'s notes on its next call.")
+
+
+def _share_state(share: shares.Share, status: str) -> str:
+    if status == "active":
+        return f"active until {shares.ends_on(share)}"
+    if status == "expired":
+        return f"expired {shares.ends_on(share)}"
+    return status
+
+
+def _used(calls: int, last: float | None) -> str:
+    if not calls or last is None:
+        return "not used yet"
+    at = datetime.fromtimestamp(last, UTC)
+    when = at.strftime("%H:%M" if at.date() == datetime.now(UTC).date() else "%Y-%m-%d %H:%M")
+    return f"used in {calls:,} call{'s' if calls != 1 else ''}, last {when} UTC"
+
+
+def _notes_now(h: Home, st: Store, share: shares.Share) -> str:
+    try:
+        count = len(shares.preview(h, st, reader=share.reader, author=share.author).would_show)
+    except shares.ShareError:
+        return f"no notes now ({share.reader} holds no active grant here)"
+    return f"{count:,} note{'s' if count != 1 else ''} now"
+
+
+@share_app.command("list")
+def share_list(
+    store: Annotated[
+        Path | None, typer.Option(help="Only the shares on this store, with how many notes each shows now.")
+    ] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every share: who reads whose notes, until when, and how often it was used."""
+    h = Home(home)
+    rows = shares.list_shares(h)
+    if not rows:
+        typer.echo("No shares yet. Add one with: edgewise share add --reader NAME --author NAME --store PATH")
+        return
+    status = {s.id: shares.status(h, s) for s in rows}
+    now: dict[str, str] = {}
+    if store is not None:
+        try:
+            with Store.open(shipped(store), read_only=True) as st:
+                rows = [s for s in rows if s.store_id == st.meta.store_id]
+                now = {s.id: _notes_now(h, st, s) for s in rows if status[s.id] == "active"}
+        except SHARE_FAILS as e:
+            _fail(str(e))
+        if not rows:
+            typer.echo(f"No shares on {store}.")
+            return
+    used = shares.uses(h, [s.id for s in rows])
+    for s in rows:
+        details = ", ".join(part for part in (now.get(s.id), _used(*used[s.id])) if part)
+        typer.echo(f"{s.id}  {s.author} -> {s.reader}  {_share_state(s, status[s.id])}  {details}")
 
 
 @bench_app.command("run")
@@ -1069,28 +1423,79 @@ def host(
     uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
 
 
+def _say(line: str) -> None:
+    typer.echo(line, err=True)
+
+
 @demo_app.callback()
 def demo(
     ctx: typer.Context,
-    store: Annotated[Path, typer.Option(help="The demo store.")] = Path("data/demo.rl"),
-    port: Annotated[int, typer.Option(help="UI port.")] = 7470,
+    world: Annotated[
+        str,
+        typer.Option(help="v2: the bench's 3,949-node world, built on first use. v1: the 200-node world."),
+    ] = "v2",
+    store: Annotated[
+        Path | None,
+        typer.Option(help="The world's store (default: data/demo-v2.rl or data/demo.rl, as the world says)."),
+    ] = None,
+    port: Annotated[int, typer.Option(help="The one port: the UI and both MCP links.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = True,
     home: HomeOpt = None,
 ) -> None:
-    """One command for a first look: demo agents and grants, a few walks, and the UI."""
+    """One command, one world, one port: the world's store (built on first use), two demo agents with
+    a few walks each, the UI, and MCP links any client can use. No key."""
     if ctx.invoked_subcommand is not None:
         return
-    from .demo.seed import seed
+    import time
 
+    import uvicorn
+
+    from .demo.seed import ensure_grants, seed
+    from .demo.worlds import WORLDS, BuildError, build_v2, clock, store_path
+    from .hosted import host_app
+
+    the_world = WORLDS.get(world)
+    if the_world is None:
+        _fail(f"unknown world {world!r}; the worlds are {', '.join(WORLDS)}")
+    path = store_path(the_world, store)
+    if not path.is_file():
+        if not the_world.built:
+            _fail(f"{path}: no such store. Build it with: edgewise demo generate --world {world}")
+        _say(
+            f"World {world} is not built here yet. Building it once, at {path}: every text is embedded on "
+            "this machine (no key; the embedding model, about 64 MB, downloads the first time)."
+        )
+        try:
+            took = build_v2(path, _say)
+        except (BuildError, StoreError, RegionError, SchemaError, ValueError, OSError) as e:
+            _fail(f"the world {world} build failed: {e}")
+        size = path.stat().st_size / 1e6
+        _say(f"Built world {world} in {clock(took)}: {path}, {size:.0f} MB. From now on it starts at once.")
     h = Home(home)
-    store = shipped(store)
-    if not store.is_file():
-        _fail(f"{store}: no such store. Build it with: edgewise demo generate --seed 7")
-    if not any(r.decision == "RESULT" for r in audit.read_receipts(h.audit_path)):
-        typer.echo("Setting up two demo agents and walking a few questions (first run only)...", err=True)
-        sessions = seed(h, store, shipped(Path("scopes")))
-        typer.echo(f"{sessions} walks recorded in {h.audit_path}", err=True)
-    _serve_ui(store, h, "127.0.0.1", port, open_browser)
+    started = time.monotonic()
+    sessions = seed(h, path, the_world)
+    if sessions:
+        took = time.monotonic() - started
+        _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
+    grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
+    links = {name: h.grant_path(agent, grants[agent].scope_id) for name, agent in the_world.links.items()}
+    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links)
+    base = f"http://127.0.0.1:{port}"
+    others = ", ".join(f"--world {w}" for w in WORLDS if w != world)
+    _say(
+        f"Edgewise demo, {the_world.about}, on {base}  (Ctrl+C to stop)\n"
+        f"  UI           {base}/\n"
+        f"  MCP, open    {base}/mcp/open\n"
+        f"  MCP, scoped  {base}/mcp/scoped\n"
+        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped\n"
+        f"  Other worlds: edgewise demo {others}"
+    )
+    if open_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.5, lambda: webbrowser.open(base)).start()
+    uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
 
 
 register_bench_v2(bench_app)

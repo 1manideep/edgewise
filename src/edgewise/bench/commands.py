@@ -29,6 +29,23 @@ def _recorded_digest(mirror: Path | None) -> str | None:
     return found.group(1) if found else None
 
 
+def _add_bench_regions(store: Path) -> None:
+    """Store the regions of arms B and E (spec section 15: a store gets its regions after its build),
+    so no conversation has to write one while other arms read the store."""
+    from ..region import RegionError, add
+    from .arm_edgewise_v2 import CREW_SCOPE, OPEN_SCOPE
+
+    files = [f for f in (OPEN_SCOPE, CREW_SCOPE) if f.is_file()]
+    try:
+        added = add(store, files)
+    except RegionError as e:
+        _fail(str(e))
+    for a in added:
+        if a.region is None:
+            _fail(f"{a.file}: {a.note}")
+        typer.echo(f"{store}: region {a.region.id} ({a.file}), {a.region.members:,} nodes")
+
+
 def generate_v2_command(
     *,
     seed: int,
@@ -42,6 +59,7 @@ def generate_v2_command(
 
     The mirror and the canary list are written by default only for seed 7 at scale 1, the world the
     bench runs on, so building a bigger world for timing never overwrites the committed mirror."""
+    from ..demo.worlds import BuildError, Progress, compact, texts_to_embed
     from ..embed import embedder_for
     from ..graphio import dump_store, write_store
     from ..schema import Schema, SchemaError
@@ -66,8 +84,11 @@ def generate_v2_command(
             if not overwrite:
                 _fail(f"{out} already exists; pass --overwrite to replace it")
             out.unlink()
-        typer.echo(f"Building {out} (embedding every text; this takes about a minute)...", err=True)
-        embedder = embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions)
+        typer.echo(f"Building {out} (every text is embedded on this machine; it takes minutes)...", err=True)
+        embedder = Progress(
+            embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions),
+            texts_to_embed(world.workspace, loaded),
+        )
         write_store(world.workspace, out, loaded, embedder, store_id=f"world-v2-seed-{seed}-scale-{scale:g}")
         with Store.open(out) as store:
             stored = generate_v2.graph_digest(dump_store(store))
@@ -78,6 +99,15 @@ def generate_v2_command(
     nodes = sum(len(rows) for rows in data["nodes"].values())
     edges = sum(len(pairs) for pairs in data["edges"].values())
     typer.echo(f"{out}: {nodes:,} nodes, {edges:,} relationships")
+    _add_bench_regions(out)
+    try:
+        compacted = compact(out, lambda line: typer.echo(line.strip()))
+    except BuildError as e:
+        _fail(str(e))
+    if compacted:
+        with Store.open(out) as store:
+            if generate_v2.graph_digest(dump_store(store)) != digest:
+                _fail(f"{out}: the compacted store no longer reads back as {digest}")
     if mirror is not None:
         generate_v2.write_mirror(data, mirror, loaded, canaries=world.canaries, seed=seed)
         typer.echo(f"{mirror}: markdown mirror written")

@@ -1,0 +1,31 @@
+# scopes/v2/quinn.toml: for stores built with world-v2.schema.toml (edgewise demo generate --world v2)
+id = "quinn"
+description = "QA: tickets in Exports and Mobile, their duplicates, the commits that fix them and the decisions made on them. No people, no ticket bodies."
+
+labels = ["Project", "Ticket", "Commit", "Decision"]
+
+[relationships]
+IN_PROJECT = "in"
+DUPLICATES = "both"
+FIXES      = "in"
+DECIDED_IN = "in"
+
+[properties]
+Ticket = ["key", "title", "status", "priority", "updated"]
+
+[region]
+start = ["Project:QRY", "Project:LNT"]
+depth = 2
+
+# Never enter the owner's private Leadership project: the project, its tickets and docs, the decisions
+# made in its tickets and the commits that fix them (docs/specs/bench-v2.md section 3.5).
+[region.exclude]
+start = ["Project:LDR"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

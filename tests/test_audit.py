@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -125,3 +126,134 @@ def test_parse_ttl_rejects(text: str) -> None:
 
     with pytest.raises(typer.BadParameter):
         parse_ttl(text)
+
+
+# Many writers, one chain ------------------------------------------------------------------------------------
+
+APPENDER = """
+import sys
+from ratchet_core import build_entry
+from edgewise.audit import SharedAuditSink
+sink, who, n = SharedAuditSink(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+print("ready", flush=True)
+sys.stdin.readline()
+for i in range(n):
+    sink.append(build_entry(
+        prev_hash=sink.last_hash(), delegation_chain=(who,), tool_name="t", args={"i": i},
+        resource=None, decision="RESULT", reason_code="OK", token_id=who, store_raw_args=True,
+    ))
+"""
+
+
+def _line(sink: Any, n: int) -> None:
+    from ratchet_core import build_entry
+
+    sink.append(
+        build_entry(
+            prev_hash=sink.last_hash(),
+            delegation_chain=("x",),
+            tool_name="t",
+            args={"n": n},
+            resource=None,
+            decision="RESULT",
+            reason_code="OK",
+            token_id="t",
+            store_raw_args=True,
+        )
+    )
+
+
+def test_ratchets_own_sink_breaks_the_chain_when_another_process_appends(tmp_path: Path) -> None:
+    # Why Edgewise has its own sink: Ratchet's remembers the last hash it wrote itself.
+    from ratchet_core import JsonlAuditSink, verify_audit_chain
+
+    path = tmp_path / "audit.jsonl"
+    server = JsonlAuditSink(path)
+    _line(server, 1)
+    _line(JsonlAuditSink(path), 2)  # the owner's command, another process
+    _line(server, 3)
+    assert not verify_audit_chain(path)
+
+
+def test_a_long_running_writer_links_to_the_real_last_line(tmp_path: Path) -> None:
+    from edgewise.audit import SharedAuditSink
+
+    path = tmp_path / "audit.jsonl"
+    server = SharedAuditSink(path)
+    _line(server, 1)
+    _line(SharedAuditSink(path), 2)
+    _line(server, 3)
+    assert verify(path).ok
+    assert len(path.read_text().splitlines()) == 3
+
+
+def test_an_entry_that_went_stale_is_relinked(tmp_path: Path) -> None:
+    from ratchet_core import build_entry
+
+    from edgewise.audit import SharedAuditSink
+
+    path = tmp_path / "audit.jsonl"
+    sink = SharedAuditSink(path)
+    stale = build_entry(
+        prev_hash=sink.last_hash(), delegation_chain=("x",), tool_name="t", args={"n": 0},
+        resource=None, decision="RESULT", reason_code="OK", token_id="t", store_raw_args=True,
+    )  # fmt: skip
+    _line(sink, 1)  # lands between building ``stale`` and appending it
+    sink.append(stale)
+    assert verify(path).ok
+    last = json.loads(path.read_text().splitlines()[-1])
+    assert last["timestamp"] == stale.timestamp  # every field but the link is kept
+    assert last["args_digest"] == stale.args_digest
+    assert last["prev_hash"] != stale.prev_hash
+
+
+def test_the_last_hash_is_read_from_the_end_of_long_lines(tmp_path: Path) -> None:
+    from ratchet_core import build_entry
+
+    from edgewise.audit import TAIL_CHUNK, SharedAuditSink
+
+    path = tmp_path / "audit.jsonl"
+    sink = SharedAuditSink(path)
+    assert sink.last_hash() == "0" * 64
+    for n in range(3):
+        entry = build_entry(
+            prev_hash=sink.last_hash(), delegation_chain=("x",), tool_name="t",
+            args={"pad": "x" * TAIL_CHUNK * n}, resource=None, decision="RESULT", reason_code="OK",
+            token_id="t", store_raw_args=True,
+        )  # fmt: skip
+        sink.append(entry)
+        assert sink.last_hash() == entry.entry_hash
+    path.write_text(path.read_text() + "\n\n")  # trailing blank lines are not entries
+    assert sink.last_hash() == entry.entry_hash
+    assert verify(path).ok
+
+
+def test_four_processes_append_at_once_and_the_chain_holds(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    path = tmp_path / "audit.jsonl"
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", APPENDER, str(path), f"w{i}", "100"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=dict(os.environ),
+        )
+        for i in range(4)
+    ]
+    for p in procs:
+        assert p.stdout is not None
+        assert p.stdout.readline().strip() == "ready"
+    for p in procs:
+        assert p.stdin is not None
+        p.stdin.write("go\n")
+        p.stdin.flush()
+    outs = [p.communicate(timeout=120)[0] for p in procs]
+    assert [p.returncode for p in procs] == [0, 0, 0, 0], outs
+    check = verify(path)
+    assert check.ok
+    assert check.entries == 400

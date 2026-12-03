@@ -116,6 +116,86 @@ def test_the_official_client_walks_a_scoped_region_through_the_relay(
     assert result["version"] == ("2026-07-28" if mode == "auto" else "2025-11-25")
 
 
+class Nameless:
+    """A stateless HTTP client that never sends client info, so only its User-Agent tells it apart."""
+
+    def __init__(self, url: str, agent: str, **extra: str) -> None:
+        self.url, self.headers, self.n = url, {**H, "User-Agent": agent, **extra}, 0
+
+    def text(self, tool: str, **args: Any) -> str:
+        self.n += 1
+        params = {"name": tool, "arguments": args}
+        body = {"jsonrpc": "2.0", "id": self.n, "method": "tools/call", "params": params}
+        r = httpx.post(self.url, json=body, headers=self.headers, timeout=15)
+        assert r.status_code == 200, r.text
+        result = r.json()["result"]
+        assert not result["isError"], result
+        return str(result["content"][0]["text"])
+
+
+def recording(seen: list[dict[str, str]]) -> Any:
+    """Wraps the home base's MCP app to keep the headers of each request that reaches it."""
+
+    def wrap(app: Any) -> Any:
+        async def recorded(scope: Any, receive: Any, send: Any) -> None:
+            if scope["type"] == "http":
+                seen.append({k.decode(): v.decode() for k, v in scope["headers"]})
+            await app(scope, receive, send)
+
+        return recorded
+
+    return wrap
+
+
+IDENTIFYING = {
+    "Cookie": "sid=abc",
+    "Authorization": "Bearer t",
+    "Proxy-Authorization": "Basic dTpw",
+    "X-Forwarded-For": "203.0.113.9",
+    "Forwarded": "for=203.0.113.9",
+    "X-Real-IP": "203.0.113.9",
+    "Referer": "https://example.com/me",
+    "Origin": "https://example.com",
+    "From": "me@example.com",
+}
+
+
+def test_two_nameless_clients_keep_their_own_questions_and_budgets_through_the_relay(
+    relay: RelayThread, store_path: Path, tmp_path: Path
+) -> None:
+    home = make_home(tmp_path / "home", store_path)
+    link = add_relay_link(home, relay.url)
+    seen: list[dict[str, str]] = []
+    with HomeThread(store_path, home, relay.url, wrap=recording(seen), **QUICK) as hb:
+        hb.wait_connected()
+        one = Nameless(link, "agent-one/2.1", **IDENTIFYING)
+        two = Nameless(link, "agent-two/0.9")
+        first = one.text("find", text="CSV export times out")
+        assert "Budget: 8 hops" in first.splitlines()[0]
+        # Without a session, the client's next call joins its own open question and spends from it.
+        walked = one.text("walk", node="Ticket:ATL-1")
+        assert walked.splitlines()[0] == f"session {session_in(first)}"
+        second = two.text("find", text="queue decision")
+        assert session_in(second) != session_in(first)
+        assert "Budget: 8 hops" in second.splitlines()[0]  # its own budget, from the top
+        # One client ending its question leaves the other's open. Each counts only its own three calls.
+        ended = one.text("answer", text="Done.", cites=["Ticket:ATL-1"])
+        assert re.match(rf"session {session_in(first)} ended: 3 calls, \d+ nodes, 1 hop\. ", ended), ended
+        again = two.text("walk", node=node_ids(second)[0])
+        assert again.splitlines()[0] == f"session {session_in(second)}"
+        closed = two.text("answer", text="Done.", cites=[node_ids(second)[0]])
+        assert re.match(rf"session {session_in(second)} ended: 3 calls, \d+ nodes, 1 hop\. ", closed), closed
+        # The same app on another request keeps its lane: a fresh question, not the other client's.
+        third = Nameless(link, "agent-two/0.9").text("find", text="CSV export times out")
+        assert session_in(third) not in (session_in(first), session_in(second))
+    # The home base saw each client's user agent and nothing else that could identify a person.
+    agents = {h.get("user-agent") for h in seen}
+    assert agents == {"agent-one/2.1", "agent-two/0.9"}
+    for headers in seen:
+        assert set(headers) <= {"host", "content-type", "accept", "user-agent"}, headers
+        assert headers["host"] == "127.0.0.1"
+
+
 MODERN = "2026-07-28"
 
 

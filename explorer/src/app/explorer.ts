@@ -6,10 +6,11 @@ import type { Edge } from "../engine/provenance.ts";
 import { sorted } from "../engine/py.ts";
 import { ReceiptLog, type ReceiptEntry } from "../engine/receipts.ts";
 import { Graph, type NodeDetail, type ViewEdge, type ViewNode } from "../engine/region.ts";
+import { render } from "../engine/render.ts";
 import { loadBundle, type Bundle, type Db, type DemoQuestion, type LoadReport, type StoreMeta } from "../engine/relate.ts";
 import { Schema } from "../engine/schema.ts";
 import { compileScope, type Allowed, type CompiledScope, type Limits } from "../engine/scope.ts";
-import { EdgewiseError, MEANING_OFF, Walker, type Budget } from "../engine/walker.ts";
+import { EdgewiseError, MEANING_OFF, Walker, type Session, type AnyResult, type Budget, type Opening } from "../engine/walker.ts";
 
 export const AGENT = "explorer";
 
@@ -56,15 +57,14 @@ export interface Region {
   edges: ViewEdge[];
 }
 
+/** One call of the five protocol v2 tools, with the arguments an MCP client sends. A call names no
+ * session: the page asks as one agent, on its open question, and a call after an answer starts a new one. */
 export type Call =
-  | { op: "begin"; question: string }
-  | { op: "find"; text: string; labels?: string[] | null; k?: number }
-  | { op: "neighbors"; node_id: string; types?: string[] | null }
-  | { op: "next_hop"; node_id: string; goal: string; k?: number }
+  | { op: "find"; text: string; goal?: string | null; labels?: string[] | null; k?: number | null }
+  | { op: "walk"; node: string; goal?: string | null; types?: string[] | null; k?: number | null }
   | { op: "path"; from_id: string; to_id: string; max_hops?: number }
   | { op: "answer"; text: string; cites: string[] }
-  | { op: "why"; answer_id: string }
-  | { op: "end" };
+  | { op: "why"; answer_id: string };
 
 export interface Receipt {
   index: number;
@@ -77,14 +77,27 @@ export interface Receipt {
 
 export interface Outcome {
   call: Call;
-  result: unknown;
+  result: AnyResult | null;
+  /** Exactly what the agent reads: the rendered result, or the tool error a refusal becomes. */
+  text: string;
   error: string | null;
   receipt: Receipt | null;
   budget: Budget | null;
   limits: Limits;
+  /** What the question had been shown, and the links it walked, by the end of this call. */
   seen: string[];
   walked: Edge[];
+  /** The question this call belonged to, or null when there was none. */
   session: string | null;
+  /** The question was answered: the next call starts a new one. */
+  ended: boolean;
+  /** The budget and region a question's first result states. */
+  opening: Opening | null;
+}
+
+/** The text a model reads when a tool call is refused, as the MCP server raises it. */
+export function refusalText(tool: string, message: string): string {
+  return `Error executing tool ${tool}: ${message}`;
 }
 
 export interface Receipts {
@@ -107,7 +120,8 @@ function receiptOf(entry: ReceiptEntry, index: number): Receipt {
 interface Agent {
   scope: CompiledScope;
   walker: Walker;
-  session: string | null;
+  /** The question the page is on. Kept after its answer ends it, so what it saw still shows. */
+  question: Session | null;
 }
 
 export class Explorer {
@@ -129,7 +143,7 @@ export class Explorer {
 
   private reset(id: string, scope: CompiledScope): void {
     const grant = { agent: AGENT, scope, store_id: this.bundle.store.store_id };
-    this.agents.set(id, { scope, walker: new Walker(this.db, this.schema, grant), session: null });
+    this.agents.set(id, { scope, walker: new Walker(this.db, this.schema, grant), question: null });
   }
 
   private agent(scopeId: string): Agent {
@@ -199,56 +213,50 @@ export class Explorer {
     return this.graph.node(nodeId, this.agent(scopeId).scope);
   }
 
-  /** The calls a demo question's written walk makes, with the per-call limit of this scope. */
+  /** The calls a demo question's written walk makes, as the parity export makes them: no begin, since a
+   * question starts at its first call. */
   plan(scopeId: string, questionId: string): { question: DemoQuestion; calls: Call[] } {
+    this.agent(scopeId);
     const question = this.bundle.questions.find((q) => q.id === questionId);
     if (question === undefined) throw new Error(`no question ${questionId}`);
-    const k = Math.min(5, this.agent(scopeId).scope.limits.max_items_per_call);
-    const calls: Call[] = [{ op: "begin", question: question.question }];
+    const calls: Call[] = [];
     for (const step of question.walk) {
-      if (step.find !== undefined) calls.push({ op: "find", text: step.find, k });
-      else if (step.neighbors !== undefined) calls.push({ op: "neighbors", node_id: step.neighbors, types: step.types ?? null });
+      if (step.find !== undefined) calls.push({ op: "find", text: step.find });
+      else if (step.neighbors !== undefined) calls.push({ op: "walk", node: step.neighbors, types: step.types?.length ? step.types : null });
     }
     return { question, calls };
   }
 
-  /** Run one call as this scope's agent. Refusals come back as an error string, as the agent sees them. */
-  call(scopeId: string, call: Call): Outcome {
+  /** Run one call as this scope's agent. A refusal comes back as an error, with the text the agent reads. */
+  call(scopeId: string, call: Call, question: string | null = null): Outcome {
     const agent = this.agent(scopeId);
     const ew = agent.walker;
     const before = ew.log.entries.length;
-    let result: unknown = null;
+    if (call.op !== "why") {
+      const q = agent.question;
+      // A question starts at its first call. The page starts it by name, so it can keep the session
+      // after the answer ends it; the walker then sees exactly the calls an agent would make.
+      if (q === null || q.ended || ew.peek(q.id) === undefined) agent.question = ew.start(question, AGENT);
+    }
+    const session = agent.question?.id ?? null;
+    let result: AnyResult | null = null;
     let error: string | null = null;
     try {
-      const sid = agent.session ?? "";
       switch (call.op) {
-        case "begin": {
-          const s = ew.begin(call.question);
-          agent.session = s.id;
-          result = { session_id: s.id, question: s.question, budget: s.budget };
-          break;
-        }
         case "find":
-          result = ew.find(sid, call.text, call.labels ?? null, call.k ?? 5);
+          result = ew.find(call.text, { goal: call.goal ?? null, labels: call.labels ?? null, k: call.k ?? null, session });
           break;
-        case "neighbors":
-          result = ew.neighbors(sid, call.node_id, call.types ?? null);
-          break;
-        case "next_hop":
-          result = ew.nextHop(sid, call.node_id, call.goal, call.k ?? 5);
+        case "walk":
+          result = ew.walk(call.node, { goal: call.goal ?? null, types: call.types ?? null, k: call.k ?? null, session });
           break;
         case "path":
-          result = ew.path(sid, call.from_id, call.to_id, call.max_hops ?? 4);
+          result = ew.path(call.from_id, call.to_id, { max_hops: call.max_hops ?? 4, session });
           break;
         case "answer":
-          result = ew.answer(sid, call.text, call.cites);
+          result = ew.answer(call.text, call.cites, { session });
           break;
         case "why":
           result = ew.why(call.answer_id);
-          break;
-        case "end":
-          result = ew.end(sid);
-          agent.session = null;
           break;
       }
     } catch (e) {
@@ -256,24 +264,21 @@ export class Explorer {
       error = e.message;
     }
     const entry = ew.log.entries.length > before ? ew.log.entries[ew.log.entries.length - 1] : undefined;
-    const session = agent.session ? this.sessionState(agent) : null;
+    const q = agent.question;
     return {
       call,
       result,
+      text: result !== null ? render(result, this.schema) : refusalText(call.op, error ?? ""),
       error,
       receipt: entry ? receiptOf(entry, ew.log.entries.length - 1) : null,
-      budget: session?.budget ?? null,
+      budget: q?.budget ?? null,
       limits: agent.scope.limits,
-      seen: session?.seen ?? [],
-      walked: session?.walked ?? [],
-      session: agent.session,
+      seen: q ? sorted(q.seen) : [],
+      walked: q ? q.steps.flatMap((st) => st.edges) : [],
+      session: q?.id ?? null,
+      ended: q?.ended ?? false,
+      opening: result !== null && "opening" in result ? result.opening : null,
     };
-  }
-
-  private sessionState(agent: Agent): { budget: Budget; seen: string[]; walked: Edge[] } | null {
-    const s = agent.walker.peek(agent.session ?? "");
-    if (s === undefined) return null;
-    return { budget: s.budget, seen: sorted(s.seen), walked: s.steps.flatMap((st) => st.edges) };
   }
 
   receipts(scopeId: string): Receipts {
@@ -292,7 +297,7 @@ export class Explorer {
     return copy.verify();
   }
 
-  /** Start this scope's agent over: a new grant, no sessions, an empty receipt log. */
+  /** Start this scope's agent over: a new grant, no questions, an empty receipt log. */
   restart(scopeId: string): void {
     this.reset(scopeId, this.agent(scopeId).scope);
   }

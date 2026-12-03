@@ -1179,6 +1179,61 @@ button.mark:hover:not(:disabled) {
   color: var(--critical);
 }
 
+/* The exact text the agent read for this call, folded away until asked for. */
+.reads summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.reads summary::-webkit-details-marker {
+  display: none;
+}
+
+.reads summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.2px solid currentColor;
+  border-bottom: 1.2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 200ms var(--ease);
+}
+
+.reads[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.reads summary:hover {
+  color: var(--muted);
+}
+
+.reads pre {
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--ink);
+  border-radius: 12px;
+  overflow-x: auto;
+  color: var(--body);
+  font-size: 12px;
+  line-height: 1.6;
+  /* One line per node, wrapped to the panel rather than scrolled sideways. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reads summary::before {
+    transition: none;
+  }
+}
+
 .note {
   margin-top: 6px;
   color: var(--warning);

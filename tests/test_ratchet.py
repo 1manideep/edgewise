@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 from edgewise import ledger, ratchet, region
 from edgewise.cli import app
-from edgewise.demo.generate_v2 import homes
+from edgewise.demo.generate_v2 import homes, private_ids
 from edgewise.grants import (
     Gate,
     Grant,
@@ -38,14 +38,24 @@ from edgewise.grants import (
 from edgewise.ledger import Ledger
 from edgewise.ratchet import Call, NarrowingError, Proposal
 from edgewise.region import RegionError
-from edgewise.scope import RegionSpec, Scope, compile_scope, narrowing_problem
+from edgewise.scope import ExcludeSpec, RegionSpec, Scope, compile_scope, narrowing_problem
 from edgewise.store import Store
-from edgewise.walker import Edgewise, EdgewiseDenied
-from tests.conftest import SCOPES
-from tests.test_ledger_safety import BLOCKER, BLOCKER_TITLE, OPEN_SCOPE, World, build_crew_world, crew_walks
+from edgewise.walker import Edgewise, EdgewiseDenied, EdgewiseError
+from tests.conftest import ROOT, SCOPES
+from tests.test_ledger_safety import (
+    BLOCKED,
+    BLOCKER,
+    BLOCKER_TITLE,
+    OPEN_SCOPE,
+    World,
+    build_crew_world,
+    crew_walks,
+)
 
 runner = CliRunner()
 HEX = re.compile(r"[0-9a-f]{12,}")
+# Arm E's grant: the seven crew projects, every link, and never what Leadership (LDR) reaches.
+BENCH_CREW = ROOT / "bench" / "v2" / "scope-crew.toml"
 NODE_ID = re.compile(r"\b(Project|Ticket|Doc|Decision|Commit|Person):")
 
 
@@ -495,6 +505,94 @@ def test_narrow_grant_refuses_anything_wider(narrowed: tuple[Home, Grant, Grant]
             narrow_grant(home, new, wider, ratchet.scope_toml(wider))
     with pytest.raises(GrantError, match="The scope text does not match the scope"):
         narrow_grant(home, new, now, ratchet.scope_toml(now).replace("depth = 2", "depth = 1"))
+
+
+# What a region keeps out --------------------------------------------------------------------------------
+
+
+def test_a_narrowing_keeps_out_all_the_old_region_kept_out() -> None:
+    crew = Scope.load(BENCH_CREW)
+    assert crew.region is not None
+    ex = crew.region.exclude
+    assert ex is not None
+    assert (ex.start, ex.depth) == (("Project:LDR",), 2)
+    region_ = crew.region
+
+    def keeping_out(exclude: ExcludeSpec | None) -> Scope:
+        return crew.model_copy(update={"region": region_.model_copy(update={"exclude": exclude})})
+
+    less = {"IN_PROJECT": "in", "DECIDED_IN": "in"}
+    for narrower_or_not, why in [
+        (keeping_out(None), "it drops the exclude rule, so the region could enter what it never entered"),
+        (
+            keeping_out(ex.model_copy(update={"start": ("Ticket:LDR-97",)})),
+            "it no longer keeps out what Project:LDR reaches",
+        ),
+        (keeping_out(ex.model_copy(update={"depth": 1})), "its exclude depth 1 is less than 2"),
+        (
+            keeping_out(ex.model_copy(update={"relationships": less})),
+            "its exclude rule no longer follows FIXES in",
+        ),
+    ]:
+        assert narrowing_problem(crew, narrower_or_not) == why
+    # Keeping out more is narrower: more start nodes, more steps, more links.
+    more = ex.model_copy(
+        update={
+            "start": (*ex.start, "Ticket:OPS-205"),
+            "depth": 3,
+            "relationships": {**ex.relationships, "BLOCKS": "both"},
+        }
+    )
+    assert narrowing_problem(crew, keeping_out(more)) is None
+    # An exclude rule survives the ratchet's scope file.
+    assert "[region.exclude]" in ratchet.scope_toml(crew)
+    assert Scope.from_toml(ratchet.scope_toml(crew)) == crew
+
+
+def test_narrowed_from_arm_es_grant_leadership_stays_out(v2: World, tmp_path: Path) -> None:
+    """Arm E's own grant on world v2. An agent finds the ops ticket that blocks a Leadership ticket and
+    walks it; the ratchet narrows the grant to the ops project and says that what Leadership reaches
+    stays out. Issued, the narrower grant's stored region still holds no Leadership node, and the
+    Leadership ticket it blocks is still refused."""
+    store = tmp_path / v2.store.name
+    if v2.store.is_dir():  # issuing writes the narrower region into the store: a copy of its own
+        shutil.copytree(v2.store, store)
+    else:
+        shutil.copy2(v2.store, store)
+    home = Home(tmp_path / "home")
+    grant = grant_for_store(home, store, agent="eve", scope_path=BENCH_CREW, ttl_seconds=3600)
+    with Edgewise.open(store, grant=grant, home=home) as ew:
+        s = ew.start()
+        hit = ew.find(BLOCKER_TITLE, labels=["Ticket"], k=3, session=s)
+        assert hit.nodes[0].id == BLOCKER
+        ew.walk(BLOCKER, session=s)
+        ew.answer("It has no decision yet.", [BLOCKER], session=s)
+    ledger.sync(home, [store])
+
+    out = runner.invoke(
+        app, ["ratchet", "--agent", "eve", "--store", str(store), "--home", str(home.root), "--yes"]
+    )
+    assert out.exit_code == 0, out.output
+    assert (
+        "Kept out: everything Leadership (LDR) reaches within 2 steps stays out of its sky, unchanged."
+        in (out.output)
+    )
+    new = Grant.load(home.grant_path("eve", "v2-crew"))
+    narrowed = new.scope()
+    assert narrowed.region is not None
+    assert narrowed.region.start == ("Project:OPS",)
+    assert grant.scope().region is not None
+    assert narrowed.region.exclude == grant.scope().region.exclude
+    assert "[region.exclude]" in new.scope_toml
+    with Store.open(store, read_only=True) as st:
+        compiled = compile_scope(narrowed, st.schema)
+        stored = region.members(st, compiled.region_id)
+        kept_out = region.excluded(st, compiled)
+    assert BLOCKER in stored
+    assert not private_ids(v2.data) & stored.keys()  # people have no home, so ask by Leadership's own ids
+    assert not kept_out & stored.keys()
+    with Edgewise.open(store, grant=new, home=home) as ew, pytest.raises(EdgewiseError):
+        ew.walk(BLOCKED, session=ew.start())
 
 
 def test_revoking_the_grant_it_came_from_revokes_the_narrowed_one(

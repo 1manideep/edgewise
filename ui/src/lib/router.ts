@@ -52,15 +52,38 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   emit();
 }
 
-/** Build a /graph URL that keeps only the parameters that are set. */
-export function graphHref(params: { view?: string | null; node?: string | null; walk?: string | null; speed?: number | null }): string {
+export const SPEEDS = [1, 2, 4] as const;
+
+/**
+ * Build a /graph URL that keeps only the parameters that are set. With `replay`, the walk is written as
+ * `replay=<id>` instead of `walk=<id>`: the address of a take that plays by itself.
+ */
+export function graphHref(params: {
+  view?: string | null;
+  node?: string | null;
+  walk?: string | null;
+  speed?: number | null;
+  replay?: boolean;
+}): string {
   const q = new URLSearchParams();
   if (params.view) q.set("view", params.view);
-  if (params.walk) q.set("walk", params.walk);
+  if (params.walk) q.set(params.replay ? "replay" : "walk", params.walk);
   if (params.walk && params.speed && params.speed !== 1) q.set("speed", String(params.speed));
   if (params.node) q.set("node", params.node);
   const s = q.toString();
   return s ? `/graph?${s}` : "/graph";
+}
+
+/**
+ * The walk a /graph URL asks for. `?walk=<id>` shows a walk; `?replay=<id>` replays it with nothing to
+ * click, for a recorded take. `speed` is 1, 2 or 4; anything else is 1. A replay wins over a walk.
+ */
+export function walkParams(query: URLSearchParams): { walkId: string | null; replay: boolean; speed: number } {
+  const replayId = query.get("replay");
+  const walkId = replayId || query.get("walk") || null;
+  const asked = Number(query.get("speed") ?? 1);
+  const speed = (SPEEDS as readonly number[]).includes(asked) ? asked : 1;
+  return { walkId, replay: Boolean(replayId), speed };
 }
 
 /** Intercept clicks on same-origin links so they route without a page load. */

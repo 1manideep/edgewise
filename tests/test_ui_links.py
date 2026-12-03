@@ -103,8 +103,10 @@ def test_nothing_outside_the_grant_appears_anywhere(world: tuple[TestClient, Hom
             "/api/sessions",
             "/api/receipts",
             "/api/audit/verify",
+            "/api/regions",
             *(f"/api/sessions/{s['id']}" for s in sessions),
             *(f"/api/nodes/{n}" for n in sorted(nodes)[:40]),
+            *(f"/api/access/{n}" for n in sorted(nodes)[:40]),
         )
     }
     for path, text in texts.items():
@@ -196,11 +198,12 @@ def test_the_scoped_walk_keeps_its_refusal_without_naming_the_person(world: tupl
 def test_ids_outside_the_grant_answer_like_ids_that_do_not_exist(world: tuple[TestClient, Home]) -> None:
     c, _ = world
     base = f"/v/{LINKS['no-people'][1]}"
-    hidden = c.get(f"{base}/api/nodes/Person:orla")
-    missing = c.get(f"{base}/api/nodes/Person:nobody-at-all")
-    assert hidden.status_code == missing.status_code == 404
-    assert hidden.content == missing.content
-    assert dict(hidden.headers) == dict(missing.headers)
+    for kind in ("nodes", "access"):
+        hidden = c.get(f"{base}/api/{kind}/Person:orla")
+        missing = c.get(f"{base}/api/{kind}/Person:nobody-at-all")
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.content == missing.content
+        assert dict(hidden.headers) == dict(missing.headers)
     assert c.get("/api/nodes/Person:orla").status_code == 200  # the owner still sees her
     assert c.get(f"{base}/api/bench/latest").status_code == 404  # bench runs read the whole world
 

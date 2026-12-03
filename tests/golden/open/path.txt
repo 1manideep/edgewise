@@ -1,0 +1,57 @@
+# What an agent reads from path under open, on the demo world.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-32')
+session X
+Ticket:LNT-8 | Search bar is slow to open
+  -REPORTED_BY-> Person:dario | Dario Underhay
+  <-REPORTED_BY- Ticket:QRY-32 | Excel export ignores the date filter
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-39')
+session X
+Ticket:LNT-8 | Search bar is slow to open
+  -REPORTED_BY-> Person:dario | Dario Underhay
+  <-ASSIGNED_TO- Ticket:QRY-39 | Report chart uses the wrong time zone
+
+>>> path('Ticket:TLY-15', 'Ticket:TLY-31')
+session X
+Ticket:TLY-15 | Currency rounding skips zero amounts
+  -IN_PROJECT-> Project:TLY | Billing
+  <-IN_PROJECT- Ticket:TLY-31 | Card update form skips zero amounts
+
+>>> path('Ticket:TLY-15', 'Ticket:TLY-37')
+session X
+Ticket:TLY-15 | Currency rounding skips zero amounts
+  -IN_PROJECT-> Project:TLY | Billing
+  <-IN_PROJECT- Ticket:TLY-37 | Currency rounding is wrong for annual plans
+
+>>> path('Doc:docs/exports/scheduler.md', 'Ticket:QRY-20')
+session X
+Doc:docs/exports/scheduler.md | Report scheduler
+  <-REFERENCES- Ticket:QRY-20 | Report scheduler uses local server time
+
+>>> path('Ticket:LNT-20', 'Ticket:LNT-34')
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -IN_PROJECT-> Project:LNT | Mobile app
+  <-IN_PROJECT- Ticket:LNT-34 | Settings screen fails on a slow network
+
+>>> path('Ticket:LNT-8', 'Ticket:ZZZ-999')
+Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned earlier in this session.
+
+>>> path('Ticket:LNT-8', 'Commit:036cb8be79')
+Error executing tool path: Unknown node id 'Commit:036cb8be79'. Use an id returned earlier in this session.
+
+>>> path('Ticket:LNT-20', 'Person:sefa', types=['REPORTED_BY'])
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -REPORTED_BY-> Person:sefa | Sefa Quillfeather
+
+>>> path('Ticket:LNT-20', 'Person:sefa', max_hops=3, types=['ASSIGNED_TO', 'BLOCKS', 'DECIDED_BY', 'DECIDED_IN', 'DUPLICATES', 'FIXES', 'IN_PROJECT', 'REFERENCES', 'RELATES_TO'])
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -IN_PROJECT-> Project:LNT | Mobile app
+  <-IN_PROJECT- Ticket:LNT-11 | Sync conflicts overwrite newer changes
+  -ASSIGNED_TO-> Person:sefa | Sefa Quillfeather
+
+>>> path('Ticket:LNT-20', 'Person:sefa', types=['NO_SUCH_TYPE'])
+Error executing tool path: Unknown relationship type 'NO_SUCH_TYPE'.

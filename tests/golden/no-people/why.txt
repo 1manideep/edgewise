@@ -1,0 +1,34 @@
+# What an agent reads from why under no-people, on the demo world.
+
+>>> why(the answer above)
+answer X, from session X, rests on Decision:D-12.
+It rests on Decision:D-12.
+Decision:D-12 | The report scheduler stores and compares every time in UTC, and converts to the customer's time z...
+
+>>> why(the answer above)
+answer X, from session X, rests on Decision:D-13.
+It rests on Decision:D-13.
+Decision:D-13 | For the search bar, we fix it in the next release.
+
+>>> why(the answer above)
+answer X, from session X, rests on Ticket:TLY-15.
+It rests on Ticket:TLY-15.
+Ticket:TLY-15 | Currency rounding skips zero amounts
+
+>>> why(the answer above)
+answer X, from session X, rests on Ticket:TLY-15.
+It rests on Ticket:TLY-15.
+Ticket:TLY-15 | Currency rounding skips zero amounts
+
+>>> why(the answer above)
+answer X, from session X, rests on Doc:docs/exports/scheduler.md.
+It rests on Doc:docs/exports/scheduler.md.
+Doc:docs/exports/scheduler.md | Report scheduler
+
+>>> why(the answer above)
+answer X, from session X, rests on Ticket:LNT-20.
+It rests on Ticket:LNT-20.
+Ticket:LNT-20 | Dark mode for the settings screens
+
+>>> why('0123456789abcdef')
+Error executing tool why: Unknown answer id '0123456789abcdef'.

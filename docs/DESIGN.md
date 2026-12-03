@@ -166,7 +166,7 @@ Pin exact versions in `pyproject.toml` once they work. If `fastembed` is a probl
 - Direction-aware shortest paths (verified Dec 2, used by `path`): a quantified path pattern checks each step against the node it leaves from, so a type allowed only "out" is never walked backwards: `MATCH p = ALL SHORTEST (a {_id: $a}) ((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) OR (endNode(r) = x AND type(r) IN $in_types)) AND any(l IN labels(y) WHERE l IN $labels)){1,4} (b {_id: $b})`. The bound in `{1,4}` must be a literal (a parameter is a syntax error), so it is a checked whole number.
 - `vector.similarity.cosine(a, b)` uses the same `(1 + cos) / 2` scale as the vector `SCORE`.
 
-**Why `find` fuses in Python instead of with `COMBINE`.** `find` runs one `SEARCH` per allowed index and fuses the vector ranking and the keyword ranking in Python with RRF, k = 60, as section 9 says. Two reasons. First, ranking may only use properties the scope shows, so indexes are per property (section 6) and one label can have several sources of each kind; `COMBINE` fuses by rank within each source, so the top hit of an unrelated label would tie the top hit of the right one, while cosine scores compare across labels and can be merged by value first. Second, `COMBINE` sits behind a preview gate whose grammar may still change (Relate ADR-0379). The verified syntax stays here and in the spike, so a later version can move one retriever into `COMBINE` if the gate graduates.
+**Where `find` fuses (updated Dec 2).** `find` fuses the vector ranking and the keyword ranking with RRF, k = 60, as section 9 says, and since Dec 2 it does so inside Relate. Where it is exact, with Relate's own `COMBINE ... USING WRRF`: one meaning and one keyword source on one label, a match filter in each source (a join outside does not narrow `COMBINE` sources in 1.5.0), and the `hybrid-search` preview admitted at open. Since Dec 2 no store turns that preview on (Relate is hiding it, and a hidden name in a store's `relate.yaml` fails the open), so `COMBINE` runs only with `RELATE_PREVIEW=hybrid-search`, and by default `find` fuses the other way, to the same result. Everywhere else, with one plain Cypher statement (`CALL { ... UNION ALL ... }`), because ranking may only use properties the scope shows, so indexes are per property (section 6) and one label can have several sources of each kind, which `COMBINE` would rank one by one instead of merging by value first. Python RRF stays as the fallback. All three give equal rankings; the evidence, the tie rule and the timing are in `docs/specs/regions-and-protocol-v2.md` section 14.
 
 ---
 
@@ -515,6 +515,7 @@ edgewise import json <file> --out <store>
 edgewise agent add <name>                               # new identity
 edgewise grant issue --agent <name> --scope scopes/open.toml --ttl 8h
 edgewise grant revoke <token-id>
+edgewise export --grant <file|agent> <out.rl>           # one grant's region as its own store (spec section 8)
 edgewise serve [--http --port 7480] --store <store> --grant <path>
 edgewise ui --store <store>
 edgewise audit verify

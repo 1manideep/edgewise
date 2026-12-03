@@ -1,112 +1,74 @@
-// The walker in the page: a port of src/edgewise/walker.py over Relate's WebAssembly build.
+// The walker in the page: a port of src/edgewise/walker.py (protocol v2) over Relate's WebAssembly build.
 //
-// Same tools (begin, find, neighbors, next_hop, path, answer, why, end), same checks, same messages,
-// same budgets and the same receipts. Two things differ, both because a public page holds nothing
-// secret and runs no model:
-//   * no embedding model: find and next_hop take the walker's own no-model path (keyword and exact-key
-//     search; title words for next_hop), exactly as the Python walker does when the model is missing;
+// Same five tools (find, walk, path, answer, why), same checks, same messages, same budgets, the same
+// text an agent reads (render.ts) and the same receipts. A question starts with its first call and ends
+// with answer; there is no begin or end. The grant's region is enforced twice, by checks that share no
+// code: every template joins the region's SEES links (query.ts), and every id a query returns is
+// checked again here against the member set loaded at open. Two things differ from Python, both because
+// a public page holds nothing secret and runs no model:
+//   * no embedding model: find and walk take the walker's own no-model path (keyword and exact-key
+//     search; title words for a goal), exactly as the Python walker does when the model is missing;
 //   * no Ratchet token: the grant is the scope itself, and receipts go to an in-page log chained with
 //     SHA-256 the way Ratchet chains its log, marked unsigned.
 
 import { connect, type Edge } from "./provenance.ts";
-import { cmp, pyFloatJson, pyLen, pyStrip, sorted, sortedBy, type PyValue } from "./py.ts";
+import { pyLen, pyStrip, sorted, sortedBy, type PyValue } from "./py.ts";
 import * as query from "./query.ts";
-import type { Json, Props } from "./query.ts";
-import { RelateError, type Db } from "./relate.ts";
+import type { Props } from "./query.ts";
+import { ReceiptLog } from "./receipts.ts";
+import { ensure, openRegion, RegionError, type Region } from "./regions.ts";
+import { RelateError, type Db, type Row } from "./relate.ts";
+import { count, linkLine, nodeLine, pathLines } from "./render.ts";
+import { expander, shortest } from "./shortest.ts";
+import type {
+  AnswerResult,
+  Budget,
+  EdgeView,
+  FindResult,
+  NodeView,
+  Opening,
+  PathResult,
+  PathView,
+  ResultBase,
+  Spent,
+  WalkResult,
+  Way,
+  WhyResult,
+} from "./results.ts";
 import type { Schema } from "./schema.ts";
 import { pyRepr, type CompiledScope, type Direction, type Limits } from "./scope.ts";
-import { ReceiptLog } from "./receipts.ts";
+
+export type * from "./results.ts";
 
 export const RRF_K = 60;
 export const MIN_DEPTH = 20;
 export const MAX_EXACT_WORDS = 40;
+// A word that may be a key: letters and digits joined by - . / : or _, with a digit or a joiner in it.
 const KEYLIKE = /[\p{L}\p{N}_](?:[\p{L}\p{N}_./:-]*[\p{L}\p{N}_])?/gu;
 const KEY_MARK = /[\p{Nd}./:_-]/u;
 export const MAX_TEXT_CHARS = 1000;
 export const MAX_ANSWER_CHARS = 4000;
 export const MAX_CITES = 50;
+export const FIND_K = 5;
+export const WALK_K = 5;
+/** Links of the top node that find adds when it has a goal. */
+export const FIND_LINKS = 3;
 export const IDLE_SECONDS = 15 * 60;
+/** Open questions per walker; past this, a new question first forgets idle ones. */
+export const MAX_OPEN_QUESTIONS = 256;
 export const NO_HOPS = "No hops left for this question. Answer with what you have and say what is missing.";
+export const NO_HOPS_FOR_LINKS = "No hops left, so the top node's links are not shown.";
+export const NOTHING_MATCHED = "Nothing matched.";
 export const MEANING_OFF =
   "Meaning search is off because the local model is not available; these are keyword matches only.";
-export const TOOLS = ["begin", "find", "neighbors", "next_hop", "path", "answer", "why", "end"] as const;
+export const TOOLS = ["find", "walk", "path", "answer", "why"] as const;
 export type Tool = (typeof TOOLS)[number];
 
 export class EdgewiseError extends Error {
   override name = "EdgewiseError";
 }
 
-// Views and results (the shapes of the Python models' model_dump(mode="json")) -------------------------
-
-export interface NodeView {
-  id: string;
-  label: string;
-  title: string;
-  props: Props;
-}
-
-export interface EdgeView {
-  type: string;
-  direction: Direction;
-  node: NodeView;
-  score: number | null;
-}
-
-export interface PathView {
-  nodes: NodeView[];
-  edges: Edge[];
-}
-
-export interface Budget {
-  hops_left: number;
-  items_left: number;
-  chars_left: number;
-}
-
-interface ResultBase {
-  session_id: string;
-  budget: Budget;
-  budget_exhausted: boolean;
-  message: string | null;
-}
-
-export interface FindResult extends ResultBase {
-  nodes: NodeView[];
-}
-export interface NeighborsResult extends ResultBase {
-  node_id: string;
-  edges: EdgeView[];
-  more: number;
-}
-export interface NextHopResult extends ResultBase {
-  node_id: string;
-  edges: EdgeView[];
-}
-export interface PathResult extends ResultBase {
-  path: PathView | null;
-}
-export interface AnswerResult extends ResultBase {
-  answer_id: string;
-  path: PathView;
-}
-export interface WhyResult {
-  answer_id: string;
-  text: string;
-  cites: string[];
-  path: PathView;
-  message: string | null;
-}
-export interface SessionSummary {
-  session_id: string;
-  question: string;
-  steps: number;
-  items: number;
-  chars: number;
-  hops: number;
-  receipts: number;
-  seconds: number;
-}
-
+/** One call that returned a result: what it showed, and what it charged. */
 export interface Step {
   tool: string;
   nodes: string[];
@@ -116,24 +78,31 @@ export interface Step {
   hops: number;
   budget_exhausted: boolean;
   at: number;
+  answer_id: string | null;
 }
 
+/** One question: its budget, the ids it has returned, and its calls. */
 export class Session {
   readonly id: string;
-  readonly question: string;
+  /** Kept for the caller that started it; never logged. */
+  readonly question: string | null;
+  readonly client: string;
   readonly limits: Limits;
   readonly started_at: number;
   last_active: number;
   hops_used = 0;
   items_used = 0;
   chars_used = 0;
-  receipts = 0;
+  /** A result has stated the budget and the region. */
+  announced = false;
+  ended = false;
   readonly seen = new Set<string>();
   readonly steps: Step[] = [];
 
-  constructor(id: string, question: string, limits: Limits, now: number) {
+  constructor(id: string, question: string | null, client: string, limits: Limits, now: number) {
     this.id = id;
     this.question = question;
+    this.client = client;
     this.limits = limits;
     this.started_at = now;
     this.last_active = now;
@@ -207,32 +176,32 @@ export function pyRound(x: number, n: number): number {
   return x < 0 ? -value : value;
 }
 
-// Budget cost: the length of a pydantic model_dump_json() --------------------------------------------
-
-function propJson(value: Json, kind: string | undefined): string {
-  if (typeof value === "number" && kind === "float") return pyFloatJson(value);
-  return JSON.stringify(value);
-}
-
-export function nodeViewJson(v: NodeView, schema: Schema): string {
-  const kinds = schema.label(v.label).properties;
-  const props = Object.entries(v.props)
-    .map(([k, val]) => `${JSON.stringify(k)}:${propJson(val, kinds[k])}`)
-    .join(",");
-  return `{"id":${JSON.stringify(v.id)},"label":${JSON.stringify(v.label)},"title":${JSON.stringify(v.title)},"props":{${props}}}`;
-}
-
-export function edgeViewJson(e: EdgeView, schema: Schema): string {
-  const score = e.score === null ? "null" : pyFloatJson(e.score);
-  return `{"type":${JSON.stringify(e.type)},"direction":${JSON.stringify(e.direction)},"node":${nodeViewJson(e.node, schema)},"score":${score}}`;
-}
-
 // The page's gate: the grant is the scope; every call leaves a receipt ---------------------------------
 
 export interface Grant {
   agent: string;
   scope: CompiledScope;
   store_id: string;
+}
+
+/** Which question a call belongs to: a session id, or none to join the client's open question. */
+export interface Asked {
+  session?: string | null;
+  client?: string;
+}
+export interface FindOptions extends Asked {
+  goal?: string | null;
+  labels?: string[] | null;
+  k?: number | null;
+}
+export interface WalkOptions extends Asked {
+  goal?: string | null;
+  types?: string[] | null;
+  k?: number | null;
+}
+export interface PathOptions extends Asked {
+  max_hops?: number;
+  types?: string[] | null;
 }
 
 function randomHex(bytes: number): string {
@@ -248,17 +217,94 @@ function checkText(text: unknown, empty: string): asserts text is string {
   }
 }
 
-
 function edgeOf(here: string, e: EdgeView): Edge {
   return e.direction === "out" ? [here, e.type, e.node.id] : [e.node.id, e.type, here];
 }
 
-function keepBest(best: Map<string, number>, rows: Iterable<Record<string, Json>>): void {
+function keepBest(best: Map<string, number>, rows: Iterable<Row>): void {
   for (const row of rows) {
     const nodeId = String(row.id);
     const score = Number(row.score);
     if (score > (best.get(nodeId) ?? Number.NEGATIVE_INFINITY)) best.set(nodeId, score);
   }
+}
+
+/** The returned id a cite names: the id as written, or the one returned id whose key (the part after
+ * the first colon) the cite is. Anything else gets the one refusal, so it says nothing about whether a
+ * node is missing, hidden or just not returned yet. */
+export function citedId(s: Pick<Session, "seen">, cited: unknown): string {
+  if (typeof cited === "string") {
+    if (s.seen.has(cited)) return cited;
+    // Python's id.partition(":")[2]: the key, or "" for an id without a colon.
+    const keyOf = (i: string): string => (i.includes(":") ? i.slice(i.indexOf(":") + 1) : "");
+    const keyed = sorted([...s.seen].filter((i) => keyOf(i) === cited));
+    if (keyed.length === 1) return keyed[0] as string;
+    if (keyed.length) {
+      throw new EdgewiseError(
+        `${pyRepr(cited)} is the key of ${keyed.length} ids returned in this session (${keyed.join(", ")}); cite one of them in full.`,
+      );
+    }
+  }
+  throw new EdgewiseError(`You can only cite ids returned in this session; ${pyRepr(String(cited))} was not.`);
+}
+
+// Link types a goal names ------------------------------------------------------------------------------
+
+/** Words that join a link type's name but say nothing about it: ASSIGNED_TO, IN_PROJECT, DECIDED_BY. */
+const JOINERS = new Set(["by", "in", "of", "to"]);
+/** Nouns of a type's verb that the suffix rule cannot reach: "the decision on QRY-7" is DECIDED_IN. */
+const NOUNS = new Map([
+  ["decision", "decid"],
+  ["citation", "cit"],
+]);
+const WORD = /[A-Za-z]+/g;
+/** Quoted text is a name (a ticket's title), not words about links. */
+const QUOTED = /"[^"]*"|\u201c[^\u201d]*\u201d/g;
+
+/** A word cut to the stem link type names are matched on: blocks, blocked, blocker and blocking are
+ * all block. ASCII letters, lower case; a plural s goes, then one of ing, ed, er, ee or e, each only
+ * when three letters stay. */
+export function stem(word: string): string {
+  let w = word.toLowerCase();
+  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) w = w.slice(0, -1);
+  const noun = NOUNS.get(w);
+  if (noun !== undefined) return noun;
+  for (const suffix of ["ing", "ed", "er", "ee", "e"]) {
+    if (w.endsWith(suffix) && w.length - suffix.length >= 3) return w.slice(0, -suffix.length);
+  }
+  return w;
+}
+
+/** The ``types``, in the order given, that ``goal`` names: a word of the goal outside quotes has the
+ * stem of a word of the type's name. "Which tickets is QRY-49 blocked by?" names BLOCKS. */
+export function namedTypes(goal: string, types: Iterable<string>): string[] {
+  const words = new Set((goal.replace(QUOTED, " ").match(WORD) ?? []).map(stem));
+  return [...types].filter((t) =>
+    t
+      .toLowerCase()
+      .split("_")
+      .some((w) => w !== "" && !JOINERS.has(w) && words.has(stem(w))),
+  );
+}
+
+/** The line find adds when it attached fewer of the top node's links than the node has: how many more,
+ * and how many of those are of a type the goal names. ``edges`` are the node's allowed links in the
+ * region, so a hidden link never counts. */
+function cutNote(nodeId: string, edges: [string, Direction, string][], shown: EdgeView[], named: readonly string[]): string {
+  let note = `${nodeId} has ${count(edges.length - shown.length, "more link")}`;
+  if (named.length) {
+    const left = edges.filter(([t]) => named.includes(t)).length - shown.filter((e) => named.includes(e.type)).length;
+    note += `, ${left || "none"} of type ${named.join(" or ")}`;
+  }
+  return `${note}; walk it to see them.`;
+}
+
+function isWhole(k: unknown): k is number {
+  return typeof k === "number" && Number.isInteger(k);
+}
+
+function budgetReached(dropped: number): string {
+  return `Budget reached: ${count(dropped, "more result")} not returned. Answer with what you have and say what is missing.`;
 }
 
 export interface WalkerOptions {
@@ -267,25 +313,66 @@ export interface WalkerOptions {
   now?: () => string;
 }
 
+type Mark = [number, number, number];
+
 export class Walker {
   readonly db: Db;
   readonly schema: Schema;
   readonly grant: Grant;
   readonly scope: CompiledScope;
   readonly log: ReceiptLog;
+  readonly region: Region;
+  readonly members: ReadonlySet<string>;
+  /** What the first result of every question states: the budget and what the region holds. */
+  readonly opening: Opening;
   readonly answers = new Map<string, AnswerRecord>();
   private readonly clock: () => number;
   private readonly now: () => string;
   private readonly sessions = new Map<string, Session>();
+  /** client -> the id of its open question */
+  private readonly open = new Map<string, string>();
+  private guardDrops = 0;
 
   constructor(db: Db, schema: Schema, grant: Grant, options: WalkerOptions = {}) {
     this.db = db;
     this.schema = schema;
     this.grant = grant;
     this.scope = grant.scope;
+    try {
+      ensure(db, schema, this.scope);
+      [this.region, this.members] = openRegion(db, this.scope);
+    } catch (e) {
+      if (e instanceof RegionError) throw new EdgewiseError(e.message);
+      throw e;
+    }
     this.clock = options.clock ?? (() => performance.now() / 1000);
     this.now = options.now ?? (() => new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00"));
     this.log = options.log ?? new ReceiptLog(`browser://${grant.agent}`, `edgewise://${grant.store_id}`);
+    this.opening = this.makeOpening();
+  }
+
+  /** The open questions. */
+  get openSessions(): Session[] {
+    return [...this.sessions.values()];
+  }
+
+  private makeOpening(): Opening {
+    const lim = this.scope.limits;
+    const links: [string, Way][] = [];
+    for (const rel of this.schema.relationships.keys()) {
+      const out = this.scope.hasEdge(rel, "out");
+      const into = this.scope.hasEdge(rel, "in");
+      if (out && into) links.push([rel, "both"]);
+      else if (out || into) links.push([rel, out ? "out" : "in"]);
+    }
+    return {
+      hops: lim.max_hops_per_session,
+      nodes: lim.max_items_per_session,
+      chars: lim.max_chars_per_session,
+      region: this.members.size,
+      labels: [...this.schema.labels.keys()].filter((l) => this.scope.labels.has(l)),
+      links,
+    };
   }
 
   // The gate -------------------------------------------------------------------------------------------
@@ -305,89 +392,125 @@ export class Walker {
         chars: step.chars,
         hops: step.hops,
       });
+      if (step.answer_id !== null) body.answer_id = step.answer_id;
     }
-    if (session !== null) {
-      body.budget = session.budget;
-      session.receipts += 1;
-    }
+    if (session !== null) body.budget = session.budget;
     if (error !== null) body.error = error;
+    this.alarm(body);
     const reason = error ? "REFUSED" : step && step.budget_exhausted ? "BUDGET_EXHAUSTED" : "OK";
     this.log.append(tool, body, reason);
   }
 
-  private run<R>(tool: Tool, sid: string, work: (s: Session) => R): R {
+  /** Add the second check's drops in this call, if any, to the receipt body, and reset them. */
+  private alarm(body: Record<string, unknown>): void {
+    if (this.guardDrops) {
+      body.alarm = "REGION_GUARD";
+      body.dropped = this.guardDrops;
+    }
+    this.guardDrops = 0;
+  }
+
+  /** Authorize, find the question, do the work, and leave a receipt, in that order. The first result
+   * of a question states its budget and region; answer ends the question. */
+  private run<R extends ResultBase>(tool: Tool, asked: Asked, work: (s: Session) => R): R {
     this.authorize(tool);
-    let session: Session | null = null;
+    this.guardDrops = 0;
+    let s: Session | null = null;
     let result: R;
     try {
-      session = this.session(sid);
-      result = work(session);
+      s = this.resolve(asked.session ?? null, asked.client ?? "");
+      result = work(s);
     } catch (e) {
-      if (e instanceof EdgewiseError) this.receipt(tool, session, null, e.message);
+      if (e instanceof EdgewiseError) this.receipt(tool, s, null, e.message);
       throw e;
     }
-    this.receipt(tool, session, session.steps[session.steps.length - 1] ?? null, null);
+    if (!s.announced && !s.ended) {
+      result.opening = this.opening;
+      s.announced = true;
+    }
+    this.receipt(tool, s, s.steps[s.steps.length - 1] ?? null, null);
+    if (s.ended) this.drop(s);
     return result;
   }
 
-  // Sessions -------------------------------------------------------------------------------------------
+  // Questions ------------------------------------------------------------------------------------------
 
-  begin(question: string): Session {
-    this.authorize("begin");
-    if (typeof question !== "string" || !pyStrip(question)) throw new EdgewiseError("Say what the question is when you begin.");
-    if (pyLen(question) > MAX_TEXT_CHARS) {
-      throw new EdgewiseError(`The question is too long; keep it under ${MAX_TEXT_CHARS} characters.`);
+  /** Start a question and make it ``client``'s open one. Optional: a call that names no session starts
+   * one by itself. The question text is kept with the session and never logged. */
+  start(question: string | null = null, client = ""): Session {
+    let q: string | null = null;
+    if (question !== null) {
+      if (typeof question !== "string") throw new EdgewiseError("The question must be text.");
+      if (pyLen(question) > MAX_TEXT_CHARS) {
+        throw new EdgewiseError(`The question is too long; keep it under ${MAX_TEXT_CHARS} characters.`);
+      }
+      q = pyStrip(question) || null;
     }
-    const now = this.clock();
-    const session = new Session(randomHex(8), pyStrip(question), this.scope.limits, now);
-    this.sessions.set(session.id, session);
-    this.receipt("begin", session, null, null);
-    return session;
+    return this.fresh(q, client);
   }
 
-  session(sid: string): Session {
-    const found = typeof sid === "string" ? this.sessions.get(sid) : undefined;
-    if (found === undefined) throw new EdgewiseError("Unknown session. Call begin first.");
+  /** The question a call belongs to: the one it names, or else its client's open one, or else a new
+   * one. A named question that is unknown, ended or idle past the timeout is refused. */
+  private resolve(session: string | null, client: string): Session {
     const now = this.clock();
+    if (session === null) {
+      const current = this.sessions.get(this.open.get(client) ?? "");
+      if (current === undefined || now - current.last_active > IDLE_SECONDS) {
+        if (current !== undefined) this.drop(current);
+        return this.fresh(null, client);
+      }
+      current.last_active = now;
+      return current;
+    }
+    const found = typeof session === "string" ? this.sessions.get(session) : undefined;
+    if (found === undefined) {
+      throw new EdgewiseError(`Unknown session ${pyRepr(String(session))}. Leave session out to start a new question.`);
+    }
     if (now - found.last_active > IDLE_SECONDS) {
-      this.sessions.delete(found.id);
-      throw new EdgewiseError("This session timed out after 15 minutes idle. Call begin again.");
+      this.drop(found);
+      throw new EdgewiseError("This question timed out after 15 minutes idle. Leave session out to start a new one.");
     }
     found.last_active = now;
     return found;
   }
 
-  /** A session's state for display, without touching its idle timer (no Python counterpart). */
+  private fresh(question: string | null, client: string): Session {
+    if (this.sessions.size >= MAX_OPEN_QUESTIONS) this.makeRoom();
+    let sid = randomHex(4);
+    while (this.sessions.has(sid)) sid = randomHex(4);
+    const s = new Session(sid, question, client, this.scope.limits, this.clock());
+    this.sessions.set(sid, s);
+    this.open.set(client, sid);
+    return s;
+  }
+
+  private makeRoom(): void {
+    const now = this.clock();
+    for (const s of [...this.sessions.values()]) if (now - s.last_active > IDLE_SECONDS) this.drop(s);
+    if (this.sessions.size >= MAX_OPEN_QUESTIONS) {
+      const oldest = [...this.sessions.values()].reduce((a, b) => (b.last_active < a.last_active ? b : a));
+      this.drop(oldest);
+    }
+  }
+
+  private drop(s: Session): void {
+    this.sessions.delete(s.id);
+    if (this.open.get(s.client) === s.id) this.open.delete(s.client);
+  }
+
+  /** A question's state for display, without touching its idle timer (no Python counterpart). */
   peek(sid: string): Session | undefined {
     return this.sessions.get(sid);
   }
 
-  end(sid: string): SessionSummary {
-    this.authorize("end");
-    const s = this.session(sid);
-    this.sessions.delete(s.id);
-    s.receipts += 1;
-    const summary: SessionSummary = {
-      session_id: s.id,
-      question: s.question,
-      steps: s.steps.length,
-      items: s.items_used,
-      chars: s.chars_used,
-      hops: s.hops_used,
-      receipts: s.receipts,
-      seconds: Math.round((this.clock() - s.started_at) * 1000) / 1000,
-    };
-    const { question: _q, ...rest } = summary;
-    this.log.append("end", { session_id: s.id, summary: rest }, "OK");
-    return summary;
-  }
-
   // Budget ---------------------------------------------------------------------------------------------
 
-  private fit<V extends NodeView | EdgeView>(s: Session, views: V[], json: (v: V) => string): [V[], number] {
+  /** Charge items and characters for as many views as fit, each at the length of the line the agent
+   * reads for it; return them and how many did not fit. */
+  private fit<V>(s: Session, views: V[], line: (v: V) => string): [V[], number] {
     const kept: V[] = [];
     for (const view of views) {
-      const cost = pyLen(json(view));
+      const cost = pyLen(line(view));
       if (s.items_left < 1 || cost > s.chars_left) break;
       kept.push(view);
       s.items_used += 1;
@@ -396,79 +519,115 @@ export class Walker {
     return [kept, views.length - kept.length];
   }
 
-  private fitNodes(s: Session, views: NodeView[]): [NodeView[], number] {
-    return this.fit(s, views, (v) => nodeViewJson(v, this.schema));
+  private static mark(s: Session): Mark {
+    return [s.items_used, s.chars_used, s.hops_used];
   }
 
-  private fitEdges(s: Session, views: EdgeView[]): [EdgeView[], number] {
-    return this.fit(s, views, (v) => edgeViewJson(v, this.schema));
-  }
-
+  /** Note what a call returned and what it charged since ``mark``; return the charge. */
   private record(
     s: Session,
     tool: string,
     nodes: readonly string[],
     edges: readonly Edge[],
-    cost: [number, number, number],
+    mark: Mark,
     exhausted: boolean,
-  ): void {
-    const [items, chars, hops] = cost;
+    answerId: string | null = null,
+  ): Spent {
+    const spent: Spent = { nodes: s.items_used - mark[0], chars: s.chars_used - mark[1], hops: s.hops_used - mark[2] };
     for (const n of nodes) s.seen.add(n);
-    s.steps.push({ tool, nodes: [...nodes], edges: [...edges], items, chars, hops, budget_exhausted: exhausted, at: this.clock() });
-  }
-
-  private static dropped(dropped: number): string | null {
-    if (!dropped) return null;
-    return (
-      `Budget reached: ${dropped} more result${dropped !== 1 ? "s" : ""} not returned. ` +
-      "Answer with what you have and say what is missing."
-    );
+    s.steps.push({
+      tool,
+      nodes: [...nodes],
+      edges: edges.map((e) => [...e] as Edge),
+      items: spent.nodes,
+      chars: spent.chars,
+      hops: spent.hops,
+      budget_exhausted: exhausted,
+      at: this.clock(),
+      answer_id: answerId,
+    });
+    return spent;
   }
 
   // find -----------------------------------------------------------------------------------------------
 
-  find(sid: string, text: string, labels: string[] | null = null, k = 5): FindResult {
-    return this.run("find", sid, (s) => this._find(s, text, labels, k));
+  /** Entry points for a question: keyword search over the region (no model in the page), a node whose
+   * key the text names exactly first. With a goal, the top node's best links for it come too. */
+  find(text: string, options: FindOptions = {}): FindResult {
+    const { goal = null, labels = null, k = null } = options;
+    return this.run("find", options, (s) => this._find(s, text, goal, labels, k));
   }
 
-  private _find(s: Session, text: string, labels: string[] | null, k: number): FindResult {
+  private _find(s: Session, text: string, goal: string | null, labels: string[] | null, k: number | null): FindResult {
     checkText(text, "Give some text to search for.");
-    this.checkK(k);
+    if (goal !== null) checkText(goal, "Say what you are looking for in goal.");
     const wanted = this.labels(labels);
-    const depth = Math.max(MIN_DEPTH, 4 * k);
-    const terms = query.keywordTerms(text);
-
-    const keywordBest = new Map<string, number>();
-    // No model in the page: the first label with a vector index turns meaning search off, as the
-    // Python walker does when embed_query raises EmbedderUnavailable.
-    let meaningOff = false;
-    for (const label of wanted) {
-      if (!meaningOff && this.scope.vectorSources(label).length > 0) meaningOff = true;
-      if (terms.length) {
-        for (const prop of this.scope.searchProps(label)) keepBest(keywordBest, this.keyword(label, prop, terms, depth));
-      }
-    }
-
-    const fused = rrf([[], ranked(keywordBest)]).map(([id]) => id);
-    const exact = this.exact(text, wanted);
-    const top = [...exact, ...fused.filter((i) => !exact.includes(i))].slice(0, k);
+    const [top, meaningOff] = this.search(text, wanted, this.k(k, FIND_K));
     const views = this.views(top, true);
-    const items0 = s.items_used;
-    const chars0 = s.chars_used;
-    const [kept, dropped] = this.fitNodes(
+    const mark = Walker.mark(s);
+    let [kept, dropped] = this.fit(
       s,
       top.map((i) => views.get(i) as NodeView),
+      (v) => nodeLine(v, true, this.schema),
     );
-    this.record(s, "find", kept.map((v) => v.id), [], [s.items_used - items0, s.chars_used - chars0, 0], dropped > 0);
-    const notes: string[] = meaningOff ? [MEANING_OFF] : [];
-    if (dropped) notes.push(String(Walker.dropped(dropped)));
+    const notes = meaningOff ? [MEANING_OFF] : [];
+    if (!top.length) notes.push(NOTHING_MATCHED);
+    let links: EdgeView[] = [];
+    let noHop = false;
+    const room = Math.min(FIND_LINKS, this.scope.limits.max_items_per_call - top.length);
+    if (goal !== null && kept.length && !dropped && room > 0) {
+      if (s.hops_left < 1) {
+        noHop = true;
+        notes.push(NO_HOPS_FOR_LINKS);
+      } else {
+        const first = kept[0] as NodeView;
+        const edges = this.edges(first.label, first.id, this.scope.allTypes);
+        const named = this.namedTypes(goal, first.label);
+        const best = this.rankedLinks(edges, goal, room, named);
+        s.hops_used += 1;
+        [links, dropped] = this.fit(s, best, (e) => linkLine(e, true, this.schema));
+        if (edges.length > best.length) notes.push(cutNote(first.id, edges, best, named));
+      }
+    }
+    if (dropped) notes.push(budgetReached(dropped));
+    const exhausted = dropped > 0 || noHop;
+    const spent = this.record(
+      s,
+      "find",
+      [...kept.map((v) => v.id), ...links.map((e) => e.node.id)],
+      links.map((e) => edgeOf((kept[0] as NodeView).id, e)),
+      mark,
+      exhausted,
+    );
     return {
       session_id: s.id,
       budget: s.budget,
-      budget_exhausted: dropped > 0,
+      spent,
+      budget_exhausted: exhausted,
       message: notes.join(" ") || null,
+      opening: null,
       nodes: kept,
+      neighbors: links,
     };
+  }
+
+  /** The top ``n`` ids for ``text`` among the ``wanted`` labels, and whether meaning search was off for
+   * want of the local model (always, in the page, when a wanted label has a vector to rank by). */
+  private search(text: string, wanted: readonly string[], n: number): [string[], boolean] {
+    const depth = Math.max(MIN_DEPTH, 4 * n);
+    const terms = query.keywordTerms(text);
+    const keywordBest = new Map<string, number>();
+    let meaningOff = false;
+    for (const label of wanted) {
+      // No model: the first vector source turns meaning search off, as embed_query raising does.
+      if (!meaningOff && this.scope.vectorSources(label).length > 0) meaningOff = true;
+      if (terms.length) {
+        for (const prop of this.scope.searchProps(label)) keepBest(keywordBest, this.admit(this.keyword(label, prop, terms, depth)));
+      }
+    }
+    const fused = rrf([[], ranked(keywordBest)]).map(([id]) => id);
+    const exact = this.exact(text, wanted);
+    return [[...exact, ...fused.filter((i) => !exact.includes(i))].slice(0, n), meaningOff];
   }
 
   /** Ids of nodes, among ``labels``, whose key appears in ``text`` as a whole word. */
@@ -484,9 +643,7 @@ export class Walker {
     const lowered = text.toLowerCase();
     const found = new Map<string, number>();
     for (const label of labels) {
-      const key = this.scope.schema.label(label).key;
-      const rows = this.db.run(`MATCH (n:${label}) WHERE n.${key} IN $words RETURN n._id AS id, n.${key} AS key`, { words });
-      for (const r of rows) {
+      for (const r of this.admit(this.q(query.exactKeys(this.scope, label), { words }))) {
         const at = lowered.indexOf(String(r.key).toLowerCase());
         found.set(String(r.id), at < 0 ? -1 : pyLen(lowered.slice(0, at)));
       }
@@ -494,87 +651,98 @@ export class Walker {
     return sortedBy(found.keys(), (i) => [found.get(i) as number, i]);
   }
 
-  private keyword(label: string, prop: string, terms: string[], depth: number): Record<string, Json>[] {
+  private keyword(label: string, prop: string, terms: string[], depth: number): Row[] {
     const cypher = query.fulltextSearch(this.scope, label, prop);
     try {
-      return this.db.run(cypher, { q: query.keywordQuery(terms), k: depth });
+      return this.q(cypher, { q: query.keywordQuery(terms), k: depth });
     } catch (e) {
       if (!(e instanceof RelateError)) throw e;
       // A term Relate's query parser still rejects: keep the terms that parse on their own.
       const usable: string[] = [];
       for (const term of terms) {
         try {
-          this.db.run(cypher, { q: query.keywordQuery([term]), k: 1 });
+          this.q(cypher, { q: query.keywordQuery([term]), k: 1 });
           usable.push(term);
         } catch (inner) {
           if (!(inner instanceof RelateError)) throw inner;
         }
       }
       if (!usable.length) return [];
-      return this.db.run(cypher, { q: query.keywordQuery(usable), k: depth });
+      return this.q(cypher, { q: query.keywordQuery(usable), k: depth });
     }
   }
 
-  // neighbors ------------------------------------------------------------------------------------------
+  // walk -----------------------------------------------------------------------------------------------
 
-  neighbors(sid: string, nodeId: string, types: string[] | null = null): NeighborsResult {
-    return this.run("neighbors", sid, (s) => this._neighbors(s, nodeId, types));
+  /** One hop from a node this question has returned. Without a goal: the node's allowed links, titles
+   * only, up to k (the per-call limit unless given), and how many more there are. With a goal: the k
+   * best neighbors for it (5 unless given), with every visible property. */
+  walk(node: string, options: WalkOptions = {}): WalkResult {
+    const { goal = null, types = null, k = null } = options;
+    return this.run("walk", options, (s) => this._walk(s, node, goal, types, k));
   }
 
-  private _neighbors(s: Session, nodeId: string, types: string[] | null): NeighborsResult {
+  private _walk(s: Session, nodeId: string, goal: string | null, types: string[] | null, k: number | null): WalkResult {
     const here = this.seenLabel(s, nodeId);
+    if (goal !== null) checkText(goal, "Say what you are looking for in goal.");
     const wanted = this.types(types);
+    const ranking = goal !== null;
+    const n = this.k(k, ranking ? WALK_K : this.scope.limits.max_items_per_call);
+    const mark = Walker.mark(s);
+    const base = { session_id: s.id, opening: null, node_id: nodeId, goal: ranking };
     if (s.hops_left < 1) {
-      this.record(s, "neighbors", [], [], [0, 0, 0], true);
-      return { session_id: s.id, budget: s.budget, budget_exhausted: true, message: NO_HOPS, node_id: nodeId, edges: [], more: 0 };
+      const spent = this.record(s, "walk", [], [], mark, true);
+      return { ...base, budget: s.budget, spent, budget_exhausted: true, message: NO_HOPS, links: null, edges: [], more: 0 };
     }
-    const edges = this.edges(here, nodeId, wanted);
-    const cap = this.scope.limits.max_items_per_call;
-    const more = Math.max(0, edges.length - cap);
-    const shown = edges.slice(0, cap);
-    const views = this.views(
-      shown.map(([, , other]) => other),
-      false,
-    );
+    let total: number;
+    let candidates: EdgeView[];
+    if (goal === null) {
+      const edges = this.edges(here, nodeId, wanted);
+      const views = this.views(
+        edges.slice(0, n).map(([, , other]) => other),
+        false,
+      );
+      total = edges.length;
+      candidates = edges.slice(0, n).map(([t, d, o]) => ({ type: t, direction: d, node: views.get(o) as NodeView, score: null }));
+    } else {
+      [total, candidates] = this.bestLinks(here, nodeId, goal, wanted, n);
+    }
     s.hops_used += 1;
-    const items0 = s.items_used;
-    const chars0 = s.chars_used;
-    const [kept, dropped] = this.fitEdges(
+    const [kept, dropped] = this.fit(s, candidates, (e) => linkLine(e, ranking, this.schema));
+    const spent = this.record(
       s,
-      shown.map(([t, d, o]) => ({ type: t, direction: d, node: views.get(o) as NodeView, score: null })),
-    );
-    this.record(
-      s,
-      "neighbors",
+      "walk",
       kept.map((e) => e.node.id),
       kept.map((e) => edgeOf(nodeId, e)),
-      [s.items_used - items0, s.chars_used - chars0, 1],
+      mark,
       dropped > 0,
     );
-    const notes = more ? [`${more} more edge${more !== 1 ? "s" : ""} not shown; pass types to narrow the list.`] : [];
-    if (dropped) notes.push(String(Walker.dropped(dropped)));
+    const more = total - candidates.length;
+    const notes: string[] = [];
+    if (more && ranking) notes.push(`and ${count(more, "more link")}, ranked lower.`);
+    else if (more) notes.push(`and ${count(more, "more link")}; pass types or goal to narrow.`);
+    if (dropped) notes.push(budgetReached(dropped));
     return {
-      session_id: s.id,
+      ...base,
       budget: s.budget,
+      spent,
       budget_exhausted: dropped > 0,
       message: notes.join(" ") || null,
-      node_id: nodeId,
+      links: total,
       edges: kept,
       more,
     };
   }
 
-  private edges(here: string, nodeId: string, wanted: Set<string>): [string, Direction, string][] {
-    const outTypes = this.scope.types("out").filter((t) => wanted.has(t));
-    const inTypes = this.scope.types("in").filter((t) => wanted.has(t));
-    const rows = this.db.run(query.neighborEdges(this.scope, here), {
+  private edges(here: string, nodeId: string, wanted: ReadonlySet<string>): [string, Direction, string][] {
+    const rows = this.q(query.neighborEdges(this.scope, here), {
       id: nodeId,
-      out_types: outTypes,
-      in_types: inTypes,
+      out_types: this.scope.types("out").filter((t) => wanted.has(t)),
+      in_types: this.scope.types("in").filter((t) => wanted.has(t)),
       labels: sorted(this.scope.labels),
     });
     const found = new Map<string, [string, Direction, string]>();
-    for (const row of rows) {
+    for (const row of this.admit(rows)) {
       const direction: Direction = row.out ? "out" : "in";
       const there = this.schema.labelOf(String(row.id));
       if (there === null || !(row.labels as string[]).includes(there)) continue;
@@ -586,53 +754,40 @@ export class Walker {
     return sorted([...found.values()]) as [string, Direction, string][];
   }
 
-  // next_hop -------------------------------------------------------------------------------------------
-
-  nextHop(sid: string, nodeId: string, goal: string, k = 5): NextHopResult {
-    return this.run("next_hop", sid, (s) => this._nextHop(s, nodeId, goal, k));
+  /** How many allowed links ``nodeId`` has, and the ``n`` best for ``goal``, as full views. */
+  private bestLinks(here: string, nodeId: string, goal: string, wanted: ReadonlySet<string>, n: number): [number, EdgeView[]] {
+    const edges = this.edges(here, nodeId, wanted);
+    return [edges.length, this.rankedLinks(edges, goal, n)];
   }
 
-  private _nextHop(s: Session, nodeId: string, goal: string, k: number): NextHopResult {
-    const here = this.seenLabel(s, nodeId);
-    checkText(goal, "Say what you are looking for in goal.");
-    this.checkK(k);
-    if (s.hops_left < 1) {
-      this.record(s, "next_hop", [], [], [0, 0, 0], true);
-      return { session_id: s.id, budget: s.budget, budget_exhausted: true, message: NO_HOPS, node_id: nodeId, edges: [] };
-    }
-    const edges = this.edges(here, nodeId, this.scope.allTypes);
+  /** The ``n`` best of ``edges`` for ``goal``, as full views: links of a ``named`` type first, then by
+   * the goal score of the node at the other end. */
+  private rankedLinks(edges: [string, Direction, string][], goal: string, n: number, named: readonly string[] = []): EdgeView[] {
     const scores = this.goalScores(goal, sorted(new Set(edges.map(([, , o]) => o))));
-    const top = sortedBy(edges, (e) => [-(scores.get(e[2]) as number), e as PyValue[]]).slice(0, k);
+    const top = sortedBy(edges, (e) => [!named.includes(e[0]), -(scores.get(e[2]) as number), e as PyValue[]]).slice(0, n);
     const views = this.views(
       top.map(([, , o]) => o),
       true,
     );
-    s.hops_used += 1;
-    const items0 = s.items_used;
-    const chars0 = s.chars_used;
-    const [kept, dropped] = this.fitEdges(
-      s,
-      top.map(([t, d, o]) => ({ type: t, direction: d, node: views.get(o) as NodeView, score: pyRound(scores.get(o) as number, 4) })),
-    );
-    this.record(
-      s,
-      "next_hop",
-      kept.map((e) => e.node.id),
-      kept.map((e) => edgeOf(nodeId, e)),
-      [s.items_used - items0, s.chars_used - chars0, 1],
-      dropped > 0,
-    );
-    return { session_id: s.id, budget: s.budget, budget_exhausted: dropped > 0, message: Walker.dropped(dropped), node_id: nodeId, edges: kept };
+    return top.map(([t, d, o]) => ({ type: t, direction: d, node: views.get(o) as NodeView, score: pyRound(scores.get(o) as number, 4) }));
   }
 
-  /** Without the model: the share of the goal's words found in each neighbor's visible title. */
+  /** The link types ``goal`` names (namedTypes) that a ``here`` node may follow under this grant, in
+   * schema order. A hidden type is never named, so it is never ranked or counted. */
+  private namedTypes(goal: string, here: string): string[] {
+    const followed = (rel: string): boolean =>
+      (["out", "in"] as const).some((d) => [...this.scope.labels].some((there) => this.scope.edgeOk(rel, d, here, there)));
+    return namedTypes(goal, this.schema.relationships.keys()).filter(followed);
+  }
+
+  /** Without the model: the share of the goal's words found in each neighbor's id and title. */
   private goalScores(goal: string, ids: string[]): Map<string, number> {
-    if (!ids.length) return new Map();
-    const wanted = new Set(query.keywordTerms(goal));
-    const titles = this.views(ids, false);
     const out = new Map<string, number>();
+    if (!ids.length) return out;
+    const wanted = new Set(query.keywordTerms(goal));
+    const shown = this.shown(ids);
     for (const i of ids) {
-      const words = new Set(query.keywordTerms((titles.get(i) as NodeView).title));
+      const words = new Set(query.keywordTerms(shown.get(i) as string));
       let hits = 0;
       for (const w of wanted) if (words.has(w)) hits++;
       out.set(i, hits / Math.max(1, wanted.size));
@@ -640,71 +795,77 @@ export class Walker {
     return out;
   }
 
-  // path -----------------------------------------------------------------------------------------------
-
-  path(sid: string, fromId: string, toId: string, maxHops = 4): PathResult {
-    return this.run("path", sid, (s) => this._path(s, fromId, toId, maxHops));
+  /** What a title-only line shows of each node, its id and title, as plain words to score. */
+  private shown(ids: string[]): Map<string, string> {
+    const views = this.views(ids, false);
+    return new Map(ids.map((i) => [i, pyStrip(`${i} ${(views.get(i) as NodeView).title}`)]));
   }
 
-  private _path(s: Session, fromId: string, toId: string, maxHops: number): PathResult {
-    const a = this.seenLabel(s, fromId);
-    const b = this.seenLabel(s, toId);
+  // path -----------------------------------------------------------------------------------------------
+
+  /** The shortest allowed path between two nodes this question has returned, at most ``max_hops`` long
+   * and never longer than the hops left; ``types`` narrows it to some relationship types. Costs its
+   * length in hops, and its lines. Of several shortest paths, the one whose node ids, then links, sort
+   * first. */
+  path(fromId: string, toId: string, options: PathOptions = {}): PathResult {
+    const maxHops = options.max_hops ?? 4;
+    return this.run("path", options, (s) => this._path(s, fromId, toId, maxHops, options.types ?? null));
+  }
+
+  private _path(s: Session, fromId: string, toId: string, maxHops: number, types: string[] | null): PathResult {
+    this.seenLabel(s, fromId);
+    this.seenLabel(s, toId);
     if (fromId === toId) throw new EdgewiseError("from_id and to_id are the same node.");
     const limit = Math.max(1, this.scope.limits.max_hops_per_session);
-    if (!Number.isInteger(maxHops) || maxHops < 1 || maxHops > limit) {
+    if (!isWhole(maxHops) || maxHops < 1 || maxHops > limit) {
       throw new EdgewiseError(`max_hops must be a whole number from 1 to ${limit}.`);
     }
+    const wanted = this.types(types);
+    const mark = Walker.mark(s);
     const bound = Math.min(maxHops, s.hops_left);
-    if (bound < 1) {
-      this.record(s, "path", [], [], [0, 0, 0], true);
-      return { session_id: s.id, budget: s.budget, budget_exhausted: true, message: NO_HOPS, path: null };
-    }
-    const rows = this.db.run(query.shortestPaths(this.scope, a, b, bound), {
-      a: fromId,
-      b: toId,
-      out_types: this.scope.types("out"),
-      in_types: this.scope.types("in"),
-      labels: sorted(this.scope.labels),
-    });
-    const candidates: [number, string[], Edge[]][] = [];
-    for (const row of rows) {
-      const nodes = (row.nodes as Json[]).map(String);
-      const edges = (row.edges as Json[][]).map((e) => [String(e[0]), String(e[1]), String(e[2])] as Edge);
-      if (this.pathOk(nodes, edges)) candidates.push([edges.length, nodes, edges]);
-    }
-    if (!candidates.length) {
-      this.record(s, "path", [], [], [0, 0, 0], false);
+    const none = (exhausted: boolean, message: string): PathResult => {
+      const spent = this.record(s, "path", [], [], mark, exhausted);
+      return { session_id: s.id, budget: s.budget, spent, budget_exhausted: exhausted, message, opening: null, path: null };
+    };
+    if (bound < 1) return none(true, NO_HOPS);
+    const expand = expander(
+      (cypher, params) => this.q(cypher, params),
+      (id) => this.schema.labelOf(id),
+      this.scope.types("out").filter((t) => wanted.has(t)),
+      this.scope.types("in").filter((t) => wanted.has(t)),
+      this.scope.labels,
+      (frontier, leave, arrive, labels, opts) =>
+        query.pathLevel(this.scope, frontier, leave, arrive, labels ?? [], opts),
+    );
+    const route = shortest(expand, [fromId], toId, bound);
+    if (route === null || !this.pathOk(route.nodes, route.edges)) {
       const note = bound < maxHops ? " The hop budget limited the search." : "";
-      return { session_id: s.id, budget: s.budget, budget_exhausted: false, message: `No allowed path within ${bound} hops.${note}`, path: null };
+      return none(false, `No allowed path within ${count(bound, "hop")}.${note}`);
     }
-    const best = candidates.reduce((m, c) => (cmp(c as unknown as PyValue, m as unknown as PyValue) < 0 ? c : m));
-    const [, nodes, edges] = best;
+    const { nodes, edges } = route;
     const views = this.views(nodes, false);
-    const ordered = nodes.map((n) => views.get(n) as NodeView);
-    const items = ordered.length;
-    const chars = ordered.reduce((sum, v) => sum + pyLen(nodeViewJson(v, this.schema)), 0);
+    const found: PathView = { nodes: nodes.map((n) => views.get(n) as NodeView), edges };
+    const drawn = pathLines(found);
+    const items = drawn.length;
+    const chars = drawn.reduce((sum, line) => sum + pyLen(line), 0);
     if (items > s.items_left || chars > s.chars_left) {
-      this.record(s, "path", [], [], [0, 0, 0], true);
-      return {
-        session_id: s.id,
-        budget: s.budget,
-        budget_exhausted: true,
-        message:
-          `Budget reached: the path has ${items} nodes, which do not fit in what is left. ` +
+      return none(
+        true,
+        `Budget reached: the path has ${items} nodes, which do not fit in what is left. ` +
           "Answer with what you have and say what is missing.",
-        path: null,
-      };
+      );
     }
     s.hops_used += edges.length;
     s.items_used += items;
     s.chars_used += chars;
-    this.record(s, "path", nodes, edges, [items, chars, edges.length], false);
-    return { session_id: s.id, budget: s.budget, budget_exhausted: false, message: null, path: { nodes: ordered, edges } };
+    const spent = this.record(s, "path", nodes, edges, mark, false);
+    return { session_id: s.id, budget: s.budget, spent, budget_exhausted: false, message: null, opening: null, path: found };
   }
 
-  /** Check every step of a path against the scope again, independently of the query. */
+  /** Check every step of a path against the scope and the region again, independently of the query. */
   private pathOk(nodes: string[], edges: Edge[]): boolean {
     if (nodes.length !== edges.length + 1) return false;
+    if (!nodes.every((n) => this.member(n))) return false;
     for (let i = 0; i < edges.length; i++) {
       const [start, rel, end] = edges[i] as Edge;
       const here = nodes[i] as string;
@@ -721,8 +882,12 @@ export class Walker {
 
   // answer and why -------------------------------------------------------------------------------------
 
-  answer(sid: string, text: string, cites: string[]): AnswerResult {
-    return this.run("answer", sid, (s) => this._answer(s, text, cites));
+  /** Record the agent's answer and the ids it rests on, and end the question. Every cited id must have
+   * come back in this question, as written (Ticket:QRY-49) or as its bare key (QRY-49) when exactly one
+   * returned id has that key; the answer records the full ids. It keeps the walked links that join the
+   * cited nodes. */
+  answer(text: string, cites: string[], options: Asked = {}): AnswerResult {
+    return this.run("answer", options, (s) => this._answer(s, text, cites));
   }
 
   private _answer(s: Session, text: string, cites: string[]): AnswerResult {
@@ -734,10 +899,8 @@ export class Walker {
       throw new EdgewiseError(`cites must be a list of at most ${MAX_CITES} node ids.`);
     }
     const ordered: string[] = [];
-    for (const nodeId of cites) {
-      if (typeof nodeId !== "string" || !s.seen.has(nodeId)) {
-        throw new EdgewiseError(`You can only cite ids returned in this session; ${pyRepr(String(nodeId))} was not.`);
-      }
+    for (const cited of cites) {
+      const nodeId = citedId(s, cited);
       if (!ordered.includes(nodeId)) ordered.push(nodeId);
     }
     const walked = s.steps.flatMap((step) => step.edges);
@@ -756,18 +919,25 @@ export class Walker {
     };
     this.answers.set(record.answer_id, record);
     const views = this.views(nodes, false);
-    this.record(s, "answer", nodes, edges, [0, 0, 0], false);
+    const spent = this.record(s, "answer", nodes, edges, Walker.mark(s), false, record.answer_id);
+    s.ended = true;
     return {
       session_id: s.id,
       budget: s.budget,
+      spent,
       budget_exhausted: false,
-      message: ordered.length ? null : "No ids cited: this answer rests on nothing Edgewise returned.",
+      message: null,
+      opening: null,
       answer_id: record.answer_id,
+      cites: ordered,
       path: { nodes: nodes.map((n) => views.get(n) as NodeView), edges },
+      calls: s.steps.length,
+      total: { nodes: s.items_used, chars: s.chars_used, hops: s.hops_used },
     };
   }
 
-  /** The path behind an earlier answer, checked again against the store and this grant's scope. */
+  /** The path behind an earlier answer, checked again against the store and this grant's scope and
+   * region. It needs no open question: an answer outlives the question that gave it. */
   why(answerId: string): WhyResult {
     this.authorize("why");
     const record = this.answers.get(answerId);
@@ -784,22 +954,27 @@ export class Walker {
     for (const [a, rel, b] of record.edges) {
       const la = this.schema.labelOf(a);
       const lb = this.schema.labelOf(b);
+      // The agent may have walked it either way; either allowed direction keeps it.
       if (la === null || lb === null) continue;
       if (!(this.scope.edgeOk(rel, "out", la, lb) || this.scope.edgeOk(rel, "in", lb, la))) continue;
-      const found = this.db.run(query.edgeExists(this.scope, rel, la, lb), { a, b });
+      if (!(this.member(a) && this.member(b))) continue;
+      const found = this.q(query.edgeExists(this.scope, rel, la, lb), { a, b });
       if (found.length && Number(found[0]?.n) > 0) holding.push([a, rel, b]);
     }
     const visible = record.nodes.filter((n) => {
       const lab = this.schema.labelOf(n);
-      return lab !== null && this.scope.labels.has(lab);
+      return lab !== null && this.scope.labels.has(lab) && this.member(n);
     });
     const views = this.views(visible, false);
     const nodes = visible.filter((n) => views.has(n));
     const lost = record.edges.length - holding.length + record.nodes.length - nodes.length;
-    const message = lost ? `${lost} part${lost !== 1 ? "s" : ""} of this path no longer hold.` : null;
-    this.log.append("why", { session_id: record.session_id, nodes, edges: holding.map((e) => [...e]) }, "OK");
+    const message = lost ? `${count(lost, "part")} of this path no longer hold${lost === 1 ? "s" : ""}.` : null;
+    const body: Record<string, unknown> = { session_id: record.session_id, nodes, edges: holding.map((e) => [...e]) };
+    this.alarm(body);
+    this.log.append("why", body, "OK");
     return {
       answer_id: record.answer_id,
+      session_id: record.session_id,
       text: record.text,
       cites: record.cites,
       path: { nodes: nodes.map((n) => views.get(n) as NodeView), edges: holding },
@@ -807,15 +982,37 @@ export class Walker {
     };
   }
 
+  // The region -----------------------------------------------------------------------------------------
+
+  /** Run a template from query.ts with the grant's region as $rid. */
+  private q(cypher: string, params: Record<string, unknown>): Row[] {
+    return this.db.run(cypher, { ...params, rid: this.region.id });
+  }
+
+  /** The second check: is ``nodeId`` one of the region's members, as loaded at open? */
+  private member(nodeId: string): boolean {
+    if (this.members.has(nodeId)) return true;
+    this.guardDrops += 1;
+    return false;
+  }
+
+  /** The rows whose id passes the second check, in order. */
+  private admit(rows: Row[]): Row[] {
+    return rows.filter((row) => this.member(String(row.id)));
+  }
+
   // Helpers --------------------------------------------------------------------------------------------
 
-  private checkK(k: number): void {
+  /** ``k`` as given, or the default; a default never goes past the scope's per-call limit. */
+  private k(k: number | null, fallback: number): number {
     const limit = this.scope.limits.max_items_per_call;
-    if (!Number.isInteger(k) || k < 1 || k > limit) throw new EdgewiseError(`k must be a whole number from 1 to ${limit}.`);
+    if (k === null || k === undefined) return Math.min(fallback, limit);
+    if (!isWhole(k) || k < 1 || k > limit) throw new EdgewiseError(`k must be a whole number from 1 to ${limit}.`);
+    return k;
   }
 
   private labels(labels: string[] | null): string[] {
-    if (labels === null) return sorted(this.scope.labels);
+    if (labels === null || labels === undefined) return sorted(this.scope.labels);
     if (!Array.isArray(labels)) throw new EdgewiseError("labels must be a list of label names.");
     const out: string[] = [];
     for (const name of labels) {
@@ -826,8 +1023,8 @@ export class Walker {
     return sorted(out);
   }
 
-  private types(types: string[] | null): Set<string> {
-    if (types === null) return this.scope.allTypes;
+  private types(types: string[] | null): ReadonlySet<string> {
+    if (types === null || types === undefined) return this.scope.allTypes;
     if (!Array.isArray(types)) throw new EdgewiseError("types must be a list of relationship types.");
     const all = this.scope.allTypes;
     for (const name of types) {
@@ -854,15 +1051,14 @@ export class Walker {
     const views = new Map<string, NodeView>();
     for (const [label, labelIds] of byLabel) {
       const names = full ? this.scope.visibleProps(label) : this.scope.titleProps(label);
-      const rows = this.db.run(query.fetchProps(this.scope, label, names), { ids: labelIds });
-      for (const row of rows) {
+      for (const row of this.admit(this.q(query.fetchProps(this.scope, label, names), { ids: labelIds }))) {
         const raw = row.props as Props;
         const nodeId = String(row.id);
         views.set(nodeId, {
           id: nodeId,
           label,
-          title: query.titleLine(this.scope, label, raw, nodeId),
-          props: full ? query.project(this.scope, label, raw) : {},
+          title: query.nodeTitle(this.scope, label, raw),
+          fields: full ? query.nodeFields(this.scope, label, raw) : {},
         });
       }
     }

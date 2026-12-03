@@ -8,8 +8,10 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { css } from "./color.ts";
 import { SkyRenderer, STAR_STATE, LINE_FLOATS } from "./gl/renderer.ts";
+import { lineNameInk, toScreen as project, viewChanged, walkLineStyle } from "./ink.ts";
 import { drawLettering } from "./labels.ts";
-import { computeLayout, type LayoutOptions } from "./layout.ts";
+import { cachedLayout, layoutInWorker, layoutKey, type LayoutOptions } from "./layout.ts";
+import { offThread, type Field } from "./offthread.ts";
 import {
   buildField,
   buildScene,
@@ -33,8 +35,10 @@ import type {
   SkyRegion,
   SkyStar,
   SkyStats,
+  SkyView,
   SkyWalk,
   StarKind,
+  WalkInk,
 } from "./types.ts";
 import { flare, lineProgress, planWalk, stepsDone, type WalkPlan } from "./walk.ts";
 
@@ -67,6 +71,13 @@ export interface NightSkyProps {
   /** Light the stars outward from this one, along links, instead of brightest first. */
   revealFrom?: string | null;
   walk?: SkyWalk | null;
+  /** How the walk is inked. Leave out for the sky's own pale blue lines and gold path. */
+  walkInk?: WalkInk | null;
+  /**
+   * Called with the view whenever it changes (pan, zoom, resize), at most once a frame: what overlays of
+   * your own need to follow the stars. A layout point (x, y) is drawn at (x·k + tx, y·k + ty).
+   */
+  onView?: (view: SkyView) => void;
   onWalkProgress?: (progress: { step: number; steps: number; done: boolean }) => void;
   /** Move the view to the walk's stars when a walk starts. Defaults to true. */
   frameWalk?: boolean;
@@ -103,14 +114,18 @@ const PARALLAX = 0.03;
 const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 9;
 const LIT: Rgb = [200, 214, 244];
-const WALKED: Rgb = [168, 188, 232];
-const PATH: Rgb = [250, 222, 172];
 // The width of a star's core, in CSS pixels: a sharp point on any screen, never under 0.85 of a device
 // pixel, so on a plain screen a faint star is a soft speck, not a single dim pixel.
 const SIGMA = 0.6;
 const sigmaFor = (dpr: number) => Math.max(SIGMA, 0.85 / dpr);
 const SKY = [SKY_RGB[0] / 255, SKY_RGB[1] / 255, SKY_RGB[2] / 255] as const;
 
+/** The field of background stars for a size, made in the worker; on the page where no worker runs. */
+const fieldFor = (seed: number, w: number, h: number): Promise<Field> =>
+  offThread({ type: "field", seed, w, h }).catch(() => buildField(seed, w, h));
+
+/** No stars placed yet: the sky opens with its field while the layout is worked out. */
+const EMPTY_LAYOUT: SkyLayout = new Map();
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const sameStars = (a: { stars: readonly { id: string }[] }, b: { stars: readonly { id: string }[] }) =>
   a.stars.length === b.stars.length && a.stars.every((s, i) => s.id === b.stars[i]!.id);
@@ -215,10 +230,30 @@ export function NightSky(props: NightSkyProps) {
   // Kinds are compared by value, so passing a fresh object each render does not rebuild the sky.
   const kindsKey = JSON.stringify(kinds ?? {});
   const linkKindsKey = JSON.stringify(linkKinds ?? {});
-  const layout = useMemo(
-    () => props.layout ?? computeLayout(stars, links, layoutOptions),
-    [props.layout, props.layout ? null : stars, props.layout ? null : links, JSON.stringify(layoutOptions ?? {})],
+  // The layout: given, already known, or worked out in a worker. Until a new one arrives the sky keeps
+  // what it shows (or, at first, shows the field alone), and the page's thread is never held up.
+  const optionsKey = JSON.stringify(layoutOptions ?? {});
+  const wantKey = useMemo(
+    () => (props.layout ? null : layoutKey(stars, links, layoutOptions)),
+    [props.layout, props.layout ? null : stars, props.layout ? null : links, optionsKey],
   );
+  const known = useMemo(
+    () => props.layout ?? cachedLayout(stars, links, layoutOptions),
+    [props.layout, wantKey],
+  );
+  const [placed, setPlaced] = useState<{ key: string; layout: SkyLayout } | null>(null);
+  useEffect(() => {
+    if (known || wantKey === null) return;
+    let alive = true;
+    void layoutInWorker(stars, links, layoutOptions).then((l) => {
+      if (alive) setPlaced({ key: wantKey, layout: l });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [known, wantKey]);
+  const pending = !known && placed?.key !== wantKey;
+  const layout: SkyLayout = known ?? (placed?.key === wantKey ? placed.layout : EMPTY_LAYOUT);
   const layoutBounds = useMemo(() => {
     let x0 = Infinity;
     let y0 = Infinity;
@@ -393,7 +428,21 @@ export function NightSky(props: NightSkyProps) {
     },
     replay: startWalk,
     stats,
+    toScreen: (id) => {
+      const scene = sceneRef.current;
+      const i = scene?.index.get(id);
+      if (!scene || i === undefined || !sizeRef.current.w) return null;
+      return project(viewOf(), scene.xy[i * 2]!, scene.xy[i * 2 + 1]!);
+    },
   }));
+
+  // A new ink redraws the walk's lines and their names, nothing else.
+  const inkKey = JSON.stringify(props.walkInk ?? null);
+  useEffect(() => {
+    dirtyRef.current.lit = true;
+    dirtyRef.current.text = true;
+    request.current();
+  }, [inkKey]);
 
   // ------------------------------------------------------------------------------------------------
   // The GL context.
@@ -451,21 +500,26 @@ export function NightSky(props: NightSkyProps) {
 
   const paintTimer = useRef(0);
   const paintedRef = useRef(false);
+  const fieldToken = useRef(0);
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     const text = textRef.current;
     if (!wrap || !text || !rRef.current) return;
+    // The field is made in the worker and lands a frame or two later; the newest request wins.
     const paint = () => {
       const r = rRef.current;
       if (!r) return;
       const { w, h } = sizeRef.current;
       const tw = w + r.skyMargin * 2;
       const th = h + r.skyMargin * 2;
-      const f = buildField(seed, tw, th);
-      r.setField(f.data, f.count);
-      fieldCountRef.current = f.count;
       paintedRef.current = true;
-      request.current();
+      const token = ++fieldToken.current;
+      void fieldFor(seed, tw, th).then((f) => {
+        if (token !== fieldToken.current || rRef.current !== r) return;
+        r.setField(f.data, f.count);
+        fieldCountRef.current = f.count;
+        request.current();
+      });
     };
     const apply = () => {
       const r = rRef.current;
@@ -487,7 +541,7 @@ export function NightSky(props: NightSkyProps) {
       text.width = Math.round(w * dpr);
       text.height = Math.round(h * dpr);
       updateFitK();
-      if (!fittedRef.current && sceneRef.current) {
+      if (!fittedRef.current && sceneRef.current?.stars.length) {
         fittedRef.current = true;
         fit(false);
         frameActiveWalk();
@@ -517,6 +571,8 @@ export function NightSky(props: NightSkyProps) {
   useLayoutEffect(() => {
     const r = rRef.current;
     if (!r) return;
+    // A new layout still on its way: keep the stars already shown until it lands.
+    if (pending && sceneRef.current && uploadedRef.current === r) return;
     const scene = buildScene(stars, links, layout, JSON.parse(kindsKey), JSON.parse(linkKindsKey));
     const prev = sceneRef.current;
     sceneRef.current = scene;
@@ -532,18 +588,19 @@ export function NightSky(props: NightSkyProps) {
     if (!prev) skyStartRef.current = now;
     // A new set of stars rises out of the dark; the sky itself is already there.
     starsStartRef.current = now;
-    if (!fittedRef.current && sizeRef.current.w) {
+    // The first view is fitted to the first stars, not to an empty sky still waiting on its layout.
+    if (!fittedRef.current && sizeRef.current.w && scene.stars.length) {
       fittedRef.current = true;
       fit(false);
       frameActiveWalk();
-    } else if (prev && sizeRef.current.w && !sameStars(prev, scene)) {
+    } else if (fittedRef.current && prev && sizeRef.current.w && !sameStars(prev, scene)) {
       // A different set of stars (another agent's view, say) is framed on its own.
       fit(!reducedRef.current);
     }
     dirtyRef.current = { state: true, lit: true, text: true };
     setSceneVersion((v) => v + 1);
     request.current();
-  }, [glVersion, stars, links, layout, kindsKey, linkKindsKey]);
+  }, [glVersion, stars, links, layout, pending, kindsKey, linkKindsKey]);
 
   // A different origin re-orders the reveal without rebuilding.
   useEffect(() => {
@@ -626,6 +683,20 @@ export function NightSky(props: NightSkyProps) {
     const { w, h, dpr } = sizeRef.current;
     // A renderer made after a lost context has no buffers until the data effect fills it.
     if (!r || !scene || !w || uploadedRef.current !== r) return false;
+    // Programs still compiling off the thread: look again next frame. The sky's opening starts when
+    // they are done, so it is never cut short by the wait.
+    let ready = false;
+    try {
+      ready = r.ready();
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+    if (!ready) {
+      skyStartRef.current = now;
+      starsStartRef.current = now;
+      return true;
+    }
     const started = performance.now();
     const p = live.current;
     const red = reducedRef.current;
@@ -737,15 +808,8 @@ export function NightSky(props: NightSkyProps) {
           if (prog <= 0) continue;
           const onPath = pl.path !== null && wt >= pl.path;
           const ignite = onPath ? clamp01((wt - pl.path!) / 380) : 0;
-          lit.push({
-            li,
-            a,
-            b,
-            rgb: onPath ? PATH : WALKED,
-            alpha: wk.path.size && wt >= wk.plan.pathAt && !onPath ? 0.3 : 0.46 + ignite * 0.3,
-            width: 0.9 + ignite * 0.3,
-            prog,
-          });
+          const faded = Boolean(wk.path.size) && wt >= wk.plan.pathAt && !onPath;
+          lit.push({ li, a, b, ...walkLineStyle(onPath, ignite, faded, live.current.walkInk), prog });
         }
       }
       const data = new Float32Array(lit.length * LINE_FLOATS);
@@ -755,8 +819,9 @@ export function NightSky(props: NightSkyProps) {
       dirty.text = true;
     }
 
-    // The far sky drifts a little behind the stars as you pan.
-    const origin = (originRef.current ??= { x: v.x, y: v.y });
+    // The far sky drifts a little behind the stars as you pan, from where the first fitted view put it
+    // (a sky still waiting on its layout has no view yet to drift from).
+    const origin = fittedRef.current ? (originRef.current ??= { x: v.x, y: v.y }) : v;
     const m = r.skyMargin;
     const dx = Math.max(-m, Math.min(m, (v.x - origin.x) * PARALLAX));
     const dy = Math.max(-m, Math.min(m, (v.y - origin.y) * PARALLAX));
@@ -814,6 +879,7 @@ export function NightSky(props: NightSkyProps) {
           hovered: hov.star,
           must,
           lineNames,
+          lineInk: live.current.walkInk ? lineNameInk(live.current.walkInk) : undefined,
           rest: wk ? 0.22 : 1,
           hidden: (i) => (order[i] ?? 0) + 0.1 > starRev && starRev < 1,
           insets: insetsRef.current,
@@ -831,7 +897,24 @@ export function NightSky(props: NightSkyProps) {
       st.cost /= 2;
       st.costN /= 2;
     }
+    tellView();
     return revealing || walking || flashing || moving || Boolean(tweenRef.current);
+  };
+
+  // The view as the page sees it, and the last one it was told of.
+  const viewOf = (): SkyView => {
+    const v = viewRef.current;
+    const { w, h, dpr } = sizeRef.current;
+    return { k: v.k, tx: v.x, ty: v.y, w, h, dpr };
+  };
+  const toldRef = useRef<SkyView | null>(null);
+  const tellView = () => {
+    const on = live.current.onView;
+    if (!on || !sizeRef.current.w) return;
+    const now = viewOf();
+    if (!viewChanged(toldRef.current, now)) return;
+    toldRef.current = now;
+    on(now);
   };
 
   // The loop: one requestAnimationFrame at a time; it keeps going while anything moves.

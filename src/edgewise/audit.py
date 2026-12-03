@@ -7,18 +7,27 @@ came back, the characters, and the budget left. Agent arguments are only ever st
 
 ``verify`` replays the chain with ``ratchet_core.verify_audit_chain``; editing, removing or reordering
 any line breaks it.
+
+One home's log is written by many processes at once: a stdio server per local client, the HTTP host, and
+the owner's own commands (``share add`` and ``share revoke`` append SHARE and UNSHARE lines). Every writer
+goes through ``SharedAuditSink``, which links each new line to the line actually last in the file.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import fcntl
+import hashlib
 import json
+import os
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from pydantic import BaseModel
-from ratchet_core import verify_audit_chain
+from ratchet_core import AuditSink, verify_audit_chain
+from ratchet_core.audit import GENESIS_HASH, AuditEntry
 
 
 class Receipt(BaseModel):
@@ -114,3 +123,71 @@ def verify(path: str | Path) -> ChainCheck:
             else:
                 hi = mid
     return ChainCheck(ok=False, entries=len(lines), first_bad_line=lo)
+
+
+# Many writers, one chain ------------------------------------------------------------------------------------
+
+TAIL_CHUNK = 8192
+
+
+def _canonical(obj: object) -> str:
+    """Ratchet's canonical JSON, the form its entry hashes are computed over."""
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+
+
+def _tail_hash(fh: IO[bytes]) -> str:
+    """The ``entry_hash`` of the last line of an open log, read from its end."""
+    fh.seek(0, os.SEEK_END)
+    end = fh.tell()
+    tail = b""
+    while end > 0:
+        start = max(0, end - TAIL_CHUNK)
+        fh.seek(start)
+        tail = fh.read(end - start) + tail
+        end = start
+        lines = tail.rstrip().split(b"\n")
+        if len(lines) > 1 or end == 0:
+            last = lines[-1].strip()
+            return str(json.loads(last)["entry_hash"]) if last else GENESIS_HASH
+    return GENESIS_HASH
+
+
+def relink(entry: AuditEntry, prev_hash: str) -> AuditEntry:
+    """The same entry chained after ``prev_hash``: every field kept, the entry hash recomputed the way
+    Ratchet computes it (``verify_audit_chain`` replays it)."""
+    body = {k: v for k, v in entry.to_canonical_dict().items() if k not in ("prev_hash", "entry_hash")}
+    digest = hashlib.sha256(_canonical({**body, "prev_hash": prev_hash}).encode("utf-8")).hexdigest()
+    return dataclasses.replace(entry, prev_hash=prev_hash, entry_hash=digest)
+
+
+class SharedAuditSink(AuditSink):
+    """A JSONL audit sink that any number of processes append to at once.
+
+    Ratchet's ``JsonlAuditSink`` remembers the hash of the last line it wrote itself, so a long-running
+    server chains its next line to a stale hash as soon as another process has appended one, and the log
+    stops verifying. This sink reads the file's real last line for ``last_hash``, and appends under an
+    exclusive lock, re-linking an entry whose ``prev_hash`` went stale between being built and being
+    written. A re-linked line keeps its own timestamp, so timestamps can step back by a few milliseconds
+    where two writers met; the order of the lines is the order of the chain."""
+
+    def __init__(self, path: str | Path) -> None:
+        self._path = Path(path)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.touch(exist_ok=True)
+
+    def last_hash(self) -> str:
+        with self._path.open("rb") as fh:
+            return _tail_hash(fh)
+
+    def append(self, entry: AuditEntry) -> None:
+        with self._path.open("a+b") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                last = _tail_hash(fh)
+                if entry.prev_hash != last:
+                    entry = relink(entry, last)
+                fh.seek(0, os.SEEK_END)
+                fh.write((_canonical(entry.to_canonical_dict()) + "\n").encode("utf-8"))
+                fh.flush()
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)

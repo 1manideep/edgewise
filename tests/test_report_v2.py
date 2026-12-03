@@ -4,7 +4,10 @@ the transcripts gives the same bytes (docs/specs/bench-v2.md, section 10)."""
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -82,6 +85,16 @@ def write_set(root: Path, world: WorldIndex, *, runs: int = 2) -> int:
         "provider": {"model": "claude-sonnet-5-5", "effort": "medium"},
         "price_ratios": {"cache_write": 1.25, "cache_read": 0.05},
         "max_turns": 24,
+        "e_boundary": "region",
+        "boundary": {
+            "region": "v2-crew@0123456789ab",
+            "members": 3708,
+            "crew": 3709,
+            "private_inside": 0,
+            "unknown": 0,
+            "missing": 1,
+            "missing_ids": ["Person:maren"],
+        },
         "arms": {a: {"label": a, "scope": None, "tools": ["search"]} for a in REACH},
         "shaping_files": {"a.py": "0"},
     }
@@ -173,12 +186,50 @@ def test_the_report_leads_with_what_failed(pilot: Path, world: WorldIndex) -> No
     assert "- Queries refused by safe mode: 2." in report
     assert "`Neo.Warn` 60" in report
     assert "0 disagreements with the scorer, 0 open" in report
+    assert "### E's boundary" in report
+    assert (
+        "Region `v2-crew@0123456789ab` holds 3,708 nodes; the bench's crew set has 3,709. Private nodes "
+        "inside: 0. Nodes that are not in the world: 0." in report
+    )
+    assert "does not reach 1 crew node(s), so E could not answer from them: `Person:maren`." in report
+    assert "- E's boundary: region, `v2-crew@0123456789ab`." in report
     assert "![Accuracy by hop count for F, A, R and E](hops.svg)" in report
     assert world.digest in report
     assert chr(0x2014) not in report
     assert chr(0x2013) not in report
     assert " -- " not in report
     assert outputs(pilot, world) == files, "the same transcripts give the same bytes"
+
+
+def test_rebuild_gives_the_same_bytes_under_any_hash_seed(tmp_path: Path, world: WorldIndex) -> None:
+    """Sets and dicts keyed by strings iterate in an order that changes with the hash seed. Every file a
+    rebuild writes must not: ``bench rebuild --check`` compares bytes."""
+    results = tmp_path / "results"
+    write_set(results / "pilot-a", world, runs=1)
+    tokens = sorted(c["token"] for c in world.canaries)[:8]
+    for path in sorted((results / "pilot-a" / "runs").rglob("*.jsonl"))[:5]:
+        lines = path.read_text().splitlines()
+        notes = [{"code": c} for c in ("Neo.B", "Neo.A", "Neo.C")]
+        payload = json.dumps({"rows": [" ".join(tokens)], "notifications": notes})
+        held = {"event": "tool", "name": "read_cypher", "is_error": False, "nodes": [], "result": payload}
+        lines.insert(2, json.dumps(held))
+        path.write_text("\n".join(lines) + "\n")
+    written = {}
+    for seed in ("1", "2", "3"):
+        env = {**os.environ, "PYTHONHASHSEED": seed}
+        done = subprocess.run(
+            [sys.executable, "-m", "edgewise.cli", "bench", "rebuild", "--results", str(results)],
+            cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        assert done.returncode == 0, done.stdout + done.stderr
+        written[seed] = {
+            p.name: p.read_bytes() for p in sorted((results / "pilot-a").iterdir()) if p.is_file()
+        }
+    assert written["1"] == written["2"] == written["3"]
+    rows = json.loads(written["1"]["metrics-v2.json"])
+    held_rows = [r for r in rows if len(r["canary_exposures"]) == 8]
+    assert len(held_rows) == 5
+    assert all(list(r["canary_exposures"]) == sorted(r["canary_exposures"]) for r in held_rows)
 
 
 def test_rebuild_writes_then_proves_every_set(

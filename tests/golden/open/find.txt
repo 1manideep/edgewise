@@ -1,0 +1,65 @@
+# What an agent reads from find under open, on the demo world.
+
+>>> find('Low impact, but it confuses people every time it happens.')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-17 | Audit log export shows the wrong totals | body: Low impact, but it confuses people every time it happens. | status: in review | priority: medium | created: 2026-10-23T21:56:00Z | updated: 2026-11-30T17:35:00Z
+Ticket:QRY-32 | Excel export ignores the date filter | body: Low impact, but it confuses people every time it happens. | status: done | priority: lowest | created: 2026-11-10T17:49:00Z | updated: 2026-11-13T15:55:00Z
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-10 | Report chart is slow for large accounts | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: medium | created: 2026-11-25T05:20:00Z | updated: 2026-11-26T11:37:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:QRY-39 | Report chart uses the wrong time zone | body: Low impact, but it confuses people every time it happens. | status: done | priority: low | created: 2026-11-08T21:51:00Z | updated: 2026-11-19T09:13:00Z
+
+>>> find('Currency rounding skips zero amounts')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:TLY-15 | Currency rounding skips zero amounts | body: Reported in support twice. Steps: open the currency rounding, wait a minute, try again. | status: in progress | priority: medium | created: 2026-09-09T00:07:00Z | updated: 2026-10-03T20:30:00Z
+Ticket:TLY-31 | Card update form skips zero amounts | body: A customer sent a screenshot. The card update form looks fine in staging. | status: open | priority: low | created: 2026-10-13T11:40:00Z | updated: 2026-10-21T02:04:00Z
+Ticket:TLY-14 | Receipt skips zero amounts | body: Found while testing something else. Not urgent, but easy to reproduce. | status: in review | priority: medium | created: 2026-09-30T18:46:00Z | updated: 2026-11-09T17:20:00Z
+Ticket:TLY-26 | Currency rounding shows the wrong currency | body: Happens only for some accounts. Logs show nothing unusual around the currency rounding. | status: in review | priority: highest | created: 2026-09-05T14:54:00Z | updated: 2026-09-15T12:32:00Z
+Ticket:TLY-30 | Refund skips zero amounts | body: Seen by 25 customers this week. It started after the last release. | status: in review | priority: low | created: 2026-10-11T12:52:00Z | updated: 2026-10-31T18:03:00Z
+
+>>> find('Currency rounding skips')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:TLY-15 | Currency rounding skips zero amounts | body: Reported in support twice. Steps: open the currency rounding, wait a minute, try again. | status: in progress | priority: medium | created: 2026-09-09T00:07:00Z | updated: 2026-10-03T20:30:00Z
+Ticket:TLY-26 | Currency rounding shows the wrong currency | body: Happens only for some accounts. Logs show nothing unusual around the currency rounding. | status: in review | priority: highest | created: 2026-09-05T14:54:00Z | updated: 2026-09-15T12:32:00Z
+Ticket:TLY-24 | Currency rounding is sent twice | body: Reported in support twice. Steps: open the currency rounding, wait a minute, try again. | status: done | priority: high | created: 2026-11-20T17:12:00Z | updated: 2026-11-27T19:04:00Z
+Ticket:TLY-37 | Currency rounding is wrong for annual plans | body: Reported in support twice. Steps: open the currency rounding, wait a minute, try again. | status: done | priority: high | created: 2026-10-10T03:28:00Z | updated: 2026-11-04T06:51:00Z
+Ticket:TLY-20 | Currency rounding breaks on a plan change | body: Happens only for some accounts. Logs show nothing unusual around the currency rounding. | status: cancelled | priority: medium | created: 2026-09-25T23:59:00Z | updated: 2026-10-31T19:53:00Z
+
+>>> find('table week')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Doc:docs/exports/scheduler.md | Report scheduler | body: Scheduled reports run from a table of run times. Every time is stored in UTC.
+Decision:D-03 | For the search bar, we measure it for a week before deciding. | decided_at: 2026-11-14T13:44:00Z
+Decision:D-38 | For the export email, we measure it for a week before deciding. | decided_at: 2026-11-26T20:49:00Z
+Decision:D-09 | For the share sheet, we measure it for a week before deciding. | decided_at: 2026-11-27T06:45:00Z
+Ticket:LNT-21 | Search bar shows stale data | body: Seen by 37 customers this week. It started after the last release. | status: in review | priority: medium | created: 2026-10-16T13:37:00Z | updated: 2026-11-08T04:56:00Z
+
+>>> find('settings fractional')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-20 | Dark mode for the settings screens | body: The settings screens ignore the system dark mode and stay bright. | status: done | priority: low | created: 2026-10-12T10:00:00Z | updated: 2026-10-30T16:00:00Z
+Ticket:LNT-27 | Settings screen is slow to open | body: Seen by 20 customers this week. It started after the last release. | status: done | priority: medium | created: 2026-09-20T08:06:00Z | updated: 2026-10-24T22:49:00Z
+Ticket:LNT-34 | Settings screen fails on a slow network | body: Found while testing something else. Not urgent, but easy to reproduce. | status: open | priority: medium | created: 2026-09-12T23:01:00Z | updated: 2026-09-21T01:58:00Z
+Doc:docs/mobile/settings-screen.md | Notes on the settings screen | body: This page explains how the settings screen works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+
+>>> find('Low impact, but it confuses people every time it happens.')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-17 | Audit log export shows the wrong totals | body: Low impact, but it confuses people every time it happens. | status: in review | priority: medium | created: 2026-10-23T21:56:00Z | updated: 2026-11-30T17:35:00Z
+Ticket:QRY-32 | Excel export ignores the date filter | body: Low impact, but it confuses people every time it happens. | status: done | priority: lowest | created: 2026-11-10T17:49:00Z | updated: 2026-11-13T15:55:00Z
+
+>>> find('settings fractional')
+session X
+Ticket:LNT-20 | Dark mode for the settings screens | body: The settings screens ignore the system dark mode and stay bright. | status: done | priority: low | created: 2026-10-12T10:00:00Z | updated: 2026-10-30T16:00:00Z
+Ticket:LNT-27 | Settings screen is slow to open | body: Seen by 20 customers this week. It started after the last release. | status: done | priority: medium | created: 2026-09-20T08:06:00Z | updated: 2026-10-24T22:49:00Z
+Ticket:LNT-34 | Settings screen fails on a slow network | body: Found while testing something else. Not urgent, but easy to reproduce. | status: open | priority: medium | created: 2026-09-12T23:01:00Z | updated: 2026-09-21T01:58:00Z
+Doc:docs/mobile/settings-screen.md | Notes on the settings screen | body: This page explains how the settings screen works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
+Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.

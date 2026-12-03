@@ -43,3 +43,14 @@ test("the owner's pages have no prefix", async () => {
   assert.equal(withBase("/api/graph"), "/api/graph");
   assert.equal(stripBase("/walks/abc"), "/walks/abc");
 });
+
+test("a replay URL names its walk and speed, and a URL built for it keeps them", async () => {
+  const { walkParams } = await import("../src/lib/router.ts");
+  const q = (s) => new URLSearchParams(s);
+  assert.deepEqual(walkParams(q("replay=w1&speed=2")), { walkId: "w1", replay: true, speed: 2 });
+  assert.deepEqual(walkParams(q("walk=w1")), { walkId: "w1", replay: false, speed: 1 });
+  assert.deepEqual(walkParams(q("replay=w1&walk=w2&speed=3")), { walkId: "w1", replay: true, speed: 1 });
+  assert.deepEqual(walkParams(q("")), { walkId: null, replay: false, speed: 1 });
+  assert.equal(graphHref({ view: "quinn", walk: "w1", speed: 2, replay: true }), "/graph?view=quinn&replay=w1&speed=2");
+  assert.equal(graphHref({ walk: "w1", speed: 2 }), "/graph?walk=w1&speed=2");
+});

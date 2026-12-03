@@ -1,15 +1,16 @@
 """Property test (DESIGN.md section 16): random schema-valid graphs, random scopes with and without a
 region, random sequences of tool calls. Every result is checked against a ground truth kept in Python:
 
-* the region in the store is exactly what a breadth-first search in Python says, depth by depth
+* the region in the store is exactly what a breadth-first search in Python says, depth by depth, and
+  it holds nothing its exclude reaches (a region whose start the exclude reaches is refused)
 * every returned node is a region member, and the second check never has to drop anything
 * no returned node has a hidden label; no returned property is outside the allow-list, and every
   value matches the graph; titles use visible properties only
 * no returned edge has a hidden type or direction, and every edge exists in the graph
 * a walk without a goal returns exactly the allowed edges between members (a prefix of them in order,
   when capped or out of budget)
-* a path is valid step by step and as short as a breadth-first search over allowed edges between
-  members says
+* a path is valid step by step, through the types asked for only, and is exactly the path whose node
+  ids, then links, sort first of every shortest path over allowed edges between members
 * budgets never go negative and match what came back
 * ids the session has not seen are refused
 * the audit chain verifies afterwards
@@ -27,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 
@@ -42,8 +44,9 @@ from edgewise import (
     verify,
 )
 from edgewise.query import jsonable
+from edgewise.region import RegionError
 from edgewise.results import EdgeView, FindResult, NodeView, PathResult, WalkResult
-from edgewise.scope import CompiledScope, Direction
+from edgewise.scope import CompiledScope, Direction, Scope, compile_scope
 from edgewise.walker import Session
 from tests.conftest import DIMS, test_schema
 
@@ -112,6 +115,16 @@ def scope_texts(draw: st.DrawFn, nodes: dict[str, Node]) -> str:
     if starts and draw(st.integers(0, 2)) != 0:
         start = draw(st.lists(st.sampled_from(starts), min_size=1, max_size=3, unique=True))
         lines += ["", "[region]", f"start = {json.dumps(start)}", f"depth = {draw(st.integers(0, 4))}"]
+        # One region in three also excludes what one or two other nodes reach in 0 to 2 steps.
+        others = sorted(set(nodes) - set(start))
+        if others and draw(st.integers(0, 2)) == 0:
+            ex_start = draw(st.lists(st.sampled_from(others), min_size=1, max_size=2, unique=True))
+            lines += ["", "[region.exclude]", f"start = {json.dumps(ex_start)}"]
+            lines += [f"depth = {draw(st.integers(0, 2))}", "", "[region.exclude.relationships]"]
+            for rel in RELS:
+                allowed = draw(st.sampled_from([None, "out", "in", "both", "both"]))
+                if allowed:
+                    lines.append(f'{rel} = "{allowed}"')
     lines += ["", "[relationships]"]
     for rel in RELS:
         allowed = draw(st.sampled_from([None, "out", "in", "both", "both"]))
@@ -148,7 +161,7 @@ calls = st.lists(
         st.tuples(st.just("find"), words, some_labels, small_k),
         st.tuples(st.just("walk"), pick, some_types),
         st.tuples(st.just("walk-goal"), pick, words, small_k),
-        st.tuples(st.just("path"), pick, pick, st.one_of(st.integers(1, 3), st.integers(1, 6))),
+        st.tuples(st.just("path"), pick, pick, st.one_of(st.integers(1, 3), st.integers(1, 6)), some_types),
     ),
     min_size=1,
     max_size=12,
@@ -205,12 +218,37 @@ def steps(
     return sorted(set(out))
 
 
-def region_oracle(nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope) -> dict[str, int | None]:
+def excluded_oracle(edges: set[Edge], scope: CompiledScope) -> set[str]:
+    """What the scope's exclude reaches: its start nodes and every node within its depth through its
+    (type, direction) pairs, whatever the label."""
+    ex = scope.exclude
+    if ex is None:
+        return set()
+    seen = set(ex.start)
+    queue = deque((s, 0) for s in ex.start)
+    while queue:
+        here, dist = queue.popleft()
+        if dist == ex.depth:
+            continue
+        for a, rel, b in edges:
+            for there, direction in ((b, "out"), (a, "in")):
+                stand = a if direction == "out" else b
+                if stand == here and (rel, direction) in ex.edges and there not in seen:
+                    seen.add(there)
+                    queue.append((there, dist + 1))
+    return seen
+
+
+def region_oracle(
+    nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, avoid: set[str] | None = None
+) -> dict[str, int | None]:
     """The region as the spec defines it: every node of a visible label without a start; otherwise the
-    nodes within ``depth`` allowed steps of a start, each with its fewest steps."""
+    nodes within ``depth`` allowed steps of a start, each with its fewest steps, never stepping onto a
+    node the exclude reaches."""
     if scope.start is None:
         return {i: None for i, (label, _) in nodes.items() if label in scope.labels}
     assert scope.depth is not None
+    avoid = excluded_oracle(edges, scope) if avoid is None else avoid
     depth_of: dict[str, int | None] = dict.fromkeys(scope.start, 0)
     queue = deque((s, 0) for s in scope.start)
     while queue:
@@ -218,7 +256,7 @@ def region_oracle(nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope
         if dist == scope.depth:
             continue
         for _, _, there in steps(here, nodes, edges, scope):
-            if there not in depth_of:
+            if there not in depth_of and there not in avoid:
                 depth_of[there] = dist + 1
                 queue.append((there, dist + 1))
     return depth_of
@@ -229,12 +267,13 @@ def pattern_oracle(store: Store, scope: CompiledScope) -> dict[str, int | None]:
     (spec section 6). It enumerates trails, so it is only run on small depths."""
     found: dict[str, int | None] = {}
     assert scope.start is not None
+    step, params = region.member_step(store, scope)
     for label in sorted({i.split(":", 1)[0] for i in scope.start}):
         rows = store.run(
             f"MATCH (s:{label}) WHERE s._id IN $start "
-            f"MATCH p = (s) {region.STEP}{{0,{scope.depth}}} (n) "
+            f"MATCH p = (s) {step}{{0,{scope.depth}}} (n) "
             "RETURN n._id AS id, min(length(p)) AS depth",
-            {"start": list(scope.start), **region.step_params(scope)},
+            {"start": list(scope.start), **params},
         )
         for row in rows:
             node_id, depth = str(row["id"]), int(row["depth"])
@@ -252,20 +291,49 @@ def allowed_edges(
     return [x for x in steps(here, nodes, edges, scope) if x[2] in members]
 
 
-def bfs(
-    start: str, goal: str, nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, members: set[str]
-) -> int | None:
-    seen = {start}
-    queue = deque([(start, 0)])
+def shortest_oracle(
+    start: str,
+    goal: str,
+    nodes: dict[str, Node],
+    edges: set[Edge],
+    scope: CompiledScope,
+    members: set[str],
+    types: list[str] | None,
+) -> tuple[list[str], list[Edge]] | None:
+    """Every shortest path over allowed links between members (of ``types`` only, when given), listed
+    one by one; the one whose node ids, then links, sort first. None when no path exists."""
+
+    def links(here: str) -> list[tuple[str, Edge]]:
+        out = []
+        for rel, direction, there in allowed_edges(here, nodes, edges, scope, members):
+            if types is None or rel in types:
+                out.append((there, (here, rel, there) if direction == "out" else (there, rel, here)))
+        return out
+
+    dist = {goal: 0}  # fewest steps to the goal, over the same links walked backwards
+    queue = deque([goal])
     while queue:
-        here, dist = queue.popleft()
+        here = queue.popleft()
+        for other in members:
+            if other not in dist and any(there == here for there, _ in links(other)):
+                dist[other] = dist[here] + 1
+                queue.append(other)
+    if start not in dist:
+        return None
+    paths: list[tuple[list[str], list[Edge]]] = []
+
+    def extend(trail: list[str], taken: list[Edge]) -> None:
+        here = trail[-1]
         if here == goal:
-            return dist
-        for _, _, there in allowed_edges(here, nodes, edges, scope, members):
-            if there not in seen:
-                seen.add(there)
-                queue.append((there, dist + 1))
-    return None
+            paths.append((trail, taken))
+            return
+        for there, edge in links(here):
+            if dist.get(there) == dist[here] - 1:
+                extend([*trail, there], [*taken, edge])
+
+    extend([start], [])
+    assert all(len(t) == dist[start] for _, t in paths)
+    return min(paths)
 
 
 def check_edge(
@@ -310,16 +378,30 @@ def test_no_walk_escapes_its_grant(
                     store.add_edges(rel, pairs)
         (root / "scope.toml").write_text(scope_text)
         home = Home(root / "home")
+        scope = compile_scope(Scope.from_toml(scope_text), SCHEMA)
+        avoid = excluded_oracle(edges, scope)
+        if scope.start is not None and avoid & set(scope.start):
+            # A start node the exclude reaches: the region is refused, never computed around it.
+            with pytest.raises(RegionError, match="inside what the rule excludes"):
+                grant_for_store(
+                    home, root / "g.rl", agent="prop", scope_path=root / "scope.toml", ttl_seconds=600
+                )
+            event("region: a start node is excluded")
+            return
         grant = grant_for_store(
             home, root / "g.rl", agent="prop", scope_path=root / "scope.toml", ttl_seconds=600
         )
         with Edgewise.open(root / "g.rl", grant=grant, home=home) as ew:
             want = region_oracle(nodes, edges, ew.scope)
             assert region.members(ew.store, ew.region.id) == want
+            assert not avoid & set(want)
             if ew.scope.start is not None and ew.scope.depth in (1, 2, 3):
                 assert pattern_oracle(ew.store, ew.scope) == want
             assert ew.members == frozenset(want)
             event("region: " + ("none" if ew.scope.start is None else f"depth {ew.scope.depth}"))
+            if ew.scope.exclude is not None:
+                bites = region_oracle(nodes, edges, ew.scope, avoid=set()) != want
+                event("exclude: " + ("it changed the region" if bites else "it changed nothing"))
             run_ops(ew, nodes, edges, set(want), ops)
         assert verify(home.audit_path).ok
         assert not [r for r in read_receipts(home.audit_path) if r.alarm or r.dropped]
@@ -402,20 +484,25 @@ def run_ops(
                         k, len(allowed_edges(node_id, nodes, edges, scope, members))
                     )
             else:
-                _, i, j, max_hops = op
+                _, i, j, max_hops, types = op
                 a, b = chosen(i), chosen(j)
                 bad = (
                     a not in s.seen
                     or b not in s.seen
                     or a == b
                     or max_hops > max(1, limits.max_hops_per_session)
+                    or (types is not None and any(t not in scope.all_types for t in types))
                 )
                 bound = min(max_hops, s.hops_left)
-                result = ew.path(a, b, max_hops=max_hops, session=s)
+                result = ew.path(a, b, max_hops=max_hops, types=types, session=s)
                 assert not bad
-                dist = bfs(a, b, nodes, edges, scope, members)
+                best = shortest_oracle(a, b, nodes, edges, scope, members, types)
+                dist = None if best is None else len(best[1])
                 if result.path is not None:
                     p = result.path
+                    # The very path that sorts first, of every shortest one, through the types asked.
+                    assert ([v.id for v in p.nodes], p.edges) == best
+                    assert types is None or all(rel in types for _, rel, _ in p.edges)
                     assert len(p.edges) == dist
                     assert dist <= bound
                     assert p.nodes[0].id == a
@@ -432,6 +519,8 @@ def run_ops(
             event(f"{kind}: answered")
             if isinstance(result, PathResult):
                 event(f"path: {'found' if result.path is not None else 'none'}")
+                if result.path is not None and types is not None:
+                    event("path: found through some types only")
             if result.budget_exhausted:
                 event(f"{kind}: budget exhausted")
         except EdgewiseError as err:

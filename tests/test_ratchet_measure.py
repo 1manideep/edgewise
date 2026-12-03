@@ -266,13 +266,13 @@ def test_the_command(world: World, runs: Path, tmp_path: Path) -> None:
     assert f"There is no store at {tmp_path / 'none.rl'}." in missing.output
 
 
-def test_the_command_says_how_to_make_arm_es_store(
+def test_the_command_says_how_to_make_the_store_arm_e_walks(
     runs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(app, ["ratchet-measure", str(runs)])
     assert result.exit_code == 1
-    assert "edgewise bench crew-store" in result.output
+    assert "edgewise demo generate --world v2" in result.output
 
 
 def test_a_recording_that_does_not_replay_is_named(world: World, runs: Path, tmp_path: Path) -> None:

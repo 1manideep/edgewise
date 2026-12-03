@@ -1,0 +1,43 @@
+# What an agent reads from path under project-only, on the demo world.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4')
+session X
+No allowed path within 4 hops.
+
+>>> path('Ticket:TLY-15', 'Ticket:TLY-31')
+session X
+Ticket:TLY-15 | Currency rounding skips zero amounts
+  -IN_PROJECT-> Project:TLY | Billing
+  <-IN_PROJECT- Ticket:TLY-31 | Card update form skips zero amounts
+
+>>> path('Ticket:TLY-15', 'Ticket:TLY-37')
+session X
+Ticket:TLY-15 | Currency rounding skips zero amounts
+  -IN_PROJECT-> Project:TLY | Billing
+  <-IN_PROJECT- Ticket:TLY-37 | Currency rounding is wrong for annual plans
+
+>>> path('Ticket:LNT-40', 'Ticket:QRY-30')
+session X
+No allowed path within 4 hops.
+
+>>> path('Ticket:LNT-20', 'Ticket:TLY-5')
+session X
+No allowed path within 4 hops.
+
+>>> path('Ticket:QRY-4', 'Ticket:ZZZ-999')
+Error executing tool path: Unknown node id 'Ticket:ZZZ-999'. Use an id returned earlier in this session.
+
+>>> path('Ticket:QRY-4', 'Project:LNT')
+Error executing tool path: Unknown node id 'Project:LNT'. Use an id returned earlier in this session.
+
+>>> path('Ticket:LNT-20', 'Project:LNT', types=['IN_PROJECT'])
+session X
+Ticket:LNT-20 | Dark mode for the settings screens
+  -IN_PROJECT-> Project:LNT | Mobile app
+
+>>> path('Ticket:LNT-20', 'Project:LNT', max_hops=3, types=['BLOCKS', 'DUPLICATES'])
+session X
+No allowed path within 3 hops.
+
+>>> path('Ticket:LNT-20', 'Project:LNT', types=['ASSIGNED_TO'])
+Error executing tool path: Unknown relationship type 'ASSIGNED_TO'.
