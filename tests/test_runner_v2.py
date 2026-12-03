@@ -97,6 +97,72 @@ def pilot(
     )
 
 
+FOUR_MODELS = {
+    "claude-haiku-5-5": {"cache_write": 1.25, "cache_read": 0.1},
+    "claude-sonnet-5-5": {"cache_write": 1.25, "cache_read": 0.05},
+    "claude-opus-5-5": {"cache_write": 1.25, "cache_read": 0.05},
+    "claude-fable-5-2": {"cache_write": 1.25, "cache_read": 0.025},
+}  # amendment 6 of the pre-registration, w and r to plain input
+
+
+def test_the_four_models_have_their_price_ratios() -> None:
+    assert runner_v2.PRICE_RATIOS == FOUR_MODELS
+
+
+@pytest.mark.parametrize("model", sorted(FOUR_MODELS))
+def test_a_manifest_carries_its_models_ratios(tmp_path: Path, v2_store_path: Path, model: str) -> None:
+    root = pilot(
+        tmp_path,
+        v2_store_path,
+        provider=ScriptedProvider(answering_plans(reference_answers()), model=model),
+        arms=("F", "E"),
+        only=["d01"],
+    )
+    meta = json.loads((root / "manifest.json").read_text())
+    assert meta["provider"]["model"] == model
+    assert meta["price_ratios"] == FOUR_MODELS[model]
+    (score, *_) = score_set(root)  # the cost-weighted tokens exist: they use the manifest's ratios
+    assert score.input_weighted is not None
+
+
+def test_one_set_folder_per_model_side_by_side(tmp_path: Path, v2_store_path: Path) -> None:
+    out = tmp_path / "results"
+    roots = {}
+    for model in FOUR_MODELS:
+        roots[model] = run_set(
+            out=out,
+            set_id=f"counted-{model}",
+            kind="pilot",
+            provider=ScriptedProvider(answering_plans(reference_answers()), model=model),
+            question_files=[DEV],
+            arms=("F", "E"),
+            jobs=2,
+            setup=setup_for(v2_store_path),
+            repo=ROOT,
+            only=["d01"],
+        )
+    assert sorted(p.name for p in out.iterdir()) == sorted(f"counted-{m}" for m in FOUR_MODELS)
+    for model, root in roots.items():
+        meta = json.loads((root / "manifest.json").read_text())
+        assert (meta["set"], meta["provider"]["model"]) == (f"counted-{model}", model)
+        assert len(score_set(root)) == 2
+    # A set stays on its own model: a resume that names another is refused.
+    other = ScriptedProvider(answering_plans(reference_answers()), model="claude-fable-5-2")
+    with pytest.raises(FreezeError, match="provider"):
+        run_set(
+            out=out,
+            set_id="counted-claude-opus-5-5",
+            kind="pilot",
+            provider=other,
+            question_files=[DEV],
+            arms=("F", "E"),
+            jobs=2,
+            setup=setup_for(v2_store_path),
+            repo=ROOT,
+            only=["d01"],
+        )
+
+
 def test_a_set_is_frozen_run_whole_and_resumed(
     tmp_path: Path, v2_store_path: Path, world: WorldIndex
 ) -> None:
