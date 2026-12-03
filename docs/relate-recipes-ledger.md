@@ -35,7 +35,12 @@ flowchart LR
 | `Ref` | A node an agent was shown, by id, with its label and project. The project is written at sync, read from the store. Relate runs one graph per statement, so the ledger cannot join to the store later. |
 | `Project` | Every project of the store, so a project nobody touched still shows up, with 0. |
 
-The question's text is never written anywhere. `question_hash` is filled only when a receipt carries one.
+The question's text is never written anywhere. `question_hash` is the question's keyed hash: HMAC-SHA256
+of the question (case folded, white space collapsed) under a key derived from the store's secret. The
+same question gives the same hash on one store and a different one on any other, and nobody without
+the secret can test a guess against it. A question gets it from the text a script starts it with, or
+else from the goal of its first call when that is a find, as the protocol asks. Receipts written
+before the hash have none, and still verify; their walks have no `question_hash`.
 
 Relate itself refuses a duplicate or out of order entry. The constraints are in the last recipe below. An
 entry is written only after its predecessor, and only if its `prev_hash` is that predecessor's hash. A step
@@ -51,7 +56,8 @@ edgewise ledger query "MATCH (w:Walk) RETURN w.agent AS agent, count(*) AS walks
 edgewise audit verify                         # the chain, then the ledger against it
 ```
 
-`ledger query` opens the ledger read only, so a recipe can never change it.
+`ledger query` opens the ledger read only, so a recipe can never change it. The ledger lives in the
+home folder; `--ledger data/ledger.rl` keeps one next to the store instead.
 
 ## Recipes
 
@@ -157,6 +163,17 @@ MATCH (w:Walk)-[:STEP]->(e:Step)
 UNWIND e.edge_type AS type
 RETURN w.agent AS agent, type, count(*) AS links
 ORDER BY agent, type
+```
+
+### The same question, asked again
+
+Walks grouped by question, without the question. `edgewise ratchet` counts questions this way, and
+`edgewise ratchet-measure` keeps recorded files that ask one question on the same side of its split.
+
+```cypher
+MATCH (w:Walk) WHERE w.question_hash IS NOT NULL
+RETURN w.agent AS agent, w.question_hash AS question, count(*) AS walks
+ORDER BY walks DESC, agent, question
 ```
 
 ### Every refused call

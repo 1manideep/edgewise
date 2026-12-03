@@ -11,7 +11,9 @@ themselves, in process. No model is called: the calls are the recorded ones, in 
 
 It does this twice: learning from every question and replaying them all (the narrower grant should
 change nothing), then learning from every other question and replaying the rest (the cost of least
-privilege on questions the ratchet never saw). Nothing outside the scratch folder is written.
+privilege on questions the ratchet never saw). Files that ask the same question (their receipts carry
+one question hash) stay on one side, so the replayed half holds no question the ratchet learned from.
+Nothing outside the scratch folder is written.
 """
 
 from __future__ import annotations
@@ -230,6 +232,7 @@ class Measurement:
     faithful: int  # replayed calls whose text is what the agent read when it ran
     unfaithful: tuple[str, ...]  # question ids where some call read differently
     trials: tuple[Trial, ...]
+    same_question: tuple[tuple[str, ...], ...] = ()  # files that ask one question, kept on one side
 
 
 def _shows(replayed: Sequence[Replayed], node: str) -> bool:
@@ -306,6 +309,38 @@ def _trial(
     return Trial(tuple(learn), tuple(test), proposal, **_compare({q: base[q] for q in test}, now, needs))
 
 
+def by_question(
+    qids: Sequence[str], sessions: Mapping[str, set[str]], found: Sequence[Call]
+) -> list[list[str]]:
+    """The recorded files, in their order, grouped by the question they ask: files whose receipts share
+    a question hash are one group (and so are files joined through a third). A file whose receipts
+    carry no hash is a group of its own."""
+    hashes: dict[str, set[str]] = {}
+    for c in found:
+        if c.question is not None:
+            hashes.setdefault(c.walk.split("-", 1)[0], set()).add(c.question)
+    group = list(range(len(qids)))
+
+    def top(i: int) -> int:
+        while group[i] != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+
+    first: dict[str, int] = {}
+    for i, qid in enumerate(qids):
+        for h in sorted({h for s in sessions.get(qid, ()) for h in hashes.get(s, ())}):
+            if h not in first:
+                first[h] = i
+                continue
+            a, b = top(first[h]), top(i)
+            group[max(a, b)] = min(a, b)
+    out: dict[int, list[str]] = {}
+    for i, qid in enumerate(qids):
+        out.setdefault(top(i), []).append(qid)
+    return [out[k] for k in sorted(out)]
+
+
 def measure(
     store: Path,
     scope_path: Path,
@@ -342,11 +377,14 @@ def measure(
         trials = []
         say("Learning from every question, replaying every question.")
         trials.append(_trial(copy, home, grant, found, sessions, base, conversations, qids, qids, needs))
-        if len(qids) > 1:
-            learn, test = qids[0::2], qids[1::2]
+        groups = by_question(qids, sessions, found)
+        if len(groups) > 1:
+            learn = [q for g in groups[0::2] for q in g]
+            test = [q for g in groups[1::2] for q in g]
             say(f"Learning from {len(learn)} questions, replaying the other {len(test)}.")
             trials.append(_trial(copy, home, grant, found, sessions, base, conversations, learn, test, needs))
-    return Measurement(tuple(qids), len(recorded), faithful, unfaithful, tuple(trials))
+    same = tuple(tuple(g) for g in groups if len(g) > 1)
+    return Measurement(tuple(qids), len(recorded), faithful, unfaithful, tuple(trials), same)
 
 
 # The report --------------------------------------------------------------------------------------------
@@ -389,6 +427,8 @@ def report(m: Measurement) -> str:
         f"Replay check: {m.faithful:,} of {_n(m.calls, 'call')} read back exactly what the agent read "
         "when it ran" + (f" (not in {_join(m.unfaithful)})." if m.unfaithful else "."),
     ]
+    for group in m.same_question:
+        out.append(f"{_join(group)} ask the same question (one question hash), so they stay on one side.")
     for t in m.trials:
         taught = _n(len(t.learned_from), "question")
         learned = (
@@ -463,6 +503,7 @@ def as_json(m: Measurement) -> dict[str, Any]:
         "calls": m.calls,
         "faithful": m.faithful,
         "unfaithful": list(m.unfaithful),
+        "same_question": [list(g) for g in m.same_question],
         "trials": [trial(t) for t in m.trials],
     }
 

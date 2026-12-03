@@ -11,6 +11,9 @@ Local state lives in an Edgewise home (``$EDGEWISE_HOME``, default ``./.edgewise
     revoked.json              revoked token ids and roots, read on every check
     audit.jsonl               the hash-chained audit log (Ratchet's decisions and Edgewise's receipts)
 
+The store secret also keys the question hash in every receipt and the digests that stand in for an
+agent's own words in what Ratchet hashes, each under a key of its own (agent_text.py).
+
 A grant pins its scope three times over. The token carries ``scope`` (the id), ``scope_digest`` (a hash
 of the scope's content) and ``region`` (the id of the stored region its rule gives, see region.py) as
 argument constraints, and the gate adds all three to every call from the grant itself, never from the
@@ -71,7 +74,7 @@ from ratchet_core import (
 )
 
 from . import audit, durable, provenance
-from .agent_text import derive
+from .agent_text import QUESTION_LABEL, TEXT_LABEL, derive, question_hash, text_digest
 from .audit import SharedAuditSink
 from .scope import Scope, narrowing_problem
 
@@ -648,6 +651,9 @@ DENIED = {
     "NOT_BOUND": "this grant belongs to a different agent",
     "INTERNAL_ERROR": "the check failed, so the call was refused",
 }
+# Call arguments that hold an agent's own words. Ratchet keeps a plain SHA-256 of every call's
+# arguments in its ALLOW and DENY entries, so these reach it only as keyed digests (agent_text.py).
+AGENT_TEXT = frozenset({"text", "goal"})
 
 
 class Gate:
@@ -670,11 +676,23 @@ class Gate:
             secret=secret, revocation_store=FileRevocationStore(home.revoked_path), audit_sink=self.audit
         )
         self.broker.identity_registry.register(identity)
+        self._question_key = derive(secret, QUESTION_LABEL)
+        self._text_key = derive(secret, TEXT_LABEL)
+
+    def question_hash(self, question: str) -> str:
+        """The keyed hash of ``question`` that every receipt of it carries: the same for the same
+        question on this store, and nothing anyone without the store secret can test a guess against."""
+        return question_hash(self._question_key, question)
+
+    def _private(self, key: str, value: Any) -> Any:
+        """An argument as Ratchet may see it: the agent's own words as their keyed digest."""
+        return text_digest(self._text_key, value) if key in AGENT_TEXT and isinstance(value, str) else value
 
     def authorize(self, tool: str, args: Mapping[str, Any]) -> Decision:
         # The scope and region come from the grant, never from the agent: agent values are replaced.
+        # The agent's own words go in as keyed digests, since Ratchet hashes the arguments in the clear.
         call_args = {
-            **{k: v for k, v in args.items() if not k.startswith(NARROWING)},
+            **{k: self._private(k, v) for k, v in args.items() if not k.startswith(NARROWING)},
             **self.grant.call_args(),
         }
         return self.broker.authorize(

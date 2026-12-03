@@ -62,6 +62,7 @@ class Call:
     nodes: tuple[str, ...] = ()
     edges: tuple[Edge, ...] = ()
     error: bool = False
+    question: str | None = None  # the question's keyed hash; None in receipts written before it
 
 
 def _span(text: str) -> tuple[int, str]:
@@ -87,7 +88,8 @@ CALLS = """\
 MATCH (w:Walk {agent: $agent, store: $store})-[s:STEP]->(e:Step)
 WHERE w.grant IN $tokens AND s.ts >= $since
 RETURN w.id AS walk, s.seq AS seq, e.tool AS tool, e.nodes AS nodes, e.edge_from AS edge_from,
-       e.edge_type AS edge_type, e.edge_to AS edge_to, e.error IS NOT NULL AS error
+       e.edge_type AS edge_type, e.edge_to AS edge_to, e.error IS NOT NULL AS error,
+       w.question_hash AS question
 ORDER BY walk, seq"""
 
 
@@ -110,6 +112,7 @@ def calls(path: str | Path, grant: Grant, since: datetime) -> list[Call]:
             nodes=tuple(str(n) for n in r["nodes"] or ()),
             edges=tuple(zip(r["edge_from"] or (), r["edge_type"] or (), r["edge_to"] or (), strict=True)),
             error=bool(r["error"]),
+            question=None if r["question"] is None else str(r["question"]),
         )
         for r in rows
     ]
@@ -145,6 +148,7 @@ class Used:
     questions: int
     calls: int
     refused: int
+    asked: int  # different questions: walks with the same question hash count once
     shown: frozenset[str]  # nodes it was shown that are inside the scope's region
     outside: int  # nodes in its receipts outside the region (from a wider grant it was narrowed from)
     labels: Mapping[str, int]  # kind of node: how many of them it was shown
@@ -192,6 +196,7 @@ def used(found: Sequence[Call], scope: CompiledScope, members: Mapping[str, int 
     depths = [depth for n in shown if (depth := members[n]) is not None]
     return Used(
         questions=len({c.walk for c in found}),
+        asked=len({c.question or c.walk for c in found}),
         calls=len(found),
         refused=sum(1 for c in found if c.error),
         shown=shown,
@@ -452,7 +457,8 @@ def _table(rows: list[tuple[str, str, str]]) -> list[str]:
 def render(p: Proposal, agent: str, since: str) -> str:
     """The proposal in plain sentences and counts, for the owner. No ids, hashes or token names."""
     u = p.used
-    head = f"{agent}, last {span_words(since)}: {u.questions:,} question{'s' * (u.questions != 1)}, "
+    head = f"{agent}, last {span_words(since)}: {u.questions:,} question{'s' * (u.questions != 1)}"
+    head += f" ({u.asked:,} different), " if u.asked < u.questions else ", "
     head += f"{u.calls:,} call{'s' * (u.calls != 1)}"
     head += f" ({u.refused:,} refused)" if u.refused else ""
     head += f", {len(u.shown):,} node{'s' * (len(u.shown) != 1)} shown."

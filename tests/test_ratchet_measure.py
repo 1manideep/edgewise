@@ -21,12 +21,14 @@ from typer.testing import CliRunner
 
 from edgewise.cli import app
 from edgewise.grants import Home, grant_for_store
+from edgewise.ratchet import Call
 from edgewise.ratchet_measure import (
     MeasureError,
     Measurement,
     Recorded,
     Replayer,
     as_json,
+    by_question,
     find_conversations,
     measure,
     normalize,
@@ -44,20 +46,27 @@ NODE = re.compile(r"\b([A-Z][A-Za-z]+:[A-Za-z0-9][\w./-]*)")
 SESSION = re.compile(r"\bsession ([0-9a-f]{8})\b")
 
 
-def record(world: World, folder: Path, questions: list[dict[str, Any]], scope: Path = OPEN_SCOPE) -> Path:
+def record(
+    world: World,
+    folder: Path,
+    questions: list[dict[str, Any]],
+    scope: Path = OPEN_SCOPE,
+    *,
+    goal: bool = False,
+) -> Path:
     """The scripted agent's conversations under ``scope``, in the bench's layout under ``folder``. Returns
-    the runs folder."""
+    the runs folder. With ``goal``, its first find gives the question as its goal, as arm E's agent does."""
     home = Home(folder / "recording-home")
     grant = grant_for_store(home, world.store, agent="bench-e", scope_path=scope, ttl_seconds=3600)
     out = folder / "runs" / "r1" / "E"
     out.mkdir(parents=True)
     for q in questions:
-        events = ask(Replayer(world.store, grant, home), q)
+        events = ask(Replayer(world.store, grant, home), q, goal=goal)
         (out / f"{q['id']}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
     return folder / "runs"
 
 
-def ask(r: Replayer, q: dict[str, Any]) -> list[dict[str, Any]]:
+def ask(r: Replayer, q: dict[str, Any], *, goal: bool = False) -> list[dict[str, Any]]:
     """One question, asked by the scripted agent through the tools; the events the bench would record."""
     events: list[dict[str, Any]] = [{"event": "question", "id": q["id"], "question": q["question"]}]
     seen: list[str] = []
@@ -82,7 +91,7 @@ def ask(r: Replayer, q: dict[str, Any]) -> list[dict[str, Any]]:
         seen.extend(new)
         return new
 
-    hits = call("find", {"text": q["question"]})
+    hits = call("find", {"text": q["question"], **({"goal": q["question"]} if goal else {})})
     anchor = q.get("params", {}).get("anchor")
     first = anchor if anchor in seen else (hits[0] if hits else None)
     if first:
@@ -148,6 +157,34 @@ def test_a_broken_recording_is_named(tmp_path: Path) -> None:
         read_conversation(bad)
     with pytest.raises(MeasureError, match="There is no file or folder at"):
         find_conversations([tmp_path / "missing"])
+
+
+def test_files_are_grouped_by_the_question_they_ask() -> None:
+    """Files whose receipts share a question hash are one group, also when joined through a third file;
+    a file with no hash is a group of its own; groups keep the files' order."""
+    qids = ["a", "b", "c", "d", "e"]
+    sessions = {"a": {"s1"}, "b": {"s2"}, "c": {"s3", "s4"}, "d": {"s5"}, "e": {"s6"}}
+    asked = {"s1": "h1", "s3": "h2", "s4": "h1", "s5": "h2", "s6": None}
+    found = [Call(f"{s}-1", "find", (), question=h) for s, h in asked.items()]
+    assert by_question(qids, sessions, found) == [["a", "c", "d"], ["b"], ["e"]]
+    assert by_question(qids, sessions, []) == [["a"], ["b"], ["c"], ["d"], ["e"]]
+
+
+def test_files_that_ask_one_question_stay_on_one_side(world: World, tmp_path: Path) -> None:
+    """Learning from half the files and replaying the rest is only a held-out test when no question is
+    on both sides. Two files that ask one question, typed differently, stay together."""
+    first, second = tomllib.loads(DEV.read_text())["question"][:2]
+    again = {**first, "id": f"{first['id']}-again", "question": first["question"].upper()}
+    runs = record(world, tmp_path, [first, again, second], goal=True)
+    m = measure(world.store, OPEN_SCOPE, find_conversations([runs]), read_needs(DEV))
+    assert m.same_question == ((first["id"], again["id"]),)
+    held_out = m.trials[1]
+    assert held_out.learned_from == (first["id"], again["id"])
+    assert held_out.replayed_on == (second["id"],)
+    text = report(m)
+    assert f"{first['id']} and {again['id']} ask the same question (one question hash)" in text
+    assert as_json(m)["same_question"] == [[first["id"], again["id"]]]
+    assert first["question"].casefold() not in text.casefold()
 
 
 def test_needs_come_from_the_question_file() -> None:

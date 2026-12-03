@@ -314,6 +314,26 @@ def test_the_diff_when_nothing_narrows(v2: World, walked: Home) -> None:
     ]
 
 
+def test_a_question_asked_again_counts_once(v2: World, fresh: Home) -> None:
+    """Walks whose receipts carry one question hash are one question asked again: the head says how
+    many were different, and nothing about what any of them was."""
+    goal = "What is the blocker ticket waiting on?"
+    with Edgewise.open(v2.store, grant=fresh.grant_path("dex", "crew"), home=fresh) as ew:
+        for typed in (goal, f"  {goal.upper()} "):
+            s = ew.start()
+            ew.find(BLOCKER_TITLE, labels=["Ticket"], k=3, goal=typed, session=s)
+    ledger.sync(fresh, [v2.store])
+    found = _found(fresh, _grant(fresh, "dex"))
+    assert len({c.walk for c in found}) == 3
+    assert len({c.question for c in found if c.question is not None}) == 1
+    p = _propose(v2, fresh, "dex")
+    assert (p.used.questions, p.used.asked) == (3, 2)
+    text = ratchet.render(p, "dex", "30d")
+    assert text.startswith("dex, last 30 days: 3 questions (2 different), 6 calls (1 refused), ")
+    assert goal.casefold() not in text.casefold()
+    assert not HEX.search(text)
+
+
 # Issuing --------------------------------------------------------------------------------------------------
 
 
