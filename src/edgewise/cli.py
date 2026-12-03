@@ -28,6 +28,7 @@ from .grants import (
     list_grants,
     new_agent,
     revoke,
+    save_grant,
     scan_grants,
 )
 from .graphio import Workspace, dump_store, write_store
@@ -143,7 +144,8 @@ def grant_issue(
     ] = False,
     home: HomeOpt = None,
 ) -> None:
-    """Issue a grant and save it under the home folder."""
+    """Issue a grant and save it under the home folder. Issuing again for the same agent and scope
+    revokes the token the grant replaces, and says which."""
     h = Home(home)
     try:
         grant = grant_for_store(
@@ -154,7 +156,9 @@ def grant_issue(
             ttl_seconds=parse_ttl(ttl),
             human=human,
             write=write,
+            save=False,
         )
+        replaced = save_grant(h, grant)
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
     expires = datetime.fromtimestamp(grant.expires_at, UTC).replace(microsecond=0).isoformat()
@@ -164,6 +168,13 @@ def grant_issue(
     typer.echo(f"region {grant.region_id}")
     if grant.can_write:
         typer.echo(f"tools  {', '.join(grant.tools)}")
+    _replaced(replaced)
+
+
+def _replaced(token_id: str | None) -> None:
+    """Say which token a re-issue revoked: the one the grant file held until now."""
+    if token_id is not None:
+        typer.echo(f"revoked {token_id}  (the token this grant replaces)")
 
 
 @grant_app.command("list")
@@ -783,7 +794,8 @@ def client_add(
     home: HomeOpt = None,
 ) -> None:
     """Set up one AI client: its agent, a grant on the scope, its name and hue slot, and a link if asked.
-    Running it again keeps the agent's key and slot, renames it, and issues a fresh grant."""
+    Running it again keeps the agent's key and slot, renames it, and issues a fresh grant, revoking the one
+    it replaces."""
     from .mcp_server import Links
 
     h = Home(home)
@@ -799,7 +811,9 @@ def client_add(
             ttl_seconds=ttl_days * 86400,
             human=human,
             write=write,
+            save=False,
         )
+        replaced = save_grant(h, grant)
         client = clients.upsert(h, name, display, slot)
     except (clients.ClientError, GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
@@ -808,6 +822,7 @@ def client_add(
     typer.echo(f"grant  {h.grant_path(name, grant.scope_id)}")
     typer.echo(f"region {grant.region_id}")
     typer.echo(f"tools  {', '.join(grant.tools)}  until {_expiry(grant)} UTC")
+    _replaced(replaced)
     if link:
         secret = Links(h).add(h.grant_path(name, grant.scope_id))
         typer.echo(f"link   {base_url.rstrip('/')}/mcp/{secret}  (shown once; keep it like a password)")

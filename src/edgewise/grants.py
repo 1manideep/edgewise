@@ -459,6 +459,37 @@ def revoke(home: Home, token_id: str) -> None:
     FileRevocationStore(home.revoked_path).revoke_token(token_id)
 
 
+def save_grant(home: Home, grant: Grant) -> str | None:
+    """Save ``grant`` as its agent's grant for its scope, and revoke the grant that file held: replaced,
+    that token would stay live with nothing left to list it (a copy of the old file would keep working).
+
+    Only the grant this one replaces is revoked: one this home issued (it verifies) to the same agent for
+    the same scope, and still active. A file that does not verify, or that holds another agent's or
+    scope's grant, names no token to revoke. The read, the revoke (durable, under the revocation store's
+    own lock) and the write happen under one lock, so two re-issues at once leave one live token. The old
+    token is revoked before the new file is written: a failure in between leaves no working grant, never
+    two. Returns the revoked token id, or None."""
+    path = home.grant_path(grant.agent, grant.scope_id)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with durable.locked(path.parent):
+        try:
+            old: Grant | None = Grant.load(path)
+        except (GrantError, OSError):  # no file yet, or one that is not a grant: no token in it
+            old = None
+        replaced = (
+            old.token_id
+            if old is not None
+            and (old.agent, old.scope_id) == (grant.agent, grant.scope_id)
+            and old.token_id != grant.token_id
+            and grant_status(home, old) == "active"
+            else None
+        )
+        if replaced is not None:
+            revoke(home, replaced)
+        grant.save(path)
+    return replaced
+
+
 @dataclass(frozen=True)
 class InvalidGrant:
     """A file in ``grants/`` that is not a grant this home issued: stale, from another version, damaged,
@@ -642,7 +673,8 @@ def grant_for_store(
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
-    exist yet, and saves the grant under the home. ``write`` adds ``remember``."""
+    exist yet, and saves the grant under the home (save_grant: the grant it replaces is revoked).
+    ``write`` adds ``remember``."""
     from .region import ensure
     from .scope import compile_scope
     from .store import Store
@@ -666,5 +698,5 @@ def grant_for_store(
         write=write,
     )
     if save:
-        grant.save(home.grant_path(agent, scope.id))
+        save_grant(home, grant)
     return grant
