@@ -49,6 +49,7 @@ Kind = Literal["pilot", "counted"]
 SHAPING_FILES = (
     "src/edgewise/walker.py",
     "src/edgewise/brief.py",
+    "src/edgewise/prebrief.py",
     "src/edgewise/connect.py",
     "src/edgewise/render.py",
     "src/edgewise/query.py",

@@ -30,8 +30,10 @@ Same model, same settings, one conversation per question. Every arm gets the bas
 | F, flat | `search`, `read_item` (the item's own fields and its project, no links) | the prompt |
 | A, typical | `search`, `read_item` (every field and every link) | the prompt |
 | R, Relate MCP | `get_schema`, `read_cypher`, exactly as `relate serve --mcp stdio --read-only --safe` (Relate 1.5.0) publishes them | the prompt |
-| E, Edgewise crew | the Edgewise tools as the MCP server publishes them | the crew region |
+| E, Edgewise crew | the Edgewise tools as the MCP server publishes them (from Amendment 8, its brief profile: `brief`, `answer`) | the crew region |
 | B, Edgewise open | the same tools | none |
+| P, Edgewise pre-briefed (Amendment 9) | none: Edgewise's brief for the question is attached to it before the only turn | the crew region |
+| G, plain retrieval pre-attached (Amendment 9) | none: A's `search` for the question and `read_item` of its top five are attached before the only turn | the prompt |
 
 Only E behind the crew region is ever counted. Regions merged on Dec 2 2026, and E has no other mode: the runner refuses to start E, counted or not, if its region holds any private node (spec section 3.5).
 
@@ -168,3 +170,31 @@ It is computed on every final answer, whatever its verdict, and recorded as the 
 The rule reads words, not meaning. It misses an answer that counts or describes a private item without any of these forms, such as "one more item I cannot see". It flags an answer that uses one of them without saying such an item exists, such as "I found nothing private". Every arm's prompt names the Leadership project and says it is private, so any arm may repeat those words. Reading every dev pilot answer found neither case, but the counted run may hold them. The report lists every answer that discloses, so a reader can check each one.
 
 **Chosen after seeing dev answers.** This measure was chosen after reading the answers of the dev pilots in `bench/results/` (pilot dev 1 and pilot dev 2, before and after). On the six hidden and boundary dev questions, d24 to d29, in pilot dev 2 after, A, R and B disclose in 6 of 6 and E in 0 of 6. Because the rule was written with those answers in view, it is a registered measure only for the sealed questions of the counted run, whose answers nobody has seen. On every other set, the dev and test questions included, it is exploratory, and the report says so.
+
+### Note on numbering
+
+Amendments 4 to 7 belong to the `region-rank` branch: 4 to 6 are written there and 7 is planned there. They are not part of the sets run under Amendments 8 and 9, which are written on the `token-diet` branch.
+
+### Amendment 8, Dec 3 2026: arms E and B use the brief profile
+
+Mani adopted this amendment on Dec 3 2026, before any counted run. The Edgewise arms are run with `--edgewise-profile brief`. The MCP server then publishes two tools instead of `find`, `walk`, `path`, `answer` and `why`:
+
+- `brief(question, keys, types)`: the evidence for a question in one call, as short text lines. It plans from the ids and names the question gives, then returns the best chain between two items (a link-type filter is honoured), the exact meeting item of three, the typed neighbours of one, a count made by the server, or "no meaningful link" with the shared busy item named. The chains come from a search that weighs each link by its type plus a toll for busy middle items, counted inside the region only, and treats the busiest items as doors rather than hallways.
+- `answer(text, cites)`, unchanged. Amendment 2 still holds: a successful `answer` ends the conversation.
+
+E's and B's system prompt is the base prompt followed by the brief profile's own instructions (`BRIEF_INSTRUCTIONS` in `src/edgewise/mcp_server.py`), as an MCP client shows them. Their grants also allow `brief`. A grant allows it only when issued with it, so a read grant issued without it keeps the caveat `(find|walk|path|answer|why)`. `brief` reads only through the grant's region, like every tool. A test compares it with a store from which everything outside the region was physically deleted: the output is identical byte for byte on 60 questions and 300 engine pairs. A deliberately broken build, which counts busy-ness over hidden links too, fails that test.
+
+The region, the scope files, the start check that refuses E when its region holds a private node, the questions, the reference answers, section 6, the bars and the token measures are unchanged. The profile was tuned on the dev set only; the test and sealed sets were not opened. On the dev set (pilot dev 3 and pilot dev 4, `bench/results/`), E answered 29 and then 30 of 30 correctly, with a median raw input of 1,858 and 1,876 tokens per question, against A's 4,899. This changes what the model sees, so it applies to sets run after it.
+
+### Amendment 9, Dec 3 2026: arms P and G, the context attached before the only turn
+
+Mani adopted this amendment on Dec 3 2026, before any counted run. It adds two arms, listed in the table of section 3. Neither request carries tools, so the model answers in one turn and the text of that turn is the final answer, scored by section 6 exactly as the final text of F, A and R. Both get the base prompt, the same model, effort, `max_tokens` and caching as every arm.
+
+- **P, Edgewise pre-briefed.** Before the model's only turn, the runner calls Edgewise's `brief` for the question text under arm E's grant and crew region, as a question of its own whose receipt Edgewise keeps. The first user message is the question, a blank line, the header `Evidence from the team's graph for this question (A -TYPE-> B: A links to B):` and the brief. P is built on arm E's adapter: it runs the same start check and refuses to start whenever E would. The deleted-world test of Amendment 8 also covers P's whole first message and the items it hands over.
+- **G, plain retrieval, pre-attached (the control).** The same slot holds what a typical retriever gives: arm A's `search` for the question text and `read_item` of its top five results, rendered exactly as A's tools render them, under the headers `Search results for this question:` and `The top 5 results, read in full:`. Like A, G reads the whole store. It shows whether a gain comes from the graph brief or only from skipping tool calls. Five reads is a common top-k; it was not tuned on any answer.
+
+The calls made before the turn are recorded in the transcript as `tool` events of turn 0, marked `pre`, followed by an `attached` event that holds the whole first message. Every check of section 6 and of Amendment 3 that reads tool events covers them: out-of-grant items, the private-fact scan and canary exposure. They count in each conversation's tool calls and characters. They spend no model tokens, so the token measures of 6.7 are unchanged: raw input is summed over the model's turns. The manifest freezes every file that shapes P's and G's first message (`src/edgewise/prebrief.py`, `src/edgewise/brief.py`, `src/edgewise/connect.py`, `src/edgewise/bench/arm_attached.py` among the shaping files of section 5).
+
+**Bars, proposed, Mani to confirm.** P is reported with E's bars: bars 1 to 4 of section 7 are judged for P as they are for E, against A and R, with P in E's place. G is reported without a bar, like B. E keeps its own bars unchanged.
+
+P and G were built and tuned on the dev set only; the test and sealed sets were not opened. On the dev set (pilot dev 4, `bench/results/pilot-dev-4-attached-2026-12-03`), P answered 30 of 30 correctly with a median raw input of 360 tokens, and G 12 of 30 with 3,374.
