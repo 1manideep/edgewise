@@ -272,12 +272,15 @@ class _Undo(Exception):
 
 def _hide_changes(
     path: Path, scope: CompiledScope, rng: random.Random, vocab: Sequence[str], count: int
-) -> tuple[list[str], Counter[str]]:
-    """Make ``count`` random changes to what ``scope`` hides in the store at ``path``: the ids added, and
-    the changes kept by kind. A change that moves the region, as Relate computes it again, is rolled
-    back; at the end the region must be what it was, so a refresh would write the same one."""
+) -> tuple[list[str], Counter[str], bool]:
+    """Make ``count`` random changes to what ``scope`` hides in the store at ``path``: the ids added, the
+    changes kept by kind, and whether a hidden node of a label the scope searches was there, before or
+    after (without one, a search on the store has nothing hidden to count either). Most changes aim at
+    those labels. A change that moves the region, as Relate computes it again, is rolled back; at the
+    end the region must be what it was, so a refresh would write the same one."""
     added: list[str] = []
     kept: Counter[str] = Counter()
+    searched = sorted(label for label in scope.labels if scope.search_props(label))
     with Store.open(path, read_only=False) as store:
         schema = store.schema
         dims = int(store.meta.embedding_dimensions)
@@ -346,11 +349,17 @@ def _hide_changes(
         def either(a: str, b: str) -> bool:
             return link(a, b) if rng.random() < 0.5 else link(b, a)
 
+        def exposed() -> bool:
+            return any(nodes[h] in searched for h in set(nodes) - set(members))
+
+        was_exposed = exposed()
         for n in range(count):
             hidden = sorted(set(nodes) - set(members))
+            near = [h for h in hidden if nodes[h] in searched]
             kind = rng.choice(["add", "delete", "rewrite", "rewrite", "member", "link"])
             if kind == "add":
-                label = rng.choice(sorted(schema.labels))
+                aimed = bool(searched) and rng.random() < 0.75
+                label = rng.choice(searched if aimed else sorted(schema.labels))
                 node_id = schema.node_id(label, f"zz-{n}")
                 nodes[node_id] = label
                 if not keeps_region(add, node_id):
@@ -363,7 +372,7 @@ def _hide_changes(
                     continue
                 del nodes[gone]
             elif kind == "rewrite" and hidden:
-                node_id = rng.choice(hidden)
+                node_id = rng.choice(near if near and rng.random() < 0.75 else hidden)
                 set_values(node_id, _texts(schema, nodes[node_id]), _vector_names(schema, nodes[node_id]))
             elif kind == "member" and members:
                 node_id = rng.choice(sorted(members))
@@ -383,7 +392,7 @@ def _hide_changes(
             kept[kind] += 1
         assert region.compute(store, scope) == members
         assert region.open_region(store, scope)[1] == frozenset(members)
-    return added, kept
+        return added, kept, was_exposed or exposed()
 
 
 def _keyword_orders(path: Path, scope: CompiledScope, texts: Sequence[str]) -> list[list[tuple[str, float]]]:
@@ -431,7 +440,7 @@ def _check(
         scope = compile_scope(Scope.from_toml(scope_text), store.schema)
         pool = sorted(_node_ids(store))
     shutil.copyfile(before, after)
-    added, kept = _hide_changes(after, scope, random.Random(seed), vocab, changes)
+    added, kept, exposed = _hide_changes(after, scope, random.Random(seed), vocab, changes)
     pool = sorted({*pool, *added})
     old, fused = _transcript(before, scope_path, Home(tmp / "home-a"), ops, pool, way)
     new, _ = _transcript(after, scope_path, Home(tmp / "home-b"), ops, pool, way)
@@ -444,6 +453,7 @@ def _check(
     return {
         "kept": kept,
         "fused": fused,
+        "exposed": exposed,
         "scores moved": on_store[0] != on_store[1],
         "order moved": [[i for i, _ in rows] for rows in on_store[0]]
         != [[i for i, _ in rows] for rows in on_store[1]],
@@ -515,6 +525,7 @@ def test_hidden_data_never_changes_a_result(
         event(f"hidden change kept: {kind}")
     for how in sorted(done["fused"]):
         event(f"find fused by {how}")
+    event(f"hidden nodes of a searched label: {done['exposed']}")
     event(f"on the store, hidden changes moved keyword scores: {done['scores moved']}")
     event(f"on the store, hidden changes moved keyword order: {done['order moved']}")
 
@@ -532,6 +543,15 @@ def _vocab(ws: Workspace, schema: Schema) -> list[str]:
         for w in re.findall(r"[A-Za-z]{4,}", str(row.get(prop) or ""))
     }
     return sorted(found)
+
+
+def _searched(ops: Sequence[Op], vocab: Sequence[str]) -> list[str]:
+    """The world's words the script's finds search for: what hidden text is written with, as an agent
+    probing the channel would plant it. Words drawn from the whole world barely touch the counts of the
+    few a question uses, in a world of thousands of nodes."""
+    known = set(vocab)
+    said = {w.lower() for op in ops if op[0] == "find" for w in re.findall(r"[A-Za-z]{4,}", op[1])}
+    return sorted(said & known) or list(vocab)
 
 
 def _random_scope(rng: random.Random, schema: Schema, ids: Sequence[str]) -> str:
@@ -553,8 +573,9 @@ def _random_scope(rng: random.Random, schema: Schema, ids: Sequence[str]) -> str
     if "Project" in labels and rng.random() < 0.85:
         start = rng.sample(projects, rng.randint(1, 2))
         lines += ["", "[region]", f"start = {json.dumps(start)}", f"depth = {rng.randint(1, 3)}"]
-        if rng.random() < 0.4:
-            lines += ["", "[region.exclude]", f"start = {json.dumps(rng.sample(projects, 1))}"]
+        others = [p for p in projects if p not in start]  # a start may not be excluded too
+        if others and rng.random() < 0.4:
+            lines += ["", "[region.exclude]", f"start = {json.dumps(rng.sample(others, 1))}"]
             lines += [f"depth = {rng.randint(0, 2)}", "", "[region.exclude.relationships]"]
             lines += [f'{rel} = "{way}"' for rel in rels if (way := rng.choice([None, "out", "in", "both"]))]
     lines += ["", "[limits]", "max_hops_per_session = 8", "max_items_per_session = 40"]
@@ -630,7 +651,7 @@ def _run_world(
             ops,
             seed=rng.randrange(2**32),
             changes=changes,
-            vocab=vocab,
+            vocab=_searched(ops, vocab),
             way=way,
             tmp=tmp / f"case-{n}",
         )
@@ -641,16 +662,20 @@ def _run_world(
 
 def _exercised(done: list[dict[str, Any]], cases: int) -> None:
     """The runs did what they are for: most scopes had a region, every kind of hidden change happened,
-    find fused every way, most scripts got answers, and on the store the same changes moved what find
-    used to return, so these runs would have caught the side channel."""
+    find fused every way, most scripts got answers, most cases hid nodes of a searched label, and in
+    those the same changes moved what find used to return on the store, so these runs would have caught
+    the side channel. A scope that holds every label it searches whole has no such node: there a search
+    on the store never had hidden counts to read."""
     kept: Counter[str] = sum((d["kept"] for d in done), Counter())
     fused: Counter[str] = sum((d["fused"] for d in done), Counter())
+    exposed = [d for d in done if d["exposed"]]
     assert len(done) >= cases * 2 // 3, len(done)
     assert set(kept) == {"add", "delete", "rewrite", "member", "link"}, kept
     assert {"cypher", "combine", "python"} <= set(fused), fused
     assert all(d["answered"] >= 3 for d in done)
-    assert sum(d["scores moved"] for d in done) >= len(done) // 2
-    assert any(d["order moved"] for d in done)
+    assert len(exposed) >= len(done) // 2, (len(exposed), len(done))
+    assert sum(d["scores moved"] for d in exposed) >= len(exposed) // 2
+    assert any(d["order moved"] for d in exposed)
 
 
 @pytest.fixture(scope="module")
