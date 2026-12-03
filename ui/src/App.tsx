@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ErrorBlock, LoadingBlock } from "./components/ui";
 import { api, type SchemaResponse } from "./lib/api";
 import { ON_LINK, stripBase, withBase } from "./lib/base";
+import { storeName } from "./lib/format";
 import { live, useLive, type LiveStatus } from "./lib/live";
 import { useLinkInterception, useRoute, type Screen } from "./lib/router";
 import { useFetch } from "./lib/useFetch";
@@ -151,7 +152,7 @@ function Drawer({
           <dl className="drawer-facts">
             <div>
               <dt>Name</dt>
-              <dd>{store.name}</dd>
+              <dd>{storeName(store)}</dd>
             </div>
             <div>
               <dt>Id</dt>
@@ -262,7 +263,7 @@ export default function App() {
             </span>
             {store && (
               <span className="brand-store" title={`${store.path ? `${store.path}, ` : ""}embeddings ${store.embedding_model}`}>
-                {store.name}
+                {storeName(store)}
               </span>
             )}
           </a>
