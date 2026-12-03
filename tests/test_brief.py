@@ -9,16 +9,21 @@ so the test is shown able to fail.
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from edgewise import connect
+from edgewise import connect, prebrief
+from edgewise.bench.arm_attached import BRIEF_HEAD, G_READS, READ_HEAD, SEARCH_HEAD, PreBriefedArm, attach
 from edgewise.bench.arm_edgewise_v2 import CREW_SCOPE, protocol
 from edgewise.bench.arms import edgewise_tool_specs
-from edgewise.bench.v2 import load_questions
+from edgewise.bench.arms_v2 import ArmSetup, make_v2_arm
+from edgewise.bench.providers import ScriptedProvider
+from edgewise.bench.runner_v2 import run_conversation
+from edgewise.bench.v2 import BASE_PROMPT, load_questions
 from edgewise.brief import Briefer
 from edgewise.connect import Params, RegionGraph
 from edgewise.grants import Gate, Home, grant_for_store, load_agent
@@ -271,7 +276,7 @@ def test_brief_feeds_answer_and_keeps_receipts(v2_store_path: Path, tmp_path: Pa
     ew = _walker(v2_store_path, CREW, tmp_path)
     try:
         r = ew.brief("Which person is QRY-64 assigned to?", keys=["QRY-64"], client="c")
-        assert r.text.startswith("QRY-64 -ASSIGNED_TO-> ")
+        assert r.text.startswith("QRY-64 (Ticket: Download link shows the wrong totals) -ASSIGNED_TO-> ")
         assert "Ticket:QRY-64" in {n.id for n in r.nodes}
         cited = [n.id.partition(":")[2] for n in r.nodes]
         done = ew.answer("It is assigned.", cited, client="c")
@@ -315,3 +320,96 @@ def test_brief_is_opt_in_on_a_grant(v2_store_path: Path, tmp_path: Path) -> None
     assert briefed.tools == ("find", "walk", "path", "answer", "why", "brief")
     gate = Gate(home, briefed, load_agent(home, "briefed"), briefed.store_id)
     assert gate.authorize("brief", {"question": "x"}).allowed
+
+
+# Arms P and G: the context attached to the question ---------------------------------------------------
+
+
+def test_the_attached_brief_is_identical_on_the_deleted_world(
+    both_worlds: tuple[Edgewise, Edgewise], v2_store_path: Path, deleted_store: tuple[Path, Path]
+) -> None:
+    """Arm P's whole first message, built through the MCP server and the bench adapter as the runner
+    builds it, is the same byte for byte on the crew region and on a store where everything outside it
+    is deleted; so are the items it hands over."""
+    questions = _questions(both_worlds[0])
+    arms = [PreBriefedArm(v2_store_path, CREW), PreBriefedArm(deleted_store[0], deleted_store[1])]
+    try:
+        made = [[arm.prepare(q) for q in questions] for arm in arms]
+    finally:
+        for arm in arms:
+            arm.close()
+    for (prompt_a, calls_a), (prompt_b, calls_b) in zip(*made, strict=True):
+        assert [c.name for c in calls_a] == ["brief"]
+        assert not calls_a[0].outcome.is_error, calls_a[0].outcome.text
+        assert prompt_a == prompt_b
+        assert calls_a[0].outcome.nodes == calls_b[0].outcome.nodes
+    assert all(BRIEF_HEAD in p and len(p.split(BRIEF_HEAD, 1)[1].strip()) > 0 for p, _ in made[0])
+
+
+def test_arm_p_answers_in_one_turn_with_no_tools(v2_store_path: Path) -> None:
+    _, dev = load_questions(DEV)
+    q = next(x for x in dev if x.id == "d24")
+    seen: dict[str, object] = {}
+
+    def plan_for(question: str, tools: object) -> object:
+        seen["prompt"], seen["tools"] = question, list(tools)  # type: ignore[call-overload]
+        return lambda _q, _history: "Nothing blocks IDN-127 (IDN-127)."
+
+    arm = make_v2_arm("P", ArmSetup(store=v2_store_path))
+    try:
+        assert arm.tools == []
+        assert arm.system == BASE_PROMPT
+        events = run_conversation(arm, ScriptedProvider(plan_for), q, run=1)  # type: ignore[arg-type]
+    finally:
+        arm.close()
+    assert seen["tools"] == []
+    assert str(seen["prompt"]).startswith(q.question + "\n\n" + BRIEF_HEAD + "\n")
+    pre = [e for e in events if e["event"] == "tool"]
+    assert [(e["name"], e["turn"], e["pre"]) for e in pre] == [("brief", 0, True)]
+    assert "IDN-127" in pre[0]["result"]
+    attached = next(e for e in events if e["event"] == "attached")
+    assert attached["text"] == seen["prompt"]
+    final = events[-1]
+    assert (final["text"], final["turns"], final["error"]) == ("Nothing blocks IDN-127 (IDN-127).", 1, None)
+
+
+def test_arm_g_attaches_a_search_and_the_top_reads(v2_store_path: Path) -> None:
+    _, dev = load_questions(DEV)
+    arm = make_v2_arm("G", ArmSetup(store=v2_store_path))
+    try:
+        assert arm.tools == []
+        assert arm.system == BASE_PROMPT
+        prompt, calls = arm.prepare(dev[0].question)
+    finally:
+        arm.close()
+    assert [c.name for c in calls] == ["search"] + ["read_item"] * G_READS
+    top = [r["id"] for r in json.loads(calls[0].outcome.text)["results"]][:G_READS]
+    assert [c.input["id"] for c in calls[1:]] == top
+    assert prompt == attach(
+        dev[0].question,
+        [
+            SEARCH_HEAD + "\n" + calls[0].outcome.text,
+            READ_HEAD.format(n=G_READS) + "\n" + "\n".join(c.outcome.text for c in calls[1:]),
+        ],
+    )
+
+
+def test_the_hook_adds_the_brief_only_when_the_prompt_names_an_item(
+    v2_store_path: Path, tmp_path: Path
+) -> None:
+    ew = _walker(v2_store_path, CREW, tmp_path)
+    try:
+        out = prebrief.hook_output(
+            ew, {"hook_event_name": "UserPromptSubmit", "prompt": "Which tickets block IDN-127?"}
+        )
+        assert out is not None
+        context = json.loads(out)["hookSpecificOutput"]
+        assert context["hookEventName"] == "UserPromptSubmit"
+        assert context["additionalContext"].startswith(
+            prebrief.HEAD + "\nNothing -BLOCKS-> IDN-127 (Ticket: "
+        )
+        assert prebrief.hook_output(ew, {"prompt": "refactor the parser to use a dict"}) is None
+        assert prebrief.hook_output(ew, {"prompt": ""}) is None
+        assert prebrief.hook_output(ew, {}) is None
+    finally:
+        ew.close()

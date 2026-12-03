@@ -95,6 +95,19 @@ claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo.rl --gran
 
 Then ask Claude Code something like "Which commit fixed the ticket at the start of the chain that blocks the CSV export timeout?" and watch the walk appear live on the UI's Walks screen. Use `.edgewise/grants/demo-scoped.no-people.token` instead to see an agent work under the narrow grant.
 
+**Evidence with the prompt, no tool calls** (the fewest tokens): a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. Issue a grant that allows `brief`, then add the hook to `.claude/settings.json`:
+
+```bash
+edgewise grant issue --agent claude-code --scope scopes/no-people.toml --store data/demo.rl --brief
+```
+
+```json
+{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
+  "command": "/abs/path/to/edgewise brief-hook --store data/demo.rl --grant .edgewise/grants/claude-code.no-people.token"}]}]}}
+```
+
+The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A prompt that names no item of the region (most coding prompts) gets nothing added, and a failure never blocks the prompt.
+
 **Over HTTP** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored).
 
 **The demo on one port**: `edgewise host` serves the demo store read-only with two fixed links, `/mcp/open` and `/mcp/scoped`, and the UI, on http://127.0.0.1:7490, with a per-address rate limit. Add it to Claude Code with `claude mcp add --transport http edgewise-demo http://127.0.0.1:7490/mcp/scoped` and watch the walks in the UI as they happen. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7490/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no people in it at all, not even as gaps, and its walks and receipts are its own.

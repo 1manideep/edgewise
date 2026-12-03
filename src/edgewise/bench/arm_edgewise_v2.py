@@ -28,7 +28,7 @@ from ..mcp_server import instructions_for
 from ..region import RegionError, open_region
 from ..scope import Scope, compile_scope
 from ..store import Store
-from .arms import Arm, ToolOutcome, ToolSpec, edgewise_tool_specs, make_arm
+from .arms import Arm, EdgewiseArm, ToolOutcome, ToolSpec, edgewise_tool_specs, make_arm
 from .v2 import BASE_PROMPT
 
 OPEN_SCOPE = Path("bench/v2/scope-open.toml")
@@ -67,8 +67,17 @@ class EdgewiseV2Arm(Arm):
         self.tools = self.inner.tools
         self.boundary: Boundary | None = None
 
+    def brief_once(self, question: str) -> ToolOutcome:
+        """``brief`` as its own question, for arm P (see ``EdgewiseArm.brief_once``)."""
+        if not isinstance(self.inner, EdgewiseArm):
+            raise TypeError("only an Edgewise arm can brief")
+        return self._keep_ids(self.inner.brief_once(question))
+
     def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:
-        outcome = self.inner.call(name, args)
+        return self._keep_ids(self.inner.call(name, args))
+
+    @staticmethod
+    def _keep_ids(outcome: ToolOutcome) -> ToolOutcome:
         outcome.nodes = [n for n in outcome.nodes if isinstance(n.get("id"), str) and ":" in n["id"]]
         return outcome
 

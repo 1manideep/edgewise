@@ -34,7 +34,7 @@ from .._version import __version__
 from ..demo.generate_v2 import graph_digest
 from ..graphio import dump_store
 from ..store import Store
-from .arm_edgewise_v2 import E_BOUNDARY, BoundaryError, EdgewiseV2Arm, protocol
+from .arm_edgewise_v2 import E_BOUNDARY, BoundaryError, protocol
 from .arms import Arm, ToolSpec, edgewise_tool_specs
 from .arms_v2 import ARMS, LABELS, ArmSetup, make_v2_arm
 from .providers import Provider, ToolResult
@@ -62,6 +62,7 @@ SHAPING_FILES = (
     "src/edgewise/bench/arm_flat.py",
     "src/edgewise/bench/arm_relate.py",
     "src/edgewise/bench/arm_edgewise_v2.py",
+    "src/edgewise/bench/arm_attached.py",
     "src/edgewise/bench/providers.py",
     "src/edgewise/bench/runner_v2.py",
     "src/edgewise/bench/score_v2.py",
@@ -188,8 +189,9 @@ def freeze(
         except BoundaryError as e:
             raise FreezeError(str(e)) from e
         try:
-            if isinstance(arm, EdgewiseV2Arm) and arm.boundary is not None:
-                boundary = arm.boundary.record()
+            arm_boundary = getattr(arm, "boundary", None)
+            if arm_boundary is not None:
+                boundary = arm_boundary.record()
             text = tools_text(arm.tools)
             counter = getattr(provider, "count_tokens", None)
             arm_info[name] = {
@@ -219,7 +221,7 @@ def freeze(
         "edgewise": __version__,
         "graph_digest": world,
         "stores": stores,
-        "e_boundary": E_BOUNDARY if "E" in arms else None,
+        "e_boundary": E_BOUNDARY if "E" in arms or "P" in arms else None,
         "boundary": boundary,
         "edgewise_protocol": protocol(
             list(setup.edgewise_tools or edgewise_tool_specs(setup.edgewise_profile))
@@ -273,8 +275,26 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
     turns = 0
     limited = False
     try:
+        prompt, pre = arm.prepare(q.question)
+        for c in pre:  # made for the model before its first turn; scanned like any tool result
+            events.append(
+                {
+                    "event": "tool",
+                    "turn": 0,
+                    "pre": True,
+                    "name": c.name,
+                    "input": c.input,
+                    "is_error": c.outcome.is_error,
+                    "chars": len(c.outcome.text),
+                    "hops": c.outcome.hops,
+                    "nodes": c.outcome.nodes,
+                    "result": c.outcome.text,
+                }
+            )
+        if pre:
+            events.append({"event": "attached", "chars": len(prompt), "text": prompt})
         conv = provider.conversation(arm.system, arm.tools)
-        turn = conv.ask(q.question)
+        turn = conv.ask(prompt)
         while True:
             turns += 1
             events.append(

@@ -109,9 +109,16 @@ class AnthropicProvider:
         result = counter.count_tokens(
             model=self.model,
             system=system,
-            tools=[
-                {"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools
-            ],
+            **(
+                {
+                    "tools": [
+                        {"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                        for t in tools
+                    ]
+                }
+                if tools
+                else {}
+            ),
             messages=[{"role": "user", "content": "?"}],
         )
         return int(result.input_tokens)
@@ -134,7 +141,7 @@ class AnthropicConversation:
             model=self.p.model,
             max_tokens=self.p.max_tokens,
             system=self.system,
-            tools=self.tools,
+            **({"tools": self.tools} if self.tools else {}),
             messages=self.messages,
             cache_control={"type": "ephemeral"},
             output_config={"effort": self.p.effort},

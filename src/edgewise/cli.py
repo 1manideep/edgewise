@@ -139,6 +139,9 @@ def grant_issue(
     write: Annotated[
         bool, typer.Option("--write", help="Also allow remember: short notes on nodes it was shown.")
     ] = False,
+    brief: Annotated[
+        bool, typer.Option("--brief", help="Also allow brief: the evidence for a question in one call.")
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """Issue a grant and save it under the home folder."""
@@ -152,6 +155,7 @@ def grant_issue(
             ttl_seconds=parse_ttl(ttl),
             human=human,
             write=write,
+            brief=brief,
         )
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
@@ -160,7 +164,7 @@ def grant_issue(
     typer.echo(f"token  {grant.token_id}")
     typer.echo(f"scope  {grant.scope_id}  expires {expires}")
     typer.echo(f"region {grant.region_id}")
-    if grant.can_write:
+    if grant.can_write or brief:
         typer.echo(f"tools  {', '.join(grant.tools)}")
 
 
@@ -650,6 +654,33 @@ def serve(
         f"Edgewise MCP on http://{host}:{port}/mcp/<link secret>  (edgewise link add makes one)", err=True
     )
     uvicorn.run(http_app(store, h, allowed_hosts=allowed_host), host=host, port=port, log_level="warning")
+
+
+@app.command("brief-hook")
+def brief_hook(
+    store: Annotated[Path, typer.Option(help="The .rl store.")] = Path("data/demo.rl"),
+    grant: Annotated[Path | None, typer.Option(help="A grant file that allows brief.")] = None,
+    home: HomeOpt = None,
+) -> None:
+    """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
+    as context, so the model starts with the evidence and needs no tool call. Adds nothing when the
+    prompt names no item of the grant's region, and never blocks the prompt."""
+    import sys
+
+    from .prebrief import hook_output
+    from .walker import Edgewise
+
+    if grant is None:
+        _fail("Pass --grant with a grant file issued with --brief.")
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+        with Edgewise.open(shipped(store), grant=Grant.load(grant), home=Home(home)) as ew:
+            out = hook_output(ew, payload if isinstance(payload, dict) else {})
+    except Exception as e:  # a hook that fails must not stop the prompt
+        typer.echo(f"edgewise brief-hook: {type(e).__name__}: {e}", err=True)
+        return
+    if out:
+        typer.echo(out)
 
 
 @link_app.command("add")

@@ -23,9 +23,10 @@ from pathlib import Path
 from typing import Any
 
 from mcp import Client
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, Implementation, TextContent
 
-from .. import query
+from .. import prebrief, query
 from .._version import __version__
 from ..embed import Embedder, embedder_for
 from ..grants import Home, grant_for_store
@@ -52,6 +53,7 @@ COMMON_SYSTEM = (
     "thing, say so. When you are done, reply with the answer in one or two sentences."
 )
 SEARCH_K = 10
+PRE_CLIENT = "edgewise-bench pre-brief"  # the client name of briefs made before the model's turn
 
 
 @dataclass(frozen=True)
@@ -69,11 +71,24 @@ class ToolOutcome:
     hops: int = 0
 
 
+@dataclass
+class PreCall:
+    """A call the runner makes for the model before its first turn (arms P and G)."""
+
+    name: str
+    input: dict[str, Any]
+    outcome: ToolOutcome
+
+
 class Arm:
     name: str
     scope_id: str
     system: str
     tools: list[ToolSpec]
+
+    def prepare(self, question: str) -> tuple[str, list[PreCall]]:
+        """The first user message, and the calls made to build it. Most arms send the question alone."""
+        return question, []
 
     def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:  # pragma: no cover - interface
         raise NotImplementedError
@@ -297,9 +312,27 @@ class EdgewiseArm(Arm):
         self._last = None
         result = asyncio.run(self._call(name, args))
         text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
-        last = None if result.is_error else self._last
+        return self._outcome(text, result.is_error)
+
+    def brief_once(self, question: str) -> ToolOutcome:
+        """``brief`` for a question of its own (arm P): the same call under the same grant, with its
+        receipt, started as a new question each time, so every question gets the whole budget. The
+        text is what the ``brief`` tool returns, rendered by the same worker."""
+        self._last = None
+
+        def one(ew: Edgewise) -> AnyResult:
+            return prebrief.brief_once(ew, question, client=PRE_CLIENT)
+
+        try:
+            text = asyncio.run(self._worker.text(one))
+        except ToolError as e:
+            return ToolOutcome(f"Error executing tool brief: {e}", is_error=True)
+        return self._outcome(text, False)
+
+    def _outcome(self, text: str, is_error: bool) -> ToolOutcome:
+        last = None if is_error else self._last
         if last is None:
-            return ToolOutcome(text, is_error=result.is_error)
+            return ToolOutcome(text, is_error=is_error)
         hops = last.spent.hops if isinstance(last, Result) else 0
         return ToolOutcome(text, nodes=[_handed(n) for n in shown_nodes(last)], hops=hops)
 

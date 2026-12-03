@@ -100,6 +100,14 @@ def stem(word: str) -> str:
     return walker_stem(word)
 
 
+NOTHING_LINE = "Nothing in this region matches the question's items. Say it is not here."
+GUESSED_LINE = "No item named; closest match:"
+
+
+def _loose(text: str) -> str:
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", text.lower()).split())
+
+
 def plan(
     question: str,
     lex: Lexicon,
@@ -141,6 +149,19 @@ def plan(
         if ids:
             taken.append((m.start(), m.end()))
             found.append((m.start(), word, ids))
+    # A quoted name written a little differently (case, punctuation, spacing) still names its item.
+    loose: dict[str, list[str]] | None = None
+    for m in _QUOTED.finditer(question):
+        if not free(m.start(), m.end()):
+            continue
+        if loose is None:
+            loose = {}
+            for t, t_ids in lex.titles.items():
+                loose.setdefault(_loose(t), []).extend(t_ids)
+        ids = loose.get(_loose(m.group(1) or m.group(2) or ""))
+        if ids:
+            taken.append((m.start(), m.end()))
+            found.append((m.start(), m.group(0), sorted(set(ids))))
     pos = len(question)
     for k in keys:
         if not isinstance(k, str):
@@ -207,12 +228,14 @@ def plan(
     values = []
     for m in _QUOTED.finditer(question):
         text = (m.group(1) or m.group(2) or "").strip()
-        if text and text.lower() not in lex.titles:
+        if text and text.lower() not in lex.titles and free(m.start(), m.end()):
             values.append(text)
 
     guessed = False
     if not picked and search is not None:
-        hit = search(question)
+        # A quoted phrase that names no item is the best thing to search for; else the whole question.
+        named_phrase = [v for v in values if len(v.split()) >= 3]
+        hit = search(named_phrase[0] if named_phrase and not count else question)
         if hit is not None:
             picked, guessed = [hit], True
     return Plan(picked, qualifiers, named, mentions, kinds, count, values, guessed)
@@ -250,9 +273,9 @@ def build(
     types = frozenset(p.types) if p.types else None
     anchors = [a for a in p.anchors if g.local(a) is not None]
     if not anchors:
-        return _done(out, "Nothing in this region matches the question's items. Say it is not here.", "none")
+        return _done(out, NOTHING_LINE, "none")
     if p.guessed:
-        out.lines.append("No item named; closest match:")
+        out.lines.append(GUESSED_LINE)
     if p.count:
         shape = _count(p, g, anchors, types, fields, out)
     elif len(anchors) == 1:
@@ -342,8 +365,8 @@ def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out
             continue
         kept.append(x)
     kept.sort(key=lambda x: (len(x[1]), [_key(g, n) for n in x[0]]))
-    head = _name(out, anchor, gists=gists)
     if not kept:
+        head = _name(out, anchor, gists=gists)
         kind = "/".join(sorted(kinds))
         if types and kinds:
             via = " or ".join(sorted(types))
@@ -356,13 +379,14 @@ def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out
             out.lines.append(f"{head}: no links in this region.")
         _empty_sides(p, g, s, types, out)
         return "none"
+    # An empty side ("nothing blocks it") often is the answer, so it comes first.
+    _empty_sides(p, g, s, types, out)
     ends = []
     for nodes, steps in kept[:MAX_CHAINS]:
         out.lines.append(_chain_text(out, g, nodes, steps, gists))
         ends.append(nodes[-1])
     if len(kept) > MAX_CHAINS:
         out.lines.append(f"({len(kept) - MAX_CHAINS} more chains not shown.)")
-    _empty_sides(p, g, s, types, out)
     if kinds and g.labels[s] not in kinds:
         _same_kind(g, [n for n in ends if g.labels[n] in kinds], kinds, types, out)
     return "typed"
@@ -378,13 +402,16 @@ def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, 
             continue
         outs = any(e.type == t and not e.back for e in g.adj[s])
         ins = any(e.type == t and e.back for e in g.adj[s])
-        name = out.names.get(g.ids[s], bare(g.ids[s]))
-        if outs and not ins:
+        if outs and ins:
+            continue
+        name = _name(out, g.ids[s], gists=out.gists)  # the title rides on the first mention only
+        short = out.names.get(g.ids[s], bare(g.ids[s]))
+        if outs:
             out.lines.append(f"Nothing -{t}-> {name} in this region.")
-        elif ins and not outs:
+        elif ins:
             out.lines.append(f"{name} -{t}-> nothing in this region.")
-        elif not ins and not outs:
-            out.lines.append(f"Nothing -{t}-> {name}, and {name} -{t}-> nothing, in this region.")
+        else:
+            out.lines.append(f"Nothing -{t}-> {name}, and {short} -{t}-> nothing, in this region.")
 
 
 def _same_kind(
