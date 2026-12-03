@@ -16,7 +16,8 @@ Ratchet.
 
 A rule may name an exclude: a second rule whose nodes the region never enters. The exclude is
 computed first, from its own start nodes, through any label; the region's search then never steps
-onto an excluded node, so it never walks through one either.
+onto an excluded node, so it never walks through one either. An export (``export.py``) stores its rule
+sealed: the exclude's start nodes as a count and a digest, since the file holds none of them.
 
 A region is a snapshot. Nodes added later stay outside it until ``refresh`` (it fails closed), and
 ``verify`` reports drift. See ``docs/specs/regions-and-protocol-v2.md`` sections 3 to 8.
@@ -25,8 +26,9 @@ A region is a snapshot. Nodes added later stay outside it until ``refresh`` (it 
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -34,7 +36,7 @@ from typing import Any
 from . import shortest
 from .query import REGION_LABEL, shortest_level
 from .schema import IDENT
-from .scope import MAX_DEPTH, CompiledScope, Scope, ScopeError, compile_scope, join_words
+from .scope import MAX_DEPTH, CompiledScope, Exclusion, Scope, ScopeError, compile_scope, join_words
 from .store import Store, StoreError
 
 WRITE_BATCH = 5000
@@ -93,6 +95,24 @@ def members_digest(ids: Iterable[str]) -> str:
     return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()
 
 
+def sealed_rule(rule: str) -> str:
+    """The rule an export stores: the same canonical JSON with the exclude's start nodes replaced by
+    their count and their digest (SHA-256 of the sorted ids, one per line, as ``members_digest``).
+
+    An export holds none of the nodes its exclude reaches, so it has no use for their names, and the
+    names (a private project's key) are what the file must not carry. The rule digest and the region id
+    stay those of the full rule, so the agent's grant opens the export unchanged, and ``drift`` matches
+    a scope to the sealed rule by the digest. A rule without an exclude comes back as it is.
+    """
+    body = json.loads(rule)
+    exclude = body.get("exclude")
+    if exclude is None:
+        return rule
+    starts = [str(s) for s in exclude["start"]]
+    body["exclude"] = {**exclude, "start": {"count": len(starts), "sha256": members_digest(starts)}}
+    return json.dumps(body, sort_keys=True, separators=(",", ":"))
+
+
 def _ident(name: str) -> str:
     if not IDENT.fullmatch(name):
         raise RegionError(f"{name!r} is not a valid name")
@@ -122,12 +142,11 @@ def step_params(scope: CompiledScope) -> dict[str, list[str]]:
     }
 
 
-def exclude_params(store: Store, scope: CompiledScope) -> dict[str, list[str]]:
-    """The parameters of one step of the scope's exclude: its types out and in, and every label."""
-    assert scope.exclude is not None
+def exclude_params(store: Store, exclusion: Exclusion) -> dict[str, list[str]]:
+    """The parameters of one step of an exclude: its types out and in, and every label."""
     return {
-        "out_types": list(scope.exclude.types("out")),
-        "in_types": list(scope.exclude.types("in")),
+        "out_types": list(exclusion.types("out")),
+        "in_types": list(exclusion.types("in")),
         "labels": sorted(store.schema.labels),
     }
 
@@ -143,11 +162,17 @@ STEP = (
 STEP_AVOIDING = STEP[:-1] + " AND NOT y._id IN $excluded)"
 
 
-def _check_present(store: Store, ids: Sequence[str], what: str) -> None:
+def _present(store: Store, ids: Sequence[str]) -> list[str]:
+    """Which of ``ids`` are nodes of this store, in the order given."""
     present: set[str] = set()
     for label, group in _by_label(store, ids).items():
         rows = store.run(f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {"ids": group})
         present.update(str(r["id"]) for r in rows)
+    return [s for s in ids if s in present]
+
+
+def _check_present(store: Store, ids: Sequence[str], what: str) -> None:
+    present = set(_present(store, ids))
     missing = [s for s in ids if s not in present]
     if missing:
         raise RegionError(f"The {what} {missing[0]} is not in this store.")
@@ -190,10 +215,14 @@ def excluded(store: Store, scope: CompiledScope) -> frozenset[str]:
     in the store fails, as a missing start does: a typo must never quietly exclude nothing."""
     if scope.exclude is None:
         return frozenset()
-    _check_present(store, scope.exclude.start, "excluded start node")
-    params = exclude_params(store, scope)
-    reach = _reach(store, scope.exclude.start, params, scope.exclude.depth, lambda n: True)
-    return frozenset(reach)
+    return _excluded_by(store, scope.exclude)
+
+
+def _excluded_by(store: Store, exclusion: Exclusion) -> frozenset[str]:
+    """Every node ``exclusion`` reaches, through any label. Its start nodes must all be in the store."""
+    _check_present(store, exclusion.start, "excluded start node")
+    params = exclude_params(store, exclusion)
+    return frozenset(_reach(store, exclusion.start, params, exclusion.depth, lambda n: True))
 
 
 def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
@@ -237,14 +266,19 @@ def member_step(store: Store, scope: CompiledScope) -> tuple[str, dict[str, Any]
 # Writing and reading -----------------------------------------------------------------------------------
 
 
-def write(store: Store, scope: CompiledScope, members: Mapping[str, int | None]) -> Region:
-    """Write (or rewrite) the region for ``scope`` in one transaction. The store must be writable."""
+def write(
+    store: Store, scope: CompiledScope, members: Mapping[str, int | None], *, sealed: bool = False
+) -> Region:
+    """Write (or rewrite) the region for ``scope`` in one transaction. The store must be writable.
+
+    ``sealed`` stores the rule with its exclude's start nodes as a count and a digest (``sealed_rule``):
+    an export does, because it holds none of what the exclude reaches."""
     if store.read_only:
         raise RegionError("Open the store for writing to add a region.")
     region = Region(
         id=scope.region_id,
         scope=scope.id,
-        rule=scope.rule,
+        rule=sealed_rule(scope.rule) if sealed else scope.rule,
         rule_digest=scope.rule_digest,
         start=scope.start,
         depth=scope.depth,
@@ -410,7 +444,21 @@ def remove(store: Store, region_id: str) -> bool:
 
 
 def drift(store: Store, scope: CompiledScope) -> Drift:
-    """Compare the stored region with the one its rule gives now."""
+    """Compare the stored region with the one its rule gives now.
+
+    A sealed rule (an export's, ``sealed_rule``) names its exclude's start nodes only by count and
+    digest. ``scope`` must match it by that digest, and none of those start nodes may be in the store:
+    the exclude then reaches nothing here, so the region is computed without it and compared as any
+    other. A store that holds an excluded start node under a sealed rule fails, as a missing start does
+    on a full store, because there the sealed rule cannot say what it removes."""
+    stored = load(store, scope.region_id)
+    if stored is not None and scope.exclude is not None and stored.rule != scope.rule:
+        if stored.rule != sealed_rule(scope.rule):
+            raise RegionError(f"The region {stored.id} stores a rule that is not the scope's {scope.id!r}.")
+        held = _present(store, scope.exclude.start)
+        if held:
+            raise RegionError(f"The excluded start node {held[0]} is in this store, which seals its rule.")
+        scope = replace(scope, exclude=None)
     return _diff(members(store, scope.region_id), compute(store, scope))
 
 

@@ -6,17 +6,22 @@ the links of allowed types between two members, and the region itself. Nothing e
 no hidden property, no node outside the region, no link with an end outside it. Keyword statistics in the
 export count region nodes only, which closes the statistics channel of spec section 9.
 
-The export keeps the store's id and schema, so the grant the agent already holds opens it unchanged and
-every answer reads as it does on the shared store (the schema names labels and properties, never their
-values; indexes over hidden properties exist there and are empty). The members are the stored region, so
-the export is exactly the region the engine computed, whatever rules made it: nothing a rule's exclude
-reaches is in it, the exclude's own start nodes included.
+The export keeps the store's id, so the grant the agent already holds opens it unchanged and every
+answer reads as it does on the shared store. It keeps neither the store's name nor its schema text, which
+may say what the grant withholds ("eight projects, one of them private"): its schema (``export_schema``)
+is what the scope shows of the store's, under a neutral name. The members are the stored region, so the
+export is exactly the region the engine computed, whatever rules made it: nothing a rule's exclude
+reaches is in it, the exclude's own start nodes included, and the stored rule names those start nodes
+only by count and digest (``region.sealed_rule``). ``edgewise region verify`` checks an export by that
+digest, on the export's own data.
 
-It is an owner command and never an agent tool. See ``docs/specs/regions-and-protocol-v2.md`` section 8.
+It is an owner command and never an agent tool. See ``docs/specs/regions-and-protocol-v2.md`` sections 8
+and 9.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -28,10 +33,16 @@ from typing import Any
 from . import region
 from .grants import Grant, GrantError, Home, grant_status, verify_grant
 from .query import REGION_LABEL, member
-from .region import Region
-from .schema import vector_property
-from .scope import CompiledScope, compile_scope
+from .region import Region, RegionError
+from .schema import LabelSpec, Schema, vector_property
+from .scope import CompiledScope, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
+
+# The store name an export carries: it says what the file is and nothing of the store it came from.
+EXPORT_STORE_NAME = "exported region"
+# The label that stands for every label an export leaves out, at the end of a link type the scope names
+# whose ends on one side it hides. It holds no node.
+STAND_IN = "Elsewhere"
 
 
 class ExportError(RuntimeError):
@@ -64,14 +75,126 @@ class _CopiedVectors:
 
 
 def vector_props(scope: CompiledScope, label: str) -> tuple[str, ...]:
-    """The vector properties of ``label`` an export carries: those of the indexes the scope may rank by.
-    The vector over all embed properties together only when every one of them is visible, and then the
-    per-property ones as well; otherwise only the visible properties' own vectors."""
+    """The vector properties of ``label`` an export copies from the shared store: those of the indexes
+    the scope may rank by. The vector over all embed properties together only when every one of them is
+    visible, and then the per-property ones as well; otherwise only the visible properties' own vectors."""
     sources = scope.vector_sources(label)
     if sources == (None,):
         embed = scope.schema.label(label).embed
         return (vector_property(None), *(vector_property(p) for p in embed if len(embed) > 1))
     return tuple(vector_property(p) for p in sources)
+
+
+def _embed(scope: CompiledScope, label: str) -> tuple[str, ...]:
+    """The embed list of ``label`` in the export's schema. The visible embed properties, so the export
+    ranks by the vectors it copies (``vector_copies``). One exception: when two or more are visible and
+    one or more are hidden, the scope ranks by each visible one's own vector, and only a list that is
+    longer than the visible ones says so; there the hidden ones keep their names, with no value and no
+    vector. No schema Edgewise ships has a label with more than two embed properties."""
+    embed = scope.schema.label(label).embed
+    visible = tuple(p for p in embed if p in scope.visible_props(label))
+    return embed if 1 < len(visible) < len(embed) else visible
+
+
+def vector_copies(scope: CompiledScope, label: str) -> tuple[tuple[str, str], ...]:
+    """Each vector of ``label`` the export carries, as (its name in the export, its name in the shared
+    store). A label that shows one of several embed properties ranks by that property's own vector; in
+    the export it is the label's only embed property, so the same vector is stored as the label's."""
+    copied = vector_props(scope, label)
+    if len(copied) == 1 and len(_embed(scope, label)) == 1:
+        return ((vector_property(None), copied[0]),)
+    return tuple((name, name) for name in copied)
+
+
+def export_schema(scope: CompiledScope) -> Schema:
+    """The schema an export carries: what ``scope`` shows of the shared store's schema, and the names the
+    scope itself needs to compile on the export, so the grant the agent holds opens it.
+
+    * The scope's labels in schema order, each with its visible properties only, and only those in its
+      embed (see ``_embed``), search and title lists.
+    * A label an excluded start node has that the scope hides, by its name and key alone: the start's
+      id names it.
+    * Every link type the scope names, its exclude's too, with the ends among those labels. A side with
+      none gets ``STAND_IN``, a label that holds no node.
+    * A neutral store name; the embedding model, dimensions and analyzer as they are.
+    """
+    schema = scope.schema
+    shown = [label for label in schema.labels if label in scope.labels]
+    starts = scope.exclude.start if scope.exclude is not None else ()
+    keyed = {schema.label_of(s) for s in starts} - set(shown) - {None}
+    labels: dict[str, LabelSpec] = {}
+    for label in schema.labels:
+        spec = schema.label(label)
+        if label in keyed:
+            labels[label] = LabelSpec(key=spec.key, properties={spec.key: spec.properties[spec.key]})
+            continue
+        if label not in shown:
+            continue
+        visible = set(scope.visible_props(label))
+        embed = _embed(scope, label)
+        labels[label] = LabelSpec(
+            key=spec.key,
+            properties={p: t for p, t in spec.properties.items() if p in visible or p in embed},
+            embed=embed,
+            search=tuple(p for p in spec.search if p in visible),
+            title=tuple(p for p in spec.title if p in visible),
+        )
+    named = scope.all_types | {t for t, _ in (scope.exclude.edges if scope.exclude is not None else ())}
+    stand_in = STAND_IN
+    while stand_in in schema.labels:  # never a label of the store's own
+        stand_in += "_"
+
+    def side(ends: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(e for e in ends if e in labels) or (stand_in,)
+
+    ends = {
+        rel: (side(rspec.from_), side(rspec.to))
+        for rel, rspec in schema.relationships.items()
+        if rel in named
+    }
+    return Schema.from_toml(_schema_toml(schema, labels, ends, stand_in))
+
+
+def _schema_toml(
+    schema: Schema,
+    labels: dict[str, LabelSpec],
+    ends: dict[str, tuple[tuple[str, ...], tuple[str, ...]]],
+    stand_in: str,
+) -> str:
+    """The export's schema as the TOML file it is stored as, so it reads like any other schema."""
+
+    def q(text: str) -> str:
+        return json.dumps(text, ensure_ascii=False)  # a TOML basic string
+
+    def names(items: Sequence[str]) -> str:
+        return "[" + ", ".join(q(n) for n in items) + "]"
+
+    store = schema.store
+    lines = [
+        "# The schema of an exported region (edgewise export): the labels, properties and link types its",
+        "# scope shows.",
+        "",
+        "[store]",
+        f"name = {q(EXPORT_STORE_NAME)}",
+        f"embedding_model = {q(store.embedding_model)}",
+        f"embedding_dimensions = {store.embedding_dimensions}",
+        f"analyzer = {q(store.analyzer)}",
+    ]
+    used = any(stand_in in side for pair in ends.values() for side in pair)
+    if used:
+        labels = {**labels, stand_in: LabelSpec(key="key", properties={"key": "string"})}
+    for label, spec in labels.items():
+        lines += ["", f"[labels.{label}]"]
+        if label == stand_in and used:
+            lines.append("# Holds no node: it stands for the labels left out, at the ends of a link type.")
+        props = ", ".join(f"{p} = {q(t)}" for p, t in spec.properties.items())
+        lines += [f"key = {q(spec.key)}", f"properties = {{ {props} }}"]
+        for group in ("embed", "search", "title"):
+            if getattr(spec, group):
+                lines.append(f"{group} = {names(getattr(spec, group))}")
+    lines += ["", "[relationships]"]
+    lines += [f"{rel} = {{ from = {names(a)}, to = {names(b)} }}" for rel, (a, b) in ends.items()]
+    return "\n".join(lines) + "\n"
 
 
 def export_region(store_path: str | Path, grant: Grant, home: Home, out: str | Path) -> Exported:
@@ -104,7 +227,7 @@ def export_region(store_path: str | Path, grant: Grant, home: Home, out: str | P
             if grant.region_id != scope.region_id:
                 raise ExportError("The region in this grant file does not match its scope.")
             built = _copy(src, scope, staging / target.name)
-        _check(built, scope)
+        _check(built, grant.scope())
         os.replace(staging / target.name, target)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -120,7 +243,7 @@ def _copy(src: Store, scope: CompiledScope, path: Path) -> Exported:
     copier = _CopiedVectors(src.meta.embedding_model, int(src.meta.embedding_dimensions))
     nodes: dict[str, int] = {}
     links: dict[str, int] = {}
-    with Store.create(path, src.schema, copier, store_id=src.meta.store_id) as dst:
+    with Store.create(path, export_schema(scope), copier, store_id=src.meta.store_id) as dst:
         for label in labels:
             rows = _member_rows(src, scope, label, rid)
             if rows:
@@ -138,7 +261,7 @@ def _copy(src: Store, scope: CompiledScope, path: Path) -> Exported:
                 links[rel] = dst.add_edges(rel, pairs)
         if sum(nodes.values()) != len(ids):
             raise ExportError(f"The region {stored.id} changed while it was exported; run it again.")
-        written = region.write(dst, scope, depths)
+        written = region.write(dst, scope, depths, sealed=True)
     hidden = {
         label: tuple(p for p in src.schema.label(label).properties if p not in scope.visible_props(label))
         for label in labels
@@ -149,30 +272,40 @@ def _copy(src: Store, scope: CompiledScope, path: Path) -> Exported:
 def _member_rows(
     src: Store, scope: CompiledScope, label: str, rid: dict[str, str]
 ) -> list[tuple[dict[str, Any], dict[str, list[float]]]]:
-    """Every member of ``label``: its visible properties, and the vectors the scope may rank it by."""
+    """Every member of ``label``: its visible properties, and the vectors the scope may rank it by,
+    under their names in the export."""
     props = scope.visible_props(label)
-    vectors = vector_props(scope, label)
+    copies = vector_copies(scope, label)
     rows = src.run(
         f"MATCH {member('n', label)} "
         f"RETURN n {{{', '.join(f'.{p}' for p in props)}}} AS props, "
-        f"[{', '.join(f'n.{v}' for v in vectors)}] AS vectors ORDER BY n._id",
+        f"[{', '.join(f'n.{source}' for _, source in copies)}] AS vectors ORDER BY n._id",
         rid,
     )
     out = []
     for row in rows:
         values = {k: v for k, v in dict(row["props"]).items() if v is not None}
-        stored = zip(vectors, row["vectors"], strict=True)
-        found = {name: list(vector.values) for name, vector in stored if vector is not None}
+        stored = zip(copies, row["vectors"], strict=True)
+        found = {name: list(vector.values) for (name, _), vector in stored if vector is not None}
         out.append((values, found))
     return out
 
 
-def _check(built: Exported, scope: CompiledScope) -> None:
-    """Open the finished export as a walker would: its region must be intact and hold every node."""
-    with Store.open(built.path, read_only=True) as st:
-        _, ids = region.open_region(st, scope)
-        counts = st.counts()
-    if sum(counts["nodes"].values()) != len(ids) or counts["edges"] != {
-        rel: built.links.get(rel, 0) for rel in st.schema.relationships
-    }:
+def _check(built: Exported, rule: Scope) -> None:
+    """Open the finished export as a walker would, with the grant's own scope compiled on the export's
+    schema: its region must be intact, hold every node, and be what the rule gives on the export's data
+    (``region.drift``, which reads the sealed rule by its digest)."""
+    try:
+        with Store.open(built.path, read_only=True) as st:
+            scope = compile_scope(rule, st.schema)
+            _, ids = region.open_region(st, scope)
+            drifted = not region.drift(st, scope).none
+            counts = st.counts()
+    except (ScopeError, RegionError) as e:
+        raise ExportError(f"The export does not open under its own grant ({e}); nothing was written.") from e
+    if (
+        drifted
+        or sum(counts["nodes"].values()) != len(ids)
+        or counts["edges"] != {rel: built.links.get(rel, 0) for rel in st.schema.relationships}
+    ):
         raise ExportError("The export does not hold exactly its region; nothing was written.")
