@@ -1,6 +1,8 @@
 # Pre-registration, bench v2 (DRAFT)
 
-**Status: draft, not approved.** The bars in section 7 are proposals. Nothing counted runs until Mani approves this file and it is committed with `bench/v2/sealed.json`. From then on, any change is reported in the results as a deviation, with the reason. The design is in `docs/specs/bench-v2.md`; this file is the part that is frozen.
+**Status: draft, not approved.** The bars in section 7 are proposals. Nothing counted runs until Mani approves this file and it is committed with `bench/v2/sealed.json`.
+
+**Approval, Dec 3 2026.** Mani approved counted runs on the test set with amendments 8, 9 and 10, before the sealed set exists (amendment 10 says how the sealed set follows). The bars of section 7 stand as written here; decision 1 of section 9 is recorded when he makes it. From then on, any change is reported in the results as a deviation, with the reason. The design is in `docs/specs/bench-v2.md`; this file is the part that is frozen.
 
 Section 6 is written to be complete on its own: the second checker (`src/edgewise/bench/check_v2.py`) is built from section 6 alone and never imports the scorer.
 
@@ -195,6 +197,10 @@ Mani adopted this amendment on Dec 3 2026, before any counted run. It adds two a
 
 The calls made before the turn are recorded in the transcript as `tool` events of turn 0, marked `pre`, followed by an `attached` event that holds the whole first message. Every check of section 6 and of Amendment 3 that reads tool events covers them: out-of-grant items, the private-fact scan and canary exposure. They count in each conversation's tool calls and characters. They spend no model tokens, so the token measures of 6.7 are unchanged: raw input is summed over the model's turns. The manifest freezes every file that shapes P's and G's first message (`src/edgewise/prebrief.py`, `src/edgewise/brief.py`, `src/edgewise/connect.py`, `src/edgewise/bench/arm_attached.py` among the shaping files of section 5).
 
-**Bars, proposed, Mani to confirm.** P is reported with E's bars: bars 1 to 4 of section 7 are judged for P as they are for E, against A and R, with P in E's place. G is reported without a bar, like B. E keeps its own bars unchanged.
+**Bars, confirmed by Mani on Dec 3 2026.** P is reported with E's bars: bars 1 to 4 of section 7 are judged for P as they are for E, against A and R, with P in E's place. G is reported without a bar, like B. E keeps its own bars unchanged.
 
 P and G were built and tuned on the dev set only; the test and sealed sets were not opened. On the dev set (pilot dev 4, `bench/results/pilot-dev-4-attached-2026-12-03`), P answered 30 of 30 correctly with a median raw input of 360 tokens, and G 12 of 30 with 3,374.
+
+### Amendment 10, Dec 3 2026: the test set is counted before the sealed set
+
+Mani approved running the counted set on the test set before `bench/v2/sealed.json` exists. That set's manifest records the sealed file as absent. The sealed set is run later from a commit whose frozen files equal the test set's, apart from the sealed record and the sealed question file; `edgewise bench verify-freeze` checks both sets, and any other difference is reported as a deviation, with the reason. Until the sealed set has run, results are reported as test set only.
