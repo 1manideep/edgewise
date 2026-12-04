@@ -69,13 +69,14 @@ DEFAULT_BUDGET_MB = 256
 
 # Memory one open tile costs, by what it holds (Relate 1.5.0 on arm64, measured with 20,000 of each:
 # a member with a few short properties 1.9 KB, an id-only ghost 1.2 KB, a link 0.3 KB, a 384-float
-# vector 11.5 KB), plus the Python rows built from it. The cache budgets with these; the bench measures
-# the real resident size beside them.
+# vector 11.5 KB), plus the Python rows built from it: 360 bytes of resident size an entry, measured over
+# the 164,668 entries of world v2 at 22k items (240 of them live objects, the rest allocator overhead).
+# The cache budgets with these; the bench measures the real resident size beside them.
 NODE_BYTES = 1900
 GHOST_BYTES = 1200
 LINK_BYTES = 320
 VECTOR_BYTES_PER_DIM = 30
-ENTRY_BYTES = 120
+ENTRY_BYTES = 360
 
 for _code in ("I", "i"):
     assert array(_code).itemsize == 4, "the map format needs 4-byte array items"
