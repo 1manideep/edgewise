@@ -754,7 +754,7 @@ class _Cursor:
                 col + 1,
                 "expected-string",
                 f"expected {what} in double quotes, {found}",
-                fix or f'put it in double quotes, like "{what_example(what)}"',
+                fix or "put it in double quotes",
             )
         t, n = self.text, len(self.text)
         start = self.pos
@@ -848,10 +848,6 @@ class _Cursor:
             )
         fix = hint or "remove it, or move it to its own line; a comment starts with #"
         raise _Fail(s, e, "unexpected", f"unexpected {found} after the end of the statement", fix)
-
-
-def what_example(what: str) -> str:
-    return "Work/**" if "folder" in what else "text"
 
 
 def _parse_date(cur: _Cursor, what: str = "a date like 2026-11-03") -> dt.date:
@@ -1329,7 +1325,6 @@ def _parse_statement(cur: _Cursor, line: int) -> Statement:
 
 def _parse_agent(cur: _Cursor, line: int) -> Statement:
     agent = _parse_name(cur, "an agent name")
-    vs, ve = cur.pos, cur.pos
     verb, vs, ve = cur.word(
         "`sees`, `limits`, `lens` or `memory`",
         f"write `agent {agent} sees ...`, `limits ...`, `lens NAME` or `memory on|off`",
@@ -1424,9 +1419,7 @@ def _parse_shortcut(cur: _Cursor, line: int) -> Shortcut:
                 f"{_show(w)} is not a step",
                 "write -TYPE-> to follow a link out or <-TYPE- to follow one in: Person -MEMBER_OF-> Project",
             )
-        label = _parse_label(
-            cur, f"the label the step {w if w[0] in '-<' else ''} reaches".replace("  ", " ")
-        )
+        label = _parse_label(cur, "the label the step reaches")
         steps.append(Step(direction, typ, label, span=Span(line, ws + 1, cur.last_end + 1)))
     return Shortcut(name, start, tuple(steps))
 
@@ -1830,10 +1823,6 @@ def is_narrowing(stmt: Statement) -> bool:
             return badge in ("draft", "decision")
         case _:
             return False
-
-
-def _fn(sel: Selector) -> str:
-    return print_selector(sel)
 
 
 class _Checker:
