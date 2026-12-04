@@ -27,7 +27,8 @@ A call names its question with ``session``, or leaves it out and joins the open 
 ``client``. The MCP server passes each client's name, so two agents from different vendors on one
 link each get their own question and budget without having to carry an id.
 
-Fences and withdrawn notes. What a fence leaves out (``Store.fenced_ids``) and what the sync has withdrawn
+Fences and withdrawn notes. What a fence leaves out (``region.fences_for``: every fenced item, less those of a
+fence the region's own ``[region.select] private`` line lifts) and what the sync has withdrawn
 (its signed list, ``sync.read_withdrawn``) is taken out of the members before any tool runs, so such an item
 is never returned, named, counted or stepped on, and every refusal about it reads word for word as one about
 an id the store lacks. The second check drops one silently: it is the owner's choice, not a failed join. The
@@ -83,7 +84,7 @@ from .agent_text import derive, text_digest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .idlist import run_chunked
-from .region import Region, RegionError, open_region
+from .region import Region, RegionError, fences_for, open_region
 from .region_index import HYBRID_SEARCH, Mask, RegionIndex
 from .render import (
     count,
@@ -464,8 +465,6 @@ class Edgewise:
         withdrew it), and a lift in one region shows nothing to another region's grant. ``open_region``
         already refuses a stored region that holds an item ``fences_for`` keeps out; the walker takes such
         items out of its members as well, so what it serves never rests on that refusal alone."""
-        from .region import fences_for
-
         scope = compile_scope(self.gate.grant.scope(), store.schema)
         if self.gate.grant.region_id != scope.region_id:
             raise EdgewiseError("The region in this grant file does not match its scope.")
