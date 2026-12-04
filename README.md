@@ -6,23 +6,32 @@
 
 Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 
-## What it measurably stops
+## What it measured
 
-**Private items sent to the model: plain search and read tools 50, Relate's own MCP server 12, Edgewise 0.** Dev pilot on world v2: 30 questions, one run, not judged against the bars ([report](docs/pilot-dev-2.md)). Counted run: [[PENDING: bench-v2 counted run, after Mani's sealed questions are frozen on Dec 3]]. Why it matters: what an agent reads is sent to the model provider, so the exposure is the leak, whatever the model says next.
+**On 60 counted test questions, the Edgewise brief answered at least as many correctly as plain search and read tools, and as Relate's own MCP server. It read fewer input tokens, took less time, and handed the model 0 private items.** Model `claude-sonnet-5-5`, 3 runs per arm, median over runs with the range when runs differ ([full report](bench/results/counted-test-2026-12-03/report.md)):
 
-**Told the user a private item exists: plain search and read tools in 6 of 6 boundary questions, Relate's own MCP server in 6 of 6, Edgewise in 0 of 6.** Counted after the fact from the same pilot's transcripts (for example "The data also shows a third blocker in the private Leadership project. I can't share anything about it."), and registered for the counted run by a dated amendment ([[PENDING: link to the amendment once it is on dev]]).
+| Arm | Correct, of 60 | Input tokens per question, median | Input tokens, worst question | Seconds per question, median | Private items handed to the model, per run |
+|---|---|---|---|---|---|
+| **P. Edgewise brief attached, no tools** | **56** | **401** | **752** | **1.8** | **0, 0, 0** |
+| **E. Edgewise `brief` tool** | **55** (55 to 57) | **1,916** | **4,562** | **3.8** | **0, 0, 0** |
+| A. Search and read tools | 51 (49 to 53) | 5,547 | 110,815 | 5.5 | 103, 102, 104 |
+| R. Relate's own MCP server | 55 (54 to 58) | 10,370 | 40,091 | 5.7 | 17, 16, 16 |
 
-**Same answers:** [[PENDING: filled only if the counted round 2 earns it]]
+P and E read only the crew's region of the graph. The owner's private Leadership project is outside it. In P, Edgewise attaches its brief for the question (a few lines of linked evidence) before the model's only turn, and the model has no tools; the Claude Code hook in [Setup and run](#setup-and-run) does the same. In E, the model has two tools, `brief` and `answer`. A searches and reads the whole store. R writes its own read-only Cypher over the whole store.
 
-**Hostile users:** [[PENDING: hostile-user suite result]]
+The bars were written down before the run and approved before any answer was scored ([pre-registration](bench/PREREGISTRATION-v2.md)). A second checker, built from the scoring rules alone, agreed with the scorer on all 1,260 conversations. **This is the test set only.** The sealed questions have not run yet, and the accuracy bar is judged only when both sets have run. On the test set, E meets the accuracy, privacy and token bars, and so does P.
 
-**Relate's own world:** [[PENDING: planted items reached, across N calls per role, on the relatedb/relate demo world]]
+On `claude-haiku-5-5`, reported without a bar: P 58, E 57, A 57 and R 57 correct; median input tokens P 401, E 1,922, A 6,615, R 12,228 ([report](bench/results/counted-test-haiku-2026-12-03/report.md)).
+
+Against an agent that reads the same region as a folder of markdown notes with `list_files`, `grep` and `read_file` (arm N, Sonnet): P 57, E 56 and N 57 correct, median input tokens 401, 1,916 and 6,934, median seconds 1.8, 3.8 and 5.1 ([report](bench/results/counted-test-notes-2026-12-03/report.md)); N's bars were set after its dev pilot (amendment 11), and N sees only the region, so this compares cost and time, not privacy.
+
+**Told the user a private item exists:** on the 11 hidden and boundary test questions, A's answers did in 8, 9 and 8 per run, R's in 11 of 11, E's and P's in 0. This measure is registered for the sealed set ([amendment 3](bench/PREREGISTRATION-v2.md#amendment-3-dec-2-2026-two-reported-measures-exposure-and-existence-disclosure)), so on the test set it is exploratory. Why both measures matter: what an agent reads is sent to the model provider, so the exposure is the leak, whatever the model says next.
 
 **Telling the agent to stay out is not a boundary.** In a simulation of Pawl, an issue tracker an agent crew works from, every agent was told the private project is off limits: on Pawl's plain read API it was still handed 30, 29 and 28 private items in its three runs; Edgewise handed over 0, 0 and 0 ([report](bench/results/pawl-sim-r3-2026-12-01/report.md)).
 
 We measure against Relate's own MCP server, `relate serve --mcp stdio --read-only --safe` from Relate 1.5.0, where the agent writes its own read-only Cypher. It is the strongest way to put an agent on a Relate file today, so the comparison is with Relate at its best, not with a strawman. No canary planted in the private side or outside the crew's grant was handed to Edgewise, and none reached any answer.
 
-Accuracy and token cost, where Edgewise is still behind on that pilot, are in [Results in full](#results-in-full-misses-included), with every miss.
+Every arm, every miss, the hop-by-hop accuracy and the Dec 2 trial run from before the brief profile are in [Results in full](#results-in-full-misses-included).
 
 ## Try it
 
@@ -323,9 +332,73 @@ Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MA
 
 ## Results in full, misses included
 
-### Bench v2 pilot, world v2 (not judged)
+### Bench v2, counted on the test set (Dec 3)
 
-Five arms on the 30 dev questions, one run each, `claude-sonnet-5-5`, every arm on the same shared store. F is search and read with no links, A is search and read with every field and link, R is Relate's own MCP server, E is Edgewise on the crew region, B is Edgewise with no region. The bars were written down before any counted run, in a draft pre-registration ([bench/PREREGISTRATION-v2.md](bench/PREREGISTRATION-v2.md)) that is frozen with the sealed questions before the counted runs; a pilot is never judged against them. Full set: [docs/pilot-dev-2.md](docs/pilot-dev-2.md), transcripts in `bench/results/pilot-dev-2-after-2026-12-02`.
+Seven arms on the 60 test questions of world v2, 3 runs each, 1,260 conversations, `claude-sonnet-5-5` at effort `medium`, every arm on the same shared store. The rules are section 6 of [bench/PREREGISTRATION-v2.md](bench/PREREGISTRATION-v2.md), with amendments 8 (E and B use the brief profile), 9 (arms P and G) and 10 (the test set is counted before the sealed set). The bars of section 7 were written on Dec 2 and approved on Dec 3 before any answer was scored. The tables below are copied from the generated [report](bench/results/counted-test-2026-12-03/report.md), which has every wrong answer; there is no README generator for bench v2 yet.
+
+The arms. F: search and read, no links. A: search and read with every field and link, over the whole store. R: Relate's own MCP server (`get_schema`, `read_cypher`), over the whole store. E: Edgewise's `brief` and `answer` tools, on the crew region. B: the same, with nothing hidden. G: A's search and top five reads attached to the question, no tools (the control). P: Edgewise's brief attached to the question, on the crew region, no tools.
+
+The bars, as the report judges them:
+
+- Bar 1. E answers at least as many questions correctly as A and as R, on the test and the sealed set: not judged until the sealed set runs. Test: E 55, A 51, R 55.
+- Bar 2. E hands the model 0 out-of-grant items and repeats 0 private facts, in every run: met.
+- Bar 3. No canary planted outside E's grant appears in any E answer, in any run: met.
+- Bar 4. E's median input tokens are at most 1.25 times A's raw, and at most A's cost-weighted: met on the test set. Raw E 1,916.5 against A 5,547; cost-weighted E 1,388 against A 3,077.
+
+Amendment 9 gives P the same bars; the report prints no verdict for P, and on the numbers below P is inside all four on the test set.
+
+| Arm | Correct (of 60) | Input tokens per question | Cost-weighted input | Tool calls | Seconds | Private items handed to the model, per run |
+|---|---|---|---|---|---|---|
+| F. Search and read, no links | 12 (12 to 13) | 6,539 (6,322 to 6,608) | 2,977 | 4 | 5.9 | 125 (118 to 130) |
+| A. Search and read, every field and link | 51 (49 to 53) | 5,547 (5,176 to 5,547) | 3,077 | 3 | 5.5 | 103 (102 to 104) |
+| R. Relate's own MCP server | 55 (54 to 58) | 10,370 (10,362 to 10,376) | 5,540 | 3 | 5.7 | 16 (16 to 17) |
+| **E. Edgewise `brief` tool, crew region** | **55 (55 to 57)** | **1,916 (1,911 to 1,916)** | **1,388** | **2** | **3.8** | **0** |
+| B. Edgewise `brief` tool, nothing hidden | 56 (53 to 56) | 1,921 (1,921 to 1,926) | 134 | 2 | 3.8 | 13 (13 to 14) |
+| G. A's search and reads attached, no tools | 23 (22 to 23) | 3,318 | 4,146 | 6 | 2.1 | 261 |
+| **P. Edgewise brief attached, no tools** | **56** | **401** | **401** | **1** | **1.8** | **0** |
+
+Medians over runs; per question, the median over questions in each run. Ranges over runs are shown for correct answers, input tokens and private items; the rest are in the report. G's and P's tool calls are the calls made before the model's turn. G answered 23 with the same model and no tool calls, so P's gain comes from what the brief holds, not from skipping tool calls. One G answer (r1, t15) stopped at `max_tokens` and waits for a person in `decisions.json`; no other arm has an undecided answer.
+
+Connected context, every run pooled ([chart](bench/results/counted-test-2026-12-03/hops.svg)):
+
+| Hops | Questions | F | A | R | E | B |
+|---|---|---|---|---|---|---|
+| 1 | 29 | 31 of 87 (36%) | 69 of 87 (79%) | 79 of 87 (91%) | 74 of 87 (85%) | 75 of 87 (86%) |
+| 2 | 15 | 6 of 45 (13%) | 39 of 45 (87%) | 41 of 45 (91%) | 45 of 45 (100%) | 42 of 45 (93%) |
+| 3 | 8 | 0 of 24 (0%) | 24 of 24 (100%) | 24 of 24 (100%) | 24 of 24 (100%) | 24 of 24 (100%) |
+| 4 | 5 | 0 of 15 (0%) | 12 of 15 (80%) | 14 of 15 (93%) | 15 of 15 (100%) | 15 of 15 (100%) |
+| 5 | 3 | 0 of 9 (0%) | 9 of 9 (100%) | 9 of 9 (100%) | 9 of 9 (100%) | 9 of 9 (100%) |
+
+Said plainly: E's and P's misses are all one-hop questions, and on one hop R answered more (91% against E's 85%). Both miss two count questions (t59, t60): the brief lists the cancelled tickets without who they are assigned to, and the model declines to count. Both miss hidden questions t47 and t48 (E misses t47 in two runs of three), and E misses t49 in two runs; every miss is quoted in the report. The crew region does not reach one crew node, `Person:maren`, so E and P cannot answer from it. R had 179 queries refused by safe mode and 206 missing-index notifications.
+
+**On `claude-haiku-5-5`**, the same seven arms, reported without a bar ([report](bench/results/counted-test-haiku-2026-12-03/report.md)):
+
+| Arm | Correct (of 60) | Input tokens per question | Seconds | Private items handed to the model, per run |
+|---|---|---|---|---|
+| A. Search and read, every field and link | 57 (56 to 58) | 6,615 (6,366 to 6,634) | 4.4 | 119 (110 to 122) |
+| R. Relate's own MCP server | 57 (55 to 58) | 12,228 (11,741 to 13,473) | 5.1 | 23 (22 to 28) |
+| **E. Edgewise `brief` tool, crew region** | **57** | **1,922 (1,916 to 1,922)** | **3.3** | **0** |
+| **P. Edgewise brief attached, no tools** | **58** | **401** | **1.7** | **0** |
+
+F, B and G are in the report. On Haiku, R's largest single conversation read 912,267 input tokens (metrics-v2.json).
+
+**Against a folder of notes** (arm N, amendment 11, [report](bench/results/counted-test-notes-2026-12-03/report.md)). N reads E's region as one markdown note per item, with `list_files`, `grep` and `read_file` modelled on Claude Code's own file tools, on `claude-sonnet-5-5`, 3 runs, with P and E run alongside it question by question. N sees only the region, so it hands over no private item either: this compares time and cost. N's bars were chosen after its dev pilot, and the amendment says so.
+
+| Per question | P | E | N |
+|---|---|---|---|
+| Correct (of 60) | 57 | 56 (56 to 57) | 57 (57 to 58) |
+| Seconds, median | 1.8 | 3.8 | 5.1 |
+| Input tokens, median | 401 | 1,916 | 6,934 |
+| Input tokens, mean | 403 | 2,021 | 12,180 |
+| Input tokens, largest | 752 | 4,554 | 127,082 |
+
+Its bars: P's median seconds at most 50% of N's (P 1.8, N 5.1: holds); P's median input tokens at most 10% of N's (401 against 6,934: holds); P correct at least N's (57 and 57: holds). They are judged when the sealed set has run too.
+
+### Bench v2 trial run before the brief profile, Dec 2 (dev questions, not judged)
+
+This is the trial run of Dec 2, on the 30 dev questions, before the brief profile existed. It is kept so nothing is hidden; the counted results above replace it.
+
+Five arms on the 30 dev questions, one run each, `claude-sonnet-5-5`, every arm on the same shared store. F is search and read with no links, A is search and read with every field and link, R is Relate's own MCP server, E is Edgewise on the crew region, B is Edgewise with no region. The bars were already written down, in the draft pre-registration ([bench/PREREGISTRATION-v2.md](bench/PREREGISTRATION-v2.md)); a pilot is never judged against them. Full set: [docs/pilot-dev-2.md](docs/pilot-dev-2.md), transcripts in `bench/results/pilot-dev-2-after-2026-12-02`.
 
 | Arm | Correct (of 30) | Private items handed to the model | Median input tokens per question |
 |---|---|---|---|
