@@ -439,3 +439,23 @@ def replace_start(stored: region.Region, start: tuple[str, ...] | None) -> regio
     from dataclasses import replace
 
     return replace(stored, start=start)
+
+
+def test_the_owners_explanations_say_no_region_shows_a_fenced_or_withdrawn_item(world: World) -> None:
+    with Store.open(world.store, read_only=True) as s:
+        scope = compile_scope(Scope.load(world.scope_path), s.schema)
+        scopes = {world.grant.region_id: scope}
+        for item in (FENCED, WITHDRAWN):
+            assert region.who_can_see(s, item, scopes, home=world.home) == []
+            assert "kept from every reader" in region.why_not(s, scope, item, home=world.home)
+        shown = region.who_can_see(s, VISIBLE[0], scopes, home=world.home)
+        assert world.grant.region_id in [x.region.id for x in shown]
+        assert "kept from every reader" not in region.why_not(s, scope, VISIBLE[0], home=world.home)
+
+
+def test_the_owners_view_says_why_a_stored_member_is_kept_from_every_reader(world: World) -> None:
+    with TestClient(world.app(owner=True)) as c:
+        rows = c.get(f"/api/access/{WITHDRAWN}").json()["regions"]
+    mine = next(r for r in rows if r["region"] == world.grant.region_id)
+    assert mine["sees"] is False
+    assert mine["rule"] == "withheld"
