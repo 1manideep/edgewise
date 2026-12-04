@@ -23,11 +23,27 @@ than on the store, which holds every node.
 
 A Relate connection is thread-affine, like the store's: the walker builds and reads the region index on
 its own thread.
+
+Lifecycle (spec 7.4, item 2). With no lifecycle the index holds every member, as above. Under a region's
+``LifeView`` the walker builds it with a ``Mask``, and then it holds:
+
+* every member the view keeps (live, and in the lens if one is active), as itself;
+* every outdated member that has a live successor in the region, as a **pointer**: it is indexed by its own
+  text, so a search for the old words still finds it, and the walker swaps each pointer hit for its
+  successor (``pointer``), which keeps the better of the two ranks, once;
+* nothing else. An outdated member with no successor is not indexed at all, so 10,000 items one rules line
+  outdated cost a search nothing, and a member outside the lens is not there to be counted or ranked.
+
+Every row still comes through both checks, so a pointer can only ever be a member, and its successor is a
+member by construction (the view resolves chains inside the region only). History mode (``history=True``)
+searches a second index whose mask keeps every member in the lens: the outdated half of the mask lifted,
+never the region.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 import relate
@@ -42,22 +58,48 @@ HYBRID_SEARCH = "hybrid-search"  # the preview that admits SEARCH ... COMBINE
 Rows = Callable[[str], Iterable[Mapping[str, Any]]]
 
 
+@dataclass(frozen=True)
+class Mask:
+    """Which members an index holds under a lifecycle view (see the module).
+
+    ``keep(id)`` is true for a member indexed as itself. ``pointers`` maps an outdated member to the live
+    member that replaces it; such a member is indexed too, and a hit on it stands for its successor. A
+    member neither kept nor a pointer is left out. The walker builds two: the live mask (``keep`` is the
+    view's ``keeps``, ``pointers`` its successors) and the history mask (``keep`` is the view's
+    ``in_lens``, no pointers)."""
+
+    keep: Callable[[str], bool]
+    pointers: Mapping[str, str] = field(default_factory=dict)
+
+    def admits(self, node_id: str) -> bool:
+        return node_id in self.pointers or self.keep(node_id)
+
+
 class RegionIndex:
     """The search indexes of one region, in memory, each label built on its first search.
 
     ``rows(label)`` gives what the index may hold of one label: one ``{"id", "props"}`` per member,
     through both checks (the walker passes ``query.region_rows`` and its own ``_admit``). With
-    ``preview``, the database admits the hybrid-search preview, for ``COMBINE``.
+    ``preview``, the database admits the hybrid-search preview, for ``COMBINE``. With ``mask`` (a region
+    under lifecycle), only what the mask admits is indexed; without one, every row, as before lifecycle.
     """
 
     def __init__(
-        self, scope: CompiledScope, rows: Rows, *, analyzer: str, dimensions: int, preview: bool
+        self,
+        scope: CompiledScope,
+        rows: Rows,
+        *,
+        analyzer: str,
+        dimensions: int,
+        preview: bool,
+        mask: Mask | None = None,
     ) -> None:
         self._scope = scope
         self._rows = rows
         self._analyzer = analyzer
         self._dimensions = dimensions
         self._preview = preview
+        self._mask = mask
         self._db: relate.Connection | None = None
         self._built: list[str] = []
 
@@ -65,6 +107,15 @@ class RegionIndex:
     def labels(self) -> tuple[str, ...]:
         """The labels built so far, in the order they were built."""
         return tuple(self._built)
+
+    @property
+    def masked(self) -> bool:
+        """True when this index was built under a lifecycle mask."""
+        return self._mask is not None
+
+    def pointer(self, node_id: str) -> str | None:
+        """The live successor a hit on ``node_id`` stands for, or None when the hit stands for itself."""
+        return None if self._mask is None else self._mask.pointers.get(node_id)
 
     def run(self, labels: Iterable[str], cypher: str, params: Mapping[str, Any]) -> list[dict[str, Any]]:
         """Run one search statement that reads ``labels``, building each one first if it is not yet."""
@@ -87,7 +138,11 @@ class RegionIndex:
     def _build(self, db: relate.Connection, label: str) -> None:
         if label not in self._scope.labels or not IDENT.fullmatch(label):
             raise QueryError(f"label {label!r} is not allowed here")
-        members = sorted(((str(row["id"]), dict(row["props"])) for row in self._rows(label)), key=_first)
+        rows = self._rows(label)
+        if self._mask is not None:
+            mask = self._mask
+            rows = [row for row in rows if mask.admits(str(row["id"]))]
+        members = sorted(((str(row["id"]), dict(row["props"])) for row in rows), key=_first)
         for start in range(0, len(members), BATCH):
             chunk = members[start : start + BATCH]
             db.execute(
