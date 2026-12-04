@@ -1030,11 +1030,12 @@ class TiledBriefs:
         history_of_built: bool = False,
         life_options: LifeOptions | None = None,
     ) -> None:
-        """``view`` is the region's current ``LifeView`` and ``fenced`` what the store's fences keep out of
-        it now (``region.fences_for``). A set built under no lifecycle and served with neither is the plain
-        set, unchanged; otherwise ``tiles_life.open_life`` checks the set against them and lays any
-        difference over it (a set that cannot be served raises ``TileError``). ``history_of_built`` is for
-        a set built with nothing outdated: its history is the set itself, under the lens alone."""
+        """``view`` is the region's current ``LifeView`` and ``fenced`` what the walker keeps out of it
+        now, fenced items and withdrawn notes (``tiles_life.kept_out``). A set built under no lifecycle
+        and served with neither is the plain set, unchanged; otherwise ``tiles_life.open_life`` checks the
+        set against them and lays any difference over it (a set that cannot be served raises
+        ``TileError``). ``history_of_built`` is for a set built with nothing outdated: its history is the
+        set itself, under the lens alone."""
         self.root = resolve_set(root)
         self.m = TileMap.load(self.root / MAP_NAME)
         check_binding(self.m, scope, store_id=store_id)
@@ -1116,7 +1117,7 @@ class TiledBriefs:
 
     def refresh(self, view: LifeView | None, fenced: Collection[str] | None = None) -> None:
         """Serve under a newer ``view`` (the log's head moved, an expiry passed) and ``fenced``, without
-        reading the map again. When the set cannot be served under them (a fence now covers a member,
+        reading the map again. When the set cannot be served under them (a member is now kept out,
         another lens), this raises ``TileError`` and every later question is refused with the same error:
         a set is never served as current under a view it does not fit. A refused set also lets go of every
         tile and row it holds, so nothing read under the old view outlives the refusal."""
