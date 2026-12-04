@@ -35,9 +35,11 @@ caveats, in the call the gate itself builds (``Grant.call_args``). Every path th
 runs it first.
 
 A read grant's tool caveat names the five read tools. A write grant's also names ``remember``, the one
-tool that writes (a note in the shared memory, see memory.py). Which tools a grant has is read from its
-signed token, never from a field of the grant file, and narrowing can drop ``remember`` but nothing can
-add it: Ratchet ANDs a new tool caveat with the old one, so a read grant stays a read grant.
+tool that writes (a note in the shared memory, see memory.py), and a grant issued with ``--propose`` names
+``propose`` (an agent's suggestion that a mark be made, inert until the owner accepts it). Which tools a
+grant has is read from its signed token, never from a field of the grant file, and narrowing can drop
+``remember`` or ``propose`` but nothing can add them: Ratchet ANDs a new tool caveat with the old one, so a
+read grant stays a read grant.
 """
 
 from __future__ import annotations
@@ -94,8 +96,10 @@ TOOLS = ("find", "walk", "path", "answer", "why")
 BRIEF_TOOL = "brief"
 WRITE_TOOL = "remember"
 WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
-# Every tool a grant can name, in protocol order. ``brief`` is opt-in: today's read grant keeps its caveat.
-KNOWN_TOOLS = (*TOOLS, BRIEF_TOOL, WRITE_TOOL)
+PROPOSE_TOOL = "propose"
+# Every tool a grant can name, in protocol order. ``brief`` and ``propose`` are opt-in: today's read grant
+# keeps its caveat.
+KNOWN_TOOLS = (*TOOLS, BRIEF_TOOL, WRITE_TOOL, PROPOSE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 STORE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 GRANT_VERSION = 2
@@ -398,6 +402,11 @@ class Grant:
         """Whether this grant may call ``remember``."""
         return WRITE_TOOL in self.tools
 
+    @property
+    def can_propose(self) -> bool:
+        """Whether this grant may call ``propose``."""
+        return PROPOSE_TOOL in self.tools
+
     def scope(self) -> Scope:
         """The scope in force: the issued one, or the narrowest. Refuses a scope text that no longer
         matches the token."""
@@ -497,8 +506,13 @@ def tool_pattern(tools: Sequence[str]) -> str:
     return "(" + "|".join(re.escape(t) for t in tools) + ")"
 
 
-def _tools(*, write: bool, brief: bool) -> tuple[str, ...]:
-    return (*TOOLS, *((BRIEF_TOOL,) if brief else ()), *((WRITE_TOOL,) if write else ()))
+def _tools(*, write: bool, brief: bool, propose: bool = False) -> tuple[str, ...]:
+    return (
+        *TOOLS,
+        *((BRIEF_TOOL,) if brief else ()),
+        *((WRITE_TOOL,) if write else ()),
+        *((PROPOSE_TOOL,) if propose else ()),
+    )
 
 
 def issue_grant(
@@ -512,9 +526,11 @@ def issue_grant(
     human: str = "owner",
     write: bool = False,
     brief: bool = False,
+    propose: bool = False,
 ) -> Grant:
     """Mint a grant. The scope must already have been compiled against the store's schema. A write grant
-    may also leave notes (``remember``); a read grant is exactly the five read tools."""
+    may also leave notes (``remember``); a ``propose`` grant may also suggest marks (``propose``); a read
+    grant is exactly the five read tools."""
     if ttl_seconds <= 0:
         raise GrantError("The time to live must be positive.")
     if Scope.from_toml(scope_toml) != scope:
@@ -526,7 +542,7 @@ def issue_grant(
         human_identity=human,
         primary_identity=identity,
         caveats=[
-            tool_name_caveat(tool_pattern(_tools(write=write, brief=brief))),
+            tool_name_caveat(tool_pattern(_tools(write=write, brief=brief, propose=propose))),
             resource_caveat(re.escape(_resource(store_id))),
             arg_constraint_caveat("scope", equals=scope.id),
             arg_constraint_caveat("scope_digest", equals=digest),
@@ -775,7 +791,7 @@ DENIED = {
 }
 # Call arguments that hold an agent's own words. Ratchet keeps a plain SHA-256 of every call's
 # arguments in its ALLOW and DENY entries, so these reach it only as keyed digests (agent_text.py).
-AGENT_TEXT = frozenset({"text", "goal"})
+AGENT_TEXT = frozenset({"text", "goal", "value"})
 
 
 class Gate:
@@ -849,13 +865,14 @@ def grant_for_store(
     save: bool = True,
     write: bool = False,
     brief: bool = False,
+    propose: bool = False,
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
     exist yet, and saves the grant under the home (save_grant: the grant it replaces is revoked).
-    ``write`` adds ``remember``; ``brief`` adds ``brief``. The region is computed with ``home``, whose
-    marks and rules a ``[region.select]`` reading tags, badges or ``ids from`` files needs (without them
-    ``region.compute`` refuses such a selection)."""
+    ``write`` adds ``remember``; ``brief`` adds ``brief``; ``propose`` adds ``propose``. The region is
+    computed with ``home``, whose marks and rules a ``[region.select]`` reading tags, badges or ``ids
+    from`` files needs (without them ``region.compute`` refuses such a selection)."""
     from .region import ensure
     from .scope import compile_scope
     from .store import Store
@@ -878,6 +895,7 @@ def grant_for_store(
         human=human,
         write=write,
         brief=brief,
+        propose=propose,
     )
     if save:
         save_grant(home, grant)

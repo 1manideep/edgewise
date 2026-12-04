@@ -24,6 +24,7 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ListToolsResult
 from mcp.types import Tool as MCPTool
 from pydantic import WithJsonSchema
 from starlette.applications import Starlette
@@ -42,6 +43,12 @@ from .walker import Edgewise, EdgewiseError
 # would turn True, "5" and 5.0 into a number): the walker checks the value as sent and refuses anything but
 # a whole number from 1 to the session's hop limit with one sentence.
 MaxHops = Annotated[Any, WithJsonSchema({"type": "integer", "default": 4})]
+
+# ``history`` lifts the outdated mask for one ``find`` or ``brief``. It is published only when the store
+# holds lifecycle facts (or ``lifecycle.history_param`` is on), so a store with none publishes the tool
+# lists it always did. Like ``max_hops`` the server does not coerce it: the walker refuses anything but
+# true or false with one sentence.
+History = Annotated[Any, WithJsonSchema({"type": "boolean", "description": "Include outdated items."})]
 
 INSTRUCTIONS = (
     "Edgewise shows you one region of a work graph.\n"
@@ -83,6 +90,13 @@ DESCRIPTIONS = {
     "why": "A past answer's evidence.",
 }
 
+# The one tool that proposes a change. It exists only on a grant issued with ``--propose``, and what it
+# proposes is inert until the owner accepts it.
+PROPOSE_DESCRIPTION = (
+    "Suggest to the owner: field status (value outdated), replaced_by or conflict (a seen id), "
+    "alias or tag (text)."
+)
+
 # A client's name and version, as it gives them, keys its own open question on a link. Capped so a long
 # name cannot grow the walker's memory; two names that agree on their first 200 characters share.
 MAX_CLIENT_CHARS = 200
@@ -117,11 +131,52 @@ class Worker:
         self._pool.shutdown()
 
 
-def open_served(store: Path, grant: Grant, home: Home) -> Edgewise:
+def open_served(store: Path, grant: Grant, home: Home, as_of: str | None = None) -> Edgewise:
     """The walker a served link (stdio or HTTP) holds. It follows the sync (``follow_sync``): when a sync
     swaps the store file, the next call opens it again, so a long-lived server reads the notes as they are
-    now; a withdrawn note leaves at once either way (``walker.py``)."""
-    return Edgewise.open(store, grant=grant, home=home, follow_sync=True)
+    now; a withdrawn note leaves at once either way (``walker.py``). ``as_of`` pins the date the lifecycle
+    is read at, for the bench and for demos."""
+    return Edgewise.open(store, grant=grant, home=home, follow_sync=True, as_of=as_of)
+
+
+def publishes_history(store: Path, home: Home) -> bool:
+    """Whether the tool lists of ``store`` carry the ``history`` parameter (spec section 6): when the
+    store, or the home's lifecycle log, holds any lifecycle fact, or ``lifecycle.history_param`` is on, and
+    never when ``lifecycle.enabled`` is off (the lifecycle package is then not even imported). A store with
+    no facts publishes the lists it always did. Decided when a server starts."""
+    from .settings import SettingsError, load
+
+    try:
+        settings = load(home=home.root)
+    except SettingsError:
+        return False  # the walker refuses to open on these settings and says why
+    if settings.get_str("lifecycle.enabled") == "off":
+        return False
+    mode = settings.get_str("lifecycle.history_param")
+    if mode != "auto":
+        return mode == "on"
+    from . import lifecycle
+    from .store import Store, StoreError
+
+    try:
+        with Store.open(store, read_only=True) as st:
+            return lifecycle.store_has_facts(st) or lifecycle.home_has_facts(home, st.meta.store_id)
+    except StoreError:
+        return False
+
+
+def allows_propose(home: Home, grant: Grant) -> bool:
+    """Whether ``propose`` is offered under ``grant``: its signed tool caveat names it, the lifecycle is
+    on and ``proposals.enabled`` is not off."""
+    from .settings import SettingsError, load
+
+    if not grant.can_propose:
+        return False
+    try:
+        settings = load(home=home.root)
+    except SettingsError:
+        return False
+    return settings.get_str("lifecycle.enabled") != "off" and settings.get_bool("proposals.enabled")
 
 
 Resolve = Callable[[Context[Any, Any]], Awaitable[Worker]]
@@ -172,7 +227,16 @@ def compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return dict(clean(schema))
 
 
+Hidden = Callable[[Any], frozenset[str]]
+
+
 class _Server(MCPServer[Any]):
+    """The SDK's server with compact input schemas, and a per-request list: a link whose grant does not
+    allow a tool is not shown it. The grant still decides every call (Ratchet), so hiding is only for the
+    model's benefit and token count."""
+
+    hidden: Hidden | None = None
+
     async def list_tools(self) -> list[MCPTool]:
         """The tools as the SDK builds them, with compact input schemas (spec section 10.1)."""
         return [
@@ -180,33 +244,74 @@ class _Server(MCPServer[Any]):
             for t in await super().list_tools()
         ]
 
+    async def _handle_list_tools(self, ctx: Any, params: Any) -> ListToolsResult:
+        listed = await super()._handle_list_tools(ctx, params)
+        gone = self.hidden(getattr(ctx, "request", None)) if self.hidden is not None else frozenset()
+        if not gone:
+            return listed
+        return ListToolsResult(tools=[t for t in listed.tools if t.name not in gone])
 
-def build_server(resolve: Resolve, profile: str = "full") -> MCPServer[Any]:
+
+def build_server(
+    resolve: Resolve,
+    profile: str = "full",
+    *,
+    history: bool = False,
+    propose: bool = False,
+    hidden: Hidden | None = None,
+) -> MCPServer[Any]:
     """The MCP server. ``profile`` "full" publishes find, walk, path, answer and why; "brief" publishes
     only brief and answer, with shorter instructions, for agents that should spend as few tokens as
-    possible."""
+    possible.
+
+    ``history`` adds the optional ``history`` parameter to ``find`` (full) or ``brief``; ``propose`` adds
+    the ``propose`` tool. Both are off by default, so a caller that asks for neither publishes exactly the
+    tool list it always did. ``hidden`` names, per request, tools a link is not shown."""
     server = _Server(
         name="edgewise",
         instructions=instructions_for(profile),
         version=__version__,
         subscriptions=False,  # nothing here changes while a client is connected, so no listen streams
     )
+    server.hidden = hidden
     if profile == "brief":
-        _brief_tools(server, resolve)
+        _brief_tools(server, resolve, history)
+        if propose:
+            _propose_tool(server, resolve)
         return server
 
-    @server.tool(name="find", description=DESCRIPTIONS["find"], structured_output=False)
-    async def find(
-        ctx: Context[Any, Any],
-        text: str,
-        goal: str | None = None,
-        labels: list[str] | None = None,
-        session: str | None = None,
-    ) -> str:
-        worker, client = await resolve(ctx), client_of(ctx)
-        return await worker.text(
-            lambda ew: ew.find(text, goal=goal, labels=labels, session=session, client=client)
-        )
+    if history:
+
+        @server.tool(name="find", description=DESCRIPTIONS["find"], structured_output=False)
+        async def find_with_history(
+            ctx: Context[Any, Any],
+            text: str,
+            goal: str | None = None,
+            labels: list[str] | None = None,
+            session: str | None = None,
+            history: History = False,
+        ) -> str:
+            worker, client = await resolve(ctx), client_of(ctx)
+            return await worker.text(
+                lambda ew: ew.find(
+                    text, goal=goal, labels=labels, session=session, client=client, history=history
+                )
+            )
+
+    else:
+
+        @server.tool(name="find", description=DESCRIPTIONS["find"], structured_output=False)
+        async def find(
+            ctx: Context[Any, Any],
+            text: str,
+            goal: str | None = None,
+            labels: list[str] | None = None,
+            session: str | None = None,
+        ) -> str:
+            worker, client = await resolve(ctx), client_of(ctx)
+            return await worker.text(
+                lambda ew: ew.find(text, goal=goal, labels=labels, session=session, client=client)
+            )
 
     @server.tool(name="walk", description=DESCRIPTIONS["walk"], structured_output=False)
     async def walk(
@@ -245,19 +350,47 @@ def build_server(resolve: Resolve, profile: str = "full") -> MCPServer[Any]:
         worker = await resolve(ctx)
         return await worker.text(lambda ew: ew.why(answer_id))
 
+    if propose:
+        _propose_tool(server, resolve)
     return server
 
 
-def _brief_tools(server: MCPServer[Any], resolve: Resolve) -> None:
-    @server.tool(name="brief", description=BRIEF_DESCRIPTIONS["brief"], structured_output=False)
-    async def brief(
-        ctx: Context[Any, Any],
-        question: str,
-        keys: list[str] | None = None,
-        types: list[str] | None = None,
+def _propose_tool(server: MCPServer[Any], resolve: Resolve) -> None:
+    @server.tool(name="propose", description=PROPOSE_DESCRIPTION, structured_output=False)
+    async def propose(
+        ctx: Context[Any, Any], node: str, field: str, value: str, session: str | None = None
     ) -> str:
         worker, client = await resolve(ctx), client_of(ctx)
-        return await worker.text(lambda ew: ew.brief(question, keys=keys, types=types, client=client))
+        return await worker.text(lambda ew: ew.propose(node, field, value, session=session, client=client))
+
+
+def _brief_tools(server: MCPServer[Any], resolve: Resolve, history: bool = False) -> None:
+    if history:
+
+        @server.tool(name="brief", description=BRIEF_DESCRIPTIONS["brief"], structured_output=False)
+        async def brief_with_history(
+            ctx: Context[Any, Any],
+            question: str,
+            keys: list[str] | None = None,
+            types: list[str] | None = None,
+            history: History = False,
+        ) -> str:
+            worker, client = await resolve(ctx), client_of(ctx)
+            return await worker.text(
+                lambda ew: ew.brief(question, keys=keys, types=types, client=client, history=history)
+            )
+
+    else:
+
+        @server.tool(name="brief", description=BRIEF_DESCRIPTIONS["brief"], structured_output=False)
+        async def brief(
+            ctx: Context[Any, Any],
+            question: str,
+            keys: list[str] | None = None,
+            types: list[str] | None = None,
+        ) -> str:
+            worker, client = await resolve(ctx), client_of(ctx)
+            return await worker.text(lambda ew: ew.brief(question, keys=keys, types=types, client=client))
 
     @server.tool(name="answer", description=BRIEF_DESCRIPTIONS["answer"], structured_output=False)
     async def answer(ctx: Context[Any, Any], text: str, cites: list[str]) -> str:
@@ -268,17 +401,26 @@ def _brief_tools(server: MCPServer[Any], resolve: Resolve) -> None:
 # stdio ------------------------------------------------------------------------------------------------
 
 
-def serve_stdio(store: Path, grant: Path, home: Home, profile: str = "full") -> None:
-    """Serve one grant over stdio. A grant file that does not verify is refused before anything is served."""
+def serve_stdio(
+    store: Path, grant: Path, home: Home, profile: str = "full", as_of: str | None = None
+) -> None:
+    """Serve one grant over stdio. A grant file that does not verify is refused before anything is served.
+    The tool list carries ``history`` when the store holds lifecycle facts, and ``propose`` when the grant
+    was issued with it."""
     g = Grant.load(grant)
     verify_grant(home, g)
-    worker = Worker(lambda: open_served(store, g, home))
+    worker = Worker(lambda: open_served(store, g, home, as_of))
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
         return worker
 
     try:
-        build_server(resolve, profile).run("stdio")
+        build_server(
+            resolve,
+            profile,
+            history=publishes_history(store, home),
+            propose=allows_propose(home, g),
+        ).run("stdio")
     finally:
         worker.close()
 
@@ -388,9 +530,13 @@ class _LinkGate:
         await self.app(scope, receive, send)
 
 
-def http_app(store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = None) -> Any:
+def http_app(
+    store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = None, as_of: str | None = None
+) -> Any:
     """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
-    ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up."""
+    ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up. Every link's tool
+    list carries ``history`` when the store holds lifecycle facts; ``propose`` is shown only to a link
+    whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at."""
     names = Hosts(allowed_hosts)
     links = Links(home)
     workers: dict[str, Worker] = {}
@@ -411,16 +557,32 @@ def http_app(store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = N
                 verify_grant(home, g)  # the file is read again here, so it is checked again
             except GrantError as e:
                 raise ToolError(str(e)) from None
-            created = await asyncio.to_thread(Worker, lambda: open_served(store, g, home))
+            created = await asyncio.to_thread(Worker, lambda: open_served(store, g, home, as_of))
             with lock:
                 worker = workers.setdefault(key, created)
             if worker is not created:
                 created.close()
         return worker
 
+    def hidden(request: Any) -> frozenset[str]:
+        """The tools this request's link is not shown: ``propose`` unless its grant has it."""
+        secret = str(getattr(request, "path_params", {}).get("secret", ""))
+        path = links.grant_for(secret)
+        try:
+            if path is not None:
+                g = Grant.load(path)
+                verify_grant(home, g)
+                if allows_propose(home, g):
+                    return frozenset()
+        except (GrantError, OSError, ValueError):
+            pass
+        return frozenset({"propose"})
+
     # MCP's own check stays on behind the guard, with the same names.
     security = TransportSecuritySettings(allowed_hosts=names.patterns(), allowed_origins=names.origins())
-    app = build_server(resolve).streamable_http_app(
+    app = build_server(
+        resolve, history=publishes_history(store, home), propose=True, hidden=hidden
+    ).streamable_http_app(
         streamable_http_path="/mcp/{secret}",
         stateless_http=True,
         json_response=True,

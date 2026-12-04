@@ -167,6 +167,14 @@ def grant_issue(
     brief: Annotated[
         bool, typer.Option("--brief", help="Also allow brief: the evidence for a question in one call.")
     ] = False,
+    propose: Annotated[
+        bool,
+        typer.Option(
+            "--propose",
+            help="Also allow propose: the agent may suggest that an item be marked outdated, replaced, "
+            "tagged, named or flagged. A suggestion changes nothing until you accept it.",
+        ),
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """Issue a grant and save it under the home folder. Issuing again for the same agent and scope
@@ -182,6 +190,7 @@ def grant_issue(
             human=human,
             write=write,
             brief=brief,
+            propose=propose,
             save=False,
         )
         replaced = save_grant(h, grant)
@@ -192,7 +201,7 @@ def grant_issue(
     typer.echo(f"token  {grant.token_id}")
     typer.echo(f"scope  {grant.scope_id}  expires {expires}")
     typer.echo(f"region {grant.region_id}")
-    if grant.can_write or brief:
+    if grant.can_write or brief or propose:
         typer.echo(f"tools  {', '.join(grant.tools)}")
     _replaced(replaced)
 

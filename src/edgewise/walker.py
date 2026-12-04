@@ -155,6 +155,9 @@ WITHDRAWN_FAILS = (
 )
 NOT_THE_STORE = "The store was replaced by a different one; open it again."
 HISTORY_NOT_BOOL = "history must be true or false."
+PROPOSE_OFF = "Proposals are not available here."
+PROPOSE_TEXT = "node, field and value must be text."
+PROPOSE_TWO_ITEMS = "A proposal names two different items."
 AS_OF_BAD = "as_of must be a date (2026-11-03) or an instant (2026-11-03T09:00:00Z)."
 LENS_LABEL = b"edgewise lens name v1"  # the use of a store secret that digests a lens name for receipts
 
@@ -361,6 +364,7 @@ class Edgewise:
         self.tracer = tracer if tracer is not None else self._new_tracer()
         self._rec: tracing.Recorder = tracing.OFF
         self._call_life: _CallLife | None = None
+        self._receipt_extra: dict[str, Any] = {}  # fields a tool adds to its own receipt (propose)
         self._why_calls = 0
         # The lifecycle: the package (imported only when lifecycle is not off), the region's source, and
         # the view in force, None when it is empty.
@@ -699,6 +703,9 @@ class Edgewise:
             body["budget"] = session.budget.model_dump()
         if error is None and self._call_life is not None:
             body["life"] = self._life_body(self._call_life)
+        extra, self._receipt_extra = self._receipt_extra, {}
+        if error is None:
+            body |= extra
         if error is not None:
             body["error"] = error
         self._alarm(body)
@@ -1870,6 +1877,63 @@ class Edgewise:
             total=Spent(nodes=s.items_used, chars=s.chars_used, hops=s.hops_used),
             budget=s.budget,
             spent=spent,
+        )
+
+    def propose(
+        self, node: str, field: str, value: str, *, session: SessionRef = None, client: str = ""
+    ) -> FindResult:
+        """Suggest a mark to the owner: ``node`` is outdated (``field`` ``status``, ``value`` ``outdated``),
+        replaced by another item (``replaced_by``), in conflict with one (``conflict``), also called a name
+        (``alias``) or tagged (``tag``). Only a grant issued with ``--propose`` may call it. The node, and a
+        target that is an item, must have been returned in this question, and an id this question did not
+        return is refused with the sentence any unknown id gets. A proposal is written to the lifecycle
+        log as an agent's, inert: nothing changes until the owner accepts it. At most
+        ``proposals.per_question`` a question and ``proposals.per_hour`` an hour."""
+        args = {"session": _sid(session), "node": node, "field": field, "value": value}
+        return self._run("propose", args, session, client, lambda s: self._propose(s, node, field, value))
+
+    def _propose(self, s: Session, node: str, field: str, value: str) -> FindResult:
+        if not self._life_on or not self._settings.get_bool("proposals.enabled"):
+            raise EdgewiseError(PROPOSE_OFF)
+        if not (isinstance(node, str) and isinstance(field, str) and isinstance(value, str)):
+            raise EdgewiseError(PROPOSE_TEXT)
+        self._seen_label(s, node)  # the one refusal for an id this question did not return
+        if field in ("replaced_by", "conflict"):
+            self._seen_label(s, value)
+            if value == node:
+                raise EdgewiseError(PROPOSE_TWO_ITEMS)
+        per_question = self._settings.get_int("proposals.per_question")
+        if sum(1 for step in s.steps if step.tool == "propose") >= per_question:
+            raise EdgewiseError(
+                f"You have made {count(per_question, 'proposal')} in this question; the owner reads each "
+                "one, so keep to those that matter."
+            )
+        from . import lifecycle
+
+        try:
+            fact = lifecycle.propose(
+                self.gate.home,
+                self.store.meta.store_id,
+                self.gate.grant.agent,
+                node,
+                field,
+                value,
+                per_hour=self._settings.get_int("proposals.per_hour"),
+            )
+        except lifecycle.ProposalRefused as e:
+            raise EdgewiseError(str(e)) from None
+        except lifecycle.LifecycleLogError:
+            raise EdgewiseError(LIFE_LOG_FAILS) from None
+        except lifecycle.LifecycleError as e:
+            raise EdgewiseError(str(e)) from None
+        spent = self._record(s, "propose", [node], [], self._mark(s), False)
+        self._receipt_extra = lifecycle.receipt_fields(fact)
+        return FindResult(
+            session_id=s.id,
+            budget=s.budget,
+            spent=spent,
+            nodes=[],
+            message=f"Proposal {fact.seq} recorded. It changes nothing until the owner accepts it.",
         )
 
     @property
