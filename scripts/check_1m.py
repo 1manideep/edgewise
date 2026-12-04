@@ -31,7 +31,14 @@ the disk it leaves are recorded in DIR/check.json, its own numbers in DIR/phase-
     walker     the full store under a grant: grant, open, first brief, warm briefs, first and warm find
     compare    brief digests from the walker and from tiles, side by side
     leak       world v2 only: lane I's lifecycle canary sweep on a copy of the store
-    embed      embedding throughput of the pinned model on this machine (texts per second)
+    embed      embedding throughput of the pinned model on a fixed sample (texts per second)
+    vectors    every text the store would embed, embedded once by N worker processes into DIR/vec
+               (resumable shards); with ``--vectors model`` the store and tile builds then read their
+               vectors from there and embed only what is missing, so the build measures the writes
+
+``--world-from DIR`` reuses another run's world (its JSON lines and, for real data, its scope): the
+world phase only links them in, and ``store`` builds the store from the JSON lines. Its default phases:
+world, vectors, store, region, tiles, tilesj, serve, walker, compare.
 
 Questions: world v2 uses the 30 DEV questions (text never leaves the process; results hold ids and
 sha256 digests). Real data uses questions made from region members' own titles, chosen by a fixed seed,
@@ -74,6 +81,7 @@ HUB_QUESTIONS = 10
 LOOSE_QUESTIONS = 5
 PHASES_V2 = ["world", "region", "tiles", "tilesj", "serve", "walker", "compare", "leak"]
 PHASES_REAL = ["world", "store", "region", "tiles", "tilesj", "serve", "walker", "compare"]
+PHASES_FROM = ["world", "vectors", "store", "region", "tiles", "tilesj", "serve", "walker", "compare"]
 DEFAULT_TIMEOUT_MIN = 150.0
 
 
@@ -209,7 +217,8 @@ def embedder(spec: dict[str, Any], schema: Any = None) -> Any:
     if spec["vectors"] == "hash":
         return HashEmbedder(384)
     if spec["vectors"] == "model":
-        return FastEmbedder()
+        vec = Path(spec["out"]) / "vec"
+        return CachedEmbedder(vec) if (vec / "done.json").exists() else FastEmbedder()
     assert schema is not None, "a world without vectors still needs its schema's model name"
     return _NoVectors(schema.store.embedding_model, int(schema.store.embedding_dimensions))
 
@@ -446,7 +455,8 @@ def phase_store_real(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     c = Clock()
     pending: dict[str, list[dict]] = {}
     n = 0
-    with Store.create(path, sch, embedder(spec, sch), store_id=spec["store_id"]) as store:
+    emb = embedder(spec, sch)
+    with Store.create(path, sch, emb, store_id=spec["store_id"]) as store:
         with (out / "nodes.jsonl").open(encoding="utf-8") as f:
             for line in f:
                 rec = json.loads(line)
@@ -481,6 +491,7 @@ def phase_store_real(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
         r["write_links_s"] = c2.s()
         r["links_written"] = links
     r["write_s"] = c.s()
+    r["embed_cache"] = _cache_counts(emb)
     r["rss_written_mb"] = rss_mb()
     _region_into_store(path, Path(spec["scope"]), r)
     r["store_mb"] = disk_mb(path)
@@ -665,6 +676,7 @@ def phase_tiles(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
         c = Clock()
         rep = tiles_build.build(src, root, **kw)
         r["build_s"] = c.s()
+        r["embed_cache"] = _cache_counts(kw.get("embedder"))
     r["report"] = asdict(rep)
     r["tiles_mb"] = disk_mb(root)
     r["peak_mb"] = peak_mb()
@@ -701,6 +713,7 @@ def phase_tilesj(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     c = Clock()
     rep = tiles_build.build(src, root, **kw)
     r["build_s"] = c.s()
+    r["embed_cache"] = _cache_counts(kw.get("embedder"))
     r["report"] = asdict(rep)
     r["tiles_mb"] = disk_mb(root)
     r["peak_mb"] = peak_mb()
@@ -977,27 +990,48 @@ def phase_leak(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
 # Phase: embed (throughput) ------------------------------------------------------------------------------
 
 
+def _embed_jobs(sch: Any, nodes: Path) -> Iterator[str]:
+    """Every text the store embeds for the nodes in ``nodes`` (one per vector it writes), in file order:
+    the same properties and joins as ``Store.add_nodes``."""
+    from edgewise.store import embed_text
+
+    props_of: dict[str, list[str | None]] = {}
+    for label in sch.labels:
+        spec = sch.label(label)
+        props_of[label] = ([None, *spec.embed] if len(spec.embed) > 1 else [None]) if spec.embed else []
+    with nodes.open(encoding="utf-8") as f:
+        for line in f:
+            rec = json.loads(line)
+            wanted = props_of.get(rec["label"])
+            if not wanted:
+                continue
+            spec = sch.label(rec["label"])
+            for prop in wanted:
+                text = embed_text(spec, rec["props"], prop)
+                if text:
+                    yield text
+
+
+def _model_schema(spec: dict[str, Any]) -> Any:
+    from edgewise.schema import Schema
+
+    return Schema.from_toml(
+        v2_schema_text("model") if spec["dataset"] == "v2" else real_schema_text(Path(spec["data"]), "model")
+    )
+
+
+def text_key(text: str) -> bytes:
+    return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).digest()
+
+
 def phase_embed(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     """Texts per second of the pinned model over a fixed sample of the world's own embed texts, in one
-    process with the runtime's own threads, and in N worker processes (``--embed-workers``)."""
+    process with the runtime's own threads, and in N single-thread worker processes."""
     from concurrent.futures import ProcessPoolExecutor
 
     from edgewise.embed import FastEmbedder
-    from edgewise.schema import Schema
 
-    sch = Schema.from_toml(
-        v2_schema_text("model") if spec["dataset"] == "v2" else real_schema_text(Path(spec["data"]), "model")
-    )
-    texts: list[str] = []
-    with (out / "nodes.jsonl").open(encoding="utf-8") as f:
-        for line in f:
-            rec = json.loads(line)
-            lab = sch.labels[rec["label"]]
-            props = rec["props"]
-            embed_props = getattr(lab, "embed", None) or []
-            joined = " ".join(str(props.get(p, "")) for p in embed_props if props.get(p))
-            if joined:
-                texts.append(joined)
+    texts = list(_embed_jobs(_model_schema(spec), out / "nodes.jsonl"))
     rng = random.Random(SEED)  # noqa: S311 - a fixed sample, not a secret
     n = int(spec.get("embed_sample", 8000))
     sample = rng.sample(texts, min(n, len(texts)))
@@ -1025,20 +1059,192 @@ def phase_embed(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     return r
 
 
+VEC_SHARD = 8192
 _EMB: Any = None
 
 
-def _embed_init() -> None:
+def _embed_init(threads: int = 1) -> None:
+    """A worker's model: the pinned files, with ``threads`` runtime threads (one per worker process
+    keeps 16 workers from fighting over 16 cores)."""
     global _EMB
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
-    from edgewise.embed import FastEmbedder
+    from fastembed import TextEmbedding
 
-    _EMB = FastEmbedder()
+    from edgewise.embed import PINNED, FastEmbedder, pinned_files
+
+    e = FastEmbedder()
+    pin = PINNED[e.model_name]
+    folder = pinned_files(pin, e._cache_dir)
+    e._model = TextEmbedding(
+        e.model_name,
+        cache_dir=str(e._cache_dir),
+        specific_model_path=str(folder),
+        local_files_only=True,
+        threads=threads,
+    )
+    _EMB = e
 
 
 def _embed_part(texts: list[str]) -> int:
     _EMB.embed_passages(texts)
     return len(texts)
+
+
+def _embed_shard(job: tuple[int, list[str], str]) -> tuple[int, int, float]:
+    import numpy as np
+
+    k, texts, path = job
+    t0 = time.perf_counter()
+    vecs = np.asarray(_EMB.embed_passages(texts), dtype=np.float32)
+    tmp = Path(path + ".part.npy")
+    np.save(tmp, vecs)
+    tmp.replace(path)
+    return k, len(texts), time.perf_counter() - t0
+
+
+def phase_vectors(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
+    """Every distinct text the store would embed, embedded once by N single-thread worker processes in
+    shards of at most 8192 (sorted by length so a batch pads little), each shard saved as it finishes: a
+    stopped run picks up where it was. The store and tile builds then read them (``CachedEmbedder``)."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    import numpy as np
+
+    vec = out / "vec"
+    vec.mkdir(exist_ok=True)
+    r: dict[str, Any] = {}
+    c = Clock()
+    texts: dict[bytes, str] = {}
+    jobs = 0
+    for t in _embed_jobs(_model_schema(spec), out / "nodes.jsonl"):
+        jobs += 1
+        texts.setdefault(text_key(t), t)
+    order = sorted(texts, key=lambda k: (len(texts[k]), k))
+    r["texts"] = jobs
+    r["distinct"] = len(order)
+    r["chars_p50"] = pct([len(texts[k]) for k in order], 0.5)
+    r["chars_max"] = len(texts[order[-1]]) if order else 0
+    # Raw bytes, 20 a row: numpy's fixed-width bytes type would drop a digest's trailing zero bytes.
+    keys = np.frombuffer(b"".join(order), dtype=np.uint8).reshape(-1, 20)
+    workers = int(spec.get("embed_workers", os.cpu_count() or 1))
+    r["workers"] = workers
+    # Shards small enough that every worker gets several, never over VEC_SHARD texts.
+    size = max(64, min(VEC_SHARD, -(-len(order) // (workers * 4))))
+    meta = {"distinct": len(order), "dims": 384, "shard": size}
+    was = json.loads((vec / "meta.json").read_text()) if (vec / "meta.json").exists() else None
+    if was != meta or not (vec / "keys.npy").exists() or not np.array_equal(np.load(vec / "keys.npy"), keys):
+        shutil.rmtree(vec)
+        vec.mkdir()
+        np.save(vec / "keys.npy", keys)
+        write_json(vec / "meta.json", meta)
+    r["collect_s"] = c.s()
+    r["shard_size"] = size
+    shards = [(i, order[i * size : (i + 1) * size]) for i in range(-(-len(order) // size))]
+    todo = [(i, [texts[k] for k in ks], str(vec / f"s{i:05d}.npy")) for i, ks in shards]
+    todo = [j for j in todo if not Path(j[2]).exists()]
+    r["shards"] = len(shards)
+    r["shards_already_done"] = len(shards) - len(todo)
+    done = 0
+    busy = 0.0
+    c = Clock()
+    with ProcessPoolExecutor(workers, initializer=_embed_init) as ex:
+        futs = [ex.submit(_embed_shard, j) for j in todo]
+        for f in as_completed(futs):
+            _, n, took = f.result()
+            done += n
+            busy += took
+            el = time.perf_counter() - c.t0
+            _log(f"vectors: {done}/{sum(len(j[1]) for j in todo)} texts, {done / el:.0f}/s")
+    r["embed_s"] = c.s()
+    r["embedded_now"] = done
+    if done:
+        r["texts_per_s"] = round(done / r["embed_s"], 1)
+        r["texts_per_s_per_worker"] = round(done / busy, 1)
+    r["vec_mb"] = disk_mb(vec)
+    write_json(vec / "done.json", meta)
+    r["peak_mb"] = peak_mb()
+    return r
+
+
+def _cache_counts(emb: Any) -> dict[str, int] | None:
+    """Vectors a build read from the shards and texts it had to embed itself, when it used them."""
+    if isinstance(emb, CachedEmbedder):
+        return {"hits": emb.hits, "misses": emb.misses}
+    return None
+
+
+class CachedEmbedder:
+    """The pinned model's passage vectors read from ``phase_vectors``' shards by text; a text that is not
+    there is embedded by the model itself (and counted). Queries always go to the model."""
+
+    def __init__(self, vec: Path) -> None:
+        import numpy as np
+
+        from edgewise.embed import FastEmbedder
+
+        self._model = FastEmbedder()
+        self.model_name, self.dimensions = self._model.model_name, self._model.dimensions
+        raw = np.load(vec / "keys.npy").tobytes()
+        self._row = {raw[i : i + 20]: i // 20 for i in range(0, len(raw), 20)}
+        meta = json.loads((vec / "done.json").read_text())
+        self._shard = int(meta["shard"])
+        self._vec = vec
+        self._open: dict[int, Any] = {}
+        self.hits = self.misses = 0
+
+    def _get(self, row: int) -> list[float]:
+        import numpy as np
+
+        k, off = divmod(row, self._shard)
+        a = self._open.get(k)
+        if a is None:
+            a = self._open[k] = np.load(self._vec / f"s{k:05d}.npy", mmap_mode="r")
+        return a[off].tolist()
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        got: list[list[float] | None] = []
+        missing: list[int] = []
+        for i, t in enumerate(texts):
+            row = self._row.get(text_key(t))
+            if row is None:
+                got.append(None)
+                missing.append(i)
+            else:
+                got.append(self._get(row))
+        self.hits += len(texts) - len(missing)
+        if missing:
+            self.misses += len(missing)
+            for i, v in zip(missing, self._model.embed_passages([texts[i] for i in missing]), strict=True):
+                got[i] = v
+        return [v for v in got if v is not None]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._model.embed_query(text)
+
+
+# Phase: world from another run ----------------------------------------------------------------------------
+
+
+def phase_world_from(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
+    """Another run's world, linked in: its JSON lines (hard links, so no copy), its scope for real data,
+    and this run's schema (with vectors if asked)."""
+    src = Path(spec["world_from"])
+    for name in ("nodes.jsonl", "links.jsonl"):
+        (out / name).unlink(missing_ok=True)
+        os.link(src / name, out / name)
+    if spec["dataset"] == "v2":
+        text = v2_schema_text(spec["vectors"])
+    else:
+        text = real_schema_text(Path(spec["data"]), spec["vectors"])
+        shutil.copyfile(src / "scope.toml", out / "scope.toml")
+    (out / "schema.toml").write_text(text, encoding="utf-8")
+    was = json.loads((src / "phase-world.json").read_text())
+    return {
+        "world_from": str(src),
+        "nodes": was.get("nodes") or was.get("jsonl", {}).get("nodes"),
+        "links": was.get("links") or was.get("jsonl", {}).get("links"),
+        "private": was.get("private"),
+        "peak_mb": peak_mb(),
+    }
 
 
 PHASES = {
@@ -1052,6 +1258,7 @@ PHASES = {
     "compare": phase_compare,
     "leak": phase_leak,
     "embed": phase_embed,
+    "vectors": phase_vectors,
 }
 
 
@@ -1059,7 +1266,10 @@ def run_one_phase(name: str, out: Path) -> int:
     spec = load_spec(out)
     fn = PHASES[name]
     if name == "world":
-        fn = phase_world_v2 if spec["dataset"] == "v2" else phase_world_real
+        if spec.get("world_from"):
+            fn = phase_world_from
+        else:
+            fn = phase_world_v2 if spec["dataset"] == "v2" else phase_world_real
     assert fn is not None
     res = fn(out, spec)
     write_json(out / f"phase-{name}.json", res)
@@ -1192,7 +1402,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         "expect_digests": str(a.expect_digests.resolve()) if a.expect_digests else None,
         "embed_sample": a.embed_sample,
         "embed_workers": a.embed_workers,
+        "world_from": str(a.world_from.resolve()) if a.world_from else None,
     }
+    if a.world_from:
+        phases = PHASES_FROM
     write_json(spec_path(out), spec)
     wanted = a.phases.split(",") if a.phases else phases
     unknown = [p for p in wanted if p not in PHASES]
@@ -1330,6 +1543,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     r.add_argument("--embed-sample", type=int, default=8000)
     r.add_argument("--embed-workers", type=int, default=os.cpu_count() or 1)
     r.add_argument("--relate", type=Path, help="the relate tool, to compact tiles")
+    r.add_argument("--world-from", type=Path, help="reuse another run's world (its JSON lines and scope)")
     r.add_argument("--force", action="store_true")
     r.add_argument("--keep-going", action="store_true")
     p = sub.add_parser("phase")

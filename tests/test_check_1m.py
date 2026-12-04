@@ -240,3 +240,57 @@ def test_a_phase_over_its_time_limit_is_stopped_and_recorded(tmp_path: Path) -> 
     rec = _book(out)["phases"]["world"]
     assert rec["rc"] != 0
     assert rec["stopped"].startswith("timeout")
+
+
+def _model_or_skip() -> None:
+    from edgewise.embed import EmbedderUnavailable, FastEmbedder
+
+    try:
+        FastEmbedder().embed_passages(["a quick check"])
+    except EmbedderUnavailable:
+        pytest.skip("the pinned embedding model is not in this machine's cache")
+
+
+def test_vectors_are_embedded_once_and_the_builds_read_them(tmp_path: Path) -> None:
+    """A run with ``--world-from`` and real vectors: the vectors phase embeds every text the store
+    writes a vector for, in worker processes; the store and the tile build then embed nothing
+    themselves, and a cached vector is the model's own (to the batch noise the store already allows)."""
+    _model_or_skip()
+    import numpy as np
+
+    from edgewise.embed import FastEmbedder
+
+    base = tmp_path / "base"
+    assert _run(["run", "--dataset", "v2", "--scale", "1", "--out", str(base), "--phases", "world"]) == 0
+    out = tmp_path / "vec-run"
+    argv = ["run", "--dataset", "v2", "--scale", "1", "--out", str(out), "--world-from", str(base)]
+    argv += ["--vectors", "model", "--embed-workers", "2", "--phases", "world,vectors,store,tilesj"]
+    assert _run(argv) == 0
+    world, vec = _phase(out, "world"), _phase(out, "vectors")
+    assert world["nodes"] == _phase(base, "world")["nodes"]
+    assert vec["distinct"] > 0
+    assert vec["distinct"] <= vec["texts"]
+    assert vec["embedded_now"] == vec["distinct"]
+    assert vec["texts_per_s"] > 0
+    store, tilesj = _phase(out, "store"), _phase(out, "tilesj")
+    assert store["embed_cache"]["misses"] == 0
+    assert store["embed_cache"]["hits"] == vec["texts"]
+    assert store["members"] == _phase(base, "world")["members"]
+    assert tilesj["embed_cache"]["misses"] == 0
+    assert tilesj["embed_cache"]["hits"] > 0
+    assert tilesj["report"]["gate"]["failures"] == []
+    # A cached vector against the model's own, text by text.
+    sch = c1m._model_schema(json.loads((out / "spec.json").read_text()))
+    sample = list(c1m._embed_jobs(sch, out / "nodes.jsonl"))[:40]
+    cached = np.asarray(c1m.CachedEmbedder(out / "vec").embed_passages(sample))
+    direct = np.asarray(FastEmbedder().embed_passages(sample))
+    cos = (cached * direct).sum(1) / (np.linalg.norm(cached, axis=1) * np.linalg.norm(direct, axis=1))
+    assert cos.min() > 0.9999
+    # A stopped run picks up where it was: only the missing shard is embedded again.
+    shards = sorted((out / "vec").glob("s*.npy"))
+    shards[-1].unlink()
+    assert _run([*argv[:-1], "vectors", "--force"]) == 0
+    again = _phase(out, "vectors")
+    assert again["shards_already_done"] == again["shards"] - 1
+    assert 0 < again["embedded_now"] <= again["shard_size"]
+    assert again["shards"] > 2, "a small world still spreads over the workers"
