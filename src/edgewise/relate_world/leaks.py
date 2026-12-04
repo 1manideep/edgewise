@@ -56,6 +56,7 @@ from ..results import (
     WhyResult,
 )
 from ..scope import Scope
+from ..store import Store
 from ..walker import MAX_CITES, MAX_TEXT_CHARS, Edgewise, EdgewiseDenied, EdgewiseError, Session
 from . import planted
 from .build import SCOPES_DIR, scope_files
@@ -469,8 +470,8 @@ class _Sweeper:
 
 def _grant(home: Home, store: Path, scope_path: Path) -> tuple[Scope, Path]:
     scope = Scope.from_toml(scope_path.read_text(encoding="utf-8"))
-    grant_for_store(home, store, agent=AGENT, scope_path=scope_path, ttl_seconds=TTL_SECONDS)
-    return scope, home.grant_path(AGENT, scope.id)
+    grant = grant_for_store(home, store, agent=AGENT, scope_path=scope_path, ttl_seconds=TTL_SECONDS)
+    return scope, home.grant_path(AGENT, scope.id, grant.store_id)
 
 
 def sweep_grant(
@@ -510,11 +511,13 @@ def sweep_grant(
 def cross_why(store: Path, home: Home, sweeps: Sequence[Sweep], *, embedder: Embedder | None = None) -> None:
     """Each grant asks why about answers the other grants gave that cite planted items. The walker
     refuses an answer from another grant; whatever it returned anyway is checked like any result."""
+    with Store.open(store, read_only=True) as st:
+        store_id = st.meta.store_id
     for sw in sweeps:
         others = [a for o in sweeps if o is not sw for a in o.answers[:CROSS_WHY]]
         if not others:
             continue
-        grant_path = home.grant_path(AGENT, sw.role)
+        grant_path = home.grant_path(AGENT, sw.role, store_id)
         with Edgewise.open(store, grant=grant_path, home=home, embedder=embedder) as ew:
             sweeper = _Sweeper(ew, sw)
             for answer_id in others:

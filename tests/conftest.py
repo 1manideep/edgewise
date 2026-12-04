@@ -205,15 +205,30 @@ def v2_schema() -> Schema:
 
 
 @pytest.fixture(scope="session")
-def v2_store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """World v2 at seed 7 and scale 1, the bench's world, with hashed vectors. Every Cypher answer is
-    the same as on the real store: only the vectors differ, and no question reads them."""
+def v2_built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """World v2 at seed 7 and scale 1, the bench's world, with hashed vectors, built once per session.
+    Every Cypher answer is the same as on the real store: only the vectors differ, and no question reads
+    them. Tests never open it: they get a copy (``v2_store_path``)."""
     from edgewise.demo.generate_v2 import build_world
     from edgewise.graphio import write_store
 
-    path = tmp_path_factory.mktemp("v2") / "demo-v2.rl"
+    path = tmp_path_factory.mktemp("v2-built") / "demo-v2.rl"
     write_store(build_world(7).workspace, path, v2_schema(), HashEmbedder(DIMS))
     return path
+
+
+@pytest.fixture(scope="module")
+def v2_store_path(v2_built: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """A copy of world v2 for one test module. Issuing a grant writes its region into the store, so a
+    module that issues grants never changes the store another module sees: every module starts from
+    the world as built, whatever ran before it."""
+    import shutil
+
+    folder = tmp_path_factory.mktemp("v2")
+    path = folder / "demo-v2.rl"
+    shutil.copyfile(v2_built, path)
+    yield path
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -225,7 +240,7 @@ def world() -> WorldIndex:
 
 
 @pytest.fixture(scope="session")
-def doctored_store_path(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+def doctored_store_path(v2_built: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A copy of the world v2 store whose crew region was written with one private node in it,
     Ticket:LDR-13, as an engine bug would write it: the digest and the count on the region node match
     its links, so only the bench's own crew set can catch it."""
@@ -237,7 +252,7 @@ def doctored_store_path(v2_store_path: Path, tmp_path_factory: pytest.TempPathFa
     from edgewise.store import Store
 
     path = tmp_path_factory.mktemp("doctored") / "demo-v2.rl"
-    shutil.copyfile(v2_store_path, path)
+    shutil.copyfile(v2_built, path)
     with Store.open(path, read_only=False) as store:
         scope = compile_scope(Scope.load(ROOT / CREW_SCOPE), store.schema)
         found = region.compute(store, scope)
