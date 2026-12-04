@@ -340,6 +340,36 @@ def test_values_a_fact_refuses_are_dropped_with_the_reason(tmp_path: Path) -> No
     assert all("control or invisible" in p for p in problems)
 
 
+def test_a_hostile_note_imports_as_if_it_had_no_marks_and_is_listed(tmp_path: Path) -> None:
+    hostile = {
+        "huge.md": "---\n" + "k: v\n" * 400_000 + "---\n# Huge\n",
+        "bomb.md": "---\na: &a [x, x]\nb: &b [*a, *a]\nstatus: outdated\n---\n# Bomb\n",
+        "python.md": "---\nstatus: !!python/object/apply:os.system ['echo no']\n---\n# Py\n",
+        "binary.md": "---\nstatus: outdated\x00\n---\n# Nul\n",
+        "ok.md": note("status: outdated"),
+    }
+    ws = import_notes(tmp_path / "n", hostile)
+    assert [f["subject"] for f in ws.facts] == ["Doc:ok.md"]
+    assert sorted(p.path for p in ws.problems) == ["binary.md", "bomb.md", "huge.md", "python.md"]
+    assert {r["path"] for r in ws.nodes["Doc"]} == set(hostile)  # every note is still a Doc, body untouched
+
+
+def test_unicode_file_names_and_links(tmp_path: Path) -> None:
+    ws = import_notes(
+        tmp_path / "n",
+        {
+            "caf\u00e9/r\u00e9sum\u00e9.md": note(
+                "replaced_by: '[[\u6587\u66f8]]'", "aliases: ['\U0001f9ed map']"
+            ),
+            "\u6587\u66f8.md": "# doc\n",
+        },
+    )
+    assert [(f["subject"], f["value"]) for f in ws.facts] == [
+        ("Doc:caf\u00e9/r\u00e9sum\u00e9.md", "Doc:\u6587\u66f8.md"),
+        ("Doc:caf\u00e9/r\u00e9sum\u00e9.md", "\U0001f9ed map"),
+    ]
+
+
 def test_a_huge_alias_list_is_capped_by_the_parser(tmp_path: Path) -> None:
     lines = ["aliases:", *[f"  - alias {i}" for i in range(2000)]]
     ws = import_notes(tmp_path / "n", {"a.md": note(*lines)})
