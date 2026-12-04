@@ -130,7 +130,7 @@ An edge the grant does not allow is never offered, so an agent cannot ask for it
 - unit tests for every tool and the importer
 - a property-based test that generates random graphs, grants and walks and checks that no walk ever returns an item or edge outside its grant
 - tests that the Ratchet audit chain breaks if any receipt is edited
-- CI on GitHub Actions for every push
+- No CI: GitHub Actions is not used on this repository; the checks run locally (`ruff check src tests && mypy && pytest`)
 
 ## 7. Schedule
 

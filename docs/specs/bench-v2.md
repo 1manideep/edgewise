@@ -328,11 +328,11 @@ The file format is TOML, one `[[question]]` table per question: `id`, `kind` (fa
 ## 11. The judge's path (draft box for the README)
 
 > **Judge's path, about 3 minutes, no key needed for the first two steps.**
-> 1. `pip install -e .` then `edgewise demo` opens the night sky on the v1 store (measured in CI on a fresh clone).
+> 1. `pip install -e .` then `edgewise demo` opens the night sky on the v1 store (time it on a fresh clone with `python scripts/quickstart_check.py --workdir <empty folder>`).
 > 2. `edgewise demo generate --world v2` rebuilds the 3,949-node world in under a minute; it fails unless the digest matches the one in `data/demo-v2-graph/README.md`.
 > 3. With your own key in `.env` (copy `.env.example`): `edgewise bench run-v2 --set my-pilot --questions dev --arms F,A,E --runs 1` runs the dev set; `edgewise bench rebuild` rescores every committed set from its transcripts.
 
-`.env.example` holds `ANTHROPIC_API_KEY=` with a comment. A CI job, "fresh clone", runs steps 1 and 2 on clean macOS and Ubuntu runners and fails over a time ceiling. It never runs step 3.
+`.env.example` holds `ANTHROPIC_API_KEY=` with a comment. There is no CI job for steps 1 and 2: GitHub Actions is not used on this repository, so they are checked by hand on a fresh clone. Step 3 needs a key and is never run automatically.
 
 ## 12. Spend
 
