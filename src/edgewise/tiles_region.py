@@ -18,17 +18,24 @@ Two ways to the same answer:
   on a small machine). Links are packed into arrays once; the search then runs in memory over local
   numbers.
 
+Both subtract fences exactly as ``region.compute`` does: after the search, so a fence never moves a
+member's depth (G9). ``compute`` reads them from the store (``region.fences_for``); ``compute_links`` has
+no store and takes them as ``fenced``. A ``[region.select]`` scope is ``region.compute``'s own selection
+in ``compute`` (``home`` gives it the owner's marks and rules), and is refused by ``compute_links``,
+which has no facts to select by.
+
 ``write(store, scope, members)`` stores a region in commits of ``batch`` links: the region node is made
 first with no members digest, so a half-written region fails ``region.open_region`` (closed), and the
-count and digest are set in the last commit.
+count and digest are set in the last commit. Like ``region.write`` it names only the start nodes that are
+members, and links ``withheld`` (what fences keep out now) by ``WITHHOLDS``.
 """
 
 from __future__ import annotations
 
 from array import array
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import relate
 
@@ -38,6 +45,9 @@ from .query import REGION_LABEL, shortest_level
 from .region import Region, RegionError
 from .scope import CompiledScope
 from .store import Store
+
+if TYPE_CHECKING:
+    from .grants import Home
 
 CHUNK = 2048  # frontier nodes per statement
 WRITE_BATCH = 5000  # SEES links per statement
@@ -113,8 +123,26 @@ def excluded(store: Store, scope: CompiledScope, *, chunk: int = CHUNK) -> froze
     return frozenset(reach(store, ex.start, params, ex.depth, lambda n: True, chunk=chunk))
 
 
-def compute(store: Store, scope: CompiledScope, *, chunk: int = CHUNK) -> dict[str, int | None]:
-    """``region.compute``: member id to depth, with every level run in chunks."""
+def compute(
+    store: Store, scope: CompiledScope, *, chunk: int = CHUNK, home: Home | None = None
+) -> dict[str, int | None]:
+    """``region.compute``: member id to depth, with every level run in chunks, minus every item a fence
+    keeps out (``region.fences_for``), taken out after the search so no depth moves."""
+    reached = _reached(store, scope, chunk, home)
+    return _subtract(reached, regions.fences_for(store, scope))
+
+
+def _subtract(reached: dict[str, int | None], fenced: Collection[str]) -> dict[str, int | None]:
+    """``reached`` less ``fenced``, the same dict when nothing is fenced."""
+    if not fenced:
+        return reached
+    return {n: d for n, d in reached.items() if n not in fenced}
+
+
+def _reached(store: Store, scope: CompiledScope, chunk: int, home: Home | None) -> dict[str, int | None]:
+    """What the rule reaches before any fence is taken out."""
+    if scope.select is not None:
+        return dict.fromkeys(sorted(regions._selected(store, scope, home)), None)
     if scope.start is None:
         found: dict[str, int | None] = {}
         for label in sorted(scope.labels):
@@ -246,9 +274,26 @@ def compute_links(
     scope: CompiledScope,
     label_of: Mapping[str, str],
     links: Iterable[tuple[str, str, str]] | LinkGraph,
+    *,
+    fenced: Collection[str] = (),
 ) -> dict[str, int | None]:
     """``region.compute`` over ``label_of`` (every node's id to its label) and a stream of stored links
-    ``(from id, type, to id)``, with no store: the same start check, exclude, steps and depths."""
+    ``(from id, type, to id)``, with no store: the same start check, exclude, steps and depths, minus
+    ``fenced`` (what the store's fences keep out of this scope's region, ``region.fences_for``), taken out
+    after the search. A selection is refused: its lines read facts only a store holds."""
+    if scope.select is not None:
+        raise RegionError(
+            f"The scope {scope.id!r} selects its members with [region.select], which reads the store's "
+            "facts: compute its region on the store (tiles_region.compute)."
+        )
+    return _subtract(_reached_links(scope, label_of, links), frozenset(fenced))
+
+
+def _reached_links(
+    scope: CompiledScope,
+    label_of: Mapping[str, str],
+    links: Iterable[tuple[str, str, str]] | LinkGraph,
+) -> dict[str, int | None]:
     if scope.start is None:
         return {i: None for i in sorted(label_of) if label_of[i] in scope.labels}
     g = links if isinstance(links, LinkGraph) else LinkGraph(sorted(label_of), links)
@@ -277,19 +322,29 @@ def compute_links(
 
 
 def write(
-    store: Store, scope: CompiledScope, members: Mapping[str, int | None], *, commit_links: int = COMMIT_LINKS
+    store: Store,
+    scope: CompiledScope,
+    members: Mapping[str, int | None],
+    *,
+    commit_links: int = COMMIT_LINKS,
+    withheld: Iterable[str] = (),
 ) -> Region:
     """``region.write`` in chunked commits (the same nodes, links and properties). The region node is
     written first with no members digest and gets its count and digest in the last commit, so a crash in
-    between leaves a region every walker refuses."""
+    between leaves a region every walker refuses. Only start nodes that are members are named (a fenced
+    one is not), and each item of ``withheld`` the store holds and the region does not gets a
+    ``WITHHOLDS`` link, so a later ``refresh`` knows which joiners a lifted fence released."""
     if store.read_only:
         raise RegionError("Open the store for writing to add a region.")
+    start = scope.start
+    if start is not None:
+        start = tuple(s for s in start if s in members)
     region = Region(
         id=scope.region_id,
         scope=scope.id,
         rule=scope.rule,
         rule_digest=scope.rule_digest,
-        start=scope.start,
+        start=start,
         depth=scope.depth,
         members=len(members),
         members_digest=regions.members_digest(members),
@@ -345,6 +400,17 @@ def write(
             if size >= commit_links:
                 flush()
     flush()
+    # What fences keep out, in commits of the same size: MATCH links only the items the store holds.
+    held_out = sorted(set(withheld) - set(members))
+    for label, ids in regions._by_label(store, held_out).items():
+        for i in range(0, len(ids), commit_links):
+            with store.transaction():
+                for k in range(i, min(i + commit_links, len(ids)), WRITE_BATCH):
+                    store.run(
+                        f"MATCH (g:{REGION_LABEL} {{id: $rid}}) UNWIND $ids AS wid "
+                        f"MATCH (n:{label} {{_id: wid}}) CREATE (g)-[:{regions.WITHHOLDS}]->(n)",
+                        {"rid": region.id, "ids": ids[k : min(k + WRITE_BATCH, i + commit_links)]},
+                    )
     with store.transaction():
         for label, ids in regions._by_label(store, region.start or ()).items():
             store.run(
