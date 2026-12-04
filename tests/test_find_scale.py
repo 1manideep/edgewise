@@ -20,7 +20,9 @@ This file proves it changes no answer:
    scripts; every assigned character up to plane 2 (every 61st by default, all 140,250 with
    ``EDGEWISE_CHAR_SWEEP=all``) between the words of 31 contexts, at either end and doubled; 61 characters
    word-break rules treat by context, between 18 pairs of words; and tokens of 1 to 5,000 characters.
-   The rows do not depend on how many members the build tokenizes at a time (blocks of one to four).
+   The rows do not depend on how many members the build tokenizes at a time (blocks of one to four). On
+   30,000 members whose frequent words tie thousands of them, the whole ranking and the cut at k 10, 100 and
+   1,000 are the reference's, ties in creation order.
 3. **Same stems.** Every word of one to three letters, 7,000 English word forms built from Porter's suffix
    table, and 36,000 inflected dictionary words (where the system has a word list) fall into the same stem
    groups as under Relate, and 2,000 texts of word forms score as Relate scores them, at k 1, 10 and
@@ -560,6 +562,47 @@ def test_a_large_region_of_word_forms_scores_as_relate() -> None:
                 for prop in ("title", "body"):
                     got = _rows(lambda: new.keyword("Doc", prop, terms, k))  # noqa: B023
                     assert got == _rows(lambda: ref.keyword("Doc", prop, terms, k)), (prop, terms, k)  # noqa: B023
+    finally:
+        new.close()
+        ref.close()
+
+
+def test_a_large_region_with_many_equal_scores_ranks_as_relate() -> None:
+    """30,000 titles of 1 to 14 words drawn Zipf-like from 5,000 made-up words (some with forms that stem
+    together, some years, capitals and punctuation), so the frequent words are held by thousands of members
+    with equal scores: whole rankings, and the cut at k 10, 100 and 1,000 through those ties, are the
+    reference's row for row."""
+    rng = random.Random(20261204)
+    made: dict[str, None] = {}
+    while len(made) < 5000:
+        made.setdefault("".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rng.randint(2, 9))))
+    base = list(made)
+    words = base[:40] + [w + s for w in base[:40] for s in ("s", "ing", "ed", "ation")] + base[40:]
+    words += [str(year) for year in range(1990, 2030)]
+    cum = list(itertools.accumulate(1 / (i + 1) ** 1.07 for i in range(len(words))))
+    gaps = [" ", " ", " ", ", ", " - ", ": ", "'s ", ". "]
+    docs = []
+    for i in range(30_000):
+        drawn = rng.choices(words, cum_weights=cum, k=rng.randint(1, 14))
+        title = "".join(
+            (w.capitalize() if rng.random() < 0.1 else w) + (rng.choice(gaps) if j < len(drawn) - 1 else "")
+            for j, w in enumerate(drawn)
+        )
+        docs.append({"id": f"Doc:{i:06d}", "props": {"title": title, "body": None}})
+    asks = [[words[r]] for r in (0, 1, 3, 10, 41, 100, 1000, 4000)]
+    asks += [[words[0], words[1]], [words[2], words[2]], ["the", words[5]], [base[0] + "ing", base[0] + "s"]]
+    asks += [[words[0].upper(), words[50], words[500]], ["2001", words[20]]]
+    new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+    try:
+        for terms in asks:
+            whole = _rows(lambda: ref.keyword("Doc", "title", terms, 100_000))  # noqa: B023
+            assert _rows(lambda: new.keyword("Doc", "title", terms, 100_000)) == whole, terms  # noqa: B023
+            for k in (10, 100, 1000):
+                got = _rows(lambda: new.keyword("Doc", "title", terms, k))  # noqa: B023
+                assert got == _rows(lambda: ref.keyword("Doc", "title", terms, k)) == whole[:k], (terms, k)  # noqa: B023
+        frequent = _rows(lambda: ref.keyword("Doc", "title", [words[0]], 100_000))
+        assert len(frequent) - len({score for _, score in frequent}) > 1000  # the ties this test is for
+        assert ("Doc", "title") in new._postings  # and the postings answered
     finally:
         new.close()
         ref.close()
