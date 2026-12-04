@@ -375,3 +375,75 @@ def test_facts_over_the_cap_are_refused_with_a_clear_error_and_nothing_written(
         monkeypatch.setattr(Store, "run", real)
         assert s.fact_rows() == []
         assert s.add_facts([fact_row(1)]) == 1  # the store is fine
+
+
+# Facts and fences that name what the store no longer holds -------------------------------------------------
+
+
+def test_a_fact_naming_a_missing_subject_and_value_is_stored_and_round_trips(tmp_path: Path) -> None:
+    from edgewise.graphio import Workspace, write_store
+    from edgewise.lifecycle.facts import Fact
+    from tests.test_import_life import fact_row
+
+    with _new(tmp_path) as s:
+        s.add_nodes("Doc", [{"path": "a.md", "title": "A", "body": "text"}])
+        rows = [
+            fact_row(1, "Doc:gone.md", field="replaced_by", value="Doc:also-gone.md"),  # both ends missing
+            fact_row(2, "Doc:a.md", field="replaced_by", value="Doc:deleted.md"),  # a stale link
+        ]
+        assert s.add_facts(rows) == 2
+        stored = s.fact_rows()
+        assert [(r["subject"], r["value"]) for r in stored] == [
+            ("Doc:gone.md", "Doc:also-gone.md"),
+            ("Doc:a.md", "Doc:deleted.md"),
+        ]
+        assert stored == sorted(rows, key=lambda r: (r["source"], r["seq"]))  # as given
+        dumped = dump_store(s)
+        assert [f["subject"] for f in dumped["facts"]] == ["Doc:gone.md", "Doc:a.md"]
+        again = Workspace.from_json(Workspace(facts=dumped["facts"]).to_json(s.schema))
+        assert again.facts == dumped["facts"]
+        copy = tmp_path / "copy.rl"  # and through a store built from the dump
+        write_store(
+            Workspace.from_json({"nodes": dumped["nodes"], "edges": {}, "facts": dumped["facts"]}),
+            copy,
+            s.schema,
+            HashEmbedder(DIMS),
+        )
+        with Store.open(copy) as c:
+            assert dump_store(c) == dumped
+        # the other checks stand: a digest that does not match, a repeat seq, a subject that is no id
+        with pytest.raises(StoreError, match="digest"):
+            s.add_facts([{**fact_row(3, "Doc:gone.md"), "value": "tampered"}])
+        with pytest.raises(StoreError, match="appears twice"):
+            s.add_facts([fact_row(5), fact_row(5, value="other")])
+        no_id = Fact(seq=9, source="note", actor="a.md", subject="gone", field="tag", op="add", value="t")
+        with pytest.raises(StoreError, match="not a node id"):
+            s.add_facts([no_id.store_props()])
+        assert len(s.fact_rows()) == 2
+
+
+def test_a_fence_naming_a_missing_id_is_kept_and_fences_nothing(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        s.add_nodes("Doc", [{"path": "a.md", "title": "A", "body": "text"}])
+        items = ["Doc:gone.md", "Doc:a.md", "Doc:gone.md"]
+        fence = {"id": "f1", "selector": "s", "origin": "home", "items": items}
+        assert s.add_fences([fence]) == 1
+        assert s.fence_rows() == [{**fence, "items": ["Doc:a.md", "Doc:gone.md"]}]  # as written, sorted
+        assert s.fenced_ids() == frozenset({"Doc:a.md"})  # the missing one subtracts nothing
+        only_gone = {"id": "f2", "selector": "t", "origin": "home", "items": ["Doc:gone.md"]}
+        assert s.add_fences([only_gone]) == 1
+        assert s.fenced_ids() == frozenset({"Doc:a.md"})
+        assert s.add_fences([{**fence, "items": ["Doc:a.md"]}], replace=True) == 1  # replacing drops it
+        assert [r["items"] for r in s.fence_rows()] == [["Doc:a.md"], ["Doc:gone.md"]]
+        with pytest.raises(StoreError, match="not a node id"):
+            s.add_fences([{**fence, "id": "f3", "items": ["gone"]}])
+
+
+def test_a_store_without_missing_ids_is_the_store_it_was(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        s.add_nodes("Doc", [{"path": "a.md", "title": "A", "body": "text"}])
+        s.add_fences([{"id": "f1", "selector": "s", "origin": "home", "items": ["Doc:a.md"]}])
+        assert s.run("MATCH (g:EwFence) RETURN g.absent AS a") == [{"a": None}]  # no extra property
+        assert s.fence_rows() == [{"id": "f1", "selector": "s", "origin": "home", "items": ["Doc:a.md"]}]
+        assert not s.has_facts()
+        assert "ewfact_subject" not in s.index_names()

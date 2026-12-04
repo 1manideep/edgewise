@@ -641,10 +641,12 @@ class Store:
         """Add ``EwFact`` nodes, one per row (``Fact.store_props()``: seq, source, actor, subject, field, op,
         value, at, origin, digest). All or nothing, in (source, seq) order, chunked like ``add_nodes``.
 
-        A row is refused when it is not a note or export fact whose digest matches what it says, when
-        its subject is not a node in the store (a shortcut pattern's ``~shortcut:<name>`` apart), or when
-        its (source, seq) is already in the store or appears twice. The index on ``subject`` is made
-        the first time facts are written, so a store without facts is exactly the store it always was."""
+        A row is refused when it is not a note or export fact whose digest matches what it says, when its
+        subject is not shaped like a node id (a shortcut pattern's ``~shortcut:<name>`` apart), or when its
+        (source, seq) is already in the store or appears twice. A subject or value that names a node the
+        store does not hold is kept as written: a note may point at a document that was deleted, and one
+        stale link must not fail the import. The index on ``subject`` is made the first time facts are
+        written, so a store without facts is exactly the store it always was."""
         self._writable()
         from .lifecycle.facts import Fact, FactError  # only a store that carries facts needs the package
 
@@ -665,7 +667,7 @@ class Store:
         if len(set(keys)) != len(keys):
             dup = next(k for k in keys if keys.count(k) > 1)
             raise StoreError(f"a {dup[0]} fact with seq {dup[1]} appears twice")
-        self._check_subjects(sorted({r["subject"] for r in made}), "a fact")
+        self._check_ids(sorted({r["subject"] for r in made}), "a fact")
         self.run(f"CREATE INDEX ewfact_subject IF NOT EXISTS FOR (f:{FACT_LABEL}) ON (f.subject)")
         for source in sorted({k[0] for k in keys}):
             seqs = [seq for src, seq in keys if src == source]
@@ -687,7 +689,8 @@ class Store:
 
     def add_fences(self, rows: Iterable[Mapping[str, Any]], *, replace: bool = False) -> int:
         """Add ``EwFence`` nodes: each row is ``{"id", "selector", "origin", "items"}``, one fence per private
-        selector, with a ``FENCES`` link to each item it fences (node ids, which must be in the store).
+        selector, with a ``FENCES`` link to each item it fences (node ids). An item the store does not hold is
+        kept on the fence as written (``absent``) and fences nothing, since a note may name a deleted one.
         All or nothing. A fence whose id is in the store is an error, unless ``replace`` says the row
         stands in for it (``edgewise rules apply`` rewrites a fence when its selector's matches change)."""
         self._writable()
@@ -709,7 +712,9 @@ class Store:
             }
         if not made:
             return 0
-        self._check_subjects(sorted({i for f in made.values() for i in f["items"]}), "a fence")
+        every = sorted({i for f in made.values() for i in f["items"]})
+        self._check_ids(every, "a fence")
+        held = self._present(every)
         self.run(
             f"CREATE CONSTRAINT {FENCE_LABEL}_id IF NOT EXISTS FOR (g:{FENCE_LABEL}) REQUIRE g.id IS UNIQUE"
         )
@@ -729,10 +734,13 @@ class Store:
                         {"ids": sorted(present)},
                     )
                 for fence in (made[i] for i in sorted(made)):
-                    props = {k: fence[k] for k in ("id", "selector", "origin")}
+                    props: dict[str, Any] = {k: fence[k] for k in ("id", "selector", "origin")}
+                    gone = [i for i in fence["items"] if i not in held]
+                    if gone:  # named but not in the store: kept as written, fences nothing
+                        props["absent"] = gone
                     self.run(f"CREATE (g:{FENCE_LABEL}) SET g = $props", {"props": props})
                     by_label: dict[str, list[str]] = {}
-                    for item in fence["items"]:
+                    for item in (i for i in fence["items"] if i in held):
                         by_label.setdefault(str(self.schema.label_of(item)), []).append(item)
                     for label, ids in sorted(by_label.items()):
                         for chunk in _batches(ids):
@@ -755,30 +763,30 @@ class Store:
             )
         return bool(gone and int(gone[0]["n"]))
 
-    def _check_subjects(self, ids: Sequence[str], what: str) -> None:
-        """Every id in ``ids`` is a node in the store (a shortcut pattern's subject apart)."""
-        by_label: dict[str, list[str]] = {}
+    def _check_ids(self, ids: Sequence[str], what: str) -> None:
+        """Every id in ``ids`` is shaped like a node id of a label in the schema (a shortcut pattern's
+        subject apart). Whether the store holds the node is not asked: a note may name one that is gone."""
         for node_id in ids:
             if node_id.startswith(SHORTCUT_PREFIX):
                 continue
-            label = self.schema.label_of(node_id) if isinstance(node_id, str) else None
-            if label is None:
+            if not isinstance(node_id, str) or self.schema.label_of(node_id) is None:
                 raise StoreError(f"{what} names {node_id!r}, which is not a node id")
-            by_label.setdefault(label, []).append(node_id)
+
+    def _present(self, ids: Sequence[str]) -> set[str]:
+        """The ids of ``ids`` (node ids) that are nodes in the store."""
+        by_label: dict[str, list[str]] = {}
+        for node_id in ids:
+            label = self.schema.label_of(node_id)
+            if label is not None:
+                by_label.setdefault(label, []).append(node_id)
+        found: set[str] = set()
         for label, group in sorted(by_label.items()):
             for chunk in _batches(group, BATCH * 4):
-                found = self.run(
-                    f"MATCH (n:{label}) WHERE n._id IN $ids RETURN count(n) AS c", {"ids": list(chunk)}
+                rows = self.run(
+                    f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {"ids": list(chunk)}
                 )
-                if int(found[0]["c"]) != len(chunk):
-                    have = {
-                        str(r["id"])
-                        for r in self.run(
-                            f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {"ids": list(chunk)}
-                        )
-                    }
-                    missing = next(i for i in chunk if i not in have)
-                    raise StoreError(f"{what} names {missing}, which is not in the store")
+                found.update(str(r["id"]) for r in rows)
+        return found
 
     def _first_missing(self, ids: Sequence[str], size: int = BATCH * 4) -> str | None:
         """The first of ``ids`` (node ids) that is not a node in the store, or None."""
@@ -808,14 +816,20 @@ class Store:
         return out
 
     def fence_rows(self) -> list[dict[str, Any]]:
-        """Every ``EwFence`` as ``{"id", "selector", "origin", "items"}`` (items sorted), by id."""
+        """Every ``EwFence`` as ``{"id", "selector", "origin", "items"}`` (items sorted, those the store did
+        not hold at the time included), by id."""
         rows = self.run(
             f"MATCH (g:{FENCE_LABEL}) OPTIONAL MATCH (g)-[:{FENCES}]->(n) "
-            "RETURN g.id AS id, g.selector AS selector, g.origin AS origin, collect(n._id) AS items "
-            "ORDER BY g.id"
+            "RETURN g.id AS id, g.selector AS selector, g.origin AS origin, g.absent AS absent, "
+            "collect(n._id) AS items ORDER BY g.id"
         )
         return [
-            {"id": r["id"], "selector": r["selector"], "origin": r["origin"], "items": sorted(r["items"])}
+            {
+                "id": r["id"],
+                "selector": r["selector"],
+                "origin": r["origin"],
+                "items": sorted([*r["items"], *(r["absent"] or [])]),
+            }
             for r in rows
         ]
 
