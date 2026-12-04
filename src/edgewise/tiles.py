@@ -39,7 +39,7 @@ import threading
 import time
 from array import array
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -54,7 +54,9 @@ from .schema import vector_index, vector_property
 
 if TYPE_CHECKING:
     from .embed import Embedder
+    from .lifecycle.view import LifeView
     from .scope import CompiledScope
+    from .tiles_life import TileLife
 
 GHOST = "EwGhost"
 MAP_NAME = "map.ewm"
@@ -543,6 +545,7 @@ class TileMap:
         )
         self.tiles = [TileInfo(**t) for t in header["tiles"]]
         self.binding: dict[str, str] = dict(header["binding"])
+        self.life_header: dict[str, Any] | None = header.get("life")  # a lifecycle build's (tiles_life)
         self._sections = sec
 
     @classmethod
@@ -564,6 +567,10 @@ class TileMap:
     def owner_tile(self, u: int) -> int:
         """The tile that holds ``u`` whole (a hub's first chunk)."""
         return int(self.tile_of[u])
+
+    def section(self, name: str) -> bytes | array[Any] | None:
+        """A section of the map by name (None when the map has none)."""
+        return self._sections.get(name)
 
 
 # Serving ------------------------------------------------------------------------------------------------
@@ -824,12 +831,25 @@ class TiledBriefs:
         store_id: str | None = None,
         verify: bool = True,
         embedder: Embedder | None = None,
+        view: LifeView | None = None,
+        fenced: Collection[str] | None = None,
     ) -> None:
+        """``view`` is the region's current ``LifeView`` and ``fenced`` what the store's fences keep out of
+        it now (``region.fences_for``). A set built under no lifecycle and served with neither is the plain
+        set, unchanged; otherwise ``tiles_life.open_life`` checks the set against them and lays any
+        difference over it (a set that cannot be served raises ``TileError``)."""
         self.root = resolve_set(root)
         self.m = TileMap.load(self.root / MAP_NAME)
         check_binding(self.m, scope, store_id=store_id)
         self.scope = scope
         self.embedder = embedder
+        self._args = (budget_mb, store_id, verify, embedder, view, fenced)
+        self.life: TileLife | None = None
+        if view is not None or fenced or self.m.life_header is not None:
+            from . import tiles_life
+
+            self.life = tiles_life.open_life(self.root, self.m, scope, view, fenced)
+        self._hist: TiledBriefs | None = None
         self.cache = TileCache(self.root, self.m, self._walkable, int(budget_mb * 2**20), verify=verify)
         m = self.m
         self.graph = RegionGraph(
@@ -844,9 +864,14 @@ class TiledBriefs:
             m.ceiling,
             m.params,
         )
+        lex = m.lex
+        if self.life is not None and self.life.overlay.masked:
+            # Members the view masks since the build: refused at every step, and out of the lexicon.
+            self.graph = self.graph.overlay(self.life.flags(m))
+            lex = self.life.lexicon(m)
         self.briefer = briefing.Briefer(
             graph=self.graph,
-            lex=m.lex,
+            lex=lex,
             schema_types=m.schema_types,
             allowed_types=m.allowed_types,
             labels=m.label_order,
@@ -860,9 +885,22 @@ class TiledBriefs:
         return self.scope.edge_ok(rel, "out" if direction == "out" else "in", here, there)
 
     def brief(
-        self, question: str, *, keys: Sequence[str] = (), types: Sequence[str] | None = None
+        self,
+        question: str,
+        *,
+        keys: Sequence[str] = (),
+        types: Sequence[str] | None = None,
+        history: bool = False,
     ) -> briefing.Brief:
-        """As ``Edgewise.brief`` computes its text: the same plan, the same shapes, the same lines."""
+        """As ``Edgewise.brief`` computes its text: the same plan, the same shapes, the same lines. With
+        ``history`` the question is asked of the history set (outdated members included), when the set
+        has one (``tiles_life``); a set without one refuses."""
+        if history:
+            h = self._history()
+            if h is not self:
+                b = h.brief(question, keys=keys, types=types)
+                self.last = h.last
+                return b
         wanted: list[str] = []
         if types:
             for t in types:
@@ -889,6 +927,40 @@ class TiledBriefs:
         q.bytes_read = s.bytes_read - before[2]
         q.held = self.cache.held
         return b
+
+    def _history(self) -> TiledBriefs:
+        """The set a ``history=True`` question runs on: this one when it already holds every member in the
+        lens (nothing outdated), else the history set built beside it."""
+        if self._hist is not None:
+            return self._hist
+        life = self.life
+        if life is None or life.mode == "history":
+            return self
+        from . import tiles_life
+
+        if life.history_kind == "same":
+            if life.overlay.masked:
+                raise TileError(tiles_life.HISTORY_BEHIND)
+            return self
+        folder = tiles_life.history_root(life)
+        budget_mb, store_id, verify, embedder, view, fenced = self._args
+        hist = TiledBriefs(
+            folder,
+            self.scope,
+            budget_mb=budget_mb,
+            store_id=store_id,
+            verify=verify,
+            embedder=embedder,
+            view=view,
+            fenced=fenced,
+        )
+        try:
+            tiles_life.check_history(life, hist.m, folder)
+        except BaseException:
+            hist.close()
+            raise
+        self._hist = hist
+        return hist
 
     def fields(self, ids: list[str]) -> dict[str, dict[str, object]]:
         """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them. A tile
@@ -939,18 +1011,36 @@ class TiledBriefs:
             q.search_ms += (time.perf_counter() - t0) * 1000
 
     def _exact(self, text: str) -> str | None:
+        """The item a key written in ``text`` names (the first one written). Under a lifecycle view a key
+        may name an outdated member: it stands for its live successor (``life.pointer``), and one with no
+        successor, or one now masked, names nothing, as in the walker's search."""
         from .walker import _KEY_MARK, _KEYLIKE
 
         low = text.lower()
         found: dict[str, int] = {}
+        life = self.life
         for word in _KEYLIKE.findall(text):
             if not _KEY_MARK.search(word):
                 continue
             for variant in dict.fromkeys((word, word.upper(), word.lower())):
+                at = low.find(variant.lower())
                 for node_id in self.m.keys.get(variant) or ():
                     if node_id.partition(":")[2] == variant:
-                        found[node_id] = low.find(variant.lower())
-        return min(found, key=lambda i: (found[i], i)) if found else None
+                        found[node_id] = at
+                if life is not None:
+                    for node_id in life.outdated_keyed(variant):
+                        found[node_id] = at
+        for node_id in sorted(found, key=lambda i: (found[i], i)):
+            if life is None:
+                return node_id
+            pointer = life.pointer(node_id)
+            if pointer is not None:
+                if pointer.to is not None:
+                    return pointer.to
+                continue
+            if node_id not in life.overlay.masked:
+                return node_id
+        return None
 
     def vector_search(self, vector: Sequence[float], k: int) -> list[tuple[str, float]]:
         """The ``k`` members nearest ``vector`` over every allowed vector index in every tile (Relate
@@ -988,6 +1078,8 @@ class TiledBriefs:
         return sorted(best.items(), key=lambda x: (-x[1], x[0]))[:k]
 
     def close(self) -> None:
+        if self._hist is not None:
+            self._hist.close()
         self.cache.close()
 
 
