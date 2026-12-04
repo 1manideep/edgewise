@@ -620,20 +620,18 @@ class Postings:
         self,
         ids: Sequence[str],
         vocab: dict[str, int],
-        terms: np.ndarray,
+        start: np.ndarray,
         docs: np.ndarray,
         tf: np.ndarray,
         lengths: np.ndarray,
     ):
-        """From one entry per (term, member) that holds it, as ``terms``, ``docs`` (member numbers) and
-        ``tf`` (counts) with the members of each term in order, and every member's ``lengths``."""
-        order = np.argsort(terms, kind="stable")  # by term, then by member
+        """From the members that hold each term, in order, with their counts (``docs[start[t]:start[t + 1]]``
+        and ``tf`` the same for term ``t``), and every member's ``lengths``."""
         self.ids = ids
         self.vocab = vocab
-        self.start = np.zeros(len(vocab) + 1, dtype=np.int64)
-        np.cumsum(np.bincount(terms, minlength=len(vocab)), out=self.start[1:])
-        self.docs = docs[order]
-        self.tf = tf[order]
+        self.start = start
+        self.docs = docs
+        self.tf = tf
         self.n = int(np.count_nonzero(lengths))
         avg = int(lengths.sum()) / self.n if self.n else 0.0
         self.norm = _K1 * ((1 - _B) + _B * lengths.astype(np.float64) / avg) if self.n else np.zeros(len(ids))
@@ -646,10 +644,8 @@ class Postings:
         n = len(ids)
         vocab: dict[str, int] = {}
         code_of: dict[str, int] = {}  # token -> term number, -1 for a stopword
-        # per block, one entry per (term, member) that holds it: the term, the member, the count
-        terms: list[np.ndarray] = []
-        docs: list[np.ndarray] = []
-        counts: list[np.ndarray] = []
+        # per block, one entry per (term, member) that holds it, by term then member: term, member, count
+        blocks: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
         lengths = np.zeros(n, dtype=np.int64)
         for lo in range(0, n, _BLOCK):
             lowered: list[str] = []
@@ -677,10 +673,8 @@ class Postings:
             codes, doc = codes[kept], doc[kept]
             lengths[lo : lo + len(tokens)] = np.bincount(doc - lo, minlength=len(tokens))
             pairs, tf = np.unique(codes * n + doc, return_counts=True)  # one (term, member) each, its count
-            terms.append((pairs // n).astype(np.int32))
-            docs.append((pairs % n).astype(np.int32))
-            counts.append(tf.astype(np.int32))
-        return cls(ids, vocab, _joined(terms), _joined(docs), _joined(counts), lengths)
+            blocks.append(((pairs // n).astype(np.int32), (pairs % n).astype(np.int32), tf.astype(np.int32)))
+        return cls(ids, vocab, *_by_term(blocks, len(vocab)), lengths)
 
     def search(self, stems: Sequence[str | None], k: int) -> list[dict[str, Any]]:
         """The best ``k`` members for the query's stems, in query order (None for a word with no token),
@@ -713,8 +707,37 @@ class Postings:
         return [{"id": self.ids[int(hit[i])], "score": float(scores[i])} for i in best]
 
 
-def _joined(blocks: list[np.ndarray]) -> np.ndarray:
-    return np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.int32)
+def _by_term(
+    blocks: list[tuple[np.ndarray, np.ndarray, np.ndarray]], terms: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The blocks' entries laid out by term, as ``start``, ``docs`` and ``tf``: each term's entries go to its
+    own stretch, block after block, and within a block they are already by term then member, so each term's
+    members end in member order (what a stable sort of all entries by term gives). A block is let go once
+    placed, so the entries are held about once, not three times over as a sort would hold them."""
+    held = np.zeros(terms, dtype=np.int64)
+    for t, _, _ in blocks:
+        runs, sizes = _runs(t)
+        held[t[runs]] += sizes
+    start = np.zeros(terms + 1, dtype=np.int64)
+    np.cumsum(held, out=start[1:])
+    docs = np.empty(int(start[-1]), dtype=np.int32)
+    tf = np.empty(int(start[-1]), dtype=np.int32)
+    fill = start[:-1].copy()  # where each term's next entry goes
+    blocks.reverse()
+    while blocks:
+        t, d, c = blocks.pop()
+        runs, sizes = _runs(t)
+        at = fill[t] + np.arange(len(t)) - np.repeat(runs, sizes)
+        docs[at] = d
+        tf[at] = c
+        fill[t[runs]] += sizes
+    return start, docs, tf
+
+
+def _runs(t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Where each run of equal values in ``t`` (sorted) begins, and how long it is."""
+    runs = np.flatnonzero(np.diff(t, prepend=-1))
+    return runs, np.diff(runs, append=len(t))
 
 
 def query_stems(terms: Sequence[str]) -> list[str | None] | None:
