@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import re
+import socket
 import threading
 import time
 from contextlib import suppress
@@ -515,6 +516,14 @@ def test_a_full_walk_logs_no_question_secret_or_home_id(
         assert needle not in text, needle
 
 
+def _own_port() -> int:
+    """A port the system hands out, so two copies of this test on one machine cannot pick the same one
+    (``free_port`` tries 8820 first, and so does the other copy)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
 def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tmp_path: Path) -> None:
     """A browser tab left open holds a request; the cap keeps tabs from taking every slot."""
     manifest = tmp_path / "demo-links.toml"
@@ -530,7 +539,7 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
         limits=held,
     )
     live_view = "/v/owner/api/events"  # the demo UI is the links' views: there is no owner's view
-    with RelayThread(service) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
+    with RelayThread(service, _own_port()) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
         with http.stream("GET", live_view) as live:
             assert live.status_code == 200
             lines = live.iter_lines()
