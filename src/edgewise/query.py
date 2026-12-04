@@ -7,11 +7,17 @@ travels as parameters: ``$q`` (keyword terms, sanitized first), ``$v`` (a vector
 Allowed labels and types are also passed as parameters and checked again in ``WHERE`` clauses, or,
 in a path search level, written into its patterns and label tests after the same exact match.
 
-Every template reads nodes only through the grant's region, ``$rid``: each node it matches must be the
-end of a ``SEES`` link from that region node. This is the first of two independent checks; the walker
-checks every returned id against the region's members again in Python. The join is written by three
-small functions (``member``, ``region_match``, ``in_region``) so the forms stay the ones that were
-timed, and so a test can build every template without the join to prove the second check holds alone.
+Every template that reads the store reads nodes only through the grant's region, ``$rid``: each node
+it matches must be the end of a ``SEES`` link from that region node. This is the first of two
+independent checks; the walker checks every returned id against the region's members again in Python.
+The join is written by three small functions (``member``, ``region_match``, ``in_region``) so the forms
+stay the ones that were timed, and so a test can build every template without the join to prove the
+second check holds alone.
+
+The search templates never run on the store. They run on the region index (``region_index.py``), which
+holds the region's members only, copied through the join (``region_rows``) and the second check. A score
+depends on more than the node it scores (how rare each word is, how long documents run on average, which
+nodes fill a window before a filter), and there every one of those counts members only.
 
 Verified against relate-db 1.5.0 (see ``spike/search_check.py``, ``spike/region_check.py`` and
 ``docs/specs/regions-and-protocol-v2.md`` sections 7 and 13).
@@ -99,8 +105,8 @@ def keyword_query(terms: Iterable[str]) -> str:
 
 
 def member(var: str, label: str) -> str:
-    """A pattern for the region's members of one label, for ``SEARCH``: the join comes first, so the
-    index search runs over members only (a pre-filter) and still returns up to ``$k`` of them."""
+    """A pattern for the region's members of one label, the join first, so a statement starts from
+    members only. ``region_rows`` copies them into the region index with it."""
     return f"(:{REGION_LABEL} {{id: $rid}})-[:SEES]->({var}:{label})"
 
 
@@ -115,52 +121,59 @@ def in_region(var: str) -> str:
     return f"(g)-[:SEES]->({var})"
 
 
-# Templates -----------------------------------------------------------------------------------------
+# Search, on the region index ------------------------------------------------------------------------
+#
+# ``region_rows`` reads the store, through the region, to fill the region index. Every other template in
+# this section runs on the region index only, so none carries the join: each node it can reach is a
+# member, and so is each node that a word count, an average length, a window or a tie-break counts.
+
+
+def region_rows(scope: CompiledScope, label: str) -> str:
+    """What the region index keeps of one label: each member's id, with the search properties the scope
+    shows and the vectors it allows, and nothing else. Params: ``$rid``. Rows: ``id``, ``props``."""
+    label = _ident(label, scope.labels, "label")
+    names = [*scope.search_props(label), *(vector_property(s) for s in scope.vector_sources(label))]
+    projection = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
+    return f"MATCH {member('n', label)} RETURN n._id AS id, {projection} AS props"
 
 
 def fulltext_search(scope: CompiledScope, label: str, prop: str) -> str:
-    """Keyword search over one visible property of one visible label. Params: ``$rid``, ``$q``, ``$k``."""
+    """Keyword search over one visible property of one visible label, on the region index. Params:
+    ``$q``, ``$k``."""
     label = _ident(label, scope.labels, "label")
-    prop = _ident(prop, scope.search_props(label), "property")
     return (
-        f"MATCH {member('n', label)} "
-        f"SEARCH n IN (FULLTEXT INDEX {fulltext_index(label, prop)} FOR $q LIMIT $k) "
+        f"MATCH (n:{label}) SEARCH n IN ({_keyword_source(scope, label, prop)}) "
         f"SCORE AS score RETURN n._id AS id, score"
     )
 
 
 def vector_search(scope: CompiledScope, label: str, prop: str | None) -> str:
-    """Nearest neighbours of ``$v`` in one vector index the scope allows.
+    """Nearest neighbours of ``$v`` in one vector index the scope allows, on the region index.
 
-    Params: ``$rid``, ``$v``, ``$k``. Relate reports cosine similarity as ``(1 + cos) / 2``, so scores
-    are in [0, 1].
+    Params: ``$v``, ``$k``. Relate scans every vector of the index (no approximate graph), and reports
+    cosine similarity as ``(1 + cos) / 2``, so scores are exact and in [0, 1].
     """
     label = _ident(label, scope.labels, "label")
-    if prop not in scope.vector_sources(label):
-        raise QueryError(f"vector index {vector_index(label, prop)} is not allowed here")
     return (
-        f"MATCH {member('n', label)} "
-        f"SEARCH n IN (VECTOR INDEX {vector_index(label, prop)} FOR $v LIMIT $k) "
+        f"MATCH (n:{label}) SEARCH n IN ({_meaning_source(scope, label, prop)}) "
         f"SCORE AS score RETURN n._id AS id, score"
     )
 
 
-# Hybrid search: keyword and meaning fused inside Relate ------------------------------------------------
-
 MEANING, KEYWORD = 0, 1
 
 
-def _meaning_source(scope: CompiledScope, label: str, prop: str | None, where: str = "") -> str:
+def _meaning_source(scope: CompiledScope, label: str, prop: str | None) -> str:
     label = _ident(label, scope.labels, "label")
     if prop not in scope.vector_sources(label):
         raise QueryError(f"vector index {vector_index(label, prop)} is not allowed here")
-    return f"VECTOR INDEX {vector_index(label, prop)} FOR $v {where}LIMIT $k"
+    return f"VECTOR INDEX {vector_index(label, prop)} FOR $v LIMIT $k"
 
 
-def _keyword_source(scope: CompiledScope, label: str, prop: str, where: str = "") -> str:
+def _keyword_source(scope: CompiledScope, label: str, prop: str) -> str:
     label = _ident(label, scope.labels, "label")
     prop = _ident(prop, scope.search_props(label), "property")
-    return f"FULLTEXT INDEX {fulltext_index(label, prop)} FOR $q {where}LIMIT $k"
+    return f"FULLTEXT INDEX {fulltext_index(label, prop)} FOR $q LIMIT $k"
 
 
 def hybrid_search(
@@ -168,24 +181,24 @@ def hybrid_search(
     meaning: Sequence[tuple[str, str | None]],
     keyword: Sequence[tuple[str, str]],
 ) -> str:
-    """Keyword and meaning search over the region, fused by reciprocal rank in one plain Cypher statement.
+    """Keyword and meaning search on the region index, fused by reciprocal rank in one plain Cypher
+    statement.
 
     ``meaning`` and ``keyword`` name the sources as (label, property) pairs; each is one index on a
     property the scope shows (a meaning pair's property is ``None`` for the index over every embed
-    property, allowed only when all of them are visible). Every source is searched over the region's
-    members of its label, the join first, so each returns up to ``$k`` members. Within a kind, a node
-    keeps its best score over the kind's sources; each kind is ranked by that score, ties by id; rank
-    ``i`` (from 0) adds ``1 / ($c + i + 1)``. That is the walker's Python fusion step for step, and the
-    scores agree to the last digit: a node gets at most one term per kind, and the sum of two floats
-    does not depend on their order. Needs no preview feature. Params: ``$rid``, ``$v``, ``$q``, ``$k``,
-    ``$c``. Rows: ``id``, ``score``, best first, ties by id.
+    property, allowed only when all of them are visible). Each source returns up to ``$k`` members.
+    Within a kind, a node keeps its best score over the kind's sources; each kind is ranked by that
+    score, ties by id; rank ``i`` (from 0) adds ``1 / ($c + i + 1)``. That is the walker's Python fusion
+    step for step, and the scores agree to the last digit: a node gets at most one term per kind, and
+    the sum of two floats does not depend on their order. Needs no preview feature. Params: ``$v``,
+    ``$q``, ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
     """
     arms = [
-        f"MATCH {member('n', label)} SEARCH n IN ({_meaning_source(scope, label, prop)}) "
+        f"MATCH (n:{label}) SEARCH n IN ({_meaning_source(scope, label, prop)}) "
         f"SCORE AS s RETURN {MEANING} AS kind, n._id AS id, s"
         for label, prop in meaning
     ] + [
-        f"MATCH {member('n', label)} SEARCH n IN ({_keyword_source(scope, label, prop)}) "
+        f"MATCH (n:{label}) SEARCH n IN ({_keyword_source(scope, label, prop)}) "
         f"SCORE AS s RETURN {KEYWORD} AS kind, n._id AS id, s"
         for label, prop in keyword
     ]
@@ -200,56 +213,32 @@ def hybrid_search(
     )
 
 
-def combine_search(
-    scope: CompiledScope, label: str, meaning: str | None, keyword: str, *, whole: bool = False
-) -> str:
-    """The same fusion by Relate's own ``COMBINE ... USING WRRF``, for one meaning source and one keyword
-    source of one label: the only shape where it is exact, because ``COMBINE`` ranks each index on its
-    own and so cannot first keep a node's best score over several indexes of one kind.
+def combine_search(scope: CompiledScope, label: str, meaning: str | None, keyword: str) -> str:
+    """The same fusion by Relate's own ``COMBINE ... USING WRRF``, on the region index, for one meaning
+    source and one keyword source of one label: the only shape where it is exact, because ``COMBINE``
+    ranks each index on its own and so cannot first keep a node's best score over several indexes of
+    one kind.
 
-    In Relate 1.5.0 the ``MATCH`` join alone does not narrow a ``COMBINE`` source: each source is
-    windowed over the whole label and the join drops outsiders after fusing, so members would be ranked
-    among nodes the agent cannot see (spec section 14 has the run). So each source carries the region as
-    its own match filter (``WHERE n IN COLLECT {...}``), unless ``whole`` says the region holds every
-    node of the label (``whole_label``), when no outsider can take a place in a source's top k and the
-    filter would only cost time. The join stays either way, so the statement reads through the region
-    like every other template.
+    It is exact on the region index only. On the store, each ``COMBINE`` source takes its top k over the
+    whole label and an outer join drops outsiders only after fusing (spec section 14), so members would
+    be ranked among nodes the agent cannot see. The region index holds members only, so every source's
+    window is members, and it creates them in id order, so Relate's tie-break (internal id) is Edgewise's
+    (id).
 
     Needs the ``hybrid-search`` preview, which no store Edgewise builds turns on (Relate is hiding it,
     and a hidden name in a store's own ``relate.yaml`` fails the open): only ``RELATE_PREVIEW`` or a
-    typed opt-in at open admits it. Relate breaks score ties by internal node id where Edgewise breaks
-    them by id, so the walker uses this only when the region's members of ``label`` have internal ids
-    in id order (``member_order``), as every store built by ``Store.add_nodes`` has. Params: ``$rid``,
-    ``$v``, ``$q``, ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
+    typed opt-in at open admits it, and the region index then opts in too. Params: ``$v``, ``$q``,
+    ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
     """
     label = _ident(label, scope.labels, "label")
-    where = "" if whole else f"WHERE n IN COLLECT {{ MATCH {member('m', label)} RETURN m }} "
-    sources = (
-        f"{_meaning_source(scope, label, meaning, where)}, {_keyword_source(scope, label, keyword, where)}"
-    )
+    sources = f"{_meaning_source(scope, label, meaning)}, {_keyword_source(scope, label, keyword)}"
     return (
-        f"MATCH {member('n', label)} "
-        f"SEARCH n IN (COMBINE ({sources}) USING WRRF WITH CONSTANT $c) "
+        f"MATCH (n:{label}) SEARCH n IN (COMBINE ({sources}) USING WRRF WITH CONSTANT $c) "
         f"SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id"
     )
 
 
-def whole_label(scope: CompiledScope, label: str) -> str:
-    """Whether the region holds every node of one label in the store, as one boolean, ``whole``. The one
-    template that counts nodes outside the region: it tells the walker whether ``combine_search`` needs
-    its filter, and returns nothing an agent reads. A region without a start holds its whole labels until
-    nodes are added after it was written. Params: ``$rid``."""
-    label = _ident(label, scope.labels, "label")
-    return (
-        f"MATCH (n:{label}) WITH count(n) AS total "
-        f"OPTIONAL MATCH {member('m', label)} WITH total, count(m) AS inside RETURN total = inside AS whole"
-    )
-
-
-def member_order(scope: CompiledScope, label: str) -> str:
-    """The ids of the region's members of one label, in Relate's internal node order. Params: ``$rid``."""
-    label = _ident(label, scope.labels, "label")
-    return f"MATCH {member('n', label)} RETURN n._id AS id ORDER BY id(n)"
+# Templates on the store ----------------------------------------------------------------------------
 
 
 def exact_keys(scope: CompiledScope, label: str) -> str:
@@ -490,15 +479,14 @@ __all__ = [
     "keyword_query",
     "keyword_terms",
     "member",
-    "member_order",
     "neighbor_edges",
     "node_fields",
     "node_title",
     "path_level",
     "project",
     "region_match",
+    "region_rows",
     "shortest_level",
     "title_line",
     "vector_search",
-    "whole_label",
 ]

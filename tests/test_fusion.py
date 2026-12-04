@@ -166,10 +166,11 @@ def test_three_fusions_agree_to_the_digit_on_world_v2(
 def test_combine_watch_a_join_outside_does_not_narrow_its_sources(
     demo_world: tuple[Path, Workspace, Schema], tmp_path: Path, hybrid_preview: None
 ) -> None:
-    """Section 14's evidence, kept as a test. Joined outside only, COMBINE ranks each source over the whole
-    label and cuts the fused list to the region afterwards, so members are ranked among nodes the agent
-    cannot see. The day a Relate upgrade narrows the sources first, this fails, and the match filter in
-    each source (``query.combine_search``) can go."""
+    """Section 14's evidence, kept as a watch on Relate. Joined outside only, COMBINE ranks each source
+    over the whole label and cuts the fused list to the region afterwards, so members are ranked among
+    nodes the agent cannot see. This is one reason ``find`` never searches the store: it runs COMBINE on
+    the region index, which holds members only. The day a Relate upgrade narrows the sources first, this
+    fails, and section 14 should say so."""
     path, ws, schema = demo_world
     (tmp_path / "one-project.toml").write_text(ONE_PROJECT)
     home = Home(tmp_path / "home")
@@ -193,6 +194,7 @@ def test_combine_watch_a_join_outside_does_not_narrow_its_sources(
                 "k": MIN_DEPTH,
                 "c": RRF_K,
             }
+            # Run on the store directly, as the walker never does, to watch Relate's own behaviour.
             joined = ew.store.run(f"MATCH {query.member('n', 'Decision')} {fuse}", params)
             whole = ew.store.run(f"MATCH (n:Decision) {fuse}", params)
             assert joined == [row for row in whole if row["id"] in ew.members], text
@@ -203,9 +205,12 @@ def test_combine_watch_a_join_outside_does_not_narrow_its_sources(
     assert narrowed_differs > checked / 2
 
 
-def test_combine_filters_each_source_unless_the_region_holds_the_whole_label(
-    tmp_path: Path, hybrid_preview: None
-) -> None:
+def test_combine_on_the_region_index_never_meets_an_outsider(tmp_path: Path, hybrid_preview: None) -> None:
+    """COMBINE runs on the region index, so no source needs a filter, and where the region holds the
+    label whole it scores exactly as the same statement on the store. A decision added after the region
+    was written stays outside it until a refresh. It copies a member, so on the store it ranks right
+    behind that member in both sources and every member below it drops a rank; in what find returns,
+    nothing moves."""
     path = _world(tmp_path / "demo.rl", build_workspace(7), test_schema(), "demo-seed-7")
     home = Home(tmp_path / "home")
     grant = grant_for_store(home, path, agent="a", scope_path=SCOPES / "open.toml", ttl_seconds=600)
@@ -213,31 +218,28 @@ def test_combine_filters_each_source_unless_the_region_holds_the_whole_label(
         first = st.run("MATCH (n:Decision) RETURN n.text AS text, n._embedding AS v ORDER BY n._id")[0]
     text = str(first["text"])
 
-    def fusions() -> tuple[str, list[tuple[str, float]], list[tuple[str, float]], list[dict[str, Any]]]:
+    def fusions() -> tuple[list[tuple[str, float]], list[tuple[str, float]], list[tuple[str, float]]]:
         with Edgewise.open(path, grant=grant, home=home) as ew:
             plan = ew._plan(text, ["Decision"])
             cypher = ew._combine_cypher(plan)
             assert cypher is not None
-            unfiltered = query.combine_search(ew.scope, "Decision", None, "text", whole=True)
+            assert "COLLECT" not in cypher
+            assert "$rid" not in cypher
             params = {"v": plan.vector, "q": query.keyword_query(plan.terms), "k": MIN_DEPTH, "c": RRF_K}
-            rows = ew._q(unfiltered, params)
+            # The same statement on the store, as the walker never runs it: every Decision it holds.
+            on_store = [(str(r["id"]), r["score"]) for r in ew.store.run(cypher, params)]
             combine, python = (_fused(ew, text, ["Decision"], how) for how in ("combine", "python"))
-            return cypher, combine, python, rows
+            return combine, python, on_store
 
-    cypher, combine, python, rows = fusions()
-    assert "COLLECT" not in cypher  # the region holds every Decision, so no source needs the filter
-    assert combine == python == [(str(r["id"]), r["score"]) for r in rows]
-    # A decision added after the region was written stays outside it until a refresh. This one copies a
-    # member, so it ranks right behind it in both sources: without the filter, every member below that
-    # one would drop a rank.
+    combine, python, on_store = fusions()
+    assert combine == python == on_store  # the region holds every Decision, so the store agrees
     with Store.open(path, read_only=False) as st:
         later = ({"id": "D-later", "text": text}, {"_embedding": list(first["v"].values)})
         st.add_copies("Decision", [later])
-    cypher, combine, python, rows = fusions()
-    assert "COLLECT" in cypher
-    assert combine == python
-    assert "Decision:D-later" not in dict(python)
-    assert [(str(r["id"]), r["score"]) for r in rows] != python
+    after, python_after, on_store_after = fusions()
+    assert after == python_after == combine
+    assert "Decision:D-later" in dict(on_store_after)
+    assert on_store_after != on_store
 
 
 def test_what_an_agent_reads_is_the_same_whichever_way_find_fuses(
@@ -350,7 +352,7 @@ def _tie_store(path: Path) -> relate.Connection:
 
 
 def test_relate_breaks_score_ties_by_internal_id_and_edgewise_by_id(tmp_path: Path) -> None:
-    """Why COMBINE is used only on a label whose internal order is its id order."""
+    """Why the region index creates its nodes in id order: then Relate's tie-break is Edgewise's."""
     db = _tie_store(tmp_path / "ties.rl")
     p = {"q": '"export" "csv"', "v": [1.0, 0.0, 0.0]}
     keyword = (

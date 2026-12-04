@@ -86,8 +86,7 @@ def test_templates_use_parameters_for_values() -> None:
 def test_every_template_reads_through_the_region() -> None:
     np = scope("no-people")
     templates = {
-        "fulltext_search": query.fulltext_search(np, "Ticket", "title"),
-        "vector_search": query.vector_search(np, "Ticket", "title"),
+        "region_rows": query.region_rows(np, "Ticket"),
         "exact_keys": query.exact_keys(np, "Ticket"),
         "fetch_props": query.fetch_props(np, "Ticket", ["key"]),
         "neighbor_edges": query.neighbor_edges(np, "Ticket"),
@@ -102,26 +101,15 @@ def test_every_template_reads_through_the_region() -> None:
             first=True,
         ),
         "edge_exists": query.edge_exists(np, "IN_PROJECT", "Ticket", "Project"),
-        "hybrid_search": query.hybrid_search(
-            np, [("Ticket", "title"), ("Decision", None)], [("Ticket", "key"), ("Ticket", "title")]
-        ),
-        "combine_search": query.combine_search(np, "Decision", None, "text"),
-        "member_order": query.member_order(np, "Decision"),
-        "whole_label": query.whole_label(np, "Decision"),
     }
     joins = {
-        "fulltext_search": 1,
-        "vector_search": 1,
+        "region_rows": 1,
         "exact_keys": 1,
         "fetch_props": 1,
         "neighbor_edges": 2,  # the start and every neighbor
         "goal_scores": 1,
         "path_level": 8,  # 2 labels by 2 directions, each branch checking both ends (below)
         "edge_exists": 2,
-        "hybrid_search": 4,  # one per source
-        "combine_search": 3,  # the match, and each source's own filter
-        "member_order": 1,
-        "whole_label": 1,  # the members it compares with the label's count; it returns one boolean
     }
     for name, cy in templates.items():
         assert "{id: $rid}" in cy, name
@@ -137,8 +125,27 @@ def test_every_template_reads_through_the_region() -> None:
     later = query.path_level(np, ["Ticket"], ["BLOCKS"], [], ["Ticket"], back=False, first=False)
     assert " UNION ALL " not in later
     assert later.count(":SEES]->") == 1
-    # Without the filter in each source, when the region holds the whole label: the join alone.
-    assert query.combine_search(np, "Decision", None, "text", whole=True).count(":SEES]->") == 1
+    # The search templates run on the region index, which holds members only (region_index.py), and
+    # never on the store (test_region_rank.py checks every statement the store runs). They carry no
+    # join, and no statement but a search names an index.
+    searches = {
+        "fulltext_search": query.fulltext_search(np, "Ticket", "title"),
+        "vector_search": query.vector_search(np, "Ticket", "title"),
+        "hybrid_search": query.hybrid_search(
+            np, [("Ticket", "title"), ("Decision", None)], [("Ticket", "key"), ("Ticket", "title")]
+        ),
+        "combine_search": query.combine_search(np, "Decision", None, "text"),
+    }
+    for name, cy in searches.items():
+        assert "SEARCH n IN (" in cy, name
+        assert "$rid" not in cy, name
+        assert query.REGION_LABEL not in cy, name
+    for name, cy in templates.items():
+        assert "SEARCH" not in cy, name
+        assert "INDEX" not in cy, name
+    # The region index copies what a search may read and nothing else: no hidden property (Ticket.body
+    # under no-people), and only the vectors the scope allows (vec_Ticket ranks by the body too).
+    assert templates["region_rows"].endswith("RETURN n._id AS id, n {.key, .title, ._emb_title} AS props")
     # A new template must be added here, so it cannot skip the join unnoticed.
     takes_scope = {
         name
@@ -148,7 +155,7 @@ def test_every_template_reads_through_the_region() -> None:
     }
     # These shape a node's visible properties into text and run no statement.
     projections = {"project", "title_line", "node_title", "node_fields"}
-    assert takes_scope - projections == set(templates)
+    assert takes_scope - projections == set(templates) | set(searches)
 
 
 def test_project_and_title() -> None:

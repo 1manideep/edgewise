@@ -15,6 +15,8 @@ export type Row = Record<string, Json>;
 
 export interface Db {
   run(cypher: string, params?: Record<string, unknown>): Row[];
+  /** A new, empty in-memory database on the same engine, for a walker's region index. */
+  fresh(): Db;
 }
 
 export class RelateError extends Error {
@@ -40,6 +42,12 @@ export class RelateWasm implements Db {
     const env = JSON.parse(this.handle.execute(cypher, params ? JSON.stringify(params) : null)) as Envelope;
     if (env.error) throw new RelateError(env.error);
     return env.rows;
+  }
+
+  fresh(): Db {
+    // The handle's own class: the module is initialised already, and the page imports no second copy.
+    const Fresh = this.handle.constructor as new () => RelateDb;
+    return new RelateWasm(new Fresh());
   }
 }
 
@@ -89,6 +97,17 @@ function batches<T>(items: T[], size = BATCH): T[][] {
   return out;
 }
 
+/** The statement that makes one full-text index. loadBundle and the region index (region-index.ts) both
+ * make theirs with it, so a keyword score means the same in each, as store.fulltext_index_ddl does in
+ * Python. */
+export function fulltextIndexDdl(label: string, prop: string, analyzer: string): string {
+  return (
+    `CREATE FULLTEXT INDEX ${fulltextIndex(label, prop)} IF NOT EXISTS ` +
+    `FOR (n:${label}) ON EACH [n.${prop}] ` +
+    `OPTIONS {indexConfig: {\`fulltext.analyzer\`: '${analyzer}'}}`
+  );
+}
+
 export interface LoadReport {
   nodes: number;
   edges: number;
@@ -113,11 +132,7 @@ export function loadBundle(db: Db, bundle: Bundle): LoadReport {
     db.run(`CREATE CONSTRAINT ${label}_id IF NOT EXISTS FOR (n:${label}) REQUIRE n._id IS UNIQUE`);
     statements++;
     for (const prop of spec.search) {
-      db.run(
-        `CREATE FULLTEXT INDEX ${fulltextIndex(label, prop)} IF NOT EXISTS ` +
-          `FOR (n:${label}) ON EACH [n.${prop}] ` +
-          `OPTIONS {indexConfig: {\`fulltext.analyzer\`: '${analyzer}'}}`,
-      );
+      db.run(fulltextIndexDdl(label, prop, analyzer));
       indexes++;
       statements++;
     }

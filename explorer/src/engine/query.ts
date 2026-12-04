@@ -3,7 +3,7 @@
 // WebAssembly build of Relate runs exactly what relate-db runs in Python.
 
 import { pyLen, pyRstrip, pySlice, pySplit, pyStr } from "./py.ts";
-import { fulltextIndex, IDENT, vectorIndex } from "./schema.ts";
+import { fulltextIndex, IDENT, vectorIndex, vectorProperty } from "./schema.ts";
 import type { CompiledScope } from "./scope.ts";
 
 export const MAX_TERMS = 32;
@@ -78,14 +78,15 @@ export function keywordQuery(terms: Iterable<string>): string {
 
 // The region join ------------------------------------------------------------------------------------
 //
-// Every template reads nodes only through the grant's region, $rid: each node it matches must be the end
-// of a SEES link from that region node. This is the first of two independent checks; the walker checks
-// every returned id against the region's members again (walker.ts, member).
+// Every template that reads the store reads nodes only through the grant's region, $rid: each node it
+// matches must be the end of a SEES link from that region node. This is the first of two independent
+// checks; the walker checks every returned id against the region's members again (walker.ts, member).
+// The search templates never run on the store: they run on the region index (region-index.ts).
 
 export const REGION_LABEL = "EwRegion";
 
-/** A pattern for the region's members of one label, for SEARCH: the join comes first, so the index
- * search runs over members only (a pre-filter) and still returns up to $k of them. */
+/** A pattern for the region's members of one label, the join first, so a statement starts from members
+ * only. regionRows copies them into the region index with it. */
 export function member(v: string, label: string): string {
   return `(:${REGION_LABEL} {id: $rid})-[:SEES]->(${v}:${label})`;
 }
@@ -100,31 +101,47 @@ export function inRegion(v: string): string {
   return `(g)-[:SEES]->(${v})`;
 }
 
-// Templates ------------------------------------------------------------------------------------------
+// Search, on the region index -------------------------------------------------------------------------
+//
+// regionRows reads the store, through the region, to fill the region index (region-index.ts). Every
+// other template in this section runs on the region index only, so none carries the join: each node it
+// can reach is a member, and so is each node that a word count, an average length or a window counts.
 
-/** Keyword search over one visible property of one visible label. Params: $rid, $q, $k. */
+/** What the region index keeps of one label: each member's id, with the search properties the scope
+ * shows and the vectors it allows, and nothing else. Params: $rid. Rows: id, props. */
+export function regionRows(scope: CompiledScope, label: string): string {
+  label = ident(label, scope.labels, "label");
+  const names = [...scope.searchProps(label), ...scope.vectorSources(label).map(vectorProperty)];
+  const projection = names.length ? "n {" + names.map((p) => `.${p}`).join(", ") + "}" : "{}";
+  return `MATCH ${member("n", label)} RETURN n._id AS id, ${projection} AS props`;
+}
+
+/** Keyword search over one visible property of one visible label, on the region index. Params: $q, $k. */
 export function fulltextSearch(scope: CompiledScope, label: string, prop: string): string {
   label = ident(label, scope.labels, "label");
   prop = ident(prop, scope.searchProps(label), "property");
   return (
-    `MATCH ${member("n", label)} ` +
+    `MATCH (n:${label}) ` +
     `SEARCH n IN (FULLTEXT INDEX ${fulltextIndex(label, prop)} FOR $q LIMIT $k) ` +
     `SCORE AS score RETURN n._id AS id, score`
   );
 }
 
-/** Nearest neighbours of $v in one vector index the scope allows (unused in the page: no model). */
+/** Nearest neighbours of $v in one vector index the scope allows, on the region index (unused in the
+ * page: no model). Params: $v, $k. */
 export function vectorSearch(scope: CompiledScope, label: string, prop: string | null): string {
   label = ident(label, scope.labels, "label");
   if (!scope.vectorSources(label).includes(prop)) {
     throw new QueryError(`vector index ${vectorIndex(label, prop)} is not allowed here`);
   }
   return (
-    `MATCH ${member("n", label)} ` +
+    `MATCH (n:${label}) ` +
     `SEARCH n IN (VECTOR INDEX ${vectorIndex(label, prop)} FOR $v LIMIT $k) ` +
     `SCORE AS score RETURN n._id AS id, score`
   );
 }
+
+// Templates on the store -------------------------------------------------------------------------------
 
 /** Members of one label whose key is one of some words. Params: $rid, $words. A scope always shows a
  * label's key, so matching on it reads nothing hidden. */

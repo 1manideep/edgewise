@@ -4,11 +4,18 @@ Every call goes through the gate (Ratchet authorizes it against the agent's gran
 compiled scope (labels, relationship types and directions, properties) and the grant's region, then is
 charged to its question's budget, and leaves a receipt.
 
-The region is enforced twice, by checks that share no code. Every query template joins against the
-region's ``SEES`` links (``query.py``), and every id a query returns is checked again here against the
-member set loaded at open (``_member``). A drop by the second check means the first one failed: the
-item is left out, the call's receipt records a ``REGION_GUARD`` alarm, and the agent sees nothing
-different, so the check cannot be used as an oracle.
+The region is enforced twice, by checks that share no code. Every query template that reads the store
+joins against the region's ``SEES`` links (``query.py``), and every id a query returns is checked again
+here against the member set loaded at open (``_member``). A drop by the second check means the first one
+failed: the item is left out, the call's receipt records a ``REGION_GUARD`` alarm, and the agent sees
+nothing different, so the check cannot be used as an oracle.
+
+Nothing outside the region shapes a result either. Search runs on the region index
+(``region_index.py``), filled through both checks, so every score, rank and cut counts members only;
+walk, path, why and answer read members and the links between them, and order what they return by id
+and visible values alone. So everything a tool returns is a function of the region's data and the
+call: changing, adding or deleting anything outside it changes no byte an agent reads
+(``tests/test_region_rank.py``).
 
 Protocol v2 (spec section 10). A question starts with its first call and ends with ``answer``; there
 is no begin or end. ``find`` gives entry points (and, with a goal, the top node's best links),
@@ -43,6 +50,7 @@ from . import connect, provenance, query, shortest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .region import Region, RegionError, open_region
+from .region_index import HYBRID_SEARCH, RegionIndex
 from .render import count, link_line, node_line, path_lines
 from .results import (
     AnswerResult,
@@ -70,7 +78,6 @@ MIN_DEPTH = 20
 # RELATE_PREVIEW does; no store turns it on, see store.STORE_CONFIG). Python fuses only when Relate
 # cannot run the statement. The others force one way, for the parity tests and the timing script.
 FUSIONS = ("auto", "combine", "cypher", "python")
-HYBRID_SEARCH = "hybrid-search"
 MAX_EXACT_WORDS = 40
 # A word that may be a key: letters and digits joined by - . / : or _, with a digit or a joiner in it
 # (ABC-12, D-07, design/ORB, a1b2c3d). Plain words are left to keyword and meaning search.
@@ -246,8 +253,13 @@ class Edgewise:
         self.fusion = "auto"
         self.fused_by: str | None = None  # how the last find fused: "combine", "cypher" or "python"
         self._combine_on = HYBRID_SEARCH in store.preview_features()
-        self._in_id_order: dict[str, bool] = {}
-        self._whole: dict[str, bool] = {}
+        self._index = RegionIndex(
+            self.scope,
+            self._region_rows,
+            analyzer=store.schema.store.analyzer,
+            dimensions=int(store.meta.embedding_dimensions),
+            preview=self._combine_on,
+        )
         self._briefer: briefing.Briefer | None = None
 
     @classmethod
@@ -271,7 +283,10 @@ class Edgewise:
             raise
 
     def close(self) -> None:
-        self.store.close()
+        try:
+            self._index.close()
+        finally:
+            self.store.close()
 
     def __enter__(self) -> Edgewise:
         return self
@@ -607,7 +622,9 @@ class Edgewise:
     def _fuse(self, plan: SearchPlan, depth: int, how: str | None = None) -> list[tuple[str, float]]:
         """Reciprocal rank fusion (k = 60) of the plan's meaning and keyword sources: ids with their
         fused scores, best first, ties by id. Each source returns up to ``depth`` region members; within
-        a kind a node keeps its best score; each kind is ranked; rank r (from 1) adds 1 / (60 + r)."""
+        a kind a node keeps its best score; each kind is ranked; rank r (from 1) adds 1 / (60 + r).
+        Every source is searched on the region index (``region_index.py``), never on the store, so the
+        result depends on the region's data and the text alone."""
         how = how or self.fusion
         if how not in FUSIONS:
             raise ValueError(f"fusion must be one of {', '.join(FUSIONS)}")
@@ -638,7 +655,7 @@ class Edgewise:
         if plan.keyword:
             params["q"] = query.keyword_query(plan.terms)
         try:
-            rows = self._q(cypher, params)
+            rows = self._index.run(_labels_of(plan), cypher, params)
         except relate.ProgrammingError:
             return None
         if any(str(row["id"]) not in self.members for row in rows):
@@ -647,37 +664,26 @@ class Edgewise:
         return [(str(row["id"]), float(row["score"])) for row in rows]
 
     def _combine_cypher(self, plan: SearchPlan) -> str | None:
-        """Relate's ``COMBINE ... USING WRRF`` statement for the plan, when it is exactly the fusion:
-        the open admits the hybrid-search preview (RELATE_PREVIEW; no store turns it on), the plan has
-        one meaning and one keyword source on one label, and that label's members have internal ids in
-        id order, since Relate breaks score ties by internal id and Edgewise by id. The filter in each
-        source is left out when the region holds the whole label."""
+        """Relate's ``COMBINE ... USING WRRF`` statement for the plan, when it is exactly the fusion: the
+        open admits the hybrid-search preview (RELATE_PREVIEW; no store turns it on), and the plan has
+        one meaning and one keyword source on one label. The region index holds members only and in id
+        order, so no source needs a filter and Relate's tie-break is Edgewise's."""
         if not self._combine_on or len(plan.meaning) != 1 or len(plan.keyword) != 1:
             return None
         (label, meaning), (keyword_label, keyword) = plan.meaning[0], plan.keyword[0]
-        if label != keyword_label or not self._members_in_id_order(label):
+        if label != keyword_label:
             return None
-        return query.combine_search(self.scope, label, meaning, keyword, whole=self._whole_label(label))
-
-    def _members_in_id_order(self, label: str) -> bool:
-        if label not in self._in_id_order:
-            ids = [str(r["id"]) for r in self._q(query.member_order(self.scope, label), {})]
-            self._in_id_order[label] = ids == sorted(ids)
-        return self._in_id_order[label]
-
-    def _whole_label(self, label: str) -> bool:
-        # The store is open read only, so neither answer can change while this walker lives.
-        if label not in self._whole:
-            self._whole[label] = bool(self._q(query.whole_label(self.scope, label), {})[0]["whole"])
-        return self._whole[label]
+        return query.combine_search(self.scope, label, meaning, keyword)
 
     def _fuse_in_python(self, plan: SearchPlan, depth: int) -> list[tuple[str, float]]:
         """The same fusion one source at a time, each source's rows through the second check first."""
         vector_best: dict[str, float] = {}
         keyword_best: dict[str, float] = {}
         for label, prop in plan.meaning:
-            rows = self._q(query.vector_search(self.scope, label, prop), {"v": plan.vector, "k": depth})
-            _keep_best(vector_best, self._admit(rows))
+            cypher = query.vector_search(self.scope, label, prop)
+            _keep_best(
+                vector_best, self._admit(self._index.run([label], cypher, {"v": plan.vector, "k": depth}))
+            )
         for label, prop in plan.keyword:
             _keep_best(keyword_best, self._admit(self._keyword(label, prop, list(plan.terms), depth)))
         return rrf([ranked(vector_best), ranked(keyword_best)])
@@ -702,21 +708,25 @@ class Edgewise:
 
     def _keyword(self, label: str, prop: str, terms: list[str], depth: int) -> list[dict[str, Any]]:
         cypher = query.fulltext_search(self.scope, label, prop)
+
+        def search(words: list[str], k: int) -> list[dict[str, Any]]:
+            return self._index.run([label], cypher, {"q": query.keyword_query(words), "k": k})
+
         try:
-            return self._q(cypher, {"q": query.keyword_query(terms), "k": depth})
+            return search(terms, depth)
         except relate.ProgrammingError:
             # A term Relate's query parser still rejects (an unusual script, say). Keep the terms
             # that parse on their own rather than failing the whole search.
             usable = []
             for term in terms:
                 try:
-                    self._q(cypher, {"q": query.keyword_query([term]), "k": 1})
+                    search([term], 1)
                     usable.append(term)
                 except relate.ProgrammingError:
                     continue
             if not usable:
                 return []
-            return self._q(cypher, {"q": query.keyword_query(usable), "k": depth})
+            return search(usable, depth)
 
     # walk ------------------------------------------------------------------------------------------
 
@@ -1238,8 +1248,12 @@ class Edgewise:
     # The region ------------------------------------------------------------------------------------
 
     def _q(self, cypher: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        """Run a template from ``query.py`` with the grant's region as ``$rid``."""
+        """Run a template from ``query.py`` on the store, with the grant's region as ``$rid``."""
         return self.store.run(cypher, {**params, "rid": self.region.id})
+
+    def _region_rows(self, label: str) -> list[dict[str, Any]]:
+        """What the region index copies of one label: members, through the join and the second check."""
+        return self._admit(self._q(query.region_rows(self.scope, label), {}))
 
     def _member(self, node_id: str) -> bool:
         """The second check: is ``node_id`` one of the region's members, as loaded at open?"""
@@ -1337,6 +1351,10 @@ def _jsonable_list(items: Sequence[str] | None) -> Any:
 
 def _edge(here: str, e: EdgeView) -> tuple[str, str, str]:
     return (here, e.type, e.node.id) if e.direction == "out" else (e.node.id, e.type, here)
+
+
+def _labels_of(plan: SearchPlan) -> set[str]:
+    return {label for label, _ in plan.meaning} | {label for label, _ in plan.keyword}
 
 
 def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
