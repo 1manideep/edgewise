@@ -1326,3 +1326,58 @@ def test_the_fallback_path_counts_each_drop_of_the_second_check_once(
     for entry in forced["keyword_fallback"]:
         assert entry["label"] == "Ticket"
         assert set(entry) <= {"label", "property", "reason", "members"}
+
+
+def test_find_on_every_dev_question_from_saved_postings_is_the_reference_find(
+    v2_store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The DEV comparison above with every keyword arm of the postings walker mapped from the file an
+    earlier walker of the same home saved (``postings_store``), never built: the rendered find, how it
+    fused, and the fused list at depth 100 with exact scores are the reference's, and the build's. Question
+    text is never printed: a failure names the question's id."""
+    from edgewise import postings_store
+    from edgewise.bench.v2 import load_questions
+
+    monkeypatch.delenv(postings_store.ENV_DIR, raising=False)
+    _, questions = load_questions(ROOT / "bench" / "v2" / "questions-dev.toml")
+    assert len(questions) == 30
+    for name in ("crew", "open"):
+        home = Home(tmp_path / name)
+        folder = postings_store.at(home.root / "index")
+        out: dict[str, list[tuple[str, str, Any, str]]] = {}
+        for mode in ("reference", "save", "load"):
+            folder._live.clear()  # a newly opened region: nothing shared with the walker before
+            built = folder.counts.built
+            grant = grant_for_store(
+                home,
+                v2_store_path,
+                agent=f"saved-{mode}",
+                scope_path=ROOT / "bench" / "v2" / f"scope-{name}.toml",
+                ttl_seconds=600,
+            )
+            with counted(), Edgewise.open(v2_store_path, grant=grant, home=home) as ew:
+                if mode == "reference":
+                    as_reference(ew)
+                labels = sorted(ew.scope.labels)
+                rows = []
+                for q in questions:
+                    for fusion in ("auto", "python"):
+                        ew.fusion = fusion
+                        found = ew.find(q.question, session=ew.start(client="find-scale"))
+                        fused = ew._fuse(ew._plan(q.question, labels), 100)
+                        exact = hashlib.sha256(
+                            json.dumps([[i, s.hex()] for i, s in fused]).encode()
+                        ).hexdigest()
+                        rows.append((q.id, _digest(found), ew.fused_by, exact))
+                if mode == "load":
+                    index = ew._index
+                    assert index is not None
+                    assert index._postings
+                    assert all(p.path is not None for p in index._postings.values())
+                    assert folder.counts.built == built  # every arm from its file
+                elif mode == "save":
+                    assert folder.counts.saved > 0
+            out[mode] = rows
+        for want, got in zip(out["reference"], out["load"], strict=True):
+            assert want == got, f"{name}: {want[0]}"
+        assert out["save"] == out["load"]
