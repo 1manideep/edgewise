@@ -33,6 +33,7 @@ from edgewise import brief as briefing
 from edgewise.brief import Brief, Briefer, Hit
 from edgewise.connect import RegionGraph
 from edgewise.lifecycle import LifeView, Redirect, Shortcut
+from tests.test_walker_life import Atlas, atlas  # noqa: F401  (the fixture builds a real store and a home)
 
 AS_OF = "2026-12-01"
 TYPES = ("BLOCKS", "IN_PROJECT", "MEMBER_OF", "REFERENCES", "DECIDED_IN", "SUPERSEDES")
@@ -971,6 +972,47 @@ def test_the_anchor_words_are_the_traces(region: Region) -> None:
     assert how["Ticket:QRY-49"] == "key"
     assert how[V2] in {"redirect", "pin"}
     assert {w for _, w in b.anchors} <= {"key", "title", "alias", "search", "pin", "redirect"}
+
+
+# A view resolved from real marks, on a real store ------------------------------------------------------
+
+
+def test_a_view_resolved_from_real_marks_reaches_the_brief(atlas: Atlas) -> None:  # noqa: F811
+    """The same lines as the hand-made views, from a ``LifeView`` the resolver built out of the owner's marks
+    on a store: nothing in the brief depends on how the view was made."""
+    atlas.mark("Ticket:ATL-5", "replaced_by", "Ticket:ATL-1", at="2026-11-15")
+    atlas.mark("Ticket:ATL-2", "alias", "the blocker", op="add")
+    atlas.mark("Doc:docs/export.md", "tier", "truth")
+    atlas.mark("Doc:docs/export.md", "pin", "csv export")
+    with atlas.open() as ew:
+        view = ew.life_view
+        assert view is not None
+        members = set(ew.members)
+        rels = tuple(ew.store.schema.relationships)
+        briefer = Briefer.for_view(
+            ew._region_graph(),
+            view,
+            ew._titles,
+            schema_types=rels,
+            allowed_types=tuple(t for t in rels if t in ew.scope.all_types),
+            labels=tuple(label for label in ew.store.schema.labels if label in ew.scope.labels),
+        )
+        b = briefer.brief(
+            "What happened to ATL-5? Who is the blocker for the csv export?", fields=ew._field_values
+        )
+    assert lines(b)[:3] == [
+        "Pinned: docs/export.md (Doc, truth: Export design).",
+        "ATL-5 is outdated, use ATL-1 (replaced Nov 15).",
+        '"the blocker" is ATL-2.',
+    ]
+    assert b.redirects == (("Ticket:ATL-5", "Ticket:ATL-1"),)
+    assert b.pin == "Doc:docs/export.md"
+    assert dict(b.anchors) == {
+        "Ticket:ATL-1": "redirect",
+        "Ticket:ATL-2": "alias",
+        "Doc:docs/export.md": "pin",
+    }
+    assert set(b.nodes) <= members
 
 
 # Light and heavy -----------------------------------------------------------------------------------------
