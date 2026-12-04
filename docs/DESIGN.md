@@ -131,7 +131,6 @@ Edgewise/
   docs/
     PLAN.md
     DESIGN.md
-  .github/workflows/ci.yml    # added when the repo goes public
 ```
 
 `src/edgewise/ui_static/` is the built UI; the Python package serves it, so `pip install edgewise` is enough to run the UI.
