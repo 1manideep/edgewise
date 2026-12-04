@@ -305,6 +305,55 @@ def test_a_read_only_home_never_stops_a_question(tmp_path: Path) -> None:
     assert m.count("N-1") == 1.0  # still works in memory
 
 
+def test_deferred_records_wait_for_flush(home: Path) -> None:
+    m = mem(home)
+    m.record("a", items=["N-1"], patterns=[HOP], defer=True)
+    m.record("b", items=["N-1", "N-2"], defer=True)
+    assert m.count("N-1") == 2.0  # this handle already knows
+    assert not file_of(home).exists()  # the disk does not, yet
+    m.flush()
+    again = mem(home)
+    assert again.count("N-1") == 2.0
+    assert again.count("N-2") == 1.0
+    assert body(home)["patterns"][str(HOP)][0] == 1.0
+    m.flush()  # nothing waiting: nothing happens
+
+
+def test_a_plain_record_writes_the_deferred_ones_too(home: Path) -> None:
+    m = mem(home)
+    m.record("a", items=["N-1"], defer=True)
+    m.record("b", items=["N-2"])
+    assert set(body(home)["items"]) == {"N-1", "N-2"}
+
+
+def test_deferred_records_merge_with_what_another_process_wrote(home: Path) -> None:
+    m = mem(home)
+    m.record("a", items=["N-1"], defer=True)
+    other = mem(home)
+    other.record("b", items=["N-2"])
+    m.flush()
+    assert set(body(home)["items"]) == {"N-1", "N-2"}
+    assert m.count("N-2") == 1.0
+
+
+def test_too_many_deferred_records_write(home: Path) -> None:
+    m = mem(home)
+    for n in range(pathmem.MAX_DEFERRED + 1):
+        m.record(f"q{n}", items=["N-1"], defer=True)
+    assert file_of(home).exists()
+    assert m.count("N-1") == pathmem.MAX_DEFERRED + 1
+
+
+def test_deferred_records_that_cannot_be_written_stay_waiting(tmp_path: Path) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("not a folder")
+    m = mem(blocker)
+    m.record("a", items=["N-1"], defer=True)
+    m.flush()
+    assert m.last_error is not None
+    assert m.count("N-1") == 1.0
+
+
 def test_threads_share_one_handle(home: Path) -> None:
     m = mem(home)
 
@@ -506,6 +555,57 @@ def test_a_damaged_file_is_reset(home: Path, damage: str) -> None:
     assert m.count("N-9") == 0.0
     m.record("q", items=["N-3"])  # and it can be written again
     assert mem(home).count("N-3") == 1.0
+
+
+def _sealed(**changes: object) -> bytes:
+    good: dict[str, object] = {
+        "v": 1,
+        "agent": "mira",
+        "region": REGION,
+        "members_digest": DIGEST,
+        "life_digest": "L0",
+        "items": {"N-1": [2.0, "2026-12-03"]},
+        "patterns": {str(HOP): [2.0, "2026-12-03", ["0123456789ab"]]},
+        "tiles": {"t1": [1.0, "2026-12-03"]},
+    }
+    body = {**good, **changes}
+    return json.dumps({**body, "mac": pathmem._mac(KEY, body)}).encode()
+
+
+def test_a_sealed_file_of_the_right_shape_loads(home: Path) -> None:
+    file_of(home).parent.mkdir(parents=True)
+    file_of(home).write_bytes(_sealed())
+    m = mem(home)
+    assert m.count("N-1") == 2.0
+    assert m.hot_tiles() == ["t1"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"v": 2},
+        {"agent": "dex"},
+        {"region": "other@aaaaaaaaaaaa"},
+        {"members_digest": 5},
+        {"items": []},
+        {"items": {"": [1.0, "2026-12-03"]}},
+        {"items": {"N-1": "x"}},
+        {"items": {"N-1": [True, "2026-12-03"]}},
+        {"items": {"N-1": [-1.0, "2026-12-03"]}},
+        {"items": {"N-1": [1.0, "12/03/2026"]}},
+        {"items": {"N-1": [1.0, "2026-13-45"]}},
+        {"tiles": {"not a tile": [1.0, "2026-12-03"]}},
+        {"patterns": {"nonsense": [1.0, "2026-12-03", []]}},
+        {"patterns": {str(HOP): [1.0, "2026-12-03"]}},
+        {"patterns": {str(HOP): [1.0, "2026-12-03", ["not-a-token"]]}},
+        {"patterns": {str(HOP): [1.0, "2026-12-03", ["0123456789ab"] * 101]}},
+    ],
+)
+def test_a_sealed_file_of_the_wrong_shape_is_reset(home: Path, changes: dict[str, object]) -> None:
+    file_of(home).parent.mkdir(parents=True)
+    file_of(home).write_bytes(_sealed(**changes))
+    assert mem(home).top_items() == []
+    assert not file_of(home).exists()
 
 
 def test_a_file_made_with_another_key_is_rejected(home: Path) -> None:
