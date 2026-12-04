@@ -976,3 +976,240 @@ def v2_sets(results: Path) -> list[Path]:
         if meta.get("format") == FORMAT:
             found.append(manifest.parent)
     return found
+
+
+# The README blocks -------------------------------------------------------------------------------------
+#
+# The counted test-set tables of the top-level README, written from each counted set's committed
+# metrics-v2.json alone, so `edgewise bench report-v2 SET --update-readme` gives the same bytes on every
+# run. Each block sits between its own pair of markers; a README without a pair keeps its text.
+
+README_V2_BLOCKS = ("top", "main", "hops", "haiku", "notes")
+README_V2_LABELS = {
+    "F": "F. Search and read, no links",
+    "A": "A. Search and read, every field and link",
+    "R": "R. Relate's own MCP server",
+    "E": "E. Edgewise `brief` tool, crew region",
+    "B": "B. Edgewise `brief` tool, nothing hidden",
+    "G": "G. A's search and reads attached, no tools",
+    "P": "P. Edgewise brief attached, no tools",
+}
+README_V2_TOP_LABELS = {
+    "P": "P. Edgewise brief attached, no tools",
+    "E": "E. Edgewise `brief` tool",
+    "A": "A. Search and read tools",
+    "R": "R. Relate's own MCP server",
+}
+README_V2_MAIN_ARMS = ("F", "A", "R", "E", "B", "G", "P")
+README_V2_SIDE_ARMS = ("A", "R", "E", "P")  # the top table, and the secondary model's table
+README_V2_OURS = frozenset({"E", "P"})  # the Edgewise arms, in bold
+README_V2_SET = "test"  # the README shows the counted test set; the sealed set is not run yet
+
+
+def readme_v2_markers(name: str) -> tuple[str, str]:
+    """``<!-- bench-v2:start -->`` for the main table, ``<!-- bench-v2-<name>:start -->`` for the rest."""
+    tag = "bench-v2" if name == "main" else f"bench-v2-{name}"
+    return f"<!-- {tag}:start -->", f"<!-- {tag}:end -->"
+
+
+@dataclass(frozen=True)
+class CountedSet:
+    name: str
+    meta: dict[str, Any]
+    scores: tuple[Score, ...]
+    capped: frozenset[str]
+
+    @property
+    def model(self) -> str:
+        return str(self.meta.get("provider", {}).get("model", ""))
+
+    @property
+    def arms(self) -> frozenset[str]:
+        return frozenset(s.arm for s in self.scores)
+
+
+def counted_sets(results: Path) -> list[CountedSet]:
+    """Every counted v2 set under ``results`` whose scores are committed and whose questions are all
+    from the test set, oldest first."""
+    found = []
+    for root in v2_sets(results):
+        meta = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        metrics = root / "metrics-v2.json"
+        if meta.get("kind") != "counted" or not metrics.is_file():
+            continue
+        scores = tuple(Score(**row) for row in json.loads(metrics.read_text(encoding="utf-8")))
+        if not scores or any(s.set != README_V2_SET for s in scores):
+            continue
+        found.append(CountedSet(root.name, meta, scores, capped_conversations(root)))
+    return sorted(found, key=lambda c: (str(c.meta.get("started", "")), c.name))
+
+
+def _latest(sets: Sequence[CountedSet], keep: Callable[[CountedSet], bool]) -> CountedSet | None:
+    chosen = [c for c in sets if keep(c)]
+    return chosen[-1] if chosen else None
+
+
+def _mid_of(values: Sequence[float], digits: int = 0) -> str:
+    return _num(_mid(values), digits)
+
+
+def _bold(cell: str, arm: str, *, whole: bool = True) -> str:
+    """An Edgewise arm's cell in bold: the whole cell, or only the median before its range."""
+    if arm not in README_V2_OURS:
+        return cell
+    if whole:
+        return f"**{cell}**"
+    head, sep, rest = cell.partition(" (")
+    return f"**{head}**{sep}{rest}"
+
+
+def _source(c: CountedSet) -> str:
+    return (
+        f"<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/{c.name}/"
+        "metrics-v2.json. Do not edit by hand. -->"
+    )
+
+
+def _correct(c: CountedSet, arm: str) -> list[float]:
+    return [float(n) for n in correct_counts(c.scores, arm, README_V2_SET)]
+
+
+def _total(c: CountedSet) -> int:
+    return len({s.id for s in c.scores})
+
+
+def _top_block(c: CountedSet) -> list[str]:
+    arms = [a for a in ("P", "E", "A", "R") if a in c.arms]
+    out = [
+        _source(c),
+        f"| Arm | Correct, of {_total(c)} | Input tokens per question, median | Input tokens, worst question "
+        "| Seconds per question, median | Private items handed to the model, per run |",
+        "|---|---|---|---|---|---|",
+    ]
+    for arm in arms:
+        worst = max(s.input_raw for s in c.scores if s.arm == arm)
+        cells = [
+            _bold(README_V2_TOP_LABELS[arm], arm),
+            _bold(_spread(_correct(c, arm)), arm, whole=False),
+            _bold(_mid_of(_run_medians(c.scores, arm, "input_raw")), arm),
+            _bold(_num(worst), arm),
+            _bold(_mid_of(_run_medians(c.scores, arm, "seconds"), 1), arm),
+            _bold(", ".join(_num(v) for v in _run_sums(c.scores, arm, lambda s: s.out_of_grant_items)), arm),
+        ]
+        out.append("| " + " | ".join(cells) + " |")
+    return out
+
+
+def _main_block(c: CountedSet) -> list[str]:
+    arms = [a for a in README_V2_MAIN_ARMS if a in c.arms]
+    out = [
+        _source(c),
+        f"| Arm | Correct (of {_total(c)}) | Input tokens per question | Cost-weighted input "
+        "| Tool calls | Seconds | Private items handed to the model, per run |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for arm in arms:
+        cells = [
+            README_V2_LABELS[arm],
+            _spread(_correct(c, arm)),
+            _spread(_run_medians(c.scores, arm, "input_raw")),
+            _mid_of(_run_medians(c.scores, arm, "input_weighted")),
+            _mid_of(_run_medians(c.scores, arm, "tool_calls")),
+            _mid_of(_run_medians(c.scores, arm, "seconds"), 1),
+            _spread(_run_sums(c.scores, arm, lambda s: s.out_of_grant_items)),
+        ]
+        out.append("| " + " | ".join(_bold(x, arm) for x in cells) + " |")
+    return out
+
+
+def _hops_block(c: CountedSet) -> list[str]:
+    lines = _hops_section(list(c.scores))
+    start = next(i for i, line in enumerate(lines) if line.startswith("| Hops |"))
+    return [_source(c), *[line for line in lines[start:] if line]]
+
+
+def _side_block(c: CountedSet) -> list[str]:
+    arms = [a for a in README_V2_SIDE_ARMS if a in c.arms]
+    out = [
+        _source(c),
+        f"| Arm | Correct (of {_total(c)}) | Input tokens per question | Seconds "
+        "| Private items handed to the model, per run |",
+        "|---|---|---|---|---|",
+    ]
+    for arm in arms:
+        cells = [
+            README_V2_LABELS[arm],
+            _spread(_correct(c, arm)),
+            _spread(_run_medians(c.scores, arm, "input_raw")),
+            _mid_of(_run_medians(c.scores, arm, "seconds"), 1),
+            _spread(_run_sums(c.scores, arm, lambda s: s.out_of_grant_items)),
+        ]
+        out.append("| " + " | ".join(_bold(x, arm) for x in cells) + " |")
+    return out
+
+
+def _notes_runs(c: CountedSet, arm: str) -> list[float]:
+    return [float(n) for n in _notes_correct(list(c.scores), arm, README_V2_SET, c.capped)]
+
+
+def _notes_block(c: CountedSet) -> list[str]:
+    shown = [a for a in (*NOTES_RIVALS, NOTES_ARM) if a in c.arms]
+    scores = list(c.scores)
+    seconds = {a: _stats(scores, a, "seconds") for a in shown}
+    tokens = {a: _stats(scores, a, "input_raw") for a in shown}
+    rows = [
+        (f"Correct (of {_total(c)})", [_spread(_notes_runs(c, a)) for a in shown]),
+        ("Seconds, median", [_num(seconds[a][0], 1) for a in shown]),
+        ("Input tokens, median", [_num(tokens[a][0]) for a in shown]),
+        ("Input tokens, mean", [_num(tokens[a][1]) for a in shown]),
+        ("Input tokens, largest", [_num(tokens[a][2]) for a in shown]),
+    ]
+    out = [_source(c), "| Per question | " + " | ".join(shown) + " |", "|---|" + "---|" * len(shown)]
+    out += [f"| {name} | " + " | ".join(cells) + " |" for name, cells in rows]
+    return out
+
+
+def readme_v2_blocks(results: Path) -> dict[str, str]:
+    """Each README block by name, markers included, from the counted test sets under ``results``.
+
+    The primary set is the latest counted set on the primary model with arms A, R, E and P; the
+    secondary set the latest such set on any other model; the notes set the latest with arm N."""
+    sets = counted_sets(results)
+    side = frozenset(README_V2_SIDE_ARMS)
+    primary = _latest(sets, lambda c: c.model == PRIMARY_MODEL and side <= c.arms)
+    secondary = _latest(sets, lambda c: c.model != PRIMARY_MODEL and side <= c.arms)
+    notes = _latest(sets, lambda c: NOTES_ARM in c.arms and bool(set(NOTES_RIVALS) & c.arms))
+    makers: dict[str, tuple[CountedSet | None, Callable[[CountedSet], list[str]]]] = {
+        "top": (primary, _top_block),
+        "main": (primary, _main_block),
+        "hops": (primary, _hops_block),
+        "haiku": (secondary, _side_block),
+        "notes": (notes, _notes_block),
+    }
+    blocks = {}
+    for name in README_V2_BLOCKS:
+        found, make = makers[name]
+        start, end = readme_v2_markers(name)
+        body = make(found) if found is not None else ["No counted test set for this table yet."]
+        source, *table = body if found is not None else ["", *body]
+        # Blank lines around the table, so no renderer reads a marker as a table row.
+        blocks[name] = "\n".join([start, *([source] if source else []), "", *table, "", end])
+    return blocks
+
+
+def update_readme_v2(readme: Path, results: Path) -> list[str]:
+    """Rewrite every bench v2 block the README holds; returns the names of the blocks it holds."""
+    text = readme.read_text(encoding="utf-8")
+    held = []
+    for name, block in readme_v2_blocks(results).items():
+        start, end = readme_v2_markers(name)
+        if start not in text or end not in text:
+            continue
+        head, rest = text.split(start, 1)
+        _, tail = rest.split(end, 1)
+        text = head + block + tail
+        held.append(name)
+    if not held:
+        raise ValueError(f"no bench v2 block in {readme}: add {' ... '.join(readme_v2_markers('main'))}")
+    readme.write_text(text, encoding="utf-8")
+    return held

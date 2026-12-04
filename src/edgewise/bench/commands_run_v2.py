@@ -220,12 +220,23 @@ def register_check(bench_app: typer.Typer) -> None:
     @bench_app.command("report-v2")
     def report_v2_command(
         root: Annotated[Path, typer.Argument(help="A set folder.")],
+        update_readme: Annotated[
+            bool,
+            typer.Option(
+                "--update-readme",
+                help="Also rewrite the README's bench v2 tables from the counted test sets beside it.",
+            ),
+        ] = False,
+        readme: Annotated[Path, typer.Option(help="The README with the bench v2 blocks.")] = Path(
+            "README.md"
+        ),
     ) -> None:
         """Score and check a set, then write report.md and hops.svg.
 
         The report leads with what failed; hops.svg is accuracy by hop count. Also writes
-        metrics-v2.json, check-v2.json and disagreements-v2.json."""
-        from .report_v2 import open_disagreements, outputs
+        metrics-v2.json, check-v2.json and disagreements-v2.json. With --update-readme, the README's
+        bench v2 blocks are then written from every counted test set in the set's folder."""
+        from .report_v2 import open_disagreements, outputs, update_readme_v2
         from .v2 import WorldIndex
 
         try:
@@ -238,6 +249,12 @@ def register_check(bench_app: typer.Typer) -> None:
         if open_disagreements(root, files):
             typer.echo("open disagreements with the second checker: see the report", err=True)
             raise typer.Exit(1)
+        if update_readme:
+            try:
+                held = update_readme_v2(readme, root.parent)
+            except (OSError, ValueError) as e:
+                _fail(str(e))
+            typer.echo(f"{readme}: bench v2 blocks rewritten ({', '.join(held)})")
 
     @bench_app.command("rebuild")
     def rebuild_command(
