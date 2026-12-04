@@ -792,9 +792,9 @@ SWEEP_STEP = 1 if os.environ.get("EDGEWISE_CHAR_SWEEP") == "all" else 61
 def test_assigned_characters_between_the_words_of_every_context_score_as_relate() -> None:
     """Assigned characters up to plane 2, 1,500 to a region, each between the words of every pair of
     ``CONTEXTS``, between every side word and ``ab``, at either end of ``ab``, and doubled (``ab..cd``):
-    every context word scores as Relate scores it. The characters the probe leaves to Relate stay out of
-    the region, so that the rest are answered from the postings (asserted); they are only the two voiced
-    sound marks, which join Katakana and cut Latin."""
+    every context word scores as Relate scores it, and the probe leaves none to Relate: the arm is answered
+    from the postings (asserted). The two voiced sound marks, which join Katakana and cut Latin, were once
+    left out; they have a class of their own now."""
     chars = ASSIGNED[::SWEEP_STEP] + [c for c in CONTEXT_CHARS if len(c) == 1]
     pairs = [*CONTEXTS, *((w, "ab") for w in SIDE_WORDS if w.strip()), ("", "ab"), ("ab", "")]
     words = sorted({w for pair in pairs for w in pair if re.fullmatch(r"\w+", w)})
@@ -815,7 +815,7 @@ def test_assigned_characters_between_the_words_of_every_context_score_as_relate(
         finally:
             new.close()
             ref.close()
-    assert left_out <= {"\u3099", "\u309a"}, sorted(hex(ord(c)) for c in left_out)
+    assert left_out == set(), sorted(hex(ord(c)) for c in left_out)
 
 
 def test_tokens_of_any_length_score_as_relate() -> None:
