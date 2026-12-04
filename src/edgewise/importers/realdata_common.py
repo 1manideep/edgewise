@@ -63,7 +63,8 @@ class Part:
 
 
 def assemble(target: Path, nodes: dict[str, Part], edges: dict[str, Part]) -> None:
-    """Join the parts into the final graph file. Empty labels and types are left out."""
+    """Join the parts into the final graph file. Empty labels and types are left out. Each part is deleted as
+    soon as it has been copied, so the disk never holds the graph twice."""
 
     def section(out: TextIO, parts: dict[str, Part]) -> None:
         names = [n for n in sorted(parts) if parts[n].count]
@@ -77,6 +78,7 @@ def assemble(target: Path, nodes: dict[str, Part], edges: dict[str, Part]) -> No
                     previous = line
                 if previous is not None:
                     out.write(previous.rstrip("\n") + "\n")
+            parts[name].path.unlink()
             out.write("]," if i < len(names) - 1 else "]")
             out.write("\n")
 
