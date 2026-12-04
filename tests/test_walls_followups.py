@@ -5,25 +5,63 @@ searches the tile build uses, the rule's own route, and the owner's access panel
 Each test fails on the code before this change: there each of these paths took a fence out after the walk
 (or not at all), so a node reached only through a fenced item stayed a member, a path stepped on one, or a
 sentence named one. ``tests/test_fences_as_walls.py`` holds ``compute``, who-can-see and why-not.
+
+The last test is the parity property with fences: on random small stores with random fences (and, for a
+selection, random lifts), the walker and the tiles serve one region and one brief for every question the
+tiles answer without a search.
 """
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import pytest
+from hypothesis import HealthCheck, event, given, settings
+from hypothesis import strategies as st
 from starlette.testclient import TestClient
 
-from edgewise import Home, Store, region, tiles_region
+from edgewise import (
+    Edgewise,
+    Home,
+    RegionError,
+    Store,
+    grant_for_store,
+    prebrief,
+    region,
+    tiles,
+    tiles_build,
+    tiles_life,
+    tiles_region,
+)
+from edgewise.lifecycle.view import LifeView
+from edgewise.scope import Scope, compile_scope
 from edgewise.store import FENCE_LABEL
 from edgewise.ui_api import build_app
-from tests.conftest import build_store
-from tests.test_fences_as_walls import BRIDGE, BRIDGE_TICKET, COMMIT, compiled, computed, names, plant
+from tests.conftest import build_store, test_schema
+from tests.test_fences_as_walls import (
+    BRIDGE,
+    BRIDGE_TICKET,
+    COMMIT,
+    compiled,
+    computed,
+    fence_sets,
+    names,
+    plant,
+)
 from tests.test_fences_followup import by_scope, links_of_path, scope_dir
+from tests.test_property import graphs, scope_texts
+from tests.test_region_rank import _small_world
 from tests.test_review_attacks import _scope
 
 TEXT = BRIDGE.replace("    ", "")
+SCHEMA = test_schema()
+PARITY_EXAMPLES = int(os.environ.get("EDGEWISE_PARITY_EXAMPLES", "15"))
 
 
 @pytest.fixture
@@ -143,3 +181,114 @@ def test_the_owners_access_panel_explains_without_a_step_on_a_fence(store: Path,
         seen = by_scope(owner.get(f"/api/access/{node_id}").json()["regions"])["bridge"]
         assert seen["sees"] is True
         assert BRIDGE_TICKET not in seen["path"]["nodes"]
+
+
+# Walker = tiles, with fences --------------------------------------------------------------------------------
+
+
+@st.composite
+def fenced_worlds(
+    draw: st.DrawFn,
+) -> tuple[dict[str, Any], set[tuple[str, str, str]], dict[str, list[str]], str]:
+    """A random small world, random fences over its items, and a rule: a walk or a label scan
+    (``scope_texts``), or a label selection whose ``private`` line lifts a random few of the fences."""
+    nodes, edges = draw(graphs())
+    fences = draw(fence_sets(sorted(nodes)))
+    if draw(st.booleans()):
+        return nodes, edges, fences, draw(scope_texts(nodes))
+    labels = draw(st.lists(st.sampled_from(sorted(SCHEMA.labels)), min_size=1, max_size=3, unique=True))
+    lifted = draw(st.lists(st.sampled_from(sorted(fences) or ["project F9"]), unique=True))
+    text = f'id = "sel"\nlabels = {json.dumps(sorted(labels))}\n\n[region.select]\n'
+    text += "any = [" + ", ".join(f"'label {lab}'" for lab in sorted(labels)) + "]\n"
+    if lifted:
+        text += "private = [" + ", ".join(f"'{sel}'" for sel in lifted) + "]\n"
+    return nodes, edges, fences, text
+
+
+def _questions(keys: list[str]) -> list[str]:
+    """A brief about an item, and a chain between two, by key: the shapes the tiles answer with no search."""
+    qs = [f"Tell me about {k}" for k in keys[:4]]
+    qs += [f"How is {a} connected to {b}?" for a, b in pairwise(keys[:4])]
+    return qs
+
+
+@settings(max_examples=PARITY_EXAMPLES, deadline=None, suppress_health_check=list(HealthCheck))
+@given(world=fenced_worlds(), chunk=st.integers(1, 4))
+def test_the_walker_and_the_tiles_serve_one_region_and_one_brief_with_fences(
+    world: tuple[dict[str, Any], set[tuple[str, str, str]], dict[str, list[str]], str],
+    chunk: int,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """The region the walker serves is ``region.compute``'s, and the chunked and link-stream searches the
+    tile build uses give the same members and depths (a selection is computed on the store alone). A tile
+    set built from that region with what the walker keeps out (``tiles_life.kept_out``) holds exactly the
+    walker's members, and every brief the tiles give without a search is the walker's, byte for byte,
+    questions about fenced items included. A search is not compared: the tiles rank by meaning alone and the
+    walker fuses meaning and keywords, as in every tiles test."""
+    nodes, edges, fences, text = world
+    tmp = tmp_path_factory.mktemp("parity")
+    try:
+        path = _small_world(tmp / "w.rl", nodes, edges)
+        plant(path, fences)
+        scope = compile_scope(Scope.from_toml(text), SCHEMA)
+        with Store.open(path) as db:
+            try:
+                want = region.compute(db, scope)
+            except RegionError:
+                with pytest.raises(RegionError):
+                    tiles_region.compute(db, scope, chunk=chunk)
+                event("rule refused by both")
+                return
+            assert tiles_region.compute(db, scope, chunk=chunk) == want
+            walls = region.fences_for(db, scope)
+        if scope.select is None:
+            label_of, links = links_of_path(path)
+            assert tiles_region.compute_links(scope, label_of, links, fenced=walls) == want
+        if not want:
+            event("empty region")
+            return
+        scope_path = tmp / "scope.toml"
+        scope_path.write_text(text)
+        home = Home(tmp / "home")
+        grant = grant_for_store(
+            home, path, agent="parity", scope_path=scope_path, ttl_seconds=600, brief=True
+        )
+        with Edgewise.open(path, grant=grant, home=home) as ew:
+            assert region.members(ew.store, ew.scope.region_id) == want
+            gone = tiles_life.kept_out(ew.store, home)
+            served = frozenset(want) - gone
+            assert ew.members == served
+            if not served:
+                event("every member kept out")
+                return
+            root = tmp / "set"
+            source = tiles_build.StoreSource(ew.store, ew.scope)
+            tiles_life.build_with_life(
+                source, root, view=LifeView.EMPTY, fenced=gone, items_per_tile=4, hub_chunk=8
+            )
+            tb = tiles.TiledBriefs(
+                root,
+                ew.scope,
+                store_id=ew.store.meta.store_id,
+                embedder=ew.embedder,
+                view=LifeView.EMPTY,
+                fenced=gone,
+            )
+            try:
+                assert set(tb.m.ids) == served
+                keys = [str(nodes[i][1][SCHEMA.label(nodes[i][0]).key]) for i in sorted(served)]
+                keys += [str(nodes[i][1][SCHEMA.label(nodes[i][0]).key]) for i in sorted(gone & set(nodes))][
+                    :2
+                ]
+                compared = 0
+                for q in _questions(keys[:3] + keys[-2:]):
+                    got = tb.brief(q).text
+                    if tb.last.searched:
+                        continue
+                    assert got == prebrief.brief_once(ew, q).text, q
+                    compared += 1
+            finally:
+                tb.close()
+        event(f"fenced items: {'some' if walls else 'none'}; briefs compared: {min(compared, 3)}+")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
