@@ -80,6 +80,12 @@ def test_bad_requests_are_refused_before_anything_runs(tmp_path: Path) -> None:
         assert client.post("/run", content=b"{", headers=JSON).status_code == 400
         assert client.post("/run", content=b"[1]", headers=JSON).status_code == 400
         assert client.post("/run", content=b"x" * 20_000, headers=JSON).status_code == 413
+
+        def chunks() -> Any:  # no Content-Length: a chunked body is cut at the limit all the same
+            for _ in range(5):
+                yield b"x" * 5_000
+
+        assert client.post("/run", content=chunks(), headers=JSON).status_code == 413
         for question in (5, "", "hi", "q" * 2001):
             assert post(client, {"question": question}).status_code == 422
         assert post(client, {"question": QUESTION, "mode": "unfair"}).status_code == 422

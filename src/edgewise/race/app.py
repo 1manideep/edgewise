@@ -143,9 +143,12 @@ def create_race_app(service: RaceService) -> Starlette:
             declared = MAX_BODY_BYTES + 1
         if declared > MAX_BODY_BYTES:
             return _error(413, "too_large", "The request is too large.")
-        raw = await request.body()
-        if len(raw) > MAX_BODY_BYTES:
-            return _error(413, "too_large", "The request is too large.")
+        received = bytearray()
+        async for piece in request.stream():  # read no more than the limit, whatever the headers said
+            received += piece
+            if len(received) > MAX_BODY_BYTES:
+                return _error(413, "too_large", "The request is too large.")
+        raw = bytes(received)
         try:
             body = json.loads(raw)
         except ValueError:

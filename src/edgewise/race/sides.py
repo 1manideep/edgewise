@@ -259,6 +259,13 @@ def fail(ctx: RaceContext, side: str, account: SideAccount, exc: BaseException, 
     return finish(ctx, side, account, "error", reason=message, **kw)
 
 
+def _declined(message: Message) -> str:
+    """A sentence for a reply the model declined, naming the category when the API gave one."""
+    details = getattr(message, "stop_details", None)
+    category = getattr(details, "category", None)
+    return f"the model declined to answer ({category})" if category else "the model declined to answer"
+
+
 def _stop_status(message: Message, cap: int, config: RaceConfig) -> tuple[str, str]:
     """Why a reply that stopped on ``max_tokens`` stopped: our cap (a budget) or the model's own."""
     if cap < config.max_output_tokens:
@@ -328,7 +335,14 @@ async def run_folder_side(ctx: RaceContext, account: SideAccount) -> SideResult:
             )
         if reason == "refusal":
             return finish(
-                ctx, side, account, "refused", stop_reason=reason, answer=answer, tool_calls=tool_calls
+                ctx,
+                side,
+                account,
+                "refused",
+                reason=_declined(message),
+                stop_reason=reason,
+                answer=answer,
+                tool_calls=tool_calls,
             )
         if reason == "max_tokens":
             status, why = _stop_status(message, permit.max_tokens, cfg)
@@ -463,7 +477,9 @@ async def run_edgewise_side(ctx: RaceContext, account: SideAccount) -> SideResul
     if reason in ("end_turn", "stop_sequence"):
         return finish(ctx, side, account, "answered", stop_reason=reason, answer=answer)
     if reason == "refusal":
-        return finish(ctx, side, account, "refused", stop_reason=reason, answer=answer)
+        return finish(
+            ctx, side, account, "refused", reason=_declined(turn.message), stop_reason=reason, answer=answer
+        )
     if reason == "max_tokens":
         status, why = _stop_status(turn.message, permit.max_tokens, cfg)
         return finish(ctx, side, account, status, reason=why, stop_reason=reason, answer=answer)

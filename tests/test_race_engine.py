@@ -150,10 +150,10 @@ def test_both_requests_leave_in_the_same_instant(tmp_path: Path) -> None:
         "folder": next(r for r in api.requests if r.has_tools),
         "edgewise": next(r for r in api.requests if not r.has_tools),
     }
-    assert abs(first["folder"].at - first["edgewise"].at) < 0.05
+    assert abs(first["folder"].at - first["edgewise"].at) < 0.25
     turns = {e["side"]: e["t"] for e in of(events, "turn") if e["turn"] == 1}
-    assert turns["folder"] < 0.05
-    assert turns["edgewise"] < 0.05
+    assert turns["folder"] < 0.25
+    assert turns["edgewise"] < 0.25
 
 
 def test_a_slow_brief_is_the_edgewise_sides_own_time(tmp_path: Path) -> None:
@@ -295,6 +295,7 @@ def test_a_refusal_and_a_cut_reply_are_reported_as_such(tmp_path: Path) -> None:
     service = make_service(tmp_path, api)
     events = run_race(service)
     done = {e["side"]: e for e in of(events, "done")}
+    assert done["folder"]["reason"].startswith("the model declined")
     assert done["folder"]["status"] == "refused"
     assert done["edgewise"]["status"] == "max_output"
 

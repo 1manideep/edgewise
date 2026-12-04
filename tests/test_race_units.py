@@ -148,7 +148,7 @@ def test_a_side_that_always_does_its_worst_never_passes_its_dollar_limit(
         # the real input can be at most what the estimate assumed (cache-write priced), plus none of ``extra``
         a.add(Usage(0, min(room, room - 400 + min(extra, 400)), 0, p.max_tokens))
         a.add_pending(min(tool_chars, 60_000))
-        assert a.cost_usd <= dollars + 1e-9
+        assert a.cost_usd <= dollars + 1e-6  # costs are rounded to a millionth of a dollar
 
 
 def test_an_interrupted_request_is_charged_to_the_ledger_but_not_shown() -> None:
