@@ -59,9 +59,11 @@ class Lexicon:
     titles: dict[str, list[str]]  # a title or name, normalized (title_index.normalize_title), to its ids
     gists: dict[str, str]  # id to its title line
     index: TitleIndex = field(init=False, repr=False, compare=False)
+    names: dict[str, str] = field(init=False, repr=False, compare=False)  # id to its written name
 
     def __post_init__(self) -> None:
         self.index = TitleIndex(self.titles)
+        self.names = _names(self.gists)
 
     @classmethod
     def build(cls, gists: Mapping[str, str]) -> Lexicon:
@@ -279,7 +281,7 @@ def build(
     budget: int = BUDGET_CHARS,
 ) -> Brief:
     out = _Out()
-    out.names = _names(lex.gists)
+    out.names = lex.names
     out.gists = lex.gists
     types = frozenset(p.types) if p.types else None
     anchors = [a for a in p.anchors if g.local(a) is not None]

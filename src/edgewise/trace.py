@@ -26,9 +26,13 @@ already see:
 - Timing is the call's own, and a link's view sees it rounded to a millisecond.
 
 Tracing changes nothing the engine returns. Every hook only appends to a list; all checking happens in
-``finish``, which cannot raise (a failure there loses the trace, never the call). With tracing off the
-engine holds ``OFF``, whose hooks do nothing, and the one rule for hook sites is: build nothing for a
-hook unless ``rec.on``.
+one redaction pass that cannot raise (a failure there loses the trace, never the call). ``finish`` closes
+the clock and freezes the call's events; the pass runs when the trace is first needed: when a caller reads
+``trace``, ``dropped``, ``malformed`` or ``failed`` on what ``finish`` returned, when ``TraceLog.traces`` or
+``sessions`` is read, or at once when a subscriber or a custom sink is waiting. A call nobody asks about is
+never redacted, and nothing reachable through the public API shows an event the pass has not been over. With
+tracing off the engine holds ``OFF``, whose hooks do nothing, and the one rule for hook sites is: build
+nothing for a hook unless ``rec.on``.
 
 This module imports nothing from the engine, so the engine can import it anywhere.
 """
@@ -41,7 +45,7 @@ import re
 import threading
 import time
 from collections import OrderedDict, deque
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
@@ -394,41 +398,169 @@ class RawTile(NamedTuple):
     opened: bool
 
 
-@dataclass(slots=True)
 class RawTrace:
-    tool: str
-    agent: str
-    region: str
-    session: str = ""
-    call: int = 0
-    ms: dict[str, int] = field(default_factory=dict)  # nanoseconds, by stage; "total" included
-    tile_set: str | None = None
-    life: bool = False  # a lifecycle hook was called
-    life_digest: str | None = None
-    levels: list[RawLevel] = field(default_factory=list)
-    anchors: list[RawAnchor] = field(default_factory=list)
-    redirects: list[RawRedirect] = field(default_factory=list)
-    skipped: list[Any] = field(default_factory=list)  # counts as the engine gave them
-    skipped_ids: list[str] | None = None
-    lens: list[Any] = field(default_factory=list)
-    lens_ids: list[str] | None = None
-    shortcuts: list[RawShortcut] = field(default_factory=list)
-    tiles: list[RawTile] = field(default_factory=list)
-    csr: list[tuple[Any, Any]] = field(default_factory=list)
-    memory_votes: list[Any] = field(default_factory=list)
-    shown: Sequence[str] = ()
+    """What the hooks of one call appended, unchecked: plain tuples and lists. Only ``redact`` reads it."""
+
+    __slots__ = (
+        "agent",
+        "anchors",
+        "call",
+        "csr",
+        "lens",
+        "lens_ids",
+        "levels",
+        "life",
+        "life_digest",
+        "memory_votes",
+        "ms",
+        "redirects",
+        "region",
+        "session",
+        "shortcuts",
+        "shown",
+        "skipped",
+        "skipped_ids",
+        "tile_set",
+        "tiles",
+        "tool",
+    )
+
+    def __init__(
+        self,
+        tool: str,
+        agent: str,
+        region: str,
+        session: str = "",
+        call: int = 0,
+        ms: dict[str, int] | None = None,  # nanoseconds, by stage; "total" included
+        tile_set: str | None = None,
+        life: bool = False,  # a lifecycle hook was called
+        life_digest: str | None = None,
+        levels: list[RawLevel] | None = None,
+        anchors: list[RawAnchor] | None = None,
+        redirects: list[RawRedirect] | None = None,
+        skipped: list[Any] | None = None,  # counts as the engine gave them
+        skipped_ids: list[str] | None = None,
+        lens: list[Any] | None = None,
+        lens_ids: list[str] | None = None,
+        shortcuts: list[RawShortcut] | None = None,
+        tiles: list[RawTile] | None = None,
+        csr: list[tuple[Any, Any]] | None = None,
+        memory_votes: list[Any] | None = None,
+        shown: Sequence[str] = (),
+    ) -> None:
+        self.tool = tool
+        self.agent = agent
+        self.region = region
+        self.session = session
+        self.call = call
+        self.ms = {} if ms is None else ms
+        self.tile_set = tile_set
+        self.life = life
+        self.life_digest = life_digest
+        self.levels = [] if levels is None else levels
+        self.anchors = [] if anchors is None else anchors
+        self.redirects = [] if redirects is None else redirects
+        self.skipped = [] if skipped is None else skipped
+        self.skipped_ids = skipped_ids
+        self.lens = [] if lens is None else lens
+        self.lens_ids = lens_ids
+        self.shortcuts = [] if shortcuts is None else shortcuts
+        self.tiles = [] if tiles is None else tiles
+        self.csr = [] if csr is None else csr
+        self.memory_votes = [] if memory_votes is None else memory_votes
+        self.shown = shown
 
 
-class Finished(NamedTuple):
-    """What ``finish`` returns. ``trace`` is None when tracing was off, or when the raw trace could not be
-    made into a valid one (then ``malformed`` or ``failed`` says why). ``dropped`` is the number of ids the
-    member check removed: the caller adds it to the call's ``REGION_GUARD`` alarm. It is never part of the
-    trace, so a trace shows no sign that anything was dropped."""
+_RESOLVE = (
+    threading.Lock()
+)  # one redaction at a time: a pending result is settled once, by whoever asks first
+_new = object.__new__
 
-    trace: Trace | None
-    dropped: int = 0
-    malformed: int = 0
-    failed: bool = False
+
+class Finished:
+    """What ``finish`` returns: ``trace``, ``dropped``, ``malformed``, ``failed``, in that order.
+
+    ``trace`` is None when tracing was off, or when the raw trace could not be made into a valid one (then
+    ``malformed`` or ``failed`` says why). ``dropped`` is the number of ids the member check removed: the
+    caller adds it to the call's ``REGION_GUARD`` alarm. It is never part of the trace, so a trace shows no
+    sign that anything was dropped.
+
+    The redaction pass runs the first time any of the four is read, or when the log is read, or at once when
+    a subscriber or a custom sink is waiting for the trace; until then the call holds only its raw events,
+    which nothing can reach. It runs exactly once and every way out goes through it: the four fields here,
+    ``TraceLog.traces`` and ``TraceLog.sessions``, and the subscribers.
+    """
+
+    __slots__ = ("_dropped", "_failed", "_malformed", "_src", "_trace")
+    _src: tuple[Any, ...] | None
+
+    def __init__(
+        self, trace: Trace | None = None, dropped: int = 0, malformed: int = 0, failed: bool = False
+    ) -> None:
+        self._trace = trace
+        self._dropped = dropped
+        self._malformed = malformed
+        self._failed = failed
+        self._src = None
+
+    def _settle(self) -> None:
+        with _RESOLVE:
+            src = self._src
+            if src is None:
+                return
+            try:
+                done = _redact_pending(src)
+            except Exception:  # a trace is never worth the call it describes
+                done = Finished(None, failed=True)
+            self._trace, self._dropped, self._malformed, self._failed = (
+                done._trace,
+                done._dropped,
+                done._malformed,
+                done._failed,
+            )
+            self._src = None
+
+    @property
+    def trace(self) -> Trace | None:
+        if self._src is not None:
+            self._settle()
+        return self._trace
+
+    @property
+    def dropped(self) -> int:
+        if self._src is not None:
+            self._settle()
+        return self._dropped
+
+    @property
+    def malformed(self) -> int:
+        if self._src is not None:
+            self._settle()
+        return self._malformed
+
+    @property
+    def failed(self) -> bool:
+        if self._src is not None:
+            self._settle()
+        return self._failed
+
+    def __iter__(self) -> Iterator[Any]:
+        yield self.trace
+        yield self._dropped
+        yield self._malformed
+        yield self._failed
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Finished) and tuple(self) == tuple(other)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self) -> str:
+        return (
+            f"Finished(trace={self.trace!r}, dropped={self._dropped!r}, "
+            f"malformed={self._malformed!r}, failed={self._failed!r})"
+        )
 
 
 NOT_TRACED = Finished(None)
@@ -557,15 +689,15 @@ def redact(raw: RawTrace, view: RegionView, policy: Policy | None = None) -> Fin
     levels: list[Level] | None = None
     if raw.levels:
         levels = []
-        for lv in raw.levels:
+        for depth, lv_scored, lv_chosen in raw.levels:
             if len(levels) >= MAX_LEVELS:
                 break
-            if not isinstance(lv.depth, int) or isinstance(lv.depth, bool) or not 0 <= lv.depth < MAX_LEVELS:
+            if not isinstance(depth, int) or isinstance(depth, bool) or not 0 <= depth < MAX_LEVELS:
                 p.malformed += 1
                 continue
             scored: list[tuple[str, float]] = []
             seen: set[str] = set()
-            for item in lv.scored:
+            for item in lv_scored:
                 try:
                     pid, sc = item
                 except (TypeError, ValueError):
@@ -579,46 +711,46 @@ def redact(raw: RawTrace, view: RegionView, policy: Policy | None = None) -> Fin
                     continue
                 seen.add(pid2)
                 scored.append((pid2, sc2))
-            chosen = [c for c in dict.fromkeys(p.parent(c) for c in lv.chosen) if c is not None]
-            if lv.scored and not scored:
+            chosen = [c for c in dict.fromkeys(p.parent(c) for c in lv_chosen) if c is not None]
+            if lv_scored and not scored:
                 continue  # a level that held only ids the asker may not see is no level
             scored.sort(key=lambda t: (-t[1], t[0]))
-            levels.append(Level(lv.depth, tuple(scored[:ppl]), tuple(chosen[:ppl])))
+            levels.append(Level(depth, tuple(scored[:ppl]), tuple(chosen[:ppl])))
         levels = levels or None
 
     anchors: list[Anchor] | None = None
     if raw.anchors:
         got: dict[str, str] = {}
-        for a in raw.anchors:
-            if a.via not in VIA:
+        for a_id, a_via in raw.anchors:
+            if a_via not in VIA:
                 p.malformed += 1
                 continue
-            aid = p.member(a.id)
+            aid = p.member(a_id)
             if aid is not None and aid not in got:
-                got[aid] = a.via
+                got[aid] = a_via
         anchors = [Anchor(i, v) for i, v in list(got.items())[:MAX_ANCHORS]] or None
 
     # What a call used is decided by the engine's own calls and by events that survived the filter, never by
     # events that were dropped: a hidden-only list must leave the trace as if nothing had been recorded.
     rs: dict[str, str | None] = {}
-    for r in raw.redirects:
-        src = p.member(r.src)
+    for r_src, r_dst in raw.redirects:
+        src = p.member(r_src)
         if src is None or src in rs:
             continue
-        rs[src] = None if r.dst is None else p.member(r.dst)  # a hidden target reads as no successor
+        rs[src] = None if r_dst is None else p.member(r_dst)  # a hidden target reads as no successor
     redirects = [Redirect(a, b) for a, b in list(rs.items())[:MAX_REDIRECTS]]
 
     shortcuts: list[ShortcutUse] = []
-    for s in raw.shortcuts:
-        name_ok = isinstance(s.name, str) and _NAME.fullmatch(s.name) is not None
+    for s_name, s_src, s_dst, s_via in raw.shortcuts:
+        name_ok = isinstance(s_name, str) and _NAME.fullmatch(s_name) is not None
         if name_ok and view.shortcut_names is not None:
-            name_ok = s.name in view.shortcut_names
-        src, dst = p.member(s.src), p.member(s.dst)
-        mids = [p.member(m) for m in s.via]
+            name_ok = s_name in view.shortcut_names
+        src, dst = p.member(s_src), p.member(s_dst)
+        mids = [p.member(m) for m in s_via]
         if not name_ok or len(mids) > MAX_SHORTCUT_VIA:
             p.malformed += 1
         elif src is not None and dst is not None and None not in mids:
-            shortcuts.append(ShortcutUse(s.name, src, dst, tuple(m for m in mids if m is not None)))
+            shortcuts.append(ShortcutUse(s_name, src, dst, tuple(m for m in mids if m is not None)))
     shortcuts = shortcuts[:MAX_SHORTCUTS]
 
     ids_out = p.members_in(raw.skipped_ids) if raw.skipped_ids is not None else 0
@@ -630,17 +762,16 @@ def redact(raw: RawTrace, view: RegionView, policy: Policy | None = None) -> Fin
     tiles: list[TileRead] | None = None
     if raw.tiles:
         t_seen: dict[int, TileRead] = {}
-        for t in raw.tiles:
-            tile = t.tile
+        for tile, t_bytes, t_opened in raw.tiles:
             if isinstance(tile, bool) or not isinstance(tile, int) or not 0 <= tile < 2**31:
                 p.malformed += 1
             elif view.tile_count is not None and tile >= view.tile_count:
                 p.dropped += 1
             elif tile not in t_seen:
                 before = p.malformed
-                nbytes = p.total([t.nbytes], limit=MAX_COUNT)
+                nbytes = p.total([t_bytes], limit=MAX_COUNT)
                 if p.malformed == before:
-                    t_seen[tile] = TileRead(tile, bool(t.opened), nbytes)
+                    t_seen[tile] = TileRead(tile, bool(t_opened), nbytes)
         tiles = list(t_seen.values())[:MAX_TILES] or None
 
     csr: CsrRead | None = None
@@ -751,11 +882,63 @@ class Recorder:
 OFF = Recorder()
 
 
+class _Null:
+    """What a recorder points at once its call is finished: late hooks land here and change nothing."""
+
+    __slots__ = ()
+
+    def __len__(self) -> int:
+        return RAW_LIMIT * 64  # every cap in the hooks reads it as full
+
+    def append(self, _: object) -> None:
+        pass
+
+    def extend(self, _: object) -> None:
+        pass
+
+
+_NULL = _Null()
+
+
+class _Dead:
+    """The raw trace a finished recorder points at: every list is full, every write is ignored."""
+
+    __slots__ = ()
+
+    def __getattr__(self, _: str) -> _Null:
+        return _NULL
+
+    def __setattr__(self, _: str, __: object) -> None:
+        pass
+
+
+_DEAD = _Dead()
+LAZY_MAX = 512  # a call with more ids than this in one list is redacted at once, not held until it is read
+
+
+def _redact_pending(src: tuple[Any, ...]) -> Finished:
+    """The one place a finished call's events become a trace: close the stage clock, then redact."""
+    raw, view, policy, marks, t0, now, shown = src
+    acc: dict[str, int] = {}
+    cur: str | None = None
+    since = 0
+    for name, at in marks:
+        if cur is not None:
+            acc[cur] = acc.get(cur, 0) + at - since
+        cur, since = name, at
+    if cur is not None:
+        acc[cur] = acc.get(cur, 0) + now - since
+    raw.ms = {**acc, "total": now - t0}
+    raw.shown = shown
+    return redact(raw, view, policy)
+
+
 class LiveRecorder(Recorder):
-    """Records one call. Hooks append to lists and cannot raise; ``finish`` does the work, once."""
+    """Records one call. Hooks append plain tuples to lists and cannot raise; ``finish`` closes the clock and
+    hands the events on. The redaction pass runs when the trace is first needed (see ``Finished``)."""
 
     on = True
-    __slots__ = ("_acc", "_clock", "_cur", "_done", "_policy", "_raw", "_sink", "_t", "_t0", "_view")
+    __slots__ = ("_clock", "_done", "_log", "_marks", "_policy", "_raw", "_sink", "_t0", "_view")
 
     def __init__(
         self,
@@ -767,120 +950,144 @@ class LiveRecorder(Recorder):
         policy: Policy,
         clock: Callable[[], int],
         sink: Callable[[Trace], None] | None = None,
+        log: TraceLog | None = None,
     ) -> None:
-        self._raw = RawTrace(tool, agent, region)
+        self._raw: Any = RawTrace(tool, agent, region)
         self._view = view
         self._policy = policy
         self._clock = clock
         self._sink = sink
-        self._acc: dict[str, int] = {}
-        self._cur: str | None = None
+        self._log = log
+        self._marks: Any = []
         self._done = False
-        self._t0 = self._t = clock()
+        self._t0 = clock()
 
     def bind(self, session: str, call: int) -> None:
-        self._raw.session = session
-        self._raw.call = call
+        raw = self._raw
+        raw.session = session
+        raw.call = call
 
     def stage(self, name: str) -> None:
         """Times of one name add up across visits, so a stage another one interrupts (search inside
         plan) is told: ``stage("search")``, then ``stage("plan")`` again. The call that begins a stage
-        is the one that ends the one before."""
-        now = self._clock()
-        if self._cur is not None:
-            self._acc[self._cur] = self._acc.get(self._cur, 0) + now - self._t
-        self._cur = name
-        self._t = now
+        is the one that ends the one before. One clock read per call; the sums are made when needed."""
+        self._marks.append((name, self._clock()))
 
     def tile_set(self, digest: str) -> None:
         self._raw.tile_set = digest
 
     def life(self, digest: str | None = None) -> None:
-        self._raw.life = True
+        raw = self._raw
+        raw.life = True
         if digest is not None:
-            self._raw.life_digest = digest
+            raw.life_digest = digest
 
     def level(self, depth: int, scored: Iterable[tuple[str, float]], chosen: Iterable[str]) -> None:
-        if len(self._raw.levels) < RAW_LIMIT:
-            self._raw.levels.append(RawLevel(depth, tuple(scored)[:RAW_LIMIT], tuple(chosen)[:RAW_LIMIT]))
+        levels = self._raw.levels
+        if len(levels) < RAW_LIMIT:
+            levels.append((depth, tuple(scored)[:RAW_LIMIT], tuple(chosen)[:RAW_LIMIT]))
 
     def anchor(self, node_id: str, via: str) -> None:
-        if len(self._raw.anchors) < RAW_LIMIT:
-            self._raw.anchors.append(RawAnchor(node_id, via))
+        anchors = self._raw.anchors
+        if len(anchors) < RAW_LIMIT:
+            anchors.append((node_id, via))
 
     def redirect(self, src: str, dst: str | None) -> None:
-        if len(self._raw.redirects) < RAW_LIMIT:
-            self._raw.redirects.append(RawRedirect(src, dst))
+        redirects = self._raw.redirects
+        if len(redirects) < RAW_LIMIT:
+            redirects.append((src, dst))
 
     def skipped(self, outdated: int) -> None:
         self._raw.skipped.append(outdated)
 
     def skipped_members(self, outdated_ids: Iterable[str]) -> None:
-        if self._raw.skipped_ids is None:
-            self._raw.skipped_ids = []
-        if len(self._raw.skipped_ids) < RAW_LIMIT * 64:
-            self._raw.skipped_ids.extend(outdated_ids)
+        raw = self._raw
+        if raw.skipped_ids is None:
+            raw.skipped_ids = []
+        if len(raw.skipped_ids) < RAW_LIMIT * 64:
+            raw.skipped_ids.extend(outdated_ids)
 
     def lens_masked(self, n: int) -> None:
         self._raw.lens.append(n)
 
     def lens_masked_members(self, ids: Iterable[str]) -> None:
-        if self._raw.lens_ids is None:
-            self._raw.lens_ids = []
-        if len(self._raw.lens_ids) < RAW_LIMIT * 64:
-            self._raw.lens_ids.extend(ids)
+        raw = self._raw
+        if raw.lens_ids is None:
+            raw.lens_ids = []
+        if len(raw.lens_ids) < RAW_LIMIT * 64:
+            raw.lens_ids.extend(ids)
 
     def shortcut(self, name: str, src: str, dst: str, via: Sequence[str]) -> None:
-        if len(self._raw.shortcuts) < RAW_LIMIT:
-            self._raw.shortcuts.append(RawShortcut(name, src, dst, tuple(via)))
+        shortcuts = self._raw.shortcuts
+        if len(shortcuts) < RAW_LIMIT:
+            shortcuts.append((name, src, dst, tuple(via)))
 
     def tile(self, tile: int, nbytes: int, *, opened: bool = True) -> None:
-        if len(self._raw.tiles) < RAW_LIMIT:
-            self._raw.tiles.append(RawTile(tile, nbytes, opened))
+        tiles = self._raw.tiles
+        if len(tiles) < RAW_LIMIT:
+            tiles.append((tile, nbytes, opened))
 
     def csr(self, rows: int, nbytes: int) -> None:
-        if len(self._raw.csr) < RAW_LIMIT:
-            self._raw.csr.append((rows, nbytes))
+        csr = self._raw.csr
+        if len(csr) < RAW_LIMIT:
+            csr.append((rows, nbytes))
 
     def memory_votes(self, n: int) -> None:
-        if len(self._raw.memory_votes) < RAW_LIMIT:
-            self._raw.memory_votes.append(n)
+        votes = self._raw.memory_votes
+        if len(votes) < RAW_LIMIT:
+            votes.append(n)
 
     def finish(self, shown: Sequence[str] = ()) -> Finished:
-        """Close the clock, run the redaction pass, hand the trace to the sink. Once only; never raises."""
+        """Close the clock and freeze the call's events: later hooks change nothing. The trace is redacted
+        and handed to the sink or the log when it is first needed, at once when a subscriber or a custom
+        sink waits for it. Once only; never raises."""
         if self._done:
             return NOT_TRACED
         self._done = True
+        sink, log = self._sink, self._log
         try:
             now = self._clock()
-            if self._cur is not None:
-                self._acc[self._cur] = self._acc.get(self._cur, 0) + now - self._t
-            self._raw.ms = {**self._acc, "total": now - self._t0}
-            self._raw.shown = shown
-            done = redact(self._raw, self._view, self._policy)
+            raw, marks = self._raw, self._marks
+            self._raw, self._marks = _DEAD, _NULL
+            kept = tuple(shown)
+            fin = _new(Finished)
+            fin._src = (raw, self._view, self._policy, marks, self._t0, now, kept)
+            if (
+                sink is None
+                and log is not None
+                and len(kept) <= LAZY_MAX
+                and (raw.skipped_ids is None or len(raw.skipped_ids) <= LAZY_MAX)
+                and (raw.lens_ids is None or len(raw.lens_ids) <= LAZY_MAX)
+                and log._offer(fin, raw.session)
+            ):
+                return fin
         except Exception:  # a trace is never worth the call it describes
             return Finished(None, failed=True)
-        if done.trace is not None and self._sink is not None:
+        trace = fin.trace
+        target = sink if sink is not None else (log.add if log is not None else None)
+        if trace is not None and target is not None:
             try:
-                self._sink(done.trace)
+                target(trace)
             except Exception:  # the log is not the call's business either; the drop count still counts
-                return Finished(done.trace, done.dropped, done.malformed, failed=True)
-        return done
+                return Finished(trace, fin.dropped, fin.malformed, failed=True)
+        return fin
 
 
 # Settings, the factory, and the log ---------------------------------------------------------------
 
 
 class TraceLog:
-    """The last ``per_session`` traces of each session, in memory, like sessions (spec 12.3). Holds only
-    redacted ``Trace`` objects. The routes of lane G2 read it: the owner sees every session, a link's view
-    only the sessions of its own grant (match ``trace.agent`` and the session, as sessions are matched).
-    Subscribers get each new trace as it is added (the ``/api/events`` stream)."""
+    """The last ``per_session`` traces of each session, in memory, like sessions (spec 12.3). Only redacted
+    ``Trace`` objects come out of it: a finished call whose trace nobody has asked for yet is held as its raw
+    events (reachable by nothing public) and goes through ``redact`` before ``traces`` or ``sessions`` can
+    show it, or at once when a subscriber waits. The routes of lane G2 read it: the owner sees every session,
+    a link's view only the sessions of its own grant (match ``trace.agent`` and the session, as sessions are
+    matched). Subscribers get each new trace as it is added (the ``/api/events`` stream)."""
 
     def __init__(self, per_session: int = 64, max_sessions: int = 256) -> None:
         self._per = per_session
         self._max = max_sessions
-        self._by: OrderedDict[str, deque[Trace]] = OrderedDict()
+        self._by: OrderedDict[str, deque[Any]] = OrderedDict()
         self._lock = threading.Lock()
         self._subs: list[Callable[[Trace], None]] = []
 
@@ -888,13 +1095,7 @@ class TraceLog:
         if not isinstance(t, Trace):
             raise TypeError("Only a redacted Trace goes in the log.")
         with self._lock:
-            q = self._by.get(t.session)
-            if q is None:
-                q = self._by[t.session] = deque(maxlen=self._per)
-                while len(self._by) > self._max:
-                    self._by.popitem(last=False)
-            else:
-                self._by.move_to_end(t.session)
+            q = self._queue(t.session)
             q.append(t)
             subs = list(self._subs)
         for fn in subs:
@@ -903,12 +1104,55 @@ class TraceLog:
             except Exception:  # noqa: S112  a broken listener never reaches the call
                 continue
 
+    def _queue(self, session: str) -> deque[Any]:
+        """The session's queue, made if need be, and moved to the newest place. The lock is held."""
+        q = self._by.get(session)
+        if q is None:
+            q = self._by[session] = deque(maxlen=self._per)
+            while len(self._by) > self._max:
+                self._by.popitem(last=False)
+        else:
+            self._by.move_to_end(session)
+        return q
+
+    def _offer(self, fin: Finished, session: object) -> bool:
+        """Hold a finished call's place in its session until its trace is read, so a trace nobody reads is
+        never redacted. False (nothing held) when someone is waiting for the trace now, or the session is
+        not a string; the caller then redacts and ``add``s. The slot is the session the recorder was told:
+        a trace redaction turns down (a session that is not valid) leaves the log when it is read."""
+        if type(session) is not str or self._subs:
+            return False
+        with self._lock:
+            if self._subs:
+                return False
+            self._queue(session).append(fin)
+        return True
+
+    @staticmethod
+    def _settle(q: deque[Any]) -> None:
+        """Redact the held calls of one queue in place, in order; the ones that make no trace leave. The
+        lock is held. Redaction never takes the log's lock."""
+        if any(type(x) is Finished for x in q):
+            kept = [t for t in (x.trace if type(x) is Finished else x for x in q) if t is not None]
+            q.clear()
+            q.extend(kept)
+
     def traces(self, session: str) -> list[Trace]:
         with self._lock:
-            return list(self._by.get(session, ()))
+            q = self._by.get(session)
+            if q is None:
+                return []
+            self._settle(q)
+            if not q:
+                del self._by[session]
+            return list(q)
 
     def sessions(self) -> list[str]:
         with self._lock:
+            for key in list(self._by):
+                # Newest first, as far as the first real trace: the rest of the session stays held.
+                if not any(type(x) is not Finished or x.trace is not None for x in reversed(self._by[key])):
+                    del self._by[key]
             return list(self._by)
 
     def subscribe(self, fn: Callable[[Trace], None]) -> Callable[[], None]:
@@ -979,7 +1223,7 @@ class Tracer:
             view=view,
             policy=self.policy,
             clock=self._clock,
-            sink=self.log.add,
+            log=self.log,
         )
 
 
