@@ -14,6 +14,7 @@ import edgewise.store as store_mod
 from edgewise import HashEmbedder, Store, StoreError
 from edgewise.graphio import dump_store
 from edgewise.schema import META_LABEL
+from edgewise.store import Pieces
 from tests.conftest import DIMS, test_schema
 
 TINY = 1  # a budget under one row's cost: every statement is its own commit
@@ -458,3 +459,189 @@ def test_a_fence_covers_a_node_imported_after_it_was_written(tmp_path: Path) -> 
         s.add_nodes("Doc", [{"path": "late.md", "title": "Late", "body": "text"}])
         assert s.fenced_ids() == frozenset({"Doc:late.md"})  # and still, now that it is a node
         assert s.fence_rows() == [{**fence, "items": ["Doc:late.md"]}]
+
+
+# Commits in pieces (``Store.pieces``) and ``Store.flush`` ---------------------------------------------------
+
+
+class _Watched:
+    """The store's connection, recording in order every commit, rollback, flush and autocommit switch,
+    and failing a chosen commit (counted from 1) before it runs."""
+
+    def __init__(self, conn: Any, fail_commit: int | None = None) -> None:
+        self.__dict__.update(conn=conn, fail_commit=fail_commit, log=[])
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.conn, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "autocommit":
+            self.log.append(f"autocommit={value}")
+        setattr(self.conn, name, value)
+
+    def commit(self) -> Any:
+        self.log.append("commit")
+        if self.log.count("commit") == self.fail_commit:
+            raise relate.OperationalError("the disk went away")
+        return self.conn.commit()
+
+    def rollback(self) -> None:
+        self.log.append("rollback")
+        self.conn.rollback()
+
+    def flush(self) -> None:
+        self.log.append("flush")
+        self.conn.flush()
+
+
+def _watch(s: Store, fail_commit: int | None = None) -> _Watched:
+    watched = _Watched(s._conn, fail_commit)
+    s._conn = watched  # type: ignore[assignment]
+    return watched
+
+
+def _marks(s: Store) -> list[str]:
+    return [str(r["id"]) for r in s.run("MATCH (m:EwMark) RETURN m.id AS id ORDER BY id")]
+
+
+def _mark(s: Store, ids: Sequence[str]) -> None:
+    s.run("UNWIND $ids AS id CREATE (:EwMark {id: id})", {"ids": list(ids)})
+
+
+def test_pieces_commit_before_a_statement_would_pass_the_limit_and_flush_after_each(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        base = s.commit_count
+        watched = _watch(s)
+        with s.pieces(3) as p:
+            assert p.limit == 3
+            for ids in (["a", "b"], ["c"], ["d", "e"], ["f", "g", "h", "i"], ["j"]):
+                p.reserve(len(ids))
+                _mark(s, ids)
+        # a+b+c fit 3; d+e; f..i alone (a statement is never split); j last, committed on leaving.
+        assert p.commits == 4
+        assert s.commit_count - base == 4
+        assert watched.log == ["autocommit=False", *["commit", "flush"] * 4, "autocommit=True"]
+        assert _marks(s) == list("abcdefghij")
+        assert s._conn.autocommit is True
+
+
+def test_pieces_without_a_reservation_commit_nothing(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        base = s.commit_count
+        watched = _watch(s)
+        with s.pieces(5) as p:
+            pass
+        assert p.commits == 0
+        assert s.commit_count == base
+        assert watched.log == ["autocommit=False", "autocommit=True"]
+
+
+def test_an_error_rolls_back_the_open_piece_before_autocommit_returns(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        watched = _watch(s)
+
+        def write() -> None:
+            with s.pieces(2) as p:
+                for ids in (["a", "b"], ["c"]):
+                    p.reserve(len(ids))
+                    _mark(s, ids)
+                raise RuntimeError("power cut")
+
+        with pytest.raises(RuntimeError, match="power cut"):
+            write()
+        # The first piece was committed and stays; the open one (c) is rolled back, and only then
+        # does autocommit return (switching it on would have committed c).
+        assert watched.log == ["autocommit=False", "commit", "flush", "rollback", "autocommit=True"]
+        assert _marks(s) == ["a", "b"]
+
+
+@pytest.mark.parametrize("fail_commit", [1, 2, 3])
+def test_a_commit_that_fails_rolls_its_piece_back_before_autocommit_returns(
+    tmp_path: Path, fail_commit: int
+) -> None:
+    with _new(tmp_path, f"s{fail_commit}.rl") as s:
+        watched = _watch(s, fail_commit)
+        made: list[Pieces] = []
+
+        def write() -> None:
+            with s.pieces(1) as p:
+                made.append(p)
+                for mark in "abc":
+                    p.reserve(1)
+                    _mark(s, [mark])
+
+        with pytest.raises(relate.OperationalError, match="the disk went away"):
+            write()
+        p = made[0]
+        # Pieces before the failed commit stay; the failed piece and nothing after it is written.
+        assert _marks(s) == list("abc"[: fail_commit - 1])
+        assert watched.log[-2:] == ["rollback", "autocommit=True"]
+        assert watched.log.count("flush") == fail_commit - 1
+        assert p.commits == fail_commit - 1
+
+
+def test_pieces_on_a_read_only_store_are_refused(tmp_path: Path) -> None:
+    path = tmp_path / "s.rl"
+    _new(tmp_path).close()
+    with Store.open(path) as s:
+        with pytest.raises(StoreError, match="read-only"), s.pieces(10):
+            raise AssertionError("never entered")
+        assert s._conn.autocommit is True
+    with Store.open(path, read_only=False) as s:
+        s._broken = "a test"
+        with pytest.raises(StoreError, match="takes no more writes: a test"), s.pieces(10):
+            raise AssertionError("never entered")
+
+
+def test_pieces_hold_at_least_one_change(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        with pytest.raises(ValueError, match="at least one change, not 0"), s.pieces(0):
+            raise AssertionError("never entered")
+        assert s._conn.autocommit is True
+
+
+def test_flush_changes_no_data(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        s.add_nodes("Ticket", _tickets(5))
+        s.add_edges("BLOCKS", _links(5))
+        before = _snapshot(s)
+        s.flush()
+        assert _snapshot(s) == before
+    with Store.open(tmp_path / "s.rl") as s:
+        s.flush()  # a read-only store flushes too: there is nothing to fold in
+        assert _snapshot(s) == before
+
+
+def test_transaction_and_the_chunked_imports_are_unchanged_beside_pieces(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        watched = _watch(s)
+        with s.transaction():
+            _mark(s, ["a"])
+
+        def fail() -> None:
+            with s.transaction():
+                _mark(s, ["b"])
+                raise RuntimeError("no")
+
+        with pytest.raises(RuntimeError, match="no"):
+            fail()
+        # One commit, no flush, the commit count of chunked writes untouched: as before pieces existed.
+        assert watched.log == [
+            "autocommit=False",
+            "commit",
+            "autocommit=True",
+            "autocommit=False",
+            "rollback",
+            "autocommit=True",
+        ]
+        assert s.commit_count == 0
+        assert _marks(s) == ["a"]
+        s._conn = watched.conn
+        with s.pieces(1) as p:
+            p.reserve(1)
+            _mark(s, ["c"])
+        s.add_nodes("Ticket", _tickets(3))
+        s.add_edges("BLOCKS", _links(3))
+        assert s.commit_count == 3  # the piece, then one commit per import call, as before
+        assert _marks(s) == ["a", "c"]
+        assert len(s.run("MATCH (:Ticket)-[r:BLOCKS]->(:Ticket) RETURN r")) == 3

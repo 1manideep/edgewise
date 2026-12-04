@@ -30,6 +30,11 @@ it fails (nodes) or leaves the marker and refuses further writes on this object 
 marker when it finishes. ``Store.open`` refuses a store that carries the marker, so a store
 half-written by a crash or a failed disk is never opened as if it were whole.
 
+``Store.pieces`` is the same road for a caller that keeps its own all-or-nothing: commits of at most
+a given number of changes, the store flushed after each (``Store.flush``), the open piece rolled back
+on an error. ``region.write`` uses it for a region too big for one commit, which it writes on a node no
+reader matches and makes the region in one last small transaction.
+
 A Relate connection is thread-affine: use a ``Store`` only on the thread that opened it.
 """
 
@@ -229,6 +234,38 @@ class _Commits:
             conn.autocommit = True
 
 
+class Pieces:
+    """The write ``Store.pieces`` opens: ``reserve`` the changes of each statement before running it, and
+    the open commit closes first (``commit``, then ``Store.flush``) when the statement would pass
+    ``limit``. A statement is never split, so one of more than ``limit`` changes is a commit of its own.
+    ``commits`` counts the commits made; the store's ``commit_count`` counts them too."""
+
+    def __init__(self, store: Store, limit: int) -> None:
+        if limit < 1:
+            raise ValueError(f"a commit in pieces holds at least one change, not {limit}")
+        self.limit = limit
+        self.commits = 0
+        self._store = store
+        self._open = False
+        self._used = 0
+
+    def reserve(self, changes: int) -> None:
+        if self._open and self._used + changes > self.limit:
+            self.commit()
+        self._open = True
+        self._used += changes
+
+    def commit(self) -> None:
+        """Commit the open piece, if there is one, and flush the store."""
+        if not self._open:
+            return
+        self._store._conn.commit()
+        self._store.commit_count += 1
+        self.commits += 1
+        self._open, self._used = False, 0
+        self._store.flush()
+
+
 class Store:
     def __init__(
         self,
@@ -384,6 +421,33 @@ class Store:
             raise
         finally:
             self._conn.autocommit = True
+
+    @contextmanager
+    def pieces(self, limit: int) -> Iterator[Pieces]:
+        """Run the statements inside in commits of at most ``limit`` changes each (``Pieces.reserve``
+        before each statement), the store flushed after each. Leaving the block commits the last piece.
+        An error rolls back the open piece before autocommit returns, as ``transaction`` does; what earlier
+        pieces committed stays, so the caller writes where a reader cannot see a write that stops part
+        way (``region.write`` writes a hidden draft)."""
+        self._writable()
+        pieces = Pieces(self, limit)
+        self._conn.autocommit = False
+        try:
+            yield pieces
+            pieces.commit()
+        except BaseException:
+            self._conn.rollback()
+            raise
+        finally:
+            self._conn.autocommit = True
+
+    def flush(self) -> None:
+        """Fold what this connection committed into the store. It changes no data. Relate keeps each
+        commit's link changes in an overlay that every later change at the same node reads, so links of
+        one node cost more the more were made since the last flush: 1.19M links of one region node took
+        61 s flushed after each 50,000-link commit, against about 270 s estimated without (measured to
+        400k), and deleting them is worse."""
+        self._conn.flush()
 
     def _create_indexes(self) -> None:
         analyzers = {
