@@ -91,10 +91,12 @@ def new_batch_id(now: datetime | None = None) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
 
 
-def read_markdown(folder: str | Path, *, batch: str | None = None) -> Workspace:
+def read_markdown(folder: str | Path, *, batch: str | None = None, skip_hidden: bool = False) -> Workspace:
     """Read a folder of markdown into a workspace. ``batch`` (an id from ``new_batch_id``) records that id as
     a ``batch`` fact on every item this run creates, for ``import BATCH`` selectors; leave it out and none
-    is written."""
+    is written. ``skip_hidden`` leaves out notes under a dot folder or with a dot name (``.obsidian``,
+    ``.trash``, ``.git``), the default of spec section 4; it is off here so a folder imports as it always
+    did unless the caller asks."""
     if batch is not None and not BATCH_ID.fullmatch(batch):
         raise ValueError(f"a batch id looks like 2026-12-04T10-00-00Z, not {batch!r}")
     root = Path(folder)
@@ -105,6 +107,8 @@ def read_markdown(folder: str | Path, *, batch: str | None = None) -> Workspace:
     imported: list[str] = []  # the ids of the mirror nodes this run created, for the batch facts
     for path in sorted(root.rglob("*.md")):
         rel = path.relative_to(root).as_posix()
+        if skip_hidden and any(part.startswith(".") for part in rel.split("/")):
+            continue
         text = path.read_text(encoding="utf-8")
         parsed = _front_matter(text)
         if parsed and "_id" in parsed[0] and "_label" in parsed[0]:
@@ -415,7 +419,7 @@ def _read_marks(
 def _write_facts(
     ws: Workspace, work: list[tuple[str, _Marks]], batch_ids: list[str], batch: str | None
 ) -> None:
-    from ..lifecycle.facts import Fact, FactError, fact_problem, normalize_value
+    from ..lifecycle.facts import FIELDS, Fact, FactError, fact_problem, normalize_value
 
     seq = 0
     for rel, marks in work:
@@ -451,9 +455,11 @@ def _write_facts(
                 actor="import",
                 subject=subject,
                 field="batch",
-                op="set",
+                op="add",  # an item can be written by more than one run: batch is multi-valued
                 value=batch,
                 at="",
                 origin="import",
             )
+            if "batch" in FIELDS and (said := fact_problem(fact)) is not None:
+                raise ValueError(f"the batch fact for {subject} is not well formed: {said}")
             ws.facts.append(fact.store_props())

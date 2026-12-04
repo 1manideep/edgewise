@@ -459,7 +459,7 @@ def test_a_batch_records_every_item_it_wrote(tmp_path: Path) -> None:
         "Doc:sub/c.md",
     ] or len(batch) == 9
     assert {f["value"] for f in batch} == {"2026-12-04T10-00-00Z"}
-    assert {f["op"] for f in batch} == {"set"}
+    assert {f["op"] for f in batch} == {"add"}
     assert [f["seq"] for f in ws.facts] == list(range(1, len(ws.facts) + 1))
 
 
@@ -479,6 +479,24 @@ def test_a_batch_comes_after_the_notes_own_marks_and_changes_nothing_else(tmp_pa
 def test_a_malformed_batch_id_is_refused(tmp_path: Path, bad: str) -> None:
     with pytest.raises(ValueError, match="batch id"):
         read_markdown(no_marks_folder(tmp_path / "n"), batch=bad)
+
+
+def test_hidden_folders_are_skipped_only_when_asked(tmp_path: Path) -> None:
+    notes = {
+        "a.md": "# A\n",
+        ".trash/old.md": "# Old\n",
+        ".obsidian/x.md": "# X\n",
+        "sub/.hidden.md": "# H\n",
+    }
+    root = tmp_path / "n"
+    import_notes(root, notes)
+    assert [r["path"] for r in read_markdown(root).nodes["Doc"]] == [
+        ".obsidian/x.md",
+        ".trash/old.md",
+        "a.md",
+        "sub/.hidden.md",
+    ]
+    assert [r["path"] for r in read_markdown(root, skip_hidden=True).nodes["Doc"]] == ["a.md"]
 
 
 def test_without_a_batch_no_batch_fact_is_written(tmp_path: Path) -> None:
