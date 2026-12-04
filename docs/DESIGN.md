@@ -642,7 +642,7 @@ Sections, in this order:
 - Security tests: an agent-supplied `scope` argument is ignored; a token issued for another store or scope is denied; an expired or revoked token is denied; editing any audit line makes `audit verify` fail; agent text containing Cypher is treated as plain text.
 - Bench tests: the scorer on fixed transcripts; the report generator on a fixed summary.
 - A fresh-clone test before submission: clone into an empty folder on another Mac, follow only the README, record every step that needed anything not written down, and fix the README.
-- CI (when public): lint, types, tests on Python 3.11 and 3.13.
+- No CI: GitHub Actions is not used on this repository; lint, types and tests run locally (`ruff check src tests && mypy && pytest`).
 
 ---
 
