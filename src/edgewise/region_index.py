@@ -359,15 +359,19 @@ class RegionIndex:
     ) -> Postings | Fallback:
         """``Postings.attempt`` on one arm's members, or, with a folder of saved postings, the file a build
         from exactly these ids and texts saved there (``postings_store``), else that build, saved. An arm
-        with a value that is not text is never looked up: it falls back as it always has."""
+        ``Postings.vouch`` turns down here (a value that is not text, a character this process's Relate was
+        not seen to treat as modelled) is never looked up: it falls back as it always has."""
         saved = self._saved
         texts = None if saved is None else _arm_texts(values)
         if saved is None or texts is None:
             return Postings.attempt(ids, values, also=also)
+        vouched = Postings.vouch(values, also)  # the build's own check, here, before any file is looked up
+        if isinstance(vouched, Fallback):
+            return vouched
 
-        def build() -> tuple[Postings | Fallback, postings_store.Arrays | None]:
-            built = Postings.attempt(ids, values, also=also)
-            return built, built.arrays() if isinstance(built, Postings) else None
+        def build() -> tuple[Postings, postings_store.Arrays]:
+            built = Postings.from_vouched(ids, values, vouched)
+            return built, built.arrays()
 
         key = postings_store.key(label, prop, ids, texts)
         return saved.obtain(key, label, prop, len(ids), build, Postings.saved)
@@ -873,7 +877,18 @@ class Postings:
         value is not text, or a text holds a character the running Relate was not seen to treat as
         ``_Chars`` says (with how many members do). The characters of ``also`` (a query's) are asked of
         Relate in the same round, and have no say in the arm."""
-        n = len(ids)
+        vouched = cls.vouch(values, also)
+        if isinstance(vouched, Fallback):
+            return vouched
+        return cls.from_vouched(ids, values, vouched)
+
+    @classmethod
+    def vouch(cls, values: Sequence[Any], also: AbstractSet[str] = frozenset()) -> Fallback | dict[int, str]:
+        """The check ``attempt`` makes before it builds: why the arm cannot have postings (``Fallback``), or,
+        when it can, the texts the running Relate lowercased for it (by member: those holding a character
+        this Python does not assign), which the build reads in place of ``str.lower``. A saved arm is looked
+        up only after this check passes in the process that looks, so an arm falls back to Relate exactly
+        where a build there would."""
         # every character the lowercased texts hold, asked of Relate in one round before any block (a round
         # costs about the same for one new character as for thousands)
         seen: set[str] = set()
@@ -908,6 +923,14 @@ class Postings:
                 if holds(relowered[i] if i in relowered else _joined(value).lower())
             )
             return Fallback("character", carried)
+        return relowered
+
+    @classmethod
+    def from_vouched(
+        cls, ids: Sequence[str], values: Sequence[Any], relowered: Mapping[int, str]
+    ) -> Postings:
+        """The postings of an arm ``vouch`` passed, ``relowered`` being what it returned."""
+        n = len(ids)
         pattern = _CHARS.pattern()
         vocab: dict[str, int] = {}
         code_of: dict[str, int] = {}  # token -> term number, -1 for a stopword

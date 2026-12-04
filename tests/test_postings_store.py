@@ -176,10 +176,10 @@ def test_saved_then_loaded_arms_return_the_fresh_and_the_reference_rows(
                     want = _rows(lambda: ref.keyword(label, prop, ["export"], 3))  # noqa: B023
                     assert _rows(lambda: loading.keyword(label, prop, ["export"], 3)) == want  # noqa: B023
                 assert loading.fallbacks == saving.fallbacks == fresh.fallbacks
-                # every arm with postings was read from its file; only an arm a character keeps in Relate
-                # (never saved) was looked up and built again
+                # every arm with postings was read from its file; an arm the check turns down (it falls
+                # back to Relate, as in the build) is never looked up
                 assert counts.loaded - loaded == len(loading._postings)
-                assert counts.built - built == sum(f["reason"] == "character" for f in loading.fallbacks)
+                assert counts.built == built
                 for arm, p in loading._postings.items():
                     assert p.path is not None, arm
             finally:
@@ -363,6 +363,38 @@ def test_an_index_over_changed_rows_never_uses_the_old_file(change: str, tmp_pat
                 lambda: ref.keyword("Doc", "title", terms, 9)  # noqa: B023
             )
         assert second._postings[("Doc", "title")].path != old
+    finally:
+        second.close()
+        ref.close()
+
+
+def test_an_arm_this_process_cannot_vouch_for_falls_back_even_when_a_file_holds_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The character check a build makes runs before any lookup, in the process that looks: an arm whose
+    text holds a character this process's Relate was not seen to treat as modelled goes to Relate, as a
+    build here would, even when another process saved its postings."""
+    folder = tmp_path / "index"
+    docs = [{"id": f"Doc:{i}", "props": {"title": f"export queue w{i}", "body": None}} for i in range(5)]
+    rows = {"Ticket": [], "Doc": docs, "Decision": []}
+    first = _index(rows, None, folder)
+    first.keyword("Doc", "title", ["export"], 3)
+    assert first._postings[("Doc", "title")].path is not None
+    first.close()
+    chars = region_index._Chars()
+    chars._uncertain.add("e")
+    monkeypatch.setattr(region_index, "_CHARS", chars)
+    postings_store.at(folder)._live.clear()
+    counts = postings_store.at(folder).counts
+    loaded = counts.loaded
+    second = _index(rows, None, folder)
+    ref = _reference(rows, None)
+    try:
+        got = _rows(lambda: second.keyword("Doc", "title", ["export"], 3))
+        assert got == _rows(lambda: ref.keyword("Doc", "title", ["export"], 3))
+        assert ("Doc", "title") not in second._postings
+        assert [f["reason"] for f in second.fallbacks if f["property"] == "title"] == ["character"]
+        assert counts.loaded == loaded
     finally:
         second.close()
         ref.close()
