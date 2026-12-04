@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -539,9 +539,18 @@ def reach(
     types: frozenset[str] | None = None,
     *,
     history: bool = False,
+    until: Set[int] | None = None,
 ) -> tuple[dict[int, int], dict[int, Step | None]]:
     """Every node within ``limit`` of ``s`` (at most ``max_hops`` links), with its cost and its step back.
-    Under a mask, a masked ``s`` reaches nothing and no masked member is reached."""
+    Under a mask, a masked ``s`` reaches nothing and no masked member is reached.
+
+    With ``until``, the search stops as soon as it has settled every node of ``until``, and returns the
+    nodes settled so far, each with exactly the cost and step back the full search gives it. That holds
+    because up to the stop it takes the very same steps as the full search, and the full search never
+    changes a settled node again (it skips settled nodes), so neither a settled node nor any node on its
+    chain back to ``s`` (all settled before it) can change after the stop. A node of ``until`` the full
+    search never settles keeps the search running to its end; an empty ``until`` stops nothing. Read the
+    step backs of returned nodes only: those of nodes not settled are cut short."""
     if history:
         g = g.for_history()
     if g.alive is not None and not g.alive[s]:
@@ -553,6 +562,8 @@ def reach(
     hops = {s: 0}
     done: set[int] = set()
     heap = [(0, s)]
+    wait = until or None  # the nodes whose settling stops the search; None: nothing stops it early
+    left = len(wait) if wait is not None else 0  # how many of them are not settled yet
     while heap:
         d, u = heapq.heappop(heap)
         if u in done or d != dist[u]:
@@ -560,6 +571,10 @@ def reach(
         if d > limit:
             break
         done.add(u)
+        if wait is not None and u in wait:
+            left -= 1
+            if left == 0:
+                break
         if p.hub_doors and hub[u] and u != s:
             continue
         if hops[u] >= max_hops:
@@ -582,17 +597,30 @@ def join(
 ) -> list[Chain] | None:
     """Three anchors joined exactly at one meeting node (the cheapest sum of three bounded searches),
     as three chains from each anchor to it; None when no node within the ceiling meets all three. Under
-    a mask, None when an anchor is masked; on a graph with shortcuts each chain is told with them."""
+    a mask, None when an anchor is masked; on a graph with shortcuts each chain is told with them. Any
+    number of anchors joins the same way, one chain per anchor, in the order given.
+
+    The searches run one at a time, from the anchor with the fewest links first, and each later one only
+    as far as it must: a meeting node is settled by every search, so a later search stops once it has
+    settled every node the earlier ones share (``reach(until=...)``), and the join is None as soon as
+    they share none. The answer is exactly that of full searches: a stopped search has settled every
+    shared node it ever would, each with the cost and chain the full search gives it, and which nodes
+    every search shares does not depend on the order they run in. What this saves is a busy anchor's
+    search, which would otherwise fan out to the bound its own toll widens
+    (``tests/test_connect_join_exact.py`` checks both against the full searches)."""
     if history:
         g = g.for_history()
     if g.alive is not None and not all(g.alive[a] for a in anchors):
         return None
     p = g.p
     limit = g.ceiling + 2 * max(g.h[a] for a in anchors)
-    runs = [reach(g, a, limit, p.hops, types) for a in anchors]
-    common = set(runs[0][0])
-    for r in runs[1:]:
-        common &= set(r[0])
+    runs: list[tuple[dict[int, int], dict[int, Step | None]]] = [({}, {})] * len(anchors)
+    common: set[int] = set()  # the nodes every search so far has settled
+    for n, k in enumerate(sorted(range(len(anchors)), key=lambda k: (g.degree[anchors[k]], k))):
+        runs[k] = reach(g, anchors[k], limit, p.hops, types, until=common if n else None)
+        common = common & runs[k][0].keys() if n else set(runs[k][0])
+        if not common:
+            return None
     best, bx = INF, -1
     for x in sorted(common):
         if p.hub_doors and g.hub[x] and x not in anchors:
