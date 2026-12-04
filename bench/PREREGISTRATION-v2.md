@@ -36,6 +36,7 @@ Same model, same settings, one conversation per question. Every arm gets the bas
 | B, Edgewise open | the same tools | none |
 | P, Edgewise pre-briefed (Amendment 9) | none: Edgewise's brief for the question is attached to it before the only turn | the crew region |
 | G, plain retrieval pre-attached (Amendment 9) | none: A's `search` for the question and `read_item` of its top five are attached before the only turn | the prompt |
+| N, notes folder (Amendment 11, proposed) | `list_files`, `grep`, `read_file` over a folder of markdown notes, one per item of the crew region | the crew region: the folder holds nothing else |
 
 Only E behind the crew region is ever counted. Regions merged on Dec 2 2026, and E has no other mode: the runner refuses to start E, counted or not, if its region holds any private node (spec section 3.5).
 
@@ -204,3 +205,38 @@ P and G were built and tuned on the dev set only; the test and sealed sets were 
 ### Amendment 10, Dec 3 2026: the test set is counted before the sealed set
 
 Mani approved running the counted set on the test set before `bench/v2/sealed.json` exists. That set's manifest records the sealed file as absent. The sealed set is run later from a commit whose frozen files equal the test set's, apart from the sealed record and the sealed question file; `edgewise bench verify-freeze` checks both sets, and any other difference is reported as a deviation, with the reason. Until the sealed set has run, results are reported as test set only.
+
+### Amendment 11, Dec 3 2026: arm N, a folder of notes, for the side-by-side demo (proposed, Mani to confirm)
+
+**Status: drafted, not adopted.** It was written after the counted test set of the other arms started (Amendment 10) and before N's first run of any kind, pilot or counted. Nothing below is approved until Mani confirms it.
+
+**Why.** Mani's demo shows Edgewise beside the setup many teams use today: an agent with the team's notes as a folder of markdown files and ordinary file tools. The claim is that Edgewise answers in about a tenth of the time, end to end, with far fewer tokens. This amendment defines that agent, arm N, and fixes how the claim is measured before N has run once, so the number cannot be chosen after the fact.
+
+**The folder.** One note per item of arm E's region: the same store, the same scope file and the same stored region that E's grant reads (`src/edgewise/notes_folder.py`). A note has a readable file name (`QRY/tickets/QRY-64 Download link shows the wrong totals.md`, `people/Asha Larchmere.md`), front matter with the item's id, label and non-text properties, a heading, one plain line that names its links in words (as the generator's mirror writes them), the item's text, and a `## Links` list of Obsidian `[[wiki links]]` to the notes of its neighbours, both directions. Only items inside the region become notes, and only links whose two ends are inside become links. A test checks that no private key, no private title or text that no crew item shares, no code name and no canary outside the crew side appears in any file name or any file, and that every link names a note in the folder. The folder is built once per store and region into a gitignored cache (`.edgewise/notes/`), byte for byte the same in any process. Its SHA-256, over every file's path and SHA-256, is frozen in the manifest as `notes`, and N refuses a folder whose files no longer give it. `edgewise export notes` writes the same folder anywhere, for the demo.
+
+**The tools** (`src/edgewise/notes_tools.py`) are modelled on Claude Code's Glob, Grep and Read, with limits close to theirs:
+
+- `list_files(pattern, path)`: file paths matching a glob, sorted, at most 100.
+- `grep(pattern, path, glob, output_mode, case_insensitive, context, head_limit)`: a regular expression over the notes. `files_with_matches` (the default) lists files, `content` shows matching lines as `path:line:text` with optional context lines, `count` counts matching lines per file; at most `head_limit` entries (default 250).
+- `read_file(path, offset, limit)`: lines numbered as `cat -n` prints them, at most 2,000 from `offset`; a line longer than 2,000 characters is cut.
+
+Every result is cut at 30,000 characters. No path leaves the folder: `..` cannot climb out of it, a symbolic link anywhere on a path is refused, and an absolute path is read as a path inside the folder. Items handed to the model are counted as for every arm (6.7): the note of each path a result lists or shows, and the note each `[[link]]` in a shown line names.
+
+**Fairness rules.**
+
+1. N gets the base prompt of section 3 word for word, as A does, and nothing more. Same model, effort, `max_tokens`, caching and turn limit (25 model turns) as every arm.
+2. N sees exactly E's region: the items P's brief is drawn from, no more and no less.
+3. N was built on the dev set only. The test and sealed question files were not opened, and nothing was tuned on answers. Where a choice was open, N got the stronger side: each note carries a summary line and its backlinks, which a plain export would not.
+4. A conversation that hits the turn limit counts as wrong for the bars below, and its seconds and tokens count as measured. It is never dropped and never counted as fast.
+5. N, P and E are run together in one set. The runner interleaves them question by question (run, then question, then arm), with one `--jobs` value for all, so they share the time of day and the API's load. The pilot and the counted set use `--jobs 1` or `2`, and the value is stated with the results.
+
+**The clock.** A conversation's `seconds` is wall-clock time (a monotonic clock) from the moment the runner starts it, before any context is built, to its final event. P's brief, G's search and reads, every model turn, every tool call and the API client's own retries are inside it, for every arm alike. Building the arm (opening the store, issuing E's grant, opening N's folder and checking its hash) happens before the clock starts, for every arm alike. Each transcript also records `prepare_seconds`, `model_seconds` and `tool_seconds` in its final event and `seconds` on every model, tool and attached event, so the parts can be checked against the whole.
+
+**Bars, proposed, Mani to confirm.** Judged on the primary model, on a counted set that runs N, P and E for three runs on the test set and then the sealed set.
+
+- N1. P's median end-to-end seconds per question (over the two sets pooled, the median over runs of each run's median) is at most 10% of N's.
+- N2. On each set, P's median number of correct answers is at least N's.
+
+Reported without a bar: the cut in raw input tokens of P and of E against N at the median, the mean and the largest conversation; E's seconds against N's; N's correct answers on each set, its turn-limit hits and its tool calls. The report's section "Against the notes folder (arm N)" prints all of these.
+
+**What else changes.** N is added to the arm list (`src/edgewise/bench/arms_v2.py`), its files are added to the shaping files of section 5, and the runner records the timing parts above. Every other arm's prompt and tool list is unchanged: their SHA-256 values are the same as at commit `39e1e2f`. Scoring (section 6) is unchanged. The counted test set already running was started from `token-diet` and is not touched. Amendment 10 asks for the sealed set of the other arms to be run from a commit whose frozen files equal the test set's; that run should therefore come from the `token-diet` commit, and N's sets from a commit that carries this amendment. If the two are ever run from one commit, the difference in shaping files is reported as a deviation, with this amendment as the reason.

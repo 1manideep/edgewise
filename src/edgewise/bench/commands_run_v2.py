@@ -80,7 +80,7 @@ def register(bench_app: typer.Typer) -> None:
             ),
         ] = None,
         arms: Annotated[
-            str, typer.Option(help="Arms, comma-separated, from F, A, R, E, B, P and G.")
+            str, typer.Option(help="Arms, comma-separated, from F, A, R, E, B, P, G and N.")
         ] = "F,A,R,E,B",
         runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
         model: Annotated[

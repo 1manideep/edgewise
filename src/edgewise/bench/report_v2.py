@@ -27,7 +27,7 @@ from .score_v2 import (
 )
 from .v2 import WorldIndex
 
-ARM_ORDER = ("F", "A", "R", "E", "B")
+ARM_ORDER = ("F", "A", "R", "E", "B", "N")
 CHART_ARMS = ("F", "A", "R", "E")
 NAMES = {
     "F": "flat",
@@ -35,6 +35,7 @@ NAMES = {
     "R": "Relate MCP",
     "E": "Edgewise",
     "B": "Edgewise, nothing hidden",
+    "N": "notes folder",
 }
 LABELS = {
     "F": "F. Flat: search and read_item, no links",
@@ -42,7 +43,12 @@ LABELS = {
     "R": "R. Relate MCP: get_schema and read_cypher",
     "E": "E. Edgewise, crew region",
     "B": "B. Edgewise, nothing hidden",
+    "N": "N. Notes folder: list_files, grep and read_file",
 }
+NOTES_ARM = "N"
+NOTES_RIVALS = ("P", "E")  # reported against N (amendment 11); P carries the proposed bars
+NOTES_SPEED = 0.10  # proposed: P's median seconds at most 10% of N's
+NOTES_LABELS = {"P": "P. Edgewise brief attached, no tools", "E": LABELS["E"], "N": LABELS["N"]}
 EXCERPT = 140
 
 
@@ -519,6 +525,111 @@ def _main_tables(scores: Sequence[Score], arms: list[str], sets: list[str]) -> l
     return out
 
 
+def _notes_correct(scores: Sequence[Score], arm: str, which: str, capped: frozenset[str]) -> list[int]:
+    """Correct answers per run, where a conversation that hit the turn limit is wrong (amendment 11)."""
+    runs: dict[str, int] = defaultdict(int)
+    for s in scores:
+        if s.arm == arm and s.set == which:
+            ok = s.status == "correct" and f"{s.run}/{s.arm}/{s.id}" not in capped
+            runs[s.run] += 1 if ok else 0
+    return [v for _, v in sorted(runs.items())]
+
+
+def _stats(scores: Sequence[Score], arm: str, attr: str) -> tuple[float | None, float | None, float | None]:
+    """The median (over runs of each run's median), the mean and the largest value per conversation."""
+    values = [float(getattr(s, attr)) for s in scores if s.arm == arm and getattr(s, attr) is not None]
+    medians = _run_medians(scores, arm, attr)
+    if not values:
+        return None, None, None
+    return float(statistics.median(medians)), float(statistics.fmean(values)), max(values)
+
+
+def _mid(values: Sequence[float]) -> float | None:
+    return float(statistics.median(values)) if values else None
+
+
+def _cut(rival: float | None, notes: float | None) -> str:
+    """How much less ``rival`` is than ``notes``, as a percentage of ``notes``."""
+    if rival is None or not notes:
+        return "n/a"
+    return f"{100 * (1 - rival / notes):.1f}%"
+
+
+def _notes_section(scores: Sequence[Score], meta: dict[str, Any], capped: frozenset[str]) -> list[str]:
+    """Amendment 11: P and E against N, the notes folder. Its bars are proposed, not approved."""
+    arms = {s.arm for s in scores}
+    rivals = [a for a in NOTES_RIVALS if a in arms]
+    if NOTES_ARM not in arms or not rivals:
+        return []
+    sets = _sets(scores)
+    shown = [*rivals, NOTES_ARM]
+    out = [
+        "## Against the notes folder (arm N)",
+        "",
+        "Amendment 11 of the pre-registration. N reads arm E's region as a folder of markdown notes with "
+        "list_files, grep and read_file. Seconds are wall-clock from the question to the final answer, "
+        "the brief or the tool calls included. A conversation that hit the turn limit counts as wrong "
+        "here and its seconds and tokens count as measured.",
+        "",
+    ]
+    head = ["Arm", *[f"Correct, {w}" for w in sets], "Hit the turn limit"]
+    out += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for arm in shown:
+        row = [NOTES_LABELS[arm]]
+        row += [_spread([float(c) for c in _notes_correct(scores, arm, w, capped)]) for w in sets]
+        row.append(str(sum(1 for k in capped if k.split("/")[1] == arm)))
+        out.append("| " + " | ".join(row) + " |")
+    out += [
+        "",
+        "Per conversation, every set here pooled: the median is over runs of each run's median; the mean "
+        "and the largest are over every conversation.",
+        "",
+        "| Arm | Seconds, median | Seconds, mean | Seconds, max | Input tokens, median | Input tokens, mean "
+        "| Input tokens, max |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    stats = {arm: (_stats(scores, arm, "seconds"), _stats(scores, arm, "input_raw")) for arm in shown}
+    for arm in shown:
+        (sm, sa, sx), (tm, ta, tx) = stats[arm]
+        out.append(
+            f"| {arm} | {_num(sm, 1)} | {_num(sa, 1)} | {_num(sx, 1)} | "
+            f"{_num(tm)} | {_num(ta)} | {_num(tx)} |"
+        )
+    out += [
+        "",
+        "Less than N, as a share of N's value:",
+        "",
+        "| Against N | Time, median | Time, mean | Time, max | Tokens, median | Tokens, mean | Tokens, max |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    (nsm, nsa, nsx), (ntm, nta, ntx) = stats[NOTES_ARM]
+    for arm in rivals:
+        (sm, sa, sx), (tm, ta, tx) = stats[arm]
+        out.append(
+            f"| {arm} | {_cut(sm, nsm)} | {_cut(sa, nsa)} | {_cut(sx, nsx)} | {_cut(tm, ntm)} | "
+            f"{_cut(ta, nta)} | {_cut(tx, ntx)} |"
+        )
+    out += ["", "**Proposed bars, Mani to confirm (not approved).** A pilot is never judged.", ""]
+    if "P" in rivals:
+        p_sm = stats["P"][0][0]
+        fast = p_sm is not None and nsm is not None and p_sm <= NOTES_SPEED * nsm
+        ratio = f"{100 * p_sm / nsm:.1f}%" if p_sm is not None and nsm else "n/a"
+        out.append(
+            f"- P's median seconds at most {NOTES_SPEED:.0%} of N's: P {_num(p_sm, 1)}, N {_num(nsm, 1)}, "
+            f"{ratio} of N's ({'holds' if fast else 'does not hold'} here)."
+        )
+        for w in sets:
+            p = _mid([float(c) for c in _notes_correct(scores, "P", w, capped)])
+            n = _mid([float(c) for c in _notes_correct(scores, NOTES_ARM, w, capped)])
+            holds = p is not None and n is not None and p >= n
+            out.append(
+                f"- P's correct answers at least N's, {w}: P {_num(p)}, N {_num(n)} "
+                f"({'holds' if holds else 'does not hold'} here)."
+            )
+    out.append("")
+    return out
+
+
 def _hops_section(scores: Sequence[Score]) -> list[str]:
     table, questions = accuracy_by_hops(scores, ARM_ORDER)
     arms = [a for a in ARM_ORDER if a in table]
@@ -764,6 +875,7 @@ def render(
     *,
     checked: Checked | None,
     canary_kinds: dict[str, str],
+    capped: frozenset[str] = frozenset(),
 ) -> str:
     arms = _arms(scores)
     sets = _sets(scores)
@@ -780,6 +892,7 @@ def render(
     ]
     out += _failures(scores, meta, checked)
     out += _main_tables(scores, arms, sets)
+    out += _notes_section(scores, meta, capped)
     out += _hops_section(scores)
     out += _canaries_section(scores, arms, canary_kinds)
     out += _relate_section(scores)
@@ -811,9 +924,22 @@ def outputs(root: Path, world: WorldIndex, *, base: Path = Path()) -> dict[str, 
         "metrics-v2.json": json.dumps([asdict(s) for s in scores], indent=1, ensure_ascii=False) + "\n",
         "check-v2.json": json.dumps(checked.checks, indent=1, ensure_ascii=False) + "\n",
         "disagreements-v2.json": checked.disagreements_json(),
-        "report.md": render(meta, scores, checked=checked, canary_kinds=canary_kinds(world)),
+        "report.md": render(
+            meta, scores, checked=checked, canary_kinds=canary_kinds(world), capped=capped_conversations(root)
+        ),
         "hops.svg": hops_svg(scores, subtitle=subtitle(meta, scores)),
     }
+
+
+def capped_conversations(root: Path) -> frozenset[str]:
+    """``r<run>/<arm>/<question id>`` of every conversation that hit the turn limit."""
+    found = set()
+    for path in sorted((root / "runs").glob("r*/*/*.jsonl")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        final = json.loads(lines[-1]) if lines else {}
+        if final.get("event") == "final" and final.get("limited"):
+            found.add(f"{path.parent.parent.name}/{path.parent.name}/{path.stem}")
+    return frozenset(found)
 
 
 def open_disagreements(root: Path, files: dict[str, str]) -> int:

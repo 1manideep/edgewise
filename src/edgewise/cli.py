@@ -396,6 +396,26 @@ def export_region_cmd(
     typer.echo(f"  serve it: edgewise serve --store {done.path} --grant {grant_file}")
 
 
+@export_app.command("notes")
+def export_notes_cmd(
+    out: Annotated[Path, typer.Argument(help="The folder to write; it must not exist yet.")],
+    scope: Annotated[Path, typer.Option(help="The scope file whose stored region becomes the notes.")],
+    store: StoreOpt = Path("data/demo-v2.rl"),
+) -> None:
+    """One scope's region as a folder of markdown notes, the way a team keeps notes in Obsidian.
+
+    One note per item: front matter, title, a summary line, the text and [[wiki links]] to the other
+    notes. Nothing outside the region is written. The same store and scope give the same bytes."""
+    from .notes_folder import NotesError, export_notes
+
+    try:
+        done = export_notes(store, scope, out)
+    except (NotesError, RegionError, ScopeError, StoreError, OSError) as e:
+        _fail(str(e))
+    typer.echo(f"{out}  region {done.region}: {done.files} notes, {done.bytes:,} bytes")
+    typer.echo(f"  sha256 {done.sha256}")
+
+
 def _export_grant(value: str, store: Path, home: Home) -> tuple[Grant, Path]:
     """The grant ``--grant`` names, and its file: a grant file, or an agent with one grant on the store
     that is active (or one grant only, whose status the export then reports)."""

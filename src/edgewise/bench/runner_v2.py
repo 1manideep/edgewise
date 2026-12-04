@@ -12,7 +12,15 @@ file and never runs one twice. A counted set starts only from a clean tree.
 
 Arm E's boundary is checked when the set is frozen and again before each of its conversations (see
 ``arm_edgewise_v2``): a crew region with a private node in it refuses to run, and the manifest records
-how many crew nodes the region does not reach.
+how many crew nodes the region does not reach. Arm N's notes folder is frozen by its fingerprint.
+
+The clock. A conversation's ``seconds`` is wall-clock time from the moment the runner takes the
+question to the moment it has the final answer: building the first message (arm P's brief, arm G's
+search and reads), every model call, and every tool call, for every arm alike. Building the arm itself
+(opening the store, issuing E's grant, opening N's notes folder) comes before the clock starts, for
+every arm alike; it is what a running server or an open folder has already done. Each model, tool and
+attached event also records its own ``seconds``, and the final event their sums, so the parts can be
+checked against the whole.
 """
 
 from __future__ import annotations
@@ -25,7 +33,7 @@ import tempfile
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -64,6 +72,9 @@ SHAPING_FILES = (
     "src/edgewise/bench/arm_relate.py",
     "src/edgewise/bench/arm_edgewise_v2.py",
     "src/edgewise/bench/arm_attached.py",
+    "src/edgewise/bench/arm_notes.py",
+    "src/edgewise/notes_folder.py",
+    "src/edgewise/notes_tools.py",
     "src/edgewise/bench/providers.py",
     "src/edgewise/bench/runner_v2.py",
     "src/edgewise/bench/score_v2.py",
@@ -99,6 +110,7 @@ FROZEN = (
     "max_turns",
     "provider",
     "price_ratios",
+    "notes",
 )
 
 
@@ -184,6 +196,7 @@ def freeze(
     arm_info: dict[str, Any] = {}
     relate: dict[str, str] | None = None
     boundary: dict[str, Any] | None = None
+    notes: dict[str, Any] | None = None
     for name in arms:
         try:
             arm = make_v2_arm(name, setup)
@@ -206,6 +219,9 @@ def freeze(
             binary = getattr(arm, "binary", None)
             if binary is not None:
                 relate = binary.record()
+            folder = getattr(arm, "folder", None)
+            if folder is not None:
+                notes = folder.record()
         finally:
             arm.close()
     sealed = None
@@ -233,6 +249,7 @@ def freeze(
         ],
         "sealed_sha256": sealed,
         "relate": relate,
+        "notes": notes,
         "arms": arm_info,
         "shaping_files": shaping_hashes(root),
         "runs": runs,
@@ -275,8 +292,12 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
     error = None
     turns = 0
     limited = False
+    spent = {"prepare": 0.0, "model": 0.0, "tool": 0.0}  # parts of the clock, each summed
+    last_model = 0.0
     try:
+        mark = time.monotonic()
         prompt, pre = arm.prepare(q.question)
+        spent["prepare"] = time.monotonic() - mark
         for c in pre:  # made for the model before its first turn; scanned like any tool result
             events.append(
                 {
@@ -293,9 +314,19 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                 }
             )
         if pre:
-            events.append({"event": "attached", "chars": len(prompt), "text": prompt})
+            events.append(
+                {
+                    "event": "attached",
+                    "chars": len(prompt),
+                    "text": prompt,
+                    "seconds": round(spent["prepare"], 3),
+                }
+            )
         conv = provider.conversation(arm.system, arm.tools)
+        mark = time.monotonic()
         turn = conv.ask(prompt)
+        last_model = time.monotonic() - mark
+        spent["model"] += last_model
         while True:
             turns += 1
             events.append(
@@ -307,6 +338,7 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                     "tool_calls": [c.name for c in turn.tool_calls],
                     "usage": turn.usage,
                     "model": turn.model,
+                    "seconds": round(last_model, 3),
                 }
             )
             if not turn.tool_calls or turn.stop_reason not in ("tool_use", "pause_turn"):
@@ -317,7 +349,10 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                 break
             results = []
             for call in turn.tool_calls:
+                mark = time.monotonic()
                 outcome = arm.call(call.name, call.input)
+                took = time.monotonic() - mark
+                spent["tool"] += took
                 events.append(
                     {
                         "event": "tool",
@@ -329,6 +364,7 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                         "hops": outcome.hops,
                         "nodes": outcome.nodes,
                         "result": outcome.text,
+                        "seconds": round(took, 3),
                     }
                 )
                 results.append(ToolResult(call.id, outcome.text, outcome.is_error))
@@ -336,7 +372,10 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                     answered = str(call.input.get("text", ""))
             if answered is not None:
                 break
+            mark = time.monotonic()
             turn = conv.reply(results)
+            last_model = time.monotonic() - mark
+            spent["model"] += last_model
     except Exception as e:  # recorded; one failure does not stop the set
         error = f"{type(e).__name__}: {e}"
     events.append(
@@ -348,6 +387,9 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
             "turns": turns,
             "limited": limited,
             "seconds": round(time.monotonic() - started, 3),
+            "prepare_seconds": round(spent["prepare"], 3),
+            "model_seconds": round(spent["model"], 3),
+            "tool_seconds": round(spent["tool"], 3),
             "error": error,
         }
     )
@@ -396,13 +438,7 @@ def run_set(
         raise ValueError(f"unknown arms: {', '.join(unknown)}")
     setup = setup or ArmSetup()
     if setup.edgewise_tools is None:
-        setup = ArmSetup(
-            setup.store,
-            setup.crew_scope,
-            setup.open_scope,
-            tuple(edgewise_tool_specs(setup.edgewise_profile)),
-            setup.edgewise_profile,
-        )
+        setup = replace(setup, edgewise_tools=tuple(edgewise_tool_specs(setup.edgewise_profile)))
     files = read_question_files(question_files)
     questions = [q for f in files for q in f.questions if only is None or q.id in only]
     if only is not None and len(questions) != len(set(only)):

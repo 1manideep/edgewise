@@ -314,4 +314,4 @@ def test_the_installer_download_names_itself_and_verifies(monkeypatch: pytest.Mo
 def test_unknown_arm_is_refused(v2_store_path: Path) -> None:
     with pytest.raises(ValueError, match="no arm 'Z'"):
         make_v2_arm("Z", setup_for(v2_store_path))
-    assert ARMS == ("F", "A", "R", "E", "B", "P", "G")
+    assert ARMS == ("F", "A", "R", "E", "B", "P", "G", "N")
