@@ -422,17 +422,17 @@ def test_a_fact_naming_a_missing_subject_and_value_is_stored_and_round_trips(tmp
         assert len(s.fact_rows()) == 2
 
 
-def test_a_fence_naming_a_missing_id_is_kept_and_fences_nothing(tmp_path: Path) -> None:
+def test_a_fence_naming_a_missing_id_is_kept_and_links_nothing(tmp_path: Path) -> None:
     with _new(tmp_path) as s:
         s.add_nodes("Doc", [{"path": "a.md", "title": "A", "body": "text"}])
         items = ["Doc:gone.md", "Doc:a.md", "Doc:gone.md"]
         fence = {"id": "f1", "selector": "s", "origin": "home", "items": items}
         assert s.add_fences([fence]) == 1
         assert s.fence_rows() == [{**fence, "items": ["Doc:a.md", "Doc:gone.md"]}]  # as written, sorted
-        assert s.fenced_ids() == frozenset({"Doc:a.md"})  # the missing one subtracts nothing
+        assert s.fenced_ids() == frozenset({"Doc:a.md", "Doc:gone.md"})  # the missing one is named too
         only_gone = {"id": "f2", "selector": "t", "origin": "home", "items": ["Doc:gone.md"]}
         assert s.add_fences([only_gone]) == 1
-        assert s.fenced_ids() == frozenset({"Doc:a.md"})
+        assert s.fenced_ids() == frozenset({"Doc:a.md", "Doc:gone.md"})
         assert s.add_fences([{**fence, "items": ["Doc:a.md"]}], replace=True) == 1  # replacing drops it
         assert [r["items"] for r in s.fence_rows()] == [["Doc:a.md"], ["Doc:gone.md"]]
         with pytest.raises(StoreError, match="not a node id"):
@@ -447,3 +447,14 @@ def test_a_store_without_missing_ids_is_the_store_it_was(tmp_path: Path) -> None
         assert s.fence_rows() == [{"id": "f1", "selector": "s", "origin": "home", "items": ["Doc:a.md"]}]
         assert not s.has_facts()
         assert "ewfact_subject" not in s.index_names()
+
+
+def test_a_fence_covers_a_node_imported_after_it_was_written(tmp_path: Path) -> None:
+    with _new(tmp_path) as s:
+        s.add_nodes("Doc", [{"path": "a.md", "title": "A", "body": "text"}])
+        fence = {"id": "f1", "selector": "s", "origin": "home", "items": ["Doc:late.md"]}
+        s.add_fences([fence])
+        assert s.fenced_ids() == frozenset({"Doc:late.md"})  # named before it exists: already fenced
+        s.add_nodes("Doc", [{"path": "late.md", "title": "Late", "body": "text"}])
+        assert s.fenced_ids() == frozenset({"Doc:late.md"})  # and still, now that it is a node
+        assert s.fence_rows() == [{**fence, "items": ["Doc:late.md"]}]
