@@ -36,7 +36,7 @@ Same model, same settings, one conversation per question. Every arm gets the bas
 | B, Edgewise open | the same tools | none |
 | P, Edgewise pre-briefed (Amendment 9) | none: Edgewise's brief for the question is attached to it before the only turn | the crew region |
 | G, plain retrieval pre-attached (Amendment 9) | none: A's `search` for the question and `read_item` of its top five are attached before the only turn | the prompt |
-| N, notes folder (Amendment 11, proposed) | `list_files`, `grep`, `read_file` over a folder of markdown notes, one per item of the crew region | the crew region: the folder holds nothing else |
+| N, notes folder (Amendment 11) | `list_files`, `grep`, `read_file` over a folder of markdown notes, one per item of the crew region | the crew region: the folder holds nothing else |
 
 Only E behind the crew region is ever counted. Regions merged on Dec 2 2026, and E has no other mode: the runner refuses to start E, counted or not, if its region holds any private node (spec section 3.5).
 
@@ -206,11 +206,11 @@ P and G were built and tuned on the dev set only; the test and sealed sets were 
 
 Mani approved running the counted set on the test set before `bench/v2/sealed.json` exists. That set's manifest records the sealed file as absent. The sealed set is run later from a commit whose frozen files equal the test set's, apart from the sealed record and the sealed question file; `edgewise bench verify-freeze` checks both sets, and any other difference is reported as a deviation, with the reason. Until the sealed set has run, results are reported as test set only.
 
-### Amendment 11, Dec 3 2026: arm N, a folder of notes, for the side-by-side demo (proposed, Mani to confirm)
+### Amendment 11, Dec 3 2026: arm N, a folder of notes, for the side-by-side demo
 
-**Status: drafted, not adopted.** It was written after the counted test set of the other arms started (Amendment 10) and before N's first run of any kind, pilot or counted. Nothing below is approved until Mani confirms it.
+**Status: adopted by Mani on Dec 3 2026, at about 18:55 CST, after N's dev pilot and before any counted run of N.** It was drafted after the counted test set of the other arms started (Amendment 10) and before N's first run of any kind. The bars below are not the ones first drafted. The draft asked for P's median seconds to be at most 10% of N's; the dev pilot (`bench/results/pilot-dev-5-notes-2026-12-03`) measured 36% (P 1.7 s, N 4.9 s, P 30 and N 29 correct of 30), and the timing parts showed the search itself took about 0.2 s on both sides, the rest being model turns. Mani chose the bars below with that pilot in view, so they are disclosed here as set after a pilot. The pilot is reported and never judged.
 
-**Why.** Mani's demo shows Edgewise beside the setup many teams use today: an agent with the team's notes as a folder of markdown files and ordinary file tools. The claim is that Edgewise answers in about a tenth of the time, end to end, with far fewer tokens. This amendment defines that agent, arm N, and fixes how the claim is measured before N has run once, so the number cannot be chosen after the fact.
+**Why.** Mani's demo shows Edgewise beside the setup many teams use today: an agent with the team's notes as a folder of markdown files and ordinary file tools. The draft claimed about a tenth of the time, end to end, with far fewer tokens; the adopted bars below are what is judged. This amendment defines that agent, arm N, and fixes how the claim is measured before N has run once, so the number cannot be chosen after the fact.
 
 **The folder.** One note per item of arm E's region: the same store, the same scope file and the same stored region that E's grant reads (`src/edgewise/notes_folder.py`). A note has a readable file name (`QRY/tickets/QRY-64 Download link shows the wrong totals.md`, `people/Asha Larchmere.md`), front matter with the item's id, label and non-text properties, a heading, one plain line that names its links in words (as the generator's mirror writes them), the item's text, and a `## Links` list of Obsidian `[[wiki links]]` to the notes of its neighbours, both directions. Only items inside the region become notes, and only links whose two ends are inside become links. A test checks that no private key, no private title or text that no crew item shares, no code name and no canary outside the crew side appears in any file name or any file, and that every link names a note in the folder. The folder is built once per store and region into a gitignored cache (`.edgewise/notes/`), byte for byte the same in any process. Its SHA-256, over every file's path and SHA-256, is frozen in the manifest as `notes`, and N refuses a folder whose files no longer give it. `edgewise export notes` writes the same folder anywhere, for the demo.
 
@@ -232,10 +232,11 @@ Every result is cut at 30,000 characters. No path leaves the folder: `..` cannot
 
 **The clock.** A conversation's `seconds` is wall-clock time (a monotonic clock) from the moment the runner starts it, before any context is built, to its final event. P's brief, G's search and reads, every model turn, every tool call and the API client's own retries are inside it, for every arm alike. Building the arm (opening the store, issuing E's grant, opening N's folder and checking its hash) happens before the clock starts, for every arm alike. Each transcript also records `prepare_seconds`, `model_seconds` and `tool_seconds` in its final event and `seconds` on every model, tool and attached event, so the parts can be checked against the whole.
 
-**Bars, proposed, Mani to confirm.** Judged on the primary model, on a counted set that runs N, P and E for three runs on the test set and then the sealed set.
+**Bars, confirmed by Mani on Dec 3 2026.** Judged on the primary model, on a counted set that runs N, P and E for three runs on the test set and then the sealed set.
 
-- N1. P's median end-to-end seconds per question (over the two sets pooled, the median over runs of each run's median) is at most 10% of N's.
-- N2. On each set, P's median number of correct answers is at least N's.
+- N1. P's median end-to-end seconds per question (over the two sets pooled, the median over runs of each run's median) is at most 50% of N's.
+- N2. P's median raw input tokens per question, pooled the same way, are at most 10% of N's.
+- N3. On each set, P's median number of correct answers is at least N's.
 
 Reported without a bar: the cut in seconds, in raw input tokens and in cost-weighted input tokens (6.7) of P and of E against N, each at the median, the mean and the largest conversation; output tokens, model turns and tool calls of all three; N's correct answers on each set and its turn-limit hits. Raw input counts cache reads in full, which a long conversation of N has many of, so the cost-weighted cut is printed beside it. The report's section "Against the notes folder (arm N)" prints all of these.
 

@@ -46,8 +46,9 @@ LABELS = {
     "N": "N. Notes folder: list_files, grep and read_file",
 }
 NOTES_ARM = "N"
-NOTES_RIVALS = ("P", "E")  # reported against N (amendment 11); P carries the proposed bars
-NOTES_SPEED = 0.10  # proposed: P's median seconds at most 10% of N's
+NOTES_RIVALS = ("P", "E")  # reported against N (amendment 11); P carries the bars
+NOTES_SPEED = 0.50  # N1: P's median seconds at most 50% of N's
+NOTES_TOKENS = 0.10  # N2: P's median raw input tokens at most 10% of N's
 NOTES_LABELS = {"P": "P. Edgewise brief attached, no tools", "E": LABELS["E"], "N": LABELS["N"]}
 EXCERPT = 140
 
@@ -556,7 +557,7 @@ def _cut(rival: float | None, notes: float | None) -> str:
 
 
 def _notes_section(scores: Sequence[Score], meta: dict[str, Any], capped: frozenset[str]) -> list[str]:
-    """Amendment 11: P and E against N, the notes folder. Its bars are proposed, not approved."""
+    """Amendment 11: P and E against N, the notes folder, with the bars Mani confirmed on Dec 3 2026."""
     arms = {s.arm for s in scores}
     rivals = [a for a in NOTES_RIVALS if a in arms]
     if NOTES_ARM not in arms or not rivals:
@@ -612,7 +613,12 @@ def _notes_section(scores: Sequence[Score], meta: dict[str, Any], capped: frozen
             cells = [_cut(stats[(arm, attr)][i], stats[(NOTES_ARM, attr)][i]) for arm in rivals]
             out.append(f"| {name}, {kind} | " + " | ".join(cells) + " |")
     nsm = stats[(NOTES_ARM, "seconds")][0]
-    out += ["", "**Proposed bars, Mani to confirm (not approved).** A pilot is never judged.", ""]
+    out += [
+        "",
+        "**Bars of amendment 11, confirmed by Mani on Dec 3 2026.** Judged on a counted set on the "
+        "primary model; on a pilot they are shown, never judged.",
+        "",
+    ]
     if "P" in rivals:
         p_sm = stats[("P", "seconds")][0]
         fast = p_sm is not None and nsm is not None and p_sm <= NOTES_SPEED * nsm
@@ -620,6 +626,13 @@ def _notes_section(scores: Sequence[Score], meta: dict[str, Any], capped: frozen
         out.append(
             f"- P's median seconds at most {NOTES_SPEED:.0%} of N's: P {_num(p_sm, 1)}, N {_num(nsm, 1)}, "
             f"{ratio} of N's ({'holds' if fast else 'does not hold'} here)."
+        )
+        p_tm, n_tm = stats[("P", "input_raw")][0], stats[(NOTES_ARM, "input_raw")][0]
+        few = p_tm is not None and n_tm is not None and p_tm <= NOTES_TOKENS * n_tm
+        tratio = f"{100 * p_tm / n_tm:.1f}%" if p_tm is not None and n_tm else "n/a"
+        out.append(
+            f"- P's median raw input tokens at most {NOTES_TOKENS:.0%} of N's: "
+            f"P {_num(p_tm)}, N {_num(n_tm)}, {tratio} of N's ({'holds' if few else 'does not hold'} here)."
         )
         for w in sets:
             p = _mid([float(c) for c in _notes_correct(scores, "P", w, capped)])

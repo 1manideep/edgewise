@@ -231,7 +231,8 @@ def test_a_conversation_that_hits_the_turn_limit_is_wrong_never_fast(
         "| 0 | 1 |"
     )  # no answer correct, one turn limit hit
     assert rows[f"| {report_v2.NOTES_LABELS['P']}"].endswith("| 1 | 0 |")
-    assert "Proposed bars, Mani to confirm (not approved)" in section
+    assert "Bars of amendment 11, confirmed by Mani on Dec 3 2026." in section
+    assert "raw input tokens at most 10% of N's" in section
 
 
 # A whole set, offline -----------------------------------------------------------------------------------
@@ -301,7 +302,7 @@ def test_an_offline_set_of_n_p_and_e_runs_scores_checks_and_reports(
     assert run_checker(root, scores).open == []
     report = outputs(root, world)["report.md"]
     assert "## Against the notes folder (arm N)" in report
-    assert "- P's median seconds at most 10% of N's: " in report
+    assert "- P's median seconds at most 50% of N's: " in report
     assert "- P's correct answers at least N's, dev: P 4, N 4 (holds here)." in report
 
     # A changed notes folder is a changed set: the manifest's hash refuses it on resume.
