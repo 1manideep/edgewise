@@ -112,6 +112,34 @@ class Source(Protocol):
         ...
 
 
+class Extras(Protocol):
+    """What a lifecycle build (``tiles_life``) adds around the plain steps. ``build`` calls these in order
+    and does nothing else with them; with no ``extras`` the build is exactly the plain one, so a store with
+    no lifecycle gives the same tiles and the same map, byte for byte."""
+
+    def after_rows(self, ids: Sequence[str], labels: Sequence[str], rows: Rows, cost: Costs) -> None:
+        """The region's walkable rows and costs are known; nothing is written yet."""
+        ...
+
+    def write(self, work: Path, say: Callable[[str], None]) -> None:
+        """Write extra files (a history set) into the staging folder, after the tiles passed their gate."""
+        ...
+
+    def check(self, work: Path, ids: Sequence[str], labels: Sequence[str]) -> list[str]:
+        """The extra gate: the failures it finds (none when the build may go on)."""
+        ...
+
+    def control(self) -> bool:
+        """True when a doctored copy of the extras fails ``check``'s rules, as the gate's control must."""
+        ...
+
+    def header(self) -> dict[str, Any]: ...
+
+    def binding(self) -> dict[str, str]: ...
+
+    def sections(self) -> dict[str, bytes]: ...
+
+
 # Sources ----------------------------------------------------------------------------------------------------
 
 
@@ -841,6 +869,7 @@ class BuildReport:
     seconds: dict[str, float] = field(default_factory=dict)
     peak_rss_mb: float = 0.0
     gate: dict[str, Any] = field(default_factory=dict)
+    life: dict[str, Any] = field(default_factory=dict)  # a lifecycle build's header (tiles_life)
 
 
 def _peak_rss_mb() -> float:
@@ -861,11 +890,13 @@ def build(
     keep: int = 2,
     log: Callable[[str], None] | None = None,
     jobs: int = COMPACT_JOBS,
+    extras: Extras | None = None,
 ) -> BuildReport:
     """Cut ``source``'s region into a tile set under ``root`` and make it ``root/current`` (see the
     module docstring). ``embedder`` computes the vectors of members that carry none (allowed sources
-    only). ``cli`` is the ``relate`` tool to compact tiles with, ``jobs`` clones at a time. Fails, swapping
-    nothing, when the gate or its control fails."""
+    only). ``cli`` is the ``relate`` tool to compact tiles with, ``jobs`` clones at a time. ``extras`` is a
+    lifecycle build's addition (``tiles_life``). Fails, swapping nothing, when the gate or its control
+    fails."""
     say = log or (lambda _msg: None)
     p = params or Params()
     scope = source.scope
@@ -897,6 +928,8 @@ def build(
         rows = build_rows(ids, labels, source.links(), walkable(scope), sorted(scope.all_types))
         rep.entries, rep.links_read, rep.self_links = len(rows.to), rows.links_read, rows.self_links
         cost = costs(rows, n, p)
+        if extras is not None:
+            extras.after_rows(ids, labels, rows, cost)
         rep.hub_cap = cost.hub_cap
         rep.max_degree = max(cost.degree, default=0)
         lap("rows")
@@ -1073,6 +1106,15 @@ def build(
             raise BuildError("the leak gate failed: " + "; ".join(g.failures[:5]))
         if not g.control_caught:
             raise BuildError("the leak gate's control was not caught: the gate cannot be trusted")
+        if extras is not None:
+            extras.write(work, say)
+            failures = extras.check(work, ids, labels)
+            rep.gate["life_failures"] = failures[:20]
+            if failures:
+                raise BuildError("the lifecycle gate failed: " + "; ".join(failures[:5]))
+            if not extras.control():
+                raise BuildError("the lifecycle gate's control was not caught: the gate cannot be trusted")
+            lap("life gate")
 
         _write_map(
             work,
@@ -1088,8 +1130,11 @@ def build(
             p,
             items_per_tile,
             hub_chunk,
+            extras,
         )
         rep.map_bytes = (work / MAP_NAME).stat().st_size
+        if extras is not None:
+            rep.life = extras.header()
         for f in work.glob("*.spool"):
             f.unlink()
         lap("map")
@@ -1122,6 +1167,7 @@ def _write_map(
     p: Params,
     items_per_tile: int,
     hub_chunk: int,
+    extras: Extras | None = None,
 ) -> None:
     scope = source.scope
     schema = scope.schema
@@ -1155,6 +1201,9 @@ def _write_map(
         "tiles": table,
         "binding": binding,
     }
+    if extras is not None:
+        header["life"] = extras.header()
+        binding.update(extras.binding())
     sections: dict[str, bytes | array[Any]] = {
         "ids": packed_ids.blob,
         "id_off": packed_ids.off,
@@ -1172,6 +1221,9 @@ def _write_map(
         "title_order": title_order,
         "title_first": title_first,
     }
+    if extras is not None:
+        for name, blob in extras.sections().items():
+            sections[name] = blob
     tiles.write_map(folder / MAP_NAME, header, sections)
 
 
@@ -1198,6 +1250,7 @@ def swap(root: Path, folder: Path, *, keep: int = 2) -> None:
 __all__ = [
     "BuildError",
     "BuildReport",
+    "Extras",
     "GateReport",
     "Item",
     "JsonlSource",
