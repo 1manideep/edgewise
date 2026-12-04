@@ -52,6 +52,7 @@ CREW = ROOT / "bench" / "v2" / "scope-crew.toml"
 # The rule with the most members on the test workspace: ten nodes at depths 0 to 6.
 WIDE = "the same rule without its exclude walks in"
 ALL_AT_ONCE = 10**9  # a commit size no test region reaches: the one transaction
+ENV = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)])}  # for child processes
 
 
 # The graph a store holds ------------------------------------------------------------------------------
@@ -456,6 +457,13 @@ def test_a_failure_at_any_step_leaves_the_old_region_or_the_new_one_whole(
                 seen.append(now == (after_dump, after_view))
                 with pytest.raises(StoreError, match=r"locked|cannot open"):
                     Store.open(dry)
+                if len(seen) == 1:  # and from another process, once
+                    code = f"from edgewise import Store; Store.open({str(dry)!r})"
+                    other = subprocess.run(
+                        [sys.executable, "-c", code], env=ENV, capture_output=True, text=True
+                    )
+                    assert other.returncode != 0
+                    assert "StoreError" in other.stderr
             finally:
                 plug(st, faulty)
 
@@ -546,13 +554,12 @@ def test_a_process_killed_at_any_commit_leaves_the_old_region_or_the_new_one_who
     # Killed before the first, a middle and the last commit of the draft, before the swap commits, and
     # right after it (before its flush).
     kills = sorted({commits[0], commits[len(commits) // 2], commits[-2], swap, swap + 1})
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)])}
     for at in kills:
         path = copy(start, tmp_path / "killed.rl")
         spec = tmp_path / "spec.json"
         spec.write_text(json.dumps({"path": str(path), "at": at}))
         code = f"from tests.test_region_write_chunked import child_main; child_main({str(spec)!r})"
-        proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=ENV, capture_output=True, text=True)
         assert proc.returncode == -signal.SIGKILL, proc.stderr[-2000:]
         with Store.open(path, read_only=False) as st:
             want = before if at <= swap else (after_dump, after_view)
