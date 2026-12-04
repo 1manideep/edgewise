@@ -1093,3 +1093,26 @@ def test_an_unchanged_note_keeps_exactly_the_vector_it_had(world: World) -> None
     assert after["n0.md"] == before["n0.md"]
     assert after["n5.md"] == before["n5.md"]
     assert after["n1.md"] != before["n1.md"]
+
+
+def test_a_store_made_by_import_markdown_is_taken_over_and_its_grants_keep_working(world: World) -> None:
+    from edgewise.graphio import write_store
+
+    world.write("export.md", "# Export design\nHow the export worker streams rows to CSV.")
+    world.write("login.md", "# Login\nPassword reset flow.")
+    write_store(
+        read_markdown(world.notes), world.store, test_schema(), HashEmbedder(DIMS), store_id="imported-1"
+    )
+    g = grant(world)  # issued on the imported store, before any sync ran
+    world.write("falcon.md", "# Falcon\nThe falcon rollout plan.")
+    s = world.syncer().start()
+    result = s.sync_now()
+    assert result is not None
+    assert result.reason == "start"
+    assert result.added == ("Doc:falcon.md",)
+    assert _store_id(world) == "imported-1"
+    with open_walker(world, g) as ew:
+        assert found(ew, "falcon rollout")[0] == "Doc:falcon.md"
+        assert ew.region.id == g.region_id
+    assert receipts(world.home)[0]["resource"] == "edgewise://imported-1"
+    assert verify(world.home.audit_path).ok
