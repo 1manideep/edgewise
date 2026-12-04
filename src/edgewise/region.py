@@ -342,6 +342,11 @@ def fences_for(store: Store, scope: CompiledScope) -> frozenset[str]:
     private S`` line lets that region through that one fence, and no other). Read in one statement, with
     no id list; a fence's link exists only to an item the store holds."""
     lifted = frozenset(scope.select.private) if scope.select is not None else frozenset()
+    return _fenced_but(store, lifted)
+
+
+def _fenced_but(store: Store, lifted: frozenset[str]) -> frozenset[str]:
+    """Every fenced item, less those of a fence whose selector is in ``lifted``."""
     if not lifted:
         return store.fenced_ids()
     out: set[str] = set()
@@ -349,6 +354,72 @@ def fences_for(store: Store, scope: CompiledScope) -> frozenset[str]:
         if fence["selector"] not in lifted:
             out.update(str(i) for i in fence["items"])
     return frozenset(out)
+
+
+def _lifted_by(rule: str) -> frozenset[str]:
+    """The fence selectors a stored rule's ``[region.select]`` lets its region through. A sealed rule (an
+    export's) holds only the digest of its select, so it lifts nothing: an export holds no fence."""
+    select = json.loads(rule).get("select")
+    private = select.get("private") if isinstance(select, dict) else None
+    return frozenset(str(p) for p in private) if isinstance(private, list) else frozenset()
+
+
+def withdrawn_ids(store: Store, home: Home | None) -> frozenset[str]:
+    """The notes the sync has withdrawn from this store and not yet removed (``sync.read_withdrawn``).
+
+    No home, no list: a caller without the owner's home cannot read the signed list. ``SyncError`` is
+    not caught here: a list that does not verify means "refuse", never "nothing withdrawn"."""
+    if home is None:
+        return frozenset()
+    from . import sync  # sync imports this module
+
+    return sync.read_withdrawn(home, store.meta.store_id)
+
+
+def withdrawn_mark(home: Home | None, store_id: str) -> str:
+    """A short digest of the withdrawn list's bytes, for a reader that keeps what it worked out from
+    ``visible_members`` and must drop it when the list changes. Not a check: ``withdrawn_ids`` verifies.
+    Content, not ``stat``: a list rewritten within one clock tick, at the same size, is still seen."""
+    if home is None:
+        return ""
+    from . import sync
+
+    try:
+        return hashlib.sha256(sync.withdrawn_path(home, store_id).read_bytes()).hexdigest()[:16]
+    except FileNotFoundError:
+        return ""
+
+
+def visible_members(
+    store: Store,
+    home: Home | None,
+    stored: Region,
+    *,
+    depth: Mapping[str, int | None] | None = None,
+    lifts: bool = True,
+) -> dict[str, int | None]:
+    """The members of a stored region that a reader may serve: the stored members, less every item a
+    fence keeps out of it (``fences_for``, the fences its own rule lifts excepted) and every note the
+    sync has withdrawn (``withdrawn_ids``). The one meaning of "who is in the region" for the UI's
+    views, the export and the tiles, as the walker reads it. What the stored region already dropped (a
+    fenced start node) stays dropped; its start is ``visible_start`` of this.
+
+    ``depth`` is the stored members when the caller already holds them (checked against the region's
+    digest); otherwise they are read here. ``lifts=False`` honours no lifted fence (for a region whose
+    scope the reader does not know, so no lift can be trusted). Raises ``SyncError`` when the withdrawn
+    list does not verify."""
+    found = dict(members(store, stored.id) if depth is None else depth)
+    lifted = _lifted_by(stored.rule) if lifts else frozenset()
+    hidden = _fenced_but(store, lifted) | withdrawn_ids(store, home)
+    return {n: d for n, d in found.items() if n not in hidden}
+
+
+def visible_start(stored: Region, visible: Collection[str]) -> tuple[str, ...] | None:
+    """The start nodes a stored region names that a reader may serve: those among ``visible``. A start
+    that a fence or the sync took out of the region is not named, however the scope file reads."""
+    if stored.start is None:
+        return None
+    return tuple(s for s in stored.start if s in visible)
 
 
 def compute(store: Store, scope: CompiledScope, *, home: Home | None = None) -> dict[str, int | None]:
@@ -1123,8 +1194,12 @@ __all__ = [
     "remove",
     "route",
     "sealed_rule",
+    "visible_members",
+    "visible_start",
     "who_can_see",
     "why_not",
+    "withdrawn_ids",
+    "withdrawn_mark",
     "withheld",
     "write",
 ]
