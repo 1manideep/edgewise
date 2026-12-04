@@ -409,7 +409,7 @@ def test_any_chunked_write_ends_in_the_region_the_one_transaction_writes(
                 assert not b.run(f"MATCH (g:{DRAFT_LABEL}) RETURN g.id AS id")
 
 
-@pytest.mark.parametrize("commit_links", [500, 5000])
+@pytest.mark.parametrize("commit_links", [500, 3000])  # the crew region has 3,708 members
 def test_world_v2_crew_region_in_pieces_is_the_one_transaction_region(
     v2_store_path: Path, tmp_path: Path, commit_links: int
 ) -> None:
