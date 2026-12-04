@@ -1314,3 +1314,26 @@ def test_shortcuts_never_change_which_chain_wins_or_what_it_costs(case: Any) -> 
             plain_kept = [p for p in connect.typed_paths(g, s, None, 2) if compress(gs, *p) == (p[0], p[1])]
             plain_got = [p for p in got_p if not any(isinstance(e, ShortcutEntry) for e in p[1])]
             assert plain_got == plain_kept
+
+
+def test_a_shortcut_follows_the_type_filter_and_the_uses_cap_as_its_links_would() -> None:
+    g = _team()
+    gs = g.with_shortcuts(_person_tickets(g))
+    ana = g.index["Person:ana"]
+
+    def short_ends(types: frozenset[str] | None, uses: dict[str, int] | None = None) -> list[str]:
+        paths = connect.typed_paths(gs, ana, types, 1, uses=uses)
+        return [g.ids[n[-1]] for n, s in paths if isinstance(s[-1], ShortcutEntry)]
+
+    tickets = ["Ticket:QRY-12", "Ticket:QRY-49", "Ticket:QRY-51"]
+    assert short_ends(frozenset({"MEMBER_OF", "IN_PROJECT"})) == tickets  # every link's type is asked for
+    assert short_ends(frozenset({"~person-tickets"})) == tickets  # the shortcut is asked for by name
+    assert short_ends(frozenset({"MEMBER_OF"})) == []  # one of its links is not asked for
+    assert short_ends(frozenset({"MEMBER_OF", "IN_PROJECT"}), uses={"MEMBER_OF": 0}) == []  # capped
+    # The direction rule reads its links one by one: after a shortcut that walked IN_PROJECT backwards, a
+    # path may not walk IN_PROJECT forwards (QRY-49 -IN_PROJECT-> QRY would revisit QRY anyway, so the
+    # check is on what is offered: no path holds IN_PROJECT both ways).
+    for _, steps in connect.typed_paths(gs, ana, None, 3):
+        flat = [x for e in steps for x in (e.legs if isinstance(e, ShortcutEntry) else (e,))]
+        ways = {x.back for x in flat if x.type == "IN_PROJECT"}
+        assert len(ways) <= 1
