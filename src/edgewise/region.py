@@ -57,6 +57,15 @@ if TYPE_CHECKING:
     from .lifecycle.compile import SelectSpec
 
 WRITE_BATCH = 5000
+# Link changes per commit when a region is written in pieces (about 13 MB by the store's own 256-byte
+# estimate, a quarter of its commit budget). A write whose old and new links together fit stays one
+# transaction, statement for statement as before.
+COMMIT_LINKS = 50_000
+# The two labels a region written in pieces uses besides ``EwRegion``. No reader matches them: the
+# draft is the region being written, the spare is its previous copy, kept so the next write patches it
+# instead of deleting its links one by one (the cost of a supernode in Relate).
+DRAFT_LABEL = "EwRegionDraft"
+SPARE_LABEL = "EwRegionSpare"
 REFRESH = "The region is older than the data: run edgewise region refresh."
 # A region's link to each item a fence kept out of it when it was written (``refresh --widen``).
 WITHHOLDS = "WITHHOLDS"
@@ -584,14 +593,22 @@ def write(
     sealed: bool = False,
     held: bool = False,
     withheld: Iterable[str] = (),
+    commit_links: int = COMMIT_LINKS,
 ) -> Region:
-    """Write (or rewrite) the region for ``scope`` in one transaction. The store must be writable.
+    """Write (or rewrite) the region for ``scope``, all or nothing. The store must be writable.
 
     ``sealed`` stores the rule with what an export must not name sealed (``sealed_rule``): an export
     does, because it holds none of what the exclude reaches. ``held`` seals it as a region checked by
     what the file holds. Only start nodes that are members are listed (a fenced one is not). ``withheld`` is
     what fences keep out of it now (a ``WITHHOLDS`` link each, to the items the store holds), so a
-    later ``refresh`` knows which joiners a lifted fence released."""
+    later ``refresh`` knows which joiners a lifted fence released.
+
+    A region whose old and new links fit in one commit (``commit_links`` link changes) is written in one
+    transaction, as it always was. A bigger one is written into a hidden draft in commits of at most
+    ``commit_links`` link changes, checked, and made the region by one small commit that swaps two
+    labels (``_write_staged``): until that commit every reader sees the old region whole, and after it
+    the new one whole. A failure or a kill at any point before the swap leaves the old region exactly as
+    it was."""
     if store.read_only:
         raise RegionError("Open the store for writing to add a region.")
     # The start nodes kept on the region (and linked by STARTS_AT) are those that are members: all of
@@ -612,6 +629,20 @@ def write(
     store.run(
         f"CREATE CONSTRAINT {REGION_LABEL}_id IF NOT EXISTS FOR (g:{REGION_LABEL}) REQUIRE g.id IS UNIQUE"
     )
+    kept_out = frozenset(withheld)
+    changes = _links_of(store, REGION_LABEL, region.id) + len(members) + len(region.start or ())
+    changes += len(kept_out - set(members))
+    if changes > commit_links or _hidden(store, region.id):
+        _write_staged(store, region, members, kept_out, commit_links)
+    else:
+        _write_one(store, region, members, kept_out)
+    return region
+
+
+def _write_one(
+    store: Store, region: Region, members: Mapping[str, int | None], withheld: Iterable[str]
+) -> None:
+    """``write`` in one transaction: every statement exactly as before chunked writes existed."""
     with store.transaction():
         store.run(f"MATCH (g:{REGION_LABEL} {{id: $id}}) DETACH DELETE g", {"id": region.id})
         store.run(
@@ -654,7 +685,243 @@ def write(
                     f"MATCH (n:{label} {{_id: wid}}) CREATE (g)-[:{WITHHOLDS}]->(n)",
                     {"rid": region.id, "ids": ids[i : i + WRITE_BATCH]},
                 )
-    return region
+
+
+def _links_of(store: Store, label: str, region_id: str) -> int:
+    """How many links the node ``label`` of ``region_id`` has out (SEES, STARTS_AT and WITHHOLDS)."""
+    rows = store.run(f"MATCH (:{label} {{id: $id}})-[r]->() RETURN count(r) AS n", {"id": region_id})
+    return int(rows[0]["n"]) if rows else 0
+
+
+def _count(store: Store, label: str, region_id: str) -> int:
+    rows = store.run(f"MATCH (g:{label} {{id: $id}}) RETURN count(g) AS n", {"id": region_id})
+    return int(rows[0]["n"]) if rows else 0
+
+
+def _hidden(store: Store, region_id: str) -> bool:
+    """Whether ``region_id`` has a hidden copy: a draft a write left part way, or a spare."""
+    return any(_count(store, label, region_id) for label in (DRAFT_LABEL, SPARE_LABEL))
+
+
+def _flush(store: Store) -> None:
+    """Fold what the connection has committed into the store. Relate keeps each commit's link changes
+    in an overlay that every later change at the same node reads, so without this the links of one big
+    node cost more the more there are (1.19M SEES links: 61 s flushed after each commit, against about
+    270 s estimated without, measured to 400k). It changes no data."""
+    store._conn.flush()
+
+
+class _Pieces:
+    """One write in several commits of at most ``limit`` link changes each: ``reserve`` before each
+    statement commits (and flushes) what is open when the statement would pass the limit, and opens a
+    transaction when none is. ``close`` commits the last piece. Inside a failure ``abort`` rolls back
+    the open piece; what earlier pieces committed stays."""
+
+    def __init__(self, store: Store, limit: int) -> None:
+        self._store = store
+        self.limit = max(1, limit)
+        self._used = 0
+        self.commits = 0
+
+    def reserve(self, changes: int) -> None:
+        if self._used and self._used + changes > self.limit:
+            self.close()
+        if not self._used:
+            self._store._writable()
+            self._store._conn.autocommit = False
+        self._used += max(1, changes)
+
+    def close(self) -> None:
+        if not self._used:
+            return
+        conn = self._store._conn
+        try:
+            conn.commit()
+        finally:
+            conn.autocommit = True
+        self._used = 0
+        self.commits += 1
+        _flush(self._store)
+
+    def abort(self) -> None:
+        conn = self._store._conn
+        if self._used:
+            self._used = 0
+            try:
+                conn.rollback()
+            finally:
+                conn.autocommit = True
+
+
+def _write_staged(
+    store: Store,
+    region: Region,
+    members: Mapping[str, int | None],
+    withheld: Iterable[str],
+    commit_links: int,
+) -> None:
+    """``write`` for a region too big for one commit: patch a hidden draft, check it, swap it in.
+
+    The draft is the region's own draft from a write that stopped part way, else its spare (the copy the
+    last such write swapped out), else a new empty node; readers match none of them (``EwRegion`` only).
+    Its properties are set and its links are made exactly the target's by difference, in commits of at
+    most ``commit_links`` link changes, flushed after each. It is then read back and must be the target
+    exactly. One last commit swaps two labels: the live region becomes the spare, the draft the region.
+    Nothing is written after that commit, so a failure anywhere stops before it and leaves the old
+    region untouched; the draft stays hidden and the next write starts from it."""
+    _draft(store, region.id, commit_links)
+    want = _target(store, region, members, withheld)
+    pieces = _Pieces(store, commit_links)
+    try:
+        pieces.reserve(1)
+        store.run(
+            f"MATCH (g:{DRAFT_LABEL} {{id: $id}}) SET g = $props", {"id": region.id, "props": _props(region)}
+        )
+        for link, target in want.items():
+            _patch(store, region.id, link, target, pieces)
+        pieces.close()
+    except BaseException:
+        pieces.abort()
+        raise
+    _check(store, region, want)
+    with store.transaction():
+        store.run(
+            f"MATCH (g:{REGION_LABEL} {{id: $id}}) REMOVE g:{REGION_LABEL} SET g:{SPARE_LABEL}",
+            {"id": region.id},
+        )
+        swapped = store.run(
+            f"MATCH (g:{DRAFT_LABEL} {{id: $id}}) REMOVE g:{DRAFT_LABEL} SET g:{REGION_LABEL} "
+            "RETURN count(*) AS n",
+            {"id": region.id},
+        )
+        if int(swapped[0]["n"]) != 1:
+            raise RegionError(f"The region {region.id} has no single draft to swap in.")
+    _flush(store)
+
+
+def _props(region: Region) -> dict[str, Any]:
+    return {
+        "id": region.id,
+        "scope": region.scope,
+        "rule": region.rule,
+        "rule_digest": region.rule_digest,
+        "start": list(region.start) if region.start is not None else None,
+        "depth": region.depth,
+        "members": region.members,
+        "members_digest": region.members_digest,
+    }
+
+
+def _draft(store: Store, region_id: str, commit_links: int) -> None:
+    """Leave exactly one ``EwRegionDraft`` node for ``region_id`` and no spare: the draft a stopped write
+    left, else the spare relabelled, else a new one. This code never makes two hidden copies of one id;
+    if it finds them anyway (more than one of a kind, or a draft beside a spare), it sweeps the extra
+    ones, which only costs time."""
+    drafts, spares = _count(store, DRAFT_LABEL, region_id), _count(store, SPARE_LABEL, region_id)
+    if drafts > 1:
+        _sweep(store, DRAFT_LABEL, region_id, commit_links)
+        drafts = 0
+    if spares > 1 or (spares and drafts):
+        _sweep(store, SPARE_LABEL, region_id, commit_links)
+        spares = 0
+    if drafts:
+        return
+    with store.transaction():
+        if spares:
+            store.run(
+                f"MATCH (g:{SPARE_LABEL} {{id: $id}}) REMOVE g:{SPARE_LABEL} SET g:{DRAFT_LABEL}",
+                {"id": region_id},
+            )
+        else:
+            store.run(f"CREATE (g:{DRAFT_LABEL}) SET g.id = $id", {"id": region_id})
+    _flush(store)
+
+
+def _sweep(store: Store, label: str, region_id: str, commit_links: int) -> None:
+    """Delete every node ``label`` of ``region_id`` (never a live region), its links first, in commits
+    of at most ``commit_links`` links."""
+    assert label != REGION_LABEL
+    while True:
+        rows = store.run(
+            f"MATCH (:{label} {{id: $id}})-[r]->() WITH r LIMIT $k DELETE r RETURN count(*) AS n",
+            {"id": region_id, "k": commit_links},
+        )
+        _flush(store)
+        if not rows or int(rows[0]["n"]) == 0:
+            break
+    store.run(f"MATCH (g:{label} {{id: $id}}) DELETE g", {"id": region_id})
+
+
+def _target(
+    store: Store, region: Region, members: Mapping[str, int | None], withheld: Iterable[str]
+) -> dict[str, dict[str, int | None]]:
+    """The links the region must have, by type: each target id to the link's depth (None but on SEES).
+    ``WITHHOLDS`` goes only to the withheld items the store holds, as ``_write_one`` links them."""
+    held_out = sorted(set(withheld) - set(members))
+    return {
+        "SEES": dict(members),
+        "STARTS_AT": dict.fromkeys(region.start or ()),
+        WITHHOLDS: dict.fromkeys(_present(store, held_out)),
+    }
+
+
+def _held(store: Store, label: str, region_id: str, link: str) -> tuple[dict[str, int | None], set[str]]:
+    """The links ``link`` of the node ``label`` of ``region_id``: target id to depth, and the ids linked
+    more than once."""
+    rows = store.run(
+        f"MATCH (:{label} {{id: $id}})-[s:{link}]->(n) RETURN n._id AS id, s.depth AS depth",
+        {"id": region_id},
+    )
+    have: dict[str, int | None] = {}
+    twice: set[str] = set()
+    for r in rows:
+        n = str(r["id"])
+        if n in have:
+            twice.add(n)
+        have[n] = int(r["depth"]) if r["depth"] is not None else None
+    return have, twice
+
+
+def _patch(store: Store, region_id: str, link: str, want: Mapping[str, int | None], pieces: _Pieces) -> None:
+    """Make the draft's ``link`` links exactly ``want``: drop the extra ones (and every link to an id
+    linked twice), set the SEES depths that differ, add the missing ones. Every statement's row count is
+    checked, so a member that left the store fails the write as ``_write_one`` does."""
+    have, twice = _held(store, DRAFT_LABEL, region_id, link)
+    drop = sorted((set(have) - set(want)) | twice)
+    moved = sorted(n for n in want if n in have and n not in twice and have[n] != want[n])
+    add = sorted((set(want) - set(have)) | (twice & set(want)))
+    depth = " SET s.depth = row.depth" if link == "SEES" else ""
+    steps = (
+        (drop, f"MATCH (g)-[s:{link}]->(n) DELETE s RETURN count(DISTINCT n) AS n"),
+        (moved, f"MATCH (g)-[s:{link}]->(n){depth} RETURN count(*) AS n"),
+        (add, f"CREATE (g)-[s:{link}]->(n){depth} RETURN count(*) AS n"),
+    )
+    batch = min(WRITE_BATCH, pieces.limit)  # so no commit holds more than ``limit`` link changes
+    for ids, tail in steps:
+        for label, group in _by_label(store, ids).items():
+            for i in range(0, len(group), batch):
+                rows = [{"id": n, "depth": want.get(n)} for n in group[i : i + batch]]
+                pieces.reserve(len(rows))
+                done = store.run(
+                    f"MATCH (g:{DRAFT_LABEL} {{id: $rid}}) UNWIND $rows AS row "
+                    f"MATCH (n:{label} {{_id: row.id}}) {tail}",
+                    {"rid": region_id, "rows": rows},
+                )
+                if int(done[0]["n"]) != len(rows):
+                    raise RegionError(f"A {label} member left the store while its region was written.")
+
+
+def _check(store: Store, region: Region, want: Mapping[str, Mapping[str, int | None]]) -> None:
+    """The draft must be exactly the region: its properties, and each link type's targets (and SEES
+    depths), with no target linked twice. Read back from the store, not from what was sent."""
+    rows = store.run(f"MATCH (g:{DRAFT_LABEL} {{id: $id}}) RETURN g {{.*}} AS g", {"id": region.id})
+    props = {k: v for k, v in _props(region).items() if v is not None}
+    if len(rows) != 1 or dict(rows[0]["g"]) != props:
+        raise RegionError(f"The draft of the region {region.id} does not hold its properties.")
+    for link, target in want.items():
+        have, twice = _held(store, DRAFT_LABEL, region.id, link)
+        if twice or have != {n: (d if link == "SEES" else None) for n, d in target.items()}:
+            raise RegionError(f"The draft of the region {region.id} does not hold its {link} links.")
 
 
 def load(store: Store, region_id: str) -> Region | None:
@@ -858,6 +1125,10 @@ def remove(store: Store, region_id: str) -> bool:
     rows = store.run(
         f"MATCH (g:{REGION_LABEL} {{id: $id}}) DETACH DELETE g RETURN count(*) AS n", {"id": region_id}
     )
+    # The region's hidden copy (a draft or a spare, ``_write_staged``) goes with it.
+    for label in (DRAFT_LABEL, SPARE_LABEL):
+        if _count(store, label, region_id):
+            _sweep(store, label, region_id, COMMIT_LINKS)
     return bool(rows and int(rows[0]["n"]))
 
 
