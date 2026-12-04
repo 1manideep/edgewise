@@ -59,8 +59,8 @@ back, so tracing costs a call its few microseconds of recording and nothing else
 
 from __future__ import annotations
 
+import hashlib
 import math
-import os
 import re
 import secrets
 import time
@@ -303,16 +303,21 @@ class _Hits:
     masked: int = 0
 
 
-Signature = tuple[int, int, int] | None
+Signature = bytes | None
 
 
-def _signature(path: Path) -> Signature:
-    """What a ``stat`` says of a small file that is only ever replaced whole: its inode, size and time."""
+def content_key(path: Path) -> Signature:
+    """What a small file that is only ever replaced whole says now: a digest of its bytes, or None when
+    it is not there. Not its inode, size or time: a coarse clock gives two writes one time, and a file
+    system can hand a freed inode to the next file, so a replaced file of the same size could pass for
+    the old one. The files are a head (under 100 bytes), a link list (hundreds) and the withdrawn list
+    (about 30 bytes an id), so a read and a hash cost 20 to 60 microseconds, and 3 milliseconds for a
+    list of 100,000 ids."""
     try:
-        st = os.stat(path)
+        data = path.read_bytes()
     except OSError:
         return None
-    return st.st_ino, st.st_size, st.st_mtime_ns
+    return hashlib.blake2b(data, digest_size=16).digest()
 
 
 def _history(history: object) -> bool:
@@ -607,7 +612,7 @@ class Edgewise:
         store_id = self.store.meta.store_id
         assert self._head_path is not None
         assert self._withdrawn_path is not None
-        head_sig = _signature(self._head_path)
+        head_sig = content_key(self._head_path)
         if head_sig != self._head_sig:
             head = sync.read_head(home, store_id)
             seq = None if head is None else head[0]
@@ -615,7 +620,7 @@ class Edgewise:
             self._head_sig, self._head_seq = head_sig, seq
             if moved and self.follow_sync and not initial:
                 self._reopen()
-        withdrawn_sig = _signature(self._withdrawn_path)
+        withdrawn_sig = content_key(self._withdrawn_path)
         if withdrawn_sig != self._withdrawn_sig:
             try:
                 ids = sync.read_withdrawn(home, store_id)

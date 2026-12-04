@@ -447,7 +447,7 @@ class Links:
     def __init__(self, home: Home) -> None:
         self.home = home
         self.path = home.root / "links.json"
-        self._seen: tuple[int, int, int] | None = None
+        self._seen: bytes | None = None
         self._links: dict[str, dict[str, str]] = {}
 
     @staticmethod
@@ -455,16 +455,17 @@ class Links:
         return {row["hash"]: row for row in json.loads(raw).get("links", [])}
 
     def _read(self) -> dict[str, dict[str, str]]:
-        """The links, re-read whenever the file is a new one. Every write renames a new file into
-        place, so its inode changes even when two writes land within one tick of the clock."""
+        """The links, re-read whenever the file's bytes are not the ones last read. The bytes decide, not
+        the inode, size or time: a coarse clock gives two writes one time, and a file system can reuse a
+        freed inode, so a link removed and a new one added could leave all three as they were."""
         try:
-            st = self.path.stat()
+            raw = self.path.read_bytes()
         except FileNotFoundError:
             self._seen, self._links = None, {}
             return {}
-        seen = (st.st_ino, st.st_mtime_ns, st.st_size)
+        seen = hashlib.blake2b(raw, digest_size=16).digest()
         if seen != self._seen:
-            self._links = self._parse(self.path.read_text())
+            self._links = self._parse(raw.decode("utf-8"))
             self._seen = seen
         return self._links
 
