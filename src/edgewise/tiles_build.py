@@ -58,7 +58,7 @@ from typing import IO, TYPE_CHECKING, Any, Protocol
 
 import relate
 
-from . import connect, query, tiles
+from . import connect, postings_store, query, region_index, tiles
 from . import region as regions
 from .connect import Params
 from .schema import Schema, vector_property
@@ -870,6 +870,7 @@ class BuildReport:
     peak_rss_mb: float = 0.0
     gate: dict[str, Any] = field(default_factory=dict)
     life: dict[str, Any] = field(default_factory=dict)  # a lifecycle build's header (tiles_life)
+    index: dict[str, Any] = field(default_factory=dict)  # the saved keyword postings (region_index.Ahead)
 
 
 def _peak_rss_mb() -> float:
@@ -891,12 +892,20 @@ def build(
     log: Callable[[str], None] | None = None,
     jobs: int = COMPACT_JOBS,
     extras: Extras | None = None,
+    index_dir: str | Path | None = None,
 ) -> BuildReport:
     """Cut ``source``'s region into a tile set under ``root`` and make it ``root/current`` (see the
     module docstring). ``embedder`` computes the vectors of members that carry none (allowed sources
     only). ``cli`` is the ``relate`` tool to compact tiles with, ``jobs`` clones at a time. ``extras`` is a
     lifecycle build's addition (``tiles_life``). Fails, swapping nothing, when the gate or its control
-    fails."""
+    fails.
+
+    ``index_dir`` is the folder of saved keyword postings the region's walkers read (``postings_store``:
+    ``<home>/index`` for a walker of that home; ``EDGEWISE_INDEX_DIR`` wins over it, and ``off`` in either
+    place saves nothing). With one, the members' search texts are spooled as they stream past, and after
+    the swap each keyword arm of the region is built and saved there (``region_index.Ahead``), so a
+    walker's first search maps it: ``index`` in the report says what was saved, ``seconds["index"]`` what it
+    cost. A failure there is reported, never fatal: the new tile set is already in place."""
     say = log or (lambda _msg: None)
     p = params or Params()
     scope = source.scope
@@ -914,6 +923,7 @@ def build(
     root.mkdir(parents=True, exist_ok=True)
     sets = root / "sets"
     sets.mkdir(exist_ok=True)
+    ahead = _ahead(scope, root, index_dir)
     work = Path(tempfile.mkdtemp(prefix=".staging-", dir=sets))
     try:
         ids = source.members()
@@ -959,6 +969,8 @@ def build(
             given += 1
             rep.vectors += len(packed)
             spool.add(int(plan.tile_of[u]), (int(plan.tile_of[u]), u, node_id, dict(props), packed))
+            if ahead is not None:
+                ahead.add(labels[u], node_id, props)
 
         def embed_pending() -> None:
             if embedder is None or not pending:
@@ -1148,9 +1160,31 @@ def build(
         lap("swap")
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
+        if ahead is not None:
+            ahead.close()
         raise
+    if ahead is not None:
+        try:
+            rep.index = ahead.finish(say)
+        except Exception as e:  # the tile set is in place; a walker builds what was not saved
+            rep.index = {"folder": str(ahead.folder.root), "error": f"{type(e).__name__}: {e}"}
+            say(f"index: not saved ({rep.index['error']})")
+        finally:
+            ahead.close()
+        lap("index")
     rep.peak_rss_mb = _peak_rss_mb()
     return rep
+
+
+def _ahead(scope: CompiledScope, root: Path, index_dir: str | Path | None) -> region_index.Ahead | None:
+    """The hook that saves the region's keyword postings for its walkers, or None when saving is off
+    (``postings_store.resolve``) or the store's analyzer is not ``english`` (the only one with postings).
+    Its spool is a private folder beside the tile sets, deleted when the build ends."""
+    folder = postings_store.resolve(index_dir)
+    if folder is None or scope.schema.store.analyzer != "english":
+        return None
+    spool = Path(tempfile.mkdtemp(prefix=".index-", dir=root))
+    return region_index.Ahead(scope, postings_store.at(folder), spool)
 
 
 def _write_map(
