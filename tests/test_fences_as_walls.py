@@ -15,6 +15,7 @@ on random worlds, rules, depths and fences (``EDGEWISE_WALLS_EXAMPLES`` cases ea
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -63,12 +64,22 @@ COMMIT = "Commit:a1b2c3d"
 BRIDGE_TICKET = "Ticket:ATL-1"
 
 # The regions the workspace stores, as the code before walls computed them (8a172d0, no fence in the
-# store): members digest and member count. A store with no fence must give exactly these.
+# store): members digest, a digest of every member with its depth (``depths_digest``), and the member
+# count. A store with no fence must give exactly these.
 BEFORE_WALLS = {
-    "no-people": ("0b1fc6ab976be249cd860b9531d3ae0836665796e8bb3f20156820cea9ff3260", 10),
-    "open": ("0c7670bd4ff0498bda5ae99cac0485e6cbf50b8665495f63db824a908cbf6653", 13),
-    "project-only": ("e4412cbe65a6e0ca6bb70112b03244535fa87e6dc6fc009ae1916680ebdca480", 7),
+    "no-people": ("0b1fc6ab976be249cd860b9531d3ae0836665796e8bb3f20156820cea9ff3260", "c1f8f521d3774f31", 10),
+    "open": ("0c7670bd4ff0498bda5ae99cac0485e6cbf50b8665495f63db824a908cbf6653", "acbfb99b3b6698b5", 13),
+    "project-only": (
+        "e4412cbe65a6e0ca6bb70112b03244535fa87e6dc6fc009ae1916680ebdca480",
+        "2c1d24cc508722ce",
+        7,
+    ),
 }
+
+
+def depths_digest(members: Mapping[str, int | None]) -> str:
+    """Every member with its depth, in id order, as 16 hex characters of SHA-256."""
+    return hashlib.sha256(json.dumps(sorted(members.items()), default=str).encode()).hexdigest()[:16]
 
 
 # Helpers -----------------------------------------------------------------------------------------------
@@ -378,7 +389,7 @@ def test_a_store_with_no_fence_gives_the_regions_it_gave_before_walls(store: Pat
         for name in sorted(STORE_SCOPES):
             scope = compile_scope(Scope.load(SCOPES / f"{name}.toml"), st.schema)
             got = region.compute(st, scope)
-            assert (region.members_digest(got), len(got)) == BEFORE_WALLS[name]
+            assert (region.members_digest(got), depths_digest(got), len(got)) == BEFORE_WALLS[name]
             assert region.members(st, scope.region_id) == got
 
 
