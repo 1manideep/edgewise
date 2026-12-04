@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import GraphCanvas, { edgeKey } from "../components/GraphCanvas";
 import { GraphSearch, Legend, NodePanel } from "../components/GraphParts";
 import StarCardBody from "../components/StarCardBody";
-import { ErrorBlock, LoadingBlock, Spinner } from "../components/ui";
+import { EmptyBlock, ErrorBlock, LoadingBlock, Spinner } from "../components/ui";
 import { activeGrant, api, type Agent, type GraphResponse, type SchemaResponse } from "../lib/api";
 import { ON_LINK, withBase } from "../lib/base";
 import { plural } from "../lib/format";
@@ -12,6 +12,7 @@ import { visibleSky } from "../lib/skyView";
 import { graphHref, navigate, SPEEDS, walkParams, type Route } from "../lib/router";
 import { useFetch } from "../lib/useFetch";
 import { useMedia } from "../lib/useMedia";
+import { canDrawSky, NO_WEBGL } from "../lib/webgl";
 
 interface Viewpoint {
   value: string; // "" for the owner, an agent name, or "scope:<id>"
@@ -52,6 +53,7 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
   // On wide screens the toolbar floats over the top of the graph; the graph is fitted below it.
   const [toolbarH, setToolbarH] = useState(() => (window.matchMedia("(min-width: 900px)").matches ? 104 : 0));
 
+  const [skyOk] = useState(canDrawSky);
   const agents = useFetch((s) => api.agents(s), "agents");
   const regions = useFetch((s) => api.regions(s), "regions");
   // A click opens the small card by the star (Mani's 4A); its button opens the full panel.
@@ -193,6 +195,8 @@ export default function GraphScreen({ route, schema }: { route: Route; schema: S
     if (selected && !walkId) setFocus({ id: selected, seq: 1, reveal: true });
   }, [shown, selected, walkId]);
 
+  // Checked before the graph loads: without WebGL 2 the sky can never draw, so say so and what to do.
+  if (!skyOk) return <EmptyBlock title={NO_WEBGL.title}>{NO_WEBGL.line}</EmptyBlock>;
   if (!shown && graph.status === "error") {
     return <ErrorBlock error={graph.error} onRetry={graph.reload} what="the graph" />;
   }

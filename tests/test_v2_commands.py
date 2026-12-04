@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -127,12 +128,23 @@ def test_the_template_has_twelve_blank_questions(tmp_path: Path) -> None:
     assert len(re.findall(r"^\[\[question\]\]$", sealed.template(), re.M)) == 12
 
 
-def test_a_file_inside_the_repository_is_refused(tmp_path: Path) -> None:
+def test_a_file_inside_the_repository_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = _file(tmp_path)
     found = sealed.check_file(path, expect=4, roots=[tmp_path])
     assert not found.ok
     assert "inside the repository" in found.errors[0]
-    assert sealed.inside_repo(ROOT / "README.md") is not None
+    # A repository of its own, so the test holds in a checkout, a downloaded ZIP or a git archive alike.
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+    monkeypatch.chdir(repo)
+    assert sealed.inside_repo(repo / "README.md") == repo.resolve()  # the working folder's repository
+    assert sealed.inside_repo(tmp_path / "elsewhere" / "sealed.toml") is None
+    # The package's own checkout counts from any working folder.
+    (repo / "pyproject.toml").write_text("")
+    monkeypatch.setattr(sealed, "__file__", str(repo / "src" / "edgewise" / "bench" / "sealed.py"))
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")
+    assert sealed.inside_repo(repo / "README.md") == repo.resolve()
 
 
 @pytest.mark.parametrize(
@@ -257,12 +269,16 @@ def test_seal_command_reports_errors(tmp_path: Path) -> None:
     assert "error: found 4 questions; expected 12" in result.output
 
 
-def test_seal_template_command(tmp_path: Path) -> None:
+def test_seal_template_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = CliRunner()
     path = tmp_path / "mine.toml"
     assert runner.invoke(app, ["bench", "seal-template", str(path)]).exit_code == 0
     assert path.read_text() == sealed.template()
     assert runner.invoke(app, ["bench", "seal-template", str(path)]).exit_code == 1
-    inside = runner.invoke(app, ["bench", "seal-template", str(ROOT / "never.toml")])
+    # Inside a repository (one of its own, so this holds outside a checkout too) it writes nothing.
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+    monkeypatch.chdir(repo)
+    inside = runner.invoke(app, ["bench", "seal-template", str(repo / "never.toml")])
     assert inside.exit_code == 1
-    assert not (ROOT / "never.toml").exists()
+    assert not (repo / "never.toml").exists()

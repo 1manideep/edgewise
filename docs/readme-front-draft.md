@@ -36,7 +36,7 @@ Bench v2, `claude-sonnet-5-5`, 3 runs, [[PENDING: bench-v2: question counts]] qu
 |---|---|---|---|
 | **1. In your browser** | Open [[PENDING: explorer: GitHub Pages URL, after Mani's OK]] | Relate 1.5.0, compiled to WebAssembly, loads the demo store in the tab. Pick the scope `no-people` and question q16, press **Walk**. The agent finds the ticket, asks for its assignee, and is refused: people are outside its grant. Open **Receipts**, press **Edit one in a copy**, and the chain breaks at the entry you changed. | 2.8 MB on the first visit; ready in 0.9 s on a 50 Mbit/s line ([measured](docs/specs/browser-explorer.md#9-browser-measurements)) |
 | **2. In your own client** | Add a demo link to Claude or Gemini (below) and ask: [[PENDING: engine-v2: the demo question for quinn on world v2]] | The answer, the ids it rests on, and a plain "I can't see that" for the part outside the agent's region. Watch the walk draw itself at [[PENDING: relay-v1: hosted status UI URL]]. | [[PENDING: relay-v1: measured time from adding the link to the first answer]] |
-| **3. On your machine** | `uvx --from git+[[PENDING: Mani: public repo URL]] edgewise demo` | The status UI at http://127.0.0.1:7470: the night sky, each demo agent's region, and a few walks to replay. No keys, no account. The first run downloads a 64 MB embedding model once. | [[PENDING: judge's path CI, unassigned: measured time on a fresh clone]] |
+| **3. On your machine** | `uvx --from git+https://github.com/1manideep/edgewise edgewise demo` | The status UI at http://127.0.0.1:7470: the night sky, each demo agent's region, and a few walks to replay. No keys, no account. The first run downloads a 64 MB embedding model once. | [[PENDING: judge's path CI, unassigned: measured time on a fresh clone]] |
 
 **Demo links.** One per demo agent. The service calls no model: your own Claude or Gemini does the thinking, on your own account. Every name and fact behind these links is invented ([data/NAMES.md](data/NAMES.md)).
 
@@ -177,7 +177,7 @@ Recorded from the UI's replay mode (`?replay=<walk id>&speed=2`), so every take 
 | Pawl simulation on one store with a crew region | engine-v2 and bench-v2; nobody owns it yet | a rerun registered before it runs, as `bench/PAWL-SIM.md` was |
 | hosted base URL, status UI URL, client section anchor | relay-v1 | after the deploy Mani approves |
 | GitHub Pages URL | explorer (on dev) | after Mani approves Pages |
-| public repo URL | Mani | Dec 8 |
+| public repo URL | Mani | filled: https://github.com/1manideep/edgewise (public from about Dec 6) |
 | fresh-clone time | judge's path CI (not yet assigned) | the CI job |
 | video link | Mani, then front-page | YouTube, checked logged out |
 

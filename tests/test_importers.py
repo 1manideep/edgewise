@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from edgewise.graphio import Workspace, dump_store, write_store
 from edgewise.importers.jsonfile import read_json
 from edgewise.importers.markdown import read_markdown
 from edgewise.importers.pawl import PawlClient, PawlError, fetch_pawl, inside_git_repo
-from tests.conftest import DIMS, ROOT, test_schema
+from tests.conftest import DIMS, test_schema
 
 # A made-up board. Nothing here comes from a real Pawl.
 BOARD: dict[str, Any] = {
@@ -138,16 +139,21 @@ def test_pawl_client_checks() -> None:
 
 
 def test_pawl_store_is_refused_inside_a_git_repo(tmp_path: Path) -> None:
-    assert inside_git_repo(ROOT / "data" / "pawl.rl") == ROOT
+    # A repository of its own, so the test holds in a checkout, a downloaded ZIP or a git archive alike.
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+    target = repo / "data" / "pawl.rl"
+    assert inside_git_repo(target) == repo.resolve()
+    assert inside_git_repo(repo / "deep" / "er" / "pawl.rl") == repo.resolve()
     assert inside_git_repo(tmp_path / "x" / "pawl.rl") is None
     out = CliRunner().invoke(
         app,
-        ["import", "pawl", "--out", str(ROOT / "data" / "pawl.rl")],
+        ["import", "pawl", "--out", str(target)],
         env={"PAWL_URL": "https://pawl.example", "PAWL_KEY": "made-up"},
     )
     assert out.exit_code == 1
     assert "Refusing to write a Pawl store inside the git repository" in out.output
-    assert not (ROOT / "data" / "pawl.rl").exists()
+    assert not target.exists()
 
 
 def test_plain_markdown_becomes_linked_docs(tmp_path: Path) -> None:

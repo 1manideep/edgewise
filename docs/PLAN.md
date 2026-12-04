@@ -110,7 +110,7 @@ An edge the grant does not allow is never offered, so an agent cannot ask for it
 **Two benches, the same method.**
 
 1. **Public bench** (anyone can rerun): the made-up workspace, 20 questions with written answers, each tagged with the items it needs. Judges run `edgewise bench` and get the same table.
-2. **Real bench** (counts only, never Pawl's content): a read-only copy of Mani's Pawl board, imported into a local store. Mani writes the questions; Claude builds, runs and reports, and does not write the questions.
+2. **Real bench** (counts only, never Pawl's content): a read-only copy of Mani's Pawl board, imported into a local store. Mani writes the questions; the harness is built, run and reported separately, and never writes a question.
 
 **Arms.** The same model, prompt and question set, run three ways:
 - **A. Typical tools:** `search` and `read_item` over the same data, no graph (what most agents get today).
@@ -141,7 +141,7 @@ An edge the grant does not allow is never offered, so an agent cannot ask for it
 | Thu Dec 3 | Importers: Pawl (read-only API), markdown folder, JSON. The made-up demo workspace and its 20 questions with answers. | `data/demo.rl` committed |
 | Fri Dec 4 | MCP server, stdio and HTTP. Tried in Claude Code and Claude Desktop. | an agent answers a demo question end to end |
 | Sat Dec 5 | The bench runner and its three arms. First public runs. | a table from logs |
-| Sun Dec 6 | Status UI (an Opus agent builds it, per the standing rule). | graph, agents, grants, walks, receipts on screen |
+| Sun Dec 6 | Status UI. | graph, agents, grants, walks, receipts on screen |
 | Mon Dec 7 | Real bench on the Pawl copy, three runs per arm. Fix what it finds. | counts-only results |
 | Tue Dec 8 | Hosted read-only demo endpoint. README on the hackathon's template. Fresh-clone run on another Mac. PyPI release 0.1.0. | a judge's path works with no questions asked |
 | Wed Dec 9 | Final bench runs on the release commit. Demo video, 1 to 2 minutes, story first. Devpost text. | video uploaded |

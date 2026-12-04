@@ -45,7 +45,7 @@ $ edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR
 v2-crew: The rule excludes Project:LDR: it is a start node of the exclude, and a region never enters what its exclude reaches.
 ```
 
-On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run).
+On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run). To look before installing anything, [the browser explorer](#the-browser-explorer) runs Relate itself in a browser tab.
 
 ## Use case
 
@@ -208,7 +208,7 @@ World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 rel
 
 ## The browser explorer
 
-`explorer/` is world v1 (285 nodes) in a web page, on Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0). There is no server and no key: the page loads the store and runs protocol v2 in the tab. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
+`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server, no key, and nothing to install to use the hosted copy. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
 
 Its TypeScript engine is checked call for call against the Python walker: the parity replay compares more than 1,200 calls on every CI run. A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](docs/specs/browser-explorer.md#9-browser-measurements)).
 
@@ -237,20 +237,30 @@ pip install -e .
 edgewise demo
 ```
 
-`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. A warning about unauthenticated requests to the HF Hub, asking for an `HF_TOKEN`, may appear during that download; it is harmless, no token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
+`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
 
-**Use it from Claude Code**, with `edgewise demo` running:
+**Use it from Claude Code**, with `edgewise demo` running. Add both demo links, each under its own name, so you can ask each the same question and compare:
 
 ```bash
-claude mcp add --transport http edgewise-demo http://127.0.0.1:7470/mcp/scoped
+claude mcp add --transport http edgewise-scoped http://127.0.0.1:7470/mcp/scoped
+claude mcp add --transport http edgewise-open http://127.0.0.1:7470/mcp/open
 ```
 
-Then ask Claude Code something like "Which tickets is QRY-49 blocked by?" and watch the walk appear live on the UI's Walks screen. The scoped link can reach only the two crew tickets that block it; the third blocker sits in the private project, outside its region. `/mcp/open` can reach all three. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no private project in it at all, not even as gaps, and its walks and receipts are its own.
+Start `claude` and ask "Using edgewise-scoped, which tickets is QRY-49 blocked by?", then the same with edgewise-open, and watch each walk appear live on the UI's Walks screen. The scoped link can reach only the two crew tickets that block it; the third blocker sits in the private project, outside its region. `/mcp/open` can reach all three. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no private project in it at all, not even as gaps, and its walks and receipts are its own.
 
-**Over stdio**, one grant per server (run it from the repository folder; Claude Code does not activate the virtual environment, so give the absolute path to `edgewise`, here `"$(which edgewise)"` with the environment active):
+The first time Claude Code calls an Edgewise tool, it asks whether to allow it: answer yes, or choose not to be asked again. To ask in one line with no prompt, allow the server's tools up front:
 
 ```bash
-claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo-v2.rl --grant .edgewise/grants/demo-scoped.v2-crew.token
+claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"
+```
+
+`claude mcp list` shows what is added. `claude mcp add` refuses a name that already exists, so to point a name somewhere else, remove it first: `claude mcp remove edgewise-scoped`.
+
+**Over stdio** instead, one grant per server. Run these from the repository folder with the environment active: `$(which edgewise)` and `$PWD` turn into absolute paths, because Claude Code starts the server itself, outside the environment and perhaps in another folder. `edgewise demo` made both grants (in `.edgewise/grants/`); they last 8 hours, and running it again renews them in place. The names here differ from the HTTP ones above, so both kinds can be added side by side:
+
+```bash
+claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.token"
+claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo.v2-open.token"
 ```
 
 **Evidence with the prompt, no tool calls** (the fewest tokens): a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. Issue a grant that allows `brief`, then add the hook to `.claude/settings.json`:
@@ -317,9 +327,11 @@ Five arms on the 30 dev questions, one run each, `claude-sonnet-5-5`, every arm 
 
 Said plainly: on this pilot Edgewise answered fewer questions than A and R, and read 1.76 times A's median input tokens. Judged against the draft bars, E would miss bar 1 (accuracy) and bar 4 (tokens); the pilot report traces every E answer that changed to its transcript, and says what is left to fix. R had 31 safe-mode refusals and 34 missing-index notifications over its 30 conversations. One run cannot tell a two-question difference from noise.
 
-### Public bench v1 (counted)
+### Public bench v1, the first pre-registered test (counted)
 
-The claim: an agent walking typed relationships under a grant answers as well as one with typical search and read tools, while reading less than half the items, and never seeing an item outside its grant. The bar was committed before the first counted run ([bench/PREREGISTRATION.md](bench/PREREGISTRATION.md)), and the table below is generated from the transcripts by `edgewise bench report --update-readme`. This was version 1, with eight tools.
+This was the first pre-registered test, of version 1 on the smaller world v1: the boundary held in every run, but the agent read more than the bar allowed and used about 3.7 times the input tokens of typical tools, which is what [protocol v2](#protocol-v2-five-tools) changed (five tools instead of eight, no begin and end turn per question, and a tool list cut from 2,185 to 986 tokens).
+
+The claim: an agent walking typed relationships under a grant answers as well as one with typical search and read tools, while reading less than half the items, and never seeing an item outside its grant. The bar was committed before the first counted run ([bench/PREREGISTRATION.md](bench/PREREGISTRATION.md)), and the table below is generated from the transcripts by `edgewise bench report --update-readme`.
 
 What the counted runs show, in words: the scoped agent (arm C) answered as many questions correctly as the typical tools (arm A), handed the model fewer items, and let nothing outside its grant reach the model in any run, while arm A handed over people and hidden fields throughout. It did not reach the pre-registered bar of fewer than half of arm A's items, and it used more characters, more input tokens and more time per question than arm A: the Edgewise tools carry a larger fixed description, and a walk takes more steps (begin, find, walk, answer) than search and read. The one miss in arm C is a correct answer ("I couldn't find a commit ... I can't see any commit linked to it") that the pre-registered checker scored as wrong because its wording is not on the checker's list for "none"; it is counted as a miss.
 

@@ -107,3 +107,14 @@ export function propText(v: unknown): string {
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   return JSON.stringify(v);
 }
+
+// World v1's schema names its made-up workspace "pawl-like workspace". That name is inside the schema's
+// digest, which the committed store, the explorer bundle and every v1 bench record carry, so it stays
+// there and only the name on screen changes. Your own store built from that schema keeps its name.
+const V1_SCHEMA_NAME = "pawl-like workspace";
+const V1_SHOWN_NAME = "world v1: one team's made-up tracker";
+
+/** The store's name as the header and the drawer show it. */
+export function storeName(store: { id: string; name: string }): string {
+  return store.id.startsWith("demo-seed-") && store.name === V1_SCHEMA_NAME ? V1_SHOWN_NAME : store.name;
+}

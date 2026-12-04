@@ -534,7 +534,7 @@ The method is public and committed before any result (section 12.5). Results com
 
 ### 12.2 Questions
 - Public: 20 questions in `src/edgewise/demo/questions.toml`, each with: the question, the written answer, the `_id`s the answer needs, and an answer check (exact strings or a short list of facts that must appear). Mix: single hop, two hops, three or more hops, "why" questions, a question whose answer is hidden by the scoped grant (the right answer is "I can't see that"), and a question with no answer in the data.
-- Real: Mani writes them. Claude never writes, edits or adds real-bench questions.
+- Real: Mani writes them. Nobody else writes, edits or adds real-bench questions.
 
 **As built (Dec 3).** `questions.toml` has 20 questions: 4 one-hop, 5 two-hop, 4 three-hop, 3 why, 2 hidden (people questions; under `no-people` the right answer is "I can't see that"), 2 none (the data has no such thing). Each has `facts` (what a correct answer must contain; a list entry means any one of its strings), `none`, `hidden_in`, and a `walk`: the steps a person takes by hand in arm B. `tests/test_demo.py` runs every walk on `data/demo.rl` with the real model, in the open scope (every needed id comes back, within budget) and under `no-people` (every walk works except the two hidden ones, which are refused at the person step). Only people appear in the hidden questions, so arm C can answer every other question.
 
