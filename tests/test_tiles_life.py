@@ -504,6 +504,25 @@ def test_facts_about_ids_the_region_lacks_change_nothing(tmp_path: Path) -> None
 # Tiles answer what the walker answers -----------------------------------------------------------------------
 
 
+def assert_same_graph(g: connect.RegionGraph, o: connect.RegionGraph) -> None:
+    """``g`` (from tiles) and ``o`` (the walker's) walk the same members the same way: by id, every kept
+    member's degree, cost term, hub flag and row (links, directions, costs), and the hub cap and ceiling. The
+    tiles' graph holds the members its set was built with, the walker's every member, so they are compared
+    by id."""
+    assert (g.hub_cap, g.ceiling) == (o.hub_cap, o.ceiling)
+    for u, node_id in enumerate(g.ids):
+        v = o.index[node_id]
+        masked = g.alive is not None and not g.alive[u]
+        assert masked == (o.local(node_id) is None), node_id
+        if masked:  # masked: no links, nothing priced
+            assert not list(connect.row(g, u)), node_id
+            assert (g.degree[u], g.h[u], g.hub[u]) == (0, 0, False), node_id
+            continue
+        assert (g.degree[u], g.h[u], g.hub[u]) == (o.degree[v], o.h[v], o.hub[v]), node_id
+        want = [(o.ids[e.to], e.type, e.back, e.w) for e in connect.row(o, v)]
+        assert [(g.ids[e.to], e.type, e.back, e.w) for e in connect.row(g, u)] == want, node_id
+
+
 def compare(
     source: tiles_build.JsonlSource,
     root: Path,
@@ -521,6 +540,7 @@ def compare(
     try:
         for history in (False, True):
             ob, _ = oracle(source, view, fenced, history=history, params=params)
+            assert_same_graph(tb.graph if not history else tb._history().graph, ob.graph)
             search = oracle_search(source, view, fenced, history)
             for q in qs:
                 want = ob.brief(q, fields=fields, search=search).text
@@ -1538,8 +1558,8 @@ def test_property_a_set_whose_view_moved_answers_what_the_walker_answers_under_t
         # an alias keeps the built view from being empty: a set built under no view carries no one-way index
         built = view_of(src.scope, old, aliases={"the big one": ["Project:BIG"]})
         now = view_of(src.scope, [*old, *extra], succ, aliases={"the big one": ["Project:BIG"]})
-        # a small hub floor, so that pricing the graph again moves hub flags and the ceiling
-        params = connect.Params(hub_min=3) if small_hubs else None
+        # hubs from the 60th percentile up, so that pricing the graph again moves hub flags and the ceiling
+        params = connect.Params(hub_min=1, hub_q=0.6) if small_hubs else None
         build_life(src, work / "r", built, params=params)
         qs = questions_for(tickets, rng) + [f"What blocks {e.partition(':')[2]}?" for e in extra]
         qs += [f"Tell me about {e.partition(':')[2]}" for e in extra]
