@@ -32,7 +32,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import gzip
-import hashlib
 import html
 import json
 import re
@@ -44,9 +43,26 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
 from .._version import __version__
+from .realdata_common import Part, assemble, iter_graph, sha256_file
+from .realdata_common import graph_stats as _graph_stats
+
+__all__ = [
+    "SCHEMA_TOML",
+    "Selection",
+    "abstract_text",
+    "clean_text",
+    "convert",
+    "graph_stats",
+    "input_files",
+    "iter_graph",
+    "main",
+    "normalize_work",
+    "read_works",
+    "sha256_file",
+]
 
 CONVERTER_VERSION = "1"
 SLIM_VERSION = 1
@@ -115,6 +131,8 @@ PART_OF      = { from = ["Topic"], to = ["Project"] }
 MEMBER_OF    = { from = ["Person"], to = ["Project"] }
 """  # noqa: E501
 
+ID_LETTER = {"Paper": "W", "Person": "A", "Venue": "S", "Topic": "T"}
+
 # Short region keys for the subfields of Computer Science (field 17); any other subfield is "SF<id>".
 SUBFIELD_CODES = {
     "1702": "AI",
@@ -138,7 +156,6 @@ _ANY_TAG = re.compile(r"<[^>]*>")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029\ufffe\uffff]")
 _SPACE = re.compile(r"\s+")
 _ABSTRACT_LEAD = re.compile(r"^\s*abstract\s*[:.\-\u2013\u2014]?\s+(?=[A-Z0-9])", re.IGNORECASE)
-_LABEL_LINE = re.compile(r'^"([A-Za-z][A-Za-z0-9_]*)": \[$')
 
 
 # Reading works ---------------------------------------------------------------------------------------
@@ -326,60 +343,6 @@ def read_works(path: Path) -> Iterator[dict[str, Any]]:
 # Writing -----------------------------------------------------------------------------------------------
 
 
-def _dump(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-class _Part:
-    """A temporary file of JSON lines for one label or relationship type."""
-
-    def __init__(self, folder: Path, name: str) -> None:
-        self.path = folder / f"{name}.part"
-        self.count = 0
-        self._file: TextIO = self.path.open("w", encoding="utf-8", newline="\n")
-
-    def write(self, value: Any) -> None:
-        self._file.write(_dump(value) + "\n")
-        self.count += 1
-
-    def close(self) -> None:
-        self._file.close()
-
-
-def _assemble(target: Path, nodes: dict[str, _Part], edges: dict[str, _Part]) -> None:
-    """The final graph file: valid JSON in the canonical shape, one row or pair per line."""
-
-    def section(out: TextIO, parts: dict[str, _Part]) -> None:
-        names = [n for n in sorted(parts) if parts[n].count]
-        for i, name in enumerate(names):
-            out.write(f'"{name}": [\n')
-            with parts[name].path.open(encoding="utf-8") as f:
-                previous: str | None = None
-                for line in f:
-                    if previous is not None:
-                        out.write(previous.rstrip("\n") + ",\n")
-                    previous = line
-                if previous is not None:
-                    out.write(previous.rstrip("\n") + "\n")
-            out.write("]," if i < len(names) - 1 else "]")
-            out.write("\n")
-
-    with target.open("w", encoding="utf-8", newline="\n") as out:
-        out.write('{"nodes": {\n')
-        section(out, nodes)
-        out.write('}, "edges": {\n')
-        section(out, edges)
-        out.write("}}\n")
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(1 << 20):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def region_code(subfield_id: str) -> str:
     return SUBFIELD_CODES.get(subfield_id, f"SF{subfield_id}")
 
@@ -450,9 +413,9 @@ def convert(
     # Pass 2: rows and links.
     with tempfile.TemporaryDirectory(prefix="realdata-", dir=out) as tmp_name:
         tmp = Path(tmp_name)
-        labels = {n: _Part(tmp, f"node-{n}") for n in ("Paper", "Person", "Venue", "Topic", "Project")}
+        labels = {n: Part(tmp, f"node-{n}") for n in ("Paper", "Person", "Venue", "Topic", "Project")}
         rels = {
-            n: _Part(tmp, f"edge-{n}")
+            n: Part(tmp, f"edge-{n}")
             for n in (
                 "CITES",
                 "AUTHORED_BY",
@@ -546,7 +509,7 @@ def convert(
         for part in (*labels.values(), *rels.values()):
             part.close()
         graph = out / "graph.json"
-        _assemble(graph, labels, rels)
+        assemble(graph, labels, rels)
         counts = {
             "nodes": {n: p.count for n, p in sorted(labels.items()) if p.count},
             "edges": {n: p.count for n, p in sorted(rels.items()) if p.count},
@@ -575,145 +538,19 @@ def convert(
     return manifest
 
 
-# Reading a converted graph -----------------------------------------------------------------------------
-
-
-def iter_graph(path: str | Path, batch: int = 10_000) -> Iterator[tuple[str, str, list[Any]]]:
-    """Stream a graph written by ``convert``: ``("nodes", label, rows)`` and ``("edges", type, pairs)`` in
-    batches of at most ``batch``, never holding the whole file. Any file ``edgewise import json`` reads is
-    also valid, but only this converter's one-row-per-line layout streams."""
-    kind = "nodes"
-    name: str | None = None
-    rows: list[Any] = []
-    with Path(path).open(encoding="utf-8") as f:
-        for line in f:
-            line = line.rstrip("\n")
-            if name is None:
-                if line.startswith("}, "):
-                    kind = "edges"
-                    continue
-                match = _LABEL_LINE.match(line)
-                if match:
-                    name = match.group(1)
-                continue
-            if line.startswith("]"):
-                if rows:
-                    yield kind, name, rows
-                name, rows = None, []
-                continue
-            rows.append(json.loads(line[:-1] if line.endswith(",") else line))
-            if len(rows) >= batch:
-                yield kind, name, rows
-                rows = []
-
-
-def _percentile(histogram: Counter[int], q: float) -> int:
-    total = sum(histogram.values())
-    if not total:
-        return 0
-    need = q * (total - 1)
-    seen = 0
-    for value in sorted(histogram):
-        seen += histogram[value]
-        if seen > need:
-            return value
-    return max(histogram)
-
-
-def _summary(histogram: Counter[int], top: str | None = None) -> dict[str, Any]:
-    """Mean, median, p90, p99 and max of a histogram {value: how many}; ``top`` names the node at the max."""
-    total = sum(histogram.values())
-    out: dict[str, Any] = {"with_links": total}
-    if total:
-        out |= {
-            "mean": round(sum(v * c for v, c in histogram.items()) / total, 2),
-            "median": _percentile(histogram, 0.5),
-            "p90": _percentile(histogram, 0.9),
-            "p99": _percentile(histogram, 0.99),
-            "max": max(histogram),
-        }
-    if top:
-        out["max_node"] = top
-    return out
-
-
-def _node(text: str) -> int | str:
-    """A node id's compact key: ``Paper:W123`` is 123; a key that is not a letter and digits stays text."""
-    tail = text.split(":", 1)[1]
-    return int(tail[1:]) if tail[1:].isdigit() else tail
-
-
-def _name(label: str, key: int | str) -> str:
-    return f"{label}:{ID_LETTER[label]}{key}" if isinstance(key, int) else f"{label}:{key}"
-
-
-ID_LETTER = {"Paper": "W", "Person": "A", "Venue": "S", "Topic": "T"}
+# Statistics ----------------------------------------------------------------------------------------------
 
 
 def graph_stats(path: str | Path) -> dict[str, Any]:
     """Counts, degree distributions, text lengths and regions of a graph written by ``convert``, read back
     from the file (so it checks the converter's own counts)."""
-    nodes: Counter[str] = Counter()
-    edges: Counter[str] = Counter()
-    abstract_words: Counter[int] = Counter()
-    title_words: Counter[int] = Counter()
-    region_names: dict[str, str] = {}
-    degree: dict[str, tuple[dict[int | str, int], dict[int | str, int]]] = {}
-    ends: dict[str, tuple[str, str]] = {}
-    in_project: dict[int | str, str] = {}
-    cites: list[tuple[int | str, int | str]] = []
-    for kind, name, rows in iter_graph(path):
-        if kind == "nodes":
-            nodes[name] += len(rows)
-            if name == "Paper":
-                for r in rows:
-                    abstract_words[len(r.get("abstract", "").split())] += 1
-                    title_words[len(r["title"].split())] += 1
-            elif name == "Project":
-                for r in rows:
-                    region_names[r["key"]] = r["name"]
-            continue
-        edges[name] += len(rows)
-        ends.setdefault(name, (rows[0][0].split(":", 1)[0], rows[0][1].split(":", 1)[0]))
-        out_deg, in_deg = degree.setdefault(name, ({}, {}))
-        for a, b in rows:
-            ka, kb = _node(a), _node(b)
-            out_deg[ka] = out_deg.get(ka, 0) + 1
-            in_deg[kb] = in_deg.get(kb, 0) + 1
-            if name == "IN_PROJECT":
-                in_project[ka] = str(kb)
-            elif name == "CITES":
-                cites.append((ka, kb))
-    region_papers = Counter(in_project.values())
-    inside = sum(1 for a, b in cites if in_project.get(a) == in_project.get(b))
-    summaries: dict[str, Any] = {}
-    for rel, (out_deg, in_deg) in sorted(degree.items()):
-        from_label, to_label = ends[rel]
-        sides = {}
-        for side, label, counts in (("out", from_label, out_deg), ("in", to_label, in_deg)):
-            top = max(counts.items(), key=lambda kv: kv[1], default=None)
-            sides[side] = _summary(Counter(counts.values()), _name(label, top[0]) if top else None)
-        summaries[rel] = sides
-    words = sum(w * c for w, c in abstract_words.items())
-    return {
-        "nodes": dict(sorted(nodes.items())),
-        "edges": dict(sorted(edges.items())),
-        "degree": summaries,
-        "text": {
-            "abstract_words": _summary(abstract_words),
-            "title_words": _summary(title_words),
-            "abstract_tokens_estimate_total": round(words * 1.3),
-        },
-        "regions": {
-            code: {"name": region_names.get(code, code), "papers": n}
-            for code, n in region_papers.most_common()
-        },
-        "citations": {
-            "total": len(cites),
-            "inside_same_region": inside,
-            "share_inside_same_region": round(inside / len(cites), 4) if cites else None,
-        },
-    }
+    return _graph_stats(
+        path,
+        text=[("Paper", "abstract"), ("Paper", "title")],
+        region_rel="IN_PROJECT",
+        link_rel="CITES",
+        id_letters=ID_LETTER,
+    )
 
 
 # Command line ------------------------------------------------------------------------------------------

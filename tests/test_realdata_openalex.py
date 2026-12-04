@@ -341,12 +341,17 @@ def test_stats_agree_with_the_converter_and_count_degrees(converted: tuple[Path,
     assert stats["degree"]["AUTHORED_BY"]["in"]["max_node"] == "Person:A1"
     assert stats["degree"]["AUTHORED_BY"]["in"]["max"] == 3
     assert stats["regions"] == {
-        "AI": {"name": "Artificial Intelligence", "papers": 3},
-        "VISION": {"name": "Computer Vision and Pattern Recognition", "papers": 1},
+        "AI": {"name": "Artificial Intelligence", "items": 3},
+        "VISION": {"name": "Computer Vision and Pattern Recognition", "items": 1},
     }
     # W1->W2 crosses regions (AI to VISION), W2->W3 too; the other three stay inside
-    assert stats["citations"] == {"total": 5, "inside_same_region": 3, "share_inside_same_region": 0.6}
-    assert stats["text"]["abstract_words"]["with_links"] == 4
+    assert stats["links"] == {
+        "relationship": "CITES",
+        "total": 5,
+        "inside_same_region": 3,
+        "share_inside_same_region": 0.6,
+    }
+    assert stats["text"]["Paper.abstract_words"]["with_links"] == 4
 
 
 # It is a real Edgewise graph ------------------------------------------------------------------------
