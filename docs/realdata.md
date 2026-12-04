@@ -100,3 +100,19 @@ with `--max-questions-per-site 50000` (the first 50,000 questions of each site, 
 Text length (estimated tokens, 1.3 per word): OpenAlex abstracts have a mean of 202 words (median 197, p90
 274); Stack Exchange question bodies a mean of 158 words (median 116) and answers 169 (median 124).
 Embedding all Stack Exchange text once is about 277M tokens; 1M OpenAlex abstracts about 265M.
+
+## Scale test and known limits
+
+- **Memory at a million works.** A scale test with 1,000,000 invented works (not real data: random text,
+  heavy-tailed citations, 2.56M authorships, 24.2M `CITES` links, a 2.5 GB graph) converted in 254 s with a
+  peak of 562 MB. The real worlds are smaller in links; the memory is set by the id sets, not the text.
+- **Store builds.** The 10k OpenAlex graph builds a store with the 64-dimension hashing embedder in 30 s
+  (`scripts/realdata/build_store.py --hash`). With the real 384-dimension embedder a 10,028-paper store fails
+  on Relate's 256 MB per-commit limit, because `Store.add_nodes` writes one label in one transaction (known
+  from the million-node plan). A million-item store needs the chunked commits of the tiles build, not this
+  script.
+- **OpenAlex needs a key for a million works.** Plain paging stops at 10,000 works per query, which the
+  fetch script works around with month windows; the daily budget without a key is about 190,000 works.
+- **Snapshot files.** The converter reads the snapshot's work records, but if a snapshot omits
+  `referenced_works` (OpenAlex now publishes references as their own entity), the world has no `CITES`
+  links until they are supplied; the API fetch carries them.
