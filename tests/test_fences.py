@@ -11,19 +11,26 @@ mounts the race on the open link's region.
 from __future__ import annotations
 
 import shutil
+import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import HealthCheck, event, given, settings
+from hypothesis import strategies as st
 from starlette.testclient import TestClient
 
 from edgewise import Home, RegionError, Store, hosted, region
 from edgewise.hosted import PublicLinkError, check_public, host_app
+from edgewise.relate_world.leaks import LifeFact
 from edgewise.scope import CompiledScope, Scope, compile_scope
 from edgewise.store import FENCE_LABEL, FENCES
 from tests.conftest import SCOPES, STORE_SCOPES, build_store, test_schema
+from tests.test_life_security import _plant
+from tests.test_property import graphs, scope_texts
+from tests.test_region_rank import _small_world
 
 TWO_TICKETS = """id = "two-tickets"
 labels = ["Project", "Ticket"]
@@ -368,3 +375,53 @@ def test_host_mounts_the_race_and_closes_it(store: Path, tmp_path: Path, no_key:
 def test_host_refuses_a_race_on_given_grants(store: Path, tmp_path: Path) -> None:
     with pytest.raises(PublicLinkError, match="public link's region"):
         host_app(store, Home(tmp_path / "home"), grants={"open": tmp_path / "x.token"}, race=True)
+
+
+# G9 on random worlds, with facts about known ids only ---------------------------------------------------
+
+
+STATUSES = st.sampled_from(["outdated", "live"])
+
+
+def _known_fact(ids: Sequence[str]) -> st.SearchStrategy[LifeFact]:
+    """Lifecycle facts of every kind that names an item, about and to items the store holds (the G9
+    property test also draws ids no store holds, which the store refuses for now)."""
+    some_id = st.sampled_from(list(ids))
+    return st.one_of(
+        st.builds(
+            LifeFact, some_id, st.just("status"), st.just("set"), st.sampled_from(["outdated", "live"])
+        ),
+        st.builds(LifeFact, some_id, st.just("replaced_by"), st.just("set"), some_id),
+        st.builds(LifeFact, some_id, st.just("same_as"), st.just("set"), some_id),
+        st.builds(LifeFact, some_id, st.just("conflict"), st.just("add"), some_id),
+        st.builds(LifeFact, some_id, st.just("tier"), st.just("set"), st.sampled_from(["truth", "draft"])),
+        st.builds(LifeFact, some_id, st.just("lens"), st.just("add"), st.sampled_from(["ops", "eng"])),
+    )
+
+
+@settings(max_examples=80, deadline=None, suppress_health_check=list(HealthCheck))
+@given(world=graphs().flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0]))), data=st.data())
+def test_g9_on_known_ids_facts_never_move_a_member_and_fences_only_subtract(
+    world: tuple[tuple[dict[str, Any], set[Any]], str], data: st.DataObject
+) -> None:
+    (nodes, edges), scope_text = world
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _small_world(Path(tmp) / "g.rl", nodes, edges)
+        scope = compile_scope(Scope.from_toml(scope_text), test_schema())
+        try:
+            before = computed(path, scope)
+        except RegionError:
+            event("region refused: a start node is excluded")
+            return
+        ids = sorted(nodes)
+        if not ids:
+            event("an empty world")
+            return
+        facts = data.draw(st.lists(_known_fact(ids), max_size=30), label="facts")
+        _plant(path, "facts", facts)
+        assert computed(path, scope) == before, "a lifecycle fact moved the region"
+        fenced = data.draw(st.lists(st.sampled_from(ids), unique=True, max_size=4), label="fenced")
+        _plant(path, "fence", fenced=fenced)
+        after = computed(path, scope)
+        assert after == subtracted(before, set(fenced)), "a fence did more than subtract"
+        event(f"facts: {'none' if not facts else 'some'}; fenced members: {len(set(fenced) & set(before))}")
