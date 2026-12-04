@@ -52,6 +52,11 @@ UI_SAMPLES = {
     "/api/agents": "/api/agents",
     "/api/sessions": "/api/sessions",
     "/api/sessions/{session_id}": "/api/sessions/c0111de5",
+    "/api/sessions/{session_id}/trace": "/api/sessions/c0111de5/trace",
+    "/api/lifecycle/{node_id:path}": "/api/lifecycle/Ticket:ATL-1",
+    "/api/rules": "/api/rules",
+    "/api/proposals": "/api/proposals",
+    "/api/memory/{agent}": "/api/memory/mira",
     "/api/receipts": "/api/receipts",
     "/api/audit/verify": "/api/audit/verify",
     "/api/bench/latest": "/api/bench/latest",
@@ -361,3 +366,39 @@ def test_host_and_serve_take_an_allowed_host(
         with TestClient(app, base_url="https://demo.example.com") as c:
             assert c.get("/mcp/nope").status_code != 421
             assert _refused(c.get("/mcp/nope", headers={"host": FOREIGN}))
+
+
+WRITE_SAMPLES = {
+    "/api/write-token": "/api/write-token",
+    "/api/marks": "/api/marks",
+    "/api/rules/apply": "/api/rules/apply",
+    "/api/proposals/{seq}": "/api/proposals/1",
+}
+
+
+def test_the_owners_write_routes_answer_a_foreign_host_with_421_and_a_cross_site_post_with_403(
+    store_path: Path, tmp_path: Path
+) -> None:
+    """``edgewise ui`` builds the app with its write routes. Every one of them sits behind the Host guard
+    (421, empty body, before any route runs) and its 403 for a request another site's page could send,
+    even with the process's own token. A route added without a line here fails the sweep."""
+    home = Home(tmp_path / "ui")
+    app = build_app(store_path, home, scope_dir=SCOPES, bench_dir=None, writes=True)
+    patterns = [r.path for r in _router(app).routes if isinstance(r, Route | Mount)]
+    assert set(WRITE_SAMPLES) <= set(patterns), set(WRITE_SAMPLES) - set(patterns)
+    extra = {p for p in patterns if p not in UI_SAMPLES and p not in WRITE_SAMPLES}
+    assert not extra, f"add a sample path for each new write route: {sorted(extra)}"
+    with TestClient(app, base_url=f"http://{LOCAL}") as c:
+        token = c.get("/api/write-token").json()["token"]
+        for host in (FOREIGN, *LOOKALIKES):
+            for path in WRITE_SAMPLES.values():
+                assert _refused(c.get(path, headers={"host": host})), (host, path)
+                assert _refused(c.post(path, json={}, headers={"host": host, "x-edgewise-token": token})), (
+                    host,
+                    path,
+                )
+        for path in list(WRITE_SAMPLES.values())[1:]:
+            got = c.post(
+                path, json={}, headers={"origin": "http://attacker.example", "x-edgewise-token": token}
+            )
+            assert _refused(got, 403), path
