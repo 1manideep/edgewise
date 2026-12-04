@@ -424,6 +424,13 @@ def test_spans_are_not_part_of_equality_and_nodes_are_hashable() -> None:
     assert len({a, b}) == 1
 
 
+def test_a_date_selector_is_a_range_exactly_when_it_has_an_end() -> None:
+    with pytest.raises(ValueError, match="end date"):
+        SelDate("date", "range", dt.date(2026, 1, 1))
+    with pytest.raises(ValueError, match="end date"):
+        SelDate("date", "before", dt.date(2026, 1, 1), dt.date(2026, 2, 1))
+
+
 def test_item_ids_refuse_what_cannot_be_printed_back() -> None:
     with pytest.raises(ValueError, match="Label:key"):
         ItemId(None, "Doc:x")

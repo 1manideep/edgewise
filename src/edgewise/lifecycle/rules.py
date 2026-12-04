@@ -344,6 +344,10 @@ class SelDate(Node):
     start: dt.date
     end: dt.date | None = None
 
+    def __post_init__(self) -> None:
+        if (self.kind == "range") != (self.end is not None):
+            raise ValueError("a date range has an end date; before and after have none")
+
 
 @dataclass(frozen=True, slots=True)
 class SelWhere(Node):
