@@ -474,9 +474,9 @@ def test_a_busy_tag_is_searched_only_as_far_as_the_quiet_anchors_allow() -> None
     assert got is not None
     assert [c.nodes[0] for c in got] == anchors
     assert g.ids[got[0].nodes[-1]] == "Question:q000"
-    # The full searches read every row the Tag's search reaches; the new join stops that search once it
-    # has settled the four nodes the quiet anchors share (the Tag, q000 and the two people), before a
-    # single answer.
+    # The full searches read every row the Tag's search reaches. The quiet anchors share only the Tag,
+    # q000 and the two people, and the new join stops the Tag's search once none of them it has yet to
+    # settle could meet more cheaply than q000: before a single answer.
     read = sum(mine_rows.reads.values())
     full = sum(their_rows.reads.values())
     assert read * 5 <= full, (read, full)
@@ -515,7 +515,7 @@ def test_a_busy_tag_stops_even_when_the_quiet_anchors_share_nodes_it_never_reach
     tag, anything, default = (g.index[x] for x in (TAG, "Person:anything", "Person:default"))
     anchors = [tag, anything, default]
     # The quiet anchors share the far end of the trail, which the Tag's search never settles (past its
-    # hop cap), so a Tag search that waited for every shared node would run to its very end.
+    # bound or its hop cap), so a Tag search that waited for every shared node would run to its very end.
     limit = g.ceiling + 2 * max(g.h[a] for a in anchors)
     quiet = [set(REF.reach(g, a, limit, g.p.hops)[0]) for a in (anything, default)]
     far = (quiet[0] & quiet[1]) - set(REF.reach(g, tag, limit, g.p.hops)[0])
