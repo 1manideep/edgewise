@@ -59,8 +59,8 @@ back, so tracing costs a call its few microseconds of recording and nothing else
 
 from __future__ import annotations
 
+import hashlib
 import math
-import os
 import re
 import secrets
 import time
@@ -164,6 +164,16 @@ LENS_LABEL = b"edgewise lens name v1"  # the use of a store secret that digests 
 
 class EdgewiseError(Exception):
     """A refused or invalid request. The message is one plain sentence an agent can act on."""
+
+
+class EdgewiseUnavailable(EdgewiseError):
+    """The walker cannot serve now, for a reason only its owner can fix (a region a fence has outrun, a
+    store it cannot open, damaged settings). The message is for the owner, and may hold a count or a path;
+    ``kind`` names the cause; a server tells an agent one fixed sentence per kind, never the message."""
+
+    def __init__(self, message: str, kind: str) -> None:
+        self.kind = kind
+        super().__init__(message)
 
 
 class EdgewiseDenied(EdgewiseError):
@@ -303,16 +313,21 @@ class _Hits:
     masked: int = 0
 
 
-Signature = tuple[int, int, int] | None
+Signature = bytes | None
 
 
-def _signature(path: Path) -> Signature:
-    """What a ``stat`` says of a small file that is only ever replaced whole: its inode, size and time."""
+def content_key(path: Path) -> Signature:
+    """What a small file that is only ever replaced whole says now: a digest of its bytes, or None when
+    it is not there. Not its inode, size or time: a coarse clock gives two writes one time, and a file
+    system can hand a freed inode to the next file, so a replaced file of the same size could pass for
+    the old one. The files are a head (under 100 bytes), a link list (hundreds) and the withdrawn list
+    (about 30 bytes an id), so a read and a hash cost 20 to 60 microseconds, and 3 milliseconds for a
+    list of 100,000 ids."""
     try:
-        st = os.stat(path)
+        data = path.read_bytes()
     except OSError:
         return None
-    return st.st_ino, st.st_size, st.st_mtime_ns
+    return hashlib.blake2b(data, digest_size=16).digest()
 
 
 def _history(history: object) -> bool:
@@ -344,11 +359,14 @@ class Edgewise:
         settings: Settings | None = None,
         tracer: tracing.Tracer | None = None,
         follow_sync: bool = False,
+        trace_log: tracing.TraceLog | None = None,
     ) -> None:
         """``as_of`` pins the date the lifecycle is read at (else ``lifecycle.as_of``, else the clock).
         ``settings`` are the home's (``settings.load``) unless given. ``tracer`` keeps the question traces
-        (one is made from ``trace.enabled`` unless given). ``follow_sync`` opens the store again when the
-        sync swaps it; without it the walker keeps reading the file it opened, which stays consistent."""
+        (one is made from ``trace.enabled`` unless given, and keeps them in ``trace_log`` when that is
+        given, so several walkers of one process share one log). ``follow_sync`` opens the store again
+        when the sync swaps it; without it the walker keeps reading the file it opened, which stays
+        consistent."""
         if gate.grant.store_id != store.meta.store_id:
             raise EdgewiseError("This grant is for a different store.")
         self.store = store
@@ -363,7 +381,7 @@ class Edgewise:
         self.follow_sync = bool(follow_sync)
         self._settings = settings if settings is not None else _load_settings(gate.home)
         self._read_settings(as_of)
-        self.tracer = tracer if tracer is not None else self._new_tracer()
+        self.tracer = tracer if tracer is not None else self._new_tracer(trace_log)
         self._rec: tracing.Recorder = tracing.OFF
         self._call_life: _CallLife | None = None
         self._receipt_extra: dict[str, Any] = {}  # fields a tool adds to its own receipt (propose)
@@ -405,6 +423,7 @@ class Edgewise:
         settings: Settings | None = None,
         tracer: tracing.Tracer | None = None,
         follow_sync: bool = False,
+        trace_log: tracing.TraceLog | None = None,
     ) -> Edgewise:
         h = home if isinstance(home, Home) else Home(home)
         g = grant if isinstance(grant, Grant) else Grant.load(grant)
@@ -419,6 +438,7 @@ class Edgewise:
                 settings=settings,
                 tracer=tracer,
                 follow_sync=follow_sync,
+                trace_log=trace_log,
             )
         except Exception:
             store.close()
@@ -442,13 +462,14 @@ class Edgewise:
         try:
             region, members = open_region(store, scope)
         except RegionError as e:
-            raise EdgewiseError(str(e)) from e
+            raise EdgewiseUnavailable(str(e), "region") from e
         embedder = self._embedder_in or embedder_for(
             store.meta.embedding_model, int(store.meta.embedding_dimensions)
         )
         if embedder.model_name != store.meta.embedding_model:
-            raise EdgewiseError(
-                f"This store was embedded with {store.meta.embedding_model}, not {embedder.model_name}."
+            raise EdgewiseUnavailable(
+                f"This store was embedded with {store.meta.embedding_model}, not {embedder.model_name}.",
+                "store",
             )
         fenced = store.fenced_ids() & members
         self.store = store
@@ -525,7 +546,7 @@ class Edgewise:
         except ValueError:  # an agent name settings cannot hold has no lens of its own
             self._lens = None
 
-    def _new_tracer(self) -> tracing.Tracer:
+    def _new_tracer(self, log: tracing.TraceLog | None = None) -> tracing.Tracer:
         s = self._settings
         return tracing.Tracer.from_settings(
             {
@@ -533,6 +554,7 @@ class Edgewise:
                 "trace.parents_per_level": s.get_int("trace.parents_per_level"),
             },
             skipped_line=self._skipped_line,
+            log=log,
         )
 
     def _new_life_source(self) -> LifeSource | None:
@@ -607,7 +629,7 @@ class Edgewise:
         store_id = self.store.meta.store_id
         assert self._head_path is not None
         assert self._withdrawn_path is not None
-        head_sig = _signature(self._head_path)
+        head_sig = content_key(self._head_path)
         if head_sig != self._head_sig:
             head = sync.read_head(home, store_id)
             seq = None if head is None else head[0]
@@ -615,7 +637,7 @@ class Edgewise:
             self._head_sig, self._head_seq = head_sig, seq
             if moved and self.follow_sync and not initial:
                 self._reopen()
-        withdrawn_sig = _signature(self._withdrawn_path)
+        withdrawn_sig = content_key(self._withdrawn_path)
         if withdrawn_sig != self._withdrawn_sig:
             try:
                 ids = sync.read_withdrawn(home, store_id)
@@ -1965,7 +1987,7 @@ class Edgewise:
         except lifecycle.LifecycleLogError:
             raise EdgewiseError(LIFE_LOG_FAILS) from None
         except lifecycle.LifecycleError as e:
-            raise EdgewiseError(str(e)) from None
+            raise EdgewiseUnavailable(str(e), "lifecycle") from None
         spent = self._record(s, "propose", [node], [], self._mark(s), False)
         self._receipt_extra = lifecycle.receipt_fields(fact)
         return FindResult(
@@ -2193,7 +2215,7 @@ def _load_settings(home: Home) -> Settings:
     try:
         return config.load(home=home.root)
     except config.SettingsError as e:
-        raise EdgewiseError(f"The settings do not check out: {e}") from None
+        raise EdgewiseUnavailable(f"The settings do not check out: {e}", "settings") from None
 
 
 def _check_text(text: str, empty: str) -> None:
@@ -2304,6 +2326,7 @@ __all__ = [
     "Edgewise",
     "EdgewiseDenied",
     "EdgewiseError",
+    "EdgewiseUnavailable",
     "Session",
     "Step",
     "cosine01",

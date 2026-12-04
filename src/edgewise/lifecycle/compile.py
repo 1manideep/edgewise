@@ -654,6 +654,7 @@ class Preview:
     regions: tuple[RegionChange, ...]
     widening: tuple[WideningLine, ...]
     idle: tuple[Idle, ...] = field(default=())
+    narrowed: tuple[str, ...] = field(default=())  # the stored regions ``apply`` took fenced items out of
 
     @property
     def widens(self) -> bool:
@@ -668,9 +669,21 @@ class Preview:
         return _fence_map(self.fences) != _fence_map(self.fences_before)
 
     @property
+    def fences_lifted(self) -> bool:
+        """Whether an item a fence kept out is no longer fenced: it may join a region again, and only
+        ``edgewise region refresh`` (with ``--widen``) lets it."""
+        kept: set[str] = set()
+        for fence in self.fences.values():
+            kept |= fence.items
+        return any(not fence.items <= kept for fence in self.fences_before.values())
+
+    @property
     def needs_refresh(self) -> bool:
-        """Fences or compiled scopes changed: ``edgewise region refresh`` brings the regions in line."""
-        return self.fences_changed or bool(self.scopes_removed) or bool(self.agents_changed)
+        """Whether a stored region is out of line in a way only ``edgewise region refresh`` fixes: an item
+        a fence released, a compiled scope removed, or an agent's scope changed. A fence that only grew
+        needs none: ``apply`` takes its items out of the stored regions at once (``region.narrow``), so a
+        server never meets a region that shows what the fence keeps out."""
+        return self.fences_lifted or bool(self.scopes_removed) or bool(self.agents_changed)
 
     @property
     def agents_changed(self) -> tuple[str, ...]:
@@ -702,6 +715,9 @@ class Preview:
             out.append(f"  widens: {w.message}")
         for i in self.idle:
             out.append(f"  {i}")
+        if self.narrowed:
+            n = len(self.narrowed)
+            out.append(f"  fenced items left {n} stored {'region' if n == 1 else 'regions'} at once")
         if self.needs_refresh:
             out.append("  then run `edgewise region refresh`")
         return "\n".join(out)
@@ -961,6 +977,24 @@ class Applied:
         return self.preview.needs_refresh
 
 
+def _narrow_regions(store: Store, scopes: Sequence[CompiledScope]) -> tuple[str, ...]:
+    """Take every item the fences now keep out of each stored region of ``scopes`` that still shows one,
+    and return those regions' ids. Narrowing never widens anything and needs no ``refresh`` (``region add``
+    and ``serve`` do the same), so a link whose region a new fence reached keeps serving, minus the fenced
+    items, instead of refusing until the owner refreshes. The store must be writable."""
+    from .. import region
+
+    done: list[str] = []
+    for scope in scopes:
+        found = region.load(store, scope.region_id)
+        if found is None or found.rule_digest != scope.rule_digest:
+            continue  # nothing stored for this rule: a served region is made by ``region add``
+        if region.fences_for(store, scope) & frozenset(region.members(store, found.id)):
+            region.narrow(store, scope)
+            done.append(found.id)
+    return tuple(done)
+
+
 def apply(
     store: Store,
     home: Home,
@@ -985,6 +1019,9 @@ def apply(
         if callable(add) and not store.read_only:
             add(list(rows), replace=True)
             fences_written = True
+            narrowed = _narrow_regions(store, scopes)
+            if narrowed:
+                pv = replace(pv, narrowed=narrowed)
     written: list[Path] = []
     for agent, compiled in pv.scopes.items():
         path = scope_path(home, agent)

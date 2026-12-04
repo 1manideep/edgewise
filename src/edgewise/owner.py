@@ -584,6 +584,7 @@ def apply_rules(
         "entry": done.entry.seq if done.entry is not None else None,
         "preview": shown,
         "fences_written": done.fences_written,
+        "regions_narrowed": len(done.preview.narrowed),
         "scopes_written": len(done.written),
         "scopes_removed": len(done.removed),
         "pinned": pinned,

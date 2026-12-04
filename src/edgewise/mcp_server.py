@@ -13,8 +13,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import secrets
 import threading
+import traceback
 from collections.abc import Awaitable, Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -26,7 +28,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ListToolsResult
 from mcp.types import Tool as MCPTool
-from pydantic import WithJsonSchema
+from pydantic import ValidationError, WithJsonSchema
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
@@ -35,10 +37,15 @@ from . import durable
 from ._version import __version__
 from .grants import Grant, GrantError, Home, verify_grant
 from .hosts import HostGuard, Hosts
+from .region import RegionError
 from .render import render
 from .results import AnyResult
 from .settings import Settings
-from .walker import Edgewise, EdgewiseError
+from .store import StoreError
+from .trace import TraceLog
+from .walker import Edgewise, EdgewiseError, EdgewiseUnavailable
+
+log = logging.getLogger("edgewise.mcp")
 
 # ``path``'s hop bound is published as an integer with default 4. The server does not coerce it (pydantic
 # would turn True, "5" and 5.0 into a number): the walker checks the value as sent and refuses anything but
@@ -103,6 +110,47 @@ PROPOSE_DESCRIPTION = (
 MAX_CLIENT_CHARS = 200
 
 
+# What an agent is told when the server cannot serve it, one fixed sentence per cause. An error's own text
+# is for the owner: it can hold a count, a path or an id, so it never reaches an agent, and it is not
+# logged either (the log gets the error's class and where it was raised). ``EdgewiseError`` itself is the
+# walker's own refusal, one sentence written for the agent, and passes as it is.
+UNAVAILABLE = {
+    "region": "This link's region is waiting for its owner to refresh it. Try again later.",
+    "grant": "This link's grant is not valid. Ask its owner for a new link.",
+    "store": "This link's store is not available right now. Try again later.",
+    "settings": "This server's settings need its owner's attention. Try again later.",
+    "lifecycle": "This server's record of changes needs its owner's attention. Try again later.",
+    "arguments": "The arguments do not fit this tool.",
+    "internal": "The server could not finish this call. Try again, or ask its owner.",
+}
+
+
+def agent_sentence(exc: BaseException) -> str:
+    """The one sentence an agent reads for ``exc``, whatever was raised. The walker's own refusals are
+    already such sentences; every other error maps to a fixed one that carries no count, path or id."""
+    if isinstance(exc, EdgewiseUnavailable):
+        return UNAVAILABLE.get(exc.kind, UNAVAILABLE["internal"])
+    if isinstance(exc, EdgewiseError):
+        return str(exc)
+    if isinstance(exc, GrantError):
+        return UNAVAILABLE["grant"]
+    if isinstance(exc, RegionError):
+        return UNAVAILABLE["region"]
+    if isinstance(exc, StoreError | OSError):
+        return UNAVAILABLE["store"]
+    return UNAVAILABLE["internal"]
+
+
+def refusal(exc: BaseException) -> ToolError:
+    """``exc`` as the tool error an agent reads. A refusal the walker wrote is passed on; anything else is
+    logged by its class and the line that raised it (never its text) and told as a fixed sentence."""
+    if not isinstance(exc, EdgewiseError) or isinstance(exc, EdgewiseUnavailable):
+        tb = traceback.extract_tb(exc.__traceback__)
+        where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else "unknown"
+        log.warning("a call could not be served: %s raised at %s", type(exc).__name__, where)
+    return ToolError(agent_sentence(exc))
+
+
 class Worker:
     """Owns one Edgewise on one thread, and turns each result into the text an agent reads.
 
@@ -113,7 +161,11 @@ class Worker:
         self, opener: Callable[[], Edgewise], on_result: Callable[[AnyResult], None] | None = None
     ) -> None:
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="edgewise-walker")
-        self._ew = self._pool.submit(opener).result()
+        try:
+            self._ew = self._pool.submit(opener).result()
+        except BaseException:
+            self._pool.shutdown()  # a link that cannot open is tried on every call: keep no thread
+            raise
         self._on_result = on_result
 
     async def text(self, fn: Callable[[Edgewise], AnyResult]) -> str:
@@ -121,8 +173,8 @@ class Worker:
         error, which the model reads as ``Error executing tool <name>: <sentence>``."""
         try:
             result = await asyncio.wrap_future(self._pool.submit(fn, self._ew))
-        except EdgewiseError as e:
-            raise ToolError(str(e)) from None
+        except Exception as e:
+            raise refusal(e) from None
         if self._on_result is not None:
             self._on_result(result)
         return render(result)
@@ -133,14 +185,22 @@ class Worker:
 
 
 def open_served(
-    store: Path, grant: Grant, home: Home, as_of: str | None = None, settings: Settings | None = None
+    store: Path,
+    grant: Grant,
+    home: Home,
+    as_of: str | None = None,
+    settings: Settings | None = None,
+    trace_log: TraceLog | None = None,
 ) -> Edgewise:
     """The walker a served link (stdio or HTTP) holds. It follows the sync (``follow_sync``): when a sync
     swaps the store file, the next call opens it again, so a long-lived server reads the notes as they are
     now; a withdrawn note leaves at once either way (``walker.py``). ``as_of`` pins the date the lifecycle
     is read at, for the bench and for demos. ``settings`` are the run's (the file, the environment and the
-    command's own flags); without them the walker reads the home's."""
-    return Edgewise.open(store, grant=grant, home=home, follow_sync=True, as_of=as_of, settings=settings)
+    command's own flags); without them the walker reads the home's. ``trace_log`` is the log the walker keeps
+    its question traces in, shared by the walkers of one server so the UI beside it can read them."""
+    return Edgewise.open(
+        store, grant=grant, home=home, follow_sync=True, as_of=as_of, settings=settings, trace_log=trace_log
+    )
 
 
 def publishes_history(store: Path, home: Home, settings: Settings | None = None) -> bool:
@@ -247,6 +307,21 @@ class _Server(MCPServer[Any]):
             t.model_copy(update={"input_schema": compact_schema(dict(t.input_schema))})
             for t in await super().list_tools()
         ]
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
+    ) -> Any:
+        """The SDK's call, except that arguments that do not fit the tool are told as one fixed sentence
+        naming the parameters at fault. The SDK's own text carries a count of errors, the rejected value
+        and a documentation link."""
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as e:
+            if isinstance(e.__cause__, ValidationError):
+                fields = sorted({str(err["loc"][0]) for err in e.__cause__.errors() if err["loc"]})
+                where = f" Check {', '.join(fields)}." if fields else ""
+                raise ToolError(f"Error executing tool {name}: {UNAVAILABLE['arguments']}{where}") from None
+            raise
 
     async def _handle_list_tools(self, ctx: Any, params: Any) -> ListToolsResult:
         listed = await super()._handle_list_tools(ctx, params)
@@ -447,7 +522,7 @@ class Links:
     def __init__(self, home: Home) -> None:
         self.home = home
         self.path = home.root / "links.json"
-        self._seen: tuple[int, int, int] | None = None
+        self._seen: bytes | None = None
         self._links: dict[str, dict[str, str]] = {}
 
     @staticmethod
@@ -455,16 +530,17 @@ class Links:
         return {row["hash"]: row for row in json.loads(raw).get("links", [])}
 
     def _read(self) -> dict[str, dict[str, str]]:
-        """The links, re-read whenever the file is a new one. Every write renames a new file into
-        place, so its inode changes even when two writes land within one tick of the clock."""
+        """The links, re-read whenever the file's bytes are not the ones last read. The bytes decide, not
+        the inode, size or time: a coarse clock gives two writes one time, and a file system can reuse a
+        freed inode, so a link removed and a new one added could leave all three as they were."""
         try:
-            st = self.path.stat()
+            raw = self.path.read_bytes()
         except FileNotFoundError:
             self._seen, self._links = None, {}
             return {}
-        seen = (st.st_ino, st.st_mtime_ns, st.st_size)
+        seen = hashlib.blake2b(raw, digest_size=16).digest()
         if seen != self._seen:
-            self._links = self._parse(self.path.read_text())
+            self._links = self._parse(raw.decode("utf-8"))
             self._seen = seen
         return self._links
 
@@ -546,11 +622,13 @@ def http_app(
     allowed_hosts: Iterable[str] | None = None,
     as_of: str | None = None,
     settings: Settings | None = None,
+    traces: TraceLog | None = None,
 ) -> Any:
     """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
     ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up. Every link's tool
     list carries ``history`` when the store holds lifecycle facts; ``propose`` is shown only to a link
-    whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at."""
+    whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at. ``traces`` is the one
+    ``TraceLog`` every link's walker keeps its question traces in, for the UI served beside this app."""
     names = Hosts(allowed_hosts)
     links = Links(home)
     workers: dict[str, Worker] = {}
@@ -569,9 +647,11 @@ def http_app(
             try:
                 g = Grant.load(grant)
                 verify_grant(home, g)  # the file is read again here, so it is checked again
-            except GrantError as e:
-                raise ToolError(str(e)) from None
-            created = await asyncio.to_thread(Worker, lambda: open_served(store, g, home, as_of, settings))
+                created = await asyncio.to_thread(
+                    Worker, lambda: open_served(store, g, home, as_of, settings, traces)
+                )
+            except Exception as e:
+                raise refusal(e) from None
             with lock:
                 worker = workers.setdefault(key, created)
             if worker is not created:
