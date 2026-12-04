@@ -2,7 +2,7 @@
 
 **Status: draft, not approved.** The bars in section 7 are proposals. Nothing counted runs until Mani approves this file and it is committed with `bench/v2/sealed.json`.
 
-**Approval, Dec 3 2026.** Mani approved counted runs on the test set with amendments 8, 9 and 10, before the sealed set exists (amendment 10 says how the sealed set follows). The bars of section 7 stand as written here; decision 1 of section 9 is recorded when he makes it. From then on, any change is reported in the results as a deviation, with the reason. The design is in `docs/specs/bench-v2.md`; this file is the part that is frozen.
+**Approval, Dec 3 2026.** Mani approved counted runs on the test set with amendments 8, 9 and 10, before the sealed set exists (amendment 10 says how the sealed set follows). The bars of section 7 stand as written here. Mani approved them (decision 1 of section 9) at 17:32 CST on Dec 3 2026, while the counted test-set run `counted-test-2026-12-03` was in progress and before any of its answers were scored or read. The approval is recorded here after that run finished, so the commit the run froze stays unchanged. From then on, any change is reported in the results as a deviation, with the reason. The design is in `docs/specs/bench-v2.md`; this file is the part that is frozen.
 
 Section 6 is written to be complete on its own: the second checker (`src/edgewise/bench/check_v2.py`) is built from section 6 alone and never imports the scorer.
 
