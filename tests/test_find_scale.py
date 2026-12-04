@@ -224,6 +224,10 @@ class Reference:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._old, name)
 
+    def drain_fallbacks(self) -> list[dict[str, Any]]:
+        """None: the old index searches every arm by Relate's scan, so it has no fallback to name."""
+        return []
+
     def keyword(self, label: str, prop: str, terms: Sequence[str], k: int) -> list[dict[str, Any]]:
         cypher = query.fulltext_search(self._scope, label, prop)
         return list(self._old.run([label], cypher, {"q": query.keyword_query(terms), "k": k}))
@@ -1238,6 +1242,17 @@ def test_unassigned_characters_between_the_words_of_every_context_score_as_relat
     ``EDGEWISE_CHAR_SWEEP=all``), and every Unicode 16 character above: the probe learns each, the text that
     holds one is lowercased by Relate, and every context word scores as Relate scores it."""
     assert _sweep(sorted(set(UNASSIGNED[::SWEEP_STEP]) | set(UNICODE_16)), "unassigned") == set()
+
+
+# The Basic Multilingual Plane's private-use characters, which neither sweep above holds.
+PRIVATE_USE = [chr(c) for c in range(0xE000, 0xF900)]
+
+
+def test_private_use_characters_between_the_words_of_every_context_score_as_relate() -> None:
+    """Every 61st private-use character from U+E000 to U+F8FF (all of them with ``EDGEWISE_CHAR_SWEEP=all``):
+    the probe learns each from Relate like any other character, and every context word scores as Relate
+    scores it."""
+    assert _sweep(PRIVATE_USE[::SWEEP_STEP], "private use") == set()
 
 
 def test_the_voiced_sound_marks_after_any_character_score_as_relate() -> None:
