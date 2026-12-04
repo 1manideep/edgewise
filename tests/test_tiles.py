@@ -182,6 +182,24 @@ def test_a_question_reports_what_it_cost(world: World) -> None:
         tb.close()
 
 
+def test_count_fields_are_the_walkers_and_leave_the_cache_as_it_was(world: World) -> None:
+    tb = served(world, world.small)
+    try:
+        ids = sorted(i for i in world.ew.members if i.startswith(("Ticket:", "Person:")))
+        first = tb.m.owner_tile(tb.m.index[ids[0]])
+        tb.cache.rows(first)  # one tile open before the read
+        before = list(tb.cache.live)
+        got = tb.fields(ids)
+        assert got == world.ew._field_values(ids)
+        spread = {tb.m.owner_tile(tb.m.index[i]) for i in ids}
+        assert len(spread) > 10
+        assert list(tb.cache.live) == before, "tiles read once for a count are closed, not cached"
+        assert tb.cache.stats.touched >= spread
+        assert tb.fields(["Ticket:NOPE-1", ids[0]]) == {ids[0]: got[ids[0]]}
+    finally:
+        tb.close()
+
+
 # The map ----------------------------------------------------------------------------------------------------
 
 

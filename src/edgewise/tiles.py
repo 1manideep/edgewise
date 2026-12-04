@@ -891,25 +891,33 @@ class TiledBriefs:
         return b
 
     def fields(self, ids: list[str]) -> dict[str, dict[str, object]]:
-        """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them."""
+        """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them. A tile
+        that is not open is read once and closed (``TileCache.scan``): a count over the neighbours of a
+        busy item can reach hundreds of tiles, and caching them would push out the tiles walks reuse."""
         m = self.m
-        by_tile: dict[tuple[int, str], list[str]] = {}
+        by_tile: dict[int, dict[str, list[str]]] = {}
         for node_id in ids:
             u = m.index.find(node_id)
             if u is None:
                 continue
-            by_tile.setdefault((m.owner_tile(u), m.labels[u]), []).append(node_id)
+            by_tile.setdefault(m.owner_tile(u), {}).setdefault(m.labels[u], []).append(node_id)
         out: dict[str, dict[str, object]] = {}
-        for (t, label), label_ids in sorted(by_tile.items()):
-            names = self.scope.visible_props(label)
-            proj = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
-            cur = self.cache.db(t).cursor()
-            cur.execute(
-                f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {proj} AS props",
-                {"ids": label_ids},
-            )
-            for row in cur.fetchall():
-                out[str(row["id"])] = dict(query.node_fields(self.scope, label, dict(row["props"])))
+        for t in sorted(by_tile):
+            db, fresh = self.cache.scan(t)
+            try:
+                for label, label_ids in sorted(by_tile[t].items()):
+                    names = self.scope.visible_props(label)
+                    proj = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
+                    cur = db.cursor()
+                    cur.execute(
+                        f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {proj} AS props",
+                        {"ids": label_ids},
+                    )
+                    for row in cur.fetchall():
+                        out[str(row["id"])] = dict(query.node_fields(self.scope, label, dict(row["props"])))
+            finally:
+                if fresh:
+                    db.close()
         return {i: out[i] for i in ids if i in out}
 
     def _search(self, question: str) -> str | None:
