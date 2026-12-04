@@ -72,7 +72,7 @@ Items 1 to 6 and 8 were fixed in README.md on branch readme-fixes (each command 
    say `--overwrite` replaces an existing store.
 3. **Line 92**, `claude mcp add edgewise -- edgewise serve ...`. Claude Code starts that command without the
    virtual environment active, so a bare `edgewise` is usually not found. Fix: use the absolute path, for example
-   `claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo.rl --grant .edgewise/grants/demo.open.token`
+   `claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo.rl --grant .edgewise/grants/demo.open.demo-seed-7.token`
    with the virtual environment active, and run it from the repository folder (both `--store` and `--grant` are
    relative). Same for line 99, which uses the HTTP transport and needs no path.
 4. **Lines 61 to 62**, the "ranking the next hop" query reads `n._embedding`. The code ranks by the one vector the
@@ -95,8 +95,8 @@ Items 1 to 6 and 8 were fixed in README.md on branch readme-fixes (each command 
    explorer. It also does not say that `edgewise host` now refuses a `GET` on a link (`405`, no stream), as the relay does.
 
 Checked and correct: the demo store counts (3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits,
-612 relationships), the model size (64 MB), the grant file names `demo.open.token` and
-`demo-scoped.no-people.token`, the ports 7470 and 7490, `/mcp/open` and `/mcp/scoped`, the default model
+612 relationships), the model size (64 MB), the grant file names `demo.open.demo-seed-7.token` and
+`demo-scoped.no-people.demo-seed-7.token`, the ports 7470 and 7490, `/mcp/open` and `/mcp/scoped`, the default model
 `claude-sonnet-5-5`, the `bench run` and `bench report` flags, `grant issue` flags, `audit verify`, `.edgewise/audit.jsonl`,
 the Cypher templates for full-text, vector search and typed neighbors, every relative link in the README, and the
 two generated result blocks.

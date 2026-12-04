@@ -32,7 +32,7 @@ from mcp.client.stdio import StdioServerParameters
 
 TOOLS = {"find", "walk", "path", "answer", "why"}  # protocol v2
 # The scoped demo grant (no-people) hides every person and every ticket body.
-SCOPED_GRANTS = {"demo-scoped.no-people.token", "/mcp/scoped"}
+SCOPED_GRANTS = {"demo-scoped.no-people.demo-seed-7.token", "/mcp/scoped"}
 RESULTS: list[tuple[str, float]] = []
 
 
@@ -236,7 +236,7 @@ def main() -> None:
     server.stop()
 
     # The Claude Code line, over stdio, with the demo grants.
-    for grant in ("demo.open.token", "demo-scoped.no-people.token"):
+    for grant in ("demo.open.demo-seed-7.token", "demo-scoped.no-people.demo-seed-7.token"):
         path = work / ".edgewise" / "grants" / grant
         if not path.is_file():
             fail("grants", f"{path} was not made by edgewise demo")

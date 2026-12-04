@@ -98,7 +98,7 @@ gemini mcp add --transport http edgewise-gemini <gemini link>             # Gemi
 Claude Code can also run the server itself over stdio, which needs no link:
 
 ```
-claude mcp add edgewise -- edgewise serve --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.token
+claude mcp add edgewise -- edgewise serve --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token
 ```
 
 For the two clients that take a remote link in their own settings (here Claude and ChatGPT), the owner pastes that client's link there. Such a link must be public HTTPS, so it is a relay home-mode link (`https://<relay>/r/<home id>/<secret>`, relay spec section 4). Whether a given client version or plan accepts a remote link is checked by hand before recording (risk R5); this spec makes no claim about it.

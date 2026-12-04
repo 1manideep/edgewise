@@ -250,7 +250,7 @@ Then ask Claude Code something like "Which tickets is QRY-49 blocked by?" and wa
 **Over stdio**, one grant per server (run it from the repository folder; Claude Code does not activate the virtual environment, so give the absolute path to `edgewise`, here `"$(which edgewise)"` with the environment active):
 
 ```bash
-claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo-v2.rl --grant .edgewise/grants/demo-scoped.v2-crew.token
+claude mcp add edgewise -- "$(which edgewise)" serve --store data/demo-v2.rl --grant .edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token
 ```
 
 **Over HTTP for your own grants** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored). `edgewise host --store <store>` serves any store read-only the way the demo does, with a per-address rate limit.

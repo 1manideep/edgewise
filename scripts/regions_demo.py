@@ -42,7 +42,7 @@ def setup(home_dir: Path, store_src: Path, scopes: Path, port: int) -> Path:
         grant = grant_for_store(
             home, store, agent=agent, scope_path=scopes / f"{agent}.toml", ttl_seconds=30 * 86400
         )
-        secret = links.add(home.grant_path(agent, agent))
+        secret = links.add(home.grant_path(agent, grant.scope_id, grant.store_id))
         lines.append(f"{agent} http://127.0.0.1:{port}/v/{secret}/")
         with Edgewise.open(store, grant=grant, home=home) as ew:
             for qid in WALKS.get(agent, []):

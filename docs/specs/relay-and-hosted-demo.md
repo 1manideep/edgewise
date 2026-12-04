@@ -76,7 +76,7 @@ flowchart LR
 ```
 edgewise relay pair                                   # once: makes the home key, prints the home id
 edgewise grant issue --agent claude --scope scopes/no-people.toml --store mine.rl
-edgewise relay link add --grant .edgewise/grants/claude.no-people.token --relay https://<relay>
+edgewise relay link add --grant .edgewise/grants/claude.no-people.<store id>.token --relay https://<relay>
   # prints https://<relay>/r/<home id>/<secret> once
 edgewise relay connect --relay https://<relay> --store mine.rl
 ```
