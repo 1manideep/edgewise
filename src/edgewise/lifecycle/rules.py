@@ -2472,8 +2472,8 @@ class _Checker:
                     "held",
                     "held",
                     stmt,
-                    f"`{_head_words(stmt)} ...` in a folder's own file waits for the owner: it can widen what "
-                    "an agent sees or raise rank, so it does nothing until adopted",
+                    f"`{_head_words(stmt)} ...` in a folder's own file waits for the owner: it can widen "
+                    "what an agent sees or raise rank, so it does nothing until adopted",
                     "the owner reads it in `rules preview` and adopts it with `edgewise rules adopt`",
                 )
 
