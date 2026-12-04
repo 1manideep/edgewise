@@ -2,10 +2,13 @@
 mapped back by every later walker that holds exactly the same rows.
 
 Why. A walker builds a keyword arm's postings on its first search, and at a million members that took
-three and a half minutes, on every newly opened region. Reading the rows is a small part of it (0.68 s of
-9 s on OpenAlex at 100k, measured); tokenizing and laying out the postings is the rest. So the walker still
-reads the rows, as before, and looks up a file named by a digest of them; a hit is mapped in milliseconds
-instead of being built again.
+almost four minutes (229 s on OpenAlex), on every newly opened region. Reading the rows is a small part of
+it; tokenizing and laying out the postings is the rest. So the walker still reads the rows, as before, and
+looks up a file named by a digest of them; a hit is mapped in milliseconds instead of being built again.
+OpenAlex at 100k on a laptop: the first find takes 10.2 s building every arm, and with the arms saved
+3.1 s in a new process and 1.2 s in one that has met the region's characters before (reading and
+sorting the rows 0.76 s, the key 0.18 s, the ten files 0.08 s; the rest of a new process's time is the
+round that asks its Relate about the characters, which a build makes too). The answers are the same.
 
 **The key is the content.** A file is named by a sha256 (``key``) over:
 
@@ -28,14 +31,18 @@ in any file the key can name; hiding one more item, lifting a fence, a new lifec
 store swap that changes the rows each give another key. A count, N, a document frequency, a length or the
 average length exists only inside a file built from the admitted rows. An arm the postings cannot take (a
 value that is not text, a character Relate was not seen to treat as modelled) is never saved and falls back
-to Relate as it always has.
+to Relate as it always has. A file keeps the characters its build's check saw, and a process that maps it
+makes that check itself on them before it uses the arm (``region_index.Postings.admits``): the same check
+on the same characters as a build in that process, so an arm falls back exactly where such a build would,
+without reading every text again.
 
 **The file** (``<key>.ewp``), never pickled: the 8-byte magic ``EWPOST01``, the header's length (u64), a
 JSON header (format, key, label, property, counts and a table of sections), then each section on a 64-byte
 boundary, little-endian, and last a sha256 of every byte before it. The sections are the build's own arrays
 in the build's own types: ``lengths`` (int64, one per member), ``start`` (int64, one per term and one more),
 ``docs`` and ``tf`` (int32, one per term and member that holds it), the ids (offsets and UTF-8 bytes) and the
-terms, sorted by code point (offsets, UTF-8 bytes and each one's term number). Loading reads the whole file
+terms, sorted by code point (offsets, UTF-8 bytes and each one's term number), and the characters the
+build's check saw (UTF-8, in code point order). Loading reads the whole file
 through sha256 first; a file whose checksum, magic, header or layout does not check out is deleted and built
 again, never served. It is then mapped read-only: the arrays are views of the map, a term is found by binary
 search in the sorted terms (no dictionary of every word in memory), and an id is decoded only when a search
@@ -56,11 +63,13 @@ already holds its exact rows. Folders are 0700 and files 0600.
 * ``EDGEWISE_INDEX_MAX_MB``: the cap on the folder's saved postings, 4096 MB by default. After a save (at
   most once a minute in one process),
   files unused for 30 days (by modification time, refreshed on every load) are deleted, then the least
-  recently used, until the folder is under the cap; a file this process has mapped is never deleted. At a
-  million members an arm of short text (a title, a name) takes a few tens of MB and an arm of paragraphs
-  (an abstract) a few hundred: OpenAlex at 1M is about 0.7 GB for its 11 arms (``index_bytes`` in the tile
-  build report gives the real figure), so the default holds about five such regions' plain indexes; a
-  lifecycle region keeps up to three per region (plain, live, history).
+  recently used, until the folder is under the cap; a file this process has mapped is never deleted (so
+  a folder stays over the cap by what is in use). Measured at 100k: OpenAlex's 10 arms take 84 MB (the
+  abstracts 63 MB), Stack Exchange's 9 take 59 MB (the answer bodies 40 MB). A file grows with its arm's
+  text, so the 1M stores' regions take about 0.8 GB (OpenAlex, 1.04M items; the abstracts about 0.6 GB)
+  and 0.7 GB (Stack Exchange, 1.2M members; the answer bodies about 0.5 GB), estimated; ``index["bytes"]``
+  in the tile build report gives the real figure. The default cap holds about five such regions, and each
+  lifecycle view of a region (live, history) is a set of files of its own.
 
 **Races.** Files are written to a temporary file in their folder and renamed over, so a reader sees a whole
 file or none; nothing ever writes into a file in place, so a mapped file never changes under its reader. A
