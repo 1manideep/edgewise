@@ -17,12 +17,12 @@ resident. Relate holds everything a question reads: items, links and vectors all
   in pieces: walking it opens one chunk at a time, and a walk that stops early never opens the rest.
 * **The cache**: one memory budget in bytes over three things, each least recently used first out. A
   tile is opened and its rows read with one query once; the rows are then kept packed (about 8 bytes an
-  entry, where the open tile costs over a kilobyte a link) and decoded member by member as a walk reads
-  them. Under pressure the cache closes open tiles first, then drops decoded rows, and only then packed
-  ones, so a walk that comes back to a tile whose connection was closed decodes its rows again instead
-  of reading the tile again. A row is always read from its owner's tile, so a brief is worked out on
-  exactly the links the full region gives, and the costs (degrees, hubs, ceiling) come from the map,
-  never from a tile: briefs are byte-identical to the full store's.
+  entry, where the open tile is counted at roughly a kilobyte an entry) and decoded member by member as a
+  walk reads them. Under pressure the cache closes open tiles first, then drops decoded rows, and only
+  then packed ones, so a walk that comes back to a tile whose connection was closed decodes its rows
+  again instead of reading the tile again. A row is always read from its owner's tile, so a brief is
+  worked out on exactly the links the full region gives, and the costs (degrees, hubs, ceiling) come
+  from the map, never from a tile: briefs are byte-identical to the full store's.
 
 Relate connections belong to the thread that opened them: a ``TileCache`` refuses to be used on another
 thread, and ``TileServer`` runs every brief on one worker thread for callers on many threads.
@@ -645,9 +645,10 @@ class TileCache:
     opened and its rows read with one query the first time a walk needs them; a walk that comes back after
     its connection was closed decodes the kept rows again and does not read the tile again. Over the
     budget the least recently used open tile is closed first, then decoded rows are dropped, and only then
-    kept rows; nothing of the tile in use is dropped. Every connection is opened, used and closed on the
-    thread that made the cache. The cache serves one map, so one tile set (``fingerprint``), for its life:
-    what it keeps was read from that set's files, each checked against the map (``verify``)."""
+    kept rows; the tile in use keeps its rows, and its connection while it is being read. Every connection
+    is opened, used and closed on the thread that made the cache. The cache serves one map, so one tile
+    set (``fingerprint``), for its life: what it keeps was read from that set's files, each checked
+    against the map (``verify``)."""
 
     def __init__(
         self,
