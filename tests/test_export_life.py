@@ -4,9 +4,10 @@ An exported store carries its region's resolved view as ``EwFact`` nodes with ``
 resolves byte for byte as the shared store does under the owner's home, while the agent's own home holds
 no log. Facts about items outside the region, a shortcut through a label the scope hides, the rules text
 and the log never travel. Nor does any fenced item: no node, no fence, no withheld link, no id in the
-file's bytes. When the walk cannot be redone on the export's data (a fence cut a path or took a start,
-or the region is a ``[region.select]``), the export is sealed ``as held`` and checked as exactly the
-nodes it holds.
+file's bytes. When the walk cannot be redone on the export's data (a fence took a start node, or the
+region is a ``[region.select]``), the export is sealed ``as held`` and checked as exactly the nodes it
+holds. A fence that cuts a path does not seal it: fences are walls, so the stored region is already the
+walk around them, and the export, which lacks the fenced items, walks it again.
 """
 
 from __future__ import annotations
@@ -35,12 +36,13 @@ from tests.test_region_select import SELECT
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 SHOWN = shortcut_subject("blockers")
 HIDDEN = shortcut_subject("people")
-# Tickets by their blocking and duplicate links only: ATL-2 blocks ATL-1, which ATL-5 duplicates.
+# Tickets by their blocking and duplicate links only, from two starts: ATL-2 blocks ATL-1, which ATL-5
+# duplicates.
 CHAIN = """id = "chain"
 labels = ["Ticket"]
 
 [region]
-start = ["Ticket:ATL-2"]
+start = ["Ticket:ATL-2", "Ticket:ATL-5"]
 depth = 2
 
 [relationships]
@@ -207,10 +209,12 @@ def test_a_fenced_leaf_leaves_and_the_walk_still_verifies(store: Path, home: Hom
     assert _answers_match(store, out, grant, home, QUESTIONS) > 0
 
 
-def test_a_fence_that_cuts_the_walk_seals_the_export_as_held(store: Path, home: Home, tmp_path: Path) -> None:
-    """Fences are walls, so a fence no longer cuts a member off from a walk; the export that cannot be
-    walked again is a selection's. Fencing ATL-1, one of SELECT's items, leaves it out of the region and
-    the file; the export is checked as the nodes it holds, and still answers the same."""
+def test_a_fenced_item_of_a_selection_stays_out_of_its_held_export(
+    store: Path, home: Home, tmp_path: Path
+) -> None:
+    """Fencing ATL-1, one of SELECT's items, leaves it out of the region and the file. A selection's export
+    is always sealed as held (its lines read the home, and the export holds none of them), so it is checked
+    as the nodes it holds, and it still answers the same."""
     fence(store, "f", ["Ticket:ATL-1"])
     grant = granted(store, home, SELECT, "sel.toml")
     out = tmp_path / "sel.rl"
@@ -221,6 +225,26 @@ def test_a_fence_that_cuts_the_walk_seals_the_export_as_held(store: Path, home: 
         scope = compile_scope(grant.scope(), ex.schema)
         found, _ids = region.open_region(ex, scope)
         assert region.members(ex, found.id) == {"Project:BCN": None, "Ticket:ATL-2": None}
+        assert region.drift(ex, scope).none
+    assert _answers_match(store, out, grant, home, QUESTIONS) > 0
+
+
+def test_a_fenced_second_start_seals_a_walk_export_as_held(store: Path, home: Home, tmp_path: Path) -> None:
+    """CHAIN walks from ATL-2 and ATL-5. With ATL-5 fenced it starts no walk and is in neither the region
+    nor the file, so the rule, walked on the export's own data, names a start the export lacks: the fence
+    itself seals the export as held. The same rule with no fence exports unsealed."""
+    plain = export_region(store, granted(store, home, CHAIN, "chain.toml"), home, tmp_path / "plain.rl")
+    assert "as held" not in plain.region.rule
+    fence(store, "f", ["Ticket:ATL-5"])
+    grant = granted(store, home, CHAIN, "chain.toml")
+    out = tmp_path / "chain.rl"
+    done = export_region(store, grant, home, out)
+    assert '"members":"as held"' in done.region.rule
+    assert_nothing_fenced(out, ["Ticket:ATL-5"])
+    with Store.open(out) as ex:
+        scope = compile_scope(grant.scope(), ex.schema)
+        found, _ids = region.open_region(ex, scope)
+        assert region.members(ex, found.id) == {"Ticket:ATL-2": 0, "Ticket:ATL-1": 1}
         assert region.drift(ex, scope).none
     assert _answers_match(store, out, grant, home, QUESTIONS) > 0
 
