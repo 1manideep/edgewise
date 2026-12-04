@@ -90,7 +90,7 @@ class Params:
     hub_doors: bool = True  # never walk through a hub
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Entry:
     """One way to walk one link: from ``frm`` to ``to`` along ``type``; ``back`` walks against the link's
     stored direction (``to -type-> frm`` as stored)."""
@@ -105,7 +105,7 @@ class Entry:
 MAX_SHORTCUT_LEGS = 4
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ShortcutEntry(Entry):
     """An owner shortcut walked as one step (spec 9.3): from its start to ``to`` along ``type``
     (``~<name>``); ``back`` walks it from its last node to its first. ``via`` are the middle nodes in
@@ -183,7 +183,8 @@ class RegionGraph:
         p = p or Params()
         order = sorted(set(ids))
         index = {node_id: i for i, node_id in enumerate(order)}
-        labels = [label_of(node_id) for node_id in order]
+        names: dict[str, str] = {}
+        labels = [names.setdefault(label, label) for label in map(label_of, order)]  # one str per label
         raw: list[list[tuple[int, str, bool]]] = [[] for _ in order]
         for a, rel, b in links:
             i, j = index.get(a), index.get(b)
@@ -355,8 +356,13 @@ def _price(
     cap = max(p.hub_min, _quantile(pool, p.hub_q)) if pool else p.hub_min
     hub = [d > cap for d in stat]  # a masked member has degree 0, so it is never a hub
     h = [round(500.0 * p.lam * math.log2(1.0 + d)) for d in stat]
+    costs: dict[int, int] = {}  # one int object per distinct cost, not one per entry
     adj = [
-        [Entry(j, rel, back, BASE_COST.get(rel, DEFAULT_BASE) + h[i] + h[j]) for j, rel, back in row]
+        [
+            Entry(j, rel, back, costs.setdefault(w, w))
+            for j, rel, back in row
+            for w in (BASE_COST.get(rel, DEFAULT_BASE) + h[i] + h[j],)
+        ]
         for i, row in enumerate(raw)
     ]
     med = _median(pool)
