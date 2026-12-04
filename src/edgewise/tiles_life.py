@@ -45,14 +45,16 @@ from __future__ import annotations
 import bisect
 import hashlib
 import json
+import math
 import re
+from array import array
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from . import brief as briefing
-from . import query, tiles, tiles_build
+from . import connect, query, tiles, tiles_build
 from .brief import Lexicon
 from .connect import BASE_COST, DEFAULT_BASE, MAX_SHORTCUT_LEGS
 from .lifecycle.facts import Fact, canonical, sha256
@@ -65,6 +67,8 @@ if TYPE_CHECKING:
     from .scope import CompiledScope
 
 LIFE_SECTION = "life"
+REV_OFF = "life_rev_off"  # who walks to a member over a link its own row does not walk back
+REV_WHO = "life_rev_who"
 HISTORY_DIR = "history"
 LIFE_VERSION = 1
 MAX_FANOUT = 64  # shortcuts.max_fanout
@@ -325,6 +329,30 @@ def _has_link(rows: Rows, i: int, j: int, ty: int, back: bool) -> bool:
             return True
         lo += 1
     return False
+
+
+def build_rev(rows: Rows, n: int) -> tuple[array[int], array[int]]:
+    """For each member ``x``, the members whose row walks to ``x`` over a link ``x``'s own row does not walk
+    back (a type the scope lets through one way): packed as ``(off, who)``, ``who[off[x]:off[x+1]]``, one per
+    such entry. A server that masks ``x`` needs them: those members lose a link to ``x`` that ``x``'s row
+    does not show."""
+    count = array("q", bytes(8 * (n + 1)))
+    src, dst = array("i"), array("i")
+    for u in range(n):
+        for k in range(rows.off[u], rows.off[u + 1]):
+            j = rows.to[k]
+            if not _has_link(rows, j, u, rows.ty[k], not rows.back[k]):
+                count[j + 1] += 1
+                src.append(j)
+                dst.append(u)
+    for x in range(n):
+        count[x + 1] += count[x]
+    pos = array("q", count)
+    who = array("i", bytes(4 * len(src)))
+    for j, u in zip(src, dst, strict=True):
+        who[pos[j]] = u
+        pos[j] += 1
+    return count, who
 
 
 # The source a lifecycle build cuts --------------------------------------------------------------------------
@@ -628,9 +656,11 @@ class LifeBuild:
     _hist_map: str = field(default="", init=False)
     _shortcuts: list[ShortcutRow] = field(default_factory=list, init=False)
     _skipped: dict[str, str] = field(default_factory=dict, init=False)
+    _rev: tuple[array[int], array[int]] | None = field(default=None, init=False)
 
     def after_rows(self, ids: Sequence[str], labels: Sequence[str], rows: Rows, cost: Costs) -> None:
         self._ids, self._rows = ids, rows
+        self._rev = build_rev(rows, len(ids))
         self._shortcuts, self._skipped = find_shortcuts(
             ids,
             labels,
@@ -790,8 +820,11 @@ class LifeBuild:
             "history_map_sha256": self._hist_map,
         }
 
-    def sections(self) -> dict[str, bytes]:
-        return {LIFE_SECTION: self.payload().to_bytes()}
+    def sections(self) -> dict[str, bytes | array[Any]]:
+        out: dict[str, bytes | array[Any]] = {LIFE_SECTION: self.payload().to_bytes()}
+        if self._rev is not None and len(self._rev[1]):
+            out[REV_OFF], out[REV_WHO] = self._rev
+        return out
 
 
 @dataclass
@@ -837,7 +870,7 @@ class HistoryExtras:
         v = self.view
         return {"life_digest": v.life_digest, "lens_digest": lens_digest(v), "mode": "history"}
 
-    def sections(self) -> dict[str, bytes]:
+    def sections(self) -> dict[str, bytes | array[Any]]:
         return {}
 
 
@@ -1003,12 +1036,17 @@ class TileLife:
         self.view = view
         self.root = root
         self.mode: str = header["mode"]
+        self.exact = (
+            True  # False when an overlay's costs could not be worked out as the walker's (masked_graph)
+        )
         self._m = m
         self._effective = self._pointers(m)
 
     # redirects
 
     def _pointers(self, m: TileMap) -> dict[str, Pointer]:
+        if self.mode == "history":
+            return {}  # in history every hit stands for itself
         built = {k: Pointer(to, on) for k, (to, on) in self.payload.redirects.items()}
         view, masked = self.view, self.overlay.masked
         if view is None or not self.overlay.behind:
@@ -1109,6 +1147,7 @@ class TileLife:
             "life_digest": self.header.get("life_digest", ""),
             "outdated": len(self._effective),
             "masked": len(o.masked),
+            "exact": self.exact,
             "revived": o.revived,
             "behind": o.behind,
             "rebuild_due": o.rebuild_due,
@@ -1133,9 +1172,11 @@ def open_life(
     fenced: Collection[str] | None,
     *,
     overlay_max: int = OVERLAY_MAX,
+    history_of_built: bool = False,
 ) -> TileLife | None:
     """The lifecycle of a tile set against the current ``view`` and ``fenced`` (see the module): None when
-    the set was built under no view and none applies; raises ``TileError`` when the set cannot be served."""
+    the set was built under no view and none applies; raises ``TileError`` when the set cannot be served.
+    ``history_of_built`` opens a set built with nothing outdated as its own history: only the lens masks."""
     header = m.life_header
     if fenced:
         for f in fenced:
@@ -1179,6 +1220,9 @@ def open_life(
     behind = now.life_digest != built_digest
     if not behind:
         return TileLife(m, header, payload, NO_OVERLAY, view, root)
+    if history_of_built:
+        header = {**header, "mode": "history"}
+        payload = Payload({}, {}, {}, {}, {}, (), (), {})
     mode = header["mode"]
     masked: set[str] = set()
     if mode == "live":
@@ -1192,6 +1236,86 @@ def open_life(
     due = len(masked) > overlay_max or revived > 0 or stale_sc or lens_changed
     return TileLife(
         m, header, payload, Overlay(frozenset(masked), revived, stale_sc, lens_changed, True, due), view, root
+    )
+
+
+def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
+    """The tiles' graph with the members ``life.overlay.masked`` taken out, equal to what
+    ``RegionGraph.masked`` gives the walker over the members left: each masked member keeps its number and
+    loses every link, degree, cost term and hub flag; the kept members' degrees, cost terms, hub flags, the
+    hub cap and the ceiling are worked out from the kept members alone; no row holds a masked member
+    (``pruned``). Only the masked members' rows are read to do it (a kept member's own row is read when a
+    question needs it)."""
+    m, cache = tb.m, tb.cache
+    local = sorted(u for u in (m.index.find(i) for i in life.overlay.masked) if u is not None)
+    gone = frozenset(local)
+    degree = list(m.degree)
+    h = list(m.h)
+    labels = m.labels
+    walkable = cache.walkable
+    adj = tiles.TileAdj(cache)  # built degrees: the rows read now still hold every link
+    touched: set[int] = set()
+    for x in local:
+        for e in adj[x]:
+            y = e.to
+            if y in gone:
+                continue
+            # the link's other end holds its mirror entry exactly when the scope walks it from there
+            if e.back:
+                mirror = walkable(e.type, "out", labels[y], labels[x])
+            else:
+                mirror = walkable(e.type, "in", labels[y], labels[x])
+            if mirror:
+                degree[y] -= 1
+                touched.add(y)
+    off, who = m.section(REV_OFF), m.section(REV_WHO)
+    if isinstance(off, array) and isinstance(who, array):
+        for x in local:
+            for y in who[off[x] : off[x + 1]]:
+                if y not in gone:
+                    degree[y] -= 1
+                    touched.add(y)
+    else:
+        # No index of one-way links (a set built before any lifecycle). A masked member's row does not show
+        # the members that walk to it over a type the scope lets through one way, so their degrees are
+        # counted as built: rows stay free of the masked members, but those costs are not the walker's.
+        names = [x for x in m.label_names if x in tb.scope.labels]
+        one_way = any(
+            walkable(rel, "out", ly, lx) and not walkable(rel, "in", lx, ly)
+            for rel in tb.scope.all_types
+            for ly in names
+            for lx in names
+        )
+        life.exact = not one_way
+    for x in local:
+        degree[x] = 0
+        touched.add(x)
+    p = m.params
+    for u in touched:
+        h[u] = round(500.0 * p.lam * math.log2(1.0 + degree[u]))
+    alive = [True] * m.n
+    for x in local:
+        alive[x] = False
+    pool = [d for d, a in zip(degree, alive, strict=True) if a]
+    cap = max(p.hub_min, connect._quantile(pool, p.hub_q)) if pool else p.hub_min
+    hub = [d > cap for d in degree]
+    med = connect._median(pool)
+    ceiling = p.ceiling_base + round(4 * 1000 * p.lam * math.log2(1.0 + med))
+    cache.reprice(h, gone)
+    return connect.RegionGraph(
+        cast("list[str]", m.ids),
+        cast("dict[str, int]", m.index),
+        cast("list[str]", labels),
+        cast("list[list[connect.Entry]]", tiles.TileAdj(cache, degree)),
+        degree,
+        h,
+        hub,
+        cap,
+        ceiling,
+        p,
+        alive=alive,
+        pruned=True,
+        plain=tb._plain,
     )
 
 
@@ -1238,6 +1362,7 @@ __all__ = [
     "find_shortcuts",
     "history_root",
     "lens_digest",
+    "masked_graph",
     "open_life",
     "parse_pattern",
     "shortcut_digest",

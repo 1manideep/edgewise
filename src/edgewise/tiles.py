@@ -607,6 +607,10 @@ class TileCache:
         verify: bool = True,
     ) -> None:
         self.root, self.m, self.walkable, self.budget, self.verify = root, m, walkable, budget, verify
+        # What rows are made with: the built cost terms and every link, or (``reprice``) the terms of the
+        # graph with the members a lifecycle overlay masks taken out, and no link to or from them.
+        self.h: Sequence[int] = m.h
+        self.gone: frozenset[int] = frozenset()
         self.live: OrderedDict[int, _Live] = OrderedDict()
         self.held = 0
         self.peak = 0
@@ -676,7 +680,8 @@ class TileCache:
         m = self.m
         info = m.tiles[t]
         hub_u = info.hub
-        tile_of, hub, labels, h, walkable = m.tile_of, m.hub, m.labels, m.h, self.walkable
+        tile_of, hub, labels, h, walkable = m.tile_of, m.hub, m.labels, self.h, self.walkable
+        gone = self.gone
 
         def owned(u: int) -> bool:
             return u == hub_u if hub_u >= 0 else (tile_of[u] == t and not hub[u])
@@ -686,7 +691,7 @@ class TileCache:
         raw: dict[int, set[tuple[int, str, bool]]] = {}
         for row in cur.fetchall():
             i, rel, j = int(row["a"]), str(row["t"]), int(row["b"])
-            if i == j:
+            if i == j or i in gone or j in gone:
                 continue
             if owned(i) and walkable(rel, "out", labels[i], labels[j]):
                 raw.setdefault(i, set()).add((j, rel, False))
@@ -699,6 +704,16 @@ class TileCache:
             ]
             for u, r in raw.items()
         }
+
+    def reprice(self, h: Sequence[int], gone: frozenset[int]) -> None:
+        """Make rows from now on with cost terms ``h`` and without the members ``gone`` (local numbers);
+        every row made before is dropped, with its tile."""
+        self._here()
+        for live in self.live.values():
+            live.db.close()
+        self.live.clear()
+        self.held = 0
+        self.h, self.gone = h, gone
 
     def peek(self, t: int) -> relate.Connection | None:
         """The tile's connection if it is open, without touching the order (for a scan)."""
@@ -760,11 +775,11 @@ class TileAdj(Sequence[Sequence[Entry]]):
 
     __slots__ = ("cache", "degree", "hub_tiles", "tile_of")
 
-    def __init__(self, cache: TileCache) -> None:
+    def __init__(self, cache: TileCache, degree: Sequence[int] | None = None) -> None:
         self.cache = cache
         self.tile_of = cache.m.tile_of
         self.hub_tiles = cache.m.hub_tiles
-        self.degree = cache.m.degree
+        self.degree: Sequence[int] = cache.m.degree if degree is None else degree  # a hub row's length
 
     def __getitem__(self, u: int) -> Sequence[Entry]:  # type: ignore[override]
         span = self.hub_tiles.get(u)
@@ -834,17 +849,20 @@ class TiledBriefs:
         view: LifeView | None = None,
         fenced: Collection[str] | None = None,
         overlay_max: int = 1000,
+        history_of_built: bool = False,
     ) -> None:
         """``view`` is the region's current ``LifeView`` and ``fenced`` what the store's fences keep out of
         it now (``region.fences_for``). A set built under no lifecycle and served with neither is the plain
         set, unchanged; otherwise ``tiles_life.open_life`` checks the set against them and lays any
-        difference over it (a set that cannot be served raises ``TileError``)."""
+        difference over it (a set that cannot be served raises ``TileError``). ``history_of_built`` is for
+        a set built with nothing outdated: its history is the set itself, under the lens alone."""
         self.root = resolve_set(root)
         self.m = TileMap.load(self.root / MAP_NAME)
         check_binding(self.m, scope, store_id=store_id)
         self.scope = scope
         self.embedder = embedder
         self._args = (budget_mb, store_id, verify, embedder, view, fenced, overlay_max)
+        self._history_of_built = history_of_built
         self._hist: TiledBriefs | None = None
         self._refused: TileError | None = None
         life = self._open_life(view, fenced, overlay_max)
@@ -872,18 +890,34 @@ class TiledBriefs:
             return None
         from . import tiles_life
 
-        return tiles_life.open_life(self.root, self.m, self.scope, view, fenced, overlay_max=overlay_max)
+        return tiles_life.open_life(
+            self.root,
+            self.m,
+            self.scope,
+            view,
+            fenced,
+            overlay_max=overlay_max,
+            history_of_built=self._history_of_built,
+        )
 
     def _attach(self, life: TileLife | None) -> None:
         """Serve under ``life``: the built rows as they are, or with the members the view masks since the
-        build refused at every step and left out of the lexicon."""
+        build taken out (``tiles_life.reprice``): no link to or from them, and every degree, cost, hub flag
+        and the ceiling worked out again from the members left, so the graph is what the walker's
+        ``RegionGraph.masked`` gives."""
         m = self.m
         self.life = life
-        self.graph = self._plain
         lex = m.lex
         if life is not None and life.overlay.masked:
-            self.graph = self._plain.overlay(life.flags(m))
+            from . import tiles_life
+
+            self.cache.reprice(m.h, frozenset())  # the built rows first: the masked members' own links
+            self.graph = tiles_life.masked_graph(self, life)
             lex = life.lexicon(m)
+        else:
+            if self.cache.gone or self.cache.h is not m.h:
+                self.cache.reprice(m.h, frozenset())
+            self.graph = self._plain
         self.briefer = briefing.Briefer(
             graph=self.graph,
             lex=lex,
@@ -973,9 +1007,24 @@ class TiledBriefs:
         from . import tiles_life
 
         if life.history_kind == "same":
-            if life.overlay.masked:
-                raise TileError(tiles_life.HISTORY_BEHIND)
-            return self
+            if not life.overlay.behind:
+                return self
+            # built with nothing outdated: the set as built is its own history, under the lens alone
+            budget_mb, store_id, verify, embedder, view, fenced, overlay_max = self._args
+            hist = TiledBriefs(
+                self.root,
+                self.scope,
+                budget_mb=budget_mb,
+                store_id=store_id,
+                verify=verify,
+                embedder=embedder,
+                view=view,
+                fenced=fenced,
+                overlay_max=overlay_max,
+                history_of_built=True,
+            )
+            self._hist = hist
+            return hist
         folder = tiles_life.history_root(life)
         budget_mb, store_id, verify, embedder, view, fenced, overlay_max = self._args
         hist = TiledBriefs(

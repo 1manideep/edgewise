@@ -160,7 +160,12 @@ def build_life(
 
 
 def oracle(
-    source: tiles_build.JsonlSource, view: LifeView, fenced: Iterable[str] = (), *, history: bool = False
+    source: tiles_build.JsonlSource,
+    view: LifeView,
+    fenced: Iterable[str] = (),
+    *,
+    history: bool = False,
+    params: connect.Params | None = None,
 ) -> tuple[briefing.Briefer, dict[str, set[str]]]:
     """The briefer ``Edgewise._briefer_for`` makes: the region's plain graph (without its fenced items), cut
     by the view, with a lexicon of the members the view shows."""
@@ -172,7 +177,9 @@ def oracle(
     links = [(a, t, b) for a, t, b in source.links() if a in keep and b in keep]
     props = {it.id: it.props for it in source.items() if it.id in keep}
     gists = {i: query.node_title(scope, source.label_of(i), props[i]) for i in ids}
-    graph = connect.RegionGraph.build(ids, source.label_of, links, tiles_build.walkable(scope)).for_view(view)
+    graph = connect.RegionGraph.build(
+        ids, source.label_of, links, tiles_build.walkable(scope), params
+    ).for_view(view)
     if history:
         graph = graph.for_history()
         show = view.in_lens
@@ -256,6 +263,27 @@ def tile_ids(folder: Path) -> set[str]:
             cur = db.cursor()
             cur.execute("MATCH (n) RETURN n._id AS id")
             out.update(str(r["id"]) for r in cur.fetchall())
+        finally:
+            db.close()
+    return out
+
+
+def tile_dump(folder: Path) -> list[Any]:
+    """What every tile of the set at ``folder`` holds, read through Relate and sorted: tile files carry
+    build-time bytes, so two builds are compared by content."""
+    out: list[Any] = []
+    for f in sorted(tiles.resolve_set(folder).glob("tile-*.rl")):
+        db = relate.connect(str(f), read_only=True)
+        try:
+            cur = db.cursor()
+            cur.execute("MATCH (n) RETURN n._id AS id, properties(n) AS p")
+            nodes = sorted(
+                (str(r["id"]), repr(sorted((k, repr(v)) for k, v in dict(r["p"]).items())))
+                for r in cur.fetchall()
+            )
+            cur.execute("MATCH (a)-[r]->(b) RETURN a._id AS a, type(r) AS t, b._id AS b")
+            rels = sorted((str(r["a"]), str(r["t"]), str(r["b"])) for r in cur.fetchall())
+            out.append((f.name, nodes, rels))
         finally:
             db.close()
     return out
@@ -450,6 +478,16 @@ def test_facts_about_ids_the_region_lacks_change_nothing(tmp_path: Path) -> None
     )
     build_life(src, tmp_path / "a", plain)
     build_life(src, tmp_path / "b", noisy)
+    for part in ("", "history"):  # the live set and the history set hold the very same data
+        a, b = tmp_path / "a", tmp_path / "b"
+        assert tile_dump(a / "current" / part if part else a) == tile_dump(
+            b / "current" / part if part else b
+        )
+    sa = tiles.read_map(tiles.resolve_set(tmp_path / "a") / tiles.MAP_NAME)[1]
+    sb = tiles.read_map(tiles.resolve_set(tmp_path / "b") / tiles.MAP_NAME)[1]
+    assert {k: bytes(v) if isinstance(v, bytes) else v.tobytes() for k, v in sa.items()} == {
+        k: bytes(v) if isinstance(v, bytes) else v.tobytes() for k, v in sb.items()
+    }  # the map's every section, the redirect table included
     ta, tb_ = serve(tmp_path / "a", src.scope, view=plain), serve(tmp_path / "b", src.scope, view=noisy)
     try:
         assert list(ta.m.ids) == list(tb_.m.ids)
@@ -467,17 +505,22 @@ def test_facts_about_ids_the_region_lacks_change_nothing(tmp_path: Path) -> None
 
 
 def compare(
-    source: tiles_build.JsonlSource, root: Path, view: LifeView, fenced: Iterable[str], qs: list[str]
+    source: tiles_build.JsonlSource,
+    root: Path,
+    view: LifeView,
+    fenced: Iterable[str],
+    qs: list[str],
+    params: connect.Params | None = None,
 ) -> int:
     """Every question, live and history: the tiles' text is the walker's briefer's. Returns how many of the
     live briefs differ from the plain region's (so a test can say it was not vacuous)."""
     fields = fields_of(source)
-    plain, _ = oracle(source, LifeView.EMPTY, fenced)
+    plain, _ = oracle(source, LifeView.EMPTY, fenced, params=params)
     tb = serve(root, source.scope, view=view, fenced=set(fenced))
     different = 0
     try:
         for history in (False, True):
-            ob, _ = oracle(source, view, fenced, history=history)
+            ob, _ = oracle(source, view, fenced, history=history, params=params)
             search = oracle_search(source, view, fenced, history)
             for q in qs:
                 want = ob.brief(q, fields=fields, search=search).text
@@ -796,8 +839,8 @@ def test_a_plain_set_served_under_a_view_masks_what_the_view_outdates(tmp_path: 
         assert tb.life is not None
         assert tb.life.overlay.masked == {ticket(1)}
         assert ticket(1) not in set(tb.brief("What blocks BIG-1?").nodes)
-        with pytest.raises(TileError, match="history was not built"):
-            tb.brief("What blocks BIG-1?", history=True)
+        # nothing was outdated at the build: the set as built is its own history, and it shows the member
+        assert "BIG-1" in tb.brief("What blocks BIG-1?", history=True).text
     finally:
         tb.close()
 
@@ -1462,3 +1505,44 @@ def test_a_tile_server_takes_the_view_history_and_refresh_from_any_thread(tmp_pa
         assert not re.search(r"\bBIG-2\b", b.text)
     finally:
         server.close()
+
+
+@settings(max_examples=15, deadline=None, suppress_health_check=list(HealthCheck))
+@given(
+    seed=st.integers(0, 10_000),
+    tickets=st.integers(8, 36),
+    n_old=st.integers(0, 5),
+    n_extra=st.integers(1, 6),
+    small_hubs=st.booleans(),
+)
+def test_property_a_set_whose_view_moved_answers_what_the_walker_answers_under_the_new_view(
+    seed: int,
+    tickets: int,
+    n_old: int,
+    n_extra: int,
+    small_hubs: bool,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """The overlay is exact: members masked since the build are taken out and the graph is priced again from
+    the members left, so briefs are what the walker gives under the new view (a member newly live is absent,
+    and this test only adds outdated members)."""
+    rng = random.Random(seed)
+    work = tmp_path_factory.mktemp("moved")
+    try:
+        src = open_world(work / "w", tickets=tickets, seed=seed)
+        ids = [ticket(i) for i in range(tickets)]
+        old = rng.sample(ids, min(n_old, tickets - 1))
+        extra = rng.sample([i for i in ids if i not in old], min(n_extra, tickets - len(old)))
+        live = [i for i in ids if i not in old and i not in extra]
+        succ = {i: rng.choice(live) for i in extra if live and rng.random() < 0.6}
+        # an alias keeps the built view from being empty: a set built under no view carries no one-way index
+        built = view_of(src.scope, old, aliases={"the big one": ["Project:BIG"]})
+        now = view_of(src.scope, [*old, *extra], succ, aliases={"the big one": ["Project:BIG"]})
+        # a small hub floor, so that pricing the graph again moves hub flags and the ceiling
+        params = connect.Params(hub_min=3) if small_hubs else None
+        build_life(src, work / "r", built, params=params)
+        qs = questions_for(tickets, rng) + [f"What blocks {e.partition(':')[2]}?" for e in extra]
+        qs += [f"Tell me about {e.partition(':')[2]}" for e in extra]
+        compare(src, work / "r", now, [], qs, params=params)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
