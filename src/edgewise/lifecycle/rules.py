@@ -59,6 +59,7 @@ MAX_INT_DIGITS: Final = 12
 MAX_NUMBER_CHARS: Final = 40
 MAX_NAME_CHARS: Final = 64
 MAX_TAG_CHARS: Final = 128
+MAX_DIAGNOSTICS: Final = 200
 REDIRECT_CHAIN_CAP: Final = 16  # the resolver follows at most this many steps (13.3)
 
 Severity = Literal["error", "warning", "held"]
@@ -129,6 +130,8 @@ _INT = re.compile(r"[0-9]+")
 _LABELED = re.compile(r"([A-Za-z][A-Za-z0-9_]{0,62}):(.*)", re.DOTALL)
 _OP_STUCK = re.compile(r"([A-Za-z][A-Za-z0-9_]*)(!=|<=|>=|=|<|>)(.*)")
 _NEWLINE = re.compile(r"\r\n|\r|\n")
+_BOM: Final = chr(0xFEFF)
+_ASCII_BARE = re.compile(r"[\x21\x24-\x7e]+")
 _BAD_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 
 
@@ -210,14 +213,16 @@ def _bad_char(ch: str, *, in_string: bool) -> str | None:
 
 
 def _clean(text: str, *, in_string: bool = True) -> bool:
+    if text.isascii() and text.isprintable():
+        return True
     return all(_bad_char(c, in_string=in_string) is None for c in text)
 
 
 def _bare_ok(text: str) -> bool:
     """Can ``text`` be written as one bare word (no space, ``#`` or quote, no hidden characters)?"""
-    return bool(text) and all(
-        not c.isspace() and c not in '#"' and _bad_char(c, in_string=False) is None for c in text
-    )
+    if text.isascii():
+        return _ASCII_BARE.fullmatch(text) is not None
+    return all(not c.isspace() and c not in '#"' and _bad_char(c, in_string=False) is None for c in text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -580,7 +585,7 @@ class Line:
 
     def __post_init__(self) -> None:
         c = self.comment
-        if c is not None and (c != c.strip() or not _clean(c) or "\n" in c or "\r" in c):
+        if c is not None and (c != c.strip() or not _clean(c.replace("\t", "")) or "\n" in c or "\r" in c):
             raise ValueError(f"{c!r} cannot be a comment: no outer space, hidden characters or line breaks")
 
 
@@ -893,8 +898,8 @@ def _tag_of(word: str, s: int, e: int) -> str:
     )
 
 
-def _parse_name(cur: _Cursor, what: str) -> str:
-    word, s, e = cur.word(what, "write it in lower case: letters, digits and `-`, like claude-code")
+def _parse_name(cur: _Cursor, what: str, example: str = "claude-code") -> str:
+    word, s, e = cur.word(what, f"write it in lower case: letters, digits and `-`, like {example}")
     if _NAME.fullmatch(word):
         return word
     if word.lower() != word and _NAME.fullmatch(word.lower()):
@@ -1300,7 +1305,7 @@ def _parse_statement(cur: _Cursor, line: int) -> Statement:
                 item, cur.string("the topic words", 'write the topic in quotes: pin X for "csv export"')[0]
             )
         case "lens":
-            name = _parse_name(cur, "a lens name")
+            name = _parse_name(cur, "a lens name", "decisions")
             stmt = Lens(name, _parse_expr(cur, line))
         case "conflict":
             first = _parse_item_id(cur, "the first item")
@@ -1362,7 +1367,7 @@ def _parse_agent(cur: _Cursor, line: int) -> Statement:
             )
         return AgentLimits(agent, tuple(limits))
     if verb == "lens":
-        return AgentLens(agent, _parse_name(cur, "a lens name"))
+        return AgentLens(agent, _parse_name(cur, "a lens name", "decisions"))
     if verb == "memory":
         w, ws, we = cur.word("`on` or `off`", f"write `agent {agent} memory on` or `memory off`")
         if w not in ("on", "off"):
@@ -1390,7 +1395,7 @@ _ARROW_IN = re.compile(r"<-([A-Za-z][A-Za-z0-9_]{0,62})-")
 
 
 def _parse_shortcut(cur: _Cursor, line: int) -> Shortcut:
-    name = _parse_name(cur, "a shortcut name")
+    name = _parse_name(cur, "a shortcut name", "person-tickets")
     start = _parse_label(cur, "the label the path starts at")
     steps: list[Step] = []
     while not cur.at_end() or not steps:
@@ -1485,7 +1490,7 @@ def _parse_line(text: str, number: int) -> tuple[Statement | None, str | None]:
     if cur.at_end() and cur.pos < len(text) and text[cur.pos] == "#":
         body = text[cur.pos + 1 :]
         for i, ch in enumerate(body):
-            bad = _bad_char(ch, in_string=True)
+            bad = None if ch == "\t" else _bad_char(ch, in_string=True)
             if bad:
                 col = cur.pos + 1 + i
                 raise _Fail(
@@ -1543,7 +1548,7 @@ def parse_partial(text: str) -> ParseResult:
                 ),
             ),
         )
-    if text.startswith("﻿"):
+    if text.startswith(_BOM):
         text = text[1:]
     pieces = _NEWLINE.split(text)
     if pieces and pieces[-1] == "":
@@ -1551,6 +1556,19 @@ def parse_partial(text: str) -> ParseResult:
     problems: list[Diagnostic] = []
     lines: list[Line] = []
     for number, raw in enumerate(pieces, 1):
+        if len(problems) >= MAX_DIAGNOSTICS:
+            problems.append(
+                Diagnostic(
+                    "error",
+                    "too-many",
+                    number,
+                    1,
+                    2,
+                    f"{MAX_DIAGNOSTICS} problems found; the rest of the file is not read",
+                    "fix the ones above first, then check again",
+                )
+            )
+            break
         if number > MAX_LINES:
             problems.append(
                 Diagnostic(
@@ -1582,6 +1600,10 @@ def parse_partial(text: str) -> ParseResult:
             stmt, comment = _parse_line(raw, number)
         except _Fail as f:
             problems.append(Diagnostic("error", f.code, number, f.start + 1, f.end + 1, f.message, f.fix))
+            lines.append(Line(number))
+            continue
+        except ValueError as e:  # a node refused what the scanner let through: a bug, reported as a problem
+            problems.append(Diagnostic("error", "invalid-node", number, 1, 2, str(e), "report this line"))
             lines.append(Line(number))
             continue
         lines.append(Line(number, stmt, comment))
@@ -1686,7 +1708,9 @@ def print_statement(stmt: Statement) -> str:
                 f"outdated {print_expr(expr)}" + (f" replaced-by {print_id(repl)}" if repl else "") + _on(on)
             )
         case Redirect(src, dst, on):
-            return f"redirect {print_id(src)} to {print_id(dst)}" + _on(on)
+            # `redirect along TYPE` is a different statement: an item named "along" is written in quotes
+            head = _quote(str(src)) if str(src) == "along" else print_id(src)
+            return f"redirect {head} to {print_id(dst)}" + _on(on)
         case RedirectAlong(typ):
             return f"redirect along {typ}"
         case Expires(expr, on):
@@ -1818,11 +1842,23 @@ class _Checker:
         self.opts = opts
         self.schema = opts.schema
         self.out: list[Diagnostic] = []
+        self.dropped = 0
+        self.repeated: set[int] = set()  # lines that repeat an earlier line
+        self.current = Span(0, 0, 0)  # the statement being checked: where a node without a position reports
+        self.number = 0
+        self._spans: dict[int, Span] | None = None
+        self._tag_first: dict[str, int] | None = None
+        self._known_closure: set[str] | None = None
 
     # Reporting -----------------------------------------------------------------------------------
 
     def add(self, severity: Severity, code: str, node: Node | Span, message: str, fix: str) -> None:
+        if len(self.out) >= MAX_DIAGNOSTICS:
+            self.dropped += 1
+            return
         sp = node if isinstance(node, Span) else node.span
+        if not sp.line:
+            sp = self.current
         self.out.append(Diagnostic(severity, code, sp.line, sp.col, sp.end_col, message, fix))
 
     def error(self, code: str, node: Node | Span, message: str, fix: str) -> None:
@@ -1833,23 +1869,23 @@ class _Checker:
 
     def at(self, number: int) -> Span:
         """A whole line, for a problem found across lines."""
-        for ln in self.program.lines:
-            if ln.number == number and ln.statement is not None:
-                return ln.statement.span
-        return Span(number, 1, 2)
+        if self._spans is None:
+            self._spans = {
+                ln.number: ln.statement.span for ln in self.program.lines if ln.statement is not None
+            }
+        sp = self._spans.get(number)
+        return sp if sp is not None and sp.line else Span(number, 1, 2)
 
     # Driver --------------------------------------------------------------------------------------
 
     def run(self) -> CheckResult:
         stmts = list(self.program.numbered())
-        tag_lines: dict[str, int] = {}
         for number, stmt, comment in stmts:
             sp = stmt.span if stmt.span.line else Span(number, 1, 2)
             stmt = _located(stmt, sp)
+            self.current, self.number = sp, number
             self.statement(stmt, comment)
-            if isinstance(stmt, SetTag):
-                tag_lines.setdefault(stmt.tag, number)
-            self.defined_before(stmt, number, tag_lines)
+        self.current = Span(0, 0, 0)
         self.duplicates(stmts)
         self.cycles(stmts)
         self.lenses(stmts)
@@ -1860,6 +1896,18 @@ class _Checker:
         if self.opts.previous is not None:
             self.widening_problems()
         self.out.sort(key=lambda d: (d.line, d.col, d.severity != "error", d.code))
+        if self.dropped:
+            self.out.append(
+                Diagnostic(
+                    "error" if any(d.severity == "error" for d in self.out) else "warning",
+                    "too-many",
+                    0,
+                    0,
+                    0,
+                    f"{self.dropped:,} more problems are not shown",
+                    "fix the ones above first, then check again",
+                )
+            )
         return CheckResult(tuple(self.out))
 
     # One statement -------------------------------------------------------------------------------
@@ -2132,24 +2180,46 @@ class _Checker:
                 "the file lives under the home's rules folder: write its name or a relative path inside it",
             )
 
+    def tag_first(self) -> dict[str, int]:
+        """The first line that sets each tag, and each tag's parents (``a/b`` sets ``a/b`` and ``a``)."""
+        if self._tag_first is None:
+            first: dict[str, int] = {}
+            for number, stmt, _ in self.program.numbered():
+                if isinstance(stmt, SetTag):
+                    for prefix in _tag_prefixes(stmt.tag):
+                        first.setdefault(prefix, number)
+            self._tag_first = first
+        return self._tag_first
+
     def known_tag(self, tag: str, node: Node) -> None:
+        """A selector sees the tags the store has and the tags set by lines above it (3.5)."""
         known = self.opts.known_tags
-        if known is None or not _TAG.fullmatch(tag):
+        if not _TAG.fullmatch(tag):
             return
-        if any(k == tag or k.startswith(tag + "/") for k in known):
+        if known is not None:
+            if self._known_closure is None:
+                self._known_closure = {p for k in known for p in _tag_prefixes(k)}
+            if tag in self._known_closure:
+                return
+        first = self.tag_first().get(tag)
+        if first is not None and first < self.number:
             return
-        # A tag set by a `tag` line anywhere in the file is known; the order check is defined_before().
-        if any(
-            isinstance(s, SetTag) and (s.tag == tag or s.tag.startswith(tag + "/"))
-            for s in self.program.statements
-        ):
-            return
-        self.error(
-            "unknown-tag",
-            node,
-            f"no item has the tag `{tag}`, and no `tag {tag}` line sets it",
-            _did_you_mean(tag, known, "tags") + "; check the spelling (tags are lower case)",
-        )
+        if first is not None:
+            self.add(
+                "error" if known is not None else "warning",
+                "tag-order",
+                node,
+                f"`tag {tag}` is first set on line {first}, which is not above this line, so not seen here",
+                f"move line {first} above this one"
+                + ("" if known is not None else ", unless the store already has the tag"),
+            )
+        elif known is not None:
+            self.error(
+                "unknown-tag",
+                node,
+                f"no item has the tag `{tag}`, and no `tag {tag}` line sets it",
+                _did_you_mean(tag, known, "tags") + "; check the spelling (tags are lower case)",
+            )
 
     def where(self, node: SelWhere, prop: str, op: OpName, value: Value, labels: Collection[str]) -> None:
         is_list = isinstance(value, ListValue)
@@ -2241,39 +2311,13 @@ class _Checker:
 
     # Across lines --------------------------------------------------------------------------------
 
-    def defined_before(self, stmt: Statement, number: int, tag_lines: dict[str, int]) -> None:
-        """Selectors see tags set by earlier lines only (3.5): a tag first set below its use is flagged."""
-        if self.opts.known_tags is not None:
-            return
-        for sel in _selectors_of(stmt):
-            if not isinstance(sel, SelTag):
-                continue
-            first = next(
-                (
-                    ln
-                    for ln, s, _ in self.program.numbered()
-                    if isinstance(s, SetTag) and (s.tag == sel.tag or s.tag.startswith(sel.tag + "/"))
-                ),
-                None,
-            )
-            if (
-                first is not None
-                and first > number
-                and not any(t == sel.tag or t.startswith(sel.tag + "/") for t in tag_lines)
-            ):
-                self.warn(
-                    "tag-order",
-                    sel,
-                    f"`tag {sel.tag}` is first set on line {first}, below this line",
-                    f"move line {first} above this one, unless the store already has the tag",
-                )
-
     def duplicates(self, stmts: list[tuple[int, Statement, str | None]]) -> None:
         seen: dict[str, int] = {}
-        sides: dict[tuple[str, ...], list[tuple[int, str]]] = {}
+        sides: dict[tuple[str, ...], dict[str, int]] = {}
         for number, stmt, _ in stmts:
             text = print_statement(stmt)
             if text in seen:
+                self.repeated.add(number)
                 self.error(
                     "duplicate",
                     stmt,
@@ -2283,8 +2327,9 @@ class _Checker:
                 continue
             seen[text] = number
             for key, side, why in _contradictions(stmt):
-                prior = next((n for n, sd in sides.get(key, ()) if sd != side), None)
-                sides.setdefault(key, []).append((number, side))
+                seen_sides = sides.setdefault(key, {})
+                prior = next((n for sd, n in seen_sides.items() if sd != side), None)
+                seen_sides.setdefault(side, number)
                 if prior is not None:
                     self.error(
                         "conflicting",
@@ -2324,7 +2369,7 @@ class _Checker:
     def limit_conflicts(self, stmts: list[tuple[int, Statement, str | None]]) -> None:
         seen: dict[tuple[str, str], tuple[int, int]] = {}
         for number, stmt, _ in stmts:
-            if not isinstance(stmt, AgentLimits):
+            if not isinstance(stmt, AgentLimits) or number in self.repeated:
                 continue
             here: set[str] = set()
             for lim in stmt.limits:
@@ -2440,7 +2485,8 @@ class _Checker:
 
     def privates(self, stmts: list[tuple[int, Statement, str | None]]) -> None:
         private_text = {print_selector(s.selector) for _, s, _ in stmts if isinstance(s, Private)}
-        private_text |= {print_selector(s.selector) for _, s, _ in stmts if isinstance(s, Exclude)}
+        excluded_text = {print_selector(s.selector) for _, s, _ in stmts if isinstance(s, Exclude)}
+        private_text |= excluded_text
         for _, stmt, _ in stmts:
             if isinstance(stmt, AgentSees) and stmt.private:
                 texts = {print_selector(s) for s in stmt.expr.positives} | {print_expr(stmt.expr)}
@@ -2451,17 +2497,13 @@ class _Checker:
                         "`sees private` names a selector no `private` line here uses, so it adds nothing",
                         "use the same selector text as the `private` line it should see through",
                     )
-            if isinstance(stmt, Private):
-                exact = print_selector(stmt.selector)
-                for _, other, _ in stmts:
-                    if isinstance(other, Exclude) and print_selector(other.selector) == exact:
-                        self.warn(
-                            "private-subsumed",
-                            stmt,
-                            "an `exclude` line with the same selector already keeps these items out entirely",
-                            "delete the `private` line",
-                        )
-                        break
+            if isinstance(stmt, Private) and print_selector(stmt.selector) in excluded_text:
+                self.warn(
+                    "private-subsumed",
+                    stmt,
+                    "an `exclude` line with the same selector already keeps these items out entirely",
+                    "delete the `private` line",
+                )
 
     # Folder files: lines that wait -----------------------------------------------------------------
 
@@ -2503,6 +2545,15 @@ class _Checker:
 
 
 # Helpers for the checker --------------------------------------------------------------------------
+
+
+def _tag_prefixes(tag: str) -> Iterator[str]:
+    """``a/b/c``, ``a/b``, ``a``: the tags an item with ``tag`` also matches in a ``tag`` selector."""
+    yield tag
+    while "/" in tag:
+        tag = tag.rsplit("/", 1)[0]
+        if tag:
+            yield tag
 
 
 def _head_words(stmt: Statement) -> str:
@@ -2710,6 +2761,33 @@ def _covered(new: AgentSees, old: AgentSees) -> bool:
     }
 
 
+COVER_CANDIDATES: Final = 64  # candidates compared per line; more is "not covered" (the safe answer)
+
+
+def _sees_index(program: Program) -> dict[tuple[str, str], list[AgentSees]]:
+    """``sees`` lines by agent and by their rarest required selector: a line can only cover another that still
+    requires that selector, so a new line looks only among the old lines that share one of its selectors."""
+    lines = [st for st in program.statements if isinstance(st, AgentSees)]
+    weight: dict[str, int] = {}
+    for st in lines:
+        for sel in st.expr.positives:
+            text = print_selector(sel)
+            weight[text] = weight.get(text, 0) + 1
+    index: dict[tuple[str, str], list[AgentSees]] = {}
+    for st in lines:
+        anchor = min((weight[print_selector(sel)], print_selector(sel)) for sel in st.expr.positives)[1]
+        index.setdefault((st.agent, anchor), []).append(st)
+    return index
+
+
+def _covered_by_any(new: AgentSees, index: dict[tuple[str, str], list[AgentSees]]) -> bool:
+    for sel in new.expr.positives:
+        for old in index.get((new.agent, print_selector(sel)), ())[:COVER_CANDIDATES]:
+            if _covered(new, old):
+                return True
+    return False
+
+
 def _deny_tags(program: Program) -> set[str]:
     tags: set[str] = set()
     for stmt in program.statements:
@@ -2742,9 +2820,9 @@ def widening(previous: Program | None, current: Program) -> tuple[Widening, ...]
     out: list[Widening] = []
     old_text = {print_statement(s): (n, s) for n, s, _ in old.numbered()}
     new_text = {print_statement(s): (n, s) for n, s, _ in current.numbered()}
-    old_sees = [s for s in old.statements if isinstance(s, AgentSees)]
+    old_sees = _sees_index(old)
     for text, (n, st) in new_text.items():
-        if isinstance(st, AgentSees) and text not in old_text and not any(_covered(st, o) for o in old_sees):
+        if isinstance(st, AgentSees) and text not in old_text and not _covered_by_any(st, old_sees):
             out.append(
                 Widening(
                     "sees-added",
