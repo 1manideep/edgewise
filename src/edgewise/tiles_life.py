@@ -11,8 +11,12 @@ under the same view). Beside them it writes:
   live member that replaces it, or ``None``; with the keys, titles and aliases that name it. A successor
   the region cannot see is no successor, so the item reads as plain outdated and nothing about the target
   is in the file;
-* **shortcut rows** (in the map): the owner's patterns, matched over the kept members' walkable links;
-  every node a kept member, every step a link the scope allows in the direction written;
+* **shortcut rows** (in the map): the owner's patterns, matched over the kept members' walkable links with
+  the walker's own rules (``shortcuts.parse``, fan-out, chains per end); every node a kept member, every step
+  a link the scope allows in the direction written;
+* **what the brief reads of outdated members**: their title lines (the redirect table's names), the outdated
+  members each kept member walks to (the ``skipped`` count), and the ``same_as`` pairs folded into their
+  canonical member (the graph is built with each pair folded, as ``brief.contract`` folds the walker's);
 * a **history set** (``history/`` inside the set): a second, complete tile set over every member in the lens
   that is not fenced, outdated ones included, priced as the plain graph. It is opened only for
   ``history=True``. A fence applies to it as to the live set;
@@ -42,6 +46,11 @@ carries an item id.
   a view does) or the scope has none, and no more than ``EXACT_MAX`` members are masked (each one costs a
   tile read). Otherwise the rows are still free of the masked members, but the costs are the built ones,
   and ``TileLife.exact`` says so.
+* under a view the brief's engine is the walker's (``make_briefer``): the lexicon of ``Briefer.for_view`` (the
+  redirect table, aliases, ``same_as`` folds, tiers) laid over the compact map's, the owner's shortcut rows
+  on the graph, the brief's own redirect, dead, skipped, lens, pin, alias and conflict lines, badges in the
+  gists, and a search that says how it found its item (``Hit``). ``LifeOptions`` carries the settings that
+  shape the lines (date format, skipped line, badge words).
 * ``history=True`` runs on the history set; a set built with nothing outdated is its own history, under the
   lens alone.
 
