@@ -1,8 +1,9 @@
-"""The rules file: one grammar for import, access and lifecycle (spec section 3), part 1.
+"""The rules file: one grammar for import, access and lifecycle (spec section 3).
 
-This module is the parser, the typed syntax tree, the canonical printer and the checker. It does not
-evaluate a selector against a graph and it does not compile scope files: that is part 2, which builds on
-the tree and on the evaluation interface at the bottom of this file.
+This module is the parser, the typed syntax tree, the canonical printer and the checker, and the
+lifecycle evaluator the resolver calls (``evaluate``, at the bottom). Selectors are matched against a
+region by ``edgewise.lifecycle.select``; ``sees`` lines become scope files in
+``edgewise.lifecycle.compile``.
 
 What it gives you:
 
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from .facts import Fact
     from .log import AppliedRules
     from .resolve import RegionContext
+    from .select import Selection
 
 # Limits: a rules file is the owner's text, but a folder's own file or a visitor's is not, so every size
 # is bounded and every error is cheap.
@@ -2955,16 +2957,264 @@ class RunLine:
     comment: str | None
 
 
+# An applied rules text may carry, beside its rules files, the text of each ``ids from`` file the lines
+# use, snapshotted when the rules were applied (``ids:<name>``): the ids a line means are then part of the
+# applied digest, so changing the file changes nothing until the owner applies again.
+IDS_PREFIX: Final = "ids:"
+
+
+def rules_files(files: Mapping[str, str]) -> list[tuple[str, str]]:
+    """The rules files of an applied text, in run order (its ``ids:`` snapshots left out)."""
+    return [(name, text) for name, text in files.items() if not name.startswith(IDS_PREFIX)]
+
+
+def ids_files(files: Mapping[str, str]) -> dict[str, str]:
+    """The ``ids from`` snapshots of an applied text: file name to text."""
+    return {
+        name.removeprefix(IDS_PREFIX): text for name, text in files.items() if name.startswith(IDS_PREFIX)
+    }
+
+
 def run_order(files: Mapping[str, str]) -> Iterator[RunLine]:
     """Parse every file of an applied rules text (``AppliedRules.files``: ``folder:<path>`` entries, then
     ``home``) and yield its statements in the order they run. Raises ``RulesError`` on a file that does not
     parse (an applied file always did)."""
     seq = 0
-    for name, text in files.items():
+    for name, text in rules_files(files):
         origin: Origin = "home" if name == "home" else "folder"
         for number, stmt, comment in parse(text).numbered():
             seq += 1
             yield RunLine(seq, name, origin, number, stmt, comment)
+
+
+# Evaluation (part 2): what the lifecycle lines say about one region's members -------------------------
+
+LIFECYCLE_STATEMENTS: Final = (
+    Outdated,
+    Redirect,
+    RedirectAlong,
+    Expires,
+    Keep,
+    SetBadge,
+    ClearBadge,
+    SetTag,
+    ClearTag,
+    Alias,
+    Same,
+    Pin,
+    Lens,
+    Conflict,
+    Shortcut,
+)
+
+
+def is_lifecycle(stmt: Statement) -> bool:
+    """Whether a statement is evaluated per region (3.5): lifecycle, names, views and shortcuts. Import and
+    access lines (and per-agent settings) are the owner's policy over the whole store instead."""
+    return isinstance(stmt, LIFECYCLE_STATEMENTS)
+
+
+def takes_effect(run: RunLine) -> bool:
+    """Whether a line runs at all: every home line, and a folder file's narrowing lines (3.1); a folder
+    line that would widen or raise rank waits for the owner (``held``)."""
+    return run.origin == "home" or is_narrowing(run.statement)
+
+
+_PLANS: dict[str, tuple[RunLine, ...]] = {}
+_PLAN_CACHE: Final = 16
+
+
+def lifecycle_lines(files: Mapping[str, str], digest: str | None = None) -> tuple[RunLine, ...]:
+    """The lines of an applied text that ``evaluate`` runs, in run order: lifecycle lines that take
+    effect. Parsed once per applied digest."""
+    if digest is not None and digest in _PLANS:
+        return _PLANS[digest]
+    lines = tuple(r for r in run_order(files) if is_lifecycle(r.statement) and takes_effect(r))
+    if digest is not None:
+        if len(_PLANS) >= _PLAN_CACHE:
+            _PLANS.pop(next(iter(_PLANS)))
+        _PLANS[digest] = lines
+    return lines
+
+
+def shortcut_pattern(stmt: Shortcut) -> str:
+    """A shortcut's pattern as its ``shortcut`` fact carries it: ``Person -MEMBER_OF-> Project <-IN_PROJECT-
+    Ticket``."""
+    steps = " ".join(
+        (f"-{s.type}-> {s.label}" if s.direction == "out" else f"<-{s.type}- {s.label}") for s in stmt.steps
+    )
+    return f"{stmt.start} {steps}"
+
+
+class _Emitter:
+    """Builds one line's rule facts (resolve.py's contract): source ``rule``, ``seq`` the line's place in
+    run order, actor ``<rules digest>:<line>``, origin ``home`` or ``folder:<path>``; values normalized as
+    facts store them. A fact that would not be well formed (an alias longer than a fact holds) is left out,
+    as the resolver would drop it."""
+
+    def __init__(self, digest: str, run: RunLine) -> None:
+        from .facts import HOME_RULES
+
+        self.run = run
+        self.actor = f"{digest}:{run.number}"
+        self.origin = HOME_RULES if run.origin == "home" else run.file
+        self.facts: list[Fact] = []
+
+    def __call__(self, subject: str, field: str, op: str, value: str = "", on: dt.date | None = None) -> None:
+        from .facts import Fact, FactError, fact_problem, normalize_at, normalize_value
+
+        try:
+            v = normalize_value(field, value) if value else ""
+            at = normalize_at(on.isoformat()) if on is not None else ""
+        except FactError:
+            return
+        f = Fact(
+            seq=self.run.seq,
+            source="rule",
+            actor=self.actor,
+            subject=subject,
+            field=field,
+            op=op,  # type: ignore[arg-type]
+            value=v,
+            at=at,
+            origin=self.origin,
+        )
+        if fact_problem(f) is None:
+            self.facts.append(f)
+
+
+def run_lifecycle(
+    lines: Iterable[RunLine],
+    selection: Selection,
+    digest: str,
+    *,
+    matched: dict[int, int] | None = None,
+) -> list[Fact]:
+    """Run lifecycle lines over one selection, in order, and return the rule facts they give. Each line's
+    facts are added to the selection's fact book before the next line runs, so a ``tag`` or ``badge``
+    selector sees the lines above it and never the lines below (3.5: no cycles). ``matched`` (optional)
+    receives, per line ``seq``, how many items the line touched."""
+    out: list[Fact] = []
+    for run in lines:
+        emit = _Emitter(digest, run)
+        touched = _run_line(run.statement, selection, emit)
+        emit.facts.sort(key=lambda f: (f.subject, f.field, f.value))
+        selection.book.add(emit.facts)
+        out.extend(emit.facts)
+        if matched is not None:
+            matched[run.seq] = touched
+    return out
+
+
+def _target(selection: Selection, item: ItemId) -> str:
+    """A replacement's target: the member it names, else the id as written (which the resolver reads as
+    a target outside the region: the same words as no target at all, 7.3)."""
+    found = selection.resolve(item)
+    return found if found is not None else str(item)
+
+
+def _run_line(stmt: Statement, sel: Selection, emit: _Emitter) -> int:
+    chosen: frozenset[str]
+    m: str | None
+    match stmt:
+        case Outdated(expr, replaced_by, on):
+            target = _target(sel, replaced_by) if replaced_by is not None else None
+            chosen = select(expr, sel) - {target or ""}  # a replacement does not replace itself
+            for m in sorted(chosen):
+                emit(m, "status", "set", "outdated", on)
+                if target is not None:
+                    emit(m, "replaced_by", "set", target, on)
+            return len(chosen)
+        case Redirect(source, to_item, on):
+            m = sel.resolve(source)
+            to = _target(sel, to_item)
+            if m is None or to == m:
+                return 0
+            emit(m, "replaced_by", "set", to, on)
+            return 1
+        case RedirectAlong(rel):
+            newer: dict[str, str] = {}
+            for a, b in sel.links(rel):  # for a -TYPE-> b, b is replaced by a; sorted, so the least a wins
+                if a != b:
+                    newer.setdefault(b, a)
+            for b, a in sorted(newer.items()):
+                emit(b, "replaced_by", "set", a)
+            return len(newer)
+        case Expires(expr, on):
+            chosen = select(expr, sel)
+            for m in sorted(chosen):
+                emit(m, "expires", "set", on.isoformat())
+            return len(chosen)
+        case Keep(expr):
+            chosen = select(expr, sel)
+            for m in sorted(chosen):
+                emit(m, "status", "set", "live")
+            return len(chosen)
+        case SetBadge(badge, expr):
+            chosen = select(expr, sel)
+            for m in sorted(chosen):
+                if badge == "decision":
+                    emit(m, "decision", "set", "yes")
+                else:
+                    emit(m, "tier", "set", badge)
+            return len(chosen)
+        case ClearBadge(badge, expr):
+            chosen = select(expr, sel)
+            if badge == "decision":
+                for m in sorted(chosen):
+                    emit(m, "decision", "set", "no")
+                return len(chosen)
+            # A tier has no "none": the rules withdraw their word where the badge is this one, and what a
+            # lower source says shows through (the owner's ``unmark`` is the same step, 2.3).
+            holders = sorted(h for h in chosen if sel.book.tier(h) == badge)
+            for h in holders:
+                emit(h, "tier", "clear")
+            return len(holders)
+        case SetTag(tag, expr):
+            chosen = select(expr, sel)
+            for m in sorted(chosen):
+                emit(m, "tag", "add", tag)
+            return len(chosen)
+        case ClearTag(tag, expr):
+            chosen = select(expr, sel)
+            for m in sorted(chosen):
+                emit(m, "tag", "remove", tag)
+            return len(chosen)
+        case Alias(name, named):
+            m = sel.resolve(named)
+            if m is None:
+                return 0
+            emit(m, "alias", "add", name)
+            return 1
+        case Same(first, second):
+            x, y = sel.resolve(first), sel.resolve(second)
+            if x is None or y is None or x == y:
+                return 0
+            emit(x, "same_as", "set", y)
+            return 1
+        case Pin(item, topic):
+            m = sel.resolve(item)
+            if m is None:
+                return 0
+            emit(m, "pin", "set", topic)
+            return 1
+        case Lens(name, expr):
+            chosen = select(expr, sel)
+            for m in sorted(chosen):
+                emit(m, "lens", "add", name)
+            return len(chosen)
+        case Conflict(first, second):
+            x, y = sel.resolve(first), sel.resolve(second)
+            if x is None or y is None or x == y:
+                return 0
+            emit(x, "conflict", "add", y)
+            return 1
+        case Shortcut(name, _, _):
+            from .facts import shortcut_subject
+
+            emit(shortcut_subject(name), "shortcut", "set", shortcut_pattern(stmt))
+            return 1
+    return 0
 
 
 def evaluate(
@@ -2973,14 +3223,43 @@ def evaluate(
     facts: Mapping[str, tuple[Fact, ...]],
     as_of: str,
 ) -> Sequence[Fact]:
-    """The rule facts the applied rules give one region (the ``resolve.Evaluate`` contract). Part 2."""
-    raise NotImplementedError("evaluating rules against a region is part 2 of the rules grammar")
+    """The rule facts the applied rules give one region (the ``resolve.Evaluate`` contract).
+
+    Only lifecycle lines run here (3.5), over ``region``'s members and what its scope shows
+    (``select.for_region``); ``facts`` is what ``tag``, ``badge`` and ``import`` read, at ``as_of``, and
+    nothing else depends on ``as_of``. A folder file's lines that would widen or raise rank do not run.
+    Every fact is about a member (or a shortcut pattern). An applied text that no longer parses fails
+    closed: the resolver raises, it never guesses."""
+    from . import select as S
+    from .log import LifecycleError
+
+    try:
+        lines = lifecycle_lines(applied.files, applied.digest)
+    except RulesError as e:
+        raise LifecycleError(
+            "The rules in force no longer parse, so no view can be computed: run `edgewise rules check`, "
+            f"then apply again. {e}"
+        ) from e
+    if not lines:
+        return ()
+    selection = S.for_region(
+        region.store,
+        region.scope,
+        region.id,
+        region.members,
+        facts,
+        as_of,
+        ids_files=ids_files(applied.files),
+    )
+    return run_lifecycle(lines, selection, applied.digest)
 
 
 __all__ = [
     "ALL_GUARDED",
     "BADGES",
     "DATE_KEYS",
+    "IDS_PREFIX",
+    "LIFECYCLE_STATEMENTS",
     "LIMITS",
     "NOSPAN",
     "OPS",
@@ -3042,7 +3321,10 @@ __all__ = [
     "decode_source",
     "evaluate",
     "format_program",
+    "ids_files",
+    "is_lifecycle",
     "is_narrowing",
+    "lifecycle_lines",
     "parse",
     "parse_partial",
     "print_expr",
@@ -3051,7 +3333,11 @@ __all__ = [
     "print_selector",
     "print_statement",
     "print_value",
+    "rules_files",
+    "run_lifecycle",
     "run_order",
     "select",
+    "shortcut_pattern",
+    "takes_effect",
     "widening",
 ]
