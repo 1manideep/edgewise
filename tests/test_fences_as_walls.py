@@ -174,6 +174,37 @@ def without(
     )
 
 
+def fenced_oracle(
+    tmp: Path,
+    nodes: Mapping[str, Node],
+    edges: Iterable[Edge],
+    scope: CompiledScope,
+    walls: Collection[str],
+    avoid: Collection[str],
+) -> tuple[dict[str, int | None], str]:
+    """The region ``scope`` gives with ``walls`` fenced, from an oracle that never reads a fence, and its
+    name. When the rule's exclude keeps out the same items on a store built without the fenced items (no
+    exclude, or one that reaches nothing through a fenced item), it is the region the rule gives on that
+    store, start nodes a fence holds left out of the rule. Otherwise (an exclude that starts at or passes
+    through a fenced item) it is the walled walk worked out in plain Python (``walled``), with the exclude
+    ``avoid`` read on the whole store."""
+    walls = frozenset(walls)
+    gone = _small_world(tmp / "without-the-fenced.rl", *without(nodes, edges, walls))
+    try:
+        with Store.open(gone) as db:
+            same = region.excluded(db, scope) == frozenset(avoid) - walls
+    except RegionError:  # the exclude starts at a fenced item, which that store lacks
+        same = False
+    if not same:
+        return walled(nodes, edges, scope, walls, avoid), "walled walk"
+    if scope.start is not None:
+        survivors = tuple(s for s in scope.start if s not in walls)
+        if not survivors:
+            return {}, "store without the fenced items"
+        scope = replace(scope, start=survivors)
+    return computed(gone, scope), "store without the fenced items"
+
+
 def check_explanations(
     st: Store,
     scope: CompiledScope,
@@ -421,10 +452,11 @@ def test_a_fenced_region_is_the_region_of_the_store_without_the_fenced_items(
     world: tuple[tuple[dict[str, Node], set[Edge]], str], data: st.DataObject
 ) -> None:
     """For random worlds, rules (start nodes or none, depths 0 to 4, with and without an exclude) and
-    fences: the region with fences is the walled region worked out in plain Python, and, for a rule with
-    no exclude, the region the same rule gives on a store built without the fenced items (start nodes a
-    fence holds left out of the rule). It holds no fenced item, only ever loses members, and its depths
-    only grow. A rule that fails (an excluded start node) fails the same with fences or without."""
+    fences: the region with fences is the walled region worked out in plain Python, and, for a rule whose
+    exclude reaches nothing through a fenced item, the region the same rule gives on a store built without
+    the fenced items (start nodes a fence holds left out of the rule; ``fenced_oracle``). It holds no
+    fenced item, only ever loses members, and its depths only grow. A rule that fails (an excluded start
+    node) fails the same with fences or without."""
     (nodes, edges), scope_text = world
     scope = compile_scope(Scope.from_toml(scope_text), SCHEMA)
     fences = data.draw(fence_sets(sorted(nodes)), label="fences")
@@ -450,17 +482,9 @@ def test_a_fenced_region_is_the_region_of_the_store_without_the_fenced_items(
         grew = [n for n in after if (after[n] or 0) > (before[n] or 0)]
         assert all((after[n] or 0) >= (before[n] or 0) for n in after), "a fence shortened a depth"
         cut = set(before) - set(after) - walls
-        if scope.exclude is None:
-            gone_nodes, gone_edges = without(nodes, edges, walls)
-            gone = _small_world(Path(tmp) / "gone.rl", gone_nodes, gone_edges)
-            if scope.start is not None:
-                survivors = tuple(s for s in scope.start if s not in walls)
-                if not survivors:
-                    assert after == {}
-                    event("every start node fenced")
-                    return
-                scope = replace(scope, start=survivors)
-            assert after == computed(gone, scope), "the fence is told apart from absence"
+        want, oracle = fenced_oracle(Path(tmp), nodes, edges, scope, walls, avoid)
+        assert after == want, f"the fenced region is not the region of the {oracle}"
+        event(f"oracle: {oracle}")
         event(f"cut off behind a fence: {'some' if cut else 'none'}; depth grew: {'yes' if grew else 'no'}")
 
 
