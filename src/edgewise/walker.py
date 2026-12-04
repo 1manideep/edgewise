@@ -49,6 +49,7 @@ from . import brief as briefing
 from . import connect, provenance, query, shortest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
+from .idlist import run_chunked
 from .region import Region, RegionError, open_region
 from .region_index import HYBRID_SEARCH, RegionIndex
 from .render import count, link_line, node_line, path_lines
@@ -874,7 +875,9 @@ class Edgewise:
             by_label.setdefault(str(self.store.schema.label_of(node_id)), []).append(node_id)
         for label, label_ids in by_label.items():
             for prop in self.scope.vector_sources(label):
-                rows = self._q(query.goal_scores(self.scope, label, prop, dims), {"ids": label_ids, "g": g})
+                rows = run_chunked(
+                    self._q, query.goal_scores(self.scope, label, prop, dims), {"g": g}, "ids", label_ids
+                )
                 _keep_best(scores, self._admit(rows))
         missing = [i for i in ids if i not in scores]
         if missing:
@@ -1319,7 +1322,7 @@ class Edgewise:
         views: dict[str, NodeView] = {}
         for label, label_ids in by_label.items():
             names = self.scope.visible_props(label) if full else self.scope.title_props(label)
-            rows = self._q(query.fetch_props(self.scope, label, names), {"ids": label_ids})
+            rows = run_chunked(self._q, query.fetch_props(self.scope, label, names), {}, "ids", label_ids)
             for row in self._admit(rows):
                 raw = dict(row["props"])
                 node_id = str(row["id"])

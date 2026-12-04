@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from . import shortest
+from .idlist import run_chunked
 from .query import REGION_LABEL, shortest_level
 from .schema import IDENT
 from .scope import MAX_DEPTH, CompiledScope, Exclusion, Scope, ScopeError, compile_scope, join_words
@@ -166,7 +167,9 @@ def _present(store: Store, ids: Sequence[str]) -> list[str]:
     """Which of ``ids`` are nodes of this store, in the order given."""
     present: set[str] = set()
     for label, group in _by_label(store, ids).items():
-        rows = store.run(f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {"ids": group})
+        rows = run_chunked(
+            store.run, f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id", {}, "ids", group
+        )
         present.update(str(r["id"]) for r in rows)
     return [s for s in ids if s in present]
 
