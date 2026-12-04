@@ -25,9 +25,9 @@ commit much bigger than their raw bytes (see ``COMMIT_BUDGET``). ``add_nodes``, 
 ``add_edges`` therefore close a transaction before it would pass an estimated budget, so a build of any
 size writes through. A write that fits one commit is one transaction, all or nothing, exactly as before.
 A write that needs several commits is all or nothing too, by a different road: it marks the store
-incomplete first (a marker on the meta node, read by ``Store.open``), undoes what it
-wrote if it fails (nodes) or leaves the marker and refuses further writes on this object (links), and
-clears the marker when it finishes. ``Store.open`` refuses a store that carries the marker, so a store
+incomplete first (a marker on the meta node, read by ``Store.open``), undoes what it wrote if
+it fails (nodes) or leaves the marker and refuses further writes on this object (links), and clears the
+marker when it finishes. ``Store.open`` refuses a store that carries the marker, so a store
 half-written by a crash or a failed disk is never opened as if it were whole.
 
 A Relate connection is thread-affine: use a ``Store`` only on the thread that opened it.
@@ -72,8 +72,10 @@ BATCH = 256
 #   * a node costs about 700 bytes of its own, plus about twice the length of its text (2,200 characters
 #     of body cut 5,900 rows to 5,400);
 #   * a link costs about 220 bytes, at a hub or not (1,100,000 links in one commit still pass).
-# The constants below round those up, and the budget is a quarter of the cap, so an estimate that is a
-# third too low still commits. Raise the budget only with a new measurement.
+# The constants below round those up, and the budget is a quarter of the cap, so an estimate that is
+# three times too low still commits. A smaller budget makes the store smaller before compaction (20,000
+# tickets with 3 vectors: 656 MB at 16 MB, 1,043 MB at 64 MB) and a little slower (13 s against 10 s);
+# 64 and 128 MB measured the same speed. Raise the budget only with a new measurement.
 COMMIT_CAP = 256 * 1024 * 1024
 COMMIT_BUDGET = 64 * 1024 * 1024
 VECTOR_COMMIT_FACTOR = 10  # commit bytes per raw vector byte (measured 9.6)
