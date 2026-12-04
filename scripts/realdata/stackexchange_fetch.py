@@ -47,7 +47,7 @@ def archive_name(site: str) -> str:
 
 
 def listing(ctx: ssl.SSLContext) -> dict[str, Any]:
-    with urllib.request.urlopen(LISTING, timeout=120, context=ctx) as r:  # noqa: S310
+    with urllib.request.urlopen(LISTING, timeout=120, context=ctx) as r:
         data: dict[str, Any] = json.load(r)
     return data
 
