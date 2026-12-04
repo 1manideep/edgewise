@@ -45,7 +45,16 @@ from ..embed import Embedder
 from ..grants import Home, grant_for_store
 from ..region import members_digest
 from ..render import render
-from ..results import AnswerResult, AnyResult, FindResult, PathResult, PathView, WalkResult, WhyResult
+from ..results import (
+    AnswerResult,
+    AnyResult,
+    BriefResult,
+    FindResult,
+    PathResult,
+    PathView,
+    WalkResult,
+    WhyResult,
+)
 from ..scope import Scope
 from ..walker import MAX_CITES, MAX_TEXT_CHARS, Edgewise, EdgewiseDenied, EdgewiseError, Session
 from . import planted
@@ -244,6 +253,9 @@ def ids_in(result: AnyResult) -> list[str]:
     elif isinstance(result, AnswerResult | WhyResult):
         out += list(result.cites)
         path(result.path)
+    elif isinstance(result, BriefResult):
+        out += [n.id for n in result.nodes]
+        out.extend(end for a, _, b in result.edges for end in (a, b))
     return out
 
 
@@ -255,6 +267,8 @@ def views_in(result: AnyResult) -> int:
         return len(result.edges)
     if isinstance(result, PathResult):
         return len(result.path.nodes) if result.path else 0
+    if isinstance(result, BriefResult):
+        return len(result.nodes)
     return len(result.path.nodes)
 
 

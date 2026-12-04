@@ -448,7 +448,7 @@ FOLLOWS = {{ from = ["Note"], to = ["Note"] }}
 
 @pytest.mark.parametrize("shown", [["a"], ["a", "b"], ["a", "b", "c"], ["at"]])
 def test_an_export_ranks_by_the_vectors_of_what_it_shows(
-    shown: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    shown: list[str], tmp_path: Path
 ) -> None:
     """A label with three embed properties, some hidden. One shown: the export's schema embeds it alone
     and stores its own vector as the label's. Two of three: the scope ranks by each one's own vector, so
@@ -485,7 +485,7 @@ def test_an_export_ranks_by_the_vectors_of_what_it_shows(
         "a b c": (set(), ("a", "b", "c")),
         "at": (set(), ()),
     }[" ".join(shown)]
-    assert _answers_match(path, out, grant, home, words, monkeypatch) >= len(words)
+    assert _answers_match(path, out, grant, home, words) >= len(words)
 
 
 # The command -------------------------------------------------------------------------------------------
