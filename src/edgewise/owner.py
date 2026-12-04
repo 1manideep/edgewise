@@ -199,12 +199,13 @@ def pin_ids(st: Store, h: Home, rt: RulesText, lines: str, as_of: str) -> int:
     return len(marks)
 
 
-def life_settings(h: Home) -> Any:
-    """The resolver's settings from the home's settings file, as the walker reads them."""
+def life_settings(h: Home, settings: Any = None) -> Any:
+    """The resolver's settings as the walker reads them: the run's ``settings`` when given, else the home's
+    settings file and the environment."""
     from . import lifecycle
     from .settings import load
 
-    s = load(home=h.root)
+    s = settings if settings is not None else load(home=h.root)
     return lifecycle.LifeSettings(
         note_marks=s.get_str("lifecycle.note_marks"),  # type: ignore[arg-type]
         redirect_max_steps=s.get_int("lifecycle.redirect_max_steps"),
@@ -240,13 +241,13 @@ def facts_about(st: Store, h: Home, sid: str, item: str, at: str) -> list[Any]:
 
 
 def stored_region_views(
-    st: Store, h: Home, scopes: Path, item: str, at: str, only: str | None
+    st: Store, h: Home, scopes: Path, item: str, at: str, only: str | None, settings: Any = None
 ) -> list[tuple[Any, Any]]:
     """The regions that hold ``item`` as a member, each with its view at ``at``."""
     from . import lifecycle
     from .lifecycle import RegionContext
 
-    ls = life_settings(h)
+    ls = life_settings(h, settings)
     out = []
     for scope in stored_scopes(st, h, scopes):
         if only is not None and not scope.region_id.startswith(only):

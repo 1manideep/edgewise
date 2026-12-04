@@ -37,6 +37,7 @@ from .grants import Grant, GrantError, Home, verify_grant
 from .hosts import HostGuard, Hosts
 from .render import render
 from .results import AnyResult
+from .settings import Settings
 from .walker import Edgewise, EdgewiseError
 
 # ``path``'s hop bound is published as an integer with default 4. The server does not coerce it (pydantic
@@ -131,15 +132,18 @@ class Worker:
         self._pool.shutdown()
 
 
-def open_served(store: Path, grant: Grant, home: Home, as_of: str | None = None) -> Edgewise:
+def open_served(
+    store: Path, grant: Grant, home: Home, as_of: str | None = None, settings: Settings | None = None
+) -> Edgewise:
     """The walker a served link (stdio or HTTP) holds. It follows the sync (``follow_sync``): when a sync
     swaps the store file, the next call opens it again, so a long-lived server reads the notes as they are
     now; a withdrawn note leaves at once either way (``walker.py``). ``as_of`` pins the date the lifecycle
-    is read at, for the bench and for demos."""
-    return Edgewise.open(store, grant=grant, home=home, follow_sync=True, as_of=as_of)
+    is read at, for the bench and for demos. ``settings`` are the run's (the file, the environment and the
+    command's own flags); without them the walker reads the home's."""
+    return Edgewise.open(store, grant=grant, home=home, follow_sync=True, as_of=as_of, settings=settings)
 
 
-def publishes_history(store: Path, home: Home) -> bool:
+def publishes_history(store: Path, home: Home, settings: Settings | None = None) -> bool:
     """Whether the tool lists of ``store`` carry the ``history`` parameter (spec section 6): when the
     store, or the home's lifecycle log, holds any lifecycle fact, or ``lifecycle.history_param`` is on, and
     never when ``lifecycle.enabled`` is off (the lifecycle package is then not even imported). A store with
@@ -147,7 +151,7 @@ def publishes_history(store: Path, home: Home) -> bool:
     from .settings import SettingsError, load
 
     try:
-        settings = load(home=home.root)
+        settings = settings if settings is not None else load(home=home.root)
     except SettingsError:
         return False  # the walker refuses to open on these settings and says why
     if settings.get_str("lifecycle.enabled") == "off":
@@ -165,7 +169,7 @@ def publishes_history(store: Path, home: Home) -> bool:
         return False
 
 
-def allows_propose(home: Home, grant: Grant) -> bool:
+def allows_propose(home: Home, grant: Grant, settings: Settings | None = None) -> bool:
     """Whether ``propose`` is offered under ``grant``: its signed tool caveat names it, the lifecycle is
     on and ``proposals.enabled`` is not off."""
     from .settings import SettingsError, load
@@ -173,7 +177,7 @@ def allows_propose(home: Home, grant: Grant) -> bool:
     if not grant.can_propose:
         return False
     try:
-        settings = load(home=home.root)
+        settings = settings if settings is not None else load(home=home.root)
     except SettingsError:
         return False
     return settings.get_str("lifecycle.enabled") != "off" and settings.get_bool("proposals.enabled")
@@ -402,14 +406,19 @@ def _brief_tools(server: MCPServer[Any], resolve: Resolve, history: bool = False
 
 
 def serve_stdio(
-    store: Path, grant: Path, home: Home, profile: str = "full", as_of: str | None = None
+    store: Path,
+    grant: Path,
+    home: Home,
+    profile: str = "full",
+    as_of: str | None = None,
+    settings: Settings | None = None,
 ) -> None:
     """Serve one grant over stdio. A grant file that does not verify is refused before anything is served.
     The tool list carries ``history`` when the store holds lifecycle facts, and ``propose`` when the grant
     was issued with it."""
     g = Grant.load(grant)
     verify_grant(home, g)
-    worker = Worker(lambda: open_served(store, g, home, as_of))
+    worker = Worker(lambda: open_served(store, g, home, as_of, settings))
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
         return worker
@@ -418,8 +427,8 @@ def serve_stdio(
         build_server(
             resolve,
             profile,
-            history=publishes_history(store, home),
-            propose=allows_propose(home, g),
+            history=publishes_history(store, home, settings),
+            propose=allows_propose(home, g, settings),
         ).run("stdio")
     finally:
         worker.close()
@@ -531,7 +540,12 @@ class _LinkGate:
 
 
 def http_app(
-    store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = None, as_of: str | None = None
+    store: Path,
+    home: Home,
+    *,
+    allowed_hosts: Iterable[str] | None = None,
+    as_of: str | None = None,
+    settings: Settings | None = None,
 ) -> Any:
     """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
     ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up. Every link's tool
@@ -557,7 +571,7 @@ def http_app(
                 verify_grant(home, g)  # the file is read again here, so it is checked again
             except GrantError as e:
                 raise ToolError(str(e)) from None
-            created = await asyncio.to_thread(Worker, lambda: open_served(store, g, home, as_of))
+            created = await asyncio.to_thread(Worker, lambda: open_served(store, g, home, as_of, settings))
             with lock:
                 worker = workers.setdefault(key, created)
             if worker is not created:
@@ -572,7 +586,7 @@ def http_app(
             if path is not None:
                 g = Grant.load(path)
                 verify_grant(home, g)
-                if allows_propose(home, g):
+                if allows_propose(home, g, settings):
                     return frozenset()
         except (GrantError, OSError, ValueError):
             pass

@@ -448,6 +448,35 @@ def test_an_id_the_question_did_not_return_gets_the_one_sentence(world: World, w
     assert world.log() == []
 
 
+@settings(max_examples=60, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(
+    who=st.one_of(
+        st.text(max_size=40),
+        st.sampled_from(["Ticket", "Doc", "Person", "Project", "Decision", "Commit", "Nope"]).flatmap(
+            lambda label: st.text("ABCXYZ0123456789-_./", min_size=1, max_size=12).map(
+                lambda k: f"{label}:{k}"
+            )
+        ),
+        st.sampled_from(
+            [HIDDEN, MISSING, T2, "Person:ana", "Person:kofi", "Project:BCN", "Doc:docs/export.md"]
+        ),
+    ),
+    field=st.sampled_from(["status", "replaced_by", "conflict", "alias", "tag"]),
+)
+def test_property_an_id_never_returned_is_refused_in_the_one_sentence_whatever_it_is(
+    world: World, who: str, field: str
+) -> None:
+    """Over ids that are hidden, missing, in the region but not returned, or noise: ``propose`` says the
+    same words about each, and writes nothing (G4, G5)."""
+    with world.open() as ew:
+        s = ew.start("x")
+        ew.find("login fails after password reset", k=3, session=s)  # returns nothing in this region
+        with pytest.raises(EdgewiseError) as raised:
+            ew.propose(who, field, "x", session=s)
+    assert str(raised.value) == UNKNOWN.format(who)
+    assert world.log() == []
+
+
 def test_the_target_of_a_replacement_or_conflict_must_have_been_returned_too(world: World) -> None:
     with world.open() as ew:
         s = ew.start("x")

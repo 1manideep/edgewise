@@ -132,6 +132,17 @@ AsOfOpt = Annotated[
     str | None,
     typer.Option("--as-of", help="Read the lifecycle as of this date or instant, like 2026-11-03."),
 ]
+SetOpt = Annotated[
+    list[str] | None,
+    typer.Option("--set", help="A setting for this run only, like tags.inline=on (repeatable)."),
+]
+SettingsFileOpt = Annotated[
+    Path | None, typer.Option("--settings", help="Read this settings file instead of <home>/edgewise.toml.")
+]
+WidenSettingsOpt = Annotated[
+    bool,
+    typer.Option("--widen", help="Let a --set or environment value that gives access through for this run."),
+]
 WidenRegionOpt = Annotated[
     bool,
     typer.Option(
@@ -1013,6 +1024,7 @@ def ratchet_measure(
 
 @app.command("serve")
 def serve(
+    ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store to serve.")] = Path("data/demo.rl"),
     grant: Annotated[Path | None, typer.Option(help="The grant file (stdio).")] = None,
     http: Annotated[
@@ -1028,14 +1040,24 @@ def serve(
         ),
     ] = None,
     as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """Serve the Edgewise tools over MCP: stdio for one grant, or HTTP with one link per grant.
 
     The tool list carries `history` when the store holds lifecycle facts, and `propose` on a grant issued
-    with --propose. --as-of pins the date the lifecycle is read at, for a demo or a bench run."""
+    with --propose. --as-of pins the date the lifecycle is read at, for a demo or a bench run. The address
+    and port come from the settings (serve.host, serve.port, serve.allowed_host) unless given here."""
     from .mcp_server import http_app, serve_stdio
 
+    given = {
+        "serve.host": (host, "host"),
+        "serve.port": (port, "port"),
+        "serve.allowed_host": (tuple(allowed_host or ()), "allowed_host"),
+    }
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, given)
     h = Home(home)
     store = shipped(store)
     if not store.is_file():
@@ -1046,28 +1068,35 @@ def serve(
         if grant is None:
             _fail("Pass --grant with the grant file to serve over stdio.")
         try:
-            serve_stdio(store, grant, h, as_of=as_of)
+            serve_stdio(store, grant, h, as_of=as_of, settings=cfg)
         except GrantError as e:
             _fail(str(e))
         return
     import uvicorn
 
+    bind, number = cfg.get_str("serve.host"), cfg.get_int("serve.port")
     try:
-        app_ = http_app(store, h, allowed_hosts=allowed_host, as_of=as_of)
+        app_ = http_app(
+            store, h, allowed_hosts=cfg.get("serve.allowed_host") or None, as_of=as_of, settings=cfg
+        )
     except HostsError as e:
         _fail(str(e))
     typer.echo(
-        f"Edgewise MCP on http://{_netloc(host, port)}/mcp/<link secret>  (edgewise link add makes one)",
+        f"Edgewise MCP on http://{_netloc(bind, number)}/mcp/<link secret>  (edgewise link add makes one)",
         err=True,
     )
-    uvicorn.run(app_, host=host, port=port, log_level="warning")
+    uvicorn.run(app_, host=bind, port=number, log_level="warning")
 
 
 @app.command("brief-hook")
 def brief_hook(
+    ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store.")] = Path("data/demo.rl"),
     grant: Annotated[Path | None, typer.Option(help="A grant file that allows brief.")] = None,
     as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
@@ -1080,9 +1109,12 @@ def brief_hook(
 
     if grant is None:
         _fail("Pass --grant with a grant file issued with --brief.")
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
     try:
         payload = json.loads(sys.stdin.read() or "{}")
-        with Edgewise.open(shipped(store), grant=Grant.load(grant), home=Home(home), as_of=as_of) as ew:
+        with Edgewise.open(
+            shipped(store), grant=Grant.load(grant), home=Home(home), as_of=as_of, settings=cfg
+        ) as ew:
             out = hook_output(ew, payload if isinstance(payload, dict) else {})
     except Exception as e:  # a hook that fails must not stop the prompt
         typer.echo(f"edgewise brief-hook: {type(e).__name__}: {e}", err=True)
@@ -1632,18 +1664,26 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
 
 @app.command("ui")
 def ui(
+    ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store to show.")] = Path("data/demo.rl"),
     host: Annotated[
         str, typer.Option(help="Address to bind: a loopback address (127.0.0.1, localhost or ::1).")
     ] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = False,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """The status UI: the graph, agents and grants, live walks, receipts and the bench, and your own
     marks, rules and proposals. On this computer only: it listens on a loopback address, and its changes
-    need the token the page gets from the server."""
-    _serve_ui(store, Home(home), host, port, open_browser)
+    need the token the page gets from the server. The address and port come from the settings (ui.host,
+    ui.port) unless given here."""
+    cfg = _run_settings(
+        ctx, home, set_, widen, settings_file, {"ui.host": (host, "host"), "ui.port": (port, "port")}
+    )
+    _serve_ui(store, Home(home), cfg.get_str("ui.host"), cfg.get_int("ui.port"), open_browser)
 
 
 @app.command("host")
@@ -1792,6 +1832,160 @@ def demo(
 
         threading.Timer(1.5, lambda: webbrowser.open(base)).start()
     uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+
+
+# Settings (spec section 15) -------------------------------------------------------------------------------
+
+settings_app = typer.Typer(
+    no_args_is_help=True, help="The settings file, <home>/edgewise.toml: show, check, set, unset, keys, path."
+)
+config_app = typer.Typer(no_args_is_help=True, help="Checks of the settings file.")
+app.add_typer(settings_app, name="settings")
+app.add_typer(config_app, name="config")
+
+
+def _given(ctx: typer.Context, param: str) -> bool:
+    """Whether the user typed this option, as against Typer filling in its default. A default never hides
+    the settings file or the environment: only an option actually given goes in as a flag."""
+    source = ctx.get_parameter_source(param)
+    return source is not None and source.name != "DEFAULT"
+
+
+def _run_settings(
+    ctx: typer.Context,
+    home: Path | None,
+    set_items: list[str] | None,
+    widen: bool,
+    file: Path | None,
+    given: dict[str, tuple[Any, str]],
+) -> Any:
+    """This run's settings: the file, then the environment, then ``--set`` and each option the user gave
+    (``given`` maps a settings key to its value and the option's name). A refusal is one sentence that
+    names the key, the allowed values and the file line."""
+    from . import settings as config
+
+    flags: dict[str, Any] = {}
+    try:
+        flags.update(config.parse_assignments(set_items or ()))
+        flags.update({key: value for key, (value, param) in given.items() if _given(ctx, param)})
+        return config.load(home=home, file=file, flags=flags, widen=widen)
+    except config.SettingsError as e:  # WideningRefused is one
+        _fail(str(e))
+
+
+@settings_app.command("show")
+def settings_show(
+    ctx: typer.Context,
+    agent: Annotated[str | None, typer.Option(help="Also show this agent's own settings.")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Plain JSON.")] = False,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every setting, its value and where the value came from (default, the file and its line, the
+    environment, a flag)."""
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
+    try:
+        typer.echo(json.dumps(cfg.as_dict(), indent=2) if as_json else cfg.format(agent))
+    except ValueError as e:
+        _fail(str(e))
+
+
+def _check_report(home: Path | None, file: Path | None) -> None:
+    from . import settings as config
+
+    report = config.check(home=home, file=file)
+    typer.echo(report.format())
+    if not report.ok:
+        raise typer.Exit(1)
+
+
+@settings_app.command("check")
+def settings_check(settings_file: SettingsFileOpt = None, home: HomeOpt = None) -> None:
+    """Check the settings file: every problem with its line, and every value that gives access without
+    your acknowledgement. Writes nothing. Exits 1 if there is anything to fix."""
+    _check_report(home, settings_file)
+
+
+@config_app.command("check")
+def config_check(settings_file: SettingsFileOpt = None, home: HomeOpt = None) -> None:
+    """The same as `edgewise settings check`: the settings file, with widening values flagged."""
+    _check_report(home, settings_file)
+
+
+def _change(
+    updates: dict[str, Any],
+    unset: list[str],
+    widen: bool,
+    file: Path | None,
+    home: Path | None,
+    dry_run: bool,
+) -> None:
+    from . import settings as config
+
+    try:
+        done = config.change(updates, unset=unset, home=home, file=file, widen=widen, dry_run=dry_run)
+    except config.SettingsError as e:  # WideningRefused is one: it names the command that acknowledges it
+        _fail(str(e))
+    except OSError as e:
+        _fail(str(e))
+    for c in done.changes:
+        typer.echo(c.describe())
+    if not done.changes:
+        typer.echo("Nothing changed.")
+    elif dry_run:
+        typer.echo(f"Nothing was written (--dry-run); {done.path} is as it was.")
+    else:
+        typer.echo(f"written: {done.path}")
+
+
+@settings_app.command("set")
+def settings_set(
+    key: Annotated[str, typer.Argument(help="The setting, like lifecycle.history_param.")],
+    value: Annotated[str, typer.Argument(help="Its new value.")],
+    widen: Annotated[
+        bool, typer.Option("--widen", help="Allow a value that gives someone more access (your step).")
+    ] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Say what would change; write nothing.")] = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Set one setting in the file. A value that gives access needs --widen; anything else needs nothing."""
+    _change({key: value}, [], widen, settings_file, home, dry_run)
+
+
+@settings_app.command("unset")
+def settings_unset(
+    key: Annotated[str, typer.Argument(help="The setting to put back to its default.")],
+    widen: Annotated[
+        bool, typer.Option("--widen", help="Allow it when the default gives more access (your step).")
+    ] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Say what would change; write nothing.")] = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Take one setting out of the file, so it has its default again."""
+    _change({}, [key], widen, settings_file, home, dry_run)
+
+
+@settings_app.command("keys")
+def settings_keys() -> None:
+    """Every setting: its default, what it allows, whether it can give access, and what it does."""
+    from .settings import OPTIONS
+
+    for opt in OPTIONS.values():
+        default = opt.spec.render(opt.default_value())
+        typer.echo(f"{opt.key}  (default {default}; {opt.spec.allowed()}; {opt.access})")
+        typer.echo(f"    {opt.doc}")
+
+
+@settings_app.command("path")
+def settings_path_cmd(home: HomeOpt = None) -> None:
+    """Where the settings file is, or would be."""
+    from .settings import settings_path
+
+    typer.echo(settings_path(home))
 
 
 # Lifecycle: the owner's marks (spec section 6) ----------------------------------------------------------
@@ -2353,14 +2547,14 @@ def _fact_text(f: Any) -> str:
     return f"{_who(f)}: {what}{when}"
 
 
-def _show_item(st: Store, h: Home, sid: str, item: str, at: str) -> None:
+def _show_item(st: Store, h: Home, sid: str, item: str, at: str, cfg: Any = None) -> None:
     from . import lifecycle
 
     facts = facts_about(st, h, sid, item, at)
     if not facts:
         typer.echo("  no fact says anything about it: it is live, with no badge.")
         return
-    for w in lifecycle.explain(facts, at, life_settings(h)):
+    for w in lifecycle.explain(facts, at, life_settings(h, cfg)):
         head = f"  {w.field}: {w.value if w.value is not None else '(none)'}"
         typer.echo(head)
         for f in sorted(w.facts, key=lambda f: (-f.rank, f.seq)):
@@ -2370,6 +2564,7 @@ def _show_item(st: Store, h: Home, sid: str, item: str, at: str) -> None:
 
 @lifecycle_app.command("show")
 def lifecycle_show(
+    ctx: typer.Context,
     item: Annotated[str, typer.Argument(help="The item id.")],
     region_id: Annotated[
         str | None, typer.Option("--region", help="Only this region (an id or the start of one).")
@@ -2377,24 +2572,26 @@ def lifecycle_show(
     store: StoreOpt = Path("data/demo.rl"),
     scopes: ScopesOpt = Path("scopes"),
     as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """Every fact about an item, which one wins and why, and what each region shows of it."""
     h = Home(home)
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
     at = _instant(as_of)
     try:
         with Store.open(shipped(store), read_only=True) as st:
             need_items(st, item)
             typer.echo(f"{item}  (as of {at})")
-            _show_item(st, h, st.meta.store_id, item, at)
-            seen = stored_region_views(st, h, scopes, item, at, region_id)
+            _show_item(st, h, st.meta.store_id, item, at, cfg)
+            seen = stored_region_views(st, h, scopes, item, at, region_id, cfg)
             if not seen:
                 typer.echo("  no stored region holds it" + (f" under {region_id}." if region_id else "."))
-            for ctx, view in seen:
-                users = _users(h, st, ctx.id)
-                typer.echo(
-                    f"  in region {ctx.id} ({', '.join(users) or 'no grant'}): {view_line(view, item)}"
-                )
+            for rc, view in seen:
+                users = _users(h, st, rc.id)
+                typer.echo(f"  in region {rc.id} ({', '.join(users) or 'no grant'}): {view_line(view, item)}")
     except _refusals() as e:
         _fail(str(e))
 
@@ -2430,15 +2627,20 @@ def lifecycle_verify(store: StoreOpt = Path("data/demo.rl"), home: HomeOpt = Non
 
 @rules_app.command("show")
 def rules_show(
+    ctx: typer.Context,
     item: Annotated[str, typer.Argument(help="The item id.")],
     store: StoreOpt = Path("data/demo.rl"),
     as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """Every rules line and every fact that touches one item, and which one wins."""
     from . import lifecycle
 
     h = Home(home)
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
     at = _instant(as_of)
     try:
         sid = _store_id(store)
@@ -2452,7 +2654,7 @@ def rules_show(
                     typer.echo(f"  line {f.actor.rpartition(':')[2]}: {_fact_text(f).split(': ', 1)[1]}")
                 if not touching:
                     typer.echo("  no rules line touches it.")
-            _show_item(st, h, sid, item, at)
+            _show_item(st, h, sid, item, at, cfg)
     except _refusals() as e:
         _fail(str(e))
 

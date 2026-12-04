@@ -604,3 +604,147 @@ def test_brief_hook_reads_the_lifecycle_as_of_a_date(store: Path, home: Path, tm
         )
     assert out.exit_code == 0, out.output
     assert opened == [AS_OF]
+
+
+# The settings commands and the per-run options ----------------------------------------------------------
+
+
+def test_settings_path_show_and_keys(run: Run, home: Path) -> None:
+    assert run("settings", "path", store_opt=False).strip() == str(home / "edgewise.toml")
+    shown = run("settings", "show", store_opt=False).splitlines()
+    row = next(line for line in shown if line.startswith("lifecycle.history_param"))
+    assert row.split()[:2] == ["lifecycle.history_param", "auto"]
+    assert row.endswith("default")
+    as_json = json.loads(run("settings", "show", "--json", store_opt=False))
+    assert as_json["lifecycle.history_param"] == "auto"
+    assert as_json["serve.port"] == 7480
+    keys = run("settings", "keys", store_opt=False, home_opt=False)
+    assert "lifecycle.history_param  (default auto; auto, on, off; neutral)" in keys
+    assert "tags.show_to_agents" in keys
+
+
+def test_settings_set_unset_check_and_the_widening_step(run: Run, home: Path) -> None:
+    said = run("settings", "set", "lifecycle.history_param", "on", store_opt=False)
+    assert said.startswith("lifecycle.history_param: auto -> on")
+    assert (home / "edgewise.toml").is_file()
+    assert run("settings", "check", store_opt=False).strip().endswith("edgewise.toml: ok")
+    assert run("config", "check", store_opt=False).strip().endswith("edgewise.toml: ok")
+    refused = run("settings", "set", "tags.show_to_agents", "on", code=1, store_opt=False)
+    assert "--widen" in refused
+    assert "Traceback" not in refused
+    assert "show_to_agents" not in (home / "edgewise.toml").read_text()
+    allowed = run("settings", "set", "tags.show_to_agents", "on", "--widen", store_opt=False)
+    assert "(widens access)" in allowed
+    assert run("settings", "check", store_opt=False).strip().endswith("edgewise.toml: ok")
+    dry = run("settings", "unset", "tags.show_to_agents", "--dry-run", store_opt=False)
+    assert "Nothing was written (--dry-run)" in dry
+    assert "show_to_agents" in (home / "edgewise.toml").read_text()
+    run("settings", "unset", "tags.show_to_agents", store_opt=False)
+    assert "show_to_agents" not in (home / "edgewise.toml").read_text()
+    run("settings", "unset", "lifecycle.history_param", store_opt=False)
+    assert "Nothing changed." in run("settings", "unset", "lifecycle.history_param", store_opt=False)
+
+
+def test_a_hand_edited_widening_file_fails_the_check_and_names_the_fix(run: Run, home: Path) -> None:
+    home.mkdir(parents=True)
+    (home / "edgewise.toml").write_text("version = 1\n[tags]\nshow_to_agents = true\n")
+    out = run("config", "check", code=1, store_opt=False)
+    assert out.startswith("widening: ")
+    assert "settings set tags.show_to_agents on --widen" in out
+    (home / "edgewise.toml").write_text("version = 1\n[nope]\nx = 1\n")
+    bad = run("settings", "check", code=1, store_opt=False)
+    assert "nope" in bad
+
+
+def test_a_setting_flag_or_environment_value_reaches_ui_and_serve(
+    store: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import uvicorn
+
+    ran: list[dict[str, Any]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda app_, **kw: ran.append(kw))
+    runner = CliRunner()
+    base = ["--store", str(store), "--home", str(home)]
+
+    def port(*argv: str) -> int:
+        ran.clear()
+        out = runner.invoke(app, [*argv, *base])
+        assert out.exit_code == 0, out.output
+        return int(ran[-1]["port"])
+
+    assert port("ui") == 7470  # the default, which Typer's own default agrees with
+    assert port("ui", "--set", "ui.port=7999") == 7999
+    monkeypatch.setenv("EDGEWISE_UI_PORT", "7001")
+    assert port("ui") == 7001  # the environment is not hidden by Typer's default
+    assert port("ui", "--set", "ui.port=7002") == 7002
+    assert port("ui", "--port", "7003") == 7003  # an option the user typed beats everything
+    monkeypatch.delenv("EDGEWISE_UI_PORT")
+    (home).mkdir(parents=True, exist_ok=True)
+    (home / "edgewise.toml").write_text("version = 1\n[serve]\nport = 7555\n")
+    assert port("serve", "--http") == 7555  # the file
+    assert port("serve", "--http", "--port", "7556") == 7556
+    ran.clear()
+    out = runner.invoke(app, ["serve", "--http", "--set", "serve.host=127.0.0.1", *base])
+    assert out.exit_code == 0
+    assert ran[-1]["host"] == "127.0.0.1"
+
+
+def test_serve_hands_its_settings_to_the_server(
+    store: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda app_, **kw: None)
+    got: list[Any] = []
+
+    def fake(*args: Any, **kwargs: Any) -> Any:
+        got.append(kwargs["settings"])
+        return object()
+
+    runner = CliRunner()
+    with mock.patch("edgewise.mcp_server.http_app", fake):
+        out = runner.invoke(
+            app,
+            [
+                "serve",
+                "--http",
+                "--set",
+                "lifecycle.history_param=on",
+                "--store",
+                str(store),
+                "--home",
+                str(home),
+            ],
+        )
+    assert out.exit_code == 0, out.output
+    assert got[0].get_str("lifecycle.history_param") == "on"
+    assert got[0].source("lifecycle.history_param").layer == "flag"
+
+
+def test_a_bad_or_widening_run_setting_is_one_sentence(store: Path, home: Path) -> None:
+    runner = CliRunner()
+    base = ["--store", str(store), "--home", str(home)]
+    for argv, said in (
+        (["serve", "--http", "--set", "lifecycle.history_param=sometimes"], "lifecycle.history_param"),
+        (["serve", "--http", "--set", "lifecycl.history_param=on"], "did you mean"),
+        (["serve", "--http", "--set", "no-equals"], "expected KEY=VALUE"),
+        (["ui", "--set", "tags.show_to_agents=on"], "--widen"),
+    ):
+        out = runner.invoke(app, [*argv, *base])
+        assert out.exit_code == 1, argv
+        assert said in out.output, (argv, out.output)
+        assert "Traceback" not in out.output
+    # with the owner's step the same value goes through for this run
+    import uvicorn
+
+    with mock.patch.object(uvicorn, "run", return_value=None):
+        ok = runner.invoke(app, ["ui", "--set", "tags.show_to_agents=on", "--widen", *base])
+    assert ok.exit_code == 0, ok.output
+
+
+def test_lifecycle_show_reads_the_runs_settings(run: Run, store: Path, home: Path, atl: Any) -> None:
+    run("mark", T1, "outdated")
+    out = run("lifecycle", "show", T1, "--set", "lifecycle.note_marks=none")
+    assert out.startswith(f"{T1}  (as of ")
+    bad = run("lifecycle", "show", T1, "--set", "lifecycle.note_marks=maybe", code=1)
+    assert "lifecycle.note_marks" in bad
