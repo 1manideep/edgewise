@@ -7,9 +7,8 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
@@ -38,13 +37,29 @@ from .grants import (
 from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
 from .ledger import LedgerError
+from .owner import (
+    HOME_FILE,
+    OwnerError,
+    check_files,
+    facts_about,
+    ids_from_refused,
+    known_scopes,
+    life_settings,
+    need_items,
+    owner_rule_facts,
+    read_rules,
+    stored_region_views,
+    stored_scopes,
+    view_line,
+)
+from .owner import pin_ids as pin_rule_ids
 from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relate_world.commands import register as register_world
 from .relay.cli import relay_app
 from .resources import shipped
 from .schema import Schema, SchemaError
-from .scope import CompiledScope, Scope, ScopeError, compile_scope
+from .scope import ScopeError, compile_scope
 from .store import Store, StoreError
 
 app = typer.Typer(
@@ -737,20 +752,6 @@ def region_refresh(
     _report_added(store, added, refresh=True)
 
 
-def _known_scopes(st: Store, home: Home, scopes: Path) -> dict[str, CompiledScope]:
-    """Region id to compiled scope, from the scope files in ``scopes`` and the grants in ``home``."""
-    texts = [path.read_text(encoding="utf-8") for path in sorted(scopes.glob("*.toml"))]
-    texts += [g.scope_toml for g in list_grants(home) if g.store_id == st.meta.store_id]
-    known: dict[str, CompiledScope] = {}
-    for text in texts:
-        try:
-            compiled = compile_scope(Scope.from_toml(text), st.schema)
-        except ScopeError:
-            continue
-        known[compiled.region_id] = compiled
-    return known
-
-
 def _users(home: Home, st: Store, region_id: str) -> list[str]:
     """The grants in ``home`` on this store that use ``region_id``, as ``agent (status)``."""
     return [
@@ -786,7 +787,7 @@ def region_verify(
     drifted = False
     try:
         with Store.open(store) as st:
-            known = _known_scopes(st, Home(home), scopes)
+            known = known_scopes(st, Home(home), scopes)
             for r in region.all_regions(st):
                 scope = known.get(r.id)
                 if scope is None:
@@ -834,7 +835,7 @@ def who_can_see(
     h = Home(home)
     try:
         with Store.open(store) as st:
-            sightings = region.who_can_see(st, node_id, _known_scopes(st, h, scopes))
+            sightings = region.who_can_see(st, node_id, known_scopes(st, h, scopes))
             typer.echo(f"{node_id} is seen by {len(sightings)} region{'s' if len(sightings) != 1 else ''}.")
             for sight in sightings:
                 r: Region = sight.region
@@ -1819,6 +1820,7 @@ def _refusals() -> tuple[type[Exception], ...]:
         RegionError,
         GrantError,
         ScopeError,
+        OwnerError,
         OSError,
     )
 
@@ -1831,21 +1833,6 @@ def _store_id(store: Path) -> str:
         _fail(str(e))
 
 
-def _need_items(st: Store, *ids: str) -> None:
-    """Refuse an id the store does not hold. The owner typed it, so naming it back is no disclosure."""
-    for item in ids:
-        label = st.schema.label_of(item)
-        rows = (
-            st.run(f"MATCH (n:`{label}`) WHERE n._id = $id RETURN 1 AS one LIMIT 1", {"id": item})
-            if label is not None
-            else []
-        )
-        if not rows:
-            _fail(
-                f"No item {item!r} in this store. Ids look like Ticket:QRY-12 (the label, a colon, the key)."
-            )
-
-
 def _write_marks(
     store: Path, home: Path | None, ids: tuple[str, ...], build: Callable[[], list[Any]], said: str
 ) -> None:
@@ -1855,7 +1842,7 @@ def _write_marks(
     h = Home(home)
     try:
         with Store.open(shipped(store), read_only=True) as st:
-            _need_items(st, *ids)
+            need_items(st, *ids)
             sid = st.meta.store_id
         written = lifecycle.mark_many(h, sid, build())
     except _refusals() as e:
@@ -2117,110 +2104,6 @@ LiftOpt = Annotated[
         "--lift", help='A floor folder to lift, like "Personal" (repeatable, one folder at a time).'
     ),
 ]
-HOME_FILE = "home"
-
-
-@dataclass(frozen=True)
-class _RulesText:
-    """The rules text a command works on: the files (folder files of the text in force, then ``home``), the
-    text in force, and where the home file lives."""
-
-    files: dict[str, str]
-    in_force: Any
-    path: Path
-    sid: str
-
-
-def _rules_path(h: Home, sid: str) -> Path:
-    return h.root / "rules" / f"{sid}.rules"
-
-
-def _read_rules(h: Home, sid: str, file: Path | None) -> _RulesText:
-    from . import lifecycle
-    from .lifecycle import rules as rules_
-
-    path = file if file is not None else _rules_path(h, sid)
-    try:
-        text = rules_.decode_source(path.read_bytes())
-    except FileNotFoundError:
-        _fail(f"There is no rules file yet. Write one at {path}, or pass --file.")
-    in_force = lifecycle.applied_rules(h, sid)
-    files = {n: t for n, t in (in_force.files.items() if in_force else ()) if n.startswith("folder:")}
-    files[HOME_FILE] = text
-    return _RulesText(files, in_force, path, sid)
-
-
-def _check_options(
-    st: Store, h: Home, rt: _RulesText, *, widen: bool = False, lift: Sequence[str] = ()
-) -> Any:
-    """What the checker needs beyond the text: the schema, the tags and agents the home has, and the home
-    file in force (so it can say what a new text widens)."""
-    from . import lifecycle
-    from .lifecycle import rules as rules_
-    from .lifecycle.log import read as read_log
-
-    tags = {f.value for f in lifecycle.store_facts(st) if f.field == "tag" and f.op == "add"}
-    tags |= {f.value for f in read_log(h, rt.sid).owner_facts if f.field == "tag" and f.op == "add"}
-    agents = {name for name, _ in list_agents(h)}
-    previous = None
-    if rt.in_force is not None:
-        agents |= {
-            a.agent
-            for text in rt.in_force.files.values()
-            for a in (s for s in rules_.parse_partial(text).program.statements if hasattr(s, "agent"))
-        }
-        if HOME_FILE in rt.in_force.files:
-            previous = rules_.parse_partial(rt.in_force.files[HOME_FILE]).program
-    return rules_.CheckOptions(
-        schema=st.schema,
-        known_tags=tags,
-        known_agents=agents,
-        previous=previous,
-        widen=widen,
-        lift=tuple(lift),
-    )
-
-
-def _check_files(st: Store, h: Home, rt: _RulesText, *, widen: bool, lift: Sequence[str]) -> list[str]:
-    """Check every file of the text; the lines to print, and whether any is an error (the first item)."""
-    from dataclasses import replace as replace_
-
-    from .lifecycle import rules as rules_
-
-    base = _check_options(st, h, rt, widen=widen, lift=lift)
-    out: list[str] = []
-    errors = False
-    for name, text in rt.files.items():
-        options = base if name == HOME_FILE else replace_(base, origin="folder", previous=None)
-        result = rules_.check_text(text, options)
-        errors = errors or not result.ok
-        tag = "" if name == HOME_FILE else f"{name}: "
-        out += [f"{d.severity}: {tag}{d}" for d in result.diagnostics]
-    return ["error" if errors else "ok", *out]
-
-
-def _stored_scopes(st: Store, h: Home, scopes: Path) -> list[Any]:
-    """The compiled scope of each stored region we can name, read from the scope files, the rules' own
-    compiled scopes and the grants. A region that does not open (its members drifted) is left out: the
-    owner is told to run ``region verify``, and nothing here guesses."""
-    from .lifecycle import RegionContext
-    from .lifecycle import compile as compile_
-
-    known = _known_scopes(st, h, scopes)
-    compiled = h.root / Path(*compile_.SCOPES_DIR)
-    if compiled.is_dir():
-        known = {**_known_scopes(st, h, compiled), **known}
-    stored = {r.id for r in region.all_regions(st)}
-    out = []
-    for rid, scope in sorted(known.items()):
-        if rid not in stored:
-            continue
-        try:
-            RegionContext.open(st, scope)
-        except (RegionError, ScopeError):
-            continue
-        out.append(scope)
-    return out
 
 
 def _instant(as_of: str | None) -> str:
@@ -2247,9 +2130,9 @@ def rules_check(
     h = Home(home)
     try:
         sid = _store_id(store)
-        rt = _read_rules(h, sid, file)
+        rt = read_rules(h, sid, file)
         with Store.open(shipped(store), read_only=True) as st:
-            found = _check_files(st, h, rt, widen=widen, lift=lift or ())
+            found = check_files(st, h, rt, widen=widen, lift=lift or ())
     except _refusals() as e:
         _fail(str(e))
     status, lines = found[0], found[1:]
@@ -2285,16 +2168,14 @@ def rules_preview(
     h = Home(home)
     try:
         sid = _store_id(store)
-        rt = _read_rules(h, sid, file)
-        _ids_from_refused(rt)
+        rt = read_rules(h, sid, file)
+        ids_from_refused(rt)
         with Store.open(shipped(store), read_only=True) as st:
-            found = _check_files(st, h, rt, widen=True, lift=())
+            found = check_files(st, h, rt, widen=True, lift=())
             if found[0] == "error":
                 typer.echo("\n".join(found[1:]))
                 _fail("The text has errors; run `edgewise rules check` for them.")
-            pv = compile_.preview(
-                st, h, rt.files, scopes=_stored_scopes(st, h, scopes), as_of=_instant(as_of)
-            )
+            pv = compile_.preview(st, h, rt.files, scopes=stored_scopes(st, h, scopes), as_of=_instant(as_of))
     except _refusals() as e:
         _fail(str(e))
     typer.echo(pv.report())
@@ -2302,46 +2183,6 @@ def rules_preview(
         typer.echo("This is the text in force already; applying it records nothing.")
     elif pv.widens:
         typer.echo("This text widens: `rules apply --widen` is the owner's step for it.")
-
-
-def _ids_from_refused(rt: _RulesText) -> None:
-    """``ids from "file"`` needs the log to snapshot the file when the rules are applied, which it cannot
-    record yet; refuse rather than evaluate a line over an empty list."""
-    import re as re_
-
-    for text in rt.files.values():
-        if any(re_.match(r"[^#\n]*\bids\s+from\b", line) for line in text.splitlines()):
-            _fail('`ids from "file"` is not supported yet: the log cannot record the file. Use `id X` lines.')
-
-
-def _pin_ids(st: Store, h: Home, rt: _RulesText, lines: str, as_of: str) -> int:
-    """``--pin-ids 7,9``: write the facts home lines 7 and 9 give over the whole store as owner facts, so
-    the line reaches regions whose scope hides what it selects (a deliberate, receipted owner step)."""
-    import re as re_
-
-    from . import lifecycle
-    from .lifecycle import compile as compile_
-
-    try:
-        wanted = {int(n) for n in re_.split(r"[,\s]+", lines.strip()) if n}
-    except ValueError:
-        _fail("--pin-ids takes line numbers of the home file, like 7,9.")
-    if not wanted:
-        _fail("--pin-ids takes line numbers of the home file, like 7,9.")
-    done = compile_.owner_pass(st, rt.files, facts=compile_.owner_facts(st, h), as_of=as_of)
-    marks = []
-    for f in done.facts:
-        n = int(f.actor.rpartition(":")[2])
-        if f.origin == "home" and n in wanted:
-            marks.append(lifecycle.Mark(f.subject, f.field, f.value, f.op, f.at))
-    for n in sorted(wanted):
-        if not any(int(f.actor.rpartition(":")[2]) == n and f.origin == "home" for f in done.facts):
-            _fail(
-                f"Line {n} of the home file gives no lifecycle fact: "
-                "is it a lifecycle line that matches something?"
-            )
-    lifecycle.mark_many(h, rt.sid, marks)
-    return len(marks)
 
 
 @rules_app.command("apply")
@@ -2373,14 +2214,14 @@ def rules_apply(
     at = _instant(as_of)
     try:
         sid = _store_id(store)
-        rt = _read_rules(h, sid, file)
-        _ids_from_refused(rt)
+        rt = read_rules(h, sid, file)
+        ids_from_refused(rt)
         with Store.open(shipped(store), read_only=True) as st:
-            found = _check_files(st, h, rt, widen=widen, lift=lift or ())
+            found = check_files(st, h, rt, widen=widen, lift=lift or ())
             if found[0] == "error":
                 typer.echo("\n".join(found[1:]))
                 _fail("The text has errors, so nothing was applied. Fix them, or see `edgewise rules check`.")
-            stored = _stored_scopes(st, h, scopes)
+            stored = stored_scopes(st, h, scopes)
             pv = compile_.preview(st, h, rt.files, scopes=stored, as_of=at)
         if pv.widens and not widen:
             typer.echo(pv.report())
@@ -2390,7 +2231,7 @@ def rules_apply(
             )
         with Store.open(shipped(store), read_only=not pv.fences_changed) as st:
             done = compile_.apply(st, h, rt.files, widen=widen, scopes=stored, as_of=at)
-            pinned = _pin_ids(st, h, rt, pin_ids, at) if pin_ids else 0
+            pinned = pin_rule_ids(st, h, rt, pin_ids, at) if pin_ids else 0
     except compile_.Widens as e:
         typer.echo(e.preview.report())
         _fail("This text gives an agent more than it had, so nothing was applied. Run again with --widen.")
@@ -2440,7 +2281,7 @@ def rules_adopt(
         _fail("--lines takes line numbers, like 2,4.")
     try:
         sid = _store_id(store)
-        rt = _read_rules(h, sid, file)
+        rt = read_rules(h, sid, file)
         if name not in rt.files:
             others = ", ".join(n for n in rt.files if n != HOME_FILE) or "none"
             _fail(f"No rules file of {name} is in force. The folders with one: {others}.")
@@ -2451,7 +2292,7 @@ def rules_adopt(
         ]
         adopted = compile_.adopt(rt.files, name, wanted)
         with Store.open(shipped(store), read_only=True) as st:
-            pv = compile_.preview(st, h, adopted, scopes=_stored_scopes(st, h, scopes))
+            pv = compile_.preview(st, h, adopted, scopes=stored_scopes(st, h, scopes))
         if not held or adopted == rt.files:
             typer.echo(
                 f"{name} holds no lines waiting for you" + (" (or you have them already)." if held else ".")
@@ -2467,7 +2308,7 @@ def rules_adopt(
             )
             return
         with Store.open(shipped(store), read_only=not pv.fences_changed) as st:
-            done = compile_.apply(st, h, adopted, widen=True, scopes=_stored_scopes(st, h, scopes))
+            done = compile_.apply(st, h, adopted, widen=True, scopes=stored_scopes(st, h, scopes))
         from . import durable
 
         text = adopted[HOME_FILE]
@@ -2487,22 +2328,6 @@ proposals_app = typer.Typer(
 )
 app.add_typer(lifecycle_app, name="lifecycle")
 app.add_typer(proposals_app, name="proposals")
-
-
-def _life_settings(h: Home) -> Any:
-    """The resolver's settings from the home's settings file, as the walker reads them."""
-    from . import lifecycle
-    from .settings import load
-
-    s = load(home=h.root)
-    return lifecycle.LifeSettings(
-        note_marks=s.get_str("lifecycle.note_marks"),  # type: ignore[arg-type]
-        redirect_max_steps=s.get_int("lifecycle.redirect_max_steps"),
-        same_as=s.get_bool("aliases.same_as"),
-        pins=s.get_bool("pins.enabled"),
-        conflicts=s.get_bool("conflicts.enabled"),
-        shortcuts=s.get_bool("shortcuts.enabled"),
-    )
 
 
 def _who(f: Any) -> str:
@@ -2526,94 +2351,19 @@ def _fact_text(f: Any) -> str:
     return f"{_who(f)}: {what}{when}"
 
 
-def _owner_rule_facts(st: Store, h: Home, files: Any, at: str) -> list[Any]:
-    from .lifecycle import compile as compile_
-
-    if not files:
-        return []
-    return list(compile_.owner_pass(st, files, facts=compile_.owner_facts(st, h), as_of=at).facts)
-
-
-def _facts_about(st: Store, h: Home, sid: str, item: str, at: str) -> list[Any]:
-    """Every fact about one item, from every source, in source order: the store's, the log's (the owner's
-    and the agents' proposals) and what the rules in force say over the whole store."""
-    from . import lifecycle
-    from .lifecycle.log import read as read_log
-
-    stored = [f for f in lifecycle.store_facts(st, frozenset({item})) if f.subject == item]
-    state = read_log(h, sid)
-    logged = [f for f in (e.fact() for e in state.entries) if f is not None and f.subject == item]
-    in_force = lifecycle.applied_rules(h, sid, state)
-    ruled = [
-        f for f in _owner_rule_facts(st, h, in_force.files if in_force else None, at) if f.subject == item
-    ]
-    return [*stored, *ruled, *logged]
-
-
 def _show_item(st: Store, h: Home, sid: str, item: str, at: str) -> None:
     from . import lifecycle
 
-    facts = _facts_about(st, h, sid, item, at)
+    facts = facts_about(st, h, sid, item, at)
     if not facts:
         typer.echo("  no fact says anything about it: it is live, with no badge.")
         return
-    for w in lifecycle.explain(facts, at, _life_settings(h)):
+    for w in lifecycle.explain(facts, at, life_settings(h)):
         head = f"  {w.field}: {w.value if w.value is not None else '(none)'}"
         typer.echo(head)
         for f in sorted(w.facts, key=lambda f: (-f.rank, f.seq)):
             mark = "  <- decides" if w.fact is not None and f is w.fact else ""
             typer.echo(f"      {_fact_text(f)}{mark}")
-
-
-def _stored_region_views(
-    st: Store, h: Home, scopes: Path, item: str, at: str, only: str | None
-) -> list[tuple[Any, Any]]:
-    """The regions that hold ``item`` as a member, each with its view at ``at``."""
-    from . import lifecycle
-    from .lifecycle import RegionContext
-
-    ls = _life_settings(h)
-    out = []
-    for scope in _stored_scopes(st, h, scopes):
-        if only is not None and not scope.region_id.startswith(only):
-            continue
-        ctx = RegionContext.open(st, scope)
-        if item in ctx.members:
-            out.append((ctx, lifecycle.resolve(st, scope, h, at, settings=ls)))
-    return out
-
-
-def _view_line(view: Any, item: str) -> str:
-    from .lifecycle import LifeView
-
-    if view is LifeView.EMPTY:
-        return "live, no badge"
-    parts = []
-    if view.is_outdated(item):
-        since = view.outdated[item]
-        parts.append(f"outdated{f' since {since}' if since else ''}")
-        r = view.succ.get(item)
-        parts.append(f"replaced by {r.to}" if r else "no successor in this region")
-    else:
-        parts.append("live")
-    if item in view.tier:
-        parts.append(f"badge {view.tier[item]}")
-    if item in view.decision:
-        parts.append("a decision")
-    if item in view.tags:
-        parts.append(f"tags: {', '.join(sorted(view.tags[item]))}")
-    names = sorted(a for a, ids in view.aliases.items() if item in ids)
-    if names:
-        parts.append(f"also called: {', '.join(names)}")
-    if item in view.same_as:
-        parts.append(f"the same as {view.same_as[item]}")
-    topics = sorted(t for t, i in view.pins.items() if i == item)
-    if topics:
-        parts.append(f"pinned for: {', '.join(topics)}")
-    flagged = sorted({b if a == item else a for a, b in view.conflicts if item in (a, b)})
-    if flagged:
-        parts.append(f"disagrees with: {', '.join(flagged)}")
-    return "; ".join(parts)
 
 
 @lifecycle_app.command("show")
@@ -2632,16 +2382,16 @@ def lifecycle_show(
     at = _instant(as_of)
     try:
         with Store.open(shipped(store), read_only=True) as st:
-            _need_items(st, item)
+            need_items(st, item)
             typer.echo(f"{item}  (as of {at})")
             _show_item(st, h, st.meta.store_id, item, at)
-            seen = _stored_region_views(st, h, scopes, item, at, region_id)
+            seen = stored_region_views(st, h, scopes, item, at, region_id)
             if not seen:
                 typer.echo("  no stored region holds it" + (f" under {region_id}." if region_id else "."))
             for ctx, view in seen:
                 users = _users(h, st, ctx.id)
                 typer.echo(
-                    f"  in region {ctx.id} ({', '.join(users) or 'no grant'}): {_view_line(view, item)}"
+                    f"  in region {ctx.id} ({', '.join(users) or 'no grant'}): {view_line(view, item)}"
                 )
     except _refusals() as e:
         _fail(str(e))
@@ -2691,11 +2441,11 @@ def rules_show(
     try:
         sid = _store_id(store)
         with Store.open(shipped(store), read_only=True) as st:
-            _need_items(st, item)
+            need_items(st, item)
             in_force = lifecycle.applied_rules(h, sid)
             typer.echo(f"{item}  (as of {at}, rules {in_force.digest[:12] if in_force else 'none applied'})")
             if in_force is not None:
-                touching = [f for f in _owner_rule_facts(st, h, in_force.files, at) if f.subject == item]
+                touching = [f for f in owner_rule_facts(st, h, in_force.files, at) if f.subject == item]
                 for f in touching:
                     typer.echo(f"  line {f.actor.rpartition(':')[2]}: {_fact_text(f).split(': ', 1)[1]}")
                 if not touching:
@@ -2746,7 +2496,7 @@ def _list_learned_shortcuts(h: Home, store: Path, scopes: Path) -> None:
     try:
         with Store.open(shipped(store), read_only=True) as st:
             key = pathmem.derive_key(h.store_secret(st.meta.store_id))
-            for scope in _stored_scopes(st, h, scopes):
+            for scope in stored_scopes(st, h, scopes):
                 found = region.load(st, scope.region_id)
                 if found is None:
                     continue
