@@ -49,9 +49,9 @@ import threading
 import time
 from array import array
 from bisect import bisect_left
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast
@@ -94,6 +94,19 @@ ENTRY_BYTES = 360
 # an entry), plus this much for the objects around them: the record, its empty table of decoded rows and
 # its places in the cache's orders, about 300 bytes by tracemalloc with 100 more while rows are decoded.
 KEPT_BYTES = 512
+# A tile read the cache's thread does not need yet runs on a reader thread of its own: Relate opens a
+# store and runs a query without holding the interpreter lock, so readers overlap the costly part of a
+# read while the cache's thread packs the rows that came in. Measured on the 100k world v2 tiles (M2, a
+# shared laptop): 120 tiles opened and their rows read in 759 ms one after another, 272 ms on 4
+# threads, 228 ms on 8.
+READERS = max(1, min(8, os.cpu_count() or 1))
+# The most tiles one grouped read asks for: what one read keeps stays a small part of any budget.
+READ_AHEAD_MAX = 512
+# A tile's field values kept for a count's filters are counted at their objects' sizes plus this much
+# for the record and its place in the cache's order, and ``FACT_BYTES`` an id for its slot in the table.
+FACTS_BYTES = 256
+FACT_BYTES = 100
+ROWS_QUERY = "MATCH (a)-[r]->(b) RETURN a._n AS a, type(r) AS t, b._n AS b"
 
 for _code in ("I", "i"):
     assert array(_code).itemsize == 4, "the map format needs 4-byte array items"
@@ -615,12 +628,85 @@ class _Kept:
         self.dec_bytes = 0
 
 
+class _Facts:
+    """The visible field values of the members of one tile a count has asked about, by id: what
+    ``TiledBriefs.fields`` read for each (None for an id the tile did not give), and what they are
+    counted at."""
+
+    __slots__ = ("got", "nbytes")
+
+    def __init__(self) -> None:
+        self.got: dict[str, dict[str, object] | None] = {}
+        self.nbytes = FACTS_BYTES
+
+
+def _size(v: object) -> int:
+    """What ``v`` holds, its parts included (a field value: text, a number, a list or a map of those)."""
+    n = sys.getsizeof(v)
+    if isinstance(v, (list, tuple, set, frozenset)):
+        n += sum(_size(x) for x in v)
+    elif isinstance(v, dict):
+        n += sum(_size(k) + _size(x) for k, x in v.items())
+    return n
+
+
 def _oldest(order: OrderedDict[int, Any], keep: int) -> int | None:
     """The least recently used key of ``order`` that is not ``keep``, or None."""
     for t in order:
         if t != keep:
             return t
     return None
+
+
+Seen = tuple[int, int, int]  # a tile file's (size, mtime, inode) when its hash was checked
+
+
+def open_checked(
+    root: Path, info: TileInfo, verify: bool, seen: Seen | None
+) -> tuple[relate.Connection, Seen | None]:
+    """Open tile ``info`` read only, after checking it is the file the map names: hashed when it was never
+    checked (``seen`` is None) or is not the file checked before (its size, time or inode moved). Returns
+    the connection and what the file was checked as. It touches nothing but the file, so it runs on any
+    thread, and the connection belongs to the thread that called it."""
+    path = root / info.file
+    if verify:
+        st = path.stat()
+        now = (st.st_size, st.st_mtime_ns, st.st_ino)
+        if seen != now:  # first load, or not the file checked before: hash it
+            if file_sha256(path) != info.sha256:
+                raise TileError(f"{info.file} is not the tile the map was built with")
+            seen = now
+    return relate.connect(str(path), read_only=True), seen
+
+
+def link_rows(db: relate.Connection) -> list[tuple[int, str, int]]:
+    """Every link a tile holds, as (start, type, end) by local number: the one query a tile's rows are
+    made from."""
+    cur = db.cursor()
+    cur.execute(ROWS_QUERY)
+    return [(int(r["a"]), str(r["t"]), int(r["b"])) for r in cur.fetchall()]
+
+
+def field_rows(
+    db: relate.Connection, label: str, names: Sequence[str], ids: list[str]
+) -> list[tuple[str, dict[str, Any]]]:
+    """The properties ``names`` of the members ``ids`` of ``label`` a tile holds, as (id, properties)."""
+    proj = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
+    cur = db.cursor()
+    cur.execute(f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {proj} AS props", {"ids": ids})
+    return [(str(row["id"]), dict(row["props"])) for row in cur.fetchall()]
+
+
+def _on_reader(
+    root: Path, info: TileInfo, verify: bool, seen: Seen | None, job: Callable[[relate.Connection], _T]
+) -> tuple[_T, Seen | None]:
+    """A reader thread's whole part of a tile read: open the tile (checked), run ``job`` on it, close it.
+    The connection never leaves this thread."""
+    db, seen = open_checked(root, info, verify, seen)
+    try:
+        return job(db), seen
+    finally:
+        db.close()
 
 
 @dataclass
@@ -636,6 +722,9 @@ class CacheStats:
     decode_ms: float = 0.0
     cooled: int = 0  # tiles whose decoded rows were dropped to fit the budget (their kept rows stay)
     dropped: int = 0  # tiles whose kept rows were dropped to fit the budget (read again when next walked)
+    ahead: int = 0  # tiles whose rows were read several at once, ahead of the walk (in loads and builds too)
+    facts: int = 0  # tiles whose field values a count found kept (no tile opened for them)
+    forgot: int = 0  # tiles whose kept field values were dropped to fit the budget
 
 
 class TileCache:
@@ -644,11 +733,19 @@ class TileCache:
     plus ``KEPT_BYTES``), and the rows decoded from those (``hot``, ``ENTRY_BYTES`` an entry). A tile is
     opened and its rows read with one query the first time a walk needs them; a walk that comes back after
     its connection was closed decodes the kept rows again and does not read the tile again. Over the
-    budget the least recently used open tile is closed first, then decoded rows are dropped, and only then
-    kept rows; the tile in use keeps its rows, and its connection while it is being read. Every connection
-    is opened, used and closed on the thread that made the cache. The cache serves one map, so one tile
-    set (``fingerprint``), for its life: what it keeps was read from that set's files, each checked
-    against the map (``verify``)."""
+    budget the least recently used open tile is closed first, then decoded rows are dropped, then the field
+    values kept for counts (``facts``), and only then kept rows; the tile in use keeps its rows, and its
+    connection while it is being read.
+
+    Reads that a walk can name before it needs them run several at once (``read_ahead``, ``scan_many``):
+    ``readers`` threads each open a tile, read it and close it again on their own thread, and this thread
+    packs and keeps what they read, in the order asked, so what is kept never depends on which reader
+    finished first. A tile being read is counted in ``held`` at what it costs open until its reader is
+    done with it. The cache's state is read and changed on the thread that made it alone (``_here``):
+    a reader touches nothing but its own tile file and connection, so no walk ever sees a tile half read.
+    With ``readers`` 1 every read is made one at a time, where the walk asks for it. The cache serves one
+    map, so one tile set (``fingerprint``), for its life: what it keeps was read from that set's files,
+    each checked against the map (``verify``)."""
 
     def __init__(
         self,
@@ -658,8 +755,12 @@ class TileCache:
         budget: int,
         *,
         verify: bool = True,
+        readers: int = READERS,
     ) -> None:
         self.root, self.m, self.walkable, self.budget, self.verify = root, m, walkable, budget, verify
+        self.readers = max(1, readers)
+        self._pool: ThreadPoolExecutor | None = None
+        self.facts: OrderedDict[int, _Facts] = OrderedDict()  # field values read for counts, by tile
         # What rows are made with: the built cost terms and every link, or (``reprice``) the terms of the
         # graph with the members a lifecycle overlay masks taken out, and no link to or from them.
         self.h: Sequence[int] = m.h
@@ -689,16 +790,14 @@ class TileCache:
 
     def _open(self, t: int) -> relate.Connection:
         info = self.m.tiles[t]
-        path = self.root / info.file
-        if self.verify:
-            st = path.stat()
-            seen = (st.st_size, st.st_mtime_ns, st.st_ino)
-            if self._verified.get(t) != seen:  # first load, or not the file checked before: hash it
-                if file_sha256(path) != info.sha256:
-                    raise TileError(f"{info.file} is not the tile the map was built with")
-                self._verified[t] = seen
+        db, seen = open_checked(self.root, info, self.verify, self._verified.get(t))
+        self._checked(t, seen)
         self.stats.bytes_read += info.bytes
-        return relate.connect(str(path), read_only=True)
+        return db
+
+    def _checked(self, t: int, seen: Seen | None) -> None:
+        if seen is not None:
+            self._verified[t] = seen
 
     def _get(self, t: int) -> _Live:
         self._here()
@@ -722,9 +821,10 @@ class TileCache:
         rows read from them stay), then decoded rows (decoded again from the kept ones when next read),
         then kept rows (read from the tile again when next walked). The rows of ``keep`` stay, and so does
         its connection when the caller is about to use it (``keep_open``); once its rows are read, its
-        connection goes before anything another tile holds."""
+        connection goes before anything another tile holds. Field values kept for counts go after decoded
+        rows and before kept rows."""
         if self.held > self.budget:
-            live, hot, kept = self.live, self.hot, self.kept
+            live, hot, kept, facts = self.live, self.hot, self.kept, self.facts
             spare = keep if keep_open else -1
             while self.held > self.budget and (t := _oldest(live, spare)) is not None:
                 old = live.pop(t)
@@ -734,6 +834,9 @@ class TileCache:
             while self.held > self.budget and (t := _oldest(hot, keep)) is not None:
                 self._cool(hot.pop(t))
                 self.stats.cooled += 1
+            while self.held > self.budget and (t := _oldest(facts, keep)) is not None:
+                self.held -= facts.pop(t).nbytes
+                self.stats.forgot += 1
             # By now no tile but ``keep`` has rows decoded, so a kept tile goes with nothing decoded.
             while self.held > self.budget and (t := _oldest(kept, keep)) is not None:
                 self.held -= kept.pop(t).nbytes
@@ -790,8 +893,12 @@ class TileCache:
         return k
 
     def _pack(self, t: int, db: relate.Connection) -> _Kept:
-        """What tile ``t``'s rows are made of: for each member it owns (the hub, for a hub chunk), every
-        distinct (far end, link type, way) the scope lets it walk, sorted, with no self-link."""
+        return self._pack_rows(t, link_rows(db))
+
+    def _pack_rows(self, t: int, links: list[tuple[int, str, int]]) -> _Kept:
+        """What tile ``t``'s rows are made of, from its ``links``: for each member it owns (the hub, for a
+        hub chunk), every distinct (far end, link type, way) the scope lets it walk, sorted, with no
+        self-link. Run on the cache's thread alone: it numbers kinds of entry as it meets them."""
         m = self.m
         info = m.tiles[t]
         hub_u = info.hub
@@ -801,11 +908,8 @@ class TileCache:
         def owned(u: int) -> bool:
             return u == hub_u if hub_u >= 0 else (tile_of[u] == t and not hub[u])
 
-        cur = db.cursor()
-        cur.execute("MATCH (a)-[r]->(b) RETURN a._n AS a, type(r) AS t, b._n AS b")
         raw: dict[int, set[tuple[int, str, bool]]] = {}
-        for row in cur.fetchall():
-            i, rel, j = int(row["a"]), str(row["t"]), int(row["b"])
+        for i, rel, j in links:
             if i == j:
                 continue
             ci, cj = codes[i], codes[j]
@@ -871,15 +975,190 @@ class TileCache:
             self._fit(keep=t)
         return r
 
+    # Reads several at once ---------------------------------------------------------------------------
+
+    def _window(self, ts: Sequence[int]) -> int:
+        """How many of ``ts`` may be read at once: two a reader, while the tiles being read stay within a
+        quarter of the budget; 0 when fewer than two would, and the reads are made one at a time."""
+        if self.readers < 2 or len(ts) < 2:
+            return 0
+        est = max(self.m.tiles[t].est for t in ts)
+        w = min(2 * self.readers, len(ts), (self.budget // 4) // max(est, 1))
+        return w if w >= 2 else 0
+
+    def _pool_of_readers(self) -> ThreadPoolExecutor:
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=self.readers, thread_name_prefix="edgewise-tile-read")
+        return self._pool
+
+    def _off_thread(
+        self,
+        ts: Sequence[int],
+        window: int,
+        job: Callable[[int], Callable[[relate.Connection], _T]],
+        take: Callable[[int, _T], bool],
+    ) -> None:
+        """Read the tiles ``ts`` on reader threads, at most ``window`` at once, each opened (checked as
+        ``_open`` checks it), read with ``job(t)`` and closed on its reader's thread; hand each result to
+        ``take`` on this thread, in the order of ``ts``. ``take`` returns False to ask for no more tiles.
+        A tile being read is counted in ``held`` at its open cost until its result is taken. A failed read
+        raises once every read already started has ended, so no reader outlives the call."""
+        pool = self._pool_of_readers()
+        m, stats = self.m, self.stats
+        flight: deque[tuple[int, Future[tuple[_T, Seen | None]]]] = deque()
+        it = iter(ts)
+
+        def start() -> None:
+            t = next(it, None)
+            if t is None:
+                return
+            info = m.tiles[t]
+            self.held += info.est
+            self._fit(keep=-1)
+            fut = pool.submit(_on_reader, self.root, info, self.verify, self._verified.get(t), job(t))
+            flight.append((t, fut))
+
+        try:
+            for _ in range(window):
+                start()
+            while flight:
+                t, fut = flight.popleft()
+                info = m.tiles[t]
+                try:
+                    got, seen = fut.result()
+                finally:
+                    self.held -= info.est
+                self._checked(t, seen)
+                stats.loads += 1
+                stats.bytes_read += info.bytes
+                if take(t, got):
+                    start()
+                else:
+                    it = iter(())
+        finally:
+            for t, fut in flight:  # only after a failure: stop what has not started, wait for the rest
+                fut.cancel()
+                self.held -= m.tiles[t].est
+            wait([fut for _, fut in flight])
+
+    def read_ahead(self, ts: Iterable[int]) -> int:
+        """Read the rows of every tile of ``ts`` this cache does not keep, several at once, and keep them as
+        ``row`` would on first use (a walk about to need them: the tiles its next steps are owned by). The
+        rows are packed and kept on this thread in the order of ``ts``; no connection is kept open, as
+        kept rows never need one again. At most ``READ_AHEAD_MAX`` tiles a call, and the call stops early
+        once what it kept passes a quarter of the budget. With one reader, or one tile to read, nothing is
+        read here: the walk reads it where it needs it, as before. Returns how many tiles were read."""
+        self._here()
+        todo = [t for t in dict.fromkeys(ts) if t not in self.kept][:READ_AHEAD_MAX]
+        window = self._window(todo)
+        if not window:
+            return 0
+        t0 = time.perf_counter()
+        room = self.budget // 4
+        n = 0
+
+        def take(t: int, links: list[tuple[int, str, int]]) -> bool:
+            nonlocal n, room
+            k = self._pack_rows(t, links)
+            self.stats.builds += 1
+            self.stats.ahead += 1
+            self.kept[t] = k
+            self.held += k.nbytes
+            self._fit(keep=t)
+            n += 1
+            room -= k.nbytes
+            return room > 0
+
+        try:
+            self._off_thread(todo, window, lambda t: link_rows, take)
+        finally:
+            self.stats.load_ms += (time.perf_counter() - t0) * 1000
+        return n
+
+    def scan_many(self, jobs: Mapping[int, Callable[[relate.Connection], _T]]) -> dict[int, _T]:
+        """Run each job on its tile, as ``scan`` would one at a time, and return what each gave: on the
+        tile's open connection here when the cache holds one, else on a connection of its own, several
+        at once on reader threads, opened and closed there. Nothing read is kept."""
+        self._here()
+        out: dict[int, _T] = {}
+        rest: list[int] = []
+        for t in jobs:
+            self.stats.touched.add(t)
+            live = self.live.get(t)
+            if live is not None:
+                out[t] = jobs[t](live.db)
+            else:
+                rest.append(t)
+        window = self._window(rest)
+        if not window:
+            for t in rest:
+                db, fresh = self.scan(t)
+                try:
+                    out[t] = jobs[t](db)
+                finally:
+                    if fresh:
+                        db.close()
+            return out
+
+        def take(t: int, got: _T) -> bool:
+            out[t] = got
+            return True
+
+        t0 = time.perf_counter()
+        try:
+            self._off_thread(rest, window, lambda t: jobs[t], take)
+        finally:
+            self.stats.load_ms += (time.perf_counter() - t0) * 1000
+        return out
+
+    # Field values kept for counts ---------------------------------------------------------------------
+
+    def facts_of(self, t: int) -> _Facts | None:
+        """The field values kept from tile ``t`` (marked used), or None. The tile counts as touched."""
+        self._here()
+        self.stats.touched.add(t)
+        f = self.facts.get(t)
+        if f is not None:
+            self.facts.move_to_end(t)
+            self.stats.facts += 1
+        return f
+
+    def keep_facts(self, t: int, got: Mapping[str, dict[str, object] | None]) -> None:
+        """Keep the field values ``got`` read from tile ``t`` (None for an id it did not give), beside any
+        kept from it before, counted at what they hold."""
+        self._here()
+        f = self.facts.get(t)
+        if f is None:
+            f = self.facts[t] = _Facts()
+            self.held += f.nbytes
+        else:
+            self.facts.move_to_end(t)
+        add = 0
+        for i, v in got.items():
+            if i in f.got:
+                continue
+            f.got[i] = v
+            add += sys.getsizeof(i) + FACT_BYTES + (_size(v) if v is not None else 0)
+        f.nbytes += add
+        self.held += add
+        self._fit(keep=t)
+
     def reprice(self, h: Sequence[int], gone: frozenset[int]) -> None:
         """Make rows from now on with cost terms ``h`` and without the members ``gone`` (local numbers):
         every row decoded before is dropped. Open tiles and kept rows stay, as neither holds a cost or
-        knows an overlay."""
+        knows an overlay. Field values kept for counts are dropped: nothing kept about a member outlives
+        a change in which members the region shows."""
         self._here()
         for k in self.hot.values():
             self._cool(k)
         self.hot.clear()
+        self._forget_facts()
         self.h, self.gone = h, gone
+
+    def _forget_facts(self) -> None:
+        for f in self.facts.values():
+            self.held -= f.nbytes
+        self.facts.clear()
 
     def peek(self, t: int) -> relate.Connection | None:
         """The tile's connection if it is open, without touching the order (for a scan)."""
@@ -902,14 +1181,19 @@ class TileCache:
         return db, True
 
     def close(self) -> None:
-        """Close every open tile and drop every row: the cache holds nothing after this."""
+        """Close every open tile, drop every row and field value and stop the reader threads: the cache
+        holds nothing after this (a later read starts them again)."""
         self._here()
         for live in self.live.values():
             live.db.close()
         self.live.clear()
         self.kept.clear()
         self.hot.clear()
+        self.facts.clear()
         self.held = 0
+        pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=True)
 
 
 class HubRow(Sequence[Entry]):
@@ -967,6 +1251,27 @@ class TileAdj(Sequence[Sequence[Entry]]):
 
     def __len__(self) -> int:
         return len(self.tile_of)
+
+    def holds(self, u: int) -> bool:
+        """Whether ``u``'s row is there to read with no tile read: every tile it lives in has its rows
+        kept."""
+        kept = self.cache.kept
+        span = self.hub_tiles.get(u)
+        if span is None:
+            return self.tile_of[u] in kept
+        return all(t in kept for t in span)
+
+    def read_ahead(self, us: Iterable[int]) -> int:
+        """Read the tiles the rows of ``us`` live in (each chunk of a hub's), several at once, before a
+        walk asks for them (``TileCache.read_ahead``). Returns how many tiles were read."""
+        ts: list[int] = []
+        for u in us:
+            span = self.hub_tiles.get(u)
+            if span is None:
+                ts.append(self.tile_of[u])
+            else:
+                ts.extend(span)
+        return self.cache.read_ahead(ts)
 
 
 @dataclass
@@ -1245,10 +1550,12 @@ class TiledBriefs:
         return hist
 
     def fields(self, ids: list[str]) -> dict[str, dict[str, object]]:
-        """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them. A tile
-        that is not open is read once and closed (``TileCache.scan``): a count over the neighbours of a
-        busy item can reach hundreds of tiles, and caching them would push out the tiles walks reuse."""
-        m = self.m
+        """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them. What a
+        tile gives is kept (``TileCache.keep_facts``, counted in the budget), so a count asked again opens
+        no tile. The tiles still to read are read several at once and closed again (``scan_many``): a
+        count over the neighbours of a busy item can reach hundreds of tiles, and keeping them open would
+        push out the tiles walks reuse."""
+        m, cache, scope = self.m, self.cache, self.scope
         by_tile: dict[int, dict[str, list[str]]] = {}
         for node_id in ids:
             u = m.index.find(node_id)
@@ -1256,22 +1563,31 @@ class TiledBriefs:
                 continue
             by_tile.setdefault(m.owner_tile(u), {}).setdefault(m.labels[u], []).append(node_id)
         out: dict[str, dict[str, object]] = {}
+        asks: dict[int, list[tuple[str, tuple[str, ...], list[str]]]] = {}
         for t in sorted(by_tile):
-            db, fresh = self.cache.scan(t)
-            try:
-                for label, label_ids in sorted(by_tile[t].items()):
-                    names = self.scope.visible_props(label)
-                    proj = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
-                    cur = db.cursor()
-                    cur.execute(
-                        f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {proj} AS props",
-                        {"ids": label_ids},
-                    )
-                    for row in cur.fetchall():
-                        out[str(row["id"])] = dict(query.node_fields(self.scope, label, dict(row["props"])))
-            finally:
-                if fresh:
-                    db.close()
+            known = cache.facts_of(t)
+            for label, label_ids in sorted(by_tile[t].items()):
+                miss = label_ids
+                if known is not None:
+                    miss = [i for i in label_ids if i not in known.got]
+                    for i in label_ids:
+                        if (f := known.got.get(i)) is not None:
+                            out[i] = dict(f)
+                if miss:
+                    asks.setdefault(t, []).append((label, tuple(scope.visible_props(label)), miss))
+
+        def job(t: int) -> Callable[[relate.Connection], list[tuple[str, list[tuple[str, dict[str, Any]]]]]]:
+            return lambda db: [(label, field_rows(db, label, names, want)) for label, names, want in asks[t]]
+
+        got = cache.scan_many({t: job(t) for t in asks})
+        for t in sorted(got):
+            facts: dict[str, dict[str, object] | None] = {i: None for _, _, want in asks[t] for i in want}
+            for label, rows in got[t]:
+                for i, raw in rows:
+                    f = query.node_fields(scope, label, raw)
+                    facts[i] = f
+                    out[i] = dict(f)
+            cache.keep_facts(t, facts)
         return {i: out[i] for i in ids if i in out}
 
     def _search(self, question: str) -> str | briefing.Hit | None:
@@ -1332,37 +1648,38 @@ class TiledBriefs:
 
     def vector_search(self, vector: Sequence[float], k: int) -> list[tuple[str, float]]:
         """The ``k`` members nearest ``vector`` over every allowed vector index in every tile (Relate
-        scans each tile's index exactly), best first, ties by id. Opens every tile that holds vectors."""
+        scans each tile's index exactly), best first, ties by id. Opens every tile that holds vectors,
+        several at once (``TileCache.scan_many``); the best score of each member is the same whichever
+        tile answers first."""
         m = self.m
         sources = [
             (label, src) for label in sorted(self.scope.labels) for src in self.scope.vector_sources(label)
         ]
+        v = list(vector)
+
+        def near(db: relate.Connection) -> list[tuple[str, float]]:
+            cur = db.cursor()
+            found: list[tuple[str, float]] = []
+            for label, src in sources:
+                try:
+                    cur.execute(
+                        f"MATCH (n:{label}) SEARCH n IN (VECTOR INDEX {vector_index(label, src)} "
+                        "FOR $v LIMIT $k) SCORE AS score RETURN n._id AS id, score",
+                        {"v": v, "k": k},
+                    )
+                except relate.Error:
+                    continue  # this tile holds no item of the label, so no index for it
+                found.extend((str(row["id"]), float(row["score"])) for row in cur.fetchall())
+            return found
+
+        held = [t for t, info in enumerate(m.tiles) if info.vectors]
+        got = self.cache.scan_many(dict.fromkeys(held, near))
         best: dict[str, float] = {}
-        opened = 0
-        for t, info in enumerate(m.tiles):
-            if info.vectors == 0:
-                continue
-            db, temp = self.cache.scan(t)
-            opened += 1
-            try:
-                cur = db.cursor()
-                for label, src in sources:
-                    try:
-                        cur.execute(
-                            f"MATCH (n:{label}) SEARCH n IN (VECTOR INDEX {vector_index(label, src)} "
-                            "FOR $v LIMIT $k) SCORE AS score RETURN n._id AS id, score",
-                            {"v": list(vector), "k": k},
-                        )
-                    except relate.Error:
-                        continue  # this tile holds no item of the label, so no index for it
-                    for row in cur.fetchall():
-                        i, s = str(row["id"]), float(row["score"])
-                        if s > best.get(i, -1.0):
-                            best[i] = s
-            finally:
-                if temp:
-                    db.close()
-        self.last.search_tiles += opened
+        for t in held:
+            for i, s in got[t]:
+                if s > best.get(i, -1.0):
+                    best[i] = s
+        self.last.search_tiles += len(held)
         return sorted(best.items(), key=lambda x: (-x[1], x[0]))[:k]
 
     def close(self) -> None:

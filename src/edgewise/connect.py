@@ -53,7 +53,7 @@ import heapq
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 INF = 1 << 62
 
@@ -415,6 +415,20 @@ def row(g: RegionGraph, u: int) -> Sequence[Entry]:
     return g.adj[u] if g.pruned else [e for e in g.adj[u] if alive[e.to]]
 
 
+@runtime_checkable
+class Ahead(Protocol):
+    """Rows read ahead of a walk, several at once: what ``tiles.TileAdj`` adds to a graph's ``adj``."""
+
+    def holds(self, u: int) -> bool: ...
+
+    def read_ahead(self, us: Iterable[int]) -> int: ...
+
+
+def _ahead(adj: object) -> Ahead | None:
+    """The grouped reader of ``adj`` when its rows are read from tiles, else None (rows in memory)."""
+    return adj if isinstance(adj, Ahead) else None
+
+
 @dataclass
 class Chain:
     status: str  # "linked", "weak", "none", "same"
@@ -449,6 +463,8 @@ def connect(
     side_hops = (p.hops + 1) // 2
     hub = g.hub
     adj, mask = g.adj, _mask(g)
+    ahead = _ahead(adj)
+    fresh: list[tuple[int, int]] = []  # (side, node) queued since rows were last read ahead
     back_way = {"out": "in", "in": "out"}.get(way, "both")
     ways = (way, back_way)
     dist: tuple[dict[int, int], dict[int, int]] = ({s: 0}, {t: 0})
@@ -463,6 +479,15 @@ def connect(
     def meet_ok(x: int) -> bool:
         return not (p.hub_doors and hub[x] and x != s and x != t)
 
+    def due(side: int, x: int, bound: int, tops: tuple[int, int]) -> bool:
+        """A node queued on ``side`` that its search would expand were it settled now."""
+        return (
+            x not in done[side]
+            and dist[side][x] + tops[1 - side] < bound
+            and hops[side][x] < side_hops
+            and not (p.hub_doors and hub[x] and x != ends[side])
+        )
+
     while heaps[0] and heaps[1]:
         side = 0 if heaps[0][0] <= heaps[1][0] else 1
         if heaps[0][0][0] + heaps[1][0][0] >= min(mu, limit):
@@ -475,6 +500,13 @@ def connect(
             continue
         if hops[side][u] >= side_hops:
             continue
+        if ahead is not None and not ahead.holds(u):
+            # Its row is not read yet: read it together with the rows of the nodes queued since the last
+            # time that either search is about to settle. Which rows are read changes; no row does.
+            tops = (heaps[0][0][0] if heaps[0] else INF, heaps[1][0][0] if heaps[1] else INF)
+            bound = min(mu, limit)
+            ahead.read_ahead([u, *(x for sd, x in fresh if due(sd, x, bound, tops))])
+            fresh.clear()
         ds, ps, hs, other = dist[side], pred[side], hops[side], dist[1 - side]
         here = adj[u] if mask is None else [e for e in adj[u] if mask[e.to]]
         for e in here:
@@ -487,6 +519,8 @@ def connect(
                 ds[x], ps[x], hs[x] = nd, (u, e), hs[u] + 1
                 if nd < old:
                     heapq.heappush(heaps[side], (nd, x))
+                    if ahead is not None:
+                        fresh.append((side, x))
             if x in other and meet_ok(x):
                 c = ds[x] + other[x]
                 if c < mu or (c == mu and x < meet):
@@ -563,11 +597,17 @@ def reach(
         return {}, {}
     p, hub = g.p, g.hub
     adj, mask = g.adj, _mask(g)
+    ahead = _ahead(adj)
     dist: dict[int, int] = {s: 0}
     pred: dict[int, Step | None] = {s: None}
     hops = {s: 0}
     done: set[int] = set()
     heap = [(0, s)]
+    fresh: list[int] = []  # nodes queued since rows were last read ahead (rows from tiles only)
+
+    def due(x: int) -> bool:  # a node queued now that the search would expand were it settled now
+        return x not in done and dist[x] <= limit and hops[x] < max_hops and not (p.hub_doors and hub[x])
+
     while heap:
         d, u = heapq.heappop(heap)
         if u in done or d != dist[u]:
@@ -581,6 +621,11 @@ def reach(
             continue
         if hops[u] >= max_hops:
             continue
+        if ahead is not None and not ahead.holds(u):
+            # Its row is not read yet: read it together with the rows of every node queued since the
+            # last time, which the search is about to settle. Which rows are read changes; no row does.
+            ahead.read_ahead([u, *filter(due, fresh)])
+            fresh.clear()
         here = adj[u] if mask is None else [e for e in adj[u] if mask[e.to]]
         for e in here:
             if not _ok(e, types, "both") or e.to in done:
@@ -591,6 +636,8 @@ def reach(
                 dist[x], pred[x], hops[x] = nd, (u, e), hops[u] + 1
                 if nd < old:
                     heapq.heappush(heap, (nd, x))
+                    if ahead is not None:
+                        fresh.append(x)
     return {x: d for x, d in dist.items() if x in done}, pred
 
 
