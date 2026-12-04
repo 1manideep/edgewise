@@ -22,17 +22,22 @@ sealed: the exclude's start nodes as a count and a digest, since the file holds 
 A region is a snapshot. Nodes added later stay outside it until ``refresh`` (it fails closed), and
 ``verify`` reports drift. See ``docs/specs/regions-and-protocol-v2.md`` sections 3 to 8.
 
-Fences subtract from every region. A fence is an ``EwFence`` node in the store, one per private
+Fences are walls in every region. A fence is an ``EwFence`` node in the store, one per private
 selector, with a ``FENCES`` link to each item it keeps out (``edgewise rules apply`` and the importer
-write them). Every region is what its rule reaches, minus every fenced item, whatever the rule, and the
-subtraction comes after the walk: a fence never adds a member and never moves a member's depth (spec
-guarantee G9), and a fence naming an item the store lacks subtracts nothing. Only a
+write them). A fenced item is never a member and never a step (spec guarantee G9): ``compute`` walks
+as if every fenced item were absent, so a node the rule reaches only through a fenced item is no
+member either, a member's depth is its fewest steps around every fenced item, and a fenced start node
+starts no walk. A fence only takes members away: the rule's exclude is still worked out on the whole
+store, so a fence never shrinks what an exclude keeps out, and a depth only grows (when every shortest
+path ran through a fenced item). A rule with no start node takes no steps, so there a fence takes out
+just its own items. A fence naming an item the store lacks changes nothing. Only a
 ``[region.select]`` whose ``private`` list names a fence's selector is let through it. The items a
 fence kept out are remembered with the region (a ``WITHHOLDS`` link each), so when a fence is lifted
 ``refresh`` lets them back in only when the owner says ``widen``; items that join because new data
 arrived join as before. A stored region that still shows an item fenced after it was written is never
-served: ``open_region`` refuses it, and ``ensure`` and ``add`` narrow it first. Fences are subtracted in
-Python, from one read of the fence links: a fence of 10,000 items is never sent to Relate as a list.
+served: ``open_region`` refuses it, and ``ensure`` and ``add`` narrow it first. Fences are walls in
+Python, from one read of the fence links: the walk never admits a fenced item, and a fence of 10,000
+items is never sent to Relate as a list.
 """
 
 from __future__ import annotations
@@ -432,44 +437,51 @@ def visible_start(stored: Region, visible: Collection[str]) -> tuple[str, ...] |
 
 
 def compute(store: Store, scope: CompiledScope, *, home: Home | None = None) -> dict[str, int | None]:
-    """Member id to depth (the fewest allowed steps from a start node; None without a start), minus
-    every item a fence keeps out (``fences_for``).
+    """Member id to depth (the fewest allowed steps from a start node; None without a start), on the
+    store as if every item a fence keeps out of this region (``fences_for``) were absent: a fenced item
+    is never a member and never a step (G9).
 
     Breadth first, one statement per depth level and label of the frontier, so every lookup uses the
     label's ``_id`` index: linear in the links it touches (158 ms for 7k members in a 100k store). A
     single quantified path pattern enumerates trails, not nodes, and was 9 times slower on a dense rule.
-    With an exclude, its nodes are found first and the search never steps onto one. Fences are taken
-    out after the search, so they never move a member's depth (G9); a fenced start node leaves the
-    region but the nodes it reaches stay. A ``[region.select]`` scope is computed by the rules engine
-    (``_selected``); ``home`` gives it the owner's marks and rules, which tag, badge and ``ids from``
-    lines read.
+    With an exclude, its nodes are found first, on the whole store, and the search never steps onto
+    one. A fenced item is a wall in the same way: the search never admits one, so it never walks on
+    through one, and a fenced start node starts no walk. A node the rule reaches only through fenced
+    items is therefore no member, and a member's depth counts its fewest steps around every fence. The
+    start node checks run on the whole store first, so a missing or excluded start node fails as
+    before, fenced or not. A rule without start nodes takes no steps, and a ``[region.select]`` scope is
+    computed by the rules engine (``_selected``) with no steps either, so for both a fence keeps out
+    exactly its own items. ``home`` gives a selection the owner's marks and rules, which tag, badge and
+    ``ids from`` lines read.
     """
-    reached = _reached(store, scope, home)
-    fenced = fences_for(store, scope)
-    if not fenced:
-        return reached
-    return {n: d for n, d in reached.items() if n not in fenced}
+    return _reached(store, scope, home, fences_for(store, scope))
 
 
-def _reached(store: Store, scope: CompiledScope, home: Home | None) -> dict[str, int | None]:
-    """What the rule reaches before any fence is taken out."""
+def _reached(
+    store: Store, scope: CompiledScope, home: Home | None, walls: frozenset[str]
+) -> dict[str, int | None]:
+    """What the rule reaches when no item of ``walls`` is a member or a step (``compute``)."""
     if scope.select is not None:
-        return dict.fromkeys(sorted(_selected(store, scope, home)), None)
+        return dict.fromkeys(sorted(_selected(store, scope, home) - walls), None)
     if scope.start is None:
         found: dict[str, int | None] = {}
         for label in sorted(scope.labels):
             for row in store.run(f"MATCH (n:{_ident(label)}) RETURN n._id AS id"):
-                found[str(row["id"])] = None
+                if (node_id := str(row["id"])) not in walls:
+                    found[node_id] = None
         return found
 
     avoid = _fence(store, scope)
     assert scope.depth is not None  # a scope with start nodes always has a depth
+    starts = [s for s in scope.start if s not in walls]
+    if not starts:
+        return {}
     return _reach(
         store,
-        scope.start,
+        starts,
         step_params(scope),
         scope.depth,
-        lambda n: n not in avoid and store.schema.label_of(n) in scope.labels,
+        lambda n: n not in avoid and n not in walls and store.schema.label_of(n) in scope.labels,
     )
 
 
@@ -1193,7 +1205,10 @@ def who_can_see(
     ``scopes`` maps region ids to their compiled scopes, for the path; a region whose scope is not
     given is still listed, without a path. A region's link to an item a fence keeps out of it (less the
     fences its rule lifts), or to a note the sync withdrew (read with ``home``), is not a sighting: no
-    reader is shown the item through it, as ``visible_members`` says.
+    reader is shown the item through it, as ``visible_members`` says. The path never steps on what the
+    rule excludes or on an item a fence keeps out of the region (G9), as ``compute``'s walk never does,
+    so it names no fenced item; a stored region whose member can only be reached through one (written
+    before the fence, and not refreshed since) lists the sighting without a path.
     """
     label = store.schema.label_of(node_id)
     if label is None:
@@ -1207,7 +1222,8 @@ def who_can_see(
     out: list[Sighting] = []
     for row in rows:
         region = Region.from_props(row["g"])
-        if node_id in gone or node_id in _fenced_but(store, _lifted_by(region.rule)):
+        walls = _fenced_but(store, _lifted_by(region.rule))
+        if node_id in gone or node_id in walls:
             continue
         depth = int(row["depth"]) if row["depth"] is not None else None
         scope = scopes.get(region.id)
@@ -1220,7 +1236,7 @@ def who_can_see(
                 scope.types("out"),
                 scope.types("in"),
                 labels=scope.labels,
-                avoid=excluded(store, scope),
+                avoid=excluded(store, scope) | walls,
                 bound=depth,
             )
         out.append(Sighting(region, depth, path))
@@ -1237,6 +1253,11 @@ def why_not(store: Store, scope: CompiledScope, node_id: str, *, home: Home | No
     from the start nodes with one rule relaxed, capped at ``MAX_DEPTH`` steps. When no allowed type
     reaches the node, one more search through every type names the types a path would need.
 
+    No search ever steps on an item a fence keeps out of the region (G9), whichever rule it relaxes,
+    so every answer reads as it would on the store without those items, and no sentence names one. A
+    node the exclude reaches only through a fenced item is still excluded (the exclude is worked out
+    on the whole store, as ``compute`` does), and its sentence then shows no path.
+
     The checks need fewer searches than rules (see ``_Rules``): a member is searched for with every
     rule first, any other node with the loosest first, and a path one search finds answers every
     stricter rule it keeps.
@@ -1249,19 +1270,23 @@ def why_not(store: Store, scope: CompiledScope, node_id: str, *, home: Home | No
         return f"There is no node {node_id} in this store."
     if label not in scope.labels:
         return f"The rule does not allow the label {label}."
-    if node_id in fences_for(store, scope) or node_id in withdrawn_ids(store, home):
+    walls = fences_for(store, scope)
+    if node_id in walls or node_id in withdrawn_ids(store, home):
         return (
             f"{node_id} is kept from every reader: a fence keeps it out of every region, or the sync "
             "withdrew it."
         )
-    fenced = excluded(store, scope)
-    if scope.exclude is not None and node_id in fenced:
+    kept_out = excluded(store, scope)
+    if scope.exclude is not None and node_id in kept_out:
         never = "and a region never enters what its exclude reaches."
         if node_id in scope.exclude.start:
             return f"The rule excludes {node_id}: it is a start node of the exclude, {never}"
         ex = scope.exclude
-        route = _shortest(store, ex.start, node_id, ex.types("out"), ex.types("in"), bound=ex.depth)
-        assert route is not None  # every excluded node is reached by the exclude's own steps
+        route = _shortest(
+            store, ex.start, node_id, ex.types("out"), ex.types("in"), avoid=walls, bound=ex.depth
+        )
+        if route is None:  # the exclude reaches it only through a fenced item, which no text names
+            return f"The rule excludes {node_id}: its exclude reaches it, {never}"
         return f"The rule excludes {node_id}: its exclude reaches it ({route.text()}), {never}"
     if scope.start is None:
         if _stored(store, scope, label, node_id) is not None:
@@ -1279,10 +1304,10 @@ def why_not(store: Store, scope: CompiledScope, node_id: str, *, home: Home | No
         scope.start,
         node_id,
         [
-            (out, into, scope.labels, fenced),  # every rule
-            (out, into, scope.labels, frozenset()),  # through what the exclude reaches
-            (out, into, None, frozenset()),  # through any label
-            (types, types, None, frozenset()),  # either way along an allowed type
+            (out, into, scope.labels, kept_out | walls),  # every rule
+            (out, into, scope.labels, walls),  # through what the exclude reaches
+            (out, into, None, walls),  # through any label
+            (types, types, None, walls),  # either way along an allowed type
         ],
     )
     stored = _stored(store, scope, label, node_id)
@@ -1290,7 +1315,7 @@ def why_not(store: Store, scope: CompiledScope, node_id: str, *, home: Home | No
         rules.loosest_first()
     allowed = rules.path(0)
     if allowed is None and (around := rules.path(1)) is not None:
-        first = next(n for n in around.nodes if n in fenced)
+        first = next(n for n in around.nodes if n in kept_out)
         return (
             f"Every path within {MAX_DEPTH} steps passes through a node the rule excludes ({first}). "
             f"The shortest: {around.text()}."
@@ -1299,7 +1324,7 @@ def why_not(store: Store, scope: CompiledScope, node_id: str, *, home: Home | No
         any_way = rules.path(3)
         if any_way is None:
             everything = sorted(store.schema.relationships)
-            anything = _shortest(store, scope.start, node_id, everything, everything)
+            anything = _shortest(store, scope.start, node_id, everything, everything, avoid=walls)
             if anything is None:
                 return f"No start node is linked to {node_id} within {MAX_DEPTH} steps, by any link."
             needed = sorted({rel for _, rel, _ in anything.edges} - scope.all_types)
