@@ -398,6 +398,20 @@ The checks registered before the counted run ([bench/PAWL-SIM.md](bench/PAWL-SIM
 Reports: [pawl-sim-r3-2026-12-01](bench/results/pawl-sim-r3-2026-12-01/report.md); [pawl-sim-followup-r3-2026-12-01](bench/results/pawl-sim-followup-r3-2026-12-01/report.md).
 <!-- pawl-sim:end -->
 
+## At a million items
+
+Measured on Dec 4 on one cloud machine (16 vCPUs, 62 GB; other jobs ran at the same time, so the times run somewhat high) on three stores: world v2 grown to 1,000,744 items (939,558 in the crew's region), a Stack Exchange dump of 1,321,489 items (1,195,010 in one region), and 1,037,406 OpenAlex items. A store this size is served from tiles: slices of the region on disk, loaded as a walk needs them, with a 256 MB cache. Every brief and every search answer we compared was identical before and after these changes.
+
+| At 1M items | Before | Now |
+|---|---|---|
+| Keyword search (`find`), a repeat call, median of 12 questions (OpenAlex) | 72 s | 68 ms |
+| The slowest Stack Exchange question | 224 s first time, 196 s after | 7.5 s first time, 31 ms after |
+| Three hub questions on world v2, asked again | 1.2 to 57 s | 5 to 51 ms |
+| 30 dev questions on world v2, median | 334 ms first time, 317 ms after | 194 ms first time, 5.3 ms after |
+| Writing the 1.2M-member Stack Exchange region | did not finish in an hour | 397 s; 57 s when nothing changed, 91 s when 1% changed |
+
+"Before" is the code just before each fix, measured the same day on the same machine in 1 to 3 runs, except the region write's, which is from an earlier run on older code. "Now" is 3 to 5 runs per figure, except the region write: one run per case. On Stack Exchange a repeat keyword search takes 107 ms. What is still slow at this size is under [Honest limits](#honest-limits).
+
 ## Honest limits
 
 What a region does not stop ([full threat model](docs/specs/regions-and-protocol-v2.md), section 9):
@@ -409,6 +423,11 @@ What a region does not stop ([full threat model](docs/specs/regions-and-protocol
 - **A region is a snapshot.** A new node is outside every region until a refresh; a node that moves stays visible until one. `edgewise region verify` reports drift.
 - **One writer per file.** Regions are written before serving, never while a server holds the file.
 - **The browser explorer** has no meaning search, and its receipts are not signed.
+
+What is still slow at a million items ([the numbers](#at-a-million-items)):
+
+- **The first keyword search on a newly opened region.** It builds the search index: about 3.5 minutes at 1M, where the old code took about 2.6 minutes. Every search after it takes milliseconds.
+- **A walk bigger than the tile cache.** A question that needs more tiles than the 256 MB cache holds reads them again every time: one world v2 dev question reads 1,536 tiles and takes 14.6 s. The first read of a hub question can take 26 s; asked again, it takes milliseconds.
 
 ## Grants and receipts
 
