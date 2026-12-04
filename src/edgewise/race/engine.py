@@ -234,6 +234,9 @@ class Race:
                 results[side] = None if task.cancelled() or not task.done() else task.result()
         except BaseException:  # the supervisor itself must always settle and free the slot
             log.exception("race %s: the supervisor failed", self.spec.race_id)
+            self.emit(
+                ErrorEvent(code="internal_error", message="The race failed.", retryable=False, fatal=True)
+            )
         finally:
             self._settle(results)
             self.queue.put_nowait(None)

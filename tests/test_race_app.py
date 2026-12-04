@@ -263,3 +263,19 @@ def test_the_key_and_the_question_never_reach_the_logs_the_events_or_the_receipt
     assert "fake upstream says no" not in everything
     assert "upstream_auth" in everything
     assert any(rec.name == "edgewise.race" for rec in caplog.records)
+
+
+def test_the_race_app_sits_beside_the_main_app_without_changing_its_paths(tmp_path: Path) -> None:
+    from starlette.responses import PlainTextResponse
+    from starlette.routing import Route
+
+    async def home(request: Any) -> PlainTextResponse:
+        return PlainTextResponse(f"main app: {request.url.path}")
+
+    main = Starlette(routes=[Route("/{path:path}", home)])
+    service = make_service(tmp_path, quick_api(), config=cfg())
+    both = Starlette(routes=[Mount("/api/race", app=create_race_app(service)), Mount("/", app=main)])
+    with TestClient(both) as client:
+        assert client.get("/v/abc/api/graph").text == "main app: /v/abc/api/graph"
+        assert client.get("/").text == "main app: /"
+        assert client.get("/api/race/status").json()["open"] is True

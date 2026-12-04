@@ -210,7 +210,7 @@ EVENT_NAMES: Final = tuple(e.name for e in EVENT_TYPES)
 
 
 def own_fields(kind: type[Event]) -> list[str]:
-    """The fields of ``kind`` beyond the five every event has."""
+    """The fields of ``kind`` beyond the four every event has."""
     common = {f.name for f in fields(Event)}
     return [f.name for f in fields(kind) if f.name not in common]
 
