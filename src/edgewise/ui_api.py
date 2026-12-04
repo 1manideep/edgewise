@@ -72,6 +72,7 @@ from .resources import shipped
 from .schema import Schema
 from .scope import CompiledScope, Direction, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
+from .sync import SyncError
 from .ui_why import Paths, WhyNot, why_not
 
 if TYPE_CHECKING:
@@ -94,6 +95,9 @@ FAILED_STEP = "This step failed."
 # The store's name as a link's view gives it. The owner's own name for a store can say what a link was
 # kept from ("eight projects, one of them private"), so a link is told only that the view is shared.
 LINK_STORE_NAME = "Shared view"
+# What a link's view says a scope is for: nothing. The owner writes a scope's description for the owner
+# ("the owner's private Leadership project"), so it never reaches a link holder on any route.
+LINK_DESCRIPTION = ""
 
 STATIC = Path(__file__).parent / "ui_static"
 NOT_BUILT = """<!doctype html><html><head><meta charset="utf-8"><title>Edgewise</title></head>
@@ -118,6 +122,17 @@ DAMAGED = WhyNot(
     "Its stored region is damaged, so it covers nothing.",
     "The stored region does not match its digest: it was edited or half written. "
     "Run edgewise region refresh.",
+)
+
+
+# The owner's why-not for an item the stored region holds that no reader is shown: a fence keeps it out of
+# every region, or the sync withdrew it. The region's links still name it until a refresh or the sync's
+# next pass, so the rules' own why-not would say "Inside".
+WITHHELD = WhyNot(
+    "withheld",
+    "Kept from every reader.",
+    "It is in the stored region, but a fence keeps it out of every region or the sync withdrew it, so no "
+    "link and no agent is shown it.",
 )
 
 
@@ -155,7 +170,7 @@ class Graph:
             self.fenced: frozenset[str] = store.fenced_ids()
         self.edges.sort()
         self.paths = Paths({i: n["label"] for i, n in self.nodes.items()}, self.edges)
-        self._members: dict[str, frozenset[str]] = {}
+        self._members: dict[str, tuple[str, frozenset[str]]] = {}
         self.everything = compile_scope(
             Scope(
                 id="everything",
@@ -165,15 +180,19 @@ class Graph:
             self.schema,
         )
 
-    def region_summary(self, found: StoredRegion, ids: frozenset[str]) -> dict[str, Any]:
-        """A region as the UI draws it: its rule's start and depth, and its members with their depth."""
+    def region_summary(
+        self, found: StoredRegion, ids: frozenset[str], *, link: bool = False
+    ) -> dict[str, Any]:
+        """A region as the UI draws it: its rule's start and depth, and its members with their depth. A
+        link holder is named only the start nodes among ``ids`` (``region.visible_start``)."""
+        start = regions.visible_start(found.region, ids) if link else found.region.start
         by_label: dict[str, int] = defaultdict(int)
         for i in ids:
             by_label[self.nodes[i]["label"]] += 1
         return {
             "id": found.region.id,
             "scope": found.region.scope,
-            "start": list(found.region.start) if found.region.start is not None else None,
+            "start": list(start) if start is not None else None,
             "depth": found.region.depth,
             "count": len(ids),
             "by_label": dict(sorted(by_label.items())),
@@ -183,8 +202,16 @@ class Graph:
         }
 
     def unknown_members(self, found: StoredRegion) -> frozenset[str]:
-        """The members of a stored region whose scope is not known here, less every fenced item."""
-        return frozenset(i for i in found.depth if i in self.nodes and i not in self.fenced)
+        """The members of a stored region whose scope is not known here, less every fenced item (no lift is
+        trusted without its scope) and every withdrawn note: ``region.visible_members`` with ``lifts`` off."""
+        try:
+            with Store.open(self.store_path) as store:
+                shown = regions.visible_members(
+                    store, self.home, found.region, depth=found.depth, lifts=False
+                )
+        except (StoreError, SyncError, OSError):  # a writer holds the store, or a list that does not verify
+            return frozenset()
+        return frozenset(i for i in shown if i in self.nodes)
 
     def is_everything(self, region: regions.Region, ids: frozenset[str]) -> bool:
         """Whether the region truly is every node of the store: its members are all of them. A selection
@@ -204,36 +231,50 @@ class Graph:
         return found if found is not None and found.region.rule_digest == scope.rule_digest else None
 
     def members(self, scope: CompiledScope) -> frozenset[str]:
-        """The ids of the nodes inside the grant: the members of its stored region, each also checked
-        against the rule's labels. A scope without start nodes and no stored region gets the region
-        ``region.compute`` gives it now (so its selection and the fences apply); a scope with start
-        nodes and no intact stored region covers nothing. Every item a fence keeps out of the region
-        (``region.fences_for``) is taken out of a stored region too, as ``region.ensure`` narrows it, so
-        no answer here names one. A region that cannot be computed (a selection that needs the home and
-        was not given it, a log that does not verify) covers nothing; so does any region while a writer
-        holds the store, and that answer is asked again next time rather than kept."""
+        """The ids of the nodes inside the grant: ``region.visible_members`` of its stored region (the
+        stored members less every item a fence keeps out of it and every note the sync withdrew), each
+        also checked against the rule's labels. A scope without start nodes and no stored region gets the
+        region ``region.compute`` gives it now (so its selection and the fences apply, and the withdrawn
+        list is taken out of it too); a scope with start nodes and no intact stored region covers
+        nothing. A region that cannot be computed (a selection that needs the home and was not given it,
+        a log that does not verify) covers nothing, and so does any region while a writer holds the
+        store or while the withdrawn list does not verify; those answers are asked again next time
+        rather than kept. What is kept is dropped when the withdrawn list changes."""
         key = f"{scope.region_id}|{scope.rule_digest}"
+        try:
+            mark = regions.withdrawn_mark(self.home, self.store_id)
+        except OSError:
+            return frozenset()
         cached = self._members.get(key)
-        if cached is not None:
-            return cached
+        if cached is not None and cached[0] == mark:
+            return cached[1]
         found = self.stored(scope)
-        ids: Iterable[str]
+        shown: Iterable[str]
         try:
             with Store.open(self.store_path) as store:
-                fenced = regions.fences_for(store, scope)
                 if found is not None and found.intact:
-                    ids = [i for i in found.depth if i in self.nodes]
+                    shown = regions.visible_members(store, self.home, found.region, depth=found.depth)
                 elif scope.start is None:
-                    ids = [i for i in regions.compute(store, scope, home=self.home) if i in self.nodes]
+                    gone = regions.withdrawn_ids(store, self.home)
+                    shown = [i for i in regions.compute(store, scope, home=self.home) if i not in gone]
                 else:
-                    ids = ()
-        except StoreError:  # a writer holds the store: nothing now, asked again next time
+                    shown = ()
+        except (StoreError, SyncError, OSError):  # a writer holds the store, or a withdrawn list that fails
             return frozenset()
         except regions.RegionError:
-            ids, fenced = (), frozenset()
-        out = frozenset(i for i in ids if i not in fenced and self.nodes[i]["label"] in scope.labels)
-        self._members[key] = out
+            shown = ()
+        out = frozenset(i for i in shown if i in self.nodes and self.nodes[i]["label"] in scope.labels)
+        self._members[key] = (mark, out)
         return out
+
+    def start_of(self, scope: CompiledScope, *, link: bool) -> tuple[str, ...] | None:
+        """The start nodes of ``scope``'s region, from the stored region and never from the scope file. A
+        link holder is told only those it may serve (``region.visible_start``); the owner, the stored
+        ones, or the scope file's own when the store has no region for it yet."""
+        found = self.stored(scope)
+        if found is None:
+            return None if link else scope.start
+        return regions.visible_start(found.region, self.members(scope)) if link else found.region.start
 
     def edge_in(self, scope: CompiledScope, members: frozenset[str], a: str, rel: str, b: str) -> bool:
         """Is the edge inside the grant: both ends members, and its type allowed one way or the other."""
@@ -394,11 +435,13 @@ def _scopes(home: Home, schema: Schema, scope_dir: Path | None) -> dict[str, tup
     return found
 
 
-def _region_rule(scope: CompiledScope) -> dict[str, Any]:
-    """Which region a scope's rule gives: its id, start nodes and depth (none for a start-less rule)."""
+def _region_rule(scope: CompiledScope, start: Iterable[str] | None) -> dict[str, Any]:
+    """Which region a scope's rule gives: its id, start nodes and depth (none for a start-less rule).
+    ``start`` is the stored region's (``region.visible_start``), never the scope file's: the file names a
+    start node a fence or the sync took out of the region, and the stored region does not."""
     return {
         "id": scope.region_id,
-        "start": list(scope.start) if scope.start is not None else None,
+        "start": list(start) if start is not None else None,
         "depth": scope.depth,
     }
 
@@ -410,7 +453,6 @@ class Viewer:
     agent: str | None = None
     scope: CompiledScope | None = None
     token_id: str | None = None
-    description: str = ""
 
 
 OWNER = Viewer()
@@ -701,7 +743,7 @@ def build_app(
             return None
         if grant.store_id != graph.store_id or grant_status(home, grant) != "active":
             return None
-        return Viewer(agent=grant.agent, scope=scope, token_id=grant.token_id, description=pinned.description)
+        return Viewer(agent=grant.agent, scope=scope, token_id=grant.token_id)
 
     def receipts_for(viewer: Viewer, after: int = 0) -> list[audit.Receipt]:
         """The owner reads the whole log. A link holder reads only its own grant's receipts, numbered
@@ -746,7 +788,7 @@ def build_app(
                 "owner": False,
                 "agent": v.agent,
                 "scope": v.scope.id,
-                "description": v.description,
+                "description": LINK_DESCRIPTION,
                 "summary": v.scope.summary(),
             }
         )
@@ -758,13 +800,13 @@ def build_app(
             labels, rels = graph.scoped_schema(s)
             mine = {
                 "id": s.id,
-                "description": v.description,
+                "description": LINK_DESCRIPTION,
                 "labels": sorted(s.labels),
                 "edges": sorted([t, d] for t, d in s.edges),
                 "properties": {label: list(s.visible_props(label)) for label in sorted(s.labels)},
                 "limits": s.limits.model_dump(),
                 "summary": s.summary(),
-                "region": _region_rule(s),
+                "region": _region_rule(s, graph.start_of(s, link=True)),
             }
             store = {
                 "id": graph.store_id,
@@ -794,7 +836,7 @@ def build_app(
                 "properties": {label: list(s.visible_props(label)) for label in sorted(s.labels)},
                 "limits": s.limits.model_dump(),
                 "summary": s.summary(),
-                "region": _region_rule(s),
+                "region": _region_rule(s, graph.start_of(s, link=False)),
             }
             for sid, (s, desc) in sorted(_scopes(home, graph.schema, scope_dir).items())
         ]
@@ -852,8 +894,8 @@ def build_app(
             found = graph.stored(v.scope)
             if found is None:
                 return JSONResponse({"regions": []})
-            mine = graph.region_summary(found, graph.members(v.scope))
-            mine |= {"description": v.description, "agents": region_agents(found.region.id, v.token_id)}
+            mine = graph.region_summary(found, graph.members(v.scope), link=True)
+            mine |= {"description": LINK_DESCRIPTION, "agents": region_agents(found.region.id, v.token_id)}
             return JSONResponse({"regions": [mine]})
         known = region_scopes()
         out = []
@@ -891,6 +933,12 @@ def build_app(
                 why: WhyNot | None = None
                 if not sees and not found.intact:
                     why = DAMAGED
+                elif (
+                    not sees
+                    and node_id in found.depth
+                    and (pair is None or graph.nodes[node_id]["label"] in pair[0].labels)
+                ):
+                    why = WITHHELD  # in the stored region, and a fence or the sync keeps it from every reader
                 elif not sees and pair:
                     why = why_not(graph.paths, pair[0], found.depth, node_id)
                 rows.append(
