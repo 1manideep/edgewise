@@ -50,7 +50,7 @@ from .idlist import run_chunked
 from .query import REGION_LABEL, shortest_level
 from .schema import IDENT
 from .scope import MAX_DEPTH, CompiledScope, Exclusion, Scope, ScopeError, compile_scope, join_words
-from .store import Store, StoreError
+from .store import Pieces, Store, StoreError
 
 if TYPE_CHECKING:
     from .grants import Home
@@ -703,58 +703,6 @@ def _hidden(store: Store, region_id: str) -> bool:
     return any(_count(store, label, region_id) for label in (DRAFT_LABEL, SPARE_LABEL))
 
 
-def _flush(store: Store) -> None:
-    """Fold what the connection has committed into the store. Relate keeps each commit's link changes
-    in an overlay that every later change at the same node reads, so without this the links of one big
-    node cost more the more there are (1.19M SEES links: 61 s flushed after each commit, against about
-    270 s estimated without, measured to 400k). It changes no data."""
-    store._conn.flush()
-
-
-class _Pieces:
-    """One write in several commits of at most ``limit`` link changes each: ``reserve`` before each
-    statement commits (and flushes) what is open when the statement would pass the limit, and opens a
-    transaction when none is. ``close`` commits the last piece. Inside a failure ``abort`` rolls back
-    the open piece; what earlier pieces committed stays."""
-
-    def __init__(self, store: Store, limit: int) -> None:
-        self._store = store
-        self.limit = max(1, limit)
-        self._used = 0
-        self.commits = 0
-
-    def reserve(self, changes: int) -> None:
-        if self._used and self._used + changes > self.limit:
-            self.close()
-        if not self._used:
-            self._store._writable()
-            self._store._conn.autocommit = False
-        self._used += max(1, changes)
-
-    def close(self) -> None:
-        if not self._used:
-            return
-        conn = self._store._conn
-        try:
-            conn.commit()
-        except BaseException:
-            self.abort()  # roll back before autocommit is set again, as ``Store.transaction`` does
-            raise
-        conn.autocommit = True
-        self._used = 0
-        self.commits += 1
-        _flush(self._store)
-
-    def abort(self) -> None:
-        conn = self._store._conn
-        if self._used:
-            self._used = 0
-            try:
-                conn.rollback()
-            finally:
-                conn.autocommit = True
-
-
 def _write_staged(
     store: Store,
     region: Region,
@@ -773,18 +721,13 @@ def _write_staged(
     region untouched; the draft stays hidden and the next write starts from it."""
     _draft(store, region.id, commit_links)
     want = _target(store, region, members, withheld)
-    pieces = _Pieces(store, commit_links)
-    try:
+    with store.pieces(commit_links) as pieces:
         pieces.reserve(1)
         store.run(
             f"MATCH (g:{DRAFT_LABEL} {{id: $id}}) SET g = $props", {"id": region.id, "props": _props(region)}
         )
         for link, target in want.items():
             _patch(store, region.id, link, target, pieces)
-        pieces.close()
-    except BaseException:
-        pieces.abort()
-        raise
     _check(store, region, want)
     with store.transaction():
         store.run(
@@ -798,7 +741,7 @@ def _write_staged(
         )
         if int(swapped[0]["n"]) != 1:
             raise RegionError(f"The region {region.id} has no single draft to swap in.")
-    _flush(store)
+    store.flush()
 
 
 def _props(region: Region) -> dict[str, Any]:
@@ -836,7 +779,7 @@ def _draft(store: Store, region_id: str, commit_links: int) -> None:
             )
         else:
             store.run(f"CREATE (g:{DRAFT_LABEL}) SET g.id = $id", {"id": region_id})
-    _flush(store)
+    store.flush()
 
 
 def _sweep(store: Store, label: str, region_id: str, commit_links: int) -> None:
@@ -848,7 +791,7 @@ def _sweep(store: Store, label: str, region_id: str, commit_links: int) -> None:
             f"MATCH (:{label} {{id: $id}})-[r]->() WITH r LIMIT $k DELETE r RETURN count(*) AS n",
             {"id": region_id, "k": commit_links},
         )
-        _flush(store)
+        store.flush()
         if not rows or int(rows[0]["n"]) == 0:
             break
     store.run(f"MATCH (g:{label} {{id: $id}}) DELETE g", {"id": region_id})
@@ -884,7 +827,7 @@ def _held(store: Store, label: str, region_id: str, link: str) -> tuple[dict[str
     return have, twice
 
 
-def _patch(store: Store, region_id: str, link: str, want: Mapping[str, int | None], pieces: _Pieces) -> None:
+def _patch(store: Store, region_id: str, link: str, want: Mapping[str, int | None], pieces: Pieces) -> None:
     """Make the draft's ``link`` links exactly ``want``: drop the extra ones (and every link to an id
     linked twice), set the SEES depths that differ, add the missing ones. Every statement's row count is
     checked, so a member that left the store fails the write as ``_write_one`` does."""
