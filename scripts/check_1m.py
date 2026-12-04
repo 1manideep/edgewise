@@ -30,6 +30,8 @@ the disk it leaves are recorded in DIR/check.json, its own numbers in DIR/phase-
     serve      a fresh process serving briefs from tiles: cold and warm, per question time, tiles read
     walker     the full store under a grant: grant, open, first brief, warm briefs, first and warm find
     compare    brief digests from the walker and from tiles, side by side
+    hubs       supernodes: degree spread, hub cap and hubs; find, a brief and connect timed at the 20
+               busiest and 20 median members (not in the default list; name it with --phases)
     leak       world v2 only: lane I's lifecycle canary sweep on a copy of the store
     embed      embedding throughput of the pinned model on a fixed sample (texts per second)
     vectors    every text the store would embed, embedded once by N worker processes into DIR/vec
@@ -905,6 +907,153 @@ def phase_walker(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     return r
 
 
+# Phase: hubs (supernodes) ----------------------------------------------------------------------------------
+
+HUB_ANCHORS = 20
+HUB_TARGETS = 5
+
+
+def _walker_session(out: Path, spec: dict[str, Any], work: Path) -> Any:
+    from edgewise.grants import Home, grant_for_store
+    from edgewise.walker import Edgewise
+
+    copy = work / "store.rl"
+    shutil.copyfile(out / "world.rl", copy)  # a grant writes into the store
+    home = Home(work / "home")
+    grant = grant_for_store(
+        home, copy, agent=AGENT, scope_path=Path(spec["scope"]), ttl_seconds=6 * 3600, brief=True
+    )
+    return Edgewise.open(copy, grant=grant, home=home)
+
+
+def degree_spread(degrees: Sequence[int]) -> dict[str, Any]:
+    xs = sorted(degrees)
+    return {
+        "n": len(xs),
+        "max": xs[-1] if xs else 0,
+        "p50": pct(xs, 0.5),
+        "p90": pct(xs, 0.9),
+        "p99": pct(xs, 0.99),
+        "p999": pct(xs, 0.999),
+        "mean": round(statistics.fmean(xs), 2) if xs else 0.0,
+    }
+
+
+def phase_hubs(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
+    """Supernodes, measured: the degree distribution of the whole store (every stored link) and of the
+    region the walker sees, the hub cap and how many members it makes hubs; then for the 20 busiest and
+    20 median members: find on the member's own title, a brief whose question names it, and connect from
+    it to 5 random members (the engine's own call, and a brief that names both ends). Results are written
+    after every anchor, so a stopped run keeps what it measured."""
+    from edgewise import connect, prebrief
+
+    r: dict[str, Any] = {}
+    deg: Counter[str] = Counter()
+    with (out / "links.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            rec = json.loads(line)
+            deg[rec["from"]] += 1
+            deg[rec["to"]] += 1
+    r["store_degree"] = degree_spread(list(deg.values()))
+    r["store_top5"] = [{"id": i, "degree": d} for i, d in deg.most_common(5)]
+    work = Path(tempfile.mkdtemp(prefix="hubs-", dir=out))
+    try:
+        c = Clock()
+        ew = _walker_session(out, spec, work)
+        g = ew.briefer.graph
+        lex = ew.briefer.lex
+        r["open_and_briefer_s"] = c.s()
+        r["region_degree"] = degree_spread(g.degree)
+        order = sorted(range(len(g.ids)), key=lambda u: (-g.degree[u], g.ids[u]))
+        r["region_top5"] = [{"id": g.ids[u], "degree": g.degree[u], "hub": g.hub[u]} for u in order[:5]]
+        r["hub_cap"] = g.hub_cap
+        r["hubs"] = sum(1 for h in g.hub if h)
+        r["hub_doors"] = g.p.hub_doors
+        r["hubs_by_label"] = dict(Counter(g.labels[u] for u in range(len(g.ids)) if g.hub[u]))
+
+        def titled(us: Sequence[int]) -> list[int]:
+            return [u for u in us if len(lex.gists.get(g.ids[u], "")) >= 3]
+
+        busiest = titled(order)[:HUB_ANCHORS]
+        mid = len(order) // 2
+        median = titled(order[mid : mid + 10 * HUB_ANCHORS])[:HUB_ANCHORS]
+        rng = random.Random(SEED)  # noqa: S311 - fixed targets, not a secret
+        n = len(g.ids)
+        rows: list[dict[str, Any]] = []
+        for group, anchors in (("busiest", busiest), ("median", median)):
+            for u in anchors:
+                node = g.ids[u]
+                name = lex.gists[node][:160]
+                row: dict[str, Any] = {"group": group, "id": node, "degree": g.degree[u], "hub": g.hub[u]}
+                t0 = time.perf_counter()
+                found = ew.find(name)
+                row["find_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+                ids = [v.id for v in (getattr(found, "nodes", None) or [])]
+                row["find_hits"] = len(ids)
+                row["find_rank"] = ids.index(node) + 1 if node in ids else None
+                t0 = time.perf_counter()
+                b = prebrief.brief_once(ew, f"What is {name} connected to?")
+                row["brief_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+                row["brief_shape"] = b.shape
+                row["brief_named"] = node in {v.id for v in b.nodes}
+                row["brief_chars"] = len(b.text)
+                eng: list[float] = []
+                bms: list[float] = []
+                kinds: Counter[str] = Counter()
+                hub_mid = shared = 0
+                for _ in range(HUB_TARGETS):
+                    t = rng.randrange(n)
+                    while t == u:
+                        t = rng.randrange(n)
+                    t0 = time.perf_counter()
+                    ch = connect.connect(g, u, t)
+                    eng.append((time.perf_counter() - t0) * 1000)
+                    kinds[ch.status] += 1
+                    hub_mid += sum(1 for x in ch.nodes[1:-1] if g.hub[x])
+                    shared += ch.shared_hub is not None
+                    other = lex.gists.get(g.ids[t], "")[:160]
+                    if other:
+                        t0 = time.perf_counter()
+                        prebrief.brief_once(ew, f"How is {name} connected to {other}?")
+                        bms.append((time.perf_counter() - t0) * 1000)
+                row["connect_ms"] = {"p50": round(statistics.median(eng), 2), "p95": round(pct(eng, 0.95), 2)}
+                row["connect_status"] = dict(kinds)
+                row["connect_hub_in_middle"] = hub_mid
+                row["connect_shared_hub"] = shared
+                if bms:
+                    row["connect_brief_ms"] = {
+                        "p50": round(statistics.median(bms), 1),
+                        "p95": round(pct(bms, 0.95), 1),
+                    }
+                rows.append(row)
+                r["anchors"] = rows
+                write_json(out / "phase-hubs.partial.json", r)
+                _log(f"hubs: {group} {len(rows)} degree {row['degree']} brief {row['brief_ms']} ms")
+        ew.close()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    for group in ("busiest", "median"):
+        mine = [x for x in rows if x["group"] == group]
+        if not mine:
+            continue
+        r[f"{group}_summary"] = {
+            "anchors": len(mine),
+            "degree": spread([float(x["degree"]) for x in mine]),
+            "find_ms": spread([x["find_ms"] for x in mine]),
+            "find_anchor_found": sum(1 for x in mine if x["find_rank"]),
+            "brief_ms": spread([x["brief_ms"] for x in mine]),
+            "brief_named": sum(1 for x in mine if x["brief_named"]),
+            "connect_ms_p50": spread([x["connect_ms"]["p50"] for x in mine]),
+            "connect_ms_p95": spread([x["connect_ms"]["p95"] for x in mine]),
+            "connect_brief_ms_p50": spread(
+                [x["connect_brief_ms"]["p50"] for x in mine if "connect_brief_ms" in x]
+            ),
+            "connect_status": dict(sum((Counter(x["connect_status"]) for x in mine), Counter())),
+        }
+    r["peak_mb"] = peak_mb()
+    return r
+
+
 # Phase: compare -----------------------------------------------------------------------------------------
 
 
@@ -1259,6 +1408,7 @@ PHASES = {
     "leak": phase_leak,
     "embed": phase_embed,
     "vectors": phase_vectors,
+    "hubs": phase_hubs,
 }
 
 
@@ -1338,7 +1488,20 @@ def run_phase(name: str, out: Path, timeout_s: float, mem_limit_gb: float) -> di
 
     t = threading.Thread(target=watch, daemon=True)
     t.start()
-    _, status, ru = os.wait4(p.pid, 0)
+
+    def passed_on(signum: int, _frame: Any) -> None:
+        # The phase runs in its own session, so a stop sent to the driver is passed on to it.
+        nonlocal killed
+        killed = killed or f"driver got signal {signum}"
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, signal.SIGTERM)
+
+    before = {sig: signal.signal(sig, passed_on) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        _, status, ru = os.wait4(p.pid, 0)
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
     stop.set()
     t.join()
     log.close()
@@ -1358,6 +1521,29 @@ def run_phase(name: str, out: Path, timeout_s: float, mem_limit_gb: float) -> di
         tail = (out / f"phase-{name}.log").read_text(errors="replace").strip().splitlines()[-3:]
         rec["error"] = tail
     return rec
+
+
+def _commit() -> str | None:
+    """The commit of the Edgewise code this run imports (``+dirty`` when its tree has changes)."""
+    import edgewise
+
+    src = Path(edgewise.__file__).resolve().parents[2]
+    try:
+        head = subprocess.run(  # noqa: S603
+            ["git", "-C", str(src), "rev-parse", "--short", "HEAD"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        dirty = subprocess.run(  # noqa: S603
+            ["git", "-C", str(src), "status", "--porcelain", "--untracked-files=no", "--", "src"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return head + ("+dirty" if dirty else "")
 
 
 def _find_relate(given: Path | None) -> None:
@@ -1403,6 +1589,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         "embed_sample": a.embed_sample,
         "embed_workers": a.embed_workers,
         "world_from": str(a.world_from.resolve()) if a.world_from else None,
+        "commit": _commit(),
     }
     if a.world_from:
         phases = PHASES_FROM
@@ -1432,6 +1619,8 @@ def cmd_run(a: argparse.Namespace) -> int:
             f"disk={rec['disk_mb']}MB {rec.get('stopped') or ''}",
             flush=True,
         )
+        if rec["stopped"] and rec["stopped"].startswith("driver got signal"):
+            return 1
         if rec["rc"] != 0 and name in ("world", "store") and not a.keep_going:
             print(f"check_1m: stopping, {name} failed", flush=True)
             return 1

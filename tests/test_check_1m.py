@@ -294,3 +294,26 @@ def test_vectors_are_embedded_once_and_the_builds_read_them(tmp_path: Path) -> N
     assert again["shards_already_done"] == again["shards"] - 1
     assert 0 < again["embedded_now"] <= again["shard_size"]
     assert again["shards"] > 2, "a small world still spreads over the workers"
+
+
+def test_hubs_measures_the_busiest_and_median_members(tmp_path: Path) -> None:
+    out = tmp_path / "hubs"
+    argv = ["run", "--dataset", "v2", "--scale", "1", "--out", str(out), "--phases", "world,hubs"]
+    assert _run(argv) == 0
+    book = _book(out)
+    assert book["spec"]["commit"], "every run names the commit it ran on"
+    h = _phase(out, "hubs")
+    links = _phase(out, "world")["links"]
+    assert h["store_degree"]["n"] > 0
+    assert sum(x["degree"] for x in h["store_top5"]) <= 2 * links
+    assert h["store_top5"][0]["degree"] == h["store_degree"]["max"]
+    assert h["region_degree"]["max"] >= h["region_degree"]["p99"] >= h["region_degree"]["p50"]
+    assert h["hubs"] == sum(h["hubs_by_label"].values())
+    busiest = [a for a in h["anchors"] if a["group"] == "busiest"]
+    median = [a for a in h["anchors"] if a["group"] == "median"]
+    assert busiest
+    assert median
+    assert min(a["degree"] for a in busiest) >= max(a["degree"] for a in median)
+    for a in h["anchors"]:
+        assert sum(a["connect_status"].values()) == c1m.HUB_TARGETS
+    assert h["busiest_summary"]["anchors"] == len(busiest)
