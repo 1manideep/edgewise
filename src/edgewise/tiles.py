@@ -768,6 +768,8 @@ class HubRow(Sequence[Entry]):
     def __getitem__(self, i: int) -> Entry:  # type: ignore[override]
         if i < 0:
             i += len(self)
+            if i < 0:  # before the first entry: not an entry counted from the end of the first piece
+                raise IndexError(i - len(self))
         for t in self.tiles:
             part = self.cache.rows(t).get(self.u, [])
             if i < len(part):
