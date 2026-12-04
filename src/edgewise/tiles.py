@@ -1224,10 +1224,12 @@ class TileCache:
         for k in self.hot.values():
             self._cool(k)
         self.hot.clear()
-        self._forget_facts()
+        self.forget_facts()
         self.h, self.gone = h, gone
 
-    def _forget_facts(self) -> None:
+    def forget_facts(self) -> None:
+        """Drop every field value kept for counts (read from the tiles again when next asked)."""
+        self._here()
         for f in self.facts.values():
             self.held -= f.nbytes
         self.facts.clear()
@@ -1497,9 +1499,11 @@ class TiledBriefs:
         reading the map again. When the set cannot be served under them (a member is now kept out,
         another lens), this raises ``TileError`` and every later question is refused with the same error:
         a set is never served as current under a view it does not fit. A refused set also lets go of every
-        tile and row it holds, so nothing read under the old view outlives the refusal."""
+        tile and row it holds, so nothing read under the old view outlives the refusal. Field values kept
+        for counts are dropped on every refresh, served or refused."""
         overlay_max = self._args[6]
         self._args = (*self._args[:4], view, fenced, overlay_max)
+        self.cache.forget_facts()
         try:
             life = self._open_life(view, fenced, overlay_max)
         except TileError as e:
