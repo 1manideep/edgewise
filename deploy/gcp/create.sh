@@ -236,6 +236,9 @@ step "10. The VM"
 if probe gcloud compute instances describe "$VM_NAME" --zone "$ZONE" --project "$PROJECT_ID"; then
   skip "VM $VM_NAME exists"
 else
+  if [[ "$DRY_RUN" != 1 ]] && ! probe gcloud compute images describe-from-family "$IMAGE_FAMILY" --project "$IMAGE_PROJECT"; then
+    die "No image family $IMAGE_FAMILY in $IMAGE_PROJECT. The service needs Python 3.13 (Debian 13); list families with: gcloud compute images list --project $IMAGE_PROJECT --filter='family~debian'"
+  fi
   run gcloud compute instances create "$VM_NAME" \
     --project "$PROJECT_ID" --zone "$ZONE" \
     --machine-type "$MACHINE_TYPE" \

@@ -25,6 +25,14 @@ key="${prefix// /_}:$name"
 fmt=""
 for a in "$@"; do case "$a" in --format=*) fmt="${a#--format=}" ;; esac; done
 
+# compute ssh / scp: record what was asked and answer the one question update.sh asks (the home folder).
+if [[ "${1:-} ${2:-}" == "compute ssh" || "${1:-} ${2:-}" == "compute scp" ]]; then
+  for a in "$@"; do
+    if [[ "$a" == *'printf %s "$HOME"'* ]]; then printf '/home/tester'; fi
+  done
+  exit 0
+fi
+
 case "$*" in
   "auth list"*) echo "tester@example.com"; exit 0 ;;
   "billing accounts list"*) printf 'AAAA-BBBB-CCCC\tMani account\n'; exit 0 ;;

@@ -107,6 +107,24 @@ check "archive has no store" lacks "\\.rl$" "$tar_list"
 check "archive has no env or key file" lacks "(\\.env|key|secret|\\.pem)$" "$tar_list"
 check "update.sh lists the same paths" bash -c "grep -q 'SOURCE_PATHS=(src scopes pyproject.toml LICENSE edgewise.schema.toml pawl.schema.toml world-v2.schema.toml deploy/gcp/demo-links.toml)' '$GCP/update.sh'"
 
+echo "== update.sh and provision.sh end to end against the fake gcloud (ssh and scp are recorded, not run)"
+rm -rf "$FAKE_STATE"; mkdir -p "$FAKE_STATE"
+touch "$FAKE_STATE/res-compute_instances:edgewise" "$FAKE_STATE/res-compute_addresses:edgewise-ip"
+"$GCP/update.sh" --no-public-check --store "demo=$store" >"$WORK/upd-real.out" 2>&1 || cat "$WORK/upd-real.out"
+check "update.sh runs through" has "the VM is on .* and healthy" "$WORK/upd-real.out"
+check "it copied release.sh, the source and the store" bash -c "grep -c 'compute scp' '$FAKE_STATE/calls.log' | grep -q '^3$'"
+check "it ran the release as root with the checksums" has "sudo bash '/home/tester/edgewise-upload/[^']+/release.sh' '--id'" "$FAKE_STATE/calls.log"
+check "the store is passed with its checksum" has "--store' 'demo=/home/tester/edgewise-upload/[^']+/store-demo.rl:[0-9a-f]{64}'" "$FAKE_STATE/calls.log"
+check "every ssh went through the IAP tunnel" bash -c "! grep 'compute ssh' '$FAKE_STATE/calls.log' | grep -qv tunnel-through-iap"
+"$GCP/update.sh" --rollback >"$WORK/rb.out" 2>&1 || true
+check "rollback asks the VM to roll back" has "edgewise-release --rollback" "$FAKE_STATE/calls.log"
+"$GCP/update.sh" --rollback --rollback-store demo >/dev/null 2>&1 || true
+check "store rollback names the store" has "rollback-store demo" "$FAKE_STATE/calls.log"
+"$GCP/provision.sh" >"$WORK/prov.out" 2>&1 || cat "$WORK/prov.out"
+check "provision.sh runs through" has "the VM is provisioned" "$WORK/prov.out"
+check "provision passes the domain and nothing secret" has "DOMAIN='edgewise.manideep.info'" "$FAKE_STATE/calls.log"
+check "no secret value ever appears in a gcloud call" bash -c "! grep -E 'sk-ant|api[_-]?key=' '$FAKE_STATE/calls.log'"
+
 echo "== ops.sh and provision.sh --dry-run"
 check "ops stop --dry-run" "$GCP/ops.sh" stop --dry-run
 check "ops teardown --dry-run" "$GCP/ops.sh" teardown --dry-run
