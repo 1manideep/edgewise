@@ -1,0 +1,51 @@
+# The schema of the OpenAlex world: papers, people, venues, topics, and subfields as regions.
+# Written by edgewise.importers.realdata_openalex. Source: OpenAlex (CC0).
+#
+# Project is a subfield (the region a scope selects). Person is an author with several works in the
+# slice. Paper.authors holds every author's name, so a keyword search finds people who have no node.
+
+[store]
+name = "OpenAlex world: research papers, authors, venues and subfields"
+embedding_model = "BAAI/bge-small-en-v1.5"
+embedding_dimensions = 384
+analyzer = "english"
+
+[labels.Project]
+key = "key"
+properties = { key = "string", name = "string", summary = "text" }
+search = ["name", "summary"]
+title = ["key", "name"]
+
+[labels.Paper]
+key = "id"
+properties = { id = "string", title = "string", abstract = "text", authors = "text", year = "int", published = "datetime", doi = "string", venue = "string", citations = "int" }
+embed = ["title", "abstract"]
+search = ["title", "abstract", "authors"]
+title = ["id", "title"]
+
+[labels.Person]
+key = "id"
+properties = { id = "string", name = "string", orcid = "string", institution = "string", works = "int" }
+search = ["name", "institution"]
+title = ["id", "name"]
+
+[labels.Venue]
+key = "id"
+properties = { id = "string", name = "string", kind = "string", publisher = "string", works = "int" }
+search = ["name", "publisher"]
+title = ["id", "name"]
+
+[labels.Topic]
+key = "id"
+properties = { id = "string", name = "string", works = "int" }
+search = ["name"]
+title = ["id", "name"]
+
+[relationships]
+IN_PROJECT   = { from = ["Paper"], to = ["Project"] }
+CITES        = { from = ["Paper"], to = ["Paper"] }
+AUTHORED_BY  = { from = ["Paper"], to = ["Person"] }
+PUBLISHED_IN = { from = ["Paper"], to = ["Venue"] }
+IN_TOPIC     = { from = ["Paper"], to = ["Topic"] }
+PART_OF      = { from = ["Topic"], to = ["Project"] }
+MEMBER_OF    = { from = ["Person"], to = ["Project"] }
