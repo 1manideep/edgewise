@@ -984,3 +984,107 @@ def test_a_tile_build_with_the_index_off_saves_nothing(
     assert "index" not in rep.seconds
     assert not (home.root / "index").exists()
     del grant
+
+
+def test_the_tile_hook_saves_what_an_index_over_the_same_rows_maps_in_whatever_order_members_arrive(
+    tmp_path: Path,
+) -> None:
+    """Members reach the hook in any order (a store streams them by batch); it saves each arm over the
+    members in id order, so an index over the same rows maps every file and answers as the reference."""
+    docs = [
+        {"id": f"Doc:{i:02d}", "props": {"title": f"export queue w{i % 4}", "body": ["csv", f"run {i}"]}}
+        for i in range(20)
+    ]
+    rows = {"Ticket": [], "Doc": docs, "Decision": []}
+    folder = postings_store.at(tmp_path / "index")
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    ahead = region_index.Ahead(SC, folder, spool)
+    for d in random.Random(3).sample(docs, len(docs)):
+        ahead.add("Doc", d["id"], d["props"])
+    got = ahead.finish(lambda _msg: None)
+    ahead.close()
+    assert not spool.exists()
+    arms = SC.search_props("Doc")
+    assert got["labels"] == ["Doc"]
+    assert got["members"] == len(docs)
+    assert got["saved"] == got["arms"] == len(arms) > 0
+    assert got["bytes"] == sum(f.stat().st_size for f in (tmp_path / "index" / "postings").rglob("*.ewp"))
+    folder._live.clear()
+    built = folder.counts.built
+    idx = _index(rows, None, tmp_path / "index")
+    ref = _reference(rows, None)
+    try:
+        for prop in arms:
+            for terms in (["export"], ["csv", "w2"], ["run"]):
+                want = _rows(lambda: ref.keyword("Doc", prop, terms, 7))  # noqa: B023
+                assert _rows(lambda: idx.keyword("Doc", prop, terms, 7)) == want  # noqa: B023
+            assert idx._postings[("Doc", prop)].path is not None
+        assert folder.counts.built == built  # every arm came from the hook's files
+    finally:
+        idx.close()
+        ref.close()
+
+
+def test_the_tile_hook_never_saves_an_arm_with_a_value_that_is_not_text(tmp_path: Path) -> None:
+    folder = postings_store.at(tmp_path / "index")
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    ahead = region_index.Ahead(SC, folder, spool)
+    prop = SC.search_props("Doc")[0]
+    ahead.add("Doc", "Doc:1", {prop: "export runs"})
+    ahead.add("Doc", "Doc:2", {prop: {"not": "text"}})
+    got = ahead.finish(lambda _msg: None)
+    ahead.close()
+    assert got["fallback"] >= 1
+    assert f"Doc.{prop}" not in got["files"]
+
+
+def test_a_spool_that_cannot_be_written_saves_nothing_and_fails_nothing(tmp_path: Path) -> None:
+    folder = postings_store.at(tmp_path / "index")
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    ahead = region_index.Ahead(SC, folder, spool)
+    os.chmod(spool, 0o500)
+    try:
+        ahead.add("Doc", "Doc:1", {"title": "export"})
+        ahead.add("Doc", "Doc:2", {"title": "queue"})
+    finally:
+        if spool.exists():
+            os.chmod(spool, 0o700)
+    assert ahead.broken is not None
+    assert not spool.exists()  # the broken spool is cleared at once
+    got = ahead.finish(lambda _msg: None)
+    ahead.close()
+    assert got["saved"] == 0
+    assert "error" in got
+    assert not (tmp_path / "index" / "postings").exists()
+
+
+def test_a_failing_hook_leaves_the_new_tile_set_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = build_store(tmp_path / "w.rl")
+    home = Home(tmp_path / "home")
+    grant_for_store(home, store, agent="tiler", scope_path=ROOT / "scopes" / "open.toml", ttl_seconds=600)
+
+    def boom(self: region_index.Ahead, say: Any) -> dict[str, Any]:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(region_index.Ahead, "finish", boom)
+    with Store.open(store, read_only=True) as st_:
+        from edgewise.scope import Scope, compile_scope
+
+        sc = compile_scope(Scope.load(ROOT / "scopes" / "open.toml"), st_.schema)
+        rep = tiles_build.build(
+            tiles_build.StoreSource(st_, sc),
+            tmp_path / "tiles",
+            items_per_tile=16,
+            hub_chunk=24,
+            index_dir=home.root / "index",
+        )
+    assert rep.set_id
+    assert (tmp_path / "tiles" / "current").exists()
+    assert rep.index["error"] == "OSError: disk full"
+    assert "index" in rep.seconds
+    assert not list((tmp_path / "tiles").glob(".index-*"))  # the spool is gone
