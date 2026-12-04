@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1767,6 +1768,312 @@ def demo(
 
         threading.Timer(1.5, lambda: webbrowser.open(base)).start()
     uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+
+
+# Lifecycle: the owner's marks (spec section 6) ----------------------------------------------------------
+#
+# Every write goes through the library function the spec names, so the CLI, the UI and a script leave the
+# same log entries and receipts. A refusal prints the library's own sentence and exits 1; nothing here
+# prints a traceback for a refusal, and nothing names an item the owner did not name himself.
+
+AsOfOpt = Annotated[
+    str | None,
+    typer.Option("--as-of", help="Read the lifecycle as of this date or instant, like 2026-11-03."),
+]
+MARK_WORDS = ("outdated", "live", "expires", "badge", "tag")
+BADGES = ("truth", "verified", "draft", "decision")
+
+
+def _refusals() -> tuple[type[Exception], ...]:
+    """The errors the lifecycle library raises for something the owner asked for, which print as a
+    sentence. Imported late, so a command that never touches the lifecycle never imports it."""
+    from .lifecycle import FactError, LifecycleError
+    from .lifecycle import compile as compile_
+    from .lifecycle import rules as rules_
+
+    return (
+        LifecycleError,
+        FactError,
+        rules_.RulesError,
+        compile_.SelectError,
+        StoreError,
+        RegionError,
+        GrantError,
+        ScopeError,
+        OSError,
+    )
+
+
+def _store_id(store: Path) -> str:
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            return st.meta.store_id
+    except StoreError as e:
+        _fail(str(e))
+
+
+def _need_items(st: Store, *ids: str) -> None:
+    """Refuse an id the store does not hold. The owner typed it, so naming it back is no disclosure."""
+    for item in ids:
+        label = st.schema.label_of(item)
+        rows = (
+            st.run(f"MATCH (n:`{label}`) WHERE n._id = $id RETURN 1 AS one LIMIT 1", {"id": item})
+            if label is not None
+            else []
+        )
+        if not rows:
+            _fail(
+                f"No item {item!r} in this store. Ids look like Ticket:QRY-12 (the label, a colon, the key)."
+            )
+
+
+def _write_marks(
+    store: Path, home: Path | None, ids: tuple[str, ...], build: Callable[[], list[Any]], said: str
+) -> None:
+    """Check the ids, write ``build()``'s marks as one batch, and say what was written."""
+    from . import lifecycle
+
+    h = Home(home)
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            _need_items(st, *ids)
+            sid = st.meta.store_id
+        written = lifecycle.mark_many(h, sid, build())
+    except _refusals() as e:
+        _fail(str(e))
+    first, last = written[0].seq, written[-1].seq
+    entry = f"log entry {first}" if first == last else f"log entries {first} to {last}"
+    typer.echo(f"{said}  ({entry})")
+
+
+def _parse_date(value: str | None, what: str) -> str:
+    from . import lifecycle
+
+    try:
+        return lifecycle.normalize_at(value or "")
+    except lifecycle.FactError as e:
+        _fail(f"{what}: {e}.")
+
+
+@app.command("mark")
+def mark_cmd(
+    item: Annotated[str, typer.Argument(help="The item id, like Ticket:QRY-12.")],
+    what: Annotated[str, typer.Argument(help=f"One of: {', '.join(MARK_WORDS)}.")],
+    value: Annotated[
+        str | None, typer.Argument(help="The date for expires, the badge for badge, the tag for tag.")
+    ] = None,
+    replaced_by: Annotated[
+        str | None, typer.Option("--replaced-by", help="With outdated: the item that replaces it.")
+    ] = None,
+    on: Annotated[
+        str | None, typer.Option("--on", help="With outdated: the date it was replaced, like 2026-11-03.")
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Write your word about one item: outdated (with --replaced-by and --on), live, expires, badge or tag.
+
+    Your word beats every rule and every note, so `mark X live` rescues one item from a bulk rule.
+    `edgewise unmark` withdraws it again."""
+    from .lifecycle import Mark
+
+    if what not in MARK_WORDS:
+        _fail(f"Mark an item {', '.join(MARK_WORDS[:-1])} or {MARK_WORDS[-1]}, not {what!r}.")
+    if what != "outdated" and (replaced_by is not None or on is not None):
+        _fail("--replaced-by and --on go with outdated only.")
+    if what in ("expires", "badge", "tag") and not value:
+        _fail(
+            f"Say the {'date' if what == 'expires' else 'badge' if what == 'badge' else 'tag'}: "
+            f"edgewise mark {item} {what} <value>."
+        )
+    if what in ("outdated", "live") and value is not None:
+        _fail(f"`{what}` takes no value after it.")
+    at = _parse_date(on, "--on")
+    ids = (item, *((replaced_by,) if replaced_by else ()))
+
+    def build() -> list[Any]:
+        if what == "outdated":
+            rows = [Mark(item, "status", "outdated", at=at)]
+            if replaced_by:
+                rows.append(Mark(item, "replaced_by", replaced_by, at=at))
+            return rows
+        if what == "live":
+            return [Mark(item, "status", "live")]
+        if what == "expires":
+            return [Mark(item, "expires", _parse_date(value, "the date"))]
+        if what == "badge":
+            word = (value or "").strip().lower()
+            if word not in BADGES:
+                _fail(f"A badge is one of {', '.join(BADGES)}, not {value!r}.")
+            return [Mark(item, "decision", "yes") if word == "decision" else Mark(item, "tier", word)]
+        return [Mark(item, "tag", value or "", op="add")]
+
+    said = {
+        "outdated": f"{item} is outdated"
+        + (f", replaced by {replaced_by}" if replaced_by else "")
+        + (f", from {at}" if at else ""),
+        "live": f"{item} is live, whatever a rule or a note says",
+        "expires": f"{item} expires {value}",
+        "badge": f"{item} has the badge {value}",
+        "tag": f"{item} has the tag {value}",
+    }[what]
+    _write_marks(store, home, ids, build, said)
+
+
+@app.command("unmark")
+def unmark_cmd(
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    field: Annotated[
+        str,
+        typer.Argument(
+            help="What to withdraw: status, expires, replaced_by, badge (or truth, verified, draft, "
+            "decision), tag, alias, conflict, pin, same_as."
+        ),
+    ],
+    value: Annotated[str | None, typer.Argument(help="For a tag, alias or conflict: which one.")] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Withdraw your word about an item, so the rule or note under it shows through.
+
+    That is not the same as `mark X live`, which overrides everything below."""
+    from .lifecycle import FIELDS, Mark
+
+    names = ("badge", "truth", "verified", "draft", "decision")
+    if field not in (*FIELDS, *names):
+        _fail(f"Nothing to withdraw called {field!r}. Try one of: {', '.join((*FIELDS[:8], 'badge'))}.")
+
+    def build() -> list[Any]:
+        if field in names:
+            word = field if field != "badge" else (value or "").strip().lower()
+            if word in ("truth", "verified", "draft"):
+                return [Mark(item, "tier", op="clear")]
+            if word == "decision":
+                return [Mark(item, "decision", op="clear")]
+            return [Mark(item, "tier", op="clear"), Mark(item, "decision", op="clear")]
+        return [Mark(item, field, value or "", op="clear")]
+
+    _write_marks(store, home, (item,), build, f"{item}: your word about {field} is withdrawn")
+
+
+@app.command("untag")
+def untag_cmd(
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    tag: Annotated[str, typer.Argument(help="The tag to take off.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Take a tag off an item, whoever put it there."""
+    from .lifecycle import Mark
+
+    _write_marks(
+        store,
+        home,
+        (item,),
+        lambda: [Mark(item, "tag", tag, op="remove")],
+        f"{item} no longer has the tag {tag}",
+    )
+
+
+@app.command("alias")
+def alias_cmd(
+    name: Annotated[str, typer.Argument(help="The name, like Bob.")],
+    item: Annotated[str, typer.Argument(help="The item it names, like Person:rchen.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Give an item another name: a question that uses it finds the item."""
+    from .lifecycle import Mark
+
+    _write_marks(
+        store, home, (item,), lambda: [Mark(item, "alias", name, op="add")], f'"{name}" now names {item}'
+    )
+
+
+@app.command("same")
+def same_cmd(
+    first: Annotated[str, typer.Argument(help="The item that is the same as the second.")],
+    second: Annotated[str, typer.Argument(help="The canonical item.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Say two items are one (one person in two systems). The first reads as the second."""
+    from .lifecycle import Mark
+
+    if first == second:
+        _fail("An item is the same as itself already.")
+    _write_marks(
+        store,
+        home,
+        (first, second),
+        lambda: [Mark(first, "same_as", second)],
+        f"{first} is the same as {second}",
+    )
+
+
+@app.command("pin")
+def pin_cmd(
+    item: Annotated[str, typer.Argument(help="The item to lead the brief with.")],
+    topic: Annotated[str, typer.Argument(help='The topic words, like "csv export".')],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Pin an item as the source of truth for a topic: a question with every topic word leads with it."""
+    from .lifecycle import Mark
+
+    _write_marks(store, home, (item,), lambda: [Mark(item, "pin", topic)], f'{item} is pinned for "{topic}"')
+
+
+@app.command("unpin")
+def unpin_cmd(
+    item: Annotated[str, typer.Argument(help="The pinned item.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Withdraw your pin for an item."""
+    from .lifecycle import Mark
+
+    _write_marks(store, home, (item,), lambda: [Mark(item, "pin", op="clear")], f"{item} is no longer pinned")
+
+
+@app.command("conflict")
+def conflict_cmd(
+    first: Annotated[str, typer.Argument(help="One item.")],
+    second: Annotated[str, typer.Argument(help="The item it disagrees with.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Flag two live items that disagree: a brief that mentions either shows both, with their dates."""
+    from .lifecycle import Mark
+
+    if first == second:
+        _fail("An item cannot conflict with itself.")
+    _write_marks(
+        store,
+        home,
+        (first, second),
+        lambda: [Mark(first, "conflict", second, op="add")],
+        f"{first} and {second} are flagged as disagreeing",
+    )
+
+
+@app.command("unconflict")
+def unconflict_cmd(
+    first: Annotated[str, typer.Argument(help="One item.")],
+    second: Annotated[str, typer.Argument(help="The other.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Take the conflict flag off two items, whichever way round it was written."""
+    from .lifecycle import Mark
+
+    _write_marks(
+        store,
+        home,
+        (first, second),
+        lambda: [Mark(first, "conflict", second, op="remove"), Mark(second, "conflict", first, op="remove")],
+        f"{first} and {second} are no longer flagged",
+    )
 
 
 register_bench_v2(bench_app)

@@ -16,10 +16,11 @@ from unittest import mock
 import pytest
 from typer.testing import CliRunner
 
-from edgewise import Home, Store, lifecycle
+from edgewise import Home, Store, lifecycle, region
 from edgewise.cli import app
 from edgewise.grants import grant_for_store
-from tests.conftest import build_store
+from edgewise.scope import Scope, compile_scope
+from tests.conftest import build_store, test_schema
 from tests.test_fences import TWO_TICKETS, fence, lift, scope_file
 
 ATL = "Project:ATL"
@@ -166,3 +167,140 @@ def test_export_prints_the_facts_it_carries(store: Path, home: Path, run: Run, t
     text = run("export", "--grant", "quinn", str(out2), home_opt=True)
     line = next(line for line in text.splitlines() if line.startswith("  facts:"))
     assert line == "  facts: 1 (the region's lifecycle view, for its members)"
+
+
+# The owner's marks ---------------------------------------------------------------------------------------
+
+ATL_SCOPE = """id = "atl"
+labels = ["Project", "Ticket", "Doc"]
+
+[region]
+start = ["Project:ATL"]
+depth = 1
+
+[relationships]
+IN_PROJECT = "both"
+REFERENCES = "both"
+DUPLICATES = "both"
+BLOCKS = "both"
+
+[properties]
+Ticket = ["key", "title", "status"]
+"""
+AS_OF = "2026-12-01"
+
+
+@pytest.fixture
+def atl(store: Path, tmp_path: Path) -> Any:
+    """The Atlas region stored in the store, and a way to read its lifecycle view."""
+    file = tmp_path / "atl.toml"
+    file.write_text(ATL_SCOPE)
+    region.add(store, [file])
+    scope = compile_scope(Scope.from_toml(ATL_SCOPE), test_schema())
+
+    def view(home: Path, as_of: str = AS_OF) -> lifecycle.LifeView:
+        with Store.open(store, read_only=True) as st:
+            return lifecycle.resolve(st, scope, Home(home), as_of)
+
+    return view
+
+
+def entries(home: Path, store: Path) -> list[lifecycle.LogEntry]:
+    return lifecycle.history(Home(home), store_id(store))
+
+
+def test_mark_outdated_with_a_replacement_and_a_date(run: Run, store: Path, home: Path, atl: Any) -> None:
+    out = run("mark", T1, "outdated", "--replaced-by", T2, "--on", "2026-11-03")
+    assert out == f"{T1} is outdated, replaced by {T2}, from 2026-11-03  (log entries 1 to 2)\n"
+    view = atl(home)
+    assert view.is_outdated(T1)
+    assert view.succ[T1].to == T2
+    assert view.succ[T1].on == "2026-11-03"
+    assert [(e.kind, e.field, e.value, e.at) for e in entries(home, store)] == [
+        ("MARK", "status", "outdated", "2026-11-03"),
+        ("MARK", "replaced_by", T2, "2026-11-03"),
+    ]
+    assert lifecycle.verify(Home(home), store_id(store)) == []
+
+
+def test_mark_live_beats_a_rule_and_unmark_lets_it_show_through(
+    run: Run, store: Path, home: Path, atl: Any
+) -> None:
+    run("mark", T1, "outdated")
+    assert atl(home).is_outdated(T1)
+    run("mark", T1, "live")
+    assert not atl(home).is_outdated(T1)
+    assert run("unmark", T1, "status") == f"{T1}: your word about status is withdrawn  (log entry 3)\n"
+    assert not atl(home).is_outdated(T1)  # nothing below the owner says otherwise
+
+
+def test_mark_expires_badge_and_tag_and_their_withdrawal(run: Run, store: Path, home: Path, atl: Any) -> None:
+    run("mark", T1, "expires", "2026-11-20")
+    assert atl(home, "2026-12-01").is_outdated(T1)
+    assert not atl(home, "2026-11-10").is_outdated(T1)
+    run("mark", T2, "badge", "truth")
+    run("mark", T5, "badge", "decision")
+    run("mark", T5, "tag", "Q4")
+    view = atl(home)
+    assert view.tier[T2] == "truth"
+    assert T5 in view.decision
+    assert view.tags[T5] == frozenset({"q4"})
+    run("unmark", T2, "badge")
+    run("untag", T5, "q4")
+    run("unmark", T5, "badge", "decision")
+    view = atl(home)
+    assert T2 not in view.tier
+    assert T5 not in view.decision
+    assert T5 not in view.tags
+
+
+def test_alias_same_pin_and_conflict(run: Run, store: Path, home: Path, atl: Any) -> None:
+    run("alias", "Atlas ticket", T1)
+    run("same", T5, T1)
+    run("pin", T1, "csv export")
+    run("conflict", T1, T2)
+    view = atl(home)
+    assert view.aliases["Atlas ticket"] == (T1,)
+    assert view.same_as[T5] == T1
+    assert view.pins["csv export"] == T1
+    assert view.conflicts == ((T1, T2),)
+    run("unpin", T1)
+    run("unconflict", T2, T1)  # the other way round from how it was written
+    view = atl(home)
+    assert not view.pins
+    assert not view.conflicts
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        (["mark", "Ticket:NOPE-1", "outdated"], "No item 'Ticket:NOPE-1' in this store."),
+        (
+            ["mark", T1, "outdated", "--replaced-by", "Ticket:NOPE-1"],
+            "No item 'Ticket:NOPE-1' in this store.",
+        ),
+        (["mark", T1, "retired"], "Mark an item outdated, live, expires, badge or tag, not 'retired'."),
+        (["mark", T1, "expires"], "Say the date:"),
+        (["mark", T1, "badge", "gold"], "A badge is one of truth, verified, draft, decision, not 'gold'."),
+        (["mark", T1, "live", "--on", "2026-11-03"], "--replaced-by and --on go with outdated only."),
+        (["mark", T1, "outdated", "--on", "yesterday"], "not a date like 2026-11-03"),
+        (["same", T1, T1], "An item is the same as itself already."),
+        (["conflict", T1, T1], "An item cannot conflict with itself."),
+        (["unmark", T1, "colour"], "Nothing to withdraw called 'colour'."),
+    ],
+)
+def test_a_refusal_prints_a_sentence_and_exits_1(
+    run: Run, store: Path, home: Path, args: list[str], said: str
+) -> None:
+    out = run(*args, code=1)
+    assert said in out
+    assert "Traceback" not in out
+    assert not entries(home, store)  # nothing was written
+
+
+def test_a_log_that_does_not_verify_refuses_every_write(run: Run, store: Path, home: Path) -> None:
+    run("mark", T1, "outdated")
+    log = lifecycle.log.log_path(Home(home), store_id(store))
+    log.write_bytes(log.read_bytes().replace(b"outdated", b"live"))
+    out = run("mark", T2, "outdated", code=1)
+    assert out.strip() == lifecycle.NOT_VERIFIED
