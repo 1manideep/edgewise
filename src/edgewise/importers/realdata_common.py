@@ -207,7 +207,7 @@ def graph_stats(
     inside = sum(1 for a, b in links if in_region.get(a) == in_region.get(b))
 
     def label_of(label: str, key: int | str) -> str:
-        return f"{label}:{id_letters[label]}{key}" if isinstance(key, int) else f"{label}:{key}"
+        return f"{label}:{id_letters.get(label, '')}{key}" if isinstance(key, int) else f"{label}:{key}"
 
     summaries: dict[str, Any] = {}
     for rel, (out_deg, in_deg) in sorted(degree.items()):
