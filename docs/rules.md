@@ -415,13 +415,20 @@ except = ['folder "Work/Clients/**"']
   line with none of them allows every label. **Relationships** are every link type between two allowed labels,
   both ways. **Limits** start from 8 hops, 25 items, 12,000 characters and 10 per call, and each `limits` line
   overrides them in order.
-- **Members** are the items of the allowed labels that match an `any` line and no `except`, minus every fence.
+- **Members** are the items of the allowed labels that match an `any` line and no `except`, minus every fence the
+  region does not lift (below).
   An `except` that every line shares is written once; otherwise each line keeps its own.
 - **`private` lines become fences.** A fence is a wall in every region, hand-written scopes too, unless an
   `agent ... sees private` line names the same selector (that line's selector goes in the scope's
   `private = [...]` list). A fenced item is never a member and never a step: a region with a start walks
   as if the item were absent, so what it reaches only through a fenced item stays out too, and a depth
-  counts the steps around it. A fence only ever takes members away.
+  counts the steps around it. A fence only ever takes members away. A lift is per region and means one thing
+  to every reader of that region: the stored region, the walker, the tiles, a link's view, the owner's view
+  and an export all show a lifted item for it, and every other region on the same store keeps the wall
+  (`region.fences_for`, tested in `tests/test_lifted_fences.py`). Two places are stricter on purpose: the
+  owner's view shows a region whose scope it no longer knows without any lift (no lift is trusted without
+  its scope), and a public link is refused if it would show any fenced item, lifted or not
+  (`hosted.check_public`).
 
 ```rules
 private folder "Leadership/**"
