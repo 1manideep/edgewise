@@ -21,6 +21,18 @@ sealed: the exclude's start nodes as a count and a digest, since the file holds 
 
 A region is a snapshot. Nodes added later stay outside it until ``refresh`` (it fails closed), and
 ``verify`` reports drift. See ``docs/specs/regions-and-protocol-v2.md`` sections 3 to 8.
+
+Fences subtract from every region. A fence is an ``EwFence`` node in the store, one per private
+selector, with a ``FENCES`` link to each item it keeps out (``edgewise rules apply`` and the importer
+write them). Every region is what its rule reaches, minus every fenced item, whatever the rule, and the
+subtraction comes after the walk: a fence never adds a member and never moves a member's depth (spec
+guarantee G9), and a fence naming an item the store lacks subtracts nothing. Only a
+``[region.select]`` whose ``private`` list names a fence's selector is let through it. The items a
+fence kept out are remembered with the region (a ``WITHHOLDS`` link each), so when a fence is lifted
+``refresh`` lets them back in only when the owner says ``widen``; items that join because new data
+arrived join as before. A stored region that still shows an item fenced after it was written is never
+served: ``open_region`` refuses it, and ``ensure`` and ``add`` narrow it first. Fences are subtracted in
+Python, from one read of the fence links: a fence of 10,000 items is never sent to Relate as a list.
 """
 
 from __future__ import annotations
@@ -31,7 +43,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import shortest
 from .idlist import run_chunked
@@ -40,8 +52,18 @@ from .schema import IDENT
 from .scope import MAX_DEPTH, CompiledScope, Exclusion, Scope, ScopeError, compile_scope, join_words
 from .store import Store, StoreError
 
+if TYPE_CHECKING:
+    from .grants import Home
+    from .lifecycle.compile import SelectSpec
+
 WRITE_BATCH = 5000
 REFRESH = "The region is older than the data: run edgewise region refresh."
+# A region's link to each item a fence kept out of it when it was written (``refresh --widen``).
+WITHHOLDS = "WITHHOLDS"
+# The key a sealed rule carries when its region can only be checked as "what this file holds": an
+# export of a selected region, or of a walk that a fence cut, which the export's own data cannot redo.
+HELD_KEY = "members"
+HELD = "as held"
 
 
 class RegionError(RuntimeError):
@@ -84,6 +106,8 @@ class Drift:
     joined: list[str] = field(default_factory=list)
     left: list[str] = field(default_factory=list)
     moved: list[str] = field(default_factory=list)
+    # Items a lifted fence released: the rule reaches them again, but they join only with ``widen``.
+    released: list[str] = field(default_factory=list)
 
     @property
     def none(self) -> bool:
@@ -96,22 +120,70 @@ def members_digest(ids: Iterable[str]) -> str:
     return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()
 
 
-def sealed_rule(rule: str) -> str:
-    """The rule an export stores: the same canonical JSON with the exclude's start nodes replaced by
-    their count and their digest (SHA-256 of the sorted ids, one per line, as ``members_digest``).
+def _sealed_ids(ids: Iterable[Any]) -> dict[str, Any]:
+    starts = [str(s) for s in ids]
+    return {"count": len(starts), "sha256": members_digest(starts)}
 
-    An export holds none of the nodes its exclude reaches, so it has no use for their names, and the
-    names (a private project's key) are what the file must not carry. The rule digest and the region id
-    stay those of the full rule, so the agent's grant opens the export unchanged, and ``drift`` matches
-    a scope to the sealed rule by the digest. A rule without an exclude comes back as it is.
+
+def _sealed_select(select: Any) -> dict[str, str]:
+    return {
+        "sha256": hashlib.sha256(
+            json.dumps(select, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+    }
+
+
+def sealed_rule(rule: str, *, held: bool = False, kept: Collection[str] | None = None) -> str:
+    """The rule an export stores: the same canonical JSON with what the file must not name sealed.
+
+    * The exclude's start nodes become their count and their digest (SHA-256 of the sorted ids, one per
+      line, as ``members_digest``): an export holds none of the nodes its exclude reaches, so it has no
+      use for their names, and the names (a private project's key) are what the file must not carry.
+    * A ``[region.select]`` becomes its digest: its lines can name a private folder (``except folder
+      "Leadership/**"``), and a rules text never leaves the home (spec 3.1).
+    * ``held``: the export's region is checked as exactly the nodes the file holds (``HELD_KEY``), for a
+      selection, or a walk a fence cut, which the export's data cannot redo. Then the region's start
+      nodes that are not members (``kept``), a fenced start, seal the start list the same way.
+
+    The rule digest and the region id stay those of the full rule, so the agent's grant opens the export
+    unchanged, and ``drift`` matches a scope to the sealed rule by the digest. A rule with nothing to
+    seal comes back as it is, byte for byte.
     """
     body = json.loads(rule)
+    held = held or body.get("select") is not None
     exclude = body.get("exclude")
-    if exclude is None:
+    if exclude is None and not held:
         return rule
-    starts = [str(s) for s in exclude["start"]]
-    body["exclude"] = {**exclude, "start": {"count": len(starts), "sha256": members_digest(starts)}}
+    if exclude is not None:
+        body["exclude"] = {**exclude, "start": _sealed_ids(exclude["start"])}
+    if body.get("select") is not None:
+        body["select"] = _sealed_select(body["select"])
+    if held:
+        body[HELD_KEY] = HELD
+        starts = body.get("start")
+        if isinstance(starts, list) and kept is not None and any(str(s) not in kept for s in starts):
+            body["start"] = _sealed_ids(starts)
     return json.dumps(body, sort_keys=True, separators=(",", ":"))
+
+
+def _seal_mode(stored: str, rule: str) -> str | None:
+    """How ``stored`` seals ``rule``: ``"walk"`` (only the exclude's starts are sealed, so the walk can be
+    redone), ``"held"`` (``HELD_KEY``: checked as what the file holds), or None when ``stored`` is not a
+    sealing of ``rule`` at all. Each sealed part must be the digest of the rule's own."""
+    s, f = json.loads(stored), json.loads(rule)
+    mark = s.pop(HELD_KEY, None)
+    if mark not in (None, HELD):
+        return None
+    if isinstance(f.get("start"), list) and s.get("start") == _sealed_ids(f["start"]):
+        s["start"] = f["start"]
+    ex_s, ex_f = s.get("exclude"), f.get("exclude")
+    if isinstance(ex_s, dict) and isinstance(ex_f, dict) and ex_s.get("start") == _sealed_ids(ex_f["start"]):
+        s["exclude"] = ex_f
+    if f.get("select") is not None and s.get("select") == _sealed_select(f["select"]):
+        s["select"] = f["select"]
+    if s != f:
+        return None
+    return "held" if mark == HELD else "walk"
 
 
 def _ident(name: str) -> str:
@@ -228,15 +300,25 @@ def _excluded_by(store: Store, exclusion: Exclusion) -> frozenset[str]:
     return frozenset(_reach(store, exclusion.start, params, exclusion.depth, lambda n: True))
 
 
+# What ``fenced`` files the store's own fences under (``EwFence``, the owner's private lines). No region
+# id has a space, so it never stands for a region.
+PRIVATE_LINES = "private lines"
+
+
 def fenced(store: Store) -> dict[str, frozenset[str]]:
-    """What the owner has fenced off in this store: for each stored region whose rule has an exclude,
-    every node that exclude reaches here. A link anyone can reach must show none of them (``hosted.py``).
+    """What the owner has fenced off in this store: every item the store's fences keep out of every
+    region (under ``PRIVATE_LINES``, when there is one), and for each stored region whose rule has an
+    exclude, every node that exclude reaches here. A link anyone can reach must show none of them
+    (``hosted.py``).
 
     The rules are read from the regions themselves, so the answer needs no scope file. A sealed rule
     (an export's) names no start node, and an export holds nothing its exclude reaches, so it adds
     nothing. A rule whose excluded start is missing, or whose types the schema lacks, fails: what it
     meant to fence cannot be known, so nothing may be served as if it fenced nothing."""
     out: dict[str, frozenset[str]] = {}
+    private = store.fenced_ids()
+    if private:
+        out[PRIVATE_LINES] = private
     for stored in all_regions(store):
         ex = json.loads(stored.rule).get("exclude")
         if ex is None or not isinstance(ex.get("start"), list):
@@ -254,14 +336,45 @@ def fenced(store: Store) -> dict[str, frozenset[str]]:
     return out
 
 
-def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
-    """Member id to depth (the fewest allowed steps from a start node; None without a start).
+def fences_for(store: Store, scope: CompiledScope) -> frozenset[str]:
+    """Every item the store's fences keep out of ``scope``'s region: the items of every ``EwFence``, less
+    those of a fence whose selector the scope's ``[region.select] private`` names (an ``agent A sees
+    private S`` line lets that region through that one fence, and no other). Read in one statement, with
+    no id list; a fence's link exists only to an item the store holds."""
+    lifted = frozenset(scope.select.private) if scope.select is not None else frozenset()
+    if not lifted:
+        return store.fenced_ids()
+    out: set[str] = set()
+    for fence in store.fence_rows():
+        if fence["selector"] not in lifted:
+            out.update(str(i) for i in fence["items"])
+    return frozenset(out)
+
+
+def compute(store: Store, scope: CompiledScope, *, home: Home | None = None) -> dict[str, int | None]:
+    """Member id to depth (the fewest allowed steps from a start node; None without a start), minus
+    every item a fence keeps out (``fences_for``).
 
     Breadth first, one statement per depth level and label of the frontier, so every lookup uses the
     label's ``_id`` index: linear in the links it touches (158 ms for 7k members in a 100k store). A
     single quantified path pattern enumerates trails, not nodes, and was 9 times slower on a dense rule.
-    With an exclude, its nodes are found first and the search never steps onto one.
+    With an exclude, its nodes are found first and the search never steps onto one. Fences are taken
+    out after the search, so they never move a member's depth (G9); a fenced start node leaves the
+    region but the nodes it reaches stay. A ``[region.select]`` scope is computed by the rules engine
+    (``_selected``); ``home`` gives it the owner's marks and rules, which tag, badge and ``ids from``
+    lines read.
     """
+    reached = _reached(store, scope, home)
+    fenced = fences_for(store, scope)
+    if not fenced:
+        return reached
+    return {n: d for n, d in reached.items() if n not in fenced}
+
+
+def _reached(store: Store, scope: CompiledScope, home: Home | None) -> dict[str, int | None]:
+    """What the rule reaches before any fence is taken out."""
+    if scope.select is not None:
+        return dict.fromkeys(sorted(_selected(store, scope, home)), None)
     if scope.start is None:
         found: dict[str, int | None] = {}
         for label in sorted(scope.labels):
@@ -278,6 +391,78 @@ def compute(store: Store, scope: CompiledScope) -> dict[str, int | None]:
         scope.depth,
         lambda n: n not in avoid and store.schema.label_of(n) in scope.labels,
     )
+
+
+def _select_spec(scope: CompiledScope) -> SelectSpec:
+    from .lifecycle.compile import SelectSpec
+
+    assert scope.select is not None
+    return SelectSpec(scope.select.any, scope.select.except_, scope.select.private)
+
+
+def _reads_marks(spec: SelectSpec) -> bool:
+    """Whether a line of ``spec`` reads what only the home holds: owner tags and badges, and the rules
+    text's ``ids from`` snapshots."""
+    from .lifecycle import rules as R
+    from .lifecycle.compile import parse_body
+
+    for body in (*spec.any, *spec.except_):
+        for expr in parse_body(body):
+            if expr is None:
+                continue
+            for sel in (expr.first, *(t.selector for t in expr.rest)):
+                if isinstance(sel, R.SelTag | R.SelBadge | R.SelIdsFrom):
+                    return True
+    return False
+
+
+def _selected(store: Store, scope: CompiledScope, home: Home | None) -> frozenset[str]:
+    """The members ``[region.select]`` gives, as the owner computes them (spec 3.5 and 3.6).
+
+    With ``home``, and the rules text in force compiling this very scope (same id, same rule digest),
+    the whole text runs in line order (``members_for``), so a tag term reads the tag lines above it and
+    never those below. Otherwise the scope's lines run on their own (``select_members``) over the
+    store's facts and, with ``home``, the owner's. A selection whose lines read tags, badges or ``ids
+    from`` files needs the home: without it they would match less, and an ``except`` that matches less
+    lets more in, so it fails closed. A log or rules text that does not verify fails closed too. The
+    fences are the caller's (``compute``)."""
+    from .lifecycle import compile as C
+    from .lifecycle import log as L
+    from .lifecycle import rules as R
+
+    spec = _select_spec(scope)
+    try:
+        if home is None:
+            if _reads_marks(spec):
+                raise RegionError(
+                    f"The scope {scope.id!r} selects by tag, badge or ids file, which the owner's marks "
+                    "and rules decide, so its region is computed with the home: run edgewise region add "
+                    "(or refresh) with --home."
+                )
+            got = C.select_members(store, spec, scope.labels, facts=C.owner_facts(store))
+        else:
+            store_id = store.meta.store_id
+            applied = L.applied_rules(home, store_id)
+            facts = C.owner_facts(store, home)
+            compiled = C.compile_scopes(applied.files, store.schema).get(scope.id) if applied else None
+            if applied is not None and compiled is not None and _same_rule(compiled.text, scope):
+                got = C.members_for(store, applied.files, scope.id, facts=facts)
+            else:
+                ids = R.ids_files(applied.files) if applied is not None else None
+                got = C.select_members(store, spec, scope.labels, facts=facts, ids_files=ids)
+    except L.LifecycleError as e:
+        raise RegionError(
+            f"The owner's lifecycle log or rules do not verify, so the region of {scope.id!r} cannot be "
+            "computed: run edgewise lifecycle verify."
+        ) from e
+    except (C.SelectError, R.RulesError, ScopeError) as e:
+        raise RegionError(f"The scope {scope.id!r} has a selection that does not read: {e}") from e
+    return frozenset(n for n in got if store.schema.label_of(n) in scope.labels)
+
+
+def _same_rule(text: str, scope: CompiledScope) -> bool:
+    """Whether the scope file ``text`` (the rules text in force, compiled) has the rule of ``scope``."""
+    return Scope.from_toml(text).rule_digest == scope.rule_digest
 
 
 def _fence(store: Store, scope: CompiledScope) -> frozenset[str]:
@@ -304,20 +489,32 @@ def member_step(store: Store, scope: CompiledScope) -> tuple[str, dict[str, Any]
 
 
 def write(
-    store: Store, scope: CompiledScope, members: Mapping[str, int | None], *, sealed: bool = False
+    store: Store,
+    scope: CompiledScope,
+    members: Mapping[str, int | None],
+    *,
+    sealed: bool = False,
+    held: bool = False,
+    withheld: Iterable[str] = (),
 ) -> Region:
     """Write (or rewrite) the region for ``scope`` in one transaction. The store must be writable.
 
-    ``sealed`` stores the rule with its exclude's start nodes as a count and a digest (``sealed_rule``):
-    an export does, because it holds none of what the exclude reaches."""
+    ``sealed`` stores the rule with what an export must not name sealed (``sealed_rule``): an export
+    does, because it holds none of what the exclude reaches. ``held`` seals it as a region checked by
+    what the file holds, and then lists as start nodes only those that are members. ``withheld`` is
+    what fences keep out of it now (a ``WITHHOLDS`` link each, to the items the store holds), so a
+    later ``refresh`` knows which joiners a lifted fence released."""
     if store.read_only:
         raise RegionError("Open the store for writing to add a region.")
+    start = scope.start
+    if held and start is not None:
+        start = tuple(s for s in start if s in members)
     region = Region(
         id=scope.region_id,
         scope=scope.id,
-        rule=sealed_rule(scope.rule) if sealed else scope.rule,
+        rule=sealed_rule(scope.rule, held=held, kept=frozenset(members)) if sealed else scope.rule,
         rule_digest=scope.rule_digest,
-        start=scope.start,
+        start=start,
         depth=scope.depth,
         members=len(members),
         members_digest=members_digest(members),
@@ -359,6 +556,14 @@ def write(
                 f"MATCH (n:{label} {{_id: sid}}) CREATE (g)-[:STARTS_AT]->(n)",
                 {"rid": region.id, "ids": ids},
             )
+        held_out = sorted(set(withheld) - set(members))
+        for label, ids in _by_label(store, held_out).items():
+            for i in range(0, len(ids), WRITE_BATCH):
+                store.run(
+                    f"MATCH (g:{REGION_LABEL} {{id: $rid}}) UNWIND $ids AS wid "
+                    f"MATCH (n:{label} {{_id: wid}}) CREATE (g)-[:{WITHHOLDS}]->(n)",
+                    {"rid": region.id, "ids": ids[i : i + WRITE_BATCH]},
+                )
     return region
 
 
@@ -370,6 +575,14 @@ def load(store: Store, region_id: str) -> Region | None:
 def all_regions(store: Store) -> list[Region]:
     rows = store.run(f"MATCH (g:{REGION_LABEL}) RETURN g {{.*}} AS g ORDER BY g.id")
     return [Region.from_props(r["g"]) for r in rows]
+
+
+def withheld(store: Store, region_id: str) -> frozenset[str]:
+    """What fences kept out of the stored region when it was last written (its ``WITHHOLDS`` links)."""
+    rows = store.run(
+        f"MATCH (:{REGION_LABEL} {{id: $id}})-[:{WITHHOLDS}]->(n) RETURN n._id AS id", {"id": region_id}
+    )
+    return frozenset(str(r["id"]) for r in rows)
 
 
 def members(store: Store, region_id: str) -> dict[str, int | None]:
@@ -396,11 +609,40 @@ def open_region(store: Store, scope: CompiledScope) -> tuple[Region, frozenset[s
             f"The region {region.id} does not match its digest: its links were changed. "
             f"Run: edgewise region refresh --store {store.path} <the scope file>"
         )
+    shown = len(ids & fences_for(store, scope))
+    if shown:
+        raise RegionError(
+            f"The region {region.id} was written before a fence that now keeps {shown} of its "
+            f"{_items(shown)} out of every region, so it is not served. "
+            f"Run: edgewise region refresh --store {store.path} <the scope file>"
+        )
     return region, ids
 
 
-def ensure(store_path: str | Path, scope: CompiledScope) -> tuple[Region, bool]:
-    """The region for ``scope`` on the store at ``store_path``, written first if it is missing.
+def _items(n: int) -> str:
+    return "item" if n == 1 else "items"
+
+
+def narrow(store: Store, scope: CompiledScope) -> tuple[Region, int]:
+    """Take every fenced item out of the stored region of ``scope`` and rewrite it: the members it keeps
+    keep their depths, and nothing joins (narrowing applies at once and needs no ``refresh``). Returns
+    the region and how many members left. The store must be writable."""
+    stored = members(store, scope.region_id)
+    fenced = fences_for(store, scope)
+    kept = {n: d for n, d in stored.items() if n not in fenced}
+    held = withheld(store, scope.region_id) | fenced
+    return write(store, scope, kept, withheld=held), len(stored) - len(kept)
+
+
+def _shows_fenced(store: Store, scope: CompiledScope) -> bool:
+    """Whether the stored region of ``scope`` holds an item a fence now keeps out."""
+    fenced = fences_for(store, scope)
+    return bool(fenced) and not fenced.isdisjoint(members(store, scope.region_id))
+
+
+def ensure(store_path: str | Path, scope: CompiledScope, *, home: Home | None = None) -> tuple[Region, bool]:
+    """The region for ``scope`` on the store at ``store_path``, written first if it is missing, and
+    narrowed first if it shows an item a fence now keeps out (``narrow``: nothing joins).
 
     Returns the region and whether it was written. Writing needs the store's single writer, so this
     fails with a plain next step when a server holds the store open.
@@ -412,16 +654,25 @@ def ensure(store_path: str | Path, scope: CompiledScope) -> tuple[Region, bool]:
     try:
         with Store.open(store_path, read_only=True) as store:
             found = load(store, scope.region_id)
+            ok = found is not None and found.rule_digest == scope.rule_digest
+            if ok and not _shows_fenced(store, scope):
+                assert found is not None
+                return found, False
     except StoreError as e:  # a writer holds the store
         raise RegionError(busy) from e
-    if found is not None and found.rule_digest == scope.rule_digest:
-        return found, False
     try:
         writer = Store.open(store_path, read_only=False)
     except StoreError as e:  # a reader, such as a running server, holds the store
         raise RegionError(busy) from e
     with writer:
-        return write(writer, scope, compute(writer, scope)), True
+        if ok:
+            return narrow(writer, scope)[0], True
+        return _write_fresh(writer, scope, home), True
+
+
+def _write_fresh(store: Store, scope: CompiledScope, home: Home | None) -> Region:
+    """Compute and write the region of ``scope``, remembering what fences keep out of it."""
+    return write(store, scope, compute(store, scope, home=home), withheld=fences_for(store, scope))
 
 
 @dataclass(frozen=True)
@@ -435,12 +686,24 @@ class Added:
     drift: Drift | None = None
 
 
-def add(store_path: str | Path, files: Sequence[Path], *, refresh: bool = False) -> list[Added]:
+def add(
+    store_path: str | Path,
+    files: Sequence[Path],
+    *,
+    refresh: bool = False,
+    widen: bool = False,
+    home: Home | None = None,
+) -> list[Added]:
     """Write the region of each scope file that fits the store's schema, in one writer session.
 
-    Without ``refresh`` a region that is already stored for the same rule is left as it is. With it,
-    every region is recomputed and rewritten, and ``drift`` says how it moved. A scope file written for
-    another schema is skipped with the reason, so ``--all scopes/`` works on any store.
+    Without ``refresh`` a region that is already stored for the same rule is left as it is, except that
+    an item a fence now keeps out leaves it (``narrow``). With it, every region is recomputed and
+    rewritten, and ``drift`` says how it moved. Items a lifted fence released (the rule reaches them
+    again, and the region withheld them when it was last written) join only with ``widen``; without it
+    they stay out, are still withheld, and ``drift.released`` and the note say how many. Items that join
+    because new data arrived join either way. ``home`` gives a ``[region.select]`` the owner's marks and
+    rules. A scope file written for another schema is skipped with the reason, so ``--all scopes/``
+    works on any store.
     """
     out: list[Added] = []
     try:
@@ -455,13 +718,41 @@ def add(store_path: str | Path, files: Sequence[Path], *, refresh: bool = False)
                 out.append(Added(file, None, False, note=str(e)))
                 continue
             found = load(writer, scope.region_id)
-            if found is not None and found.rule_digest == scope.rule_digest and not refresh:
-                out.append(Added(file, found, False))
+            same = found is not None and found.rule_digest == scope.rule_digest
+            if same and not refresh:
+                if not _shows_fenced(writer, scope):
+                    out.append(Added(file, found, False))
+                    continue
+                narrowed, left = narrow(writer, scope)
+                note = f"{left} {_items(left)} a fence keeps out left the region."
+                out.append(Added(file, narrowed, True, note=note))
                 continue
-            fresh = compute(writer, scope)
-            moved = _diff(members(writer, scope.region_id), fresh) if found is not None else None
-            out.append(Added(file, write(writer, scope, fresh), True, drift=moved))
+            if found is None:
+                out.append(Added(file, _write_fresh(writer, scope, home), True))
+                continue
+            rewritten, moved = _refreshed(writer, scope, home, widen=widen)
+            note = ""
+            if moved.released:
+                n = len(moved.released)
+                note = (
+                    f"{n} {_items(n)} a lifted fence released stay out until you run edgewise region "
+                    "refresh --widen."
+                )
+            out.append(Added(file, rewritten, True, note=note, drift=moved))
     return out
+
+
+def _refreshed(store: Store, scope: CompiledScope, home: Home | None, *, widen: bool) -> tuple[Region, Drift]:
+    """Recompute and rewrite a stored region: the region written, and its drift from what was stored."""
+    stored = members(store, scope.region_id)
+    fresh = compute(store, scope, home=home)
+    fenced = fences_for(store, scope)
+    held = withheld(store, scope.region_id)
+    released = [] if widen else sorted((set(fresh) - set(stored)) & held)
+    kept = {n: d for n, d in fresh.items() if n not in released} if released else fresh
+    # Without widen nothing once withheld is forgotten: only an explicit widen lets a lifted fence act.
+    written = write(store, scope, kept, withheld=fenced if widen else fenced | held)
+    return written, replace(_diff(stored, kept), released=released)
 
 
 def by_label(ids: Iterable[str], store: Store) -> dict[str, int]:
@@ -480,23 +771,45 @@ def remove(store: Store, region_id: str) -> bool:
     return bool(rows and int(rows[0]["n"]))
 
 
-def drift(store: Store, scope: CompiledScope) -> Drift:
+def drift(store: Store, scope: CompiledScope, *, home: Home | None = None) -> Drift:
     """Compare the stored region with the one its rule gives now.
 
     A sealed rule (an export's, ``sealed_rule``) names its exclude's start nodes only by count and
     digest. ``scope`` must match it by that digest, and none of those start nodes may be in the store:
     the exclude then reaches nothing here, so the region is computed without it and compared as any
     other. A store that holds an excluded start node under a sealed rule fails, as a missing start does
-    on a full store, because there the sealed rule cannot say what it removes."""
+    on a full store, because there the sealed rule cannot say what it removes. A rule sealed ``as held``
+    (a selection, or a walk a fence cut, which the export's own data cannot redo) is compared with
+    every node of its labels the store holds: an export holds its region and nothing else.
+
+    Items a lifted fence released are not drift (the region withholds them on purpose): they are
+    listed in ``released``, and ``refresh --widen`` lets them in."""
     stored = load(store, scope.region_id)
-    if stored is not None and scope.exclude is not None and stored.rule != scope.rule:
-        if stored.rule != sealed_rule(scope.rule):
+    if stored is not None and stored.rule != scope.rule:
+        mode = _seal_mode(stored.rule, scope.rule)
+        if mode is None:
             raise RegionError(f"The region {stored.id} stores a rule that is not the scope's {scope.id!r}.")
-        held = _present(store, scope.exclude.start)
-        if held:
-            raise RegionError(f"The excluded start node {held[0]} is in this store, which seals its rule.")
-        scope = replace(scope, exclude=None)
-    return _diff(members(store, scope.region_id), compute(store, scope))
+        if scope.exclude is not None:
+            held = _present(store, scope.exclude.start)
+            if held:
+                raise RegionError(
+                    f"The excluded start node {held[0]} is in this store, which seals its rule."
+                )
+            scope = replace(scope, exclude=None)
+        if mode == "held":
+            have: dict[str, int | None] = {}
+            for label in sorted(scope.labels):
+                for row in store.run(f"MATCH (n:{_ident(label)}) RETURN n._id AS id"):
+                    have[str(row["id"])] = None
+            now = members(store, scope.region_id)
+            return Drift(joined=sorted(set(have) - set(now)), left=sorted(set(now) - set(have)))
+    now = members(store, scope.region_id)
+    fresh = compute(store, scope, home=home)
+    held_out = withheld(store, scope.region_id) if stored is not None else frozenset()
+    released = sorted((set(fresh) - set(now)) & held_out)
+    if released:
+        fresh = {n: d for n, d in fresh.items() if n not in released}
+    return replace(_diff(now, fresh), released=released)
 
 
 def _diff(stored: Mapping[str, int | None], fresh: Mapping[str, int | None]) -> Drift:
@@ -766,6 +1079,8 @@ def _wrong_way(path: Route, scope: CompiledScope) -> str:
 
 
 __all__ = [
+    "PRIVATE_LINES",
+    "WITHHOLDS",
     "Added",
     "Drift",
     "Region",
@@ -779,13 +1094,18 @@ __all__ = [
     "drift",
     "ensure",
     "excluded",
+    "fenced",
+    "fences_for",
     "load",
     "members",
     "members_digest",
+    "narrow",
     "open_region",
     "remove",
     "route",
+    "sealed_rule",
     "who_can_see",
     "why_not",
+    "withheld",
     "write",
 ]
