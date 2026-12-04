@@ -691,7 +691,21 @@ def test_a_reader_refuses_a_head_put_back_while_it_serves(home: Home) -> None:
     assert "put back" in caught.value.problems[0]
 
 
-def test_a_reader_reloads_only_when_the_head_moves(home: Home, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_reader_refuses_a_log_edited_while_it_serves(home: Home) -> None:
+    L.mark(home, SID, A, "status", "outdated")
+    L.mark(home, SID, B, "tier", "truth")
+    reader = L.LogReader(home, SID)
+    assert len(reader.state().entries) == 2
+    head = L.head_path(home, SID).read_bytes()
+    put(home, edit_value(lines(home)))
+    assert L.head_path(home, SID).read_bytes() == head, "the head did not move"
+    with pytest.raises(L.LifecycleLogError):
+        reader.state()
+
+
+def test_a_reader_reloads_only_when_the_log_or_head_moves(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
     L.mark(home, SID, A, "status", "outdated")
     reader = L.LogReader(home, SID)
     first = reader.state()

@@ -768,21 +768,33 @@ def read(home: Home, store_id: str) -> LogState:
 
 
 class LogReader:
-    """The log for one store, kept current for a serving process: ``state()`` reads the head file once
-    per call and reloads (with every check of ``read``) only when it changed. It also refuses a head that
-    moved backwards, or a log that no longer extends the one it last saw: an old head replayed while it
-    serves raises ``LifecycleLogError``."""
+    """The log for one store, kept current for a serving process: ``state()`` reads the head file and
+    stats the log once per call, and reloads (with every check of ``read``) only when either changed, so
+    a log edited by hand while it is served fails the next call. It also refuses a head that moved
+    backwards, or a log that no longer extends the one it last saw: an old head and log put back while it
+    serves raise ``LifecycleLogError``."""
 
     def __init__(self, home: Home, store_id: str) -> None:
         self.home = home
         self.store_id = _checked_store(home, store_id)
         self._head_path = head_path(home, store_id)
+        self._log_path = log_path(home, store_id)
         self._head: bytes | None = None
+        self._stamp: tuple[int, int, int] | None = None
         self._state: LogState | None = None
 
+    def _log_stamp(self) -> tuple[int, int, int] | None:
+        try:
+            st = self._log_path.stat()
+        except FileNotFoundError:
+            return None
+        return (st.st_size, st.st_mtime_ns, st.st_ino)
+
     def state(self) -> LogState:
+        # The stamp is taken before the read: a write that lands in between only costs one more reload.
+        stamp = self._log_stamp()
         head = _maybe(self._head_path)
-        if self._state is not None and head == self._head:
+        if self._state is not None and head == self._head and stamp == self._stamp:
             return self._state
         state, head_raw = _read(self.home, self.store_id)
         seen = self._state
@@ -795,7 +807,7 @@ class LogReader:
                         "an old head and log were put back while it was served."
                     ]
                 )
-        self._state, self._head = state, head_raw
+        self._state, self._head, self._stamp = state, head_raw, stamp
         return state
 
     @property
