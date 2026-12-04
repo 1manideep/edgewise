@@ -458,3 +458,22 @@ def test_a_refusal_stops_cleanly_and_keeps_what_was_saved(
     assert f.stop.is_set()
     assert not list(tmp_path.glob("works-*"))
     assert f.window(date(2023, 2, 1), date(2023, 2, 28), 100) == 0  # no further request once stopped
+
+
+def test_a_world_with_no_links_is_still_valid(tmp_path: Path) -> None:
+    lonely = [raw_work(1, "A paper that cites nothing and has no author", source=None)]
+    out = tmp_path / "out"
+    oa.convert([write_inputs(tmp_path / "raw", lonely)], out)
+    whole = json.loads((out / "graph.json").read_text())
+    assert list(whole["edges"]) == [
+        "IN_PROJECT",
+        "IN_TOPIC",
+        "PART_OF",
+    ]  # no CITES, AUTHORED_BY or PUBLISHED_IN
+    assert [(kind, name) for kind, name, _rows in oa.iter_graph(out / "graph.json")][-1] == (
+        "edges",
+        "PART_OF",
+    )
+    stats = oa.graph_stats(out / "graph.json")
+    assert stats["links"]["total"] == 0
+    assert stats["links"]["share_inside_same_region"] is None
