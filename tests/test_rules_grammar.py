@@ -1211,9 +1211,22 @@ def test_run_order_runs_folder_files_first_then_home() -> None:
         list(r.run_order({"home": "nonsense"}))
 
 
-def test_evaluate_is_part_two() -> None:
-    with pytest.raises(NotImplementedError, match="part 2"):
-        r.evaluate(None, None, {}, "2026-01-01")  # type: ignore[arg-type]
+def test_evaluate_runs_only_lifecycle_lines_and_fails_closed() -> None:
+    """``evaluate`` is built (its behaviour per selector is in test_rules_eval.py). A text with no
+    lifecycle lines gives no facts without reading the region, and a text that no longer parses
+    fails closed instead of guessing."""
+    from edgewise.lifecycle import facts as F
+    from edgewise.lifecycle import log as L
+
+    def applied(text: str) -> L.AppliedRules:
+        files = {"home": text}
+        return L.AppliedRules(1, F.sha256(F.canonical(list(files.items()))), files)
+
+    no_region = None  # never read when no lifecycle line runs
+    sees_only = applied("agent claude sees label Doc\n")
+    assert tuple(r.evaluate(sees_only, no_region, {}, "2026-01-01")) == ()  # type: ignore[arg-type]
+    with pytest.raises(L.LifecycleError, match="no longer parse"):
+        r.evaluate(applied("agent claude sees ((\n"), no_region, {}, "2026-01-01")  # type: ignore[arg-type]
 
 
 # Round trips: generated trees ---------------------------------------------------------------------
