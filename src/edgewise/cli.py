@@ -846,7 +846,7 @@ def who_can_see(
     h = Home(home)
     try:
         with Store.open(store) as st:
-            sightings = region.who_can_see(st, node_id, known_scopes(st, h, scopes))
+            sightings = region.who_can_see(st, node_id, known_scopes(st, h, scopes), home=h)
             typer.echo(f"{node_id} is seen by {len(sightings)} region{'s' if len(sightings) != 1 else ''}.")
             for sight in sightings:
                 r: Region = sight.region
@@ -880,7 +880,7 @@ def why_not(
                     typer.echo(f"{g.scope_id}: the grant is {status}, so {agent} sees nothing through it.")
                     continue
                 scope = compile_scope(g.scope(), st.schema)
-                typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id)}")
+                typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id, home=h)}")
     except (StoreError, RegionError, ScopeError, GrantError) as e:
         _fail(str(e))
 

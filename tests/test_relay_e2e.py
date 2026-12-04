@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import re
+import socket
 import threading
 import time
 from contextlib import suppress
@@ -515,20 +516,30 @@ def test_a_full_walk_logs_no_question_secret_or_home_id(
         assert needle not in text, needle
 
 
+def _own_port() -> int:
+    """A port the system hands out, so two copies of this test on one machine cannot pick the same one
+    (``free_port`` tries 8820 first, and so does the other copy)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
 def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tmp_path: Path) -> None:
     """A browser tab left open holds a request; the cap keeps tabs from taking every slot."""
     manifest = tmp_path / "demo-links.toml"
     manifest.write_text(f'[links.owner]\nscope = "{SCOPES / "open.toml"}"\n')
+    # The deadline is long except while the test times it: a stream that expires between two of the
+    # test's requests, on a machine that stalls for a second, would change what the test sees.
+    held = Limits(max_streams=1, stream_seconds=600.0)
     service = build_service(
         home=Home(tmp_path / "home"),
         demo_store=store_path,
         manifest=manifest,
         scopes=SCOPES,
-        limits=Limits(max_streams=1, stream_seconds=1.0),
+        limits=held,
     )
     live_view = "/v/owner/api/events"  # the demo UI is the links' views: there is no owner's view
-    with RelayThread(service) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
-        started = time.monotonic()
+    with RelayThread(service, _own_port()) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
         with http.stream("GET", live_view) as live:
             assert live.status_code == 200
             lines = live.iter_lines()
@@ -537,12 +548,21 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
             assert second.status_code == 503
             assert second.headers["retry-after"] == "30"
             assert http.get("/v/owner/api/agents").status_code == 200  # the rest of the UI is not held up
+        wait_for(lambda: service.streams == 0, what="the closed stream's slot to free")
+        service.limits = Limits(max_streams=1, stream_seconds=1.0)
+        started = time.monotonic()
+        with http.stream("GET", live_view) as timed:
+            assert timed.status_code == 200
+            lines = timed.iter_lines()
+            assert next(lines) == "event: hello"
             for _ in lines:  # the relay ends the stream at the deadline
                 pass
         assert 0.9 < time.monotonic() - started < 5.0
         wait_for(lambda: service.streams == 0, what="the stream slot to free")
+        service.limits = held
         with http.stream("GET", live_view) as again:
             assert again.status_code == 200
-            assert next(again.iter_lines()) == "event: hello"
+            lines = again.iter_lines()  # kept: a dropped iterator closes the response and frees the slot
+            assert next(lines) == "event: hello"
             assert service.streams == 1
         assert http.get("/api/events").status_code == 404  # nothing outside a link's view

@@ -270,17 +270,27 @@ def _differences(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 # One conversation --------------------------------------------------------------------------------------
 
 
-def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int) -> list[dict[str, Any]]:
+def run_conversation(
+    arm: Arm,
+    provider: Provider,
+    q: BenchQuestion,
+    *,
+    run: int,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[dict[str, Any]]:
     """Ask one question in one arm. Every model turn and tool call is an event; the last is "final".
 
     In an arm that has the answer tool, a successful answer call is the final answer (pre-registration,
     amendment 2): the conversation ends after that turn's calls, and the final text is the text of the
     first answer call that succeeded. A refused answer call is a tool error like any other, and the
-    conversation goes on."""
+    conversation goes on.
+
+    ``clock`` reads the time that every ``seconds`` field is measured with; it is the monotonic clock
+    unless a test hands in its own."""
     events: list[dict[str, Any]] = []
     answers = ANSWER_TOOL in {t.name for t in arm.tools}
     answered: str | None = None
-    started = time.monotonic()
+    started = clock()
     events.append(
         {
             "event": "question",
@@ -299,9 +309,9 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
     spent = {"prepare": 0.0, "model": 0.0, "tool": 0.0}  # parts of the clock, each summed
     last_model = 0.0
     try:
-        mark = time.monotonic()
+        mark = clock()
         prompt, pre = arm.prepare(q.question)
-        spent["prepare"] = time.monotonic() - mark
+        spent["prepare"] = clock() - mark
         for c in pre:  # made for the model before its first turn; scanned like any tool result
             events.append(
                 {
@@ -327,9 +337,9 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                 }
             )
         conv = provider.conversation(arm.system, arm.tools)
-        mark = time.monotonic()
+        mark = clock()
         turn = conv.ask(prompt)
-        last_model = time.monotonic() - mark
+        last_model = clock() - mark
         spent["model"] += last_model
         while True:
             turns += 1
@@ -353,9 +363,9 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                 break
             results = []
             for call in turn.tool_calls:
-                mark = time.monotonic()
+                mark = clock()
                 outcome = arm.call(call.name, call.input)
-                took = time.monotonic() - mark
+                took = clock() - mark
                 spent["tool"] += took
                 events.append(
                     {
@@ -376,9 +386,9 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
                     answered = str(call.input.get("text", ""))
             if answered is not None:
                 break
-            mark = time.monotonic()
+            mark = clock()
             turn = conv.reply(results)
-            last_model = time.monotonic() - mark
+            last_model = clock() - mark
             spent["model"] += last_model
     except Exception as e:  # recorded; one failure does not stop the set
         error = f"{type(e).__name__}: {e}"
@@ -390,7 +400,7 @@ def run_conversation(arm: Arm, provider: Provider, q: BenchQuestion, *, run: int
             "answered": answered is not None,
             "turns": turns,
             "limited": limited,
-            "seconds": round(time.monotonic() - started, 3),
+            "seconds": round(clock() - started, 3),
             "prepare_seconds": round(spent["prepare"], 3),
             "model_seconds": round(spent["model"], 3),
             "tool_seconds": round(spent["tool"], 3),

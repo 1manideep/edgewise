@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
 from edgewise import settings as S
@@ -738,16 +738,28 @@ def as_text(value: Any) -> str:
     return str(value)
 
 
-@HYP
-@given(
-    key=st.sampled_from([k for k in FILE_KEYS if OPTIONS[k].access == "neutral"]),
-    data=st.data(),
-)
-def test_property_load_order(key: str, data: st.DataObject) -> None:
-    layers = ["file", "env", "flag", "bench"]
-    given_values = {
-        layer: data.draw(st.one_of(st.none(), strategy_for(key)), label=layer) for layer in layers
+LOAD_ORDER_LAYERS = ["file", "env", "flag", "bench"]
+
+
+@st.composite
+def load_order_cases(draw: st.DrawFn) -> tuple[str, dict[str, Any]]:
+    """One neutral setting and, for each layer, a value or nothing."""
+    key = draw(st.sampled_from([k for k in FILE_KEYS if OPTIONS[k].access == "neutral"]), label="key")
+    values = {
+        layer: draw(st.one_of(st.none(), strategy_for(key)), label=layer) for layer in LOAD_ORDER_LAYERS
     }
+    return key, values
+
+
+@HYP
+@given(case=load_order_cases())
+# A list setting given an empty list in the environment: the variable's text is empty, and an empty
+# variable counts as unset (docs/settings.md), so it must not outrank the file or the default.
+@example(case=("serve.allowed_host", {"file": None, "env": (), "flag": None, "bench": None}))
+@example(case=("serve.allowed_host", {"file": ("a.b",), "env": (), "flag": None, "bench": None}))
+def test_property_load_order(case: tuple[str, dict[str, Any]]) -> None:
+    key, given_values = case
+    layers = LOAD_ORDER_LAYERS
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp) / "h"
         if given_values["file"] is not None:
@@ -759,7 +771,15 @@ def test_property_load_order(key: str, data: st.DataObject) -> None:
         forced = {} if given_values["bench"] is None else {key: given_values["bench"]}
         s = load(home=home, env=env, flags=flags, forced=forced)
         spec = OPTIONS[key].spec
-        won = next((layer for layer in reversed(layers) if given_values[layer] is not None), None)
+
+        def set_in(layer: str) -> bool:
+            if given_values[layer] is None:
+                return False
+            return not (
+                layer == "env" and env[OPTIONS[key].env_names()[0]] == ""
+            )  # an empty variable is unset
+
+        won = next((layer for layer in reversed(layers) if set_in(layer)), None)
         if won is None:
             assert s.source(key).layer == "default"
             assert s.get(key) == OPTIONS[key].default_value()

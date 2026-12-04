@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -138,30 +137,45 @@ def test_n_refuses_a_region_with_a_private_item_and_writes_no_note(
 # The clock ----------------------------------------------------------------------------------------------
 
 
+class FakeClock:
+    """A clock that moves only when the test says so, so no assertion depends on how busy the machine is.
+    The test steps it in powers of two, which add up exactly in floating point."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
 def test_the_clock_runs_from_the_question_to_the_answer(
     arm: Any, v2_store_path: Path, cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every second between the question and the final answer is on the clock: N's tool calls, P's
     brief and every model turn, and the parts add up to the whole."""
     q = next(x for x in load_questions(DEV)[1] if x.id == "d24")
+    clock = FakeClock()
     real_grep = NotesTools.grep
 
     def slow_grep(self: NotesTools, *a: Any, **k: Any) -> Any:
-        time.sleep(0.2)
+        clock.sleep(0.25)
         return real_grep(self, *a, **k)
 
     monkeypatch.setattr(NotesTools, "grep", slow_grep)
 
     def plan_for(question: str, tools: Sequence[ToolSpec]) -> Callable[..., Any]:
         def plan(_q: str, history: list[tuple[ToolCall, ToolResult]]) -> list[ToolCall] | str:
-            time.sleep(0.05)  # the model thinks
+            clock.sleep(0.0625)  # the model thinks
             if not history and tools:
                 return [ToolCall("c1", "grep", {"pattern": "IDN-127"})]
             return q.answer
 
         return plan
 
-    events = runner_v2.run_conversation(arm, ScriptedProvider(plan_for), q, run=1)
+    events = runner_v2.run_conversation(arm, ScriptedProvider(plan_for), q, run=1, clock=clock)
     final = events[-1]
     assert final["error"] is None
     assert final["tool_seconds"] >= 0.2
@@ -176,12 +190,12 @@ def test_the_clock_runs_from_the_question_to_the_answer(
     real_prepare = briefed.prepare
 
     def slow_prepare(question: str) -> Any:
-        time.sleep(0.2)
+        clock.sleep(0.25)
         return real_prepare(question)
 
     monkeypatch.setattr(briefed, "prepare", slow_prepare)
     try:
-        events = runner_v2.run_conversation(briefed, ScriptedProvider(plan_for), q, run=1)
+        events = runner_v2.run_conversation(briefed, ScriptedProvider(plan_for), q, run=1, clock=clock)
     finally:
         briefed.close()
     final = events[-1]
