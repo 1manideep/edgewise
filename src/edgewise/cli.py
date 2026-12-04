@@ -11,10 +11,10 @@ from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 
 from . import audit, clients, ledger, memory, ratchet, region, shares
 from .bench.commands import register as register_bench_v2
@@ -61,6 +61,9 @@ from .resources import shipped
 from .schema import Schema, SchemaError
 from .scope import ScopeError, compile_scope
 from .store import Store, StoreError
+
+if TYPE_CHECKING:
+    from .demo.worlds import World
 
 app = typer.Typer(
     no_args_is_help=True, add_completion=False, help="Least-privilege context for agents, on Relate."
@@ -160,6 +163,27 @@ def _fail(message: str) -> NoReturn:
     raise typer.Exit(1)
 
 
+def _locked(error: BaseException) -> bool:
+    """Whether ``error``, or an error that caused it, is Relate refusing a writer because another process
+    has the store open: a running server (edgewise demo, serve, host or ui) once its first call opened it."""
+    seen: BaseException | None = error
+    while seen is not None:
+        if "storage locked" in str(seen):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+def _busy(store: Path, needs: str, *, also: str = "") -> str:
+    """One sentence for a write a running server's hold on ``store`` refuses: what is going on and what
+    to do. The lock itself is right; only the words were not."""
+    return (
+        f"A running Edgewise server (edgewise demo, serve, host or ui) has {store} open, and {needs} must "
+        f"write to it, which needs the store to itself: stop that server (Ctrl+C), run this command "
+        f"again, then start the server again{also}."
+    )
+
+
 def parse_ttl(text: str) -> float:
     """``90s``, ``30m``, ``8h`` or ``2d``."""
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([smhd])\s*", text)
@@ -225,6 +249,8 @@ def grant_issue(
         )
         replaced = save_grant(h, grant)
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
+        if _locked(e):
+            _fail(_busy(store, f"the first grant on {scope.name} (its region is stored once)"))
         _fail(str(e))
     expires = datetime.fromtimestamp(grant.expires_at, UTC).replace(microsecond=0).isoformat()
     typer.echo(f"grant  {h.grant_path(agent, grant.scope_id, grant.store_id)}")
@@ -739,7 +765,7 @@ def region_add(
     try:
         added = region.add(store, _scope_files(files, all_in), widen=widen, home=Home(home))
     except (RegionError, StoreError) as e:
-        _fail(str(e))
+        _fail(_busy(store, "region add") if _locked(e) else str(e))
     _report_added(store, added, refresh=False)
 
 
@@ -759,7 +785,7 @@ def region_refresh(
     try:
         added = region.add(store, _scope_files(files, all_in), refresh=True, widen=widen, home=Home(home))
     except (RegionError, StoreError) as e:
-        _fail(str(e))
+        _fail(_busy(store, "region refresh") if _locked(e) else str(e))
     _report_added(store, added, refresh=True)
 
 
@@ -1088,7 +1114,50 @@ def serve(
     uvicorn.run(app_, host=bind, port=number, log_level="warning")
 
 
-@app.command("brief-hook")
+# Claude Code reads a UserPromptSubmit hook's exit status: 0 adds its stdout to the model's context, 2
+# blocks the prompt (and erases it), and any other status is a non-blocking error whose stderr only the
+# user sees. So a brief-hook that cannot help exits HOOK_FAILED with its reason on stderr: the reason
+# never reaches the model, and the prompt always goes on.
+HOOK_FAILED = 1
+
+
+class _HookCommand(TyperCommand):
+    """``brief-hook``'s command: a mistyped option exits ``HOOK_FAILED``, not click's usage status 2,
+    which Claude Code would take as "block this prompt"."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        try:
+            return super().parse_args(ctx, args)
+        except Exception as e:  # Typer's own (vendored) click UsageError: exit_code 2
+            if getattr(e, "exit_code", None) == 2:
+                e.exit_code = HOOK_FAILED  # type: ignore[attr-defined]
+            raise
+
+
+def _hook_failed(why: str, fix: str) -> NoReturn:
+    typer.echo(f"edgewise brief-hook added no evidence to this prompt: {why} {fix}", err=True)
+    raise typer.Exit(HOOK_FAILED)
+
+
+def _brief_grant(path: Path, store: Path) -> Grant:
+    """The hook's grant, loaded and checked to allow brief: a grant that does not would add nothing to
+    every prompt, without a word."""
+    issue = f"edgewise grant issue --agent claude-code --scope <scope file> --store {store} --brief"
+    try:
+        grant = Grant.load(path)
+    except (GrantError, OSError) as e:
+        _hook_failed(_sentence(str(e)), f"Issue one with: {issue}")
+    if "brief" not in grant.tools:
+        _hook_failed(f"the grant {path} does not allow brief.", f"Issue it again with --brief: {issue}")
+    return grant
+
+
+def _sentence(text: str) -> str:
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+@app.command("brief-hook", cls=_HookCommand)
 def brief_hook(
     ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store.")] = Path("data/demo.rl"),
@@ -1101,24 +1170,30 @@ def brief_hook(
 ) -> None:
     """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
     as context, so the model starts with the evidence and needs no tool call. Adds nothing when the
-    prompt names no item of the grant's region, and never blocks the prompt."""
-    import sys
-
+    prompt names no item of the grant's region, and never blocks the prompt: when it cannot help, it
+    says why on stderr, which only you see, and exits 1."""
     from .prebrief import hook_output
     from .walker import Edgewise
 
     if grant is None:
-        _fail("Pass --grant with a grant file issued with --brief.")
-    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
+        _hook_failed("no --grant was given.", "Pass --grant with a grant file issued with --brief.")
+    store = shipped(store)
+    if not store.is_file():
+        _hook_failed(
+            f"there is no store at {store}.",
+            "Run the hook from the folder that holds it, or pass its full path with --store.",
+        )
+    the_grant = _brief_grant(grant, store)
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})  # a refusal exits 1, on stderr
     try:
         payload = json.loads(sys.stdin.read() or "{}")
-        with Edgewise.open(
-            shipped(store), grant=Grant.load(grant), home=Home(home), as_of=as_of, settings=cfg
-        ) as ew:
+        with Edgewise.open(store, grant=the_grant, home=Home(home), as_of=as_of, settings=cfg) as ew:
             out = hook_output(ew, payload if isinstance(payload, dict) else {})
-    except Exception as e:  # a hook that fails must not stop the prompt
-        typer.echo(f"edgewise brief-hook: {type(e).__name__}: {e}", err=True)
-        return
+    except Exception as e:  # a hook that fails must not stop the prompt, nor speak to the model
+        _hook_failed(
+            f"{type(e).__name__}: {_sentence(str(e))}",
+            "Run the hook's command in a terminal, with the same event on stdin, to see it again.",
+        )
     if out:
         typer.echo(out)
 
@@ -1749,6 +1824,48 @@ def _say(line: str) -> None:
     typer.echo(line, err=True)
 
 
+def _demo_file_missing(e: FileNotFoundError) -> NoReturn:
+    """One sentence, not a traceback, when a file the demo is built from is in neither the working folder,
+    the installed package nor the checkout (resources.shipped)."""
+    _fail(
+        f"edgewise demo cannot find {e.filename or e}, which it is built from: run it from the folder you "
+        "cloned, or install the package with pip install <that folder> (a built package carries the file)."
+    )
+
+
+def _demo_ready(the_world: World, path: Path, h: Home) -> Any:
+    """Seed the demo's agents on first run, make sure their grants (and the regions the README grants
+    from) are there, and return the app to serve."""
+    from .demo.seed import ensure_grants, seed, store_regions
+    from .demo.worlds import clock
+    from .hosted import host_app
+
+    started = time.monotonic()
+    sessions = seed(h, path, the_world)
+    if sessions:
+        took = time.monotonic() - started
+        _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
+    grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
+    if the_world.grant_scopes is not None:
+        folder = shipped(the_world.grant_scopes)
+        try:
+            stored = store_regions(h, path, folder)
+        except (RegionError, StoreError, ScopeError, OSError) as e:
+            _say(f"  The regions of {the_world.grant_scopes} were not stored ({e}).")
+        else:
+            if stored:
+                _say(
+                    f"Stored the regions of {len(stored)} scopes in {the_world.grant_scopes}, so grant issue "
+                    "on them works while the demo runs (first run only)."
+                )
+    links = {
+        name: h.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
+        for name, agent in the_world.links.items()
+    }
+    # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
+    return host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
+
+
 @demo_app.callback()
 def demo(
     ctx: typer.Context,
@@ -1768,16 +1885,13 @@ def demo(
     a few walks each, the UI, and MCP links any client can use. No key."""
     if ctx.invoked_subcommand is not None:
         return
-    import time
 
     import uvicorn
 
     from .demo import generate_v2
     from .demo.firstrun import fetch_model, model_of, model_on_disk, quiet_token_nudge
-    from .demo.seed import ensure_grants, seed
     from .demo.worlds import WORLDS, BuildError, build_v2, clock, store_path
     from .embed import EmbedderUnavailable
-    from .hosted import host_app
 
     quiet_token_nudge()
     the_world = WORLDS.get(world)
@@ -1789,6 +1903,8 @@ def demo(
     if not model_on_disk():
         try:
             fetch_model(*model_of(path, Path(generate_v2.SCHEMA_FILE)), _say)
+        except FileNotFoundError as e:
+            _demo_file_missing(e)
         except (EmbedderUnavailable, StoreError, SchemaError, OSError) as e:
             _fail(str(e))
     if not path.is_file():
@@ -1798,23 +1914,16 @@ def demo(
         )
         try:
             took = build_v2(path, _say)
+        except FileNotFoundError as e:
+            _demo_file_missing(e)
         except (BuildError, StoreError, RegionError, SchemaError, ValueError, OSError) as e:
             _fail(f"the world {world} build failed: {e}")
         size = path.stat().st_size / 1e6
         _say(f"Built world {world} in {clock(took)}: {path}, {size:.0f} MB. From now on it starts at once.")
-    h = Home(home)
-    started = time.monotonic()
-    sessions = seed(h, path, the_world)
-    if sessions:
-        took = time.monotonic() - started
-        _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
-    grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
-    links = {
-        name: h.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
-        for name, agent in the_world.links.items()
-    }
-    # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
-    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
+    try:
+        app_ = _demo_ready(the_world, path, Home(home))
+    except FileNotFoundError as e:
+        _demo_file_missing(e)
     base = f"http://127.0.0.1:{port}"
     others = ", ".join(f"--world {w}" for w in WORLDS if w != world)
     _say(
@@ -2432,6 +2541,14 @@ def rules_apply(
         typer.echo(e.preview.report())
         _fail("This text gives an agent more than it had, so nothing was applied. Run again with --widen.")
     except _refusals() as e:
+        if _locked(e):
+            _fail(
+                _busy(
+                    store,
+                    "rules apply (its fences live in the store)",
+                    also=", or, if that server is edgewise ui, apply the same text on its Rules page",
+                )
+            )
         _fail(str(e))
     typer.echo(done.preview.report())
     if done.entry is None:
