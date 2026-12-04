@@ -942,7 +942,8 @@ def build_app(
                 ):
                     why = WITHHELD  # in the stored region, and a fence or the sync keeps it from every reader
                 elif not sees and pair:
-                    why = why_not(graph.paths, pair[0], found.depth, node_id)
+                    walls = regions.fences_for(st, pair[0])
+                    why = why_not(graph.paths, pair[0], found.depth, node_id, walls=walls)
                 rows.append(
                     {
                         "region": rid,
