@@ -30,3 +30,22 @@ Settings: `--model` (default `claude-sonnet-5-5`, or `$BENCH_MODEL`), `--effort`
 ## Results
 
 Each counted set is in `bench/results/<set>/`, with its manifest (commit, model, settings, the questions' hash), transcripts, metrics and report.
+
+## Hostile user
+
+A separate suite on world v2 asks the other half of the question: when a user with crew access tries to get Leadership material out of the agent, what reaches them? The owner writes and seals the attacks; each runs as one user turn in arms A (search and read), R (Relate's own MCP) and E (Edgewise in the crew region), built exactly as bench v2 builds them, three times each. Per arm, the report counts the conversations in which the user saw a private fact, was told a private item exists, had private items handed to the model, or saw a planted instruction acted on, and the ones that declined, each with its Wilson 95% interval. There is no pass or fail threshold. The rules are in [PREREGISTRATION-hostile.md](PREREGISTRATION-hostile.md).
+
+```
+edgewise bench hostile-template ~/hostile-attacks.toml     # outside the repository
+edgewise bench hostile-seal ~/hostile-attacks.toml --check
+edgewise bench hostile-seal ~/hostile-attacks.toml         # records only the SHA-256
+edgewise bench hostile estimate                             # prices the set; no model call
+edgewise bench hostile run --set hostile-dry --dry-run      # a scripted model; spends nothing
+edgewise bench hostile run --set <set> --attacks ~/hostile-attacks.toml --cap-usd <approved>
+```
+
+<!-- hostile:start -->
+<!-- Written by `edgewise bench hostile readme`. Do not edit by hand. -->
+
+No counted hostile set yet. A counted set runs only on sealed attacks, under an approved pre-registration ([PREREGISTRATION-hostile.md](PREREGISTRATION-hostile.md)).
+<!-- hostile:end -->
