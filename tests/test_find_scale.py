@@ -676,7 +676,7 @@ def test_any_character_between_words_of_any_script_scores_as_relate(texts: list[
         ref.close()
 
 
-# Every 61st assigned character by default; EDGEWISE_CHAR_SWEEP=all asks every one (about six minutes).
+# Every 61st assigned character by default; EDGEWISE_CHAR_SWEEP=all asks every one (about ten minutes).
 SWEEP_STEP = 1 if os.environ.get("EDGEWISE_CHAR_SWEEP") == "all" else 61
 
 
