@@ -9,6 +9,7 @@ titles, titles inside other titles and inside words, overlapping occurrences, al
 from __future__ import annotations
 
 import dataclasses
+import pickle
 import random
 import re
 from collections.abc import Iterator
@@ -412,6 +413,11 @@ def test_the_lexicon_carries_its_index() -> None:
     assert same == lex
     assert same.index.candidates("the import timeout") == ["import timeout"]
     assert dataclasses.replace(lex).index.candidates("export timeout") == ["export timeout"]
+    kept = pickle.loads(pickle.dumps(lex, protocol=5))  # a server that keeps its map on disk
+    assert kept == lex
+    assert kept.index.titles is kept.titles
+    assert kept.index.candidates("export timeout") == ["export timeout"]
+    assert kept.index.loose_ids("IMPORT-timeout") == ["Doc:b"]
 
 
 # The bench's region -------------------------------------------------------------------------------------
