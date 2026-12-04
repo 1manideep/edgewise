@@ -45,7 +45,7 @@ $ edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR
 v2-crew: The rule excludes Project:LDR: it is a start node of the exclude, and a region never enters what its exclude reaches.
 ```
 
-On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run). To look before installing anything, [the browser explorer](#the-browser-explorer) runs Relate itself in a browser tab.
+On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run). [The browser explorer](#the-browser-explorer) runs Relate itself in a browser tab, with Node and no Python.
 
 ## Use case
 
@@ -208,11 +208,11 @@ World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 rel
 
 ## The browser explorer
 
-`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server, no key, and nothing to install to use the hosted copy. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
+`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server and no key: the engine runs in the tab. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
 
-Its TypeScript engine is checked call for call against the Python walker: the parity replay compares more than 1,200 calls on every CI run. A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](docs/specs/browser-explorer.md#9-browser-measurements)).
+Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](docs/specs/browser-explorer.md#9-browser-measurements)).
 
-Hosted copy: [[PENDING: GitHub Pages URL, after Mani approves a Pages site]]. Until then, run it locally (Node 22.12 or newer):
+There is no hosted copy yet. Run it locally (Node 22.12 or newer):
 
 ```bash
 cd explorer && npm ci && npm run build && npm run preview
@@ -237,7 +237,7 @@ pip install -e .
 edgewise demo
 ```
 
-`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
+`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co and us.aws.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
 
 **Use it from Claude Code**, with `edgewise demo` running. Add both demo links, each under its own name, so you can ask each the same question and compare:
 
@@ -309,7 +309,7 @@ The key is read from that file and never committed or printed. The provider is A
 - `data/demo-v2.rl` (built on your machine by `edgewise demo`, git-ignored) and `data/demo-v2-graph/` (its committed mirror, one markdown file per node): world v2, the demo's and the bench's world.
 - `data/demo.rl`: the first bench's smaller made-up workspace, world v1 (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships), with the regions of the committed scopes. Every name is invented; see `data/NAMES.md`.
 - `data/demo-graph/`: the same graph as one markdown file per node, so you can browse it on GitHub. `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph.
-- `explorer/public/demo.bundle.json`: the demo store as the browser explorer loads it; CI rebuilds it and fails if it changed.
+- `explorer/public/demo.bundle.json`: the demo store as the browser explorer loads it; a test rebuilds it and fails if it changed (`pytest tests/test_explorer_export.py`).
 - `.edgewise/` (created on first use, git-ignored): agent keys, per-store signing secrets, grants, revocations, the audit log and recorded answers. Move it with `EDGEWISE_HOME`.
 - `bench/results/`: every bench set, pilot or counted, with its transcripts.
 
@@ -455,7 +455,9 @@ pip install -e ".[dev]"
 ruff check src tests && mypy && pytest
 ```
 
-The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. `python scripts/quickstart_check.py` walks the judge's path end to end (demo, both demo grants, protocol v2's five tools over stdio and HTTP); CI runs it on a freshly built wheel.
+The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
+
+There is no CI: GitHub Actions is not used on this repository. Every check above runs on your own machine.
 
 ## License
 

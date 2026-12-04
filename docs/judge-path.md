@@ -5,8 +5,8 @@ macOS, home network). Every number is a wall-clock measurement of one run, not a
 new clone or install, a new virtual environment and a temporary `HOME`. "Cold" means an empty pip cache and an
 empty embedding-model cache; "warm" means both are filled.
 
-The quick start is exercised by `scripts/quickstart_check.py`, which CI runs against the built wheel alone in an
-empty folder (job `fresh-install`). It checks: `edgewise --help`; `edgewise demo` (first run, second run, the UI
+The quick start is exercised by `scripts/quickstart_check.py`, which you run against the built wheel alone in an
+empty folder (`python scripts/quickstart_check.py --workdir <empty folder>`). It checks: `edgewise --help`; `edgewise demo` (first run, second run, the UI
 page and its script at `/`, `/api/agents`); the Claude Code line (`edgewise serve --store data/demo.rl --grant
 ...`) over stdio with both demo grants, listing protocol v2's five tools and walking one question through all
 of them (`find`, `walk` along `BLOCKS`, `path`, `answer`, `why`), and checking that the scoped grant is refused
@@ -58,8 +58,8 @@ embedding model (64 MB, `~/.cache/edgewise/fastembed`, matching the README). The
 11 MB demo store and the committed bench results), the sdist 6.2 MB. The pip install time moves a lot between
 runs because it is network bound (the clone path was 66 s once and 22 s on the next cold-pip run).
 
-CI log: the `fresh-install` job prints the same step times on Linux, for Python 3.11 and 3.13, with no model
-cache, so the cold start of a judge's first `edgewise demo` is in the log of every push.
+There is no CI log to compare with: the repository has no CI. To time your own machine, run
+`python scripts/quickstart_check.py --workdir <empty folder>`; it prints each step's seconds.
 
 ## Where the README no longer matches the code
 
