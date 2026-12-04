@@ -869,7 +869,8 @@ def test_store_source_names_members_only_in_a_walk_region(tmp_path: Path) -> Non
     """A region that keeps part of a label: the store source answers with members only, for ids, columns
     and links, even where a link leaves the region (the query joins SEES and the result is cut again)."""
     w = sample_world()
-    w.link("BLOCKS", "Ticket:LDR-1", "Ticket:ATL-1")
+    w.link("BLOCKS", "Ticket:LDR-1", "Ticket:ATL-1")  # into the region
+    w.link("BLOCKS", "Ticket:ATL-2", "Ticket:LDR-1")  # out of it
     path = build(tmp_path / "walk.rl", w)
     walk = compile_scope(
         Scope.from_toml(
