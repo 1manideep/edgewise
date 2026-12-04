@@ -1264,17 +1264,18 @@ class Edgewise:
         combine = self._combine_cypher(plan)
         if how == "combine" and combine is None:
             raise EdgewiseError("COMBINE cannot fuse this search exactly.")
-        if combine is not None and how != "cypher":
-            cypher, fused_by = combine, "combine"
-        else:
-            cypher, fused_by = query.hybrid_search(self.scope, plan.meaning, plan.keyword), "cypher"
-        params: dict[str, Any] = {"k": depth, "c": RRF_K}
-        if plan.meaning:
-            params["v"] = plan.vector
-        if plan.keyword:
-            params["q"] = query.keyword_query(plan.terms)
         try:
-            rows = index.run(_labels_of(plan), cypher, params)
+            if combine is not None and how != "cypher":
+                fused_by = "combine"
+                params: dict[str, Any] = {"k": depth, "c": RRF_K, "q": query.keyword_query(plan.terms)}
+                if plan.meaning:
+                    params["v"] = plan.vector
+                rows = index.run(_labels_of(plan), combine, params)
+            else:
+                # query.hybrid_search's statement; its keyword arms come from the index's postings
+                # (region_index.RegionIndex.hybrid), the fusion is still one statement in Relate.
+                fused_by = "cypher"
+                rows = index.hybrid(plan.meaning, plan.keyword, plan.vector, plan.terms, depth, RRF_K)
         except relate.ProgrammingError:
             return None
         if any(str(row["id"]) not in self.members for row in rows):
@@ -1330,12 +1331,11 @@ class Edgewise:
     def _keyword(
         self, label: str, prop: str, terms: list[str], depth: int, index: RegionIndex | None = None
     ) -> list[dict[str, Any]]:
-        cypher = query.fulltext_search(self.scope, label, prop)
         on = index or self._index
         assert on is not None
 
         def search(words: list[str], k: int) -> list[dict[str, Any]]:
-            return on.run([label], cypher, {"q": query.keyword_query(words), "k": k})
+            return on.keyword(label, prop, words, k)  # query.fulltext_search's rows, from the postings
 
         try:
             return search(terms, depth)
