@@ -541,7 +541,9 @@ def _finished_sets(bench_dir: Path) -> list[tuple[str, Path, dict[str, Any]]]:
 def bench_default(bench_dir: Path | None) -> dict[str, Any]:
     """The set the Bench screen opens on, in this order:
 
-    1. the newest counted world-v2 set, once one exists. Its report is the result (it has no v1
+    1. a counted world-v2 set, once one exists: of those on the model the bars are judged on, the one
+       that compares the most arms (the full comparison, not a side-by-side of a few arms), the newest
+       if two tie; any counted set when none is on that model. Its report is the result (it has no v1
        ``summary.json``), so it goes out as the report alone, with each figure named by its file;
     2. else the newest public bench set: a v1 set that is not the Pawl simulation;
     3. else the newest finished set of any kind with a summary, as before.
@@ -550,13 +552,20 @@ def bench_default(bench_dir: Path | None) -> dict[str, Any]:
     if bench_dir is None or not bench_dir.is_dir():
         return {"summary": None}
     sets = _finished_sets(bench_dir)
-    counted = [
-        root
+    from .bench.score_v2 import PRIMARY_MODEL
+
+    found = [
+        (root, meta)
         for _, root, meta in sets
         if str(meta.get("format", "")).startswith(V2_FORMAT)
         and meta.get("kind") == "counted"
         and (root / "report.md").exists()
     ]
+    primary = [
+        (root, meta) for root, meta in found if (meta.get("provider") or {}).get("model") == PRIMARY_MODEL
+    ]
+    # sorted is stable and the sets come newest first, so of equal arm counts the newest leads
+    counted = [root for root, meta in sorted(primary or found, key=lambda f: -len(f[1].get("arms") or {}))]
     if counted:
         where = f"bench/results/{counted[0].name}"
         text = FIGURE.sub(

@@ -181,10 +181,31 @@ def test_with_no_public_set_the_newest_set_with_a_summary_opens(tmp_path: Path) 
     assert bench_default(bench)["set"] == "pawl-followup"
 
 
-def test_the_shipped_bench_opens_on_the_public_bench() -> None:
+def test_the_bench_opens_on_the_full_comparison_on_the_primary_model(tmp_path: Path) -> None:
+    """A newer run on a secondary model, or a newer side-by-side of fewer arms, never takes the
+    Bench's first screen from the full comparison on the model the bars are judged on."""
+    bench = tmp_path / "bench"
+    v2 = {"format": "edgewise-bench-v2-run/1", "kind": "counted"}
+    seven: dict[str, object] = {arm: {} for arm in "PEBRAGF"}
+
+    def run(name: str, model: str, arms: dict[str, object], finished: str) -> None:
+        meta = {**v2, "provider": {"model": model}, "arms": arms, "finished": finished}
+        _bench_set(bench, name, meta, summary=False)
+
+    run("haiku-only", "claude-haiku-5-5", seven, "2026-12-04T00:35:00+00:00")
+    assert bench_default(bench)["set"] == "haiku-only"  # no run on the primary model yet
+    run("full", "claude-sonnet-5-5", seven, "2026-12-04T00:01:00+00:00")
+    run("haiku-later", "claude-haiku-5-5", seven, "2026-12-04T02:00:00+00:00")
+    run("side-by-side", "claude-sonnet-5-5", {arm: {} for arm in "PEN"}, "2026-12-04T01:42:00+00:00")
+    assert bench_default(bench)["set"] == "full"
+    run("full-again", "claude-sonnet-5-5", seven, "2026-12-05T00:00:00+00:00")
+    assert bench_default(bench)["set"] == "full-again"
+
+
+def test_the_shipped_bench_opens_on_the_counted_primary_run() -> None:
     shown = bench_default(ROOT / "bench" / "results")
-    assert shown["set"].startswith("public-")
-    assert "pawl" not in shown["set"]
+    assert shown["set"] == "counted-test-2026-12-03"
+    assert shown["world"] == "v2"
 
 
 def test_events_stream_starts_with_hello(client: tuple[TestClient, Home]) -> None:
