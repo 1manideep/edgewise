@@ -19,6 +19,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from .idlist import MAX_IN_LIST, run_chunked
+
 Edge = tuple[str, str, str]
 # One link found at one level: the frontier node, the link as (from id, type, to id), and the node it
 # reaches.
@@ -85,7 +87,8 @@ def expander(
             return []
         if by_id and not first:
             cypher = template(None, leave, arrive, wanted, back=back, first=False, ids=True)
-            params: dict[str, Any] = {"f": [own[node_id] for node_id in frontier]}
+            params: dict[str, Any] = {}
+            by_own = [own[node_id] for node_id in frontier]
         else:
             groups: dict[str, list[str]] = {}
             for node_id in frontier:
@@ -100,7 +103,15 @@ def expander(
                 names, leave, arrive, wanted, back=back, first=first, **({"ids": True} if by_id else {})
             )
         found: list[Row] = []
-        for r in run(cypher, params):
+        if by_id and not first:
+            rows = run_chunked(run, cypher, params, "f", by_own)
+            if (
+                len(by_own) > MAX_IN_LIST
+            ):  # pieces interleave the two directions: regroup as one statement does
+                rows.sort(key=lambda r: not r["out"])
+        else:
+            rows = run(cypher, params)
+        for r in rows:
             here, rel, there = str(r["h"]), str(r["t"]), str(r["n"])
             if by_id:
                 own[there] = r["i"]
