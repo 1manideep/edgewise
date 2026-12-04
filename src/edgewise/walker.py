@@ -279,6 +279,8 @@ class _CallLife:
     redirects: list[tuple[str, str | None]] = field(default_factory=list)
     skipped: int = 0
     history: bool = False
+    pin: str | None = None
+    conflicts: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -719,6 +721,10 @@ class Edgewise:
             body["redirects"] = [[old, new] for old, new in life.redirects]
         if life.skipped:
             body["skipped"] = life.skipped
+        if life.pin is not None:
+            body["pin"] = life.pin
+        if life.conflicts:
+            body["conflicts"] = [list(pair) for pair in life.conflicts]
         if lv.lens_name is not None:
             body["lens"] = self._lens_digest(lv.lens_name)
         if self._as_of is not None:
@@ -767,7 +773,7 @@ class Edgewise:
         if not s.announced and not s.ended:
             result.opening = self.opening
             s.announced = True
-            if self._lv is not None and self._lv.lens_name is not None:
+            if self._lv is not None and self._lv.lens_name is not None and tool != "brief":
                 lens = lens_line(self._lv.lens_name)
                 result.message = f"{lens} {result.message}" if result.message else lens
         step = s.steps[-1]
@@ -1671,10 +1677,9 @@ class Edgewise:
             raise EdgewiseError("keys must be a list of item keys.")
         history = _history(history)
         wanted = sorted(self._types(types)) if types else []
-        searched: list[_Hits] = []
-        search: Callable[[str], str | None] = self._top_hit
+        search: Callable[[str], str | briefing.Hit | None] = self._top_hit
         if self._lv is not None:
-            search = partial(self._life_top_hit, history=history, out=searched)
+            search = partial(self._life_top_hit, history=history)
         rec = self._rec
         rec.stage("engine")
         b = self._briefer_for(history).brief(
@@ -1683,6 +1688,7 @@ class Edgewise:
             types=wanted,
             fields=self._field_values,
             search=search,
+            announce=not s.announced,
         )
         rec.stage("fields")
         mark = self._mark(s)
@@ -1692,7 +1698,8 @@ class Edgewise:
         s.items_used += min(len(nodes), s.items_left)
         s.chars_used += min(len(b.text), s.chars_left)
         spent = self._record(s, "brief", [v.id for v in nodes], b.edges, mark, False)
-        lines = self._brief_lines(s, searched, {v.id for v in nodes}, history) if self._lv else []
+        if self._lv is not None:
+            self._brief_life(s, b, history)
         return BriefResult(
             session_id=s.id,
             text=b.text,
@@ -1701,34 +1708,38 @@ class Edgewise:
             edges=b.edges,
             budget=s.budget,
             spent=spent,
-            message=" ".join(lines) or None,
         )
 
-    def _life_top_hit(self, question: str, *, history: bool, out: list[_Hits]) -> str | None:
+    def _life_top_hit(self, question: str, *, history: bool) -> briefing.Hit | None:
         """``_top_hit`` under the view: the top live hit, or the successor a pointer hit stands for."""
         hits = self._life_search(question, sorted(self.scope.labels), 1, history)
-        out.append(hits)
-        return hits.ids[0] if hits.ids else None
+        if not hits.ids:
+            return None
+        top = hits.ids[0]
+        old = next((o for o, n in hits.pointed if n == top), None)
+        return briefing.Hit(top, hits.via.get(top, "search"), old)
 
-    def _brief_lines(self, s: Session, searched: list[_Hits], shown: set[str], history: bool) -> list[str]:
-        """The redirect line for a search anchor that stood for an outdated hit, when the brief shows it.
-        The brief's own text (``brief.py``) holds every other lifecycle line."""
+    def _brief_life(self, s: Session, b: briefing.Brief, history: bool) -> None:
+        """What a brief under a view tells the receipt and the trace: how each anchor was found, the
+        redirects and dead items its text names (each becomes one this question returned), the outdated items
+        it skipped, its pin and its conflict pairs, and the shortcuts it used. The lines themselves are in the
+        brief's text (``brief.py``)."""
         life, rec = self._call_life, self._rec
         assert life is not None
         life.history = history
-        lines: list[str] = []
-        for hits in searched:
-            if rec.on:
-                for node_id in hits.ids:
-                    rec.anchor(node_id, hits.via.get(node_id, "search"))
-            for old, new in hits.pointed:
-                if new not in shown or (old, new) in life.redirects:
-                    continue
-                lines.append(self._outdated_line(old))
-                life.redirects.append((old, new))
-                rec.redirect(old, new)
-                s.seen.add(old)
-        return lines
+        for node_id, how in b.anchors:
+            rec.anchor(node_id, how)
+        for old, new in b.redirects:
+            life.redirects.append((old, new))
+            rec.redirect(old, new)
+            s.seen.add(old)
+        if b.skipped:
+            life.skipped += b.skipped
+            rec.skipped(b.skipped)
+        life.pin = b.pin
+        life.conflicts.extend(b.conflicts)
+        for name, src, dst, via in b.shortcuts:
+            rec.shortcut(name, src, dst, via)
 
     @property
     def briefer(self) -> briefing.Briefer:
@@ -1744,12 +1755,41 @@ class Edgewise:
             return self._briefer
         if history:
             if self._history_briefer is None:
-                graph = self._region_graph().for_view(lv).for_history()
-                self._history_briefer = self._make_briefer(graph, lv.in_lens)
+                self._history_briefer = self._life_briefer(lv, True)
             return self._history_briefer
         if self._live_briefer is None:
-            self._live_briefer = self._make_briefer(self._region_graph().for_view(lv), lv.keeps)
+            self._live_briefer = self._life_briefer(lv, False)
         return self._live_briefer
+
+    def _life_briefer(self, lv: LifeView, history: bool) -> briefing.Briefer:
+        """The brief's engine under a view: the plain graph cut to what the view keeps and given its
+        shortcuts (cached per region and view in ``brief.py``), the lexicon with the redirect table, and the
+        settings that shape the lines."""
+        s = self._settings
+        graph = self._region_graph()
+        words = {
+            name: s.get_str(f"badges.words.{name}")
+            for name in ("truth", "verified", "draft", "decision", "outdated")
+        }
+        return briefing.Briefer.for_view(
+            graph,
+            lv,
+            self._titles,
+            schema_types=tuple(self.store.schema.relationships),
+            allowed_types=tuple(t for t in self.store.schema.relationships if t in self.scope.all_types),
+            labels=tuple(label for label in self.store.schema.labels if label in self.scope.labels),
+            ends={
+                t: (frozenset(spec.from_), frozenset(spec.to))
+                for t, spec in self.store.schema.relationships.items()
+            },
+            history=history,
+            date_format=self._date_format,
+            skipped_line=self._skipped_line,
+            badges=s.get_bool("badges.show_in_brief"),
+            badge_words=words,
+            max_fanout=s.get_int("shortcuts.max_fanout"),
+            max_steps=s.get_int("shortcuts.max_steps"),
+        )
 
     def _region_graph(self) -> connect.RegionGraph:
         """The region's plain graph and its members' titles, read once per set of members."""
