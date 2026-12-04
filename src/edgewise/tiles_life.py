@@ -55,7 +55,8 @@ from . import brief as briefing
 from . import query, tiles, tiles_build
 from .brief import Lexicon
 from .connect import BASE_COST, DEFAULT_BASE, MAX_SHORTCUT_LEGS
-from .lifecycle.facts import canonical, sha256
+from .lifecycle.facts import Fact, canonical, sha256
+from .lifecycle.resolve import LifeSettings
 from .lifecycle.view import LifeView, Shortcut
 from .tiles import MAP_NAME, TileError, TileMap
 from .tiles_build import BuildReport, Costs, Item, Rows, Source
@@ -311,6 +312,7 @@ class LifeSource:
         self._members = [i for i in members if i not in drop] if drop else list(members)
         self._kept = frozenset(self._members)
         self.old_gists: dict[str, str] = {}
+        self._base: frozenset[str] | None = None
 
     def _has(self, node_id: str) -> bool:
         k = bisect.bisect_left(self._all, node_id)
@@ -345,12 +347,11 @@ class LifeSource:
     def forbidden(self) -> frozenset[str]:
         """What no tile of this source may hold: what the scope excludes, what a fence took out, and what
         the view masks."""
-        base: frozenset[str] = frozenset()
-        excluded = getattr(self.inner, "excluded", None)
-        if callable(excluded):
-            base = frozenset(excluded())
+        if self._base is None:
+            excluded = getattr(self.inner, "excluded", None)
+            self._base = frozenset(excluded()) if callable(excluded) else frozenset()
         gone = self.fenced_taken | self.lens_out | (self.outdated if self.mode == "live" else frozenset())
-        return base | gone
+        return self._base | gone
 
 
 # What the gate checks ---------------------------------------------------------------------------------------
@@ -790,6 +791,26 @@ class HistoryExtras:
         return {}
 
 
+def view_for(
+    source: Source,
+    facts: Iterable[Fact],
+    *,
+    fenced: Iterable[str] = (),
+    as_of: str | None = None,
+    lens: str | None = None,
+    settings: LifeSettings | None = None,
+) -> LifeView:
+    """The ``LifeView`` of ``source``'s region from lifecycle facts alone (no store, no home): for a world in
+    files, whose facts (``replaced_by``, ``status``, ``expires`` ...) are read from a file beside its nodes
+    and links. Facts about a fenced item, or one the region lacks, are dropped, as the resolver drops them;
+    ``as_of`` is the instant the view is for (default: now)."""
+    from .lifecycle.facts import as_of_instant
+    from .lifecycle.resolve import compute
+
+    members = frozenset(source.members()) - frozenset(fenced)
+    return compute(source.scope.region_id, members, facts, as_of_instant(as_of), lens=lens, settings=settings)
+
+
 def build_with_life(
     source: Source,
     root: Path,
@@ -1170,4 +1191,5 @@ __all__ = [
     "open_life",
     "parse_pattern",
     "shortcut_digest",
+    "view_for",
 ]

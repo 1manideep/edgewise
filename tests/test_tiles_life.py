@@ -1284,3 +1284,50 @@ def test_v2_redirects_and_names_match_the_views_successors(v2: V2) -> None:
         assert v2.old[3] in life.outdated_named(key)
     finally:
         tb.close()
+
+
+# A world in files: the view from facts alone ----------------------------------------------------------------
+
+
+def note_fact(seq: int, subject: str, field: str, value: str, at: str = "2026-11-10") -> Any:
+    from edgewise.lifecycle.facts import Fact
+
+    return Fact(seq, "note", "notes/a.md", subject, field, "set", value, at, "notes/a.md")
+
+
+def test_a_world_in_files_gets_its_view_from_facts_and_serves_redirects(tmp_path: Path) -> None:
+    """The duplicate-question shape: a ``replaced_by`` note fact per duplicate, a chain among them, one into a
+    fence, one about an item the region lacks, and an owner who has not heard of any of it."""
+    src = open_world(tmp_path / "w", tickets=30, seed=36, canary=[3, 8])
+    facts = [
+        note_fact(1, ticket(1), "replaced_by", ticket(2)),
+        note_fact(2, ticket(2), "replaced_by", ticket(3), "2026-11-12"),
+        note_fact(3, ticket(4), "replaced_by", ticket(8)),  # into a fence
+        note_fact(4, ticket(5), "replaced_by", "Ticket:NOWHERE-1"),  # a target the region lacks
+        note_fact(5, "Ticket:NOWHERE-2", "replaced_by", ticket(6)),  # a subject the region lacks
+        note_fact(6, ticket(8), "replaced_by", ticket(9)),  # a fact about a fenced item
+    ]
+    view = tiles_life.view_for(src, facts, fenced=[ticket(8)], as_of="2026-12-01")
+    assert view is not LifeView.EMPTY
+    assert view.region_id == src.scope.region_id
+    tiles_life.build_with_life(
+        src, tmp_path / "r", view=view, fenced=[ticket(8)], items_per_tile=16, hub_chunk=24
+    )
+    tb = serve(tmp_path / "r", src.scope, view=view, fenced={ticket(8)})
+    try:
+        life = tb.life
+        assert life is not None
+        assert life.pointer(ticket(1)) == tiles_life.Pointer(ticket(3), "2026-11-10")  # chain: the end
+        assert life.pointer(ticket(2)) == tiles_life.Pointer(ticket(3), "2026-11-12")
+        assert life.pointer(ticket(4)) == tiles_life.Pointer(
+            None, "2026-11-10"
+        )  # into a fence: plain outdated
+        assert life.pointer(ticket(5)) == tiles_life.Pointer(
+            None, "2026-11-10"
+        )  # to a stranger: plain outdated
+        assert set(life.pointers) == {ticket(1), ticket(2), ticket(4), ticket(5)}
+        assert tb._search("Tell me about BIG-1") == ticket(3)
+        assert tb._search("Tell me about BIG-4") is None
+    finally:
+        tb.close()
+    assert scan(tiles.resolve_set(tmp_path / "r"), [ticket(8), canary_text(8), "NOWHERE"]) == {}

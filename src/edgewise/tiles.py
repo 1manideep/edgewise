@@ -833,6 +833,7 @@ class TiledBriefs:
         embedder: Embedder | None = None,
         view: LifeView | None = None,
         fenced: Collection[str] | None = None,
+        overlay_max: int = 1000,
     ) -> None:
         """``view`` is the region's current ``LifeView`` and ``fenced`` what the store's fences keep out of
         it now (``region.fences_for``). A set built under no lifecycle and served with neither is the plain
@@ -843,12 +844,12 @@ class TiledBriefs:
         check_binding(self.m, scope, store_id=store_id)
         self.scope = scope
         self.embedder = embedder
-        self._args = (budget_mb, store_id, verify, embedder, view, fenced)
+        self._args = (budget_mb, store_id, verify, embedder, view, fenced, overlay_max)
         self.life: TileLife | None = None
         if view is not None or fenced or self.m.life_header is not None:
             from . import tiles_life
 
-            self.life = tiles_life.open_life(self.root, self.m, scope, view, fenced)
+            self.life = tiles_life.open_life(self.root, self.m, scope, view, fenced, overlay_max=overlay_max)
         self._hist: TiledBriefs | None = None
         self.cache = TileCache(self.root, self.m, self._walkable, int(budget_mb * 2**20), verify=verify)
         m = self.m
@@ -943,7 +944,7 @@ class TiledBriefs:
                 raise TileError(tiles_life.HISTORY_BEHIND)
             return self
         folder = tiles_life.history_root(life)
-        budget_mb, store_id, verify, embedder, view, fenced = self._args
+        budget_mb, store_id, verify, embedder, view, fenced, overlay_max = self._args
         hist = TiledBriefs(
             folder,
             self.scope,
@@ -953,6 +954,7 @@ class TiledBriefs:
             embedder=embedder,
             view=view,
             fenced=fenced,
+            overlay_max=overlay_max,
         )
         try:
             tiles_life.check_history(life, hist.m, folder)
