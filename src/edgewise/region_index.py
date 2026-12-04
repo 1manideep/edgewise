@@ -582,7 +582,7 @@ def _charset(chars: Iterable[str]) -> str:
 
 _CHARS = _Chars()
 _ASCII_LOWER = frozenset(chr(c) for c in range(128) if not "A" <= chr(c) <= "Z")
-_BLOCK = 20_000  # documents tokenized at a time, so the build's transients stay small at any size
+_BLOCK = 1_000  # members tokenized at a time: the build's transients stay small (under 50 MB) at any size
 
 
 @functools.lru_cache(maxsize=1 << 18)

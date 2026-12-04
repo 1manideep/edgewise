@@ -417,6 +417,29 @@ def test_every_keyword_arm_returns_the_reference_rows(
         ref.close()
 
 
+@settings(max_examples=300, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(region=regions(), terms=terms_of, k=st.integers(1, 30), block=st.integers(1, 4))
+def test_postings_built_in_blocks_of_any_size_return_the_reference_rows(
+    region: tuple[dict[str, list[dict[str, Any]]], Mask | None, int], terms: list[str], k: int, block: int
+) -> None:
+    """The build tokenizes ``region_index._BLOCK`` members at a time; with blocks of one to four members,
+    every region here spans several, and every keyword arm still returns the reference's rows."""
+    rows, mask, _ = region
+    if not terms:
+        return
+    with mock.patch.object(region_index, "_BLOCK", block):
+        new, ref = _pair(rows, mask)
+        try:
+            for label in LABELS:
+                for prop in SC.search_props(label):
+                    got = _rows(lambda: new.keyword(label, prop, terms, k))  # noqa: B023
+                    want = _rows(lambda: ref.keyword(label, prop, terms, k))  # noqa: B023
+                    assert got == want, (label, prop, terms, k, block)
+        finally:
+            new.close()
+            ref.close()
+
+
 @settings(max_examples=400, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(region=regions(), terms=terms_of, k=st.integers(1, 30), shape=st.integers(0, 3))
 def test_every_fused_search_returns_the_reference_rows(
