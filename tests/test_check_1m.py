@@ -186,6 +186,8 @@ def test_world_v2_end_to_end_at_scale_one(tmp_path: Path) -> None:
     walker = _phase(out, "walker")
     assert walker["members"] == world["members"]
     assert walker["brief_ms"]["n"] == 30
+    # A member's own title finds something (each find is a new question, not one long session).
+    assert walker["find_title_hits"]["zero"] == 0, walker["find_title_hits"]
     cmp = _phase(out, "compare")
     assert cmp["walker_vs_tiles"]["same"] == 30, cmp
     # A rerun skips the finished phases.
@@ -323,6 +325,7 @@ def test_hubs_measures_the_busiest_and_median_members(tmp_path: Path) -> None:
     for a in h["anchors"]:
         assert sum(a["connect_status"].values()) == c1m.HUB_TARGETS
     assert h["busiest_summary"]["anchors"] == len(busiest)
+    assert all(a["find_hits"] > 0 for a in h["anchors"]), [a["find_hits"] for a in h["anchors"]]
 
 
 def test_duplicate_chains_follow_links_and_catch_cycles() -> None:

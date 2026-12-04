@@ -831,6 +831,12 @@ def phase_serve(out: Path, spec: dict[str, Any], root_name: str = "tiles") -> di
 # Phase: walker (the full store under a grant) -----------------------------------------------------------
 
 
+def fresh_find(ew: Any, text: str) -> Any:
+    """``find`` as the first call of a new question, as an agent makes it: one session holds a budget
+    of items, and calls past it come back empty, which would measure the budget, not the search."""
+    return ew.find(text, session=ew.start(client=AGENT))
+
+
 def phase_walker(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     from edgewise import prebrief
     from edgewise.grants import Home, grant_for_store
@@ -876,7 +882,7 @@ def phase_walker(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
             hits: list[int] = []
             for k, (_, q) in enumerate(qs):
                 c = Clock()
-                res = ew.find(q[:200])
+                res = fresh_find(ew, q[:200])
                 took = (time.perf_counter() - c.t0) * 1000
                 if k == 0:
                     r["first_find_ms"] = round(took, 1)
@@ -895,7 +901,7 @@ def phase_walker(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
             thits: list[int] = []
             for t in titled:
                 c = Clock()
-                res = ew.find(t[:200])
+                res = fresh_find(ew, t[:200])
                 tms.append((time.perf_counter() - c.t0) * 1000)
                 thits.append(len(getattr(res, "nodes", []) or []))
             r["find_title_ms"] = spread(tms)
@@ -988,7 +994,7 @@ def phase_hubs(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
                 name = lex.gists[node][:160]
                 row: dict[str, Any] = {"group": group, "id": node, "degree": g.degree[u], "hub": g.hub[u]}
                 t0 = time.perf_counter()
-                found = ew.find(name)
+                found = fresh_find(ew, name)
                 row["find_ms"] = round((time.perf_counter() - t0) * 1000, 1)
                 ids = [v.id for v in (getattr(found, "nodes", None) or [])]
                 row["find_hits"] = len(ids)
