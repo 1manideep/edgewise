@@ -1,7 +1,10 @@
 // Measure the built page in headless Chromium: bytes over the wire, time until the engine is ready,
 // time for the first full walk, when the night sky is drawn, and screenshots. Run `npm run build` first.
 //
-//   node scripts/measure.mjs [--runs 3] [--shots DIR] [--port 8860]
+//   node scripts/measure.mjs [--runs 3] [--shots DIR] [--port 8860] [--world relate]
+//
+// With --world the page opens that world (`?world=relate`). A world without written questions has no
+// first walk to time; its screenshots show a walk by hand instead.
 //
 // The page is served from dist/ by a small static server that gzips text and wasm and sends a
 // ten-minute cache header, close to what GitHub Pages does. Each profile loads the page cold (a new
@@ -24,6 +27,7 @@ const opt = (name, fallback) => {
 const RUNS = Number(opt("runs", "3"));
 const PORT = Number(opt("port", "8860"));
 const SHOTS = resolve(opt("shots", join(HERE, "../shots")));
+const WORLD = opt("world", null);
 
 if (!existsSync(join(DIST, "index.html"))) {
   console.error("No dist/index.html: run `npm run build` first.");
@@ -66,6 +70,13 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
 const URL_ = `http://127.0.0.1:${PORT}/`;
+/** The page's address with these parameters, in the chosen world. */
+const at = (params = {}) => {
+  const query = new URLSearchParams({ ...(WORLD ? { world: WORLD } : {}), ...params }).toString();
+  return query ? `${URL_}?${query}` : URL_;
+};
+/** Whether the open page has written questions to walk. */
+const hasQuestions = async (page) => (await page.locator("#question option").count()) > 0;
 
 const PROFILES = [
   { name: "local", conditions: null },
@@ -93,7 +104,7 @@ async function coldLoad(browser, profile) {
     if (sizes) bytes.set(request.url(), sizes.responseBodySize + sizes.responseHeadersSize);
   });
   const t0 = Date.now();
-  await page.goto(URL_);
+  await page.goto(at());
   await page.waitForSelector("body[data-ready=true]", { timeout: 120_000 });
   const wall = Date.now() - t0;
   const nav = await page.evaluate(() => {
@@ -101,11 +112,15 @@ async function coldLoad(browser, profile) {
     return { ready: performance.now(), dcl: n ? n.domContentLoadedEventEnd : 0, timings: window.explorerTimings };
   });
   // First walk: press Walk and wait for the why path. Reduced motion takes out the pauses between calls.
-  const w0 = await page.evaluate(() => performance.now());
-  await page.click("#walk");
-  await page.waitForSelector("#why blockquote", { timeout: 60_000 });
-  const walk = (await page.evaluate(() => performance.now())) - w0;
-  const calls = await page.locator("#log > li").count();
+  let walk = null;
+  let calls = 0;
+  if (await hasQuestions(page)) {
+    const w0 = await page.evaluate(() => performance.now());
+    await page.click("#walk");
+    await page.waitForSelector("#why blockquote", { timeout: 60_000 });
+    walk = (await page.evaluate(() => performance.now())) - w0;
+    calls = await page.locator("#log > li").count();
+  }
   // The sky loads on its own after the page is ready; the walk above never waits for it.
   await page.waitForSelector("body[data-sky]", { timeout: 60_000 });
   const sky = await page.evaluate(() => ({ kind: document.body.dataset.sky, at: window.explorerTimings.sky }));
@@ -119,6 +134,10 @@ async function coldLoad(browser, profile) {
 }
 
 async function shots(browser) {
+  return WORLD ? worldShots(browser) : demoShots(browser);
+}
+
+async function demoShots(browser) {
   mkdirSync(SHOTS, { recursive: true });
   const out = [];
   const desktop = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
@@ -181,6 +200,58 @@ async function shots(browser) {
   return { files: out.map((f) => join(SHOTS, f)), errors, phoneOverflow: overflow, fallback };
 }
 
+/** Another world's page: ready, a walk by hand from a node outside the scope (refused), the phone width,
+ * and the ledger without WebGL 2. */
+async function worldShots(browser) {
+  mkdirSync(SHOTS, { recursive: true });
+  const out = [];
+  const errors = [];
+  const listen = (page) => {
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  };
+  const desktop = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
+  const page = await desktop.newPage();
+  listen(page);
+  await page.goto(at());
+  await page.waitForSelector("body[data-sky]", { timeout: 120_000 });
+  await page.screenshot({ path: join(SHOTS, `${WORLD}-1-ready.png`) });
+  out.push(`${WORLD}-1-ready.png`);
+  await page.locator(".outside button").first().click();
+  await page.click(".actions button:text-is('Walk')");
+  await page.waitForSelector(".call.is-refused");
+  await page.screenshot({ path: join(SHOTS, `${WORLD}-2-refused.png`), fullPage: true });
+  out.push(`${WORLD}-2-refused.png`);
+  await desktop.close();
+
+  const phone = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const mobile = await phone.newPage();
+  listen(mobile);
+  await mobile.goto(at());
+  await mobile.waitForSelector("body[data-sky]", { timeout: 120_000 });
+  const overflow = await mobile.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) - 390);
+  await mobile.screenshot({ path: join(SHOTS, `${WORLD}-3-phone.png`), fullPage: true });
+  out.push(`${WORLD}-3-phone.png`);
+  await phone.close();
+
+  const plain = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 } });
+  await plain.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...rest);
+    };
+  });
+  const ledger = await plain.newPage();
+  listen(ledger);
+  await ledger.goto(at());
+  await ledger.waitForSelector("body[data-sky]", { timeout: 120_000 });
+  const fallback = await ledger.evaluate(() => document.body.dataset.sky);
+  await ledger.screenshot({ path: join(SHOTS, `${WORLD}-4-ledger.png`), fullPage: true });
+  out.push(`${WORLD}-4-ledger.png`);
+  await plain.close();
+  return { files: out.map((f) => join(SHOTS, f)), errors, phoneOverflow: overflow, fallback };
+}
+
 async function firstQuestion(page) {
   await page.goto(URL_);
   await page.waitForSelector("body[data-ready=true]");
@@ -217,7 +288,7 @@ try {
       wasm_ms: Math.round(median(runs.map((r) => r.timings.wasm))),
       bundle_ms: Math.round(median(runs.map((r) => r.timings.bundle))),
       load_ms: Math.round(median(runs.map((r) => r.timings.load))),
-      first_walk_ms: Math.round(median(runs.map((r) => r.walk))),
+      first_walk_ms: runs[0].walk === null ? null : Math.round(median(runs.map((r) => r.walk))),
       first_walk_calls: runs[0].calls,
       sky: runs[0].sky.kind,
       sky_after_ready_ms: Math.round(median(runs.map((r) => r.sky.at - r.ready))),
@@ -235,5 +306,8 @@ try {
   server.close();
 }
 mkdirSync(SHOTS, { recursive: true });
-writeFileSync(join(SHOTS, "measure.json"), `${JSON.stringify({ chromium: chromium.name(), renderer, at: new Date().toISOString(), results }, null, 2)}\n`);
+writeFileSync(
+  join(SHOTS, WORLD ? `measure-${WORLD}.json` : "measure.json"),
+  `${JSON.stringify({ chromium: chromium.name(), renderer, world: WORLD ?? "demo", at: new Date().toISOString(), results }, null, 2)}\n`,
+);
 if (results.shots.errors.length || results.shots.phoneOverflow > 0 || results.shots.fallback !== "ledger") process.exitCode = 1;

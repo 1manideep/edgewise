@@ -187,6 +187,32 @@ The same page before the night sky, on the same browser: ready in 333 ms, 909 ms
 
 The page works the same at phone width (390 px, no sideways scroll), with reduced motion, and without WebGL 2 (the ledger fills the sky slot; the script checks this with WebGL 2 switched off). No console errors in any run. Screenshots go to `explorer/shots/` (not committed).
 
+### Other worlds
+
+The same page opens two larger worlds by URL: `?world=relate` (the relate world, built from the public relatedb/relate repository; see `data/relate-repo/PLANTED.md`) and `?world=v2` (world v2). Without the parameter, or with any other value, it opens the invented demo exactly as before. There is no new control. Neither world has written questions, so the question field is hidden, Walk and Step have nothing queued, and the page says "Walk by hand: pick a star, or find something."; find, a star, the calls list and the receipts work as in the demo, and a walk from a node outside the grant is refused with a receipt.
+
+Both bundles are git-ignored: the relate world's store is built from a snapshot that is fetched, not committed, and world v2's store is generated. Export them from the stores:
+
+```
+python -m edgewise.explorer_export bundle --store data/relate-repo.rl --scopes scopes/relate --no-questions --out explorer/public/relate.bundle.json
+python -m edgewise.explorer_export bundle --store data/demo-v2.rl --scopes scopes/v2 --no-questions --out explorer/public/v2.bundle.json
+```
+
+When `public/relate.bundle.json` exists, `npm test` also loads it into Relate in Node and requires every role grant's region to be the one Python stored in `data/relate-repo/manifest.json`: the same region id, member count, member digest and planted items. It passes on the real world (7,890, 7,896, 5,826 and 15 members); without the bundle the test is skipped.
+
+Measured with `npm run measure -- --world relate --shots DIR` (and `v2`), as above, median of three cold loads, on 2026-12-02, on the explorer as of dev `f5af3b0`. The load average was 5 to 6 during these runs (an earlier run, at a load of 34, took 10.0 s, 10.6 s and 11.7 s on the relate world). The demo, measured right after, came in at 707 ms, 920 ms and 3.2 s (one load each) against the 340 ms, 892 ms and 3.2 s in the table above, so read these as slight upper bounds.
+
+| World | Nodes | Edges | Grants | Bundle (gzipped) | First visit | Ready: local | 50 Mbit/s, 20 ms | 9 Mbit/s, 85 ms | Sky drawn, after ready |
+|---|---|---|---|---|---|---|---|---|---|
+| relate | 7,913 | 37,421 | 4 | 5.84 MB (1.15 MB) | 4.00 MB, 12 requests | 6.4 s | 6.9 s | 10.2 s | 4.5 to 5.3 s |
+| v2 | 3,949 | 14,618 | 7 | 1.45 MB (0.20 MB) | 3.05 MB, 12 requests | 2.4 s | 2.9 s | 5.2 s | 1.6 to 1.8 s |
+
+The page's goal line on the relate world reads, for example, "Relate 1.5.0 in this tab: 7,913 nodes, 37,421 edges, ready in 6,320 ms (engine 52, store 53, load 6,139)". On a fast network almost all of it is work after the download. Timed in Node on the same bundle at a load of 4: `loadBundle` takes 2.3 s (the 7,913 nodes 0.62 s, the 16,979 `TOUCHES` edges 0.71 s, the rest the other edges), and building the Explorer computes every grant's region up front: contributor 1.76 s, maintainer 1.79 s, release-manager 1.02 s, security-reviewer 0.02 s, about 4.6 s in all. Node runs a little slower than the tab here (these add up to about 6.9 s against the tab's 5.7 s load), so read them as shares: about a third of the wait is loading the bundle and two thirds is the four regions. The sky comes late for the same reason: its stars wait for the page's thread.
+
+Recommended next step (an engine change, so not made here): compute a grant's region when that grant is first opened rather than all four at start. That alone would take the other three grants' 2.8 s off the start and bring the relate world to about 4 s on a fast network, with no change to what any grant sees; switching the bundle loader's edge `MERGE` to `CREATE` (the bundle has no duplicate edges) would save part of the remaining 2.3 s of loading. Both keep the parity tests as they are.
+
+All runs: no console errors; the phone width (390 px) has no sideways scroll; without WebGL 2 the ledger fills the sky slot. Screenshots of the ready page, a refused walk by hand, the phone width and the ledger, for both worlds, go next to `measure-relate.json` and `measure-v2.json` in the `--shots` folder.
+
 ## 10. Open questions for Mani
 
 1. Approve a GitHub Pages site for this page (static, invented data, no server, no keys). Recommended: yes. Until then the built folder runs from any static file server, for example `npm run preview` in `explorer/`.

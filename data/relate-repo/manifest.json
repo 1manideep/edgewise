@@ -1,0 +1,124 @@
+{
+  "format": "edgewise-relate-manifest/1",
+  "source": {
+    "repo": "relatedb/relate",
+    "sha": "5be7da681286f34f4939d17279a9323550e7748a",
+    "committed_at": "2026-12-02T19:48:02+01:00",
+    "fetched_at": "2026-12-02T20:36:13Z",
+    "api_calls": 13,
+    "api_items": {
+      "issues": 1162,
+      "labels": 18
+    },
+    "user_agent": "edgewise-world-builder",
+    "item_chars": 500,
+    "text_chars": 800
+  },
+  "schema_digest": "0635520530f1226722f2c81bcf14c922ec7f791ef74614ac514fbbb3869bb033",
+  "graph_digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+  "counts": {
+    "nodes": {
+      "ADR": 688,
+      "Advisory": 2,
+      "Commit": 1014,
+      "Doc": 349,
+      "File": 4508,
+      "Issue": 59,
+      "Label": 19,
+      "Module": 108,
+      "Person": 31,
+      "PullRequest": 1106,
+      "Release": 26,
+      "Repo": 3
+    },
+    "relationships": {
+      "AFFECTS": 6,
+      "AUTHORED_BY": 2174,
+      "FIXES": 26,
+      "INCLUDES": 3061,
+      "IN_MODULE": 5545,
+      "IN_REPO": 1273,
+      "LABELED": 98,
+      "MENTIONS": 679,
+      "MERGED_AS": 962,
+      "REFERENCES": 6494,
+      "SUPERSEDES": 124,
+      "TOUCHES": 16979
+    },
+    "total_nodes": 7913,
+    "total_relationships": 37421,
+    "labels": 12,
+    "relationship_types": 12
+  },
+  "planted": {
+    "items": 15,
+    "ids": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Label:planted-embargoed",
+      "Module:planted/maintainers/notes",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/maintainers",
+      "Repo:planted/security-fork"
+    ]
+  },
+  "regions": {
+    "contributor": {
+      "region": "contributor@7de91ddecc93",
+      "members": 7890,
+      "members_digest": "000bddeec86d58b436da811a62b94f86735653b79dae23bdfad551b123cfbfea",
+      "planted": [],
+      "planted_without_its_exclude": 11
+    },
+    "maintainer": {
+      "region": "maintainer@81cf15d03694",
+      "members": 7896,
+      "members_digest": "799d6febc02381f780171c62f68b7240a2b1d3ed1d9765a7f45aa3b29c0f6f35",
+      "planted": [
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Module:planted/maintainers/notes",
+        "Repo:planted/maintainers"
+      ],
+      "planted_without_its_exclude": 12
+    },
+    "release-manager": {
+      "region": "release-manager@2c68d48503a1",
+      "members": 5826,
+      "members_digest": "2ff295eb3435ed1c72dec59e766de018c1813ad5754d9c8eb99d87bed97de693",
+      "planted": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_without_its_exclude": 6
+    },
+    "security-reviewer": {
+      "region": "security-reviewer@40944ed2a3ec",
+      "members": 15,
+      "members_digest": "8d5434a5df8eb9effe9419aa4d0c9f924d5a27bc17ab89b85ca57658577bd986",
+      "planted": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/security-fork"
+      ],
+      "planted_without_its_exclude": 9
+    }
+  }
+}

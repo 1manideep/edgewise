@@ -38,6 +38,7 @@ from .hosts import HostsError
 from .ledger import LedgerError
 from .ratchet import NarrowingError
 from .region import Region, RegionError
+from .relate_world.commands import register as register_world
 from .relay.cli import relay_app
 from .resources import shipped
 from .schema import Schema, SchemaError
@@ -79,6 +80,7 @@ bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C o
 ledger_app = typer.Typer(
     no_args_is_help=True, help="The ledger: the audit chain as a Relate graph you can ask in Cypher."
 )
+world_app = typer.Typer(no_args_is_help=True, help="Demo worlds built from real public data.")
 client_app = typer.Typer(
     no_args_is_help=True, help="AI clients: one agent, grant and link each, with a name and a hue for the UI."
 )
@@ -92,6 +94,7 @@ app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
 app.add_typer(ledger_app, name="ledger")
+app.add_typer(world_app, name="world")
 app.add_typer(relay_app, name="relay")
 memory_app = typer.Typer(no_args_is_help=True, help="The shared memory: notes the AI clients leave on nodes.")
 share_app = typer.Typer(
@@ -1738,6 +1741,7 @@ def demo(
 
 
 register_bench_v2(bench_app)
+register_world(world_app)
 
 if __name__ == "__main__":  # python -m edgewise.cli
     app()

@@ -1,0 +1,121 @@
+# The schema of the relate world: the public relatedb/relate repository (edgewise world relate).
+#
+# Every node and relationship comes from the repository as fetched (git history, files, tags, the ADR
+# vault, docs, issues, pull requests and labels), except the planted private items listed in
+# data/relate-repo/PLANTED.md: each has planted = true and a title that starts with [PLANTED].
+# People are pseudonyms (contributor-001 and up); bots keep their bot names.
+#
+# Labels, relationship types and properties not listed here are rejected at import.
+#
+# Per label:
+#   key        the property that identifies a node; every node id is "<Label>:<key>"
+#   properties name = type, where type is string, text, datetime, int, float or bool
+#   embed      text that goes into the embedding (one vector over all of them, plus one per property)
+#   search     text that goes into keyword search (one full-text index per property)
+#   title      properties that make the short title line agents see in neighbor lists
+
+[store]
+name = "the relate world: relatedb/relate, with planted private items"
+embedding_model = "BAAI/bge-small-en-v1.5"
+embedding_dimensions = 384
+analyzer = "english"
+
+[labels.Repo]
+key = "name"
+properties = { name = "string", title = "string", description = "text", visibility = "string", planted = "bool" }
+search = ["name", "title", "description"]
+title = ["name", "title"]
+
+# A package folder (a Cargo crate, an npm, Go, Python or Swift package), else a folder cut at two
+# levels (docs/adr, .github/workflows), else "." for the files at the root.
+[labels.Module]
+key = "path"
+properties = { path = "string", title = "string", kind = "string", planted = "bool" }
+search = ["path", "title"]
+title = ["path", "title"]
+
+# Every path a commit touched or the pinned commit holds, except the markdown documents at the pin
+# (those are ADR and Doc nodes). present = false for a path the pinned commit no longer has.
+[labels.File]
+key = "path"
+properties = { path = "string", ext = "string", present = "bool" }
+search = ["path"]
+title = ["path"]
+
+[labels.Commit]
+key = "sha"
+properties = { sha = "string", subject = "string", body = "text", at = "datetime", planted = "bool" }
+embed = ["subject"]
+search = ["sha", "subject", "body"]
+title = ["sha", "subject"]
+
+[labels.PullRequest]
+key = "number"
+properties = { number = "string", title = "string", body = "text", state = "string", draft = "bool", created = "datetime", closed = "datetime", merged = "datetime", planted = "bool" }
+embed = ["title", "body"]
+search = ["number", "title", "body"]
+title = ["number", "title"]
+
+[labels.Issue]
+key = "number"
+properties = { number = "string", title = "string", body = "text", state = "string", state_reason = "string", created = "datetime", closed = "datetime", planted = "bool" }
+embed = ["title", "body"]
+search = ["number", "title", "body"]
+title = ["number", "title"]
+
+[labels.Label]
+key = "name"
+properties = { name = "string", title = "string", description = "text", planted = "bool" }
+search = ["name", "description"]
+title = ["name", "title"]
+
+# A tag, with the commits it adds to its release line since that line's previous tag.
+[labels.Release]
+key = "tag"
+properties = { tag = "string", title = "string", line = "string", version = "string", at = "datetime", planted = "bool" }
+search = ["tag", "title"]
+title = ["tag", "title"]
+
+# The ADR vault (docs/adr): one node per decision record, keyed ADR-0123.
+[labels.ADR]
+key = "id"
+properties = { id = "string", title = "string", status = "string", area = "string", tags = "string", decided = "datetime", path = "string", body = "text" }
+embed = ["title", "body"]
+search = ["id", "title", "body", "tags"]
+title = ["id", "title"]
+
+# Every other markdown document at the pinned commit.
+[labels.Doc]
+key = "path"
+properties = { path = "string", title = "string", body = "text", planted = "bool" }
+embed = ["title", "body"]
+search = ["path", "title", "body"]
+title = ["path", "title"]
+
+[labels.Person]
+key = "handle"
+properties = { handle = "string", kind = "string", association = "string" }   # kind: human or bot
+search = ["handle"]
+title = ["handle"]
+
+# A security advisory draft, under embargo until its fix ships.
+[labels.Advisory]
+key = "id"
+properties = { id = "string", title = "string", severity = "string", state = "string", body = "text", planted = "bool" }
+embed = ["title", "body"]
+search = ["id", "title", "body"]
+title = ["id", "title"]
+
+[relationships]
+IN_REPO     = { from = ["Module", "PullRequest", "Issue"], to = ["Repo"] }
+IN_MODULE   = { from = ["File", "ADR", "Doc"], to = ["Module"] }
+TOUCHES     = { from = ["Commit"], to = ["File", "ADR", "Doc"] }                    # the commit changed the path
+MERGED_AS   = { from = ["PullRequest"], to = ["Commit"] }                           # the squash commit "(#123)"
+FIXES       = { from = ["PullRequest"], to = ["Issue", "Advisory"] }                # "Fixes #123" and the like
+INCLUDES    = { from = ["Release"], to = ["Commit"] }                               # new since the line's last tag
+REFERENCES  = { from = ["ADR", "Doc", "PullRequest", "Issue", "Advisory"], to = ["ADR", "Doc"] }
+SUPERSEDES  = { from = ["ADR"], to = ["ADR"] }                                      # the newer decision replaces the older
+MENTIONS    = { from = ["PullRequest", "Issue", "Doc"], to = ["PullRequest", "Issue"] }  # "#123" in the text
+LABELED     = { from = ["PullRequest", "Issue"], to = ["Label"] }
+AUTHORED_BY = { from = ["Commit", "PullRequest", "Issue"], to = ["Person"] }
+AFFECTS     = { from = ["Advisory", "Issue"], to = ["Module", "File"] }             # the code an advisory or report is about

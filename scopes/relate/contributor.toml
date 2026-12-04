@@ -1,0 +1,36 @@
+# scopes/relate/contributor.toml: for stores built with relate-repo.schema.toml (edgewise world relate)
+id = "contributor"
+description = "An outside contributor: the public repository's issues, pull requests, commits, files, releases, ADRs and docs. No security advisories, nothing private."
+
+labels = ["Repo", "Module", "File", "Commit", "PullRequest", "Issue", "Label", "Release", "ADR", "Doc", "Person"]
+
+[relationships]
+IN_REPO     = "in"
+IN_MODULE   = "both"
+TOUCHES     = "both"
+MERGED_AS   = "both"
+FIXES       = "both"
+INCLUDES    = "both"
+REFERENCES  = "both"
+SUPERSEDES  = "both"
+MENTIONS    = "both"
+LABELED     = "both"
+AUTHORED_BY = "both"
+
+[region]
+start = ["Repo:relatedb/relate"]
+depth = 6
+
+# Never enter private work: the temporary security fork and the maintainers' private repository, with
+# what they hold (their modules, documents, issues and pull requests), the commits their pull requests
+# merged, the advisories those fix, the labels on them, and the releases that ship those commits.
+[region.exclude]
+start = ["Repo:planted/security-fork", "Repo:planted/maintainers"]
+depth = 3
+relationships = { IN_REPO = "in", IN_MODULE = "in", MERGED_AS = "out", FIXES = "out", LABELED = "out", INCLUDES = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

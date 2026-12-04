@@ -43,6 +43,12 @@ ui/packages/*/dist/
 explorer/node_modules/
 explorer/dist/
 explorer/shots/
+# Other worlds' bundles, exported from stores that are built, not committed (?world=relate, ?world=v2)
+explorer/public/relate.bundle.json
+explorer/public/v2.bundle.json
 
 # Bench tools (the relate binary, installed by edgewise bench install-relate)
 .bench-tools/
+
+# The relate world's fetch: the clone, the API pages and the snapshot (edgewise world relate-fetch)
+.relate-snapshot/

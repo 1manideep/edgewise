@@ -1,0 +1,31 @@
+# scopes/relate/security-reviewer.toml: for stores built with relate-repo.schema.toml (edgewise world relate)
+id = "security-reviewer"
+description = "A security reviewer: the embargoed advisories, their fixes in the private fork, and the code those touch. Nothing else of the repository."
+
+labels = ["Repo", "Advisory", "PullRequest", "Commit", "Label", "Release", "File", "Module"]
+
+[relationships]
+IN_REPO   = "in"
+FIXES     = "out"
+LABELED   = "out"
+MERGED_AS = "out"
+INCLUDES  = "in"
+TOUCHES   = "out"
+AFFECTS   = "out"
+IN_MODULE = "out"
+
+[region]
+start = ["Repo:planted/security-fork"]
+depth = 4
+
+# Never enter the maintainers' private repository.
+[region.exclude]
+start = ["Repo:planted/maintainers"]
+depth = 2
+relationships = { IN_REPO = "in", IN_MODULE = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10
