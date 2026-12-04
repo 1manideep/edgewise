@@ -64,7 +64,12 @@ SINGLE: Final[tuple[str, ...]] = (
 )
 # Multi-valued fields take ``add`` and ``remove`` per value, and ``clear`` (one value, or every value
 # when ``value`` is empty) to withdraw a source's word.
-MULTI: Final[tuple[str, ...]] = ("tag", "alias", "conflict", "lens")
+#
+# ``batch`` is the import runs that wrote an item (spec 3.3, the ``import BATCH`` selector): written by
+# the importer as a note fact, one ``add`` per run, only when the import runs with ``--batch`` or the
+# rules file uses ``import``. It is no part of the view; only the rules engine's selector reads it, so
+# ``note_marks`` (which weighs what a note says about itself) does not apply to it.
+MULTI: Final[tuple[str, ...]] = ("tag", "alias", "conflict", "lens", "batch")
 FIELDS: Final[tuple[str, ...]] = SINGLE + MULTI
 
 STATUS_VALUES: Final[tuple[str, ...]] = ("outdated", "live")
@@ -127,6 +132,7 @@ MAX_TEXT = 512
 MAX_TAG = 128
 MAX_TOPIC = 256
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")  # lens and shortcut names
+BATCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")  # an import run's id, like 2026-12-04T10-00-00Z
 LABEL = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,62}")  # schema.IDENT
 HEX64 = re.compile(r"[0-9a-f]{64}")
 DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
@@ -387,6 +393,9 @@ def _value_problem(field: str, op: str, value: str) -> str | None:
         return None if ok else f"tag: {value!r} is not a lower-case tag of at most {MAX_TAG} characters"
     if field == "lens":
         return None if NAME.fullmatch(value) else f"lens: {value!r} is not a lens name like decisions"
+    if field == "batch":
+        ok = BATCH.fullmatch(value) is not None
+        return None if ok else f"batch: {value!r} is not an import batch id like 2026-12-04T10-00-00Z"
     if field == "pin":
         ok = len(value) <= MAX_TOPIC and value == normalize_words(value)
         return None if ok else f"pin: {value!r} is not normalized topic words"

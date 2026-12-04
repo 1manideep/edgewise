@@ -206,6 +206,26 @@ def test_a_well_formed_fact_round_trips_through_the_store() -> None:
         F.Fact.from_store_props({**props, "value": "invoices"})  # changed after it was written
 
 
+@pytest.mark.parametrize("value", ["2026-12-04T10-00-00Z", "nightly-7", "run.2026:12"])
+def test_an_import_batch_is_a_multi_valued_fact(value: str) -> None:
+    f = fact(field="batch", op="add", value=F.normalize_value("batch", f" {value} "), origin="notes/a.md")
+    assert "batch" in F.FIELDS
+    assert "batch" in F.MULTI
+    assert F.fact_problem(f) is None
+    back = F.Fact.from_store_props(f.store_props())
+    assert F.content_digest(back) == back.digest
+    assert F.fact_problem(back) is None
+    assert F.fact_problem(fact(field="batch", op="clear", value="")) is None
+
+
+@pytest.mark.parametrize(
+    ("op", "value"),
+    [("set", "2026-12-04T10-00-00Z"), ("add", ""), ("add", "-leading"), ("add", "a b"), ("add", "x" * 65)],
+)
+def test_a_batch_that_is_not_well_formed_is_named(op: F.Op, value: str) -> None:
+    assert F.fact_problem(fact(field="batch", op=op, value=value)) is not None
+
+
 def test_only_note_and_export_facts_go_in_the_store() -> None:
     with pytest.raises(F.FactError):
         fact(source="owner", actor="owner").store_props()
