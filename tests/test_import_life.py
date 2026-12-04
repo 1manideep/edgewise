@@ -1019,3 +1019,40 @@ def test_a_planted_world_writes_dumps_and_round_trips(tmp_path: Path) -> None:
     with Store.open(tmp_path / "w2.rl") as store:
         assert graph_digest(dump_store(store)) == graph_digest(dump)
     shutil.rmtree(tmp_path / "w.rl", ignore_errors=True)
+
+
+# With the resolver ------------------------------------------------------------------------------------------
+
+
+def test_the_resolver_reads_what_the_importer_wrote(tmp_path: Path) -> None:
+    from edgewise.lifecycle.resolve import compute, store_facts
+
+    path, ws = build_marked(tmp_path, batch="2026-12-04T10-00-00Z")
+    with Store.open(path) as store:
+        found = store_facts(store)
+    assert len(found) == len(ws.facts)
+    members = frozenset(f"Doc:{p}" for p in MARKED)
+    view = compute("r", members, found, "2026-12-04T00:00:00Z")
+    assert set(view.outdated) == {"Doc:docs/old.md"}
+    assert view.succ["Doc:docs/old.md"].to == "Doc:docs/new.md"
+    assert view.tier["Doc:docs/new.md"] == "truth"
+    assert "Doc:docs/new.md" in view.decision
+    assert view.pins == {"csv export": "Doc:docs/new.md"}
+    assert view.tags["Doc:docs/old.md"] == frozenset({"area/q4"})
+    later = compute("r", members, found, "2027-04-01T00:00:00Z")
+    assert "Doc:docs/secret.md" in later.outdated  # its expiry has passed
+    assert all(f.field == "batch" for f in found if f.value == "2026-12-04T10-00-00Z")
+
+
+def test_batch_facts_are_well_formed_facts(tmp_path: Path) -> None:
+    from edgewise.lifecycle.facts import Fact, fact_problem
+
+    ws = read_markdown(no_marks_folder(tmp_path / "n"), batch="2026-12-04T10-00-00Z")
+    assert ws.facts
+    assert all(fact_problem(Fact.from_store_props(f)) is None for f in ws.facts)
+
+
+def test_an_export_fact_that_names_nothing_is_accepted(small: Store) -> None:
+    row = fact_row(1, "Doc:a.md", source="export", actor="note", field="same_as", op="set", value="~outside")
+    assert small.add_facts([row]) == 1
+    assert small.fact_rows()[0]["value"] == "~outside"
