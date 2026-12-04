@@ -19,11 +19,14 @@ answers an id outside the grant exactly as it answers an id that does not exist.
 
 What a grant covers is its region: the members its ``EwRegion`` node links to in the store (region.py),
 read once at startup and checked against the digest on the region node. A scope whose region is not in
-the store covers nothing (it fails closed), except a scope without start nodes, whose region is by
-definition every node of its labels. The owner also gets every region in the store (``/api/regions``)
-and, for any node, which regions see it and by which path, or the first rule that keeps it out of each
-(``/api/nodes/<id>/access``, the same answers as ``edgewise who-can-see`` and ``edgewise why-not``). A
-link holder gets its own region only, and for a node inside it, the path from its start.
+the store covers nothing (it fails closed), except a scope without start nodes, whose region is computed
+as ``region.compute`` gives it (every node of its labels, or what its ``[region.select]`` selects).
+Either way, no item a fence keeps out of the region is ever shown, counted or named
+(``region.fences_for``): a region stored before a fence was added is shown as ``region.ensure`` will
+narrow it. The owner also gets every region in the store (``/api/regions``) and, for any node, which
+regions see it and by which path, or the first rule that keeps it out of each (``/api/nodes/<id>/access``,
+the same answers as ``edgewise who-can-see`` and ``edgewise why-not``). A link holder gets its own region
+only, and for a node inside it, the path from its start.
 """
 
 from __future__ import annotations
@@ -65,7 +68,7 @@ from .query import jsonable, title_line
 from .resources import shipped
 from .schema import Schema
 from .scope import CompiledScope, Direction, Scope, ScopeError, compile_scope
-from .store import Store
+from .store import Store, StoreError
 from .ui_why import Paths, WhyNot, why_not
 
 LINK_VIEW = re.compile(r"/v/([^/]+)(/.*)?")
@@ -113,7 +116,11 @@ DAMAGED = WhyNot(
 class Graph:
     """The whole store in memory: nodes with every property, and edges."""
 
-    def __init__(self, store_path: Path) -> None:
+    def __init__(self, store_path: Path, *, home: Home | None = None) -> None:
+        self.store_path = store_path
+        # The owner's home: a [region.select] scope whose lines read tags, badges or ids files is
+        # computed with it, and without it covers nothing (region.compute fails closed).
+        self.home = home
         with Store.open(store_path) as store:
             self.schema: Schema = store.schema
             self.store_id = store.meta.store_id
@@ -135,6 +142,9 @@ class Graph:
                 # it covers nothing here, as the walker refuses to open it.
                 intact = len(depth) == found.members and regions.members_digest(depth) == found.members_digest
                 self.regions[found.id] = StoredRegion(found, depth if intact else {}, intact)
+            # Every item a fence keeps out of every region, read once with the graph: a region whose scope
+            # the owner's files no longer name is shown without them (no lift is trusted without its scope).
+            self.fenced: frozenset[str] = store.fenced_ids()
         self.edges.sort()
         self.paths = Paths({i: n["label"] for i, n in self.nodes.items()}, self.edges)
         self._members: dict[str, frozenset[str]] = {}
@@ -159,10 +169,20 @@ class Graph:
             "depth": found.region.depth,
             "count": len(ids),
             "by_label": dict(sorted(by_label.items())),
-            "everything": len(ids) == len(self.nodes),
+            "everything": self.is_everything(found.region, ids),
             "members": sorted(ids),
             "member_depth": {i: found.depth.get(i) for i in sorted(ids)},
         }
+
+    def unknown_members(self, found: StoredRegion) -> frozenset[str]:
+        """The members of a stored region whose scope is not known here, less every fenced item."""
+        return frozenset(i for i in found.depth if i in self.nodes and i not in self.fenced)
+
+    def is_everything(self, region: regions.Region, ids: frozenset[str]) -> bool:
+        """Whether the region truly is every node of the store: its members are all of them. A selection
+        is never "everything", even one that happens to select every node today: what it holds is
+        decided by its lines, not by a walk that reaches every node there is."""
+        return json.loads(region.rule).get("select") is None and len(ids) == len(self.nodes)
 
     def title(self, node_id: str, scope: CompiledScope | None = None) -> str:
         node = self.nodes[node_id]
@@ -177,21 +197,33 @@ class Graph:
 
     def members(self, scope: CompiledScope) -> frozenset[str]:
         """The ids of the nodes inside the grant: the members of its stored region, each also checked
-        against the rule's labels. A scope without start nodes reaches every node of its labels, stored
-        or not; a scope with start nodes and no intact stored region covers nothing."""
+        against the rule's labels. A scope without start nodes and no stored region gets the region
+        ``region.compute`` gives it now (so its selection and the fences apply); a scope with start
+        nodes and no intact stored region covers nothing. Every item a fence keeps out of the region
+        (``region.fences_for``) is taken out of a stored region too, as ``region.ensure`` narrows it, so
+        no answer here names one. A region that cannot be computed (a selection that needs the home and
+        was not given it, a log that does not verify) covers nothing; so does any region while a writer
+        holds the store, and that answer is asked again next time rather than kept."""
         key = f"{scope.region_id}|{scope.rule_digest}"
         cached = self._members.get(key)
         if cached is not None:
             return cached
         found = self.stored(scope)
         ids: Iterable[str]
-        if found is not None and found.intact:
-            ids = [i for i in found.depth if i in self.nodes]
-        elif scope.start is None:
-            ids = self.nodes
-        else:
-            ids = ()
-        out = frozenset(i for i in ids if self.nodes[i]["label"] in scope.labels)
+        try:
+            with Store.open(self.store_path) as store:
+                fenced = regions.fences_for(store, scope)
+                if found is not None and found.intact:
+                    ids = [i for i in found.depth if i in self.nodes]
+                elif scope.start is None:
+                    ids = [i for i in regions.compute(store, scope, home=self.home) if i in self.nodes]
+                else:
+                    ids = ()
+        except StoreError:  # a writer holds the store: nothing now, asked again next time
+            return frozenset()
+        except regions.RegionError:
+            ids, fenced = (), frozenset()
+        out = frozenset(i for i in ids if i not in fenced and self.nodes[i]["label"] in scope.labels)
         self._members[key] = out
         return out
 
@@ -303,7 +335,8 @@ class Graph:
             return None
         s = scope or self.everything
         label = node["label"]
-        members = self.members(s)
+        # The owner's own view holds every node of the store; a scope's view holds its region's.
+        members = self.members(scope) if scope is not None else frozenset(self.nodes)
         visible = node_id in members
         props = {k: v for k, v in node["props"].items() if k in s.visible_props(label)} if visible else {}
         edges = []
@@ -601,7 +634,7 @@ def build_app(
     ``landing`` is the link whose view ``/`` then sends a browser to."""
     scope_dir = shipped(scope_dir) if scope_dir is not None else None
     bench_dir = shipped(bench_dir) if bench_dir is not None else None
-    graph = Graph(store_path)
+    graph = Graph(store_path, home=home)
     links = Links(home)
 
     def link_viewer(secret: str) -> Viewer | None:
@@ -775,7 +808,7 @@ def build_app(
         out = []
         for rid, found in sorted(graph.regions.items()):
             pair = known.get(rid)
-            ids = graph.members(pair[0]) if pair else frozenset(i for i in found.depth if i in graph.nodes)
+            ids = graph.members(pair[0]) if pair else graph.unknown_members(found)
             row = graph.region_summary(found, ids)
             row |= {"description": pair[1] if pair else "", "agents": region_agents(rid)}
             row["intact"] = found.intact
@@ -802,7 +835,8 @@ def build_app(
             for rid, found in sorted(graph.regions.items()):
                 pair = known.get(rid)
                 sight = sightings.get(rid)
-                sees = node_id in (graph.members(pair[0]) if pair else found.depth)
+                ids = graph.members(pair[0]) if pair else graph.unknown_members(found)
+                sees = node_id in ids
                 why: WhyNot | None = None
                 if not sees and not found.intact:
                     why = DAMAGED
@@ -814,7 +848,7 @@ def build_app(
                         "scope": found.region.scope,
                         "agents": region_agents(rid),
                         "sees": sees,
-                        "everything": found.region.start is None,
+                        "everything": graph.is_everything(found.region, ids),
                         "depth": sight.depth if sight and sees else None,
                         "path": route_json(sight.path) if sight and sees else None,
                         "why_not": why.sentence if why else None,
@@ -853,7 +887,7 @@ def build_app(
             "scope": found.region.scope,
             "agents": region_agents(found.region.id, v.token_id),
             "sees": True,
-            "everything": found.region.start is None,
+            "everything": graph.is_everything(found.region, members),
             "depth": found.depth.get(node_id),
             "path": path,
             "why_not": None,
