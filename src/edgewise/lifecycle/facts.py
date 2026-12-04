@@ -64,7 +64,12 @@ SINGLE: Final[tuple[str, ...]] = (
 )
 # Multi-valued fields take ``add`` and ``remove`` per value, and ``clear`` (one value, or every value
 # when ``value`` is empty) to withdraw a source's word.
-MULTI: Final[tuple[str, ...]] = ("tag", "alias", "conflict", "lens")
+#
+# ``batch`` is the import runs that wrote an item (spec 3.3, the ``import BATCH`` selector): written by
+# the importer as a note fact, one ``add`` per run, only when the import runs with ``--batch`` or the
+# rules file uses ``import``. It is no part of the view; only the rules engine's selector reads it, so
+# ``note_marks`` (which weighs what a note says about itself) does not apply to it.
+MULTI: Final[tuple[str, ...]] = ("tag", "alias", "conflict", "lens", "batch")
 FIELDS: Final[tuple[str, ...]] = SINGLE + MULTI
 
 STATUS_VALUES: Final[tuple[str, ...]] = ("outdated", "live")
@@ -90,8 +95,9 @@ SHORTCUT_PREFIX: Final = "~shortcut:"
 # A rule fact's ``origin``: the home rules file, or a folder's own ``edgewise.rules``.
 HOME_RULES: Final = "home"
 FOLDER_RULES_PREFIX: Final = "folder:"
-# What an export writes for a ``replaced_by`` target outside the region: the same as a target that
-# resolves to nothing, so the export never names a hidden item.
+# What an export writes for a ``replaced_by`` or ``same_as`` target outside the region: it reads exactly
+# as a target the region does not hold, so the export never names a hidden item, and the source's later
+# word about the item still stands over its earlier one.
 OUTSIDE: Final = "~outside"
 GENESIS: Final = "0" * 64
 
@@ -127,6 +133,7 @@ MAX_TEXT = 512
 MAX_TAG = 128
 MAX_TOPIC = 256
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")  # lens and shortcut names
+BATCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")  # an import run's id, like 2026-12-04T10-00-00Z
 LABEL = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,62}")  # schema.IDENT
 HEX64 = re.compile(r"[0-9a-f]{64}")
 DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
@@ -379,6 +386,8 @@ def _value_problem(field: str, op: str, value: str) -> str | None:
             ok = False
         return None if ok else f"expires: {value!r} is not a normalized date"
     if field in ("same_as", "conflict"):
+        if field == "same_as" and value == OUTSIDE:
+            return None
         return None if is_item_id(value) else f"{field}: {value!r} is not an item id like Doc:notes/a.md"
     if field == "replaced_by":
         return None if len(value) <= MAX_ID else "replaced_by: the value is too long"
@@ -387,6 +396,9 @@ def _value_problem(field: str, op: str, value: str) -> str | None:
         return None if ok else f"tag: {value!r} is not a lower-case tag of at most {MAX_TAG} characters"
     if field == "lens":
         return None if NAME.fullmatch(value) else f"lens: {value!r} is not a lens name like decisions"
+    if field == "batch":
+        ok = BATCH.fullmatch(value) is not None
+        return None if ok else f"batch: {value!r} is not an import batch id like 2026-12-04T10-00-00Z"
     if field == "pin":
         ok = len(value) <= MAX_TOPIC and value == normalize_words(value)
         return None if ok else f"pin: {value!r} is not normalized topic words"
