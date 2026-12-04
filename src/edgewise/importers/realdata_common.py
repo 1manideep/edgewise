@@ -26,7 +26,7 @@ import hashlib
 import json
 import re
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -90,9 +90,12 @@ def assemble(target: Path, nodes: dict[str, Part], edges: dict[str, Part]) -> No
         out.write("}}\n")
 
 
-def iter_graph(path: str | Path, batch: int = 10_000) -> Iterator[tuple[str, str, list[Any]]]:
+def iter_graph(
+    path: str | Path, batch: int = 10_000, only: Collection[tuple[str, str]] | None = None
+) -> Iterator[tuple[str, str, list[Any]]]:
     """Stream a graph written by ``assemble``: ``("nodes", label, rows)`` and ``("edges", type, pairs)`` in
-    batches of at most ``batch``, never holding the whole file. Any file ``edgewise import json`` reads is
+    batches of at most ``batch``, never holding the whole file. ``only`` limits it to some (kind, name)
+    sections, and the others are skipped without being parsed. Any file ``edgewise import json`` reads is
     also valid, but only this one-row-per-line layout streams."""
     kind = "nodes"
     name: str | None = None
@@ -112,6 +115,8 @@ def iter_graph(path: str | Path, batch: int = 10_000) -> Iterator[tuple[str, str
                 if rows:
                     yield kind, name, rows
                 name, rows = None, []
+                continue
+            if only is not None and (kind, name) not in only:
                 continue
             rows.append(json.loads(line[:-1] if line.endswith(",") else line))
             if len(rows) >= batch:
@@ -181,7 +186,6 @@ def graph_stats(
     degree: dict[str, tuple[dict[int | str, int], dict[int | str, int]]] = {}
     ends: dict[str, tuple[str, str]] = {}
     in_region: dict[int | str, str] = {}
-    links: list[tuple[int | str, int | str]] = []
     for kind, name, rows in iter_graph(path):
         if kind == "nodes":
             nodes[name] += len(rows)
@@ -203,10 +207,13 @@ def graph_stats(
             in_deg[kb] = in_deg.get(kb, 0) + 1
             if name == region_rel:
                 in_region[ka] = str(kb)
-            elif name == link_rel:
-                links.append((ka, kb))
     region_items = Counter(in_region.values())
-    inside = sum(1 for a, b in links if in_region.get(a) == in_region.get(b))
+    # A second pass over the link type alone, so the links are never held in memory.
+    total_links = inside = 0
+    for _kind, _name, rows in iter_graph(path, only={("edges", link_rel)}):
+        for a, b in rows:
+            total_links += 1
+            inside += in_region.get(_node(a)) == in_region.get(_node(b))
 
     def label_of(label: str, key: int | str) -> str:
         return f"{label}:{id_letters.get(label, '')}{key}" if isinstance(key, int) else f"{label}:{key}"
@@ -233,8 +240,8 @@ def graph_stats(
         },
         "links": {
             "relationship": link_rel,
-            "total": len(links),
+            "total": total_links,
             "inside_same_region": inside,
-            "share_inside_same_region": round(inside / len(links), 4) if links else None,
+            "share_inside_same_region": round(inside / total_links, 4) if total_links else None,
         },
     }
