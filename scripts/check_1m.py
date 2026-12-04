@@ -32,6 +32,8 @@ the disk it leaves are recorded in DIR/check.json, its own numbers in DIR/phase-
     compare    brief digests from the walker and from tiles, side by side
     hubs       supernodes: degree spread, hub cap and hubs; find, a brief and connect timed at the 20
                busiest and 20 median members (not in the default list; name it with --phases)
+    counts     real data: counts inside the store, each with its query, checked against the JSON lines
+               (Stack Exchange duplicates and their answers; OpenAlex retractions when the data has them)
     leak       world v2 only: lane I's lifecycle canary sweep on a copy of the store
     embed      embedding throughput of the pinned model on a fixed sample (texts per second)
     vectors    every text the store would embed, embedded once by N worker processes into DIR/vec
@@ -1054,6 +1056,137 @@ def phase_hubs(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
     return r
 
 
+# Phase: counts (data findings, counting only) -------------------------------------------------------------
+
+SE_COUNTS = {
+    "questions": "MATCH (q:Question) RETURN count(q) AS n",
+    "answers": "MATCH (a:Answer) RETURN count(a) AS n",
+    "duplicate_links": "MATCH (:Question)-[d:DUPLICATE_OF]->(:Question) RETURN count(d) AS n",
+    "duplicate_pairs": "MATCH (a:Question)-[:DUPLICATE_OF]->(b:Question) RETURN a._id AS a, b._id AS b",
+    "answers_on_duplicates": (
+        "MATCH (x:Answer)-[:ANSWERS]->(q:Question)-[:DUPLICATE_OF]->(:Question) RETURN count(DISTINCT x) AS n"
+    ),
+    "accepted_on_duplicates_flag": (
+        "MATCH (x:Answer)-[:ANSWERS]->(q:Question)-[:DUPLICATE_OF]->(:Question) "
+        "WHERE x.accepted = true RETURN count(DISTINCT x) AS n"
+    ),
+    "accepted_on_duplicates_link": (
+        "MATCH (q:Question)-[:DUPLICATE_OF]->(:Question) MATCH (q)-[:ACCEPTED_ANSWER]->(x:Answer) "
+        "RETURN count(DISTINCT x) AS n"
+    ),
+    "answers_on_canonicals": (
+        "MATCH (x:Answer)-[:ANSWERS]->(q:Question)<-[:DUPLICATE_OF]-(:Question) RETURN count(DISTINCT x) AS n"
+    ),
+    "accepted_on_canonicals_flag": (
+        "MATCH (x:Answer)-[:ANSWERS]->(q:Question)<-[:DUPLICATE_OF]-(:Question) "
+        "WHERE x.accepted = true RETURN count(DISTINCT x) AS n"
+    ),
+    "accepted_answers_flag": "MATCH (x:Answer) WHERE x.accepted = true RETURN count(x) AS n",
+}
+
+
+def dup_chains(pairs: Sequence[tuple[str, str]]) -> dict[str, Any]:
+    """Chains of duplicates (a -> b -> c): for every question closed as a duplicate, the links followed
+    until a question that is not one (cycles counted apart)."""
+    nxt: dict[str, list[str]] = {}
+    for a, b in pairs:
+        nxt.setdefault(a, []).append(b)
+    lengths: Counter[int] = Counter()
+    cycles = multi = 0
+    for a in nxt:
+        if len(nxt[a]) > 1:
+            multi += 1
+        seen = {a}
+        x, n = a, 0
+        while x in nxt:
+            x = sorted(nxt[x])[0]
+            n += 1
+            if x in seen:
+                cycles += 1
+                break
+            seen.add(x)
+        else:
+            lengths[n] += 1
+    return {
+        "closed_questions": len(nxt),
+        "chain_length": {str(k): v for k, v in sorted(lengths.items())},
+        "longer_than_one": sum(v for k, v in lengths.items() if k > 1),
+        "cycles": cycles,
+        "closed_into_several": multi,
+    }
+
+
+def _jsonl_se_counts(out: Path) -> dict[str, int]:
+    """The same counts from the JSON lines, without the store: an independent check of the queries."""
+    dup: dict[str, set[str]] = {}
+    canon: set[str] = set()
+    on: dict[str, str] = {}
+    accepted_link: set[str] = set()
+    with (out / "links.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            rec = json.loads(line)
+            if rec["type"] == "DUPLICATE_OF":
+                dup.setdefault(rec["from"], set()).add(rec["to"])
+                canon.add(rec["to"])
+            elif rec["type"] == "ANSWERS":
+                on[rec["from"]] = rec["to"]
+            elif rec["type"] == "ACCEPTED_ANSWER":
+                accepted_link.add(rec["to"])
+    accepted_flag: set[str] = set()
+    with (out / "nodes.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            rec = json.loads(line)
+            if rec["label"] == "Answer" and rec["props"].get("accepted") is True:
+                accepted_flag.add(f"Answer:{rec['props']['id']}")
+    on_dup = {a for a, q in on.items() if q in dup}
+    return {
+        "duplicate_links": sum(len(v) for v in dup.values()),
+        "answers_with_question": len(on),
+        "answers_on_duplicates": len(on_dup),
+        "accepted_on_duplicates_flag": len(on_dup & accepted_flag),
+        "accepted_on_duplicates_link": sum(1 for a in accepted_link if on.get(a) in dup),
+        "answers_on_canonicals": sum(1 for q in on.values() if q in canon),
+        "accepted_answers_flag": len(accepted_flag),
+    }
+
+
+def phase_counts(out: Path, spec: dict[str, Any]) -> dict[str, Any]:
+    """Data findings, by counting inside the store (the queries are kept with the numbers) and again
+    from the JSON lines. Stack Exchange: duplicates and the answers on them. OpenAlex: retractions,
+    when the data holds them."""
+    from edgewise.store import Store
+
+    r: dict[str, Any] = {"queries": {}}
+    with Store.open(out / "world.rl") as st:
+        if spec["dataset"] == "se":
+            for name, q in SE_COUNTS.items():
+                c = Clock()
+                rows = st.run(q, {})
+                took = c.s()
+                r["queries"][name] = {"cypher": q, "s": took}
+                if name == "duplicate_pairs":
+                    pairs = [(str(x["a"]), str(x["b"])) for x in rows]
+                    r["duplicate_chains"] = dup_chains(pairs)
+                else:
+                    r[name] = int(next(iter(rows))["n"])
+            if r["answers"]:
+                r["share_of_answers_on_duplicates"] = round(r["answers_on_duplicates"] / r["answers"], 4)
+            r["from_jsonl"] = _jsonl_se_counts(out)
+            r["store_equals_jsonl"] = {k: r.get(k) == v for k, v in r["from_jsonl"].items() if k in r}
+        elif spec["dataset"] == "oa":
+            props = set(st.schema.label("Paper").properties)
+            r["paper_properties"] = sorted(props)
+            r["retraction_in_data"] = any("retract" in x for x in props)
+            q = "MATCH (p:Paper) RETURN count(p) AS n"
+            r["papers"] = int(next(iter(st.run(q, {})))["n"])
+            r["queries"]["papers"] = {"cypher": q}
+            manifest = Path(spec["data"]) / "fetch-manifest.json"
+            if manifest.exists():
+                r["fetch_filter"] = json.loads(manifest.read_text()).get("filter")
+    r["peak_mb"] = peak_mb()
+    return r
+
+
 # Phase: compare -----------------------------------------------------------------------------------------
 
 
@@ -1409,6 +1542,7 @@ PHASES = {
     "embed": phase_embed,
     "vectors": phase_vectors,
     "hubs": phase_hubs,
+    "counts": phase_counts,
 }
 
 

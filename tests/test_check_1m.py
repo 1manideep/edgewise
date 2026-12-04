@@ -226,6 +226,12 @@ def test_real_data_end_to_end_on_a_hand_made_world(
     assert cmp["walker_vs_tiles"]["questions"] == len(named)
     assert cmp["walker_vs_tiles"]["same"] == len(named), cmp
     assert cmp["walker_vs_tiles_loose"]["questions"] == len(qs) - len(named)
+    assert _run([*argv, "--phases", "counts"]) == 0
+    counts = _phase(out, "counts")
+    assert counts["questions"] == 3
+    assert counts["duplicate_links"] == 0
+    assert counts["duplicate_chains"]["closed_questions"] == 0
+    assert all(counts["store_equals_jsonl"].values()), counts
     capsys.readouterr()
     assert _run(["report", str(out)]) == 0
     table = capsys.readouterr().out
@@ -317,3 +323,12 @@ def test_hubs_measures_the_busiest_and_median_members(tmp_path: Path) -> None:
     for a in h["anchors"]:
         assert sum(a["connect_status"].values()) == c1m.HUB_TARGETS
     assert h["busiest_summary"]["anchors"] == len(busiest)
+
+
+def test_duplicate_chains_follow_links_and_catch_cycles() -> None:
+    pairs = [("q1", "q2"), ("q2", "q3"), ("q4", "q3"), ("q5", "q6"), ("q6", "q5")]
+    got = c1m.dup_chains(pairs)
+    assert got["closed_questions"] == 5
+    assert got["chain_length"] == {"1": 2, "2": 1}
+    assert got["longer_than_one"] == 1
+    assert got["cycles"] == 2
