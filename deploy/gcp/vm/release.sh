@@ -212,7 +212,7 @@ PY
       || die "the embedding model could not be loaded or downloaded"
   fi
   mv "$stage" "$NEW_RELEASE"
-  chmod -R go-w "$NEW_RELEASE" 2>/dev/null || true
+  chmod -R go-w "$NEW_RELEASE/app" 2>/dev/null || true
 fi
 
 # ---- 2. stores ---------------------------------------------------------------------------------------

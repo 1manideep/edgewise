@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Runs vm/release.sh on this computer against the real service, to prove the swap, the health check and
+# the rollback work. The service is started by a stand-in for systemctl that runs the EXACT ExecStart line
+# of vm/edgewise.service.tmpl (same command, same environment, same arguments), with the unit's
+# /opt/edgewise and /var/lib/edgewise paths moved under a scratch folder.
+#
+#   EDGEWISE_PYTHON=<python 3.13 with the dependencies installed> \
+#   EDGEWISE_TEST_STORE=<a world v2 store, e.g. data/demo-v2.rl> \
+#   deploy/gcp/tests/test-release.sh
+#
+# It reads the store, copies it into the scratch folder, and starts and stops the service several times.
+# It installs nothing: the dependencies come from the interpreter you point it at. About 2 minutes,
+# 300 MB of memory, and it removes everything it made.
+
+set -Eeuo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GCP="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$GCP/../.." && pwd)"
+PY="${EDGEWISE_PYTHON:?set EDGEWISE_PYTHON to a python with the dependencies (a venv's bin/python)}"
+STORE_SRC="${EDGEWISE_TEST_STORE:?set EDGEWISE_TEST_STORE to a world v2 store}"
+VENV="$(cd "$(dirname "$PY")/.." && pwd)"
+MODEL_CACHE="${EDGEWISE_MODEL_CACHE:-$HOME/.cache/edgewise/fastembed}"
+PORT="${TEST_PORT:-8821}"
+DOMAIN=edgewise.manideep.info
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/edgewise-release-test.XXXXXX")"
+ROOT="$WORK/opt" DATA="$WORK/var" BIN="$WORK/bin"
+mkdir -p "$ROOT/releases" "$ROOT/venvs" "$DATA/stores" "$DATA/models" "$BIN" "$WORK/run"
+PIDFILE="$WORK/service.pid"
+
+cleanup() {
+  if [[ -f "$PIDFILE" ]]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; fi
+  chmod -R u+w "$WORK" 2>/dev/null || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+pass=0 fail=0
+check() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); printf '  ok    %s\n' "$what"; else fail=$((fail + 1)); printf '  FAIL  %s\n' "$what"; fi; }
+
+# ---- the unit's command, with the paths moved --------------------------------------------------------
+UNIT="$WORK/edgewise.service"
+sed -e "s|@DOMAIN@|$DOMAIN|g" -e "s|@APP_PORT@|$PORT|g" -e 's|@MEMORY_HIGH@|1G|g' -e 's|@MEMORY_MAX@|2G|g' \
+  "$GCP/vm/edgewise.service.tmpl" |
+  sed -e "s|/opt/edgewise|$ROOT|g" -e "s|/var/lib/edgewise|$DATA|g" -e "s|/run/edgewise|$WORK/run|g" >"$UNIT"
+# Join the backslash continuations of the ExecStart line, and take the Environment= lines as they are.
+EXEC="$(awk '/^ExecStart=/ {sub(/^ExecStart=/, ""); line=$0; while (line ~ /\\$/) {sub(/\\$/, "", line); getline nxt; line = line nxt} print line}' "$UNIT")"
+{
+  echo '#!/usr/bin/env bash'
+  grep '^Environment=' "$UNIT" | sed -e 's/^Environment=//' -e 's/^\(.*\)$/export \1/' |
+    sed -e "s|^export EDGEWISE_MODEL_CACHE=.*|export EDGEWISE_MODEL_CACHE=$MODEL_CACHE|"
+  echo "cd $ROOT/current/app"
+  # The unit names /opt/edgewise/current/venv/bin/python; the scratch folder's venv link points at the venv given.
+  echo "exec $EXEC"
+} >"$BIN/start-service"
+chmod +x "$BIN/start-service"
+# The exact command line, for the record:
+echo "  unit command: $(printf '%s' "$EXEC" | sed "s|$ROOT|<root>|g; s|$DATA|<data>|g")"
+
+cat >"$BIN/systemctl" <<SC
+#!/usr/bin/env bash
+case "\$1" in
+  restart | start)
+    if [[ -f "$PIDFILE" ]]; then kill "\$(cat "$PIDFILE")" 2>/dev/null || true; sleep 1; fi
+    nohup "$BIN/start-service" >>"$WORK/service.log" 2>&1 &
+    echo \$! >"$PIDFILE" ;;
+  stop)
+    if [[ -f "$PIDFILE" ]]; then kill "\$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; fi ;;
+  is-enabled) exit 1 ;;
+esac
+exit 0
+SC
+chmod +x "$BIN/systemctl"
+
+# ---- packages ----------------------------------------------------------------------------------------
+PATHS=(src scopes pyproject.toml LICENSE edgewise.schema.toml pawl.schema.toml world-v2.schema.toml deploy/gcp/demo-links.toml)
+good="$WORK/good.tar.gz"
+git -C "$REPO" archive --format=tar.gz -o "$good" HEAD -- "${PATHS[@]}"
+mkdir "$WORK/bad-tree"
+tar -xzf "$good" -C "$WORK/bad-tree"
+# A release whose manifest names a scope that does not exist: the service must refuse to start.
+sed -i.bak 's|claude-code.toml|no-such-scope.toml|' "$WORK/bad-tree/deploy/gcp/demo-links.toml"
+rm -f "$WORK/bad-tree/deploy/gcp/demo-links.toml.bak"
+tar -czf "$WORK/bad.tar.gz" -C "$WORK/bad-tree" .
+sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+
+store="$WORK/up-demo.rl"; cp "$STORE_SRC" "$store"
+corrupt="$WORK/up-corrupt.rl"; head -c 8192 /dev/zero >"$corrupt"
+
+release() {  # release <args...>: run release.sh the way the VM would, with the scratch folder
+  env EDGEWISE_ROOT="$ROOT" EDGEWISE_DATA="$DATA" EDGEWISE_LOG="$WORK/releases.log" EDGEWISE_LOCK="$WORK/lock" \
+    EDGEWISE_ENVFILE=/nonexistent DOMAIN="$DOMAIN" APP_PORT="$PORT" HEALTH_WAIT_SECONDS=45 \
+    SYSTEMCTL="$BIN/systemctl" PYTHON="$PY" EDGEWISE_VENV_PREBUILT="$VENV" SKIP_MODEL_WARM=1 \
+    bash "$GCP/vm/release.sh" "$@" 2>&1 | sed 's/^/        /'
+  return "${PIPESTATUS[0]}"
+}
+live() { readlink "$ROOT/current" | xargs basename; }
+previous() { readlink "$ROOT/previous" | xargs basename; }
+healthy() { curl -fsS -m 5 "http://127.0.0.1:$PORT/health" >/dev/null; }
+
+echo "== first release: code and the demo store"
+check "release r1 succeeds" release --id r1 --tarball "$good" --tarball-sha "$(sha "$good")" --store "demo=$store:$(sha "$store")"
+check "current points at r1" test "$(live)" = r1
+check "the demo store link exists and resolves" test -f "$DATA/stores/demo.rl"
+check "the service is healthy" healthy
+check "the upload was removed after install" test ! -e "$store"
+echo "  the service log: $(grep -c . "$WORK/service.log" 2>/dev/null || echo 0) lines"
+
+echo "== the service runs with a read-only code tree and a read-only store folder"
+chmod -R a-w "$ROOT/releases/r1/app" "$DATA/stores"
+kill "$(cat "$PIDFILE")" 2>/dev/null || true; sleep 1
+"$BIN/systemctl" restart edgewise.service
+for _ in $(seq 1 40); do healthy && break; sleep 1; done
+check "healthy with nothing writable but its own run folder" healthy
+check "a link's view answers" curl -fsS -m 10 -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/v/open/api/viewer"
+check "a wrong Host is refused (421)" test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$PORT/v/open/")" = 421
+check "GET on an MCP link is 405" test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/mcp/open")" = 405
+check "a find over the scoped link works (loads the embedding model offline)" bash -c "
+  hdr=(-H 'Host: $DOMAIN' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18')
+  curl -s -m 60 -X POST \"\${hdr[@]}\" -D '$WORK/h.txt' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"0\"}}}' http://127.0.0.1:$PORT/mcp/scoped >/dev/null
+  sid=\$(grep -i '^mcp-session-id' '$WORK/h.txt' | tr -d '\r' | cut -d' ' -f2)
+  sess=(); [[ -n \"\$sid\" ]] && sess=(-H \"Mcp-Session-Id: \$sid\")
+  curl -s -m 20 -X POST \"\${hdr[@]}\" \"\${sess[@]}\" -d '{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}' http://127.0.0.1:$PORT/mcp/scoped >/dev/null
+  out=\$(curl -s -m 90 -X POST \"\${hdr[@]}\" \"\${sess[@]}\" -d '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"find\",\"arguments\":{\"goal\":\"export crash\"}}}' http://127.0.0.1:$PORT/mcp/scoped)
+  echo \"\$out\" | head -c 300 >'$WORK/find.txt'
+  echo \"\$out\" | grep -q '\"result\"'"
+if [[ -f "$WORK/find.txt" ]]; then echo "        find answered: $(tr -d '\n' <"$WORK/find.txt" | head -c 160)"; fi
+rss="$(ps -o rss= -p "$(cat "$PIDFILE")" 2>/dev/null | tr -d ' ' || true)"
+echo "        service resident memory after a find: $((${rss:-0} / 1024)) MB"
+chmod -R u+w "$ROOT/releases/r1/app" "$DATA/stores"
+
+echo "== second release: code only"
+check "release r2 succeeds" release --id r2 --tarball "$good" --tarball-sha "$(sha "$good")"
+check "current points at r2" test "$(live)" = r2
+check "previous points at r1" test "$(previous)" = r1
+check "the store did not change" test -f "$DATA/stores/demo.rl"
+check "the service is healthy" healthy
+
+echo "== a bad release goes back by itself"
+if release --id r3 --tarball "$WORK/bad.tar.gz" --tarball-sha "$(sha "$WORK/bad.tar.gz")"; then bad_rc=0; else bad_rc=$?; fi
+check "release r3 exits non-zero" test "$bad_rc" -ne 0
+check "current is back on r2" test "$(live)" = r2
+check "previous is r1 again" test "$(previous)" = r1
+check "the service is healthy on r2" healthy
+check "the failure is in the release log" grep -q "rolling back" "$WORK/releases.log"
+
+echo "== a bad store goes back by itself, and a code-only release does not touch stores"
+before="$(readlink "$DATA/stores/demo.rl")"
+if release --stores-only --store "demo=$corrupt:$(sha "$corrupt")"; then bad_rc=0; else bad_rc=$?; fi
+check "the corrupt store is refused" test "$bad_rc" -ne 0
+check "the demo store link is back on the good file" test "$(readlink "$DATA/stores/demo.rl")" = "$before"
+check "the service is healthy" healthy
+
+echo "== manual rollback"
+check "rollback succeeds" release --rollback
+check "current is r1" test "$(live)" = r1
+check "the service is healthy" healthy
+
+echo "== a checksum mismatch is refused before anything changes"
+if release --id r9 --tarball "$good" --tarball-sha deadbeef; then bad_rc=0; else bad_rc=$?; fi
+check "wrong tarball checksum is refused" test "$bad_rc" -ne 0
+check "nothing changed" test "$(live)" = r1
+check "no r9 release was made" test ! -e "$ROOT/releases/r9"
+
+echo
+printf '%d passed, %d failed\n' "$pass" "$fail"
+[[ "$fail" == 0 ]]

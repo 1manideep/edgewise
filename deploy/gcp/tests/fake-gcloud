@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# A stand-in for gcloud, for tests only. It remembers what was "created" in $FAKE_STATE, answers
+# "describe" with success only for things it has seen created, records every call (with the project the
+# call would have targeted) in $FAKE_STATE/calls.log, and changes nothing anywhere.
+set -u
+STATE="${FAKE_STATE:?FAKE_STATE is required}"
+mkdir -p "$STATE"
+echo "project=${CLOUDSDK_CORE_PROJECT:-UNSET} :: $*" >>"$STATE/calls.log"
+
+words=()
+for a in "$@"; do words+=("$a"); done
+verb="" idx=0 i=0
+for a in "${words[@]}"; do
+  case "$a" in
+    create | describe | delete | list | update | link | enable | add-iam-policy-binding | stop | start | set-machine-type | versions) verb="$a"; idx=$i; break ;;
+  esac
+  i=$((i + 1))
+done
+prefix="${words[*]:0:$idx}"
+name=""
+if ((idx + 1 < ${#words[@]})) && [[ "${words[$((idx + 1))]}" != --* ]]; then name="${words[$((idx + 1))]}"; fi
+name="${name%%@*}"   # an account is created by id and described by email
+key="${prefix// /_}:$name"
+
+fmt=""
+for a in "$@"; do case "$a" in --format=*) fmt="${a#--format=}" ;; esac; done
+
+case "$*" in
+  "auth list"*) echo "tester@example.com"; exit 0 ;;
+  "billing accounts list"*) printf 'AAAA-BBBB-CCCC\tMani account\n'; exit 0 ;;
+  "billing projects describe"*)
+    [[ -f "$STATE/billing-$name" ]] && cat "$STATE/billing-$name"; exit 0 ;;
+  "billing projects link"*)
+    for a in "$@"; do case "$a" in --billing-account=*) echo "billingAccounts/${a#--billing-account=}" >"$STATE/billing-$name" ;; esac; done
+    exit 0 ;;
+  "billing budgets list"*) [[ -f "$STATE/budget" ]] && echo "billingAccounts/x/budgets/1"; exit 0 ;;
+  "billing budgets create"*) touch "$STATE/budget"; exit 0 ;;
+esac
+
+case "$verb" in
+  create) touch "$STATE/res-$key"; exit 0 ;;
+  describe)
+    if [[ -f "$STATE/res-$key" ]]; then
+      case "$fmt" in
+        *projectNumber*) echo 123456789012 ;;
+        *address*) echo 203.0.113.7 ;;
+        *status*) echo RUNNING ;;
+      esac
+      exit 0
+    fi
+    echo "ERROR: (fake) not found: $key" >&2; exit 1 ;;
+  *) exit 0 ;;
+esac
