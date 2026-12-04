@@ -155,7 +155,10 @@ class Home:
                 return self.store_secret(store_id)
             before = self.keys(audit.HEAD_LABEL)
             data = secrets.token_bytes(32)
-            _write_private(path, data)
+            # Atomically: the secret appears whole or not at all, since a reader checks ``exists`` above
+            # without this lock (an exclusive create, then a write, showed it empty for a moment). The
+            # lock and the second ``exists`` keep the first writer's secret: nothing replaces one.
+            durable.replace(path, data, mode=0o600)
             audit.admit(self.audit_path, before, self.keys(audit.HEAD_LABEL))
         return data
 
