@@ -47,6 +47,8 @@ DUPLICATES = "both"
 # What TWO_TICKETS reaches with no fence, and at which depth.
 REACHED = {"Ticket:ATL-2": 0, "Project:ATL": 1, "Ticket:ATL-1": 1, "Ticket:ATL-5": 2}
 
+MISSING = "Ticket:GONE-9"  # an id no store holds
+
 PROJECTS = 'id = "projects"\nlabels = ["Project"]\n'
 
 
@@ -155,14 +157,48 @@ def test_a_fence_on_a_start_node(store: Path) -> None:
         assert region.drift(st, scope).none
 
 
-def test_a_fence_naming_a_missing_id_subtracts_nothing(store: Path) -> None:
+def test_a_fence_naming_a_missing_id_subtracts_nothing(store: Path, tmp_path: Path) -> None:
+    """The store keeps a missing id on its fence (``absent``) and lists it as fenced, so an item imported
+    later is fenced from the start. While it is missing it takes nothing from any region, and every
+    path that writes a region (add, refresh, ensure) accepts it."""
+    scope = compiled(TWO_TICKETS)
+    with Store.open(store, read_only=False) as st:
+        st.add_fences(
+            [
+                {
+                    "id": "gone",
+                    "selector": "id Ticket:GONE-9",
+                    "origin": "home:1",
+                    "items": ["Ticket:GONE-9"],
+                },
+                {
+                    "id": "mixed",
+                    "selector": "project GONE",
+                    "origin": "home:2",
+                    "items": ["Ticket:GONE-8", "Ticket:ATL-5"],
+                },
+            ]
+        )
+        assert region.fenced(st)[region.PRIVATE_LINES] == {MISSING, "Ticket:GONE-8", "Ticket:ATL-5"}
+    assert computed(store, scope) == subtracted(REACHED, {"Ticket:ATL-5"})
+    file = scope_file(tmp_path, TWO_TICKETS)
+    (added,) = region.add(store, [file])
+    assert added.region is not None
+    assert stored(store, scope) == subtracted(REACHED, {"Ticket:ATL-5"})
+    (again,) = region.add(store, [file], refresh=True)
+    assert again.drift is not None
+    assert again.drift.none
+    assert region.ensure(store, scope)[1] is False
+    with Store.open(store) as st:
+        assert region.withheld(st, scope.region_id) == {"Ticket:ATL-5"}  # links only to what is there
+        region.open_region(st, scope)
+
+
+def test_a_hand_written_fence_with_no_link_subtracts_nothing(store: Path) -> None:
+    """A fence node whose items are not linked (as an older store holds one) fences nothing."""
     scope = compiled(TWO_TICKETS)
     fence(store, "gone", ["Ticket:GONE-9"])
     assert computed(store, scope) == REACHED
-    fence(store, "mixed", ["Ticket:GONE-8", "Ticket:ATL-5"], selector="project GONE")
-    assert computed(store, scope) == subtracted(REACHED, {"Ticket:ATL-5"})
-    with Store.open(store) as st:
-        assert region.fenced(st)[region.PRIVATE_LINES] == {"Ticket:ATL-5"}
 
 
 def test_a_label_scan_region_subtracts_fences(store: Path) -> None:
