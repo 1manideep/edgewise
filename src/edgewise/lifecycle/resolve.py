@@ -18,7 +18,9 @@ Which fact wins, for one item and one field (spec 2.3)::
 * ``lifecycle.note_marks`` decides which note facts count at all: ``all``; ``descriptive`` (no ``truth`` or
   ``verified`` badge, no pin); ``none``.
 
-Per region, from the region alone (G10). Facts about non-members are dropped before anything is computed;
+Per region, from the region alone (G10). Facts about non-members are dropped before anything is computed,
+the store's facts before they are even checked (``store_facts`` with ``members``), so a malformed fact about
+an item the region cannot see neither refuses the region nor moves its digests;
 a redirect chain steps only onto members in the lens (16 steps at most, loops end it); ``same_as``,
 conflicts and pins need both ends to be members; rule facts come from evaluating the applied rules on this
 region's members and visible data only. Rules a folder's own file states are held to narrowing
@@ -70,6 +72,7 @@ from .facts import (
     fact_problem,
     facts_digest,
     instant,
+    is_item_id,
     sha256,
 )
 from .log import (
@@ -605,14 +608,22 @@ def compute(
 # Reading the sources ----------------------------------------------------------------------------------------
 
 
-def store_facts(store: Store) -> tuple[Fact, ...]:
+def store_facts(store: Store, members: frozenset[str] | None = None) -> tuple[Fact, ...]:
     """Every ``EwFact`` node in the store, checked (``Fact.from_store_props``), in (source, seq) order. A
     node that is not a well-formed note or export fact raises ``LifecycleLogError``: a store whose facts
-    were planted or damaged fails closed, as a damaged log does."""
+    were planted or damaged fails closed, as a damaged log does.
+
+    With ``members`` (a region's), a node whose subject is an item id outside ``members`` is dropped
+    before it is checked (G10): what a region hides, a fact about it included, malformed or not, changes
+    nothing it serves, not even whether it serves. A shortcut pattern (region-wide) and a node whose subject
+    is no item id at all (about no item, so the same for every region) are still checked, and fail closed.
+    Without ``members``, every node is checked, as before."""
     rows = store.run(f"MATCH (f:{STORE_LABEL}) RETURN f {{.*}} AS f")
     out: list[Fact] = []
     problems: list[str] = []
     for row in rows:
+        if members is not None and _about_a_non_member(row["f"], members):
+            continue
         try:
             f = Fact.from_store_props(row["f"])
             problem = fact_problem(f)
@@ -626,6 +637,17 @@ def store_facts(store: Store) -> tuple[Fact, ...]:
         raise LifecycleLogError(problems)
     out.sort(key=lambda f: (f.source, f.seq, f.subject, f.field, f.op, f.value, f.at))
     return tuple(out)
+
+
+def _about_a_non_member(props: Mapping[str, Any], members: frozenset[str]) -> bool:
+    """Whether a stored fact's subject is an item id that is not in ``members`` (and not a shortcut)."""
+    subject = props.get("subject")
+    return (
+        isinstance(subject, str)
+        and subject not in members
+        and not subject.startswith(SHORTCUT_PREFIX)
+        and is_item_id(subject)
+    )
 
 
 def store_has_facts(store: Store) -> bool:
@@ -683,7 +705,7 @@ def gather(
         state = read(home, region.store_id)
     if applied is None:
         applied = applied_rules(home, region.store_id, state)
-    every = stored if stored is not None else store_facts(region.store)
+    every = stored if stored is not None else store_facts(region.store, members)
     # Facts about members, and shortcut patterns (region-wide: about no item).
     base = [
         f
@@ -854,7 +876,7 @@ def resolve(
     ctx = _context(store, region)
     when = as_of_instant(as_of)
     state = read(home, ctx.store_id)
-    stored = store_facts(store)
+    stored = store_facts(store, ctx.members)
     done = _resolve(
         ctx,
         home,
@@ -913,7 +935,7 @@ class LifeSource:
         if self._view is not None and state is self._state and (self._next is None or as_of < self._next):
             return self._view
         if self._stored is None:
-            self._stored = store_facts(self.region.store)
+            self._stored = store_facts(self.region.store, self.region.members)
             self._stored_digest = facts_digest(self._stored)
         done = _resolve(
             self.region,

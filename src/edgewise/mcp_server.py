@@ -117,6 +117,13 @@ class Worker:
         self._pool.shutdown()
 
 
+def open_served(store: Path, grant: Grant, home: Home) -> Edgewise:
+    """The walker a served link (stdio or HTTP) holds. It follows the sync (``follow_sync``): when a sync
+    swaps the store file, the next call opens it again, so a long-lived server reads the notes as they are
+    now; a withdrawn note leaves at once either way (``walker.py``)."""
+    return Edgewise.open(store, grant=grant, home=home, follow_sync=True)
+
+
 Resolve = Callable[[Context[Any, Any]], Awaitable[Worker]]
 
 
@@ -265,7 +272,7 @@ def serve_stdio(store: Path, grant: Path, home: Home, profile: str = "full") -> 
     """Serve one grant over stdio. A grant file that does not verify is refused before anything is served."""
     g = Grant.load(grant)
     verify_grant(home, g)
-    worker = Worker(lambda: Edgewise.open(store, grant=g, home=home))
+    worker = Worker(lambda: open_served(store, g, home))
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
         return worker
@@ -404,7 +411,7 @@ def http_app(store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = N
                 verify_grant(home, g)  # the file is read again here, so it is checked again
             except GrantError as e:
                 raise ToolError(str(e)) from None
-            created = await asyncio.to_thread(Worker, lambda: Edgewise.open(store, grant=g, home=home))
+            created = await asyncio.to_thread(Worker, lambda: open_served(store, g, home))
             with lock:
                 worker = workers.setdefault(key, created)
             if worker is not created:
