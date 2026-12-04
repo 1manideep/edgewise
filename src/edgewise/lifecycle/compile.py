@@ -634,7 +634,7 @@ class Idle:
 
     def __str__(self) -> str:
         where = "" if self.file == HOME else f" of {self.file}"
-        return f"line {self.line}{where} {self.reason} in region {self.region}: it does nothing there."
+        return f"line {self.line}{where} does nothing in region {self.region}: it {self.reason}."
 
 
 @dataclass(frozen=True)

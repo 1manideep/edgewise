@@ -326,6 +326,153 @@ errors.
 **Undo is deleting the line.** Apply again and the items fall back to whatever the next source says. History
 keeps both applies.
 
+## How a line is evaluated
+
+Access lines (`private`, `agent ... sees`) are the owner's policy, so they run over the whole store as you see
+it. Everything else (lifecycle, badges, tags, names, views, shortcuts) runs **once per region**, over that
+region's members and only the labels, links and properties its scope shows. Hidden data never shapes what an
+agent sees: not the items it gets, not how many, not an error, and not how long the answer takes.
+
+```rules
+outdated where body contains "deprecated"
+outdated project LDR
+redirect along SUPERSEDES
+```
+
+In a region whose scope hides `Ticket.body`, the first line matches nothing there. In a region without
+`Project:LDR`, the second matches nothing. The third follows only `SUPERSEDES` links whose two ends are both in
+the region and whose type the scope shows. Each line still works fully in the regions that show what it reads.
+
+What the selectors read, exactly:
+
+- **Names in two spellings are one name.** A folder glob, a key, an id, a project key and a quoted value are
+  compared in the composed Unicode form (NFC) on both sides. `folder "Work/café/**"` matches a note whose path
+  macOS stored decomposed. `contains` also folds case and compatibility forms and compares whole words, so
+  `contains "export job"` matches "Export-job queue" and not "exporter".
+- **Globs** match the stored key, case-sensitive, with `/` as the separator. `*` stays inside one folder, `?`
+  is one character, `**` is any number of whole folders, and a pattern ending in `/` means everything below
+  it. Brackets are ordinary characters. A pattern is matched in time linear in the path, however many stars
+  it holds.
+- **`date`** is the first date the region shows in the order `updated`, `decided_at`, `at`, `created`. A date
+  the scope hides is skipped, never read. `before` and `after` are strict; `from ... to ...` includes both ends.
+- **`project KEY`** reads `IN_PROJECT` links the region shows to `Project:KEY`, which must be a member.
+- **A bare key** (`id ATL-1`) must name exactly one member. If it names none or two, the line matches nothing
+  in that region, and only members are counted, so the answer is the same whatever is hidden.
+- **`tag` and `badge`** read the tags and badges in force, including those set by lines above, never below.
+
+```rules
+tag migrated folder "Archive/**"
+outdated tag migrated and created before 2026-01-01
+badge draft tag migrated
+```
+
+The lines run in order: folder files first, then the home file. A line in a folder's own file runs only when it
+narrows (`outdated`, redirects, `expires`, `private`, `exclude`, the `draft` and `decision` badges, tags,
+aliases, `same`, conflicts). The rest wait until you adopt them.
+
+Every line becomes facts about members, tagged with the rules digest and its line number, and the resolver
+ranks them as usual: your own marks outrank the file, the file outranks notes. A fact about an item outside the
+region, or one that is not well formed, is dropped before it can count. If the text in force stops parsing (a
+newer parser, a damaged file), no view is computed until you apply again: the walker fails closed, it never
+guesses.
+
+## From `sees` lines to scope files
+
+Each agent's `sees` and `limits` lines compile into an ordinary scope file, `<home>/scopes/rules/AGENT.toml`,
+plus one key, `[region.select]`. The same text always compiles to the same bytes.
+
+```rules
+agent claude sees folder "Work/**" except folder "Work/Clients/**"
+agent claude sees label Ticket and project ATL except folder "Work/Clients/**"
+agent claude limits hops 6 chars 9000
+```
+
+compiles to:
+
+```toml
+id = "claude"
+description = "Compiled from rules lines 1 to 3. Do not edit; edit the rules file."
+labels = ["Ticket", "Doc"]
+
+[relationships]
+BLOCKS = "both"
+RELATES_TO = "both"
+DUPLICATES = "both"
+REFERENCES = "both"
+
+[limits]
+max_hops_per_session = 6
+max_items_per_session = 25
+max_chars_per_session = 9000
+max_items_per_call = 10
+
+[region.select]
+any = ['folder "Work/**"', 'label Ticket and project ATL']
+except = ['folder "Work/Clients/**"']
+```
+
+- **Labels** are the ones the lines can match: a `label`, `id`, `folder` or `project` term confines a line, and a
+  line with none of them allows every label. **Relationships** are every link type between two allowed labels,
+  both ways. **Limits** start from 8 hops, 25 items, 12,000 characters and 10 per call, and each `limits` line
+  overrides them in order.
+- **Members** are the items of the allowed labels that match an `any` line and no `except`, minus every fence.
+  An `except` that every line shares is written once; otherwise each line keeps its own.
+- **`private` lines become fences.** Every region subtracts a fence, hand-written scopes too, unless an
+  `agent ... sees private` line names the same selector. That line's selector goes in the scope's
+  `private = [...]` list.
+
+```rules
+private folder "Leadership/**"
+agent claude sees label Doc
+agent mira sees private folder "Leadership/**"
+```
+
+Here `claude` sees no note under `Leadership/`, and `mira` sees exactly those notes.
+
+**What `sees` cannot say.** A selector picks items by what they are, not by what they link to. A hand-written
+scope that starts at projects and walks `FIXES` to commits, or `CITES` to docs, has no `sees` equivalent. On
+the demo store, `gemini` and `scout` (a project and its docs) compile to identical members. For `claude-code`
+and the other walking scopes, the rules file matches the projects and their `IN_PROJECT` items exactly, and the
+items reached through other links stay with the hand-written scope. Keep those scopes as files; they keep
+working.
+
+## Preview, apply, undo, adopt
+
+```mermaid
+flowchart LR
+    E[edit the file] --> P["rules preview<br/>(writes nothing)"]
+    P --> W{widens?}
+    W -- no --> A["rules apply"]
+    W -- yes --> C["read the diff,<br/>rules apply --widen"]
+    A --> R["region refresh<br/>(when fences or scopes changed)"]
+    C --> R
+```
+
+- **Preview** evaluates the new text against the text in force and writes nothing. For each region it lists the
+  items newly outdated, those back to live, and badge changes. For each agent it gives the members gained and
+  lost. It also lists the lines that widen and the lines that do nothing in some region, with the reason:
+
+```text
+rules 3f9a1c2b7d40: 2 lines added, 0 removed
+  claude-code@af1dd51c2eda: 63 newly outdated, 0 back to live, 0 badge changes, 0 decision changes
+  widens: home line 3: this line lets `reviewer` see more than before
+  line 1 does nothing in region quinn@3f9a1c2b7d40: it uses Ticket.body, which this region hides.
+```
+
+- **Apply** records the text through the lifecycle log as one owner `RULES` entry. Its receipt carries the counts
+  per region, never the text. Fences are written first, then the scope files. Lifecycle lines take effect at the
+  walker's next call; access changes take effect at `edgewise region refresh`. Applying the text already in
+  force records nothing.
+- **Widening needs your explicit step.** A text that widens is refused without `--widen`, and the refusal carries
+  the preview. Widening includes a new or broader `sees` line, a removed `private`, `exclude` or deny-tag line,
+  a raised limit, and an adopted folder line. Whatever the syntax says, any agent gaining even one item counts
+  as widening, and so does a fenced item that would be released.
+- **Undo** applies the text that was in force before the last apply, as a new entry, so history keeps both.
+  Undoing a narrowing line widens, so it asks for `--widen` like any other widening.
+- **Adopt** copies a folder file's held lines into your home file, under `# adopted from folder:PATH`. The
+  folder's own file is left as it is. Adopting widens by definition, so you apply the result with `--widen`
+  after reading its preview.
+
 ## Checking your file
 
 `edgewise rules check` reads the file and writes nothing. Every problem names the line, the column, what is
@@ -408,5 +555,18 @@ rules.widening(in_force, program)            # what applying this file would wid
 
 The syntax tree is made of frozen dataclasses. Every node has a `span` (line, column, end column) that is left
 out of equality, so `parse(a) == parse(b)` asks whether two files mean the same. `select(expr, region)` is the
-set algebra of a selector expression over whatever object answers `match(selector)`; evaluating selectors
-against a graph, and compiling `sees` lines into scope files, belong to the part that applies the rules.
+set algebra of a selector expression over whatever object answers `match(selector)`.
+
+The part that applies the rules:
+
+```python
+from edgewise.lifecycle import compile, rules, select
+
+facts = rules.evaluate(applied, region, facts_by_member, as_of)   # the resolver calls this per region
+scopes = compile.compile_scopes(files, schema)                    # agent -> CompiledRules (.text is the file)
+members = compile.members_for(store, files, "claude", facts=compile.owner_facts(store, home))
+pv = compile.preview(store, home, files, scopes=stored_scopes)   # writes nothing; pv.report() for people
+done = compile.apply(store, home, files, widen=False)             # raises compile.Widens(preview) on widening
+compile.undo(store, home, widen=True)                             # back to the text before the last apply
+files = compile.adopt(files, "folder:Work")                       # held folder lines into the home file
+```

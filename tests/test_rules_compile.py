@@ -470,7 +470,11 @@ def test_idle_lines_say_why(world_path: Path, home: Home) -> None:
     assert said[(3, "project-only")].startswith("follows FIXES links")
     assert said[(4, "project-only")] == "names label Person, which this region does not show"
     assert (1, "open") not in said, "the open region shows body, and the line matches there"
-    assert "does nothing there" in str(pv.idle[0])
+    first = next(i for i in pv.idle if i.line == 4 and i.region.startswith("project-only"))
+    assert str(first) == (
+        f"line 4 does nothing in region {first.region}: "
+        "it names label Person, which this region does not show."
+    )
 
 
 # Properties: widening always caught; apply then undo restores -----------------------------------------

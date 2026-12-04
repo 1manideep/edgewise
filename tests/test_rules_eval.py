@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import random
+import tempfile
 import time
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -774,7 +775,7 @@ def build(path: Path, w: World) -> Path:
                 store.add_nodes(label, rows)
         by_rel: dict[str, list[tuple[str, str]]] = {}
         for rel, a, b in w.links:
-            if a in w.nodes and b in w.nodes:
+            if a in w.nodes and b in w.nodes and a != b:  # a store refuses a self-link
                 spec = SCHEMA.relationships[rel]
                 if w.nodes[a][0] in spec.from_ and w.nodes[b][0] in spec.to:
                     by_rel.setdefault(rel, []).append((a, b))
@@ -826,9 +827,9 @@ def test_g10_on_real_stores_same_facts_same_queries_same_rows(
     hidden_labels = [lb for lb in SCHEMA.labels if lb not in vis.labels]
     other = scramble(w, members, vis, rnd, new_labels=hidden_labels)
     a = applied(random_program(rnd, w))
-    tag = f"{seed}-{scope_name}"
-    one = build(tmp_path / f"one-{tag}.rl", w)
-    two = build(tmp_path / f"two-{tag}.rl", other)
+    where = Path(tempfile.mkdtemp(dir=tmp_path))  # hypothesis may replay an example: a fresh folder each run
+    one = build(where / "one.rl", w)
+    two = build(where / "two.rl", other)
     facts_one, calls_one, members_one = evaluate_on(one, scope_name, a, w.facts)
     facts_two, calls_two, members_two = evaluate_on(two, scope_name, a, other.facts)
     assert members_one == members_two == members
@@ -862,6 +863,34 @@ def test_store_and_memory_sources_agree(tmp_path: Path) -> None:
                 for rel in sorted(SCHEMA.relationships):
                     for x, y in vis.link_pairs(rel):
                         assert real.links(rel, x, y) == sorted(set(mem.links(rel, x, y)))
+
+
+def test_store_source_names_members_only_in_a_walk_region(tmp_path: Path) -> None:
+    """A region that keeps part of a label: the store source answers with members only, for ids, columns
+    and links, even where a link leaves the region (the query joins SEES and the result is cut again)."""
+    w = sample_world()
+    w.link("BLOCKS", "Ticket:LDR-1", "Ticket:ATL-1")
+    path = build(tmp_path / "walk.rl", w)
+    walk = compile_scope(
+        Scope.from_toml(
+            'id = "walk"\ndescription = "Atlas and what it holds."\nlabels = ["Project", "Ticket"]\n'
+            '[relationships]\nIN_PROJECT = "both"\nBLOCKS = "both"\n'
+            '[region]\nstart = ["Project:ATL"]\ndepth = 1\n'
+        ),
+        SCHEMA,
+    )
+    with Store.open(path, read_only=False) as st:
+        R.write(st, walk, R.compute(st, walk))
+    with Store.open(path) as st:
+        ctx = RegionContext.open(st, walk)
+        assert ctx.members == {"Project:ATL", "Ticket:ATL-1", "Ticket:ATL-2"}
+        real = S.StoreSource(st, ctx.members, ctx.id)
+        assert real.ids("Ticket") == ["Ticket:ATL-1", "Ticket:ATL-2"]
+        assert set(real.column("Ticket", "title")) == {"Ticket:ATL-1", "Ticket:ATL-2"}
+        assert real.links("BLOCKS", "Ticket", "Ticket") == [("Ticket:ATL-2", "Ticket:ATL-1")]
+        sel = S.for_region(st, walk, ctx.id, ctx.members, {}, "2026-12-01T00:00:00Z")
+        assert matched(sel, "label Ticket") == {"Ticket:ATL-1", "Ticket:ATL-2"}
+        assert matched(sel, 'where status = "open"') == {"Ticket:ATL-1"}, "LDR-1 is open too, and hidden"
 
 
 # End to end through lane A's resolver ----------------------------------------------------------------------
