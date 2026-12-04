@@ -280,6 +280,6 @@ def test_an_export_of_a_region_written_before_a_fence_is_refused(
     fence(store, "f", ["Ticket:ATL-5"])
     with pytest.raises(RegionError) as refused:
         export_region(store, grant, home, tmp_path / "two.rl")
-    assert "keeps 1 of its item out of every region" in str(refused.value)
+    assert "keeps 1 of its items out of every region" in str(refused.value)
     assert "ATL-5" not in str(refused.value)
     assert not (tmp_path / "two.rl").exists()
