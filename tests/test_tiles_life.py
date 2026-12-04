@@ -1331,3 +1331,95 @@ def test_a_world_in_files_gets_its_view_from_facts_and_serves_redirects(tmp_path
     finally:
         tb.close()
     assert scan(tiles.resolve_set(tmp_path / "r"), [ticket(8), canary_text(8), "NOWHERE"]) == {}
+
+
+# Following the view while serving ---------------------------------------------------------------------------
+
+
+def test_a_served_set_follows_the_view_and_is_refused_when_it_no_longer_fits(tmp_path: Path) -> None:
+    src = open_world(tmp_path / "w", tickets=30, seed=37)
+    built = view_of(src.scope, [ticket(1)])
+    later = view_of(src.scope, [ticket(1), ticket(2)], {ticket(2): ticket(9)})
+    build_life(src, tmp_path / "r", built)
+    qs = [
+        "What blocks BIG-2?",
+        "Tell me about BIG-2",
+        "What is ana working on?",
+        "How is BIG-2 related to BIG-5?",
+    ]
+    tb = serve(tmp_path / "r", src.scope, view=built)
+    try:
+        before = [tb.brief(q).text for q in qs]
+        assert tb.graph.alive is None
+        tb.refresh(later)  # a mark landed: BIG-2 is outdated now
+        assert tb.life is not None
+        assert tb.life.overlay.masked == {ticket(2)}
+        assert tb.graph.alive is not None
+        for q in qs:
+            assert not re.search(r"\bBIG-2\b", tb.brief(q).text)
+        assert tb._search("Tell me about BIG-2") == ticket(9)  # its successor now
+        tb.refresh(built)  # and the mark was undone
+        assert tb.life.overlay == tiles_life.NO_OVERLAY
+        assert tb.graph.alive is None
+        assert [tb.brief(q).text for q in qs] == before
+        # a fence now covers a member: refused, and every later question is refused too
+        with pytest.raises(TileError):
+            tb.refresh(built, {ticket(5)})
+        with pytest.raises(TileError):
+            tb.brief("What blocks BIG-2?")
+        tb.refresh(built, set())  # the fence is gone: served again
+        assert [tb.brief(q).text for q in qs] == before
+    finally:
+        tb.close()
+
+
+def test_the_history_set_follows_a_refresh(tmp_path: Path) -> None:
+    src = open_world(tmp_path / "w", tickets=30, seed=38)
+    built = view_of(src.scope, [ticket(1)])
+    build_life(src, tmp_path / "r", built)
+    tb = serve(tmp_path / "r", src.scope, view=built)
+    try:
+        assert "BIG-1" in tb.brief("What blocks BIG-1?", history=True).text
+        first = tb._hist
+        assert first is not None
+        tb.refresh(built)
+        assert tb._hist is None  # reopened on the next history question, under the new view
+        assert "BIG-1" in tb.brief("What blocks BIG-1?", history=True).text
+        assert tb._hist is not first
+    finally:
+        tb.close()
+
+
+@settings(max_examples=12, deadline=None, suppress_health_check=list(HealthCheck))
+@given(
+    seed=st.integers(0, 10_000),
+    tickets=st.integers(8, 34),
+    n_old=st.integers(0, 5),
+    n_extra=st.integers(1, 6),
+)
+def test_property_a_member_masked_since_the_build_is_never_shown(
+    seed: int, tickets: int, n_old: int, n_extra: int, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    rng = random.Random(seed)
+    work = tmp_path_factory.mktemp("overlay")
+    try:
+        src = open_world(work / "w", tickets=tickets, seed=seed)
+        ids = [ticket(i) for i in range(tickets)]
+        old = rng.sample(ids, min(n_old, tickets - 1))
+        extra = rng.sample([i for i in ids if i not in old], min(n_extra, tickets - len(old)))
+        built = view_of(src.scope, old)
+        now = view_of(src.scope, [*old, *extra])
+        build_life(src, work / "r", built)
+        tb = serve(work / "r", src.scope, view=now)
+        try:
+            qs = questions_for(tickets, rng) + [f"What blocks {e.partition(':')[2]}?" for e in extra]
+            qs += [f"How is {extra[0].partition(':')[2]} related to {rng.choice(PEOPLE)}?"]
+            for q in qs:
+                b = tb.brief(q)
+                assert not set(extra) & set(b.nodes), q
+                for e in extra:
+                    assert not re.search(rf"\b{re.escape(e.partition(':')[2])}\b", b.text), (q, e)
+        finally:
+            tb.close()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

@@ -845,15 +845,12 @@ class TiledBriefs:
         self.scope = scope
         self.embedder = embedder
         self._args = (budget_mb, store_id, verify, embedder, view, fenced, overlay_max)
-        self.life: TileLife | None = None
-        if view is not None or fenced or self.m.life_header is not None:
-            from . import tiles_life
-
-            self.life = tiles_life.open_life(self.root, self.m, scope, view, fenced, overlay_max=overlay_max)
         self._hist: TiledBriefs | None = None
+        self._refused: TileError | None = None
+        life = self._open_life(view, fenced, overlay_max)
         self.cache = TileCache(self.root, self.m, self._walkable, int(budget_mb * 2**20), verify=verify)
         m = self.m
-        self.graph = RegionGraph(
+        self._plain = RegionGraph(
             cast(list[str], m.ids),
             cast(dict[str, int], m.index),
             cast(list[str], m.labels),
@@ -865,11 +862,28 @@ class TiledBriefs:
             m.ceiling,
             m.params,
         )
+        self._attach(life)
+        self.last = QuestionStats()
+
+    def _open_life(
+        self, view: LifeView | None, fenced: Collection[str] | None, overlay_max: int
+    ) -> TileLife | None:
+        if view is None and not fenced and self.m.life_header is None:
+            return None
+        from . import tiles_life
+
+        return tiles_life.open_life(self.root, self.m, self.scope, view, fenced, overlay_max=overlay_max)
+
+    def _attach(self, life: TileLife | None) -> None:
+        """Serve under ``life``: the built rows as they are, or with the members the view masks since the
+        build refused at every step and left out of the lexicon."""
+        m = self.m
+        self.life = life
+        self.graph = self._plain
         lex = m.lex
-        if self.life is not None and self.life.overlay.masked:
-            # Members the view masks since the build: refused at every step, and out of the lexicon.
-            self.graph = self.graph.overlay(self.life.flags(m))
-            lex = self.life.lexicon(m)
+        if life is not None and life.overlay.masked:
+            self.graph = self._plain.overlay(life.flags(m))
+            lex = life.lexicon(m)
         self.briefer = briefing.Briefer(
             graph=self.graph,
             lex=lex,
@@ -878,7 +892,24 @@ class TiledBriefs:
             labels=m.label_order,
             ends=m.ends,
         )
-        self.last = QuestionStats()
+
+    def refresh(self, view: LifeView | None, fenced: Collection[str] | None = None) -> None:
+        """Serve under a newer ``view`` (the log's head moved, an expiry passed) and ``fenced``, without
+        reading the map again. When the set cannot be served under them (a fence now covers a member,
+        another lens), this raises ``TileError`` and every later question is refused with the same error:
+        a set is never served as current under a view it does not fit."""
+        overlay_max = self._args[6]
+        self._args = (*self._args[:4], view, fenced, overlay_max)
+        try:
+            life = self._open_life(view, fenced, overlay_max)
+        except TileError as e:
+            self._refused = e
+            raise
+        self._refused = None
+        if self._hist is not None:
+            self._hist.close()
+            self._hist = None
+        self._attach(life)
 
     def _walkable(self, rel: str, direction: str, here: str, there: str) -> bool:
         if here not in self.scope.labels or there not in self.scope.labels:
@@ -896,6 +927,8 @@ class TiledBriefs:
         """As ``Edgewise.brief`` computes its text: the same plan, the same shapes, the same lines. With
         ``history`` the question is asked of the history set (outdated members included), when the set
         has one (``tiles_life``); a set without one refuses."""
+        if self._refused is not None:
+            raise self._refused
         if history:
             h = self._history()
             if h is not self:
