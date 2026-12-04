@@ -344,7 +344,9 @@ def _note_marks(rel: str, fm: FrontMatter, targets: _Targets) -> _Marks:
             problem("pinned", "takes topic words, like csv export")
         else:
             topic = single("pinned")
-            if topic is not None:
+            if topic is not None and not re.search(r"\w", topic):
+                problem("pinned", "takes topic words, like csv export")
+            elif topic is not None:
                 drafts.append(_Draft("pin", "set", topic, "", "pinned"))
 
     seen = set()
