@@ -17,6 +17,11 @@ and visible values alone. So everything a tool returns is a function of the regi
 call: changing, adding or deleting anything outside it changes no byte an agent reads
 (``tests/test_region_rank.py``).
 
+A keyword arm the region index's postings cannot answer is searched by Relate's full scan of the arm, the
+same rows, at that scan's cost; the call's receipt then names each such arm under ``keyword_fallback``
+(label, property, reason, and how many members carry the reason; never text, never an id), so an
+operator sees every search that paid it (``RegionIndex.fallbacks``).
+
 Protocol v2 (spec section 10). A question starts with its first call and ends with ``answer``; there
 is no begin or end. ``find`` gives entry points (and, with a goal, the top node's best links),
 ``walk`` follows one node's links, ``path`` joins two nodes, ``answer`` records the answer and the ids
@@ -741,9 +746,16 @@ class Edgewise:
             body |= extra
         if error is not None:
             body["error"] = error
+        slow = [entry for index in self._indexes() for entry in index.drain_fallbacks()]
+        if slow:
+            body["keyword_fallback"] = slow
         self._alarm(body)
         reason = "REFUSED" if error else "BUDGET_EXHAUSTED" if step and step.budget_exhausted else "OK"
         self.gate.receipt(tool, body, reason)
+
+    def _indexes(self) -> list[RegionIndex]:
+        """The region indexes this walker has open."""
+        return [i for i in (self._index, self._live_index, self._history_index) if i is not None]
 
     def _life_body(self, life: _CallLife) -> dict[str, Any]:
         """A receipt's ``life`` (spec 2.5): the view's digest always; the redirects the call followed

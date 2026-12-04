@@ -21,13 +21,14 @@ index again on every query, so a find cost the region's whole text, whatever its
 each keyword arm from postings of its own instead (``Postings``), built once per label from the same rows
 in the same order, and scored as Relate scores them, to the last bit; Relate keeps the vectors and still
 runs the fusion statement, with the keyword arms' rows as a parameter (``RegionIndex.hybrid``). The section
-"Keyword search from postings" below gives the rules, where an arm goes back to Relate, and the limits of
-the proof.
+"Keyword search from postings" below gives the rules, where an arm goes back to Relate (always recorded,
+``RegionIndex.fallbacks``), and the limits of the proof.
 
 What ``find`` returns is then a function of the region's data and the query alone: which ids, their
-order, their scores and where the list is cut. On world v2's crew region (3,708 members, 384
-dimensions) all six labels copy in about 0.3 s and 25 MB, once per walker, and a search there is faster
-than on the store, which holds every node.
+order, their scores and where the list is cut. On world v2's crew region (3,708 members) all six labels
+build in about 0.3 s, once per walker, and add 7 MB of resident memory with 64-dimension vectors (measured
+with the test suite's hashing embedder; 384 dimensions add the vectors' own size), and a search there is
+faster than on the store, which holds every node.
 
 A Relate connection is thread-affine, like the store's: the walker builds and reads the region index on
 its own thread.
@@ -50,6 +51,7 @@ never the region.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import itertools
 import math
@@ -66,7 +68,7 @@ import relate
 
 from . import query
 from .query import QueryError
-from .schema import IDENT, vector_index, vector_property
+from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope
 from .store import BATCH, fulltext_index_ddl, vector_index_ddl
 
@@ -129,6 +131,9 @@ class RegionIndex:
         self._postings: dict[tuple[str, str], Postings] = {}
         self._text_db: relate.Connection | None = None
         self._text_built: set[str] = set()
+        self._contract_db: relate.Connection | None = None
+        self._fallen: dict[tuple[str, str], Fallback] = {}  # arms the postings could not take, at build
+        self._slow: dict[tuple[str, str, str], int | None] = {}  # arms answered from Relate since drained
 
     @property
     def labels(self) -> tuple[str, ...]:
@@ -157,22 +162,55 @@ class RegionIndex:
 
     def keyword(self, label: str, prop: str, terms: Sequence[str], k: int) -> list[dict[str, Any]]:
         """What ``query.fulltext_search`` on the region index returns for the quoted ``terms`` and ``k``:
-        ``id``, ``score``, best first, ties by id, the same rows to the last bit. Raises
-        ``relate.ProgrammingError`` where that statement fails (a word the analyzer reads as several
-        tokens). From the postings when they hold the arm and can read every word; from Relate otherwise."""
+        ``id``, ``score``, best first, ties by id, the same rows to the last bit, or the same error where
+        that statement fails (``relate.ProgrammingError`` for a limit that is not a whole number from 0 to
+        2**31 - 1, no terms, an empty term, or a word the analyzer reads as several tokens;
+        ``relate.DataError`` for a limit past 64 bits), raised after the label is built, as the statement
+        would. From the postings when they hold the arm and can read every word; from Relate otherwise,
+        and then the arm is named in ``drain_fallbacks``."""
         cypher = query.fulltext_search(self._scope, label, prop)  # the same checks on label and property
         db = self._connect()
-        if label not in self._built:
-            self._build(db, label)
         params = {"q": query.keyword_query(terms), "k": k}
         if not self._own_text:
+            if label not in self._built:
+                self._build(db, label)
             return [dict(row) for row in db.execute(cypher, params)]
+        if label not in self._built:
+            self._build(db, label, terms=terms if self._accepts(terms, k) else None)
+        stems = self._read(terms, k)  # what the statement raises, it raises here, after the build
         postings = self._postings.get((label, prop))
-        if postings is not None:
-            stems = query_stems(terms)
-            if stems is not None:
-                return postings.search(stems, k)
+        if postings is not None and stems is not None:
+            return postings.search(stems, k)
+        fallen = self._fallen.get((label, prop))
+        if fallen is not None:
+            self._slow[(label, prop, fallen.reason)] = fallen.members
+        else:
+            self._slow[(label, prop, "query")] = None
         return [dict(row) for row in self._text(label).execute(cypher, params)]
+
+    @property
+    def fallbacks(self) -> list[dict[str, Any]]:
+        """The keyword arms built so far that the postings could not take, so every search on them reads
+        Relate's full scan: ``label``, ``property``, ``reason`` (``value``: a value that is neither text nor
+        a list of texts; ``character``: a character the running Relate was not seen to treat as
+        ``_Chars`` models) and ``members``, how many members carry it. Never text, never an id."""
+        return [
+            {"label": label, "property": prop, "reason": f.reason, "members": f.members}
+            for (label, prop), f in self._fallen.items()
+        ]
+
+    def drain_fallbacks(self) -> list[dict[str, Any]]:
+        """The keyword arms answered from Relate's full scan since the last drain, each once: as in
+        ``fallbacks``, or with ``reason`` ``query`` (and no ``members``) when the arm has postings but the
+        query held a word they cannot read. The walker puts them in the call's receipt."""
+        out: list[dict[str, Any]] = []
+        for (label, prop, reason), members in self._slow.items():
+            entry: dict[str, Any] = {"label": label, "property": prop, "reason": reason}
+            if members is not None:
+                entry["members"] = members
+            out.append(entry)
+        self._slow = {}
+        return out
 
     def hybrid(
         self,
@@ -196,9 +234,12 @@ class RegionIndex:
             labels = [label for label, _ in meaning] + [label for label, _ in keyword]
             return self.run(labels, query.hybrid_search(self._scope, meaning, keyword), params)
         db = self._connect()
-        for label in sorted({label for label, _ in meaning} | {label for label, _ in keyword}):
+        # a query Relate rejects: ``keyword`` raises it once every label is built, as the statement would
+        accepted = bool(keyword) and self._accepts(terms, k)
+        searched = {label for label, _ in keyword}
+        for label in sorted({label for label, _ in meaning} | searched):
             if label not in self._built:
-                self._build(db, label)
+                self._build(db, label, terms=terms if accepted and label in searched else None)
         params["kw"] = [
             {"id": row["id"], "s": row["score"]}
             for label, prop in keyword
@@ -207,10 +248,16 @@ class RegionIndex:
         return [dict(row) for row in db.execute(fused_search(self._scope, meaning), params)]
 
     def close(self) -> None:
-        for db in (self._db, self._text_db):
+        """Close the databases and forget every label built, so a later search builds afresh."""
+        for db in (self._db, self._text_db, self._contract_db):
             if db is not None:
                 db.close()
-        self._db = self._text_db = None
+        self._db = self._text_db = self._contract_db = None
+        self._built = []
+        self._text_built = set()
+        self._postings = {}
+        self._fallen = {}
+        self._slow = {}
 
     def _connect(self) -> relate.Connection:
         if self._db is None:
@@ -228,14 +275,60 @@ class RegionIndex:
             rows = [row for row in rows if mask.admits(str(row["id"]))]
         return sorted(((str(row["id"]), dict(row["props"])) for row in rows), key=_first)
 
-    def _build(self, db: relate.Connection, label: str) -> None:
+    def _accepts(self, terms: Sequence[str], k: int) -> bool:
+        """True when Relate's parser takes the limit and the terms (a word it reads as several tokens
+        aside, which ``query_stems`` finds)."""
+        if _plain(terms, k):
+            return True
+        try:
+            self._contract({"q": query.keyword_query(terms), "k": k})
+        except (relate.ProgrammingError, relate.DataError):
+            return False
+        return True
+
+    def _read(self, terms: Sequence[str], k: int) -> list[str | None] | None:
+        """The query's stems (``query_stems``), after Relate's checks on the limit and the terms; raises
+        what the keyword statement would raise for them."""
+        if not _plain(terms, k):
+            self._contract({"q": query.keyword_query(terms), "k": k})
+        return query_stems(terms)
+
+    def _contract(self, params: Mapping[str, Any]) -> None:
+        """Run the keyword statement on a one-node index with ``params``, so a limit or term list Relate
+        rejects fails with Relate's own error (it depends on the parameters alone, never on the data)."""
+        if self._contract_db is None:
+            db = relate.connect(":memory:")
+            db.execute("CREATE (n:C {t: 'contract'})")
+            db.execute(fulltext_index_ddl("C", "t", self._analyzer))
+            self._contract_db = db
+        self._contract_db.execute(
+            f"MATCH (n:C) SEARCH n IN (FULLTEXT INDEX {fulltext_index('C', 't')} FOR $q LIMIT $k) "
+            "SCORE AS s RETURN s",
+            dict(params),
+        ).fetchall()
+
+    def _build(self, db: relate.Connection, label: str, *, terms: Sequence[str] | None = None) -> None:
+        """Build ``label`` from one scan of its members: the vectors in ``db``, each keyword arm's postings,
+        and, when an arm cannot have postings or the query being answered (``terms``, which Relate's
+        parser accepts) holds a word they cannot read, the label's text in the second database, from the
+        same scan. The query's characters are asked of Relate in the arms' round."""
         members = self._members(label)
         if self._own_text:
             ids = [node_id for node_id, _ in members]
+            asked = set("".join(terms).lower()) if terms else set()
+            text = False
             for prop in self._scope.search_props(label):
-                postings = Postings.build(ids, [props.get(prop) for _, props in members])
-                if postings is not None:
-                    self._postings[(label, prop)] = postings
+                built = Postings.attempt(ids, [props.get(prop) for _, props in members], also=asked)
+                if isinstance(built, Postings):
+                    self._postings[(label, prop)] = built
+                else:
+                    self._fallen[(label, prop)] = built
+                    text = True
+            if terms is not None and not text:
+                with contextlib.suppress(relate.ProgrammingError):  # raised by ``keyword`` after the build
+                    text = query_stems(terms) is None
+            if text:
+                self._text(label, members)
             vectors = {vector_property(source) for source in self._scope.vector_sources(label)}
             members = (
                 [(node_id, {p: v for p, v in props.items() if p in vectors}) for node_id, props in members]
@@ -250,16 +343,20 @@ class RegionIndex:
             db.execute(vector_index_ddl(label, source, self._dimensions))
         self._built.append(label)
 
-    def _text(self, label: str) -> relate.Connection:
+    def _text(
+        self, label: str, scanned: Sequence[tuple[str, dict[str, Any]]] | None = None
+    ) -> relate.Connection:
         """A Relate database holding ``label``'s searched text the old way (every member the index holds,
         in id order, its search properties, the store's index definitions), for an arm the postings
-        cannot answer. Built on first need; the counts of a full-text index cover its own label and
-        property only, so this answers each such arm as the old single database did."""
+        cannot answer. Built from ``scanned`` (the build's own scan) when given; otherwise on first need
+        by a scan of its own, in the call that needs it. The counts of a full-text index cover its own
+        label and property only, so this answers each such arm as the old single database did."""
         if self._text_db is None:
             self._text_db = relate.connect(":memory:")
         if label not in self._text_built:
             props = self._scope.search_props(label)
-            members = [(node_id, {p: row.get(p) for p in props}) for node_id, row in self._members(label)]
+            rows = self._members(label) if scanned is None else scanned
+            members = [(node_id, {p: row.get(p) for p in props}) for node_id, row in rows]
             _create(self._text_db, label, members)
             for prop in props:
                 self._text_db.execute(fulltext_index_ddl(label, prop, self._analyzer))
@@ -310,6 +407,18 @@ def _first(pair: tuple[str, dict[str, Any]]) -> str:
     return pair[0]
 
 
+def _plain(terms: Sequence[str], k: Any) -> bool:
+    """True when Relate's keyword statement can only fail on these terms and limit for a word the analyzer
+    reads as several tokens (``query_stems`` raises that one): a whole number from 0 to 2**31 - 1, and a
+    word of word characters at least, every term. Anything else goes to Relate's own parser first."""
+    return (
+        type(k) is int
+        and 0 <= k < 1 << 31
+        and bool(terms)
+        and all(isinstance(t, str) and _WORDLIKE.fullmatch(t) for t in terms)
+    )
+
+
 # Keyword search from postings -------------------------------------------------------------------------
 #
 # Relate 1.5's full-text SEARCH analyzes every document of an index again on every query, so a search cost
@@ -319,15 +428,18 @@ def _first(pair: tuple[str, dict[str, Any]]) -> str:
 # analyzer and BM25 compute, operation for operation. Each rule below was measured on Relate 1.5.0, bit
 # for bit:
 #
-# * the text is lowercased whole (``str.lower``; Python and Relate agree on every character Python's
-#   Unicode knows, final sigma included), then cut by character class: word characters (letters, marks
-#   Unicode calls alphabetic, digits, ``_``) run together, Katakana runs together apart from them, Han and
-#   Hiragana stand one to a token, everything else separates. No class is written down here: every
-#   character a text or a query holds is asked of the running Relate the first time it is seen (``_Chars``:
-#   its class read between two Latin letters, then checked between the words of 21 contexts in eleven
-#   scripts and digits), and a character Relate treats any other way anywhere, or that this Python's
-#   Unicode does not know, makes its text or query "unvouched". Below U+30000 Relate 1.5.0 has two such
-#   characters, the voiced sound marks U+3099 and U+309A, which join Katakana and cut Latin;
+# * the text is lowercased whole: by ``str.lower`` (Python and Relate agree on every character Python's
+#   Unicode knows, final sigma included), or, for a text holding a character this Python's Unicode does
+#   not assign, by Relate's own ``toLower`` (``_relate_lower``: Relate knows Unicode 16, whose new case
+#   pairs, U+A7CB -> U+0264 among them, Python 3.13 does not). It is then cut by character class: word
+#   characters (letters, marks Unicode calls alphabetic, digits, ``_``) run together, Katakana runs
+#   together apart from them, Han and Hiragana stand one to a token, the voiced sound marks U+3099 and
+#   U+309A continue a Katakana run or the Han or Hiragana character before them and cut anything else, and
+#   everything else separates. No class is written down here: every character a text or a query holds is
+#   asked of the running Relate the first time it is seen (``_Chars``: its class read between two Latin
+#   letters and after a Katakana and a Han character, then checked between the words of 21 contexts in
+#   eleven scripts and digits), assigned or not, and a character Relate treats any other way anywhere
+#   makes its text or query "unvouched". To U+323AF no character is (swept, ``tests/test_find_scale.py``);
 # * no length cuts or drops a token (checked to 5,000 characters);
 # * Lucene's 33 English stopwords go, before stemming; a token of the letters a to z alone is then stemmed
 #   by Martin Porter's stemmer as Relate runs it (``_stem``), and any other token stays whole;
@@ -337,27 +449,35 @@ def _first(pair: tuple[str, dict[str, Any]]) -> str:
 #   in binary64, where N and avg count the documents with at least one token; two query words with one stem
 #   count twice; ``LIMIT k`` keeps the best k, ties by creation order (id order here), and rows come back
 #   best first, ties the same way;
-# * a quoted word the analyzer reads as more than one token fails the statement (``relate.ProgrammingError``);
-#   one that reads as none adds nothing.
+# * a quoted word the analyzer reads as more than one token fails the statement (``relate.ProgrammingError``,
+#   Relate's message); one that reads as none adds nothing. A limit or a term list Relate's parser rejects
+#   (a limit that is not a whole number from 0 to 2**31 - 1, no terms, an empty term) is put to Relate's
+#   parser itself, on a one-node index, so the error is Relate's, class and message.
 #
-# Where it hands back to Relate. An arm whose texts are unvouched (a character as above, or a value that is
-# neither text nor a list of texts) is copied into a second Relate database the old way and searched there;
-# so is any arm for a query that is unvouched (a word that is not ``\w+``, or holds an unvouched character).
-# With another analyzer or the hybrid-search preview (``COMBINE`` reads both kinds in one statement), no
-# postings are built and every arm is in Relate, exactly as before.
+# Where it hands back to Relate. An arm with a value that is neither text nor a list of texts, or a text
+# holding an unvouched character, is copied into a second Relate database the old way, from the build's own
+# scan, and searched there; so is an arm for a query that is unvouched (a word that is not ``\w+``, which
+# ``query.keyword_terms`` never gives, or one holding an unvouched character). Such an arm costs Relate's
+# full scan on every search, as before this change, and is never silent: ``RegionIndex.fallbacks`` names
+# it with the reason and how many members carry it, and every call that searched it names it in its receipt
+# (``keyword_fallback``). One member is still enough to send its whole arm there: a member's tokens can
+# only be read from Relate by Relate's scan, and its length and terms enter every other member's score
+# (N, avg, n), so no member can be left out of the postings and the rest stay exact. With another analyzer
+# or the hybrid-search preview (``COMBINE`` reads both kinds in one statement), no postings are built and
+# every arm is in Relate, exactly as before.
 #
 # What the proof covers and what it cannot. ``tests/test_find_scale.py`` carries the old index verbatim and
 # requires the same rows, scores as exact floats and order, or the same error, on random regions of mixed
 # scripts, values, ties and lifecycle masks, on every word of one to three letters and English word forms
 # (the stemmer), on characters drawn from all assigned Unicode between words of eight scripts, on every
-# assigned character up to plane 2 between the words of 31 contexts (every 61st by default, all 140,250
-# with ``EDGEWISE_CHAR_SWEEP=all``), on tokens of up to 5,000 characters, on world v2's DEV questions and on
-# a lifecycle world through ``find``. What it cannot show: how Relate cuts a character in a neighbourhood
-# that neither the probe nor a test holds (the voiced sound marks show that Relate does not cut by class
-# alone, and only the contexts tried can catch another such character), and how Relate lowercases a
-# character whose case rules changed after this Python's Unicode version (Python knows such a character,
-# so it is vouched for). Another Relate version should pass these tests before it is trusted;
-# ``pyproject.toml`` pins 1.5.0.
+# assigned character to U+323AF and every code point to U+323AF that this Python leaves unassigned between
+# the words of 31 contexts, and the voiced sound marks after every assigned character (every 61st by
+# default, all with ``EDGEWISE_CHAR_SWEEP=all``), on tokens of up to 5,000 characters, on world v2's DEV
+# questions and on a lifecycle world through ``find``. What it cannot show: how Relate cuts a character in
+# a neighbourhood that neither the probe nor a test holds (the voiced sound marks show that Relate does not
+# cut by class alone, and only the contexts tried can catch another such character), and that Relate's
+# ``toLower`` and its analyzer lowercase alike beyond the characters and contexts swept. Another Relate
+# version should pass these tests before it is trusted; ``pyproject.toml`` pins 1.5.0.
 
 _STOPWORDS = frozenset(
     [
@@ -402,16 +522,20 @@ _WORDLIKE = re.compile(r"\w+")
 
 class _Chars:
     """How the running Relate's ``english`` analyzer treats each character, learned on first sight and kept
-    for the process: ``w`` runs into a word, ``k`` runs into a Katakana word, ``s`` stands alone, ``x``
-    separates. A character's class is read between two Latin letters, then checked between the words of
-    every pair in ``CONTEXTS`` (Latin, digits, Katakana, Han, Hiragana, Greek, Cyrillic, Hebrew, Arabic,
+    for the process: ``w`` runs into a word, ``k`` runs into a Katakana word, ``s`` stands alone, ``m``
+    continues a Katakana word or the ``s`` character before it and separates anywhere else (the voiced
+    sound marks U+3099 and U+309A, as NFD Japanese text holds them), ``x`` separates. A character's class is
+    read between two Latin letters and after a Katakana and a Han character, then checked between the words
+    of every pair in ``CONTEXTS`` (Latin, digits, Katakana, Han, Hiragana, Greek, Cyrillic, Hebrew, Arabic,
     Devanagari, Thai, Hangul, mixed, and at either end): there it must cut or join them exactly as its class
     says, by token count and by which side words still match. A character Relate treats any other way
-    anywhere (the voiced sound marks U+3099 and U+309A join Katakana but cut Latin), or that this Python's
-    Unicode does not know, is uncertain, and a text holding one is left to Relate."""
+    anywhere is uncertain, and a text holding one is left to Relate. A character this Python's Unicode does
+    not assign is learned the same way: the text that holds it is lowercased by Relate itself
+    (``_relate_lower``), so its case is Relate's too."""
 
     PROBE = "MATCH (n:P) SEARCH n IN (FULLTEXT INDEX p FOR $q LIMIT 100000000) SCORE AS s RETURN n.i AS i, s"
     KATAKANA = "\u30a2"  # the Katakana letter A, the run the others are tested against
+    HAN = "\u4e2d"  # a Han character, which stands alone
     # fmt: off
     CONTEXTS = (
         ("zq", "qz"), ("37", "73"), ("zq", "37"), ("37", "zq"), ("", "zq"), ("zq", ""),
@@ -434,8 +558,18 @@ class _Chars:
         with self._lock:
             new = {c for c in chars if c not in self._cls and c not in self._uncertain}
             if new:
-                self._learn(new)
-            return not any(c in self._uncertain for c in chars)
+                learned, uncertain = self._learn(new)
+                for c, kind in learned.items():
+                    if c not in self._uncertain:
+                        self._cls.setdefault(c, kind)
+                self._uncertain.update(c for c in uncertain if c not in self._cls)
+                self._pattern = None
+            return all(c in self._cls for c in chars)
+
+    def uncertain(self, chars: AbstractSet[str]) -> set[str]:
+        """The characters of ``chars`` found uncertain (call ``certify`` first)."""
+        with self._lock:
+            return {c for c in chars if c in self._uncertain}
 
     def pattern(self) -> re.Pattern[str]:
         with self._lock:
@@ -443,21 +577,21 @@ class _Chars:
                 self._pattern = _pattern_of(self._cls)
             return self._pattern
 
-    def _learn(self, new: set[str]) -> None:
-        for c in list(new):
-            if unicodedata.category(c) in ("Cn", "Cs") or c.lower() != c:
-                self._uncertain.add(c)
-                new.discard(c)
+    def _learn(self, new: set[str]) -> tuple[dict[str, str], set[str]]:
+        """Probe ``new`` in a database of its own: the classes learned, and the characters left uncertain."""
+        uncertain = {c for c in new if unicodedata.category(c) == "Cs" or c.lower() != c}
+        new = new - uncertain
         if not new:
-            return
-        kata = self.KATAKANA
+            return {}, uncertain
+        kata, han = self.KATAKANA, self.HAN
         sides = sorted({w for pair in self.CONTEXTS for w in pair if w})
-        cps = sorted(new | {kata} | set("".join(sides)))
+        cps = sorted(new | {kata, han} | set("".join(sides)))
         db = relate.connect(":memory:")
         try:
             docs = [{"i": f"c{ord(c)}", "t": f"common zq{c}qz"} for c in cps]
             docs += [{"i": f"d{ord(c)}", "t": f"common {c}{c} zzfill"} for c in cps]
             docs += [{"i": f"e{ord(c)}", "t": f"common {kata}{c} zzfill"} for c in cps]
+            docs += [{"i": f"f{ord(c)}", "t": f"common {han}{c} zzfill"} for c in cps]
             docs += [
                 {"i": f"v{j}.{ord(c)}", "t": f"common {left}{c}{right}"}
                 for c in cps
@@ -479,7 +613,7 @@ class _Chars:
                     str(r["i"]): float(r["s"]) for r in db.execute(self.PROBE, {"q": f'"{word}"'}).fetchall()
                 }
 
-            common, zq, qz = hits("common"), hits("zq"), hits("qz")
+            common, zq, qz, after_kata, after_han = (hits(w) for w in ("common", "zq", "qz", kata, han))
             n = len(common)
             idf = math.log(1 + (n - n + 0.5) / (n + 0.5))
 
@@ -500,8 +634,13 @@ class _Chars:
                 sig = (length(key), key in zq, key in qz)
                 if sig == (2, False, False):
                     learned[c] = "w"
-                elif sig == (3, True, True):
-                    learned[c] = "x"
+                elif sig == (3, True, True) and length(f"e{ord(c)}") == length(f"f{ord(c)}") == 3:
+                    # it cuts Latin; after Katakana and after Han it either cuts too, or joins the word
+                    behind = (f"e{ord(c)}" in after_kata, f"f{ord(c)}" in after_han)
+                    if behind == (True, True):
+                        learned[c] = "x"
+                    elif behind == (False, False):
+                        learned[c] = "m"
                 elif sig == (4, True, True):
                     run, mixed = length(f"d{ord(c)}"), length(f"e{ord(c)}")
                     if run == 4:
@@ -509,7 +648,9 @@ class _Chars:
                     elif run == 3 and (c == kata or mixed == 3):
                         learned[c] = "k"
             if learned.get(kata) != "k":
-                learned = {c: k for c, k in learned.items() if k != "k"}
+                learned = {c: k for c, k in learned.items() if k not in "km"}
+            if learned.get(han) != "s":
+                learned = {c: k for c, k in learned.items() if k != "m"}
             # Every class, checked between the words of every context whose words are known and one token;
             # a character that fails leaves the classes, and the rest are checked again without it.
             found = {w: set(hits(w)) for w in sides}
@@ -539,23 +680,17 @@ class _Chars:
                     del learned[c]
         finally:
             db.close()
-        for c in new:
-            if c in learned:
-                self._cls[c] = learned[c]
-            else:
-                self._uncertain.add(c)
-        if kata in learned:
-            self._cls[kata] = learned[kata]
-        self._pattern = None
+        return learned, uncertain | (new - set(learned))
 
 
 def _pattern_of(cls: Mapping[str, str]) -> re.Pattern[str]:
-    """The tokenizer a class map gives: runs of ``w``, runs of ``k``, each ``s`` alone, ``x`` between."""
-    groups = {kind: _charset(c for c, k in cls.items() if k == kind) for kind in "wks"}
+    """The tokenizer a class map gives: runs of ``w``; runs of ``k`` with the ``m`` among and after them;
+    each ``s`` alone with the ``m`` right after it; ``x``, and an ``m`` anywhere else, between."""
+    w, k, s, m = (_charset(c for c, kind in cls.items() if kind == want) for want in "wksm")
     parts = [
-        f"[{groups['w']}]+" if groups["w"] else "",
-        f"[{groups['k']}]+" if groups["k"] else "",
-        f"[{groups['s']}]" if groups["s"] else "",
+        f"[{w}]+" if w else "",
+        (f"[{k}][{k}{m}]*" if m else f"[{k}]+") if k else "",
+        (f"[{s}][{m}]*" if m else f"[{s}]") if s else "",
     ]
     return re.compile("|".join(p for p in parts if p) or "(?!)")
 
@@ -583,7 +718,13 @@ def _charset(chars: Iterable[str]) -> str:
 
 _CHARS = _Chars()
 _ASCII_LOWER = frozenset(chr(c) for c in range(128) if not "A" <= chr(c) <= "Z")
-_BLOCK = 1_000  # members tokenized at a time: the build's transients stay small (under 50 MB) at any size
+# Members tokenized at a time. A block bounds the build's token lists and their arrays; the build's other
+# temporaries grow with the arm: the token-to-term map, the cache of ``_term`` and every block's entries
+# until ``_by_term`` lays them out. Measured with tracemalloc (Python and NumPy allocations) on one arm of
+# texts of about 44 tokens (Zipf words, an id and a number unique to each member): 100k members peak 152 MB
+# above the start of the build and keep 94 MB; 1M members peak 1,086 MB and keep 598 MB, of which the
+# arrays are 244 MB and the vocabulary dict about 326 MB.
+_BLOCK = 1_000
 
 
 @functools.lru_cache(maxsize=1 << 18)
@@ -609,6 +750,41 @@ def _texts(value: Any) -> list[str] | None:
     if isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value):
         return list(value)
     return None
+
+
+def _relate_lower(texts: Sequence[str]) -> list[str]:
+    """``texts`` lowercased by the running Relate (``toLower``): for a text holding a character this
+    Python's Unicode does not assign, whose case (U+A7CB, Unicode 16, lowercases to U+0264) and whose
+    effect on a final sigma only a newer Unicode knows. The analyzer lowercases the same way
+    (``tests/test_find_scale.py`` sweeps every unassigned character to U+323AF)."""
+    out: list[str] = []
+    db = relate.connect(":memory:")
+    try:
+        for start in range(0, len(texts), BATCH):
+            chunk = list(texts[start : start + BATCH])
+            rows = db.execute(
+                "UNWIND range(0, size($t) - 1) AS i RETURN i, toLower($t[i]) AS l ORDER BY i", {"t": chunk}
+            ).fetchall()
+            out.extend(str(row["l"]) for row in rows)
+    finally:
+        db.close()
+    if len(out) != len(texts):
+        raise RuntimeError("Relate did not lowercase every text")
+    return out
+
+
+@functools.lru_cache(maxsize=1 << 12)
+def _unassigned(c: str) -> bool:
+    return unicodedata.category(c) == "Cn"
+
+
+@dataclass(frozen=True)
+class Fallback:
+    """Why an arm cannot have postings: ``reason`` (``value`` or ``character``, see
+    ``RegionIndex.fallbacks``) and ``members``, how many members carry it."""
+
+    reason: str
+    members: int
 
 
 class Postings:
@@ -638,22 +814,53 @@ class Postings:
 
     @classmethod
     def build(cls, ids: Sequence[str], values: Sequence[Any]) -> Postings | None:
-        """The postings of one arm, from each member's value in ``ids`` order, or None when a value cannot
-        be vouched for (it is not text, or it holds a character the running Relate was not seen to treat as
-        ``_Chars`` says)."""
+        """``attempt``, with None for an arm that cannot have postings."""
+        built = cls.attempt(ids, values)
+        return built if isinstance(built, Postings) else None
+
+    @classmethod
+    def attempt(
+        cls, ids: Sequence[str], values: Sequence[Any], also: AbstractSet[str] = frozenset()
+    ) -> Postings | Fallback:
+        """The postings of one arm, from each member's value in ``ids`` order, or why there are none: a
+        value is not text, or a text holds a character the running Relate was not seen to treat as
+        ``_Chars`` says (with how many members do). The characters of ``also`` (a query's) are asked of
+        Relate in the same round, and have no say in the arm."""
         n = len(ids)
         # every character the lowercased texts hold, asked of Relate in one round before any block (a round
         # costs about the same for one new character as for thousands)
         seen: set[str] = set()
+        odd = 0
         for value in values:
             parts = _texts(value)
             if parts is None:
-                return None
+                odd += 1
+                continue
             text = " ".join(parts)
             if not text.isascii():
                 seen.update(text.lower())
+        if odd:
+            return Fallback("value", odd)
+        # a text holding a character this Python does not assign is lowercased by Relate (``_relate_lower``)
+        relowered: dict[int, str] = {}
+        unassigned = {c for c in seen if _unassigned(c)}
+        if unassigned:
+            holds = re.compile(f"[{_charset(unassigned)}]").search
+            at = [i for i, value in enumerate(values) if (text := _joined(value)) and holds(text)]
+            relowered = dict(zip(at, _relate_lower([_joined(values[i]) for i in at]), strict=True))
+            for text in relowered.values():
+                seen.update(text)
+        if also - seen - _ASCII_LOWER:
+            _CHARS.certify(_ASCII_LOWER | seen | also)  # one round for both; the arm's verdict is below
         if not _CHARS.certify(_ASCII_LOWER | seen):
-            return None
+            bad = _CHARS.uncertain(_ASCII_LOWER | seen)
+            holds = re.compile(f"[{_charset(bad)}]").search
+            carried = sum(
+                1
+                for i, value in enumerate(values)
+                if holds(relowered[i] if i in relowered else _joined(value).lower())
+            )
+            return Fallback("character", carried)
         pattern = _CHARS.pattern()
         vocab: dict[str, int] = {}
         code_of: dict[str, int] = {}  # token -> term number, -1 for a stopword
@@ -661,11 +868,10 @@ class Postings:
         blocks: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
         lengths = np.zeros(n, dtype=np.int64)
         for lo in range(0, n, _BLOCK):
-            lowered: list[str] = []
-            for value in values[lo : lo + _BLOCK]:
-                parts = _texts(value)
-                assert parts is not None  # the first pass returned on any value that is not text
-                lowered.append(" ".join(parts).lower())
+            lowered = [
+                relowered[i] if i in relowered else _joined(value).lower()
+                for i, value in enumerate(values[lo : lo + _BLOCK], lo)
+            ]
             tokens = [pattern.findall(text) for text in lowered]
             flat = list(itertools.chain.from_iterable(tokens))
             for token in set(flat).difference(code_of):
@@ -710,6 +916,12 @@ class Postings:
             hit, scores = hit[keep], scores[keep]
         best = np.lexsort((hit, -scores))
         return [{"id": self.ids[int(hit[i])], "score": float(scores[i])} for i in best]
+
+
+def _joined(value: Any) -> str:
+    """A value's texts as the one text the index reads (a value that is not text gives none)."""
+    parts = _texts(value)
+    return " ".join(parts) if parts else ""
 
 
 def _by_term(
@@ -761,7 +973,7 @@ def query_stems(terms: Sequence[str]) -> list[str | None] | None:
         if len(stems) > 1:
             raise relate.ProgrammingError(
                 f"syntax error: Invalid fulltext query term '{term}': a literal term the analyzer reads as "
-                "several tokens"
+                "several is a phrase, which is not supported"
             )
         out.append(stems[0] if stems else None)
     return out

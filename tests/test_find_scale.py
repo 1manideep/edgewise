@@ -18,7 +18,10 @@ This file proves it changes no answer:
    scores (compared as exact floats) and order, or fails with ``relate.ProgrammingError`` exactly when the
    reference does. So do texts of characters drawn from all assigned Unicode between words of eight
    scripts; every assigned character up to plane 2 (every 61st by default, all 140,250 with
-   ``EDGEWISE_CHAR_SWEEP=all``) between the words of 31 contexts, at either end and doubled; 61 characters
+   ``EDGEWISE_CHAR_SWEEP=all``) between the words of 31 contexts, at either end and doubled, and so is every
+   assigned character of plane 3 and every code point to U+323AF this Python leaves unassigned (Unicode 16's
+   emoji, letters and case pairs among them); the voiced sound marks U+3099 and U+309A after every assigned
+   character, alone, doubled and mixed; members holding NFD kana or Emoji 16 characters; 61 characters
    word-break rules treat by context, between 18 pairs of words; and tokens of 1 to 5,000 characters.
    The rows do not depend on how many members the build tokenizes at a time (blocks of one to four). On
    30,000 members whose frequent words tie thousands of them, the whole ranking and the cut at k 10, 100 and
@@ -33,17 +36,21 @@ This file proves it changes no answer:
    outdated with no successor, a fenced one; live and history searches), reads byte for byte as the
    walker with the reference index, and fuses by the same path.
 5. **It reads the postings.** Once built, a find on a region whose text the postings vouch for sends Relate
-   no full-text statement at all, and an arm they cannot vouch for still answers, from Relate. The build
-   asks Relate about an arm's characters in one round, however many blocks it tokenizes.
+   no full-text statement at all, and an arm they cannot vouch for still answers, from Relate, and is named
+   with its reason and member count in ``RegionIndex.fallbacks`` and in every receipt of a call that
+   searched it; the second check's drops count once on that path too. The build asks Relate about an arm's
+   characters in one round, however many blocks it tokenizes. ``keyword`` fails where the statement fails,
+   with Relate's error class and message (limits, empty queries, words read as several tokens).
 
 What this cannot prove: how Relate cuts a character in a neighbourhood that neither the probe nor this file
-holds. ``region_index._Chars`` asks the running Relate about every character a text or a query holds, so
-a class is never guessed, and checks it between the words of 21 contexts, so a character that acts by
-context there is left to Relate (Relate 1.5.0 has two below U+30000: the voiced sound marks U+3099 and
-U+309A join Katakana and cut Latin). A character that acts differently only in a neighbourhood nobody
-tried would go unseen. Nor can it prove that Python's ``str.lower`` agrees with Relate's lowercasing on
-context rules beyond final sigma for characters whose Unicode properties changed after Python's Unicode
-version.
+holds. ``region_index._Chars`` asks the running Relate about every character a text or a query holds,
+assigned or not, so a class is never guessed, and checks it between the words of 21 contexts, so a
+character that acts by context there is left to Relate (and recorded). The voiced sound marks are the one
+such behaviour found (they continue Katakana, Han and Hiragana and cut the rest); they have a class of
+their own, ``m``, learned and checked like the others. A character that acts differently only in a
+neighbourhood nobody tried would go unseen. A text holding a character Python's Unicode does not assign
+is lowercased by Relate's ``toLower``; that it lowercases as the analyzer does is shown on every such code
+point to U+323AF and the contexts swept, not beyond.
 """
 
 from __future__ import annotations
@@ -304,7 +311,7 @@ PIECES = [
     "中文", "日本語", "ひらがな", "カタカナ", "カタカナa", "ｶﾀｶﾅ", "アb", "한국어", "ไทย\u0e48", "e\u0301",
     # separators and the rest
     "👍", "a\u200db", "\ue000", "-", "'", ".", "/", ":", "(x)", "\u00a0", "\u2028",
-    # a code point no Unicode version assigns here: such a text stays on Relate
+    # a code point no Unicode version assigns: the probe learns it from Relate (it cuts)
     "q\u0378q",
 ]
 # fmt: on
@@ -662,7 +669,7 @@ def test_an_arm_the_postings_cannot_vouch_for_answers_from_relate() -> None:
     rows = {
         "Ticket": [
             {"id": "Ticket:1", "props": {"title": "export q\u0378q runs", "key": "A-1", "body": "export"}},
-            {"id": "Ticket:2", "props": {"title": "export export", "key": "A-2", "body": "runs"}},
+            {"id": "Ticket:2", "props": {"title": "export export", "key": [1, 2], "body": "runs"}},
         ],
         "Doc": [],
         "Decision": [],
@@ -673,7 +680,9 @@ def test_an_arm_the_postings_cannot_vouch_for_answers_from_relate() -> None:
             for prop in ("title", "key", "body"):
                 got = _rows(lambda: new.keyword("Ticket", prop, terms, 5))  # noqa: B023
                 assert got == _rows(lambda: ref.keyword("Ticket", prop, terms, 5))  # noqa: B023
-        assert ("Ticket", "title") not in new._postings  # the text holds a character no one can vouch for
+        assert ("Ticket", "key") not in new._postings  # a list of numbers: the postings cannot vouch for it
+        assert new.fallbacks == [{"label": "Ticket", "property": "key", "reason": "value", "members": 1}]
+        assert ("Ticket", "title") in new._postings  # U+0378, assigned by no Unicode, is learned from Relate
         assert ("Ticket", "body") in new._postings
     finally:
         new.close()
@@ -1001,3 +1010,304 @@ def test_a_find_sends_relate_no_full_text_statement(store_path: Path, tmp_path: 
                 assert ew.find("export times out", labels=["Ticket", "Commit"]).nodes
     assert seen  # the vectors and the fusion statement still run in Relate
     assert not [s for s in seen if "FULLTEXT" in s]
+
+
+# What the postings take that they once left to Relate, and what is left -----------------------------------
+
+V, P = "\u3099", "\u309a"  # the combining voiced and semi-voiced sound marks, as NFD Japanese text holds them
+# Characters this Python's Unicode (15.1) does not assign but Relate's (16) does: emoji, letters of new
+# scripts, and new case pairs, one of whose lowercase forms Python knows (U+A7CB -> U+0264).
+UNICODE_16 = [
+    chr(c)
+    for c in (0x1FAE9, 0x1FAC6, 0xA7CB, 0x0264, 0xA7DC, 0x019B, 0x10D50, 0x10D70, 0x16D40, 0x11BC0, 0x1E5D0)
+]
+
+
+def _outcome(call: Any) -> Any:
+    """Rows as exact pairs, or the error's class and message, so two outcomes compare exactly."""
+    try:
+        return [(str(r["id"]), float(r["score"]).hex()) for r in call()]
+    except relate.Error as e:
+        return (type(e).__name__, str(e))
+
+
+def test_emoji_16_and_nfd_kana_keep_the_arm_on_postings() -> None:
+    """A member holding an Emoji 16 character, NFD kana (U+30AB then U+3099, common in macOS text) or a
+    letter only Unicode 16 knows once sent its whole arm back to Relate's full scan. Now the arm stays on the
+    postings, records no fallback, and every word scores as Relate scores it."""
+    texts = [
+        f"{chr(0x1FAE9)} tired export", f"export {chr(0x1FAC6)}fingerprint", f"\u30ab{V}\u30bf\u30ab export",
+        f"\u304b{V}\u305f runs", f"\u4e2d{V}\u6587", f"\uff76{V} \uff76", f"{V}\u30ab {P}{P}ab",
+        f"\u30a2{V}{P}\u30fc",
+        f"\u03a3{chr(0xA7CB)}", f"ab\u03a3 {chr(0xA7CB)}zq", f"zq{chr(0xA7CB)}qz runs", f"zq{chr(0x0264)}qz",
+        f"{chr(0x10D50)}{chr(0x10D51)} {chr(0x10D70)}", f"{chr(0x16D40)}{chr(0x16D41)} export", "export runs",
+        f"\u30ac\u30bf\u30ab {chr(0xA7DC)}", "\u304c\u305f",
+    ]  # fmt: skip
+    docs = [{"id": f"Doc:{i:03d}", "props": {"title": t, "body": t.upper()}} for i, t in enumerate(texts)]
+    new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+    try:
+        words = sorted({w for t in texts for w in query.keyword_terms(t)} | {"\u304b", "\u30ab", "\u4e2d"})
+        asks = [[w] for w in words] + [words[j : j + 4] for j in range(0, len(words), 4)]
+        for terms in asks:
+            for prop in ("title", "body"):
+                for k in (2, 100):
+                    got = _outcome(lambda: new.keyword("Doc", prop, terms, k))  # noqa: B023
+                    assert got == _outcome(lambda: ref.keyword("Doc", prop, terms, k)), (prop, terms, k)  # noqa: B023
+        assert ("Doc", "title") in new._postings
+        assert ("Doc", "body") in new._postings
+        assert new.fallbacks == []
+        assert new.drain_fallbacks() == []
+    finally:
+        new.close()
+        ref.close()
+
+
+def test_a_character_relate_was_not_seen_to_treat_as_modelled_is_recorded_where_it_falls_back() -> None:
+    """Whatever still falls back is never silent: the arm, the reason and how many members carry it are
+    recorded (no text, no id), and every search that read Relate's scan names the arm once per drain."""
+    docs = [
+        {"id": "Doc:1", "props": {"title": "caf\u00e9 export", "body": "export"}},
+        {"id": "Doc:2", "props": {"title": "export export", "body": ["runs", "export"]}},
+        {"id": "Doc:3", "props": {"title": "d\u00e9j\u00e0 vu", "body": [1, 2]}},
+        {"id": "Doc:4", "props": {"title": "runs", "body": "runs export"}},
+    ]
+    chars = region_index._Chars()
+    chars._uncertain.add("\u00e9")  # forced: as if Relate had treated it some other way in some context
+    with mock.patch.object(region_index, "_CHARS", chars):
+        new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+        try:
+            for terms in (["export"], ["runs", "export"], ["vu"]):
+                for prop in ("title", "body"):
+                    got = _outcome(lambda: new.keyword("Doc", prop, terms, 5))  # noqa: B023
+                    assert got == _outcome(lambda: ref.keyword("Doc", prop, terms, 5)), (prop, terms)  # noqa: B023
+            assert new.fallbacks == [
+                {"label": "Doc", "property": "title", "reason": "character", "members": 2},
+                {"label": "Doc", "property": "body", "reason": "value", "members": 1},
+            ]
+            assert new.drain_fallbacks() == [
+                {"label": "Doc", "property": "title", "reason": "character", "members": 2},
+                {"label": "Doc", "property": "body", "reason": "value", "members": 1},
+            ]
+            assert new.drain_fallbacks() == []
+            # a query word holding the uncertain character, on an arm with postings
+            docs_ok = [{"id": "Doc:9", "props": {"title": "export", "body": None}}]
+            other, ref2 = _pair({"Ticket": [], "Doc": docs_ok, "Decision": []}, None)
+            try:
+                terms = ["caf\u00e9"]
+                got = _outcome(lambda: other.keyword("Doc", "title", terms, 5))
+                assert got == _outcome(lambda: ref2.keyword("Doc", "title", terms, 5))
+                assert other.drain_fallbacks() == [{"label": "Doc", "property": "title", "reason": "query"}]
+            finally:
+                other.close()
+                ref2.close()
+        finally:
+            new.close()
+            ref.close()
+
+
+def _postings_of(texts: Sequence[str]) -> region_index.Postings:
+    built = region_index.Postings.build([f"Doc:{i}" for i in range(len(texts))], list(texts))
+    assert built is not None
+    return built
+
+
+def test_keyword_fails_where_relate_fails_and_answers_where_it_answers() -> None:
+    """``keyword``'s contract is the statement's: a limit that is not a whole number from 0 to 2**31 - 1
+    (negative, too large, fractional, boolean, missing, text, a NumPy integer), no terms and an empty term
+    fail with Relate's own error class and message; a limit past 64 bits with Relate's ``DataError``; the
+    largest limit and 0 answer as Relate answers."""
+    import numpy as np
+
+    docs = [
+        {"id": f"Doc:{i}", "props": {"title": t, "body": None}}
+        for i, t in enumerate(["run fast", "run", "x"])
+    ]
+    new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+    try:
+        cases: list[tuple[list[str], Any]] = [
+            (["run"], k) for k in (-1, 0, 1, 2**31 - 1, 2**31, 2**63, -(2**63), 1.5, 2.0, True, None, "3")
+        ]
+        cases += [
+            (["run"], np.int64(3)),
+            ([], 5),
+            ([""], 5),
+            (["run", ""], 5),
+            (["a b"], 5),
+            (["run", "x y"], 5),
+        ]
+        cases += [(["a b", "C D"], 5), (["run."], 5), (['run"'], 5)]
+        for terms, k in cases:
+            got = _outcome(lambda: new.keyword("Doc", "title", terms, k))  # noqa: B023
+            assert got == _outcome(lambda: ref.keyword("Doc", "title", terms, k)), (terms, k)  # noqa: B023
+        assert new.labels == ("Doc",)
+    finally:
+        new.close()
+        ref.close()
+
+
+def test_close_forgets_every_label_and_a_later_search_builds_afresh() -> None:
+    docs = [{"id": "Doc:1", "props": {"title": "export runs", "body": None}}]
+    new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+    try:
+        first = _outcome(lambda: new.keyword("Doc", "title", ["export"], 5))
+        new.close()
+        assert new.labels == ()
+        assert not new._postings
+        assert not new._text_built
+        assert new.fallbacks == []
+        assert _outcome(lambda: new.keyword("Doc", "title", ["export"], 5)) == first
+        assert first == _outcome(lambda: ref.keyword("Doc", "title", ["export"], 5))
+        assert new.labels == ("Doc",)
+    finally:
+        new.close()
+        ref.close()
+
+
+def test_an_index_with_the_hybrid_search_preview_keeps_every_arm_in_relate() -> None:
+    """With the preview (``COMBINE`` reads both kinds in one statement), no postings are built, and every
+    keyword arm and fused search returns the reference's rows, under the preview too."""
+    rows = {
+        "Ticket": [
+            {"id": f"Ticket:{i}", "props": {"title": t, "key": f"A-{i}", "body": t}}
+            for i, t in enumerate(["export runs", "export", "runs \u30ab" + V, "\u4e2d\u6587"])
+        ],
+        "Doc": [],
+        "Decision": [],
+    }
+    rows = _with_vectors(rows, 7)
+
+    def source(label: str) -> list[dict[str, Any]]:
+        return [{"id": r["id"], "props": dict(r["props"])} for r in rows[label]]
+
+    new = RegionIndex(SC, source, analyzer="english", dimensions=DIMS, preview=True)
+    ref = Reference(OldRegionIndex(SC, source, analyzer="english", dimensions=DIMS, preview=True), SC)
+    try:
+        vector = [float(i % 5) for i in range(DIMS)]
+        for terms in (["export"], ["runs", "export"], ["\u4e2d"]):
+            got = _outcome(lambda: new.keyword("Ticket", "title", terms, 5))  # noqa: B023
+            assert got == _outcome(lambda: ref.keyword("Ticket", "title", terms, 5))  # noqa: B023
+            for meaning in MEANINGS:
+                arms = [("Ticket", "title")]
+                fused = _outcome(lambda: new.hybrid(meaning, arms, vector, terms, 5, 60))  # noqa: B023
+                assert fused == _outcome(lambda: ref.hybrid(meaning, arms, vector, terms, 5, 60))  # noqa: B023
+        assert not new._postings
+    finally:
+        new.close()
+        ref.close()
+
+
+def _sweep(chars: Sequence[str], step_name: str) -> set[str]:
+    """Each character between the words of every pair of ``CONTEXTS``, every side word and ``ab``, at
+    either end of ``ab`` and doubled, 1,500 to a region: every context word scores as Relate scores it.
+    Returns the characters the probe left to Relate (kept out of the regions)."""
+    pairs = [*CONTEXTS, *((w, "ab") for w in SIDE_WORDS if w.strip()), ("", "ab"), ("ab", "")]
+    words = sorted({w for pair in pairs for w in pair if re.fullmatch(r"\w+", w)})
+    left_out: set[str] = set()
+    for start in range(0, len(chars), 1500):
+        chunk = chars[start : start + 1500]
+        region_index._CHARS.certify({c for ch in chunk for c in ch.lower()})
+        sure = [ch for ch in chunk if region_index._CHARS.certify(set(ch.lower()))]
+        left_out |= set(chunk) - set(sure)
+        texts = [f"{x}{ch}{y}" for ch in sure for x, y in pairs] + [f"ab{ch}{ch}cd" for ch in sure]
+        docs = [{"id": f"Doc:{i:06d}", "props": {"title": t, "body": None}} for i, t in enumerate(texts)]
+        new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+        try:
+            for w in words:
+                got = _rows(lambda: new.keyword("Doc", "title", [w], 100_000))  # noqa: B023
+                assert got == _rows(lambda: ref.keyword("Doc", "title", [w], 100_000)), (step_name, start, w)  # noqa: B023
+            assert ("Doc", "title") in new._postings, (step_name, start)
+            assert new.fallbacks == []
+        finally:
+            new.close()
+            ref.close()
+    return left_out
+
+
+# Plane 3 (CJK Extensions G and H, to U+323AF), and every code point to U+323AF this Python leaves
+# unassigned: those Unicode 16 assigns (Relate's) and those no version assigns yet.
+PLANE_3 = [chr(c) for c in range(0x30000, 0x323B0) if unicodedata.category(chr(c)) not in ("Cs", "Cn", "Co")]
+UNASSIGNED = [chr(c) for c in range(0xA0, 0x323B0) if unicodedata.category(chr(c)) == "Cn"]
+
+
+def test_plane_3_characters_between_the_words_of_every_context_score_as_relate() -> None:
+    assert _sweep(PLANE_3[::SWEEP_STEP], "plane 3") == set()
+
+
+def test_unassigned_characters_between_the_words_of_every_context_score_as_relate() -> None:
+    """Every 61st code point to U+323AF this Python's Unicode does not assign (all of them with
+    ``EDGEWISE_CHAR_SWEEP=all``), and every Unicode 16 character above: the probe learns each, the text that
+    holds one is lowercased by Relate, and every context word scores as Relate scores it."""
+    assert _sweep(sorted(set(UNASSIGNED[::SWEEP_STEP]) | set(UNICODE_16)), "unassigned") == set()
+
+
+def test_the_voiced_sound_marks_after_any_character_score_as_relate() -> None:
+    """U+3099 and U+309A continue a Katakana word and the Han or Hiragana character before them, and cut
+    anything else: after every 61st assigned character to U+323AF (all with ``EDGEWISE_CHAR_SWEEP=all``),
+    once, twice, mixed, before Katakana and Latin, every side word and the character's own word score as
+    Relate scores them."""
+    chars = sorted(
+        set(ASSIGNED[::SWEEP_STEP]) | set(PLANE_3[:: SWEEP_STEP * 4]) | set(UNICODE_16) | set(SIDE_WORDS)
+    )
+    chars = [c for c in chars if c.strip()]
+    forms = [
+        "{c}" + V,
+        "{c}" + P + "ab",
+        "ab{c}" + V + V + "\u30a2",
+        "\u30a2{c}" + P + V + "\u30a4",
+        "\u4e2d{c}" + V,
+    ]
+    words = sorted({w for w in SIDE_WORDS if re.fullmatch(r"\w+", w)} | {"ab", "\u30a2", "\u30a4", "\u4e2d"})
+    for start in range(0, len(chars), 1500):
+        chunk = chars[start : start + 1500]
+        texts = [form.format(c=c) for c in chunk for form in forms]
+        docs = [{"id": f"Doc:{i:06d}", "props": {"title": t, "body": None}} for i, t in enumerate(texts)]
+        own = sorted({w for c in chunk for w in query.keyword_terms(c)})
+        new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+        try:
+            for w in words + own[:: max(1, len(own) // 40)]:
+                got = _rows(lambda: new.keyword("Doc", "title", [w], 100_000))  # noqa: B023
+                assert got == _rows(lambda: ref.keyword("Doc", "title", [w], 100_000)), (start, w)  # noqa: B023
+            assert ("Doc", "title") in new._postings, start
+        finally:
+            new.close()
+            ref.close()
+
+
+def test_the_fallback_path_counts_each_drop_of_the_second_check_once(
+    store_path: Path, tmp_path: Path
+) -> None:
+    """A row the second check drops is counted once in the call's receipt, whether the arm reads the
+    postings or falls back to Relate's scan (which once scanned the label a second time, counting twice),
+    and the receipt names every arm that fell back."""
+    home = Home(tmp_path / "home")
+    grant = grant_for_store(
+        home,
+        store_path,
+        agent="find-fallback-count",
+        scope_path=ROOT / "scopes" / "open.toml",
+        ttl_seconds=600,
+    )
+
+    def find_with_one_drop(force: bool) -> dict[str, Any]:
+        chars = region_index._Chars()
+        if force:
+            chars._uncertain.add("e")  # every arm with an "e" falls back; so does a query holding one
+        with (
+            mock.patch.object(region_index, "_CHARS", chars),
+            Edgewise.open(store_path, grant=grant, home=home) as ew,
+        ):
+            victim = sorted(m for m in ew.members if m.startswith("Ticket:"))[0]
+            ew.members = ew.members - {victim}  # the second check now drops one row the join lets through
+            ew.find("export times out", labels=["Ticket"])
+        line = [json.loads(x) for x in home.audit_path.read_text().splitlines() if x.strip()][-1]
+        return dict(json.loads(line["args_digest"]))
+
+    plain, forced = find_with_one_drop(False), find_with_one_drop(True)
+    assert plain["alarm"] == forced["alarm"] == "REGION_GUARD"
+    assert plain["dropped"] == forced["dropped"] == 1
+    assert "keyword_fallback" not in plain
+    assert forced["keyword_fallback"]
+    assert {e["reason"] for e in forced["keyword_fallback"]} <= {"character", "query"}
+    for entry in forced["keyword_fallback"]:
+        assert entry["label"] == "Ticket"
+        assert set(entry) <= {"label", "property", "reason", "members"}
