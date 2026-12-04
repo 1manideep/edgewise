@@ -65,6 +65,7 @@ from .log import (
     verify,
 )
 from .resolve import (
+    DEFAULT_SETTINGS,
     Evaluate,
     FieldWinner,
     LifeSettings,
@@ -73,6 +74,7 @@ from .resolve import (
     compute,
     explain,
     export_facts,
+    export_from,
     gather,
     home_has_facts,
     resolve,
@@ -84,6 +86,7 @@ from .resolve import (
 from .view import LifeView, Redirect, Shortcut, Status
 
 __all__ = [
+    "DEFAULT_SETTINGS",
     "FIELDS",
     "MULTI",
     "NOT_VERIFIED",
@@ -120,6 +123,7 @@ __all__ = [
     "content_digest",
     "explain",
     "export_facts",
+    "export_from",
     "fact_problem",
     "facts_digest",
     "folder_origin",
