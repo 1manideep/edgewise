@@ -1,421 +1,1050 @@
-"""Tiles (prototype): serve one region's briefs from many small stores, loading only the tiles a question walks.
+"""Tiles: serve a region's briefs from many small Relate stores, opening only the ones a question walks.
 
-Relate keeps a whole store in RAM (no buffer pool), so the RAM a walker needs is the size of the store it
-opens. Tiles cut a region (already cut to the grant by ``export_region``) into small Relate stores and keep
-only a small map resident:
+Relate holds a whole store in memory (no buffer pool, no paging), so the memory a walker needs is the
+size of the store it opens. Tiles cut one region into small Relate stores and keep only a compact map
+resident. Relate holds everything a question reads: items, links and vectors all live in the tiles.
 
-* **The map** (resident, built once from the walker's own view of the region): every member's id, label
-  and tile, its walkable degree with the hub flags, hub cap and ceiling worked out on the whole region, and
-  the lexicon the planner reads (keys and titles). Nothing else of any item.
-* **A tile** (paged): a Relate store holding its members with their visible properties, the links between
-  them, and an id-only ghost for each member of another tile one of its members links to. A ghost carries
-  ``_id`` and nothing else, so a tile holds nothing its members could not already name.
-* **The cache**: tiles in least-recently-used order under a memory budget. A walk that steps onto a ghost
-  loads the ghost's own tile (``LazyAdj``), so a brief is computed on exactly the links the full region
-  would give it, and the cost model (degrees, hubs, ceiling) is the region's, not the tile's.
+* **The map** (resident, ``map.ewm``): every member's id, label, tile, walkable degree, cost term ``h`` and
+  hub flag, the hub cap and ceiling worked out over the whole region, the hub chunk table, and the
+  lexicon the planner reads (keys and titles, derived from the ids and the title lines). It is packed
+  arrays and byte blobs, and it is the router: id to tile.
+* **A tile** (a Relate store, ``tile-NNNNN.rl``): up to 256 members with their visible properties and
+  their vectors, every link of every member, and an id-only ghost (``_id`` and its local number ``_n``,
+  nothing else) for each far end in another tile. A ghost cannot carry a private field because it
+  carries no field at all.
+* **Hubs** (degree above the hub cap): each hub lives in tiles of its own, and a hub whose row is longer
+  than one chunk spans several tiles, each holding one slice of its row in entry order. A hub row is read
+  in pieces: walking it opens one chunk at a time, and a walk that stops early never opens the rest.
+* **The cache**: open tiles in least-recently-used order under a memory budget in bytes. A row is always
+  read from its owner's tile, so a brief is worked out on exactly the links the full region gives, and
+  the costs (degrees, hubs, ceiling) come from the map, never from a tile: briefs are byte-identical to
+  the full store's.
 
-``brief`` here is ``Briefer.brief`` unchanged, on a ``RegionGraph`` whose adjacency is fetched tile by tile.
+Relate connections belong to the thread that opened them: a ``TileCache`` refuses to be used on another
+thread, and ``TileServer`` runs every brief on one worker thread for callers on many threads.
+
+The map is bound to its grant: the header names the store, scope, rule digest, region and members
+digest and the tile set digest; ``TiledBriefs`` checks them against the scope at open and each tile's
+sha256 when it first loads. ``tiles_build`` writes a tile set and gates it with the leak check.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-import pickle
+import struct
+import sys
+import threading
 import time
+from array import array
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
-import numpy as np
 import relate
 
 from . import brief as briefing
 from . import connect, query
 from .connect import BASE_COST, DEFAULT_BASE, Entry, RegionGraph
+from .schema import vector_index, vector_property
+
+if TYPE_CHECKING:
+    from .embed import Embedder
+    from .scope import CompiledScope
 
 GHOST = "EwGhost"
-BATCH = 2000
+MAP_NAME = "map.ewm"
+CURRENT = "current"
+FORMAT = "edgewise-tiles"
+VERSION = 1
+MAGIC = b"EWTILES\x00"
+SEP = b"\x00"  # ends every id and every title in the map's blobs; build refuses text that holds it
+ITEMS_PER_TILE = 256
+HUB_CHUNK_LINKS = 4096
+DEFAULT_BUDGET_MB = 256
+
+# Memory one open tile costs, by what it holds (Relate 1.5.0 on arm64, measured with 20,000 of each:
+# a member with a few short properties 1.9 KB, an id-only ghost 1.2 KB, a link 0.3 KB, a 384-float
+# vector 11.5 KB), plus the Python rows built from it. The cache budgets with these; the bench measures
+# the real resident size beside them.
+NODE_BYTES = 1900
+GHOST_BYTES = 1200
+LINK_BYTES = 320
+VECTOR_BYTES_PER_DIM = 30
+ENTRY_BYTES = 120
+
+for _code in ("I", "i"):
+    assert array(_code).itemsize == 4, "the map format needs 4-byte array items"
+
+
+class TileError(RuntimeError):
+    """A tile set that cannot be served: wrong binding, a changed file, or a refused thread."""
+
+
+# The map file -------------------------------------------------------------------------------------------
+
+
+def write_map(path: Path, header: Mapping[str, Any], sections: Mapping[str, bytes | array[Any]]) -> None:
+    """``MAGIC``, the header length, the JSON header (with a table of sections), then each section's
+    bytes. Written to a temporary name and renamed, so a reader never sees half a map."""
+    table = []
+    offset = 0
+    blobs: list[bytes] = []
+    for name in sorted(sections):
+        value = sections[name]
+        raw = value.tobytes() if isinstance(value, array) else bytes(value)
+        code = value.typecode if isinstance(value, array) else "bytes"
+        table.append({"name": name, "type": code, "offset": offset, "length": len(raw)})
+        blobs.append(raw)
+        offset += len(raw)
+    head = {**header, "sections": table, "byteorder": sys.byteorder}
+    hb = json.dumps(head, sort_keys=True, separators=(",", ":"), default=str).encode()
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as f:
+        f.write(MAGIC)
+        f.write(struct.pack("<Q", len(hb)))
+        f.write(hb)
+        for raw in blobs:
+            f.write(raw)
+    os.replace(tmp, path)
+
+
+def read_header(path: Path) -> dict[str, Any]:
+    with path.open("rb") as f:
+        if f.read(len(MAGIC)) != MAGIC:
+            raise TileError(f"{path} is not a tile map")
+        (size,) = struct.unpack("<Q", f.read(8))
+        return cast(dict[str, Any], json.loads(f.read(size)))
+
+
+def read_map(path: Path) -> tuple[dict[str, Any], dict[str, bytes | array[Any]]]:
+    """The header and every section, read one section at a time (never the whole file twice)."""
+    out: dict[str, bytes | array[Any]] = {}
+    with path.open("rb") as f:
+        if f.read(len(MAGIC)) != MAGIC:
+            raise TileError(f"{path} is not a tile map")
+        (size,) = struct.unpack("<Q", f.read(8))
+        header = cast(dict[str, Any], json.loads(f.read(size)))
+        base = len(MAGIC) + 8 + size
+        swap = header.get("byteorder") != sys.byteorder
+        for sec in header["sections"]:
+            f.seek(base + sec["offset"])
+            raw = f.read(sec["length"])
+            if len(raw) != sec["length"]:
+                raise TileError(f"{path} is cut short in section {sec['name']}")
+            if sec["type"] == "bytes":
+                out[sec["name"]] = raw
+            else:
+                arr = array(sec["type"])
+                arr.frombytes(raw)
+                if swap:
+                    arr.byteswap()
+                out[sec["name"]] = arr
+    return header, out
+
+
+def tile_set_digest(tiles: Sequence[Mapping[str, Any]]) -> str:
+    """One digest over every tile's file name, sha256 and counts, in tile order."""
+    h = hashlib.sha256()
+    for t in tiles:
+        h.update(json.dumps(t, sort_keys=True, separators=(",", ":")).encode())
+    return h.hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# Compact views the engine and the planner read as lists and dicts ------------------------------------
+
+
+class Strings(Sequence[str]):
+    """Strings packed in one blob, each ended by NUL, with ``off[i]`` its start: 4 bytes per string
+    beside its text, and iteration decodes thousands at a time."""
+
+    __slots__ = ("blob", "off")
+
+    def __init__(self, blob: bytes, off: array[int]) -> None:
+        self.blob = blob
+        self.off = off
+
+    @classmethod
+    def pack(cls, items: Iterable[str]) -> Strings:
+        off = array("I", [0])
+        parts: list[bytes] = []
+        size = 0
+        for s in items:
+            raw = s.encode("utf-8", "surrogatepass")
+            if SEP in raw:
+                raise ValueError(f"text with a NUL character cannot be packed: {s[:60]!r}")
+            parts.append(raw + SEP)
+            size += len(raw) + 1
+            if size >= 1 << 32:
+                raise ValueError("the packed text passes 4 GB")
+            off.append(size)
+        return cls(b"".join(parts), off)
+
+    def __len__(self) -> int:
+        return len(self.off) - 1
+
+    def __getitem__(self, i: int) -> str:  # type: ignore[override]
+        if i < 0:
+            i += len(self)
+        return self.blob[self.off[i] : self.off[i + 1] - 1].decode("utf-8", "surrogatepass")
+
+    def raw(self, i: int) -> bytes:
+        return self.blob[self.off[i] : self.off[i + 1] - 1]
+
+    def __iter__(self) -> Iterator[str]:
+        n, off, blob = len(self), self.off, self.blob
+        for a in range(0, n, 4096):
+            b = min(n, a + 4096)
+            yield from blob[off[a] : off[b] - 1].decode("utf-8", "surrogatepass").split("\x00")
+
+    def nbytes(self) -> int:
+        return len(self.blob) + self.off.itemsize * len(self.off)
+
+
+class IdIndex(Mapping[str, int]):
+    """Id to local number by binary search over the sorted ids (UTF-8 byte order is code point order,
+    so it is Python's string order)."""
+
+    __slots__ = ("ids",)
+
+    def __init__(self, ids: Strings) -> None:
+        self.ids = ids
+
+    def find(self, node_id: object) -> int | None:
+        if not isinstance(node_id, str):
+            return None
+        want = node_id.encode("utf-8", "surrogatepass")
+        ids = self.ids
+        lo, hi = 0, len(ids)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if ids.raw(mid) < want:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo if lo < len(ids) and ids.raw(lo) == want else None
+
+    def __getitem__(self, node_id: str) -> int:
+        i = self.find(node_id)
+        if i is None:
+            raise KeyError(node_id)
+        return i
+
+    def get(self, node_id: str, default: Any = None) -> Any:
+        i = self.find(node_id)
+        return default if i is None else i
+
+    def __contains__(self, node_id: object) -> bool:
+        return self.find(node_id) is not None
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.ids)
+
+    def __len__(self) -> int:
+        return len(self.ids)
+
+
+class Labels(Sequence[str]):
+    __slots__ = ("codes", "names")
+
+    def __init__(self, names: Sequence[str], codes: array[int]) -> None:
+        self.names = tuple(names)
+        self.codes = codes
+
+    def __len__(self) -> int:
+        return len(self.codes)
+
+    def __getitem__(self, i: int) -> str:  # type: ignore[override]
+        return self.names[self.codes[i]]
+
+
+class Gists(Mapping[str, str]):
+    """Id to its title line (the lexicon's ``gists``)."""
+
+    __slots__ = ("index", "titles")
+
+    def __init__(self, index: IdIndex, titles: Strings) -> None:
+        self.index = index
+        self.titles = titles
+
+    def __getitem__(self, node_id: str) -> str:
+        return self.titles[self.index[node_id]]
+
+    def get(self, node_id: str, default: Any = None) -> Any:
+        i = self.index.find(node_id)
+        return default if i is None else self.titles[i]
+
+    def __contains__(self, node_id: object) -> bool:
+        return self.index.find(node_id) is not None
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.index.ids)
+
+    def __len__(self) -> int:
+        return len(self.titles)
+
+
+def lex_title(gist: str) -> str | None:
+    """The lexicon's title for a title line: one line, lower case, 6 to 120 characters (as
+    ``brief.Lexicon.build``)."""
+    title = " ".join(gist.split()).lower()
+    return title if 6 <= len(title) <= 120 else None
+
+
+def lex_keys(node_id: str) -> tuple[str, ...]:
+    """The lexicon's keys for an id: its bare key, and its lower case form when that differs."""
+    key = node_id.partition(":")[2]
+    low = key.lower()
+    return (key,) if low == key else (key, low)
+
+
+_T = TypeVar("_T")
+
+
+def _first_at_least(n: int, at: Callable[[int], _T], want: _T, less: Callable[[_T, _T], bool]) -> int:
+    lo, hi = 0, n
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if less(at(mid), want):
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def _less(a: str, b: str) -> bool:
+    return a < b
+
+
+class KeyIndex(Mapping[str, list[str]]):
+    """The lexicon's ``keys``: a word to the ids whose bare key (or its lower case form) it is, in id
+    order. Stored as one sorted array of codes (local number times two, plus one for the lower case
+    form), so a key costs 4 bytes beside the id it comes from."""
+
+    __slots__ = ("codes", "distinct", "ids")
+
+    def __init__(self, ids: Strings, codes: array[int], distinct: int) -> None:
+        self.ids = ids
+        self.codes = codes
+        self.distinct = distinct
+
+    @staticmethod
+    def build(ids: Iterable[str]) -> tuple[array[int], int]:
+        pairs = []
+        for i, node_id in enumerate(ids):
+            for v, key in enumerate(lex_keys(node_id)):
+                pairs.append((key, i * 2 + v))
+        pairs.sort()
+        distinct = len({k for k, _ in pairs})
+        return array("I", [c for _, c in pairs]), distinct
+
+    def _word(self, k: int) -> str:
+        code = self.codes[k]
+        key = self.ids[code >> 1].partition(":")[2]
+        return key.lower() if code & 1 else key
+
+    def _run(self, word: str) -> list[str]:
+        n = len(self.codes)
+        k = _first_at_least(n, self._word, word, _less)
+        out = []
+        while k < n and self._word(k) == word:
+            out.append(self.ids[self.codes[k] >> 1])
+            k += 1
+        return out
+
+    def __getitem__(self, word: str) -> list[str]:
+        found = self._run(word) if isinstance(word, str) else []
+        if not found:
+            raise KeyError(word)
+        return found
+
+    def get(self, word: str, default: Any = None) -> Any:
+        found = self._run(word) if isinstance(word, str) else []
+        return found or default
+
+    def __contains__(self, word: object) -> bool:
+        return isinstance(word, str) and bool(self._run(word))
+
+    def __iter__(self) -> Iterator[str]:
+        last = None
+        for k in range(len(self.codes)):
+            w = self._word(k)
+            if w != last:
+                yield w
+                last = w
+
+    def __len__(self) -> int:
+        return self.distinct
+
+
+class TitleIndex(Mapping[str, list[str]]):
+    """The lexicon's ``titles``: a title written out in full (one line, lower case) to the ids that
+    carry it, in id order. ``order`` holds the local numbers sorted by (title, id) for lookups; ``first``
+    flags the first holder of each title, so iteration gives every title once in the order
+    ``brief.Lexicon.build`` inserts them."""
+
+    __slots__ = ("distinct", "first", "gists", "ids", "order")
+
+    def __init__(
+        self, ids: Strings, gists: Strings, order: array[int], first: array[int], distinct: int
+    ) -> None:
+        self.ids = ids
+        self.gists = gists
+        self.order = order
+        self.first = first
+        self.distinct = distinct
+
+    @staticmethod
+    def build(gists: Iterable[str], n: int) -> tuple[array[int], array[int], int]:
+        pairs = []
+        for i, gist in enumerate(gists):
+            t = lex_title(gist)
+            if t is not None:
+                pairs.append((t, i))
+        pairs.sort()
+        first = array("B", bytes(n))
+        distinct = 0
+        last = None
+        for t, i in pairs:
+            if t != last:
+                first[i] = 1
+                distinct += 1
+                last = t
+        return array("I", [i for _, i in pairs]), first, distinct
+
+    def _title(self, k: int) -> str:
+        return " ".join(self.gists[self.order[k]].split()).lower()
+
+    def _run(self, title: str) -> list[str]:
+        n = len(self.order)
+        k = _first_at_least(n, self._title, title, _less)
+        out = []
+        while k < n and self._title(k) == title:
+            out.append(self.ids[self.order[k]])
+            k += 1
+        return out
+
+    def __getitem__(self, title: str) -> list[str]:
+        found = self._run(title) if isinstance(title, str) else []
+        if not found:
+            raise KeyError(title)
+        return found
+
+    def get(self, title: str, default: Any = None) -> Any:
+        found = self._run(title) if isinstance(title, str) else []
+        return found or default
+
+    def __contains__(self, title: object) -> bool:
+        return isinstance(title, str) and bool(self._run(title))
+
+    def __iter__(self) -> Iterator[str]:
+        first = self.first
+        for i, gist in enumerate(self.gists):
+            if first[i]:
+                yield " ".join(gist.split()).lower()
+
+    def items(self) -> Iterator[tuple[str, list[str]]]:  # type: ignore[override]
+        """Every title with its ids, walking the sorted order once (no lookup per title)."""
+        ids, gists, order = self.ids, self.gists, self.order
+        title: str | None = None
+        holders: list[str] = []
+        for i in order:
+            t = " ".join(gists[i].split()).lower()
+            if t != title:
+                if title is not None:
+                    yield title, holders
+                title, holders = t, []
+            holders.append(ids[i])
+        if title is not None:
+            yield title, holders
+
+    def __len__(self) -> int:
+        return self.distinct
 
 
 # The map --------------------------------------------------------------------------------------------
 
 
-@dataclass
+@dataclass(frozen=True)
+class TileInfo:
+    file: str
+    kind: str  # "items" or "hub"
+    nodes: int  # members held whole
+    ghosts: int
+    links: int
+    vectors: int
+    bytes: int
+    sha256: str
+    est: int  # estimated resident bytes when open
+    hub: int = -1  # the hub's local number, for a hub tile
+    chunk: int = 0  # which slice of the hub's row
+
+
 class TileMap:
-    ids: list[str]
-    labels: list[str]
-    tile_of: list[int]
-    degree: list[int]
-    h: list[int]
-    hub: list[bool]
-    hub_cap: int
-    ceiling: int
-    lex: briefing.Lexicon
-    schema_types: tuple[str, ...]
-    allowed_types: tuple[str, ...]
-    label_order: tuple[str, ...]
-    ends: dict[str, tuple[frozenset[str], frozenset[str]]]
-    tiles: list[dict[str, Any]]  # per tile: file, nodes, ghosts, bytes
-    index: dict[str, int] = field(default_factory=dict)
+    """The resident map of one tile set (see the module docstring)."""
 
-    def __post_init__(self) -> None:
-        if not self.index:
-            self.index = {node_id: i for i, node_id in enumerate(self.ids)}
-
-    def save(self, path: Path) -> None:
-        d = dict(self.__dict__)
-        d.pop("index")
-        path.write_bytes(pickle.dumps(d, protocol=5))
+    def __init__(self, header: dict[str, Any], sec: Mapping[str, bytes | array[Any]]) -> None:
+        if header.get("format") != FORMAT or header.get("version") != VERSION:
+            raise TileError("not a tile map this version can serve")
+        self.header = header
+        g = header["graph"]
+        self.n = int(g["n"])
+        self.ids = Strings(cast(bytes, sec["ids"]), cast("array[int]", sec["id_off"]))
+        self.index = IdIndex(self.ids)
+        self.label_names: tuple[str, ...] = tuple(header["labels"])
+        self.labels = Labels(self.label_names, cast("array[int]", sec["label"]))
+        self.tile_of = cast("array[int]", sec["tile"])
+        self.degree = cast("array[int]", sec["degree"])
+        self.h = cast("array[int]", sec["h"])
+        self.hub = cast("array[int]", sec["hub"])
+        hub_ids = cast("array[int]", sec["hub_ids"])
+        hub_first = cast("array[int]", sec["hub_first"])
+        hub_chunks = cast("array[int]", sec["hub_chunks"])
+        self.hub_tiles: dict[int, range] = {
+            u: range(f, f + c) for u, f, c in zip(hub_ids, hub_first, hub_chunks, strict=True)
+        }
+        self.hub_cap = int(g["hub_cap"])
+        self.ceiling = int(g["ceiling"])
+        self.params = connect.Params(**g["params"])
+        b = header["briefer"]
+        self.schema_types: tuple[str, ...] = tuple(b["schema_types"])
+        self.allowed_types: tuple[str, ...] = tuple(b["allowed_types"])
+        self.label_order: tuple[str, ...] = tuple(b["label_order"])
+        self.ends: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+            t: (frozenset(f), frozenset(to)) for t, (f, to) in b["ends"].items()
+        }
+        self.titles = Strings(cast(bytes, sec["gists"]), cast("array[int]", sec["gist_off"]))
+        lx = header["lexicon"]
+        self.keys = KeyIndex(self.ids, cast("array[int]", sec["key_codes"]), int(lx["keys"]))
+        self.title_index = TitleIndex(
+            self.ids,
+            self.titles,
+            cast("array[int]", sec["title_order"]),
+            cast("array[int]", sec["title_first"]),
+            int(lx["titles"]),
+        )
+        self.lex = briefing.Lexicon(
+            keys=cast(dict[str, list[str]], self.keys),
+            titles=cast(dict[str, list[str]], self.title_index),
+            gists=cast(dict[str, str], Gists(self.index, self.titles)),
+        )
+        self.tiles = [TileInfo(**t) for t in header["tiles"]]
+        self.binding: dict[str, str] = dict(header["binding"])
+        self._sections = sec
 
     @classmethod
     def load(cls, path: Path) -> TileMap:
-        return cls(**pickle.loads(path.read_bytes()))
+        header, sec = read_map(path)
+        return cls(header, sec)
+
+    def pairs(self) -> Iterator[tuple[str, str]]:
+        """Every member's (id, title line) in id order: what a title index is built from."""
+        return zip(self.ids, self.titles, strict=True)
+
+    def nbytes(self) -> int:
+        """Bytes the map's arrays and blobs hold (not counting Python's fixed overhead)."""
+        total = 0
+        for v in self._sections.values():
+            total += v.itemsize * len(v) if isinstance(v, array) else len(v)
+        return total
+
+    def owner_tile(self, u: int) -> int:
+        """The tile that holds ``u`` whole (a hub's first chunk)."""
+        return int(self.tile_of[u])
 
 
-# Partition ------------------------------------------------------------------------------------------
+# Serving ------------------------------------------------------------------------------------------------
 
 
-def partition(g: RegionGraph, max_nodes: int, hubs_per_tile: int = 1) -> list[int]:
-    """Tiles grown breadth first over the non-hub links from seeds in id order, each filled up to
-    ``max_nodes``: neighbours share a tile where they can, and ids that sort together (one project's
-    tickets) fill the same tile. Hubs (doors, never hallways) get tiles of their own, since a walk never
-    passes through one."""
-    n = len(g.ids)
-    tile = [-1] * n
-    t = -1
-    hubs = [u for u in range(n) if g.hub[u]]
-    for k in range(0, len(hubs), hubs_per_tile):  # a hub's row is as long as its degree: one per tile
-        t += 1
-        for u in hubs[k : k + hubs_per_tile]:
-            tile[u] = t
-    size = max_nodes  # start a new tile at the first seed
-    for seed in range(n):
-        if tile[seed] != -1:
-            continue
-        if size >= max_nodes:  # small pieces (a ticket and its decisions) share a tile with the next seeds
-            t += 1
-            size = 0
-        frontier = [seed]
-        tile[seed] = t
-        size += 1
-        while frontier and size < max_nodes:
-            nxt: list[int] = []
-            for u in frontier:
-                for e in g.adj[u]:
-                    v = e.to
-                    if tile[v] == -1 and not g.hub[v] and size < max_nodes:
-                        tile[v] = t
-                        size += 1
-                        nxt.append(v)
-            frontier = nxt
-    return tile
+@dataclass
+class _Live:
+    db: relate.Connection
+    est: int
+    rows: dict[int, list[Entry]] | None = None
 
 
-# Build ----------------------------------------------------------------------------------------------
-
-
-def build(ew: Any, out: Path, *, max_nodes: int) -> TileMap:
-    """Cut the walker's region into tiles under ``out``: one ``.rl`` per tile plus ``map.pkl``.
-
-    Reads only through the walker (members, the region's links, visible properties), so a tile can never
-    hold more than the grant's region; ``check`` verifies that again on the files."""
-    out.mkdir(parents=True, exist_ok=True)
-    bf = ew.briefer
-    g = bf.graph
-    tile_of = partition(g, max_nodes)
-    n_tiles = max(tile_of) + 1
-    members: list[list[int]] = [[] for _ in range(n_tiles)]
-    for u, t in enumerate(tile_of):
-        members[t].append(u)
-    links = ew.region_links()
-    by_tile: list[list[tuple[str, str, str]]] = [[] for _ in range(n_tiles)]
-    for a, rel, b in links:
-        ta, tb = tile_of[g.index[a]], tile_of[g.index[b]]
-        by_tile[ta].append((a, rel, b))
-        if tb != ta:
-            by_tile[tb].append((a, rel, b))
-    scope = ew.scope
-    tiles: list[dict[str, Any]] = []
-    for t in range(n_tiles):
-        ids = [g.ids[u] for u in members[t]]
-        path = out / f"tile-{t:05d}.rl"
-        if path.exists():
-            path.unlink()
-        ghosts = _write_tile(ew, scope, path, ids, by_tile[t])
-        tiles.append({"file": path.name, "nodes": len(ids), "ghosts": ghosts, "links": len(by_tile[t]),
-                      "bytes": path.stat().st_size})
-    m = TileMap(
-        ids=list(g.ids),
-        labels=list(g.labels),
-        tile_of=tile_of,
-        degree=list(g.degree),
-        h=list(g.h),
-        hub=list(g.hub),
-        hub_cap=g.hub_cap,
-        ceiling=g.ceiling,
-        lex=bf.lex,
-        schema_types=bf.schema_types,
-        allowed_types=bf.allowed_types,
-        label_order=bf.labels,
-        ends={k: v for k, v in bf.ends.items()},
-        tiles=tiles,
-    )
-    m.save(out / "map.pkl")
-    return m
-
-
-def _write_tile(ew: Any, scope: Any, path: Path, ids: list[str], links: list[tuple[str, str, str]]) -> int:
-    mine = set(ids)
-    by_label: dict[str, list[str]] = {}
-    for node_id in ids:
-        by_label.setdefault(ew._label(node_id), []).append(node_id)
-    db = relate.connect(str(path))
-    try:
-        cur = db.cursor()
-        for label, label_ids in by_label.items():
-            props = scope.visible_props(label)
-            rows = ew._q(query.fetch_props(scope, label, props), {"ids": label_ids})
-            rows = [{"id": str(r["id"]), "props": {k: v for k, v in dict(r["props"]).items() if v is not None}}
-                    for r in ew._admit(rows)]
-            cur.execute(f"CREATE INDEX {label}_id IF NOT EXISTS FOR (n:{label}) ON (n._id)")
-            for k in range(0, len(rows), BATCH):
-                cur.execute(f"UNWIND $rows AS r CREATE (n:{label}) SET n = r.props, n._id = r.id",
-                            {"rows": rows[k : k + BATCH]})
-        ghost_ids = sorted({x for a, _, b in links for x in (a, b)} - mine)
-        cur.execute(f"CREATE INDEX {GHOST}_id IF NOT EXISTS FOR (n:{GHOST}) ON (n._id)")
-        for k in range(0, len(ghost_ids), BATCH):
-            cur.execute(f"UNWIND $ids AS i CREATE (:{GHOST} {{_id: i}})", {"ids": ghost_ids[k : k + BATCH]})
-        lab = {i: (ew._label(i) if i in mine else GHOST) for x in links for i in (x[0], x[2])}
-        groups: dict[tuple[str, str, str], list[dict[str, str]]] = {}
-        for a, rel, b in links:
-            groups.setdefault((lab[a], rel, lab[b]), []).append({"a": a, "b": b})
-        for (la, rel, lb), rows2 in groups.items():
-            for k in range(0, len(rows2), BATCH):
-                cur.execute(
-                    f"UNWIND $rows AS r MATCH (a:{la} {{_id: r.a}}) MATCH (b:{lb} {{_id: r.b}}) "
-                    f"CREATE (a)-[:{rel}]->(b)",
-                    {"rows": rows2[k : k + BATCH]},
-                )
-    finally:
-        db.close()
-    return len(ghost_ids)
-
-
-# Serve ----------------------------------------------------------------------------------------------
-
-
-class Tile:
-    def __init__(self, path: Path, m: TileMap, allowed: Callable[[str, str, str, str], bool]) -> None:
-        t0 = time.perf_counter()
-        self.db = relate.connect(str(path), read_only=True)
-        cur = self.db.cursor()
-        cur.execute("MATCH (a)-[r]->(b) RETURN a._id AS a, type(r) AS t, b._id AS b")
-        raw: dict[int, set[tuple[int, str, bool]]] = {}
-        index, labels, h = m.index, m.labels, m.h
-        for row in cur.fetchall():
-            i, j, rel = index[row["a"]], index[row["b"]], row["t"]
-            if i == j:
-                continue
-            if allowed(rel, "out", labels[i], labels[j]):
-                raw.setdefault(i, set()).add((j, rel, False))
-            if allowed(rel, "in", labels[j], labels[i]):
-                raw.setdefault(j, set()).add((i, rel, True))
-        self.rows = {
-            i: [Entry(j, rel, back, BASE_COST.get(rel, DEFAULT_BASE) + h[i] + h[j]) for j, rel, back in sorted(r)]
-            for i, r in raw.items()
-        }
-        self.load_ms = (time.perf_counter() - t0) * 1000
-
-    def props(self, label: str, ids: list[str], names: Sequence[str]) -> list[dict[str, Any]]:
-        proj = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
-        cur = self.db.cursor()
-        cur.execute(f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {proj} AS props", {"ids": ids})
-        return cur.fetchall()
-
-    def close(self) -> None:
-        self.db.close()
+@dataclass
+class CacheStats:
+    loads: int = 0
+    hits: int = 0
+    evictions: int = 0
+    load_ms: float = 0.0
+    bytes_read: int = 0
+    touched: set[int] = field(default_factory=set)
 
 
 class TileCache:
-    """Tiles in least-recently-used order, evicted past ``budget`` tiles (the prototype budgets in tiles;
-    ``est_mb`` turns that into memory with the measured per-node cost)."""
+    """Open tiles, least recently used first out, under ``budget`` bytes (estimated per tile from what
+    it holds). Every connection is opened, used and closed on the thread that made the cache."""
 
-    def __init__(self, root: Path, m: TileMap, allowed: Callable[[str, str, str, str], bool], budget: int) -> None:
-        self.root, self.m, self.allowed, self.budget = root, m, allowed, budget
-        self.live: OrderedDict[int, Tile] = OrderedDict()
-        self.loads = 0
-        self.hits = 0
-        self.evictions = 0
-        self.load_ms = 0.0
-        self.touched: set[int] = set()
+    def __init__(
+        self,
+        root: Path,
+        m: TileMap,
+        walkable: Callable[[str, str, str, str], bool],
+        budget: int,
+        *,
+        verify: bool = True,
+    ) -> None:
+        self.root, self.m, self.walkable, self.budget, self.verify = root, m, walkable, budget, verify
+        self.live: OrderedDict[int, _Live] = OrderedDict()
+        self.held = 0
+        self.peak = 0
+        self.stats = CacheStats()
+        self._thread = threading.get_ident()
+        self._verified: set[int] = set()
 
-    def get(self, t: int) -> Tile:
-        self.touched.add(t)
-        tile = self.live.get(t)
-        if tile is not None:
-            self.hits += 1
+    def _here(self) -> None:
+        if threading.get_ident() != self._thread:
+            raise TileError("a tile cache is used only on the thread that opened it (Relate's rule)")
+
+    def _open(self, t: int) -> relate.Connection:
+        info = self.m.tiles[t]
+        path = self.root / info.file
+        if self.verify and t not in self._verified:
+            if file_sha256(path) != info.sha256:
+                raise TileError(f"{info.file} is not the tile the map was built with")
+            self._verified.add(t)
+        self.stats.bytes_read += info.bytes
+        return relate.connect(str(path), read_only=True)
+
+    def _get(self, t: int) -> _Live:
+        self._here()
+        self.stats.touched.add(t)
+        live = self.live.get(t)
+        if live is not None:
+            self.stats.hits += 1
             self.live.move_to_end(t)
-            return tile
-        tile = Tile(self.root / self.m.tiles[t]["file"], self.m, self.allowed)
-        self.loads += 1
-        self.load_ms += tile.load_ms
-        self.live[t] = tile
-        while len(self.live) > self.budget:
-            _, old = self.live.popitem(last=False)
-            old.close()
-            self.evictions += 1
-        return tile
+            return live
+        t0 = time.perf_counter()
+        live = _Live(self._open(t), self.m.tiles[t].est)
+        self.stats.loads += 1
+        self.stats.load_ms += (time.perf_counter() - t0) * 1000
+        self.live[t] = live
+        self.held += live.est
+        self._fit(keep=t)
+        return live
 
-    def prefetch(self, ids: Iterable[str]) -> None:
-        for node_id in ids:
-            u = self.m.index.get(node_id)
-            if u is not None:
-                self.get(self.m.tile_of[u])
+    def _fit(self, keep: int) -> None:
+        while self.held > self.budget and len(self.live) > 1:
+            t, old = next(iter(self.live.items()))
+            if t == keep:
+                break
+            self.live.popitem(last=False)
+            old.db.close()
+            self.held -= old.est
+            self.stats.evictions += 1
+        self.peak = max(self.peak, self.held)
+
+    def db(self, t: int) -> relate.Connection:
+        return self._get(t).db
+
+    def rows(self, t: int) -> Mapping[int, list[Entry]]:
+        """The rows of the items tile ``t`` owns (the hub, for a hub chunk), built on first use."""
+        live = self._get(t)
+        if live.rows is None:
+            t0 = time.perf_counter()
+            live.rows = self._rows(t, live.db)
+            extra = sum(len(r) for r in live.rows.values()) * ENTRY_BYTES
+            live.est += extra
+            self.held += extra
+            self.stats.load_ms += (time.perf_counter() - t0) * 1000
+            self._fit(keep=t)
+        return live.rows
+
+    def _rows(self, t: int, db: relate.Connection) -> dict[int, list[Entry]]:
+        m = self.m
+        info = m.tiles[t]
+        hub_u = info.hub
+        tile_of, hub, labels, h, walkable = m.tile_of, m.hub, m.labels, m.h, self.walkable
+
+        def owned(u: int) -> bool:
+            return u == hub_u if hub_u >= 0 else (tile_of[u] == t and not hub[u])
+
+        cur = db.cursor()
+        cur.execute("MATCH (a)-[r]->(b) RETURN a._n AS a, type(r) AS t, b._n AS b")
+        raw: dict[int, set[tuple[int, str, bool]]] = {}
+        for row in cur.fetchall():
+            i, rel, j = int(row["a"]), str(row["t"]), int(row["b"])
+            if i == j:
+                continue
+            if owned(i) and walkable(rel, "out", labels[i], labels[j]):
+                raw.setdefault(i, set()).add((j, rel, False))
+            if owned(j) and walkable(rel, "in", labels[j], labels[i]):
+                raw.setdefault(j, set()).add((i, rel, True))
+        return {
+            u: [
+                Entry(j, rel, back, BASE_COST.get(rel, DEFAULT_BASE) + h[u] + h[j])
+                for j, rel, back in sorted(r)
+            ]
+            for u, r in raw.items()
+        }
+
+    def peek(self, t: int) -> relate.Connection | None:
+        """The tile's connection if it is open, without touching the order (for a scan)."""
+        self._here()
+        live = self.live.get(t)
+        return live.db if live is not None else None
+
+    def scan(self, t: int) -> tuple[relate.Connection, bool]:
+        """A connection for a one-off read of tile ``t``: the cached one, or a fresh one the caller
+        closes (``True``), so a scan over every tile does not empty the cache."""
+        db = self.peek(t)
+        if db is not None:
+            self.stats.touched.add(t)
+            return db, False
+        t0 = time.perf_counter()
+        db = self._open(t)
+        self.stats.touched.add(t)
+        self.stats.loads += 1
+        self.stats.load_ms += (time.perf_counter() - t0) * 1000
+        return db, True
 
     def close(self) -> None:
-        for tile in self.live.values():
-            tile.close()
+        self._here()
+        for live in self.live.values():
+            live.db.close()
         self.live.clear()
+        self.held = 0
 
 
-class LazyAdj:
-    """``g.adj[u]``: the row of ``u`` from its tile, loading the tile on first use."""
+class HubRow(Sequence[Entry]):
+    """A hub's row, read in pieces: iterating opens one chunk tile at a time, in entry order, so a walk
+    that stops early (``any``, a path cap) never opens the rest."""
+
+    __slots__ = ("cache", "length", "tiles", "u")
+
+    def __init__(self, cache: TileCache, u: int, tiles: range, length: int) -> None:
+        self.cache, self.u, self.tiles, self.length = cache, u, tiles, length
+
+    def __iter__(self) -> Iterator[Entry]:
+        for t in self.tiles:
+            yield from self.cache.rows(t).get(self.u, ())
+
+    def __len__(self) -> int:
+        return self.length
+
+    def __getitem__(self, i: int) -> Entry:  # type: ignore[override]
+        if i < 0:
+            i += self.length
+        for t in self.tiles:
+            part = self.cache.rows(t).get(self.u, [])
+            if i < len(part):
+                return part[i]
+            i -= len(part)
+        raise IndexError(i)
+
+
+class TileAdj(Sequence[Sequence[Entry]]):
+    """``g.adj`` for the engine: a row from its owner's tile, a hub's row in pieces."""
+
+    __slots__ = ("cache", "degree", "hub_tiles", "tile_of")
 
     def __init__(self, cache: TileCache) -> None:
         self.cache = cache
         self.tile_of = cache.m.tile_of
+        self.hub_tiles = cache.m.hub_tiles
+        self.degree = cache.m.degree
 
-    def __getitem__(self, u: int) -> list[Entry]:
-        return self.cache.get(self.tile_of[u]).rows.get(u, [])
+    def __getitem__(self, u: int) -> Sequence[Entry]:  # type: ignore[override]
+        span = self.hub_tiles.get(u)
+        if span is not None:
+            if len(span) == 1:
+                return self.cache.rows(span[0]).get(u, [])
+            return HubRow(self.cache, u, span, self.degree[u])
+        return self.cache.rows(self.tile_of[u]).get(u, [])
 
     def __len__(self) -> int:
         return len(self.tile_of)
 
 
-def write_csr(root: Path, m: TileMap, allowed: Callable[[str, str, str, str], bool]) -> dict[str, Any]:
-    """The region's walkable links as flat arrays, one row per member in id order, read back from the
-    tiles themselves (each member's row is whole in its own tile). Served memory-mapped: the OS pages in
-    the rows a walk touches and can drop them again, so graph work holds no heap per link."""
-    n = len(m.ids)
-    rows: list[list[Entry]] = [[] for _ in range(n)]
-    for t, info in enumerate(m.tiles):
-        tile = Tile(root / info["file"], m, allowed)
-        for u, row in tile.rows.items():
-            if m.tile_of[u] == t:
-                rows[u] = row
-        tile.close()
-    types = sorted(m.schema_types)
-    tix = {name: i for i, name in enumerate(types)}
-    offs = np.zeros(n + 1, dtype=np.int64)
-    offs[1:] = np.cumsum([len(r) for r in rows])
-    total = int(offs[-1])
-    to = np.empty(total, dtype=np.int32)
-    ty = np.empty(total, dtype=np.uint8)
-    bk = np.empty(total, dtype=np.bool_)
-    k = 0
-    for r in rows:
-        for e in r:
-            to[k], ty[k], bk[k] = e.to, tix[e.type], e.back
-            k += 1
-    for name, arr in (("offs", offs), ("to", to), ("type", ty), ("back", bk)):
-        np.save(root / f"csr-{name}.npy", arr)
-    (root / "csr-types.json").write_text(json.dumps(types))
-    return {"entries": total, "mb": round(sum((root / f"csr-{x}.npy").stat().st_size for x in ("offs", "to", "type", "back")) / 2**20, 2)}
+@dataclass
+class QuestionStats:
+    """What one brief cost on tiles: for the trace (spec 12.3) and the bench."""
+
+    ms: float = 0.0
+    tiles: list[int] = field(default_factory=list)
+    loads: int = 0
+    load_ms: float = 0.0
+    bytes_read: int = 0
+    searched: bool = False
+    search_tiles: int = 0
+    search_ms: float = 0.0
+    held: int = 0
 
 
-class CsrAdj:
-    """``g.adj[u]`` from the memory-mapped arrays, with the last ``keep`` rows held as Python entries."""
+def resolve_set(root: Path) -> Path:
+    """The tile set a path names: ``root/current`` (the swapped-in set) when there is one, else
+    ``root`` itself. Resolved once, so a swap during serving never mixes two sets."""
+    cur = root / CURRENT
+    if cur.exists():
+        return cur.resolve()
+    return root.resolve()
 
-    def __init__(self, root: Path, m: TileMap, keep: int = 4096) -> None:
-        self.offs = np.load(root / "csr-offs.npy", mmap_mode="r")
-        self.to = np.load(root / "csr-to.npy", mmap_mode="r")
-        self.ty = np.load(root / "csr-type.npy", mmap_mode="r")
-        self.bk = np.load(root / "csr-back.npy", mmap_mode="r")
-        self.types = json.loads((root / "csr-types.json").read_text())
-        self.base = [BASE_COST.get(t, DEFAULT_BASE) for t in self.types]
-        self.h = m.h
-        self.keep = keep
-        self.rows: OrderedDict[int, list[Entry]] = OrderedDict()
-        self.built = 0
 
-    def __getitem__(self, u: int) -> list[Entry]:
-        row = self.rows.get(u)
-        if row is not None:
-            self.rows.move_to_end(u)
-            return row
-        a, b = int(self.offs[u]), int(self.offs[u + 1])
-        hu, h, types, base = self.h[u], self.h, self.types, self.base
-        row = [
-            Entry(j, types[t], x, base[t] + hu + h[j])
-            for j, t, x in zip(self.to[a:b].tolist(), self.ty[a:b].tolist(), self.bk[a:b].tolist())
-        ]
-        self.built += 1
-        self.rows[u] = row
-        if len(self.rows) > self.keep:
-            self.rows.popitem(last=False)
-        return row
-
-    def __len__(self) -> int:
-        return len(self.offs) - 1
+def check_binding(m: TileMap, scope: CompiledScope, *, store_id: str | None = None) -> None:
+    """Refuse a tile set cut for another grant: another scope, rule, region or store, or a tile table
+    that is not the one the map was built with."""
+    b = m.binding
+    want = {"scope_id": scope.id, "rule_digest": scope.rule_digest, "region_id": scope.region_id}
+    if store_id is not None:
+        want["store_id"] = store_id
+    for k, v in want.items():
+        if b.get(k) != v:
+            raise TileError(f"this tile set was cut for another grant ({k} differs)")
+    if b.get("tile_set_digest") != tile_set_digest(m.header["tiles"]):
+        raise TileError("the tile table does not match the tile set digest")
+    if not b.get("members_digest"):
+        raise TileError("the tile map names no members digest")
 
 
 class TiledBriefs:
-    """Briefs for one region served from its tiles."""
+    """Briefs for one region served from its tiles (``Briefer.brief`` unchanged, on a graph whose rows
+    come from tiles), on the thread that opens it."""
 
     def __init__(
-        self, root: Path, scope: Any, budget: int, search: Callable[[str], str | None] | None = None,
-        *, csr: bool = False,
-    ):
-        self.m = TileMap.load(root / "map.pkl")
+        self,
+        root: Path,
+        scope: CompiledScope,
+        *,
+        budget_mb: float = DEFAULT_BUDGET_MB,
+        store_id: str | None = None,
+        verify: bool = True,
+        embedder: Embedder | None = None,
+    ) -> None:
+        self.root = resolve_set(root)
+        self.m = TileMap.load(self.root / MAP_NAME)
+        check_binding(self.m, scope, store_id=store_id)
         self.scope = scope
-        allowed = self._walkable
-        self.cache = TileCache(root, self.m, allowed, budget)
+        self.embedder = embedder
+        self.cache = TileCache(self.root, self.m, self._walkable, int(budget_mb * 2**20), verify=verify)
         m = self.m
         self.graph = RegionGraph(
-            m.ids, m.index, m.labels, CsrAdj(root, m) if csr else LazyAdj(self.cache), m.degree, m.h, m.hub, m.hub_cap, m.ceiling,
-            connect.Params(),
+            cast(list[str], m.ids),
+            cast(dict[str, int], m.index),
+            cast(list[str], m.labels),
+            cast(list[list[Entry]], TileAdj(self.cache)),
+            cast(list[int], m.degree),
+            cast(list[int], m.h),
+            cast(list[bool], m.hub),
+            m.hub_cap,
+            m.ceiling,
+            m.params,
         )
         self.briefer = briefing.Briefer(
-            graph=self.graph, lex=m.lex, schema_types=m.schema_types, allowed_types=m.allowed_types,
-            labels=m.label_order, ends=m.ends,
+            graph=self.graph,
+            lex=m.lex,
+            schema_types=m.schema_types,
+            allowed_types=m.allowed_types,
+            labels=m.label_order,
+            ends=m.ends,
         )
-        self.search = search
-        self.searched = 0
+        self.last = QuestionStats()
 
     def _walkable(self, rel: str, direction: str, here: str, there: str) -> bool:
         if here not in self.scope.labels or there not in self.scope.labels:
             return False
         return self.scope.edge_ok(rel, "out" if direction == "out" else "in", here, there)
 
-    def _fields(self, ids: list[str]) -> dict[str, dict[str, object]]:
+    def brief(
+        self, question: str, *, keys: Sequence[str] = (), types: Sequence[str] | None = None
+    ) -> briefing.Brief:
+        """As ``Edgewise.brief`` computes its text: the same plan, the same shapes, the same lines."""
+        wanted: list[str] = []
+        if types:
+            for t in types:
+                if not isinstance(t, str) or t not in self.scope.all_types:
+                    raise ValueError(f"Unknown relationship type {t!r}.")
+            wanted = sorted(set(types))
+        s = self.cache.stats
+        before = (s.loads, s.load_ms, s.bytes_read)
+        s.touched = set()
+        self.last = QuestionStats()
+        t0 = time.perf_counter()
+        b = self.briefer.brief(
+            question,
+            keys=[k for k in keys if isinstance(k, str)],
+            types=wanted,
+            fields=self.fields,
+            search=self._search,
+        )
+        q = self.last
+        q.ms = (time.perf_counter() - t0) * 1000
+        q.tiles = sorted(s.touched)
+        q.loads = s.loads - before[0]
+        q.load_ms = s.load_ms - before[1]
+        q.bytes_read = s.bytes_read - before[2]
+        q.held = self.cache.held
+        return b
+
+    def fields(self, ids: list[str]) -> dict[str, dict[str, object]]:
+        """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them."""
+        m = self.m
         by_tile: dict[tuple[int, str], list[str]] = {}
         for node_id in ids:
-            u = self.m.index[node_id]
-            by_tile.setdefault((self.m.tile_of[u], self.m.labels[u]), []).append(node_id)
+            u = m.index.find(node_id)
+            if u is None:
+                continue
+            by_tile.setdefault((m.owner_tile(u), m.labels[u]), []).append(node_id)
         out: dict[str, dict[str, object]] = {}
-        for (t, label), label_ids in by_tile.items():
+        for (t, label), label_ids in sorted(by_tile.items()):
             names = self.scope.visible_props(label)
-            for row in self.cache.get(t).props(label, label_ids, names):
+            proj = "n {" + ", ".join(f".{p}" for p in names) + "}" if names else "{}"
+            cur = self.cache.db(t).cursor()
+            cur.execute(
+                f"MATCH (n:{label}) WHERE n._id IN $ids RETURN n._id AS id, {proj} AS props",
+                {"ids": label_ids},
+            )
+            for row in cur.fetchall():
                 out[str(row["id"])] = dict(query.node_fields(self.scope, label, dict(row["props"])))
         return {i: out[i] for i in ids if i in out}
 
     def _search(self, question: str) -> str | None:
-        self.searched += 1
-        return self.search(question) if self.search else None
+        """The closest item when the question names none: a key written in the question, else the best
+        vector over every tile. A different search path from the full store's hybrid search (no keyword
+        ranking: per-tile term statistics would not match the region's)."""
+        q = self.last
+        q.searched = True
+        t0 = time.perf_counter()
+        try:
+            exact = self._exact(question)
+            if exact is not None:
+                return exact
+            if self.embedder is None:
+                return None
+            hits = self.vector_search(self.embedder.embed_query(question), 1)
+            return hits[0][0] if hits else None
+        finally:
+            q.search_ms += (time.perf_counter() - t0) * 1000
 
-    def brief(self, question: str) -> briefing.Brief:
-        self.cache.touched = set()
-        return self.briefer.brief(question, fields=self._fields, search=self._search)
+    def _exact(self, text: str) -> str | None:
+        from .walker import _KEY_MARK, _KEYLIKE
+
+        low = text.lower()
+        found: dict[str, int] = {}
+        for word in _KEYLIKE.findall(text):
+            if not _KEY_MARK.search(word):
+                continue
+            for variant in dict.fromkeys((word, word.upper(), word.lower())):
+                for node_id in self.m.keys.get(variant) or ():
+                    if node_id.partition(":")[2] == variant:
+                        found[node_id] = low.find(variant.lower())
+        return min(found, key=lambda i: (found[i], i)) if found else None
+
+    def vector_search(self, vector: Sequence[float], k: int) -> list[tuple[str, float]]:
+        """The ``k`` members nearest ``vector`` over every allowed vector index in every tile (Relate
+        scans each tile's index exactly), best first, ties by id. Opens every tile that holds vectors."""
+        m = self.m
+        sources = [
+            (label, src) for label in sorted(self.scope.labels) for src in self.scope.vector_sources(label)
+        ]
+        best: dict[str, float] = {}
+        opened = 0
+        for t, info in enumerate(m.tiles):
+            if info.vectors == 0:
+                continue
+            db, temp = self.cache.scan(t)
+            opened += 1
+            try:
+                cur = db.cursor()
+                for label, src in sources:
+                    try:
+                        cur.execute(
+                            f"MATCH (n:{label}) SEARCH n IN (VECTOR INDEX {vector_index(label, src)} "
+                            "FOR $v LIMIT $k) SCORE AS score RETURN n._id AS id, score",
+                            {"v": list(vector), "k": k},
+                        )
+                    except relate.Error:
+                        continue  # this tile holds no item of the label, so no index for it
+                    for row in cur.fetchall():
+                        i, s = str(row["id"]), float(row["score"])
+                        if s > best.get(i, -1.0):
+                            best[i] = s
+            finally:
+                if temp:
+                    db.close()
+        self.last.search_tiles += opened
+        return sorted(best.items(), key=lambda x: (-x[1], x[0]))[:k]
 
     def close(self) -> None:
         self.cache.close()
 
 
-def file_mb(path: Path) -> float:
-    return round(os.path.getsize(path) / 2**20, 2)
+class TileServer:
+    """``TiledBriefs`` behind one worker thread, for callers on any thread: every Relate connection is
+    opened, used and closed on that worker, and briefs run one at a time."""
+
+    def __init__(self, root: Path, scope: CompiledScope, **kwargs: Any) -> None:
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="edgewise-tiles")
+        self._tb: TiledBriefs = self._pool.submit(TiledBriefs, root, scope, **kwargs).result()
+
+    def brief(self, question: str, **kwargs: Any) -> tuple[briefing.Brief, QuestionStats]:
+        def run() -> tuple[briefing.Brief, QuestionStats]:
+            b = self._tb.brief(question, **kwargs)
+            return b, self._tb.last
+
+        return self._pool.submit(run).result()
+
+    @property
+    def map(self) -> TileMap:
+        return self._tb.m
+
+    def close(self) -> None:
+        try:
+            self._pool.submit(self._tb.close).result()
+        finally:
+            self._pool.shutdown(wait=True)
 
 
-__all__ = ["GHOST", "CsrAdj", "LazyAdj", "Tile", "TileCache", "TileMap", "TiledBriefs", "build", "partition", "write_csr"]
+def stats_dict(q: QuestionStats) -> dict[str, Any]:
+    return asdict(q)
+
+
+def vector_props_of(scope: CompiledScope, label: str) -> tuple[str, ...]:
+    """The vector properties a tile may hold for ``label``: those of the sources the scope allows."""
+    return tuple(vector_property(src) for src in scope.vector_sources(label))
+
+
+__all__ = [
+    "CURRENT",
+    "GHOST",
+    "HUB_CHUNK_LINKS",
+    "ITEMS_PER_TILE",
+    "MAP_NAME",
+    "HubRow",
+    "IdIndex",
+    "KeyIndex",
+    "QuestionStats",
+    "Strings",
+    "TileAdj",
+    "TileCache",
+    "TileError",
+    "TileInfo",
+    "TileMap",
+    "TileServer",
+    "TiledBriefs",
+    "TitleIndex",
+    "check_binding",
+    "file_sha256",
+    "lex_keys",
+    "lex_title",
+    "read_header",
+    "read_map",
+    "resolve_set",
+    "stats_dict",
+    "tile_set_digest",
+    "vector_props_of",
+    "write_map",
+]
