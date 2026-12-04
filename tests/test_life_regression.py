@@ -16,9 +16,11 @@ digests stand for the counted bench of Dec 3.
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -237,3 +239,76 @@ def test_the_frozen_files_hold_no_question_text(questions: list[str]) -> None:
     }
     assert [i for i, q in enumerate(questions) if q.lower() in stored] == []
     assert sorted(r for r in runs if r in stored) == []
+
+
+# 6. Two paths, one result; the empty view runs no hook (section 14, proofs 4 and 5) ----------------------
+#
+# These wait for the lifecycle package and for the walker to read it (``Edgewise.open`` takes ``as_of``).
+# Until then the tests above already run the only path there is.
+
+
+def _lifecycle_in_the_walker() -> ModuleType:
+    life = pytest.importorskip("edgewise.lifecycle", reason="needs the lifecycle package (lane A)")
+    from edgewise import Edgewise
+
+    if "as_of" not in inspect.signature(Edgewise.open).parameters:
+        pytest.skip("the walker does not read the lifecycle yet (Edgewise.open takes no as_of)")
+    return life
+
+
+def test_lifecycle_off_gives_the_frozen_bytes_too(
+    demo: tuple[Path, list[str], list[str]],
+    v2_store_path: Path,
+    frozen: dict[str, Any],
+    frozen_briefs: dict[str, Any],
+    questions: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With ``lifecycle.enabled = off`` (the package never imported) every call and brief is the same as
+    with the package present and nothing to show, which the tests above check: both are the frozen bytes."""
+    _lifecycle_in_the_walker()
+    monkeypatch.setenv("EDGEWISE_LIFECYCLE_ENABLED", "off")
+    store, ids, texts = demo
+    golden = F.golden_call_digests(store, ids, texts)
+    assert (
+        _differences("demo golden calls, lifecycle off", frozen["demo"]["golden"]["calls"], golden["calls"])
+        == []
+    )
+    assert golden["receipts"] == frozen["demo"]["golden"]["receipts"]
+    briefs = F.demo_brief_digests(store, texts)
+    assert briefs == frozen["demo"]["briefs"]
+    got = F.world_briefs(v2_store_path, questions)
+    want = frozen_briefs["worlds"]["hashed"]
+    assert _mismatched(want["crew"], got["crew"]) == [], "arm P briefs differ with lifecycle off"
+    assert _mismatched(want["open"], got["open"]) == [], "open-scope briefs differ with lifecycle off"
+
+
+HOOKS = ("status", "is_outdated", "in_lens", "keeps", "kept", "successor", "canonical")
+
+
+def test_the_empty_view_never_runs_a_hook(
+    demo: tuple[Path, list[str], list[str]],
+    v2_store_path: Path,
+    frozen: dict[str, Any],
+    questions: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A spy on every ``LifeView`` hook: with no facts, no call ever reaches one on ``LifeView.EMPTY`` (the
+    walker stops at the emptiness check), and the spied run is still the frozen bytes."""
+    life = _lifecycle_in_the_walker()
+    reached: Counter[str] = Counter()
+    for name in HOOKS:
+        real = getattr(life.LifeView, name)
+
+        def spy(self: Any, *args: Any, _real: Any = real, _name: str = name, **kwargs: Any) -> Any:
+            if self is life.LifeView.EMPTY:
+                reached[_name] += 1
+            return _real(self, *args, **kwargs)
+
+        monkeypatch.setattr(life.LifeView, name, spy)
+    store, ids, texts = demo
+    golden = F.golden_call_digests(store, ids, texts)
+    F.demo_brief_digests(store, texts)
+    F.world_briefs(v2_store_path, questions)
+    assert reached == Counter(), "hooks ran on the empty view"
+    assert _differences("demo golden calls, spied", frozen["demo"]["golden"]["calls"], golden["calls"]) == []
