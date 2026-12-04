@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
@@ -14,11 +15,12 @@ from typing import Annotated, Any, NoReturn
 import typer
 from typer.core import TyperGroup
 
-from . import audit, clients, memory, region, shares
+from . import audit, clients, ledger, memory, ratchet, region, shares
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
 from .grants import (
+    FileRevocationStore,
     Grant,
     GrantError,
     Home,
@@ -28,8 +30,13 @@ from .grants import (
     list_grants,
     new_agent,
     revoke,
+    save_grant,
+    scan_grants,
 )
 from .graphio import Workspace, dump_store, write_store
+from .hosts import HostsError
+from .ledger import LedgerError
+from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relay.cli import relay_app
 from .resources import shipped
@@ -69,6 +76,9 @@ region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
 )
 bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
+ledger_app = typer.Typer(
+    no_args_is_help=True, help="The ledger: the audit chain as a Relate graph you can ask in Cypher."
+)
 client_app = typer.Typer(
     no_args_is_help=True, help="AI clients: one agent, grant and link each, with a name and a hue for the UI."
 )
@@ -81,6 +91,7 @@ app.add_typer(export_app, name="export")
 app.add_typer(link_app, name="link")
 app.add_typer(region_app, name="region")
 app.add_typer(bench_app, name="bench")
+app.add_typer(ledger_app, name="ledger")
 app.add_typer(relay_app, name="relay")
 memory_app = typer.Typer(no_args_is_help=True, help="The shared memory: notes the AI clients leave on nodes.")
 share_app = typer.Typer(
@@ -98,6 +109,9 @@ HomeOpt = Annotated[
 ]
 StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
 ScopesOpt = Annotated[Path, typer.Option("--scopes", help="Folder of scope files to look rules up in.")]
+LedgerOpt = Annotated[
+    Path | None, typer.Option("--ledger", help="The ledger file (default: ledger.rl in the home folder).")
+]
 
 
 def _fail(message: str) -> NoReturn:
@@ -144,7 +158,8 @@ def grant_issue(
     ] = False,
     home: HomeOpt = None,
 ) -> None:
-    """Issue a grant and save it under the home folder."""
+    """Issue a grant and save it under the home folder. Issuing again for the same agent and scope
+    revokes the token the grant replaces, and says which."""
     h = Home(home)
     try:
         grant = grant_for_store(
@@ -156,7 +171,9 @@ def grant_issue(
             human=human,
             write=write,
             brief=brief,
+            save=False,
         )
+        replaced = save_grant(h, grant)
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
     expires = datetime.fromtimestamp(grant.expires_at, UTC).replace(microsecond=0).isoformat()
@@ -166,32 +183,202 @@ def grant_issue(
     typer.echo(f"region {grant.region_id}")
     if grant.can_write or brief:
         typer.echo(f"tools  {', '.join(grant.tools)}")
+    _replaced(replaced)
+
+
+def _replaced(token_id: str | None) -> None:
+    """Say which token a re-issue revoked: the one the grant file held until now."""
+    if token_id is not None:
+        typer.echo(f"revoked {token_id}  (the token this grant replaces)")
 
 
 @grant_app.command("list")
 def grant_list(home: HomeOpt = None) -> None:
+    """Every grant with its status; then any file in grants/ that is not a valid grant, with why."""
     h = Home(home)
-    for g in list_grants(h):
+    good, bad = scan_grants(h)
+    for g in good:
         expires = datetime.fromtimestamp(g.expires_at, UTC).replace(microsecond=0).isoformat()
         typer.echo(f"{g.agent}  {g.scope_id}  {grant_status(h, g)}  expires {expires}  token {g.token_id}")
+    for item in bad:
+        typer.echo(item.line)
+
+
+def _known_tokens(h: Home) -> set[str]:
+    """The token ids this home can name: each token in the chain of every grant file it holds (in its
+    grants folder, and the files its links open), and each token its audit log has seen."""
+    from .mcp_server import Links
+
+    files = [*(h.root / "grants").glob("*.token"), *(Path(row["grant"]) for row in Links(h).list())]
+    known: set[str] = set()
+    for path in files:
+        try:
+            known.update(Grant.load(path).token.chain)
+        except (GrantError, OSError):
+            continue  # not a grant: it names no token
+    # A damaged log (audit verify says how) names nothing; the grant files still name their tokens.
+    with suppress(OSError, ValueError, KeyError):
+        known.update(r.token_id for r in audit.read_receipts(h.audit_path))
+    return known
 
 
 @grant_app.command("revoke")
 def grant_revoke(token_id: str, home: HomeOpt = None) -> None:
-    """Revoke a grant by token id. Takes effect on the next call, also in running servers."""
-    revoke(Home(home), token_id)
+    """Revoke a grant by token id, as grant list shows it. Takes effect on the next call, also in running
+    servers. An id this home does not know fails and revokes nothing."""
+    h = Home(home)
+    if token_id not in _known_tokens(h):
+        _fail(
+            f"No grant this home knows has token {token_id!r}, so nothing was revoked. "
+            "edgewise grant list shows each grant's token."
+        )
+    if FileRevocationStore(h.revoked_path).is_any_token_revoked([token_id]):
+        typer.echo(f"{token_id} was already revoked")
+        return
+    revoke(h, token_id)
     typer.echo(f"revoked {token_id}")
 
 
 @audit_app.command("verify")
-def audit_verify(home: HomeOpt = None) -> None:
-    """Replay the hash chain. Exits 1 if any line was edited, removed or reordered."""
+def audit_verify(
+    checkpoint: Annotated[
+        str | None,
+        typer.Option(
+            help="A checkpoint an earlier verify printed (N:HASH), kept somewhere else. Fails if the log "
+            "no longer holds it: the one rollback a home cannot see by itself."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Check the log: the hash chain, its signed head and the answers it vouches for. Exits 1, with the
+    reason, if an entry was edited, removed, reordered, cut off or forged, or an answer was changed.
+    Then check that the ledger agrees with the log entry by entry: exits 1 if it says anything the log
+    does not."""
+    path = Home(home).audit_path
+    try:
+        at = audit.parse_checkpoint(checkpoint) if checkpoint is not None else None
+    except ValueError as e:
+        _fail(str(e))
+    check = audit.verify(path, checkpoint=at)
+    if not check.ok:
+        _fail(f"BROKEN: {check.reason} ({path})")
+    typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+    if check.checkpoint is not None:
+        typer.echo(
+            f"checkpoint {check.checkpoint} (keep it outside this home; verify --checkpoint checks it)"
+        )
+    _verify_ledger(Home(home), ledger_file)
+
+
+def _verify_ledger(h: Home, ledger_file: Path | None) -> None:
+    """The ledger's line, after the log's own: run only once the log has passed its check."""
+    where = ledger_file or ledger.default_path(h)
+    try:
+        mirror = ledger.check(h, ledger_file)
+    except LedgerError as e:
+        _fail(f"BROKEN: {e}")
+    if not mirror.exists:
+        typer.echo(f"no ledger yet at {where}: edgewise ledger sync makes it")
+        return
+    if not mirror.ok:
+        _fail(f"BROKEN: the ledger disagrees with the chain: {mirror.problem} ({where})")
+    behind = (
+        f"; the newest {mirror.behind} are not mirrored yet (edgewise ledger sync)" if mirror.behind else ""
+    )
+    agreed = f"{mirror.mirrored} of {mirror.entries} entries"
+    typer.echo(f"ok: the ledger agrees with the chain, {agreed}{behind} ({where})")
+
+
+AUDIT_SEAL_NEEDS_YES = "Sealing needs a yes: run it in a terminal, or pass --yes after reading what it signs."
+
+
+@audit_app.command("seal")
+def audit_seal(
+    yes: Annotated[bool, typer.Option("--yes", help="Sign without the prompt.")] = False,
+    home: HomeOpt = None,
+) -> None:
+    """Sign the log's head as it stands now: for a log from before signed heads, or after a writer
+    stopped between an entry and its head. Whatever the log holds becomes vouched for, so read it first."""
     path = Home(home).audit_path
     check = audit.verify(path)
     if check.ok:
-        typer.echo(f"ok: {check.entries} entries, chain intact ({path})")
+        typer.echo(f"Nothing to seal: {check.entries} entries, chain intact ({path}).")
         return
-    _fail(f"BROKEN: the chain fails at entry {check.first_bad_line} of {check.entries} ({path})")
+    typer.echo(f"Now: {check.reason}.")
+    if not yes:
+        if not _interactive():
+            _fail(AUDIT_SEAL_NEEDS_YES)
+        answer = typer.prompt(
+            "Sign the log as it stands? [y/N]", default="", show_default=False, prompt_suffix=" "
+        )
+        if answer.strip().lower() not in ("y", "yes"):
+            _fail("Not sealed.")
+    try:
+        count, last = audit.seal(path)
+    except (audit.AuditError, GrantError, OSError) as e:
+        _fail(str(e))
+    after = audit.verify(path)
+    if not after.ok:
+        _fail(f"Sealed {count} entries, but the log still fails: {after.reason} ({path})")
+    typer.echo(f"Sealed {count} entries; the head names {last[:12]}. edgewise audit verify now passes.")
+
+
+@ledger_app.command("sync")
+def ledger_sync(
+    store: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--store", help="A store the receipts came from (repeat for more). Default data/demo.rl."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Mirror the audit entries the ledger does not hold yet. Only an intact chain is mirrored."""
+    stores = [shipped(p) for p in (store or [Path("data/demo.rl")])]
+    try:
+        done = ledger.sync(Home(home), stores, ledger_file)
+    except LedgerError as e:
+        _fail(str(e))
+    typer.echo(
+        f"ledger: {done.added} new entries ({done.steps} walker steps in {done.walks} walks), "
+        f"{done.entries} in all ({done.path})"
+    )
+
+
+def _table(rows: list[dict[str, object]]) -> None:
+    if not rows:
+        typer.echo("(no rows)")
+        return
+    cols = list(rows[0])
+    cells = [[("" if r.get(c) is None else str(r.get(c))) for c in cols] for r in rows]
+    widths = [max(len(c), *(len(row[i]) for row in cells)) for i, c in enumerate(cols)]
+    typer.echo("  ".join(c.ljust(w) for c, w in zip(cols, widths, strict=True)).rstrip())
+    for row in cells:
+        typer.echo("  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip())
+
+
+@ledger_app.command("touched")
+def ledger_touched(home: HomeOpt = None, ledger_file: LedgerOpt = None) -> None:
+    """Every node any agent was shown, by project and label. A project nobody touched shows 0."""
+    try:
+        _table(ledger.touched_by_project(ledger_file or ledger.default_path(Home(home))))
+    except LedgerError as e:
+        _fail(str(e))
+
+
+@ledger_app.command("query")
+def ledger_query(
+    cypher: Annotated[str, typer.Argument(help="A Cypher statement, run read only.")],
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Run one Cypher statement on the ledger, read only, and print the rows."""
+    try:
+        _table(ledger.query(ledger_file or ledger.default_path(Home(home)), cypher))
+    except LedgerError as e:
+        _fail(str(e))
 
 
 def _build(ws: Workspace, out: Path, schema_path: Path, overwrite: bool, store_id: str | None = None) -> None:
@@ -642,6 +829,143 @@ def why_not(
         _fail(str(e))
 
 
+@app.command("ratchet")
+def ratchet_grant(
+    agent: Annotated[str, typer.Option("--agent", help="The agent whose grant to narrow.")],
+    since: Annotated[
+        str,
+        typer.Option(
+            "--since",
+            help="How far back to read its calls: 30d, 7d or 24h. A long window keeps what it needs now "
+            "and then.",
+        ),
+    ] = "30d",
+    scope_id: Annotated[
+        str | None,
+        typer.Option("--scope", help="Which grant, when the agent holds more than one on the store."),
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Issue the narrower grant without asking.")] = False,
+) -> None:
+    """Compare what an agent's grant allows with what it used, and propose a narrower grant. It is issued
+    only on your yes, as a Ratchet attenuation, and the old grant stops working. It learns from the last
+    30 days by default: a grant narrowed to one quiet day would refuse what the agent needs next week. A
+    server loads the narrower grant when it starts."""
+    h = Home(home)
+    path = shipped(store)
+    try:
+        window = ratchet.parse_since(since)
+        with Store.open(path, read_only=True) as st:
+            store_id = st.meta.store_id
+        grants = [
+            g
+            for g in list_grants(h)
+            if g.agent == agent and g.store_id == store_id and scope_id in (None, g.scope_id)
+        ]
+        if not grants:
+            _fail(f"{agent} holds no grant on {store}{f' for the scope {scope_id}' if scope_id else ''}.")
+        if len(grants) > 1:
+            names = ", ".join(sorted(g.scope_id for g in grants))
+            _fail(
+                f"{agent} holds grants for more than one scope on {store} ({names}). Pick one with --scope."
+            )
+        grant = grants[0]
+        status = grant_status(h, grant)
+        if status != "active":
+            _fail(f"The {grant.scope_id} grant of {agent} is {status}, so there is nothing to narrow.")
+        ledger_path = ledger_file or ledger.default_path(h)
+        ledger.sync(h, [path], ledger_path)
+        mirror = ledger.check(h, ledger_path)
+        if not mirror.ok:
+            _fail(
+                f"The ledger disagrees with the audit chain ({mirror.problem}), so the ratchet will not "
+                "learn from it. Run: edgewise audit verify"
+            )
+        found = ratchet.calls(ledger_path, grant, ratchet.now() - window)
+        with Store.open(path, read_only=True) as st:
+            proposal = ratchet.propose(st, grant.scope(), found)
+    except (StoreError, RegionError, ScopeError, GrantError, LedgerError, NarrowingError) as e:
+        _fail(str(e))
+    typer.echo(ratchet.render(proposal, agent, since), nl=False)
+    if proposal.new is None:
+        return
+    question = f"\nIssue this narrower grant to {agent}? The current one stops working."
+    try:
+        agreed = yes or typer.confirm(question, default=False)
+    except typer.Abort:
+        agreed = False
+    if not agreed:
+        typer.echo("Nothing was issued.")
+        return
+    note = (
+        f"Narrowed by edgewise ratchet from what {agent} used in the {ratchet.span_words(since)} "
+        f"to {ratchet.now().date().isoformat()}."
+    )
+    try:
+        narrowed = ratchet.issue(h, path, grant, proposal, note=note)
+    except (StoreError, RegionError, ScopeError, GrantError, NarrowingError) as e:
+        _fail(str(e))
+    typer.echo(
+        f"Issued. {agent}'s grant now covers {len(proposal.after):,} nodes, from {len(proposal.before):,}. "
+        "The old grant is refused from now on. A server loads the narrower grant when it starts, so "
+        f"restart any server {agent} uses: {h.grant_path(agent, narrowed.scope_id)}"
+    )
+
+
+@app.command("ratchet-measure")
+def ratchet_measure(
+    recorded: Annotated[
+        list[Path],
+        typer.Argument(
+            help="Recorded conversations: <question id>.jsonl files, or folders such as a bench run."
+        ),
+    ],
+    store: Annotated[Path, typer.Option("--store", help="The store the agent walked.")] = Path(
+        "data/demo-v2.rl"
+    ),
+    scope_file: Annotated[
+        Path, typer.Option("--scope", help="The scope of the grant the agent walked with.")
+    ] = Path("bench/v2/scope-crew.toml"),
+    questions: Annotated[
+        Path | None,
+        typer.Option("--questions", help="The question file, for the nodes each answer needs."),
+    ] = Path("bench/v2/questions-dev.toml"),
+    arm: Annotated[str, typer.Option("--arm", help="Whose conversations to read in a bench run.")] = "E",
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Also write the result as JSON here.")
+    ] = None,
+) -> None:
+    """Measure the ratchet on recorded walks, with no model call: replay them under the grant they were
+    walked with, learn a narrower grant from their receipts, replay them under it, and compare. Then the
+    same, learning from every other question and replaying the rest. Works on scratch copies only."""
+    from . import ratchet_measure as rm
+    from .bench.arms_v2 import ArmSetup
+
+    if store == ArmSetup.store and not store.exists():
+        _fail(f"There is no store at {store}. Make world v2's store with: edgewise demo generate --world v2")
+    try:
+        conversations = rm.find_conversations(recorded, arm)
+        needs = rm.read_needs(questions) if questions is not None and questions.is_file() else {}
+        result = rm.measure(
+            shipped(store), scope_file, conversations, needs, progress=lambda s: typer.echo(s, err=True)
+        )
+    except (
+        rm.MeasureError,
+        StoreError,
+        RegionError,
+        ScopeError,
+        GrantError,
+        LedgerError,
+        NarrowingError,
+    ) as e:
+        _fail(str(e))
+    typer.echo(rm.report(result), nl=False)
+    if json_out is not None:
+        json_out.write_text(json.dumps(rm.as_json(result), indent=2) + "\n", encoding="utf-8")
+
+
 @app.command("serve")
 def serve(
     store: Annotated[Path, typer.Option(help="The .rl store to serve.")] = Path("data/demo.rl"),
@@ -652,7 +976,11 @@ def serve(
     host: Annotated[str, typer.Option(help="HTTP address to bind.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="HTTP port.")] = 7480,
     allowed_host: Annotated[
-        list[str] | None, typer.Option(help="Host header values the HTTP server accepts (repeatable).")
+        list[str] | None,
+        typer.Option(
+            help="A name the HTTP server answers to besides the loopback names, like "
+            "edgewise.example.com or 192.168.1.20:7480 (repeatable). Any other Host gets 421."
+        ),
     ] = None,
     home: HomeOpt = None,
 ) -> None:
@@ -666,14 +994,22 @@ def serve(
     if not http:
         if grant is None:
             _fail("Pass --grant with the grant file to serve over stdio.")
-        serve_stdio(store, grant, h)
+        try:
+            serve_stdio(store, grant, h)
+        except GrantError as e:
+            _fail(str(e))
         return
     import uvicorn
 
+    try:
+        app_ = http_app(store, h, allowed_hosts=allowed_host)
+    except HostsError as e:
+        _fail(str(e))
     typer.echo(
-        f"Edgewise MCP on http://{host}:{port}/mcp/<link secret>  (edgewise link add makes one)", err=True
+        f"Edgewise MCP on http://{_netloc(host, port)}/mcp/<link secret>  (edgewise link add makes one)",
+        err=True,
     )
-    uvicorn.run(http_app(store, h, allowed_hosts=allowed_host), host=host, port=port, log_level="warning")
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 
 @app.command("brief-hook")
@@ -765,7 +1101,8 @@ def client_add(
     home: HomeOpt = None,
 ) -> None:
     """Set up one AI client: its agent, a grant on the scope, its name and hue slot, and a link if asked.
-    Running it again keeps the agent's key and slot, renames it, and issues a fresh grant."""
+    Running it again keeps the agent's key and slot, renames it, and issues a fresh grant, revoking the one
+    it replaces."""
     from .mcp_server import Links
 
     h = Home(home)
@@ -781,7 +1118,9 @@ def client_add(
             ttl_seconds=ttl_days * 86400,
             human=human,
             write=write,
+            save=False,
         )
+        replaced = save_grant(h, grant)
         client = clients.upsert(h, name, display, slot)
     except (clients.ClientError, GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
@@ -790,6 +1129,7 @@ def client_add(
     typer.echo(f"grant  {h.grant_path(name, grant.scope_id)}")
     typer.echo(f"region {grant.region_id}")
     typer.echo(f"tools  {', '.join(grant.tools)}  until {_expiry(grant)} UTC")
+    _replaced(replaced)
     if link:
         secret = Links(h).add(h.grant_path(name, grant.scope_id))
         typer.echo(f"link   {base_url.rstrip('/')}/mcp/{secret}  (shown once; keep it like a password)")
@@ -807,7 +1147,7 @@ def client_list(home: HomeOpt = None) -> None:
         typer.echo("No clients yet. Add one with: edgewise client add NAME --display TEXT --scope FILE ...")
         return
     fingerprints = dict(list_agents(h))
-    grants = list_grants(h)
+    grants, bad = scan_grants(h)
     for c in rows:
         slot = str(c.slot) if c.slot is not None else "-"
         typer.echo(f"{slot}  {c.name}  {c.display}  {fingerprints.get(c.name, 'no key')[:8]}")
@@ -819,6 +1159,8 @@ def client_list(home: HomeOpt = None) -> None:
                 f"   {g.scope_id}  {g.region_id}  {', '.join(g.tools)}  "
                 f"{grant_status(h, g)} until {_expiry(g)} UTC"
             )
+    for item in bad:
+        typer.echo(item.line)
 
 
 @memory_app.command("verify")
@@ -1202,6 +1544,13 @@ def bench_report(
         typer.echo("README.md bench block updated")
 
 
+LOOPBACK_BINDS = ("127.0.0.1", "localhost", "::1")
+
+
+def _netloc(host: str, port: int) -> str:
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+
+
 def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool) -> None:
     import threading
     import webbrowser
@@ -1210,10 +1559,18 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
 
     from .ui_api import build_app
 
+    if host.lower() not in LOOPBACK_BINDS:
+        # The Host check stops a browser, not a neighbour: anyone who reaches the port can send
+        # Host: 127.0.0.1. The owner's view of the whole home never listens where others can reach it.
+        _fail(
+            f"edgewise ui shows the whole home, so it listens on a loopback address only "
+            f"({', '.join(LOOPBACK_BINDS)}), not {host}. To show someone else a part of it, give them "
+            "a link: its view is /v/<link>/ on edgewise host or the relay."
+        )
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
-    url = f"http://{host}:{port}"
+    url = f"http://{_netloc(host, port)}"
     typer.echo(f"Edgewise UI on {url}  (Ctrl+C to stop)", err=True)
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
@@ -1223,12 +1580,15 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
 @app.command("ui")
 def ui(
     store: Annotated[Path, typer.Option(help="The .rl store to show.")] = Path("data/demo.rl"),
-    host: Annotated[str, typer.Option(help="Address to bind; keep it local.")] = "127.0.0.1",
+    host: Annotated[
+        str, typer.Option(help="Address to bind: a loopback address (127.0.0.1, localhost or ::1).")
+    ] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = False,
     home: HomeOpt = None,
 ) -> None:
-    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only."""
+    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only, and
+    on this computer only."""
     _serve_ui(store, Home(home), host, port, open_browser)
 
 
@@ -1238,25 +1598,43 @@ def host(
     bind: Annotated[str, typer.Option("--host", help="Address to bind; keep it local.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port.")] = 7490,
     per_minute: Annotated[int, typer.Option(help="Requests per client address per minute.")] = 120,
+    allowed_host: Annotated[
+        list[str] | None,
+        typer.Option(
+            help="A public name the demo is reached by, like demo.example.com (repeatable). The loopback "
+            "names are always answered; any other Host gets 421."
+        ),
+    ] = None,
     home: HomeOpt = None,
 ) -> None:
-    """The public demo on this machine: MCP links /mcp/open and /mcp/scoped, and the UI, on one port."""
+    """The public demo on this machine: MCP links /mcp/open and /mcp/scoped and each link's view of the
+    UI, on one port. Anyone who reaches it holds both links, so it has no owner's view. On world v2 the
+    links use scopes/v2, which never enter the owner's private project."""
     import uvicorn
 
-    from .hosted import host_app
+    from .hosted import PublicLinkError, host_app, public_scopes
 
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
     h = Home(home or Path(".edgewise/host"))
-    app_ = host_app(store, h, per_minute=per_minute)
-    base = f"http://{bind}:{port}"
+    try:
+        scopes, table = public_scopes(store)
+        app_ = host_app(store, h, scopes=scopes, per_minute=per_minute, allowed_hosts=allowed_host)
+    except (HostsError, PublicLinkError) as e:
+        _fail(str(e))
+    base = f"http://{_netloc(bind, port)}"
+    names = ", ".join([*LOOPBACK_BINDS, *(allowed_host or [])])
     typer.echo(
         f"Edgewise demo on {base}  (Ctrl+C to stop)\n"
-        f"  UI           {base}/\n"
+        f"  UI, open     {base}/v/open/\n"
+        f"  UI, scoped   {base}/v/scoped/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
-        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped",
+        f"  Scopes       open: {table['open']}, scoped: {table['scoped']} (in {scopes})\n"
+        f"  Claude Code: claude mcp add --transport http edgewise-demo {base}/mcp/scoped\n"
+        f"  Answers to:  {names} (add a public name with --allowed-host)\n"
+        f"  Your own view of everything, on this computer only: edgewise ui --home {h.root} --store {store}",
         err=True,
     )
     uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
@@ -1318,7 +1696,8 @@ def demo(
         _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
     grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
     links = {name: h.grant_path(agent, grants[agent].scope_id) for name, agent in the_world.links.items()}
-    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links)
+    # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
+    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
     base = f"http://127.0.0.1:{port}"
     others = ", ".join(f"--world {w}" for w in WORLDS if w != world)
     _say(

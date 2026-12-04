@@ -1,13 +1,17 @@
 """The status UI's read-only HTTP API (DESIGN.md section 11), and the server that hosts the built UI.
 
-Everything is read-only and bound to 127.0.0.1 by default. The graph is read once at startup. Sessions,
-walks and receipts come from the home's audit log, so walks made by any MCP server that shares the home
-show up here as they happen (``/api/events`` streams new receipts as server-sent events). No response
-carries vectors, secrets, link secrets or tokens; grants are shown by scope, expiry, status and the first
-characters of their token id.
+Everything is read-only and bound to 127.0.0.1 by default, and the server answers only to the loopback
+names and the names it is given (hosts.py), so a page that rebinds its own name to 127.0.0.1 gets 421.
+The graph is read once at startup. Sessions, walks and receipts come from the home's audit log, so walks
+made by any MCP server that shares the home show up here as they happen (``/api/events`` streams new
+receipts as server-sent events). No response carries vectors, secrets, link secrets or tokens; grants are
+shown by scope, expiry, status and the first characters of their token id.
 
 Two kinds of caller. The owner (any path without a link) sees the whole graph and may look through any
 scope with ``?scope=``: every node and edge comes back, marked ``in_scope``, so stars keep their places.
+The owner's view exists only on the owner's own servers (``edgewise ui`` and ``edgewise demo``, on a
+loopback address); a server that anyone holding a link can reach (``edgewise host``, the relay's demo)
+is built with ``owner=False`` and serves the link views alone.
 A link holder (``/v/<link secret>/...``, the same secret as the link's ``/mcp/<secret>``) is that link's
 grant and nothing else: the server drops every node, edge, label, relationship type and property outside
 the grant before anything is serialized, sends no totals of what it dropped, ignores ``?scope=``, and
@@ -33,11 +37,19 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from starlette.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Send
@@ -45,7 +57,9 @@ from starlette.types import Scope as AsgiScope
 
 from . import audit, provenance
 from . import region as regions
-from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants
+from .agent_text import derive
+from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants, verify_grant
+from .hosts import guarded
 from .mcp_server import Links
 from .query import jsonable, title_line
 from .resources import shipped
@@ -59,7 +73,16 @@ VIEWER_KEY = "edgewise.viewer"
 UNKNOWN_NODE = {"error": "Unknown node."}
 OWNER_ONLY_BENCH = "The bench is on the owner's view, not on a link."
 REFUSED_STEP = "This step was refused."
+CHANGED_ANSWER = (
+    "This answer was changed after it was given, so it is not shown. edgewise audit verify names it."
+)
+UNSEALED_ANSWER = (
+    "This answer was recorded before answers were sealed, so nothing vouches for it and it is not shown."
+)
 FAILED_STEP = "This step failed."
+# The store's name as a link's view gives it. The owner's own name for a store can say what a link was
+# kept from ("eight projects, one of them private"), so a link is told only that the view is shared.
+LINK_STORE_NAME = "Shared view"
 
 STATIC = Path(__file__).parent / "ui_static"
 NOT_BUILT = """<!doctype html><html><head><meta charset="utf-8"><title>Edgewise</title></head>
@@ -353,19 +376,40 @@ OWNER = Viewer()
 
 
 def _viewer(request: Request) -> Viewer:
+    """The viewer _LinkViews set. A request that did not pass through it is nobody's and fails."""
     found = request.scope.get(VIEWER_KEY)
-    return found if isinstance(found, Viewer) else OWNER
+    if not isinstance(found, Viewer):
+        raise RuntimeError("no viewer: the UI app is served only behind _LinkViews")
+    return found
+
+
+NOT_FOUND = {"error": "Not found."}
+STATIC_PREFIX = "/assets/"
 
 
 class _LinkViews:
-    """``/v/<secret>/<rest>`` is ``<rest>`` seen by that link's grant; every other path is the owner's.
+    """``/v/<secret>/<rest>`` is ``<rest>`` seen by that link's grant; every other path is the owner's,
+    on a server that has one (``owner``).
+
+    Without an owner's view, ``/`` sends a browser to ``/v/<landing>/`` (or is a 404 with no landing),
+    the built UI's files under ``/assets/`` are served as they are, and every other path is the same 404
+    as an unknown link: nothing outside a link's view is answered.
 
     The viewer is set here and nowhere else, so no header or query parameter can choose one. A secret
     that is unknown, revoked, expired or for another store gets the same plain 404."""
 
-    def __init__(self, app: ASGIApp, resolve: Callable[[str], Viewer | None]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        resolve: Callable[[str], Viewer | None],
+        *,
+        owner: bool = True,
+        landing: str | None = None,
+    ) -> None:
         self.app = app
         self.resolve = resolve
+        self.owner = owner
+        self.landing = landing
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -373,12 +417,22 @@ class _LinkViews:
             return
         path: str = scope["path"]
         if not (path == "/v" or path.startswith("/v/")):
-            await self.app({**scope, VIEWER_KEY: OWNER}, receive, send)
+            if self.owner:
+                await self.app({**scope, VIEWER_KEY: OWNER}, receive, send)
+            elif path.startswith(STATIC_PREFIX):
+                # The built UI's files, the same for everyone. No viewer is set, so a route that
+                # asked for one here would fail rather than answer as the owner.
+                await self.app({k: v for k, v in scope.items() if k != VIEWER_KEY}, receive, send)
+            elif path == "/" and self.landing is not None:
+                where = f"/v/{quote(self.landing, safe='')}/"
+                await RedirectResponse(where, status_code=307)(scope, receive, send)
+            else:
+                await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
         match = LINK_VIEW.fullmatch(path)
         viewer = self.resolve(match[1]) if match else None
         if match is None or viewer is None:
-            await JSONResponse({"error": "Not found."}, status_code=404)(scope, receive, send)
+            await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
         rest = match[2] or "/"
 
@@ -393,20 +447,34 @@ class _LinkViews:
         await self.app(inner, receive, private)
 
 
+def _sealed(home: Home, record: provenance.AnswerRecord, answer_id: str) -> bool:
+    """Whether an answer record still matches its seal, the check ``why`` makes before showing one."""
+    try:
+        key = derive(home.store_secret(record.store_id), provenance.DIGEST_LABEL)
+    except GrantError:
+        return False
+    return record.answer_id == answer_id and provenance.intact(record, key)
+
+
 def _public(r: audit.Receipt) -> dict[str, Any]:
     """A receipt as the UI sees it: the token id shortened to the same prefix /api/agents shows."""
     return r.model_dump() | {"token_id": r.token_id[:8]}
 
 
-def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[str, dict[str, Any]]:
-    """Sessions from the receipts, each with the scope of the grant it ran under (by token id)."""
+def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> list[dict[str, Any]]:
+    """Sessions from the receipts, each with the scope of the grant it ran under (by token id).
+
+    A session is its grant's (token id) and its id together: ids are short, because an agent reads
+    them, so two grants' sessions can share one, and each stays its own here. ``_answers`` holds the
+    answer ids its own receipts name, the only answers that are the session's; keys starting with
+    ``_`` are never sent."""
     scope_of = {g.token_id: g.scope_id for g in list_grants(home)} if home is not None else {}
-    sessions: dict[str, dict[str, Any]] = {}
+    sessions: dict[tuple[str, str], dict[str, Any]] = {}
     for r in receipts:
         if r.decision != "RESULT" or not r.session_id:
             continue
         s = sessions.setdefault(
-            r.session_id,
+            (r.token_id, r.session_id),
             {
                 "id": r.session_id,
                 "agent": r.agent,
@@ -421,6 +489,7 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
                 "hops": 0,
                 "refused": 0,
                 "budget": None,
+                "_answers": [],
             },
         )
         s["last"] = r.at
@@ -431,6 +500,8 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
         s["budget"] = r.budget or s["budget"]
         # An answer that came back ends its question (protocol v2); a refused one leaves it open.
         s["ended"] = s["ended"] or (r.tool == "answer" and r.decision == "RESULT")
+        if r.tool == "answer" and r.answer_id:
+            s["_answers"].append(r.answer_id)
         s["steps"].append(
             {
                 "line": r.line,
@@ -445,7 +516,65 @@ def _sessions(receipts: list[audit.Receipt], home: Home | None = None) -> dict[s
                 "error": r.error,
             },
         )
-    return sessions
+    return list(sessions.values())
+
+
+def _shown(session: dict[str, Any]) -> dict[str, Any]:
+    """A session as the API sends it: without the fields only the server reads."""
+    return {k: v for k, v in session.items() if not k.startswith("_")}
+
+
+V2_FORMAT = "edgewise-bench-v2-run/"
+FIGURE = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)\)[ \t]*$", re.MULTILINE)
+
+
+def _finished_sets(bench_dir: Path) -> list[tuple[str, Path, dict[str, Any]]]:
+    """Every set with a finished run, newest first: (finished, folder, manifest)."""
+    found = []
+    for manifest in bench_dir.glob("*/manifest.json"):
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if data.get("finished"):
+            found.append((str(data["finished"]), manifest.parent, data))
+    return sorted(found, key=lambda f: f[0], reverse=True)
+
+
+def bench_default(bench_dir: Path | None) -> dict[str, Any]:
+    """The set the Bench screen opens on, in this order:
+
+    1. the newest counted world-v2 set, once one exists. Its report is the result (it has no v1
+       ``summary.json``), so it goes out as the report alone, with each figure named by its file;
+    2. else the newest public bench set: a v1 set that is not the Pawl simulation;
+    3. else the newest finished set of any kind with a summary, as before.
+
+    Pilots are never the default: they are not judged against the bars."""
+    if bench_dir is None or not bench_dir.is_dir():
+        return {"summary": None}
+    sets = _finished_sets(bench_dir)
+    counted = [
+        root
+        for _, root, meta in sets
+        if str(meta.get("format", "")).startswith(V2_FORMAT)
+        and meta.get("kind") == "counted"
+        and (root / "report.md").exists()
+    ]
+    if counted:
+        where = f"bench/results/{counted[0].name}"
+        text = FIGURE.sub(
+            lambda m: f"Figure: {m.group(1)}, in `{where}/{m.group(2)}`.",
+            (counted[0] / "report.md").read_text(encoding="utf-8"),
+        )
+        return {"set": counted[0].name, "world": "v2", "summary": None, "report": text}
+    with_summary = [(root, meta) for _, root, meta in sets if (root / "summary.json").exists()]
+    public = [root for root, meta in with_summary if "bench" not in meta]  # the Pawl sets say bench
+    chosen = public[:1] or [root for root, _ in with_summary[:1]]
+    if chosen:
+        report = chosen[0] / "report.md"
+        return {
+            "set": chosen[0].name,
+            "summary": json.loads((chosen[0] / "summary.json").read_text(encoding="utf-8")),
+            "report": report.read_text(encoding="utf-8") if report.exists() else "",
+        }
+    return {"summary": None}
 
 
 def build_app(
@@ -454,7 +583,13 @@ def build_app(
     *,
     scope_dir: Path | None = Path("scopes"),
     bench_dir: Path | None = Path("bench/results"),
+    allowed_hosts: Iterable[str] | None = None,
+    owner: bool = True,
+    landing: str | None = None,
 ) -> ASGIApp:
+    """The UI and its API, answering only to the loopback names and ``allowed_hosts``. ``owner=False``
+    leaves out the owner's view (see _LinkViews), for a server anyone holding a link can reach;
+    ``landing`` is the link whose view ``/`` then sends a browser to."""
     scope_dir = shipped(scope_dir) if scope_dir is not None else None
     bench_dir = shipped(bench_dir) if bench_dir is not None else None
     graph = Graph(store_path)
@@ -466,6 +601,7 @@ def build_app(
             return None
         try:
             grant = Grant.load(found)
+            verify_grant(home, grant)  # before any field of the file is trusted
             pinned = grant.scope()
             scope = compile_scope(pinned, graph.schema)
         except (GrantError, ScopeError, ValueError, OSError):
@@ -539,7 +675,7 @@ def build_app(
             }
             store = {
                 "id": graph.store_id,
-                "name": graph.schema.store.name,
+                "name": LINK_STORE_NAME,
                 "embedding_model": graph.meta.embedding_model,
             }
             return JSONResponse({"store": store, "labels": labels, "relationships": rels, "scopes": [mine]})
@@ -731,7 +867,7 @@ def build_app(
         v = _viewer(request)
         receipts = receipts_for(v)
         last: dict[str, dict[str, Any]] = {}
-        for s in _sessions(receipts, home).values():
+        for s in _sessions(receipts, home):
             if s["agent"] not in last or s["last"] > last[s["agent"]]["last"]:
                 last[s["agent"]] = {"id": s["id"], "last": s["last"], "steps": len(s["steps"])}
         now = time.time()
@@ -760,17 +896,20 @@ def build_app(
     async def sessions(request: Request) -> Response:
         all_sessions = _sessions(receipts_for(_viewer(request)), home)
         rows = [
-            {k: val for k, val in s.items() if k != "steps"} | {"step_count": len(s["steps"])}
-            for s in sorted(all_sessions.values(), key=lambda s: s["last"], reverse=True)
+            {k: val for k, val in _shown(s).items() if k != "steps"} | {"step_count": len(s["steps"])}
+            for s in sorted(all_sessions, key=lambda s: s["last"], reverse=True)
         ]
         return JSONResponse({"sessions": rows})
 
     async def session(request: Request) -> Response:
         v = _viewer(request)
         sid = request.path_params["session_id"]
-        found = _sessions(receipts_for(v), home).get(sid)
-        if found is None:
+        # A link's receipts are its own grant's, so at most one of its sessions has this id. The owner
+        # can find two grants' sessions sharing one, and is shown the latest of them, whole.
+        matching = [s for s in _sessions(receipts_for(v), home) if s["id"] == sid]
+        if not matching:
             return JSONResponse({"error": "Unknown session."}, status_code=404)
+        found = max(matching, key=lambda s: str(s["last"]))
         members = graph.members(v.scope) if v.scope is not None else None
 
         def shown(n: str) -> bool:
@@ -780,26 +919,56 @@ def build_app(
             a, rel, b = e
             return v.scope is None or members is None or graph.edge_in(v.scope, members, a, rel, b)
 
+        def its_own(record: provenance.AnswerRecord) -> bool:
+            """The record says what the receipt that named it says: this session, agent and grant."""
+            return (
+                record.session_id == sid
+                and record.agent == found["agent"]
+                and record.store_id == graph.store_id
+                and (v.scope is None or record.scope_id == v.scope.id)
+            )
+
         answers = []
         folder = home.root / "answers"
-        for path in sorted(folder.glob("*.json")) if folder.exists() else []:
-            record = provenance.load(folder, path.stem)
-            if record and record.session_id == sid:
+        # The session's answers are the ones its own receipts name, never every answer with its id.
+        for answer_id in found["_answers"]:
+            try:
+                record = provenance.load(folder, answer_id)
+            except ValueError:
+                continue  # not a record any more; audit verify reports it
+            if record is None:
+                continue
+            if not _sealed(home, record, answer_id) or not its_own(record):
+                # Edited after it was given, or never sealed: say so and never show the text,
+                # as why refuses it.
                 answers.append(
                     {
-                        "answer_id": record.answer_id,
-                        "text": record.text,
-                        "cites": [c for c in record.cites if shown(c)],
-                        "nodes": [
-                            {"id": n, "title": graph.title(n, v.scope) if n in graph.nodes else n}
-                            for n in record.nodes
-                            if shown(n)
-                        ],
-                        "edges": [list(e) for e in record.edges if edge_shown(e)],
+                        "intact": False,
+                        "answer_id": answer_id,
+                        "text": CHANGED_ANSWER if record.digest else UNSEALED_ANSWER,
+                        "cites": [],
+                        "nodes": [],
+                        "edges": [],
                         "created_at": record.created_at,
                     }
                 )
-        return JSONResponse(found | {"answers": answers})
+                continue
+            answers.append(
+                {
+                    "intact": True,
+                    "answer_id": record.answer_id,
+                    "text": record.text,
+                    "cites": [c for c in record.cites if shown(c)],
+                    "nodes": [
+                        {"id": n, "title": graph.title(n, v.scope) if n in graph.nodes else n}
+                        for n in record.nodes
+                        if shown(n)
+                    ],
+                    "edges": [list(e) for e in record.edges if edge_shown(e)],
+                    "created_at": record.created_at,
+                }
+            )
+        return JSONResponse(_shown(found) | {"answers": answers})
 
     async def receipts(request: Request) -> Response:
         try:
@@ -821,19 +990,7 @@ def build_app(
     async def bench_latest(request: Request) -> Response:
         if _viewer(request).scope is not None:  # bench runs read the whole invented world
             return JSONResponse({"error": OWNER_ONLY_BENCH}, status_code=404)
-        if bench_dir is None or not bench_dir.is_dir():
-            return JSONResponse({"summary": None})
-        best: tuple[str, Path] | None = None
-        for manifest in bench_dir.glob("*/manifest.json"):
-            data = json.loads(manifest.read_text())
-            done = data.get("finished")
-            if done and (manifest.parent / "summary.json").exists() and (best is None or done > best[0]):
-                best = (done, manifest.parent)
-        if best is None:
-            return JSONResponse({"summary": None})
-        summary = json.loads((best[1] / "summary.json").read_text())
-        report = (best[1] / "report.md").read_text() if (best[1] / "report.md").exists() else ""
-        return JSONResponse({"set": best[1].name, "summary": summary, "report": report})
+        return JSONResponse(await run_in_threadpool(bench_default, bench_dir))
 
     async def events(request: Request) -> Response:
         v = _viewer(request)
@@ -888,4 +1045,5 @@ def build_app(
     # check_dir=False: a UI built after the server started is served without a restart.
     routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets", check_dir=False), name="assets"))
     routes.append(Route("/{path:path}", index))  # the UI's own routes
-    return _LinkViews(Starlette(routes=routes), link_viewer)
+    views = _LinkViews(Starlette(routes=routes), link_viewer, owner=owner, landing=landing)
+    return guarded(views, allowed_hosts)

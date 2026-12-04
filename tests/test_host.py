@@ -35,11 +35,16 @@ def test_both_links_serve_the_tools_under_their_scopes(client: TestClient) -> No
     assert "Person" in labels
 
 
-def test_unknown_links_are_not_found_and_the_ui_answers_the_rest(client: TestClient) -> None:
+def test_unknown_links_are_not_found_and_the_ui_is_each_links_own_view(client: TestClient) -> None:
+    """Anyone who reaches host holds both links, so there is no owner's view: / sends a browser to the
+    open link's view, and each link's view shows that link's agent alone."""
     assert Rpc(client, "/mcp/nope").raw("tools/list").status_code == 404
-    agents = client.get("/api/agents").json()
-    names = {a["name"] for a in (agents["agents"] if isinstance(agents, dict) else agents)}
-    assert {"public-open", "public-scoped"} <= names
+    landing = client.get("/", follow_redirects=False)
+    assert (landing.status_code, landing.headers["location"]) == (307, "/v/open/")
+    for name in ("open", "scoped"):
+        agents = client.get(f"/v/{name}/api/agents").json()["agents"]
+        assert [a["name"] for a in agents] == [f"public-{name}"]
+    assert client.get("/api/agents").status_code == 404
 
 
 def test_rate_limit_per_address_with_a_sliding_minute() -> None:

@@ -288,20 +288,26 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
     )
 
 
+def _link_set(relationships: Mapping[str, Allowed]) -> frozenset[tuple[str, Direction]]:
+    """The (type, direction) pairs, ``both`` counted as ``out`` and ``in``."""
+    pairs: set[tuple[str, Direction]] = set()
+    for rel, allowed in relationships.items():
+        if allowed in ("out", "both"):
+            pairs.add((rel, "out"))
+        if allowed in ("in", "both"):
+            pairs.add((rel, "in"))
+    return frozenset(pairs)
+
+
 def _edges(
     scope_id: str, relationships: Mapping[str, Allowed], schema: Schema, where: str = ""
 ) -> frozenset[tuple[str, Direction]]:
-    edges: set[tuple[str, Direction]] = set()
-    for rel, allowed in relationships.items():
+    for rel in relationships:
         if rel not in schema.relationships:
             raise ScopeError(
                 f"scope {scope_id}{where} names the relationship {rel!r}, which is not in the schema"
             )
-        if allowed in ("out", "both"):
-            edges.add((rel, "out"))
-        if allowed in ("in", "both"):
-            edges.add((rel, "in"))
-    return frozenset(edges)
+    return _link_set(relationships)
 
 
 def _exclusion(scope: Scope, schema: Schema) -> Exclusion | None:
@@ -321,6 +327,76 @@ def _exclusion(scope: Scope, schema: Schema) -> Exclusion | None:
             raise ScopeError(f"scope {scope.id}: {node_id} is both a start node and excluded")
     edges = _edges(scope.id, ex.relationships, schema, where=" (in region.exclude)")
     return Exclusion(start=tuple(sorted(ex.start)), depth=ex.depth, edges=edges)
+
+
+def link_pairs(scope: Scope) -> frozenset[tuple[str, Direction]]:
+    """The (type, direction) pairs a scope allows, ``both`` counted as ``out`` and ``in``."""
+    return _link_set(scope.relationships)
+
+
+def narrowing_problem(old: Scope, new: Scope) -> str | None:
+    """Why ``new`` is not a narrowing of ``old``, in a few plain words, or None when it is one.
+
+    A narrowing keeps the scope id and allows nothing ``old`` does not: no new label, link direction,
+    start node or property, no deeper region, no bigger budget. A region with a start never becomes a
+    start-less one, which would reach every node of its labels, and it keeps out at least what the old
+    region kept out: its exclude rule stays, with the same or more start nodes, depth and link
+    directions. Each of these only removes nodes or fields, so the region and what an agent sees of it
+    can only shrink.
+    """
+    if new.id != old.id:
+        return f"the scope id changed from {old.id} to {new.id}"
+    extra = sorted(set(new.labels) - set(old.labels))
+    if extra:
+        return f"it adds the label {extra[0]}"
+    wider = sorted(link_pairs(new) - link_pairs(old))
+    if wider:
+        rel, direction = wider[0]
+        return f"it allows {rel} {direction}, which the old scope does not"
+    if old.region is not None:
+        if new.region is None:
+            return "it drops the start nodes, which would reach every node of its labels"
+        added = sorted(set(new.region.start) - set(old.region.start))
+        if added:
+            return f"it adds the start node {added[0]}"
+        if new.region.depth > old.region.depth:
+            return f"its depth {new.region.depth} is more than {old.region.depth}"
+        kept_out = _exclude_problem(old.region.exclude, new.region.exclude)
+        if kept_out:
+            return kept_out
+    for label in new.labels:
+        before = old.properties.get(label)
+        after = new.properties.get(label)
+        if before is None:
+            continue
+        if after is None:
+            return f"it shows every {label} property, where the old scope showed some"
+        more = sorted(set(after) - set(before))
+        if more:
+            return f"it shows the {label} property {more[0]}"
+    for name, value in new.limits.model_dump().items():
+        if value > getattr(old.limits, name):
+            return f"its {name} {value} is more than {getattr(old.limits, name)}"
+    return None
+
+
+def _exclude_problem(old: ExcludeSpec | None, new: ExcludeSpec | None) -> str | None:
+    """Why ``new`` keeps out less than ``old``, or None. An exclude rule with more start nodes, more
+    depth or more link directions reaches more nodes, so its region can only lose nodes."""
+    if old is None:
+        return None
+    if new is None:
+        return "it drops the exclude rule, so the region could enter what it never entered"
+    gone = sorted(set(old.start) - set(new.start))
+    if gone:
+        return f"it no longer keeps out what {gone[0]} reaches"
+    if new.depth < old.depth:
+        return f"its exclude depth {new.depth} is less than {old.depth}"
+    fewer = sorted(_link_set(old.relationships) - _link_set(new.relationships))
+    if fewer:
+        rel, direction = fewer[0]
+        return f"its exclude rule no longer follows {rel} {direction}"
+    return None
 
 
 def load_scope(source: Scope | str | Path, schema: Schema) -> CompiledScope:

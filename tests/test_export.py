@@ -3,9 +3,10 @@
 * Property test, over the random graphs and scopes of ``test_property.py``: the export holds exactly
   the region's nodes, the links of allowed types between two of them, the visible properties with their
   values, the vectors the scope may rank by, and the region itself. No hidden label, hidden property,
-  hidden vector, outside node or dangling link, and no node the rule's exclude reaches. The region
-  recomputed from the export's own data is the one it carries (without the exclude, whose nodes the
-  export does not hold), and the agent's own grant opens the export.
+  hidden vector, outside node or dangling link, and no node the rule's exclude reaches. Its schema is
+  what the scope shows of the store's, under a neutral name, and the scope compiles on it to the same
+  scope. The stored rule names the exclude's start nodes only by count and digest, the region verifies
+  on the export's own data, and the agent's own grant opens the export.
 * Same answers: the same questions, asked through Edgewise on the export and on the shared store under
   the same grant, read the same, call for call, on the demo world and on world v2.
 * The command, and what it refuses.
@@ -13,6 +14,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import shutil
 import tempfile
@@ -41,7 +44,14 @@ from edgewise import (
 )
 from edgewise.cli import app
 from edgewise.demo.generate import build_workspace
-from edgewise.export import ExportError, export_region, vector_props
+from edgewise.export import (
+    EXPORT_STORE_NAME,
+    STAND_IN,
+    ExportError,
+    export_region,
+    vector_copies,
+    vector_props,
+)
 from edgewise.grants import Grant, revoke
 from edgewise.graphio import Workspace, write_store
 from edgewise.query import REGION_LABEL
@@ -62,6 +72,7 @@ from tests.test_property import (
     region_oracle,
     scope_texts,
 )
+from tests.test_region import FENCED, UNFENCED
 
 CREW = Path(__file__).resolve().parents[1] / "bench" / "v2" / "scope-crew.toml"
 
@@ -76,8 +87,65 @@ def _vectors(store: Store, label: str, node_id: str) -> dict[str, list[float]]:
     return {name: list(v.values) for name, v in zip(names, rows[0]["v"], strict=True) if v is not None}
 
 
-def check_export(src: Store, out: Store, scope: CompiledScope, edges: set[Edge] | None = None) -> None:
+def _covers(schema: Schema, label: str, name: str) -> tuple[str, ...]:
+    """The properties whose text a vector of ``label`` was computed from: every embed property for the
+    label's own vector, one for a per-property vector."""
+    embed = schema.label(label).embed
+    return embed if name == vector_property(None) else (name.removeprefix("_emb_"),)
+
+
+def check_schema(src: Store, out: Store, rule: Scope) -> CompiledScope:
+    """The export's schema is what the scope shows of the shared store's, under a neutral name, and the
+    scope compiles on it to the same scope, so the agent's grant opens the export and sees what it saw.
+    Returns the scope compiled on the export's schema."""
+    scope = compile_scope(rule, src.schema)
+    s, o = src.schema, out.schema
+    assert o.store.name == out.meta.schema_name == EXPORT_STORE_NAME
+    assert o.store.model_dump(exclude={"name"}) == s.store.model_dump(exclude={"name"})
+    assert s.store.name not in o.source
+    keyed = {s.label_of(x) for x in (scope.exclude.start if scope.exclude else ())} - scope.labels
+    for label, spec in o.labels.items():
+        if label in scope.labels:  # its visible properties alone, in schema order, with their types
+            full, visible = s.label(label), scope.visible_props(label)
+            assert list(spec.properties.items()) == [
+                (p, t) for p, t in full.properties.items() if p in spec.properties
+            ]
+            # A hidden property keeps its name only as one of two or more embed properties of which
+            # the scope shows two or more: its index says the scope ranks by each one on its own.
+            shown = [p for p in full.embed if p in visible]
+            kept = set(full.embed) - set(visible) if 1 < len(shown) < len(full.embed) else set()
+            assert set(spec.properties) == set(visible) | kept
+            assert spec.search == scope.search_props(label)
+            assert spec.title == scope.title_props(label)
+        elif label in keyed:  # the label of an excluded start the scope hides: its name and key alone
+            key = s.label(label).key
+            assert (spec.key, spec.properties, spec.embed, spec.search) == (key, {key: "string"}, (), ())
+        else:  # the stand-in at the end of a link type, never a label of the store's own
+            assert label == STAND_IN not in s.labels
+    assert [x for x in o.labels if x in scope.labels] == [x for x in s.labels if x in scope.labels]
+    named = scope.all_types | {t for t, _ in (scope.exclude.edges if scope.exclude else ())}
+    assert list(o.relationships) == [rel for rel in s.relationships if rel in named]
+    for rel, ends in o.relationships.items():
+        for side, whole in ((ends.from_, s.relationships[rel].from_), (ends.to, s.relationships[rel].to)):
+            assert side == (tuple(e for e in whole if e in o.labels) or (STAND_IN,)), rel
+    own = compile_scope(rule, o)
+    for name in ("labels", "edges", "props", "limits", "start", "depth", "exclude", "rule", "region_id"):
+        assert getattr(own, name) == getattr(scope, name), name
+    for label in scope.labels:
+        # The export carries exactly the vectors its own scope ranks by, each from the same text as the
+        # shared store's vector it was copied from.
+        copies = dict(vector_copies(scope, label))
+        assert set(vector_props(own, label)) == set(copies)
+        assert set(copies.values()) == set(vector_props(scope, label))
+        for name, was in copies.items():
+            assert _covers(o, label, name) == _covers(s, label, was)
+    return own
+
+
+def check_export(src: Store, out: Store, rule: Scope, edges: set[Edge] | None = None) -> None:
     """Everything the property test asserts about one export, against the shared store it came from."""
+    scope = compile_scope(rule, src.schema)
+    own = check_schema(src, out, rule)
     rid = scope.region_id
     depths = region.members(src, rid)
     members = set(depths)
@@ -98,15 +166,15 @@ def check_export(src: Store, out: Store, scope: CompiledScope, edges: set[Edge] 
     for node_id, props in found.items():
         label = out.schema.label_of(node_id)
         assert label is not None
-        allowed = set(vector_props(scope, label))
+        copies = dict(vector_copies(scope, label))  # its name in the export: its name in the store
         visible = scope.visible_props(label)
         source = src.run(f"MATCH (n:{label} {{_id: $id}}) RETURN n {{.*}} AS p", {"id": node_id})[0]["p"]
         want = {p: source[p] for p in visible if source.get(p) is not None}
-        assert {k: v for k, v in props.items() if k != "_id" and k not in allowed} == want, node_id
+        assert {k: v for k, v in props.items() if k != "_id" and k not in copies} == want, node_id
         assert props["_id"] == node_id
-        vectors = _vectors(out, label, node_id)
-        assert set(vectors) <= allowed
-        assert vectors == {k: v for k, v in _vectors(src, label, node_id).items() if k in allowed}, node_id
+        theirs = _vectors(src, label, node_id)
+        ours = {name: theirs[was] for name, was in copies.items() if was in theirs}
+        assert _vectors(out, label, node_id) == ours, node_id
     # Links: exactly the allowed ones with both ends in the region, and the region's own.
     types = {str(r["t"]): int(r["n"]) for r in out.run("MATCH ()-[r]->() RETURN type(r) AS t, count(*) AS n")}
     assert types.pop("SEES", 0) == len(members)  # a region may hold no node at all
@@ -127,16 +195,23 @@ def check_export(src: Store, out: Store, scope: CompiledScope, edges: set[Edge] 
     assert got == {(a, t, b) for a, t, b in edges if t in scope.all_types and a in members and b in members}
     # The region: the same members at the same depths, and what its rule gives on the export's own data.
     assert region.members(out, rid) == depths
+    assert region.drift(out, own).none
+    stored = region.load(out, rid)
+    assert stored is not None
+    assert stored.rule_digest == scope.rule_digest
     if scope.exclude is None:
-        assert region.drift(out, scope).none
+        assert stored.rule == scope.rule
     else:
-        # Nothing the exclude reaches is exported, its own start nodes included, so the rule cannot run
-        # on the export alone. Without its exclude, the rule gives the same region on the export's data:
-        # what the exclude removed is not there to reach.
+        # Nothing the exclude reaches is exported, its own start nodes included, and the stored rule names
+        # them by count and digest only. Without its exclude, the rule gives the same region on the
+        # export's data: what the exclude removed is not there to reach. The exclude itself still fails
+        # closed on a store that lacks its start, so drift reads the sealed rule, not a missing start.
         assert not members & region.excluded(src, scope)
-        assert region.compute(out, replace(scope, exclude=None)) == depths
+        assert stored.rule == region.sealed_rule(scope.rule) != scope.rule
+        assert not any(f'"{s}"' in stored.rule for s in scope.exclude.start)
+        assert region.compute(out, replace(own, exclude=None)) == depths
         with pytest.raises(RegionError, match=r"The excluded start node \S+ is not in this store\."):
-            region.drift(out, scope)  # fails closed, as on any store that lacks an excluded start
+            region.excluded(out, own)
 
 
 @settings(
@@ -177,10 +252,9 @@ def test_an_export_holds_exactly_its_region(world: tuple[tuple[dict[str, Node], 
         assert sorted(p.name for p in root.iterdir()) == ["g.rl", "home", "out.rl", "scope.toml"]
         with Store.open(root / "g.rl") as src, Store.open(root / "out.rl") as out:
             assert out.meta.store_id == src.meta.store_id
-            assert out.schema.digest == src.schema.digest
             with Edgewise.open(root / "g.rl", grant=grant, home=home) as ew:
-                scope, members = ew.scope, ew.members
-            check_export(src, out, scope, edges)
+                scope, members, opening = ew.scope, ew.members, ew.opening
+            check_export(src, out, Scope.from_toml(scope_text), edges)
             assert sum(done.nodes.values()) == len(members)
             # The exclude, by the oracle: no exported node is one it reaches.
             exported = {
@@ -196,6 +270,7 @@ def test_an_export_holds_exactly_its_region(world: tuple[tuple[dict[str, Node], 
                 event("exclude: " + ("it changed the region" if bites else "it changed nothing"))
         with Edgewise.open(root / "out.rl", grant=grant, home=home) as ew:
             assert ew.members == members
+            assert ew.opening == opening
 
 
 # Same answers ------------------------------------------------------------------------------------------
@@ -332,7 +407,7 @@ def test_the_bench_crew_region_exports_without_a_private_node(
     with Store.open(path) as src, Store.open(out) as own:
         scope = compile_scope(Scope.from_toml(CREW.read_text()), src.schema)
         assert scope.exclude is not None
-        check_export(src, own, scope)  # the exclude's branch: it removes nodes here
+        check_export(src, own, Scope.from_toml(CREW.read_text()))  # the exclude's branch: it removes nodes
         fenced = region.excluded(src, scope)
         exported = {
             str(r["id"])
@@ -345,6 +420,98 @@ def test_the_bench_crew_region_exports_without_a_private_node(
     assert len(exported) == sum(done.nodes.values()) == 3708
     texts = _queries(world.workspace, v2_schema(), 5, 7)
     assert _answers_match(path, out, grant, home, texts, monkeypatch) >= 5 * 4
+
+
+# The sealed rule --------------------------------------------------------------------------------------
+
+
+def test_a_sealed_rule_names_the_exclude_by_count_and_digest() -> None:
+    fenced = compile_scope(Scope.from_toml(FENCED), test_schema())
+    sealed = region.sealed_rule(fenced.rule)
+    assert "BCN" not in sealed
+    body, full = json.loads(sealed), json.loads(fenced.rule)
+    assert body["exclude"]["start"] == {"count": 1, "sha256": hashlib.sha256(b"Project:BCN").hexdigest()}
+    assert {**body, "exclude": {**body["exclude"], "start": ["Project:BCN"]}} == full  # nothing else moves
+    assert sealed == json.dumps(body, sort_keys=True, separators=(",", ":"))  # canonical, as a rule is
+    plain = compile_scope(Scope.from_toml(UNFENCED), test_schema())
+    assert region.sealed_rule(plain.rule) == plain.rule
+
+
+def test_a_sealed_rule_verifies_only_where_its_exclude_reaches_nothing(tmp_path: Path) -> None:
+    """``drift`` reads a sealed rule by its digest. On a store that holds an excluded start it fails,
+    because there the sealed rule cannot say what it removes; a stored rule that is neither the scope's
+    nor its sealed form fails too. The full rule, as ``region add`` writes it, verifies as before."""
+    path = build_store(tmp_path / "s.rl")
+    fenced = compile_scope(Scope.from_toml(FENCED), test_schema())
+    with Store.open(path, read_only=False) as st:
+        region.write(st, fenced, region.compute(st, fenced), sealed=True)
+        with pytest.raises(RegionError, match=r"Project:BCN is in this store, which seals its rule\."):
+            region.drift(st, fenced)
+        damaged = fenced.rule.replace('"depth":1', '"depth":2')  # the exclude's depth
+        st.run(f"MATCH (g:{REGION_LABEL}) SET g.rule = $rule", {"rule": region.sealed_rule(damaged)})
+        with pytest.raises(RegionError, match="stores a rule that is not the scope's 'fenced'"):
+            region.drift(st, fenced)
+        region.write(st, fenced, region.compute(st, fenced))
+        assert region.drift(st, fenced).none
+
+
+NOTES = f"""[store]
+name = "notes"
+embedding_model = "edgewise/hash-v1-{DIMS}"
+embedding_dimensions = {DIMS}
+
+[labels.Note]
+key = "key"
+properties = {{ key = "string", a = "text", b = "text", c = "text", at = "datetime" }}
+embed = ["a", "b", "c"]
+search = ["a", "c"]
+title = ["key", "c"]
+
+[relationships]
+FOLLOWS = {{ from = ["Note"], to = ["Note"] }}
+"""
+
+
+@pytest.mark.parametrize("shown", [["a"], ["a", "b"], ["a", "b", "c"], ["at"]])
+def test_an_export_ranks_by_the_vectors_of_what_it_shows(
+    shown: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A label with three embed properties, some hidden. One shown: the export's schema embeds it alone
+    and stores its own vector as the label's. Two of three: the scope ranks by each one's own vector, so
+    the hidden one keeps its name in the schema, with no value and no vector. All, or none: as they are.
+    Each way, every answer reads as on the shared store."""
+    schema = Schema.from_toml(NOTES)
+    path = tmp_path / "notes.rl"
+    words = ["queue", "worker", "dark mode", "reset token", "timeout", "alpha", "beta"]
+    with Store.create(path, schema, HashEmbedder(DIMS)) as st:
+        st.add_nodes(
+            "Note",
+            [
+                {"key": f"n{i}", "a": words[i % 7], "b": words[(i + 2) % 7], "c": words[(i + 4) % 7]}
+                for i in range(12)
+            ],
+        )
+        st.add_edges("FOLLOWS", [(f"Note:n{i}", f"Note:n{i + 1}") for i in range(11)])
+    scope_file = tmp_path / "notes.toml"
+    scope_file.write_text(
+        f'id = "notes"\nlabels = ["Note"]\n\n[relationships]\nFOLLOWS = "both"\n\n'
+        f"[properties]\nNote = {json.dumps(['key', *shown])}\n"
+    )
+    home = Home(tmp_path / "home")
+    grant = grant_for_store(home, path, agent="n", scope_path=scope_file, ttl_seconds=600)
+    out = tmp_path / "out.rl"
+    export_region(path, grant, home, out)
+    with Store.open(path) as src, Store.open(out) as own:
+        check_export(src, own, grant.scope())
+        kept = set(own.schema.label("Note").properties) - {"key", *shown}
+        embed = own.schema.label("Note").embed
+    assert (kept, embed) == {
+        "a": (set(), ("a",)),
+        "a b": ({"c"}, ("a", "b", "c")),
+        "a b c": (set(), ("a", "b", "c")),
+        "at": (set(), ()),
+    }[" ".join(shown)]
+    assert _answers_match(path, out, grant, home, words, monkeypatch) >= len(words)
 
 
 # The command -------------------------------------------------------------------------------------------
@@ -368,7 +535,7 @@ def test_export_command(tmp_path: Path) -> None:
     out = tmp_path / "quinn.rl"
     text = run("export", "--grant", str(grant_file), str(out), *common)
     with Store.open(path) as src, Store.open(out) as exported:
-        check_export(src, exported, Edgewise.open(path, grant=grant, home=Home(home)).scope)
+        check_export(src, exported, grant.scope())
         nodes = exported.counts()["nodes"]
     lines = text.splitlines()
     assert lines[0] == f"{out}  region {grant.region_id} of quinn's grant, {sum(nodes.values())} nodes"

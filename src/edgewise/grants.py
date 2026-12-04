@@ -11,11 +11,28 @@ Local state lives in an Edgewise home (``$EDGEWISE_HOME``, default ``./.edgewise
     revoked.json              revoked token ids and roots, read on every check
     audit.jsonl               the hash-chained audit log (Ratchet's decisions and Edgewise's receipts)
 
+The store secret also keys the question hash in every receipt and the digests that stand in for an
+agent's own words in what Ratchet hashes, each under a key of its own (agent_text.py).
+
 A grant pins its scope three times over. The token carries ``scope`` (the id), ``scope_digest`` (a hash
 of the scope's content) and ``region`` (the id of the stored region its rule gives, see region.py) as
 argument constraints, and the gate adds all three to every call from the grant itself, never from the
 agent. Editing the scope text in a grant file, or presenting a token with a different scope or region,
 fails authorization.
+
+A grant can be narrowed (``narrow_grant``, used by ``edgewise ratchet``). The narrower scope is pinned
+by a Ratchet attenuation: one more argument constraint, ``narrowing_<n>``, equal to the narrower scope's
+digest. The grant file keeps the scopes it was narrowed from, so the gate can still satisfy the root's
+constraints, and each one is checked to narrow the one before. The token it replaces is superseded:
+refused when presented itself, while the narrower token that descends from it keeps working.
+
+Every field of a grant file is a claim until it is checked against the signed token. ``verify_grant`` makes
+the gate's own checks before anything reads a field: the token's signature under this home's key for the
+store, its binding to the key of the agent the file names, the scopes it was narrowed through against
+the narrowings the token pins, and the file's store, scopes, digests and region against the token's
+caveats, in the call the gate itself builds (``Grant.call_args``). Every path that takes a grant file
+(export, ``serve``, a link, a link's view, the demo's grants, ``grant list`` and the grants the UI shows)
+runs it first.
 
 A read grant's tool caveat names the five read tools. A write grant's also names ``remember``, the one
 tool that writes (a note in the shared memory, see memory.py). Which tools a grant has is read from its
@@ -28,6 +45,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -41,6 +59,7 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from ratchet_core import (
+    ACTION_CAVEAT_KINDS,
     Broker,
     CaveatKind,
     Decision,
@@ -55,16 +74,21 @@ from ratchet_core import (
     attenuate,
     build_entry,
     deserialize_token,
+    evaluate_caveat,
     expires_at_caveat,
+    extract_bound_to,
     extract_expires_at,
     max_depth_caveat,
     resource_caveat,
     serialize_token,
     tool_name_caveat,
+    verify_signature,
 )
 
+from . import audit, durable, provenance
+from .agent_text import QUESTION_LABEL, TEXT_LABEL, derive, question_hash, text_digest
 from .audit import SharedAuditSink
-from .scope import Scope
+from .scope import Scope, narrowing_problem
 
 TOOLS = ("find", "walk", "path", "answer", "why")
 BRIEF_TOOL = "brief"
@@ -73,7 +97,11 @@ WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
 # Every tool a grant can name, in protocol order. ``brief`` is opt-in: today's read grant keeps its caveat.
 KNOWN_TOOLS = (*TOOLS, BRIEF_TOOL, WRITE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
+STORE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 GRANT_VERSION = 2
+NARROWING = "narrowing_"
+
+log = logging.getLogger("edgewise.grants")
 
 
 class GrantError(ValueError):
@@ -103,7 +131,7 @@ class Home:
         return self.root / "grants" / f"{_agent_name(agent)}.{scope_id}.token"
 
     def secret_path(self, store_id: str) -> Path:
-        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", store_id):
+        if not isinstance(store_id, str) or not STORE_ID.fullmatch(store_id):
             raise GrantError(f"store id {store_id!r} is not valid")
         return self.root / "secrets" / store_id
 
@@ -116,9 +144,27 @@ class Home:
             return data
         if not create:
             raise GrantError("No grant has been issued for this store yet (no store secret).")
-        data = secrets.token_bytes(32)
-        _write_private(path, data)
+        # Under the audit log's lock, so no append signs the head between the secret appearing and the
+        # head being signed for it (audit.admit).
+        with audit.log_lock(self.audit_path):
+            if path.exists():
+                return self.store_secret(store_id)
+            before = self.keys(audit.HEAD_LABEL)
+            data = secrets.token_bytes(32)
+            _write_private(path, data)
+            audit.admit(self.audit_path, before, self.keys(audit.HEAD_LABEL))
         return data
+
+    def store_ids(self) -> list[str]:
+        """The stores this home holds a secret for."""
+        folder = self.root / "secrets"
+        if not folder.is_dir():
+            return []
+        return sorted(p.name for p in folder.iterdir() if STORE_ID.fullmatch(p.name) and p.is_file())
+
+    def keys(self, label: bytes) -> dict[str, bytes]:
+        """One key per store secret in this home, each derived for the use ``label`` names."""
+        return {sid: derive(self.store_secret(sid), label) for sid in self.store_ids()}
 
 
 def _agent_name(name: str) -> str:
@@ -184,37 +230,57 @@ def list_agents(home: Home) -> list[tuple[str, str]]:
 
 class FileRevocationStore(RevocationStore):
     """Revocations kept in a JSON file and read on every check, so revoking from the CLI takes effect
-    in a server that is already running."""
+    in a server that is already running.
+
+    Revocations only ever grow. A revoke adds to the set under an exclusive lock, so two revokes at
+    once both stick, and writes the whole file durably (a fresh temporary file, flushed, renamed over
+    the old one, the folder flushed), so a reader never sees half a file and a power loss never brings
+    a revoked grant back.
+
+    A superseded token was replaced by a narrower one made from it. It is refused when presented
+    itself, but unlike a revoked token it does not take down the tokens that descend from it. The file
+    names superseded tokens only when there are some, so a file without any reads as it always did."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
 
-    def _load(self) -> tuple[set[str], set[str]]:
-        if not self._path.exists():
-            return set(), set()
-        body = json.loads(self._path.read_text() or "{}")
-        return set(body.get("roots", [])), set(body.get("tokens", []))
+    def _load(self) -> tuple[set[str], set[str], set[str]]:
+        try:
+            raw = self._path.read_text()
+        except FileNotFoundError:
+            return set(), set(), set()
+        body = json.loads(raw or "{}")
+        return set(body.get("roots", [])), set(body.get("tokens", [])), set(body.get("superseded", []))
 
-    def _save(self, roots: set[str], tokens: set[str]) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"roots": sorted(roots), "tokens": sorted(tokens)}, indent=2))
-        tmp.replace(self._path)
+    def _add(
+        self, *, roots: Iterable[str] = (), tokens: Iterable[str] = (), superseded: Iterable[str] = ()
+    ) -> None:
+        with durable.locked(self._path):
+            held = self._load()
+            new = (held[0] | set(roots), held[1] | set(tokens), held[2] | set(superseded))
+            if new == held:
+                return  # revoked already
+            body: dict[str, list[str]] = {"roots": sorted(new[0]), "tokens": sorted(new[1])}
+            if new[2]:
+                body["superseded"] = sorted(new[2])
+            durable.replace(self._path, json.dumps(body, indent=2).encode("utf-8"))
 
     def revoke_root(self, root_id: str) -> None:
-        roots, tokens = self._load()
-        self._save(roots | {root_id}, tokens)
+        self._add(roots=[root_id])
 
     def revoke_token(self, token_id: str) -> None:
-        roots, tokens = self._load()
-        self._save(roots, tokens | {token_id})
+        self._add(tokens=[token_id])
+
+    def supersede(self, token_id: str) -> None:
+        self._add(superseded=[token_id])
 
     def is_root_revoked(self, root_id: str) -> bool:
         return root_id in self._load()[0]
 
     def is_any_token_revoked(self, chain: Iterable[str]) -> bool:
-        revoked = self._load()[1]
-        return any(token_id in revoked for token_id in chain)
+        _, revoked, superseded = self._load()
+        ids = list(chain)  # root to self
+        return any(token_id in revoked for token_id in ids) or bool(ids and ids[-1] in superseded)
 
 
 # Grants ------------------------------------------------------------------------------------------------
@@ -223,6 +289,36 @@ class FileRevocationStore(RevocationStore):
 def scope_digest(scope: Scope) -> str:
     canon = json.dumps(scope.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canon.encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Binding:
+    """A scope a grant was issued or narrowed for: its id, digest, region and exact text."""
+
+    scope_id: str
+    scope_digest: str
+    region_id: str
+    scope_toml: str
+
+    def scope(self) -> Scope:
+        scope = Scope.from_toml(self.scope_toml)
+        if scope.id != self.scope_id or scope_digest(scope) != self.scope_digest:
+            raise GrantError("The scope in this grant file was changed after the grant was issued.")
+        if scope.region_id != self.region_id:
+            raise GrantError("The region in this grant file does not match its scope.")
+        return scope
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "scope_id": self.scope_id,
+            "scope_digest": self.scope_digest,
+            "region": self.region_id,
+            "scope": self.scope_toml,
+        }
+
+    @classmethod
+    def from_dict(cls, body: Mapping[str, Any]) -> Binding:
+        return cls(str(body["scope_id"]), str(body["scope_digest"]), str(body["region"]), str(body["scope"]))
 
 
 @dataclass(frozen=True)
@@ -236,10 +332,43 @@ class Grant:
     scope_toml: str
     token: Token
     issued_at: str
+    # The scopes this grant was narrowed from, the issued one first. Empty for a grant never narrowed.
+    narrowed_from: tuple[Binding, ...] = ()
 
     @property
     def token_id(self) -> str:
         return self.token.token_id
+
+    @property
+    def binding(self) -> Binding:
+        return Binding(self.scope_id, self.scope_digest, self.region_id, self.scope_toml)
+
+    @property
+    def bindings(self) -> tuple[Binding, ...]:
+        """Every scope of this grant, the issued one first and the one in force last."""
+        return (*self.narrowed_from, self.binding)
+
+    def call_args(self) -> dict[str, str]:
+        """What the gate adds to every call: the issued scope, digest and region, which the root token
+        requires, and the digest of each narrower scope, which each narrowing requires."""
+        chain = self.bindings
+        root = chain[0]
+        args = {"scope": root.scope_id, "scope_digest": root.scope_digest, "region": root.region_id}
+        for n, step in enumerate(chain[1:], start=1):
+            args[f"{NARROWING}{n}"] = step.scope_digest
+        return args
+
+    def check_narrowings(self) -> None:
+        """Each scope narrows the one before it, and the token pins exactly these narrowings."""
+        chain = self.bindings
+        scopes = [b.scope() for b in chain]
+        for n in range(1, len(scopes)):
+            problem = narrowing_problem(scopes[n - 1], scopes[n])
+            if problem is not None:
+                raise GrantError(f"This grant file is not a narrowing of the grant it came from: {problem}.")
+        wanted = {f"{NARROWING}{n}": chain[n].scope_digest for n in range(1, len(chain))}
+        if _pins(self.token) != wanted:
+            raise GrantError("The narrowings in this grant file do not match its token.")
 
     @property
     def expires_at(self) -> float:
@@ -263,13 +392,15 @@ class Grant:
         return WRITE_TOOL in self.tools
 
     def scope(self) -> Scope:
-        """The scope this grant was issued for. Refuses a scope text that no longer matches the token."""
+        """The scope in force: the issued one, or the narrowest. Refuses a scope text that no longer
+        matches the token."""
         scope = Scope.from_toml(self.scope_toml)
         if scope.id != self.scope_id or scope_digest(scope) != self.scope_digest:
             raise GrantError("The scope in this grant file was changed after the grant was issued.")
         return scope
 
     def to_json(self) -> str:
+        narrowed = {"narrowed_from": [b.to_dict() for b in self.narrowed_from]} if self.narrowed_from else {}
         return json.dumps(
             {
                 "version": GRANT_VERSION,
@@ -284,6 +415,7 @@ class Grant:
                 "token_id": self.token_id,
                 "scope": self.scope_toml,
                 "token": serialize_token(self.token),
+                **narrowed,
             },
             indent=2,
         )
@@ -296,13 +428,15 @@ class Grant:
     def load(cls, path: str | Path) -> Grant:
         try:
             body = json.loads(Path(path).read_text())
+            if not isinstance(body, dict):
+                raise GrantError(f"{path} is not a valid grant file: it is not a grant object")
             if body.get("version") == 1:
                 # Version 1 named the eight v1 tools and had no region; its token cannot be narrowed
                 # into a v2 grant, so the owner issues a new one.
                 raise GrantError(f"{path} is a grant for the v1 tools; issue a new one.")
             if body.get("version") != GRANT_VERSION:
                 raise GrantError(f"{path} is from another version of Edgewise; issue a new grant.")
-            return cls(
+            grant = cls(
                 agent=str(body["agent"]),
                 fingerprint=str(body["fingerprint"]),
                 store_id=str(body["store_id"]),
@@ -312,13 +446,39 @@ class Grant:
                 scope_toml=str(body["scope"]),
                 token=deserialize_token(str(body["token"])),
                 issued_at=str(body["issued_at"]),
+                narrowed_from=tuple(Binding.from_dict(b) for b in body.get("narrowed_from", [])),
             )
+            if grant.narrowed_from or _pins(grant.token):
+                grant.check_narrowings()
+            return grant
         except FileNotFoundError as e:
             raise GrantError(f"No grant file at {path}") from e
         except (KeyError, ValueError, TypeError, RatchetError) as e:
             if isinstance(e, GrantError):
                 raise
-            raise GrantError(f"{path} is not a valid grant file") from e
+            raise GrantError(f"{path} is not a valid grant file: {_unreadable(e)}") from e
+
+
+def _unreadable(e: Exception) -> str:
+    """Why a grant file did not load, in a few words."""
+    if isinstance(e, UnicodeDecodeError):
+        return "it is not text"
+    if isinstance(e, json.JSONDecodeError):
+        return "it is not JSON (cut off or overwritten?)"
+    if isinstance(e, KeyError):
+        return f"it has no {e.args[0]!r} field"
+    if isinstance(e, RatchetError):
+        return "its token does not parse"
+    return "a field has the wrong type"
+
+
+def _pins(token: Token) -> dict[str, Any]:
+    """The narrowings a token pins: ``narrowing_<n>`` to the digest of the scope it narrowed to."""
+    return {
+        str(c.params.get("key")): c.params.get("equals")
+        for c in token.caveats
+        if c.kind is CaveatKind.ARG_CONSTRAINT and str(c.params.get("key", "")).startswith(NARROWING)
+    }
 
 
 def _resource(store_id: str) -> str:
@@ -406,16 +566,190 @@ def attenuate_grant(
     return replace(grant, token=token)
 
 
+def narrow_grant(home: Home, grant: Grant, scope: Scope, scope_toml: str) -> Grant:
+    """The grant narrowed to ``scope``, as a Ratchet attenuation that pins the new scope's digest.
+
+    Refuses a scope that is not a narrowing of the one in force. The returned grant is not saved, and
+    the grant it came from still works until it is superseded (see ``supersede``).
+    """
+    if Scope.from_toml(scope_toml) != scope:
+        raise GrantError("The scope text does not match the scope.")
+    problem = narrowing_problem(grant.scope(), scope)
+    if problem is not None:
+        raise GrantError(f"A grant can only be narrowed, and this would not be: {problem}.")
+    digest = scope_digest(scope)
+    n = len(grant.narrowed_from) + 1
+    try:
+        token = attenuate(
+            grant.token,
+            secret=home.store_secret(grant.store_id),
+            new_caveats=[arg_constraint_caveat(f"{NARROWING}{n}", equals=digest)],
+        )
+    except RatchetNotNarrowing as e:  # pragma: no cover - an added argument constraint always narrows
+        raise GrantError("A grant can only be narrowed. Issue a new grant to widen it.") from e
+    narrowed = replace(
+        grant,
+        scope_id=scope.id,
+        scope_digest=digest,
+        region_id=scope.region_id,
+        scope_toml=scope_toml,
+        token=token,
+        issued_at=datetime.now(UTC).replace(microsecond=0).isoformat(),
+        narrowed_from=grant.bindings,
+    )
+    narrowed.check_narrowings()
+    return narrowed
+
+
+def supersede(home: Home, token_id: str) -> None:
+    """Refuse ``token_id`` from now on, while the narrower tokens made from it keep working."""
+    FileRevocationStore(home.revoked_path).supersede(token_id)
+
+
 def revoke(home: Home, token_id: str) -> None:
     FileRevocationStore(home.revoked_path).revoke_token(token_id)
 
 
-def list_grants(home: Home) -> list[Grant]:
+def save_grant(home: Home, grant: Grant) -> str | None:
+    """Save ``grant`` as its agent's grant for its scope, and revoke the grant that file held: replaced,
+    that token would stay live with nothing left to list it (a copy of the old file would keep working).
+
+    Only the grant this one replaces is revoked: one this home issued (it verifies) to the same agent for
+    the same scope, and still active. A file that does not verify, or that holds another agent's or
+    scope's grant, names no token to revoke. The read, the revoke (durable, under the revocation store's
+    own lock) and the write happen under one lock, so two re-issues at once leave one live token. The old
+    token is revoked before the new file is written: a failure in between leaves no working grant, never
+    two. Returns the revoked token id, or None.
+
+    The revoke goes through the revocation store's one writer (``FileRevocationStore._add``), which keeps
+    the tokens ``edgewise ratchet`` superseded. It runs where a grant is issued (``grant_for_store``,
+    ``grant issue``, ``client add``), never in ``Grant.save``: the ratchet saves a narrowed grant over the
+    file of the token it supersedes, and revoking that token would take down the narrowed one with it."""
+    path = home.grant_path(grant.agent, grant.scope_id)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with durable.locked(path.parent):
+        try:
+            old: Grant | None = Grant.load(path)
+        except (GrantError, OSError):  # no file yet, or one that is not a grant: no token in it
+            old = None
+        replaced = (
+            old.token_id
+            if old is not None
+            and (old.agent, old.scope_id) == (grant.agent, grant.scope_id)
+            and old.token_id != grant.token_id
+            and grant_status(home, old) == "active"
+            else None
+        )
+        if replaced is not None:
+            revoke(home, replaced)
+        grant.save(path)
+    return replaced
+
+
+@dataclass(frozen=True)
+class InvalidGrant:
+    """A file in ``grants/`` that is not a grant this home issued: stale, from another version, damaged,
+    or one that does not verify (forged, or from another home)."""
+
+    path: Path
+    reason: str  # GrantError's message, which names the path
+
+    @property
+    def line(self) -> str:
+        return f"invalid grant: {self.reason}"
+
+
+def scan_grants(home: Home) -> tuple[list[Grant], list[InvalidGrant]]:
+    """Every grant file in the home: the ones that load and verify, and the ones that do not, each with its
+    reason. One bad file never hides the others, and is never taken for a grant. Nothing is deleted."""
     folder = home.root / "grants"
-    return [Grant.load(p) for p in sorted(folder.glob("*.token"))] if folder.exists() else []
+    good: list[Grant] = []
+    bad: list[InvalidGrant] = []
+    for path in sorted(folder.glob("*.token")) if folder.is_dir() else []:
+        try:
+            grant = Grant.load(path)
+        except GrantError as e:
+            bad.append(InvalidGrant(path, str(e)))
+            continue
+        except OSError as e:  # unreadable: a folder by that name, or no permission
+            bad.append(InvalidGrant(path, f"{path} cannot be read: {e.strerror or e}"))
+            continue
+        why = _unverified(home, grant)
+        if why is None:
+            good.append(grant)
+        else:
+            bad.append(InvalidGrant(path, f"{path} does not verify: {why}"))
+    return good, bad
+
+
+_reported: set[tuple[str, str]] = set()
+
+
+def list_grants(home: Home) -> list[Grant]:
+    """The grants that load. Each file that does not is skipped, and reported once on stderr (the
+    ``edgewise.grants`` logger), so one stale token never takes down the server, the CLI or another
+    grant. ``edgewise grant list`` lists them too."""
+    good, bad = scan_grants(home)
+    for item in bad:
+        key = (str(item.path), item.reason)
+        if key not in _reported:
+            _reported.add(key)
+            log.warning(item.line)
+    return good
+
+
+def _unverified(home: Home, grant: Grant) -> str | None:
+    """Why ``grant`` would fail the gate's own checks, in a few words, or None if it passes them."""
+    try:
+        secret = home.store_secret(grant.store_id)
+    except GrantError:
+        return f"this home holds no key for store {grant.store_id}"
+    if not verify_signature(grant.token, secret):
+        return "its token is not signed with this home's key for the store (forged, or from another home)"
+    try:
+        identity = load_agent(home, grant.agent)
+    except GrantError:
+        return f"this home holds no agent named {grant.agent}"
+    bound = extract_bound_to(grant.token.caveats)
+    if bound != identity.fingerprint or grant.fingerprint != identity.fingerprint:
+        return f"its token is bound to another agent's key, not {grant.agent}'s"
+    try:
+        scopes = [binding.scope() for binding in grant.bindings]
+    except ValueError:  # GrantError for a changed text, ScopeError or a TOML error for a broken one
+        return "its scope text does not match the scope id and digest it names"
+    if any(s.region_id != b.region_id for s, b in zip(scopes, grant.bindings, strict=True)):
+        return "its region does not match its scope"
+    try:
+        grant.check_narrowings()
+    except ValueError:
+        return "the narrowings it records are not the ones its token pins"
+    tools = grant.tools
+    if not tools:
+        return "its token allows no Edgewise tool"
+    # The call the gate builds from this file (Gate.authorize): the store, the scope, digest and region it
+    # was issued for, the digest of each scope it was narrowed to, and one tool the token allows. Every
+    # action caveat the token carries must hold for it.
+    call = ProposedToolCall(tool_name=tools[0], args=grant.call_args(), resource=_resource(grant.store_id))
+    if not all(evaluate_caveat(c, call) for c in grant.token.caveats if c.kind in ACTION_CAVEAT_KINDS):
+        return "its store, scope, digest or region is not the one its token was signed for"
+    return None
+
+
+def verify_grant(home: Home, grant: Grant) -> None:
+    """Refuse a grant file the gate would refuse: one whose token is not signed with this home's key for
+    its store, is bound to another key than its agent's, was signed for another store, scope, digest or
+    region than the file names, or pins other narrowings than the file records. It checks what a file can
+    claim, not revocation, supersession or expiry (grant_status).
+    Raises GrantError; the message says why."""
+    why = _unverified(home, grant)
+    if why is not None:
+        raise GrantError(f"The grant for {grant.agent} on scope {grant.scope_id} does not verify: {why}.")
 
 
 def grant_status(home: Home, grant: Grant, now: float | None = None) -> str:
+    """``active``, ``revoked``, ``expired``, or ``invalid`` for a file that fails verify_grant."""
+    if _unverified(home, grant) is not None:
+        return "invalid"
     store = FileRevocationStore(home.revoked_path)
     if store.is_root_revoked(grant.token.root_id) or store.is_any_token_revoked(grant.token.chain):
         return "revoked"
@@ -432,6 +766,9 @@ DENIED = {
     "NOT_BOUND": "this grant belongs to a different agent",
     "INTERNAL_ERROR": "the check failed, so the call was refused",
 }
+# Call arguments that hold an agent's own words. Ratchet keeps a plain SHA-256 of every call's
+# arguments in its ALLOW and DENY entries, so these reach it only as keyed digests (agent_text.py).
+AGENT_TEXT = frozenset({"text", "goal"})
 
 
 class Gate:
@@ -448,18 +785,30 @@ class Gate:
             secret = home.store_secret(store_id)
         except GrantError:
             secret = secrets.token_bytes(32)  # nothing was issued here, so every token fails to verify
+        # The key that seals this store's answers (provenance.seal), derived once, like the secret.
+        self.answer_key = derive(secret, provenance.DIGEST_LABEL)
         self.broker = Broker(
             secret=secret, revocation_store=FileRevocationStore(home.revoked_path), audit_sink=self.audit
         )
         self.broker.identity_registry.register(identity)
+        self._question_key = derive(secret, QUESTION_LABEL)
+        self._text_key = derive(secret, TEXT_LABEL)
+
+    def question_hash(self, question: str) -> str:
+        """The keyed hash of ``question`` that every receipt of it carries: the same for the same
+        question on this store, and nothing anyone without the store secret can test a guess against."""
+        return question_hash(self._question_key, question)
+
+    def _private(self, key: str, value: Any) -> Any:
+        """An argument as Ratchet may see it: the agent's own words as their keyed digest."""
+        return text_digest(self._text_key, value) if key in AGENT_TEXT and isinstance(value, str) else value
 
     def authorize(self, tool: str, args: Mapping[str, Any]) -> Decision:
         # The scope and region come from the grant, never from the agent: agent values are replaced.
+        # The agent's own words go in as keyed digests, since Ratchet hashes the arguments in the clear.
         call_args = {
-            **args,
-            "scope": self.grant.scope_id,
-            "scope_digest": self.grant.scope_digest,
-            "region": self.grant.region_id,
+            **{k: self._private(k, v) for k, v in args.items() if not k.startswith(NARROWING)},
+            **self.grant.call_args(),
         }
         return self.broker.authorize(
             self.grant.token,
@@ -496,7 +845,8 @@ def grant_for_store(
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
-    exist yet, and saves the grant under the home. ``write`` adds ``remember``; ``brief`` adds ``brief``."""
+    exist yet, and saves the grant under the home (save_grant: the grant it replaces is revoked).
+    ``write`` adds ``remember``; ``brief`` adds ``brief``."""
     from .region import ensure
     from .scope import compile_scope
     from .store import Store
@@ -521,5 +871,5 @@ def grant_for_store(
         brief=brief,
     )
     if save:
-        grant.save(home.grant_path(agent, scope.id))
+        save_grant(home, grant)
     return grant

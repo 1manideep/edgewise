@@ -11,6 +11,9 @@ the line that opens a walk, and notes are not charged.
 
 Ids are written as they are, so an agent can copy them back. In titles and values every run of white
 space becomes one space and ``|`` becomes ``\\|``, so a value can never pass for a field of its own.
+Characters that would not show on a screen (zero-width, bidi controls, the tag block: ``visible.py``)
+are dropped from titles, values and answer text, and escaped in ids, so nothing reaches an agent that a
+person reading the same text could not see.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from .results import (
     WhyResult,
 )
 from .scope import Direction
+from .visible import escape_id, visible
 
 TITLE_CHARS = 100
 # Below these, a result ends with what is left of the budget, so an agent can plan its last calls.
@@ -38,7 +42,7 @@ LOW_CHARS = 2000
 
 
 def _clean(text: str) -> str:
-    return " ".join(text.split()).replace("|", "\\|")
+    return " ".join(visible(text).split()).replace("|", "\\|")
 
 
 def _value(value: object) -> str:
@@ -55,10 +59,10 @@ def count(n: int, word: str) -> str:
 def node_line(view: NodeView, *, full: bool) -> str:
     """A node on one line. A full line adds the fields and keeps the title whole; a title-only line
     cuts the title at 100 characters."""
-    title = " ".join(view.title.split())
+    title = " ".join(visible(view.title).split())
     if not full and len(title) > TITLE_CHARS:
         title = title[: TITLE_CHARS - 3].rstrip() + "..."
-    parts = [view.id]
+    parts = [escape_id(view.id)]
     if title:
         parts.append(title.replace("|", "\\|"))
     if full:
@@ -86,9 +90,10 @@ def path_lines(path: PathView) -> list[str]:
 
 def walk_head(result: WalkResult) -> str:
     """The line that opens a walk: the node and how many allowed links it has."""
+    node = escape_id(result.node_id)
     if not result.links:
-        return f"{result.node_id}, no links."
-    return f"{result.node_id}, {count(result.links, 'link')}{', best first' if result.goal else ''}:"
+        return f"{node}, no links."
+    return f"{node}, {count(result.links, 'link')}{', best first' if result.goal else ''}:"
 
 
 def lines(result: FindResult | WalkResult | PathResult) -> list[str]:
@@ -127,9 +132,13 @@ def _left(result: Result) -> list[str]:
     ]
 
 
+def _rests(cites: list[str]) -> str:
+    return ", ".join(escape_id(c) for c in cites) if cites else "nothing Edgewise returned"
+
+
 def _answer(result: AnswerResult) -> str:
     t = result.total
-    rests = ", ".join(result.cites) if result.cites else "nothing Edgewise returned"
+    rests = _rests(result.cites)
     return (
         f"session {result.session_id} ended: {count(result.calls, 'call')}, {count(t.nodes, 'node')}, "
         f"{count(t.hops, 'hop')}. Answer {result.answer_id} rests on {rests}."
@@ -137,11 +146,11 @@ def _answer(result: AnswerResult) -> str:
 
 
 def _why(result: WhyResult) -> list[str]:
-    rests = ", ".join(result.cites) if result.cites else "nothing Edgewise returned"
+    rests = _rests(result.cites)
     out = [f"answer {result.answer_id}, from session {result.session_id}, rests on {rests}."]
-    out.append(" ".join(result.text.split()))
+    out.append(" ".join(visible(result.text).split()))
     out += [node_line(n, full=False) for n in result.path.nodes]
-    out += [f"{a} -{type_}-> {b}" for a, type_, b in result.path.edges]
+    out += [f"{escape_id(a)} -{type_}-> {escape_id(b)}" for a, type_, b in result.path.edges]
     if result.message:
         out.append(result.message)
     return out

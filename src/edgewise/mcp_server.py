@@ -15,25 +15,33 @@ import hashlib
 import json
 import secrets
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool as MCPTool
+from pydantic import WithJsonSchema
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
+from . import durable
 from ._version import __version__
-from .grants import Grant, GrantError, Home
+from .grants import Grant, GrantError, Home, verify_grant
+from .hosts import HostGuard, Hosts
 from .render import render
 from .results import AnyResult
 from .walker import Edgewise, EdgewiseError
+
+# ``path``'s hop bound is published as an integer with default 4. The server does not coerce it (pydantic
+# would turn True, "5" and 5.0 into a number): the walker checks the value as sent and refuses anything but
+# a whole number from 1 to the session's hop limit with one sentence.
+MaxHops = Annotated[Any, WithJsonSchema({"type": "integer", "default": 4})]
 
 INSTRUCTIONS = (
     "Edgewise shows you one region of a work graph.\n"
@@ -68,11 +76,11 @@ def instructions_for(profile: str = "full") -> str:
 
 
 DESCRIPTIONS = {
-    "find": "Search by words and meaning, one line per node. With goal, also the top hit's best neighbors.",
-    "walk": "A node's neighbors, one line each. With goal, the best few with fields. One hop.",
-    "path": "The shortest chain of links between two nodes you have seen.",
-    "answer": "Your answer and the ids it rests on.",
-    "why": "An earlier answer and its evidence, checked again.",
+    "find": "Search by words and meaning; goal adds neighbors.",
+    "walk": "A node's neighbors; goal ranks them.",
+    "path": "Shortest link chain between two seen nodes.",
+    "answer": "Your answer and its ids.",
+    "why": "A past answer's evidence.",
 }
 
 # A client's name and version, as it gives them, keys its own open question on a link. Capped so a long
@@ -212,11 +220,12 @@ def build_server(resolve: Resolve, profile: str = "full") -> MCPServer[Any]:
         from_id: str,
         to_id: str,
         types: list[str] | None = None,
+        max_hops: MaxHops = 4,
         session: str | None = None,
     ) -> str:
         worker, client = await resolve(ctx), client_of(ctx)
         return await worker.text(
-            lambda ew: ew.path(from_id, to_id, types=types, session=session, client=client)
+            lambda ew: ew.path(from_id, to_id, types=types, max_hops=max_hops, session=session, client=client)
         )
 
     @server.tool(name="answer", description=DESCRIPTIONS["answer"], structured_output=False)
@@ -253,7 +262,9 @@ def _brief_tools(server: MCPServer[Any], resolve: Resolve) -> None:
 
 
 def serve_stdio(store: Path, grant: Path, home: Home, profile: str = "full") -> None:
+    """Serve one grant over stdio. A grant file that does not verify is refused before anything is served."""
     g = Grant.load(grant)
+    verify_grant(home, g)
     worker = Worker(lambda: Edgewise.open(store, grant=g, home=home))
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
@@ -276,45 +287,63 @@ class Links:
     """Link secrets for the HTTP server. Only their sha256 is stored, never the secret itself."""
 
     def __init__(self, home: Home) -> None:
+        self.home = home
         self.path = home.root / "links.json"
-        self._mtime: float | None = None
+        self._seen: tuple[int, int, int] | None = None
         self._links: dict[str, dict[str, str]] = {}
 
+    @staticmethod
+    def _parse(raw: str) -> dict[str, dict[str, str]]:
+        return {row["hash"]: row for row in json.loads(raw).get("links", [])}
+
     def _read(self) -> dict[str, dict[str, str]]:
-        if not self.path.exists():
+        """The links, re-read whenever the file is a new one. Every write renames a new file into
+        place, so its inode changes even when two writes land within one tick of the clock."""
+        try:
+            st = self.path.stat()
+        except FileNotFoundError:
+            self._seen, self._links = None, {}
             return {}
-        mtime = self.path.stat().st_mtime
-        if mtime != self._mtime:
-            self._links = {row["hash"]: row for row in json.loads(self.path.read_text()).get("links", [])}
-            self._mtime = mtime
+        seen = (st.st_ino, st.st_mtime_ns, st.st_size)
+        if seen != self._seen:
+            self._links = self._parse(self.path.read_text())
+            self._seen = seen
         return self._links
 
+    def _fresh(self) -> dict[str, dict[str, str]]:
+        """The links as they are on disk now, for a change made under the lock."""
+        try:
+            return self._parse(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+
     def _write(self, links: dict[str, dict[str, str]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"links": sorted(links.values(), key=lambda r: r["created"])}, indent=2))
-        tmp.chmod(0o600)
-        tmp.replace(self.path)
+        """Called under ``durable.locked(self.path)``: write the whole file durably, never in place."""
+        body = json.dumps({"links": sorted(links.values(), key=lambda r: r["created"])}, indent=2)
+        durable.replace(self.path, body.encode("utf-8"))
 
     def add(self, grant: Path, secret: str | None = None) -> str:
         """Make a new link for a grant file and return its secret. The secret is shown only here.
 
         ``secret`` names the link instead of a random one; only a demo meant to be public does that."""
-        Grant.load(grant)  # refuse a path that is not a grant
+        verify_grant(self.home, Grant.load(grant))  # refuse a file that is not a grant this home issued
         secret = secret or secrets.token_urlsafe(24)
-        links = dict(self._read())
-        links[_hash(secret)] = {
-            "hash": _hash(secret),
-            "grant": str(grant.resolve()),
-            "created": datetime.now(UTC).replace(microsecond=0).isoformat(),
-        }
-        self._write(links)
+        with durable.locked(self.path):  # two adds at once both stick
+            links = self._fresh()
+            links[_hash(secret)] = {
+                "hash": _hash(secret),
+                "grant": str(grant.resolve()),
+                "created": datetime.now(UTC).replace(microsecond=0).isoformat(),
+            }
+            self._write(links)
         return secret
 
     def remove(self, prefix: str) -> int:
-        links = self._read()
-        keep = {h: row for h, row in links.items() if not h.startswith(prefix)} if len(prefix) >= 8 else links
-        self._write(keep)
+        with durable.locked(self.path):  # a removal is never undone by an add racing it
+            links = self._fresh()
+            short = len(prefix) < 8  # a prefix that short could match more than one link: remove none
+            keep = links if short else {h: row for h, row in links.items() if not h.startswith(prefix)}
+            self._write(keep)
         return len(links) - len(keep)
 
     def list(self) -> list[dict[str, str]]:
@@ -352,7 +381,10 @@ class _LinkGate:
         await self.app(scope, receive, send)
 
 
-def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None) -> Any:
+def http_app(store: Path, home: Home, *, allowed_hosts: Iterable[str] | None = None) -> Any:
+    """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
+    ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up."""
+    names = Hosts(allowed_hosts)
     links = Links(home)
     workers: dict[str, Worker] = {}
     lock = threading.Lock()
@@ -369,6 +401,7 @@ def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None)
         if worker is None:
             try:
                 g = Grant.load(grant)
+                verify_grant(home, g)  # the file is read again here, so it is checked again
             except GrantError as e:
                 raise ToolError(str(e)) from None
             created = await asyncio.to_thread(Worker, lambda: Edgewise.open(store, grant=g, home=home))
@@ -378,11 +411,8 @@ def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None)
                 created.close()
         return worker
 
-    hosts = allowed_hosts or ["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*"]
-    security = TransportSecuritySettings(
-        allowed_hosts=hosts,
-        allowed_origins=[f"http://{h}" for h in hosts] + [f"https://{h}" for h in hosts],
-    )
+    # MCP's own check stays on behind the guard, with the same names.
+    security = TransportSecuritySettings(allowed_hosts=names.patterns(), allowed_origins=names.origins())
     app = build_server(resolve).streamable_http_app(
         streamable_http_path="/mcp/{secret}",
         stateless_http=True,
@@ -396,4 +426,4 @@ def http_app(store: Path, home: Home, *, allowed_hosts: list[str] | None = None)
                 worker.close()
             workers.clear()
 
-    return _LinkGate(app, links, close_all)
+    return HostGuard(_LinkGate(app, links, close_all), names)

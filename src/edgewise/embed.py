@@ -1,7 +1,11 @@
 """Local embedders. No key and no network once the model is cached.
 
 ``FastEmbedder`` runs ``BAAI/bge-small-en-v1.5`` on the CPU through fastembed. The model (about 64 MB)
-downloads on first use into ``~/.cache/edgewise/fastembed`` (or ``$EDGEWISE_MODEL_CACHE``).
+downloads on first use into ``~/.cache/edgewise/fastembed`` (or ``$EDGEWISE_MODEL_CACHE``). It is pinned:
+one commit of the Hugging Face repo fastembed loads it from, with the weights' sha256 checked when they
+download, so a new upload to that repo never changes the vectors a store was built with. Once the files
+are on disk the model loads from that folder with no network call, and without setting ``HF_HUB_OFFLINE``
+(or anything else) for the rest of the process or the processes it starts.
 
 ``HashEmbedder`` is deterministic feature hashing. It is not semantic; it exists so tests and
 property checks run fast and offline. A store records which embedder built it, and ``embedder_for``
@@ -16,6 +20,7 @@ import os
 import re
 from collections import OrderedDict
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -25,6 +30,76 @@ _WORD = re.compile(r"\w+")
 
 class EmbedderUnavailable(RuntimeError):
     """The local model could not be loaded (not downloaded yet and no network, say)."""
+
+
+# The files fastembed reads beside the weights.
+MODEL_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json")
+
+
+@dataclass(frozen=True)
+class ModelPin:
+    """A model fixed to one commit of the Hugging Face repo fastembed loads it from."""
+
+    repo: str
+    revision: str  # a commit, never a branch
+    weights: str
+    sha256: str  # of the weights, checked when they download
+    size: int  # of the weights, checked on every load: a cut-off file never loads
+
+    def folder(self, cache_dir: Path) -> Path:
+        """Where the Hugging Face cache keeps this commit's files."""
+        return cache_dir / f"models--{self.repo.replace('/', '--')}" / "snapshots" / self.revision
+
+    @property
+    def files(self) -> list[str]:
+        return [self.weights, *MODEL_FILES]
+
+
+PINNED: dict[str, ModelPin] = {
+    "BAAI/bge-small-en-v1.5": ModelPin(
+        repo="Qdrant/bge-small-en-v1.5-onnx-Q",
+        revision="aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+        weights="model_optimized.onnx",
+        sha256="51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+        size=66_465_124,
+    ),
+}
+
+
+class ModelMismatch(EmbedderUnavailable):
+    """The model files on disk are not the pinned ones."""
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def pinned_files(pin: ModelPin, cache_dir: Path) -> Path:
+    """The folder holding ``pin``'s files, downloading that commit first if any file is missing."""
+    folder = pin.folder(cache_dir)
+    if not all((folder / name).is_file() for name in pin.files):
+        from huggingface_hub import snapshot_download
+
+        folder = Path(
+            snapshot_download(
+                repo_id=pin.repo, revision=pin.revision, cache_dir=str(cache_dir), allow_patterns=pin.files
+            )
+        )
+        weights = folder / pin.weights
+        if _sha256(weights) != pin.sha256:
+            raise ModelMismatch(
+                f"The weights downloaded for {pin.repo} at {pin.revision[:12]} ({weights}) do not have "
+                f"the pinned sha256 {pin.sha256[:12]}, so they are not loaded. Delete {folder} and try again."
+            )
+    weights = folder / pin.weights
+    size = weights.stat().st_size
+    if size != pin.size:
+        raise ModelMismatch(
+            f"{weights} holds {size} bytes, but the pinned weights hold {pin.size}: the download was cut "
+            f"off or the file was replaced, so it is not loaded. Delete {folder} and try again."
+        )
+    return folder
 
 
 class Embedder(Protocol):
@@ -88,12 +163,21 @@ class FastEmbedder:
             from fastembed import TextEmbedding
 
             self._cache_dir.mkdir(parents=True, exist_ok=True)
-            # Once the model is on disk, load it without asking the network anything.
-            if any(self._cache_dir.glob("models--*")):
-                os.environ.setdefault("HF_HUB_OFFLINE", "1")
+            cache = str(self._cache_dir)
+            pin = PINNED.get(self._name)
             try:
-                self._model = TextEmbedding(self._name, cache_dir=str(self._cache_dir))
-            except Exception as e:  # fastembed raises many kinds when it cannot fetch or load
+                if pin is None:
+                    # Not pinned: fastembed's own lookup, from the cache alone once anything is there.
+                    cached = any(self._cache_dir.glob("models--*"))
+                    self._model = TextEmbedding(self._name, cache_dir=cache, local_files_only=cached)
+                else:
+                    folder = pinned_files(pin, self._cache_dir)
+                    self._model = TextEmbedding(
+                        self._name, cache_dir=cache, specific_model_path=str(folder), local_files_only=True
+                    )
+            except ModelMismatch:
+                raise
+            except Exception as e:  # fastembed and the hub raise many kinds when they cannot fetch or load
                 raise EmbedderUnavailable(
                     f"The local embedding model {self._name} is not available. It downloads once "
                     f"(about 64 MB) into {self._cache_dir} on first use; this needs a network the first time."

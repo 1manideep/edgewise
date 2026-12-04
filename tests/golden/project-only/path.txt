@@ -41,3 +41,25 @@ No allowed path within 3 hops.
 
 >>> path('Ticket:LNT-20', 'Project:LNT', types=['ASSIGNED_TO'])
 Error executing tool path: Unknown relationship type 'ASSIGNED_TO'.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4', max_hops=1)
+session X
+No allowed path within 1 hop.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4', max_hops=6)
+session X
+No allowed path within 6 hops.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4', max_hops=0)
+Error executing tool path: max_hops must be a whole number from 1 to 6.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4', max_hops=-1)
+Error executing tool path: max_hops must be a whole number from 1 to 6.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4', max_hops=7)
+Error executing tool path: max_hops must be a whole number from 1 to 6.
+
+>>> path('Ticket:LNT-8', 'Ticket:QRY-4', max_hops=6)
+session X
+No allowed path within 1 hop. The hop budget limited the search.
+Left: 1 hop, 14 nodes, 5526 characters.

@@ -363,6 +363,7 @@ def test_without_the_model_find_and_walk_use_keywords(store_path: Path, home: Ho
 
 def test_fastembed_failure_is_reported_plainly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import fastembed
+    import huggingface_hub
 
     from edgewise.embed import EmbedderUnavailable, FastEmbedder
 
@@ -370,5 +371,6 @@ def test_fastembed_failure_is_reported_plainly(monkeypatch: pytest.MonkeyPatch, 
         raise OSError("offline")
 
     monkeypatch.setattr(fastembed, "TextEmbedding", broken)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", broken)
     with pytest.raises(EmbedderUnavailable, match="downloads once"):
         FastEmbedder(cache_dir=tmp_path).embed_query("x")

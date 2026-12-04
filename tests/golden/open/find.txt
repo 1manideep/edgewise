@@ -99,3 +99,19 @@ Ticket:LNT-27 | Settings screen is slow to open | body: Seen by 20 customers thi
 Ticket:LNT-34 | Settings screen fails on a slow network | body: Found while testing something else. Not urgent, but easy to reproduce. | status: open | priority: medium | created: 2026-09-12T23:01:00Z | updated: 2026-09-21T01:58:00Z
 Doc:docs/mobile/settings-screen.md | Notes on the settings screen | body: This page explains how the settings screen works and what to check when it misbehaves. Owners: the Mobile app team. Last reviewed this quarter. Known limits are listed at the end. Ask in the team channel before changing them.
 Project:LNT | Mobile app | summary: The mobile app: sign in, push notifications, offline mode and the settings screens.
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-10 | Report chart is slow for large accounts | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: medium | created: 2026-11-25T05:20:00Z | updated: 2026-11-26T11:37:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:QRY-39 | Report chart uses the wrong time zone | body: Low impact, but it confuses people every time it happens. | status: done | priority: low | created: 2026-11-08T21:51:00Z | updated: 2026-11-19T09:13:00Z
+
+>>> find('Low impact, but')
+session X. Budget: 8 hops, 25 nodes, 12000 characters. Region: 285 nodes; Project, Ticket, Decision, Person, Doc, Commit; links IN_PROJECT both, ASSIGNED_TO both, REPORTED_BY both, BLOCKS both, RELATES_TO both, DUPLICATES both, DECIDED_IN both, DECIDED_BY both, REFERENCES both, FIXES both.
+Ticket:LNT-8 | Search bar is slow to open | body: Low impact, but it confuses people every time it happens. | status: open | priority: medium | created: 2026-09-14T20:36:00Z | updated: 2026-10-10T06:49:00Z
+Ticket:QRY-10 | Report chart is slow for large accounts | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: medium | created: 2026-11-25T05:20:00Z | updated: 2026-11-26T11:37:00Z
+Ticket:LNT-18 | Push notification fails on a slow network | body: Low impact, but it confuses people every time it happens. | status: in progress | priority: highest | created: 2026-11-07T14:32:00Z | updated: 2026-11-14T23:52:00Z
+Ticket:QRY-23 | Export email misses the last row | body: Low impact, but it confuses people every time it happens. | status: cancelled | priority: medium | created: 2026-10-18T04:39:00Z | updated: 2026-11-17T11:44:00Z
+Ticket:QRY-39 | Report chart uses the wrong time zone | body: Low impact, but it confuses people every time it happens. | status: done | priority: low | created: 2026-11-08T21:51:00Z | updated: 2026-11-19T09:13:00Z

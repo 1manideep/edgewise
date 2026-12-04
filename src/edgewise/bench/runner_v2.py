@@ -86,10 +86,14 @@ SHAPING_FILES = (
 
 # Price ratios of cache writes (5-minute) and cache reads to uncached input, per model, from Anthropic's
 # published prices (claude-sonnet-5-5: $2 input, $0.10 cache read; claude-haiku-5-5: $0.10 input,
-# cache reads at 0.1x; 5-minute cache writes at 1.25x on both). Recorded in each manifest.
+# cache reads at 0.1x; claude-opus-5-5: $4 input, $0.20 cache read; claude-fable-5-2: $8 input, $0.20
+# cache read; 5-minute cache writes at 1.25x on all four). Recorded in each manifest. Opus and Fable are
+# registered by amendment 6 of the pre-registration.
 PRICE_RATIOS: dict[str, dict[str, float]] = {
     "claude-sonnet-5-5": {"cache_write": 1.25, "cache_read": 0.05},
     "claude-haiku-5-5": {"cache_write": 1.25, "cache_read": 0.1},
+    "claude-opus-5-5": {"cache_write": 1.25, "cache_read": 0.05},
+    "claude-fable-5-2": {"cache_write": 1.25, "cache_read": 0.025},
 }
 
 # The manifest fields a resumed set must match exactly.

@@ -351,3 +351,81 @@ def test_attenuation_can_drop_remember_and_nothing_adds_it(store_path: Path, hom
     assert not forged.can_write
     gate = Gate(home, forged, load_agent(home, "reader"), forged.store_id)
     assert gate.authorize("remember", REMEMBER_ARGS).reason_code == "CAVEAT_NOT_SATISFIED"
+
+
+# One bad token file never takes anything down --------------------------------------------------------------
+
+
+def _bad_tokens(home: Home, good: Path) -> dict[str, str]:
+    """Four kinds of file that are not grants, beside a good one; each name to the reason it must give."""
+    folder = good.parent
+    body = json.loads(good.read_text())
+    (folder / "old.v1.token").write_text(json.dumps({**body, "version": 1}))
+    (folder / "future.open.token").write_text(json.dumps({**body, "version": 99}))
+    (folder / "cut.open.token").write_text(good.read_text()[: len(good.read_text()) // 2])
+    (folder / "noise.open.token").write_bytes(bytes(range(255, 191, -1)))
+    (folder / "list.open.token").write_text("[1, 2]")
+    return {
+        "old.v1.token": "is a grant for the v1 tools; issue a new one.",
+        "future.open.token": "is from another version of Edgewise; issue a new grant.",
+        "cut.open.token": "is not a valid grant file: it is not JSON (cut off or overwritten?)",
+        "noise.open.token": "is not a valid grant file: it is not text",
+        "list.open.token": "is not a valid grant file: it is not a grant object",
+    }
+
+
+def test_bad_token_files_are_reported_and_skipped_and_the_good_grant_works(
+    store_path: Path, home: Home, caplog: pytest.LogCaptureFixture
+) -> None:
+    from typer.testing import CliRunner
+
+    from edgewise.cli import app
+    from edgewise.grants import scan_grants
+
+    grant = grant_for_store(home, store_path, agent="good", scope_path=SCOPES / "open.toml", ttl_seconds=3600)
+    good = home.grant_path("good", grant.scope_id)
+    expected = _bad_tokens(home, good)
+    before = {p.name: p.read_bytes() for p in good.parent.iterdir()}
+
+    with caplog.at_level("WARNING", logger="edgewise.grants"):
+        assert [g.token_id for g in list_grants(home)] == [grant.token_id]  # never a bad one
+        list_grants(home)  # reported once per file, not on every call
+    warned = [r.getMessage() for r in caplog.records if r.name == "edgewise.grants"]
+    assert len(warned) == len(expected)
+    valid, invalid = scan_grants(home)
+    assert [g.token_id for g in valid] == [grant.token_id]
+    assert {i.path.name: i.reason for i in invalid} == {
+        name: f"{good.parent / name} {why}" for name, why in expected.items()
+    }
+    assert all(line.startswith("invalid grant: ") and "\n" not in line for line in warned)
+    assert sorted(warned) == sorted(i.line for i in invalid)
+
+    listed = CliRunner().invoke(app, ["grant", "list", "--home", str(home.root)])
+    assert listed.exit_code == 0, listed.output
+    rows = listed.output.splitlines()
+    assert rows[0].startswith(f"good  {grant.scope_id}  active")
+    assert sorted(rows[1:]) == sorted(i.line for i in invalid)
+
+    with Edgewise.open(store_path, grant=good, home=home) as ew:
+        assert ew.find("CSV export times out").nodes  # the good grant keeps working
+    assert {p.name: p.read_bytes() for p in good.parent.iterdir()} == before  # nothing deleted or rewritten
+
+
+def test_the_demo_starts_beside_bad_token_files(store_path: Path, tmp_path: Path) -> None:
+    from starlette.testclient import TestClient
+
+    from edgewise.demo.seed import ensure_grants, seeded
+    from edgewise.hosted import host_app
+
+    home = Home(tmp_path / "home")
+    grants = ensure_grants(home, store_path, SCOPES)
+    first = next(iter(grants.values()))
+    _bad_tokens(home, home.grant_path(first.agent, first.scope_id))
+    assert seeded(home, grants) is False  # this crashed on the first stale token
+    app = host_app(store_path, home, scopes=SCOPES, bench=None, per_minute=1000, owner=True)
+    with TestClient(app, base_url="http://127.0.0.1:7490") as c:
+        agents = c.get("/api/agents")
+        assert agents.status_code == 200
+        assert {a["name"] for a in agents.json()["agents"]} >= set(grants)
+        assert c.get("/api/sessions").status_code == 200
+        assert c.get("/api/regions").status_code == 200

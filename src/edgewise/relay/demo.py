@@ -6,6 +6,8 @@
 
 Each link name is its own secret, on purpose: the world behind it is invented. Scope paths are relative to
 the manifest. Grants are issued fresh at every start, into a Home that lives only as long as the process.
+A link that would show a node the store fences off is refused first, as ``edgewise host`` refuses one
+(``hosted.check_public``), so a manifest of world v1's scopes cannot serve world v2's private project.
 """
 
 from __future__ import annotations
@@ -16,7 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..grants import Home, grant_for_store
+from ..hosted import check_public
 from ..mcp_server import Links
+from ..scope import Scope
 
 LINK_NAME = re.compile(r"[a-z][a-z0-9-]{1,31}")
 GRANT_TTL_SECONDS = 30 * 24 * 3600  # an instance kept warm may live for weeks; each start renews
@@ -48,7 +52,9 @@ def load_manifest(path: Path) -> list[DemoLink]:
 
 
 def prepare_demo(home: Home, store: Path, links: list[DemoLink]) -> dict[str, str]:
-    """Issue a grant per demo link and register the link. Returns name -> path."""
+    """Issue a grant per demo link and register the link, once ``check_public`` passes every link.
+    Returns name -> path."""
+    check_public(store, {link.name: Scope.load(link.scope) for link in links})
     registry = Links(home)
     paths: dict[str, str] = {}
     for link in links:

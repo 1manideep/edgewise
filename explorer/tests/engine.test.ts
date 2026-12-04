@@ -21,7 +21,9 @@ import { GENESIS_HASH, ReceiptLog, UNSIGNED } from "../src/engine/receipts.ts";
 import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/relate.ts";
 import { sha256Hex } from "../src/engine/sha256.ts";
 import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
+import { clean } from "../src/engine/render.ts";
 import { compileScope, type Direction } from "../src/engine/scope.ts";
+import { escapeId } from "../src/engine/visible.ts";
 import { citedId, cutNote, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
 import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
@@ -32,6 +34,7 @@ interface PythonCases {
   canonical: [unknown, string][];
   rrf: [string[][], [string, number][]][];
   whitespace: [string, string, string, string[]][];
+  visible: [string, string, string][];
   sorted: string[];
   link_types: string[];
   named_types: [string, string[]][];
@@ -77,6 +80,14 @@ describe("Python semantics, checked against Python", () => {
       assert.equal(pyStrip(text), strip, JSON.stringify(text));
       assert.equal(pyRstrip(text), rstrip, JSON.stringify(text));
       assert.deepEqual(pySplit(text), split, JSON.stringify(text));
+    }
+  });
+
+  test("invisible characters are dropped from text and escaped in ids, byte for byte as in Python", () => {
+    assert.ok(py.visible.length >= 6);
+    for (const [text, cleaned, id] of py.visible) {
+      assert.equal(clean(text), cleaned, JSON.stringify(text));
+      assert.equal(escapeId(text), id, JSON.stringify(text));
     }
   });
 
