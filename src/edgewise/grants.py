@@ -791,7 +791,7 @@ DENIED = {
 }
 # Call arguments that hold an agent's own words. Ratchet keeps a plain SHA-256 of every call's
 # arguments in its ALLOW and DENY entries, so these reach it only as keyed digests (agent_text.py).
-AGENT_TEXT = frozenset({"text", "goal", "value"})
+AGENT_TEXT = frozenset({"text", "goal", "value", "question"})
 
 
 class Gate:

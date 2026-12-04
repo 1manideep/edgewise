@@ -4,6 +4,7 @@ agent's text, and the trace routes are served on ``host`` and ``demo``."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -15,9 +16,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ratchet_core.audit import _hash_args  # what Ratchet keeps of a call's arguments
 from starlette.testclient import TestClient
 
 from edgewise import Edgewise, EdgewiseError, Home, Store, durable, grant_for_store, region, sync
+from edgewise.agent_text import TEXT_LABEL, derive, text_digest
 from edgewise.grants import GrantError
 from edgewise.lifecycle import compile as compile_
 from edgewise.mcp_server import UNAVAILABLE, Links, agent_sentence, http_app
@@ -373,3 +376,37 @@ def test_rules_apply_still_says_so_when_a_lifted_fence_needs_a_refresh(tmp_path:
         lifted = compile_.apply(writer, home, {"home": ""}, widen=True, scopes=[scope("open")], as_of=AS_OF)
         assert lifted.needs_refresh
         assert "then run `edgewise region refresh`" in lifted.preview.report()
+
+
+# The brief's question reaches Ratchet as a keyed digest ---------------------------------------------------
+
+QUESTION = "Why did the nightly export of the Atlas reports stall after the queue change?"
+
+
+def test_a_briefs_question_reaches_the_audit_log_only_as_a_keyed_digest(
+    store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = Home(tmp_path / "home")
+    seen: list[dict[str, Any]] = []
+    grant = grant_for_store(
+        home, store_path, agent="briefed", scope_path=SCOPES / "open.toml", ttl_seconds=3600, brief=True
+    )
+    with Edgewise.open(store_path, grant=grant, home=home) as ew:
+        real = ew.gate.broker.authorize
+
+        def spy(token: Any, **kw: Any) -> Any:
+            seen.append(dict(kw["proposed_tool_call"].args))
+            return real(token, **kw)
+
+        monkeypatch.setattr(ew.gate.broker, "authorize", spy)
+        ew.brief(QUESTION)
+        key = derive(home.store_secret(ew.store.meta.store_id), TEXT_LABEL)
+    (args,) = seen
+    assert args["question"] == text_digest(key, QUESTION)
+    log = home.audit_path.read_text()
+    assert QUESTION not in log
+    assert hashlib.sha256(QUESTION.encode()).hexdigest() not in log
+    assert _hash_args(args) in log, "Ratchet kept the digest of the arguments it was given"
+    assert _hash_args({**args, "question": QUESTION}) not in log, "so a guess at the question matches nothing"
+    for line in log.splitlines():
+        assert "Atlas reports" not in line
