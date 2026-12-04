@@ -111,6 +111,12 @@ HomeOpt = Annotated[
     Path | None, typer.Option("--home", help="State folder (default $EDGEWISE_HOME or ./.edgewise).")
 ]
 StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
+WidenRegionOpt = Annotated[
+    bool,
+    typer.Option(
+        "--widen", help="Let items a lifted fence released join the region (the owner's explicit step)."
+    ),
+]
 ScopesOpt = Annotated[Path, typer.Option("--scopes", help="Folder of scope files to look rules up in.")]
 LedgerOpt = Annotated[
     Path | None, typer.Option("--ledger", help="The ledger file (default: ledger.rl in the home folder).")
@@ -593,6 +599,8 @@ def export_region_cmd(
     typer.echo(f"  links: {_counts(done.links) if done.links else 'none'}")
     left_out = [f"{label}.{p}" for label, props in done.hidden.items() for p in props]
     typer.echo(f"  left out: {', '.join(left_out) if left_out else 'no property'}")
+    if done.facts:
+        typer.echo(f"  facts: {done.facts} (the region's lifecycle view, for its members)")
     typer.echo(f"  serve it: edgewise serve --store {done.path} --grant {grant_file}")
 
 
@@ -669,9 +677,11 @@ def _report_added(store: Path, added: list[region.Added], *, refresh: bool) -> N
                     f"{a.region.id}  {'refreshed' if refresh else 'rewritten'}: {a.region.members} nodes; "
                     f"{len(d.joined)} joined, {len(d.left)} left, {len(d.moved)} at a new depth"
                 )
-                for word, ids in (("joined", d.joined), ("left", d.left)):
+                for word, ids in (("joined", d.joined), ("left", d.left), ("released", d.released)):
                     if ids:
                         typer.echo(f"  {word}: {_counts(region.by_label(ids, st))}")
+            if a.note:
+                typer.echo(f"  {a.note}")
 
 
 @region_app.command("add")
@@ -681,10 +691,12 @@ def region_add(
     all_in: Annotated[
         Path | None, typer.Option("--all", help="Every scope file in this folder that fits the store.")
     ] = None,
+    widen: WidenRegionOpt = False,
+    home: HomeOpt = None,
 ) -> None:
     """Compute and store the region of each scope that is not stored yet. Run it before serving."""
     try:
-        added = region.add(store, _scope_files(files, all_in))
+        added = region.add(store, _scope_files(files, all_in), widen=widen, home=Home(home))
     except (RegionError, StoreError) as e:
         _fail(str(e))
     _report_added(store, added, refresh=False)
@@ -697,10 +709,14 @@ def region_refresh(
     all_in: Annotated[
         Path | None, typer.Option("--all", help="Every scope file in this folder that fits the store.")
     ] = None,
+    widen: WidenRegionOpt = False,
+    home: HomeOpt = None,
 ) -> None:
-    """Recompute regions from today's data and say which nodes joined or left. Run it after an import."""
+    """Recompute regions from today's data and say which nodes joined or left. Run it after an import.
+
+    Items a lifted fence released stay out, and are counted, until you run it again with --widen."""
     try:
-        added = region.add(store, _scope_files(files, all_in), refresh=True)
+        added = region.add(store, _scope_files(files, all_in), refresh=True, widen=widen, home=Home(home))
     except (RegionError, StoreError) as e:
         _fail(str(e))
     _report_added(store, added, refresh=True)
@@ -1618,6 +1634,14 @@ def host(
             "names are always answered; any other Host gets 421."
         ),
     ] = None,
+    race: Annotated[
+        bool,
+        typer.Option(
+            "--race",
+            help="Also mount the race (/api/race): it reads its model key from the environment and "
+            "spends money per race, within its budgets.",
+        ),
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """The public demo on this machine: MCP links /mcp/open and /mcp/scoped and each link's view of the
@@ -1633,17 +1657,19 @@ def host(
     h = Home(home or Path(".edgewise/host"))
     try:
         scopes, table = public_scopes(store)
-        app_ = host_app(store, h, scopes=scopes, per_minute=per_minute, allowed_hosts=allowed_host)
+        app_ = host_app(store, h, scopes=scopes, per_minute=per_minute, allowed_hosts=allowed_host, race=race)
     except (HostsError, PublicLinkError) as e:
         _fail(str(e))
     base = f"http://{_netloc(bind, port)}"
     names = ", ".join([*LOOPBACK_BINDS, *(allowed_host or [])])
+    raced = f"  Race         {base}/api/race  (each race spends money, within its budgets)\n" if race else ""
     typer.echo(
         f"Edgewise demo on {base}  (Ctrl+C to stop)\n"
         f"  UI, open     {base}/v/open/\n"
         f"  UI, scoped   {base}/v/scoped/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
+        f"{raced}"
         f"  Scopes       open: {table['open']}, scoped: {table['scoped']} (in {scopes})\n"
         f"  Claude Code: claude mcp add --transport http edgewise-scoped {base}/mcp/scoped\n"
         f"               claude mcp add --transport http edgewise-open {base}/mcp/open\n"
