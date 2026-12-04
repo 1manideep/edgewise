@@ -1115,9 +1115,9 @@ def serve(
 
 
 # Claude Code reads a UserPromptSubmit hook's exit status: 0 adds its stdout to the model's context, 2
-# blocks the prompt (and erases it), and any other status is a non-blocking error whose stderr only the
-# user sees. So a brief-hook that cannot help exits HOOK_FAILED with its reason on stderr: the reason
-# never reaches the model, and the prompt always goes on.
+# blocks the prompt (and erases it), and any other status is a non-blocking error: the prompt goes on,
+# Claude Code reports the hook as failed, and its stderr never reaches the model (the debug log keeps
+# it). So a brief-hook that cannot help exits HOOK_FAILED with its reason on stderr.
 HOOK_FAILED = 1
 
 
@@ -1171,7 +1171,7 @@ def brief_hook(
     """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
     as context, so the model starts with the evidence and needs no tool call. Adds nothing when the
     prompt names no item of the grant's region, and never blocks the prompt: when it cannot help, it
-    says why on stderr, which only you see, and exits 1."""
+    says why on stderr, which never reaches the model, and exits 1."""
     from .prebrief import hook_output
     from .walker import Edgewise
 
