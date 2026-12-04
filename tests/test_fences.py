@@ -1,11 +1,12 @@
 """Fences (the owner's private lines, ``EwFence``) in every region, and the public host.
 
-A fence subtracts from every region after the walk: it never adds a member and never moves a depth
-(G9). It holds on every path: ``compute``, ``write`` by ``add`` and ``ensure``, a stored region read by
-``open_region``, ``drift``, and ``refresh``. A lifted fence releases nothing until ``refresh --widen``.
-A fence naming an id the store does not hold subtracts nothing. No message on any of these paths names a
-fenced item. The public host refuses a link that would show a fenced item, by link and count only, and
-mounts the race on the open link's region.
+A fence is a wall in every region (G9): a fenced item is never a member and never a step, so a fence never
+adds a member and never shortens a depth (a depth grows when every shortest path ran through a fenced
+item: ``tests/test_fences_as_walls.py``). It holds on every path: ``compute``, ``write`` by ``add`` and
+``ensure``, a stored region read by ``open_region``, ``drift``, and ``refresh``. A lifted fence releases
+nothing until ``refresh --widen``. A fence naming an id the store does not hold changes nothing. No
+message on any of these paths names a fenced item. The public host refuses a link that would show a
+fenced item, by link and count only, and mounts the race on the open link's region.
 """
 
 from __future__ import annotations
@@ -439,7 +440,7 @@ def _known_fact(ids: Sequence[str]) -> st.SearchStrategy[LifeFact]:
 
 @settings(max_examples=80, deadline=None, suppress_health_check=list(HealthCheck))
 @given(world=graphs().flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0]))), data=st.data())
-def test_g9_on_known_ids_facts_never_move_a_member_and_fences_only_subtract(
+def test_g9_on_known_ids_facts_never_move_a_member_and_fences_are_walls(
     world: tuple[tuple[dict[str, Any], set[Any]], str], data: st.DataObject
 ) -> None:
     (nodes, edges), scope_text = world

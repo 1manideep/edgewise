@@ -80,7 +80,7 @@ class World:
         sync._write_withdrawn(self.home, self.ew.store.meta.store_id, ids)
 
     def kept_out(self) -> frozenset[str]:
-        return tiles_life.kept_out(self.ew.store, self.home)
+        return tiles_life.kept_out(self.ew.store, self.home, self.scope)
 
     def walker(self) -> dict[str, str]:
         return {k: prebrief.brief_once(self.ew, q).text for k, (q, _) in QUESTIONS.items()}

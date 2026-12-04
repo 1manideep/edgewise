@@ -90,8 +90,8 @@ def _walker_reads_life() -> None:
         pytest.skip("the walker does not read the lifecycle yet (Edgewise.open takes no as_of)")
 
 
-def _fences_subtract() -> bool:
-    """Whether region compute subtracts ``EwFence`` (spec 3.6): until it does, a fence changes nothing."""
+def _region_reads_fences() -> bool:
+    """Whether region compute reads ``EwFence`` (spec 3.6): until it does, a fence changes nothing."""
     return leaks.FENCE_LABEL in inspect.getsource(region)
 
 
@@ -145,12 +145,12 @@ def _fact(ids: Sequence[str]) -> st.SearchStrategy[LifeFact]:
     )
 
 
-# G9: the lifecycle never changes a region's members; only a fence subtracts ------------------------------
+# G9: the lifecycle never changes a region's members; a fence is a wall -----------------------------------
 
 
 @PROPERTY
 @given(world=graphs().flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0]))), data=st.data())
-def test_g9_facts_never_change_members_and_fences_only_subtract(
+def test_g9_facts_never_change_members_and_fences_are_walls(
     world: tuple[tuple[dict[str, Node], set[Edge]], str], data: st.DataObject
 ) -> None:
     (nodes, edges), scope_text = world
@@ -173,7 +173,7 @@ def test_g9_facts_never_change_members_and_fences_only_subtract(
         after = _members(path, scope)
         assert set(after) <= set(before), "a fence added a member"
         assert all((after[i] or 0) >= (before[i] or 0) for i in after), "a fence shortened a depth"
-        if _fences_subtract():
+        if _region_reads_fences():
             assert not set(after) & set(fenced), "a fenced item is still a member"
         with Store.open(path, read_only=True) as store:
             avoid = region.excluded(store, scope)
@@ -468,7 +468,7 @@ def test_planted_lifecycle_data_never_moves_the_crew_region(swept: dict[str, Any
     before, after = swept["before"], swept["after"]
     fenced = {i for c in swept["canaries"] for i in c.fenced}
     assert fenced & set(before), "the private-folder canary fences no crew member, so it proves nothing"
-    if _fences_subtract():
+    if _region_reads_fences():
         assert after == {i: d for i, d in before.items() if i not in fenced}
     else:
         assert after == before

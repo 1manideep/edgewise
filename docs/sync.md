@@ -75,14 +75,40 @@ hidden = read_withdrawn(home, store_id)   # frozenset of node ids, e.g. {"Doc:di
 `read_withdrawn` raises `SyncError` for a list that is there but does not check out. A reader must treat
 that as "refuse the call", never as "nothing withdrawn".
 
-Every reader honours the list, through one function. `region.visible_members(store, home, region)` is a
-stored region's members less every item a fence keeps out and every note on this list; the walker
-subtracts the same two sets when it opens a region and on every call. The UI's link views (the graph, a
-node, the schema counts, the access path, receipts and session answers), the owner's explanations and
-`edgewise export` call `visible_members`, so a note withdrawn at 10:00 is gone from a link's view and from
-the next export at 10:00, with no rebuild. A list that does not verify makes a link's view cover nothing
-and stops an export with a message that names no note. The UI drops what it kept when the list's bytes
-change (`region.withdrawn_mark`), so a running server sees a new list at once.
+Every reader honours the list, through one function. `region.visible_members(store, home, region)` is a stored
+region's members less every item a fence keeps out of that region (`region.fences_for`: every fenced item but
+those of a fence the region's own `[region.select] private` line lifts) and every note on this list. The
+walker takes the same two sets out of its members when it opens a region and on every call, and a tile server
+is handed the same two (`tiles_life.kept_out(store, home, scope)`). The UI's link views (the graph, a node,
+the schema counts, the access path, receipts and session answers), the owner's explanations and `edgewise
+export` call `visible_members`, so a note withdrawn at 10:00 is gone from a link's view and from the next
+export at 10:00, with no rebuild. A list that does not verify makes a link's view cover nothing and stops an
+export with a message that names no note. The UI drops what it kept when the list's bytes change
+(`region.withdrawn_mark`), so a running server sees a new list at once.
+
+### Known limit: a withdrawn note is not a wall
+
+A fence is a wall: `region.compute` never steps on a fenced item, so a node the rule reaches only through one
+is no member, and a member's depth counts its fewest steps around it ([rules.md](rules.md)). A withdrawn note
+is not a wall. It is hidden after the walk: the stored region, its depths and its members digest were worked
+out with the note in place, and every reader takes the note out of what that region holds. So from the poll
+that withdraws a note to the swap that removes it and writes the regions again, a member the rule reaches
+only through that note is still served, and a member whose every shortest path runs through it keeps its
+stored depth. The note itself is served by no reader.
+
+How often that happens was measured: no test and no world has such a member.
+
+- Tests: 22 tests read a withdrawn list, and in 15 of them a stored walk region holds a withdrawn note.
+  Walking each of those rules again with the withdrawn notes as walls cuts no member and moves no depth.
+- World v2 (seed 7): in the five walk scopes that hold notes, walling one at a time each note a step could
+  leave from (every note short of the rule's depth, 585 in all) cuts no member and moves no depth.
+
+Why it is not built. Making withdrawn notes walls would make every region computation read the signed list
+(`region.compute`, the check `open_region` runs, issuing a grant) and refuse when the list does not verify,
+where today only the readers read it. And each withdrawal would change the stored region and its members
+digest, so a poll would have to write regions, which today only the swap does, into a store every server
+opens read-only. The swap already writes every region from the same rule without the note, a rebuild
+(seconds) after the poll, so the gap ends there.
 
 ## Folder rules (the hook)
 

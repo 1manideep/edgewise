@@ -454,8 +454,18 @@ class Edgewise:
 
     def _attach(self, store: Store) -> None:
         """Read what the walker serves from out of ``store``: the compiled scope, the region, its members,
-        and what a fence leaves out of them. Nothing on the walker changes until all of it checks out, so a
-        reopen that fails leaves the walker on the store it had."""
+        and what a fence keeps out of them. Nothing on the walker changes until all of it checks out, so a
+        reopen that fails leaves the walker on the store it had.
+
+        What a fence keeps out is ``region.fences_for``, read as ``region.visible_members`` reads it for the
+        UI and the export and ``tiles_life.kept_out`` for the tiles: every fenced item, less those of a
+        fence the region's own ``[region.select] private`` line lifts.
+        So a lifted item the stored region holds is served here as those readers serve it (unless the sync
+        withdrew it), and a lift in one region shows nothing to another region's grant. ``open_region``
+        already refuses a stored region that holds an item ``fences_for`` keeps out; the walker takes such
+        items out of its members as well, so what it serves never rests on that refusal alone."""
+        from .region import fences_for
+
         scope = compile_scope(self.gate.grant.scope(), store.schema)
         if self.gate.grant.region_id != scope.region_id:
             raise EdgewiseError("The region in this grant file does not match its scope.")
@@ -471,7 +481,7 @@ class Edgewise:
                 f"This store was embedded with {store.meta.embedding_model}, not {embedder.model_name}.",
                 "store",
             )
-        fenced = store.fenced_ids() & members
+        fenced = fences_for(store, scope) & members
         self.store = store
         self.scope: CompiledScope = scope
         self.region: Region = region

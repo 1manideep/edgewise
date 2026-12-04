@@ -360,7 +360,8 @@ Facts = Mapping[str, Sequence[F.Fact]]
 
 @dataclass(frozen=True)
 class Fence:
-    """One ``private`` selector's fence: what every region subtracts unless its scope names the selector."""
+    """One ``private`` selector's fence: items every region walls out (never a member, never a step)
+    unless its scope's ``[region.select] private`` names the selector."""
 
     selector: str
     origin: str
