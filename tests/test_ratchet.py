@@ -41,7 +41,7 @@ from edgewise.region import RegionError
 from edgewise.scope import ExcludeSpec, RegionSpec, Scope, compile_scope, narrowing_problem
 from edgewise.store import Store
 from edgewise.walker import Edgewise, EdgewiseDenied, EdgewiseError
-from tests.conftest import ROOT, SCOPES
+from tests.conftest import ROOT, SCOPES, grant_file
 from tests.test_ledger_safety import (
     BLOCKED,
     BLOCKER,
@@ -82,7 +82,7 @@ def fresh(v2: World, tmp_path: Path) -> Home:
 
 
 def _grant(home: Home, agent: str) -> Grant:
-    return Grant.load(home.grant_path(agent, "crew"))
+    return Grant.load(grant_file(home, agent, "crew"))
 
 
 def _found(home: Home, grant: Grant) -> list[Call]:
@@ -318,7 +318,7 @@ def test_a_question_asked_again_counts_once(v2: World, fresh: Home) -> None:
     """Walks whose receipts carry one question hash are one question asked again: the head says how
     many were different, and nothing about what any of them was."""
     goal = "What is the blocker ticket waiting on?"
-    with Edgewise.open(v2.store, grant=fresh.grant_path("dex", "crew"), home=fresh) as ew:
+    with Edgewise.open(v2.store, grant=grant_file(fresh, "dex", "crew"), home=fresh) as ew:
         for typed in (goal, f"  {goal.upper()} "):
             s = ew.start()
             ew.find(BLOCKER_TITLE, labels=["Ticket"], k=3, goal=typed, session=s)
@@ -340,7 +340,7 @@ def test_a_question_asked_again_counts_once(v2: World, fresh: Home) -> None:
 def test_yes_issues_a_narrower_grant_and_the_old_one_stops_working(
     v2: World, fresh: Home, tmp_path: Path
 ) -> None:
-    path = fresh.grant_path("dex", "crew")
+    path = grant_file(fresh, "dex", "crew")
     old_copy = tmp_path / "old.token"
     shutil.copy(path, old_copy)
     old = Grant.load(old_copy)
@@ -390,7 +390,7 @@ def test_yes_issues_a_narrower_grant_and_the_old_one_stops_working(
 
 @pytest.mark.parametrize("given", ["n\n", "\n", None])
 def test_anything_but_yes_issues_nothing(v2: World, fresh: Home, given: str | None) -> None:
-    path = fresh.grant_path("mira", "crew")
+    path = grant_file(fresh, "mira", "crew")
     before = path.read_bytes()
     code, out = _ratchet(v2, fresh, "mira", given=given)
     assert code == 0, out
@@ -406,7 +406,7 @@ def test_a_running_server_stops_the_issue_before_anything_changes(tmp_path: Path
     crew_walks(v2, home)
     ledger.sync(home, [v2.store])
     p = _propose(v2, home, "dex")
-    path = home.grant_path("dex", "crew")
+    path = grant_file(home, "dex", "crew")
     before = path.read_bytes()
     with Store.open(v2.store, read_only=True), pytest.raises(RegionError, match="open elsewhere"):
         ratchet.issue(home, v2.store, _grant(home, "dex"), p)
@@ -445,7 +445,7 @@ def test_issue_refuses_a_stale_proposal(v2: World, narrowed: tuple[Home, Grant, 
 
 def test_an_edited_narrowed_grant_file_is_refused(narrowed: tuple[Home, Grant, Grant]) -> None:
     home, _, _ = narrowed
-    path = home.grant_path("dex", "crew")
+    path = grant_file(home, "dex", "crew")
     body = json.loads(path.read_text())
 
     # The scope it came from, edited.
@@ -599,7 +599,7 @@ def test_narrowed_from_arm_es_grant_leadership_stays_out(v2: World, tmp_path: Pa
         "Kept out: everything Leadership (LDR) reaches within 2 steps stays out of its sky, unchanged."
         in (out.output)
     )
-    new = Grant.load(home.grant_path("eve", "v2-crew"))
+    new = Grant.load(grant_file(home, "eve", "v2-crew"))
     narrowed = new.scope()
     assert narrowed.region is not None
     assert narrowed.region.start == ("Project:OPS",)
@@ -654,9 +654,9 @@ def test_the_command_will_not_learn_from_a_tampered_ledger(v2: World, fresh: Hom
     ledger.sync(fresh, [v2.store])
     with Ledger.open(ledger.default_path(fresh), read_only=False) as db:
         db.run("MATCH (e:Step {tool: 'find'}) SET e.chars = 1")
-    before = fresh.grant_path("dex", "crew").read_bytes()
+    before = grant_file(fresh, "dex", "crew").read_bytes()
     code, out = _ratchet(v2, fresh, "dex", "--yes")
     assert code == 1
     assert "The ledger disagrees with the audit chain" in out
     assert "Run: edgewise audit verify" in out
-    assert fresh.grant_path("dex", "crew").read_bytes() == before
+    assert grant_file(fresh, "dex", "crew").read_bytes() == before

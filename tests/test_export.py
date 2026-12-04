@@ -498,7 +498,7 @@ def test_export_command(tmp_path: Path) -> None:
     grant = grant_for_store(
         Home(home), path, agent="quinn", scope_path=SCOPES / "project-only.toml", ttl_seconds=600
     )
-    grant_file = Home(home).grant_path("quinn", grant.scope_id)
+    grant_file = Home(home).grant_path("quinn", grant.scope_id, grant.store_id)
     common = ["--store", str(path), "--home", str(home)]
 
     def run(*args: str, code: int = 0) -> str:

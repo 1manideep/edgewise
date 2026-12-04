@@ -40,7 +40,7 @@ from edgewise.shares import reader_regions
 from edgewise.store import Store
 from edgewise.ui_api import build_app
 from edgewise.walker import EdgewiseError
-from tests.conftest import SCOPES
+from tests.conftest import SCOPES, grant_file
 from tests.test_mcp import Rpc
 
 OPEN_TEXT = (SCOPES / "open.toml").read_text()
@@ -98,7 +98,7 @@ def home_and_grant(store_path: Path, tmp_path_factory: pytest.TempPathFactory) -
     home = Home(tmp_path_factory.mktemp("forged") / "home")
     grant_for_store(home, store_path, agent="scout", scope_path=SCOPES / "no-people.toml", ttl_seconds=3600)
     grant_for_store(home, store_path, agent="owner-bot", scope_path=SCOPES / "open.toml", ttl_seconds=3600)
-    return home, home.grant_path("scout", "no-people")
+    return home, grant_file(home, "scout", "no-people")
 
 
 def test_the_genuine_grant_verifies(home_and_grant: tuple[Home, Path]) -> None:
@@ -188,7 +188,7 @@ def test_every_path_that_takes_a_grant_file_refuses_a_forged_one(
         _find_once(store_path, forged, home)
 
     # A file in the home's own grants folder: not listed, not a reader, not a demo grant to reuse.
-    planted = home.grant_path("scout", "open")
+    planted = home.grant_path("scout", "open", grant.store_id)
     planted.write_text(forged.read_text())
     try:
         assert grant not in list_grants(home)  # the genuine grant, with the same token id, still is
@@ -230,7 +230,7 @@ def test_the_demo_issues_a_new_grant_over_a_forged_one(store_path: Path, tmp_pat
     home = Home(tmp_path / "home")
     first = ensure_grants(home, store_path, SCOPES)
     agent, grant = next(iter(first.items()))
-    path = home.grant_path(agent, grant.scope_id)
+    path = home.grant_path(agent, grant.scope_id, grant.store_id)
     forge(path, frozenset({"signature"}), ZERO, path)
     again = ensure_grants(home, store_path, SCOPES)
     assert again[agent].token_id != grant.token_id or Grant.load(path).token.signature != ZERO

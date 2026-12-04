@@ -180,7 +180,7 @@ def grant_issue(
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
         _fail(str(e))
     expires = datetime.fromtimestamp(grant.expires_at, UTC).replace(microsecond=0).isoformat()
-    typer.echo(f"grant  {h.grant_path(agent, grant.scope_id)}")
+    typer.echo(f"grant  {h.grant_path(agent, grant.scope_id, grant.store_id)}")
     typer.echo(f"token  {grant.token_id}")
     typer.echo(f"scope  {grant.scope_id}  expires {expires}")
     typer.echo(f"region {grant.region_id}")
@@ -627,12 +627,12 @@ def _export_grant(value: str, store: Path, home: Home) -> tuple[Grant, Path]:
     active = [g for g in held if grant_status(home, g) == "active"]
     picked = active if active else held
     if len(picked) == 1:
-        return picked[0], home.grant_path(picked[0].agent, picked[0].scope_id)
+        return picked[0], home.grant_path(picked[0].agent, picked[0].scope_id, picked[0].store_id)
     if not held:
         _fail(f"{value} is neither a grant file nor an agent with a grant on {store}.")
     if not active:
         _fail(f"{value} holds no active grant on {store}; issue a new one to export its region.")
-    files = ", ".join(str(home.grant_path(g.agent, g.scope_id)) for g in active)
+    files = ", ".join(str(home.grant_path(g.agent, g.scope_id, g.store_id)) for g in active)
     _fail(f"{value} holds {len(active)} active grants on {store}; pass one grant file: {files}.")
 
 
@@ -923,7 +923,7 @@ def ratchet_grant(
     typer.echo(
         f"Issued. {agent}'s grant now covers {len(proposal.after):,} nodes, from {len(proposal.before):,}. "
         "The old grant is refused from now on. A server loads the narrower grant when it starts, so "
-        f"restart any server {agent} uses: {h.grant_path(agent, narrowed.scope_id)}"
+        f"restart any server {agent} uses: {h.grant_path(agent, narrowed.scope_id, narrowed.store_id)}"
     )
 
 
@@ -1139,12 +1139,12 @@ def client_add(
         _fail(str(e))
     where = f"slot {client.slot}" if client.slot is not None else "no slot (all four are taken)"
     typer.echo(f"client {name}  {client.display}  {where}  {grant.fingerprint[:8]}")
-    typer.echo(f"grant  {h.grant_path(name, grant.scope_id)}")
+    typer.echo(f"grant  {h.grant_path(name, grant.scope_id, grant.store_id)}")
     typer.echo(f"region {grant.region_id}")
     typer.echo(f"tools  {', '.join(grant.tools)}  until {_expiry(grant)} UTC")
     _replaced(replaced)
     if link:
-        secret = Links(h).add(h.grant_path(name, grant.scope_id))
+        secret = Links(h).add(h.grant_path(name, grant.scope_id, grant.store_id))
         typer.echo(f"link   {base_url.rstrip('/')}/mcp/{secret}  (shown once; keep it like a password)")
 
 
@@ -1718,7 +1718,10 @@ def demo(
         took = time.monotonic() - started
         _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
     grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
-    links = {name: h.grant_path(agent, grants[agent].scope_id) for name, agent in the_world.links.items()}
+    links = {
+        name: h.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
+        for name, agent in the_world.links.items()
+    }
     # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
     app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
     base = f"http://127.0.0.1:{port}"

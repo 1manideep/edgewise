@@ -34,7 +34,7 @@ from edgewise.relay.protocol import (
     verify_hello,
 )
 from edgewise.relay.service import build_service, check_reply
-from tests.conftest import ROOT, SCOPES
+from tests.conftest import ROOT, SCOPES, grant_file
 from tests.scripted import labels_in
 from tests.test_mcp import TOOLS, Rpc
 
@@ -180,8 +180,8 @@ def test_only_relay_enabled_current_links_are_announced(tmp_path: Path, store_pa
     home = Home(tmp_path / "home")
     grant_for_store(home, store_path, agent="a", scope_path=SCOPES / "open.toml", ttl_seconds=600)
     links = Links(home)
-    local_only = links.add(home.grant_path("a", "open"))
-    relayed = links.add(home.grant_path("a", "open"))
+    local_only = links.add(grant_file(home, "a", "open"))
+    relayed = links.add(grant_file(home, "a", "open"))
     RelayLinks(home).add(relayed)
     RelayLinks(home).add("gone-" * 8)  # relay-enabled, but not a link of this home any more
     assert announced(home) == [link_hash(relayed)]
@@ -330,7 +330,7 @@ def test_cli_pair_link_list_and_revoke(tmp_path: Path, store_path: Path) -> None
     grant = grant_for_store(
         home, store_path, agent="gem", scope_path=SCOPES / "no-people.toml", ttl_seconds=600
     )
-    grant_file = home.grant_path("gem", grant.scope_id)
+    grant_file = home.grant_path("gem", grant.scope_id, grant.store_id)
 
     no_key = runner.invoke(
         cli,

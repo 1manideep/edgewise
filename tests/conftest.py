@@ -172,6 +172,14 @@ def scope(name: str, schema: Schema | None = None) -> CompiledScope:
     return compile_scope(Scope.load(SCOPES / f"{name}.toml"), schema or test_schema())
 
 
+def grant_file(home: Home, agent: str, scope_id: str) -> Path:
+    """The one grant file ``home`` holds for ``agent`` and ``scope_id``, whichever store it is on (the
+    store's id ends the file name). Fails if there is none or more than one."""
+    found = sorted((home.root / "grants").glob(f"{agent}.{scope_id}.*.token"))
+    assert len(found) == 1, f"{agent}.{scope_id}: {[p.name for p in found]}"
+    return found[0]
+
+
 def walker(store_path: Path, scope_name: str, home: Home, *, agent: str = "tester") -> Edgewise:
     """An Edgewise on ``store_path`` under a fresh grant for ``scopes/<scope_name>.toml``."""
     grant = grant_for_store(

@@ -25,7 +25,7 @@ from edgewise.mcp_server import Links, http_app
 from edgewise.relay.protocol import Limits
 from edgewise.relay.service import build_service
 from edgewise.ui_api import build_app
-from tests.conftest import SCOPES
+from tests.conftest import SCOPES, grant_file
 from tests.test_mcp import H
 
 FOREIGN = "rebind.attacker.example:7470"
@@ -97,7 +97,7 @@ class Mode:
 
 def _grant(home: Home, store_path: Path, agent: str, scope: str) -> Path:
     grant_for_store(home, store_path, agent=agent, scope_path=SCOPES / f"{scope}.toml", ttl_seconds=600)
-    return home.grant_path(agent, scope)
+    return grant_file(home, agent, scope)
 
 
 def _manifest(tmp_path: Path) -> Path:

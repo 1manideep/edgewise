@@ -17,7 +17,7 @@ from edgewise import Edgewise, Home, attenuate_grant, grant_for_store
 from edgewise.cli import app as cli
 from edgewise.grants import grant_status
 from edgewise.mcp_server import Links
-from tests.conftest import SCOPES
+from tests.conftest import SCOPES, grant_file
 
 NO_PEOPLE = SCOPES / "no-people.toml"
 
@@ -54,7 +54,7 @@ def test_tokens_known_from_links_chains_and_the_audit_log_can_be_revoked(
     narrowed = attenuate_grant(home, parent, ttl_seconds=600)
     elsewhere = narrowed.save(tmp_path / "narrowed.token")
     Links(home).add(elsewhere)
-    (home.grant_path("scout", "no-people")).unlink()  # the parent's own file is gone
+    (grant_file(home, "scout", "no-people")).unlink()  # the parent's own file is gone
     # A grant handed out with no file kept: only the audit log has seen its token.
     unsaved = grant_for_store(
         home, store_path, agent="courier", scope_path=SCOPES / "open.toml", ttl_seconds=3600, save=False

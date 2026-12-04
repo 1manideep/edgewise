@@ -603,7 +603,7 @@ def issue(home: Home, store_path: str | Path, grant: Grant, proposal: Proposal, 
     region.ensure(store_path, compiled)
     narrowed = narrow_grant(home, grant, proposal.new, scope_toml(proposal.new, note))
     supersede(home, grant.token_id)
-    narrowed.save(home.grant_path(grant.agent, narrowed.scope_id))
+    narrowed.save(home.grant_path(grant.agent, narrowed.scope_id, narrowed.store_id))
     return narrowed
 
 

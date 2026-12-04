@@ -139,7 +139,7 @@ def test_hidden_text_never_changes_find(tmp_path: Path) -> None:
         "Ticket:ATL-2": {"body": ""},
         "Person:ana": {"name": "Export Csv Queue"},
     }
-    b = build_store(tmp_path / "b.rl", changes=changes)
+    b = build_store(tmp_path / "b.rl", changes=changes, store_id="test-store-b")  # a store of its own
     queries = ["csv export", "falcon", "login reset", "queue", "timeout", "export export", "Ana"]
     home = Home(tmp_path / "home")
     with walker(a, "no-people", home) as ea, walker(b, "no-people", home) as eb:

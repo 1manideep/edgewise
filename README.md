@@ -259,8 +259,8 @@ claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowed
 **Over stdio** instead, one grant per server. Run these from the repository folder with the environment active: `$(which edgewise)` and `$PWD` turn into absolute paths, because Claude Code starts the server itself, outside the environment and perhaps in another folder. `edgewise demo` made both grants (in `.edgewise/grants/`); they last 8 hours, and running it again renews them in place. The names here differ from the HTTP ones above, so both kinds can be added side by side:
 
 ```bash
-claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.token"
-claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo.v2-open.token"
+claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token"
+claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo.v2-open.world-v2-seed-7-scale-1.token"
 ```
 
 **Evidence with the prompt, no tool calls** (the fewest tokens): a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. Issue a grant that allows `brief`, then add the hook to `.claude/settings.json`:
@@ -271,7 +271,7 @@ edgewise grant issue --agent claude-code --scope scopes/no-people.toml --store d
 
 ```json
 {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
-  "command": "/abs/path/to/edgewise brief-hook --store data/demo.rl --grant .edgewise/grants/claude-code.no-people.token"}]}]}}
+  "command": "/abs/path/to/edgewise brief-hook --store data/demo.rl --grant .edgewise/grants/claude-code.no-people.demo-seed-7.token"}]}]}}
 ```
 
 The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A prompt that names no item of the region (most coding prompts) gets nothing added, and a failure never blocks the prompt.

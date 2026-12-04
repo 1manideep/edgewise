@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 from edgewise import Home
 from edgewise.demo.seed import seed
 from edgewise.ui_api import bench_default, build_app
-from tests.conftest import ROOT, SCOPES
+from tests.conftest import ROOT, SCOPES, grant_file
 from tests.test_embed import _model_cached
 
 DEMO = ROOT / "data" / "demo.rl"
@@ -118,7 +118,7 @@ def test_receipts_verify_and_nothing_secret(client: tuple[TestClient, Home]) -> 
     }
     # No response carries a secret, a full token or a vector.
     secret = next((home.root / "secrets").iterdir()).read_bytes().hex()
-    grant = json.loads(home.grant_path("demo", "open").read_text())
+    grant = json.loads(grant_file(home, "demo", "open").read_text())
     for path in ("/api/schema", "/api/graph", "/api/agents", "/api/sessions", "/api/receipts"):
         text = c.get(path).text
         assert secret not in text
