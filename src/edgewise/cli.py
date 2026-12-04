@@ -7,8 +7,9 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
@@ -1790,10 +1791,12 @@ def _refusals() -> tuple[type[Exception], ...]:
     from .lifecycle import FactError, LifecycleError
     from .lifecycle import compile as compile_
     from .lifecycle import rules as rules_
+    from .settings import SettingsError
 
     return (
         LifecycleError,
         FactError,
+        SettingsError,
         rules_.RulesError,
         compile_.SelectError,
         StoreError,
@@ -2074,6 +2077,767 @@ def unconflict_cmd(
         lambda: [Mark(first, "conflict", second, op="remove"), Mark(second, "conflict", first, op="remove")],
         f"{first} and {second} are no longer flagged",
     )
+
+
+# Lifecycle: the rules file (spec sections 3 and 6) -------------------------------------------------------
+
+rules_app = typer.Typer(
+    no_args_is_help=True,
+    help="The rules file: what is outdated, replaced, badged, named and pinned, and what each agent sees.",
+)
+app.add_typer(rules_app, name="rules")
+
+RulesFileOpt = Annotated[
+    Path | None,
+    typer.Option("--file", help="The rules file (default: <home>/rules/<store id>.rules)."),
+]
+WidenRulesOpt = Annotated[
+    bool,
+    typer.Option("--widen", help="Allow a text that gives an agent more than it had (the owner's step)."),
+]
+LiftOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--lift", help='A floor folder to lift, like "Personal" (repeatable, one folder at a time).'
+    ),
+]
+HOME_FILE = "home"
+
+
+@dataclass(frozen=True)
+class _RulesText:
+    """The rules text a command works on: the files (folder files of the text in force, then ``home``), the
+    text in force, and where the home file lives."""
+
+    files: dict[str, str]
+    in_force: Any
+    path: Path
+    sid: str
+
+
+def _rules_path(h: Home, sid: str) -> Path:
+    return h.root / "rules" / f"{sid}.rules"
+
+
+def _read_rules(h: Home, sid: str, file: Path | None) -> _RulesText:
+    from . import lifecycle
+    from .lifecycle import rules as rules_
+
+    path = file if file is not None else _rules_path(h, sid)
+    try:
+        text = rules_.decode_source(path.read_bytes())
+    except FileNotFoundError:
+        _fail(f"There is no rules file yet. Write one at {path}, or pass --file.")
+    in_force = lifecycle.applied_rules(h, sid)
+    files = {n: t for n, t in (in_force.files.items() if in_force else ()) if n.startswith("folder:")}
+    files[HOME_FILE] = text
+    return _RulesText(files, in_force, path, sid)
+
+
+def _check_options(
+    st: Store, h: Home, rt: _RulesText, *, widen: bool = False, lift: Sequence[str] = ()
+) -> Any:
+    """What the checker needs beyond the text: the schema, the tags and agents the home has, and the home
+    file in force (so it can say what a new text widens)."""
+    from . import lifecycle
+    from .lifecycle import rules as rules_
+    from .lifecycle.log import read as read_log
+
+    tags = {f.value for f in lifecycle.store_facts(st) if f.field == "tag" and f.op == "add"}
+    tags |= {f.value for f in read_log(h, rt.sid).owner_facts if f.field == "tag" and f.op == "add"}
+    agents = {name for name, _ in list_agents(h)}
+    previous = None
+    if rt.in_force is not None:
+        agents |= {
+            a.agent
+            for text in rt.in_force.files.values()
+            for a in (s for s in rules_.parse_partial(text).program.statements if hasattr(s, "agent"))
+        }
+        if HOME_FILE in rt.in_force.files:
+            previous = rules_.parse_partial(rt.in_force.files[HOME_FILE]).program
+    return rules_.CheckOptions(
+        schema=st.schema,
+        known_tags=tags,
+        known_agents=agents,
+        previous=previous,
+        widen=widen,
+        lift=tuple(lift),
+    )
+
+
+def _check_files(st: Store, h: Home, rt: _RulesText, *, widen: bool, lift: Sequence[str]) -> list[str]:
+    """Check every file of the text; the lines to print, and whether any is an error (the first item)."""
+    from dataclasses import replace as replace_
+
+    from .lifecycle import rules as rules_
+
+    base = _check_options(st, h, rt, widen=widen, lift=lift)
+    out: list[str] = []
+    errors = False
+    for name, text in rt.files.items():
+        options = base if name == HOME_FILE else replace_(base, origin="folder", previous=None)
+        result = rules_.check_text(text, options)
+        errors = errors or not result.ok
+        tag = "" if name == HOME_FILE else f"{name}: "
+        out += [f"{d.severity}: {tag}{d}" for d in result.diagnostics]
+    return ["error" if errors else "ok", *out]
+
+
+def _stored_scopes(st: Store, h: Home, scopes: Path) -> list[Any]:
+    """The compiled scope of each stored region we can name, read from the scope files, the rules' own
+    compiled scopes and the grants. A region that does not open (its members drifted) is left out: the
+    owner is told to run ``region verify``, and nothing here guesses."""
+    from .lifecycle import RegionContext
+    from .lifecycle import compile as compile_
+
+    known = _known_scopes(st, h, scopes)
+    compiled = h.root / Path(*compile_.SCOPES_DIR)
+    if compiled.is_dir():
+        known = {**_known_scopes(st, h, compiled), **known}
+    stored = {r.id for r in region.all_regions(st)}
+    out = []
+    for rid, scope in sorted(known.items()):
+        if rid not in stored:
+            continue
+        try:
+            RegionContext.open(st, scope)
+        except (RegionError, ScopeError):
+            continue
+        out.append(scope)
+    return out
+
+
+def _instant(as_of: str | None) -> str:
+    from . import lifecycle
+
+    try:
+        return lifecycle.as_of_instant(as_of)
+    except lifecycle.FactError as e:
+        _fail(f"--as-of: {e}.")
+
+
+@rules_app.command("check")
+def rules_check(
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    widen: WidenRulesOpt = False,
+    lift: LiftOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Read the rules file and say what is wrong with it, line by line. Writes nothing.
+
+    An error stops `rules apply`. A warning lets it through. A held line is in a folder's own file and
+    waits for you to adopt it."""
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        rt = _read_rules(h, sid, file)
+        with Store.open(shipped(store), read_only=True) as st:
+            found = _check_files(st, h, rt, widen=widen, lift=lift or ())
+    except _refusals() as e:
+        _fail(str(e))
+    status, lines = found[0], found[1:]
+    for line in lines:
+        typer.echo(line)
+    lines_n = sum(
+        1
+        for t in rt.files.values()
+        for line in t.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+    problems = sum(1 for line in lines if line.startswith("error:"))
+    if status == "error":
+        typer.echo(
+            f"{problems} {'error' if problems == 1 else 'errors'} in {lines_n} lines; "
+            "`rules apply` would refuse."
+        )
+        raise typer.Exit(1)
+    typer.echo(f"ok: {lines_n} lines" + (" (with the warnings above)" if lines else ", nothing to fix") + ".")
+
+
+@rules_app.command("preview")
+def rules_preview(
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    as_of: AsOfOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """What `rules apply` would do, per region and per agent, in counts. Writes nothing."""
+    from .lifecycle import compile as compile_
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        rt = _read_rules(h, sid, file)
+        _ids_from_refused(rt)
+        with Store.open(shipped(store), read_only=True) as st:
+            found = _check_files(st, h, rt, widen=True, lift=())
+            if found[0] == "error":
+                typer.echo("\n".join(found[1:]))
+                _fail("The text has errors; run `edgewise rules check` for them.")
+            pv = compile_.preview(
+                st, h, rt.files, scopes=_stored_scopes(st, h, scopes), as_of=_instant(as_of)
+            )
+    except _refusals() as e:
+        _fail(str(e))
+    typer.echo(pv.report())
+    if pv.unchanged:
+        typer.echo("This is the text in force already; applying it records nothing.")
+    elif pv.widens:
+        typer.echo("This text widens: `rules apply --widen` is the owner's step for it.")
+
+
+def _ids_from_refused(rt: _RulesText) -> None:
+    """``ids from "file"`` needs the log to snapshot the file when the rules are applied, which it cannot
+    record yet; refuse rather than evaluate a line over an empty list."""
+    import re as re_
+
+    for text in rt.files.values():
+        if any(re_.match(r"[^#\n]*\bids\s+from\b", line) for line in text.splitlines()):
+            _fail('`ids from "file"` is not supported yet: the log cannot record the file. Use `id X` lines.')
+
+
+def _pin_ids(st: Store, h: Home, rt: _RulesText, lines: str, as_of: str) -> int:
+    """``--pin-ids 7,9``: write the facts home lines 7 and 9 give over the whole store as owner facts, so
+    the line reaches regions whose scope hides what it selects (a deliberate, receipted owner step)."""
+    import re as re_
+
+    from . import lifecycle
+    from .lifecycle import compile as compile_
+
+    try:
+        wanted = {int(n) for n in re_.split(r"[,\s]+", lines.strip()) if n}
+    except ValueError:
+        _fail("--pin-ids takes line numbers of the home file, like 7,9.")
+    if not wanted:
+        _fail("--pin-ids takes line numbers of the home file, like 7,9.")
+    done = compile_.owner_pass(st, rt.files, facts=compile_.owner_facts(st, h), as_of=as_of)
+    marks = []
+    for f in done.facts:
+        n = int(f.actor.rpartition(":")[2])
+        if f.origin == "home" and n in wanted:
+            marks.append(lifecycle.Mark(f.subject, f.field, f.value, f.op, f.at))
+    for n in sorted(wanted):
+        if not any(int(f.actor.rpartition(":")[2]) == n and f.origin == "home" for f in done.facts):
+            _fail(
+                f"Line {n} of the home file gives no lifecycle fact: "
+                "is it a lifecycle line that matches something?"
+            )
+    lifecycle.mark_many(h, rt.sid, marks)
+    return len(marks)
+
+
+@rules_app.command("apply")
+def rules_apply(
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    widen: WidenRulesOpt = False,
+    lift: LiftOpt = None,
+    pin_ids: Annotated[
+        str | None,
+        typer.Option(
+            "--pin-ids",
+            help="Home file line numbers, like 7,9: write what those lines match over the whole store as "
+            "your own facts, so regions that hide the selected data still get them.",
+        ),
+    ] = None,
+    as_of: AsOfOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Record the rules file: fences, the compiled scopes, and one receipted entry in the lifecycle log.
+
+    Narrowing lines apply at once. A text that gives an agent more than it had stops with its preview
+    unless you pass --widen. Lifecycle lines take effect at the next call; fences and scopes need
+    `edgewise region refresh`."""
+    from .lifecycle import compile as compile_
+
+    h = Home(home)
+    at = _instant(as_of)
+    try:
+        sid = _store_id(store)
+        rt = _read_rules(h, sid, file)
+        _ids_from_refused(rt)
+        with Store.open(shipped(store), read_only=True) as st:
+            found = _check_files(st, h, rt, widen=widen, lift=lift or ())
+            if found[0] == "error":
+                typer.echo("\n".join(found[1:]))
+                _fail("The text has errors, so nothing was applied. Fix them, or see `edgewise rules check`.")
+            stored = _stored_scopes(st, h, scopes)
+            pv = compile_.preview(st, h, rt.files, scopes=stored, as_of=at)
+        if pv.widens and not widen:
+            typer.echo(pv.report())
+            _fail(
+                "This text gives an agent more than it had, so nothing was applied. Read the lines above, "
+                "then run again with --widen."
+            )
+        with Store.open(shipped(store), read_only=not pv.fences_changed) as st:
+            done = compile_.apply(st, h, rt.files, widen=widen, scopes=stored, as_of=at)
+            pinned = _pin_ids(st, h, rt, pin_ids, at) if pin_ids else 0
+    except compile_.Widens as e:
+        typer.echo(e.preview.report())
+        _fail("This text gives an agent more than it had, so nothing was applied. Run again with --widen.")
+    except _refusals() as e:
+        _fail(str(e))
+    typer.echo(done.preview.report())
+    if done.entry is None:
+        typer.echo("Nothing changed: this is the text in force already, so nothing was recorded.")
+    else:
+        typer.echo(f"applied: log entry {done.entry.seq}, rules {done.preview.digest[:12]}")
+    if done.fences_written:
+        typer.echo(f"  fences written: {len(done.fence_rows)}")
+    for path in done.written:
+        typer.echo(f"  scope written: {path}")
+    for path in done.removed:
+        typer.echo(f"  scope removed: {path}")
+    if pinned:
+        typer.echo(f"  {pinned} facts from lines {pin_ids} written as your own, in every region")
+
+
+@rules_app.command("adopt")
+def rules_adopt(
+    folder: Annotated[
+        str, typer.Argument(help="The folder whose rules file to adopt lines from, like Work.")
+    ],
+    lines: Annotated[
+        str | None, typer.Option("--lines", help="Only these line numbers of the folder's file, like 2,4.")
+    ] = None,
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    widen: WidenRulesOpt = False,
+    home: HomeOpt = None,
+) -> None:
+    """Copy the lines a folder's own rules file holds back into your file. Adopting widens by definition,
+    so without --widen this shows the lines and what they would do, and writes nothing."""
+    import re as re_
+
+    from .lifecycle import compile as compile_
+    from .lifecycle import rules as rules_
+
+    h = Home(home)
+    name = folder if folder.startswith("folder:") else f"folder:{folder}"
+    try:
+        wanted = [int(n) for n in re_.split(r"[,\s]+", lines.strip()) if n] if lines else None
+    except ValueError:
+        _fail("--lines takes line numbers, like 2,4.")
+    try:
+        sid = _store_id(store)
+        rt = _read_rules(h, sid, file)
+        if name not in rt.files:
+            others = ", ".join(n for n in rt.files if n != HOME_FILE) or "none"
+            _fail(f"No rules file of {name} is in force. The folders with one: {others}.")
+        held = [
+            (n, t)
+            for f, n, t in compile_.held_lines(rt.files)
+            if f == name and (wanted is None or n in wanted)
+        ]
+        adopted = compile_.adopt(rt.files, name, wanted)
+        with Store.open(shipped(store), read_only=True) as st:
+            pv = compile_.preview(st, h, adopted, scopes=_stored_scopes(st, h, scopes))
+        if not held or adopted == rt.files:
+            typer.echo(
+                f"{name} holds no lines waiting for you" + (" (or you have them already)." if held else ".")
+            )
+            return
+        typer.echo(f"{name} holds {len(held)} {'line' if len(held) == 1 else 'lines'} that wait for you:")
+        for n, text in held:
+            typer.echo(f"  line {n}: {text}")
+        typer.echo(pv.report())
+        if not widen:
+            typer.echo(
+                "Nothing was written. Adopting widens by definition; run again with --widen to adopt them."
+            )
+            return
+        with Store.open(shipped(store), read_only=not pv.fences_changed) as st:
+            done = compile_.apply(st, h, adopted, widen=True, scopes=_stored_scopes(st, h, scopes))
+        from . import durable
+
+        text = adopted[HOME_FILE]
+        durable.replace(rt.path, text.encode("utf-8"))
+        assert isinstance(rules_.parse(text), rules_.Program)
+    except _refusals() as e:
+        _fail(str(e))
+    typer.echo(f"adopted: log entry {done.entry.seq if done.entry else 'none'}; your rules file is {rt.path}")
+
+
+# Lifecycle: facts, the log, proposals and path memory (spec sections 2.5, 6 and 11) ---------------------
+
+lifecycle_app = typer.Typer(no_args_is_help=True, help="The lifecycle log and what it says about an item.")
+proposals_app = typer.Typer(
+    invoke_without_command=True,
+    help="What agents proposed: list them, then `accept` or `reject` one by its number.",
+)
+app.add_typer(lifecycle_app, name="lifecycle")
+app.add_typer(proposals_app, name="proposals")
+
+
+def _life_settings(h: Home) -> Any:
+    """The resolver's settings from the home's settings file, as the walker reads them."""
+    from . import lifecycle
+    from .settings import load
+
+    s = load(home=h.root)
+    return lifecycle.LifeSettings(
+        note_marks=s.get_str("lifecycle.note_marks"),  # type: ignore[arg-type]
+        redirect_max_steps=s.get_int("lifecycle.redirect_max_steps"),
+        same_as=s.get_bool("aliases.same_as"),
+        pins=s.get_bool("pins.enabled"),
+        conflicts=s.get_bool("conflicts.enabled"),
+        shortcuts=s.get_bool("shortcuts.enabled"),
+    )
+
+
+def _who(f: Any) -> str:
+    """Where a fact came from, as the owner reads it."""
+    if f.source == "owner":
+        return "you"
+    if f.source == "rule":
+        line = f.actor.rpartition(":")[2]
+        file = "" if f.origin in ("", "home") else f" of {f.origin}"
+        return f"rules line {line}{file}"
+    if f.source == "note":
+        return f"the note {f.origin or f.actor}"
+    if f.source == "export":
+        return "an export"
+    return f"agent {f.actor} (a proposal)"
+
+
+def _fact_text(f: Any) -> str:
+    what = f"{f.op} {f.field}" + (f" {f.value}" if f.value else "")
+    when = f", from {f.at}" if f.at else ""
+    return f"{_who(f)}: {what}{when}"
+
+
+def _owner_rule_facts(st: Store, h: Home, files: Any, at: str) -> list[Any]:
+    from .lifecycle import compile as compile_
+
+    if not files:
+        return []
+    return list(compile_.owner_pass(st, files, facts=compile_.owner_facts(st, h), as_of=at).facts)
+
+
+def _facts_about(st: Store, h: Home, sid: str, item: str, at: str) -> list[Any]:
+    """Every fact about one item, from every source, in source order: the store's, the log's (the owner's
+    and the agents' proposals) and what the rules in force say over the whole store."""
+    from . import lifecycle
+    from .lifecycle.log import read as read_log
+
+    stored = [f for f in lifecycle.store_facts(st, frozenset({item})) if f.subject == item]
+    state = read_log(h, sid)
+    logged = [f for f in (e.fact() for e in state.entries) if f is not None and f.subject == item]
+    in_force = lifecycle.applied_rules(h, sid, state)
+    ruled = [
+        f for f in _owner_rule_facts(st, h, in_force.files if in_force else None, at) if f.subject == item
+    ]
+    return [*stored, *ruled, *logged]
+
+
+def _show_item(st: Store, h: Home, sid: str, item: str, at: str) -> None:
+    from . import lifecycle
+
+    facts = _facts_about(st, h, sid, item, at)
+    if not facts:
+        typer.echo("  no fact says anything about it: it is live, with no badge.")
+        return
+    for w in lifecycle.explain(facts, at, _life_settings(h)):
+        head = f"  {w.field}: {w.value if w.value is not None else '(none)'}"
+        typer.echo(head)
+        for f in sorted(w.facts, key=lambda f: (-f.rank, f.seq)):
+            mark = "  <- decides" if w.fact is not None and f is w.fact else ""
+            typer.echo(f"      {_fact_text(f)}{mark}")
+
+
+def _stored_region_views(
+    st: Store, h: Home, scopes: Path, item: str, at: str, only: str | None
+) -> list[tuple[Any, Any]]:
+    """The regions that hold ``item`` as a member, each with its view at ``at``."""
+    from . import lifecycle
+    from .lifecycle import RegionContext
+
+    ls = _life_settings(h)
+    out = []
+    for scope in _stored_scopes(st, h, scopes):
+        if only is not None and not scope.region_id.startswith(only):
+            continue
+        ctx = RegionContext.open(st, scope)
+        if item in ctx.members:
+            out.append((ctx, lifecycle.resolve(st, scope, h, at, settings=ls)))
+    return out
+
+
+def _view_line(view: Any, item: str) -> str:
+    from .lifecycle import LifeView
+
+    if view is LifeView.EMPTY:
+        return "live, no badge"
+    parts = []
+    if view.is_outdated(item):
+        since = view.outdated[item]
+        parts.append(f"outdated{f' since {since}' if since else ''}")
+        r = view.succ.get(item)
+        parts.append(f"replaced by {r.to}" if r else "no successor in this region")
+    else:
+        parts.append("live")
+    if item in view.tier:
+        parts.append(f"badge {view.tier[item]}")
+    if item in view.decision:
+        parts.append("a decision")
+    if item in view.tags:
+        parts.append(f"tags: {', '.join(sorted(view.tags[item]))}")
+    names = sorted(a for a, ids in view.aliases.items() if item in ids)
+    if names:
+        parts.append(f"also called: {', '.join(names)}")
+    if item in view.same_as:
+        parts.append(f"the same as {view.same_as[item]}")
+    topics = sorted(t for t, i in view.pins.items() if i == item)
+    if topics:
+        parts.append(f"pinned for: {', '.join(topics)}")
+    flagged = sorted({b if a == item else a for a, b in view.conflicts if item in (a, b)})
+    if flagged:
+        parts.append(f"disagrees with: {', '.join(flagged)}")
+    return "; ".join(parts)
+
+
+@lifecycle_app.command("show")
+def lifecycle_show(
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    region_id: Annotated[
+        str | None, typer.Option("--region", help="Only this region (an id or the start of one).")
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    as_of: AsOfOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every fact about an item, which one wins and why, and what each region shows of it."""
+    h = Home(home)
+    at = _instant(as_of)
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            _need_items(st, item)
+            typer.echo(f"{item}  (as of {at})")
+            _show_item(st, h, st.meta.store_id, item, at)
+            seen = _stored_region_views(st, h, scopes, item, at, region_id)
+            if not seen:
+                typer.echo("  no stored region holds it" + (f" under {region_id}." if region_id else "."))
+            for ctx, view in seen:
+                users = _users(h, st, ctx.id)
+                typer.echo(
+                    f"  in region {ctx.id} ({', '.join(users) or 'no grant'}): {_view_line(view, item)}"
+                )
+    except _refusals() as e:
+        _fail(str(e))
+
+
+@lifecycle_app.command("verify")
+def lifecycle_verify(store: StoreOpt = Path("data/demo.rl"), home: HomeOpt = None) -> None:
+    """Replay the lifecycle log: the hash chain, its signed head, and a receipt for every entry. Exits 1
+    on any problem. A walker refuses to open on a log that does not verify."""
+    from . import lifecycle
+    from .lifecycle.log import read as read_log
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        problems = lifecycle.verify(h, sid)
+        count = 0 if problems else len(read_log(h, sid).entries)
+    except _refusals() as e:
+        _fail(str(e))
+    if problems:
+        for line in problems:
+            typer.echo(line)
+        typer.echo(
+            f"The lifecycle log does not verify ({len(problems)} problem{'s' * (len(problems) != 1)})."
+        )
+        raise typer.Exit(1)
+    if not count:
+        typer.echo("The lifecycle log is empty: nothing has been marked, applied or proposed.")
+        return
+    typer.echo(
+        f"The lifecycle log verifies: {count} entries, the head is signed, every entry has its receipt."
+    )
+
+
+@rules_app.command("show")
+def rules_show(
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    as_of: AsOfOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every rules line and every fact that touches one item, and which one wins."""
+    from . import lifecycle
+
+    h = Home(home)
+    at = _instant(as_of)
+    try:
+        sid = _store_id(store)
+        with Store.open(shipped(store), read_only=True) as st:
+            _need_items(st, item)
+            in_force = lifecycle.applied_rules(h, sid)
+            typer.echo(f"{item}  (as of {at}, rules {in_force.digest[:12] if in_force else 'none applied'})")
+            if in_force is not None:
+                touching = [f for f in _owner_rule_facts(st, h, in_force.files, at) if f.subject == item]
+                for f in touching:
+                    typer.echo(f"  line {f.actor.rpartition(':')[2]}: {_fact_text(f).split(': ', 1)[1]}")
+                if not touching:
+                    typer.echo("  no rules line touches it.")
+            _show_item(st, h, sid, item, at)
+    except _refusals() as e:
+        _fail(str(e))
+
+
+def _state_word(p: Any) -> str:
+    return {"open": "open", "accepted": "accepted", "rejected": "rejected"}[p.state]
+
+
+@proposals_app.callback()
+def proposals_list(
+    ctx: typer.Context,
+    show_all: Annotated[bool, typer.Option("--all", help="Also list the ones already answered.")] = False,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    home: HomeOpt = None,
+) -> None:
+    """List what agents proposed. A proposal changes nothing until you accept it."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from . import lifecycle
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        shown = [p for p in lifecycle.proposals(h, sid) if show_all or p.state == "open"]
+        for p in shown:
+            e = p.entry
+            what = f"{e.field} {e.value}" if e.value else e.field
+            typer.echo(f"{e.seq:>4}  {_state_word(p):<8}  {e.actor}  {e.subject}  {what}  ({e.recorded})")
+        if not shown:
+            typer.echo("No open proposals." if not show_all else "No proposals.")
+        else:
+            typer.echo("`edgewise proposals accept N` makes one your own word; `reject N` closes it.")
+        _list_learned_shortcuts(h, store, scopes)
+    except _refusals() as e:
+        _fail(str(e))
+
+
+def _list_learned_shortcuts(h: Home, store: Path, scopes: Path) -> None:
+    """Chain patterns agents used again and again, which you may write into the rules as a shortcut."""
+    from . import pathmem
+
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            key = pathmem.derive_key(h.store_secret(st.meta.store_id))
+            for scope in _stored_scopes(st, h, scopes):
+                found = region.load(st, scope.region_id)
+                if found is None:
+                    continue
+                for p in pathmem.proposals(h.root, found.id, key=key, members_digest=found.members_digest):
+                    who = ", ".join(p.agents)
+                    typer.echo(
+                        f"shortcut  {p.pattern}  used by {who} in {found.id}; add it to your rules to adopt"
+                    )
+    except (GrantError, pathmem.PathMemoryError):
+        return  # no secret yet, or nothing was ever remembered: no shortcut to offer
+
+
+def _answer_proposal(seq: int, store: Path, home: Path | None, *, accept: bool) -> None:
+    from . import lifecycle
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        if accept:
+            fact = lifecycle.accept(h, sid, seq)
+            typer.echo(
+                f"accepted {seq}: {fact.subject}: {fact.field} {fact.value}".rstrip() + " is now your word."
+            )
+        else:
+            lifecycle.reject(h, sid, seq)
+            typer.echo(f"rejected {seq}: nothing changed.")
+    except _refusals() as e:
+        _fail(str(e))
+
+
+@proposals_app.command("accept")
+def proposals_accept(
+    seq: Annotated[int, typer.Argument(help="The proposal's number.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Make a proposal your own word: the log records your fact, citing the proposal."""
+    _answer_proposal(seq, store, home, accept=True)
+
+
+@proposals_app.command("reject")
+def proposals_reject(
+    seq: Annotated[int, typer.Argument(help="The proposal's number.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Close a proposal. Nothing changes."""
+    _answer_proposal(seq, store, home, accept=False)
+
+
+@memory_app.command("show")
+def memory_show(
+    agent: Annotated[str, typer.Argument(help="The agent's name.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """What an agent's path memory holds, in counts: items, chain patterns and tiles. Never the questions."""
+    from . import pathmem
+
+    h = Home(home)
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            key = pathmem.derive_key(h.store_secret(st.meta.store_id))
+            rows = []
+            for r in region.all_regions(st):
+                path = h.root / pathmem.DIR_NAME / agent / f"{r.id}.json"
+                if not path.is_file():
+                    continue
+                status, state = pathmem._read(
+                    path, agent, r.id, key
+                )  # counts only: it never rewrites the file
+                rows.append((r.id, status, state))
+    except (GrantError, StoreError, pathmem.PathMemoryError) as e:
+        _fail(str(e))
+    if not rows:
+        typer.echo(f"{agent} remembers nothing.")
+        return
+    for rid, status, state in rows:
+        if status != "ok" or state is None:
+            typer.echo(f"{rid}  the file does not verify; it is reset the next time {agent} asks")
+        else:
+            typer.echo(
+                f"{rid}  {len(state.items)} items, {len(state.patterns)} patterns, {len(state.tiles)} tiles"
+            )
+
+
+@memory_app.command("clear")
+def memory_clear(
+    agent: Annotated[str, typer.Argument(help="The agent's name.")],
+    region_id: Annotated[str | None, typer.Option("--region", help="Only this region.")] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Forget what an agent's path memory holds: all of it, or one region's."""
+    from . import pathmem
+
+    h = Home(home)
+    try:
+        if region_id is None:
+            removed = pathmem.clear_agent(h.root, agent)
+        else:
+            folder = h.root / pathmem.DIR_NAME / agent
+            others = {p.stem for p in folder.glob("*.json")} - {region_id} if folder.is_dir() else set()
+            removed = pathmem.retain_regions(h.root, agent, others)
+    except pathmem.PathMemoryError as e:
+        _fail(str(e))
+    where = f" in {region_id}" if region_id else ""
+    typer.echo(f"{agent}: {removed} remembered {'region' if removed == 1 else 'regions'} cleared{where}.")
 
 
 register_bench_v2(bench_app)

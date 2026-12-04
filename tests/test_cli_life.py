@@ -7,6 +7,7 @@ name himself.
 
 from __future__ import annotations
 
+import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -16,7 +17,7 @@ from unittest import mock
 import pytest
 from typer.testing import CliRunner
 
-from edgewise import Home, Store, lifecycle, region
+from edgewise import Home, Store, lifecycle, pathmem, region
 from edgewise.cli import app
 from edgewise.grants import grant_for_store
 from edgewise.scope import Scope, compile_scope
@@ -304,3 +305,240 @@ def test_a_log_that_does_not_verify_refuses_every_write(run: Run, store: Path, h
     log.write_bytes(log.read_bytes().replace(b"outdated", b"live"))
     out = run("mark", T2, "outdated", code=1)
     assert out.strip() == lifecycle.NOT_VERIFIED
+
+
+# The rules file -----------------------------------------------------------------------------------------
+
+RULES = f"""# Atlas, December 2026.
+outdated id {T1} replaced-by {T2} on 2026-11-03
+badge truth id {DOC}
+tag q4 id {T5}
+"""
+
+
+def write_rules(home: Path, store: Path, text: str) -> Path:
+    path = home / "rules" / f"{store_id(store)}.rules"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def audit_kinds(home: Path) -> list[str]:
+    path = Home(home).audit_path
+    if not path.exists():
+        return []
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return [r["decision"] for r in rows if r.get("tool_name") == "lifecycle"]
+
+
+def test_rules_check_reads_and_writes_nothing(run: Run, store: Path, home: Path) -> None:
+    write_rules(home, store, RULES)
+    assert run("rules", "check") == "ok: 3 lines, nothing to fix.\n"
+    assert not entries(home, store)
+
+
+def test_rules_check_names_the_line_and_exits_1(run: Run, store: Path, home: Path) -> None:
+    write_rules(home, store, f'outdated folderr "a"\nbadge truth id {DOC}\n')
+    out = run("rules", "check", code=1)
+    assert "error: line 1" in out
+    assert "folderr" in out
+    assert out.strip().endswith("`rules apply` would refuse.")
+
+
+def test_rules_check_with_no_file_says_where_to_write_it(run: Run, store: Path, home: Path) -> None:
+    out = run("rules", "check", code=1)
+    assert f"{store_id(store)}.rules" in out
+    assert "Traceback" not in out
+
+
+def test_rules_preview_counts_per_region_and_writes_nothing(
+    run: Run, store: Path, home: Path, atl: Any, tmp_path: Path
+) -> None:
+    write_rules(home, store, RULES)
+    out = run("rules", "preview", "--scopes", str(tmp_path / "none"))
+    assert out.startswith("rules ")
+    assert not entries(home, store)
+    assert audit_kinds(home) == []
+
+
+def test_rules_apply_records_one_entry_and_the_lifecycle_follows(
+    run: Run, store: Path, home: Path, atl: Any, tmp_path: Path
+) -> None:
+    write_rules(home, store, RULES)
+    scopes = tmp_path / "scopes"
+    scopes.mkdir()
+    shutil.copy(tmp_path / "atl.toml", scopes / "atl.toml")
+    out = run("rules", "apply", "--scopes", str(scopes))
+    assert "1 newly outdated" in out
+    assert "applied: log entry 1, rules " in out
+    view = atl(home)
+    assert view.is_outdated(T1)
+    assert view.succ[T1] == lifecycle.Redirect(T2, "2026-11-03")
+    assert view.tier[DOC] == "truth"
+    assert [(e.kind, e.field) for e in entries(home, store)] == [("RULES", "rules")]
+    assert audit_kinds(home) == ["RULES"]
+    again = run("rules", "apply", "--scopes", str(scopes))
+    assert "Nothing changed" in again
+    assert len(entries(home, store)) == 1
+    assert lifecycle.verify(Home(home), store_id(store)) == []
+
+
+def test_a_widening_text_stops_with_its_preview_until_widen(
+    run: Run, store: Path, home: Path, tmp_path: Path
+) -> None:
+    run("agent", "add", "claude", store_opt=False)
+    write_rules(home, store, "agent claude sees label Ticket\n")
+    out = run("rules", "apply", code=1)
+    assert "widens: " in out
+    assert "nothing was applied" in out
+    assert not entries(home, store)
+    done = run("rules", "apply", "--widen")
+    assert "applied: log entry 1" in done
+    assert (home / "scopes" / "rules" / "claude.toml").is_file()
+    assert "scope written" in done
+
+
+def test_a_private_line_writes_its_fence_and_says_to_refresh(run: Run, store: Path, home: Path) -> None:
+    write_rules(home, store, f"private id {T5}\n")
+    out = run("rules", "apply")
+    assert "fences written: 1" in out
+    with Store.open(store, read_only=True) as st:
+        assert st.fenced_ids() == {T5}
+
+
+def test_pin_ids_writes_what_a_line_matches_as_the_owners_own_facts(
+    run: Run, store: Path, home: Path, atl: Any
+) -> None:
+    write_rules(home, store, f"outdated id {T1}\ntag q4 id {T5}\n")
+    out = run("rules", "apply", "--pin-ids", "1,2")
+    assert "2 facts from lines 1,2 written as your own, in every region" in out
+    owner = [(e.kind, e.subject, e.field, e.value) for e in entries(home, store) if e.kind == "MARK"]
+    assert owner == [("MARK", T1, "status", "outdated"), ("MARK", T5, "tag", "q4")]
+    assert audit_kinds(home) == ["RULES", "MARK"]
+
+
+def test_pin_ids_refuses_a_line_that_gives_nothing(run: Run, store: Path, home: Path) -> None:
+    write_rules(home, store, f"outdated id {T1}\n")
+    out = run("rules", "apply", "--pin-ids", "7", code=1)
+    assert "Line 7 of the home file gives no lifecycle fact" in out
+
+
+def test_ids_from_is_refused_rather_than_read_as_empty(run: Run, store: Path, home: Path) -> None:
+    write_rules(home, store, 'outdated ids from "old.txt"\n')
+    out = run("rules", "apply", code=1)
+    assert "`ids from" in out
+    assert not entries(home, store)
+
+
+def test_adopt_shows_held_lines_and_widens_only_with_widen(run: Run, store: Path, home: Path) -> None:
+    sid = store_id(store)
+    lifecycle.record_rules(
+        Home(home), sid, {"folder:Work": f"outdated id {T1}\nbadge truth id {DOC}\n", "home": ""}
+    )
+    write_rules(home, store, "")
+    shown = run("rules", "adopt", "Work")
+    assert f"line 2: badge truth id {DOC}" in shown
+    assert "Nothing was written." in shown
+    assert len(entries(home, store)) == 1
+    done = run("rules", "adopt", "Work", "--lines", "2", "--widen")
+    assert "adopted: log entry 2" in done
+    text = (home / "rules" / f"{sid}.rules").read_text()
+    assert "# adopted from folder:Work" in text
+    assert f"badge truth id {DOC}" in text
+    assert f"outdated id {T1}" not in text  # only the line asked for
+
+
+# Facts, the log, proposals and path memory ------------------------------------------------------------
+
+
+def test_lifecycle_show_lists_every_fact_the_winner_and_each_region(
+    run: Run, store: Path, home: Path, atl: Any, tmp_path: Path
+) -> None:
+    write_rules(home, store, f"outdated id {T1} on 2026-11-01\n")
+    scopes = tmp_path / "scopes"
+    scopes.mkdir()
+    shutil.copy(tmp_path / "atl.toml", scopes / "atl.toml")
+    run("rules", "apply", "--scopes", str(scopes))
+    run("mark", T1, "live")
+    out = run("lifecycle", "show", T1, "--scopes", str(scopes), "--as-of", AS_OF)
+    lines = out.splitlines()
+    assert lines[0] == f"{T1}  (as of {AS_OF}T00:00:00Z)"
+    assert "  status: live" in lines
+    assert any(line.endswith("you: set status live  <- decides") for line in lines)
+    assert any("rules line 1: set status outdated, from 2026-11-01" in line for line in lines)
+    assert any(line.startswith("  in region atl@") and line.endswith(": live, no badge") for line in lines)
+    only = run("lifecycle", "show", T1, "--scopes", str(scopes), "--region", "nope")
+    assert "no stored region holds it under nope." in only
+
+
+def test_lifecycle_show_of_an_item_nothing_touches(run: Run) -> None:
+    out = run("lifecycle", "show", T5)
+    assert "no fact says anything about it: it is live, with no badge." in out
+    assert run("lifecycle", "show", "Ticket:NOPE-1", code=1).startswith("No item 'Ticket:NOPE-1'")
+
+
+def test_rules_show_names_the_line_and_the_winner(run: Run, store: Path, home: Path) -> None:
+    write_rules(home, store, f"outdated id {T1} on 2026-11-01\nbadge truth id {T1}\n")
+    run("rules", "apply")
+    run("mark", T1, "badge", "verified")
+    out = run("rules", "show", T1, "--as-of", AS_OF)
+    assert "  line 1: set status outdated, from 2026-11-01" in out
+    assert "  line 2: set tier truth" in out
+    assert "  tier: verified" in out  # the owner's word beats the rule
+    assert "you: set tier verified  <- decides" in out
+
+
+def test_lifecycle_verify_says_ok_empty_and_what_broke(run: Run, store: Path, home: Path) -> None:
+    assert "is empty" in run("lifecycle", "verify")
+    run("mark", T1, "outdated")
+    assert run("lifecycle", "verify") == (
+        "The lifecycle log verifies: 1 entries, the head is signed, every entry has its receipt.\n"
+    )
+    log = lifecycle.log.log_path(Home(home), store_id(store))
+    log.write_bytes(log.read_bytes().replace(b"outdated", b"live"))
+    out = run("lifecycle", "verify", code=1)
+    assert "does not verify (" in out
+    assert "Traceback" not in out
+
+
+def test_proposals_list_accept_and_reject(run: Run, store: Path, home: Path, atl: Any) -> None:
+    sid = store_id(store)
+    lifecycle.propose(Home(home), sid, "mira", T1, "status", "outdated")
+    lifecycle.propose(Home(home), sid, "mira", T5, "tag", "stale")
+    listed = run("proposals").splitlines()
+    assert listed[0].split()[:4] == ["1", "open", "mira", T1]
+    assert listed[1].split()[:4] == ["2", "open", "mira", T5]
+    assert "accept N" in listed[-1]
+    assert not atl(home).is_outdated(T1)  # inert until accepted
+    assert run("proposals", "accept", "1") == f"accepted 1: {T1}: status outdated is now your word.\n"
+    assert atl(home).is_outdated(T1)
+    assert run("proposals", "reject", "2") == "rejected 2: nothing changed.\n"
+    assert T5 not in atl(home).tags
+    assert run("proposals") == "No open proposals.\n"
+    again = run("proposals", "--all").splitlines()
+    assert [row.split()[1] for row in again[:2]] == ["accepted", "rejected"]
+    refused = run("proposals", "accept", "1", code=1)
+    assert refused.strip() == "There is no open proposal 1."
+
+
+def test_memory_show_and_clear_per_agent(run: Run, store: Path, home: Path, atl: Any) -> None:
+    h = Home(home)
+    with Store.open(store, read_only=True) as st:
+        (r,) = (r for r in region.all_regions(st) if r.scope == "atl")
+        sid = st.meta.store_id
+        members = frozenset(region.members(st, r.id))
+    lifecycle.mark(h, sid, T1, "tag", "x", op="add")  # makes the store secret
+    key = pathmem.derive_key(h.store_secret(sid))
+    for agent in ("mira", "dex"):
+        m = pathmem.PathMemory.open(
+            h.root, agent, r.id, key=key, members_digest=r.members_digest, live=members
+        )
+        m.record("q1", items=[T1, T2])
+    assert run("memory", "show", "mira") == f"{r.id}  2 items, 0 patterns, 0 tiles\n"
+    assert run("memory", "show", "nobody") == "nobody remembers nothing.\n"
+    assert run("memory", "clear", "mira", "--region", r.id, store_opt=False) == (
+        f"mira: 1 remembered region cleared in {r.id}.\n"
+    )
+    assert run("memory", "show", "mira") == "mira remembers nothing.\n"
+    assert run("memory", "show", "dex").startswith(r.id)  # another agent's memory is untouched
+    assert run("memory", "clear", "dex", store_opt=False) == "dex: 1 remembered region cleared.\n"
