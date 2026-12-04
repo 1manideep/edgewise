@@ -417,9 +417,11 @@ except = ['folder "Work/Clients/**"']
   overrides them in order.
 - **Members** are the items of the allowed labels that match an `any` line and no `except`, minus every fence.
   An `except` that every line shares is written once; otherwise each line keeps its own.
-- **`private` lines become fences.** Every region subtracts a fence, hand-written scopes too, unless an
-  `agent ... sees private` line names the same selector. That line's selector goes in the scope's
-  `private = [...]` list.
+- **`private` lines become fences.** A fence is a wall in every region, hand-written scopes too, unless an
+  `agent ... sees private` line names the same selector (that line's selector goes in the scope's
+  `private = [...]` list). A fenced item is never a member and never a step: a region with a start walks
+  as if the item were absent, so what it reaches only through a fenced item stays out too, and a depth
+  counts the steps around it. A fence only ever takes members away.
 
 ```rules
 private folder "Leadership/**"
