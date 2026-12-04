@@ -1,9 +1,11 @@
 """``connect.join`` stops its searches early and still answers exactly as full searches do.
 
 The join used to run one full bounded search per anchor and keep the nodes they all settle. It now runs
-the anchor with the fewest links first and stops each later search once it has settled every node the
-earlier ones share (``reach(until=...)``), and gives up as soon as they share none. On the 1M-item Stack
-Exchange world that took one three-anchor question through a busy Tag from 170 s to under 10 s. This file
+the anchor with the fewest links first, keeps only the nodes a chain may meet at, stops a middle search
+once it has settled every one of them, stops the last search once none it has yet to settle could beat
+the cheapest meeting it has, and gives up as soon as none is left. On the 1M-item Stack Exchange world
+the first two steps took one three-anchor question through a busy Tag from 170 s to under 10 s; the last
+one stops a busy anchor's search even when the quiet anchors share nodes it never reaches. This file
 proves it changes no answer:
 
 1. **The reference.** ``reach`` and ``join`` as they were before the change (commit e9b216a) are carried
@@ -12,11 +14,11 @@ proves it changes no answer:
    a scope rule, two halves that share nothing, the lifecycle's mask, overlay, lens and shortcuts, history
    mode, a type filter, and 2 to 4 anchors that may repeat), the new ``join`` returns exactly the
    reference's chains: the same meeting node, nodes, steps, costs and order, or None when it does.
-3. **A stopped search is the full search cut short.** ``reach(until=...)`` returns the full search's first
-   nodes in settling order, up to the last node it waits for, each with the full search's cost and step
-   back; when it cannot settle them all, it is the full search.
+3. **A stopped search is the full search cut short.** ``reach(stop=...)`` asks about the full search's
+   nodes in its settling order, each with its cost, and returns those it asked about, each with the full
+   search's cost and step back; when the answer is never yes, it is the full search.
 4. **It reads less.** The new join never reads more rows than the reference, and on a busy Tag it reads a
-   fraction of them (counted), so a change that undoes the early stop fails here.
+   fraction of them (counted), so a change that undoes either early stop fails here.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ import itertools
 import subprocess
 import zlib
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -363,11 +365,34 @@ def test_join_answers_exactly_as_the_full_searches_did(case: Case) -> None:
 # 3. A stopped search is the full search cut short ---------------------------------------------------------
 
 
+def _rule(kind: str, nodes: frozenset[int], limit: int) -> Callable[[int, int], bool]:
+    """Some ways to stop a search: never, at the first of ``nodes`` it settles, at the first node half
+    way to the bound, or (the join's) once it has settled all of ``nodes``."""
+    if kind == "first of":
+        return lambda u, d: u in nodes
+    if kind == "half way":
+        return lambda u, d: d >= limit // 2
+    if kind == "all of":
+        return connect._settles_all(dict.fromkeys(nodes, 0))
+    return lambda u, d: False
+
+
+class Asked:
+    """A ``stop`` that keeps every question it is asked, as ((cost, node), its answer)."""
+
+    def __init__(self, rule: Callable[[int, int], bool]) -> None:
+        self.rule = rule
+        self.said: list[tuple[tuple[int, int], bool]] = []
+
+    def __call__(self, u: int, d: int) -> bool:
+        yes = self.rule(u, d)
+        self.said.append(((d, u), yes))
+        return yes
+
+
 @MAIN
 @given(cases(), st.data())
-def test_a_stopped_search_is_the_full_search_cut_after_the_last_node_it_waits_for(
-    case: Case, data: st.DataObject
-) -> None:
+def test_a_stopped_search_is_the_full_search_cut_where_it_stops(case: Case, data: st.DataObject) -> None:
     n = len(case.g.ids)
     for name, g in case.graphs():
         s = data.draw(st.integers(0, n - 1))
@@ -375,21 +400,31 @@ def test_a_stopped_search_is_the_full_search_cut_after_the_last_node_it_waits_fo
         limit = data.draw(st.sampled_from((g.ceiling, g.ceiling + 2 * max(g.h), 4000, 0, INF)))
         hops = data.draw(st.integers(0, 6))
         dist, pred = REF.reach(g, s, limit, hops, case.types, history=history)
-        until = data.draw(
+        nodes = data.draw(
             st.one_of(
-                st.none(),
                 st.frozensets(st.integers(0, n - 1)),  # may hold nodes the full search never settles
-                st.frozensets(st.sampled_from(sorted(dist)), min_size=1) if dist else st.none(),
+                st.frozensets(st.sampled_from(sorted(dist)), min_size=1) if dist else st.just(frozenset()),
             )
         )
-        got, got_pred = connect.reach(g, s, limit, hops, case.types, history=history, until=until)
-        if until and until.issubset(dist):
-            # Every link costs at least 1000, so the full search settles nodes in (cost, node) order.
-            last = max((dist[x], x) for x in until)
-            assert got == {x: d for x, d in dist.items() if (d, x) <= last}, name
+        kind = data.draw(st.sampled_from(("never", "first of", "half way", "all of")))
+        stop = Asked(_rule(kind, nodes, limit))
+        got, got_pred = connect.reach(g, s, limit, hops, case.types, history=history, stop=stop)
+        # Every link costs at least 1000, so the full search settles nodes in (cost, node) order.
+        settled = sorted((d, x) for x, d in dist.items())
+        said = stop.said
+        asked = [k for k, _ in said]
+        assert asked == settled[: len(asked)], name
+        assert not any(yes for _, yes in said[:-1]), name
+        if said and said[-1][1]:
+            assert got == {x: d for d, x in asked}, name
             assert {x: pred[x] for x in got} == {x: got_pred[x] for x in got}, name
         else:
+            assert asked == settled, name
             assert (got, got_pred) == (dist, pred), name
+        if kind == "all of" and nodes and nodes <= dist.keys():
+            assert asked[-1] == max((dist[x], x) for x in nodes), name  # stops at the last of them
+        elif kind == "all of" and nodes:
+            assert asked == settled, name  # one it never settles: it runs to its end
 
 
 # 4. It reads less -----------------------------------------------------------------------------------------
@@ -397,11 +432,12 @@ def test_a_stopped_search_is_the_full_search_cut_after_the_last_node_it_waits_fo
 TAG = "Tag:rejection"
 
 
-def _busy_tag(questions: int = 200, *, apart: bool = False) -> RegionGraph:
+def _busy_tag(questions: int = 200, *, apart: bool = False, trail: int = 0) -> RegionGraph:
     """A Stack Exchange corner: a Tag on ``questions`` questions, each but the first written by its own
     author and answered twice, every answer by its own author. Two quiet people meet the Tag at the first
     question: "anything" wrote it and "default" reviewed it (with ``apart``, "default" only cites a doc of
-    their own, so the two share nothing)."""
+    their own, so the two share nothing). With ``trail``, both also cite the first of a line of that many
+    docs, each citing the next."""
     links: list[tuple[str, str, str]] = [("Question:q000", "TAGGED", TAG)]
     for q in range(1, questions):
         qid = f"Question:q{q:03d}"
@@ -417,6 +453,9 @@ def _busy_tag(questions: int = 200, *, apart: bool = False) -> RegionGraph:
         if apart
         else ("Question:q000", "REVIEWED_BY", "Person:default")
     )
+    if trail:
+        links += [("Person:anything", "CITES", "Doc:d000"), ("Person:default", "CITES", "Doc:d000")]
+    links += [(f"Doc:d{k - 1:03d}", "CITES", f"Doc:d{k:03d}") for k in range(1, trail)]
     ids = sorted({x for a, _, b in links for x in (a, b)})
     return RegionGraph.build(ids, Region.label_of, links, lambda *_: True)
 
@@ -463,12 +502,36 @@ def test_a_search_waiting_for_one_node_stops_the_moment_it_settles() -> None:
     tag, q0 = g.index[TAG], g.index["Question:q000"]
     full, _ = connect.reach(g, tag, INF, 6)
     rows.reads.clear()
-    dist, pred = connect.reach(g, tag, INF, 6, until={q0})
+    dist, pred = connect.reach(g, tag, INF, 6, stop=connect._settles_all({q0: 0}))
     assert dist == {tag: 0, q0: full[q0]}  # q000 is the Tag's cheapest neighbour (fewest links)
     step = pred[q0]
     assert step is not None
     assert step[0] == tag
     assert rows.reads == Counter({tag: 1})
+
+
+def test_a_busy_tag_stops_even_when_the_quiet_anchors_share_nodes_it_never_reaches() -> None:
+    g = _busy_tag(trail=6)
+    tag, anything, default = (g.index[x] for x in (TAG, "Person:anything", "Person:default"))
+    anchors = [tag, anything, default]
+    # The quiet anchors share the far end of the trail, which the Tag's search never settles (past its
+    # hop cap), so a Tag search that waited for every shared node would run to its very end.
+    limit = g.ceiling + 2 * max(g.h[a] for a in anchors)
+    quiet = [set(REF.reach(g, a, limit, g.p.hops)[0]) for a in (anything, default)]
+    far = (quiet[0] & quiet[1]) - set(REF.reach(g, tag, limit, g.p.hops)[0])
+    assert {g.ids[x] for x in far} >= {"Doc:d004", "Doc:d005"}
+    mine, mine_rows = counted(g)
+    theirs, their_rows = counted(g)
+    got = connect.join(mine, anchors)
+    assert got == REF.join(theirs, anchors)
+    assert got is not None
+    assert g.ids[got[0].nodes[-1]] == "Question:q000"
+    # The last search stops once no shared node it has yet to settle could meet more cheaply than q000:
+    # before a single answer, as when the quiet anchors share only what the Tag reaches.
+    read = sum(mine_rows.reads.values())
+    full = sum(their_rows.reads.values())
+    assert read * 5 <= full, (read, full)
+    assert not any(g.ids[u].startswith("Answer:") for u in mine_rows.reads)
 
 
 # Plain cases ----------------------------------------------------------------------------------------------

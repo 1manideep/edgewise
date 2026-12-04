@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence, Set
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -539,18 +539,18 @@ def reach(
     types: frozenset[str] | None = None,
     *,
     history: bool = False,
-    until: Set[int] | None = None,
+    stop: Callable[[int, int], bool] | None = None,
 ) -> tuple[dict[int, int], dict[int, Step | None]]:
     """Every node within ``limit`` of ``s`` (at most ``max_hops`` links), with its cost and its step back.
     Under a mask, a masked ``s`` reaches nothing and no masked member is reached.
 
-    With ``until``, the search stops as soon as it has settled every node of ``until``, and returns the
+    The search settles nodes cheapest first (every link costs more than nothing). With ``stop``, it asks
+    ``stop(node, cost)`` after settling each node and ends there when the answer is yes, returning the
     nodes settled so far, each with exactly the cost and step back the full search gives it. That holds
     because up to the stop it takes the very same steps as the full search, and the full search never
     changes a settled node again (it skips settled nodes), so neither a settled node nor any node on its
-    chain back to ``s`` (all settled before it) can change after the stop. A node of ``until`` the full
-    search never settles keeps the search running to its end; an empty ``until`` stops nothing. Read the
-    step backs of returned nodes only: those of nodes not settled are cut short."""
+    chain back to ``s`` (all settled before it) can change after the stop. Read the step backs of returned
+    nodes only: those of nodes not settled are cut short."""
     if history:
         g = g.for_history()
     if g.alive is not None and not g.alive[s]:
@@ -562,8 +562,6 @@ def reach(
     hops = {s: 0}
     done: set[int] = set()
     heap = [(0, s)]
-    wait = until or None  # the nodes whose settling stops the search; None: nothing stops it early
-    left = len(wait) if wait is not None else 0  # how many of them are not settled yet
     while heap:
         d, u = heapq.heappop(heap)
         if u in done or d != dist[u]:
@@ -571,10 +569,8 @@ def reach(
         if d > limit:
             break
         done.add(u)
-        if wait is not None and u in wait:
-            left -= 1
-            if left == 0:
-                break
+        if stop is not None and stop(u, d):
+            break
         if p.hub_doors and hub[u] and u != s:
             continue
         if hops[u] >= max_hops:
@@ -592,43 +588,88 @@ def reach(
     return {x: d for x, d in dist.items() if x in done}, pred
 
 
+def _settles_all(nodes: Mapping[int, int]) -> Callable[[int, int], bool]:
+    """A ``stop`` for ``reach``: yes once it has settled every node of ``nodes``. A node it never settles
+    keeps it running to its end."""
+    left = len(nodes)
+
+    def stop(u: int, d: int) -> bool:
+        nonlocal left
+        if u in nodes:
+            left -= 1
+        return left == 0
+
+    return stop
+
+
+def _cannot_win(paid: Mapping[int, int], cap: int) -> Callable[[int, int], bool]:
+    """A ``stop`` for the last search of a join, with ``paid`` the meeting nodes left and what the other
+    searches cost to reach each. A node settled at ``d`` meets at ``paid + d``; one not settled yet would
+    be settled at ``d`` or more, so it meets at its ``paid`` plus the ``d`` being settled now, or more.
+    Yes once that floor is above ``bar`` for every node left: the cheapest meeting settled, or ``cap``
+    when that is lower (a meeting above the cap is no meeting). Then no node left unsettled can win, nor
+    tie (a tie would have to cost exactly ``bar``), nor turn a join that is None into one that is not."""
+    ahead = sorted((c, x) for x, c in paid.items())  # the nodes left, the cheapest so far first
+    settled: set[int] = set()
+    first = 0  # ahead[first] is the node not settled yet that cost the least so far
+    bar = cap
+
+    def stop(u: int, d: int) -> bool:
+        nonlocal first, bar
+        if u in paid:
+            settled.add(u)
+            bar = min(bar, paid[u] + d)
+            while first < len(ahead) and ahead[first][1] in settled:
+                first += 1
+        return first == len(ahead) or ahead[first][0] + d > bar
+
+    return stop
+
+
 def join(
     g: RegionGraph, anchors: Sequence[int], types: frozenset[str] | None = None, *, history: bool = False
 ) -> list[Chain] | None:
-    """Three anchors joined exactly at one meeting node (the cheapest sum of three bounded searches),
-    as three chains from each anchor to it; None when no node within the ceiling meets all three. Under
-    a mask, None when an anchor is masked; on a graph with shortcuts each chain is told with them. Any
-    number of anchors joins the same way, one chain per anchor, in the order given.
+    """Three anchors joined exactly at one meeting node (the cheapest sum of three bounded searches,
+    ties to the first node), as three chains from each anchor to it; None when no node within the
+    ceiling meets all three. Under a mask, None when an anchor is masked; on a graph with shortcuts each
+    chain is told with them. Any number of anchors joins the same way, one chain per anchor, in the order
+    given.
 
     The searches run one at a time, from the anchor with the fewest links first, and each later one only
-    as far as it must: a meeting node is settled by every search, so a later search stops once it has
-    settled every node the earlier ones share (``reach(until=...)``), and the join is None as soon as
-    they share none. The answer is exactly that of full searches: a stopped search has settled every
-    shared node it ever would, each with the cost and chain the full search gives it, and which nodes
-    every search shares does not depend on the order they run in. What this saves is a busy anchor's
-    search, which would otherwise fan out to the bound its own toll widens
-    (``tests/test_connect_join_exact.py`` checks both against the full searches)."""
+    as far as it must. A meeting node is one every search settles (and not a hub, unless an anchor), so
+    the join keeps only those as it goes and is None as soon as none is left; a middle search stops once
+    it has settled every one left. The last search knows what each one left already costs from the
+    other anchors, and since it settles nodes cheapest first, one it has yet to settle costs at least
+    that plus the cost it is settling now; it stops once that floor is above the cheapest meeting it has
+    settled (or above the cap of twice the bound) for every one left. The answer is exactly that of full
+    searches: a stopped search settles every node it does with the cost and chain the full search gives
+    it, it stops only when no node it skips could win, and which nodes every search settles does not
+    depend on the order they run in. What this saves is a busy anchor's search, which would otherwise
+    fan out to the bound its own toll widens (``tests/test_connect_join_exact.py`` checks all of it
+    against the full searches)."""
     if history:
         g = g.for_history()
     if g.alive is not None and not all(g.alive[a] for a in anchors):
         return None
     p = g.p
     limit = g.ceiling + 2 * max(g.h[a] for a in anchors)
+    cap = 2 * limit
+    ends = set(anchors)
+    order = sorted(range(len(anchors)), key=lambda k: (g.degree[anchors[k]], k))
     runs: list[tuple[dict[int, int], dict[int, Step | None]]] = [({}, {})] * len(anchors)
-    common: set[int] = set()  # the nodes every search so far has settled
-    for n, k in enumerate(sorted(range(len(anchors)), key=lambda k: (g.degree[anchors[k]], k))):
-        runs[k] = reach(g, anchors[k], limit, p.hops, types, until=common if n else None)
-        common = common & runs[k][0].keys() if n else set(runs[k][0])
-        if not common:
+    paid: dict[int, int] = {}  # every meeting node left, with what the searches so far cost to reach it
+    for n, k in enumerate(order):
+        stop = None if n == 0 else _cannot_win(paid, cap) if n == len(order) - 1 else _settles_all(paid)
+        runs[k] = reach(g, anchors[k], limit, p.hops, types, stop=stop)
+        dist = runs[k][0]
+        if n == 0:
+            paid = {x: c for x, c in dist.items() if not (p.hub_doors and g.hub[x]) or x in ends}
+        else:
+            paid = {x: c + dist[x] for x, c in paid.items() if x in dist}
+        if not paid:
             return None
-    best, bx = INF, -1
-    for x in sorted(common):
-        if p.hub_doors and g.hub[x] and x not in anchors:
-            continue
-        c = sum(r[0][x] for r in runs)
-        if c < best:
-            best, bx = c, x
-    if bx < 0 or best > 2 * limit:
+    best, bx = min((c, x) for x, c in paid.items())
+    if best > cap:
         return None
     out = []
     for r in runs:
