@@ -21,6 +21,15 @@ Layout, beside the committed mirror (``data/demo-v2-graph/``), whose page format
 
 Unlike the mirror, the front matter holds only the short properties (the text is the note's body, said
 once), and a link line names its note, never a path or a private mark.
+
+Lifecycle marks. Given the region's resolved ``LifeView`` (``life=``), each note also carries what the view
+says about its item, as the front matter a person keeps in Obsidian: ``status: "outdated"``,
+``replaced_by: "[[Newer note]]"`` with ``replaced:``, ``aliases``, ``tags``, ``badge``, ``pinned``,
+``same_as`` and ``conflicts_with`` (spec section 5), so the folder an agent reads says the same things
+Edgewise's brief does and a stale note is as plain to the one as to the other. The marks come from the view
+alone: members only, links only to other notes of the folder. A key the item already has as a property is
+not written twice. With no view, or one that says nothing, the folder is the folder it always was, byte
+for byte, and so is its fingerprint.
 """
 
 from __future__ import annotations
@@ -36,7 +45,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .demo.generate_v2 import _cap, _natural, _title
 from .graphio import dump_store
@@ -44,6 +53,9 @@ from .region import ensure as ensure_region
 from .region import open_region
 from .scope import CompiledScope, Scope, compile_scope
 from .store import Store
+
+if TYPE_CHECKING:
+    from .lifecycle.view import LifeView
 
 NOTES_FORMAT = "edgewise-notes/1"
 NOTES_DIR = "notes"  # inside a cache entry: the notes themselves, and nothing else
@@ -207,9 +219,11 @@ def note_paths(region: RegionItems, schema: Any) -> tuple[dict[str, str], dict[s
     return stems, paths
 
 
-def render_notes(region: RegionItems, schema: Any) -> dict[str, str]:
-    """Every note's text by its path. Pure: the same region gives the same bytes."""
+def render_notes(region: RegionItems, schema: Any, life: LifeView | None = None) -> dict[str, str]:
+    """Every note's text by its path. Pure: the same region (and view) gives the same bytes. ``life`` is
+    the region's resolved lifecycle view; its marks go into each note's front matter."""
     stems, paths = note_paths(region, schema)
+    marks = life_marks(life, stems) if life is not None else {}
     items = region.items
     out_links: dict[str, list[tuple[str, str]]] = defaultdict(list)
     in_links: dict[str, list[tuple[str, str]]] = defaultdict(list)
@@ -299,6 +313,7 @@ def render_notes(region: RegionItems, schema: Any) -> dict[str, str]:
         lines += [
             f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(row.items()) if k not in text_props
         ]
+        lines += [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in marks.get(node, ()) if k not in row]
         heading = _heading(schema, label, node, row)
         lines += ["---", "", f"# {heading}", ""]
         said = summary(node, label, row)
@@ -314,6 +329,79 @@ def render_notes(region: RegionItems, schema: Any) -> dict[str, str]:
             lines += ["## Links", "", *links, ""]
         notes[paths[node]] = "\n".join(lines).rstrip("\n") + "\n"
     return notes
+
+
+def life_marks(life: LifeView | None, stems: Mapping[str, str]) -> dict[str, list[tuple[str, Any]]]:
+    """The front matter keys and values a view gives each note, by item id, in the order a note lists them:
+    status, replaced_by and replaced, aliases, same_as, tags, badge, pinned, conflicts_with. A view that
+    says nothing gives none. Links name notes by ``[[stem]]``; one to an item with no note here is
+    left out."""
+    if life is None or life.is_empty:
+        return {}
+    out: dict[str, dict[str, Any]] = defaultdict(dict)
+
+    def link(node: str) -> str | None:
+        return f"[[{stems[node]}]]" if node in stems else None
+
+    for node in life.outdated:
+        if node in stems:
+            out[node]["status"] = "outdated"
+    for node, redirect in life.succ.items():
+        target = link(redirect.to)
+        if node in stems and target is not None:
+            out[node]["replaced_by"] = target
+            if redirect.on:
+                out[node]["replaced"] = redirect.on
+    for alias, nodes in life.aliases.items():
+        for node in nodes:
+            if node in stems:
+                out[node].setdefault("aliases", []).append(alias)
+    for node, canonical in life.same_as.items():
+        target = link(canonical)
+        if node in stems and target is not None:
+            out[node]["same_as"] = target
+    for node, tags in life.tags.items():
+        if node in stems:
+            out[node]["tags"] = sorted(tags)
+    for node, tier in life.tier.items():
+        if node in stems:
+            out[node].setdefault("badge", []).append(tier)
+    for node in life.decision:
+        if node in stems:
+            out[node].setdefault("badge", []).append("decision")
+    for topic, node in life.pins.items():
+        if node in stems:
+            out[node].setdefault("pinned", []).append(topic)
+    for a, b in life.conflicts:
+        for here, there in ((a, b), (b, a)):
+            target = link(there)
+            if here in stems and target is not None:
+                out[here].setdefault("conflicts_with", []).append(target)
+    order = (
+        "status",
+        "replaced_by",
+        "replaced",
+        "aliases",
+        "same_as",
+        "tags",
+        "badge",
+        "pinned",
+        "conflicts_with",
+    )
+    result: dict[str, list[tuple[str, Any]]] = {}
+    for node, keys in out.items():
+        row: list[tuple[str, Any]] = []
+        for key in order:
+            if key not in keys:
+                continue
+            value = keys[key]
+            if isinstance(value, list):
+                value = sorted(set(value))
+                if key in ("pinned",) and len(value) == 1:
+                    value = value[0]
+            row.append((key, value))
+        result[node] = row
+    return result
 
 
 def _heading(schema: Any, label: str, node: str, row: Mapping[str, Any]) -> str:
@@ -393,10 +481,11 @@ class NotesFolder:
     members: int
     index: Mapping[str, str]  # note path -> item id
     names: Mapping[str, str]  # note name -> item id
+    life: str = ""  # the digest of the lifecycle view whose marks the notes carry; empty for none
 
     def record(self) -> dict[str, Any]:
-        """What a bench manifest freezes."""
-        return {
+        """What a bench manifest freezes; with no lifecycle marks, exactly what it always recorded."""
+        out = {
             "format": NOTES_FORMAT,
             "region": self.region,
             "members": self.members,
@@ -404,17 +493,23 @@ class NotesFolder:
             "bytes": self.bytes,
             "sha256": self.sha256,
         }
+        if self.life:
+            out["life"] = self.life
+        return out
 
 
-def export_notes(store_path: Path, scope_path: Path, out: Path) -> NotesFolder:
-    """Write the notes of ``scope_path``'s region to ``out`` (which must not exist)."""
+def export_notes(
+    store_path: Path, scope_path: Path, out: Path, *, life: LifeView | None = None
+) -> NotesFolder:
+    """Write the notes of ``scope_path``'s region to ``out`` (which must not exist). ``life`` is the region's
+    resolved lifecycle view, whose marks each note carries in its front matter."""
     scope = compiled_scope(store_path, scope_path)
     region = read_region(store_path, scope)
-    notes = render_notes(region, scope.schema)
+    notes = render_notes(region, scope.schema, life)
     if out.exists():
         raise NotesError(f"{out} exists; pick a new folder")
     write_notes(notes, out)
-    return _folder(out, region, scope.schema)
+    return _folder(out, region, scope.schema, life)
 
 
 def compiled_scope(store_path: Path, scope_path: Path) -> CompiledScope:
@@ -423,7 +518,12 @@ def compiled_scope(store_path: Path, scope_path: Path) -> CompiledScope:
         return compile_scope(Scope.load(scope_path), store.schema)
 
 
-def _folder(root: Path, region: RegionItems, schema: Any) -> NotesFolder:
+def _life_digest(life: LifeView | None) -> str:
+    """The digest that names a view's marks, or empty for no view or one that says nothing."""
+    return "" if life is None or life.is_empty else life.life_digest
+
+
+def _folder(root: Path, region: RegionItems, schema: Any, life: LifeView | None = None) -> NotesFolder:
     stems, paths = note_paths(region, schema)
     sha, files, size = content_sha256(root)
     return NotesFolder(
@@ -435,6 +535,7 @@ def _folder(root: Path, region: RegionItems, schema: Any) -> NotesFolder:
         members=len(region.items),
         index={p: node for node, p in paths.items()},
         names={s: node for node, s in stems.items()},
+        life=_life_digest(life),
     )
 
 
@@ -455,11 +556,14 @@ def store_region(store_path: Path, scope_path: Path) -> None:
     ensure_region(store_path, compiled_scope(store_path, scope_path))
 
 
-def ensure_notes(store_path: Path, scope_path: Path, cache_root: Path) -> NotesFolder:
+def ensure_notes(
+    store_path: Path, scope_path: Path, cache_root: Path, *, life: LifeView | None = None
+) -> NotesFolder:
     """The notes of ``scope_path``'s region, built once into ``cache_root`` and checked on every open.
 
     A cache entry is named by what shapes the notes: this format, this module's source, the store's
-    graph digest, and the region's id and member digest. It holds ``notes/`` (only the notes) and
+    graph digest, and the region's id and member digest (and the lifecycle view's digest, when its marks are
+    in the notes). It holds ``notes/`` (only the notes) and
     ``notes.json`` (the record and the fingerprint). An entry whose files no longer give its recorded
     fingerprint refuses to open: it was changed after it was built."""
     stat = store_path.stat()
@@ -470,18 +574,17 @@ def ensure_notes(store_path: Path, scope_path: Path, cache_root: Path) -> NotesF
         str(scope_path),
         scope_path.read_text("utf-8"),
     )
-    key = hashlib.sha256(
-        json.dumps(
-            [NOTES_FORMAT, _source_sha256(), region.graph_digest, region.region, region.members_digest]
-        ).encode()
-    ).hexdigest()[:20]
+    parts = [NOTES_FORMAT, _source_sha256(), region.graph_digest, region.region, region.members_digest]
+    if _life_digest(life):
+        parts.append(_life_digest(life))
+    key = hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
     entry = cache_root / key
     if not (entry / RECORD).is_file():
         cache_root.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(dir=cache_root, prefix=f".{key}."))
         try:
-            write_notes(render_notes(region, schema), tmp / NOTES_DIR)
-            built = _folder(tmp / NOTES_DIR, region, schema)
+            write_notes(render_notes(region, schema, life), tmp / NOTES_DIR)
+            built = _folder(tmp / NOTES_DIR, region, schema, life)
             (tmp / RECORD).write_text(json.dumps(built.record(), indent=2) + "\n", encoding="utf-8")
             try:
                 os.rename(tmp, entry)
@@ -491,7 +594,7 @@ def ensure_notes(store_path: Path, scope_path: Path, cache_root: Path) -> NotesF
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     recorded = json.loads((entry / RECORD).read_text(encoding="utf-8"))
-    folder = _folder(entry / NOTES_DIR, region, schema)
+    folder = _folder(entry / NOTES_DIR, region, schema, life)
     if folder.record() != recorded:
         raise NotesError(
             f"the notes in {entry} are not the notes that were built there (fingerprint "
