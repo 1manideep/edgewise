@@ -34,6 +34,7 @@ else
   echo "  skip  shellcheck is not installed (brew install shellcheck)"
 fi
 check "python helper compiles" python3 -c "import ast,sys; ast.parse(open('$GCP/vm/edgewise-fetch-secret').read())"
+check "the secret helper writes a root-only file and never prints the value" python3 "$HERE/test-fetch-secret.py"
 
 # The fake gcloud goes first on PATH, so no call in these tests can reach Google.
 export PATH="$HERE/fakebin:$PATH"

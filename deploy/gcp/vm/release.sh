@@ -115,8 +115,8 @@ link_swap() {  # link_swap <target> <link>: point <link> at <target> with one at
 }
 
 # ---- rollback ----------------------------------------------------------------------------------------
-# do_rollback <why> [store names to put back]: the code goes back to /opt/edgewise/previous, and only the
-# stores THIS run swapped (or the ones named) go back to their .prev. A store this run did not touch stays.
+# Manual rollback (--rollback): the code swaps with /opt/edgewise/previous, and each store named with
+# --rollback-store swaps with its .prev. Running it twice goes forward again.
 do_rollback() {
   local why="$1"; shift
   log "rolling back ($why)"
@@ -136,8 +136,35 @@ do_rollback() {
     if [[ -n "$live_store" ]]; then link_swap "$live_store" "$DATA/stores/$name.rl.prev"; fi
     restored=1
   done
-  if [[ "$restored" == 0 ]]; then
-    log "this was the first release: there is nothing to go back to, so the service is stopped"
+  if [[ "$restored" == 0 ]]; then die "there is nothing to go back to"; fi
+  restart_service || true
+  if wait_healthy; then
+    log "rolled back; the service is healthy on $(readlink "$ROOT/current")"
+  else
+    log "ROLLBACK DID NOT RECOVER THE SERVICE; look at: journalctl -u edgewise -n 100"
+    return 1
+  fi
+}
+
+# Automatic rollback, when this run's own release failed its checks: put every link exactly where this run
+# found it (not a swap, so a failed release never becomes "previous"), delete what this run made, restart.
+auto_rollback() {
+  log "rolling back ($1)"
+  if [[ -n "$NEW_RELEASE" ]]; then
+    if [[ -n "$OLD_CURRENT" ]]; then link_swap "$OLD_CURRENT" "$ROOT/current"; else rm -f "$ROOT/current"; fi
+    if [[ -n "$OLD_PREVIOUS" ]]; then link_swap "$OLD_PREVIOUS" "$ROOT/previous"; else rm -f "$ROOT/previous"; fi
+    rm -rf "$NEW_RELEASE"
+  fi
+  local i=0 name
+  for name in ${SWAPPED[@]+"${SWAPPED[@]}"}; do
+    if [[ -n "${OLD_LIVE[$i]}" ]]; then link_swap "${OLD_LIVE[$i]}" "$DATA/stores/$name.rl"; else rm -f "$DATA/stores/$name.rl"; fi
+    if [[ -n "${OLD_PREV[$i]}" ]]; then link_swap "${OLD_PREV[$i]}" "$DATA/stores/$name.rl.prev"; else rm -f "$DATA/stores/$name.rl.prev"; fi
+    i=$((i + 1))
+  done
+  local f
+  for f in ${CREATED_FILES[@]+"${CREATED_FILES[@]}"}; do rm -f "$f"; done
+  if [[ ! -L "$ROOT/current" || ! -L "$DATA/stores/demo.rl" ]]; then
+    log "this was the first release, so there is nothing to go back to; the service is stopped"
     "$SYSTEMCTL" stop edgewise.service || true
     return 1
   fi
@@ -217,6 +244,7 @@ fi
 
 # ---- 2. stores ---------------------------------------------------------------------------------------
 pending_swaps=()   # "name|new target file name"
+CREATED_FILES=()
 for spec in ${STORES[@]+"${STORES[@]}"}; do
   name="${spec%%=*}"; rest="${spec#*=}"; path="${rest%:*}"; sha="${rest##*:}"
   [[ "$name" =~ ^[a-z][a-z0-9-]{1,31}$ ]] || die "store name $name is not lowercase letters, digits and hyphens"
@@ -227,6 +255,7 @@ for spec in ${STORES[@]+"${STORES[@]}"}; do
     install -m 0640 -o root -g "$(id -gn edgewise 2>/dev/null || echo root)" "$path" "$dest.part" 2>/dev/null \
       || { cp "$path" "$dest.part" && chmod 0640 "$dest.part"; }
     mv "$dest.part" "$dest"
+    CREATED_FILES+=("$dest")
   fi
   rm -f "$path"
   pending_swaps+=("$name|$(basename "$dest")")
@@ -241,6 +270,9 @@ if [[ ! -L "$DATA/stores/demo.rl" ]]; then
 fi
 
 # ---- 3. the swap ---------------------------------------------------------------------------------------
+OLD_CURRENT="$(readlink "$ROOT/current" 2>/dev/null || true)"
+OLD_PREVIOUS="$(readlink "$ROOT/previous" 2>/dev/null || true)"
+OLD_LIVE=() OLD_PREV=()
 if [[ -n "$NEW_RELEASE" ]]; then
   if [[ -L "$ROOT/current" ]]; then link_swap "$(readlink "$ROOT/current")" "$ROOT/previous"; fi
   link_swap "$NEW_RELEASE" "$ROOT/current"
@@ -249,17 +281,19 @@ SWAPPED=()
 for swap in ${pending_swaps[@]+"${pending_swaps[@]}"}; do
   name="${swap%%|*}"; file="${swap#*|}"
   SWAPPED+=("$name")
+  OLD_LIVE+=("$(readlink "$DATA/stores/$name.rl" 2>/dev/null || true)")
+  OLD_PREV+=("$(readlink "$DATA/stores/$name.rl.prev" 2>/dev/null || true)")
   if [[ -L "$DATA/stores/$name.rl" ]]; then link_swap "$(readlink "$DATA/stores/$name.rl")" "$DATA/stores/$name.rl.prev"; fi
   link_swap "$file" "$DATA/stores/$name.rl"
 done
 
 # ---- 4. restart and check ------------------------------------------------------------------------------
 log "restarting the service"
-restart_service || { do_rollback "the service would not start" ${SWAPPED[@]+"${SWAPPED[@]}"} || true; exit 1; }
+restart_service || { auto_rollback "the service would not start" || true; exit 1; }
 if wait_healthy; then
   log "healthy on $(readlink "$ROOT/current")"
 else
-  do_rollback "the new release failed its health check" ${SWAPPED[@]+"${SWAPPED[@]}"} || true
+  auto_rollback "the new release failed its health check" || true
   exit 1
 fi
 # The race server, once it exists, reads the million store and the same code: restart it with them.

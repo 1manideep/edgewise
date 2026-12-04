@@ -16,7 +16,7 @@ set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GCP="$(cd "$HERE/.." && pwd)"
 REPO="$(cd "$GCP/../.." && pwd)"
-PY="${EDGEWISE_PYTHON:?set EDGEWISE_PYTHON to a python with the dependencies (a venv's bin/python)}"
+PY="${EDGEWISE_PYTHON:?set EDGEWISE_PYTHON to a python with the dependencies (the bin/python of a virtualenv)}"
 STORE_SRC="${EDGEWISE_TEST_STORE:?set EDGEWISE_TEST_STORE to a world v2 store}"
 VENV="$(cd "$(dirname "$PY")/.." && pwd)"
 MODEL_CACHE="${EDGEWISE_MODEL_CACHE:-$HOME/.cache/edgewise/fastembed}"
@@ -61,7 +61,11 @@ cat >"$BIN/systemctl" <<SC
 #!/usr/bin/env bash
 case "\$1" in
   restart | start)
-    if [[ -f "$PIDFILE" ]]; then kill "\$(cat "$PIDFILE")" 2>/dev/null || true; sleep 1; fi
+    if [[ -f "$PIDFILE" ]]; then
+      pid="\$(cat "$PIDFILE")"; kill "\$pid" 2>/dev/null || true
+      for _ in 1 2 3 4 5 6; do kill -0 "\$pid" 2>/dev/null || break; sleep 1; done
+      kill -9 "\$pid" 2>/dev/null || true
+    fi
     nohup "$BIN/start-service" >>"$WORK/service.log" 2>&1 &
     echo \$! >"$PIDFILE" ;;
   stop)
@@ -115,15 +119,25 @@ check "healthy with nothing writable but its own run folder" healthy
 check "a link's view answers" curl -fsS -m 10 -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/v/open/api/viewer"
 check "a wrong Host is refused (421)" test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$PORT/v/open/")" = 421
 check "GET on an MCP link is 405" test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/mcp/open")" = 405
-check "a find over the scoped link works (loads the embedding model offline)" bash -c "
-  hdr=(-H 'Host: $DOMAIN' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18')
-  curl -s -m 60 -X POST \"\${hdr[@]}\" -D '$WORK/h.txt' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"0\"}}}' http://127.0.0.1:$PORT/mcp/scoped >/dev/null
-  sid=\$(grep -i '^mcp-session-id' '$WORK/h.txt' | tr -d '\r' | cut -d' ' -f2)
-  sess=(); [[ -n \"\$sid\" ]] && sess=(-H \"Mcp-Session-Id: \$sid\")
-  curl -s -m 20 -X POST \"\${hdr[@]}\" \"\${sess[@]}\" -d '{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}' http://127.0.0.1:$PORT/mcp/scoped >/dev/null
-  out=\$(curl -s -m 90 -X POST \"\${hdr[@]}\" \"\${sess[@]}\" -d '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"find\",\"arguments\":{\"goal\":\"export crash\"}}}' http://127.0.0.1:$PORT/mcp/scoped)
-  echo \"\$out\" | head -c 300 >'$WORK/find.txt'
-  echo \"\$out\" | grep -q '\"result\"'"
+cat >"$WORK/find.sh" <<'FIND'
+#!/usr/bin/env bash
+# One MCP session over the scoped link: initialize, then a find (which loads the embedding model, offline).
+set -u
+base="http://127.0.0.1:$PORT/mcp/scoped"
+hdr=(-H "Host: $DOMAIN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18')
+curl -s -m 60 -X POST "${hdr[@]}" -D "$WORK/h.txt" -o /dev/null \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}' "$base"
+sid="$(grep -i '^mcp-session-id' "$WORK/h.txt" | tr -d '\r' | cut -d' ' -f2)"
+sess=()
+if [[ -n "$sid" ]]; then sess=(-H "Mcp-Session-Id: $sid"); fi
+curl -s -m 20 -X POST "${hdr[@]}" ${sess[@]+"${sess[@]}"} -o /dev/null -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$base"
+out="$(curl -s -m 90 -X POST "${hdr[@]}" ${sess[@]+"${sess[@]}"} \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"find","arguments":{"text":"export crash"}}}' "$base")"
+printf '%s' "$out" | head -c 300 >"$WORK/find.txt"
+printf '%s' "$out" | grep -q '"result"' && ! printf '%s' "$out" | grep -q 'Error executing tool'
+FIND
+chmod +x "$WORK/find.sh"
+check "a find over the scoped link works (loads the embedding model offline)" env WORK="$WORK" PORT="$PORT" DOMAIN="$DOMAIN" "$WORK/find.sh"
 if [[ -f "$WORK/find.txt" ]]; then echo "        find answered: $(tr -d '\n' <"$WORK/find.txt" | head -c 160)"; fi
 rss="$(ps -o rss= -p "$(cat "$PIDFILE")" 2>/dev/null | tr -d ' ' || true)"
 echo "        service resident memory after a find: $((${rss:-0} / 1024)) MB"
@@ -140,7 +154,8 @@ echo "== a bad release goes back by itself"
 if release --id r3 --tarball "$WORK/bad.tar.gz" --tarball-sha "$(sha "$WORK/bad.tar.gz")"; then bad_rc=0; else bad_rc=$?; fi
 check "release r3 exits non-zero" test "$bad_rc" -ne 0
 check "current is back on r2" test "$(live)" = r2
-check "previous is r1 again" test "$(previous)" = r1
+check "previous is r1 again (a failed release never becomes previous)" test "$(previous)" = r1
+check "the failed release was removed" test ! -e "$ROOT/releases/r3"
 check "the service is healthy on r2" healthy
 check "the failure is in the release log" grep -q "rolling back" "$WORK/releases.log"
 
@@ -149,11 +164,14 @@ before="$(readlink "$DATA/stores/demo.rl")"
 if release --stores-only --store "demo=$corrupt:$(sha "$corrupt")"; then bad_rc=0; else bad_rc=$?; fi
 check "the corrupt store is refused" test "$bad_rc" -ne 0
 check "the demo store link is back on the good file" test "$(readlink "$DATA/stores/demo.rl")" = "$before"
+check "the code links did not move" test "$(live)" = r2
+check "the corrupt store file was removed" test "$(ls "$DATA/stores" | grep -c "^demo-.*\.rl$")" = 1
 check "the service is healthy" healthy
 
 echo "== manual rollback"
 check "rollback succeeds" release --rollback
 check "current is r1" test "$(live)" = r1
+check "previous is r2" test "$(previous)" = r2
 check "the service is healthy" healthy
 
 echo "== a checksum mismatch is refused before anything changes"
