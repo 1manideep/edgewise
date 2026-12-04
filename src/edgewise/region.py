@@ -178,7 +178,7 @@ def _seal_mode(stored: str, rule: str) -> str | None:
         s["start"] = f["start"]
     ex_s, ex_f = s.get("exclude"), f.get("exclude")
     if isinstance(ex_s, dict) and isinstance(ex_f, dict) and ex_s.get("start") == _sealed_ids(ex_f["start"]):
-        s["exclude"] = ex_f
+        s["exclude"] = {**ex_s, "start": ex_f["start"]}  # the rest of the exclude must match as it is
     if f.get("select") is not None and s.get("select") == _sealed_select(f["select"]):
         s["select"] = f["select"]
     if s != f:
@@ -501,13 +501,15 @@ def write(
 
     ``sealed`` stores the rule with what an export must not name sealed (``sealed_rule``): an export
     does, because it holds none of what the exclude reaches. ``held`` seals it as a region checked by
-    what the file holds, and then lists as start nodes only those that are members. ``withheld`` is
+    what the file holds. Only start nodes that are members are listed (a fenced one is not). ``withheld`` is
     what fences keep out of it now (a ``WITHHOLDS`` link each, to the items the store holds), so a
     later ``refresh`` knows which joiners a lifted fence released."""
     if store.read_only:
         raise RegionError("Open the store for writing to add a region.")
+    # The start nodes kept on the region (and linked by STARTS_AT) are those that are members: all of
+    # them, unless a fence took one, which the region must then not name.
     start = scope.start
-    if held and start is not None:
+    if start is not None:
         start = tuple(s for s in start if s in members)
     region = Region(
         id=scope.region_id,
