@@ -951,13 +951,18 @@ class TiledBriefs:
         """Serve under a newer ``view`` (the log's head moved, an expiry passed) and ``fenced``, without
         reading the map again. When the set cannot be served under them (a fence now covers a member,
         another lens), this raises ``TileError`` and every later question is refused with the same error:
-        a set is never served as current under a view it does not fit."""
+        a set is never served as current under a view it does not fit. A refused set also lets go of every
+        tile and row it holds, so nothing read under the old view outlives the refusal."""
         overlay_max = self._args[6]
         self._args = (*self._args[:4], view, fenced, overlay_max)
         try:
             life = self._open_life(view, fenced, overlay_max)
         except TileError as e:
             self._refused = e
+            self.cache.close()
+            if self._hist is not None:
+                self._hist.close()
+                self._hist = None
             raise
         self._refused = None
         if self._hist is not None:
