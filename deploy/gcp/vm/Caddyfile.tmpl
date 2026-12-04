@@ -1,0 +1,53 @@
+# Rendered by vm/provision.sh. Caddy gets and renews the certificate for the name by itself (Let's Encrypt,
+# HTTP-01 on port 80), redirects HTTP to HTTPS, and passes everything to the one service on loopback.
+{
+@ACME_EMAIL_LINE@	# Nothing else global: no admin surface is reachable from outside (the admin API is loopback only).
+}
+
+@DOMAIN@ {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
+	# Access log: a rolling file, seven days or 100 MB, no client addresses and no request headers.
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 20MiB
+			roll_keep 5
+			roll_keep_for 168h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>headers delete
+				resp_headers delete
+			}
+		}
+	}
+
+	# THE RACE SLOT. Routes for the race server go in /etc/caddy/routes.d/*.caddy (see
+	# vm/race.caddy.example); they are matched before the catch-all below. Empty until the race exists.
+	import /etc/caddy/routes.d/*.caddy
+
+	handle {
+		reverse_proxy 127.0.0.1:@APP_PORT@ {
+			# the status UI streams events; do not hold bytes back
+			flush_interval -1
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 120s
+			}
+		}
+	}
+}

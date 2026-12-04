@@ -1,0 +1,6 @@
+[Unit]
+Description=Edgewise health check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/edgewise-healthcheck

@@ -1,0 +1,15 @@
+# THE RACE SLOT, Caddy side. Copy to /etc/caddy/routes.d/race.caddy (no other change to the Caddyfile)
+# and run:  sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
+#
+# These lines sit inside the site block, before the catch-all that sends everything else to the public
+# service. Change the paths to whatever the race server really serves. The race server must keep
+# server-sent events flowing (flush_interval -1) and may stream for minutes, hence the long timeout.
+handle /race/* {
+	reverse_proxy 127.0.0.1:8830 {
+		flush_interval -1
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 600s
+		}
+	}
+}
