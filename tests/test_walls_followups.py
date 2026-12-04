@@ -260,7 +260,7 @@ def test_the_walker_and_the_tiles_serve_one_region_and_one_brief_with_fences(
         )
         with Edgewise.open(path, grant=grant, home=home) as ew:
             assert region.members(ew.store, ew.scope.region_id) == want
-            gone = tiles_life.kept_out(ew.store, home)
+            gone = tiles_life.kept_out(ew.store, home, ew.scope)
             served = frozenset(want) - gone
             assert ew.members == served
             event(f"members the walker keeps out: {'some' if set(want) & gone else 'none'}")

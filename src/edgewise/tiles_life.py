@@ -34,10 +34,11 @@ carries an item id.
 
 * the set is refused when it was cut for another lens or region, when it was built under a lifecycle view
   and no view is given, and when any member of it is now kept out (a fence is never an overlay). What is
-  kept out is ``fenced``, which a server reads with ``kept_out``: every fenced item and every note the
-  sync has withdrawn and not yet removed, the items the walker takes out of its members before any tool
-  runs. A set is never told a withdrawal any other way, so a server that passes the fences alone serves a
-  withdrawn note until the next build;
+  kept out is ``fenced``, which a server reads with ``kept_out``: every item a fence keeps out of the
+  region (``region.fences_for``: the fences its own rule lifts excepted) and every note the sync has
+  withdrawn and not yet removed, the items the walker takes out of its members before any tool runs. A set
+  is never told a withdrawal any other way, so a server that passes the fences alone serves a withdrawn
+  note until the next build;
 * when the current view is the one the set was built under, nothing changes;
 * when it is not (the log moved, an expiry passed), the difference is laid over the built set: members
   newly outdated or newly outside the lens are cut out (``masked_graph``: no row holds them, and every
@@ -948,11 +949,14 @@ class HistoryExtras:
         return {LIFE_SECTION: Payload({}, {}, {}, {}, {}, (), (), {}, merged=merged).to_bytes()}
 
 
-def kept_out(store: Store, home: Home | None) -> frozenset[str]:
-    """What a tile server passes as ``fenced`` (to ``TiledBriefs``, ``TiledBriefs.refresh`` and
-    ``build_with_life``): what the walker takes out of its members before any tool runs, read as the walker
-    reads it (``walker.py``): every item some fence leaves out (``Store.fenced_ids``) and every note the
-    sync has withdrawn and not yet removed (``region.withdrawn_ids``). A set holding any of them is refused
+def kept_out(store: Store, home: Home | None, scope: CompiledScope) -> frozenset[str]:
+    """What a tile server for ``scope``'s region passes as ``fenced`` (to ``TiledBriefs``,
+    ``TiledBriefs.refresh`` and ``build_with_life``): what the walker takes out of its members before any
+    tool runs, read as the walker reads it (``Edgewise._attach``): every item a fence keeps out of this
+    region (``region.fences_for``: every fenced item, less those of a fence the region's own
+    ``[region.select] private`` line lifts) and every note the sync has withdrawn and not yet removed
+    (``region.withdrawn_ids``). So a lifted item is served by the tiles as the walker, the UI and the export
+    serve it, and a lift in another region changes nothing here. A set holding any of them is refused
     (``FENCED_NOW``, which names no item) until it is built again. Read it again before each serve or
     ``refresh``: a note withdrawn since the last read is otherwise served.
 
@@ -961,7 +965,7 @@ def kept_out(store: Store, home: Home | None) -> frozenset[str]:
     ``SyncError`` when the list does not verify: refuse, never "nothing withdrawn"."""
     from . import region
 
-    return store.fenced_ids() | region.withdrawn_ids(store, home)
+    return region.fences_for(store, scope) | region.withdrawn_ids(store, home)
 
 
 def view_for(
