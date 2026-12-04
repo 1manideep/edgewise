@@ -1177,17 +1177,26 @@ class TileCache:
         return n
 
     def scan_many(self, jobs: Mapping[int, Callable[[relate.Connection], _T]]) -> dict[int, _T]:
-        """Run each job on its tile, as ``scan`` would one at a time, and return what each gave: on the
-        tile's open connection here when the cache holds one, else on a connection of its own, several
-        at once on reader threads, opened and closed there. Nothing read is kept."""
-        self._here()
+        """Run each job on its tile, as ``scan`` would one at a time, and return what each gave
+        (``scan_each``)."""
         out: dict[int, _T] = {}
+        self.scan_each(jobs, out.__setitem__)
+        return out
+
+    def scan_each(
+        self, jobs: Mapping[int, Callable[[relate.Connection], _T]], take: Callable[[int, _T], None]
+    ) -> None:
+        """Run each job on its tile, as ``scan`` would one at a time, and hand what each gave to ``take`` on
+        this thread as soon as it is read, so what is held at once is a window of results, not all of
+        them: on the tile's open connection here when the cache holds one, else on a connection of its
+        own, several at once on reader threads, opened and closed there. Nothing read is kept here."""
+        self._here()
         rest: list[int] = []
         for t in jobs:
             self.stats.touched.add(t)
             live = self.live.get(t)
             if live is not None:
-                out[t] = jobs[t](live.db)
+                take(t, jobs[t](live.db))
             else:
                 rest.append(t)
         window = self._window(rest)
@@ -1195,22 +1204,22 @@ class TileCache:
             for t in rest:
                 db, fresh = self.scan(t)
                 try:
-                    out[t] = jobs[t](db)
+                    got = jobs[t](db)
                 finally:
                     if fresh:
                         db.close()
-            return out
+                take(t, got)
+            return
 
-        def take(t: int, got: _T) -> bool:
-            out[t] = got
+        def took(t: int, got: _T) -> bool:
+            take(t, got)
             return True
 
         t0 = time.perf_counter()
         try:
-            self._off_thread(rest, window, lambda t: jobs[t], take)
+            self._off_thread(rest, window, lambda t: jobs[t], took)
         finally:
             self.stats.load_ms += (time.perf_counter() - t0) * 1000
-        return out
 
     # Field values kept for counts ---------------------------------------------------------------------
 
@@ -1643,7 +1652,8 @@ class TiledBriefs:
     def fields(self, ids: list[str]) -> dict[str, dict[str, object]]:
         """The visible fields of ``ids`` (a count's filters), read from the tiles that hold them. What a
         tile gives is kept (``TileCache.keep_facts``, counted in the budget), so a count asked again opens
-        no tile. The tiles still to read are read several at once and closed again (``scan_many``): a
+        no tile. The tiles still to read are read several at once and closed again (``scan_each``), each
+        turned into field values as it comes, so a tile's raw rows are dropped before the next is taken: a
         count over the neighbours of a busy item can reach hundreds of tiles, and keeping them open would
         push out the tiles walks reuse."""
         m, cache, scope = self.m, self.cache, self.scope
@@ -1670,15 +1680,16 @@ class TiledBriefs:
         def job(t: int) -> Callable[[relate.Connection], list[tuple[str, list[tuple[str, dict[str, Any]]]]]]:
             return lambda db: [(label, field_rows(db, label, names, want)) for label, names, want in asks[t]]
 
-        got = cache.scan_many({t: job(t) for t in asks})
-        for t in sorted(got):
+        def keep(t: int, got: list[tuple[str, list[tuple[str, dict[str, Any]]]]]) -> None:
             facts: dict[str, dict[str, object] | None] = {i: None for _, _, want in asks[t] for i in want}
-            for label, rows in got[t]:
+            for label, rows in got:
                 for i, raw in rows:
                     f = query.node_fields(scope, label, raw)
                     facts[i] = f
                     out[i] = dict(f)
             cache.keep_facts(t, facts)
+
+        cache.scan_each({t: job(t) for t in asks}, keep)
         return {i: out[i] for i in ids if i in out}
 
     def _search(self, question: str) -> str | briefing.Hit | None:
