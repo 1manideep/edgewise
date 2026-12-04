@@ -72,9 +72,17 @@ from edgewise.sync import read_withdrawn
 hidden = read_withdrawn(home, store_id)   # frozenset of node ids, e.g. {"Doc:diary/2026-12-01.md"}
 ```
 
-`read_withdrawn` raises `SyncError` for a list that is there but does not check out. The gate must treat
-that as "refuse the call", never as "nothing withdrawn". **The gate does not call it yet**: the walker and
-`grants.py` belong to another lane. Until they do, the exposure is the length of one rebuild.
+`read_withdrawn` raises `SyncError` for a list that is there but does not check out. A reader must treat
+that as "refuse the call", never as "nothing withdrawn".
+
+Every reader honours the list, through one function. `region.visible_members(store, home, region)` is a
+stored region's members less every item a fence keeps out and every note on this list; the walker
+subtracts the same two sets when it opens a region and on every call. The UI's link views (the graph, a
+node, the schema counts, the access path, receipts and session answers), the owner's explanations and
+`edgewise export` call `visible_members`, so a note withdrawn at 10:00 is gone from a link's view and from
+the next export at 10:00, with no rebuild. A list that does not verify makes a link's view cover nothing
+and stops an export with a message that names no note. The UI drops what it kept when the list's bytes
+change (`region.withdrawn_mark`), so a running server sees a new list at once.
 
 ## Folder rules (the hook)
 
@@ -186,7 +194,7 @@ nodes (tickets, people) is refused unless `adopt=True` / `--adopt`.
 
 ## Not in this version
 
-- A walker that follows `read_head` and reopens by itself, and a gate that reads the withdrawn list.
+- A walker that follows `read_head` and reopens by itself.
 - Per-node "changed since you last looked" marks (needs a property in the schema).
 - An in-place writer on a directory store (design S2). Each swap rebuilds the whole store: about 10 s at
   10,000 notes, plus embedding of what changed.
