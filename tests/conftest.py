@@ -33,6 +33,100 @@ DIMS = 64
 STORE_SCOPES = ("no-people", "open", "project-only")
 
 
+# The embedding model, fetched before collection --------------------------------------------------------
+#
+# Tests that need the real model decide to skip when their module is imported, with
+# ``skipif(not _model_cached())``. Fetched later (the first test that embeds would), a first run on a fresh
+# machine skipped them all and reported green, and only a second run ran them. So the model is fetched
+# here, before any test module is imported. Without a network it cannot be, and those tests skip with a
+# reason that says so. ``-m "not model"`` deselects them and fetches nothing.
+
+MODEL_FETCH: dict[str, str] = {}  # "state": on disk | fetched | missing | not needed; "why", "took"
+
+# Run in a child process: a download that hangs is killed with it, and leaves no thread in this one.
+# On failure it prints the first cause, in one line, as the reason.
+_FETCH = """
+import sys
+from pathlib import Path
+from edgewise.demo.firstrun import fetch_model, schema_model
+try:
+    fetch_model(*schema_model(Path(sys.argv[1])), print)
+except Exception as e:
+    while e.__cause__ is not None:
+        e = e.__cause__
+    print(f"{type(e).__name__}: {e}".splitlines()[0][:160], file=sys.stderr)
+    sys.exit(1)
+"""
+
+
+def _model_on_disk() -> bool:
+    from edgewise.embed import default_cache_dir
+
+    return any(default_cache_dir().glob("models--*bge-small-en-v1.5*"))
+
+
+def _fetch_model(config: pytest.Config) -> None:
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from edgewise.demo.firstrun import model_timeout
+    from edgewise.embed import default_cache_dir, hosts_to_allow
+
+    if _model_on_disk():
+        MODEL_FETCH["state"] = "on disk"
+        return
+    if hasattr(config, "workerinput") or "not model" in (config.option.markexpr or ""):
+        MODEL_FETCH["state"] = "not needed"
+        return
+    paths = [str(ROOT / "src"), *filter(None, os.environ.get("PYTHONPATH", "").split(os.pathsep))]
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(paths)}
+    began = time.monotonic()
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", _FETCH, str(ROOT / "world-v2.schema.toml")],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=model_timeout() + 30,
+        )
+        last = (done.stderr.strip() or done.stdout.strip()).splitlines()[-1:] or [f"exit {done.returncode}"]
+        why = last[0]
+    except subprocess.TimeoutExpired:
+        why = f"no answer in {model_timeout():.0f} s"
+    MODEL_FETCH["took"] = f"{time.monotonic() - began:.1f} s"
+    if _model_on_disk():
+        MODEL_FETCH["state"] = "fetched"
+        return
+    MODEL_FETCH["state"] = "missing"
+    MODEL_FETCH["why"] = (
+        f"the embedding model could not be downloaded before the run ({why}); it needs a network that "
+        f"reaches {hosts_to_allow()}, once, and then lives in {default_cache_dir()}"
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    _fetch_model(config)
+
+
+def pytest_report_header(config: pytest.Config) -> str:
+    state = MODEL_FETCH.get("state", "not checked")
+    took = f" in {MODEL_FETCH['took']}" if "took" in MODEL_FETCH else ""
+    return f"embedding model: {state}{took}" + (f": {MODEL_FETCH['why']}" if "why" in MODEL_FETCH else "")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """When the model could not be fetched, each test that skips for want of it says so."""
+    if MODEL_FETCH.get("state") != "missing":
+        return
+    reason = f"{MODEL_FETCH['why']}. This test needs it."
+    for item in items:
+        skips = [m for m in item.iter_markers("skipif") if m.args and m.args[0] is True]
+        if any("model" in str(m.kwargs.get("reason", "")) for m in skips):
+            item.add_marker(pytest.mark.skipif(True, reason=reason), append=False)
+
+
 def test_schema() -> Schema:
     """The default schema with the hashing embedder, so tests run offline and fast."""
     text = SCHEMA_PATH.read_text()
