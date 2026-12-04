@@ -579,39 +579,42 @@ def _notes_section(scores: Sequence[Score], meta: dict[str, Any], capped: frozen
         row += [_spread([float(c) for c in _notes_correct(scores, arm, w, capped)]) for w in sets]
         row.append(str(sum(1 for k in capped if k.split("/")[1] == arm)))
         out.append("| " + " | ".join(row) + " |")
+    measures = [
+        ("Seconds", "seconds", 1),
+        ("Input tokens, raw", "input_raw", 0),
+        ("Input tokens, cost-weighted", "input_weighted", 0),
+        ("Output tokens", "output_tokens", 0),
+        ("Model turns", "turns", 1),
+        ("Tool calls", "tool_calls", 1),
+    ]
+    stats = {(arm, attr): _stats(scores, arm, attr) for arm in shown for _, attr, _ in measures}
     out += [
         "",
         "Per conversation, every set here pooled: the median is over runs of each run's median; the mean "
         "and the largest are over every conversation.",
         "",
-        "| Arm | Seconds, median | Seconds, mean | Seconds, max | Input tokens, median | Input tokens, mean "
-        "| Input tokens, max |",
-        "|---|---|---|---|---|---|---|",
+        "| Measure | " + " | ".join(shown) + " |",
+        "|---|" + "---|" * len(shown),
     ]
-    stats = {arm: (_stats(scores, arm, "seconds"), _stats(scores, arm, "input_raw")) for arm in shown}
-    for arm in shown:
-        (sm, sa, sx), (tm, ta, tx) = stats[arm]
-        out.append(
-            f"| {arm} | {_num(sm, 1)} | {_num(sa, 1)} | {_num(sx, 1)} | "
-            f"{_num(tm)} | {_num(ta)} | {_num(tx)} |"
-        )
+    for name, attr, digits in measures:
+        for i, kind in enumerate(("median", "mean", "max")):
+            cells = [_num(stats[(arm, attr)][i], digits) for arm in shown]
+            out.append(f"| {name}, {kind} | " + " | ".join(cells) + " |")
     out += [
         "",
         "Less than N, as a share of N's value:",
         "",
-        "| Against N | Time, median | Time, mean | Time, max | Tokens, median | Tokens, mean | Tokens, max |",
-        "|---|---|---|---|---|---|---|",
+        "| Against N | " + " | ".join(rivals) + " |",
+        "|---|" + "---|" * len(rivals),
     ]
-    (nsm, nsa, nsx), (ntm, nta, ntx) = stats[NOTES_ARM]
-    for arm in rivals:
-        (sm, sa, sx), (tm, ta, tx) = stats[arm]
-        out.append(
-            f"| {arm} | {_cut(sm, nsm)} | {_cut(sa, nsa)} | {_cut(sx, nsx)} | {_cut(tm, ntm)} | "
-            f"{_cut(ta, nta)} | {_cut(tx, ntx)} |"
-        )
+    for name, attr, _ in measures[:3]:
+        for i, kind in enumerate(("median", "mean", "max")):
+            cells = [_cut(stats[(arm, attr)][i], stats[(NOTES_ARM, attr)][i]) for arm in rivals]
+            out.append(f"| {name}, {kind} | " + " | ".join(cells) + " |")
+    nsm = stats[(NOTES_ARM, "seconds")][0]
     out += ["", "**Proposed bars, Mani to confirm (not approved).** A pilot is never judged.", ""]
     if "P" in rivals:
-        p_sm = stats["P"][0][0]
+        p_sm = stats[("P", "seconds")][0]
         fast = p_sm is not None and nsm is not None and p_sm <= NOTES_SPEED * nsm
         ratio = f"{100 * p_sm / nsm:.1f}%" if p_sm is not None and nsm else "n/a"
         out.append(
