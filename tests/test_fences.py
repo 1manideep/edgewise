@@ -28,6 +28,7 @@ from edgewise.relate_world.leaks import LifeFact
 from edgewise.scope import CompiledScope, Scope, compile_scope
 from edgewise.store import FENCE_LABEL, FENCES
 from tests.conftest import SCOPES, STORE_SCOPES, build_store, test_schema
+from tests.test_fences_as_walls import fenced_oracle
 from tests.test_life_security import _plant
 from tests.test_property import graphs, scope_texts
 from tests.test_region_rank import _small_world
@@ -143,15 +144,16 @@ def test_a_fence_subtracts_and_never_moves_a_depth(store: Path) -> None:
 
 
 def test_a_fence_on_a_start_node(store: Path) -> None:
-    """A fenced start node leaves the region; everything it reaches keeps its depth from it."""
+    """A fenced start node leaves the region and starts no walk: TWO_TICKETS has no other start, so its
+    region is empty."""
     scope = compiled(TWO_TICKETS)
     fence(store, "f1", ["Ticket:ATL-2"])
-    assert computed(store, scope) == subtracted(REACHED, {"Ticket:ATL-2"})
+    assert computed(store, scope) == {}
     (added,) = region.add(store, [scope_file(store.parent, TWO_TICKETS)])
     assert added.written
     assert added.region is not None
     assert added.region.start == ()  # the region never names a fenced start
-    assert stored(store, scope) == subtracted(REACHED, {"Ticket:ATL-2"})
+    assert stored(store, scope) == {}
     with Store.open(store) as st:
         assert region.withheld(st, scope.region_id) == {"Ticket:ATL-2"}
         assert region.drift(st, scope).none
@@ -459,5 +461,11 @@ def test_g9_on_known_ids_facts_never_move_a_member_and_fences_only_subtract(
         fenced = data.draw(st.lists(st.sampled_from(ids), unique=True, max_size=4), label="fenced")
         _plant(path, "fence", fenced=fenced)
         after = computed(path, scope)
-        assert after == subtracted(before, set(fenced)), "a fence did more than subtract"
+        assert set(after) <= set(before), "a fence added a member"
+        assert all((after[n] or 0) >= (before[n] or 0) for n in after), "a fence shortened a depth"
+        with Store.open(path) as db:
+            avoid = region.excluded(db, scope)
+        want, oracle = fenced_oracle(Path(tmp), nodes, edges, scope, fenced, avoid)
+        assert after == want, f"the fenced region is not the region of the {oracle}"
+        event(f"oracle: {oracle}")
         event(f"facts: {'none' if not facts else 'some'}; fenced members: {len(set(fenced) & set(before))}")

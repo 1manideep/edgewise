@@ -18,11 +18,12 @@ Two ways to the same answer:
   on a small machine). Links are packed into arrays once; the search then runs in memory over local
   numbers.
 
-Both subtract fences exactly as ``region.compute`` does: after the search, so a fence never moves a
-member's depth (G9). ``compute`` reads them from the store (``region.fences_for``); ``compute_links`` has
-no store and takes them as ``fenced``. A ``[region.select]`` scope is ``region.compute``'s own selection
-in ``compute`` (``home`` gives it the owner's marks and rules), and is refused by ``compute_links``,
-which has no facts to select by.
+Both treat fences exactly as ``region.compute`` does: every fenced item is a wall the search never
+admits, so it is never a member and never a step, and a fenced start node starts no walk (G9). The
+exclude is still worked out on the whole store. ``compute`` reads the fences from the store
+(``region.fences_for``); ``compute_links`` has no store and takes them as ``fenced``. A
+``[region.select]`` scope is ``region.compute``'s own selection in ``compute`` (``home`` gives it the
+owner's marks and rules), and is refused by ``compute_links``, which has no facts to select by.
 
 ``write(store, scope, members)`` stores a region in commits of ``batch`` links: the region node is made
 first with no members digest, so a half-written region fails ``region.open_region`` (closed), and the
@@ -126,28 +127,23 @@ def excluded(store: Store, scope: CompiledScope, *, chunk: int = CHUNK) -> froze
 def compute(
     store: Store, scope: CompiledScope, *, chunk: int = CHUNK, home: Home | None = None
 ) -> dict[str, int | None]:
-    """``region.compute``: member id to depth, with every level run in chunks, minus every item a fence
-    keeps out (``region.fences_for``), taken out after the search so no depth moves."""
-    reached = _reached(store, scope, chunk, home)
-    return _subtract(reached, regions.fences_for(store, scope))
+    """``region.compute``: member id to depth, with every level run in chunks, every item a fence keeps
+    out (``region.fences_for``) a wall the search never steps on (G9)."""
+    return _reached(store, scope, chunk, home, regions.fences_for(store, scope))
 
 
-def _subtract(reached: dict[str, int | None], fenced: Collection[str]) -> dict[str, int | None]:
-    """``reached`` less ``fenced``, the same dict when nothing is fenced."""
-    if not fenced:
-        return reached
-    return {n: d for n, d in reached.items() if n not in fenced}
-
-
-def _reached(store: Store, scope: CompiledScope, chunk: int, home: Home | None) -> dict[str, int | None]:
-    """What the rule reaches before any fence is taken out."""
+def _reached(
+    store: Store, scope: CompiledScope, chunk: int, home: Home | None, walls: frozenset[str]
+) -> dict[str, int | None]:
+    """What the rule reaches when no item of ``walls`` is a member or a step."""
     if scope.select is not None:
-        return dict.fromkeys(sorted(regions._selected(store, scope, home)), None)
+        return dict.fromkeys(sorted(regions._selected(store, scope, home) - walls), None)
     if scope.start is None:
         found: dict[str, int | None] = {}
         for label in sorted(scope.labels):
             for row in store.run(f"MATCH (n:{regions._ident(label)}) RETURN n._id AS id"):
-                found[str(row["id"])] = None
+                if (node_id := str(row["id"])) not in walls:
+                    found[node_id] = None
         return found
     regions._check_present(store, scope.start, "start node")
     avoid = excluded(store, scope, chunk=chunk)
@@ -155,12 +151,15 @@ def _reached(store: Store, scope: CompiledScope, chunk: int, home: Home | None) 
     if inside:
         raise RegionError(f"The start node {inside[0]} is inside what the rule excludes.")
     assert scope.depth is not None  # a scope with start nodes always has a depth
+    starts = [s for s in scope.start if s not in walls]
+    if not starts:
+        return {}
     return reach(
         store,
-        scope.start,
+        starts,
         regions.step_params(scope),
         scope.depth,
-        lambda n: n not in avoid and store.schema.label_of(n) in scope.labels,
+        lambda n: n not in avoid and n not in walls and store.schema.label_of(n) in scope.labels,
         chunk=chunk,
     )
 
@@ -278,24 +277,25 @@ def compute_links(
     fenced: Collection[str] = (),
 ) -> dict[str, int | None]:
     """``region.compute`` over ``label_of`` (every node's id to its label) and a stream of stored links
-    ``(from id, type, to id)``, with no store: the same start check, exclude, steps and depths, minus
-    ``fenced`` (what the store's fences keep out of this scope's region, ``region.fences_for``), taken out
-    after the search. A selection is refused: its lines read facts only a store holds."""
+    ``(from id, type, to id)``, with no store: the same start check, exclude, steps and depths, with every
+    item of ``fenced`` (what the store's fences keep out of this scope's region, ``region.fences_for``) a
+    wall the search never steps on (G9). A selection is refused: its lines read facts only a store holds."""
     if scope.select is not None:
         raise RegionError(
             f"The scope {scope.id!r} selects its members with [region.select], which reads the store's "
             "facts: compute its region on the store (tiles_region.compute)."
         )
-    return _subtract(_reached_links(scope, label_of, links), frozenset(fenced))
+    return _reached_links(scope, label_of, links, frozenset(fenced))
 
 
 def _reached_links(
     scope: CompiledScope,
     label_of: Mapping[str, str],
     links: Iterable[tuple[str, str, str]] | LinkGraph,
+    walls: frozenset[str],
 ) -> dict[str, int | None]:
     if scope.start is None:
-        return {i: None for i in sorted(label_of) if label_of[i] in scope.labels}
+        return {i: None for i in sorted(label_of) if label_of[i] in scope.labels and i not in walls}
     g = links if isinstance(links, LinkGraph) else LinkGraph(sorted(label_of), links)
     missing = [s for s in scope.start if s not in g.index]
     if missing:
@@ -307,9 +307,13 @@ def _reached_links(
         raise RegionError(f"The start node {inside[0]} is inside what the rule excludes.")
     assert scope.depth is not None
     allowed = scope.labels
+    starts = [s for s in scope.start if s not in walls]
+    if not starts:
+        return {}
+    avoid |= {g.index[i] for i in walls if i in g.index}
     return _reach_links(
         g,
-        scope.start,
+        starts,
         scope.types("out"),
         scope.types("in"),
         lambda v: labels[v] in allowed,

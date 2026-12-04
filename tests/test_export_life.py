@@ -208,19 +208,19 @@ def test_a_fenced_leaf_leaves_and_the_walk_still_verifies(store: Path, home: Hom
 
 
 def test_a_fence_that_cuts_the_walk_seals_the_export_as_held(store: Path, home: Home, tmp_path: Path) -> None:
-    """Fencing ATL-1 leaves ATL-5 a member (reached through it on the shared store, at depth 2). The
-    export cannot walk to ATL-5 without ATL-1, so it is checked as the nodes it holds, and still answers
-    the same."""
+    """Fences are walls, so a fence no longer cuts a member off from a walk; the export that cannot be
+    walked again is a selection's. Fencing ATL-1, one of SELECT's items, leaves it out of the region and
+    the file; the export is checked as the nodes it holds, and still answers the same."""
     fence(store, "f", ["Ticket:ATL-1"])
-    grant = granted(store, home, CHAIN)
-    out = tmp_path / "chain.rl"
+    grant = granted(store, home, SELECT, "sel.toml")
+    out = tmp_path / "sel.rl"
     done = export_region(store, grant, home, out)
     assert '"members":"as held"' in done.region.rule
     assert_nothing_fenced(out, ["Ticket:ATL-1"])
     with Store.open(out) as ex:
         scope = compile_scope(grant.scope(), ex.schema)
         found, _ids = region.open_region(ex, scope)
-        assert region.members(ex, found.id) == {"Ticket:ATL-2": 0, "Ticket:ATL-5": 2}
+        assert region.members(ex, found.id) == {"Project:BCN": None, "Ticket:ATL-2": None}
         assert region.drift(ex, scope).none
     assert _answers_match(store, out, grant, home, QUESTIONS) > 0
 
@@ -248,9 +248,10 @@ def test_a_fenced_start_is_sealed_and_never_named(store: Path, home: Home, tmp_p
 
 def test_a_held_export_refuses_a_node_planted_in_it(store: Path, home: Home, tmp_path: Path) -> None:
     fence(store, "f", ["Ticket:ATL-1"])
-    grant = granted(store, home, CHAIN)
-    out = tmp_path / "chain.rl"
-    export_region(store, grant, home, out)
+    grant = granted(store, home, SELECT, "sel.toml")
+    out = tmp_path / "sel.rl"
+    done = export_region(store, grant, home, out)
+    assert '"members":"as held"' in done.region.rule
     with Store.open(out, read_only=False) as ex:
         ex.run("CREATE (n:Ticket {_id: 'Ticket:ZZZ-1', key: 'ZZZ-1', title: 'planted'})")
         moved = region.drift(ex, compile_scope(grant.scope(), ex.schema))

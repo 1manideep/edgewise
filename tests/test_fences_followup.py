@@ -27,7 +27,7 @@ from edgewise.scope import CompiledScope, Scope, compile_scope
 from edgewise.ui_api import build_app
 from edgewise.walker import Edgewise
 from tests.conftest import SCOPES, build_store, grant_file, test_schema
-from tests.test_fences import REACHED, TWO_TICKETS, fence
+from tests.test_fences import TWO_TICKETS, fence
 from tests.test_region import RULES
 from tests.test_tiles_region import links_of
 
@@ -400,6 +400,14 @@ FENCINGS = {
     "the start node": [["Ticket:ATL-2"]],
     "two fences and a missing id": [[FENCED], ["Ticket:ATL-5", "Ticket:GONE-9"]],
 }
+# What TWO_TICKETS holds under each fencing with fences as walls, worked out by hand: the walk steps
+# around ATL-1 (ATL-5 is still two steps out, through Project:ATL), and with its only start fenced it
+# begins nowhere.
+WALLED = {
+    "a member one step out": {"Ticket:ATL-2": 0, "Project:ATL": 1, "Ticket:ATL-5": 2},
+    "the start node": {},
+    "two fences and a missing id": {"Ticket:ATL-2": 0, "Project:ATL": 1},
+}
 
 
 @pytest.mark.parametrize("fencing", sorted(FENCINGS))
@@ -413,8 +421,8 @@ def test_a_tile_region_never_holds_a_fenced_item(tmp_path: Path, fencing: str, t
     assert not set(got["members"]) & fenced
     assert not set(got["starts"]) & fenced
     assert got["withheld"] == sorted(fenced - {"Ticket:GONE-9"} - set(got["members"]))
-    if text == TWO_TICKETS:  # what stays keeps its depth: nothing reached through a fence moved (G9)
-        assert got["members"] == {n: d for n, d in REACHED.items() if n not in fenced}
+    if text == TWO_TICKETS:  # the walled region: no fenced item is a member or a step (G9)
+        assert got["members"] == WALLED[fencing]
     with Store.open(tmp_path / "many.rl") as st:
         assert region.open_region(st, scope)[1] == frozenset(got["members"])
 

@@ -44,6 +44,7 @@ from edgewise.relate_world.leaks import LifeCanary, LifeFact
 from edgewise.render import render
 from edgewise.scope import CompiledScope, Direction, Scope, compile_scope
 from tests.conftest import EDGES, NODES, build_store, test_schema
+from tests.test_fences_as_walls import fenced_oracle
 from tests.test_life_regression import F
 from tests.test_property import VOCAB, graphs, scope_texts
 from tests.test_region_rank import WAYS, _fusing, _hide_changes, _small_world, _transcript, calls
@@ -171,9 +172,14 @@ def test_g9_facts_never_change_members_and_fences_only_subtract(
         _plant(path, "g9-fence", fenced=fenced)
         after = _members(path, scope)
         assert set(after) <= set(before), "a fence added a member"
-        assert all(after[i] == before[i] for i in after), "a fence moved a member's depth"
+        assert all((after[i] or 0) >= (before[i] or 0) for i in after), "a fence shortened a depth"
         if _fences_subtract():
             assert not set(after) & set(fenced), "a fenced item is still a member"
+        with Store.open(path, read_only=True) as store:
+            avoid = region.excluded(store, scope)
+        want, oracle = fenced_oracle(Path(tmp), nodes, edges, scope, fenced, avoid)
+        assert after == want, f"the fenced region is not the region of the {oracle}"
+        event(f"oracle: {oracle}")
         event(f"facts: {'none' if not facts else 'some'}; fenced members: {len(set(fenced) & set(before))}")
 
 
