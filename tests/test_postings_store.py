@@ -210,6 +210,7 @@ def test_a_saved_arm_holds_the_build_bit_for_bit(values: list[Any], probes: list
             assert a.shape == b.shape, name
             assert a.tobytes() == b.tobytes(), name  # bit for bit, floats included
         assert loaded.n == built.n
+        assert loaded.chars == built.chars
         assert list(loaded.ids) == list(built.ids)
         assert len(loaded.vocab) == len(built.vocab)
         assert isinstance(built.vocab, dict)
@@ -368,33 +369,47 @@ def test_an_index_over_changed_rows_never_uses_the_old_file(change: str, tmp_pat
         ref.close()
 
 
+@pytest.mark.parametrize("char", ["e", "\u00e9"])
 def test_an_arm_this_process_cannot_vouch_for_falls_back_even_when_a_file_holds_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    char: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The character check a build makes runs before any lookup, in the process that looks: an arm whose
-    text holds a character this process's Relate was not seen to treat as modelled goes to Relate, as a
-    build here would, even when another process saved its postings."""
+    """The character check a build makes runs in the process that maps a file, on the characters the file
+    keeps: an arm whose text holds a character this process's Relate was not seen to treat as modelled
+    (an ASCII one, or one only the file's own characters name) goes to Relate with the fallback a build
+    here gives, even when another process saved its postings."""
     folder = tmp_path / "index"
-    docs = [{"id": f"Doc:{i}", "props": {"title": f"export queue w{i}", "body": None}} for i in range(5)]
+    docs = [
+        {
+            "id": f"Doc:{i}",
+            "props": {"title": f"export queue w{i}" + (" caf\u00e9" if i % 2 else ""), "body": None},
+        }
+        for i in range(5)
+    ]
     rows = {"Ticket": [], "Doc": docs, "Decision": []}
     first = _index(rows, None, folder)
     first.keyword("Doc", "title", ["export"], 3)
-    assert first._postings[("Doc", "title")].path is not None
+    saved = first._postings[("Doc", "title")]
+    assert saved.path is not None
+    assert saved.chars is not None
+    assert "\u00e9" in saved.chars  # the file keeps the characters the check saw
     first.close()
     chars = region_index._Chars()
-    chars._uncertain.add("e")
+    chars._uncertain.add(char)
     monkeypatch.setattr(region_index, "_CHARS", chars)
     postings_store.at(folder)._live.clear()
-    counts = postings_store.at(folder).counts
-    loaded = counts.loaded
+    values = [d["props"]["title"] for d in docs]
+    here = Postings.attempt([d["id"] for d in docs], values)  # what a build in this process gives
+    assert isinstance(here, region_index.Fallback)
+    assert here.members == (5 if char == "e" else 2)
     second = _index(rows, None, folder)
     ref = _reference(rows, None)
     try:
         got = _rows(lambda: second.keyword("Doc", "title", ["export"], 3))
         assert got == _rows(lambda: ref.keyword("Doc", "title", ["export"], 3))
         assert ("Doc", "title") not in second._postings
-        assert [f["reason"] for f in second.fallbacks if f["property"] == "title"] == ["character"]
-        assert counts.loaded == loaded
+        assert [(f["reason"], f["members"]) for f in second.fallbacks if f["property"] == "title"] == [
+            ("character", here.members)
+        ]
     finally:
         second.close()
         ref.close()
@@ -784,7 +799,7 @@ def test_a_torn_or_damaged_file_is_rejected_deleted_and_built_again(damage: str,
     if damage == "forged":
         # a file whose checksum is right but whose entries point past the members: written by the writer
         b = _built(ids, vals)
-        bad = postings_store.Arrays(b.ids, dict(b.vocab), b.start, b.docs + 10_000, b.tf, b.lengths)
+        bad = postings_store.Arrays(b.ids, dict(b.vocab), b.start, b.docs + 10_000, b.tf, b.lengths, b.chars)
         path.unlink()
         assert postings_store.Folder(tmp_path)._save(key, "Doc", "title", bad)
     elif damage == "renamed":

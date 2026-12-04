@@ -123,6 +123,7 @@ _SECTIONS: tuple[tuple[str, str], ...] = (
     ("term_offsets", "<i8"),
     ("term_bytes", "|u1"),
     ("term_order", "<i4"),
+    ("chars", "|u1"),
 )
 
 T = TypeVar("T")
@@ -260,13 +261,15 @@ class Saved:
     docs: np.ndarray
     tf: np.ndarray
     lengths: np.ndarray
+    chars: str
     path: Path
     nbytes: int
 
 
 @dataclass(frozen=True)
 class Arrays:
-    """One built arm, as the build left it: what a file is written from."""
+    """One built arm, as the build left it: what a file is written from. ``chars`` are the characters
+    the build's check passed (``region_index.Postings.admits``), in code point order."""
 
     ids: Sequence[str]
     vocab: dict[str, int]
@@ -274,6 +277,7 @@ class Arrays:
     docs: np.ndarray
     tf: np.ndarray
     lengths: np.ndarray
+    chars: str
 
 
 @dataclass
@@ -462,6 +466,12 @@ def _check(a: dict[str, Any], members: int, path: Path, size: int) -> Saved:
         raise CorruptFile("lengths")
     if terms and (int(order.min()) < 0 or int(order.max()) >= terms):
         raise CorruptFile("term order")
+    try:
+        chars = bytes(a["chars"]).decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise CorruptFile("characters") from e
+    if "".join(sorted(set(chars))) != chars:
+        raise CorruptFile("characters")
     return Saved(
         ids=PackedIds(id_off, a["id_bytes"]),
         vocab=SortedTerms(term_off, a["term_bytes"], order),
@@ -469,6 +479,7 @@ def _check(a: dict[str, Any], members: int, path: Path, size: int) -> Saved:
         docs=docs,
         tf=tf,
         lengths=lengths,
+        chars=chars,
         path=path,
         nbytes=size,
     )
@@ -651,7 +662,8 @@ class Folder:
         ids = _encode_all(arrays.ids)
         terms = sorted(arrays.vocab)
         words = _encode_all(terms)
-        if ids is None or words is None:
+        chars = _encode_all([arrays.chars])
+        if ids is None or words is None or chars is None:
             self.counts.unsaved += 1
             return False
         order = np.fromiter((arrays.vocab[t] for t in terms), dtype="<i4", count=len(terms))
@@ -663,6 +675,7 @@ class Folder:
             "members": len(arrays.ids),
             "terms": len(terms),
             "entries": len(arrays.docs),
+            "chars": len(arrays.chars),
         }
         sections = [
             ("lengths", "<i8", arrays.lengths),
@@ -674,6 +687,7 @@ class Folder:
             ("term_offsets", "<i8", words[0]),
             ("term_bytes", "|u1", words[1]),
             ("term_order", "<i4", order),
+            ("chars", "|u1", chars[1]),
         ]
         path = self.path(key)
         try:

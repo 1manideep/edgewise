@@ -358,23 +358,26 @@ class RegionIndex:
         self, label: str, prop: str, ids: Sequence[str], values: Sequence[Any], also: AbstractSet[str]
     ) -> Postings | Fallback:
         """``Postings.attempt`` on one arm's members, or, with a folder of saved postings, the file a build
-        from exactly these ids and texts saved there (``postings_store``), else that build, saved. An arm
-        ``Postings.vouch`` turns down here (a value that is not text, a character this process's Relate was
-        not seen to treat as modelled) is never looked up: it falls back as it always has."""
+        from exactly these ids and texts saved there (``postings_store``), else that build, saved. Either
+        way the build's character check runs here, in this process (``Postings.admits``, on the characters
+        the file keeps), and an arm it turns down falls back to Relate as a build here would; an arm with a
+        value that is not text is never looked up."""
         saved = self._saved
         texts = None if saved is None else _arm_texts(values)
         if saved is None or texts is None:
             return Postings.attempt(ids, values, also=also)
-        vouched = Postings.vouch(values, also)  # the build's own check, here, before any file is looked up
-        if isinstance(vouched, Fallback):
-            return vouched
 
-        def build() -> tuple[Postings, postings_store.Arrays]:
-            built = Postings.from_vouched(ids, values, vouched)
-            return built, built.arrays()
+        def build() -> tuple[Postings | Fallback, postings_store.Arrays | None]:
+            built = Postings.attempt(ids, values, also=also)
+            return built, built.arrays() if isinstance(built, Postings) else None
 
         key = postings_store.key(label, prop, ids, texts)
-        return saved.obtain(key, label, prop, len(ids), build, Postings.saved)
+        got = saved.obtain(key, label, prop, len(ids), build, Postings.saved)
+        if isinstance(got, Fallback) or (got.chars is not None and Postings.admits(got.chars, also)):
+            return got
+        # the arm holds a character this process's Relate was not seen to treat as modelled: what a build
+        # here gives (the same check on the same characters, so the same fallback)
+        return Postings.attempt(ids, values, also=also)
 
     def _text(
         self, label: str, scanned: Sequence[tuple[str, dict[str, Any]]] | None = None
@@ -820,6 +823,16 @@ class Fallback:
     members: int
 
 
+@dataclass(frozen=True)
+class Vouched:
+    """What ``Postings.vouch`` found in an arm it passed: ``chars``, every character its lowercased texts
+    hold that the check asked about (what ``Postings.admits`` checks again), and ``relowered``, the texts
+    the running Relate lowercased for it (by member), which the build reads in place of ``str.lower``."""
+
+    chars: frozenset[str]
+    relowered: dict[int, str]
+
+
 class Postings:
     """One keyword arm (a label's property) as Relate's ``english`` full-text index scores it: per member
     (in creation order, which is id order) its length in tokens, and per stem the members that hold it with
@@ -833,18 +846,22 @@ class Postings:
         docs: np.ndarray,
         tf: np.ndarray,
         lengths: np.ndarray,
+        chars: str | None = None,
     ):
         """From the members that hold each term, in order, with their counts (``docs[start[t]:start[t + 1]]``
         and ``tf`` the same for term ``t``), and every member's ``lengths``. ``ids`` and ``vocab`` are a
         list and a dict when built, and the saved file's own when mapped (``saved``): ``vocab.get`` and
         ``ids[i]`` give the same numbers and ids either way, and every number searched is computed here from
-        the same arrays, so a saved arm scores as the build it was saved from, to the last bit."""
+        the same arrays, so a saved arm scores as the build it was saved from, to the last bit. ``chars``
+        are the characters ``vouch`` checked for the build (in code point order), which a saved file keeps
+        so a process that maps it makes the same check (``admits``)."""
         self.ids = ids
         self.vocab = vocab
         self.start = start
         self.docs = docs
         self.tf = tf
         self.lengths = lengths
+        self.chars = chars
         self.path: Path | None = None  # the saved file it is mapped from, if it is
         self.n = int(np.count_nonzero(lengths))
         avg = int(lengths.sum()) / self.n if self.n else 0.0
@@ -853,15 +870,17 @@ class Postings:
     @classmethod
     def saved(cls, saved: postings_store.Saved) -> Postings:
         """An arm mapped from its saved file (``postings_store``); ``path`` names the file."""
-        arm = cls(saved.ids, saved.vocab, saved.start, saved.docs, saved.tf, saved.lengths)
+        arm = cls(saved.ids, saved.vocab, saved.start, saved.docs, saved.tf, saved.lengths, saved.chars)
         arm.path = saved.path
         return arm
 
     def arrays(self) -> postings_store.Arrays:
         """What a saved file is written from: this arm as built."""
-        if not isinstance(self.vocab, dict):
+        if not isinstance(self.vocab, dict) or self.chars is None:
             raise TypeError("only a built arm is saved")
-        return postings_store.Arrays(self.ids, self.vocab, self.start, self.docs, self.tf, self.lengths)
+        return postings_store.Arrays(
+            self.ids, self.vocab, self.start, self.docs, self.tf, self.lengths, self.chars
+        )
 
     @classmethod
     def build(cls, ids: Sequence[str], values: Sequence[Any]) -> Postings | None:
@@ -883,12 +902,11 @@ class Postings:
         return cls.from_vouched(ids, values, vouched)
 
     @classmethod
-    def vouch(cls, values: Sequence[Any], also: AbstractSet[str] = frozenset()) -> Fallback | dict[int, str]:
+    def vouch(cls, values: Sequence[Any], also: AbstractSet[str] = frozenset()) -> Fallback | Vouched:
         """The check ``attempt`` makes before it builds: why the arm cannot have postings (``Fallback``), or,
-        when it can, the texts the running Relate lowercased for it (by member: those holding a character
-        this Python does not assign), which the build reads in place of ``str.lower``. A saved arm is looked
-        up only after this check passes in the process that looks, so an arm falls back to Relate exactly
-        where a build there would."""
+        when it can, what the build needs from it (``Vouched``). The verdict is ``admits`` on the characters
+        of the arm's lowercased texts, so a saved arm, which keeps those characters, is checked in the
+        process that maps it exactly as a build there would check it."""
         # every character the lowercased texts hold, asked of Relate in one round before any block (a round
         # costs about the same for one new character as for thousands)
         seen: set[str] = set()
@@ -912,9 +930,7 @@ class Postings:
             relowered = dict(zip(at, _relate_lower([_joined(values[i]) for i in at]), strict=True))
             for text in relowered.values():
                 seen.update(text)
-        if also - seen - _ASCII_LOWER:
-            _CHARS.certify(_ASCII_LOWER | seen | also)  # one round for both; the arm's verdict is below
-        if not _CHARS.certify(_ASCII_LOWER | seen):
+        if not cls.admits(seen, also):
             bad = _CHARS.uncertain(_ASCII_LOWER | seen)
             holds = re.compile(f"[{_charset(bad)}]").search
             carried = sum(
@@ -923,13 +939,22 @@ class Postings:
                 if holds(relowered[i] if i in relowered else _joined(value).lower())
             )
             return Fallback("character", carried)
-        return relowered
+        return Vouched(frozenset(seen), relowered)
+
+    @staticmethod
+    def admits(chars: AbstractSet[str] | str, also: AbstractSet[str] = frozenset()) -> bool:
+        """``vouch``'s verdict on an arm whose lowercased texts hold ``chars``: True when the running Relate
+        was seen to treat every one as ``_Chars`` says. The characters of ``also`` (a query's) are asked of
+        Relate in the same round, and have no say."""
+        seen = set(chars)
+        if also - seen - _ASCII_LOWER:
+            _CHARS.certify(_ASCII_LOWER | seen | also)  # one round for both; the arm's verdict is below
+        return _CHARS.certify(_ASCII_LOWER | seen)
 
     @classmethod
-    def from_vouched(
-        cls, ids: Sequence[str], values: Sequence[Any], relowered: Mapping[int, str]
-    ) -> Postings:
-        """The postings of an arm ``vouch`` passed, ``relowered`` being what it returned."""
+    def from_vouched(cls, ids: Sequence[str], values: Sequence[Any], vouched: Vouched) -> Postings:
+        """The postings of an arm ``vouch`` passed, ``vouched`` being what it returned."""
+        relowered = vouched.relowered
         n = len(ids)
         pattern = _CHARS.pattern()
         vocab: dict[str, int] = {}
@@ -955,7 +980,7 @@ class Postings:
             lengths[lo : lo + len(tokens)] = np.bincount(doc - lo, minlength=len(tokens))
             pairs, tf = np.unique(codes * n + doc, return_counts=True)  # one (term, member) each, its count
             blocks.append(((pairs // n).astype(np.int32), (pairs % n).astype(np.int32), tf.astype(np.int32)))
-        return cls(ids, vocab, *_by_term(blocks, len(vocab)), lengths)
+        return cls(ids, vocab, *_by_term(blocks, len(vocab)), lengths, "".join(sorted(vouched.chars)))
 
     def search(self, stems: Sequence[str | None], k: int) -> list[dict[str, Any]]:
         """The best ``k`` members for the query's stems, in query order (None for a word with no token),
