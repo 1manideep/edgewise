@@ -1071,7 +1071,7 @@ def _fact_rows(facts: Sequence[LifeFact]) -> list[dict[str, Any]]:
                 subject=f.subject,
                 field=f.field,
                 op=f.op,
-                value=f.value,
+                value=lifecycle_facts.normalize_value(f.field, f.value),
                 origin=LIFE_ORIGIN,
             )
             rows.append(dict(fact.store_props()))

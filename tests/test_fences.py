@@ -264,7 +264,7 @@ def test_open_region_refuses_a_region_written_before_a_fence(store: Path) -> Non
     region.add(store, [file])
     fence(store, "f1", ["Ticket:ATL-1"])
     scope = compiled(TWO_TICKETS)
-    with Store.open(store) as st, pytest.raises(RegionError, match="keeps 1 of its item out") as refused:
+    with Store.open(store) as st, pytest.raises(RegionError, match="keeps 1 of its items out") as refused:
         region.open_region(st, scope)
     assert "ATL-1" not in str(refused.value)
 

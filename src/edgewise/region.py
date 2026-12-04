@@ -703,7 +703,7 @@ def open_region(store: Store, scope: CompiledScope) -> tuple[Region, frozenset[s
     if shown:
         raise RegionError(
             f"The region {region.id} was written before a fence that now keeps {shown} of its "
-            f"{_items(shown)} out of every region, so it is not served. "
+            "items out of every region, so it is not served. "
             f"Run: edgewise region refresh --store {store.path} <the scope file>"
         )
     return region, ids

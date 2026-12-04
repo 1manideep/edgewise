@@ -33,7 +33,11 @@ carries an item id.
 **Serve.** ``TiledBriefs(..., view=, fenced=)`` (see ``tiles``) calls ``open_life``:
 
 * the set is refused when it was cut for another lens or region, when it was built under a lifecycle view
-  and no view is given, and when a fence now covers any member of it (a fence is never an overlay);
+  and no view is given, and when any member of it is now kept out (a fence is never an overlay). What is
+  kept out is ``fenced``, which a server reads with ``kept_out``: every fenced item and every note the
+  sync has withdrawn and not yet removed, the items the walker takes out of its members before any tool
+  runs. A set is never told a withdrawal any other way, so a server that passes the fences alone serves a
+  withdrawn note until the next build;
 * when the current view is the one the set was built under, nothing changes;
 * when it is not (the log moved, an expiry passed), the difference is laid over the built set: members
   newly outdated or newly outside the lens are cut out (``masked_graph``: no row holds them, and every
@@ -83,7 +87,9 @@ from .tiles_build import BuildReport, Costs, Item, Rows, Source
 from .title_index import MAX_TITLE, normalize_title
 
 if TYPE_CHECKING:
+    from .grants import Home
     from .scope import CompiledScope
+    from .store import Store
 
 LIFE_SECTION = "life"
 REV_OFF = "life_rev_off"  # who walks to a member over a link its own row does not walk back
@@ -100,7 +106,7 @@ NEEDS_VIEW = (
     "Open it with the view the walker holds."
 )
 FENCED_NOW = (
-    "A fence now keeps an item of this tile set out of every region, so the set is not served. "
+    "A fence or the sync now keeps an item of this tile set out of every region, so the set is not served. "
     "Rebuild it: run the tile build again."
 )
 OTHER_LENS = "This tile set was cut for another lens."
@@ -942,6 +948,22 @@ class HistoryExtras:
         return {LIFE_SECTION: Payload({}, {}, {}, {}, {}, (), (), {}, merged=merged).to_bytes()}
 
 
+def kept_out(store: Store, home: Home | None) -> frozenset[str]:
+    """What a tile server passes as ``fenced`` (to ``TiledBriefs``, ``TiledBriefs.refresh`` and
+    ``build_with_life``): what the walker takes out of its members before any tool runs, read as the walker
+    reads it (``walker.py``): every item some fence leaves out (``Store.fenced_ids``) and every note the
+    sync has withdrawn and not yet removed (``region.withdrawn_ids``). A set holding any of them is refused
+    (``FENCED_NOW``, which names no item) until it is built again. Read it again before each serve or
+    ``refresh``: a note withdrawn since the last read is otherwise served.
+
+    ``home`` is the owner's home, where the sync keeps its signed list; with ``None`` no list is read
+    (``region.withdrawn_ids``), so only a server that holds the home honours a withdrawal. Raises
+    ``SyncError`` when the list does not verify: refuse, never "nothing withdrawn"."""
+    from . import region
+
+    return store.fenced_ids() | region.withdrawn_ids(store, home)
+
+
 def view_for(
     source: Source,
     facts: Iterable[Fact],
@@ -1634,6 +1656,7 @@ __all__ = [
     "check_payload",
     "find_shortcuts",
     "history_root",
+    "kept_out",
     "lens_digest",
     "make_briefer",
     "masked_graph",
