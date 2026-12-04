@@ -41,6 +41,7 @@ import relate
 
 from . import audit
 from .grants import Home
+from .idlist import run_chunked
 from .schema import IDENT
 from .store import Store, StoreError
 from .walker import IDLE_SECONDS
@@ -563,7 +564,7 @@ def homes(store: Store, ids: Iterable[str]) -> dict[str, str | None]:
             )
             + "RETURN n._id AS id, collect(DISTINCT p._id) AS direct, collect(DISTINCT q._id) AS via"
         )
-        for r in store.run(cypher, {"ids": group}):
+        for r in run_chunked(store.run, cypher, {}, "ids", group):
             found = sorted(str(x) for x in (r["direct"] or r["via"]) if x is not None)
             if len(found) > 1:
                 keys = ", ".join(f.partition(":")[2] for f in found)

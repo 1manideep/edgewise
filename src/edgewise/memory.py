@@ -44,6 +44,7 @@ import relate
 
 from . import audit
 from .grants import Grant, Home
+from .idlist import MAX_IN_LIST, chunks
 from .schema import Schema
 
 FORMAT = 1
@@ -455,12 +456,19 @@ class MemoryReader:
         ids, authors = sorted(set(ids)), sorted(set(authors))
         if self._conn is None or not ids or not authors:
             return []
-        return _notes(
-            self._conn,
-            f"MATCH (n:{NOTE_LABEL}) WHERE n.store = $store AND n.about IN $ids AND n.author IN $authors "
-            "RETURN n {.*} AS n ORDER BY n.seq DESC",
-            {"store": store_id, "ids": ids, "authors": authors},
-        )
+        found: list[Note] = []
+        for piece in chunks(ids):  # one statement per piece of the ids (see idlist.py)
+            found.extend(
+                _notes(
+                    self._conn,
+                    f"MATCH (n:{NOTE_LABEL}) WHERE n.store = $store AND n.about IN $ids "
+                    "AND n.author IN $authors RETURN n {.*} AS n ORDER BY n.seq DESC",
+                    {"store": store_id, "ids": list(piece), "authors": authors},
+                )
+            )
+        if len(ids) > MAX_IN_LIST:
+            found.sort(key=lambda note: -note.seq)  # newest first across the pieces too
+        return found
 
     def notes_by(self, store_id: str, author: str) -> list[Note]:
         """Every note on ``store_id`` by ``author``, newest first (a share's preview)."""
