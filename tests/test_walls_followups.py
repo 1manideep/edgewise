@@ -50,7 +50,6 @@ from tests.test_fences_as_walls import (
     COMMIT,
     compiled,
     computed,
-    fence_sets,
     names,
     plant,
 )
@@ -190,10 +189,16 @@ def test_the_owners_access_panel_explains_without_a_step_on_a_fence(store: Path,
 def fenced_worlds(
     draw: st.DrawFn,
 ) -> tuple[dict[str, Any], set[tuple[str, str, str]], dict[str, list[str]], str]:
-    """A random small world, random fences over its items, and a rule: a walk or a label scan
-    (``scope_texts``), or a label selection whose ``private`` line lifts a random few of the fences."""
+    """A random small world, one to three random fences over its items (none only in an empty world), and
+    a rule: a walk or a label scan (``scope_texts``), or a label selection whose ``private`` line lifts a
+    random few of the fences."""
     nodes, edges = draw(graphs())
-    fences = draw(fence_sets(sorted(nodes)))
+    ids = sorted(nodes)
+    count = draw(st.integers(1, 3)) if ids else 0
+    fences = {
+        f"project F{k}": draw(st.lists(st.sampled_from(ids), min_size=1, max_size=4, unique=True))
+        for k in range(count)
+    }
     if draw(st.booleans()):
         return nodes, edges, fences, draw(scope_texts(nodes))
     labels = draw(st.lists(st.sampled_from(sorted(SCHEMA.labels)), min_size=1, max_size=3, unique=True))
@@ -258,6 +263,7 @@ def test_the_walker_and_the_tiles_serve_one_region_and_one_brief_with_fences(
             gone = tiles_life.kept_out(ew.store, home)
             served = frozenset(want) - gone
             assert ew.members == served
+            event(f"members the walker keeps out: {'some' if set(want) & gone else 'none'}")
             if not served:
                 event("every member kept out")
                 return
@@ -289,6 +295,7 @@ def test_the_walker_and_the_tiles_serve_one_region_and_one_brief_with_fences(
                     compared += 1
             finally:
                 tb.close()
-        event(f"fenced items: {'some' if walls else 'none'}; briefs compared: {min(compared, 3)}+")
+        event(f"walls in this rule: {'some' if walls else 'none (no fence, or all lifted)'}")
+        event(f"briefs compared: {min(compared, 3)}+")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
