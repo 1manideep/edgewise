@@ -1600,3 +1600,32 @@ def test_an_overlay_too_big_to_price_again_still_cuts_the_masked_members_out_of_
             assert not set(extra) & set(tb.brief(q).nodes)
     finally:
         tb.close()
+
+
+def test_has_link_and_the_one_way_index_agree_with_a_scan_of_every_row(tmp_path: Path) -> None:
+    src = open_world(tmp_path / "w", tickets=25, seed=41)
+    ids = src.members()
+    rows = tiles_build.build_rows(
+        ids,
+        [src.label_of(i) for i in ids],
+        src.links(),
+        tiles_build.walkable(src.scope),
+        sorted(src.scope.all_types),
+    )
+    n = len(ids)
+    for i in range(n):
+        have = {(to, ty, bool(bk)) for to, ty, bk in rows.row(i)}
+        for j in range(n):
+            for ty in range(len(rows.types)):
+                for back in (False, True):
+                    assert tiles_life._has_link(rows, i, j, ty, back) == ((j, ty, back) in have)
+    off, who = tiles_life.build_rev(rows, n)
+    for x in range(n):
+        want = sorted(
+            u
+            for u in range(n)
+            for to, ty, bk in rows.row(u)
+            if to == x and (u, ty, not bool(bk)) not in {(t, y, bool(b)) for t, y, b in rows.row(x)}
+        )
+        assert sorted(who[off[x] : off[x + 1]]) == want
+    assert any(off[x + 1] > off[x] for x in range(n))  # BLOCKS is one-way here, so there are some

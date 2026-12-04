@@ -23,6 +23,10 @@ resident. Relate holds everything a question reads: items, links and vectors all
 Relate connections belong to the thread that opened them: a ``TileCache`` refuses to be used on another
 thread, and ``TileServer`` runs every brief on one worker thread for callers on many threads.
 
+Under a lifecycle view (``tiles_life``) a set is cut from the members the view shows, and served with the
+view it was built under, or with a newer one laid over it: ``TiledBriefs(..., view=, fenced=)``,
+``refresh`` and ``brief(history=True)``. With no view and no life header nothing of that runs.
+
 The map is bound to its grant: the header names the store, scope, rule digest, region and members
 digest and the tile set digest; ``TiledBriefs`` checks them against the scope at open and each tile's
 sha256 when it first loads. ``tiles_build`` writes a tile set and gates it with the leak check.

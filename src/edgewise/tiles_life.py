@@ -16,6 +16,8 @@ under the same view). Beside them it writes:
 * a **history set** (``history/`` inside the set): a second, complete tile set over every member in the lens
   that is not fenced, outdated ones included, priced as the plain graph. It is opened only for
   ``history=True``. A fence applies to it as to the live set;
+* the **one-way index** (two map sections): for each member, who walks to it over a link its own row does not
+  walk back, which a server needs to price the graph again when it masks that member;
 * **binding fields** in the map: the life digest, the lens, the shortcut patterns, what fences took out,
   and the history set's digest.
 
@@ -30,11 +32,18 @@ carries an item id.
   and no view is given, and when a fence now covers any member of it (a fence is never an overlay);
 * when the current view is the one the set was built under, nothing changes;
 * when it is not (the log moved, an expiry passed), the difference is laid over the built set: members
-  newly outdated or newly outside the lens are masked (``RegionGraph.overlay``, and out of the lexicon),
-  shortcut rows through them are dropped, redirects follow the current view's successors. Members newly
-  live are simply absent until the next build, which is fail closed. ``Overlay.rebuild_due`` says when the
-  difference is more than the mask can carry. Under an overlay nothing masked is ever shown; costs are the
-  built ones, so a brief may differ from the walker's until the next build.
+  newly outdated or newly outside the lens are cut out (``masked_graph``: no row holds them, and every
+  degree, cost term, hub flag, the hub cap and the ceiling are worked out again from the members left, so
+  the graph is what the walker's ``RegionGraph.masked`` gives; they leave the lexicon too), shortcut rows
+  through them are dropped, and redirects follow the current view's successors. Members newly live are
+  simply absent until the next build, which is fail closed. ``Overlay.rebuild_due`` says when the difference
+  is more than the mask should carry. ``TiledBriefs.refresh`` follows a view that moves while serving.
+* the graph is priced again exactly when the set carries the index of one-way links (every set built under
+  a view does) or the scope has none, and no more than ``EXACT_MAX`` members are masked (each one costs a
+  tile read). Otherwise the rows are still free of the masked members, but the costs are the built ones,
+  and ``TileLife.exact`` says so.
+* ``history=True`` runs on the history set; a set built with nothing outdated is its own history, under the
+  lens alone.
 
 ``LifeView.EMPTY`` (and no fence taken out) builds the plain set: no life header, no extra section, the same
 bytes as before. This module is imported only when a view or a life header is in play.
