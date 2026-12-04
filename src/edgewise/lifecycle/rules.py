@@ -2472,8 +2472,8 @@ class _Checker:
                     "held",
                     "held",
                     stmt,
-                    f"`{print_statement(stmt).split(' ', 1)[0]}` in a folder's own file waits for the owner: "
-                    "it can widen what an agent sees or raise rank, so it does nothing until adopted",
+                    f"`{_head_words(stmt)} ...` in a folder's own file waits for the owner: it can widen what "
+                    "an agent sees or raise rank, so it does nothing until adopted",
                     "the owner reads it in `rules preview` and adopts it with `edgewise rules adopt`",
                 )
 
@@ -2483,7 +2483,7 @@ class _Checker:
             return
         lift = {s.rstrip("/") for s in self.opts.lift} | set(self.opts.lift)
         for w in widening(self.opts.previous, self.program):
-            if (w.kind == "floor-removed" and w.subject in lift) or w.subject.removesuffix("/**") in lift:
+            if w.kind == "floor-removed" and (w.subject in lift or w.subject.removesuffix("/**") in lift):
                 continue
             sp = self.at(w.line) if not w.removed else Span(0, 0, 0)
             if w.kind == "floor-removed":
@@ -2503,6 +2503,12 @@ class _Checker:
 
 
 # Helpers for the checker --------------------------------------------------------------------------
+
+
+def _head_words(stmt: Statement) -> str:
+    """The words that name what a statement does: ``agent claude sees``, ``badge truth``, ``pin``."""
+    words = print_statement(stmt).split(" ")
+    return " ".join(words[: 3 if words[0] == "agent" else 2 if words[0] in ("badge", "unbadge") else 1])
 
 
 def _located(stmt: Statement, sp: Span) -> Statement:
