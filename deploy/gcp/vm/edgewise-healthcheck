@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Runs every minute from edgewise-healthcheck.timer. The service restarts itself when it crashes
+# (systemd Restart=always); this catches the other failure, a process that is up but not answering.
+# Three misses in a row restart it. It stays out of the way while a release is being installed.
+set -u
+PORT="${APP_PORT:-@APP_PORT@}"
+STATE=/run/edgewise-health.misses
+LOCK=/run/edgewise-release.lock
+
+# Nothing to watch before the first release, and nothing to do while one is being installed (release.sh
+# holds this lock for its whole run).
+[[ -e /opt/edgewise/current ]] || exit 0
+{ exec 9>"$LOCK"; } 2>/dev/null || exit 0
+flock -n 9 || exit 0
+
+miss() {
+  local n=0
+  [[ -f "$STATE" ]] && n="$(cat "$STATE" 2>/dev/null || echo 0)"
+  n=$((n + 1))
+  echo "$n" >"$STATE"
+  logger -t edgewise-health "$1 (miss $n of 3)"
+  if ((n >= 3)); then
+    logger -t edgewise-health "restarting edgewise"
+    systemctl reset-failed edgewise.service 2>/dev/null
+    systemctl restart edgewise.service
+    echo 0 >"$STATE"
+  fi
+  exit 0
+}
+
+if ! systemctl is-active --quiet caddy.service; then
+  logger -t edgewise-health "caddy is not active; starting it"
+  systemctl start caddy.service
+fi
+
+if ! systemctl is-active --quiet edgewise.service; then
+  systemctl reset-failed edgewise.service 2>/dev/null
+  miss "edgewise.service is not active"
+fi
+
+if curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${PORT}/health"; then
+  echo 0 >"$STATE"
+else
+  miss "no answer from /health"
+fi

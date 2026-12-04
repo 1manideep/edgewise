@@ -1,0 +1,73 @@
+# Edgewise public demo: the relay service with the demo links, behind Caddy.
+# Rendered by vm/provision.sh (the @NAME@ markers are filled in); do not edit the installed copy by hand.
+[Unit]
+Description=Edgewise public demo (relay serve --demo)
+After=network-online.target
+Wants=network-online.target
+# A crash loop stops after 10 tries in 5 minutes instead of burning the CPU; the health timer then
+# starts it again (vm/edgewise-healthcheck).
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=edgewise
+Group=edgewise
+WorkingDirectory=/opt/edgewise/current/app
+Environment=PYTHONPATH=/opt/edgewise/current/app/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+# The embedding model is cached on disk by the release step; the service itself never goes to the network.
+Environment=EDGEWISE_MODEL_CACHE=/var/lib/edgewise/models
+Environment=HF_HUB_OFFLINE=1
+# One service, one loopback port. Caddy is the only thing that talks to it.
+#   --trusted-proxies 1   Caddy appends the client address to X-Forwarded-For; the rate limit uses it
+#   --public-host         the one name it answers to (any other Host gets 421; /health answers any)
+#   --allow-home          the relay's home-base hub is not used here; this id matches nothing
+#   --home                grants for the demo links are issued fresh at each start, in memory-backed storage
+ExecStart=/opt/edgewise/current/venv/bin/python -m edgewise.cli relay serve \
+  --host 127.0.0.1 --port @APP_PORT@ \
+  --demo /opt/edgewise/current/app/deploy/gcp/demo-links.toml \
+  --store /var/lib/edgewise/stores/demo.rl \
+  --scopes scopes/v2 \
+  --trusted-proxies 1 \
+  --public-host @DOMAIN@ \
+  --allow-home none-disabled \
+  --home /run/edgewise/home
+Restart=always
+RestartSec=3
+TimeoutStartSec=180
+TimeoutStopSec=15
+RuntimeDirectory=edgewise
+RuntimeDirectoryMode=0750
+
+# Memory: the service is slowed at MemoryHigh and killed (then restarted) at MemoryMax, so a leak can
+# never take the whole machine, Caddy or SSH with it.
+MemoryHigh=@MEMORY_HIGH@
+MemoryMax=@MEMORY_MAX@
+TasksMax=256
+LimitNOFILE=8192
+
+# Sandbox: read-only system, no home, private /tmp, no new privileges, no devices, IP sockets only.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
