@@ -478,6 +478,27 @@ class Payload:
         default_factory=dict
     )  # same_as: folded -> (canonical, title)
 
+    def names(self) -> Iterator[str]:
+        """Every item id this section names (an outdated member, its successor, a folded member, a
+        shortcut's steps...), members of the map or not. The gate lets none of them be forbidden when the
+        set is built; ``open_life`` refuses the set when a fence or a withdrawal since then covers one."""
+        for i, (to, _) in self.redirects.items():
+            yield i
+            if to is not None:
+                yield to
+        for table in (self.keys, self.titles, self.old_aliases, self.aliases):
+            for ids in table.values():
+                yield from ids
+        yield from self.ghosts
+        for k, v in self.old_nbrs.items():
+            yield k
+            yield from v
+        for a, (c, _) in self.merged.items():
+            yield a
+            yield c
+        for r in self.shortcuts:
+            yield from r.nodes()
+
     def to_bytes(self) -> bytes:
         body = {
             "v": LIFE_VERSION,
@@ -1357,6 +1378,12 @@ def open_life(
         built_digest = str(header.get("life_digest", ""))
         built_lens = str(header.get("lens_digest", ""))
         built_shortcuts = str(header.get("shortcut_digest", ""))
+        if fenced:
+            # an outdated member is in no tile and no map id, but the live set still names it (its
+            # redirect line, its title, its old keys): kept out since the build, it is a wall here too
+            fence = fenced if isinstance(fenced, Set) else frozenset(fenced)
+            if any(i in fence for i in payload.names()):
+                raise TileError(FENCED_NOW)
     if view is not None and view is not LifeView.EMPTY:
         if view.region_id != scope.region_id:
             raise TileError(OTHER_REGION)
