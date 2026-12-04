@@ -84,3 +84,19 @@ edit history are not read.
   license asks for them. A page that shows this data should show them.
 - **No private text.** Both sources are public catalogues or public posts. Only display names, reputation and
   join dates are kept for Stack Exchange users; no locations, about-me text or e-mail.
+
+## Measured on this laptop (M2, 16 GB)
+
+| World | Items | People | Typed links | Largest hubs | Convert | Peak RSS | `graph.json` |
+|---|---|---|---|---|---|---|---|
+| OpenAlex, 10k | 10,028 papers | 2,529 | 37,963 `CITES` | one paper cited 217 times | 2 s | 55 MB | 22 MB |
+| OpenAlex, 100k | 99,789 papers | 33,967 | 499,020 `CITES`, 198,405 `AUTHORED_BY` | paper cited 615 times; author on 211 papers; venue with 2,821 papers | 17 s | 101 MB | 227 MB |
+| Stack Exchange, 9 sites | 416,923 questions + 846,766 answers = 1,263,689 | 47,161 | 846,766 `ANSWERS`, 1,143,712 `TAGGED`, 96,128 `LINKS_TO`, 19,503 `DUPLICATE_OF`, 208,262 `ACCEPTED_ANSWER` | person with 6,332 posts; person in 8 sites; tag with 16,710 questions; question with 327 answers | 470 s | 108 MB | 1.86 GB |
+
+The Stack Exchange run used `unix dba softwareengineering security workplace academia gamedev travel diy`
+with `--max-questions-per-site 50000` (the first 50,000 questions of each site, with their answers). The
+`stats` command reads a graph back from the file; at 1.26M items it needs about 710 MB.
+
+Text length (estimated tokens, 1.3 per word): OpenAlex abstracts have a mean of 202 words (median 197, p90
+274); Stack Exchange question bodies a mean of 158 words (median 116) and answers 169 (median 124).
+Embedding all Stack Exchange text once is about 277M tokens; 1M OpenAlex abstracts about 265M.
