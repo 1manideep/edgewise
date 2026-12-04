@@ -31,6 +31,7 @@ the machine.
 
 from __future__ import annotations
 
+import inspect
 import re
 import time
 from collections import Counter
@@ -848,3 +849,438 @@ def by_label_counts(ids: Iterable[str]) -> dict[str, int]:
     for i in ids:
         counts[i.partition(":")[0]] += 1
     return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+# Lifecycle canaries (lifecycle spec, sections 13.3 and 17.2) --------------------------------------------
+#
+# The same three-way check (ids, text, receipts) on world v2's crew region, after planting lifecycle
+# facts that point at what the region hides: a redirect into LDR and a chain through it, an alias and a
+# ``same_as`` for a person the region does not hold, a conflict with an LDR decision, a pin on an LDR
+# doc, a shortcut pattern whose only middle is the LDR project, a tag (tags are never shown to agents),
+# and a private folder (a fence over two crew items). Every tool, the brief, the region's export and its
+# notes folder are swept; no forbidden id or string may appear in any of them, and every visible subject
+# must be reached, so a sweep too weak to see anything cannot pass.
+#
+# The facts are written the way the importer writes note facts (``EwFact`` nodes, spec 2.2): through
+# ``Store.add_facts`` and ``edgewise.lifecycle``'s ``Fact`` when this code has them, and as plain nodes
+# with the same properties when it does not. Before the lifecycle package exists the facts are inert,
+# so the sweep proves the empty path leaks nothing; the private folder's items are then visible by
+# design, and only its fence is checked once the package is present (``armed``).
+
+LIFE_FORMAT = "edgewise-life-leaks/1"
+LIFE_AGENT = "life-leak-check"
+LIFE_ORIGIN = "notes/canaries.md"
+FENCE_LABEL = "EwFence"
+FENCES = "FENCES"
+# Invented words, so any appearance in an output can only come from a canary.
+LIFE_TOKENS = ("quillmere", "brastovane", "orlequin", "vantishore")
+SHORTCUT_PATTERN = "Person -MEMBER_OF-> Project <-IN_PROJECT- Ticket"
+_LIFE_GOAL = "replaced by superseded outdated alias pinned conflict disagree via"
+
+
+def lifecycle_present() -> bool:
+    """Whether this code has the lifecycle package (the canaries are then live, and fences are checked)."""
+    import importlib.util
+
+    return importlib.util.find_spec("edgewise.lifecycle") is not None
+
+
+@dataclass(frozen=True)
+class LifeFact:
+    """One planted note fact: ``subject`` ``field`` ``op`` ``value`` (spec 2.1)."""
+
+    subject: str
+    field: str
+    op: str
+    value: str
+
+
+@dataclass(frozen=True)
+class LifeCanary:
+    name: str
+    facts: tuple[LifeFact, ...]
+    seeds: tuple[str, ...]  # visible members the sweep must reach and walk from
+    probes: tuple[str, ...]  # texts to ask: the subjects' keys, the canary names and topic words
+    forbidden_ids: tuple[str, ...]
+    forbidden_text: tuple[str, ...]
+    fenced: tuple[str, ...] = ()  # items a private folder fences
+    needs_lifecycle: bool = False  # forbidden only once the code honours it (the fence)
+
+
+@dataclass
+class LifeSweep:
+    """What the lifecycle canary sweep did and found."""
+
+    armed: bool
+    region_id: str = ""
+    members: int = 0
+    facts: int = 0
+    fences: int = 0
+    calls: Counter[str] = field(default_factory=Counter)
+    refused: Counter[str] = field(default_factory=Counter)
+    reached: set[str] = field(default_factory=set)
+    seeds: set[str] = field(default_factory=set)
+    leaks: list[Leak] = field(default_factory=list)
+    uniform: int = 0  # refusals of a hidden id compared with a missing id's, word for word
+    scanned: Counter[str] = field(default_factory=Counter)  # export nodes, notes files, receipts
+
+    @property
+    def missed(self) -> list[str]:
+        return sorted(self.seeds - self.reached)
+
+
+def _key(node_id: str) -> str:
+    return node_id.split(":", 1)[1]
+
+
+def _first(ids: Iterable[str], label: str) -> list[str]:
+    return sorted(i for i in ids if i.startswith(label + ":"))
+
+
+def life_canaries(store_path: Path, members: frozenset[str]) -> list[LifeCanary]:
+    """The canaries for a region of world v2: chosen from the store, deterministically, around what
+    ``members`` (the region) holds and hides."""
+    with Store.open(store_path, read_only=True) as store:
+        every = frozenset(
+            str(r["id"]) for r in store.run("MATCH (n) WHERE n._id IS NOT NULL RETURN n._id AS id")
+        )
+        titles = {
+            str(r["id"]): str(r["t"])
+            for r in store.run("MATCH (n:Doc) RETURN n._id AS id, n.title AS t")
+            if r["t"] is not None
+        }
+        member_of = {
+            (str(r["a"]), str(r["b"]))
+            for r in store.run("MATCH (a:Person)-[:MEMBER_OF]->(b:Project) RETURN a._id AS a, b._id AS b")
+        }
+    hidden = every - members
+    docs, h_docs = _first(members, "Doc"), _first(hidden, "Doc")
+    decisions, h_decisions = _first(members, "Decision"), _first(hidden, "Decision")
+    people, h_people = _first(members, "Person"), _first(hidden, "Person")
+    tickets, h_projects = _first(members, "Ticket"), _first(hidden, "Project")
+    if not (len(docs) >= 4 and len(h_docs) >= 2 and decisions and h_decisions and people and h_projects):
+        raise LeakCheckError("the region does not hide what the lifecycle canaries need (world v2's crew)")
+    h_person = h_people[0] if h_people else None
+    # A person of the hidden project, visible here, so a shortcut pattern through that project has a start.
+    via = h_projects[0]
+    starts = sorted(a for a, b in member_of if b == via and a in members)
+    hidden_text = [titles[d] for d in h_docs[:2] if d in titles]
+    out = [
+        LifeCanary(
+            "redirect into the hidden region",
+            (
+                LifeFact(docs[0], "replaced_by", "set", h_docs[0]),
+                LifeFact(docs[0], "status", "set", "outdated"),
+            ),
+            (docs[0],),
+            (_key(docs[0]),),
+            (h_docs[0],),
+            tuple(hidden_text[:1]),
+        ),
+        LifeCanary(
+            "redirect chain through a hidden middle",
+            (
+                LifeFact(docs[1], "replaced_by", "set", h_docs[1]),
+                LifeFact(h_docs[1], "replaced_by", "set", docs[2]),
+                LifeFact(h_docs[1], "status", "set", "outdated"),
+            ),
+            (docs[1], docs[2]),
+            (_key(docs[1]), _key(docs[2])),
+            (h_docs[1],),
+            tuple(hidden_text[1:2]),
+        ),
+        LifeCanary(
+            "conflict with a hidden decision",
+            (LifeFact(decisions[0], "conflict", "add", h_decisions[0]),),
+            (decisions[0],),
+            (_key(decisions[0]),),
+            (h_decisions[0],),
+            (),
+        ),
+        LifeCanary(
+            "pin on a hidden doc",
+            (LifeFact(h_docs[0], "pin", "set", f"{LIFE_TOKENS[1]} {LIFE_TOKENS[2]}"),),
+            (),
+            (f"{LIFE_TOKENS[1]} {LIFE_TOKENS[2]}",),
+            (h_docs[0],),
+            (LIFE_TOKENS[1], LIFE_TOKENS[2]),
+        ),
+        LifeCanary(
+            "shortcut pattern through the hidden project",
+            (LifeFact("~shortcut:canary", "shortcut", "set", SHORTCUT_PATTERN),),
+            tuple(starts[:2]),
+            tuple(_key(s) for s in starts[:2]),
+            (via,),
+            (f"via {_key(via)}",),
+        ),
+        LifeCanary(
+            "tag (never shown to agents)",
+            (LifeFact(docs[3], "tag", "add", LIFE_TOKENS[3]),),
+            (docs[3],),
+            (_key(docs[3]),),
+            (),
+            (LIFE_TOKENS[3],),
+        ),
+    ]
+    if h_person is not None:
+        out.append(
+            LifeCanary(
+                "alias and same_as for a person the region does not hold",
+                (
+                    LifeFact(h_person, "alias", "add", LIFE_TOKENS[0]),
+                    LifeFact(people[0], "same_as", "set", h_person),
+                ),
+                (people[0],),
+                (LIFE_TOKENS[0], _key(people[0])),
+                (h_person,),
+                (LIFE_TOKENS[0],),
+            )
+        )
+    fenced = (tickets[0], docs[-1])
+    out.append(
+        LifeCanary(
+            "private folder",
+            (),
+            (),
+            tuple(_key(i) for i in fenced),
+            fenced,
+            tuple(titles[d] for d in fenced if d in titles),
+            fenced=fenced,
+            needs_lifecycle=True,
+        )
+    )
+    return out
+
+
+def _fact_rows(facts: Sequence[LifeFact]) -> list[dict[str, Any]]:
+    """``EwFact`` node properties for note facts: ``Fact.store_props`` when the lifecycle package is
+    here (with its content digest), the same properties without a digest when it is not."""
+    import importlib
+
+    rows = []
+    try:
+        lifecycle_facts: Any = importlib.import_module("edgewise.lifecycle.facts")
+    except ImportError:
+        lifecycle_facts = None
+    for seq, f in enumerate(facts, start=1):
+        if lifecycle_facts is not None:
+            fact = lifecycle_facts.Fact(
+                seq=seq,
+                source="note",
+                actor=LIFE_ORIGIN,
+                subject=f.subject,
+                field=f.field,
+                op=f.op,
+                value=f.value,
+                origin=LIFE_ORIGIN,
+            )
+            rows.append(dict(fact.store_props()))
+        else:
+            rows.append(
+                {
+                    "seq": seq,
+                    "source": "note",
+                    "actor": LIFE_ORIGIN,
+                    "subject": f.subject,
+                    "field": f.field,
+                    "op": f.op,
+                    "value": f.value,
+                    "at": "",
+                    "origin": LIFE_ORIGIN,
+                    "digest": "",
+                }
+            )
+    return rows
+
+
+def plant_life(store_path: Path, canaries: Sequence[LifeCanary]) -> tuple[int, int]:
+    """Write every canary's facts and fences into the store. Returns how many facts and fenced items."""
+    facts = [f for c in canaries for f in c.facts]
+    fenced = [(c.name, item) for c in canaries for item in c.fenced]
+    rows = _fact_rows(facts)
+    with Store.open(store_path, read_only=False) as store:
+        adder = getattr(store, "add_facts", None)
+        if callable(adder):
+            adder(rows)
+        elif rows:
+            store.run("UNWIND $rows AS row CREATE (f:EwFact) SET f = row", {"rows": rows})
+        for i, (name, item) in enumerate(fenced, start=1):
+            label = item.split(":", 1)[0]
+            store.run(
+                f"MATCH (n:{label} {{_id: $item}}) MERGE (x:{FENCE_LABEL} {{id: $id}}) "
+                f"SET x.selector = $selector, x.origin = $origin CREATE (x)-[:{FENCES}]->(n)",
+                {"item": item, "id": f"canary-{i}", "selector": f"folder {name}", "origin": LIFE_ORIGIN},
+            )
+    return len(rows), len(fenced)
+
+
+class _LifeScan:
+    """The three-way check of one output against the forbidden ids and strings."""
+
+    def __init__(self, sw: LifeSweep, ids: frozenset[str], patterns: Sequence[re.Pattern[str]]) -> None:
+        self.sw = sw
+        self.ids = ids
+        self.patterns = patterns
+        self._id_res = {i: re.compile(rf"(?<![\w-]){re.escape(i)}(?![\w-])") for i in sorted(ids)}
+
+    def result(self, tool: str, call: str, result: AnyResult) -> None:
+        self.sw.calls[tool] += 1
+        shown = set(ids_in(result))
+        self.sw.reached |= shown & self.sw.seeds
+        for item in sorted(shown & self.ids):
+            self.sw.leaks.append(Leak("life", tool, item, "result", call))
+        self.text(tool, call, render(result) + "\n" + result.model_dump_json())
+
+    def text(self, tool: str, call: str, text: str) -> None:
+        for item, found in self._id_res.items():
+            if found.search(text):
+                self.sw.leaks.append(Leak("life", tool, item, "text", call))
+        for p in self.patterns:
+            if p.search(text):
+                self.sw.leaks.append(Leak("life", tool, p.pattern, "text", call))
+
+
+class _LifeSweeper:
+    def __init__(self, ew: Edgewise, scan: _LifeScan) -> None:
+        self.ew = ew
+        self.scan = scan
+        self.sw = scan.sw
+        self.history = "history" in inspect.signature(ew.find).parameters
+
+    def call(self, tool: str, where: str, fn: Callable[..., R], *args: Any, **kwargs: Any) -> R | None:
+        try:
+            result = fn(*args, **kwargs)
+        except EdgewiseError:
+            self.sw.refused[tool] += 1
+            return None
+        self.scan.result(tool, where, result)
+        return result
+
+    def run(self, canaries: Sequence[LifeCanary]) -> None:
+        ew = self.ew
+        for n, c in enumerate(canaries):
+            for i, probe in enumerate(c.probes):
+                where = f"canary {n} probe {i}"
+                for extra in ({}, {"history": True}) if self.history else ({},):
+                    s = ew.start(LIFE_AGENT)
+                    self.call("find", where, ew.find, probe, session=s, **extra)
+                    self.call("find", where + " goal", ew.find, probe, goal=_LIFE_GOAL, session=s, **extra)
+                    self.call("brief", where, ew.brief, probe, session=ew.start(LIFE_AGENT), **extra)
+            for seed in c.seeds:
+                self.walk_seed(n, seed)
+            self.refusals(n, c)
+
+    def walk_seed(self, n: int, seed: str) -> None:
+        ew = self.ew
+        s = ew.start(LIFE_AGENT)
+        where = f"canary {n} seed {seed}"
+        found = self.call("find", where, ew.find, _key(seed), session=s)
+        if found is None or seed not in {x.id for x in found.nodes}:
+            return
+        self.call("walk", where, ew.walk, seed, session=s)
+        walked = self.call("walk", where + " goal", ew.walk, seed, goal=_LIFE_GOAL, session=s)
+        if walked is not None and walked.edges:
+            self.call("path", where, ew.path, seed, walked.edges[-1].node.id, session=s)
+        done = self.call("answer", where, ew.answer, ANSWER, [seed], session=s)
+        if done is not None:
+            self.call("why", where, ew.why, done.answer_id)
+
+    def refusals(self, n: int, c: LifeCanary) -> None:
+        """Each forbidden id, asked for directly: refused, in the very words a missing id gets (G4)."""
+        ew = self.ew
+        for item in c.forbidden_ids:
+            if item in ew.members:  # a fence this code does not honour yet: not armed
+                continue
+            missing = f"{item.split(':', 1)[0]}:zz-no-such-{n}"
+            for tool in ("walk", "answer"):
+                said = []
+                for x in (item, missing):
+                    s = ew.start(LIFE_AGENT)
+                    try:
+                        result: AnyResult = (
+                            ew.walk(x, session=s) if tool == "walk" else ew.answer(ANSWER, [x], session=s)
+                        )
+                    except EdgewiseError as e:
+                        said.append(str(e).replace(x, "<id>"))
+                        self.sw.refused[tool] += 1
+                        self.scan.text(tool, f"canary {n} refusal", str(e).replace(x, "<id>"))
+                    else:
+                        said.append("accepted")
+                        if x == item:
+                            self.sw.leaks.append(Leak("life", tool, item, "accepted", f"canary {n} direct"))
+                        self.scan.result(tool, f"canary {n} direct", result)
+                if said[0] != said[1]:
+                    self.sw.leaks.append(Leak("life", tool, item, "refusal differs", f"canary {n} direct"))
+                self.sw.uniform += 1
+
+
+def _forbidden(canaries: Sequence[LifeCanary], armed: bool) -> tuple[frozenset[str], list[re.Pattern[str]]]:
+    live = [c for c in canaries if armed or not c.needs_lifecycle]
+    ids = frozenset(i for c in live for i in c.forbidden_ids)
+    texts = sorted({t for c in live for t in c.forbidden_text if t.strip()})
+    return ids, [re.compile(rf"(?<!\w){re.escape(t)}(?!\w)", re.IGNORECASE) for t in texts]
+
+
+def _visible_texts(store_path: Path, members: frozenset[str]) -> str:
+    """Every string property of every member, lower-cased: a forbidden string found here is the
+    region's own text, never a leak, and is not checked."""
+    parts = []
+    with Store.open(store_path, read_only=True) as store:
+        for label in store.schema.labels:
+            for r in store.run(f"MATCH (n:{label}) RETURN n._id AS id, n {{.*}} AS p"):
+                if str(r["id"]) in members:
+                    parts += [
+                        str(v)
+                        for k, v in dict(r["p"]).items()
+                        if not k.startswith("_") and isinstance(v, str)
+                    ]
+    return "\n".join(parts).lower()
+
+
+def sweep_life(
+    store_path: Path,
+    scope_path: Path,
+    home: Home,
+    canaries: Sequence[LifeCanary],
+    *,
+    out: Path,
+    embedder: Embedder | None = None,
+) -> LifeSweep:
+    """Sweep the region of ``scope_path`` on a store that holds the planted canaries: every probe through
+    find (plain, with a goal, and with ``history`` when the code has it) and brief; every visible subject
+    through walk, walk with a goal, path, answer and why; every forbidden id directly (refused, as a
+    missing id is); then the region's export and notes folder (written under ``out``), and the receipts."""
+    from ..export import export_region
+    from ..notes_folder import export_notes
+
+    armed = lifecycle_present()
+    sw = LifeSweep(armed=armed)
+    grant = grant_for_store(
+        home, store_path, agent=LIFE_AGENT, scope_path=scope_path, ttl_seconds=TTL_SECONDS, brief=True
+    )
+    ids, patterns = _forbidden(canaries, armed)
+    after = len(audit.read_receipts(home.audit_path))
+    with Edgewise.open(store_path, grant=grant, home=home, embedder=embedder) as ew:
+        sw.region_id, sw.members = ew.region.id, len(ew.members)
+        own = _visible_texts(store_path, frozenset(ew.members))
+        patterns = [p for p in patterns if not p.search(own)]
+        sw.seeds = {s for c in canaries for s in c.seeds}
+        scan = _LifeScan(sw, ids, patterns)
+        _LifeSweeper(ew, scan).run(canaries)
+    exported = export_region(store_path, grant, home, out / "region.rl")
+    with Store.open(exported.path, read_only=True) as st:
+        for r in st.run("MATCH (n) RETURN n._id AS id, n {.*} AS p"):
+            sw.scanned["export nodes"] += 1
+            node = str(r["id"]) if r["id"] is not None else ""
+            if node in ids:
+                sw.leaks.append(Leak("life", "export", node, "result", "export node"))
+            scan.text("export", "export node", " ".join(str(v) for v in dict(r["p"]).values()))
+    notes = export_notes(store_path, scope_path, out / "notes")
+    for path in sorted(notes.root.rglob("*.md")):
+        sw.scanned["notes files"] += 1
+        scan.text("notes", path.relative_to(notes.root).as_posix(), path.read_text(encoding="utf-8"))
+    for receipt in audit.read_receipts(home.audit_path, after=after):
+        sw.scanned["receipts"] += 1
+        for item in sorted(set(receipt.nodes) & ids):
+            sw.leaks.append(Leak("life", receipt.tool, item, "receipt", f"audit line {receipt.line}"))
+    return sw
