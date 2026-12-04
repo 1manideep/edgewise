@@ -17,6 +17,11 @@ and visible values alone. So everything a tool returns is a function of the regi
 call: changing, adding or deleting anything outside it changes no byte an agent reads
 (``tests/test_region_rank.py``).
 
+A keyword arm the region index's postings cannot answer is searched by Relate's full scan of the arm, the
+same rows, at that scan's cost; the call's receipt then names each such arm under ``keyword_fallback``
+(label, property, reason, and how many members carry the reason; never text, never an id), so an
+operator sees every search that paid it (``RegionIndex.fallbacks``).
+
 Protocol v2 (spec section 10). A question starts with its first call and ends with ``answer``; there
 is no begin or end. ``find`` gives entry points (and, with a goal, the top node's best links),
 ``walk`` follows one node's links, ``path`` joins two nodes, ``answer`` records the answer and the ids
@@ -27,7 +32,8 @@ A call names its question with ``session``, or leaves it out and joins the open 
 ``client``. The MCP server passes each client's name, so two agents from different vendors on one
 link each get their own question and budget without having to carry an id.
 
-Fences and withdrawn notes. What a fence leaves out (``Store.fenced_ids``) and what the sync has withdrawn
+Fences and withdrawn notes. What a fence leaves out (``region.fences_for``: every fenced item, less those of a
+fence the region's own ``[region.select] private`` line lifts) and what the sync has withdrawn
 (its signed list, ``sync.read_withdrawn``) is taken out of the members before any tool runs, so such an item
 is never returned, named, counted or stepped on, and every refusal about it reads word for word as one about
 an id the store lacks. The second check drops one silently: it is the owner's choice, not a failed join. The
@@ -83,7 +89,7 @@ from .agent_text import derive, text_digest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .idlist import run_chunked
-from .region import Region, RegionError, open_region
+from .region import Region, RegionError, fences_for, open_region
 from .region_index import HYBRID_SEARCH, Mask, RegionIndex
 from .render import (
     count,
@@ -464,8 +470,6 @@ class Edgewise:
         withdrew it), and a lift in one region shows nothing to another region's grant. ``open_region``
         already refuses a stored region that holds an item ``fences_for`` keeps out; the walker takes such
         items out of its members as well, so what it serves never rests on that refusal alone."""
-        from .region import fences_for
-
         scope = compile_scope(self.gate.grant.scope(), store.schema)
         if self.gate.grant.region_id != scope.region_id:
             raise EdgewiseError("The region in this grant file does not match its scope.")
@@ -742,9 +746,16 @@ class Edgewise:
             body |= extra
         if error is not None:
             body["error"] = error
+        slow = [entry for index in self._indexes() for entry in index.drain_fallbacks()]
+        if slow:
+            body["keyword_fallback"] = slow
         self._alarm(body)
         reason = "REFUSED" if error else "BUDGET_EXHAUSTED" if step and step.budget_exhausted else "OK"
         self.gate.receipt(tool, body, reason)
+
+    def _indexes(self) -> list[RegionIndex]:
+        """The region indexes this walker has open."""
+        return [i for i in (self._index, self._live_index, self._history_index) if i is not None]
 
     def _life_body(self, life: _CallLife) -> dict[str, Any]:
         """A receipt's ``life`` (spec 2.5): the view's digest always; the redirects the call followed
@@ -1264,17 +1275,18 @@ class Edgewise:
         combine = self._combine_cypher(plan)
         if how == "combine" and combine is None:
             raise EdgewiseError("COMBINE cannot fuse this search exactly.")
-        if combine is not None and how != "cypher":
-            cypher, fused_by = combine, "combine"
-        else:
-            cypher, fused_by = query.hybrid_search(self.scope, plan.meaning, plan.keyword), "cypher"
-        params: dict[str, Any] = {"k": depth, "c": RRF_K}
-        if plan.meaning:
-            params["v"] = plan.vector
-        if plan.keyword:
-            params["q"] = query.keyword_query(plan.terms)
         try:
-            rows = index.run(_labels_of(plan), cypher, params)
+            if combine is not None and how != "cypher":
+                fused_by = "combine"
+                params: dict[str, Any] = {"k": depth, "c": RRF_K, "q": query.keyword_query(plan.terms)}
+                if plan.meaning:
+                    params["v"] = plan.vector
+                rows = index.run(_labels_of(plan), combine, params)
+            else:
+                # query.hybrid_search's statement; its keyword arms come from the index's postings
+                # (region_index.RegionIndex.hybrid), the fusion is still one statement in Relate.
+                fused_by = "cypher"
+                rows = index.hybrid(plan.meaning, plan.keyword, plan.vector, plan.terms, depth, RRF_K)
         except relate.ProgrammingError:
             return None
         if any(str(row["id"]) not in self.members for row in rows):
@@ -1330,12 +1342,11 @@ class Edgewise:
     def _keyword(
         self, label: str, prop: str, terms: list[str], depth: int, index: RegionIndex | None = None
     ) -> list[dict[str, Any]]:
-        cypher = query.fulltext_search(self.scope, label, prop)
         on = index or self._index
         assert on is not None
 
         def search(words: list[str], k: int) -> list[dict[str, Any]]:
-            return on.run([label], cypher, {"q": query.keyword_query(words), "k": k})
+            return on.keyword(label, prop, words, k)  # query.fulltext_search's rows, from the postings
 
         try:
             return search(terms, depth)
