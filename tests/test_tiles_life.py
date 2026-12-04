@@ -26,6 +26,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 import relate
@@ -863,9 +864,16 @@ def brute_force(
     n_old=st.integers(0, 6),
     n_fenced=st.integers(0, 3),
     fanout=st.sampled_from([1, 2, 3, 64]),
+    hub_row=st.sampled_from([512, 3]),
 )
 def test_property_shortcut_rows_are_the_brute_force_chains_over_visible_steps(
-    seed: int, tickets: int, n_old: int, n_fenced: int, fanout: int, tmp_path_factory: pytest.TempPathFactory
+    seed: int,
+    tickets: int,
+    n_old: int,
+    n_fenced: int,
+    fanout: int,
+    hub_row: int,
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
     rng = random.Random(seed)
     work = tmp_path_factory.mktemp("sc")
@@ -878,7 +886,8 @@ def test_property_shortcut_rows_are_the_brute_force_chains_over_visible_steps(
         view = LifeView.build(
             src.scope.region_id, as_of=AS_OF, outdated=dict.fromkeys(old, "2026-11-01"), shortcuts=patterns
         )
-        build_life(src, work / "r", view, fenced, max_fanout=fanout)
+        with mock.patch.object(tiles_life, "HUB_ROW", hub_row):  # 3: every busy row is read once, cached
+            build_life(src, work / "r", view, fenced, max_fanout=fanout)
         tb = serve(work / "r", src.scope, view=view, fenced=set(fenced))
         try:
             assert tb.life is not None

@@ -183,6 +183,38 @@ class ShortcutRow:
 _Chain = tuple[int, tuple[int, ...], tuple[tuple[str, bool], ...]]  # cost, middle (local), legs
 
 
+HUB_ROW = 512  # a row longer than this is filtered once per (node, step) and the matches kept
+
+
+def _matches(
+    rows: Rows,
+    u: int,
+    st: Step,
+    k: int,
+    last: bool,
+    want: int,
+    labels: Sequence[str],
+    cache: dict[tuple[int, int], list[int]],
+    limit: int,
+) -> Iterable[int]:
+    """The nodes ``u``'s row walks to for step ``st``, in row order. A busy node's row is read once for each
+    step (the cache lives for one pattern): scanning a million-link row for every start would never end. At
+    the last step only the first ``limit`` matches are kept, which is exact: that many distinct ends are
+    more than the fan-out cap, so the start is left out whatever else it reaches."""
+    if rows.degree(u) <= HUB_ROW:
+        return [j for j, t, b in rows.row(u) if t == want and bool(b) == st.back and labels[j] == st.label]
+    got = cache.get((u, k))
+    if got is None:
+        got = []
+        for j, t, b in rows.row(u):
+            if t == want and bool(b) == st.back and labels[j] == st.label:
+                got.append(j)
+                if last and len(got) >= limit:
+                    break
+        cache[(u, k)] = got
+    return got
+
+
 def _expand(
     start: int,
     steps: Sequence[Step],
@@ -191,12 +223,14 @@ def _expand(
     labels: Sequence[str],
     h: Sequence[int],
     max_fanout: int,
+    cache: dict[tuple[int, int], list[int]],
 ) -> dict[int, _Chain]:
     """Every end a pattern reaches from ``start``, with the cheapest chain to each (then the one whose
     middle comes first); nothing at all when there are more than ``max_fanout`` ends."""
     ends: dict[int, _Chain] = {}
     chain: list[int] = [start]
     legs: list[tuple[str, bool]] = []
+    limit = max_fanout + len(steps) + 1
 
     def go(k: int, u: int, w: int) -> bool:
         if k == len(steps):
@@ -206,9 +240,8 @@ def _expand(
                 ends[u] = cand
             return len(ends) > max_fanout
         st = steps[k]
-        want = rank[st.type]
-        for j, t, b in rows.row(u):
-            if t != want or bool(b) != st.back or labels[j] != st.label or j in chain:
+        for j in _matches(rows, u, st, k, k == len(steps) - 1, rank[st.type], labels, cache, limit):
+            if j in chain:
                 continue
             chain.append(j)
             legs.append((st.type, st.back))
@@ -260,8 +293,9 @@ def find_shortcuts(
         if start_label not in by_label:
             by_label[start_label] = [u for u in range(len(ids)) if labels[u] == start_label]
         found: list[ShortcutRow] = []
+        cache: dict[tuple[int, int], list[int]] = {}
         for s0 in by_label[start_label]:
-            ends = _expand(s0, steps, rank, rows, labels, h, max_fanout)
+            ends = _expand(s0, steps, rank, rows, labels, h, max_fanout, cache)
             for e in sorted(ends):
                 _, via, legs = ends[e]
                 found.append(ShortcutRow(p.name, ids[s0], ids[e], tuple(ids[x] for x in via), legs))
@@ -273,6 +307,24 @@ def find_shortcuts(
         out.extend(found)
     out.sort(key=lambda r: (r.name, r.start, r.end))
     return out, skipped
+
+
+def _has_link(rows: Rows, i: int, j: int, ty: int, back: bool) -> bool:
+    """Whether ``i``'s row walks to ``j`` over type rank ``ty`` that way: a binary search on the row's ``to``
+    (rows are sorted by ``(to, type, back)``), not a scan of it."""
+    lo, hi = rows.off[i], rows.off[i + 1]
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if rows.to[mid] < j:
+            lo = mid + 1
+        else:
+            hi = mid
+    end = rows.off[i + 1]
+    while lo < end and rows.to[lo] == j:
+        if rows.ty[lo] == ty and bool(rows.back[lo]) == back:
+            return True
+        lo += 1
+    return False
 
 
 # The source a lifecycle build cuts --------------------------------------------------------------------------
@@ -639,9 +691,7 @@ class LifeBuild:
             if index is None:
                 index = {x: i for i, x in enumerate(ids)}
             i, j = index.get(a), index.get(b)
-            if i is None or j is None:
-                return False
-            return any(to == j and ty == rank[t] and bool(bk) == back for to, ty, bk in rows.row(i))
+            return i is not None and j is not None and _has_link(rows, i, j, rank[t], back)
 
         return Universe(self.src._kept, self.src.outdated, self.src.forbidden() - self.src.outdated, walk)
 
