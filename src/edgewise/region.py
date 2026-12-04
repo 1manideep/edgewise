@@ -737,8 +737,10 @@ class _Pieces:
         conn = self._store._conn
         try:
             conn.commit()
-        finally:
-            conn.autocommit = True
+        except BaseException:
+            self.abort()  # roll back before autocommit is set again, as ``Store.transaction`` does
+            raise
+        conn.autocommit = True
         self._used = 0
         self.commits += 1
         _flush(self._store)
