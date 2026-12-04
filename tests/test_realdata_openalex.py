@@ -344,7 +344,7 @@ def test_stats_agree_with_the_converter_and_count_degrees(converted: tuple[Path,
         "AI": {"name": "Artificial Intelligence", "items": 3},
         "VISION": {"name": "Computer Vision and Pattern Recognition", "items": 1},
     }
-    # W1->W2 crosses regions (AI to VISION), W2->W3 too; the other three stay inside
+    # W1->W2 crosses regions (artificial intelligence to vision), W2->W3 too; the other three stay inside
     assert stats["links"] == {
         "relationship": "CITES",
         "total": 5,
