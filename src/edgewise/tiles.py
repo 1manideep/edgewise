@@ -56,6 +56,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
+import numpy as np
 import relate
 
 from . import brief as briefing
@@ -106,7 +107,12 @@ READ_AHEAD_MAX = 512
 # for the record and its place in the cache's order, and ``FACT_BYTES`` an id for its slot in the table.
 FACTS_BYTES = 256
 FACT_BYTES = 100
-ROWS_QUERY = "MATCH (a)-[r]->(b) RETURN a._n AS a, type(r) AS t, b._n AS b"
+# A tile's links in one query, a row a link type: each link's start and end member numbers packed into one
+# integer (start * 2**32 + end) and how many links of the type there are, so a link that has lost a
+# number cannot drop out of the list unseen. It reads the same links as one row a link would, with a
+# Python object a link instead of a record and three fields: a tile is read in a third less time, and the
+# rows are packed with array operations, not a loop a link.
+ROWS_QUERY = "MATCH (a)-[r]->(b) RETURN type(r) AS t, collect(a._n * 4294967296 + b._n) AS k, count(*) AS n"
 
 for _code in ("I", "i"):
     assert array(_code).itemsize == 4, "the map format needs 4-byte array items"
@@ -679,12 +685,30 @@ def open_checked(
     return relate.connect(str(path), read_only=True), seen
 
 
-def link_rows(db: relate.Connection) -> list[tuple[int, str, int]]:
-    """Every link a tile holds, as (start, type, end) by local number: the one query a tile's rows are
-    made from."""
+Links = list[tuple[str, "np.ndarray[Any, np.dtype[np.int64]]"]]
+
+
+def link_rows(db: relate.Connection) -> Links:
+    """Every link a tile holds, by link type: for each type, each link's start and end member numbers
+    packed as ``start * 2**32 + end`` (``ROWS_QUERY``, the one query a tile's rows are made from)."""
     cur = db.cursor()
     cur.execute(ROWS_QUERY)
-    return [(int(r["a"]), str(r["t"]), int(r["b"])) for r in cur.fetchall()]
+    out: Links = []
+    for r in cur.fetchall():
+        keys = r["k"]
+        if len(keys) != int(r["n"]):
+            raise TileError("a tile holds a link without a member number")
+        out.append((str(r["t"]), np.array(keys, dtype=np.int64)))
+    return out
+
+
+def _exact(code: str, values: np.ndarray[Any, Any]) -> array[int]:
+    """``values`` as an array of type ``code`` allocated to its length, as ``array(code, list)`` makes it,
+    so what it is counted at does not depend on how it was made."""
+    a = array(code, [0]) * len(values)
+    if len(values):
+        np.frombuffer(a, dtype=code)[:] = values
+    return a
 
 
 def field_rows(
@@ -783,6 +807,7 @@ class TileCache:
         # (link type, label code of its start, of its end) -> (the start walks it out, the end walks it
         # in): ``walkable`` asked once a kind of link, not twice a link.
         self._ways: dict[tuple[str, int, int], tuple[bool, bool]] = {}
+        self._np: tuple[np.ndarray[Any, Any], np.ndarray[Any, Any], np.ndarray[Any, Any]] | None = None
 
     def _here(self) -> None:
         if threading.get_ident() != self._thread:
@@ -895,47 +920,94 @@ class TileCache:
     def _pack(self, t: int, db: relate.Connection) -> _Kept:
         return self._pack_rows(t, link_rows(db))
 
-    def _pack_rows(self, t: int, links: list[tuple[int, str, int]]) -> _Kept:
-        """What tile ``t``'s rows are made of, from its ``links``: for each member it owns (the hub, for a
-        hub chunk), every distinct (far end, link type, way) the scope lets it walk, sorted, with no
-        self-link. Run on the cache's thread alone: it numbers kinds of entry as it meets them."""
+    def _pack_rows(self, t: int, links: Links) -> _Kept:
+        """What tile ``t``'s rows are made of, from its ``links`` (``link_rows``): for each member it owns
+        (the hub, for a hub chunk), every distinct (far end, link type, way) the scope lets it walk, sorted
+        by far end, type and way, with no self-link. Run on the cache's thread alone: it numbers kinds of
+        entry as it meets them, member by member and in each row's order, and asks ``walkable`` once a
+        kind of link (link type, label of its start, label of its end) for the cache's life."""
         m = self.m
         info = m.tiles[t]
-        hub_u = info.hub
-        tile_of, hub, codes, names = m.tile_of, m.hub, m.labels.codes, m.labels.names
+        tile_of, hub, codes = self._map_arrays()
+        names = m.labels.names
+        nl = len(names)
+        rels = sorted({rel for rel, keys in links if len(keys)})
+        rank = {rel: x for x, rel in enumerate(rels)}
+        parts = [(rank[rel], keys) for rel, keys in links if len(keys)]
+        key = np.concatenate([keys for _, keys in parts]) if parts else np.zeros(0, dtype=np.int64)
+        r = np.repeat(np.array([x for x, _ in parts], dtype=np.int64), [len(keys) for _, keys in parts])
+        i, j = key >> 32, key & 0xFFFFFFFF
+        if len(key) and (int(np.min(key)) < 0 or int(np.max(i)) >= m.n or int(np.max(j)) >= m.n):
+            raise TileError(f"{info.file} holds a link to a member the map does not have")
+        two = i != j
+        i, j, r = i[two], j[two], r[two]
+        # Whether a link's start walks it out and its end walks it in, asked once a kind of link.
+        kind3 = (r * nl + codes[i]) * nl + codes[j]
+        seen3, at = np.unique(kind3, return_inverse=True)
+        way_out = np.zeros(len(seen3), dtype=bool)
+        way_in = np.zeros(len(seen3), dtype=bool)
         ways, walkable = self._ways, self.walkable
-
-        def owned(u: int) -> bool:
-            return u == hub_u if hub_u >= 0 else (tile_of[u] == t and not hub[u])
-
-        raw: dict[int, set[tuple[int, str, bool]]] = {}
-        for i, rel, j in links:
-            if i == j:
-                continue
-            ci, cj = codes[i], codes[j]
+        for x, v in enumerate(seen3.tolist()):
+            rr, ab = divmod(v, nl * nl)
+            ci, cj = divmod(ab, nl)
+            rel = rels[rr]
             way = ways.get((rel, ci, cj))
             if way is None:
                 way = ways[(rel, ci, cj)] = (
                     walkable(rel, "out", names[ci], names[cj]),
                     walkable(rel, "in", names[cj], names[ci]),
                 )
-            if way[0] and owned(i):
-                raw.setdefault(i, set()).add((j, rel, False))
-            if way[1] and owned(j):
-                raw.setdefault(j, set()).add((i, rel, True))
-        who = sorted(raw)
-        off = [0]
-        to: list[int] = []
-        code: list[int] = []
-        kinds = self._kinds
-        for u in who:
-            for j, rel, back in sorted(raw[u]):
-                c = kinds.get((rel, back))
-                to.append(j)
-                code.append(self._kind(rel, back) if c is None else c)
-            off.append(len(to))
+            way_out[x], way_in[x] = way
+        if info.hub >= 0:
+            own_i, own_j = i == info.hub, j == info.hub
+        else:
+            own_i = (tile_of[i] == t) & (hub[i] == 0)
+            own_j = (tile_of[j] == t) & (hub[j] == 0)
+        fwd = way_out[at] & own_i
+        bwd = way_in[at] & own_j
+        u = np.concatenate((i[fwd], j[bwd]))
+        to = np.concatenate((j[fwd], i[bwd]))
+        rk = np.concatenate((r[fwd], r[bwd]))
+        back = np.concatenate(
+            (np.zeros(int(fwd.sum()), dtype=np.int64), np.ones(int(bwd.sum()), dtype=np.int64))
+        )
+        order = np.lexsort((back, rk, to, u))  # by member, then far end, link type (by name) and way
+        u, to, rk, back = u[order], to[order], rk[order], back[order]
+        if len(u) > 1:
+            new = np.ones(len(u), dtype=bool)
+            new[1:] = (u[1:] != u[:-1]) | (to[1:] != to[:-1]) | (rk[1:] != rk[:-1]) | (back[1:] != back[:-1])
+            u, to, rk, back = u[new], to[new], rk[new], back[new]
+        # Kinds of entry are numbered as first met: member by member, each row in its order.
+        kc = rk * 2 + back
+        present, first = np.unique(kc, return_index=True)
+        table = np.zeros(2 * len(rels), dtype=np.int64)
+        fresh: list[tuple[int, int, tuple[str, bool]]] = []
+        for p, f in zip(present.tolist(), first.tolist(), strict=True):
+            kind = (rels[p >> 1], bool(p & 1))
+            c = self._kinds.get(kind)
+            if c is None:
+                fresh.append((f, p, kind))
+            else:
+                table[p] = c
+        for _, p, kind in sorted(fresh):
+            table[p] = self._kind(*kind)
+        who, starts = np.unique(u, return_index=True)
+        off = np.append(starts, len(u))
         wide = "H" if len(self._kind_type) <= 1 << 16 else "I"
-        return _Kept(array("i", who), array("I", off), array("i", to), array(wide, code), info.sha256)
+        return _Kept(
+            _exact("i", who), _exact("I", off), _exact("i", to), _exact(wide, table[kc]), info.sha256
+        )
+
+    def _map_arrays(self) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any], np.ndarray[Any, Any]]:
+        """The map's tile, hub and label of every member as array views (no copy), for ``_pack_rows``."""
+        if self._np is None:
+            m = self.m
+            self._np = (
+                np.asarray(memoryview(m.tile_of)),
+                np.asarray(memoryview(m.hub)),
+                np.asarray(memoryview(m.labels.codes)),
+            )
+        return self._np
 
     def _kind(self, rel: str, back: bool) -> int:
         c = self._kinds[(rel, back)] = len(self._kind_type)
@@ -1057,7 +1129,7 @@ class TileCache:
         room = self.budget // 4
         n = 0
 
-        def take(t: int, links: list[tuple[int, str, int]]) -> bool:
+        def take(t: int, links: Links) -> bool:
             nonlocal n, room
             k = self._pack_rows(t, links)
             self.stats.builds += 1
