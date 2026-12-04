@@ -116,6 +116,18 @@ class DayLedger:
             self.by_address[address] = self.by_address.get(address, 0) + 1
             self._save()
 
+    def undo_start(self, address: str) -> None:
+        """Take back a ``record_start`` (the race never ran)."""
+        with self._lock:
+            self._roll()
+            self.races = max(0, self.races - 1)
+            left = self.by_address.get(address, 0) - 1
+            if left > 0:
+                self.by_address[address] = left
+            else:
+                self.by_address.pop(address, None)
+            self._save()
+
     def add_spend(self, usd: float) -> None:
         with self._lock:
             self._roll()
@@ -197,6 +209,15 @@ class Admission:
         ticket = Ticket(race_id, key, cfg.race_reserve_usd)
         self.running[race_id] = ticket
         return ticket
+
+    def withdraw(self, ticket: Ticket) -> None:
+        """A race that was admitted but could not start (its data was not found): the slot, the reserve and
+        the address's count go back, as if it had not been asked for."""
+        if ticket.done:
+            return
+        ticket.done = True
+        self.running.pop(ticket.race_id, None)
+        self.ledger.undo_start(ticket.address)
 
     def finish(self, ticket: Ticket, actual_usd: float) -> None:
         """Replace the reserve with what the race cost (once; a second call does nothing)."""

@@ -108,6 +108,7 @@ class RaceConfig:
             effort=get("EFFORT") or base.effort,
             max_output_tokens=int(num("MAX_OUTPUT_TOKENS", int, base.max_output_tokens)),
             cache=(get("CACHE") or "1") not in ("0", "false", "off", "no"),
+            eager_input_streaming=(get("EAGER_INPUT_STREAMING") or "1") not in ("0", "false", "off", "no"),
             budget=budget,
             daily_usd=float(num("DAILY_USD", float, base.daily_usd)),
             per_ip_per_day=int(num("PER_IP_PER_DAY", int, base.per_ip_per_day)),

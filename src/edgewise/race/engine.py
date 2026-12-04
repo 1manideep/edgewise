@@ -48,6 +48,7 @@ from .sides import (
 log = logging.getLogger("edgewise.race")
 
 SIDE_LABELS = {FOLDER: "Claude with folder tools", EDGEWISE: "Claude with an Edgewise brief"}
+READER_GRACE_SECONDS = 15.0  # a race nobody has started reading by then is cancelled
 GRACE_SECONDS = 30.0  # past the side limits, a race that is still running is stopped
 
 
@@ -145,6 +146,7 @@ class Race:
         self.queue: asyncio.Queue[Event | None] = asyncio.Queue()
         self.events: list[Event] = []
         self.cancelled = False
+        self.attached = False  # a reader has started on the stream
         self._seq = 0
         self._t0 = 0.0
         self._tasks: dict[str, asyncio.Task[SideResult]] = {}
@@ -198,6 +200,12 @@ class Race:
             self._side(EDGEWISE, run_edgewise_side, ctx), name="race-edgewise"
         )
         self._supervisor = asyncio.create_task(self._supervise(), name="race-supervisor")
+        asyncio.get_running_loop().call_later(READER_GRACE_SECONDS, self._check_reader)
+
+    def _check_reader(self) -> None:
+        """A visitor who left before the stream began must not leave a race running unseen."""
+        if not self.attached:
+            self.cancel()
 
     async def _side(self, side: str, run: Any, ctx: RaceContext) -> SideResult:
         account = self.accounts[side]
@@ -258,6 +266,7 @@ class Race:
 
     async def stream(self) -> AsyncIterator[str]:
         """The SSE text of the race, to its last event. Closing it (the visitor leaving) cancels the race."""
+        self.attached = True
         try:
             while True:
                 try:

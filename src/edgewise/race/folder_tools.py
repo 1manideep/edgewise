@@ -155,7 +155,10 @@ class FolderTools:
     """``list_files``, ``grep`` and ``read_file`` over one folder, for one race."""
 
     def __init__(self, root: Path, pool: ThreadPoolExecutor, *, timeout: float = 60.0) -> None:
-        self.tools = NotesTools(root)  # NotesToolError when root is not a folder
+        try:
+            self.tools = NotesTools(root)
+        except OSError:  # a folder that is not there; the path stays out of the message
+            raise NotesToolError("the notes folder is not available") from None
         self.pool = pool
         self.timeout = timeout
         self._specs = {str(s["name"]): s for s in TOOL_SPECS}
@@ -197,10 +200,10 @@ class FolderTools:
             )
         except NotesToolError as e:
             return ToolOutcome(f"Error: {str(e).rstrip('.')}.", False, took())
-        except OSError as e:  # a file that cannot be read: said in words, not with the system's text
-            return ToolOutcome(f"Error: the file could not be read ({type(e).__name__}).", False, took())
         except TimeoutError:
             return ToolOutcome(
                 f"Error: the {name} call took longer than {self.timeout:g} seconds.", False, took()
             )
+        except OSError as e:  # a file that cannot be read: said in words, not with the system's text
+            return ToolOutcome(f"Error: the file could not be read ({type(e).__name__}).", False, took())
         return ToolOutcome(found.text, True, took(), items=len(found.files))

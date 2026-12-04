@@ -44,7 +44,10 @@ ClientFactory = Callable[[], Any]
 
 def default_client() -> Any:
     """The SDK's async client, credentials from the environment (ANTHROPIC_API_KEY)."""
-    return anthropic.AsyncAnthropic(max_retries=CLIENT_RETRIES, timeout=CLIENT_TIMEOUT_SECONDS)
+    client = anthropic.AsyncAnthropic(max_retries=CLIENT_RETRIES, timeout=CLIENT_TIMEOUT_SECONDS)
+    if not client.api_key and not client.auth_token:  # the SDK builds a client without one; a race would fail
+        raise RuntimeError("no API key in the environment")
+    return client
 
 
 class RaceService:
@@ -176,10 +179,10 @@ def create_race_app(service: RaceService) -> Starlette:
                 spec, cfg, service.backend, client, service.pool, service.admission, ticket, service.records
             )
         except (BackendError, NotesToolError) as e:
-            service.admission.finish(ticket, 0.0)  # nothing ran: the reserve goes back
+            service.admission.withdraw(ticket)  # nothing ran: the slot and the count go back
             return _error(404, "no_such_data", str(e).rstrip(".").capitalize() + ".")
         except Exception:
-            service.admission.finish(ticket, 0.0)
+            service.admission.withdraw(ticket)
             raise
         service.races[race_id] = race
         race.start()
