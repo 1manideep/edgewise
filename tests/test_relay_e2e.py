@@ -553,6 +553,7 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
         service.limits = held
         with http.stream("GET", live_view) as again:
             assert again.status_code == 200
-            assert next(again.iter_lines()) == "event: hello"
+            lines = again.iter_lines()  # kept: a dropped iterator closes the response and frees the slot
+            assert next(lines) == "event: hello"
             assert service.streams == 1
         assert http.get("/api/events").status_code == 404  # nothing outside a link's view
