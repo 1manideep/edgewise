@@ -22,6 +22,7 @@ import json
 import random
 import re
 import shutil
+import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -1432,3 +1433,32 @@ def test_property_a_member_masked_since_the_build_is_never_shown(
             tb.close()
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def test_a_tile_server_takes_the_view_history_and_refresh_from_any_thread(tmp_path: Path) -> None:
+    src = open_world(tmp_path / "w", tickets=30, seed=39)
+    built = view_of(src.scope, [ticket(1)])
+    later = view_of(src.scope, [ticket(1), ticket(2)])
+    build_life(src, tmp_path / "r", built)
+    server = tiles.TileServer(tmp_path / "r", src.scope, view=built)
+    seen: list[str] = []
+
+    def ask() -> None:
+        b, _ = server.brief("What blocks BIG-1?", history=True)
+        seen.append(b.text)
+
+    try:
+        threads = [threading.Thread(target=ask) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert len(seen) == 3
+        assert all("BIG-1" in t for t in seen)
+        server.refresh(later)
+        assert server.life is not None
+        assert server.life.overlay.masked == {ticket(2)}
+        b, _ = server.brief("What blocks BIG-2?")
+        assert not re.search(r"\bBIG-2\b", b.text)
+    finally:
+        server.close()

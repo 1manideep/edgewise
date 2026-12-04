@@ -1137,6 +1137,14 @@ class TileServer:
     def map(self) -> TileMap:
         return self._tb.m
 
+    def refresh(self, view: LifeView | None, fenced: Collection[str] | None = None) -> None:
+        """``TiledBriefs.refresh`` on the worker thread."""
+        self._pool.submit(self._tb.refresh, view, fenced).result()
+
+    @property
+    def life(self) -> TileLife | None:
+        return self._tb.life
+
     def close(self) -> None:
         try:
             self._pool.submit(self._tb.close).result()
