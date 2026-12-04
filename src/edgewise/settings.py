@@ -676,8 +676,8 @@ _SECRET_STEMS: Final = (
 
 
 _SECRET_VALUE: Final = re.compile(
-    r"(?:sk-[A-Za-z0-9_-]{16}|(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8}|gh[pousr]_[A-Za-z0-9]{20}"
-    r"|github_pat_[A-Za-z0-9_]{20}|xox[abprs]-[A-Za-z0-9-]{8}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30}"
+    r"(?:sk[-][A-Za-z0-9_-]{16}|(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8}|gh[pousr]_[A-Za-z0-9]{20}"
+    r"|github_pat_[A-Za-z0-9_]{20}|xox[abprs][-][A-Za-z0-9-]{8}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30}"
     r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|Bearer\s+\S{8}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
 )
 _OPAQUE_VALUE: Final = re.compile(r"[A-Za-z0-9_=+-]{40,}")
