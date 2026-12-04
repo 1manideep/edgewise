@@ -922,7 +922,9 @@ def build_app(
         with Store.open(store_path) as st:
             sightings = {
                 sight.region.id: sight
-                for sight in regions.who_can_see(st, node_id, {rid: pair[0] for rid, pair in known.items()})
+                for sight in regions.who_can_see(
+                    st, node_id, {rid: pair[0] for rid, pair in known.items()}, home=home
+                )
             }
             rows = []
             for rid, found in sorted(graph.regions.items()):
@@ -970,7 +972,7 @@ def build_app(
             with Store.open(store_path) as st:
                 mine = [
                     s
-                    for s in regions.who_can_see(st, node_id, {found.region.id: v.scope})
+                    for s in regions.who_can_see(st, node_id, {found.region.id: v.scope}, home=home)
                     if s.region.id == found.region.id
                 ]
             route = mine[0].path if mine else None

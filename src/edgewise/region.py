@@ -968,15 +968,21 @@ class Sighting:
     path: Route | None
 
 
-def who_can_see(store: Store, node_id: str, scopes: Mapping[str, CompiledScope]) -> list[Sighting]:
-    """Every stored region with a ``SEES`` link to ``node_id``, with the path from a start node.
+def who_can_see(
+    store: Store, node_id: str, scopes: Mapping[str, CompiledScope], *, home: Home | None = None
+) -> list[Sighting]:
+    """Every stored region with a ``SEES`` link to ``node_id`` that a reader is shown it by, with the path
+    from a start node.
 
     ``scopes`` maps region ids to their compiled scopes, for the path; a region whose scope is not
-    given is still listed, without a path.
+    given is still listed, without a path. A region's link to an item a fence keeps out of it (less the
+    fences its rule lifts), or to a note the sync withdrew (read with ``home``), is not a sighting: no
+    reader is shown the item through it, as ``visible_members`` says.
     """
     label = store.schema.label_of(node_id)
     if label is None:
         raise RegionError(f"{node_id!r} is not a node id of this store's schema.")
+    gone = withdrawn_ids(store, home)
     rows = store.run(
         f"MATCH (g:{REGION_LABEL})-[s:SEES]->(n:{_ident(label)} {{_id: $id}}) "
         "RETURN g {.*} AS g, s.depth AS depth ORDER BY g.id",
@@ -985,6 +991,8 @@ def who_can_see(store: Store, node_id: str, scopes: Mapping[str, CompiledScope])
     out: list[Sighting] = []
     for row in rows:
         region = Region.from_props(row["g"])
+        if node_id in gone or node_id in _fenced_but(store, _lifted_by(region.rule)):
+            continue
         depth = int(row["depth"]) if row["depth"] is not None else None
         scope = scopes.get(region.id)
         path = None
@@ -1003,7 +1011,7 @@ def who_can_see(store: Store, node_id: str, scopes: Mapping[str, CompiledScope])
     return out
 
 
-def why_not(store: Store, scope: CompiledScope, node_id: str) -> str:
+def why_not(store: Store, scope: CompiledScope, node_id: str, *, home: Home | None = None) -> str:
     """The first rule of ``scope`` that keeps ``node_id`` out of its region, as one or two sentences.
 
     The checks run in a fixed order and stop at the first that fails: the node exists, its label is
@@ -1025,6 +1033,11 @@ def why_not(store: Store, scope: CompiledScope, node_id: str) -> str:
         return f"There is no node {node_id} in this store."
     if label not in scope.labels:
         return f"The rule does not allow the label {label}."
+    if node_id in fences_for(store, scope) or node_id in withdrawn_ids(store, home):
+        return (
+            f"{node_id} is kept from every reader: a fence keeps it out of every region, or the sync "
+            "withdrew it."
+        )
     fenced = excluded(store, scope)
     if scope.exclude is not None and node_id in fenced:
         never = "and a region never enters what its exclude reaches."
