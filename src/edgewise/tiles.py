@@ -1561,6 +1561,7 @@ class TiledBriefs:
         ``history`` the question is asked of the history set (outdated members included), when the set
         has one (``tiles_life``); a set without one refuses. ``announce`` leads the brief with the lens
         line, for the first result of a question under a lens (spec 10.3)."""
+        self._withdrawn_since()
         if self._refused is not None:
             raise self._refused
         if history:
@@ -1598,6 +1599,20 @@ class TiledBriefs:
         q.decodes = s.decodes - before[4]
         q.held = self.cache.held
         return b
+
+    def _withdrawn_since(self) -> None:
+        """Before each serve: when ``fenced`` is what ``tiles_life.kept_out`` read and the sync's withdrawn
+        list has changed since (its mark moved), read it again and serve under it (``refresh``). A note
+        withdrawn while the set is serving is then refused (``FENCED_NOW``) before any tile is read, read
+        ahead, walked or counted, and every kept row and field value is let go. One small file read a
+        brief; nothing for a plain ``fenced``, which is the caller's to keep current."""
+        fenced = self._args[5]
+        if fenced is None or self._refused is not None:
+            return
+        from . import tiles_life
+
+        if isinstance(fenced, tiles_life.KeptOut) and fenced.moved():
+            self.refresh(self._args[4], fenced.again())
 
     def _history(self) -> TiledBriefs:
         """The set a ``history=True`` question runs on: this one when it already holds every member in the

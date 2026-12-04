@@ -949,7 +949,7 @@ class HistoryExtras:
         return {LIFE_SECTION: Payload({}, {}, {}, {}, {}, (), (), {}, merged=merged).to_bytes()}
 
 
-def kept_out(store: Store, home: Home | None, scope: CompiledScope) -> frozenset[str]:
+def kept_out(store: Store, home: Home | None, scope: CompiledScope) -> KeptOut:
     """What a tile server for ``scope``'s region passes as ``fenced`` (to ``TiledBriefs``,
     ``TiledBriefs.refresh`` and ``build_with_life``): what the walker takes out of its members before any
     tool runs, read as the walker reads it (``Edgewise._attach``): every item a fence keeps out of this
@@ -957,15 +957,53 @@ def kept_out(store: Store, home: Home | None, scope: CompiledScope) -> frozenset
     ``[region.select] private`` line lifts) and every note the sync has withdrawn and not yet removed
     (``region.withdrawn_ids``). So a lifted item is served by the tiles as the walker, the UI and the export
     serve it, and a lift in another region changes nothing here. A set holding any of them is refused
-    (``FENCED_NOW``, which names no item) until it is built again. Read it again before each serve or
-    ``refresh``: a note withdrawn since the last read is otherwise served.
+    (``FENCED_NOW``, which names no item) until it is built again.
+
+    The list is read again before each serve: what this returns (``KeptOut``) remembers where the sync's
+    list is and the mark of what it read, and a ``TiledBriefs`` given it compares that mark with the
+    list's current one before every brief, so a note withdrawn while the set is serving is refused before
+    any tile is read, walked or counted. A plain collection given as ``fenced`` is never read again.
 
     ``home`` is the owner's home, where the sync keeps its signed list; with ``None`` no list is read
     (``region.withdrawn_ids``), so only a server that holds the home honours a withdrawal. Raises
     ``SyncError`` when the list does not verify: refuse, never "nothing withdrawn"."""
     from . import region
 
-    return region.fences_for(store, scope) | region.withdrawn_ids(store, home)
+    return KeptOut.read(region.fences_for(store, scope), home, store.meta.store_id)
+
+
+class KeptOut(frozenset[str]):
+    """What ``kept_out`` read: the fenced items and the withdrawn notes, with the sync's list's ``mark``
+    (``region.withdrawn_mark``) at the time it was read and what to read it again from. The mark is read
+    before the list, so a list written between the two reads moves the mark again and is read once more,
+    never kept stale under a fresh mark."""
+
+    fences: frozenset[str]
+    home: Home | None
+    store_id: str
+    mark: str
+
+    @classmethod
+    def read(cls, fences: frozenset[str], home: Home | None, store_id: str) -> KeptOut:
+        from . import region, sync
+
+        mark = region.withdrawn_mark(home, store_id)
+        withdrawn = sync.read_withdrawn(home, store_id) if home is not None else frozenset()
+        out = cls(fences | withdrawn)
+        out.fences, out.home, out.store_id, out.mark = fences, home, store_id, mark
+        return out
+
+    def moved(self) -> bool:
+        """Whether the sync's withdrawn list has changed since this was read (one small file read)."""
+        if self.home is None:
+            return False
+        from . import region
+
+        return region.withdrawn_mark(self.home, self.store_id) != self.mark
+
+    def again(self) -> KeptOut:
+        """The fences as read before, and the withdrawn list as it is now."""
+        return KeptOut.read(self.fences, self.home, self.store_id)
 
 
 def view_for(
