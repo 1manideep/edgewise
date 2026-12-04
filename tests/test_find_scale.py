@@ -1,9 +1,10 @@
 """``find`` answers keyword arms from postings, and returns exactly what Relate's full-text search returned.
 
 Relate 1.5's full-text ``SEARCH`` analyzes every document of an index again on every query, so ``find`` cost
-the whole region's text on every call (0.6 s at 100k members, tens of seconds at 1M). The region index now
-keeps postings of its own (``region_index.Postings``) and computes Relate's ``english`` analyzer and BM25
-itself; the vectors and the fusion statement stay in Relate. This file proves it changes no answer:
+the whole region's text on every call (0.6 to 5.3 s a warm find at 100k members on the three bench worlds,
+about ten times that at 1M). The region index now keeps postings of its own (``region_index.Postings``) and
+computes Relate's ``english`` analyzer and BM25 itself; the vectors and the fusion statement stay in Relate.
+This file proves it changes no answer:
 
 1. **The reference.** ``RegionIndex`` as it was before the change (commit f386032, unchanged to 8a172d0) is
    carried here verbatim, pinned by digest and, when git can see that commit, byte for byte against it,
@@ -19,6 +20,7 @@ itself; the vectors and the fusion statement stay in Relate. This file proves it
    scripts; every assigned character up to plane 2 (every 61st by default, all 140,250 with
    ``EDGEWISE_CHAR_SWEEP=all``) between the words of 31 contexts, at either end and doubled; 61 characters
    word-break rules treat by context, between 18 pairs of words; and tokens of 1 to 5,000 characters.
+   The rows do not depend on how many members the build tokenizes at a time (blocks of one to four).
 3. **Same stems.** Every word of one to three letters, 7,000 English word forms built from Porter's suffix
    table, and 36,000 inflected dictionary words (where the system has a word list) fall into the same stem
    groups as under Relate, and 2,000 texts of word forms score as Relate scores them, at k 1, 10 and

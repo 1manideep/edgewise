@@ -313,10 +313,11 @@ def _first(pair: tuple[str, dict[str, Any]]) -> str:
 # Keyword search from postings -------------------------------------------------------------------------
 #
 # Relate 1.5's full-text SEARCH analyzes every document of an index again on every query, so a search cost
-# the whole region's text whatever its words (0.6 s at 100k members, tens of seconds at 1M). The region
-# index therefore answers keyword arms from postings of its own, built once per label from the rows the
-# Relate copy was built from, in the same order, and computes what Relate's ``english`` analyzer and BM25
-# compute, operation for operation. Each rule below was measured on Relate 1.5.0, bit for bit:
+# the whole region's text whatever its words (0.6 to 5.3 s a find at 100k members, about ten times that at
+# 1M). The region index therefore answers keyword arms from postings of its own, built once per label from
+# the rows the Relate copy was built from, in the same order, and computes what Relate's ``english``
+# analyzer and BM25 compute, operation for operation. Each rule below was measured on Relate 1.5.0, bit
+# for bit:
 #
 # * the text is lowercased whole (``str.lower``; Python and Relate agree on every character Python's
 #   Unicode knows, final sigma included), then cut by character class: word characters (letters, marks
