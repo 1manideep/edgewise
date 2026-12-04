@@ -16,7 +16,8 @@ vectors):
 4. **Tiles.** Each tile is its own Relate store: its members whole, an id-only ghost for each far end,
    and each walkable link of its members (a link between two tiles is in both). Statements carry at most
    ``BATCH`` rows and commit one by one: a tile's largest commit is a few megabytes. With the ``relate``
-   command line tool, each tile is then compacted (``relate clone``).
+   command line tool, each tile is then compacted (``relate clone``), ``jobs`` tiles at a time while
+   the next ones are written.
 5. **Map.** The resident map (``tiles.TileMap``): ids, labels, tile of each id, degrees, cost terms, hub
    flags, the hub chunk table and the lexicon, bound to the store, scope, rule, region and members, and
    to the tile set by digest.
@@ -50,6 +51,7 @@ import tempfile
 import time
 from array import array
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Protocol
@@ -71,6 +73,7 @@ if TYPE_CHECKING:
 BATCH = 1000  # rows per statement in a tile
 READ_BATCH = 5000  # ids per statement when reading a store
 BUCKET_TILES = 32  # tiles spooled together
+COMPACT_JOBS = max(1, min(4, os.cpu_count() or 1))  # relate clone processes at once
 MAX_BUCKETS = 128
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -650,7 +653,9 @@ def relate_cli() -> str | None:
 
 
 def compact(cli: str, raw: Path, out: Path, home: Path) -> None:
-    """``relate clone``: the tile written again from its final state, without its write history."""
+    """``relate clone``: the tile written again from its final state, without its write history.
+    ``home`` is the tool's home folder, one for each clone running at the same time."""
+    home.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "HOME": str(home)}
     done = subprocess.run(  # noqa: S603 - a fixed tool and two paths this build made
         [cli, "clone", str(raw), str(out)], env=env, capture_output=True, text=True, check=False
@@ -855,11 +860,12 @@ def build(
     forbidden: Iterable[str] = (),
     keep: int = 2,
     log: Callable[[str], None] | None = None,
+    jobs: int = COMPACT_JOBS,
 ) -> BuildReport:
     """Cut ``source``'s region into a tile set under ``root`` and make it ``root/current`` (see the
     module docstring). ``embedder`` computes the vectors of members that carry none (allowed sources
-    only). ``cli`` is the ``relate`` tool to compact tiles with. Fails, swapping nothing, when the gate
-    or its control fails."""
+    only). ``cli`` is the ``relate`` tool to compact tiles with, ``jobs`` clones at a time. Fails, swapping
+    nothing, when the gate or its control fails."""
     say = log or (lambda _msg: None)
     p = params or Params()
     scope = source.scope
@@ -976,50 +982,75 @@ def build(
         vec_index: dict[str, list[tuple[str, str | None]]] = {
             label: [(label, src) for src in scope.vector_sources(label)] for label in label_names
         }
-        for k in range(spool.buckets):
-            recs = spool.read(k)
-            for t in range(len(plan)):
-                if spool.bucket(t) != k:
-                    continue
-                got_recs = recs.get(t, [])
-                nodes = [(u, node_id, labels[u], props, vecs) for _, u, node_id, props, vecs in got_recs]
-                nodes.sort(key=lambda x: x[0])
-                links = tile_links(rows, plan, t)
-                real = {x[0] for x in nodes}
-                ghost_set = sorted({e for a, _, b in links for e in (a, b)} - real)
-                if plan.hub_of[t] >= 0 and plan.chunk[t] > 0:
-                    ghost_set = sorted(set(ghost_set) | {plan.hub_of[t]})
-                ghosts = [(u, ids[u]) for u in ghost_set]
-                name = f"tile-{t:05d}.rl"
-                raw = raw_dir / name if cli else work / name
-                vidx = [x for label in sorted({x[2] for x in nodes}) for x in vec_index.get(label, [])]
-                write_tile(raw, nodes, ghosts, links, rows.types, dims, vidx)
-                if cli:
-                    compact(cli, raw, work / name, relhome)
-                n_vec = sum(len(x[4]) for x in nodes)
-                est = (
-                    len(nodes) * tiles.NODE_BYTES
-                    + len(ghosts) * tiles.GHOST_BYTES
-                    + len(links) * tiles.LINK_BYTES
-                    + n_vec * dims * tiles.VECTOR_BYTES_PER_DIM
-                )
-                size = (work / name).stat().st_size
-                infos[t] = TileInfo(
-                    file=name,
-                    kind="hub" if plan.hub_of[t] >= 0 else "items",
-                    nodes=len(nodes),
-                    ghosts=len(ghosts),
-                    links=len(links),
-                    vectors=n_vec,
-                    bytes=size,
-                    sha256=tiles.file_sha256(work / name),
-                    est=est,
-                    hub=plan.hub_of[t],
-                    chunk=plan.chunk[t],
-                )
-                rep.stored_links += len(links)
-                rep.ghosts += len(ghosts)
-                rep.tile_bytes += size
+
+        def finish(t: int, name: str, n_nodes: int, n_ghosts: int, n_links: int, n_vec: int) -> None:
+            est = (
+                n_nodes * tiles.NODE_BYTES
+                + n_ghosts * tiles.GHOST_BYTES
+                + n_links * tiles.LINK_BYTES
+                + n_vec * dims * tiles.VECTOR_BYTES_PER_DIM
+            )
+            size = (work / name).stat().st_size
+            infos[t] = TileInfo(
+                file=name,
+                kind="hub" if plan.hub_of[t] >= 0 else "items",
+                nodes=n_nodes,
+                ghosts=n_ghosts,
+                links=n_links,
+                vectors=n_vec,
+                bytes=size,
+                sha256=tiles.file_sha256(work / name),
+                est=est,
+                hub=plan.hub_of[t],
+                chunk=plan.chunk[t],
+            )
+            rep.stored_links += n_links
+            rep.ghosts += n_ghosts
+            rep.tile_bytes += size
+
+        def compact_one(cli: str, t: int, name: str) -> None:
+            compact(cli, raw_dir / name, work / name, relhome / f"{t}")
+            shutil.rmtree(relhome / f"{t}", ignore_errors=True)
+
+        # Clones run in worker threads; what they produced is recorded here, on this thread, in order.
+        pool = ThreadPoolExecutor(max_workers=max(1, jobs)) if cli else None
+        running: list[tuple[Future[None], int, str, tuple[int, int, int, int]]] = []
+
+        def settle(job: tuple[Future[None], int, str, tuple[int, int, int, int]]) -> None:
+            job[0].result()
+            finish(job[1], job[2], *job[3])
+
+        try:
+            for k in range(spool.buckets):
+                recs = spool.read(k)
+                for t in range(len(plan)):
+                    if spool.bucket(t) != k:
+                        continue
+                    got_recs = recs.get(t, [])
+                    nodes = [(u, node_id, labels[u], props, vecs) for _, u, node_id, props, vecs in got_recs]
+                    nodes.sort(key=lambda x: x[0])
+                    links = tile_links(rows, plan, t)
+                    real = {x[0] for x in nodes}
+                    ghost_set = sorted({e for a, _, b in links for e in (a, b)} - real)
+                    if plan.hub_of[t] >= 0 and plan.chunk[t] > 0:
+                        ghost_set = sorted(set(ghost_set) | {plan.hub_of[t]})
+                    ghosts = [(u, ids[u]) for u in ghost_set]
+                    name = f"tile-{t:05d}.rl"
+                    raw = raw_dir / name if cli else work / name
+                    vidx = [x for label in sorted({x[2] for x in nodes}) for x in vec_index.get(label, [])]
+                    write_tile(raw, nodes, ghosts, links, rows.types, dims, vidx)
+                    counts = (len(nodes), len(ghosts), len(links), sum(len(x[4]) for x in nodes))
+                    if pool is None or cli is None:
+                        finish(t, name, *counts)
+                        continue
+                    running.append((pool.submit(compact_one, cli, t, name), t, name, counts))
+                    if len(running) >= 4 * max(1, jobs):  # bounds the raw tiles waiting on disk
+                        settle(running.pop(0))
+            while running:
+                settle(running.pop(0))
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True, cancel_futures=True)
         shutil.rmtree(raw_dir, ignore_errors=True)
         shutil.rmtree(relhome, ignore_errors=True)
         done = [i for i in infos if i is not None]

@@ -488,11 +488,22 @@ def test_compaction_keeps_every_brief(world: World, tmp_path: Path) -> None:
     cli = tiles_build.relate_cli()
     if cli is None:
         pytest.skip("no relate command line tool on this machine (EDGEWISE_RELATE names one)")
-    rep = tiles_build.build(
-        tiles_build.StoreSource(world.ew.store, world.ew.scope), tmp_path / "root", cli=cli
-    )
+    source = tiles_build.StoreSource(world.ew.store, world.ew.scope)
+    rep = tiles_build.build(source, tmp_path / "root", cli=cli, jobs=4)
     assert rep.compacted
+    assert rep.gate["control_caught"]
+    assert not rep.gate["failures"]
     assert serve_digests(tmp_path / "root", world.ew.scope, list(world.master)) == world.master
+    one = tiles_build.build(source, tmp_path / "one", cli=cli, jobs=1)
+    plain = tiles_build.build(source, tmp_path / "plain")
+    assert one.tile_bytes < plain.tile_bytes
+
+    def table(root: Path) -> list[tuple[object, ...]]:
+        m = tiles.TileMap.load(tiles.resolve_set(root) / tiles.MAP_NAME)
+        return [(t.file, t.kind, t.nodes, t.ghosts, t.links, t.vectors, t.hub, t.chunk) for t in m.tiles]
+
+    # Four clones at a time record the same tiles, in the same order, as one at a time and none.
+    assert table(tmp_path / "root") == table(tmp_path / "one") == table(tmp_path / "plain")
 
 
 def test_regions_from_files_match_the_store(world: World, tmp_path: Path) -> None:

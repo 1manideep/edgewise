@@ -16,8 +16,9 @@ From a world in files, never loaded into one store (the region is the scope's ru
 
 Options: ``--items-per-tile`` (256), ``--hub-chunk`` (4096 links per hub piece), ``--relate PATH`` (the
 ``relate`` tool, to compact each tile; ``EDGEWISE_RELATE`` or ``relate`` on the PATH by default),
-``--no-compact``, ``--keep`` (sets kept, 2). Everything the scope's exclude reaches is the gate's
-forbidden set. Prints the build report as JSON; exits 1 when the gate or its control fails.
+``--no-compact``, ``--jobs`` (clones at once, up to 4 by default), ``--keep`` (sets kept, 2).
+Everything the scope's exclude reaches is the gate's forbidden set. Prints the build report as JSON;
+exits 1 when the gate or its control fails.
 
 Run it through the machine's heavy-job semaphore: it opens the store whole (a store source) or holds the
 links in packed arrays (about 20 bytes a link).
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--relate", type=Path)
     ap.add_argument("--no-compact", action="store_true")
     ap.add_argument("--keep", type=int, default=2)
+    ap.add_argument("--jobs", type=int, default=None, help="relate clone processes at once")
     a = ap.parse_args(argv)
 
     from edgewise import tiles, tiles_build
@@ -60,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         kw["items_per_tile"] = a.items_per_tile
     if a.hub_chunk:
         kw["hub_chunk"] = a.hub_chunk
+    if a.jobs:
+        kw["jobs"] = a.jobs
     if not a.no_compact:
         kw["cli"] = str(a.relate) if a.relate else tiles_build.relate_cli()
     scope_model = Scope.load(a.scope)
