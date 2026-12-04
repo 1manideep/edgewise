@@ -359,11 +359,14 @@ class Edgewise:
         settings: Settings | None = None,
         tracer: tracing.Tracer | None = None,
         follow_sync: bool = False,
+        trace_log: tracing.TraceLog | None = None,
     ) -> None:
         """``as_of`` pins the date the lifecycle is read at (else ``lifecycle.as_of``, else the clock).
         ``settings`` are the home's (``settings.load``) unless given. ``tracer`` keeps the question traces
-        (one is made from ``trace.enabled`` unless given). ``follow_sync`` opens the store again when the
-        sync swaps it; without it the walker keeps reading the file it opened, which stays consistent."""
+        (one is made from ``trace.enabled`` unless given, and keeps them in ``trace_log`` when that is
+        given, so several walkers of one process share one log). ``follow_sync`` opens the store again
+        when the sync swaps it; without it the walker keeps reading the file it opened, which stays
+        consistent."""
         if gate.grant.store_id != store.meta.store_id:
             raise EdgewiseError("This grant is for a different store.")
         self.store = store
@@ -378,7 +381,7 @@ class Edgewise:
         self.follow_sync = bool(follow_sync)
         self._settings = settings if settings is not None else _load_settings(gate.home)
         self._read_settings(as_of)
-        self.tracer = tracer if tracer is not None else self._new_tracer()
+        self.tracer = tracer if tracer is not None else self._new_tracer(trace_log)
         self._rec: tracing.Recorder = tracing.OFF
         self._call_life: _CallLife | None = None
         self._receipt_extra: dict[str, Any] = {}  # fields a tool adds to its own receipt (propose)
@@ -420,6 +423,7 @@ class Edgewise:
         settings: Settings | None = None,
         tracer: tracing.Tracer | None = None,
         follow_sync: bool = False,
+        trace_log: tracing.TraceLog | None = None,
     ) -> Edgewise:
         h = home if isinstance(home, Home) else Home(home)
         g = grant if isinstance(grant, Grant) else Grant.load(grant)
@@ -434,6 +438,7 @@ class Edgewise:
                 settings=settings,
                 tracer=tracer,
                 follow_sync=follow_sync,
+                trace_log=trace_log,
             )
         except Exception:
             store.close()
@@ -541,7 +546,7 @@ class Edgewise:
         except ValueError:  # an agent name settings cannot hold has no lens of its own
             self._lens = None
 
-    def _new_tracer(self) -> tracing.Tracer:
+    def _new_tracer(self, log: tracing.TraceLog | None = None) -> tracing.Tracer:
         s = self._settings
         return tracing.Tracer.from_settings(
             {
@@ -549,6 +554,7 @@ class Edgewise:
                 "trace.parents_per_level": s.get_int("trace.parents_per_level"),
             },
             skipped_line=self._skipped_line,
+            log=log,
         )
 
     def _new_life_source(self) -> LifeSource | None:

@@ -55,6 +55,7 @@ from .resources import shipped
 from .schema import Schema
 from .scope import CompiledScope, Scope, compile_scope
 from .store import Store
+from .trace import TraceLog
 from .ui_api import build_app
 
 if TYPE_CHECKING:
@@ -274,7 +275,8 @@ def host_app(
         for name, grant in grants.items():
             links.add(grant, secret=name)
     landing = next(iter(grants or PUBLIC_LINKS))
-    mcp = http_app(store, home, allowed_hosts=allowed)
+    traces = TraceLog()  # the links' walkers write it and the UI's trace routes read it: one process
+    mcp = http_app(store, home, allowed_hosts=allowed, traces=traces)
     ui = build_app(
         store,
         home,
@@ -283,6 +285,7 @@ def host_app(
         allowed_hosts=allowed,
         owner=owner,
         landing=None if owner else landing,
+        traces=traces,
     )
     if race and race_scope is not None:
         ui, close = _with_race(ui, store, home, race_scope)

@@ -42,6 +42,7 @@ from .render import render
 from .results import AnyResult
 from .settings import Settings
 from .store import StoreError
+from .trace import TraceLog
 from .walker import Edgewise, EdgewiseError, EdgewiseUnavailable
 
 log = logging.getLogger("edgewise.mcp")
@@ -184,14 +185,22 @@ class Worker:
 
 
 def open_served(
-    store: Path, grant: Grant, home: Home, as_of: str | None = None, settings: Settings | None = None
+    store: Path,
+    grant: Grant,
+    home: Home,
+    as_of: str | None = None,
+    settings: Settings | None = None,
+    trace_log: TraceLog | None = None,
 ) -> Edgewise:
     """The walker a served link (stdio or HTTP) holds. It follows the sync (``follow_sync``): when a sync
     swaps the store file, the next call opens it again, so a long-lived server reads the notes as they are
     now; a withdrawn note leaves at once either way (``walker.py``). ``as_of`` pins the date the lifecycle
     is read at, for the bench and for demos. ``settings`` are the run's (the file, the environment and the
-    command's own flags); without them the walker reads the home's."""
-    return Edgewise.open(store, grant=grant, home=home, follow_sync=True, as_of=as_of, settings=settings)
+    command's own flags); without them the walker reads the home's. ``trace_log`` is the log the walker keeps
+    its question traces in, shared by the walkers of one server so the UI beside it can read them."""
+    return Edgewise.open(
+        store, grant=grant, home=home, follow_sync=True, as_of=as_of, settings=settings, trace_log=trace_log
+    )
 
 
 def publishes_history(store: Path, home: Home, settings: Settings | None = None) -> bool:
@@ -613,11 +622,13 @@ def http_app(
     allowed_hosts: Iterable[str] | None = None,
     as_of: str | None = None,
     settings: Settings | None = None,
+    traces: TraceLog | None = None,
 ) -> Any:
     """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
     ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up. Every link's tool
     list carries ``history`` when the store holds lifecycle facts; ``propose`` is shown only to a link
-    whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at."""
+    whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at. ``traces`` is the one
+    ``TraceLog`` every link's walker keeps its question traces in, for the UI served beside this app."""
     names = Hosts(allowed_hosts)
     links = Links(home)
     workers: dict[str, Worker] = {}
@@ -637,7 +648,7 @@ def http_app(
                 g = Grant.load(grant)
                 verify_grant(home, g)  # the file is read again here, so it is checked again
                 created = await asyncio.to_thread(
-                    Worker, lambda: open_served(store, g, home, as_of, settings)
+                    Worker, lambda: open_served(store, g, home, as_of, settings, traces)
                 )
             except Exception as e:
                 raise refusal(e) from None

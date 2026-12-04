@@ -22,6 +22,7 @@ from starlette.testclient import TestClient
 from edgewise import Edgewise, EdgewiseError, Home, Store, durable, grant_for_store, region, sync
 from edgewise.agent_text import TEXT_LABEL, derive, text_digest
 from edgewise.grants import GrantError
+from edgewise.hosted import host_app
 from edgewise.lifecycle import compile as compile_
 from edgewise.mcp_server import UNAVAILABLE, Links, agent_sentence, http_app
 from edgewise.region import RegionError
@@ -410,3 +411,49 @@ def test_a_briefs_question_reaches_the_audit_log_only_as_a_keyed_digest(
     assert _hash_args({**args, "question": QUESTION}) not in log, "so a guess at the question matches nothing"
     for line in log.splitlines():
         assert "Atlas reports" not in line
+
+
+# The trace routes are served on ``host`` and ``demo`` -----------------------------------------------------
+
+
+def _asked(client: TestClient, link: str) -> str:
+    """One find through ``/mcp/<link>``: the question's session id."""
+    return session_in(Rpc(client, f"/mcp/{link}").text("find", text="export CSV worker queue"))
+
+
+def test_host_serves_the_trace_routes_and_a_link_sees_only_its_own_grants_sessions(
+    store_path: Path, tmp_path: Path
+) -> None:
+    app = host_app(store_path, Home(tmp_path / "host"), scopes=SCOPES, bench=None, per_minute=10_000)
+    with TestClient(app, base_url="http://127.0.0.1:7490") as client:
+        mine, theirs = _asked(client, "open"), _asked(client, "scoped")
+        own = client.get(f"/v/open/api/sessions/{mine}/trace")
+        assert own.status_code == 200
+        assert [t["tool"] for t in own.json()["traces"]] == ["find"]
+        assert {t["agent"] for t in own.json()["traces"]} == {"public-open"}
+        # The other link's session is as absent as one that never was, and the owner's route is not there.
+        other = client.get(f"/v/open/api/sessions/{theirs}/trace")
+        never = client.get("/v/open/api/sessions/00000000/trace")
+        assert other.status_code == never.status_code == 404
+        assert other.json() == never.json()
+        assert client.get(f"/api/sessions/{mine}/trace").status_code == 404
+
+
+def test_demo_serves_the_trace_routes_to_the_owner_and_to_each_link(store_path: Path, tmp_path: Path) -> None:
+    home = Home(tmp_path / "demo")
+    grants = {}
+    for agent, scope_name, link in (("demo", "open", "open"), ("s", "no-people", "scoped")):
+        g = grant_for_store(
+            home, store_path, agent=agent, scope_path=SCOPES / f"{scope_name}.toml", ttl_seconds=600
+        )
+        grants[link] = home.grant_path(g.agent, g.scope_id, g.store_id)
+    app = host_app(store_path, home, scopes=SCOPES, bench=None, per_minute=10_000, grants=grants, owner=True)
+    with TestClient(app, base_url="http://127.0.0.1:7490") as client:
+        mine, theirs = _asked(client, "open"), _asked(client, "scoped")
+        for sid in (mine, theirs):  # the owner reads every session's traces
+            got = client.get(f"/api/sessions/{sid}/trace")
+            assert got.status_code == 200, got.text
+            assert [t["tool"] for t in got.json()["traces"]] == ["find"]
+        assert client.get(f"/v/open/api/sessions/{mine}/trace").status_code == 200
+        assert client.get(f"/v/open/api/sessions/{theirs}/trace").status_code == 404
+        assert client.get(f"/v/scoped/api/sessions/{mine}/trace").status_code == 404
