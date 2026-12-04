@@ -55,22 +55,23 @@ import bisect
 import hashlib
 import json
 import math
-import re
 from array import array
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from . import brief as briefing
 from . import connect, query, tiles, tiles_build
+from . import shortcuts as shortcut_rules
 from .brief import Lexicon
-from .connect import BASE_COST, DEFAULT_BASE, MAX_SHORTCUT_LEGS
+from .connect import MAX_SHORTCUT_LEGS
 from .lifecycle.facts import Fact, canonical, sha256
 from .lifecycle.resolve import LifeSettings
 from .lifecycle.view import LifeView, Shortcut
 from .tiles import MAP_NAME, TileError, TileMap
 from .tiles_build import BuildReport, Costs, Item, Rows, Source
+from .title_index import MAX_TITLE, normalize_title
 
 if TYPE_CHECKING:
     from .scope import CompiledScope
@@ -123,6 +124,11 @@ def shortcut_digest(patterns: Iterable[Shortcut]) -> str:
     )
 
 
+def same_as_digest(view: LifeView) -> str:
+    """A digest of the ``same_as`` pairs a view holds."""
+    return sha256(canonical(sorted(view.same_as.items())))
+
+
 def lens_digest(view: LifeView) -> str:
     """A digest of the lens a view applies (its name and members), or ``""`` when no lens is active."""
     if view.lens is None:
@@ -130,46 +136,13 @@ def lens_digest(view: LifeView) -> str:
     return sha256(canonical([view.lens_name, _digest_ids(view.lens)]))
 
 
-# Shortcut patterns and rows ---------------------------------------------------------------------------------
-
-_OUT = re.compile(r"-([A-Za-z_][A-Za-z0-9_]*)->")
-_IN = re.compile(r"<-([A-Za-z_][A-Za-z0-9_]*)-")
-_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-
-
-@dataclass(frozen=True)
-class Step:
-    type: str
-    back: bool  # walked against the stored direction (``<-TYPE-``)
-    label: str
-
-
-def parse_pattern(text: str) -> tuple[str, tuple[Step, ...]] | None:
-    """``Person -MEMBER_OF-> Project <-IN_PROJECT- Ticket`` as (start label, steps), or None when it is not
-    a pattern of 2 to ``MAX_SHORTCUT_LEGS`` steps."""
-    toks = text.split()
-    if len(toks) < 5 or len(toks) % 2 == 0 or not _WORD.fullmatch(toks[0]):
-        return None
-    steps: list[Step] = []
-    for k in range(1, len(toks), 2):
-        arrow, label = toks[k], toks[k + 1]
-        if not _WORD.fullmatch(label):
-            return None
-        if (m := _OUT.fullmatch(arrow)) is not None:
-            steps.append(Step(m.group(1), False, label))
-        elif (m := _IN.fullmatch(arrow)) is not None:
-            steps.append(Step(m.group(1), True, label))
-        else:
-            return None
-    if not 2 <= len(steps) <= MAX_SHORTCUT_LEGS:
-        return None
-    return toks[0], tuple(steps)
+# Shortcut rows ----------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class ShortcutRow:
-    """One shortcut ``start ~> end`` over ``via`` (the middle members, in walking order), the links it
-    stands for as ``(type, back)`` in walking order."""
+    """One chain a shortcut pattern matches, ``start ~> end`` over ``via`` (the middle members, in walking
+    order), the links it stands for as ``(type, back)`` in walking order."""
 
     name: str
     start: str
@@ -194,34 +167,32 @@ class ShortcutRow:
         )
 
 
-_Chain = tuple[int, tuple[int, ...], tuple[tuple[str, bool], ...]]  # cost, middle (local), legs
-
-
 HUB_ROW = 512  # a row longer than this is filtered once per (node, step) and the matches kept
 
 
 def _matches(
     rows: Rows,
     u: int,
-    st: Step,
     k: int,
-    last: bool,
     want: int,
+    back: bool,
+    label: str,
+    last: bool,
     labels: Sequence[str],
     cache: dict[tuple[int, int], list[int]],
     limit: int,
 ) -> Iterable[int]:
-    """The nodes ``u``'s row walks to for step ``st``, in row order. A busy node's row is read once for each
+    """The nodes ``u``'s row walks to for step ``k``, in row order. A busy node's row is read once for each
     step (the cache lives for one pattern): scanning a million-link row for every start would never end. At
     the last step only the first ``limit`` matches are kept, which is exact: that many distinct ends are
     more than the fan-out cap, so the start is left out whatever else it reaches."""
     if rows.degree(u) <= HUB_ROW:
-        return [j for j, t, b in rows.row(u) if t == want and bool(b) == st.back and labels[j] == st.label]
+        return [j for j, t, b in rows.row(u) if t == want and bool(b) == back and labels[j] == label]
     got = cache.get((u, k))
     if got is None:
         got = []
         for j, t, b in rows.row(u):
-            if t == want and bool(b) == st.back and labels[j] == st.label:
+            if t == want and bool(b) == back and labels[j] == label:
                 got.append(j)
                 if last and len(got) >= limit:
                     break
@@ -229,97 +200,97 @@ def _matches(
     return got
 
 
-def _expand(
+def _chains(
     start: int,
-    steps: Sequence[Step],
+    pat: shortcut_rules.Pattern,
     rank: Mapping[str, int],
     rows: Rows,
     labels: Sequence[str],
-    h: Sequence[int],
     max_fanout: int,
     cache: dict[tuple[int, int], list[int]],
-) -> dict[int, _Chain]:
-    """Every end a pattern reaches from ``start``, with the cheapest chain to each (then the one whose
-    middle comes first); nothing at all when there are more than ``max_fanout`` ends."""
-    ends: dict[int, _Chain] = {}
-    chain: list[int] = [start]
-    legs: list[tuple[str, bool]] = []
-    limit = max_fanout + len(steps) + 1
+) -> list[tuple[int, ...]]:
+    """The chains of ``pat`` from ``start`` (``shortcuts._chains`` over packed rows: the same chains in
+    the same order), or none when they reach more than ``max_fanout`` ends or are more than
+    ``CHAINS_PER_END`` for each end allowed."""
+    steps, plabels = pat.steps, pat.labels
+    n = len(steps)
+    limit = max_fanout * shortcut_rules.CHAINS_PER_END
+    pick = max_fanout + n + 1
+    found: list[tuple[int, ...]] = []
+    ends: set[int] = set()
+    nodes = [start]
+    over = False
 
-    def go(k: int, u: int, w: int) -> bool:
-        if k == len(steps):
-            cand: _Chain = (w, tuple(chain[1:-1]), tuple(legs))
-            best = ends.get(u)
-            if best is None or cand[:2] < best[:2]:
-                ends[u] = cand
-            return len(ends) > max_fanout
-        st = steps[k]
-        for j in _matches(rows, u, st, k, k == len(steps) - 1, rank[st.type], labels, cache, limit):
-            if j in chain:
+    def go(k: int) -> None:
+        nonlocal over
+        rel, back = steps[k]
+        for x in _matches(
+            rows, nodes[-1], k, rank[rel], back, plabels[k + 1], k + 1 == n, labels, cache, pick
+        ):
+            if over:
+                return
+            if x in nodes:
                 continue
-            chain.append(j)
-            legs.append((st.type, st.back))
-            stop = go(k + 1, j, w + BASE_COST.get(st.type, DEFAULT_BASE) + h[u] + h[j])
-            chain.pop()
-            legs.pop()
-            if stop:
-                return True
-        return False
+            nodes.append(x)
+            if k + 1 == n:
+                found.append(tuple(nodes))
+                ends.add(x)
+                if len(ends) > max_fanout or len(found) > limit:
+                    over = True
+            else:
+                go(k + 1)
+            nodes.pop()
 
-    return {} if go(0, start, 0) else ends
+    go(0)
+    return [] if over else found
 
 
 def find_shortcuts(
     ids: Sequence[str],
     labels: Sequence[str],
     rows: Rows,
-    h: Sequence[int],
     patterns: Iterable[Shortcut],
     *,
     max_fanout: int = MAX_FANOUT,
     max_steps: int = MAX_SHORTCUT_LEGS,
     max_rows: int = MAX_SHORTCUT_ROWS,
 ) -> tuple[list[ShortcutRow], dict[str, str]]:
-    """The shortcut rows of ``patterns`` over a region's walkable rows (``rows``, over the members ``ids``),
-    and why each pattern left out is left out. Every node is a member of ``ids``, every step a link the rows
-    walk in the direction written (the rows hold exactly what the scope allows); a start with more than
-    ``max_fanout`` distinct ends gets none for that pattern (decided by count, so by nothing else); between
-    two ends the cheapest chain, then the one whose middle comes first, is kept (as ``with_shortcuts``
-    does)."""
+    """Every chain ``patterns`` match over a region's walkable rows (``rows``, over the members ``ids``), as
+    ``shortcuts.find`` finds them in the walker's graph, and why each pattern left out is left out. Every
+    node is a member of ``ids``, every step a link the rows walk in the direction written; a start that
+    reaches more than ``max_fanout`` ends gets none for that pattern. The chains are kept whole (not one per
+    end): which of them stands in a graph is decided by that graph's costs, so the rows are right under an
+    overlay that prices the graph again."""
     rank = {t: k for k, t in enumerate(rows.types)}
+    top = min(max_steps, MAX_SHORTCUT_LEGS)
     out: list[ShortcutRow] = []
     skipped: dict[str, str] = {}
-    seen: set[str] = set()
     by_label: dict[str, list[int]] = {}
-    for p in sorted(patterns, key=lambda s: (s.name, s.pattern)):
-        if p.name in seen:
-            skipped[p.name] = "defined twice"
-            continue
-        seen.add(p.name)
-        parsed = parse_pattern(p.pattern)
-        if parsed is None or len(parsed[1]) > max_steps:
+    for p in patterns:
+        pat = shortcut_rules.parse(p.name, p.pattern)
+        if pat is None or not shortcut_rules.MIN_STEPS <= len(pat.steps) <= top:
             skipped[p.name] = "not a pattern of 2 to the allowed number of steps"
             continue
-        start_label, steps = parsed
-        if any(s.type not in rank for s in steps):
+        if any(rel not in rank for rel, _ in pat.steps):
             skipped[p.name] = "names a link type the scope does not show"
             continue
-        if start_label not in by_label:
-            by_label[start_label] = [u for u in range(len(ids)) if labels[u] == start_label]
+        if pat.labels[0] not in by_label:
+            by_label[pat.labels[0]] = [u for u in range(len(ids)) if labels[u] == pat.labels[0]]
         found: list[ShortcutRow] = []
         cache: dict[tuple[int, int], list[int]] = {}
-        for s0 in by_label[start_label]:
-            ends = _expand(s0, steps, rank, rows, labels, h, max_fanout, cache)
-            for e in sorted(ends):
-                _, via, legs = ends[e]
-                found.append(ShortcutRow(p.name, ids[s0], ids[e], tuple(ids[x] for x in via), legs))
+        for s0 in by_label[pat.labels[0]]:
+            for nodes in _chains(s0, pat, rank, rows, labels, max_fanout, cache):
+                found.append(
+                    ShortcutRow(
+                        pat.name, ids[nodes[0]], ids[nodes[-1]], tuple(ids[x] for x in nodes[1:-1]), pat.steps
+                    )
+                )
             if len(found) > max_rows:
                 break
         if len(found) > max_rows:
             skipped[p.name] = "more rows than a tile set carries"
             continue
         out.extend(found)
-    out.sort(key=lambda r: (r.name, r.start, r.end))
     return out, skipped
 
 
@@ -399,9 +370,21 @@ class LifeSource:
             i for i in view.outdated if i not in fence and i not in self.lens_out and self._has(i)
         )
         drop = self.fenced_taken | self.lens_out | (self.outdated if mode == "live" else frozenset())
-        self._members = [i for i in members if i not in drop] if drop else list(members)
+        shown = [i for i in members if i not in drop] if drop else list(members)
+        # ``same_as`` pairs both of whose members the view keeps are folded into the canonical member, as
+        # ``brief.merge_pairs`` and ``brief.contract`` do for the walker's graph (a pair across two labels
+        # is left alone: its links are walked by the label of the member they belong to)
+        live = frozenset(i for i in members if i not in fence and i not in self.lens_out and view.keeps(i))
+        self.merged: dict[str, str] = {
+            a: c
+            for a, c in sorted(view.same_as.items())
+            if a != c and a in live and c in live and inner.label_of(a) == inner.label_of(c)
+        }
+        self._members = [i for i in shown if i not in self.merged] if self.merged else shown
         self._kept = frozenset(self._members)
-        self.old_gists: dict[str, str] = {}
+        self.old_gists: dict[str, str] = {}  # outdated members' title lines, filled as items stream by
+        self.merged_gists: dict[str, str] = {}  # the folded members' title lines
+        self.old_nbrs: dict[str, set[str]] = {}  # kept member -> outdated members it walks to
         self._base: frozenset[str] | None = None
 
     def _has(self, node_id: str) -> bool:
@@ -420,19 +403,32 @@ class LifeSource:
         return self.inner.label_of(node_id)
 
     def links(self) -> Iterator[tuple[str, str, str]]:
-        kept = self._kept
+        kept, merged, old = self._kept, self.merged, self.outdated if self.mode == "live" else frozenset()
+        walk = tiles_build.walkable(self.scope)
+        label_of = self.inner.label_of
         for a, rel, b in self.inner.links():
+            a, b = merged.get(a, a), merged.get(b, b)
             if a in kept and b in kept:
                 yield a, rel, b
+            elif old:
+                # the walker's plain graph still holds the links to outdated members; the brief counts them
+                # (``skipped``), so the set keeps who walks to which one
+                if a in kept and b in old and walk(rel, "out", label_of(a), label_of(b)):
+                    self.old_nbrs.setdefault(a, set()).add(b)
+                elif b in kept and a in old and walk(rel, "in", label_of(b), label_of(a)):
+                    self.old_nbrs.setdefault(b, set()).add(a)
 
     def items(self) -> Iterator[Item]:
-        kept, old = self._kept, self.outdated if self.mode == "live" else frozenset()
+        kept, merged = self._kept, self.merged
+        old = self.outdated if self.mode == "live" else frozenset()
         scope = self.scope
         for item in self.inner.items():
             if item.id in kept:
                 yield item
             elif item.id in old:
                 self.old_gists[item.id] = query.node_title(scope, self.inner.label_of(item.id), item.props)
+            elif item.id in merged:
+                self.merged_gists[item.id] = query.node_title(scope, self.inner.label_of(item.id), item.props)
 
     def forbidden(self) -> frozenset[str]:
         """What no tile of this source may hold: what the scope excludes, what a fence took out, and what
@@ -460,6 +456,11 @@ class Payload:
     patterns: Sequence[tuple[str, str]]
     shortcuts: Sequence[ShortcutRow]
     skipped: Mapping[str, str]
+    ghosts: Mapping[str, str] = field(default_factory=dict)  # outdated member -> its title line
+    old_nbrs: Mapping[str, Sequence[str]] = field(default_factory=dict)  # kept -> outdated it walks to
+    merged: Mapping[str, tuple[str, str]] = field(
+        default_factory=dict
+    )  # same_as: folded -> (canonical, title)
 
     def to_bytes(self) -> bytes:
         body = {
@@ -472,6 +473,9 @@ class Payload:
             "patterns": [list(p) for p in self.patterns],
             "shortcuts": [r.as_json() for r in self.shortcuts],
             "skipped": dict(sorted(self.skipped.items())),
+            "ghosts": dict(sorted(self.ghosts.items())),
+            "old_nbrs": {k: list(v) for k, v in sorted(self.old_nbrs.items())},
+            "merged": {k: list(v) for k, v in sorted(self.merged.items())},
         }
         return json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
@@ -492,6 +496,9 @@ class Payload:
                 patterns=tuple((str(a), str(b)) for a, b in body["patterns"]),
                 shortcuts=tuple(ShortcutRow.from_json(r) for r in body["shortcuts"]),
                 skipped=dict(body["skipped"]),
+                ghosts=dict(body.get("ghosts", {})),
+                old_nbrs={k: tuple(v) for k, v in body.get("old_nbrs", {}).items()},
+                merged={k: (str(v[0]), str(v[1])) for k, v in body.get("merged", {}).items()},
             )
         except (KeyError, TypeError, ValueError, IndexError) as e:
             raise TileError("the life section of the tile map is malformed") from e
@@ -535,6 +542,22 @@ def check_payload(p: Payload, u: Universe) -> list[str]:
     count(
         sum(1 for ids in p.aliases.values() for i in ids if i not in kept or i in forbidden),
         "aliases name a member that is not live here",
+    )
+    count(
+        sum(1 for i in p.ghosts if i not in old or i in forbidden),
+        "titles are kept for a member that is not outdated here",
+    )
+    count(
+        sum(1 for k, v in p.old_nbrs.items() for o in v if k not in kept or o not in old or k in forbidden),
+        "outdated neighbours are listed for a member that is not live here, or name one that is not outdated",
+    )
+    count(
+        sum(
+            1
+            for a, (c, _) in p.merged.items()
+            if c not in kept or a in kept or a in forbidden or c in forbidden
+        ),
+        "same_as folds a member into one that is not live here",
     )
     names = {s[0] for s in p.patterns}
     n_bad_rows = n_bad_steps = 0
@@ -619,6 +642,23 @@ def _controls(p: Payload, u: Universe) -> list[tuple[str, Payload, Universe]]:
             replace(u, kept=[*u.kept, _GHOST, _GHOST2], walk=lambda *_a: False),
         ),
     ]
+    out.append(
+        (
+            "a title kept for a live member",
+            replace(p, ghosts={**p.ghosts, _GHOST: "t"}),
+            replace(u, outdated=u.outdated),
+        )
+    )
+    out.append(
+        (
+            "an outdated neighbour that is not outdated",
+            replace(p, old_nbrs={**p.old_nbrs, _GHOST: (_GHOST,)}),
+            u,
+        )
+    )
+    out.append(
+        ("a fold into a member that is not live", replace(p, merged={**p.merged, _GHOST: (_GHOST2, "t")}), u)
+    )
     if some_old is not None:
         out.append(
             (
@@ -675,7 +715,6 @@ class LifeBuild:
             ids,
             labels,
             rows,
-            cost.h,
             self.view.shortcuts,
             max_fanout=self.max_fanout,
             max_steps=self.max_steps,
@@ -716,6 +755,9 @@ class LifeBuild:
             tuple((s.name, s.pattern) for s in sorted(view.shortcuts, key=lambda s: (s.name, s.pattern))),
             tuple(self._shortcuts),
             dict(self._skipped),
+            dict(sorted(src.old_gists.items())),
+            {k: tuple(sorted(v)) for k, v in sorted(src.old_nbrs.items())},
+            {a: (c, src.merged_gists.get(a, "")) for a, c in sorted(src.merged.items())},
         )
         return self._payload
 
@@ -766,7 +808,8 @@ class LifeBuild:
         wrong = sum(1 for i in ids if not keep(i) or i in src.fenced_taken)
         if wrong:
             bad.append(f"{wrong} members of the set are outdated, outside the lens or fenced")
-        if len(ids) + len(src.outdated) + len(src.lens_out) + len(src.fenced_taken) != len(src._all):
+        gone = len(src.outdated) + len(src.lens_out) + len(src.fenced_taken) + len(src.merged)
+        if len(ids) + gone != len(src._all):
             bad.append("the set's members and what was taken out do not add up to the region")
         bad.extend(check_payload(self.payload(), self.universe(ids)))
         if self.parents is not None:
@@ -808,6 +851,8 @@ class LifeBuild:
             "lens_digest": lens_digest(v),
             "as_of": v.as_of,
             "shortcut_digest": shortcut_digest(v.shortcuts),
+            "same_as_digest": same_as_digest(v),
+            "merged": len(src.merged),
             "fenced": len(src.fenced_taken),
             "outdated": len(src.outdated),
             "lens_out": len(src.lens_out),
@@ -881,7 +926,11 @@ class HistoryExtras:
         return {"life_digest": v.life_digest, "lens_digest": lens_digest(v), "mode": "history"}
 
     def sections(self) -> dict[str, bytes | array[Any]]:
-        return {}
+        src = self.src
+        merged = {a: (c, src.merged_gists.get(a, "")) for a, c in sorted(src.merged.items())}
+        if not merged:
+            return {}
+        return {LIFE_SECTION: Payload({}, {}, {}, {}, {}, (), (), {}, merged=merged).to_bytes()}
 
 
 def view_for(
@@ -970,42 +1019,66 @@ class Overlay:
     lens_changed: bool
     behind: bool  # the view is not the one the set was built under
     rebuild_due: bool  # more than the mask can carry (spec 12.1: overlay_max, revived, lens, patterns)
+    same_as_changed: bool = (
+        False  # the folded pairs changed: the set keeps folding the pairs it was built with
+    )
 
 
 NO_OVERLAY = Overlay(frozenset(), 0, False, False, False, False)
 
 
-class _Without(Mapping[str, Any]):
-    """A lexicon map (key or title to ids) without the ids in ``gone``; a word left with no id is no word.
-    ``affected`` are the words the gone ids carry (the only ones that change), ``emptied`` those of them
-    left with no id: everything else is the base map's, read straight through."""
+class _Words(Mapping[str, Any]):
+    """A lexicon map (key or title to ids) as ``Lexicon.build_life`` makes it, over the compact map: without
+    the ids in ``gone`` (a word left with no id is no word), with the ``same_as`` members folded into their
+    canonical id (``extra``: word to ``(source id, canonical id)``), a name several items share listed by
+    tier. Only the words in ``affected`` (the gone ids') and ``extra`` are looked at; the rest is the base
+    map's, read straight through."""
 
     def __init__(
-        self, base: Mapping[str, list[str]], gone: Set[str], affected: Set[str], emptied: Set[str]
+        self,
+        base: Mapping[str, list[str]],
+        gone: Set[str],
+        affected: Set[str],
+        extra: Mapping[str, list[tuple[str, str]]],
+        tiers: Mapping[str, str],
     ) -> None:
-        self.base, self.gone, self.affected, self.emptied = base, gone, affected, emptied
+        self.base, self.gone, self.affected, self.extra, self.tiers = base, gone, affected, extra, tiers
+        self.emptied = {k for k in affected if k in base and all(x in gone for x in base[k])}
+
+    def _held(self, k: str) -> list[str]:
+        ids: list[str] = []
+        if k not in self.emptied:
+            held = self.base.get(k)
+            if held:
+                ids = [i for i in held if i not in self.gone] if k in self.affected else list(held)
+        more = self.extra.get(k)
+        if more:  # the walker puts items in the order of their ids, folded ones under their canonical id
+            pairs = sorted([(i, i) for i in ids] + list(more), key=lambda x: x[0])
+            ids = list(dict.fromkeys(t for _, t in pairs))
+        if self.tiers and len(ids) > 1:
+            ids.sort(key=lambda i: (briefing.TIER_RANK.get(self.tiers.get(i, ""), 2), i))
+        return ids
 
     def __getitem__(self, k: str) -> list[str]:
-        if k in self.emptied:
+        ids = self._held(k)
+        if not ids:
             raise KeyError(k)
-        ids = self.base[k]
-        return [i for i in ids if i not in self.gone] if k in self.affected else ids
+        return ids
 
     def get(self, k: str, default: Any = None) -> Any:
-        try:
-            return self[k]
-        except KeyError:
-            return default
+        ids = self._held(k)
+        return ids if ids else default
 
     def __contains__(self, k: object) -> bool:
-        return isinstance(k, str) and k not in self.emptied and k in self.base
+        return isinstance(k, str) and bool(self._held(k))
 
     def __iter__(self) -> Iterator[str]:
         emptied = self.emptied
-        return (k for k in self.base if k not in emptied)
+        yield from (k for k in self.base if k not in emptied)
+        yield from (k for k in self.extra if k not in emptied and k not in self.base)
 
     def __len__(self) -> int:
-        return len(self.base) - len(self.emptied)
+        return sum(1 for _ in self)
 
 
 class _WithoutGists(Mapping[str, str]):
@@ -1051,6 +1124,7 @@ class TileLife:
         self.mode: str = header["mode"]
         # False when an overlay's costs could not be worked out as the walker's (see ``masked_graph``)
         self.exact = True
+        self.mask_nbrs: dict[str, set[str]] = {}  # member -> the masked members it walks to (masked_graph)
         self._m = m
         self._effective = self._pointers(m)
 
@@ -1114,32 +1188,6 @@ class TileLife:
             if u is not None:
                 flags[u] = False
         return flags
-
-    def lexicon(self, m: TileMap) -> briefing.Lexicon:
-        """The map's lexicon without the masked members, as the walker's is. Only the words the masked
-        members carry are looked at: a word whose members are all masked is gone, the others keep the
-        members they have."""
-        gone = self.overlay.masked
-        gists = tiles.Gists(m.index, m.titles)
-        key_words: set[str] = set()
-        title_words: set[str] = set()
-        for i in gone:
-            if m.index.find(i) is not None:
-                one = Lexicon.build({i: gists[i]})
-                key_words.update(one.keys)
-                title_words.update(one.titles)
-
-        def emptied(base: Mapping[str, list[str]], mine: Iterable[str]) -> set[str]:
-            return {k for k in mine if k in base and all(x in gone for x in base[k])}
-
-        return briefing.Lexicon(
-            keys=cast(dict[str, list[str]], _Without(m.keys, gone, key_words, emptied(m.keys, key_words))),
-            titles=cast(
-                dict[str, list[str]],
-                _Without(m.title_index, gone, title_words, emptied(m.title_index, title_words)),
-            ),
-            gists=cast(dict[str, str], _WithoutGists(cast(Mapping[str, str], gists), gone)),
-        )
 
     # shortcuts
 
@@ -1245,11 +1293,11 @@ def open_life(
         raise TileError(OTHER_LENS)
     now = view if view is not None else LifeView.EMPTY
     behind = now.life_digest != built_digest
+    if history_of_built:  # in history every hit stands for itself, and no shortcut is used
+        header = {**header, "mode": "history"}
+        payload = Payload({}, {}, {}, {}, {}, (), (), {}, merged=payload.merged)
     if not behind:
         return TileLife(m, header, payload, NO_OVERLAY, view, root)
-    if history_of_built:
-        header = {**header, "mode": "history"}
-        payload = Payload({}, {}, {}, {}, {}, (), (), {})
     mode = header["mode"]
     masked: set[str] = set()
     if mode == "live":
@@ -1260,10 +1308,11 @@ def open_life(
         revived = sum(1 for i in payload.redirects if not now.is_outdated(i))
     stale_sc = shortcut_digest(now.shortcuts) != built_shortcuts
     lens_changed = lens_digest(now) != built_lens
-    due = len(masked) > overlay_max or revived > 0 or stale_sc or lens_changed
-    return TileLife(
-        m, header, payload, Overlay(frozenset(masked), revived, stale_sc, lens_changed, True, due), view, root
-    )
+    folded = str(header.get("same_as_digest", same_as_digest(LifeView.EMPTY)))
+    same_changed = same_as_digest(now) != folded
+    due = len(masked) > overlay_max or revived > 0 or stale_sc or lens_changed or same_changed
+    overlay = Overlay(frozenset(masked), revived, stale_sc, lens_changed, True, due, same_changed)
+    return TileLife(m, header, payload, overlay, view, root)
 
 
 def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
@@ -1306,6 +1355,7 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
     h = list(m.h)
     labels = m.labels
     walkable = cache.walkable
+    nbrs = life.mask_nbrs  # who walks to a masked member: what the brief's skipped count reads
     adj = tiles.TileAdj(cache)  # built degrees: the rows read now still hold every link
     touched: set[int] = set()
     for x in local:
@@ -1321,6 +1371,7 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
             if mirror:
                 degree[y] -= 1
                 touched.add(y)
+                nbrs.setdefault(m.ids[y], set()).add(m.ids[x])
     off, who = m.section(REV_OFF), m.section(REV_WHO)
     if isinstance(off, array) and isinstance(who, array):
         for x in local:
@@ -1328,6 +1379,7 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
                 if y not in gone:
                     degree[y] -= 1
                     touched.add(y)
+                    nbrs.setdefault(m.ids[y], set()).add(m.ids[x])
     else:
         # No index of one-way links (a set built before any lifecycle). A masked member's row does not show
         # the members that walk to it over a type the scope lets through one way, so their degrees are
@@ -1369,6 +1421,168 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
     )
 
 
+@dataclass(frozen=True)
+class LifeOptions:
+    """The settings that shape the lines a brief tells under a view (``Briefer.for_view``'s own)."""
+
+    date_format: str = "Nov 3"
+    skipped_line: bool = True
+    badges: bool = True
+    badge_words: Mapping[str, str] = field(default_factory=dict)
+
+
+class _Nbr(NamedTuple):
+    to: int
+
+
+class _Skipped:
+    """What the brief's ``skipped`` count reads of the plain graph (``brief._skipped``): ``index``,
+    ``adj`` and ``ids``, over the members that walk to an outdated member and the outdated members they
+    walk to (those the set was built with, and those masked since)."""
+
+    def __init__(self, nbrs: Mapping[str, Iterable[str]]) -> None:
+        names = sorted({o for v in nbrs.values() for o in v})
+        pos = {o: k for k, o in enumerate(names)}
+        self.ids = names
+        self.index = {u: k for k, u in enumerate(nbrs)}
+        self.adj = [[_Nbr(pos[o]) for o in sorted(set(v))] for v in nbrs.values()]
+
+
+def make_briefer(tb: tiles.TiledBriefs, life: TileLife, options: LifeOptions) -> briefing.Briefer:
+    """The brief's engine for a tile set under ``life.view``: what ``Briefer.for_view`` makes for the walker,
+    from the tiles. The graph is the set's own (the built one, or with the members masked since cut out) with
+    the owner's shortcut rows attached; the lexicon is the compact map's with the redirect table, the
+    aliases, the ``same_as`` folds and the tiers laid over it, as ``Lexicon.build_life`` lays them over its
+    own; ``skipped`` reads the outdated neighbours the set kept."""
+    view, m = life.view, tb.m
+    assert view is not None
+    history = life.mode == "history"
+    payload, gone = life.payload, life.overlay.masked
+    gists = tiles.Gists(m.index, m.titles)
+    kept = _WithoutGists(cast(Mapping[str, str], gists), gone)
+    merged = {a: c for a, (c, _) in sorted(payload.merged.items()) if c not in gone and c in kept}
+    ghosts: dict[str, str] = {}
+    if not history:
+        for i in view.outdated:
+            if view.in_lens(i):
+                gist = payload.ghosts.get(i) or (gists[i] if i in m.index and i in gone else None)
+                if gist is not None:
+                    ghosts[i] = gist
+    # the words the masked members carry, and those the folded ones add
+    key_words: set[str] = set()
+    title_words: set[str] = set()
+    for i in gone:
+        if m.index.find(i) is not None:
+            one = Lexicon.build({i: gists[i]})
+            key_words.update(one.keys)
+            title_words.update(one.titles)
+    extra_keys: dict[str, list[tuple[str, str]]] = {}
+    extra_titles: dict[str, list[tuple[str, str]]] = {}
+    said: dict[str, dict[str, str]] = {}
+    seen: set[tuple[str, str, str]] = set()
+    for a, c in merged.items():
+        key = a.partition(":")[2]
+        title = normalize_title(payload.merged[a][1])
+        for which, extra, base, texts in (
+            ("k", extra_keys, m.keys, {key, key.lower()}),
+            ("t", extra_titles, m.title_index, {title} if title is not None else set()),
+        ):
+            for text in sorted(texts):
+                extra.setdefault(text, []).append((a, c))
+                first = (which, text, c) not in seen and not (c < a and c in (base.get(text) or ()))
+                seen.add((which, text, c))
+                if first:
+                    said.setdefault(text, {})[c] = key
+    tiers = view.tier
+    keys = _Words(m.keys, gone, key_words, extra_keys, tiers)
+    titles = _Words(m.title_index, gone, title_words, extra_titles, tiers)
+    alias_titles: dict[str, list[str]] = {}
+    ghost_titles: dict[str, list[str]] = {}
+
+    def put(table: dict[str, list[str]], text: str, target: str) -> bool:
+        held = table.setdefault(text, [])
+        if target in held:
+            return False
+        held.append(target)
+        return True
+
+    for alias, named_ids in view.aliases.items():
+        text = " ".join(alias.split()).lower()
+        if not briefing.ALIAS_MIN <= len(text) <= MAX_TITLE or text in keys:  # an exact key beats an alias
+            continue
+        for i in named_ids:
+            target = merged.get(i, i)
+            if target in kept:
+                named = target in titles.get(text, ()) or target in keys.get(text, ())
+                if not named and put(alias_titles, text, target):
+                    said.setdefault(text, {})[target] = alias
+            elif i in ghosts:
+                put(ghost_titles, text, i)
+    for table in (alias_titles, ghost_titles):
+        for held in table.values():
+            held.sort(key=lambda i: (briefing.TIER_RANK.get(tiers.get(i, ""), 2), i) if tiers else (0, i))
+    ghost_keys: dict[str, list[str]] = {}
+    for node_id in sorted(ghosts):
+        key = node_id.partition(":")[2]
+        for text in {key, key.lower()}:
+            put(ghost_keys, text, node_id)
+        title = normalize_title(ghosts[node_id])
+        if title is not None and title not in titles:
+            put(ghost_titles, title, node_id)
+    lex = briefing.Lexicon(
+        cast(dict[str, list[str]], keys),
+        cast(dict[str, list[str]], titles),
+        cast(dict[str, str], kept),
+        ghost_keys=ghost_keys,
+        ghost_titles=ghost_titles,
+        ghosts=ghosts,
+        alias_titles=alias_titles,
+        said=said,
+        merged=merged,
+        tiers=tiers,
+    )
+    pins: list[tuple[frozenset[str], str, str]] = []
+    for topic, pinned in view.pins.items():
+        stems = briefing._stems(topic) if not topic.startswith("tag:") else frozenset()
+        pins.append((stems, topic, pinned))
+    pins.sort(key=lambda x: (-max(len(x[0]), 1), x[2]))
+    nbrs: dict[str, set[str]] = {}
+    if not history:
+        for u, built_olds in payload.old_nbrs.items():
+            if u not in gone:
+                nbrs[u] = set(built_olds)
+        for u, now_olds in life.mask_nbrs.items():
+            nbrs.setdefault(u, set()).update(now_olds)
+    ctx = briefing.LifeCtx(
+        view=view,
+        plain=cast("connect.RegionGraph", _Skipped(nbrs)),
+        graphs=None,
+        history=history,
+        date_format=options.date_format,
+        skipped_line=options.skipped_line,
+        badges=options.badges,
+        words=dict(options.badge_words),
+        pins=tuple(pins),
+    )
+    graph = tb.graph
+    found = [] if history else life.found(m)
+    if found:
+        made = graph.with_shortcuts(found)
+        if made.short is not None:  # the forward ways only, as ``shortcuts.attach`` leaves them
+            rows = {u: tuple(e for e in row if not e.back) for u, row in made.short.items()}
+            rows = {u: row for u, row in rows.items() if row}
+            graph = replace(made, short=rows) if rows else graph
+    return briefing.Briefer(
+        graph=graph,
+        lex=lex,
+        schema_types=m.schema_types,
+        allowed_types=m.allowed_types,
+        labels=m.label_order,
+        ends=m.ends,
+        life=ctx,
+    )
+
+
 def history_root(life: TileLife) -> Path:
     """The folder of the history set inside a live set, checked against what the map recorded."""
     kind = life.history_kind
@@ -1397,12 +1611,12 @@ __all__ = [
     "NO_OVERLAY",
     "HistoryExtras",
     "LifeBuild",
+    "LifeOptions",
     "LifeSource",
     "Overlay",
     "Payload",
     "Pointer",
     "ShortcutRow",
-    "Step",
     "TileLife",
     "Universe",
     "build_with_life",
@@ -1412,9 +1626,9 @@ __all__ = [
     "find_shortcuts",
     "history_root",
     "lens_digest",
+    "make_briefer",
     "masked_graph",
     "open_life",
-    "parse_pattern",
     "shortcut_digest",
     "view_for",
 ]

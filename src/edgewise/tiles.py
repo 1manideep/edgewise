@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from .embed import Embedder
     from .lifecycle.view import LifeView
     from .scope import CompiledScope
-    from .tiles_life import TileLife
+    from .tiles_life import LifeOptions, TileLife
 
 GHOST = "EwGhost"
 MAP_NAME = "map.ewm"
@@ -859,6 +859,7 @@ class TiledBriefs:
         fenced: Collection[str] | None = None,
         overlay_max: int = 1000,
         history_of_built: bool = False,
+        life_options: LifeOptions | None = None,
     ) -> None:
         """``view`` is the region's current ``LifeView`` and ``fenced`` what the store's fences keep out of
         it now (``region.fences_for``). A set built under no lifecycle and served with neither is the plain
@@ -872,6 +873,7 @@ class TiledBriefs:
         self.embedder = embedder
         self._args = (budget_mb, store_id, verify, embedder, view, fenced, overlay_max)
         self._history_of_built = history_of_built
+        self._life_options = life_options
         self._hist: TiledBriefs | None = None
         self._refused: TileError | None = None
         life = self._open_life(view, fenced, overlay_max)
@@ -911,25 +913,32 @@ class TiledBriefs:
 
     def _attach(self, life: TileLife | None) -> None:
         """Serve under ``life``: the built rows as they are, or with the members the view masks since the
-        build taken out (``tiles_life.reprice``): no link to or from them, and every degree, cost, hub flag
-        and the ceiling worked out again from the members left, so the graph is what the walker's
-        ``RegionGraph.masked`` gives."""
+        build taken out (``tiles_life.masked_graph``): no link to or from them, and every degree, cost, hub
+        flag and the ceiling worked out again from the members left, so the graph is what the walker's
+        ``RegionGraph.masked`` gives. Under a view that says something, the brief's engine is the one
+        ``Briefer.for_view`` makes (``tiles_life.make_briefer``); otherwise the plain one."""
+        from .lifecycle.view import LifeView
+
         m = self.m
         self.life = life
-        lex = m.lex
         if life is not None and life.overlay.masked:
             from . import tiles_life
 
             self.cache.reprice(m.h, frozenset())  # the built rows first: the masked members' own links
+            life.mask_nbrs = {}
             self.graph = tiles_life.masked_graph(self, life)
-            lex = life.lexicon(m)
         else:
             if self.cache.gone or self.cache.h is not m.h:
                 self.cache.reprice(m.h, frozenset())
             self.graph = self._plain
+        if life is not None and life.view is not None and life.view is not LifeView.EMPTY:
+            from . import tiles_life
+
+            self.briefer = tiles_life.make_briefer(self, life, self._life_options or tiles_life.LifeOptions())
+            return
         self.briefer = briefing.Briefer(
             graph=self.graph,
-            lex=lex,
+            lex=m.lex,
             schema_types=m.schema_types,
             allowed_types=m.allowed_types,
             labels=m.label_order,
@@ -966,16 +975,18 @@ class TiledBriefs:
         keys: Sequence[str] = (),
         types: Sequence[str] | None = None,
         history: bool = False,
+        announce: bool = False,
     ) -> briefing.Brief:
         """As ``Edgewise.brief`` computes its text: the same plan, the same shapes, the same lines. With
         ``history`` the question is asked of the history set (outdated members included), when the set
-        has one (``tiles_life``); a set without one refuses."""
+        has one (``tiles_life``); a set without one refuses. ``announce`` leads the brief with the lens
+        line, for the first result of a question under a lens (spec 10.3)."""
         if self._refused is not None:
             raise self._refused
         if history:
             h = self._history()
             if h is not self:
-                b = h.brief(question, keys=keys, types=types)
+                b = h.brief(question, keys=keys, types=types, announce=announce)
                 self.last = h.last
                 return b
         wanted: list[str] = []
@@ -995,6 +1006,7 @@ class TiledBriefs:
             types=wanted,
             fields=self.fields,
             search=self._search,
+            **({"announce": announce} if self.briefer.life is not None else {}),
         )
         q = self.last
         q.ms = (time.perf_counter() - t0) * 1000
@@ -1016,8 +1028,6 @@ class TiledBriefs:
         from . import tiles_life
 
         if life.history_kind == "same":
-            if not life.overlay.behind:
-                return self
             # built with nothing outdated: the set as built is its own history, under the lens alone
             budget_mb, store_id, verify, embedder, view, fenced, overlay_max = self._args
             hist = TiledBriefs(
@@ -1031,6 +1041,7 @@ class TiledBriefs:
                 fenced=fenced,
                 overlay_max=overlay_max,
                 history_of_built=True,
+                life_options=self._life_options,
             )
             self._hist = hist
             return hist
@@ -1046,6 +1057,7 @@ class TiledBriefs:
             view=view,
             fenced=fenced,
             overlay_max=overlay_max,
+            life_options=self._life_options,
         )
         try:
             tiles_life.check_history(life, hist.m, folder)
@@ -1085,28 +1097,34 @@ class TiledBriefs:
                     db.close()
         return {i: out[i] for i in ids if i in out}
 
-    def _search(self, question: str) -> str | None:
+    def _search(self, question: str) -> str | briefing.Hit | None:
         """The closest item when the question names none: a key written in the question, else the best
         vector over every tile. A different search path from the full store's hybrid search (no keyword
-        ranking: per-tile term statistics would not match the region's)."""
+        ranking: per-tile term statistics would not match the region's). Under a view the answer says how
+        it was found, and the outdated item it stands for (``Hit``)."""
         q = self.last
         q.searched = True
         t0 = time.perf_counter()
         try:
-            exact = self._exact(question)
-            if exact is not None:
-                return exact
-            if self.embedder is None:
+            found = self._exact(question)
+            if found is None:
+                if self.embedder is None:
+                    return None
+                hits = self.vector_search(self.embedder.embed_query(question), 1)
+                found = (hits[0][0], "search", None) if hits else None
+            if found is None:
                 return None
-            hits = self.vector_search(self.embedder.embed_query(question), 1)
-            return hits[0][0] if hits else None
+            if self.briefer.life is None:
+                return found[0]
+            return briefing.Hit(found[0], found[1], found[2])
         finally:
             q.search_ms += (time.perf_counter() - t0) * 1000
 
-    def _exact(self, text: str) -> str | None:
-        """The item a key written in ``text`` names (the first one written). Under a lifecycle view a key
-        may name an outdated member: it stands for its live successor (``life.pointer``), and one with no
-        successor, or one now masked, names nothing, as in the walker's search."""
+    def _exact(self, text: str) -> tuple[str, str, str | None] | None:
+        """The item a key written in ``text`` names (the first one written), how it was found and the
+        outdated item it stands for. Under a lifecycle view a key may name an outdated member: it stands for
+        its live successor (``life.pointer``), and one with no successor, or one now masked, names nothing,
+        as in the walker's search."""
         from .walker import _KEY_MARK, _KEYLIKE
 
         low = text.lower()
@@ -1125,14 +1143,14 @@ class TiledBriefs:
                         found[node_id] = at
         for node_id in sorted(found, key=lambda i: (found[i], i)):
             if life is None:
-                return node_id
+                return node_id, "key", None
             pointer = life.pointer(node_id)
             if pointer is not None:
                 if pointer.to is not None:
-                    return pointer.to
+                    return pointer.to, "redirect", node_id
                 continue
             if node_id not in life.overlay.masked:
-                return node_id
+                return node_id, "key", None
         return None
 
     def vector_search(self, vector: Sequence[float], k: int) -> list[tuple[str, float]]:

@@ -177,23 +177,17 @@ def oracle(
     links = [(a, t, b) for a, t, b in source.links() if a in keep and b in keep]
     props = {it.id: it.props for it in source.items() if it.id in keep}
     gists = {i: query.node_title(scope, source.label_of(i), props[i]) for i in ids}
-    graph = connect.RegionGraph.build(
-        ids, source.label_of, links, tiles_build.walkable(scope), params
-    ).for_view(view)
-    if history:
-        graph = graph.for_history()
-        show = view.in_lens
-    else:
-        show = view.keeps
-    briefer = briefing.Briefer(
-        graph=graph,
-        lex=briefing.Lexicon.build({i: g for i, g in gists.items() if show(i)}),
-        schema_types=tuple(schema.relationships),
-        allowed_types=tuple(t for t in schema.relationships if t in scope.all_types),
-        labels=tuple(label for label in schema.labels if label in scope.labels),
-        ends={t: (frozenset(s.from_), frozenset(s.to)) for t, s in schema.relationships.items()},
-    )
-    return briefer, {i: set() for i in props}  # the second value is unused; kept for a stable shape
+    plain = connect.RegionGraph.build(ids, source.label_of, links, tiles_build.walkable(scope), params)
+    kw: dict[str, Any] = {
+        "schema_types": tuple(schema.relationships),
+        "allowed_types": tuple(t for t in schema.relationships if t in scope.all_types),
+        "labels": tuple(label for label in schema.labels if label in scope.labels),
+        "ends": {t: (frozenset(s.from_), frozenset(s.to)) for t, s in schema.relationships.items()},
+    }
+    if view is LifeView.EMPTY:  # the walker holds no view then: the plain engine
+        return briefing.Briefer(graph=plain, lex=briefing.Lexicon.build(gists), **kw), {}
+    briefer = briefing.Briefer.for_view(plain, view, gists, history=history, **kw)
+    return briefer, {}  # the second value is unused; kept for a stable shape
 
 
 def oracle_search(source: tiles_build.JsonlSource, view: LifeView, fenced: Iterable[str], history: bool):  # type: ignore[no-untyped-def]
@@ -203,7 +197,7 @@ def oracle_search(source: tiles_build.JsonlSource, view: LifeView, fenced: Itera
 
     ids = set(source.members()) - set(fenced)
 
-    def search(text: str) -> str | None:
+    def search(text: str) -> briefing.Hit | None:
         low = text.lower()
         found: dict[str, int] = {}
         for word in _KEYLIKE.findall(text):
@@ -217,10 +211,10 @@ def oracle_search(source: tiles_build.JsonlSource, view: LifeView, fenced: Itera
             if not view.in_lens(i):
                 continue
             if history or view.keeps(i):
-                return i
+                return briefing.Hit(i, "key")
             r = view.successor(i)
             if r is not None and r.to in ids:
-                return r.to
+                return briefing.Hit(r.to, "redirect", i)
         return None
 
     return search
@@ -248,6 +242,18 @@ def questions_for(tickets: int, rng: random.Random) -> list[str]:
         f"who works on {ks[4]} with {rng.choice(PEOPLE)}",
         f"Tell me about {ks[5]}",
     ]
+
+
+def body(text: str) -> str:
+    """A brief without the lines that say an item is outdated: the one place a masked member may be named is
+    the line that tells the question's own item is outdated (and what replaces it)."""
+    return "\n".join(line for line in text.splitlines() if " is outdated" not in line)
+
+
+def found_id(tb: tiles.TiledBriefs, text: str) -> str | None:
+    """The item the tiles' search stands on for ``text`` (a ``Hit`` under a view, a bare id without one)."""
+    got = tb._search(text)
+    return got.id if isinstance(got, briefing.Hit) else got
 
 
 def serve(root: Path, scope: CompiledScope, **kw: Any) -> tiles.TiledBriefs:
@@ -530,6 +536,7 @@ def compare(
     fenced: Iterable[str],
     qs: list[str],
     params: connect.Params | None = None,
+    keyed: Iterable[tuple[str, list[str]]] = (),
 ) -> int:
     """Every question, live and history: the tiles' text is the walker's briefer's. Returns how many of the
     live briefs differ from the plain region's (so a test can say it was not vacuous)."""
@@ -547,6 +554,9 @@ def compare(
                 assert tb.brief(q, history=history).text == want, (q, history)
                 if not history and want != plain.brief(q, fields=fields).text:
                     different += 1
+            for q, keys in keyed:  # a question that names its items by key, as an agent may
+                want = ob.brief(q, keys=keys, fields=fields, search=search).text
+                assert tb.brief(q, keys=keys, history=history).text == want, (q, keys, history)
     finally:
         tb.close()
     return different
@@ -565,9 +575,11 @@ def test_briefs_from_tiles_are_the_walkers_under_the_same_view(tmp_path: Path) -
     tb = serve(tmp_path / "r", src.scope, view=view, fenced={ticket(12)})
     try:
         key = old[0].partition(":")[2]
-        assert tb._search(f"Tell me about {key}") == ticket(30)  # the successor stands for it
-        assert tb._search(f"Tell me about {old[5].partition(':')[2]}") is None  # outdated, no successor
-        assert tb._history()._search(f"Tell me about {key}") == old[0]  # history: every hit stands for itself
+        assert found_id(tb, f"Tell me about {key}") == ticket(30)  # the successor stands for it
+        assert found_id(tb, f"Tell me about {old[5].partition(':')[2]}") is None  # outdated, no successor
+        assert (
+            found_id(tb._history(), f"Tell me about {key}") == old[0]
+        )  # history: every hit stands for itself
     finally:
         tb.close()
 
@@ -656,7 +668,8 @@ def test_history_is_served_from_a_set_that_holds_the_outdated_items(tmp_path: Pa
     try:
         live = tb.brief("What blocks BIG-1?")
         hist = tb.brief("What blocks BIG-1?", history=True)
-        assert "Nothing in this region matches" in live.text or "BIG-1" not in live.text
+        assert live.text.startswith("BIG-1 is outdated, use BIG-5 (replaced Nov 1).")  # the redirect line
+        assert live.redirects == (("Ticket:BIG-1", "Ticket:BIG-5"),)
         assert "BIG-1" in hist.text
         assert ticket(1) in tb._history().m.ids
         assert ticket(1) not in tb.m.ids
@@ -672,7 +685,11 @@ def test_a_set_with_nothing_outdated_serves_history_from_itself(tmp_path: Path) 
     assert not (tiles.resolve_set(tmp_path / "r") / "history").exists()
     tb = serve(tmp_path / "r", src.scope, view=view)
     try:
-        assert tb._history() is tb
+        hist = tb._history()  # the set as built, read as history (every hit stands for itself, no shortcut)
+        assert hist.m.ids is not None
+        assert list(hist.m.ids) == list(tb.m.ids)
+        assert hist.briefer.life is not None
+        assert hist.briefer.life.history
         assert tb.brief("What blocks BIG-3?", history=True).text == tb.brief("What blocks BIG-3?").text
     finally:
         tb.close()
@@ -755,7 +772,7 @@ def test_newly_outdated_members_are_masked_and_never_shown(tmp_path: Path) -> No
         ):
             b = tb.brief(q)
             assert not {ticket(2), ticket(3)} & set(b.nodes)
-            assert not re.search(r"\bBIG-[23]\b", b.text), (q, b.text)
+            assert not re.search(r"\bBIG-[23]\b", body(b.text)), (q, b.text)
         lex = tb.briefer.lex
         assert "BIG-2" not in lex.keys
         assert lex.keys.get("BIG-9") == [ticket(9)]
@@ -879,46 +896,18 @@ def brute_force(
     patterns: Iterable[Shortcut],
     fanout: int,
 ) -> set[tuple[str, str, str, tuple[str, ...]]]:
-    """Every chain of every pattern over the visible region, by plain recursion on ``RegionGraph`` entries."""
+    """Every chain the walker's own matcher (``shortcuts.find``) finds in the region's graph cut by the view:
+    the plain graph without its fenced items, masked, over the members the view keeps."""
+    from edgewise import shortcuts as shortcut_rules
+
     gone = set(fenced)
-    ids = [i for i in source.members() if i not in gone and view.keeps(i)]
+    ids = [i for i in source.members() if i not in gone]
     keep = set(ids)
     links = [(a, t, b) for a, t, b in source.links() if a in keep and b in keep]
     g = connect.RegionGraph.build(ids, source.label_of, links, tiles_build.walkable(source.scope))
-    out: set[tuple[str, str, str, tuple[str, ...]]] = set()
-    for p in patterns:
-        parsed = tiles_life.parse_pattern(p.pattern)
-        assert parsed is not None
-        label, steps = parsed
-        for s in range(len(ids)):
-            if g.labels[s] != label:
-                continue
-            ends: dict[int, tuple[tuple[int, ...], tuple[int, ...]]] = {}
-
-            def walk(
-                u: int, k: int, chain: tuple[int, ...], cost: int, steps: Any = steps, ends: Any = ends
-            ) -> None:
-                if k == len(steps):
-                    cur = ends.get(u)
-                    if cur is None or (cost, chain[1:-1]) < (cur[0][0], cur[1]):
-                        ends[u] = ((cost,), chain[1:-1])
-                    return
-                st = steps[k]
-                for e in g.adj[u]:
-                    if (
-                        e.type == st.type
-                        and e.back == st.back
-                        and g.labels[e.to] == st.label
-                        and e.to not in chain
-                    ):
-                        walk(e.to, k + 1, (*chain, e.to), cost + e.w, steps, ends)
-
-            walk(s, 0, (s,), 0)
-            if len(ends) > fanout:
-                continue
-            for e, (_, via) in ends.items():
-                out.add((p.name, ids[s], ids[e], tuple(ids[x] for x in via)))
-    return out
+    g = g.for_view(view)
+    found = shortcut_rules.find(g, shortcut_rules.parse_all(patterns), max_fanout=fanout)
+    return {(name, g.ids[n[0]], g.ids[n[-1]], tuple(g.ids[x] for x in n[1:-1])) for name, n, _ in found}
 
 
 @settings(max_examples=10, deadline=None, suppress_health_check=list(HealthCheck))
@@ -1300,9 +1289,8 @@ def v2(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterato
 
 
 def test_v2_briefs_from_tiles_are_the_walkers_under_the_real_view(v2: V2) -> None:
-    """Every brief that does not search is the walker's, byte for byte. A question whose named item is
-    outdated searches in both, and tiles search is not the walker's hybrid search (spec 12.1), so those
-    are told apart and counted, never compared."""
+    """All 30 DEV briefs from tiles are the walker's, byte for byte, under a view of 70 outdated tickets and
+    a chain (redirect lines, skipped counts and all), cold and warm, and so are the history briefs."""
     ew, view = v2.ew, v2.view
     assert view.region_id == ew.scope.region_id
     assert set(v2.old) <= set(view.outdated)
@@ -1326,14 +1314,11 @@ def test_v2_briefs_from_tiles_are_the_walkers_under_the_real_view(v2: V2) -> Non
                 assert got == v2.after[q], run
                 same += 1
                 changed += v2.after[q] != v2.before[q]
-        assert same >= 20, (same, searched)
-        assert same + searched == len(v2.qs)
+        assert (same, searched) == (len(v2.qs), 0)
         assert changed >= 5, changed  # the view really changed briefs that tiles then got right
-        for q in v2.qs[:10]:
+        for q in v2.qs:
             want = ew.brief(q, session=ew.start(client="h"), client="h", history=True).text
-            h = tb.brief(q, history=True)
-            if not tb.last.searched and not tb._history().last.searched:
-                assert h.text == want
+            assert tb.brief(q, history=True).text == want
     finally:
         tb.close()
 
@@ -1399,8 +1384,8 @@ def test_a_world_in_files_gets_its_view_from_facts_and_serves_redirects(tmp_path
             None, "2026-11-10"
         )  # to a stranger: plain outdated
         assert set(life.pointers) == {ticket(1), ticket(2), ticket(4), ticket(5)}
-        assert tb._search("Tell me about BIG-1") == ticket(3)
-        assert tb._search("Tell me about BIG-4") is None
+        assert found_id(tb, "Tell me about BIG-1") == ticket(3)
+        assert found_id(tb, "Tell me about BIG-4") is None
     finally:
         tb.close()
     assert scan(tiles.resolve_set(tmp_path / "r"), [ticket(8), canary_text(8), "NOWHERE"]) == {}
@@ -1429,8 +1414,8 @@ def test_a_served_set_follows_the_view_and_is_refused_when_it_no_longer_fits(tmp
         assert tb.life.overlay.masked == {ticket(2)}
         assert tb.graph.alive is not None
         for q in qs:
-            assert not re.search(r"\bBIG-2\b", tb.brief(q).text)
-        assert tb._search("Tell me about BIG-2") == ticket(9)  # its successor now
+            assert not re.search(r"\bBIG-2\b", body(tb.brief(q).text))
+        assert found_id(tb, "Tell me about BIG-2") == ticket(9)  # its successor now
         tb.refresh(built)  # and the mark was undone
         assert tb.life.overlay == tiles_life.NO_OVERLAY
         assert tb.graph.alive is None
@@ -1491,7 +1476,7 @@ def test_property_a_member_masked_since_the_build_is_never_shown(
                 b = tb.brief(q)
                 assert not set(extra) & set(b.nodes), q
                 for e in extra:
-                    assert not re.search(rf"\b{re.escape(e.partition(':')[2])}\b", b.text), (q, e)
+                    assert not re.search(rf"\b{re.escape(e.partition(':')[2])}\b", body(b.text)), (q, e)
         finally:
             tb.close()
     finally:
@@ -1522,7 +1507,7 @@ def test_a_tile_server_takes_the_view_history_and_refresh_from_any_thread(tmp_pa
         assert server.life is not None
         assert server.life.overlay.masked == {ticket(2)}
         b, _ = server.brief("What blocks BIG-2?")
-        assert not re.search(r"\bBIG-2\b", b.text)
+        assert not re.search(r"\bBIG-2\b", body(b.text))
     finally:
         server.close()
 
@@ -1629,3 +1614,158 @@ def test_has_link_and_the_one_way_index_agree_with_a_scan_of_every_row(tmp_path:
         )
         assert sorted(who[off[x] : off[x + 1]]) == want
     assert any(off[x + 1] > off[x] for x in range(n))  # BLOCKS is one-way here, so there are some
+
+
+# Every lifecycle feature at once ----------------------------------------------------------------------------
+
+
+def rich_params(
+    src: tiles_build.JsonlSource, rng: random.Random, tickets: int, fenced: list[str]
+) -> tuple[dict[str, Any], list[str]]:
+    """A view with outdated members and redirects, tiers, decisions, aliases (of live, outdated and folded
+    members), a pin, a conflict, a ``same_as`` fold, a lens and a shortcut; and questions that name them."""
+    ids = [ticket(i) for i in range(tickets) if ticket(i) not in fenced]
+    rng.shuffle(ids)
+    n_old = rng.randint(0, 4)
+    old, rest = ids[:n_old], ids[n_old:]
+    succ = {o: rng.choice(rest) for o in old if rest and rng.random() < 0.7}
+    tier = {t: rng.choice(["truth", "verified", "draft"]) for t in rest[: rng.randint(0, 5)]}
+    decision = rest[2 : 2 + rng.randint(0, 2)]
+    folded = rest[5:7] if len(rest) > 8 and rng.random() < 0.6 else []
+    same_as = {folded[0]: rest[8]} if folded else {}
+    aliases: dict[str, list[str]] = {}
+    qs: list[str] = []
+    if rest:
+        aliases["the export thing"] = [rest[0]]
+        qs.append("Tell me about the export thing")
+    if old:
+        aliases["the legacy one"] = [old[0]]
+        qs.append("Tell me about the legacy one")
+    if folded:
+        aliases["the twin"] = [folded[0]]
+        qs += ["Tell me about the twin", f"What blocks {folded[0].partition(':')[2]}?"]
+    pins = {"billing": rest[1]} if len(rest) > 1 and rng.random() < 0.7 else {}
+    qs.append("What is going on with billing?")
+    conflicts = [(rest[3], rest[4])] if len(rest) > 4 and rng.random() < 0.6 else []
+    members = [m for m in src.members() if m not in fenced]
+    lens = [m for m in members if rng.random() < 0.85] if rng.random() < 0.3 else None
+    if lens is not None:
+        lens = [m for m in lens if m not in pins.values()]  # a pin must be in the lens
+    params: dict[str, Any] = {
+        "as_of": AS_OF,
+        "outdated": dict.fromkeys(old, "2026-11-01"),
+        "succ": {k: Redirect(v, "2026-11-01") for k, v in succ.items()},
+        "tier": tier,
+        "decision": decision,
+        "aliases": aliases,
+        "same_as": same_as,
+        "pins": pins,
+        "conflicts": conflicts,
+        "lens_name": None if lens is None else "L",
+        "lenses": None if lens is None else {"L": lens or members[:1]},
+        "shortcuts": [Shortcut(*PERSON_TICKETS)],
+    }
+    qs += [f"What blocks {o.partition(':')[2]}?" for o in old[:2]]
+    qs += [f"How is {a.partition(':')[2]} related to {b.partition(':')[2]}?" for a, b in conflicts]
+    return params, qs
+
+
+def rich_view(
+    src: tiles_build.JsonlSource, rng: random.Random, tickets: int, fenced: list[str]
+) -> tuple[LifeView, list[str]]:
+    params, qs = rich_params(src, rng, tickets, fenced)
+    return LifeView.build(src.scope.region_id, **params), qs
+
+
+@settings(max_examples=40, deadline=None, suppress_health_check=list(HealthCheck))
+@given(seed=st.integers(0, 100_000), tickets=st.integers(10, 40), n_fenced=st.integers(0, 2))
+def test_property_every_lifecycle_feature_reads_from_tiles_as_it_does_in_the_walker(
+    seed: int, tickets: int, n_fenced: int, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    rng = random.Random(seed)
+    work = tmp_path_factory.mktemp("rich")
+    try:
+        src = open_world(work / "w", tickets=tickets, seed=seed)
+        fenced = [ticket(i) for i in rng.sample(range(tickets), n_fenced)]
+        view, qs = rich_view(src, rng, tickets, fenced)
+        build_life(src, work / "r", view, fenced)
+        keyed = [("Which tickets is Ana on?", ["Person:ana"]), ("What is Li working on?", ["Person:li"])]
+        compare(src, work / "r", view, fenced, [*questions_for(tickets, rng), *qs], keyed=keyed)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def test_each_line_a_view_adds_is_told_from_tiles_as_the_walker_tells_it(tmp_path: Path) -> None:
+    """Redirect, skipped, tier badges, an alias, a pin, a conflict, a decision and a shortcut each show in the
+    text, and the text is the walker's."""
+    src = open_world(tmp_path / "w", tickets=30, seed=3)
+    view = LifeView.build(
+        src.scope.region_id,
+        as_of=AS_OF,
+        outdated={ticket(2): "2026-11-01"},
+        succ={ticket(2): Redirect(ticket(5), "2026-11-01")},
+        tier={ticket(5): "truth", ticket(6): "verified"},
+        aliases={"the export thing": [ticket(7)]},
+        pins={"billing": ticket(8)},
+        conflicts=[(ticket(9), ticket(10))],
+        shortcuts=[Shortcut(*PERSON_TICKETS)],
+    )
+    build_life(src, tmp_path / "r", view)
+    qs = [
+        "What blocks BIG-2?",
+        "Tell me about the export thing",
+        "What is going on with billing?",
+        "How is BIG-9 related to BIG-10?",
+        "Tell me about BIG-6",
+    ]
+    keyed = [("Which tickets is Ana on?", ["Person:ana"]), ("Which tickets is Li on?", ["Person:li"])]
+    compare(src, tmp_path / "r", view, [], qs, keyed=keyed)
+    tb = serve(tmp_path / "r", src.scope, view=view)
+    try:
+        said = " ".join([tb.brief(q).text for q in qs] + [tb.brief(q, keys=k).text for q, k in keyed])
+        for line in (
+            "BIG-2 is outdated, use BIG-5",
+            "outdated item skipped",
+            "verified",
+            '"the export thing" is BIG-7.',
+            "Pinned: BIG-8",
+            "disagree",
+            "~>",
+        ):
+            assert line in said, line
+        assert tb.brief("What blocks BIG-2?").redirects == (("Ticket:BIG-2", "Ticket:BIG-5"),)
+    finally:
+        tb.close()
+
+
+@settings(max_examples=40, deadline=None, suppress_health_check=list(HealthCheck))
+@given(seed=st.integers(0, 100_000), tickets=st.integers(10, 40), n_extra=st.integers(1, 4))
+def test_property_a_moved_view_with_every_lifecycle_feature_reads_as_the_walker_reads_it(
+    seed: int, tickets: int, n_extra: int, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """A set built under a view with every feature, served under that view and more outdated members: the
+    brief is the walker's under the new view."""
+    rng = random.Random(seed)
+    work = tmp_path_factory.mktemp("rich-moved")
+    try:
+        src = open_world(work / "w", tickets=tickets, seed=seed)
+        params, qs = rich_params(src, rng, tickets, [])
+        used: set[str] = set(params["tier"]) | set(params["decision"]) | set(params["same_as"])
+        used |= set(params["same_as"].values()) | set(params["pins"].values())
+        used |= {i for pair in params["conflicts"] for i in pair} | {
+            i for v in params["aliases"].values() for i in v
+        }
+        used |= {r.to for r in params["succ"].values()} | set(params["outdated"]) | set(params["succ"])
+        free = [ticket(i) for i in range(tickets) if ticket(i) not in used]
+        extra = rng.sample(free, min(n_extra, len(free)))
+        if params["lenses"] is not None:
+            params["lenses"] = {"L": [i for i in params["lenses"]["L"] if i not in extra]}
+        built = LifeView.build(src.scope.region_id, **params)
+        now_params = {**params, "outdated": {**params["outdated"], **dict.fromkeys(extra, "2026-12-01")}}
+        now = LifeView.build(src.scope.region_id, **now_params)
+        build_life(src, work / "r", built)
+        qs += [f"What blocks {e.partition(':')[2]}?" for e in extra]
+        keyed = [("Which tickets is Ana on?", ["Person:ana"]), ("What is Li working on?", ["Person:li"])]
+        compare(src, work / "r", now, [], [*questions_for(tickets, rng), *qs], keyed=keyed)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
