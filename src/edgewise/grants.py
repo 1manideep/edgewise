@@ -850,7 +850,9 @@ def grant_for_store(
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
     exist yet, and saves the grant under the home (save_grant: the grant it replaces is revoked).
-    ``write`` adds ``remember``; ``brief`` adds ``brief``."""
+    ``write`` adds ``remember``; ``brief`` adds ``brief``. The region is computed with ``home``, whose
+    marks and rules a ``[region.select]`` reading tags, badges or ``ids from`` files needs (without them
+    ``region.compute`` refuses such a selection)."""
     from .region import ensure
     from .scope import compile_scope
     from .store import Store
@@ -860,7 +862,7 @@ def grant_for_store(
     with Store.open(store_path, read_only=True) as store:
         compiled = compile_scope(scope, store.schema)
         store_id = store.meta.store_id
-    ensure(store_path, compiled)
+    ensure(store_path, compiled, home=home)
     if not home.agent_path(agent).exists():
         new_agent(home, agent)
     grant = issue_grant(
