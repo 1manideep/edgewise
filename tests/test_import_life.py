@@ -570,8 +570,8 @@ def test_add_facts_writes_in_order_and_makes_the_index(small: Store) -> None:
 
 
 def test_add_facts_is_all_or_nothing(small: Store) -> None:
-    with pytest.raises(StoreError, match="not in the store"):
-        small.add_facts([fact_row(1), fact_row(2, "Doc:nope.md")])
+    with pytest.raises(StoreError, match="not a node id"):
+        small.add_facts([fact_row(1), fact_row(2, "nope.md")])
     assert small.fact_rows() == []
     with pytest.raises(StoreError, match="appears twice"):
         small.add_facts([fact_row(1), fact_row(1, value="other")])
@@ -650,8 +650,8 @@ def test_add_fences_links_the_items(small: Store) -> None:
 
 def test_add_fences_refuses_and_replaces(small: Store) -> None:
     fence = {"id": "f1", "selector": "s", "origin": "home", "items": ["Doc:a.md"]}
-    with pytest.raises(StoreError, match="not in the store"):
-        small.add_fences([{**fence, "items": ["Doc:nope.md"]}])
+    with pytest.raises(StoreError, match="not a node id"):
+        small.add_fences([{**fence, "items": ["nope.md"]}])
     with pytest.raises(StoreError, match="appears twice"):
         small.add_fences([fence, fence])
     with pytest.raises(StoreError, match="exactly"):
@@ -675,7 +675,7 @@ def test_a_failed_replace_leaves_the_old_fence(small: Store) -> None:
     fence = {"id": "f1", "selector": "s", "origin": "home", "items": ["Doc:a.md"]}
     small.add_fences([fence])
     with pytest.raises(StoreError):
-        small.add_fences([{**fence, "items": ["Doc:nope.md"]}], replace=True)
+        small.add_fences([{**fence, "items": ["nope.md"]}], replace=True)
     assert small.fence_rows() == [fence]
 
 
