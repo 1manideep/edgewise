@@ -144,6 +144,12 @@ class Strict:
             raise relate.DataError("the expression built a single value of 256 MB, over the limit")
         return self.store.run(cypher, params)
 
+    def fenced_ids(self) -> frozenset[str]:
+        return self.store.fenced_ids()
+
+    def fence_rows(self) -> list[dict[str, Any]]:
+        return self.store.fence_rows()
+
 
 def test_a_level_too_big_for_one_value_is_halved_until_it_fits(reader: Store) -> None:
     scope = compiled(RULES["the same rule without its exclude walks in"][0])
