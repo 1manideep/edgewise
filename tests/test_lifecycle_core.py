@@ -16,13 +16,14 @@ What these tests hold the core to:
 from __future__ import annotations
 
 import concurrent.futures
+import importlib
 import json
 import multiprocessing
 import os
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -38,13 +39,31 @@ from edgewise.audit import SharedAuditSink
 from edgewise.grants import Home
 from edgewise.lifecycle import facts as F
 from edgewise.lifecycle import log as L
-from edgewise.lifecycle.view import LifeView, Redirect, Shortcut
+from edgewise.lifecycle.resolve import (
+    CACHE_FOLDER,
+    CACHE_LABEL,
+    LifeSettings,
+    LifeSource,
+    RegionContext,
+    compute,
+    export_facts,
+    gather,
+    home_has_facts,
+    resolve,
+    store_facts,
+    store_has_facts,
+)
+from edgewise.lifecycle.view import LifeView, Redirect, Shortcut, Status
+from edgewise.store import Store
+from tests.conftest import build_store, scope
 
 ROOT = Path(__file__).resolve().parents[1]
 SID = "test-store"
 A = "Ticket:ATL-1"
 B = "Ticket:ATL-2"
 C = "Ticket:BCN-1"
+# The resolver module itself, for its private hooks: the package's ``resolve`` is the function.
+R = importlib.import_module("edgewise.lifecycle.resolve")
 
 
 @pytest.fixture
@@ -224,6 +243,13 @@ def test_an_import_batch_is_a_multi_valued_fact(value: str) -> None:
 )
 def test_a_batch_that_is_not_well_formed_is_named(op: F.Op, value: str) -> None:
     assert F.fact_problem(fact(field="batch", op=op, value=value)) is not None
+
+
+@pytest.mark.parametrize(("field", "ok"), [("same_as", True), ("replaced_by", True), ("conflict", False)])
+def test_only_an_exports_targets_may_be_outside(field: str, ok: bool) -> None:
+    assert (
+        F.fact_problem(fact(field=field, value=F.OUTSIDE, op="add" if field == "conflict" else "set")) is None
+    ) is ok
 
 
 def test_only_note_and_export_facts_go_in_the_store() -> None:
@@ -1095,6 +1121,408 @@ def test_the_digest_does_not_depend_on_when_the_view_was_resolved() -> None:
     two = LifeView.build("r1", as_of="2026-12-02T00:00:00Z", outdated={A: ""})
     assert one.life_digest == two.life_digest
     assert one != two
+
+
+# The resolver on a real store ------------------------------------------------------------------------------
+
+NOW = "2026-12-01T12:00:00Z"
+OUT = "Person:ana"  # in the open region, never in project-only
+ATL5 = "Ticket:ATL-5"
+BCN3 = "Ticket:BCN-3"
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Path:
+    return build_store(tmp_path / "work.rl")
+
+
+@pytest.fixture
+def computed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every view really computed (not read from the cache), by region id."""
+    calls: list[str] = []
+    real = R._compute
+
+    def counted(*args: Any) -> Any:
+        calls.append(args[0])
+        return real(*args)
+
+    monkeypatch.setattr(R, "_compute", counted)
+    return calls
+
+
+def plant(path: Path, *rows: dict[str, Any]) -> None:
+    """``EwFact`` nodes written straight into the store, as an importer (or a hand) writes them."""
+    with Store.open(path, read_only=False) as st:
+        for props in rows:
+            st.run(f"CREATE (f:{F.STORE_LABEL}) SET f = $props", {"props": props})
+
+
+def note(
+    seq: int, field: str, value: str = "", *, op: F.Op = "set", subject: str = A, at: str = ""
+) -> dict[str, Any]:
+    return fact(seq=seq, field=field, value=value, op=op, subject=subject, at=at).store_props()
+
+
+def signed_props(f: F.Fact) -> dict[str, Any]:
+    """A node for any fact, its digest right: what someone who knows the format can always write."""
+    props = {name: getattr(f, name) for name in F.STORE_PROPS if name != "digest"}
+    return {**props, "digest": F.content_digest(f)}
+
+
+def resolved(path: Path, home: Home, as_of: str = NOW, scope_name: str = "open", **kw: Any) -> LifeView:
+    with Store.open(path) as st:
+        return resolve(st, scope(scope_name), home, as_of, **kw)
+
+
+def cache_files(home: Home) -> set[Path]:
+    return set(home.root.joinpath(*CACHE_FOLDER).glob("*.json"))
+
+
+def test_no_facts_anywhere_is_the_empty_view_itself(store: Path, home: Home, computed: list[str]) -> None:
+    assert resolved(store, home) is LifeView.EMPTY
+    assert resolved(store, home, scope_name="project-only", use_cache=False) is LifeView.EMPTY
+    with Store.open(store) as st:
+        assert LifeSource(home, RegionContext.open(st, scope("open"))).view() is LifeView.EMPTY
+        assert store_facts(st) == ()
+        assert not store_has_facts(st)
+    assert not home_has_facts(home, SID)
+    assert computed == [], "with no facts, nothing is computed: today's path, untouched"
+    assert not home.root.joinpath(*CACHE_FOLDER).exists()
+
+
+def test_an_owner_mark_shows_only_in_the_regions_that_hold_the_item(store: Path, home: Home) -> None:
+    L.mark(home, SID, A, "status", "outdated", at="2026-11-01")
+    L.mark(home, SID, OUT, "status", "outdated")
+    assert home_has_facts(home, SID)
+    wide = resolved(store, home)
+    assert wide.status(A) == Status(True, "2026-11-01")
+    assert wide.is_outdated(OUT)
+    narrow = resolved(store, home, scope_name="project-only")
+    assert narrow.is_outdated(A)
+    assert OUT not in json.dumps(narrow.content()), "a view never names an item outside its region"
+    L.mark(home, SID, A, "status", "live")
+    assert resolved(store, home, scope_name="project-only") is LifeView.EMPTY
+
+
+def test_note_facts_in_the_store_rank_below_the_owners_word(store: Path, home: Home) -> None:
+    plant(
+        store,
+        note(1, "status", "outdated", at="2026-10-01"),
+        note(2, "tag", "billing", op="add"),
+        note(3, "batch", "2026-12-01T10-00-00Z", op="add"),
+    )
+    with Store.open(store) as st:
+        assert store_has_facts(st)
+        assert [f.field for f in store_facts(st)] == ["status", "tag", "batch"]
+    view = resolved(store, home)
+    assert view.status(A) == Status(True, "2026-10-01")
+    assert view.tags == {A: frozenset({"billing"})}
+    L.mark(home, SID, A, "status", "live")
+    assert not resolved(store, home).is_outdated(A)
+    L.unmark(home, SID, A, "status")
+    assert resolved(store, home).is_outdated(A), "withdrawn, the owner's word lets the note show through"
+    assert resolved(store, home, settings=LifeSettings(note_marks="none")) is LifeView.EMPTY
+
+
+def test_import_batches_are_read_and_never_part_of_the_view(store: Path, home: Home) -> None:
+    plant(
+        store,
+        note(1, "batch", "2026-12-01T10-00-00Z", op="add"),
+        note(2, "batch", "run.7", op="add", subject=B),
+    )
+    with Store.open(store) as st:
+        assert {(f.subject, f.value) for f in store_facts(st)} == {
+            (A, "2026-12-01T10-00-00Z"),
+            (B, "run.7"),
+        }
+    assert resolved(store, home) is LifeView.EMPTY
+
+
+def damaged(kind: str) -> dict[str, Any]:
+    props = note(9, "status", "outdated", subject=B)
+    if kind == "edited":
+        props["subject"] = ATL5
+    elif kind == "owner":
+        props = signed_props(fact(seq=9, source="owner", actor="owner", subject=B))
+    elif kind == "agent":
+        props = signed_props(fact(seq=9, source="agent", actor="scout", subject=B))
+    elif kind == "rule":
+        props = signed_props(fact(seq=9, source="rule", actor="x:1", subject=B, origin="home"))
+    elif kind == "missing":
+        del props["actor"]
+    elif kind == "wrong type":
+        props["seq"] = "9"
+    elif kind == "not well formed":
+        props = signed_props(fact(seq=9, value="maybe", subject=B))
+    return props
+
+
+@pytest.mark.parametrize(
+    "kind", ["edited", "owner", "agent", "rule", "missing", "wrong type", "not well formed"]
+)
+def test_a_planted_or_damaged_store_fact_fails_closed(store: Path, home: Home, kind: str) -> None:
+    plant(store, note(1, "tag", "billing", op="add"), damaged(kind))
+    with Store.open(store) as st, pytest.raises(L.LifecycleLogError) as caught:
+        store_facts(st)
+    assert len(caught.value.problems) == 1
+    with pytest.raises(L.LifecycleLogError):
+        resolved(store, home)
+
+
+def test_a_view_is_cached_signed_and_reused(store: Path, home: Home, computed: list[str]) -> None:
+    L.mark(home, SID, A, "status", "outdated")
+    first = resolved(store, home)
+    (path,) = cache_files(home)
+    assert path.name.startswith(first.region_id + ".")
+    assert set(json.loads(path.read_text())) == {"key", "mac", "v", "valid_from", "view"}
+    later = resolved(store, home, "2026-12-02T00:00:00Z")
+    assert len(computed) == 1
+    assert later.as_of == "2026-12-02T00:00:00Z"
+    assert later.life_digest == first.life_digest
+    assert resolved(store, home, use_cache=False) == first
+    assert len(computed) == 2
+
+
+def rewrite(path: Path, case: str, lie: LifeView, real_key: bytes) -> None:
+    body = json.loads(path.read_text())
+    if case == "not json":
+        path.write_text("{")
+        return
+    if case == "view edited":
+        body["view"] = lie.to_json()
+    elif case == "signed with another key":
+        body["view"] = lie.to_json()
+        body["mac"] = R._cache_mac(b"k" * 32, {k: v for k, v in body.items() if k != "mac"})
+    elif case == "signed for other inputs":
+        body["view"] = lie.to_json()
+        body["key"] = "0" * 64
+        body["mac"] = R._cache_mac(real_key, {k: v for k, v in body.items() if k != "mac"})
+    elif case == "valid later":
+        body["valid_from"] = "2026-12-24T00:00:00Z"
+        body["mac"] = R._cache_mac(real_key, {k: v for k, v in body.items() if k != "mac"})
+    elif case == "extra field":
+        body["trusted"] = True
+    path.write_text(json.dumps(body))
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "not json",
+        "view edited",
+        "signed with another key",
+        "signed for other inputs",
+        "valid later",
+        "extra field",
+    ],
+)
+def test_a_cache_file_that_does_not_verify_is_recomputed_never_trusted(
+    store: Path, home: Home, computed: list[str], case: str
+) -> None:
+    L.mark(home, SID, A, "status", "outdated")
+    truth = resolved(store, home)
+    (path,) = cache_files(home)
+    lie = LifeView.build(truth.region_id, as_of=NOW, outdated={B: ""})
+    rewrite(path, case, lie, derive(home.store_secret(SID), CACHE_LABEL))
+    assert resolved(store, home) == truth
+    assert len(computed) == 2
+    assert resolved(store, home) == truth
+    assert len(computed) == 2, "the file was written again, signed, and is used again"
+
+
+def test_a_cache_file_moved_to_another_views_slot_is_not_used(
+    store: Path, home: Home, computed: list[str]
+) -> None:
+    L.mark_many(home, SID, [L.Mark(A, "status", "outdated"), L.Mark(B, "lens", "billing", op="add")])
+    whole = resolved(store, home)
+    (mine,) = cache_files(home)
+    through = resolved(store, home, lens="billing")
+    (theirs,) = cache_files(home) - {mine}
+    assert through.lens == frozenset({B})
+    assert whole.lens is None
+    theirs.write_bytes(mine.read_bytes())
+    assert resolved(store, home, lens="billing") == through
+    assert len(computed) == 3
+
+
+def test_the_cache_follows_every_input_and_nothing_else(store: Path, home: Home, computed: list[str]) -> None:
+    L.mark(home, SID, A, "status", "outdated")
+    resolved(store, home)
+    proposed(home, B, "status", "outdated")
+    assert not resolved(store, home).is_outdated(B), "a proposal is not the owner's word"
+    assert len(computed) == 1, "a proposal moves the head, not the owner's facts: no recompute"
+    L.mark(home, SID, B, "tier", "truth")
+    assert resolved(store, home).tier == {B: "truth"}
+    assert len(computed) == 2
+    plant(store, note(1, "tier", "verified", subject=ATL5))
+    assert resolved(store, home).tier == {B: "truth", ATL5: "verified"}
+    assert len(computed) == 3
+    assert resolved(store, home, settings=LifeSettings(note_marks="descriptive")).tier == {B: "truth"}
+    assert len(computed) == 4
+    assert resolved(store, home, scope_name="project-only").is_outdated(A)
+    assert len(computed) == 5
+    os.utime(store, ns=(1, 1))
+    resolved(store, home)
+    assert len(computed) == 5, "with no rules applied, the store's own stamp is not part of the key"
+
+
+def test_a_cached_view_holds_only_between_its_changes(store: Path, home: Home, computed: list[str]) -> None:
+    L.mark(home, SID, A, "expires", "2026-12-10")
+    early = resolved(store, home, "2026-12-01")
+    assert not early.is_outdated(A)
+    assert early.next_change == "2026-12-10T00:00:00Z"
+    mid = resolved(store, home, "2026-12-09T23:59:59Z")
+    assert (mid.life_digest, mid.as_of) == (early.life_digest, "2026-12-09T23:59:59Z")
+    assert len(computed) == 1
+    assert resolved(store, home, "2026-12-10").is_outdated(A)
+    assert len(computed) == 2
+    assert not resolved(store, home, "2026-12-05").is_outdated(A), "a view is never used before it began"
+    assert len(computed) == 3
+
+
+def test_a_life_source_follows_the_head_and_the_clock(store: Path, home: Home, computed: list[str]) -> None:
+    clock = [datetime(2026, 12, 1, tzinfo=UTC)]
+    L.mark(home, SID, A, "expires", "2026-12-10")
+    with Store.open(store) as st:
+        src = LifeSource(home, RegionContext.open(st, scope("open")), clock=lambda: clock[0])
+        first = src.view()
+        assert not first.is_outdated(A)
+        assert src.view() is first
+        assert len(computed) == 1
+        clock[0] = datetime(2026, 12, 10, tzinfo=UTC)
+        assert src.view().is_outdated(A)
+        assert len(computed) == 2
+        L.mark(home, SID, B, "status", "outdated")
+        assert src.view().is_outdated(B)
+        assert len(computed) == 3
+        pinned = LifeSource(home, RegionContext.open(st, scope("open")), as_of="2026-12-01", clock=None)
+        assert not pinned.view().is_outdated(A)
+
+
+def test_a_life_source_refuses_a_log_put_back_while_it_serves(store: Path, home: Home) -> None:
+    L.mark(home, SID, A, "status", "outdated")
+    saved = {p: p.read_bytes() for p in (L.log_path(home, SID), L.head_path(home, SID))}
+    with Store.open(store) as st:
+        src = LifeSource(home, RegionContext.open(st, scope("open")), as_of=NOW)
+        assert src.view().is_outdated(A)
+        L.mark(home, SID, A, "status", "live")
+        assert not src.view().is_outdated(A)
+        for p, data in saved.items():
+            p.write_bytes(data)
+        with pytest.raises(L.LifecycleLogError):
+            src.view()
+
+
+def test_applied_rules_without_an_engine_fail_closed(
+    store: Path, home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    L.record_rules(home, SID, {"home": "x\n"})
+    monkeypatch.setitem(sys.modules, "edgewise.lifecycle.rules", None)
+    with pytest.raises(L.LifecycleError, match="no rules engine"):
+        resolved(store, home)
+
+
+def rule(subject: str, field: str, value: str, origin: str, *, op: F.Op = "set") -> F.Fact:
+    return F.Fact(
+        seq=1, source="rule", actor="d:1", subject=subject, field=field, op=op, value=value, origin=origin
+    )
+
+
+def test_rule_facts_count_only_when_well_formed_about_members_and_folders_only_narrow(
+    store: Path, home: Home, computed: list[str]
+) -> None:
+    L.mark(home, SID, A, "tag", "billing", op="add")
+    plant(store, note(1, "status", "outdated", subject=B))
+    entry = L.record_rules(home, SID, {"folder:notes/old": "a\n", "home": "b\n"})
+    seen: list[tuple[str, str, dict[str, tuple[F.Fact, ...]], str]] = []
+
+    def evaluate(
+        applied: L.AppliedRules, region: RegionContext, facts: Mapping[str, tuple[F.Fact, ...]], as_of: str
+    ) -> list[F.Fact]:
+        seen.append((applied.digest, region.id, dict(facts), as_of))
+        return [
+            rule(BCN3, "status", "outdated", "home"),
+            rule(OUT, "status", "outdated", "home"),
+            rule(A, "status", "outdated", "folder:notes/old"),
+            rule(B, "status", "live", "folder:notes/old"),
+            rule(A, "tier", "truth", "folder:notes/old"),
+            rule(ATL5, "status", "outdated", ""),
+            rule(ATL5, "status", "maybe", "home"),
+            F.Fact(
+                seq=1, source="owner", actor="owner", subject=ATL5, field="status", op="set", value="outdated"
+            ),
+        ]
+
+    view = resolved(store, home, scope_name="project-only", evaluate=evaluate)
+    assert view.outdated == {A: "", B: "", BCN3: ""}
+    assert view.tier == {}
+    ((digest, region_id, facts, as_of),) = seen
+    assert (digest, region_id, as_of) == (entry.value, view.region_id, NOW)
+    assert set(facts) == {A, B}, "the engine is given members with facts, and nothing else"
+    assert resolved(store, home, scope_name="project-only", evaluate=evaluate) == view
+    assert len(computed) == 1
+    os.utime(store, ns=(1, 1))
+    assert resolved(store, home, scope_name="project-only", evaluate=evaluate) == view
+    assert len(computed) == 2, "rules read the store, so its stamp is part of the key once rules apply"
+    with Store.open(store) as st:
+        ctx = RegionContext.open(st, scope("project-only"))
+        given = [f for f in gather(ctx, home, NOW, evaluate=evaluate) if f.source == "rule"]
+    assert {(f.subject, f.field, f.value, f.origin) for f in given} == {
+        (BCN3, "status", "outdated", "home"),
+        (A, "status", "outdated", "folder:notes/old"),
+        (B, "status", "live", "folder:notes/old"),
+        (A, "tier", "truth", "folder:notes/old"),
+    }, "gather keeps well-formed rule facts about members from a rules file; the view decides the rest"
+
+
+def test_each_scope_has_its_own_digest_and_a_context_is_for_one_store_handle(store: Path, home: Home) -> None:
+    with Store.open(store) as st:
+        one = RegionContext.open(st, scope("open"))
+        again = RegionContext.open(st, scope("open"))
+        other = RegionContext.open(st, scope("project-only"))
+        assert one.scope_digest == again.scope_digest != other.scope_digest
+        assert one.store_id == SID
+        with Store.open(store) as second, pytest.raises(ValueError, match="another store handle"):
+            resolve(second, one, home)
+
+
+def test_an_export_carries_the_regions_word_and_nothing_it_hides(store: Path, home: Home) -> None:
+    L.mark_many(
+        home,
+        SID,
+        [
+            L.Mark(A, "replaced_by", OUT),
+            L.Mark(A, "same_as", OUT),
+            L.Mark(B, "tag", "billing", op="add"),
+            L.Mark(B, "tag", "q4", op="add"),
+            L.Mark(B, "pin", "tag:q4"),
+            L.Mark(F.shortcut_subject("why"), "shortcut", "Ticket -> Decision"),
+        ],
+    )
+    plant(store, note(1, "status", "outdated", subject=ATL5), note(2, "batch", "run.7", op="add", subject=B))
+    with Store.open(store) as st:
+        ctx = RegionContext.open(st, scope("project-only"))
+        out = export_facts(ctx, home)
+        view = resolve(st, ctx, home, NOW)
+    assert [f.seq for f in out] == list(range(1, len(out) + 1))
+    assert {f.source for f in out} == {"export"}
+    assert {(f.actor, f.subject, f.field, f.value) for f in out} == {
+        ("owner", A, "replaced_by", F.OUTSIDE),
+        ("owner", A, "same_as", F.OUTSIDE),
+        ("owner", B, "tag", "q4"),
+        ("owner", B, "pin", "tag:q4"),
+        ("note", ATL5, "status", "outdated"),
+    }
+    again = compute(view.region_id, ctx.members, out, NOW)
+    assert again.content() == {**view.content(), "tags": {B: ["q4"]}, "shortcuts": []}
+    assert view.tags == {B: frozenset({"billing", "q4"})}
+    assert view.shortcuts == (Shortcut("why", "Ticket -> Decision"),)
+    with Store.open(store) as st:
+        ctx = RegionContext.open(st, scope("project-only"))
+        kept = export_facts(ctx, home, keep_shortcut=lambda pattern: "Person" not in pattern)
+    assert ("owner", F.shortcut_subject("why"), "Ticket -> Decision") in {
+        (f.actor, f.subject, f.value) for f in kept
+    }
 
 
 # The package stays out of the way ---------------------------------------------------------------------------

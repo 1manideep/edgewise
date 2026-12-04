@@ -95,8 +95,9 @@ SHORTCUT_PREFIX: Final = "~shortcut:"
 # A rule fact's ``origin``: the home rules file, or a folder's own ``edgewise.rules``.
 HOME_RULES: Final = "home"
 FOLDER_RULES_PREFIX: Final = "folder:"
-# What an export writes for a ``replaced_by`` target outside the region: the same as a target that
-# resolves to nothing, so the export never names a hidden item.
+# What an export writes for a ``replaced_by`` or ``same_as`` target outside the region: it reads exactly
+# as a target the region does not hold, so the export never names a hidden item, and the source's later
+# word about the item still stands over its earlier one.
 OUTSIDE: Final = "~outside"
 GENESIS: Final = "0" * 64
 
@@ -385,6 +386,8 @@ def _value_problem(field: str, op: str, value: str) -> str | None:
             ok = False
         return None if ok else f"expires: {value!r} is not a normalized date"
     if field in ("same_as", "conflict"):
+        if field == "same_as" and value == OUTSIDE:
+            return None
         return None if is_item_id(value) else f"{field}: {value!r} is not an item id like Doc:notes/a.md"
     if field == "replaced_by":
         return None if len(value) <= MAX_ID else "replaced_by: the value is too long"
