@@ -785,6 +785,7 @@ class TileCache:
         self.readers = max(1, readers)
         self._pool: ThreadPoolExecutor | None = None
         self.facts: OrderedDict[int, _Facts] = OrderedDict()  # field values read for counts, by tile
+        self.frontier: connect.Frontier | None = None  # what the walk in progress is about to settle
         # What rows are made with: the built cost terms and every link, or (``reprice``) the terms of the
         # graph with the members a lifecycle overlay masks taken out, and no link to or from them.
         self.h: Sequence[int] = m.h
@@ -883,7 +884,7 @@ class TileCache:
         self.stats.touched.add(t)
         k = self.kept.get(t)
         if k is None:
-            k = self._read(t)
+            k = self._miss(t, u)
         else:
             self.stats.hits += 1
             self.kept.move_to_end(t)
@@ -904,6 +905,29 @@ class TileCache:
             self.stats.touched.add(t)
             k = self._read(t)
         return {u: r for u in k.who if (r := self.row(t, u))}
+
+    def _miss(self, t: int, u: int) -> _Kept:
+        """Tile ``t``'s rows, not read yet, for ``u``'s row. When a walk has said what it is about to settle
+        (``frontier``), the tiles of ``u``'s whole row and of the frontier's rows are read with it, several
+        at once (``read_ahead``); otherwise, or when that reads nothing, ``t`` is read here as before."""
+        if self.frontier is not None:
+            ahead = self.frontier()
+            if self.readers > 1 and self.read_ahead(self._tiles_of([t], [u, *ahead])):
+                k = self.kept.get(t)
+                if k is not None:
+                    return k
+        return self._read(t)
+
+    def _tiles_of(self, ts: list[int], us: Iterable[int]) -> list[int]:
+        """``ts``, then the tiles the rows of ``us`` live in (each chunk of a hub's), in order."""
+        tile_of, hub_tiles = self.m.tile_of, self.m.hub_tiles
+        for u in us:
+            span = hub_tiles.get(u)
+            if span is None:
+                ts.append(tile_of[u])
+            else:
+                ts.extend(span)
+        return ts
 
     def _read(self, t: int) -> _Kept:
         """Read tile ``t``'s rows with one query and keep them packed."""
@@ -1115,9 +1139,10 @@ class TileCache:
 
     def read_ahead(self, ts: Iterable[int]) -> int:
         """Read the rows of every tile of ``ts`` this cache does not keep, several at once, and keep them as
-        ``row`` would on first use (a walk about to need them: the tiles its next steps are owned by). The
-        rows are packed and kept on this thread in the order of ``ts``; no connection is kept open, as
-        kept rows never need one again. At most ``READ_AHEAD_MAX`` tiles a call, and the call stops early
+        ``row`` would on first use (a walk about to need them: the tiles its next steps are owned by; the
+        first is the one it needs now, and stays the last to go while the others are kept). The rows are
+        packed and kept on this thread in the order of ``ts``; no connection is kept open, as kept rows
+        never need one again. At most ``READ_AHEAD_MAX`` tiles a call, and the call stops early
         once what it kept passes a quarter of the budget. With one reader, or one tile to read, nothing is
         read here: the walk reads it where it needs it, as before. Returns how many tiles were read."""
         self._here()
@@ -1129,6 +1154,8 @@ class TileCache:
         room = self.budget // 4
         n = 0
 
+        first = todo[0]
+
         def take(t: int, links: Links) -> bool:
             nonlocal n, room
             k = self._pack_rows(t, links)
@@ -1136,6 +1163,8 @@ class TileCache:
             self.stats.ahead += 1
             self.kept[t] = k
             self.held += k.nbytes
+            if t != first and first in self.kept:
+                self.kept.move_to_end(first)  # the first tile is the one the walk needs now: it goes last
             self._fit(keep=t)
             n += 1
             room -= k.nbytes
@@ -1326,26 +1355,12 @@ class TileAdj(Sequence[Sequence[Entry]]):
     def __len__(self) -> int:
         return len(self.tile_of)
 
-    def holds(self, u: int) -> bool:
-        """Whether ``u``'s row is there to read with no tile read: every tile it lives in has its rows
-        kept."""
-        kept = self.cache.kept
-        span = self.hub_tiles.get(u)
-        if span is None:
-            return self.tile_of[u] in kept
-        return all(t in kept for t in span)
-
-    def read_ahead(self, us: Iterable[int]) -> int:
-        """Read the tiles the rows of ``us`` live in (each chunk of a hub's), several at once, before a
-        walk asks for them (``TileCache.read_ahead``). Returns how many tiles were read."""
-        ts: list[int] = []
-        for u in us:
-            span = self.hub_tiles.get(u)
-            if span is None:
-                ts.append(self.tile_of[u])
-            else:
-                ts.extend(span)
-        return self.cache.read_ahead(ts)
+    def walk(self, frontier: connect.Frontier | None) -> connect.Frontier | None:
+        """Tell the cache what the walk in progress is about to settle (``connect.Ahead``): when a row it
+        asks for is not read yet, the rows of ``frontier()`` are read with it, several at once. Returns
+        what the cache was told before."""
+        told, self.cache.frontier = self.cache.frontier, frontier
+        return told
 
 
 @dataclass
