@@ -20,11 +20,15 @@ reaches is in it, the exclude's own start nodes included, and the stored rule na
 only by count and digest (``region.sealed_rule``). ``edgewise region verify`` checks an export by that
 digest, on the export's own data.
 
-Fences never travel. The stored region already leaves out every fenced item (``region.open_region``
-refuses one written before a fence), the export copies no ``EwFence`` node and no ``WITHHOLDS`` link, and
-its region withholds nothing. When the walk cannot be redone on the export's data (a fence cut a path or
-took a start node, or the region is a ``[region.select]``), the rule is sealed ``as held``: the export is
-checked as exactly the nodes it holds, and a fenced start is named only by count and digest.
+Fences never travel. The stored region already leaves out every item a fence keeps out of it
+(``region.fences_for``; ``region.open_region`` refuses a region written before a fence), the export copies
+no ``EwFence`` node and no ``WITHHOLDS`` link, and its region withholds nothing. An item the region's own
+``[region.select] private`` line lifts is a member, and travels as one, as the walker serves it. Fences
+are walls, so the stored region is already the walk around them, and the export, which lacks the fenced
+items, walks it again. When it cannot (a fence or the sync took a start node, every shortest path to some
+member ran through a note the sync has withdrawn, or the region is a ``[region.select]``), the rule is
+sealed ``as held``: the export is checked as exactly the nodes it holds, and a fenced start is named only
+by count and digest.
 
 An export answers as the shared store does with the owner's lifecycle facts too (spec 2.2): when the
 store or the home has any, the region's resolved view travels as ``EwFact`` nodes with ``source =
@@ -305,10 +309,12 @@ def _copy(src: Store, scope: CompiledScope, rule: Scope, path: Path, home: Home)
 
 def _walks_again(dst: Store, rule: Scope, depths: dict[str, int | None]) -> bool:
     """Whether the region's rule, walked on the export's own data, gives exactly its members at their
-    depths, as ``region.drift`` will check it. Not when a fence cut a path or took a start node (the walk
-    needs what the export leaves out), nor for a ``[region.select]`` (whose lines read the home): those
-    exports are sealed ``as held``. The exclude is dropped, as ``drift`` drops a sealed one: none of what
-    it reaches is in the export."""
+    depths, as ``region.drift`` will check it. A fence that cut a path does not stop it: the region was
+    walked around every fenced item, and the export lacks them all. Not when the walk needs what the
+    export leaves out (a start node a fence or the sync took, or a withdrawn note that every shortest path
+    to some member ran through), nor for a ``[region.select]`` (whose lines read the home): those exports
+    are sealed ``as held``. The exclude is dropped, as ``drift`` drops a sealed one: none of what it
+    reaches is in the export."""
     try:
         scope = compile_scope(rule, dst.schema)
         if scope.select is not None:
