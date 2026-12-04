@@ -1566,3 +1566,37 @@ def test_property_a_set_whose_view_moved_answers_what_the_walker_answers_under_t
         compare(src, work / "r", now, [], qs, params=params)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def test_an_overlay_too_big_to_price_again_still_cuts_the_masked_members_out_of_every_row(
+    tmp_path: Path,
+) -> None:
+    """Past ``EXACT_MAX`` masked members the costs stay the built ones (and ``exact`` says so), but no row
+    holds a masked member, a busy member's row (read in pieces) is counted as it is, and nothing masked is
+    shown."""
+    src = open_world(tmp_path / "w", tickets=70, seed=40)
+    built = view_of(src.scope, [ticket(1)], aliases={"the big one": ["Project:BIG"]})
+    extra = [ticket(i) for i in (2, 3, 4, 5, 6, 7, 8)]
+    now = view_of(src.scope, [ticket(1), *extra], aliases={"the big one": ["Project:BIG"]})
+    build_life(src, tmp_path / "r", built)  # 70 tickets on one project: its row is cut into pieces of 24
+    with mock.patch.object(tiles_life, "EXACT_MAX", 0):
+        tb = serve(tmp_path / "r", src.scope, view=now)
+    try:
+        assert tb.life is not None
+        assert tb.life.exact is False
+        g = tb.graph
+        assert g.pruned
+        assert g.alive is not None
+        project = g.index["Project:BIG"]
+        assert len(tb.m.hub_tiles.get(project, ())) > 1  # a hub row in pieces
+        gone = {g.index[i] for i in extra}
+        for u in range(len(g.ids)):
+            row = list(g.adj[u])
+            assert len(g.adj[u]) == len(row)
+            assert not gone & {e.to for e in row}
+            assert (not row) if u in gone else True
+        assert len(g.adj[project]) == tb.m.degree[project] - len(extra)
+        for q in ("What blocks BIG-3?", "What is ana working on?", "Tell me about BIG-5"):
+            assert not set(extra) & set(tb.brief(q).nodes)
+    finally:
+        tb.close()

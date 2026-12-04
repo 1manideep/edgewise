@@ -74,6 +74,7 @@ LIFE_VERSION = 1
 MAX_FANOUT = 64  # shortcuts.max_fanout
 MAX_SHORTCUT_ROWS = 100_000  # a pattern with more rows than this is left out (fail closed), and reported
 OVERLAY_MAX = 1000  # tiles.overlay_max
+EXACT_MAX = 200  # masked members up to which an overlay is priced again (each one costs a tile read)
 
 NEEDS_VIEW = (
     "This tile set was built under a lifecycle view, so it can be served only with the current view. "
@@ -966,16 +967,20 @@ NO_OVERLAY = Overlay(frozenset(), 0, False, False, False, False)
 
 
 class _Without(Mapping[str, Any]):
-    """A lexicon map (key or title to ids) without the ids in ``gone``; a word left with no id is no word."""
+    """A lexicon map (key or title to ids) without the ids in ``gone``; a word left with no id is no word.
+    ``affected`` are the words the gone ids carry (the only ones that change), ``emptied`` those of them
+    left with no id: everything else is the base map's, read straight through."""
 
-    def __init__(self, base: Mapping[str, list[str]], gone: Set[str]) -> None:
-        self.base, self.gone = base, gone
+    def __init__(
+        self, base: Mapping[str, list[str]], gone: Set[str], affected: Set[str], emptied: Set[str]
+    ) -> None:
+        self.base, self.gone, self.affected, self.emptied = base, gone, affected, emptied
 
     def __getitem__(self, k: str) -> list[str]:
-        ids = [i for i in self.base[k] if i not in self.gone]
-        if not ids:
+        if k in self.emptied:
             raise KeyError(k)
-        return ids
+        ids = self.base[k]
+        return [i for i in ids if i not in self.gone] if k in self.affected else ids
 
     def get(self, k: str, default: Any = None) -> Any:
         try:
@@ -984,15 +989,14 @@ class _Without(Mapping[str, Any]):
             return default
 
     def __contains__(self, k: object) -> bool:
-        return isinstance(k, str) and self.get(k) is not None
+        return isinstance(k, str) and k not in self.emptied and k in self.base
 
     def __iter__(self) -> Iterator[str]:
-        for k in self.base:
-            if k in self:
-                yield k
+        emptied = self.emptied
+        return (k for k in self.base if k not in emptied)
 
     def __len__(self) -> int:
-        return sum(1 for _ in self)
+        return len(self.base) - len(self.emptied)
 
 
 class _WithoutGists(Mapping[str, str]):
@@ -1036,9 +1040,8 @@ class TileLife:
         self.view = view
         self.root = root
         self.mode: str = header["mode"]
-        self.exact = (
-            True  # False when an overlay's costs could not be worked out as the walker's (masked_graph)
-        )
+        # False when an overlay's costs could not be worked out as the walker's (see ``masked_graph``)
+        self.exact = True
         self._m = m
         self._effective = self._pointers(m)
 
@@ -1104,14 +1107,29 @@ class TileLife:
         return flags
 
     def lexicon(self, m: TileMap) -> briefing.Lexicon:
-        """The map's lexicon without the masked members, as the walker's is."""
+        """The map's lexicon without the masked members, as the walker's is. Only the words the masked
+        members carry are looked at: a word whose members are all masked is gone, the others keep the
+        members they have."""
         gone = self.overlay.masked
+        gists = tiles.Gists(m.index, m.titles)
+        key_words: set[str] = set()
+        title_words: set[str] = set()
+        for i in gone:
+            if m.index.find(i) is not None:
+                one = Lexicon.build({i: gists[i]})
+                key_words.update(one.keys)
+                title_words.update(one.titles)
+
+        def emptied(base: Mapping[str, list[str]], mine: Iterable[str]) -> set[str]:
+            return {k for k in mine if k in base and all(x in gone for x in base[k])}
+
         return briefing.Lexicon(
-            keys=cast(dict[str, list[str]], _Without(m.keys, gone)),
-            titles=cast(dict[str, list[str]], _Without(m.title_index, gone)),
-            gists=cast(
-                dict[str, str], _WithoutGists(cast(Mapping[str, str], tiles.Gists(m.index, m.titles)), gone)
+            keys=cast(dict[str, list[str]], _Without(m.keys, gone, key_words, emptied(m.keys, key_words))),
+            titles=cast(
+                dict[str, list[str]],
+                _Without(m.title_index, gone, title_words, emptied(m.title_index, title_words)),
             ),
+            gists=cast(dict[str, str], _WithoutGists(cast(Mapping[str, str], gists), gone)),
         )
 
     # shortcuts
@@ -1249,6 +1267,32 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
     m, cache = tb.m, tb.cache
     local = sorted(u for u in (m.index.find(i) for i in life.overlay.masked) if u is not None)
     gone = frozenset(local)
+    alive = [True] * m.n
+    for x in local:
+        alive[x] = False
+    if len(local) > EXACT_MAX:
+        # Too many to read each one's row: the rows are still cut free of the masked members, the costs are
+        # the built ones (and ``exact`` says so); hub rows are counted from their pieces when asked.
+        life.exact = False
+        degree = list(m.degree)
+        for x in local:
+            degree[x] = 0
+        cache.reprice(m.h, gone)
+        return connect.RegionGraph(
+            cast("list[str]", m.ids),
+            cast("dict[str, int]", m.index),
+            cast("list[str]", m.labels),
+            cast("list[list[connect.Entry]]", tiles.TileAdj(cache, degree, lazy_len=True)),
+            degree,
+            list(m.h),
+            [bool(f) for f in m.hub],
+            m.hub_cap,
+            m.ceiling,
+            m.params,
+            alive=alive,
+            pruned=True,
+            plain=tb._plain,
+        )
     degree = list(m.degree)
     h = list(m.h)
     labels = m.labels
@@ -1293,9 +1337,6 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
     p = m.params
     for u in touched:
         h[u] = round(500.0 * p.lam * math.log2(1.0 + degree[u]))
-    alive = [True] * m.n
-    for x in local:
-        alive[x] = False
     pool = [d for d, a in zip(degree, alive, strict=True) if a]
     cap = max(p.hub_min, connect._quantile(pool, p.hub_q)) if pool else p.hub_min
     hub = [d > cap for d in degree]
@@ -1306,7 +1347,7 @@ def masked_graph(tb: tiles.TiledBriefs, life: TileLife) -> connect.RegionGraph:
         cast("list[str]", m.ids),
         cast("dict[str, int]", m.index),
         cast("list[str]", labels),
-        cast("list[list[connect.Entry]]", tiles.TileAdj(cache, degree)),
+        cast("list[list[connect.Entry]]", tiles.TileAdj(cache, degree, lazy_len=not life.exact)),
         degree,
         h,
         hub,

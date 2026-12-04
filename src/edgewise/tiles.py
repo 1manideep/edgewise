@@ -757,11 +757,13 @@ class HubRow(Sequence[Entry]):
             yield from self.cache.rows(t).get(self.u, ())
 
     def __len__(self) -> int:
+        if self.length < 0:  # not known up front (an overlay that was not priced again): count the pieces
+            self.length = sum(len(self.cache.rows(t).get(self.u, ())) for t in self.tiles)
         return self.length
 
     def __getitem__(self, i: int) -> Entry:  # type: ignore[override]
         if i < 0:
-            i += self.length
+            i += len(self)
         for t in self.tiles:
             part = self.cache.rows(t).get(self.u, [])
             if i < len(part):
@@ -773,20 +775,23 @@ class HubRow(Sequence[Entry]):
 class TileAdj(Sequence[Sequence[Entry]]):
     """``g.adj`` for the engine: a row from its owner's tile, a hub's row in pieces."""
 
-    __slots__ = ("cache", "degree", "hub_tiles", "tile_of")
+    __slots__ = ("cache", "degree", "hub_tiles", "lazy_len", "tile_of")
 
-    def __init__(self, cache: TileCache, degree: Sequence[int] | None = None) -> None:
+    def __init__(
+        self, cache: TileCache, degree: Sequence[int] | None = None, *, lazy_len: bool = False
+    ) -> None:
         self.cache = cache
         self.tile_of = cache.m.tile_of
         self.hub_tiles = cache.m.hub_tiles
         self.degree: Sequence[int] = cache.m.degree if degree is None else degree  # a hub row's length
+        self.lazy_len = lazy_len  # hub rows are counted from their pieces when asked
 
     def __getitem__(self, u: int) -> Sequence[Entry]:  # type: ignore[override]
         span = self.hub_tiles.get(u)
         if span is not None:
             if len(span) == 1:
                 return self.cache.rows(span[0]).get(u, [])
-            return HubRow(self.cache, u, span, self.degree[u])
+            return HubRow(self.cache, u, span, -1 if self.lazy_len else self.degree[u])
         return self.cache.rows(self.tile_of[u]).get(u, [])
 
     def __len__(self) -> int:
