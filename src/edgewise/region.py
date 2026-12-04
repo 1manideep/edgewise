@@ -938,14 +938,33 @@ def _items(n: int) -> str:
 
 
 def narrow(store: Store, scope: CompiledScope) -> tuple[Region, int]:
-    """Take every fenced item out of the stored region of ``scope`` and rewrite it: the members it keeps
-    keep their depths, and nothing joins (narrowing applies at once and needs no ``refresh``). Returns
-    the region and how many members left. The store must be writable."""
+    """Take every fenced item out of the stored region of ``scope``, and every member it was reached
+    only through, and rewrite it: nothing joins (narrowing applies at once and needs no ``refresh``).
+    Returns the region and how many members left. The store must be writable."""
     stored = members(store, scope.region_id)
     fenced = fences_for(store, scope)
-    kept = {n: d for n, d in stored.items() if n not in fenced}
+    kept = _walled_within(store, scope, stored, fenced)
     held = withheld(store, scope.region_id) | fenced
     return write(store, scope, kept, withheld=held), len(stored) - len(kept)
+
+
+def _walled_within(
+    store: Store, scope: CompiledScope, stored: Mapping[str, int | None], walls: frozenset[str]
+) -> dict[str, int | None]:
+    """The members of ``stored`` a walk of ``scope`` still reaches around ``walls``, stepping only on
+    stored members, so nothing joins (G9 on a region narrowed without a refresh). A member keeps its
+    stored depth unless the walk around the walls is longer: a link added since the region was written
+    never shortens one, as only ``refresh`` takes in new data. A rule without start nodes takes no
+    steps, so there only the walls themselves leave; and when no wall is a stored member, no walk over
+    the members can meet one, so the region stays as stored."""
+    if scope.start is None or walls.isdisjoint(stored):
+        return {n: d for n, d in stored.items() if n not in walls}
+    starts = [s for s in scope.start if s in stored and s not in walls]
+    if not starts:
+        return {}
+    assert scope.depth is not None  # a scope with start nodes always has a depth
+    walked = _reach(store, starts, step_params(scope), scope.depth, lambda n: n in stored and n not in walls)
+    return {n: max(d or 0, stored[n] or 0) for n, d in walked.items()}
 
 
 def _shows_fenced(store: Store, scope: CompiledScope) -> bool:
@@ -1059,14 +1078,34 @@ def add(
 def _refreshed(store: Store, scope: CompiledScope, home: Home | None, *, widen: bool) -> tuple[Region, Drift]:
     """Recompute and rewrite a stored region: the region written, and its drift from what was stored."""
     stored = members(store, scope.region_id)
-    fresh = compute(store, scope, home=home)
     fenced = fences_for(store, scope)
     held = withheld(store, scope.region_id)
-    released = [] if widen else sorted((set(fresh) - set(stored)) & held)
-    kept = {n: d for n, d in fresh.items() if n not in released} if released else fresh
+    kept, released = _around_held(store, scope, home, fenced, held, stored, widen=widen)
     # Without widen nothing once withheld is forgotten: only an explicit widen lets a lifted fence act.
     written = write(store, scope, kept, withheld=fenced if widen else fenced | held)
     return written, replace(_diff(stored, kept), released=released)
+
+
+def _around_held(
+    store: Store,
+    scope: CompiledScope,
+    home: Home | None,
+    fenced: frozenset[str],
+    held: frozenset[str],
+    now: Collection[str],
+    *,
+    widen: bool,
+) -> tuple[dict[str, int | None], list[str]]:
+    """The region a refresh keeps, and what a lifted fence released (the rule reaches it again, the
+    region ``now`` lacks it). Without ``widen`` an item the region still withholds (``held``) stays a
+    wall, as it was a fence: neither it nor what lies only behind it joins, and both are released. With
+    it, the region the rule gives now, ``compute``."""
+    fresh = _reached(store, scope, home, fenced)
+    walls = fenced | (held - set(now))
+    if widen or walls == fenced:
+        return fresh, []
+    kept = _reached(store, scope, home, walls)
+    return kept, sorted(set(fresh) - set(kept) - set(now))
 
 
 def by_label(ids: Iterable[str], store: Store) -> dict[str, int]:
@@ -1122,11 +1161,8 @@ def drift(store: Store, scope: CompiledScope, *, home: Home | None = None) -> Dr
             now = members(store, scope.region_id)
             return Drift(joined=sorted(set(have) - set(now)), left=sorted(set(now) - set(have)))
     now = members(store, scope.region_id)
-    fresh = compute(store, scope, home=home)
     held_out = withheld(store, scope.region_id) if stored is not None else frozenset()
-    released = sorted((set(fresh) - set(now)) & held_out)
-    if released:
-        fresh = {n: d for n, d in fresh.items() if n not in released}
+    fresh, released = _around_held(store, scope, home, fences_for(store, scope), held_out, now, widen=False)
     return replace(_diff(now, fresh), released=released)
 
 
@@ -1170,12 +1206,12 @@ def _shortest(
 def route(store: Store, scope: CompiledScope, target: str) -> Route | None:
     """The rule's own shortest path from one of its start nodes to ``target``, or None when its region
     does not hold ``target`` (or the rule has no start nodes). Every step is one ``compute`` takes: an
-    allowed link onto a node of an allowed label that the rule does not exclude, at most its depth. Of
-    several, the one whose node ids, then links, sort first (``_shortest``), so it is the same on every
-    run. Fails as ``compute`` does on a missing or excluded start node."""
+    allowed link onto a node of an allowed label that the rule does not exclude and no fence keeps out
+    (G9), at most its depth. Of several, the one whose node ids, then links, sort first (``_shortest``),
+    so it is the same on every run. Fails as ``compute`` does on a missing or excluded start node."""
     if scope.start is None:
         return None
-    avoid = _fence(store, scope)
+    avoid = _fence(store, scope) | fences_for(store, scope)
     assert scope.depth is not None  # a scope with start nodes always has a depth
     return _shortest(
         store,
