@@ -839,9 +839,12 @@ class Store:
         return int(self.run(f"MATCH (f:{FACT_LABEL}) RETURN count(f) AS c")[0]["c"]) > 0
 
     def fenced_ids(self) -> frozenset[str]:
-        """Every item some fence leaves out of every region."""
+        """Every item some fence leaves out of every region: the nodes it links to, and the ids it names
+        that the store did not hold when it was written (so a node imported later is fenced from the
+        start; an id that is in no region subtracts nothing)."""
         rows = self.run(f"MATCH (:{FENCE_LABEL})-[:{FENCES}]->(n) RETURN DISTINCT n._id AS id")
-        return frozenset(str(r["id"]) for r in rows)
+        named = self.run(f"MATCH (g:{FENCE_LABEL}) WHERE g.absent IS NOT NULL RETURN g.absent AS ids")
+        return frozenset(str(r["id"]) for r in rows) | frozenset(str(i) for r in named for i in r["ids"])
 
 
 def _over_the_cap(err: relate.DataError, what: str, call: str) -> BaseException:
