@@ -557,7 +557,7 @@ def test_a_set_refused_as_fenced_keeps_nothing_and_stays_refused(world: World) -
         assert tb.cache.kept
         assert tb.cache.held > 0
         for _ in range(2):
-            with pytest.raises(TileError, match="A fence now keeps an item of this tile set out"):
+            with pytest.raises(TileError, match="A fence or the sync now keeps an item of this tile set out"):
                 tb.refresh(None, {"Ticket:BIG-7"})
             c = tb.cache
             assert c.held == 0, "a refused set holds nothing"
@@ -565,7 +565,7 @@ def test_a_set_refused_as_fenced_keeps_nothing_and_stays_refused(world: World) -
             assert not c.kept
             assert not c.hot
             for q in QUESTIONS:
-                with pytest.raises(TileError, match="A fence now keeps"):
+                with pytest.raises(TileError, match="A fence or the sync now keeps"):
                     tb.brief(q)
             assert c.held == 0, "and a refused question reads nothing"
             assert not c.kept
