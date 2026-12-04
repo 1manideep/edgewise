@@ -73,6 +73,10 @@ def test_the_search_over_links_reaches_what_region_compute_reaches(reader: Store
 def test_the_exclude_is_the_same(reader: Store) -> None:
     scope = compiled(FENCED)
     assert tiles_region.excluded(reader, scope, chunk=1) == region.excluded(reader, scope)
+    label_of, links = links_of(reader)
+    graph = tiles_region.LinkGraph(sorted(label_of), links)
+    assert tiles_region.excluded_links(scope, graph) == region.excluded(reader, scope)
+    assert tiles_region.excluded_links(compiled(TWO_TICKETS), graph) == frozenset()
     assert tiles_region.excluded(reader, compiled(TWO_TICKETS)) == frozenset()
 
 

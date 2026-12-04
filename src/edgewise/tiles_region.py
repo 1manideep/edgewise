@@ -227,6 +227,21 @@ def _reach_links(
     return out
 
 
+def excluded_links(scope: CompiledScope, links: LinkGraph) -> frozenset[str]:
+    """``region.excluded`` over stored links: every node the scope's exclude reaches (none without one)."""
+    if scope.exclude is None:
+        return frozenset()
+    ex = scope.exclude
+    gone = [s for s in ex.start if s not in links.index]
+    if gone:
+        raise RegionError(f"The excluded start node {gone[0]} is not in the store.")
+    return frozenset(
+        _reach_links(
+            links, ex.start, ex.types("out"), ex.types("in"), lambda v: True, ex.depth, lambda v: True
+        )
+    )
+
+
 def compute_links(
     scope: CompiledScope,
     label_of: Mapping[str, str],
@@ -241,16 +256,7 @@ def compute_links(
     if missing:
         raise RegionError(f"The start node {missing[0]} is not in the store.")
     labels = [label_of[i] for i in g.ids]
-    avoid: set[int] = set()
-    if scope.exclude is not None:
-        ex = scope.exclude
-        gone = [s for s in ex.start if s not in g.index]
-        if gone:
-            raise RegionError(f"The excluded start node {gone[0]} is not in the store.")
-        fenced = _reach_links(
-            g, ex.start, ex.types("out"), ex.types("in"), lambda v: True, ex.depth, lambda v: True
-        )
-        avoid = {g.index[i] for i in fenced}
+    avoid = {g.index[i] for i in excluded_links(scope, g)}
     inside = [s for s in scope.start if g.index[s] in avoid]
     if inside:
         raise RegionError(f"The start node {inside[0]} is inside what the rule excludes.")
@@ -353,4 +359,4 @@ def write(
     return region
 
 
-__all__ = ["CHUNK", "LinkGraph", "compute", "compute_links", "excluded", "reach", "write"]
+__all__ = ["CHUNK", "LinkGraph", "compute", "compute_links", "excluded", "excluded_links", "reach", "write"]

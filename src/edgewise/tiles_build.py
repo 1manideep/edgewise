@@ -129,6 +129,12 @@ class StoreSource:
     def members(self) -> list[str]:
         return self._members
 
+    def excluded(self) -> frozenset[str]:
+        """What the scope's exclude reaches: the nodes no tile may hold (the gate's forbidden set)."""
+        from . import tiles_region
+
+        return tiles_region.excluded(self.store, self.scope)
+
     def label_of(self, node_id: str) -> str:
         label = self.store.schema.label_of(node_id)
         if label is None:
@@ -247,6 +253,12 @@ class JsonlSource:
 
     def members(self) -> list[str]:
         return self._members
+
+    def excluded(self) -> frozenset[str]:
+        """What the scope's exclude reaches: the nodes no tile may hold (the gate's forbidden set)."""
+        from . import tiles_region
+
+        return tiles_region.excluded_links(self.scope, self.graph)
 
     def label_of(self, node_id: str) -> str:
         return self._label_of[node_id]
