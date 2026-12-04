@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from edgewise import Edgewise, Home, read_receipts, verify
 from edgewise.cli import app
-from tests.conftest import walker
+from tests.conftest import grant_file, walker
 
 
 def _walk(store_path: Path, home: Home) -> None:
@@ -97,7 +97,9 @@ def test_cli_agent_grant_and_audit(store_path: Path, tmp_path: Path) -> None:
     listed = runner.invoke(app, ["grant", "list", "--home", str(home)])
     assert "cli-agent  project-only  active" in listed.output
     assert runner.invoke(app, ["agent", "list", "--home", str(home)]).output.startswith("cli-agent  ")
-    with Edgewise.open(store_path, grant=Home(home).grant_path("cli-agent", "project-only"), home=home) as ew:
+    with Edgewise.open(
+        store_path, grant=grant_file(Home(home), "cli-agent", "project-only"), home=home
+    ) as ew:
         ew.find("q")
     assert runner.invoke(app, ["audit", "verify", "--home", str(home)]).exit_code == 0
     assert runner.invoke(app, ["grant", "revoke", token_id, "--home", str(home)]).exit_code == 0

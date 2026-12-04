@@ -127,7 +127,10 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
     home = Home(tmp_path / "home")
     seed(home, built[0], V2)
     grants = ensure_grants(home, built[0], {a: ROOT / f for a, f in V2.agents.items()})
-    links = {name: home.grant_path(agent, grants[agent].scope_id) for name, agent in V2.links.items()}
+    links = {
+        name: home.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
+        for name, agent in V2.links.items()
+    }
     app_ = host_app(
         built[0], home, scopes=ROOT / "bench" / "v2", bench=None, per_minute=1000, grants=links, owner=True
     )

@@ -42,6 +42,7 @@ from edgewise.mcp_server import Links, http_app
 from edgewise.scope import RegionSpec, compile_scope
 from edgewise.store import Store
 from edgewise.ui_api import build_app
+from tests.conftest import grant_file
 from tests.test_ledger_safety import BLOCKER, World, build_crew_world, crew_walks
 from tests.test_mcp import Rpc
 
@@ -59,7 +60,7 @@ def narrowed(v2: World, tmp_path: Path) -> tuple[Home, Grant, Grant, Path]:
     the home, the grant the narrowing replaced, the narrowed grant, and a copy of the replaced file."""
     home = Home(tmp_path / "home")
     crew_walks(v2, home)
-    path = home.grant_path("dex", "crew")
+    path = grant_file(home, "dex", "crew")
     kept = shutil.copy(path, tmp_path / "dex-before.token")
     old = Grant.load(path)
     run = runner.invoke(
@@ -82,7 +83,7 @@ def test_a_narrowed_grant_passes_every_check_a_grant_file_meets(
     v2: World, narrowed: tuple[Home, Grant, Grant, Path], tmp_path: Path
 ) -> None:
     home, old, new, kept = narrowed
-    path = home.grant_path("dex", "crew")
+    path = grant_file(home, "dex", "crew")
 
     # The check every path makes, and the status the CLI and the UI show.
     verify_grant(home, new)
@@ -195,7 +196,7 @@ def test_a_narrowed_grant_with_a_tampered_narrowing_is_refused(
     with pytest.raises((GrantError, EdgewiseDenied)), Edgewise.open(v2.store, grant=path, home=home) as ew:
         ew.find("staging", k=1)
     # The genuine file beside it still works.
-    verify_grant(home, Grant.load(home.grant_path("dex", "crew")))
+    verify_grant(home, Grant.load(grant_file(home, "dex", "crew")))
 
 
 def test_reissuing_a_narrowed_grant_revokes_it_and_keeps_the_superseded_list(
@@ -217,7 +218,7 @@ def test_reissuing_a_narrowed_grant_revokes_it_and_keeps_the_superseded_list(
     with Edgewise.open(v2.store, grant=kept, home=home) as ew, pytest.raises(EdgewiseDenied) as denied:
         ew.find("staging", k=1)
     assert denied.value.reason == "REVOKED"
-    with Edgewise.open(v2.store, grant=home.grant_path("dex", "crew"), home=home) as ew:
+    with Edgewise.open(v2.store, grant=grant_file(home, "dex", "crew"), home=home) as ew:
         assert ew.find("staging", k=1).nodes
 
     # Through the CLI as well: it names the token it revoked, and the list is still intact.

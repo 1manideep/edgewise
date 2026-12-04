@@ -19,7 +19,7 @@ from edgewise.demo.seed import seed
 from edgewise.grants import Grant, grant_for_store, revoke
 from edgewise.mcp_server import Links
 from edgewise.ui_api import build_app
-from tests.conftest import ROOT, SCOPES
+from tests.conftest import ROOT, SCOPES, grant_file
 from tests.test_embed import _model_cached
 
 DEMO = ROOT / "data" / "demo.rl"
@@ -45,7 +45,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[TestClient
     )
     links = Links(home)
     for scope_id, (agent, secret) in LINKS.items():
-        links.add(home.grant_path(agent, scope_id), secret=secret)
+        links.add(grant_file(home, agent, scope_id), secret=secret)
     app = build_app(DEMO, home, scope_dir=SCOPES, bench_dir=tmp_path_factory.mktemp("bench"))
     with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c, home
@@ -146,7 +146,7 @@ def test_receipts_and_walks_are_the_links_own(world: tuple[TestClient, Home], sc
     agent, secret = LINKS[scope_id]
     base = f"/v/{secret}"
     nodes, edges, _ = _owner_view(c, scope_id)
-    token = Grant.load(home.grant_path(agent, scope_id)).token_id[:8]
+    token = Grant.load(grant_file(home, agent, scope_id)).token_id[:8]
     owner_rows = [r for r in c.get("/api/receipts").json()["receipts"] if r["token_id"] == token]
     rows = c.get(f"{base}/api/receipts").json()["receipts"]
     # Numbered among themselves: the log's own line numbers would count everyone else's receipts.
@@ -213,7 +213,7 @@ def test_unknown_and_revoked_links_are_plain_404s(world: tuple[TestClient, Home]
     grant = grant_for_store(
         home, DEMO, agent="demo-gone", scope_path=SCOPES / "no-people.toml", ttl_seconds=3600
     )
-    secret = Links(home).add(home.grant_path("demo-gone", "no-people"))
+    secret = Links(home).add(grant_file(home, "demo-gone", "no-people"))
     assert c.get(f"/v/{secret}/api/graph").status_code == 200
     revoke(home, grant.token_id)
     answers = [

@@ -62,6 +62,6 @@ def prepare_demo(home: Home, store: Path, links: list[DemoLink]) -> dict[str, st
         grant = grant_for_store(
             home, store, agent=agent, scope_path=link.scope, ttl_seconds=GRANT_TTL_SECONDS
         )
-        registry.add(home.grant_path(agent, grant.scope_id), secret=link.name)
+        registry.add(home.grant_path(agent, grant.scope_id, grant.store_id), secret=link.name)
         paths[link.name] = f"/mcp/{link.name}"
     return paths

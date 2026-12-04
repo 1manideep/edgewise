@@ -15,7 +15,7 @@ from starlette.testclient import TestClient
 
 from edgewise import Home, grant_for_store, revoke
 from edgewise.mcp_server import Links, http_app
-from tests.conftest import SCOPES
+from tests.conftest import SCOPES, grant_file
 
 H = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 TOOLS = ["answer", "find", "path", "walk", "why"]
@@ -65,7 +65,7 @@ def _link(home: Home, store_path: Path, scope: str, links: Links) -> str:
     grant_for_store(
         home, store_path, agent=f"web-{scope}", scope_path=SCOPES / f"{scope}.toml", ttl_seconds=600
     )
-    return "/mcp/" + links.add(home.grant_path(f"web-{scope}", scope))
+    return "/mcp/" + links.add(grant_file(home, f"web-{scope}", scope))
 
 
 def test_http_tools_and_a_full_walk(served: tuple[TestClient, Links, Home], store_path: Path) -> None:
@@ -277,7 +277,7 @@ def test_links_unknown_removed_and_revoked(served: tuple[TestClient, Links, Home
     assert rpc.raw("tools/list", host="evil.example").status_code == 421  # DNS rebinding guard
     stored = json.loads(links.path.read_text())["links"]
     assert url.rsplit("/", 1)[1] not in json.dumps(stored)  # only the hash is kept
-    revoke(home, json.loads(home.grant_path("web-open", "open").read_text())["token_id"])
+    revoke(home, json.loads(grant_file(home, "web-open", "open").read_text())["token_id"])
     denied = rpc.tool("find", text="q")
     assert denied["isError"]
     assert (
@@ -297,7 +297,7 @@ def test_stdio_server_end_to_end(store_path: Path, tmp_path: Path) -> None:
     params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "edgewise.cli", "serve", "--store", str(store_path),
-              "--grant", str(home.grant_path("cli", "open")), "--home", str(home.root)],
+              "--grant", str(grant_file(home, "cli", "open")), "--home", str(home.root)],
     )  # fmt: skip
 
     async def run() -> tuple[list[str], str, str]:
@@ -324,12 +324,12 @@ def test_cli_links_and_serve_refusals(store_path: Path, tmp_path: Path) -> None:
     home = Home(tmp_path / "home")
     grant_for_store(home, store_path, agent="cli", scope_path=SCOPES / "open.toml", ttl_seconds=600)
     h = ["--home", str(home.root)]
-    made = runner.invoke(app, ["link", "add", "--grant", str(home.grant_path("cli", "open")), *h])
+    made = runner.invoke(app, ["link", "add", "--grant", str(grant_file(home, "cli", "open")), *h])
     assert made.exit_code == 0, made.output
     url = made.output.strip()
     assert url.startswith("http://127.0.0.1:7480/mcp/")
     listed = runner.invoke(app, ["link", "list", *h]).output
-    assert str(home.grant_path("cli", "open").resolve()) in listed
+    assert str(grant_file(home, "cli", "open").resolve()) in listed
     assert url.rsplit("/", 1)[1] not in listed
     prefix = listed.split()[0]
     assert runner.invoke(app, ["link", "remove", "short", *h]).exit_code == 1

@@ -28,7 +28,7 @@ from edgewise import (
     revoke,
 )
 from edgewise.grants import Gate, grant_status, list_agents, list_grants, scope_digest
-from tests.conftest import SCOPES, build_store
+from tests.conftest import SCOPES, build_store, grant_file
 
 
 def _grant(
@@ -43,7 +43,7 @@ def _first_call(ew: Edgewise) -> None:
 
 def test_a_valid_grant_works_and_is_audited(store_path: Path, home: Home) -> None:
     grant = _grant(home, store_path)
-    with Edgewise.open(store_path, grant=home.grant_path("tester", "no-people"), home=home) as ew:
+    with Edgewise.open(store_path, grant=grant_file(home, "tester", "no-people"), home=home) as ew:
         assert ew.scope.id == "no-people"
         _first_call(ew)
     kinds = [(r.tool, r.decision) for r in read_receipts(home.audit_path)]
@@ -87,7 +87,7 @@ def test_a_token_for_another_scope_is_denied(store_path: Path, home: Home) -> No
 def test_the_token_binds_the_region(store_path: Path, home: Home) -> None:
     grant = _grant(home, store_path, "no-people")
     assert grant.region_id.startswith("no-people@")
-    assert json.loads(home.grant_path("tester", "no-people").read_text())["region"] == grant.region_id
+    assert json.loads(grant_file(home, "tester", "no-people").read_text())["region"] == grant.region_id
     # A grant file pointed at another region is refused by Ratchet, even past the walker's own check.
     moved = replace(grant, region_id="no-people@000000000000")
     gate = Gate(home, moved, load_agent(home, "tester"), grant.store_id)
@@ -108,7 +108,7 @@ def test_a_scope_swap_that_keeps_the_old_region_is_refused_at_open(store_path: P
 
 def test_an_edited_scope_in_the_grant_file_is_refused(store_path: Path, home: Home) -> None:
     _grant(home, store_path, "no-people")
-    path = home.grant_path("tester", "no-people")
+    path = grant_file(home, "tester", "no-people")
     body = json.loads(path.read_text())
     body["scope"] = body["scope"].replace('labels = ["Project"', 'labels = ["Person", "Project"')
     path.write_text(json.dumps(body))
@@ -118,7 +118,7 @@ def test_an_edited_scope_in_the_grant_file_is_refused(store_path: Path, home: Ho
 
 def test_a_grant_for_the_v1_tools_asks_for_a_new_one(store_path: Path, home: Home) -> None:
     _grant(home, store_path, "no-people")
-    path = home.grant_path("tester", "no-people")
+    path = grant_file(home, "tester", "no-people")
     body = json.loads(path.read_text())
     path.write_text(json.dumps({**body, "version": 1}))
     with pytest.raises(GrantError, match="is a grant for the v1 tools; issue a new one"):
@@ -207,18 +207,18 @@ def test_grant_files_and_keys_are_private(store_path: Path, home: Home) -> None:
     grant = _grant(home, store_path)
     for path in (
         home.agent_path("tester"),
-        home.grant_path("tester", "no-people"),
+        grant_file(home, "tester", "no-people"),
         home.secret_path(grant.store_id),
     ):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE((home.root / "agents").stat().st_mode) == 0o700
-    text = home.grant_path("tester", "no-people").read_text()
+    text = grant_file(home, "tester", "no-people").read_text()
     assert home.secret_path(grant.store_id).read_bytes().hex() not in text
 
 
 def test_round_trips_and_listing(store_path: Path, home: Home) -> None:
     grant = _grant(home, store_path)
-    loaded = Grant.load(home.grant_path("tester", "no-people"))
+    loaded = Grant.load(grant_file(home, "tester", "no-people"))
     assert loaded.token == grant.token
     assert loaded.scope() == grant.scope()
     assert list_agents(home) == [("tester", load_agent(home, "tester").fingerprint)]
@@ -305,7 +305,7 @@ def test_a_write_grant_adds_remember_and_nothing_else(store_path: Path, home: Ho
     )
     assert _tool_patterns(grant) == ["(find|walk|path|answer|why|remember)"]
     assert grant.can_write
-    loaded = Grant.load(home.grant_path("writer", "no-people"))
+    loaded = Grant.load(grant_file(home, "writer", "no-people"))
     assert loaded.tools == grant.tools == ("find", "walk", "path", "answer", "why", "remember")
     gate = Gate(home, grant, load_agent(home, "writer"), grant.store_id)
     assert gate.authorize("remember", REMEMBER_ARGS).allowed
@@ -383,7 +383,7 @@ def test_bad_token_files_are_reported_and_skipped_and_the_good_grant_works(
     from edgewise.grants import scan_grants
 
     grant = grant_for_store(home, store_path, agent="good", scope_path=SCOPES / "open.toml", ttl_seconds=3600)
-    good = home.grant_path("good", grant.scope_id)
+    good = home.grant_path("good", grant.scope_id, grant.store_id)
     expected = _bad_tokens(home, good)
     before = {p.name: p.read_bytes() for p in good.parent.iterdir()}
 
@@ -420,7 +420,7 @@ def test_the_demo_starts_beside_bad_token_files(store_path: Path, tmp_path: Path
     home = Home(tmp_path / "home")
     grants = ensure_grants(home, store_path, SCOPES)
     first = next(iter(grants.values()))
-    _bad_tokens(home, home.grant_path(first.agent, first.scope_id))
+    _bad_tokens(home, home.grant_path(first.agent, first.scope_id, first.store_id))
     assert seeded(home, grants) is False  # this crashed on the first stale token
     app = host_app(store_path, home, scopes=SCOPES, bench=None, per_minute=1000, owner=True)
     with TestClient(app, base_url="http://127.0.0.1:7490") as c:

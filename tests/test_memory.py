@@ -479,7 +479,7 @@ def test_four_writer_processes_give_one_gapless_chain(home: Home) -> None:  # A.
     procs = []
     for agent in agents:
         grant = grant_for(home, agent)
-        path = grant.save(home.grant_path(agent, grant.scope_id))
+        path = grant.save(home.grant_path(agent, grant.scope_id, grant.store_id))
         procs.append(child(WRITER, home.root, path, each))
     try:
         for p in procs:
@@ -520,7 +520,7 @@ memory.write_note(
 def test_the_head_lags_after_a_crash_and_verify_says_so(home: Home) -> None:
     grant = grant_for(home)
     first = remember(home, grant, text="one")
-    path = grant.save(home.grant_path(grant.agent, grant.scope_id))
+    path = grant.save(home.grant_path(grant.agent, grant.scope_id, grant.store_id))
     proc = child(CRASH, home.root, path)
     proc.communicate(timeout=60)
     assert proc.returncode == -signal.SIGKILL

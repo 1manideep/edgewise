@@ -130,7 +130,7 @@ def test_links_added_and_removed_by_eight_processes_at_once_all_stick(
     grant = grant_for_store(
         home, store_path, agent="linked", scope_path=SCOPES / "open.toml", ttl_seconds=3600
     )
-    grant_file = home.grant_path(grant.agent, grant.scope_id)
+    grant_file = home.grant_path(grant.agent, grant.scope_id, grant.store_id)
     links = Links(home)
     doomed = [links.add(grant_file, secret=f"doomed-{i}-" + "y" * 24) for i in range(8)]
     prefixes = [json.loads(links.path.read_text())["links"][i]["hash"][:12] for i in range(8)]
@@ -154,7 +154,7 @@ def test_a_running_server_sees_a_link_replaced_within_one_clock_tick(
     grant = grant_for_store(
         home, store_path, agent="linked", scope_path=SCOPES / "open.toml", ttl_seconds=3600
     )
-    grant_file = home.grant_path(grant.agent, grant.scope_id)
+    grant_file = home.grant_path(grant.agent, grant.scope_id, grant.store_id)
     server, owner = Links(home), Links(home)
     first, second = "a" * 32, "b" * 32
     owner.add(grant_file, secret=first)

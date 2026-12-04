@@ -19,7 +19,7 @@ from edgewise.mcp_server import Links
 from edgewise.relay.home import HomeBase, RelayLinks, make_app
 from edgewise.relay.protocol import HomeKey, Limits, relay_link
 from edgewise.relay.service import RelayService
-from tests.conftest import SCOPES
+from tests.conftest import SCOPES, grant_file
 
 
 def _ports() -> range:
@@ -151,7 +151,7 @@ def add_relay_link(home: Home, relay_url: str, agent: str = "claude", scope: str
     """What ``edgewise relay link add`` does. Returns the full relay link."""
     import secrets
 
-    secret = Links(home).add(home.grant_path(agent, scope), secret=secrets.token_urlsafe(32))
+    secret = Links(home).add(grant_file(home, agent, scope), secret=secrets.token_urlsafe(32))
     RelayLinks(home).add(secret)
     return relay_link(relay_url, HomeKey.load(HomeKey.path_in(home.root)).home_id, secret)
 

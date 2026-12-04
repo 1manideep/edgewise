@@ -309,7 +309,7 @@ token = Broker(secret=store_secret).issue(
 - `store_secret` is 32 random bytes per store, kept in `.edgewise/secret` (git-ignored, mode 600). Never logged.
 - Grants are narrow-only: `attenuate()` may shorten the expiry or narrow the tools; to widen, issue a new grant. `RatchetNotNarrowing` maps to a plain error message.
 - Revocation: an `InMemoryRevocationStore` backed by `.edgewise/revoked.json`; `edgewise grant revoke` adds the token id.
-- A grant is serialized with `serialize_token` into `.edgewise/grants/<agent>.<scope>.token`. The MCP stdio server reads one grant from `EDGEWISE_GRANT` (a path). The HTTP server maps an unguessable link secret to a grant, like Sieve's connector links (`/mcp/<secret>`; only a hash of the secret is stored).
+- A grant is serialized with `serialize_token` into `.edgewise/grants/<agent>.<scope>.<store>.token`. The MCP stdio server reads one grant from `EDGEWISE_GRANT` (a path). The HTTP server maps an unguessable link secret to a grant, like Sieve's connector links (`/mcp/<secret>`; only a hash of the secret is stored).
 
 **Authorizing every call**
 ```python

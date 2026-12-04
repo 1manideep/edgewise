@@ -29,7 +29,7 @@ from edgewise.store import Store
 from edgewise.ui_api import Graph, build_app
 from edgewise.ui_why import Paths, why_not
 from edgewise.walker import Edgewise
-from tests.conftest import ROOT
+from tests.conftest import ROOT, grant_file
 
 V2_SCOPES = ROOT / "scopes" / "v2"
 AGENTS = {
@@ -65,7 +65,7 @@ def world(
         grant = grant_for_store(
             home, store, agent=agent, scope_path=V2_SCOPES / f"{agent}.toml", ttl_seconds=3600
         )
-        links.add(home.grant_path(agent, agent), secret=secret)
+        links.add(grant_file(home, agent, agent), secret=secret)
         questions = {q.id: q for q in load_questions()}
         if agent in WALKS:
             with Edgewise.open(store, grant=grant, home=home) as ew:
@@ -309,7 +309,7 @@ def test_a_revoked_grant_stays_listed_but_its_link_is_gone(world: tuple[TestClie
     grant = grant_for_store(
         home, store, agent="scout-b", scope_path=V2_SCOPES / "scout.toml", ttl_seconds=600
     )
-    secret = Links(home).add(home.grant_path("scout-b", "scout"))
+    secret = Links(home).add(grant_file(home, "scout-b", "scout"))
     assert c.get(f"/v/{secret}/api/regions").status_code == 200
     revoke(home, grant.token_id)
     assert c.get(f"/v/{secret}/api/regions").status_code == 404

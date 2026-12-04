@@ -17,6 +17,7 @@ from .. import audit
 from ..grants import Grant, GrantError, Home, grant_for_store, grant_status, list_grants
 from ..resources import shipped
 from ..scope import Scope
+from ..store import Store
 from ..walker import Edgewise, EdgewiseError
 from .questions import Question, load_questions
 from .worlds import V1, World
@@ -38,8 +39,10 @@ def ensure_grants(
         else scopes
     )
     grants: dict[str, Grant] = {}
+    with Store.open(store, read_only=True) as st:
+        store_id = st.meta.store_id
     for agent, scope_file in files.items():
-        path = home.grant_path(agent, Scope.load(scope_file).id)
+        path = home.grant_path(agent, Scope.load(scope_file).id, store_id)
         if path.exists():
             try:
                 existing = Grant.load(path)

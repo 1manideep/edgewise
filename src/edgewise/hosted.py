@@ -191,7 +191,7 @@ def prepare(home: Home, store: Path, scopes: Path, table: Mapping[str, str] = PU
     for name, file in files.items():
         agent = f"public-{name}"
         grant = grant_for_store(home, store, agent=agent, scope_path=file, ttl_seconds=GRANT_TTL_SECONDS)
-        links.add(home.grant_path(agent, grant.scope_id), secret=name)
+        links.add(home.grant_path(agent, grant.scope_id, grant.store_id), secret=name)
         paths[name] = f"/mcp/{name}"
     return paths
 

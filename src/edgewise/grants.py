@@ -6,7 +6,7 @@ Local state lives in an Edgewise home (``$EDGEWISE_HOME``, default ``./.edgewise
     secrets/<store_id>        32 random bytes per store, the broker's signing secret (mode 600)
     answers/<answer_id>.json  answers agents recorded, with the path each rests on (mode 600)
     links.json                hashes of HTTP link secrets and the grant each one opens
-    grants/<agent>.<scope>.token
+    grants/<agent>.<scope>.<store>.token
                               a grant: the serialized token plus the exact scope text it was issued for
     revoked.json              revoked token ids and roots, read on every check
     audit.jsonl               the hash-chained audit log (Ratchet's decisions and Edgewise's receipts)
@@ -124,8 +124,12 @@ class Home:
     def agent_path(self, name: str) -> Path:
         return self.root / "agents" / f"{_agent_name(name)}.json"
 
-    def grant_path(self, agent: str, scope_id: str) -> Path:
-        return self.root / "grants" / f"{_agent_name(agent)}.{scope_id}.token"
+    def grant_path(self, agent: str, scope_id: str, store_id: str) -> Path:
+        """Where the agent's grant for this scope on this store lives. The store is part of the name, so
+        one agent can hold the same scope on two stores, and re-issuing on one never revokes the other."""
+        if not isinstance(store_id, str) or not STORE_ID.fullmatch(store_id):
+            raise GrantError(f"store id {store_id!r} is not valid")
+        return self.root / "grants" / f"{_agent_name(agent)}.{scope_id}.{store_id}.token"
 
     def secret_path(self, store_id: str) -> Path:
         if not isinstance(store_id, str) or not STORE_ID.fullmatch(store_id):
@@ -617,7 +621,7 @@ def save_grant(home: Home, grant: Grant) -> str | None:
     the tokens ``edgewise ratchet`` superseded. It runs where a grant is issued (``grant_for_store``,
     ``grant issue``, ``client add``), never in ``Grant.save``: the ratchet saves a narrowed grant over the
     file of the token it supersedes, and revoking that token would take down the narrowed one with it."""
-    path = home.grant_path(grant.agent, grant.scope_id)
+    path = home.grant_path(grant.agent, grant.scope_id, grant.store_id)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with durable.locked(path.parent):
         try:
