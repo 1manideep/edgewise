@@ -1626,7 +1626,8 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
     typer.echo(f"Edgewise UI on {url}  (Ctrl+C to stop)", err=True)
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    uvicorn.run(build_app(store, home), host=host, port=port, log_level="warning")
+    # The owner's own process on a loopback address: the only server that has the write routes.
+    uvicorn.run(build_app(store, home, writes=True), host=host, port=port, log_level="warning")
 
 
 @app.command("ui")
@@ -1639,8 +1640,9 @@ def ui(
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = False,
     home: HomeOpt = None,
 ) -> None:
-    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only, and
-    on this computer only."""
+    """The status UI: the graph, agents and grants, live walks, receipts and the bench, and your own
+    marks, rules and proposals. On this computer only: it listens on a loopback address, and its changes
+    need the token the page gets from the server."""
     _serve_ui(store, Home(home), host, port, open_browser)
 
 

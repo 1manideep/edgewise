@@ -32,14 +32,16 @@ only, and for a node inside it, the path from its start.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import re
+import secrets
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from starlette.applications import Starlette
@@ -59,6 +61,7 @@ from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as AsgiScope
 
 from . import audit, provenance
+from . import owner as ops
 from . import region as regions
 from .agent_text import derive
 from .grants import Grant, GrantError, Home, grant_status, list_agents, list_grants, verify_grant
@@ -71,7 +74,12 @@ from .scope import CompiledScope, Direction, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
 from .ui_why import Paths, WhyNot, why_not
 
+if TYPE_CHECKING:
+    from .trace import TraceLog
+
 LINK_VIEW = re.compile(r"/v/([^/]+)(/.*)?")
+WRITE_TOKEN_HEADER = "x-edgewise-token"  # noqa: S105 - a header name, not a secret
+AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 VIEWER_KEY = "edgewise.viewer"
 UNKNOWN_NODE = {"error": "Unknown node."}
 OWNER_ONLY_BENCH = "The bench is on the owner's view, not on a link."
@@ -417,6 +425,36 @@ def _viewer(request: Request) -> Viewer:
 
 
 NOT_FOUND = {"error": "Not found."}
+
+
+def _bad_input() -> tuple[type[Exception], ...]:
+    """What the library raises for a mark or an answer it does not accept: the owner's own mistake."""
+    from .lifecycle import FactError, MarkRefused
+
+    return (FactError, MarkRefused)
+
+
+def _owner_refusals() -> tuple[type[Exception], ...]:
+    """What the lifecycle library raises for something the owner asked for: the message is a sentence."""
+    from .lifecycle import FactError, LifecycleError
+    from .lifecycle import compile as compile_
+    from .lifecycle import rules as rules_
+    from .settings import SettingsError
+
+    return (
+        LifecycleError,
+        FactError,
+        SettingsError,
+        rules_.RulesError,
+        compile_.SelectError,
+        StoreError,
+        regions.RegionError,
+        GrantError,
+        ScopeError,
+        OSError,
+    )
+
+
 STATIC_PREFIX = "/assets/"
 
 
@@ -628,10 +666,23 @@ def build_app(
     allowed_hosts: Iterable[str] | None = None,
     owner: bool = True,
     landing: str | None = None,
+    writes: bool = False,
+    traces: TraceLog | None = None,
 ) -> ASGIApp:
     """The UI and its API, answering only to the loopback names and ``allowed_hosts``. ``owner=False``
     leaves out the owner's view (see _LinkViews), for a server anyone holding a link can reach;
-    ``landing`` is the link whose view ``/`` then sends a browser to."""
+    ``landing`` is the link whose view ``/`` then sends a browser to.
+
+    ``writes=True`` adds the owner's write routes (``POST /api/marks``, ``/api/rules/apply`` and
+    ``/api/proposals/<seq>``). Only ``edgewise ui`` asks for it: the owner's own process, on a loopback
+    address. It is refused with ``owner=False``, and no link's view ever reaches a write route. Each write
+    needs the process's own token in the ``X-Edgewise-Token`` header (``GET /api/write-token`` gives it to
+    the owner's page), a JSON body, and passes the Host guard and its 403 for a cross-site request first.
+
+    ``traces`` is the walkers' ``TraceLog`` when they run in this process; the trace routes read it."""
+    if writes and not owner:
+        raise ValueError("The write routes belong to the owner's view, which this server does not have.")
+    write_token = secrets.token_urlsafe(32) if writes else ""
     scope_dir = shipped(scope_dir) if scope_dir is not None else None
     bench_dir = shipped(bench_dir) if bench_dir is not None else None
     graph = Graph(store_path, home=home)
@@ -1043,25 +1094,226 @@ def build_app(
             mine = len(receipts_for(v)) if v.scope is not None else seen
             yield f"event: hello\ndata: {json.dumps({'receipts': mine})}\n\n"
             quiet = 0.0
-            while not await request.is_disconnected():
-                fresh = audit.read_receipts(home.audit_path, after=seen)
-                if fresh:
-                    seen = fresh[-1].line
-                shown = fresh
-                if fresh and v.scope is not None:  # only this grant's, in its own numbering
-                    shown = receipts_for(v, after=mine)
-                    mine += len(shown)
-                for r in shown:
-                    yield f"event: receipt\ndata: {json.dumps(_public(r))}\n\n"
-                quiet = 0.0 if shown else quiet + 0.5  # others' activity must not change a link's stream
-                if quiet >= 15:
-                    yield ": still here\n\n"
-                    quiet = 0.0
-                await asyncio.sleep(0.5)
+            waiting: deque[Any] = deque()
+            stop = traces.subscribe(waiting.append) if traces is not None else None
+            try:
+                while not await request.is_disconnected():
+                    fresh = audit.read_receipts(home.audit_path, after=seen)
+                    if fresh:
+                        seen = fresh[-1].line
+                    shown = fresh
+                    if fresh and v.scope is not None:  # only this grant's, in its own numbering
+                        shown = receipts_for(v, after=mine)
+                        mine += len(shown)
+                    for r in shown:
+                        yield f"event: receipt\ndata: {json.dumps(_public(r))}\n\n"
+                    sent = 0
+                    while waiting:  # a trace comes after its receipt, so a link's session is known by now
+                        t = waiting.popleft()
+                        if trace_visible(v, t):
+                            yield f"event: trace\ndata: {json.dumps(t.to_dict(trace_audience(v)))}\n\n"
+                            sent += 1
+                    quiet = (
+                        0.0 if shown or sent else quiet + 0.5
+                    )  # others' activity must not change a link's stream
+                    if quiet >= 15:
+                        yield ": still here\n\n"
+                        quiet = 0.0
+                    await asyncio.sleep(0.5)
+            finally:
+                if stop is not None:
+                    stop()
 
         return StreamingResponse(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
+
+    def trace_audience(v: Viewer) -> Any:
+        return "owner" if v.scope is None else "link"
+
+    def trace_visible(v: Viewer, t: Any) -> bool:
+        """The owner sees every trace. A link sees the traces of its own grant's sessions only: the same
+        agent, the same region, and a session its own receipts name."""
+        if v.scope is None:
+            return True
+        if t.agent != v.agent or t.region != v.scope.region_id:
+            return False
+        return t.session in {x["id"] for x in _sessions(receipts_for(v), home)}
+
+    def owner_only(request: Request) -> Response | None:
+        """A route a link's view does not have answers a link as it answers any path that is not there."""
+        if _viewer(request).scope is not None:
+            return JSONResponse(NOT_FOUND, status_code=404)
+        return None
+
+    def as_of_param(request: Request) -> str | None:
+        return request.query_params.get("as_of") or None
+
+    async def read_store(request: Request, build: Callable[[Store], dict[str, Any]]) -> Response:
+        """Run ``build`` on a read-only store opened (and closed) on a worker thread: a Relate connection
+        belongs to the thread that opened it."""
+
+        def work() -> dict[str, Any]:
+            with Store.open(store_path, read_only=True) as st:
+                return build(st)
+
+        try:
+            return JSONResponse(await run_in_threadpool(work))
+        except ops.OwnerError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        except _bad_input() as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        except _owner_refusals() as e:
+            return JSONResponse({"error": str(e)}, status_code=409)
+
+    async def session_trace(request: Request) -> Response:
+        v = _viewer(request)
+        sid = request.path_params["session_id"]
+        found = [t for t in (traces.traces(sid) if traces is not None else []) if trace_visible(v, t)]
+        if not found:
+            return JSONResponse({"error": "Unknown session."}, status_code=404)
+        audience = trace_audience(v)
+        return JSONResponse({"session": sid, "traces": [t.to_dict(audience) for t in found]})
+
+    async def lifecycle_item(request: Request) -> Response:
+        if (gone := owner_only(request)) is not None:
+            return gone
+        item = request.path_params["node_id"]
+        if item not in graph.nodes:
+            return JSONResponse(UNKNOWN_NODE, status_code=404)
+        where = scope_dir or Path("scopes")
+        return await read_store(
+            request,
+            lambda st: ops.lifecycle_report(
+                st, home, where, item, as_of_param(request), request.query_params.get("region") or None
+            ),
+        )
+
+    async def rules_view(request: Request) -> Response:
+        if (gone := owner_only(request)) is not None:
+            return gone
+        return await read_store(request, lambda st: ops.rules_report(st, home, as_of_param(request)))
+
+    async def proposals_view(request: Request) -> Response:
+        if (gone := owner_only(request)) is not None:
+            return gone
+        where = scope_dir or Path("scopes")
+        return await read_store(request, lambda st: ops.proposals_report(st, home, where))
+
+    async def memory_view(request: Request) -> Response:
+        if (gone := owner_only(request)) is not None:
+            return gone
+        agent = request.path_params["agent"]
+        if not AGENT_NAME.fullmatch(agent):
+            return JSONResponse(NOT_FOUND, status_code=404)
+        return await read_store(request, lambda st: ops.memory_report(st, home, agent))
+
+    # The owner's write routes: built only for ``edgewise ui``, behind the Host guard (421, and 403 for a
+    # cross-site request), a JSON body and the process's own token.
+
+    async def write_body(request: Request, limit: int = 64 * 1024) -> tuple[Any, Response | None]:
+        if _viewer(request).scope is not None:
+            return None, JSONResponse(NOT_FOUND, status_code=404)
+        sent = request.headers.get(WRITE_TOKEN_HEADER, "")
+        if not hmac.compare_digest(sent.encode("utf-8"), write_token.encode("utf-8")):
+            return None, JSONResponse({"error": "This change needs the owner's token."}, status_code=403)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return None, JSONResponse({"error": "Send the change as JSON."}, status_code=415)
+        raw = await request.body()
+        if len(raw) > limit:
+            return None, JSONResponse({"error": "The change is too long."}, status_code=413)
+        try:
+            return json.loads(raw), None
+        except ValueError:
+            return None, JSONResponse({"error": "The body is not JSON."}, status_code=400)
+
+    async def written(work: Callable[[], dict[str, Any]], *, status: int = 200) -> Response:
+        try:
+            return JSONResponse(await run_in_threadpool(work), status_code=status)
+        except ops.Widened as e:
+            return JSONResponse({"error": str(e), "widens": True, "preview": e.preview}, status_code=409)
+        except ops.Invalid as e:
+            return JSONResponse({"error": str(e), "problems": e.lines}, status_code=422)
+        except ops.OwnerError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        except _bad_input() as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        except _owner_refusals() as e:
+            return JSONResponse({"error": str(e)}, status_code=409)
+
+    async def write_token_view(request: Request) -> Response:
+        """The process's token, for the owner's page to send back in ``X-Edgewise-Token``. It exists only
+        on the owner's view of ``edgewise ui``; a link's view answers it as any path that is not there."""
+        if (gone := owner_only(request)) is not None:
+            return gone
+        return JSONResponse({"token": write_token, "header": WRITE_TOKEN_HEADER})
+
+    async def post_marks(request: Request) -> Response:
+        body, refused = await write_body(request)
+        if refused is not None:
+            return refused
+
+        def work() -> dict[str, Any]:
+            from . import lifecycle
+
+            marks, ids = ops.marks_from_body(body)
+            for item in ids:
+                if item not in graph.nodes:
+                    raise ops.OwnerError(f"No item {item!r} in this store.")
+            facts = lifecycle.mark_many(home, graph.store_id, marks)
+            return {"written": [ops.fact_json(f) for f in facts]}
+
+        return await written(work)
+
+    async def post_rules_apply(request: Request) -> Response:
+        body, refused = await write_body(request, ops.MAX_RULES_BYTES + 4096)
+        if refused is not None:
+            return refused
+
+        def work() -> dict[str, Any]:
+            if not isinstance(body, dict):
+                raise ops.OwnerError("The body is one JSON object.")
+            text, lift, pin = body.get("text"), body.get("lift", []), body.get("pin_ids")
+            if text is not None and not isinstance(text, str):
+                raise ops.OwnerError("text is the rules file's text.")
+            if not isinstance(lift, list) or not all(isinstance(x, str) for x in lift):
+                raise ops.OwnerError("lift is a list of floor folders.")
+            if pin is not None and not isinstance(pin, str):
+                raise ops.OwnerError("pin_ids is line numbers, like 7,9.")
+            return ops.apply_rules(
+                store_path,
+                home,
+                scope_dir or Path("scopes"),
+                text=text,
+                widen=body.get("widen") is True,
+                lift=lift,
+                dry_run=body.get("dry_run") is True,
+                pin_lines=pin,
+                as_of=body.get("as_of") if isinstance(body.get("as_of"), str) else None,
+            )
+
+        return await written(work)
+
+    async def post_proposal(request: Request) -> Response:
+        body, refused = await write_body(request)
+        if refused is not None:
+            return refused
+        raw_seq = request.path_params["seq"]
+
+        def work() -> dict[str, Any]:
+            from . import lifecycle
+
+            answer = body.get("answer") if isinstance(body, dict) else None
+            if answer not in ("accept", "reject") or not raw_seq.isdigit():
+                raise ops.OwnerError('Answer a proposal by number: {"answer": "accept"} or "reject".')
+            seq = int(raw_seq)
+            if answer == "accept":
+                fact = lifecycle.accept(home, graph.store_id, seq)
+                return {"seq": seq, "answer": "accept", "fact": ops.fact_json(fact)}
+            lifecycle.reject(home, graph.store_id, seq)
+            return {"seq": seq, "answer": "reject", "fact": None}
+
+        return await written(work)
 
     async def index(request: Request) -> Response:
         if request.url.path.startswith("/api/"):
@@ -1078,13 +1330,25 @@ def build_app(
         Route("/api/nodes/{node_id:path}", node),
         Route("/api/agents", agents),
         Route("/api/sessions", sessions),
+        Route("/api/sessions/{session_id}/trace", session_trace),
         Route("/api/sessions/{session_id}", session),
+        Route("/api/lifecycle/{node_id:path}", lifecycle_item),
+        Route("/api/rules", rules_view),
+        Route("/api/proposals", proposals_view),
+        Route("/api/memory/{agent}", memory_view),
         Route("/api/receipts", receipts),
         Route("/api/audit/verify", verify),
         Route("/api/bench/latest", bench_latest),
         Route("/api/events", events),
         Route("/", index),
     ]
+    if writes:
+        routes[0:0] = [
+            Route("/api/write-token", write_token_view),
+            Route("/api/marks", post_marks, methods=["POST"]),
+            Route("/api/rules/apply", post_rules_apply, methods=["POST"]),
+            Route("/api/proposals/{seq}", post_proposal, methods=["POST"]),
+        ]
     # check_dir=False: a UI built after the server started is served without a restart.
     routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets", check_dir=False), name="assets"))
     routes.append(Route("/{path:path}", index))  # the UI's own routes
