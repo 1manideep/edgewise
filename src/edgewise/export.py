@@ -40,7 +40,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -277,9 +277,10 @@ def _copy(src: Store, scope: CompiledScope, rule: Scope, path: Path, home: Home)
                 links[rel] = dst.add_edges(rel, pairs)
         if sum(nodes.values()) != len(ids):
             raise ExportError(f"The region {stored.id} changed while it was exported; run it again.")
-        written = region.write(dst, scope, depths, sealed=True)
-        if not _walks_again(dst, scope, rule):
-            written = region.write(dst, scope, depths, sealed=True, held=True)
+        # Decided before the one write: a region node written and replaced would leave its old bytes in
+        # the file's free pages.
+        held = not _walks_again(dst, rule, depths)
+        written = region.write(dst, scope, depths, sealed=True, held=held)
         facts = dst.add_facts(carried)
     hidden = {
         label: tuple(p for p in src.schema.label(label).properties if p not in scope.visible_props(label))
@@ -288,14 +289,17 @@ def _copy(src: Store, scope: CompiledScope, rule: Scope, path: Path, home: Home)
     return Exported(path, written, nodes, links, {k: v for k, v in hidden.items() if v}, facts)
 
 
-def _walks_again(dst: Store, scope: CompiledScope, rule: Scope) -> bool:
+def _walks_again(dst: Store, rule: Scope, depths: dict[str, int | None]) -> bool:
     """Whether the region's rule, walked on the export's own data, gives exactly its members at their
-    depths. Not when a fence cut a path or took a start node (the walk needs what the export leaves out),
-    nor for a ``[region.select]`` (whose rules read the home): those exports are sealed ``as held``."""
-    if scope.select is not None:
-        return False
+    depths, as ``region.drift`` will check it. Not when a fence cut a path or took a start node (the walk
+    needs what the export leaves out), nor for a ``[region.select]`` (whose lines read the home): those
+    exports are sealed ``as held``. The exclude is dropped, as ``drift`` drops a sealed one: none of what
+    it reaches is in the export."""
     try:
-        return region.drift(dst, compile_scope(rule, dst.schema)).none
+        scope = compile_scope(rule, dst.schema)
+        if scope.select is not None:
+            return False
+        return region.compute(dst, replace(scope, exclude=None)) == depths
     except (RegionError, ScopeError):
         return False
 
