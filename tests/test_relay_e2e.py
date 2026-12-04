@@ -519,16 +519,18 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
     """A browser tab left open holds a request; the cap keeps tabs from taking every slot."""
     manifest = tmp_path / "demo-links.toml"
     manifest.write_text(f'[links.owner]\nscope = "{SCOPES / "open.toml"}"\n')
+    # The deadline is long except while the test times it: a stream that expires between two of the
+    # test's requests, on a machine that stalls for a second, would change what the test sees.
+    held = Limits(max_streams=1, stream_seconds=600.0)
     service = build_service(
         home=Home(tmp_path / "home"),
         demo_store=store_path,
         manifest=manifest,
         scopes=SCOPES,
-        limits=Limits(max_streams=1, stream_seconds=1.0),
+        limits=held,
     )
     live_view = "/v/owner/api/events"  # the demo UI is the links' views: there is no owner's view
     with RelayThread(service) as demo, httpx.Client(base_url=demo.url, timeout=10) as http:
-        started = time.monotonic()
         with http.stream("GET", live_view) as live:
             assert live.status_code == 200
             lines = live.iter_lines()
@@ -537,10 +539,18 @@ def test_the_demo_ui_live_view_is_capped_in_number_and_time(store_path: Path, tm
             assert second.status_code == 503
             assert second.headers["retry-after"] == "30"
             assert http.get("/v/owner/api/agents").status_code == 200  # the rest of the UI is not held up
+        wait_for(lambda: service.streams == 0, what="the closed stream's slot to free")
+        service.limits = Limits(max_streams=1, stream_seconds=1.0)
+        started = time.monotonic()
+        with http.stream("GET", live_view) as timed:
+            assert timed.status_code == 200
+            lines = timed.iter_lines()
+            assert next(lines) == "event: hello"
             for _ in lines:  # the relay ends the stream at the deadline
                 pass
         assert 0.9 < time.monotonic() - started < 5.0
         wait_for(lambda: service.streams == 0, what="the stream slot to free")
+        service.limits = held
         with http.stream("GET", live_view) as again:
             assert again.status_code == 200
             assert next(again.iter_lines()) == "event: hello"
