@@ -3,21 +3,27 @@
 The first ``edgewise demo`` on a machine downloads the local embedding model. Left alone, that is a
 Hugging Face progress bar and a nudge to set ``HF_TOKEN``, with nothing from Edgewise to say what is
 happening or that it happens once. ``fetch_model`` says it in one line, fetches the model through the
-same embedder every later step uses, and says how long it took. ``quiet_token_nudge`` hides only the
-Hub's request for a token, which the demo does not need; every other warning and every error still
-shows.
+same embedder every later step uses, and says how long it took. If the download has not finished in
+``MODEL_TIMEOUT_SECONDS`` (a network that blocks the Hub would otherwise hold the first run for ever),
+it stops with one line that says what to do instead. ``quiet_token_nudge`` hides only the Hub's request
+for a token, which the demo does not need; every other warning and every error still shows.
 
 The loader itself (``embed.py``) is untouched: this module only decides what to say around it.
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
+import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
-from ..embed import HASH_PREFIX, default_cache_dir, embedder_for
+from ..embed import HASH_PREFIX, EmbedderUnavailable, default_cache_dir, embedder_for
 from ..resources import shipped
 from ..schema import Schema
 from ..store import Store
@@ -26,6 +32,17 @@ from .worlds import clock
 # The Hub sends this as a response header (X-HF-Warning) and huggingface_hub logs it, once, here.
 HUB_LOGGER = "huggingface_hub.utils._http"
 HUB_NUDGE = "unauthenticated requests to the hf hub"
+
+# The model is about 64 MB. This many seconds is room for a 3 Mbit/s line (a measured download on a fast
+# line took 5 s), and short enough that a first run on a network that blocks the Hub hears within three
+# minutes.
+# ``EDGEWISE_MODEL_TIMEOUT`` (seconds) sets it for a slower line.
+MODEL_TIMEOUT_SECONDS = 180.0
+TIMEOUT_ENV = "EDGEWISE_MODEL_TIMEOUT"
+
+
+class ModelDownloadTimeout(EmbedderUnavailable):
+    """The embedding model had not finished downloading in time. The message says what to do."""
 
 
 class _DropTokenNudge(logging.Filter):
@@ -55,20 +72,88 @@ def _home_relative(path: Path) -> str:
         return str(path)
 
 
-def fetch_model(model_name: str, dimensions: int, say: Callable[[str], None]) -> bool:
+def model_timeout() -> float:
+    """Seconds the first download may take: ``EDGEWISE_MODEL_TIMEOUT`` if set, else the default."""
+    raw = os.environ.get(TIMEOUT_ENV, "").strip()
+    if not raw:
+        return MODEL_TIMEOUT_SECONDS
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = 0.0
+    if not 0 < seconds < float("inf"):
+        raise EmbedderUnavailable(f"{TIMEOUT_ENV} must be a number of seconds above 0, not {raw!r}.")
+    return seconds
+
+
+def _timeout_message(seconds: float) -> str:
+    return (
+        f"The embedding model did not finish downloading in {clock(seconds)}, so the download was cancelled. "
+        "If your network cannot reach huggingface.co, copy the model folder from another machine "
+        "(its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it (see Setup and run in the "
+        f"README); on a slow line, set {TIMEOUT_ENV} to more seconds."
+    )
+
+
+def _exit_without_waiting_for_stuck_threads() -> None:
+    """Make the process end when it is asked to, although a cancelled download is still stuck.
+
+    The Hub client fetches files on a thread pool, and Python waits for those threads when it exits, so a
+    download that never answers would hold the shell after the message was printed. Python runs this
+    hook just before that wait, and it ends the process with status 1, the status of a failed demo."""
+
+    def hook() -> None:
+        for stream in (sys.stdout, sys.stderr):
+            with contextlib.suppress(OSError, ValueError):
+                stream.flush()
+        os._exit(1)
+
+    # No such hook, or the interpreter is already shutting down: then there is nothing to add.
+    with contextlib.suppress(AttributeError, RuntimeError):
+        threading._register_atexit(hook)  # type: ignore[attr-defined]  # private, but the pool's own hook
+
+
+def _within(seconds: float, work: Callable[[], Any]) -> Any:
+    """Run ``work`` on a thread and give it ``seconds``. Its result or its error comes back unchanged;
+    if it is still running when time is up, the thread is left behind (it cannot be stopped) and
+    ``ModelDownloadTimeout`` is raised."""
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["value"] = work()
+        except BaseException as error:  # handed back to the caller's thread below
+            box["error"] = error
+
+    worker = threading.Thread(target=run, name="edgewise-model-download", daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        _exit_without_waiting_for_stuck_threads()
+        raise ModelDownloadTimeout(_timeout_message(seconds))
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def fetch_model(
+    model_name: str, dimensions: int, say: Callable[[str], None], timeout: float | None = None
+) -> bool:
     """Download the store's embedding model now, with a line before and after, if it is not on disk.
 
     Returns whether it downloaded. A hashing embedder (tests) and a model already cached do nothing.
-    A failed download raises the embedder's own error, which says what to do."""
+    A failed download raises the embedder's own error, which says what to do. A download that has not
+    finished in ``timeout`` seconds (default ``model_timeout()``) raises ``ModelDownloadTimeout``."""
     if model_name.startswith(HASH_PREFIX) or model_on_disk():
         return False
+    seconds = model_timeout() if timeout is None else timeout
     quiet_token_nudge()
     say(
         f"Downloading the local embedding model ({model_name}, about 64 MB) into "
         f"{_home_relative(default_cache_dir())}. This happens once; later runs use the copy on disk."
     )
     started = time.monotonic()
-    embedder_for(model_name, dimensions).embed_query("edgewise")
+    _within(seconds, lambda: embedder_for(model_name, dimensions).embed_query("edgewise"))
     say(f"  model ready in {clock(time.monotonic() - started)}")
     return True
 
