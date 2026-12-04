@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 
 from . import connect
 from .connect import Chain, Entry, RegionGraph
+from .title_index import TitleIndex, normalize_title
 
 BUDGET_CHARS = 1400  # about 350 tokens
 GIST_CHARS = 56
@@ -48,11 +49,19 @@ WHO = ("who", "whom", "whose")
 
 @dataclass
 class Lexicon:
-    """What a question can name in a region: keys (bare, as written and lower case) and titles."""
+    """What a question can name in a region: keys (bare, as written and lower case) and titles.
+
+    ``index`` is built with the lexicon, once per region: the planner looks titles up through it instead of
+    trying each one, so a question costs the same in a region of any size. The maps are not changed after
+    the lexicon is built."""
 
     keys: dict[str, list[str]]
-    titles: dict[str, list[str]]  # a title or name, lower case, to the ids that carry it
+    titles: dict[str, list[str]]  # a title or name, normalized (title_index.normalize_title), to its ids
     gists: dict[str, str]  # id to its title line
+    index: TitleIndex = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self.index = TitleIndex(self.titles)
 
     @classmethod
     def build(cls, gists: Mapping[str, str]) -> Lexicon:
@@ -63,8 +72,8 @@ class Lexicon:
             keys.setdefault(key, []).append(node_id)
             if key.lower() != key:
                 keys.setdefault(key.lower(), []).append(node_id)
-            title = " ".join(gists[node_id].split()).lower()
-            if 6 <= len(title) <= 120:
+            title = normalize_title(gists[node_id])
+            if title is not None:
                 titles.setdefault(title, []).append(node_id)
         return cls(keys, titles, dict(gists))
 
@@ -104,8 +113,15 @@ NOTHING_LINE = "Nothing in this region matches the question's items. Say it is n
 GUESSED_LINE = "No item named; closest match:"
 
 
-def _loose(text: str) -> str:
-    return " ".join(re.sub(r"[^0-9a-z]+", " ", text.lower()).split())
+def title_candidates(low: str, lex: Lexicon) -> list[tuple[str, list[str]]]:
+    """The titles and names the planner tries against ``low`` (the question, lower case), each with the ids
+    that carry it, in the order it tries them: longest first, then alphabetical.
+
+    Only titles the question writes out at word edges come back, looked up in the lexicon's index rather
+    than tried one by one; that is exactly the set a scan of every title would find there, so the planner
+    reads the question as it always did. This is the one place the planner gets the names it looks for.
+    """
+    return [(title, lex.titles[title]) for title in lex.index.candidates(low)]
 
 
 def plan(
@@ -131,7 +147,7 @@ def plan(
 
     low = question.lower()
     # Titles and names written out in full, longest first, at word boundaries.
-    for title in sorted(lex.titles, key=lambda t: (-len(t), t)):
+    for title, title_ids in title_candidates(low, lex):
         start = 0
         while (i := low.find(title, start)) >= 0:
             j = i + len(title)
@@ -139,7 +155,7 @@ def plan(
             edge_ok = (i == 0 or not low[i - 1].isalnum()) and (j == len(low) or not low[j].isalnum())
             if edge_ok and free(i, j):
                 taken.append((i, j))
-                found.append((i, title, lex.titles[title]))
+                found.append((i, title, title_ids))
     # Key-like words outside what titles took.
     for m in _KEYLIKE.finditer(question):
         word = m.group(0).strip("./:-")
@@ -150,18 +166,13 @@ def plan(
             taken.append((m.start(), m.end()))
             found.append((m.start(), word, ids))
     # A quoted name written a little differently (case, punctuation, spacing) still names its item.
-    loose: dict[str, list[str]] | None = None
     for m in _QUOTED.finditer(question):
         if not free(m.start(), m.end()):
             continue
-        if loose is None:
-            loose = {}
-            for t, t_ids in lex.titles.items():
-                loose.setdefault(_loose(t), []).extend(t_ids)
-        ids = loose.get(_loose(m.group(1) or m.group(2) or ""))
+        ids = lex.index.loose_ids(m.group(1) or m.group(2) or "")
         if ids:
             taken.append((m.start(), m.end()))
-            found.append((m.start(), m.group(0), sorted(set(ids))))
+            found.append((m.start(), m.group(0), ids))
     pos = len(question)
     for k in keys:
         if not isinstance(k, str):
@@ -592,4 +603,4 @@ class Briefer:
         return build(p, self.graph, self.lex, fields=fields, budget=budget)
 
 
-__all__ = ["BUDGET_CHARS", "Brief", "Briefer", "Lexicon", "Plan", "bare", "build", "plan"]
+__all__ = ["BUDGET_CHARS", "Brief", "Briefer", "Lexicon", "Plan", "bare", "build", "plan", "title_candidates"]
