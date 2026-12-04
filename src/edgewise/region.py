@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
@@ -400,20 +400,30 @@ def _select_spec(scope: CompiledScope) -> SelectSpec:
     return SelectSpec(scope.select.any, scope.select.except_, scope.select.private)
 
 
-def _reads_marks(spec: SelectSpec) -> bool:
-    """Whether a line of ``spec`` reads what only the home holds: owner tags and badges, and the rules
-    text's ``ids from`` snapshots."""
-    from .lifecycle import rules as R
+def _selectors(spec: SelectSpec) -> Iterator[Any]:
+    """Every selector of every line of ``spec``."""
     from .lifecycle.compile import parse_body
 
     for body in (*spec.any, *spec.except_):
         for expr in parse_body(body):
             if expr is None:
                 continue
-            for sel in (expr.first, *(t.selector for t in expr.rest)):
-                if isinstance(sel, R.SelTag | R.SelBadge | R.SelIdsFrom):
-                    return True
-    return False
+            yield from (expr.first, *(t.selector for t in expr.rest))
+
+
+def _reads_marks(spec: SelectSpec) -> bool:
+    """Whether a line of ``spec`` reads what only the home holds: owner tags and badges, and the rules
+    text's ``ids from`` snapshots."""
+    from .lifecycle import rules as R
+
+    return any(isinstance(sel, R.SelTag | R.SelBadge | R.SelIdsFrom) for sel in _selectors(spec))
+
+
+def _ids_files_read(spec: SelectSpec) -> frozenset[str]:
+    """The ``ids from`` files the lines of ``spec`` name."""
+    from .lifecycle import rules as R
+
+    return frozenset(sel.file for sel in _selectors(spec) if isinstance(sel, R.SelIdsFrom))
 
 
 def _selected(store: Store, scope: CompiledScope, home: Home | None) -> frozenset[str]:
@@ -449,6 +459,13 @@ def _selected(store: Store, scope: CompiledScope, home: Home | None) -> frozense
                 got = C.members_for(store, applied.files, scope.id, facts=facts)
             else:
                 ids = R.ids_files(applied.files) if applied is not None else None
+                if not _ids_files_read(spec) <= set(ids or ()):
+                    # A file no applied rules text holds would match nothing, and an ``except`` that
+                    # matches nothing lets everything in.
+                    raise RegionError(
+                        f"The scope {scope.id!r} selects by an ids file that no applied rules text holds, "
+                        "so its region cannot be computed: run edgewise rules apply with that file."
+                    )
                 got = C.select_members(store, spec, scope.labels, facts=facts, ids_files=ids)
     except L.LifecycleError as e:
         raise RegionError(

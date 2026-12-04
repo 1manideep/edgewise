@@ -304,7 +304,8 @@ def test_brief_search_anchor_through_a_pointer_says_so(atlas: Atlas) -> None:
         result = ew.brief("CSV export never finishes", session=ew.start())
         assert "Ticket:ATL-5" not in ids_of(result)
         if "Ticket:ATL-1" in ids_of(result):
-            assert redirect_line("Ticket:ATL-5", "Ticket:ATL-1", "Nov 15") in (result.message or "")
+            assert redirect_line("ATL-5", "ATL-1", "Nov 15") in result.text
+            assert result.message is None
 
 
 def test_why_says_which_cited_items_are_outdated_now(atlas: Atlas) -> None:
@@ -545,6 +546,44 @@ def test_follow_sync_reopens_when_the_head_moves(tmp_path: Path) -> None:
         finally:
             stay.close()
             follow.close()
+    finally:
+        s.stop()
+
+
+def test_a_served_link_follows_the_sync(tmp_path: Path) -> None:
+    """The MCP worker's walker opens with ``follow_sync``: a note the sync adds after the link was first used
+    is found on the same link, without restarting the server."""
+    from starlette.testclient import TestClient
+
+    from edgewise.mcp_server import Links, http_app, open_served
+    from tests.conftest import grant_file
+    from tests.test_mcp import Rpc
+    from tests.test_sync import World, grant
+
+    world = World(tmp_path)
+    world.write("export.md", "# Export design\nHow the export worker streams rows to CSV.")
+    s = world.syncer().start()
+    try:
+        s.sync_now()
+        g = grant(world)
+        with open_served(world.store, g, world.home) as ew:
+            assert ew.follow_sync
+        url = "/mcp/" + Links(world.home).add(grant_file(world.home, "reader", "open"))
+        with TestClient(http_app(world.store, world.home), base_url="http://127.0.0.1:7480") as client:
+            rpc = Rpc(client, url)
+            rpc(
+                "initialize",
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "t", "version": "0"},
+                },
+            )
+            assert "Doc:falcon.md" not in rpc.text("find", text="falcon rollout")
+            world.write("falcon.md", "# Falcon\nThe falcon rollout plan for dark mode.")
+            assert world.settle(s) == 1
+            after = rpc.text("find", text="falcon rollout dark mode").splitlines()
+            assert after[1].startswith("Doc:falcon.md | Falcon")
     finally:
         s.stop()
 
