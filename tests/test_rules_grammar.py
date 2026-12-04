@@ -13,8 +13,10 @@ What is pinned here:
 from __future__ import annotations
 
 import datetime as dt
+import re
 import time
 from collections.abc import Iterable
+from pathlib import Path
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -1589,3 +1591,44 @@ def test_there_is_no_way_to_write_or() -> None:
     err = r.parse_partial("keep tag a or tag b\n").diagnostics[0]
     assert err.code == "no-or"
     assert "union" in err.fix
+
+
+# The guide ----------------------------------------------------------------------------------------
+
+
+def _guide_blocks() -> list[str]:
+    guide = Path(__file__).resolve().parents[1] / "docs" / "rules.md"
+    return re.findall(r"```rules\n(.*?)```", guide.read_text(encoding="utf-8"), flags=re.DOTALL)
+
+
+def test_every_rules_example_in_the_guide_parses_prints_back_and_passes_the_checker() -> None:
+    blocks = _guide_blocks()
+    assert len(blocks) >= 25
+    for block in blocks:
+        result = r.check_text(block)
+        assert result.ok, f"{block}\n{result.format()}"
+        program = r.parse(block)
+        assert r.parse(r.format_program(program)) == program
+
+
+def test_the_guide_shows_every_statement_and_every_selector() -> None:
+    text = "\n".join(_guide_blocks())
+    program = r.parse(text)
+    heads = {r.print_statement(s).split(" ", 1)[0] for s in program.statements}
+    assert heads >= set(r.STATEMENT_WORDS) - {"agent"}
+    kinds = {type(s).__name__ for s in program.statements}
+    assert {"AgentSees", "AgentLimits", "AgentLens", "AgentMemory", "RedirectAlong", "Redirect"} <= kinds
+    used = {type(sel).__name__ for stmt in program.statements for sel in r._selectors_of(stmt)}
+    assert {
+        "SelAll",
+        "SelFolder",
+        "SelTag",
+        "SelProject",
+        "SelLabel",
+        "SelBadge",
+        "SelId",
+        "SelIdsFrom",
+        "SelImport",
+        "SelDate",
+        "SelWhere",
+    } <= used

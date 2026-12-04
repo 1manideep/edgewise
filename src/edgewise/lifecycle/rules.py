@@ -2634,7 +2634,7 @@ def _kind_fix(types: set[str], prop: str) -> str:
     return "compare a value of the property's kind"
 
 
-_LIFE_MSG = "`keep` always beats `outdated` on the same items, so the `outdated` line would do nothing"
+_LIFE_MSG = "`keep` and `outdated` on the same items: the later line wins, so the earlier one does nothing"
 
 
 def _contradictions(stmt: Statement) -> list[tuple[tuple[str, ...], str, str]]:
@@ -2829,7 +2829,7 @@ def widening(previous: Program | None, current: Program) -> tuple[Widening, ...]
                     n,
                     False,
                     text,
-                    f"line {n} lets `{st.agent}` see more than before (`{text}`)",
+                    f"this line lets `{st.agent}` see more than before",
                 )
             )
     for text, (n, st) in old_text.items():
@@ -2887,7 +2887,7 @@ def widening(previous: Program | None, current: Program) -> tuple[Widening, ...]
                     n,
                     False,
                     text,
-                    f"line {n} removes the tag `{st.tag}`, which a rule denies by",
+                    f"this line removes the tag `{st.tag}`, which a rule denies by",
                 )
             )
     before, after = _effective_limits(old), _effective_limits(current)
@@ -2910,7 +2910,7 @@ def widening(previous: Program | None, current: Program) -> tuple[Widening, ...]
                     line,
                     False,
                     f"{agent} {name} {value}",
-                    f"line {line} raises `{name}` for `{agent}` from {prior} to {value}",
+                    f"this line raises `{name}` for `{agent}` from {prior} to {value}",
                 )
             )
     out.sort(key=lambda w: (w.removed, w.line, w.kind))
