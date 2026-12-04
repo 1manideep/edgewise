@@ -33,7 +33,8 @@ This file proves it changes no answer:
    outdated with no successor, a fenced one; live and history searches), reads byte for byte as the
    walker with the reference index, and fuses by the same path.
 5. **It reads the postings.** Once built, a find on a region whose text the postings vouch for sends Relate
-   no full-text statement at all, and an arm they cannot vouch for still answers, from Relate.
+   no full-text statement at all, and an arm they cannot vouch for still answers, from Relate. The build
+   asks Relate about an arm's characters in one round, however many blocks it tokenizes.
 
 What this cannot prove: how Relate cuts a character in a neighbourhood that neither the probe nor this file
 holds. ``region_index._Chars`` asks the running Relate about every character a text or a query holds, so
@@ -624,6 +625,37 @@ def test_another_analyzer_keeps_every_arm_in_relate() -> None:
     finally:
         new.close()
         ref.close()
+
+
+def test_an_arm_asks_relate_about_its_characters_in_one_round() -> None:
+    """A round of the character probe costs about as much for one new character as for thousands, so the
+    build asks Relate about every character of an arm before its first block, not again in each block that
+    brings new ones (at OA 100k that was 154 rounds, about 10 s of the first find); the rows stay the
+    reference's."""
+    scripts = ["".join(map(chr, range(start, start + 8))) for start in (0x3B1, 0x436, 0x3042)]
+    docs = [
+        {
+            "id": f"Doc:{i:05d}",
+            "props": {"title": f"ab {scripts[i // 1000][i % 8] * 2} cd w{i % 7}", "body": None},
+        }
+        for i in range(3000)
+    ]
+    chars = region_index._Chars()
+    with (
+        mock.patch.object(region_index, "_CHARS", chars),
+        mock.patch.object(region_index, "_BLOCK", 1000),
+        mock.patch.object(chars, "_learn", wraps=chars._learn) as learn,
+    ):
+        new, ref = _pair({"Ticket": [], "Doc": docs, "Decision": []}, None)
+        try:
+            for terms in (["w3"], ["ab"], ["cd", "w1"], [scripts[0][2] * 2]):
+                got = _rows(lambda: new.keyword("Doc", "title", terms, 50))  # noqa: B023
+                assert got == _rows(lambda: ref.keyword("Doc", "title", terms, 50)), terms  # noqa: B023
+            assert ("Doc", "title") in new._postings
+        finally:
+            new.close()
+            ref.close()
+    assert learn.call_count == 1  # one round for the arm's characters; the query words held none new
 
 
 def test_an_arm_the_postings_cannot_vouch_for_answers_from_relate() -> None:

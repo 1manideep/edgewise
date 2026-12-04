@@ -642,6 +642,19 @@ class Postings:
         be vouched for (it is not text, or it holds a character the running Relate was not seen to treat as
         ``_Chars`` says)."""
         n = len(ids)
+        # every character the lowercased texts hold, asked of Relate in one round before any block (a round
+        # costs about the same for one new character as for thousands)
+        seen: set[str] = set()
+        for value in values:
+            parts = _texts(value)
+            if parts is None:
+                return None
+            text = " ".join(parts)
+            if not text.isascii():
+                seen.update(text.lower())
+        if not _CHARS.certify(_ASCII_LOWER | seen):
+            return None
+        pattern = _CHARS.pattern()
         vocab: dict[str, int] = {}
         code_of: dict[str, int] = {}  # token -> term number, -1 for a stopword
         # per block, one entry per (term, member) that holds it, by term then member: term, member, count
@@ -649,18 +662,10 @@ class Postings:
         lengths = np.zeros(n, dtype=np.int64)
         for lo in range(0, n, _BLOCK):
             lowered: list[str] = []
-            seen: set[str] = set()
             for value in values[lo : lo + _BLOCK]:
                 parts = _texts(value)
-                if parts is None:
-                    return None
-                text = " ".join(parts).lower()
-                if not text.isascii():
-                    seen.update(text)
-                lowered.append(text)
-            if not _CHARS.certify(_ASCII_LOWER | seen):
-                return None
-            pattern = _CHARS.pattern()  # a character's class never changes, so earlier blocks agree with it
+                assert parts is not None  # the first pass returned on any value that is not text
+                lowered.append(" ".join(parts).lower())
             tokens = [pattern.findall(text) for text in lowered]
             flat = list(itertools.chain.from_iterable(tokens))
             for token in set(flat).difference(code_of):
