@@ -223,13 +223,14 @@ def check_books(c: TileCache, budget: int) -> None:
     all it holds is one tile's (the one in use is never dropped)."""
     kept_bytes = sum(k.nbytes for k in c.kept.values())
     dec_bytes = sum(k.dec_bytes for k in c.kept.values())
-    assert c.held == sum(x.est for x in c.live.values()) + kept_bytes + dec_bytes
+    facts_bytes = sum(f.nbytes for f in c.facts.values())  # field values kept for counts
+    assert c.held == sum(x.est for x in c.live.values()) + kept_bytes + dec_bytes + facts_bytes
     for k in c.kept.values():
         assert k.dec_bytes == sum(len(r) for r in k.dec.values()) * ENTRY_BYTES
         assert all(k.dec.values()), "an empty row is never kept decoded"
     assert set(c.hot) == {t for t, k in c.kept.items() if k.dec}
     assert all(c.hot[t] is c.kept[t] for t in c.hot)
-    assert c.held <= budget or len(set(c.live) | set(c.kept) | set(c.hot)) == 1
+    assert c.held <= budget or len(set(c.live) | set(c.kept) | set(c.hot) | set(c.facts)) == 1
     assert c.peak >= c.held
 
 
