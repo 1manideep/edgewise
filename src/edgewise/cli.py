@@ -113,6 +113,10 @@ HomeOpt = Annotated[
     Path | None, typer.Option("--home", help="State folder (default $EDGEWISE_HOME or ./.edgewise).")
 ]
 StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
+AsOfOpt = Annotated[
+    str | None,
+    typer.Option("--as-of", help="Read the lifecycle as of this date or instant, like 2026-11-03."),
+]
 WidenRegionOpt = Annotated[
     bool,
     typer.Option(
@@ -1022,27 +1026,33 @@ def serve(
             "edgewise.example.com or 192.168.1.20:7480 (repeatable). Any other Host gets 421."
         ),
     ] = None,
+    as_of: AsOfOpt = None,
     home: HomeOpt = None,
 ) -> None:
-    """Serve the Edgewise tools over MCP: stdio for one grant, or HTTP with one link per grant."""
+    """Serve the Edgewise tools over MCP: stdio for one grant, or HTTP with one link per grant.
+
+    The tool list carries `history` when the store holds lifecycle facts, and `propose` on a grant issued
+    with --propose. --as-of pins the date the lifecycle is read at, for a demo or a bench run."""
     from .mcp_server import http_app, serve_stdio
 
     h = Home(home)
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
+    if as_of is not None:
+        _instant(as_of)  # a bad date is refused here, in a sentence, not at the first call
     if not http:
         if grant is None:
             _fail("Pass --grant with the grant file to serve over stdio.")
         try:
-            serve_stdio(store, grant, h)
+            serve_stdio(store, grant, h, as_of=as_of)
         except GrantError as e:
             _fail(str(e))
         return
     import uvicorn
 
     try:
-        app_ = http_app(store, h, allowed_hosts=allowed_host)
+        app_ = http_app(store, h, allowed_hosts=allowed_host, as_of=as_of)
     except HostsError as e:
         _fail(str(e))
     typer.echo(
@@ -1056,6 +1066,7 @@ def serve(
 def brief_hook(
     store: Annotated[Path, typer.Option(help="The .rl store.")] = Path("data/demo.rl"),
     grant: Annotated[Path | None, typer.Option(help="A grant file that allows brief.")] = None,
+    as_of: AsOfOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
@@ -1070,7 +1081,7 @@ def brief_hook(
         _fail("Pass --grant with a grant file issued with --brief.")
     try:
         payload = json.loads(sys.stdin.read() or "{}")
-        with Edgewise.open(shipped(store), grant=Grant.load(grant), home=Home(home)) as ew:
+        with Edgewise.open(shipped(store), grant=Grant.load(grant), home=Home(home), as_of=as_of) as ew:
             out = hook_output(ew, payload if isinstance(payload, dict) else {})
     except Exception as e:  # a hook that fails must not stop the prompt
         typer.echo(f"edgewise brief-hook: {type(e).__name__}: {e}", err=True)
@@ -1786,10 +1797,6 @@ def demo(
 # same log entries and receipts. A refusal prints the library's own sentence and exits 1; nothing here
 # prints a traceback for a refusal, and nothing names an item the owner did not name himself.
 
-AsOfOpt = Annotated[
-    str | None,
-    typer.Option("--as-of", help="Read the lifecycle as of this date or instant, like 2026-11-03."),
-]
 MARK_WORDS = ("outdated", "live", "expires", "badge", "tag")
 BADGES = ("truth", "verified", "draft", "decision")
 

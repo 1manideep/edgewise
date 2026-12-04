@@ -542,3 +542,65 @@ def test_memory_show_and_clear_per_agent(run: Run, store: Path, home: Path, atl:
     assert run("memory", "show", "mira") == "mira remembers nothing.\n"
     assert run("memory", "show", "dex").startswith(r.id)  # another agent's memory is untouched
     assert run("memory", "clear", "dex", store_opt=False) == "dex: 1 remembered region cleared.\n"
+
+
+# --as-of -----------------------------------------------------------------------------------------------
+
+
+def test_serve_passes_as_of_to_both_transports_and_refuses_a_bad_date(store: Path, home: Path) -> None:
+    runner = CliRunner()
+    base = ["serve", "--store", str(store), "--home", str(home)]
+    bad = runner.invoke(app, [*base, "--as-of", "yesterday", "--http"])
+    assert bad.exit_code == 1
+    assert bad.output.startswith("--as-of: 'yesterday' is not a date like 2026-11-03")
+    seen: list[Any] = []
+    stop = RuntimeError("stop before serving")
+
+    def stdio(*args: Any, **kwargs: Any) -> None:
+        seen.append(("stdio", kwargs["as_of"]))
+
+    def http(*args: Any, **kwargs: Any) -> Any:
+        seen.append(("http", kwargs["as_of"]))
+        raise stop
+
+    with (
+        mock.patch("edgewise.mcp_server.serve_stdio", stdio),
+        mock.patch("edgewise.mcp_server.http_app", http),
+    ):
+        assert runner.invoke(app, [*base, "--grant", "g.token", "--as-of", "2026-12-01"]).exit_code == 0
+        out = runner.invoke(app, [*base, "--http", "--as-of", "2026-12-01T09:00:00Z"])
+        assert out.exception is stop
+        runner.invoke(app, [*base, "--http"])
+    assert seen == [("stdio", "2026-12-01"), ("http", "2026-12-01T09:00:00Z"), ("http", None)]
+
+
+def test_brief_hook_reads_the_lifecycle_as_of_a_date(store: Path, home: Path, tmp_path: Path) -> None:
+    scope = tmp_path / "atl.toml"
+    scope.write_text(ATL_SCOPE)
+    g = grant_for_store(Home(home), store, agent="quinn", scope_path=scope, ttl_seconds=600, brief=True)
+    file = Home(home).grant_path(g.agent, g.scope_id, g.store_id)
+    opened: list[Any] = []
+    real = __import__("edgewise.walker", fromlist=["Edgewise"]).Edgewise.open
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        opened.append(kwargs.get("as_of"))
+        return real(*args, **kwargs)
+
+    with mock.patch("edgewise.walker.Edgewise.open", spy):
+        out = CliRunner().invoke(
+            app,
+            [
+                "brief-hook",
+                "--store",
+                str(store),
+                "--grant",
+                str(file),
+                "--home",
+                str(home),
+                "--as-of",
+                AS_OF,
+            ],
+            input=json.dumps({"prompt": "What blocks the CSV export?"}),
+        )
+    assert out.exit_code == 0, out.output
+    assert opened == [AS_OF]
