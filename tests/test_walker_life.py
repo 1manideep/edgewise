@@ -304,7 +304,8 @@ def test_brief_search_anchor_through_a_pointer_says_so(atlas: Atlas) -> None:
         result = ew.brief("CSV export never finishes", session=ew.start())
         assert "Ticket:ATL-5" not in ids_of(result)
         if "Ticket:ATL-1" in ids_of(result):
-            assert redirect_line("Ticket:ATL-5", "Ticket:ATL-1", "Nov 15") in (result.message or "")
+            assert redirect_line("ATL-5", "ATL-1", "Nov 15") in result.text
+            assert result.message is None
 
 
 def test_why_says_which_cited_items_are_outdated_now(atlas: Atlas) -> None:
