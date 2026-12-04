@@ -884,7 +884,7 @@ def test_find_on_every_dev_question_is_the_reference_find(v2_store_path: Path, t
             grant = grant_for_store(
                 home,
                 v2_store_path,
-                agent=f"k1-{mode}",
+                agent=f"find-{mode}",
                 scope_path=ROOT / "bench" / "v2" / f"scope-{name}.toml",
                 ttl_seconds=600,
             )
@@ -896,7 +896,7 @@ def test_find_on_every_dev_question_is_the_reference_find(v2_store_path: Path, t
                 for q in questions:
                     for fusion in ("auto", "python"):
                         ew.fusion = fusion
-                        found = ew.find(q.question, session=ew.start(client="k1"))
+                        found = ew.find(q.question, session=ew.start(client="find-scale"))
                         fused = ew._fuse(ew._plan(q.question, labels), 100)
                         exact = hashlib.sha256(
                             json.dumps([[i, s.hex()] for i, s in fused]).encode()
@@ -936,7 +936,7 @@ WORDS = [
 def outdated_pair(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Edgewise, Edgewise]]:
     """Atlas with ATL-5 replaced by ATL-1, ATL-2 outdated with no successor and the design doc fenced: one
     walker on the reference index, one on the postings."""
-    root = tmp_path_factory.mktemp("k1-atlas")
+    root = tmp_path_factory.mktemp("find-atlas")
     path = build_store(root / "w.rl")
     scope_path = root / "atl.toml"
     scope_path.write_text(ATL_SCOPE)
@@ -947,7 +947,7 @@ def outdated_pair(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Ed
     lifecycle.mark(home, sid, "Ticket:ATL-2", "status", "outdated", op="set", at="")
     leaks.plant_life(path, [LifeCanary("fence", (), (), (), (), (), fenced=("Doc:docs/export.md",))])
     walkers = []
-    for agent in ("k1-reference", "k1-postings"):
+    for agent in ("find-reference", "find-postings"):
         grant = grant_for_store(home, path, agent=agent, scope_path=scope_path, ttl_seconds=600, brief=True)
         walkers.append(
             Edgewise.open(path, grant=grant, home=home, embedder=HashEmbedder(DIMS), as_of="2026-12-01")
@@ -991,7 +991,7 @@ def test_a_find_sends_relate_no_full_text_statement(store_path: Path, tmp_path: 
 
     home = Home(tmp_path / "home")
     grant = grant_for_store(
-        home, store_path, agent="k1", scope_path=ROOT / "scopes" / "open.toml", ttl_seconds=600
+        home, store_path, agent="find-scale", scope_path=ROOT / "scopes" / "open.toml", ttl_seconds=600
     )
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
         ew.find("export times out")  # builds what it needs
