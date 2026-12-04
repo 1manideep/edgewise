@@ -5,16 +5,28 @@ agent's text, and the trace routes are served on ``host`` and ``demo``."""
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from starlette.testclient import TestClient
 
-from edgewise import Edgewise, Home, durable, grant_for_store, sync
-from edgewise.mcp_server import Links
-from tests.conftest import SCOPES, walker
+from edgewise import Edgewise, EdgewiseError, Home, Store, durable, grant_for_store, region, sync
+from edgewise.grants import GrantError
+from edgewise.lifecycle import compile as compile_
+from edgewise.mcp_server import UNAVAILABLE, Links, agent_sentence, http_app
+from edgewise.region import RegionError
+from edgewise.store import StoreError
+from edgewise.walker import EdgewiseUnavailable
+from tests.conftest import SCOPES, build_store, grant_file, scope, walker
 from tests.scripted import node_ids
+from tests.test_mcp import Rpc, session_in
 
 # S1: a replaced file must be seen even when its stat says nothing changed --------------------------------
 
@@ -116,3 +128,248 @@ def _found(ew: Edgewise) -> list[str]:
     from edgewise.render import render
 
     return node_ids(render(ew.find("export CSV worker queue login")))
+
+
+# A3: every error an agent can read is one fixed sentence ---------------------------------------------------
+
+ID = re.compile(r"\b[A-Z][A-Za-z]+:[\w./-]+")
+AS_OF = "2026-12-01T00:00:00Z"
+FENCE = {
+    "id": "fence-test",
+    "selector": "label Person",
+    "origin": "home",
+    "items": ["Person:ana", "Person:kofi"],
+}
+
+
+def assert_plain(text: str, *, own: str = "") -> None:
+    """No count, no path, no id: nothing in ``text`` but words (``own`` is what the agent itself sent)."""
+    heard = text.replace(own, "") if own else text
+    assert not re.search(r"\d", heard), heard
+    assert "/" not in heard, heard
+    assert "\\" not in heard, heard
+    assert not ID.search(heard), heard
+    for word in ("ATL", "Ana", "test-store"):
+        assert word not in heard, heard
+
+
+def _link(home: Home, store_path: Path, links: Links, scope: str = "open") -> tuple[str, Path]:
+    agent = f"web-{scope}"
+    grant_for_store(home, store_path, agent=agent, scope_path=SCOPES / f"{scope}.toml", ttl_seconds=600)
+    file = grant_file(home, agent, scope)
+    return "/mcp/" + links.add(file), file
+
+
+@dataclass
+class Served:
+    store: Path
+    home: Home
+    links: Links
+    client: TestClient
+    rpc: Rpc
+    grant: Path
+
+
+@pytest.fixture
+def served(tmp_path: Path) -> Iterator[Served]:
+    """A fresh store with one link on the ``open`` scope, served over HTTP, and a client for it."""
+    store = build_store(tmp_path / "w.rl")
+    home = Home(tmp_path / "home")
+    links = Links(home)
+    path, file = _link(home, store, links)
+    with TestClient(http_app(store, home), base_url="http://127.0.0.1:7480") as client:
+        yield Served(store, home, links, client, Rpc(client, path), file)
+
+
+def _error(rpc: Rpc, name: str = "find", **args: Any) -> str:
+    out = rpc.tool(name, **args)
+    assert out["isError"], out
+    text = str(out["content"][0]["text"])
+    assert text.startswith(f"Error executing tool {name}: "), text
+    return text
+
+
+def _fence_without_narrowing(store: Path) -> None:
+    with Store.open(store, read_only=False) as writer:
+        writer.add_fences([FENCE])
+
+
+def test_a_link_the_owner_removed_is_told_a_plain_404(served: Served) -> None:
+    served.links.remove(next(iter(served.links._read()))[:12])
+    assert served.rpc.raw("tools/call", {"name": "find", "arguments": {"text": "export"}}).status_code == 404
+    gone = served.client.post("/mcp/" + "x" * 32, json={})
+    assert gone.status_code == 404
+    assert gone.json() == {"error": "Not found."}
+
+
+def test_a_link_removed_between_the_gate_and_the_call_is_told_one_sentence(
+    served: Served, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = Links.grant_for
+    calls = {"n": 0}
+
+    def once(self: Links, secret: str) -> Path | None:
+        calls["n"] += 1
+        return real(self, secret) if calls["n"] == 1 else None  # the gate saw it, the call does not
+
+    monkeypatch.setattr(Links, "grant_for", once)
+    text = _error(served.rpc, text="export")
+    assert text == "Error executing tool find: This link is no longer valid."
+    assert_plain(text)
+
+
+def test_a_region_a_fence_has_outrun_is_told_without_its_count_or_path(
+    served: Served, caplog: pytest.LogCaptureFixture
+) -> None:
+    _fence_without_narrowing(
+        served.store
+    )  # what ``fence add`` leaves: the stored region shows two fenced items
+    with caplog.at_level(logging.DEBUG):
+        text = _error(served.rpc, text="export")
+        again = _error(served.rpc, text="export")  # and the next call, and every one after, says the same
+    assert text == again == f"Error executing tool find: {UNAVAILABLE['region']}"
+    assert_plain(text)
+    assert "refresh" in text, "the agent is told why, and that the owner has the next step"
+    _assert_log_is_plain(caplog)
+
+
+def test_a_fenced_start_is_refused_like_a_missing_one(tmp_path: Path) -> None:
+    store = build_store(tmp_path / "w.rl")
+    _fence_without_narrowing(store)
+    region.add(store, [SCOPES / "open.toml"])  # narrows: nothing joins, the two fenced items leave
+    home = Home(tmp_path / "home")
+    links = Links(home)
+    path, _ = _link(home, store, links)
+    with TestClient(http_app(store, home), base_url="http://127.0.0.1:7480") as client:
+        rpc = Rpc(client, path)
+        sid = session_in(rpc.text("find", text="export"))
+        fenced = _error(rpc, "walk", node="Person:ana", session=sid)
+        missing = _error(rpc, "walk", node="Person:zed", session=sid)
+        assert fenced.replace("Person:ana", "X") == missing.replace("Person:zed", "X")
+        assert_plain(fenced, own="Person:ana")
+        for tool, args in (("path", {"from_id": "Person:kofi", "to_id": "Ticket:ATL-1"}),):
+            text = _error(rpc, tool, session=sid, **args)
+            assert_plain(text, own="Person:kofi")
+
+
+def test_a_missing_store_is_told_one_sentence(served: Served, caplog: pytest.LogCaptureFixture) -> None:
+    served.store.unlink()
+    with caplog.at_level(logging.DEBUG):
+        text = _error(served.rpc, text="export")
+    assert text == f"Error executing tool find: {UNAVAILABLE['store']}"
+    assert_plain(text)
+    _assert_log_is_plain(caplog)
+
+
+@pytest.mark.parametrize("damage", ["garbage", "gone", "wrong store"])
+def test_a_bad_grant_is_told_one_sentence_and_never_its_path(
+    served: Served, caplog: pytest.LogCaptureFixture, damage: str
+) -> None:
+    if damage == "garbage":
+        served.grant.write_text("{ not a grant")
+    elif damage == "gone":
+        served.grant.unlink()
+    else:
+        served.grant.write_text(served.grant.read_text().replace("test-store", "other-store"))
+    with caplog.at_level(logging.DEBUG):
+        text = _error(served.rpc, text="export")
+    assert text == f"Error executing tool find: {UNAVAILABLE['grant']}"
+    assert_plain(text)
+    assert str(served.grant) not in caplog.text
+    assert served.grant.name not in caplog.text
+
+
+def test_an_internal_error_is_told_one_sentence_and_logged_by_class_only(
+    served: Served, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    secret = "Ticket:ATL-1 /Users/someone/secret.rl 4242 Ana"
+
+    def boom(self: Edgewise, *a: Any, **k: Any) -> Any:
+        raise RuntimeError(secret)
+
+    monkeypatch.setattr(Edgewise, "find", boom)
+    with caplog.at_level(logging.DEBUG):
+        text = _error(served.rpc, text="export")
+    assert text == f"Error executing tool find: {UNAVAILABLE['internal']}"
+    assert_plain(text)
+    assert "RuntimeError" in caplog.text, "the owner's log names the class"
+    _assert_log_is_plain(caplog, also=secret.split())
+
+
+def test_arguments_that_do_not_fit_are_told_by_parameter_only(served: Served) -> None:
+    text = _error(served.rpc, text=12345)
+    assert text == "Error executing tool find: The arguments do not fit this tool. Check text."
+    assert_plain(text)
+    assert (
+        _error(served.rpc, "walk")
+        == "Error executing tool walk: The arguments do not fit this tool. Check node."
+    )
+
+
+def test_every_error_class_maps_to_a_plain_sentence() -> None:
+    cases: list[BaseException] = [
+        GrantError("/home/x/grants/a.token is not a valid grant file"),
+        RegionError("The region r@81c0 keeps 3 of its items out. Run: edgewise region refresh --store /x.rl"),
+        StoreError("cannot open /x/y.rl"),
+        FileNotFoundError(2, "No such file", "/x/y.rl"),
+        PermissionError("/x"),
+        sqlite3.OperationalError("database is locked: 12 rows"),
+        ValueError("Ticket:ATL-1 is fenced"),
+        KeyError("Person:ana"),
+        EdgewiseUnavailable("3 items at /x", "region"),
+        EdgewiseUnavailable("3 items at /x", "no such kind"),
+    ]
+    for exc in cases:
+        assert_plain(agent_sentence(exc))
+    for sentence in UNAVAILABLE.values():
+        assert_plain(sentence)
+    assert agent_sentence(EdgewiseError("Nothing matched.")) == "Nothing matched."
+
+
+def _assert_log_is_plain(caplog: pytest.LogCaptureFixture, also: list[str] | None = None) -> None:
+    """Nothing the server logs while it refuses names an item, a path or what the error said."""
+    for needle in ("ATL-", "Person:", "test-store", "w.rl", "/Users/", "keeps", "items out", *(also or [])):
+        assert needle not in caplog.text, needle
+
+
+# rules apply: a fence that reaches a stored region narrows it at once ---------------------------------
+
+
+def test_rules_apply_narrows_the_stored_regions_so_links_keep_serving(tmp_path: Path) -> None:
+    store = build_store(tmp_path / "w.rl")
+    home = Home(tmp_path / "home")
+    links = Links(home)
+    path, _ = _link(home, store, links)
+    with TestClient(http_app(store, home), base_url="http://127.0.0.1:7480") as client:
+        rpc = Rpc(client, path)
+        before = rpc.text("find", text="Ana Lindqvist")
+        assert "Person:ana" in before
+    with Store.open(store, read_only=False) as writer:
+        done = compile_.apply(
+            writer, home, {"home": "private label Person\n"}, scopes=[scope("open")], as_of=AS_OF
+        )
+        assert done.fences_written
+        assert len(done.preview.narrowed) >= 1
+        assert not done.needs_refresh, "a fence that only grew needs no refresh"
+        assert "at once" in done.preview.report()
+        assert "region refresh" not in done.preview.report()
+    with TestClient(http_app(store, home), base_url="http://127.0.0.1:7480") as client:
+        after = Rpc(client, path).text("find", text="Ana Lindqvist")
+        assert "Person:ana" not in after
+        assert "Person:kofi" not in after
+    again = compile_.apply
+    with Store.open(store, read_only=False) as writer:
+        assert (
+            again(writer, home, {"home": "private label Person\n"}, scopes=[scope("open")]).preview.narrowed
+            == ()
+        )
+
+
+def test_rules_apply_still_says_so_when_a_lifted_fence_needs_a_refresh(tmp_path: Path) -> None:
+    store = build_store(tmp_path / "w.rl")
+    home = Home(tmp_path / "home")
+    with Store.open(store, read_only=False) as writer:
+        compile_.apply(writer, home, {"home": "private label Person\n"}, scopes=[scope("open")], as_of=AS_OF)
+        lifted = compile_.apply(writer, home, {"home": ""}, widen=True, scopes=[scope("open")], as_of=AS_OF)
+        assert lifted.needs_refresh
+        assert "then run `edgewise region refresh`" in lifted.preview.report()

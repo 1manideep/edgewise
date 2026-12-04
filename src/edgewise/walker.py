@@ -166,6 +166,16 @@ class EdgewiseError(Exception):
     """A refused or invalid request. The message is one plain sentence an agent can act on."""
 
 
+class EdgewiseUnavailable(EdgewiseError):
+    """The walker cannot serve now, for a reason only its owner can fix (a region a fence has outrun, a
+    store it cannot open, damaged settings). The message is for the owner, and may hold a count or a path;
+    ``kind`` names the cause; a server tells an agent one fixed sentence per kind, never the message."""
+
+    def __init__(self, message: str, kind: str) -> None:
+        self.kind = kind
+        super().__init__(message)
+
+
 class EdgewiseDenied(EdgewiseError):
     """Ratchet refused the call."""
 
@@ -447,13 +457,14 @@ class Edgewise:
         try:
             region, members = open_region(store, scope)
         except RegionError as e:
-            raise EdgewiseError(str(e)) from e
+            raise EdgewiseUnavailable(str(e), "region") from e
         embedder = self._embedder_in or embedder_for(
             store.meta.embedding_model, int(store.meta.embedding_dimensions)
         )
         if embedder.model_name != store.meta.embedding_model:
-            raise EdgewiseError(
-                f"This store was embedded with {store.meta.embedding_model}, not {embedder.model_name}."
+            raise EdgewiseUnavailable(
+                f"This store was embedded with {store.meta.embedding_model}, not {embedder.model_name}.",
+                "store",
             )
         fenced = store.fenced_ids() & members
         self.store = store
@@ -1970,7 +1981,7 @@ class Edgewise:
         except lifecycle.LifecycleLogError:
             raise EdgewiseError(LIFE_LOG_FAILS) from None
         except lifecycle.LifecycleError as e:
-            raise EdgewiseError(str(e)) from None
+            raise EdgewiseUnavailable(str(e), "lifecycle") from None
         spent = self._record(s, "propose", [node], [], self._mark(s), False)
         self._receipt_extra = lifecycle.receipt_fields(fact)
         return FindResult(
@@ -2198,7 +2209,7 @@ def _load_settings(home: Home) -> Settings:
     try:
         return config.load(home=home.root)
     except config.SettingsError as e:
-        raise EdgewiseError(f"The settings do not check out: {e}") from None
+        raise EdgewiseUnavailable(f"The settings do not check out: {e}", "settings") from None
 
 
 def _check_text(text: str, empty: str) -> None:
@@ -2309,6 +2320,7 @@ __all__ = [
     "Edgewise",
     "EdgewiseDenied",
     "EdgewiseError",
+    "EdgewiseUnavailable",
     "Session",
     "Step",
     "cosine01",
