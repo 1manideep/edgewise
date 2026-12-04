@@ -364,7 +364,8 @@ def test_facts_over_the_cap_are_refused_with_a_clear_error_and_nothing_written(
         def over(self: Store, cypher: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
             if "CREATE (f:EwFact)" in cypher:
                 raise relate.DataError(
-                    "This statement tried to commit a single WAL record of at least 256 MB. ... per-commit WAL payload cap"
+                    "This statement tried to commit a single WAL record of at least 256 MB; "
+                    "the per-commit WAL payload cap is 256 MB"
                 )
             return real(self, cypher, params)
 
