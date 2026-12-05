@@ -300,7 +300,7 @@ token = Broker(secret=store_secret).issue(
         tool_name_caveat(r"^(find|neighbors|next_hop|path|why|begin|end)$"),
         resource_caveat(re.escape(f"edgewise://{store_id}")),
         arg_constraint_caveat("scope", equals=scope_id),
-        max_depth_caveat(0),            # no delegation to sub-agents for now
+        max_depth_caveat(0),  # no delegation to sub-agents for now
     ],
     ttl_seconds=ttl,
 )
@@ -315,7 +315,9 @@ token = Broker(secret=store_secret).issue(
 decision = broker.authorize(
     token,
     presenting_identity=agent_identity,
-    proposed_tool_call=ProposedToolCall(tool_name=name, args=args_with_scope, resource=f"edgewise://{store_id}"),
+    proposed_tool_call=ProposedToolCall(
+        tool_name=name, args=args_with_scope, resource=f"edgewise://{store_id}"
+    ),
 )
 ```
 - `args_with_scope` always contains `scope` set by the server from the grant, never from the agent. The `arg_constraint_caveat` then proves the token was issued for that scope.
@@ -441,10 +443,29 @@ ew.end(s) -> SessionSummary
 
 **Views (pydantic models, also the MCP output schemas)**
 ```python
-class NodeView(BaseModel):  id: str; label: str; title: str; props: dict[str, Any]
-class EdgeView(BaseModel):  type: str; direction: Literal["out", "in"]; node: NodeView; score: float | None
-class PathView(BaseModel):  nodes: list[NodeView]; edges: list[tuple[str, str, str]]   # (from_id, type, to_id)
-class Budget(BaseModel):    hops_left: int; items_left: int; chars_left: int
+class NodeView(BaseModel):
+    id: str
+    label: str
+    title: str
+    props: dict[str, Any]
+
+
+class EdgeView(BaseModel):
+    type: str
+    direction: Literal["out", "in"]
+    node: NodeView
+    score: float | None
+
+
+class PathView(BaseModel):
+    nodes: list[NodeView]
+    edges: list[tuple[str, str, str]]  # (from_id, type, to_id)
+
+
+class Budget(BaseModel):
+    hops_left: int
+    items_left: int
+    chars_left: int
 ```
 Every tool response includes `budget` and `session_id`.
 

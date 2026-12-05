@@ -553,13 +553,13 @@ worked before.
 ```python
 from edgewise.lifecycle import rules
 
-program = rules.parse(text)                  # raises RulesError listing every problem
-result = rules.parse_partial(text)           # keeps the good lines, lists the problems
+program = rules.parse(text)  # raises RulesError listing every problem
+result = rules.parse_partial(text)  # keeps the good lines, lists the problems
 checked = rules.check(program, rules.CheckOptions(schema=schema, known_tags=tags, previous=in_force))
-for d in checked.diagnostics:                # severity, code, line, col, end_col, message, fix
+for d in checked.diagnostics:  # severity, code, line, col, end_col, message, fix
     print(d)
-text = rules.format_program(program)         # canonical text, one output line per input line
-rules.widening(in_force, program)            # what applying this file would widen
+text = rules.format_program(program)  # canonical text, one output line per input line
+rules.widening(in_force, program)  # what applying this file would widen
 ```
 
 The syntax tree is made of frozen dataclasses. Every node has a `span` (line, column, end column) that is left
@@ -571,11 +571,11 @@ The part that applies the rules:
 ```python
 from edgewise.lifecycle import compile, rules, select
 
-facts = rules.evaluate(applied, region, facts_by_member, as_of)   # the resolver calls this per region
-scopes = compile.compile_scopes(files, schema)                    # agent -> CompiledRules (.text is the file)
+facts = rules.evaluate(applied, region, facts_by_member, as_of)  # the resolver calls this per region
+scopes = compile.compile_scopes(files, schema)  # agent -> CompiledRules (.text is the file)
 members = compile.members_for(store, files, "claude", facts=compile.owner_facts(store, home))
-pv = compile.preview(store, home, files, scopes=stored_scopes)   # writes nothing; pv.report() for people
-done = compile.apply(store, home, files, widen=False)             # raises compile.Widens(preview) on widening
-compile.undo(store, home, widen=True)                             # back to the text before the last apply
-files = compile.adopt(files, "folder:Work")                       # held folder lines into the home file
+pv = compile.preview(store, home, files, scopes=stored_scopes)  # writes nothing; pv.report() for people
+done = compile.apply(store, home, files, widen=False)  # raises compile.Widens(preview) on widening
+compile.undo(store, home, widen=True)  # back to the text before the last apply
+files = compile.adopt(files, "folder:Work")  # held folder lines into the home file
 ```
