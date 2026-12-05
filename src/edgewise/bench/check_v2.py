@@ -168,7 +168,7 @@ class World:
             if label == "Project":
                 continue
             forms.add(key)  # 6.4 item 1
-            if label == "Commit":  # item 4
+            if label == "Commit" and re.fullmatch(r"[0-9a-f]{7,40}", key):  # item 4, amendment 12
                 for n in (7, 8, 9):
                     if n < len(key) and not any(c.startswith(key[:n]) for c in crew_shas):
                         forms.add(key[:n])
