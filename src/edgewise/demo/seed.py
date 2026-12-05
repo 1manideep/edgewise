@@ -16,7 +16,7 @@ from pathlib import Path
 from .. import audit
 from ..grants import Grant, GrantError, Home, grant_for_store, grant_status, list_grants
 from ..resources import shipped
-from ..scope import Scope
+from ..scope import CompiledScope, Scope
 from ..store import Store
 from ..walker import Edgewise, EdgewiseError
 from .questions import Question, load_questions
@@ -26,6 +26,25 @@ from .worlds import V1, World
 AGENTS = {agent: scope.stem for agent, scope in V1.agents.items()}
 WALKS = V1.walks
 REFUSED = "I can't see that with this grant."
+
+
+_STORE_IDS: dict[tuple[str, int, int], str] = {}
+
+
+def store_id_of(store: Path) -> str:
+    """The id a store records. Opening world v2 takes Relate about 0.6 s and a demo start asks twice
+    (to seed, then to serve), so the id is kept per file for as long as the file is unchanged: same
+    path, same size, same modification time."""
+    path = Path(store).resolve()
+    stat = path.stat() if path.is_file() else None
+    key = (str(path), stat.st_size, stat.st_mtime_ns) if stat is not None else None
+    if key is not None and key in _STORE_IDS:
+        return _STORE_IDS[key]
+    with Store.open(path, read_only=True) as st:  # a missing store: Store.open's own "no such store"
+        store_id = st.meta.store_id
+    if key is not None:
+        _STORE_IDS[key] = store_id
+    return store_id
 
 
 def ensure_grants(
@@ -39,8 +58,7 @@ def ensure_grants(
         else scopes
     )
     grants: dict[str, Grant] = {}
-    with Store.open(store, read_only=True) as st:
-        store_id = st.meta.store_id
+    store_id = store_id_of(store)
     for agent, scope_file in files.items():
         path = home.grant_path(agent, Scope.load(scope_file).id, store_id)
         if path.exists():
@@ -64,22 +82,39 @@ def store_regions(home: Home, store: Path, folder: Path) -> list[str]:
     ``edgewise grant issue`` writes a scope's region into the store the first time, and a running server
     holds the store, so a grant on a new scope could not be issued while the demo serves. Stored here,
     before the demo serves, those grants only read the store. A later run reads, finds them all and
-    writes nothing. A scope file written for another schema is passed over."""
-    from ..region import ensure
+    writes nothing. A scope file written for another schema is passed over.
+
+    Opening world v2's store takes Relate about 0.6 s, and closing a writer about 0.5 s more, while a
+    region takes a few hundredths of a second to compute and write. So every scope is checked in one
+    read-only session and every missing region written in one writer session (``region.add``), not a
+    read and a write session per scope: 2 opens instead of 14 on a first run, 1 instead of 7 later."""
+    from ..region import add
     from ..scope import ScopeError, compile_scope
 
+    due: list[Path] = []
     with Store.open(store, read_only=True) as st:
-        schema = st.schema
-    written: list[str] = []
-    for file in sorted(folder.glob("*.toml")):
-        try:
-            compiled = compile_scope(Scope.load(file), schema)
-        except ScopeError:
-            continue
-        found, wrote = ensure(store, compiled, home=home)
-        if wrote:
-            written.append(found.id)
-    return written
+        for file in sorted(folder.glob("*.toml")):
+            try:
+                compiled = compile_scope(Scope.load(file), st.schema)
+            except ScopeError:
+                continue
+            if not _region_current(st, compiled):
+                due.append(file)
+    if not due:
+        return []
+    return [a.region.id for a in add(store, due, home=home) if a.written and a.region is not None]
+
+
+def _region_current(store: Store, scope: CompiledScope) -> bool:
+    """Whether ``scope``'s region is stored for its rule and holds nothing a fence keeps out: what
+    ``region.ensure`` checks before it decides to write."""
+    from ..region import fences_for, load, members
+
+    found = load(store, scope.region_id)
+    if found is None or found.rule_digest != scope.rule_digest:
+        return False
+    fenced = fences_for(store, scope)
+    return not fenced or fenced.isdisjoint(members(store, scope.region_id))
 
 
 def walk(ew: Edgewise, q: Question) -> str | None:

@@ -19,8 +19,11 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -29,7 +32,7 @@ from ..embed import Embedder
 from ..graphio import Workspace
 from ..resources import shipped
 from ..schema import Schema
-from ..store import embed_text
+from ..store import BATCH, embed_text
 
 V2_MIRROR = Path("data/demo-v2-graph")
 
@@ -165,19 +168,105 @@ class Progress:
         self.shown = percent
 
 
+def planned_batches(workspace: Workspace, schema: Schema) -> list[list[str]]:
+    """The texts of every ``embed_passages`` call that writing ``workspace`` makes, in order, as
+    ``graphio.write_store`` and ``Store.add_nodes`` make them: label by label in schema order,
+    ``store.BATCH`` nodes at a time, one call per vector property with any text in those nodes."""
+    calls: list[list[str]] = []
+    for label in schema.labels:
+        rows = workspace.nodes.get(label)
+        spec = schema.label(label)
+        if not rows or not spec.embed:
+            continue
+        props: list[str | None] = [None, *spec.embed] if len(spec.embed) > 1 else [None]
+        coerced = [schema.coerce_node(label, row) for row in rows]
+        for start in range(0, len(coerced), BATCH):
+            chunk = coerced[start : start + BATCH]
+            for prop in props:
+                texts = [text for text in (embed_text(spec, row, prop) for row in chunk) if text]
+                if texts:
+                    calls.append(texts)
+    return calls
+
+
 def texts_to_embed(workspace: Workspace, schema: Schema) -> int:
     """How many texts a build embeds: one per vector and node that has text, as ``Store.add_nodes``
     makes them."""
-    total = 0
-    for label, rows in workspace.nodes.items():
-        spec = schema.label(label)
-        if not spec.embed:
-            continue
-        props: list[str | None] = [None, *spec.embed] if len(spec.embed) > 1 else [None]
-        for row in rows:
-            coerced = schema.coerce_node(label, row)
-            total += sum(1 for p in props if embed_text(spec, coerced, p))
-    return total
+    return sum(len(texts) for texts in planned_batches(workspace, schema))
+
+
+def embed_workers() -> int:
+    """Threads that embed a build ahead of the store: half the cores, at most 4, at least 1. Measured on
+    an 8-core M2, the whole ``build_v2`` of world v2, three rounds interleaved: 42.4 s (median) with no
+    embedding ahead, 38.1 s ahead on 2 threads, 33.1 s on 4, each vector the same
+    (bench/results/install-timing-2026-12-05)."""
+    return max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+class Ahead:
+    """An embedder that computes a build's vectors before the store asks for them, on worker threads.
+
+    ``Store.add_nodes`` embeds one batch, writes it to Relate, then embeds the next, so the model waits
+    while Relate writes and Relate waits while the model runs. Given the calls the build will make
+    (``planned_batches``), this starts them on ``workers`` threads at once, at most ``workers + 2``
+    ahead of the store, and hands each back when the store makes that same call. A vector is computed
+    by the same embedder from the same batch of texts as in a plain build, so it is the same vector:
+    the model's output depends only on its batch (see ``store._embed_node_rows``), and a call the plan
+    did not foresee is embedded on the spot. ``close`` stops the threads; use it as a context manager."""
+
+    def __init__(self, inner: Embedder, planned: Sequence[Sequence[str]], workers: int) -> None:
+        self.inner = inner
+        # Load the model once, on this thread, before the workers share it.
+        inner.embed_query("edgewise")
+        self._plan = deque(list(texts) for texts in planned)
+        self._limit = workers + 2
+        self._ahead: dict[tuple[str, ...], deque[Future[list[list[float]]]]] = {}
+        self._waiting = 0  # computed or computing, not yet handed back
+        self._lock = threading.Lock()
+        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="edgewise-embed")
+        self._fill()
+
+    @property
+    def model_name(self) -> str:
+        return self.inner.model_name
+
+    @property
+    def dimensions(self) -> int:
+        return self.inner.dimensions
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.inner.embed_query(text)
+
+    def _fill(self) -> None:
+        with self._lock:
+            while self._plan and self._waiting < self._limit:
+                texts = self._plan.popleft()
+                future = self._pool.submit(self.inner.embed_passages, texts)
+                self._ahead.setdefault(tuple(texts), deque()).append(future)
+                self._waiting += 1
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        with self._lock:
+            queued = self._ahead.get(tuple(texts))
+            future = queued.popleft() if queued else None
+            if future is not None:
+                self._waiting -= 1
+        if future is None:
+            return self.inner.embed_passages(texts)
+        self._fill()
+        return future.result()
+
+    def close(self) -> None:
+        """Stop: what has not started is dropped, and the threads end after the call they are on."""
+        with self._lock:
+            self._plan.clear()
+        self._pool.shutdown(wait=True, cancel_futures=True)
+
+    def __enter__(self) -> Ahead:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
 
 class BuildError(RuntimeError):
@@ -267,13 +356,13 @@ def build_v2(out: Path, say: Callable[[str], None]) -> float:
     partial = out.with_name(out.stem + ".partial.rl")
     partial.unlink(missing_ok=True)
     try:
-        embedder = Progress(
-            embedder_for(schema.store.embedding_model, schema.store.embedding_dimensions),
-            texts_to_embed(world.workspace, schema),
-        )
-        write_store(
-            world.workspace, partial, schema, embedder, store_id=f"world-v2-seed-{world.seed}-scale-1"
-        )
+        planned = planned_batches(world.workspace, schema)
+        inner = embedder_for(schema.store.embedding_model, schema.store.embedding_dimensions)
+        with Ahead(inner, planned, embed_workers()) as ahead:
+            embedder = Progress(ahead, sum(len(texts) for texts in planned))
+            write_store(
+                world.workspace, partial, schema, embedder, store_id=f"world-v2-seed-{world.seed}-scale-1"
+            )
         for added in add(partial, [shipped(f) for f in V2.agents.values()]):
             if added.region is None:
                 raise BuildError(f"{added.file}: {added.note}")
