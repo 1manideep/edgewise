@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 import typer
 from typer.core import TyperCommand, TyperGroup
 
-from . import audit, clients, ledger, memory, ratchet, region, shares
+from . import audit, clients, crew, ledger, memory, ratchet, region, shares
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
@@ -2992,6 +2992,439 @@ def memory_clear(
         _fail(str(e))
     where = f" in {region_id}" if region_id else ""
     typer.echo(f"{agent}: {removed} remembered {'region' if removed == 1 else 'regions'} cleared{where}.")
+
+
+# The crew org chart ------------------------------------------------------------------------------------
+# Owner-side commands only: none of them is an MCP tool, and none changes what a grant allows except
+# `crew import`, which issues and revokes grants the way `edgewise grant issue` and `grant revoke` do.
+
+crew_app = typer.Typer(
+    no_args_is_help=True,
+    help="A crew of agents as an org chart in the ledger: roles, tools and data, from the signed grants.",
+)
+app.add_typer(crew_app, name="crew")
+CrewOpt = Annotated[
+    str | None, typer.Option("--crew", help="Only this crew (default: every crew on the store).")
+]
+CrewStoreOpt = Annotated[
+    Path | None, typer.Option("--store", help="The .rl store (default: the one the crew was imported on).")
+]
+
+
+def _cell(value: object) -> str:
+    if value is None:
+        return "-"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, int):
+        return f"{value:,}"
+    if isinstance(value, list | tuple):
+        return ", ".join(str(v) for v in value) or "-"
+    return str(value)
+
+
+def _crew_table(rows: list[dict[str, object]], indent: str = "  ") -> None:
+    if not rows:
+        typer.echo(f"{indent}(no rows)")
+        return
+    cols = list(rows[0])
+    cells = [[_cell(r.get(c)) for c in cols] for r in rows]
+    widths = [max(len(c), *(len(row[i]) for row in cells)) for i, c in enumerate(cols)]
+    typer.echo(indent + "  ".join(c.ljust(w) for c, w in zip(cols, widths, strict=True)).rstrip())
+    for row in cells:
+        typer.echo(indent + "  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip())
+
+
+def _cypher(statements: Sequence[crew.Statement]) -> None:
+    """Each statement as it ran, values written in: paste a ledger one into `edgewise ledger query`."""
+    seen: set[tuple[str, str]] = set()
+    for st in statements:
+        if (st.graph, st.text) in seen:
+            continue
+        seen.add((st.graph, st.text))
+        typer.echo(f"\nCypher ({st.graph}):")
+        for line in st.text.splitlines():
+            typer.echo(f"  {line}")
+
+
+def _crew_store(h: Home, store: Path | None, name: str | None) -> Path:
+    return shipped(store) if store is not None else crew.store_of(h, name)
+
+
+def _crew_errors() -> tuple[type[BaseException], ...]:
+    return (crew.CrewError, GrantError, ScopeError, StoreError, RegionError, LedgerError, NarrowingError)
+
+
+def _show_chart(h: Home, store: Path, names: list[str], ledger_file: Path | None) -> list[crew.Statement]:
+    with Store.open(store) as st:
+        recs = crew.crews_on(h, st)
+        chart = crew.refresh(h, st, [r for r in recs if r["name"] in names], ledger_file)
+    rows, statement = crew.show(chart.path, names)
+    _crew_table(rows)
+    return [statement]
+
+
+def _configs(h: Home, rec: dict[str, Any], which: str, role: str | None = None) -> None:
+    for key, crewai_text, langgraph_text in crew.configs(h, rec):
+        if role is not None and key != role:
+            continue
+        if which in ("crewai", "both"):
+            typer.echo(f"\nCrewAI, {key} (crewai_tools.MCPServerAdapter over stdio):\n")
+            typer.echo(crewai_text.rstrip())
+        if which in ("langgraph", "both"):
+            typer.echo(f"\nLangGraph, {key} (langchain_mcp_adapters.MultiServerMCPClient over stdio):\n")
+            typer.echo(langgraph_text.rstrip())
+
+
+ConfigOpt = Annotated[
+    str,
+    typer.Option("--config", help="Print each role's MCP client config: crewai, langgraph, both or none."),
+]
+
+
+@crew_app.command("import")
+def crew_import(
+    folder: Annotated[
+        Path,
+        typer.Argument(
+            help="The crew folder: CrewAI's crew.jsonc or config/agents.yaml, and edgewise-crew.toml."
+        ),
+    ],
+    store: StoreOpt = Path("data/demo-v2.rl"),
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", help="Apply a re-import's plan, revoking the grants it replaces or removes."),
+    ] = False,
+    config: ConfigOpt = "both",
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Give every agent of a CrewAI (or LangGraph) crew its own identity and grant on the store, and draw
+    the crew into the ledger as an org chart. Run it again after editing the crew: it shows what would be
+    added, changed and removed, and changes nothing without --yes."""
+    if config not in ("crewai", "langgraph", "both", "none"):
+        _fail("--config takes crewai, langgraph, both or none.")
+    h = Home(home)
+    path = shipped(store)
+    try:
+        spec = crew.read_crew(folder)
+        with Store.open(path) as st:
+            plan = crew.plan(h, spec, st)
+    except _crew_errors() as e:
+        _fail(str(e))
+    agents = len(spec.roles)
+    typer.echo(
+        f"{spec.name}: a {spec.framework} crew of {agents} agent{'s' if agents != 1 else ''}, on {path}"
+    )
+    typer.echo("")
+    _crew_table(
+        [
+            {
+                "role": s.key,
+                "plan": s.action,
+                "why": "; ".join(s.why) or ("new" if s.action == "add" else "-"),
+            }
+            for s in plan.steps
+        ]
+    )
+    if plan.needs_yes and not yes:
+        typer.echo("\nNothing was changed. Run again with --yes to apply this plan.")
+        notes = []
+        for s in plan.steps:
+            if s.revokes is None:
+                continue
+            if s.action == "remove":
+                notes.append(f"revokes the grant of {s.key}, who left the crew")
+            elif s.takes_over:
+                notes.append(
+                    f"revokes the live grant {s.key} holds, which no crew issued, and issues a new one"
+                )
+            else:
+                notes.append(f"revokes the grant {s.key} holds now and issues the new one")
+        if notes:
+            typer.echo(f"--yes also {'; '.join(notes)}.")
+        return
+    try:
+        if plan.changes:
+            done = crew.apply(h, path, plan)
+            typer.echo(
+                f"\nIssued {len(done.issued)} grant{'s' if len(done.issued) != 1 else ''}, revoked "
+                f"{len(done.revoked)}. The crew's record: {crew.record_path(h, spec.name)}"
+            )
+        else:
+            typer.echo(f"\nNothing to change: the grants match {folder}.")
+        typer.echo(f"\nThe org chart ({crew.chart_path(h, ledger_file)}):\n")
+        statements = _show_chart(h, path, [spec.name], ledger_file)
+        rec = crew.load_record(h, spec.name)
+    except _crew_errors() as e:
+        if _locked(e):
+            _fail(_busy(path, "crew import"))
+        _fail(str(e))
+    if rec is not None and config != "none":
+        _configs(h, rec, config)
+    _cypher(statements)
+
+
+@crew_app.command("show")
+def crew_show(
+    name: Annotated[str | None, typer.Argument(help="The crew (default: every crew in the home).")] = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """The org chart: each role, who it reports to, its tools, its data and its limits, as the grants say."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, name)
+        with Store.open(path) as st:
+            names = [str(r["name"]) for r in crew.crews_on(h, st, name)]
+        statements = _show_chart(h, path, names, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    _cypher(statements)
+
+
+@crew_app.command("config")
+def crew_config(
+    name: Annotated[str, typer.Argument(help="The crew.")],
+    role: Annotated[str | None, typer.Option("--role", help="Only this role.")] = None,
+    for_: Annotated[str, typer.Option("--for", help="crewai, langgraph or both.")] = "both",
+    home: HomeOpt = None,
+) -> None:
+    """Each role's MCP client config: `edgewise serve` with that role's grant, for CrewAI or LangGraph.
+    Config text only: nothing is installed."""
+    h = Home(home)
+    if for_ not in ("crewai", "langgraph", "both"):
+        _fail("--for takes crewai, langgraph or both.")
+    try:
+        rec = crew.load_record(h, name)
+    except crew.CrewError as e:
+        _fail(str(e))
+    if rec is None:
+        _fail(f"No crew {name} was imported in this home: run edgewise crew import <folder>.")
+    if role is not None and role not in rec["roles"]:
+        _fail(f"The crew {name} has no role {role}: the roles are {', '.join(sorted(rec['roles']))}.")
+    _configs(h, rec, for_, role)
+
+
+@crew_app.command("who-can-read")
+def crew_who_can_read(
+    target: Annotated[
+        str, typer.Argument(help="A node id (Ticket:QRY-12), a label (Ticket) or a project key.")
+    ],
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Which roles can read a node, a label or a project: the same answer as `edgewise who-can-see`,
+    named by role, with each role's path to a node or its share of a label or a project."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, crew_name)
+        with Store.open(path) as st:
+            found = crew.who_can_read(h, st, crew.crews_on(h, st, crew_name), target, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    reading = [r for r in found.readers if r.count]
+    held = [r for r in found.readers if not r.count and r.held]
+    roles = len(reading) + len(found.others)
+    if found.kind == "node":
+        typer.echo(f"{found.target}: {len(reading)} of {roles} roles can read it.")
+        rows: list[dict[str, object]] = [
+            {
+                "role": r.role,
+                "agent": r.agent,
+                "grant": r.status,
+                "region": r.region,
+                "depth": r.depth,
+                "path from a start node": r.path or "(every node of its labels)",
+            }
+            for r in reading
+        ]
+    else:
+        what = "label" if found.kind == "label" else "project"
+        some = "no role reads any of them"
+        if reading:
+            some = f"{len(reading)} of {roles} roles read some of them"
+        typer.echo(f"{found.target} ({what}, {found.total:,} nodes): {some}.")
+        rows = [
+            {
+                "role": r.role,
+                "agent": r.agent,
+                "grant": r.status,
+                "region": r.region,
+                "reads": f"{r.count:,} of {found.total:,}",
+                "held back": r.held,
+            }
+            for r in reading
+        ]
+    if rows:
+        typer.echo("")
+        _crew_table(rows)
+    for r in held:
+        typer.echo(
+            f"\n{r.role}'s region links to {'it' if found.kind == 'node' else f'{r.held:,} of them'}, but a "
+            "fence or the sync holds that back: the walker never serves it."
+        )
+    inactive = [r.role for r in reading if not r.active]
+    if inactive:
+        typer.echo(
+            f"\nNot now: the grant of {', '.join(inactive)} is not active, so the gate refuses every call."
+        )
+    unread = "Cannot read it" if found.kind == "node" else "Read none of them"
+    typer.echo(f"\n{unread}: {', '.join(found.others) or 'none'}.")
+    for role, why in found.unserved:
+        typer.echo(f"Nothing at all for {role} now: {why}")
+    _cypher(found.statements)
+
+
+@crew_app.command("can")
+def crew_can(
+    role: Annotated[str, typer.Argument(help="The role, as named in the crew.")],
+    tool: Annotated[str, typer.Argument(help="An Edgewise tool: find, walk, path, answer, why or brief.")],
+    node: Annotated[str, typer.Argument(help="A node id, like Ticket:QRY-12.")],
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Would the gate let this role call this tool on this node? Asks the gate itself (Ratchet, with the
+    role's own grant; its log line goes to a scratch file) and the walker's member set, then checks the
+    org chart's Cypher gives the same answer. Exit 0: allowed; 1: refused; 2: the org chart disagrees."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, crew_name)
+        with Store.open(path) as st:
+            v = crew.can(h, st, crew.crews_on(h, st, crew_name), role, tool, node, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    verb = "may" if v.allowed else "may not"
+    typer.echo(f"{v.role} {verb} call {v.tool} on {v.node}.\n")
+    gate = f"{v.gate}" + ("" if v.gate == "ALLOW" else f" ({v.reason}: {crew.deny_words(v.reason)})")
+    if not v.exists:
+        where = "no such node in the store"
+    elif v.unserved is not None:
+        where = f"{v.role}'s region is not served now: {v.unserved}"
+    elif not v.linked:
+        where = f"outside {v.role}'s region"
+    elif v.held:
+        where = f"linked to {v.role}'s region, but held back by a fence or the sync"
+    else:
+        where = f"in {v.role}'s region, {v.depth} step{'s' if v.depth != 1 else ''} from a start node"
+        if v.depth is None:
+            where = f"in {v.role}'s region"
+    lines = [
+        (f"gate (Ratchet, {v.agent}'s grant):", gate),
+        ("node (the walker's members):", where),
+        ("org chart (Cypher below):", "allowed" if v.chart else "refused"),
+    ]
+    wide = max(len(label) for label, _ in lines)
+    for label, said in lines:
+        typer.echo(f"  {label:<{wide}}  {said}")
+    if v.agrees:
+        typer.echo("\nThe org chart agrees with the gate and the walker.")
+    else:
+        typer.echo(
+            "\nThe org chart DISAGREES with the gate and the walker; they decide. "
+            "Run: edgewise crew import <folder>"
+        )
+    _cypher(v.statements)
+    if not v.agrees:
+        raise typer.Exit(2)
+    if not v.allowed:
+        raise typer.Exit(1)
+
+
+@crew_app.command("drift")
+def crew_drift(
+    since: Annotated[
+        str, typer.Option("--since", help="How far back to read the receipts: 30d, 7d or 24h.")
+    ] = "30d",
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+    ledger_only: Annotated[
+        bool,
+        typer.Option(
+            "--ledger-only",
+            help="Read the ledger file as it is (a copy from the machine the crew runs on): no sync, no "
+            "check against the chain or the grants, no narrower grant proposed.",
+        ),
+    ] = False,
+) -> None:
+    """Granted against exercised, per role: what each grant allows beside what its receipts show the role
+    used, and the narrower grant `edgewise ratchet` would propose from the same receipts."""
+    h = Home(home)
+    try:
+        if ledger_only:
+            found = crew.drift_from_ledger(
+                Path(ledger_file) if ledger_file else crew.chart_path(h),
+                [crew_name] if crew_name else None,
+                since,
+            )
+        else:
+            path = _crew_store(h, store, crew_name)
+            with Store.open(path) as st:
+                found = crew.drift(h, st, path, crew.crews_on(h, st, crew_name), since, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    start = (ratchet.now() - ratchet.parse_since(since)).date().isoformat()
+    typer.echo(f"Granted against exercised, the last {ratchet.span_words(since)} (since {start}):\n")
+    rows: list[dict[str, object]] = []
+    for d in found.roles:
+        r = d.row
+        if not r:
+            continue
+        rows.append(
+            {
+                "role": d.role,
+                "questions": r["questions"],
+                "calls": r["calls"],
+                "denied": r["denied"],
+                "nodes seen": f"{r['nodes_seen']:,} of {r['region']:,}",
+                "tools used": f"{len(r['tools_called'])} of {len(r['tools_granted'])}",
+                "labels seen": f"{len(r['labels_seen'])} of {len(r['labels_granted'])}",
+                "links followed": f"{len(r['links_followed'])} of {len(r['links_granted'])}",
+            }
+        )
+    _crew_table(rows)
+    typer.echo("\nGranted, never used:")
+    for d in found.roles:
+        r = d.row
+        if not r:
+            typer.echo(f"  {d.role}: {d.note}")
+            continue
+        unused_links = [x for x in r["links_granted"] if x not in r["links_followed"]]
+        parts = [
+            f"tools {', '.join(r['tools_unused'])}" if r["tools_unused"] else "",
+            f"labels {', '.join(r['labels_unused'])}" if r["labels_unused"] else "",
+            f"links {', '.join(unused_links)}" if unused_links else "",
+        ]
+        typer.echo(
+            f"  {d.role}: {'; '.join(p for p in parts if p) or 'nothing: it used every tool, label and link'}"
+        )
+    refused = [d for d in found.roles if d.row and d.row["denied"]]
+    if refused:
+        typer.echo("\nRefused by the gate (calls outside the grant):")
+        for d in refused:
+            tools = ", ".join(d.row["tools_denied"])
+            typer.echo(f"  {d.role}: {d.row['denied']} call{'s' if d.row['denied'] != 1 else ''} to {tools}")
+    if not ledger_only:
+        typer.echo(
+            f"\nThe ratchet's narrower grant, from the same receipts (edgewise ratchet --since {since}):"
+        )
+        for d in found.roles:
+            if d.proposal is None:
+                typer.echo(f"  {d.role}: {d.note or 'no proposal'}")
+                continue
+            words = crew.proposal_words(d.proposal)
+            typer.echo(f"  {d.role}: {'; '.join(words)}")
+        typer.echo("  Issue one with: edgewise ratchet --agent <agent> --store <store> --since " + since)
+    else:
+        typer.echo("\n(--ledger-only: no sync, no check against the chain, no narrower grant proposed.)")
+    _cypher(found.statements)
 
 
 register_bench_v2(bench_app)
