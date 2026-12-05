@@ -898,3 +898,33 @@ def test_a_set_worked_out_on_a_moved_store_is_never_kept_under_the_older_mark(tm
     now = live.current()
     assert now.mark(scope) == held.mark(scope)  # the same state, so the same mark
     assert X not in now.members(scope)
+
+
+def test_a_walker_opened_while_its_grant_file_moved_is_never_kept(tmp_path: Path) -> None:
+    """A link's walker is kept under the grant file it was opened for. When the file moves while the
+    walker opens (the owner issues the grant again), which grant it was opened under is not known, so it
+    is not kept: the link opens again under the file as it is now. When the file then comes back, the
+    walker of the grant in between is never what the link serves."""
+    from edgewise.mcp_server import _Held
+
+    w = _world(tmp_path)
+    path = w.link("lnk", SCOPES / "open.toml")
+    before = path.read_bytes()
+    opened: list[str] = []
+
+    def opener(g: Grant) -> Any:
+        opened.append(g.token_id)
+        if len(opened) == 1:  # the owner issues the grant again while this walker opens
+            grant_for_store(w.home, w.store, agent="lnk", scope_path=SCOPES / "open.toml", ttl_seconds=60)
+        return open_served(w.store, g, w.home)
+
+    held = _Held(w.store, w.home, opener)
+    try:
+        asyncio.run(held.worker("lnk", path))
+        between = Grant.load(path).token_id
+        assert opened == [w.tokens["lnk"], between]  # the first walker was not kept: it opened again
+        path.write_bytes(before)  # the first grant file comes back
+        asyncio.run(held.worker("lnk", path))
+        assert opened == [w.tokens["lnk"], between, w.tokens["lnk"]]
+    finally:
+        held.close_all()

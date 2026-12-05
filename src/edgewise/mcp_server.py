@@ -11,6 +11,7 @@ worker thread and every tool call is handed to that thread.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
@@ -188,6 +189,10 @@ class Worker:
         self._pool.shutdown()
 
 
+# How many times a link's walker is opened again when its grant file or store file moves while it opens.
+OPEN_TRIES = 3
+
+
 class _Held:
     """The walkers a server holds, one per link (stdio has one), each for the grant file and the store
     file it was opened under (``membership.link_key``). A link named again for another grant, a grant
@@ -207,28 +212,35 @@ class _Held:
     async def worker(self, name: str, grant: Path) -> Worker:
         """The walker for link ``name``, whose grant file is ``grant`` now. A grant that does not load
         or verify is refused here, before anything is opened."""
-        key = membership.link_key(grant, self.store)
-        with self._lock:
-            slot = self._slots.get(name)
-        if slot is not None and slot[0] == key:
-            return slot[1]
-        try:
-            g = Grant.load(grant)
-            verify_grant(self.home, g)  # the file is read again here, so it is checked again
-            created = await asyncio.to_thread(Worker, lambda: self.opener(g))
-        except Exception as e:
-            raise refusal(e) from None
-        drop: Worker | None
-        with self._lock:
-            now = self._slots.get(name)
-            if now is not None and now[0] == key:  # another call opened the same one first
-                keep, drop = now[1], created
-            else:
-                keep, drop = created, now[1] if now is not None else None
-                self._slots[name] = (key, created)
-        if drop is not None:
-            await asyncio.to_thread(drop.close)
-        return keep
+        for _ in range(OPEN_TRIES):
+            key = membership.link_key(grant, self.store)
+            with self._lock:
+                slot = self._slots.get(name)
+            if slot is not None and slot[0] == key:
+                return slot[1]
+            try:
+                g = Grant.load(grant)
+                verify_grant(self.home, g)  # the file is read again here, so it is checked again
+                created = await asyncio.to_thread(Worker, functools.partial(self.opener, g))
+            except Exception as e:
+                raise refusal(e) from None
+            if membership.link_key(grant, self.store) != key:
+                # The grant file or the store file moved while the walker opened, so which of them it
+                # was opened under is not known: it is never kept under either key. Look again.
+                await asyncio.to_thread(created.close)
+                continue
+            drop: Worker | None
+            with self._lock:
+                now = self._slots.get(name)
+                if now is not None and now[0] == key:  # another call opened the same one first
+                    keep, drop = now[1], created
+                else:
+                    keep, drop = created, now[1] if now is not None else None
+                    self._slots[name] = (key, created)
+            if drop is not None:
+                await asyncio.to_thread(drop.close)
+            return keep
+        raise ToolError(UNAVAILABLE["internal"])
 
     def put(self, name: str, key: str, worker: Worker) -> None:
         """Hold ``worker``, opened before serving under the grant file whose key (taken before it was
@@ -555,7 +567,12 @@ def serve_stdio(
     g = Grant.load(grant)
     verify_grant(home, g)
     held = _Held(store, home, lambda now: open_served(store, now, home, as_of, settings))
-    held.put("stdio", key, Worker(lambda: open_served(store, g, home, as_of, settings)))
+    first = Worker(lambda: open_served(store, g, home, as_of, settings))
+    # A grant file or store file that moved while the first walker opened: the first call opens again.
+    if membership.link_key(grant, store) == key:
+        held.put("stdio", key, first)
+    else:
+        first.close()
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
         return await held.worker("stdio", grant)
