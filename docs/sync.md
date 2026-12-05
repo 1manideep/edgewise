@@ -182,9 +182,9 @@ secret in the home if there is none, because the chain's signed head is signed u
 
 - A note is a `Doc` with `path` (relative, with `/`), `title` (first `# ` heading, else the file name) and
   `body` (the text), read exactly as `edgewise import markdown` reads a plain file; a test checks that the
-  synced store and an import of the same folder give the same graph. `[[name]]` and `[text](other.md)`
-  become `REFERENCES`. The importer's special mode for Edgewise mirror files is not used: a mirror file is
-  a plain note here, and a mirror index is skipped.
+  synced store and an import of the same folder give the same graph. `[[name]]` and a Markdown link to
+  another `.md` file become `REFERENCES`. The importer's special mode for Edgewise mirror files is not used: a
+  mirror file is a plain note here, and a mirror index is skipped.
 - A rename or a move is a removal and an addition (the id is the path); the receipt pairs them when the
   title and text are unchanged. Front-matter `id:` as a stable id is not supported: `Doc` has no property
   to hold the path next to a custom key, so it needs a schema change first.
