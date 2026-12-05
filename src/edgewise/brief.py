@@ -56,6 +56,7 @@ import threading
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from . import connect, shortcuts
@@ -906,8 +907,36 @@ def _done(out: _Out, line: str | None, shape: str, budget: int = BUDGET_CHARS) -
     return Brief(text, shown, keep_edges, shape)
 
 
-def _tokens(text: str) -> set[str]:
-    return set(re.findall(r"[^\s(),:]+", text))
+# The marks a sentence or a quote puts after a word (closers) and before one (openers). Commas, colons and
+# parentheses split words already. A mark is never taken from inside a word, only from its ends.
+_CLOSERS = frozenset(".;!?'\"`]}\u201d\u2019\u00bb\u2026")  # with the curly quotes, guillemet and ellipsis
+_OPENERS = frozenset("'\"`[{\u201c\u2018\u00ab")  # with the curly quotes and guillemet
+_MARKS = _CLOSERS | _OPENERS
+
+
+@lru_cache(maxsize=64)
+def _tokens(text: str) -> frozenset[str]:
+    """Each word of ``text`` an id can be shown as. Words split at white space, parentheses, commas and
+    colons, and each counts as written and with the marks a sentence or a quote put around it taken off,
+    one mark at a time from either end: ``OPS-225.`` is ``OPS-225.`` and ``OPS-225``, ``"D-7".`` is also
+    ``D-7``. Only a word's ends lose marks, so a dot inside an id stays (``docs/a.md.`` gives
+    ``docs/a.md``, never ``docs/a``), an id is never found inside a longer word (``OPS-22`` is not in
+    ``OPS-225.``), and a word of marks alone gives nothing new (``...`` never shows the id ``.``).
+
+    Cached, as ``_done`` and ``_done_life`` ask it once per node they named, of one text."""
+    out: set[str] = set()
+    for word in re.findall(r"[^\s(),:]+", text):
+        out.add(word)
+        if word[0] not in _OPENERS and word[-1] not in _CLOSERS:
+            continue
+        starts = [0]
+        while starts[-1] < len(word) and word[starts[-1]] in _OPENERS:
+            starts.append(starts[-1] + 1)
+        ends = [len(word)]
+        while ends[-1] > 0 and word[ends[-1] - 1] in _CLOSERS:
+            ends.append(ends[-1] - 1)
+        out.update(word[i:j] for i in starts for j in ends if any(ch not in _MARKS for ch in word[i:j]))
+    return frozenset(out)
 
 
 def _names(gists: Mapping[str, str]) -> dict[str, str]:
