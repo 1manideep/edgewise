@@ -1,0 +1,19 @@
+# What Edgewise needs beside the CrewAI config: each agent's scope file (what it may read, under which
+# limits), who it reports to, how long its grant lives and, when narrower than the read tools, which
+# tools it may call. `edgewise crew import` turns each entry into an agent identity and a signed grant.
+crew = "product-crew"
+framework = "crewai"
+expires = "30d"
+
+[agents.mira]
+scope = "../../scopes/v2/mira.toml"
+
+[agents.quinn]
+scope = "../../scopes/v2/quinn.toml"
+reports_to = "mira"
+
+[agents.scout]
+scope = "../../scopes/v2/scout.toml"
+reports_to = "mira"
+expires = "7d"
+tools = ["find", "answer"]
