@@ -36,7 +36,7 @@ from starlette.types import Receive, Scope, Send
 
 from . import durable, membership
 from ._version import __version__
-from .grants import Grant, GrantError, Home, verify_grant
+from .grants import BRIEF_TOOL, Grant, GrantError, Home, verify_grant
 from .hosts import HostGuard, Hosts
 from .region import RegionError
 from .render import render
@@ -83,12 +83,21 @@ BRIEF_DESCRIPTIONS = {
 
 PROFILES = ("full", "brief")
 
+# The full profile of a link served with ``--tiles`` also publishes ``brief``: one more line names it.
+BRIEF_LINE = (
+    "\nFor a whole question at once, call brief with it: it returns the evidence (A -TYPE-> B: A links to B) "
+    "in one call."
+)
 
-def instructions_for(profile: str = "full") -> str:
-    """The server instructions a client shows the model, for one tool profile."""
+
+def instructions_for(profile: str = "full", *, brief: bool = False) -> str:
+    """The server instructions a client shows the model, for one tool profile. ``brief`` (the full profile
+    of a link served with ``--tiles``) adds the line that names the brief tool."""
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; use {' or '.join(PROFILES)}")
-    return BRIEF_INSTRUCTIONS if profile == "brief" else INSTRUCTIONS
+    if profile == "brief":
+        return BRIEF_INSTRUCTIONS
+    return INSTRUCTIONS + BRIEF_LINE if brief else INSTRUCTIONS
 
 
 DESCRIPTIONS = {
@@ -122,6 +131,9 @@ UNAVAILABLE = {
     "settings": "This server's settings need its owner's attention. Try again later.",
     "lifecycle": "This server's record of changes needs its owner's attention. Try again later.",
     "arguments": "The arguments do not fit this tool.",
+    # ``serve --tiles``: the tile set cannot answer this link's brief (tiles_serve.py). Every cause reads
+    # the same, so a brief refused over a hidden item reads as one refused over a missing one.
+    "tiles": "This link's tile set needs its owner's attention, so brief cannot answer. Try again later.",
     "internal": "The server could not finish this call. Try again, or ask its owner.",
 }
 
@@ -263,13 +275,25 @@ def open_served(
     as_of: str | None = None,
     settings: Settings | None = None,
     trace_log: TraceLog | None = None,
+    *,
+    tiles: Path | None = None,
+    strict: bool = False,
 ) -> Edgewise:
     """The walker a served link (stdio or HTTP) holds. It follows the sync (``follow_sync``): when a sync
     swaps the store file, the next call opens it again, so a long-lived server reads the notes as they are
     now; a withdrawn note leaves at once either way (``walker.py``). ``as_of`` pins the date the lifecycle
     is read at, for the bench and for demos. ``settings`` are the run's (the file, the environment and the
     command's own flags); without them the walker reads the home's. ``trace_log`` is the log the walker keeps
-    its question traces in, shared by the walkers of one server so the UI beside it can read them."""
+    its question traces in, shared by the walkers of one server so the UI beside it can read them.
+
+    ``tiles`` (``serve --tiles``) answers the link's brief from the tile set in that folder
+    (``tiles_serve.open_tiled``); ``strict`` refuses to open when the set does not belong to the grant."""
+    if tiles is not None:
+        from .tiles_serve import open_tiled
+
+        return open_tiled(
+            store, grant, home, tiles, as_of=as_of, settings=settings, trace_log=trace_log, strict=strict
+        )
     return Edgewise.open(
         store, grant=grant, home=home, follow_sync=True, as_of=as_of, settings=settings, trace_log=trace_log
     )
@@ -410,6 +434,7 @@ def build_server(
     history: bool = False,
     propose: bool = False,
     hidden: Hidden | None = None,
+    brief: bool = False,
 ) -> MCPServer[Any]:
     """The MCP server. ``profile`` "full" publishes find, walk, path, answer and why; "brief" publishes
     only brief and answer, with shorter instructions, for agents that should spend as few tokens as
@@ -417,10 +442,11 @@ def build_server(
 
     ``history`` adds the optional ``history`` parameter to ``find`` (full) or ``brief``; ``propose`` adds
     the ``propose`` tool. Both are off by default, so a caller that asks for neither publishes exactly the
-    tool list it always did. ``hidden`` names, per request, tools a link is not shown."""
+    tool list it always did. ``hidden`` names, per request, tools a link is not shown. ``brief`` adds the
+    brief tool to the full profile, after why (a link served with ``--tiles``)."""
     server = _Server(
         name="edgewise",
-        instructions=instructions_for(profile),
+        instructions=instructions_for(profile, brief=brief),
         version=__version__,
         subscriptions=False,  # nothing here changes while a client is connected, so no listen streams
     )
@@ -501,6 +527,8 @@ def build_server(
         worker = await resolve(ctx)
         return await worker.text(lambda ew: ew.why(answer_id))
 
+    if brief:
+        _brief_tool(server, resolve, history)
     if propose:
         _propose_tool(server, resolve)
     return server
@@ -516,6 +544,15 @@ def _propose_tool(server: MCPServer[Any], resolve: Resolve) -> None:
 
 
 def _brief_tools(server: MCPServer[Any], resolve: Resolve, history: bool = False) -> None:
+    _brief_tool(server, resolve, history)
+
+    @server.tool(name="answer", description=BRIEF_DESCRIPTIONS["answer"], structured_output=False)
+    async def answer(ctx: Context[Any, Any], text: str, cites: list[str]) -> str:
+        worker, client = await resolve(ctx), client_of(ctx)
+        return await worker.text(lambda ew: ew.answer(text, cites, client=client))
+
+
+def _brief_tool(server: MCPServer[Any], resolve: Resolve, history: bool = False) -> None:
     if history:
 
         @server.tool(name="brief", description=BRIEF_DESCRIPTIONS["brief"], structured_output=False)
@@ -543,11 +580,6 @@ def _brief_tools(server: MCPServer[Any], resolve: Resolve, history: bool = False
             worker, client = await resolve(ctx), client_of(ctx)
             return await worker.text(lambda ew: ew.brief(question, keys=keys, types=types, client=client))
 
-    @server.tool(name="answer", description=BRIEF_DESCRIPTIONS["answer"], structured_output=False)
-    async def answer(ctx: Context[Any, Any], text: str, cites: list[str]) -> str:
-        worker, client = await resolve(ctx), client_of(ctx)
-        return await worker.text(lambda ew: ew.answer(text, cites, client=client))
-
 
 # stdio ------------------------------------------------------------------------------------------------
 
@@ -559,15 +591,25 @@ def serve_stdio(
     profile: str = "full",
     as_of: str | None = None,
     settings: Settings | None = None,
+    *,
+    tiles: Path | None = None,
 ) -> None:
     """Serve one grant over stdio. A grant file that does not verify is refused before anything is served.
     The tool list carries ``history`` when the store holds lifecycle facts, and ``propose`` when the grant
-    was issued with it."""
+    was issued with it.
+
+    ``tiles`` answers brief from the tile set in that folder, and publishes brief in the full profile too
+    (``tiles_serve.py``). A set that does not belong to the grant is refused here, before anything is
+    served (``tiles_serve.TilesRefused``)."""
     key = membership.link_key(grant, store)
     g = Grant.load(grant)
     verify_grant(home, g)
-    held = _Held(store, home, lambda now: open_served(store, now, home, as_of, settings))
-    first = Worker(lambda: open_served(store, g, home, as_of, settings))
+    if tiles is None:
+        held = _Held(store, home, lambda now: open_served(store, now, home, as_of, settings))
+        first = Worker(lambda: open_served(store, g, home, as_of, settings))
+    else:
+        held = _Held(store, home, lambda now: open_served(store, now, home, as_of, settings, tiles=tiles))
+        first = Worker(lambda: open_served(store, g, home, as_of, settings, tiles=tiles, strict=True))
     # A grant file or store file that moved while the first walker opened: the first call opens again.
     if membership.link_key(grant, store) == key:
         held.put("stdio", key, first)
@@ -583,6 +625,7 @@ def serve_stdio(
             profile,
             history=publishes_history(store, home, settings),
             propose=allows_propose(home, g, settings),
+            brief=tiles is not None,
         ).run("stdio")
     finally:
         held.close_all()
@@ -702,15 +745,27 @@ def http_app(
     as_of: str | None = None,
     settings: Settings | None = None,
     traces: TraceLog | None = None,
+    tiles: Path | None = None,
+    profile: str = "full",
 ) -> Any:
     """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
     ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up. Every link's tool
     list carries ``history`` when the store holds lifecycle facts; ``propose`` is shown only to a link
     whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at. ``traces`` is the one
-    ``TraceLog`` every link's walker keeps its question traces in, for the UI served beside this app."""
+    ``TraceLog`` every link's walker keeps its question traces in, for the UI served beside this app.
+
+    ``tiles`` answers every link's brief from the tile set in that folder (``tiles_serve.py``), and shows
+    brief only to a link whose grant allows it. Every current link that allows brief is opened and its set
+    checked here, so a set that does not belong to one refuses the start (``tiles_serve.TilesRefused``); a
+    link added later is checked when it is first called, and its brief refused until its set checks out.
+    ``profile`` "brief" publishes brief and answer only."""
     names = Hosts(allowed_hosts)
     links = Links(home)
-    held = _Held(store, home, lambda g: open_served(store, g, home, as_of, settings, traces))
+    if tiles is None:
+        held = _Held(store, home, lambda g: open_served(store, g, home, as_of, settings, traces))
+    else:
+        held = _Held(store, home, lambda g: open_served(store, g, home, as_of, settings, traces, tiles=tiles))
+        _open_tiled_links(store, home, links, held, tiles, as_of, settings, traces)
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
         request = ctx.request_context.request
@@ -721,23 +776,34 @@ def http_app(
         return await held.worker(_hash(secret), grant)
 
     def hidden(request: Any) -> frozenset[str]:
-        """The tools this request's link is not shown: ``propose`` unless its grant has it."""
+        """The tools this request's link is not shown: ``propose`` unless its grant has it, and with
+        ``tiles``, ``brief`` unless its grant has it."""
         secret = str(getattr(request, "path_params", {}).get("secret", ""))
         path = links.grant_for(secret)
+        shown: set[str] = set()
         try:
             if path is not None:
                 g = Grant.load(path)
                 verify_grant(home, g)
                 if allows_propose(home, g, settings):
-                    return frozenset()
+                    shown.add("propose")
+                if BRIEF_TOOL in g.tools:
+                    shown.add("brief")
         except (GrantError, OSError, ValueError):
             pass
-        return frozenset({"propose"})
+        if tiles is None:
+            return frozenset() if "propose" in shown else frozenset({"propose"})
+        return frozenset({"propose", "brief"} - shown)
 
     # MCP's own check stays on behind the guard, with the same names.
     security = TransportSecuritySettings(allowed_hosts=names.patterns(), allowed_origins=names.origins())
     app = build_server(
-        resolve, history=publishes_history(store, home), propose=True, hidden=hidden
+        resolve,
+        profile,
+        history=publishes_history(store, home),
+        propose=True,
+        hidden=hidden,
+        brief=tiles is not None,
     ).streamable_http_app(
         streamable_http_path="/mcp/{secret}",
         stateless_http=True,
@@ -746,3 +812,44 @@ def http_app(
     )
 
     return HostGuard(_LinkGate(app, links, held.close_all), names)
+
+
+def _open_tiled_links(
+    store: Path,
+    home: Home,
+    links: Links,
+    held: _Held,
+    tiles: Path,
+    as_of: str | None,
+    settings: Settings | None,
+    traces: TraceLog | None,
+) -> None:
+    """Open the walker of every current link whose grant allows brief, checking its tile set, and hold it
+    for the link's first call. A set that does not belong to one of them closes them all and refuses the
+    start. A link that does not open for another reason (a grant revoked or for another store) is left to
+    its first call, which refuses it as it always did."""
+    from .tiles_serve import TilesRefused
+
+    for row in links.list():
+        grant = Path(row["grant"])
+        key = membership.link_key(grant, store)
+        try:
+            g = Grant.load(grant)
+            verify_grant(home, g)
+        except (GrantError, OSError, ValueError):
+            continue
+        if BRIEF_TOOL not in g.tools:
+            continue
+        try:
+            worker = Worker(
+                functools.partial(
+                    open_served, store, g, home, as_of, settings, traces, tiles=tiles, strict=True
+                )
+            )
+        except TilesRefused:
+            held.close_all()
+            raise
+        except Exception as e:  # refused at its first call, as every link that does not open is
+            log.info("a link was left to its first call: %s at start", type(e).__name__)
+            continue
+        held.put(row["hash"], key, worker)

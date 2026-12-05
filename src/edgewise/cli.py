@@ -1066,6 +1066,21 @@ def serve(
         ),
     ] = None,
     as_of: AsOfOpt = None,
+    tiles: Annotated[
+        Path | None,
+        typer.Option(
+            "--tiles",
+            help="Answer brief from the tile set built in this folder (edgewise tiles build), for a "
+            "region too big to brief from the store. Every other tool is served as without it.",
+        ),
+    ] = None,
+    profile: Annotated[
+        str,
+        typer.Option(
+            "--profile",
+            help="full: find, walk, path, answer, why (and brief with --tiles). brief: brief, answer.",
+        ),
+    ] = "full",
     set_: SetOpt = None,
     widen: WidenSettingsOpt = False,
     settings_file: SettingsFileOpt = None,
@@ -1075,8 +1090,11 @@ def serve(
 
     The tool list carries `history` when the store holds lifecycle facts, and `propose` on a grant issued
     with --propose. --as-of pins the date the lifecycle is read at, for a demo or a bench run. The address
-    and port come from the settings (serve.host, serve.port, serve.allowed_host) unless given here."""
-    from .mcp_server import http_app, serve_stdio
+    and port come from the settings (serve.host, serve.port, serve.allowed_host) unless given here.
+
+    --tiles answers brief from a tile set, checked against the grant before anything is served: a set cut
+    for another scope, region, store or lifecycle refuses the start, with the command that builds it."""
+    from .mcp_server import PROFILES, http_app, serve_stdio
 
     given = {
         "serve.host": (host, "host"),
@@ -1090,22 +1108,41 @@ def serve(
         _fail(f"{store}: no such store")
     if as_of is not None:
         _instant(as_of)  # a bad date is refused here, in a sentence, not at the first call
+    if profile not in PROFILES:
+        _fail(f"--profile is {' or '.join(PROFILES)}, not {profile!r}.")
+    refused: tuple[type[Exception], ...] = (GrantError,)
+    if tiles is not None:
+        from .tiles_serve import TilesRefused
+
+        if not tiles.is_dir():
+            _fail(f"{tiles}: no such folder; build the tile set into it first with edgewise tiles build.")
+        refused = (GrantError, TilesRefused)
     if not http:
         if grant is None:
             _fail("Pass --grant with the grant file to serve over stdio.")
         try:
-            serve_stdio(store, grant, h, as_of=as_of, settings=cfg)
-        except GrantError as e:
+            if tiles is None:
+                serve_stdio(store, grant, h, profile, as_of=as_of, settings=cfg)
+            else:
+                serve_stdio(store, grant, h, profile, as_of=as_of, settings=cfg, tiles=tiles)
+        except refused as e:
             _fail(str(e))
         return
     import uvicorn
 
     bind, number = cfg.get_str("serve.host"), cfg.get_int("serve.port")
+    stops: tuple[type[Exception], ...] = (HostsError, *refused[1:])
     try:
         app_ = http_app(
-            store, h, allowed_hosts=cfg.get("serve.allowed_host") or None, as_of=as_of, settings=cfg
+            store,
+            h,
+            allowed_hosts=cfg.get("serve.allowed_host") or None,
+            as_of=as_of,
+            settings=cfg,
+            tiles=tiles,
+            profile=profile,
         )
-    except HostsError as e:
+    except stops as e:
         _fail(str(e))
     typer.echo(
         f"Edgewise MCP on http://{_netloc(bind, number)}/mcp/<link secret>  (edgewise link add makes one)",
