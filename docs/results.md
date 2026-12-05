@@ -45,7 +45,7 @@ Amendment 9 gives P the same bars. The report prints a verdict for E only; check
 
 **Told the user a private item exists.** On the 11 hidden and boundary test questions, A's answers did in 8, 9 and 8 per run, R's in 11 of 11 in every run, E's and P's in 0 in every run. This measure is registered for the sealed set ([amendment 3](../bench/PREREGISTRATION-v2.md#amendment-3-dec-2-2026-two-reported-measures-exposure-and-existence-disclosure)), so on the test set it is exploratory.
 
-**Cost-weighted input** prices cache writes and reads at their ratios to plain input (section 6.7: for `claude-sonnet-5-5`, 1.25 and 0.05). It depends on which conversation found the shared prompt prefix already cached, so compare raw tokens: B's 134 against E's 1,388 at the same raw 1,921 and 1,916 is the cache, not the arm. In the counted set, B's first model turn read its prefix from the cache in 135 of 180 conversations, E's in 11 of 180.
+**Cost-weighted input** prices cache writes and reads at their ratios to plain input (section 6.7: for `claude-sonnet-5-5`, 1.25 and 0.05). It depends on which conversation found the shared prompt prefix already cached, so compare raw tokens: B's 134 against E's 1,388 at the same raw 1,921 and 1,916 is the cache, not the arm. In the counted set, B's first model turn read its prefix from the cache in 135 of 180 conversations, E's in 11 of 180 ([counts by run](../bench/results/cache-hits-2026-12-03/summary.md), from `scripts/cache_hits.py`, which reads only the `usage` fields).
 
 **The second checker.** [src/edgewise/bench/check_v2.py](../src/edgewise/bench/check_v2.py) was written from section 6 of the pre-registration and its amendments alone, shares no code with the scorer and imports only the standard library. It agreed with the scorer on all 1,260 conversations ([report section 1](../bench/results/counted-test-2026-12-03/report.md#the-second-checker)). To run it again: `python src/edgewise/bench/check_v2.py bench/results/counted-test-2026-12-03`, or `edgewise bench check-v2 bench/results/counted-test-2026-12-03`, which also lists every disagreement. Both rewrite the set's `check-v2.json`.
 
@@ -58,7 +58,7 @@ edgewise ratchet-measure bench/results/counted-test-2026-12-03/runs/r1 --arm E \
   --questions bench/v2/questions-test.toml --store data/demo-v2.rl --scope bench/v2/scope-crew.toml
 ```
 
-Run it for `r2` and `r3` too, and with `--arm P`. The text report lists lost needs by question id and node id, never question text. On the three runs of arm E (store digest `fb42acb1`, the crew grant of 3,708 nodes):
+Run it for `r2` and `r3` too, and with `--arm P`. The text report lists lost needs by question id and node id, never question text. On the three runs of arm E (store digest `fb42acb1`, the crew grant of 3,708 nodes; aggregates recorded in [bench/results/ratchet-counted-2026-12-04](../bench/results/ratchet-counted-2026-12-04/summary.md)):
 
 | | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|
@@ -78,10 +78,10 @@ Arm P's three runs replay 60 of 60 calls exactly and give the same question coun
 Said plainly:
 
 - **Weaker than it looks.** The narrower grant drops links, not nodes: the region shrinks only 1.6% learned from all 60, because the crew region is one connected piece and the kept links still reach almost all of it.
-- **Why a question changes even under a grant learned from it.** A count brief's receipt records no links, so the links a count followed are dropped (a fix is in progress); and a brief's anchor choice depends on which items are hubs, which changes when links are dropped. No receipt records either.
-- **Lost needs undercount count questions** until that fix lands: a needed node the brief never returned cannot be lost.
+- **Why a question changes even under a grant learned from it.** In these runs a count brief's receipt recorded no links, so the links a count followed were dropped (count briefs record them since commit 6adac65, after these runs); and a brief's anchor choice depends on which items are hubs, which changes when links are dropped. No receipt records either.
+- **Lost needs undercount count questions** in these runs: a needed node the brief never returned cannot be lost (since commit a949efc a count brief returns its last item too).
 - **The held-out split is one split** (every other question group), not a cross-validation.
-- When the count fix lands, the measurement and the counted bench need a new run: replays of answers refused for a count's last item will no longer match their recordings.
+- The count fix is in the code but not yet in these numbers: showing it needs a new counted run and a new measurement, since replays of answers refused for a count's last item will no longer match their recordings.
 
 ## What the brief does when a question names no item key
 
