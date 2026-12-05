@@ -788,3 +788,29 @@ def test_a_quiet_brief_reads_nothing_and_a_move_is_read_at_once(tmp_path: Path) 
         assert t.refreshes == refreshes + 1
     finally:
         served.stop()
+
+
+# The command that builds a set -----------------------------------------------------------------------
+
+
+def test_tiles_build_cuts_the_set_serve_tiles_serves_and_refuses_in_a_sentence(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from edgewise.cli import app
+
+    w = _tworld(tmp_path)
+    grant = w.link("lnk", SCOPES / "open.toml")
+    folder = tmp_path / "set"
+    h = ["--home", str(w.home.root), "--store", str(w.store), "--tiles", str(folder)]
+    next_second()
+    made = CliRunner().invoke(app, ["tiles", "build", "--grant", str(grant), *h])
+    assert made.exit_code == 0, made.output
+    members = _members(w, "lnk")
+    assert made.output.splitlines()[-1].endswith(
+        f"{len(members)} members in {len(list(tiles.resolve_set(folder).glob('tile-*.rl')))} tiles"
+    )
+    with tiles_serve.open_tiled(w.store, w.grant("lnk"), w.home, folder, strict=True) as ew:
+        assert _named(ew.brief("What is this?", keys=[X]).text, TICKET.words)
+    missing = CliRunner().invoke(app, ["tiles", "build", "--grant", str(tmp_path / "none.token"), *h])
+    assert missing.exit_code == 1
+    assert len(missing.output.strip().splitlines()) == 1, missing.output
