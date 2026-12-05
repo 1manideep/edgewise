@@ -415,7 +415,7 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **Invented data.** Accuracy is measured on an invented graph; the real-data stores were only timed.
 - **Not measured:** questions that name no item, and the sealed set. P's bars were checked by hand.
 - **A crew's other tools, model calls and spend are not metered.** The org chart covers what Edgewise serves; a crew's other tools, its model calls and their cost are outside it. The example's walks are scripted calls, not model runs.
-- **The first search at a million items** builds and saves its index: about 4 minutes, once per region.
+- **The first search at a million items** builds and saves its index: about 4 minutes, once per region. A new process that finds the saved index takes 50 to 59 s for its first search, then 66 to 107 ms.
 - **The browser explorer** runs world v1 (285 nodes), has no meaning search, and its receipts are not signed.
 
 ## Built during the hackathon, and pre-existing work
