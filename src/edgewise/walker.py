@@ -2090,7 +2090,22 @@ class Edgewise:
         notes: list[str] = []
         if lost:
             notes.append(f"{count(lost, 'part')} of this path no longer hold{'s' if lost == 1 else ''}.")
-        cites = [c for c in record.cites if c not in self._hidden] if self._hidden else record.cites
+        # A cite passes the same check as the path's nodes, as of this call: a node of a label the grant
+        # covers and a member of the region now, so an item fenced or withdrawn since the answer is never
+        # named. A cite that is one of the path's nodes keeps the verdict it was given there, so the
+        # guard's drop counter counts it once.
+        on_path, kept = set(record.nodes), set(visible)
+        cites = [
+            c
+            for c in record.cites
+            if c in kept
+            or (
+                c not in on_path
+                and (lab := self.store.schema.label_of(c)) is not None
+                and lab in self.scope.labels
+                and self._member(c)
+            )
+        ]
         life: _CallLife | None = None
         if self._lv is not None:
             life = _CallLife()
