@@ -1,5 +1,6 @@
 """Time the README's "Try it" from a fresh clone, phase by phase, as a judge meets it.
 
+    python3 scripts/time_first_run.py --work <new folder> --installer readme --path-extra <folder with uv>
     python3 scripts/time_first_run.py --work <new folder> --installer uv-run --uv <path to uv>
     python3 scripts/time_first_run.py --work <new folder> --installer pip --python python3.13
 
@@ -10,6 +11,10 @@ Pass the ``HOME`` of an earlier run to time the same steps "warm". ``PATH`` is c
 folders plus ``--path-extra``, so a macOS run sees the system ``python3`` (3.9) unless a folder is added.
 
 Installers:
+  readme  the clone's own README "Try it" block, word for word, one line per phase, each in a new bash
+          that has sourced ``.venv/bin/activate`` once it exists (as the judge's terminal has). Its first
+          line, ``git clone ... && cd edgewise``, is the run's clone (from ``--repo``, the public
+          repository can be older); its last, ``edgewise demo``, gets ``--port`` and ``--no-open``
   pip     ``<python> -m venv .venv``, ``.venv/bin/pip install -e .``, ``.venv/bin/edgewise demo``
   uv      ``uv venv --python 3.13``, ``uv pip install -e .``, ``.venv/bin/edgewise demo``
   uv-run  ``uv run --python 3.13 edgewise demo``: venv, install and demo in one command
@@ -50,6 +55,22 @@ def load() -> str:
     out = subprocess.run(["/usr/bin/uptime"], capture_output=True, text=True, check=False).stdout.strip()
     found = re.search(r"load averages?: (.*)$", out)
     return found.group(1) if found else out
+
+
+def try_it(readme: Path) -> list[str]:
+    """The commands of the README's "Try it": the lines of the first bash block under that heading."""
+    text = readme.read_text(encoding="utf-8")
+    _, found, section = text.partition("\n## Try it\n")
+    block = re.search(r"```bash\n(.*?)```", section, re.DOTALL) if found else None
+    if block is None:
+        raise SystemExit(f"{readme} has no bash block under ## Try it")
+    lines = [line.strip() for line in block.group(1).splitlines() if line.strip()]
+    if not re.fullmatch(r"git clone \S+ && cd edgewise", lines[0]) or lines[-1] != "edgewise demo":
+        raise SystemExit(f"{readme}'s Try it no longer starts with git clone and ends with edgewise demo")
+    return lines
+
+
+ACTIVATE = "if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi"
 
 
 def free_port() -> int:
@@ -198,7 +219,12 @@ class Run:
         )
         venv_bin = self.clone / ".venv" / "bin"
         demo = [str(venv_bin / "edgewise"), "demo"]
-        if a.installer == "pip":
+        if a.installer == "readme":
+            lines = try_it(self.clone / "README.md")
+            for line in lines[1:-1]:
+                self.phase(line, ["/bin/bash", "-c", f"set -e\n{ACTIVATE}\n{line}"], self.clone)
+            demo = ["/bin/bash", "-c", f'{ACTIVATE}\nexec {lines[-1]} "$@"', "bash"]
+        elif a.installer == "pip":
             self.phase("venv", [a.python, "-m", "venv", ".venv"], self.clone)
             self.phase("pip install -e .", [str(venv_bin / "pip"), "install", "-e", "."], self.clone)
         elif a.installer == "uv":
@@ -269,7 +295,7 @@ def main() -> None:
         "--repo", type=Path, default=Path(__file__).resolve().parents[1], help="Repository to clone."
     )
     ap.add_argument("--ref", default="HEAD", help="Branch to clone (default: the repository's HEAD branch).")
-    ap.add_argument("--installer", choices=("pip", "uv", "uv-run"), default="pip")
+    ap.add_argument("--installer", choices=("readme", "pip", "uv", "uv-run"), default="readme")
     ap.add_argument(
         "--python", default="python3", help="Python that makes the pip venv (found on the run's PATH)."
     )
