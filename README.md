@@ -224,7 +224,7 @@ done
 
 {{CO: one or two sentences on `edgewise crew`: it loads a CrewAI or LangGraph crew's config as a Relate graph of agents, tools and data, and issues these grants from it; the command that does it}}
 
-Every output below is real: world v2 at seed 7, with the two demo grants and these three. For questions 2 and 3, each crew agent first asked one question through the tools, and quinn also tried three things its grant does not allow.
+Every output below is real: world v2 at seed 7, with the two demo grants and these three. For questions 2 and 3, each crew agent first asked one question through the tools, and quinn and scout also tried four things their grants do not allow.
 
 ### 1. "Who can read people's records?" is a query
 
