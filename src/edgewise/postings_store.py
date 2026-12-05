@@ -459,12 +459,15 @@ def _interleave_pads(views: Sequence[memoryview]) -> Iterator[memoryview | bytes
 def _read(path: Path, want_key: str, label: str, prop: str, members: int) -> Saved:
     """The arm saved at ``path``, mapped, after every check: raises ``FileNotFoundError`` when there is no
     file and ``CorruptFile`` when it does not check out. The mapping holds a shared lock on the file for as
-    long as it lives (``_hold``), so no purge deletes it under its reader."""
+    long as it lives, so no purge deletes it under its reader: the lock belongs to the open file, and the
+    map keeps its own duplicate of the descriptor open until it is unmapped, so this one is closed at once
+    (one descriptor per map)."""
     fd = os.open(path, os.O_RDONLY)
     try:
         with contextlib.suppress(OSError):  # a file system without flock: the purge cannot see this reader
             fcntl.flock(fd, fcntl.LOCK_SH)
-        size = os.fstat(fd).st_size
+        st = os.fstat(fd)
+        size = st.st_size
         if size < _HEAD.size + _DIGEST:
             raise CorruptFile("too short")
         with os.fdopen(os.dup(fd), "rb", buffering=0) as fh:
@@ -500,37 +503,29 @@ def _read(path: Path, want_key: str, label: str, prop: str, members: int) -> Sav
         ) != (FORMAT, want_key, label, prop, members):
             raise CorruptFile("header fields")
         data_start = _HEAD.size + head_len + _pad(_HEAD.size + head_len)
-        mm = mmap.mmap(fd, 0, access=mmap.ACCESS_READ)
-    except BaseException:
+        mm = mmap.mmap(fd, 0, access=mmap.ACCESS_READ)  # duplicates fd: the shared lock lives with the map
+    finally:
         os.close(fd)
-        raise
     try:
         arrays = _sections(mm, header, data_start, size - _DIGEST)
         saved = _check(arrays, members, path, size)
     except BaseException:
         with contextlib.suppress(BufferError):
             mm.close()
-        os.close(fd)
         raise
-    _hold(mm, fd, path)
+    _hold(mm, path, st.st_ino)
     return saved
 
 
-def _hold(mm: mmap.mmap, fd: int, path: Path) -> None:
-    """Keep ``fd`` (and its shared lock) open until ``mm`` and every array over it are gone, then let the
-    file go (``_release``)."""
-    try:
-        ino = os.fstat(fd).st_ino
-    except OSError:
-        ino = -1
-    weakref.finalize(mm, _release, fd, path.parent, path.name, ino)
+def _hold(mm: mmap.mmap, path: Path, ino: int) -> None:
+    """When ``mm`` and every array over it are gone (the map closing its descriptor, which drops the shared
+    lock), let the file go (``_release``)."""
+    weakref.finalize(mm, _release, path.parent, path.name, ino)
 
 
-def _release(fd: int, bucket: Path, name: str, ino: int) -> None:
-    """A mapping let go: close its file, dropping its shared lock, and delete the file if a purge renamed
-    it while it was mapped and no other mapping holds it now."""
-    with contextlib.suppress(OSError):
-        os.close(fd)
+def _release(bucket: Path, name: str, ino: int) -> None:
+    """A mapping let go, its shared lock with it: delete the file if a purge renamed it while it was mapped
+    and no other mapping holds it now."""
     prefix = name + GONE
     try:
         with os.scandir(bucket) as it:

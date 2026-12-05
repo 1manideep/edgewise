@@ -29,6 +29,7 @@ rows for it are byte for byte the same, and answers exactly as the build it was 
 
 from __future__ import annotations
 
+import fcntl
 import os
 import random
 import shutil
@@ -1645,6 +1646,40 @@ def test_a_purged_file_a_search_maps_survives_until_it_lets_go_and_is_never_hand
         if other.poll() is None:
             other.kill()
             other.wait(timeout=60)
+
+
+def test_a_mapped_file_costs_one_descriptor_and_its_lock_lives_with_the_map(tmp_path: Path) -> None:
+    """A process can map as many saved files as before the purge: the reader's own descriptor closes at
+    once, and the map's duplicate keeps the shared lock until it is unmapped."""
+    import gc
+
+    _, vals = _arm()
+    regions = [postings_store.Lineage("s1", f"r@{n}", "plain") for n in range(6)]
+    keys = [_obtain(postings_store.Folder(tmp_path), vals, lin)[0] for lin in regions]
+    gc.collect()
+    folder = postings_store.Folder(tmp_path)  # nothing mapped yet in this one
+    paths = [folder.path(k) for k in keys]
+
+    def free(path: Path) -> bool:
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+        return True
+
+    before = len(os.listdir("/dev/fd"))
+    mapped = [_obtain(folder, vals, lin)[1] for lin in regions]
+    assert folder.counts.built == 0
+    assert all(p.path is not None for p in mapped)
+    assert len(os.listdir("/dev/fd")) - before == len(regions)  # one per map, not two
+    assert not any(free(p) for p in paths)  # each map holds its shared lock
+    del mapped
+    gc.collect()
+    assert len(os.listdir("/dev/fd")) == before
+    assert all(free(p) for p in paths)
 
 
 def test_a_purge_that_fails_is_logged_never_fails_the_change_and_the_next_search_finishes_it(
