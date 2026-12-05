@@ -19,8 +19,10 @@ region is now (``Tiles._open``):
   region is worked out again from them, exactly when no lens took members out, and as "every member of
   the set is a member of the region" when one did. A set cut for a wider region is never served;
 * the store's generation. A store rebuilt since the set was cut (a sync swap writes a new file) holds
-  other content, so a set cut before the store was created is refused (the map's binding names no store
-  generation of its own, so its build time decides; see ``_built_at``);
+  other content, so a set not cut after the store was created is refused. The map's binding names no store
+  generation of its own, so the second the set was cut decides (``_built_at``), against the store's
+  creation second; the same second is refused. This is weaker than comparing an identity the build
+  recorded: a set cut from an older store after a newer one was created would pass it;
 * the lifecycle and what is kept out now: the set must be servable under the walker's view, with every
   fenced item and withdrawn note kept out (``tiles_life.open_life``).
 
@@ -60,7 +62,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import brief as briefing
 from . import membership, tiles
-from .grants import Grant, Home
+from .grants import BRIEF_TOOL, Grant, Home
 from .settings import Settings
 from .walker import Edgewise, EdgewiseUnavailable
 
@@ -220,8 +222,9 @@ class Tiles:
         region = state.regions.get(scope.region_id)
         if region is None or region.rule_digest != scope.rule_digest:
             raise self._refuse("has no region of this grant's scope in the store to be checked against")
-        created = _created_at(store.meta.created_at)
-        if created > _built_at(folder):
+        # Whole seconds on both sides: a store created in the second the set was cut may be the newer one,
+        # so that second is refused too.
+        if int(_created_at(store.meta.created_at)) >= int(_built_at(folder)):
             raise self._refuse(
                 f"was cut before the store was rebuilt (the store was created {store.meta.created_at})"
             )
@@ -455,12 +458,18 @@ def open_tiled(
     )
     assert isinstance(ew, TiledEdgewise)
     try:
+        path = home.grant_path(grant.agent, grant.scope_id, grant.store_id)
+        if strict and BRIEF_TOOL not in grant.tools:
+            raise TilesRefused(
+                f"The grant {path} does not allow brief, so nothing would be served from the tile set in "
+                f"{root}. Issue it again with --brief."
+            )
         t = Tiles(
             root,
             home,
             cfg,
             store=store,
-            grant=home.grant_path(grant.agent, grant.scope_id, grant.store_id),
+            grant=path,
         )
         ew.tiles = t
         try:
