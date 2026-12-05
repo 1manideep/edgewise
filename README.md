@@ -50,6 +50,7 @@ claude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTo
 Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open link adds LDR-13, a ticket of the private Leadership project. Each walk appears live on the UI's Walks screen, and the scoped view (http://127.0.0.1:7470/v/scoped/) shows no node of the private project, no name for it and no gap where it would be. `edgewise who-can-see --store data/demo-v2.rl Project:LDR` answers that only the open demo sees it.
 
 Stdio, the Claude Code hook (the brief in the prompt), firewall hosts, your own data, the browser explorer and the bench: [docs/setup.md](docs/setup.md).
+
 ## What it measured
 
 A **brief** is what Edgewise hands an agent for one question: a few lines from its region, each a chain of typed links such as `QRY-49 <-FIXES- 5c28098788`. The headline compares four ways to give a model the same team graph, on 60 counted test questions:
