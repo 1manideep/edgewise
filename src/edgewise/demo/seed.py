@@ -57,6 +57,31 @@ def ensure_grants(
     return grants
 
 
+def store_regions(home: Home, store: Path, folder: Path) -> list[str]:
+    """Store the region of each scope file in ``folder`` that fits the store and is not stored yet (or no
+    longer matches its rule), and return the ids of the regions written.
+
+    ``edgewise grant issue`` writes a scope's region into the store the first time, and a running server
+    holds the store, so a grant on a new scope could not be issued while the demo serves. Stored here,
+    before the demo serves, those grants only read the store. A later run reads, finds them all and
+    writes nothing. A scope file written for another schema is passed over."""
+    from ..region import ensure
+    from ..scope import ScopeError, compile_scope
+
+    with Store.open(store, read_only=True) as st:
+        schema = st.schema
+    written: list[str] = []
+    for file in sorted(folder.glob("*.toml")):
+        try:
+            compiled = compile_scope(Scope.load(file), schema)
+        except ScopeError:
+            continue
+        found, wrote = ensure(store, compiled, home=home)
+        if wrote:
+            written.append(found.id)
+    return written
+
+
 def walk(ew: Edgewise, q: Question) -> str | None:
     """Walk one question by hand; return the answer id, or None if nothing could be cited. A question
     file's ``neighbors`` step is a walk without a goal: every allowed link of that node."""

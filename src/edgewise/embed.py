@@ -25,6 +25,25 @@ from pathlib import Path
 from typing import Any, Protocol
 
 HASH_PREFIX = "edgewise/hash-v1"
+
+# What the first download talks to: huggingface.co lists the model's files, and the bytes come from the
+# Hub's storage hosts (Xet and its CDN). A firewall that lets only huggingface.co through still fails.
+MODEL_HOSTS = (
+    "huggingface.co",
+    "cdn-lfs.huggingface.co",
+    "us.aws.cdn.hf.co",
+    "cas-server.xethub.hf.co",
+    "cas-bridge.xethub.hf.co",
+    "transfer.xethub.hf.co",
+)
+
+
+def hosts_to_allow() -> str:
+    """The hosts a firewall must allow for the first download, as one phrase."""
+    first, *rest = MODEL_HOSTS
+    return f"{first} and the hosts that serve the model's bytes ({', '.join(rest)})"
+
+
 _WORD = re.compile(r"\w+")
 
 
@@ -180,7 +199,8 @@ class FastEmbedder:
             except Exception as e:  # fastembed and the hub raise many kinds when they cannot fetch or load
                 raise EmbedderUnavailable(
                     f"The local embedding model {self._name} is not available. It downloads once "
-                    f"(about 64 MB) into {self._cache_dir} on first use; this needs a network the first time."
+                    f"(about 64 MB) into {self._cache_dir} on first use; this needs a network the first "
+                    f"time, one that reaches {hosts_to_allow()}."
                 ) from e
         return self._model
 

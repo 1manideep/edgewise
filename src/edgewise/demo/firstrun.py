@@ -23,7 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..embed import HASH_PREFIX, EmbedderUnavailable, default_cache_dir, embedder_for
+from ..embed import HASH_PREFIX, EmbedderUnavailable, default_cache_dir, embedder_for, hosts_to_allow
 from ..resources import shipped
 from ..schema import Schema
 from ..store import Store
@@ -89,9 +89,9 @@ def model_timeout() -> float:
 def _timeout_message(seconds: float) -> str:
     return (
         f"The embedding model did not finish downloading in {clock(seconds)}, so the download was cancelled. "
-        "If your network cannot reach huggingface.co, copy the model folder from another machine "
-        "(its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it (see Setup and run in the "
-        f"README); on a slow line, set {TIMEOUT_ENV} to more seconds."
+        f"If your network cannot reach {hosts_to_allow()}, allow them, or copy the model folder from "
+        "another machine (its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it (see Setup "
+        f"and run in the README); on a slow line, set {TIMEOUT_ENV} to more seconds."
     )
 
 

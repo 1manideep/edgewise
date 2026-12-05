@@ -44,6 +44,9 @@ class World:
     links: Mapping[str, str]  # MCP link name -> the demo agent whose grant it serves
     hidden: str | None = None  # a node the scoped agent asks for and is refused, so receipts show it
     built: bool = False  # True: the store is generated on first use, not shipped
+    # The scope files the README issues grants from while the demo runs. The demo stores their regions
+    # before it serves, because a running server holds the store and a missing region cannot be written.
+    grant_scopes: Path | None = None
 
     def scope_dir(self) -> Path:
         """The folder the UI lists scopes from: the one that holds this world's scope files."""
@@ -68,6 +71,7 @@ V2 = World(
     links={"open": "demo", "scoped": "demo-scoped"},
     hidden="Project:LDR",
     built=True,
+    grant_scopes=Path("scopes/v2"),
 )
 
 WORLDS = {w.name: w for w in (V2, V1)}  # the first is the default
