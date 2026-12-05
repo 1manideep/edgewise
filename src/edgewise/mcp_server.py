@@ -11,6 +11,7 @@ worker thread and every tool call is handed to that thread.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
@@ -33,7 +34,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
-from . import durable
+from . import durable, membership
 from ._version import __version__
 from .grants import Grant, GrantError, Home, verify_grant
 from .hosts import HostGuard, Hosts
@@ -172,7 +173,11 @@ class Worker:
         """Run ``fn`` on the walker's thread and return its result as text. A refusal becomes a tool
         error, which the model reads as ``Error executing tool <name>: <sentence>``."""
         try:
-            result = await asyncio.wrap_future(self._pool.submit(fn, self._ew))
+            pending = self._pool.submit(fn, self._ew)
+        except RuntimeError:  # closed between the lookup and this call: the link or its store changed
+            raise ToolError(UNAVAILABLE["store"]) from None
+        try:
+            result = await asyncio.wrap_future(pending)
         except Exception as e:
             raise refusal(e) from None
         if self._on_result is not None:
@@ -182,6 +187,73 @@ class Worker:
     def close(self) -> None:
         self._pool.submit(self._ew.close).result()
         self._pool.shutdown()
+
+
+# How many times a link's walker is opened again when its grant file or store file moves while it opens.
+OPEN_TRIES = 3
+
+
+class _Held:
+    """The walkers a server holds, one per link (stdio has one), each for the grant file and the store
+    file it was opened under (``membership.link_key``). A link named again for another grant, a grant
+    file issued again (a narrower scope, a new token) or a store file replaced moves the key, and the next
+    call opens a new walker under what the link gives now; the old one is closed once the calls already
+    on its thread end. Everything else that decides what the grant sees (fences, the stored region, the
+    withdrawn list, the lifecycle log, revocation and expiry) the walker reads from the store and the
+    home on every call itself."""
+
+    def __init__(self, store: Path, home: Home, opener: Callable[[Grant], Edgewise]) -> None:
+        self.store = store
+        self.home = home
+        self.opener = opener
+        self._lock = threading.Lock()
+        self._slots: dict[str, tuple[str, Worker]] = {}
+
+    async def worker(self, name: str, grant: Path) -> Worker:
+        """The walker for link ``name``, whose grant file is ``grant`` now. A grant that does not load
+        or verify is refused here, before anything is opened."""
+        for _ in range(OPEN_TRIES):
+            key = membership.link_key(grant, self.store)
+            with self._lock:
+                slot = self._slots.get(name)
+            if slot is not None and slot[0] == key:
+                return slot[1]
+            try:
+                g = Grant.load(grant)
+                verify_grant(self.home, g)  # the file is read again here, so it is checked again
+                created = await asyncio.to_thread(Worker, functools.partial(self.opener, g))
+            except Exception as e:
+                raise refusal(e) from None
+            if membership.link_key(grant, self.store) != key:
+                # The grant file or the store file moved while the walker opened, so which of them it
+                # was opened under is not known: it is never kept under either key. Look again.
+                await asyncio.to_thread(created.close)
+                continue
+            drop: Worker | None
+            with self._lock:
+                now = self._slots.get(name)
+                if now is not None and now[0] == key:  # another call opened the same one first
+                    keep, drop = now[1], created
+                else:
+                    keep, drop = created, now[1] if now is not None else None
+                    self._slots[name] = (key, created)
+            if drop is not None:
+                await asyncio.to_thread(drop.close)
+            return keep
+        raise ToolError(UNAVAILABLE["internal"])
+
+    def put(self, name: str, key: str, worker: Worker) -> None:
+        """Hold ``worker``, opened before serving under the grant file whose key (taken before it was
+        read) is ``key``."""
+        with self._lock:
+            self._slots[name] = (key, worker)
+
+    def close_all(self) -> None:
+        with self._lock:
+            held = [w for _, w in self._slots.values()]
+            self._slots.clear()
+        for worker in held:
+            worker.close()
 
 
 def open_served(
@@ -491,12 +563,19 @@ def serve_stdio(
     """Serve one grant over stdio. A grant file that does not verify is refused before anything is served.
     The tool list carries ``history`` when the store holds lifecycle facts, and ``propose`` when the grant
     was issued with it."""
+    key = membership.link_key(grant, store)
     g = Grant.load(grant)
     verify_grant(home, g)
-    worker = Worker(lambda: open_served(store, g, home, as_of, settings))
+    held = _Held(store, home, lambda now: open_served(store, now, home, as_of, settings))
+    first = Worker(lambda: open_served(store, g, home, as_of, settings))
+    # A grant file or store file that moved while the first walker opened: the first call opens again.
+    if membership.link_key(grant, store) == key:
+        held.put("stdio", key, first)
+    else:
+        first.close()
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
-        return worker
+        return await held.worker("stdio", grant)
 
     try:
         build_server(
@@ -506,7 +585,7 @@ def serve_stdio(
             propose=allows_propose(home, g, settings),
         ).run("stdio")
     finally:
-        worker.close()
+        held.close_all()
 
 
 # HTTP links -------------------------------------------------------------------------------------------
@@ -631,8 +710,7 @@ def http_app(
     ``TraceLog`` every link's walker keeps its question traces in, for the UI served beside this app."""
     names = Hosts(allowed_hosts)
     links = Links(home)
-    workers: dict[str, Worker] = {}
-    lock = threading.Lock()
+    held = _Held(store, home, lambda g: open_served(store, g, home, as_of, settings, traces))
 
     async def resolve(ctx: Context[Any, Any]) -> Worker:
         request = ctx.request_context.request
@@ -640,23 +718,7 @@ def http_app(
         grant = links.grant_for(secret)
         if grant is None:
             raise ToolError("This link is no longer valid.")
-        key = _hash(secret)
-        with lock:
-            worker = workers.get(key)
-        if worker is None:
-            try:
-                g = Grant.load(grant)
-                verify_grant(home, g)  # the file is read again here, so it is checked again
-                created = await asyncio.to_thread(
-                    Worker, lambda: open_served(store, g, home, as_of, settings, traces)
-                )
-            except Exception as e:
-                raise refusal(e) from None
-            with lock:
-                worker = workers.setdefault(key, created)
-            if worker is not created:
-                created.close()
-        return worker
+        return await held.worker(_hash(secret), grant)
 
     def hidden(request: Any) -> frozenset[str]:
         """The tools this request's link is not shown: ``propose`` unless its grant has it."""
@@ -683,10 +745,4 @@ def http_app(
         transport_security=security,
     )
 
-    def close_all() -> None:
-        with lock:
-            for worker in workers.values():
-                worker.close()
-            workers.clear()
-
-    return HostGuard(_LinkGate(app, links, close_all), names)
+    return HostGuard(_LinkGate(app, links, held.close_all), names)

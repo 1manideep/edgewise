@@ -60,7 +60,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as AsgiScope
 
-from . import audit, provenance
+from . import audit, membership, provenance
 from . import owner as ops
 from . import region as regions
 from .agent_text import derive
@@ -82,6 +82,10 @@ LINK_VIEW = re.compile(r"/v/([^/]+)(/.*)?")
 WRITE_TOKEN_HEADER = "x-edgewise-token"  # noqa: S105 - a header name, not a secret
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 VIEWER_KEY = "edgewise.viewer"
+# The store as one request sees it (``LiveGraph.current``), taken once by _LinkViews before anything reads it.
+GRAPH_KEY = "edgewise.graph"
+# A link's own secret, so a stream that outlives its request can ask again whether the link still holds.
+LINK_KEY = "edgewise.link"
 UNKNOWN_NODE = {"error": "Unknown node."}
 OWNER_ONLY_BENCH = "The bench is on the owner's view, not on a link."
 REFUSED_STEP = "This step was refused."
@@ -137,40 +141,62 @@ WITHHELD = WhyNot(
 
 
 class Graph:
-    """The whole store in memory: nodes with every property, and edges."""
+    """The whole store in memory, as of one ``membership.View``: nodes with every property, edges, the
+    stored regions, and the member sets worked out under that view.
+
+    A ``Graph`` is one snapshot and never changes after it is made; ``LiveGraph`` hands each request the
+    snapshot for the store as it is now. Its member sets are kept in a dict that the snapshots of one
+    server share, each set under the mark it was worked out for (``View.mark``), so a set is served only
+    while everything that decides it is as it was."""
 
     def __init__(self, store_path: Path, *, home: Home | None = None) -> None:
+        """A snapshot of the store at ``store_path`` as it is now, read once (``explorer export``, tests)."""
+        taken = time.time_ns()
+        found = membership.file_id(store_path)
+        with Store.open(store_path) as store:
+            now = membership.stamp(store_path, home, store.meta.store_id)
+            view = membership.View(
+                membership.Stamp(found, now.sync_head, now.withdrawn, now.life, taken),
+                membership.store_state(store, found),
+            )
+            self._load(store, store_path, home, view)
+
+    @classmethod
+    def read(cls, store: Store, store_path: Path, home: Home | None, view: membership.View) -> Graph:
+        """A snapshot read from ``store``, open under ``view``."""
+        graph = cls.__new__(cls)
+        graph._load(store, store_path, home, view)
+        return graph
+
+    def _load(self, store: Store, store_path: Path, home: Home | None, view: membership.View) -> None:
         self.store_path = store_path
         # The owner's home: a [region.select] scope whose lines read tags, badges or ids files is
         # computed with it, and without it covers nothing (region.compute fails closed).
         self.home = home
-        with Store.open(store_path) as store:
-            self.schema: Schema = store.schema
-            self.store_id = store.meta.store_id
-            self.meta = store.meta
-            self.nodes: dict[str, dict[str, Any]] = {}
-            for label, spec in self.schema.labels.items():
-                for row in store.run(f"MATCH (n:{label}) RETURN n {{.*}} AS p"):
-                    props = {k: jsonable(v) for k, v in dict(row["p"]).items() if not k.startswith("_")}
-                    node_id = Schema.node_id(label, str(props[spec.key]))
-                    self.nodes[node_id] = {"id": node_id, "label": label, "props": props}
-            self.edges: list[tuple[str, str, str]] = []
-            for rel in self.schema.relationships:
-                rows = store.run(f"MATCH (a)-[:{rel}]->(b) RETURN a._id AS a, b._id AS b")
-                self.edges += [(str(r["a"]), rel, str(r["b"])) for r in rows]
-            self.regions: dict[str, StoredRegion] = {}
-            for found in regions.all_regions(store):
-                depth = regions.members(store, found.id)
-                # A region whose links do not match the digest on its node was edited or half written:
-                # it covers nothing here, as the walker refuses to open it.
-                intact = len(depth) == found.members and regions.members_digest(depth) == found.members_digest
-                self.regions[found.id] = StoredRegion(found, depth if intact else {}, intact)
-            # Every item a fence keeps out of every region, read once with the graph: a region whose scope
-            # the owner's files no longer name is shown without them (no lift is trusted without its scope).
-            self.fenced: frozenset[str] = store.fenced_ids()
+        # The membership view this snapshot was read under: its marks key every member set below.
+        self.basis = view
+        # Set on the snapshot handed out while the store cannot be read: it serves no member at all.
+        self.closed = False
+        self.schema: Schema = store.schema
+        self.store_id = store.meta.store_id
+        self.meta = store.meta
+        self.nodes: dict[str, dict[str, Any]] = {}
+        for label, spec in self.schema.labels.items():
+            for row in store.run(f"MATCH (n:{label}) RETURN n {{.*}} AS p"):
+                props = {k: jsonable(v) for k, v in dict(row["p"]).items() if not k.startswith("_")}
+                node_id = Schema.node_id(label, str(props[spec.key]))
+                self.nodes[node_id] = {"id": node_id, "label": label, "props": props}
+        self.edges: list[tuple[str, str, str]] = []
+        for rel in self.schema.relationships:
+            rows = store.run(f"MATCH (a)-[:{rel}]->(b) RETURN a._id AS a, b._id AS b")
+            self.edges += [(str(r["a"]), rel, str(r["b"])) for r in rows]
         self.edges.sort()
         self.paths = Paths({i: n["label"] for i, n in self.nodes.items()}, self.edges)
-        self._members: dict[str, tuple[str, frozenset[str]]] = {}
+        self.regions: dict[str, StoredRegion] = self._stored_regions(store, view, {})
+        # Every item a fence keeps out of every region, as of the view: a region whose scope the owner's
+        # files no longer name is shown without them (no lift is trusted without its scope).
+        self.fenced: frozenset[str] = view.state.fenced
+        self._members: dict[str, tuple[str, frozenset[str], CompiledScope]] = {}
         self.everything = compile_scope(
             Scope(
                 id="everything",
@@ -179,6 +205,58 @@ class Graph:
             ),
             self.schema,
         )
+
+    @staticmethod
+    def _stored_regions(
+        store: Store, view: membership.View, kept: dict[str, StoredRegion]
+    ) -> dict[str, StoredRegion]:
+        """Every region the view names: a region whose node is as it was is kept, any other is read again
+        from ``store`` (its members, checked against the digest on its node)."""
+        out: dict[str, StoredRegion] = {}
+        for rid, found in view.state.regions.items():
+            old = kept.get(rid)
+            if old is not None and old.region == found:
+                out[rid] = old
+                continue
+            depth = regions.members(store, rid)
+            # A region whose links do not match the digest on its node was edited or half written: it
+            # covers nothing here, as the walker refuses to open it.
+            intact = len(depth) == found.members and regions.members_digest(depth) == found.members_digest
+            out[rid] = StoredRegion(found, depth if intact else {}, intact)
+        return out
+
+    def moved(self, store: Store, view: membership.View) -> Graph:
+        """The snapshot for ``view``, read through ``store`` (open): the same nodes and edges when the store
+        is the same one (no node is ever changed in place: ``membership``), every region whose node moved
+        read again, and every member set this server keeps whose mark moved worked out again, in this one
+        open. Another store (a swap) is read whole."""
+        if view.state.identity != self.basis.state.identity:
+            graph = Graph.read(store, self.store_path, self.home, view)
+        else:
+            graph = Graph.__new__(Graph)
+            graph.__dict__.update(self.__dict__)
+            graph.basis = view
+            graph.closed = False
+            graph.regions = self._stored_regions(store, view, self.regions)
+            graph.fenced = view.state.fenced
+        graph._members = self._members
+        for key, (mark, _, scope) in list(self._members.items()):
+            if graph.mark(scope) == mark:
+                continue
+            ids = graph._work_out(store, scope)
+            if ids is None:
+                self._members.pop(key, None)
+            else:
+                self._members[key] = (graph.mark(scope), ids, scope)
+        return graph
+
+    def unreadable(self) -> Graph:
+        """This snapshot, serving no member: the store cannot be read now, so no grant covers anything
+        until it can (the owner still sees the nodes it already had)."""
+        graph = Graph.__new__(Graph)
+        graph.__dict__.update(self.__dict__)
+        graph.closed = True
+        return graph
 
     def region_summary(
         self, found: StoredRegion, ids: frozenset[str], *, link: bool = False
@@ -204,6 +282,8 @@ class Graph:
     def unknown_members(self, found: StoredRegion) -> frozenset[str]:
         """The members of a stored region whose scope is not known here, less every fenced item (no lift is
         trusted without its scope) and every withdrawn note: ``region.visible_members`` with ``lifts`` off."""
+        if self.closed:
+            return frozenset()
         try:
             with Store.open(self.store_path) as store:
                 shown = regions.visible_members(
@@ -230,6 +310,10 @@ class Graph:
         found = self.regions.get(scope.region_id)
         return found if found is not None and found.region.rule_digest == scope.rule_digest else None
 
+    def mark(self, scope: CompiledScope) -> str:
+        """The mark of what ``scope``'s grant may see under this snapshot's view (``membership``)."""
+        return self.basis.mark(region_id=scope.region_id)
+
     def members(self, scope: CompiledScope) -> frozenset[str]:
         """The ids of the nodes inside the grant: ``region.visible_members`` of its stored region (the
         stored members less every item a fence keeps out of it and every note the sync withdrew), each
@@ -239,33 +323,55 @@ class Graph:
         nothing. A region that cannot be computed (a selection that needs the home and was not given it,
         a log that does not verify) covers nothing, and so does any region while a writer holds the
         store or while the withdrawn list does not verify; those answers are asked again next time
-        rather than kept. What is kept is dropped when the withdrawn list changes."""
-        key = f"{scope.region_id}|{scope.rule_digest}"
-        try:
-            mark = regions.withdrawn_mark(self.home, self.store_id)
-        except OSError:
+        rather than kept. What is kept is kept under the mark of everything that decides it (fences,
+        the stored region, the withdrawn list, the lifecycle log, the store itself), and is never served
+        under another mark."""
+        if self.closed:
             return frozenset()
+        key = f"{scope.region_id}|{scope.rule_digest}"
+        mark = self.mark(scope)
         cached = self._members.get(key)
         if cached is not None and cached[0] == mark:
             return cached[1]
+        try:
+            found = membership.file_id(self.store_path)
+            with Store.open(self.store_path) as store:
+                ids = self._work_out(store, scope)
+                same = self._as_read(store, found)
+        except (StoreError, OSError):  # a writer holds the store
+            return frozenset()
+        if ids is None:
+            return frozenset()
+        if same:  # a set worked out on a store that moved since this snapshot answers now, and is not kept
+            self._members[key] = (mark, ids, scope)
+        return ids
+
+    def _as_read(self, store: Store, found: membership.FileId | None) -> bool:
+        """Whether ``store`` (open) and the home's files are still as this snapshot's view read them, so a
+        set worked out through ``store`` may be kept under this snapshot's mark."""
+        now, then = membership.stamp(self.store_path, self.home, self.store_id), self.basis.stamp
+        if (now.sync_head, now.withdrawn, now.life) != (then.sync_head, then.withdrawn, then.life):
+            return False
+        return membership.store_state(store, found) == self.basis.state
+
+    def _work_out(self, store: Store, scope: CompiledScope) -> frozenset[str] | None:
+        """``scope``'s members read through ``store`` (open), or None when they cannot be known now (a
+        withdrawn list that does not verify): never kept, and nothing is served."""
         found = self.stored(scope)
         shown: Iterable[str]
         try:
-            with Store.open(self.store_path) as store:
-                if found is not None and found.intact:
-                    shown = regions.visible_members(store, self.home, found.region, depth=found.depth)
-                elif scope.start is None:
-                    gone = regions.withdrawn_ids(store, self.home)
-                    shown = [i for i in regions.compute(store, scope, home=self.home) if i not in gone]
-                else:
-                    shown = ()
-        except (StoreError, SyncError, OSError):  # a writer holds the store, or a withdrawn list that fails
-            return frozenset()
+            if found is not None and found.intact:
+                shown = regions.visible_members(store, self.home, found.region, depth=found.depth)
+            elif scope.start is None:
+                gone = regions.withdrawn_ids(store, self.home)
+                shown = [i for i in regions.compute(store, scope, home=self.home) if i not in gone]
+            else:
+                shown = ()
+        except (StoreError, SyncError, OSError):  # a withdrawn list that fails, a store that cannot answer
+            return None
         except regions.RegionError:
             shown = ()
-        out = frozenset(i for i in shown if i in self.nodes and self.nodes[i]["label"] in scope.labels)
-        self._members[key] = (mark, out)
-        return out
+        return frozenset(i for i in shown if i in self.nodes and self.nodes[i]["label"] in scope.labels)
 
     def start_of(self, scope: CompiledScope, *, link: bool) -> tuple[str, ...] | None:
         """The start nodes of ``scope``'s region, from the stored region and never from the scope file. A
@@ -415,6 +521,39 @@ class Graph:
         }
 
 
+class LiveGraph:
+    """The store as a running server must see it: ``current`` hands each request the ``Graph`` for the
+    store as it is now (``membership.Tracker``). A quiet call costs one stamp, a stat and three small
+    reads; after a change, one store open reads the new view, reloads every stored region whose node
+    moved and works out again every member set whose mark moved, before any request is answered from
+    it. While the store cannot be read (a writer holds it), every request gets the last snapshot with no
+    member at all: a link sees nothing rather than what it saw before."""
+
+    def __init__(self, store_path: Path, home: Home | None) -> None:
+        self.store_path = store_path
+        self.home = home
+        self.tracker: membership.Tracker[Graph] = membership.Tracker(store_path, home, self._load)
+        try:
+            self.tracker.current()
+        except membership.Unreadable as e:  # the server does not start on a store it cannot read
+            raise (e.__cause__ or e) from None
+
+    def _load(self, store: Store, view: membership.View, old: Graph | None) -> Graph:
+        if old is None:
+            return Graph.read(store, self.store_path, self.home, view)
+        return old.moved(store, view)
+
+    def current(self, *, force: bool = False) -> Graph:
+        """The snapshot for the store as it is now. ``force`` reads the store whatever the stamp says: a
+        write this process just made (``POST /api/rules/apply``)."""
+        try:
+            return self.tracker.current(force=force)
+        except membership.Unreadable:
+            last = self.tracker.last
+            assert last is not None  # the first read succeeded, or the server never started
+            return last.unreadable()
+
+
 def _scopes(home: Home, schema: Schema, scope_dir: Path | None) -> dict[str, tuple[CompiledScope, str]]:
     """Scopes by id. The exact scope pinned inside a grant comes first, so a scope file edited after a
     grant was issued never changes what the UI says that grant allows; scope files fill in the rest."""
@@ -466,6 +605,14 @@ def _viewer(request: Request) -> Viewer:
     return found
 
 
+def _graph(request: Request) -> Graph:
+    """The snapshot _LinkViews took for this request: every answer to it reads this one view of the store."""
+    found = request.scope.get(GRAPH_KEY)
+    if not isinstance(found, Graph):
+        raise RuntimeError("no graph: the UI app is served only behind _LinkViews")
+    return found
+
+
 NOT_FOUND = {"error": "Not found."}
 
 
@@ -509,18 +656,23 @@ class _LinkViews:
     as an unknown link: nothing outside a link's view is answered.
 
     The viewer is set here and nowhere else, so no header or query parameter can choose one. A secret
-    that is unknown, revoked, expired or for another store gets the same plain 404."""
+    that is unknown, revoked, expired or for another store gets the same plain 404.
+
+    So is the store's snapshot (``LiveGraph.current``): taken once per request, before the link is
+    resolved, so the grant is checked and every answer is worked out against the store as it is now."""
 
     def __init__(
         self,
         app: ASGIApp,
-        resolve: Callable[[str], Viewer | None],
+        resolve: Callable[[str, Graph], Viewer | None],
+        live: LiveGraph,
         *,
         owner: bool = True,
         landing: str | None = None,
     ) -> None:
         self.app = app
         self.resolve = resolve
+        self.live = live
         self.owner = owner
         self.landing = landing
 
@@ -531,7 +683,11 @@ class _LinkViews:
         path: str = scope["path"]
         if not (path == "/v" or path.startswith("/v/")):
             if self.owner:
-                await self.app({**scope, VIEWER_KEY: OWNER}, receive, send)
+                # Only the API reads the store; the page and its files are the same whatever it holds.
+                inner: AsgiScope = {**scope, VIEWER_KEY: OWNER}
+                if path.startswith("/api/"):
+                    inner[GRAPH_KEY] = await run_in_threadpool(self.live.current)
+                await self.app(inner, receive, send)
             elif path.startswith(STATIC_PREFIX):
                 # The built UI's files, the same for everyone. No viewer is set, so a route that
                 # asked for one here would fail rather than answer as the owner.
@@ -543,8 +699,12 @@ class _LinkViews:
                 await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
         match = LINK_VIEW.fullmatch(path)
-        viewer = self.resolve(match[1]) if match else None
-        if match is None or viewer is None:
+        if match is None:
+            await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
+            return
+        seen = await run_in_threadpool(self.live.current)
+        viewer = self.resolve(match[1], seen)
+        if viewer is None:
             await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
         rest = match[2] or "/"
@@ -556,7 +716,14 @@ class _LinkViews:
                 message = {**message, "headers": headers}
             await send(message)
 
-        inner = {**scope, "path": rest, "raw_path": rest.encode(), VIEWER_KEY: viewer}
+        inner = {
+            **scope,
+            "path": rest,
+            "raw_path": rest.encode(),
+            VIEWER_KEY: viewer,
+            GRAPH_KEY: seen,
+            LINK_KEY: match[1],
+        }
         await self.app(inner, receive, private)
 
 
@@ -727,10 +894,10 @@ def build_app(
     write_token = secrets.token_urlsafe(32) if writes else ""
     scope_dir = shipped(scope_dir) if scope_dir is not None else None
     bench_dir = shipped(bench_dir) if bench_dir is not None else None
-    graph = Graph(store_path, home=home)
+    live = LiveGraph(store_path, home)
     links = Links(home)
 
-    def link_viewer(secret: str) -> Viewer | None:
+    def link_viewer(secret: str, graph: Graph) -> Viewer | None:
         found = links.grant_for(secret)
         if found is None:
             return None
@@ -745,7 +912,7 @@ def build_app(
             return None
         return Viewer(agent=grant.agent, scope=scope, token_id=grant.token_id)
 
-    def receipts_for(viewer: Viewer, after: int = 0) -> list[audit.Receipt]:
+    def receipts_for(graph: Graph, viewer: Viewer, after: int = 0) -> list[audit.Receipt]:
         """The owner reads the whole log. A link holder reads only its own grant's receipts, numbered
         1, 2, 3 among themselves (the log's own line numbers would count everyone else's), with every
         node and edge outside the grant dropped and error text (which can echo an id it asked for)
@@ -776,7 +943,7 @@ def build_app(
         sid = request.query_params.get("scope")
         if not sid:
             return None
-        found = _scopes(home, graph.schema, scope_dir).get(sid)
+        found = _scopes(home, _graph(request).schema, scope_dir).get(sid)
         return found[0] if found else None
 
     async def viewer(request: Request) -> Response:
@@ -794,7 +961,7 @@ def build_app(
         )
 
     async def schema(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         if v.scope is not None:
             s = v.scope
             labels, rels = graph.scoped_schema(s)
@@ -855,7 +1022,7 @@ def build_app(
         )
 
     async def graph_view(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         if v.scope is not None:  # ?scope= is ignored: a link sees through its own grant only
             return JSONResponse(graph.sky(v.scope))
         if request.query_params.get("scope") and scope_param(request) is None:
@@ -863,7 +1030,7 @@ def build_app(
         return JSONResponse(graph.view(scope_param(request)))
 
     async def node(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         if v.scope is not None:
             mine = graph.scoped_node(request.path_params["node_id"], v.scope)
             return JSONResponse(mine) if mine else JSONResponse(UNKNOWN_NODE, status_code=404)
@@ -872,11 +1039,11 @@ def build_app(
         found = graph.node(request.path_params["node_id"], scope_param(request))
         return JSONResponse(found) if found else JSONResponse(UNKNOWN_NODE, status_code=404)
 
-    def region_scopes() -> dict[str, tuple[CompiledScope, str]]:
+    def region_scopes(graph: Graph) -> dict[str, tuple[CompiledScope, str]]:
         """The scopes the owner knows (pinned in grants first, then scope files), by region id."""
         return {s.region_id: (s, desc) for s, desc in _scopes(home, graph.schema, scope_dir).values()}
 
-    def region_agents(region_id: str, only: str | None = None) -> list[dict[str, str]]:
+    def region_agents(graph: Graph, region_id: str, only: str | None = None) -> list[dict[str, str]]:
         """The agents whose grants on this store use a region, with each grant's status."""
         now = time.time()
         out = []
@@ -889,21 +1056,24 @@ def build_app(
         return sorted(out, key=lambda a: (a["status"] != "active", a["name"], a["token"]))
 
     async def regions_view(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         if v.scope is not None:  # a link holder: its own region and nothing else
             found = graph.stored(v.scope)
             if found is None:
                 return JSONResponse({"regions": []})
             mine = graph.region_summary(found, graph.members(v.scope), link=True)
-            mine |= {"description": LINK_DESCRIPTION, "agents": region_agents(found.region.id, v.token_id)}
+            mine |= {
+                "description": LINK_DESCRIPTION,
+                "agents": region_agents(graph, found.region.id, v.token_id),
+            }
             return JSONResponse({"regions": [mine]})
-        known = region_scopes()
+        known = region_scopes(graph)
         out = []
         for rid, found in sorted(graph.regions.items()):
             pair = known.get(rid)
             ids = graph.members(pair[0]) if pair else graph.unknown_members(found)
             row = graph.region_summary(found, ids)
-            row |= {"description": pair[1] if pair else "", "agents": region_agents(rid)}
+            row |= {"description": pair[1] if pair else "", "agents": region_agents(graph, rid)}
             row["intact"] = found.intact
             out.append(row)
         return JSONResponse({"regions": out})
@@ -913,12 +1083,12 @@ def build_app(
             return None
         return {"nodes": route.nodes, "edges": [list(e) for e in route.edges]}
 
-    def owner_access(node_id: str) -> dict[str, Any]:
+    def owner_access(graph: Graph, node_id: str) -> dict[str, Any]:
         """Every region in the store, whether it sees ``node_id``, the path from its start if it does,
         and the first rule that keeps it out if it does not: ``who-can-see`` and ``why-not`` together.
         The why-not is worked out on the graph in memory (``ui_why``), as the store's own search can take
         minutes on a large store."""
-        known = region_scopes()
+        known = region_scopes(graph)
         with Store.open(store_path) as st:
             sightings = {
                 sight.region.id: sight
@@ -948,7 +1118,7 @@ def build_app(
                     {
                         "region": rid,
                         "scope": found.region.scope,
-                        "agents": region_agents(rid),
+                        "agents": region_agents(graph, rid),
                         "sees": sees,
                         "everything": graph.is_everything(found.region, ids),
                         "depth": sight.depth if sight and sees else None,
@@ -960,7 +1130,7 @@ def build_app(
                 )
         return {"id": node_id, "regions": rows}
 
-    def link_access(v: Viewer, node_id: str) -> dict[str, Any] | None:
+    def link_access(graph: Graph, v: Viewer, node_id: str) -> dict[str, Any] | None:
         """For a link holder, a node of its own region and the path its start reaches it by. Anything
         else gets None, the answer for a node that does not exist."""
         assert v.scope is not None
@@ -987,7 +1157,7 @@ def build_app(
         row = {
             "region": found.region.id,
             "scope": found.region.scope,
-            "agents": region_agents(found.region.id, v.token_id),
+            "agents": region_agents(graph, found.region.id, v.token_id),
             "sees": True,
             "everything": graph.is_everything(found.region, members),
             "depth": found.depth.get(node_id),
@@ -999,18 +1169,18 @@ def build_app(
         return {"id": node_id, "regions": [row]}
 
     async def access(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         node_id = request.path_params["node_id"]
         if v.scope is not None:
-            mine = await run_in_threadpool(link_access, v, node_id)
+            mine = await run_in_threadpool(link_access, graph, v, node_id)
             return JSONResponse(mine) if mine else JSONResponse(UNKNOWN_NODE, status_code=404)
         if node_id not in graph.nodes:
             return JSONResponse(UNKNOWN_NODE, status_code=404)
-        return JSONResponse(await run_in_threadpool(owner_access, node_id))
+        return JSONResponse(await run_in_threadpool(owner_access, graph, node_id))
 
     async def agents(request: Request) -> Response:
-        v = _viewer(request)
-        receipts = receipts_for(v)
+        v, graph = _viewer(request), _graph(request)
+        receipts = receipts_for(graph, v)
         last: dict[str, dict[str, Any]] = {}
         for s in _sessions(receipts, home):
             if s["agent"] not in last or s["last"] > last[s["agent"]]["last"]:
@@ -1039,7 +1209,7 @@ def build_app(
         return JSONResponse({"agents": out})
 
     async def sessions(request: Request) -> Response:
-        all_sessions = _sessions(receipts_for(_viewer(request)), home)
+        all_sessions = _sessions(receipts_for(_graph(request), _viewer(request)), home)
         rows = [
             {k: val for k, val in _shown(s).items() if k != "steps"} | {"step_count": len(s["steps"])}
             for s in sorted(all_sessions, key=lambda s: s["last"], reverse=True)
@@ -1047,11 +1217,11 @@ def build_app(
         return JSONResponse({"sessions": rows})
 
     async def session(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         sid = request.path_params["session_id"]
         # A link's receipts are its own grant's, so at most one of its sessions has this id. The owner
         # can find two grants' sessions sharing one, and is shown the latest of them, whole.
-        matching = [s for s in _sessions(receipts_for(v), home) if s["id"] == sid]
+        matching = [s for s in _sessions(receipts_for(graph, v), home) if s["id"] == sid]
         if not matching:
             return JSONResponse({"error": "Unknown session."}, status_code=404)
         found = max(matching, key=lambda s: str(s["last"]))
@@ -1120,7 +1290,7 @@ def build_app(
             after = int(request.query_params.get("after", "0"))
         except ValueError:
             after = 0
-        rows = [_public(r) for r in receipts_for(_viewer(request), after=after)]
+        rows = [_public(r) for r in receipts_for(_graph(request), _viewer(request), after=after)]
         return JSONResponse({"receipts": rows})
 
     async def verify(request: Request) -> Response:
@@ -1130,7 +1300,8 @@ def build_app(
             return JSONResponse(check.model_dump())
         # A link holder learns whether the whole chain holds, counted over its own receipts only: the
         # log's length and the place of a bad line would tell it how much everyone else did.
-        return JSONResponse({"ok": check.ok, "entries": len(receipts_for(v)), "first_bad_line": None})
+        entries = len(receipts_for(_graph(request), v))
+        return JSONResponse({"ok": check.ok, "entries": entries, "first_bad_line": None})
 
     async def bench_latest(request: Request) -> Response:
         if _viewer(request).scope is not None:  # bench runs read the whole invented world
@@ -1138,30 +1309,47 @@ def build_app(
         return JSONResponse(await run_in_threadpool(bench_default, bench_dir))
 
     async def events(request: Request) -> Response:
-        v = _viewer(request)
+        v, secret = _viewer(request), request.scope.get(LINK_KEY)
+
+        async def now() -> Graph | None:
+            """The store as it is now, or None when this link no longer gives this grant: a stream
+            outlives the request that opened it, so it asks again every turn and ends at once."""
+            graph = await run_in_threadpool(live.current)
+            if v.scope is None:
+                return graph
+            again = link_viewer(secret, graph) if isinstance(secret, str) else None
+            if again is None or again.token_id != v.token_id or again.scope is None:
+                return None
+            if (again.scope.region_id, again.scope.rule_digest) != (v.scope.region_id, v.scope.rule_digest):
+                return None
+            return graph
 
         async def stream() -> AsyncIterator[str]:
             seen = len(audit.read_receipts(home.audit_path))
-            mine = len(receipts_for(v)) if v.scope is not None else seen
+            first = _graph(request)
+            mine = len(receipts_for(first, v)) if v.scope is not None else seen
             yield f"event: hello\ndata: {json.dumps({'receipts': mine})}\n\n"
             quiet = 0.0
             waiting: deque[Any] = deque()
             stop = traces.subscribe(waiting.append) if traces is not None else None
             try:
                 while not await request.is_disconnected():
+                    graph = await now()
+                    if graph is None:
+                        return
                     fresh = audit.read_receipts(home.audit_path, after=seen)
                     if fresh:
                         seen = fresh[-1].line
                     shown = fresh
                     if fresh and v.scope is not None:  # only this grant's, in its own numbering
-                        shown = receipts_for(v, after=mine)
+                        shown = receipts_for(graph, v, after=mine)
                         mine += len(shown)
                     for r in shown:
                         yield f"event: receipt\ndata: {json.dumps(_public(r))}\n\n"
                     sent = 0
                     while waiting:  # a trace comes after its receipt, so a link's session is known by now
                         t = waiting.popleft()
-                        if trace_visible(v, t):
+                        if trace_visible(graph, v, t):
                             yield f"event: trace\ndata: {json.dumps(t.to_dict(trace_audience(v)))}\n\n"
                             sent += 1
                     quiet = (
@@ -1182,14 +1370,14 @@ def build_app(
     def trace_audience(v: Viewer) -> Any:
         return "owner" if v.scope is None else "link"
 
-    def trace_visible(v: Viewer, t: Any) -> bool:
+    def trace_visible(graph: Graph, v: Viewer, t: Any) -> bool:
         """The owner sees every trace. A link sees the traces of its own grant's sessions only: the same
         agent, the same region, and a session its own receipts name."""
         if v.scope is None:
             return True
         if t.agent != v.agent or t.region != v.scope.region_id:
             return False
-        return t.session in {x["id"] for x in _sessions(receipts_for(v), home)}
+        return t.session in {x["id"] for x in _sessions(receipts_for(graph, v), home)}
 
     def owner_only(request: Request) -> Response | None:
         """A route a link's view does not have answers a link as it answers any path that is not there."""
@@ -1218,9 +1406,9 @@ def build_app(
             return JSONResponse({"error": str(e)}, status_code=409)
 
     async def session_trace(request: Request) -> Response:
-        v = _viewer(request)
+        v, graph = _viewer(request), _graph(request)
         sid = request.path_params["session_id"]
-        found = [t for t in (traces.traces(sid) if traces is not None else []) if trace_visible(v, t)]
+        found = [t for t in (traces.traces(sid) if traces is not None else []) if trace_visible(graph, v, t)]
         if not found:
             return JSONResponse({"error": "Unknown session."}, status_code=404)
         audience = trace_audience(v)
@@ -1230,7 +1418,7 @@ def build_app(
         if (gone := owner_only(request)) is not None:
             return gone
         item = request.path_params["node_id"]
-        if item not in graph.nodes:
+        if item not in _graph(request).nodes:
             return JSONResponse(UNKNOWN_NODE, status_code=404)
         where = scope_dir or Path("scopes")
         return await read_store(
@@ -1303,6 +1491,7 @@ def build_app(
         body, refused = await write_body(request)
         if refused is not None:
             return refused
+        graph = _graph(request)
 
         def work() -> dict[str, Any]:
             from . import lifecycle
@@ -1343,13 +1532,22 @@ def build_app(
                 as_of=body.get("as_of") if isinstance(body.get("as_of"), str) else None,
             )
 
-        return await written(work)
+        def applied() -> dict[str, Any]:
+            try:
+                return work()
+            finally:
+                # Narrowing lines apply at once: the fences and regions just written are read now, in
+                # this request, so the owner's next page and every link's next call already see them.
+                live.current(force=True)
+
+        return await written(applied)
 
     async def post_proposal(request: Request) -> Response:
         body, refused = await write_body(request)
         if refused is not None:
             return refused
         raw_seq = request.path_params["seq"]
+        graph = _graph(request)
 
         def work() -> dict[str, Any]:
             from . import lifecycle
@@ -1403,5 +1601,5 @@ def build_app(
     # check_dir=False: a UI built after the server started is served without a restart.
     routes.append(Mount("/assets", StaticFiles(directory=STATIC / "assets", check_dir=False), name="assets"))
     routes.append(Route("/{path:path}", index))  # the UI's own routes
-    views = _LinkViews(Starlette(routes=routes), link_viewer, owner=owner, landing=landing)
+    views = _LinkViews(Starlette(routes=routes), link_viewer, live, owner=owner, landing=landing)
     return guarded(views, allowed_hosts)
