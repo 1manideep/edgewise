@@ -38,7 +38,7 @@ AI coding tools were used throughout. An AI coding agent wrote most of the code,
 
 - **Version 1 failed its own bar,** at about 3.7 times plain tools' input tokens. I published the miss and rebuilt: five tools instead of eight, then the brief.
 - **Paths were slow.** `ALL SHORTEST` over a quantified path pattern enumerated trails; a level-by-level search from both ends took `path` from a median of 1,411 ms to 5.7 ms.
-- **A million items.** A 1.2-million-member region took over an hour to write; now 397 s. A repeat keyword search fell from 72 s to 67 ms.
+- **A million items.** A 1.2-million-member region write did not finish within an hour; now 397 s. A repeat keyword search fell from 72 s to 67 ms.
 - {{ISSUE}}
 
 ## Accomplishments that we're proud of
