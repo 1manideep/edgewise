@@ -19,7 +19,18 @@ The README's [Try it](../README.md#try-it) has the quick start. This page has ev
 
 ## Prerequisites and the quick start
 
-Python 3.11 or newer, and git. The `python3` that ships with macOS is 3.9, which is too old: install a newer one (for example `brew install python@3.13`) and use it below, for example `python3.13 -m venv .venv`. This line checks:
+git, and either [uv](https://docs.astral.sh/uv/getting-started/installation/) or Python 3.11 or newer.
+
+**With uv**, the faster path. Install uv with `brew install uv` on macOS, `pipx install uv` (or `pip install --user uv`) wherever there is a Python, or the installer on uv's page. `uv venv --python 3.13` uses a Python 3.13 it finds, or downloads one into uv's own folder (2 to 4 s here), so the `python3` that ships with macOS (3.9) does not matter and nothing is installed system-wide:
+
+```bash
+git clone https://github.com/1manideep/edgewise && cd edgewise
+uv venv --python 3.13 && source .venv/bin/activate
+uv pip install -e .
+edgewise demo
+```
+
+**With pip.** The `python3` that ships with macOS is 3.9, which is too old: install a newer one (for example `brew install python@3.13`) and use it below, for example `python3.13 -m venv .venv`. This line checks:
 
 ```bash
 python3 -c 'import sys; assert sys.version_info >= (3, 11), "Edgewise needs Python 3.11 or newer"'
@@ -34,7 +45,27 @@ pip install -e .
 edgewise demo
 ```
 
-On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Later runs start at once.
+**Linux** takes the same lines. Every dependency has wheels for x86_64 and aarch64 Linux, so nothing compiles; ONNX Runtime's need glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later), and there are none for Alpine (musl). With no browser to open, use the address the demo prints. **Windows:** run the Linux lines in WSL 2; WSL forwards `localhost` to Windows by default, so a Windows browser should reach the demo at the same address. Native Windows does not work: the audit log and the stores lock files with `fcntl`, which Windows lacks. **Macs:** with Python 3.13, ONNX Runtime needs macOS 13 or newer; Intel Macs and macOS 13 get version 1.23.2, where Apple silicon on macOS 14 or newer gets 1.32.0 (the world's graph digest leaves out vectors, so the build is checked the same way). None of these was run here: the dependencies were resolved for each platform with `uv pip compile --python-platform`, and their wheels looked up on PyPI.
+
+### How long the first run takes
+
+From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, no world; for uv, no Python 3.13 on the `PATH`), to both MCP links answering the README's question. Apple M2, 16 GB, macOS 26.3, home network, a laptop shared with other jobs (load average 4 to 6). One run each, timed by `scripts/time_first_run.py`; every run, phase by phase, is in [the judge path](judge-path.md#dec-5-install-and-first-run-phase-by-phase).
+
+| Step | uv | pip |
+|---|---|---|
+| `git clone` | 3.7 s | 2.4 s |
+| virtual environment (uv: Python 3.13 downloaded) | 4.2 s | 1.3 s |
+| install | 5.9 s | 20.7 s |
+| `edgewise demo`: start, then the embedding model (64 MB, once) | 14.5 s | 10.0 s |
+| world v2 built (6,968 texts embedded on this machine) and its digest checked | 30.1 s | 29.7 s |
+| two demo agents seeded, the regions of the 7 scopes in `scopes/v2` stored | 6.7 s | 6.9 s |
+| served, both MCP links answered | 3.8 s | 3.6 s |
+| **total** | **68.9 s** | **74.6 s** |
+| a later `edgewise demo`, to both links answering | 5.0 s | 5.4 s |
+
+uv's first `edgewise demo` takes about 3 s longer to reach the download than pip's: pip compiles Python's bytecode inside its install, uv leaves it to the first run. `uv pip install --compile-bytecode -e .` moved about 1 s of it into a 1 s longer install, so the total did not change (two pairs of runs).
+
+On a slower network the downloads grow: about 64 MB of wheels and the 64 MB model, plus a Python for uv when none is found. At 10 Mbit/s the wheels and the model alone take about 1 min 45 s (estimated from their sizes), against about 10 s here. The model download stops after 3 minutes and says so; below about 3 Mbit/s, set `EDGEWISE_MODEL_TIMEOUT` to more seconds (for example `EDGEWISE_MODEL_TIMEOUT=900 edgewise demo`).
 
 ## What `edgewise demo` does
 

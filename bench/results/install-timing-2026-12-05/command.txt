@@ -1,0 +1,19 @@
+# Each run: a new clone over file:// of the branch, a new virtual environment, a new HOME (cold).
+# --home <an earlier run's HOME> makes a run warm; --again times a second edgewise demo in the same clone;
+# --bare-path leaves /usr/local/bin off PATH (stock Mac: the only python3 is the system's 3.9).
+python3 scripts/time_first_run.py --repo <repository> --ref integ-dec4 --installer pip --python python3.13 --work <new folder> --out runs/before-pip-cold.json
+python3 scripts/time_first_run.py --repo <repository> --ref integ-dec4 --installer uv --uv <uv> --again --work <new folder> --out runs/before-uv-cold.json
+python3 scripts/time_first_run.py --repo <repository> --ref integ-dec4 --installer uv --uv <uv> --bare-path --work <new folder> --out runs/before-uv-stockmac-cold.json
+python3 scripts/time_first_run.py --repo <repository> --ref integ-dec4 --installer uv-run --uv <uv> --bare-path --work <new folder> --out runs/before-uvrun-stockmac-cold.json
+python3 scripts/time_first_run.py --repo <repository> --ref integ-dec4 --installer uv --uv <uv> --home <before-uv-cold's HOME> --work <new folder> --out runs/before-uv-warm.json
+python3 scripts/time_first_run.py --repo <repository> --ref integ-dec4 --installer uv-run --uv <uv> --bare-path --home <before-uvrun-stockmac-cold's HOME> --work <new folder> --out runs/before-uvrun-stockmac-warm.json
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer uv --uv <uv> --bare-path --again --work <new folder> --out runs/after-uv-stockmac-cold.json
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer uv --uv <uv> --bare-path --home <after-uv-stockmac-cold's HOME> --work <new folder> --out runs/after-uv-stockmac-warm.json
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer pip --python python3.13 --again --work <new folder> --out runs/after-pip-cold.json
+# interleaved: plain, --compile-bytecode, plain, --compile-bytecode
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer uv --uv <uv> --bare-path --work <new folder> --out runs/after-uv-stockmac-cold-2.json
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer uv --uv <uv> --bare-path --compile-bytecode --work <new folder> --out runs/after-uv-compile-bytecode-cold-1.json
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer uv --uv <uv> --bare-path --work <new folder> --out runs/after-uv-stockmac-cold-3.json
+python3 scripts/time_first_run.py --repo <repository> --ref lane-in --installer uv --uv <uv> --bare-path --compile-bytecode --work <new folder> --out runs/after-uv-compile-bytecode-cold-2.json
+# the build alone, three rounds interleaved (before, 4 threads, 2 threads), model cached
+for round in 1 2 3; do for n in 0 4 2; do uptime; PYTHONPATH=src python bench/results/install-timing-2026-12-05/build_ab.py <scratch>/ab.rl $n; done; done

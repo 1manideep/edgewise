@@ -229,7 +229,9 @@ class Run:
             self.phase("pip install -e .", [str(venv_bin / "pip"), "install", "-e", "."], self.clone)
         elif a.installer == "uv":
             self.phase("uv venv --python 3.13", [uv, "venv", "--python", "3.13"], self.clone)
-            self.phase("uv pip install -e .", [uv, "pip", "install", "-e", "."], self.clone)
+            flags = ["--compile-bytecode"] if a.compile_bytecode else []
+            name = " ".join(["uv pip install", *flags, "-e ."])
+            self.phase(name, [uv, "pip", "install", *flags, "-e", "."], self.clone)
         else:
             demo = [uv, "run", "--python", "3.13", "edgewise", "demo"]
         self.demo(demo)
@@ -308,6 +310,11 @@ def main() -> None:
         "--bare-path",
         action="store_true",
         help="Leave /usr/local/bin off PATH, as on a Mac whose only python3 is the system's 3.9.",
+    )
+    ap.add_argument(
+        "--compile-bytecode",
+        action="store_true",
+        help="With --installer uv: uv pip install --compile-bytecode, as pip does by default.",
     )
     ap.add_argument("--limit", type=float, default=1800.0, help="Seconds the demo may take to serve.")
     ap.add_argument("--out", type=Path, help="Also write the JSON here.")
