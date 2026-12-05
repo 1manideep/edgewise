@@ -56,6 +56,7 @@ import threading
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from . import connect, shortcuts
@@ -906,8 +907,36 @@ def _done(out: _Out, line: str | None, shape: str, budget: int = BUDGET_CHARS) -
     return Brief(text, shown, keep_edges, shape)
 
 
-def _tokens(text: str) -> set[str]:
-    return set(re.findall(r"[^\s(),:]+", text))
+# The marks a sentence or a quote puts after a word (closers) and before one (openers). Commas, colons and
+# parentheses split words already. A mark is never taken from inside a word, only from its ends.
+_CLOSERS = frozenset(".;!?'\"`]}\u201d\u2019\u00bb\u2026")  # with the curly quotes, guillemet and ellipsis
+_OPENERS = frozenset("'\"`[{\u201c\u2018\u00ab")  # with the curly quotes and guillemet
+_MARKS = _CLOSERS | _OPENERS
+
+
+@lru_cache(maxsize=64)
+def _tokens(text: str) -> frozenset[str]:
+    """Each word of ``text`` an id can be shown as. Words split at white space, parentheses, commas and
+    colons, and each counts as written and with the marks a sentence or a quote put around it taken off,
+    one mark at a time from either end: ``OPS-225.`` is ``OPS-225.`` and ``OPS-225``, ``"D-7".`` is also
+    ``D-7``. Only a word's ends lose marks, so a dot inside an id stays (``docs/a.md.`` gives
+    ``docs/a.md``, never ``docs/a``), an id is never found inside a longer word (``OPS-22`` is not in
+    ``OPS-225.``), and a word of marks alone gives nothing new (``...`` never shows the id ``.``).
+
+    Cached, as ``_done`` and ``_done_life`` ask it once per node they named, of one text."""
+    out: set[str] = set()
+    for word in re.findall(r"[^\s(),:]+", text):
+        out.add(word)
+        if word[0] not in _OPENERS and word[-1] not in _CLOSERS:
+            continue
+        starts = [0]
+        while starts[-1] < len(word) and word[starts[-1]] in _OPENERS:
+            starts.append(starts[-1] + 1)
+        ends = [len(word)]
+        while ends[-1] > 0 and word[ends[-1] - 1] in _CLOSERS:
+            ends.append(ends[-1] - 1)
+        out.update(word[i:j] for i in starts for j in ends if any(ch not in _MARKS for ch in word[i:j]))
+    return frozenset(out)
 
 
 def _names(gists: Mapping[str, str]) -> dict[str, str]:
@@ -1190,12 +1219,18 @@ def _count(
     out: _Out,
 ) -> str:
     """Items of the asked kind linked to every anchor, filtered by quoted field values, counted. An
-    anchor whose kind a named type joins to the asked kind counts only links of that type."""
+    anchor whose kind a named type joins to the asked kind counts only links of that type.
+
+    The links that put each listed item in the count go to the brief's edges as stored, the way a walk's
+    steps do (``Ticket:ATL-1 -IN_PROJECT-> Project:ATL``): every link between the item and each anchor
+    that the count accepts, so the receipt, the answer's provenance and the ratchet see what it used. An
+    item the line does not list (past ``MAX_COUNT_LIST``) is not shown, so neither are its links."""
     gists = out.gists
     kinds = frozenset(p.kinds)
     deck = _decisions(out, g, kinds)
     common: set[int] | None = None
     heads = []
+    admitted: list[tuple[str, dict[int, list[Entry]]]] = []  # per anchor: item -> the links that count
     for a in anchors:
         ia = g.index[a]
         via = {
@@ -1207,11 +1242,12 @@ def _count(
                 for k in kinds
             )
         }
-        near = {
-            e.to
-            for e in connect.row(g, ia)
-            if (not kinds or _is_kind(g, e.to, kinds, deck)) and (not via or e.type in via)
-        }
+        links: dict[int, list[Entry]] = {}
+        for e in connect.row(g, ia):
+            if (not kinds or _is_kind(g, e.to, kinds, deck)) and (not via or e.type in via):
+                links.setdefault(e.to, []).append(e)
+        admitted.append((a, links))
+        near = set(links)
         common = near if common is None else common & near
         name = _name(out, a, gists=gists)
         heads.append(f"{name} by {' or '.join(sorted(via))}" if via else name)
@@ -1227,7 +1263,14 @@ def _count(
                 used.append(v)
     kind = "/".join(sorted(kinds)) if kinds else "item"
     cond = "".join(f' with "{v}"' for v in used)
-    listed = ", ".join(_name(out, i, gist=False) for i in ids[:MAX_COUNT_LIST])
+    shown = ids[:MAX_COUNT_LIST]
+    listed = ", ".join(_name(out, i, gist=False) for i in shown)
+    for i in shown:
+        for a, links in admitted:
+            for e in sorted(links[g.index[i]], key=lambda x: (x.type, x.back)):
+                edge = (i, e.type, a) if e.back else (a, e.type, i)
+                if edge not in out.edges:
+                    out.edges.append(edge)
     more = f", and {len(ids) - MAX_COUNT_LIST} more" if len(ids) > MAX_COUNT_LIST else ""
     linked = " and ".join(heads)
     tail = f": {listed}{more}." if ids else "."
