@@ -95,10 +95,12 @@ class Mask:
     member that replaces it; such a member is indexed too, and a hit on it stands for its successor. A
     member neither kept nor a pointer is left out. The walker builds two: the live mask (``keep`` is the
     view's ``keeps``, ``pointers`` its successors) and the history mask (``keep`` is the view's
-    ``in_lens``, no pointers)."""
+    ``in_lens``, no pointers). ``view`` names which (``live`` or ``history``): the saved files of an index
+    under it carry that view in their lineage, so a purge can tell them apart."""
 
     keep: Callable[[str], bool]
     pointers: Mapping[str, str] = field(default_factory=dict)
+    view: str = "live"
 
     def admits(self, node_id: str) -> bool:
         return node_id in self.pointers or self.keep(node_id)
