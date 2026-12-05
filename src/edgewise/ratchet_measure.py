@@ -591,6 +591,11 @@ def report(m: Measurement) -> str:
         )
         out += ["", learned + ":"]
         p = t.proposal
+        if p.used.calls:
+            out.append(
+                f"  Used: the walks it learned from were shown {len(p.used.shown):,} of the grant's "
+                f"{_n(len(p.before), 'node')}, and followed {_n(len(p.used.links), 'link direction')}."
+            )
         if p.new is None:
             out.append(f"  {p.reason}")
             continue
@@ -646,6 +651,8 @@ def as_json(m: Measurement) -> dict[str, Any]:
             "narrowed": t.narrowed,
             "reason": p.reason or None,
             "scope": ratchet.scope_toml(p.new) if p.new is not None else None,
+            "used_nodes": len(p.used.shown),
+            "used_link_directions": len(p.used.links),
             "sky_before": len(p.before),
             "sky_after": len(p.after),
             "calls": t.calls,
