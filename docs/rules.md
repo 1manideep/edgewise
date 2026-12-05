@@ -445,7 +445,7 @@ and the other walking scopes, the rules file matches the projects and their `IN_
 items reached through other links stay with the hand-written scope. Keep those scopes as files; they keep
 working.
 
-## Preview, apply, undo, adopt
+## Preview, apply, adopt (and undo, which has no command yet)
 
 ```mermaid
 flowchart LR
@@ -476,8 +476,10 @@ rules 3f9a1c2b7d40: 2 lines added, 0 removed
   the preview. Widening includes a new or broader `sees` line, a removed `private`, `exclude` or deny-tag line,
   a raised limit, and an adopted folder line. Whatever the syntax says, any agent gaining even one item counts
   as widening, and so does a fenced item that would be released.
-- **Undo** applies the text that was in force before the last apply, as a new entry, so history keeps both.
-  Undoing a narrowing line widens, so it asks for `--widen` like any other widening.
+- **Undo** exists as a function, `lifecycle.compile.undo`, and has no command, route or UI step yet: nothing
+  but code calls it. It applies the text that was in force before the last apply, as a new entry, so history
+  keeps both. Undoing a narrowing line widens, so it needs `widen=True` like any other widening. Today, to go
+  back, put the old text in your file (or delete the line) and run `rules apply` again.
 - **Adopt** copies a folder file's held lines into your home file, under `# adopted from folder:PATH`. The
   folder's own file is left as it is. Adopting widens by definition, so you apply the result with `--widen`
   after reading its preview.
