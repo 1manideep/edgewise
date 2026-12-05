@@ -114,11 +114,19 @@ output in the 23.4 s run: 0.4 s to read the project, 2.9 s for the build backend
 bytecode; nothing was built from source. Only the download can grow by minutes, so the likely cause was the
 network on Dec 2, not the package.
 
+**Linux, one run each.** The README's lines word for word on a Debian 13 x86_64 virtual machine (16 vCPU,
+62 GiB, a datacenter network), each run with a new, empty `HOME`, at `7a7ea66`: the code the "after" runs
+above measured, before the store-open cuts made later the same day. Clone to both MCP links answering: 54.9 s and
+54.3 s with uv fetching Python 3.13, 52.9 s with the system's 3.13, 71.7 s with pip; a second start 11.0 s.
+The build took 22 to 23 s; seeding (9.8 s) and the regions (3.4 s) about twice the Mac's. Every package
+was a prebuilt wheel, the digest check passed, both links gave the README's answers, nothing warned
+([linux/](../bench/results/install-timing-2026-12-05/linux/report.md)).
+
 **Not measured.** A slower network: about 64 MB of wheels and the 64 MB model take about 1 min 45 s at
 10 Mbit/s (estimated from the sizes; uv's Python adds 24.4 MiB when none is found), against about 10 s of
 transfer here, and the model download is cancelled after 180 s, which a line below about 3 Mbit/s would hit
-(`EDGEWISE_MODEL_TIMEOUT` raises it; the message says so). Linux and Windows: no Linux machine or container was
-used; the dependencies were resolved for x86_64 and aarch64 Linux, x86_64 Windows and both Mac architectures
+(`EDGEWISE_MODEL_TIMEOUT` raises it; the message says so). Windows, aarch64 Linux and musl: no machine or
+container was used; the dependencies were resolved for x86_64 and aarch64 Linux, x86_64 Windows and both Mac architectures
 with `uv pip compile --python-platform` and their wheels looked up on PyPI. Linux needs glibc 2.28 or newer
 (ONNX Runtime) and has no musl wheels; native Windows resolves, but `edgewise` imports `fcntl` at start, so on
 Windows it runs only in WSL; Intel Macs and macOS 13 get ONNX Runtime 1.23.2, and with Python 3.13 nothing
