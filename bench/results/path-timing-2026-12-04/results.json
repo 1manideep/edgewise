@@ -1,0 +1,4100 @@
+{
+ "started": "2026-12-04",
+ "command": "python scripts/measure_path.py --store data/demo-v2.rl --pairs 200 --seed 20261202 --rounds 3 --out bench/results/path-timing-2026-12-04",
+ "store": {
+  "path": "data/demo-v2.rl",
+  "graph_digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e"
+ },
+ "old_rev": "7b96d7c^",
+ "old_commit": "19d99a8113ca4fe6d077d1ccb2fdf292d999a6ef",
+ "new_commit": "e8c4b7288f75d46c53e091c9f8ab855fb8211785",
+ "new_dirty": false,
+ "seed": 20261202,
+ "rounds": 3,
+ "calls_total": 211,
+ "calls_recorded": 11,
+ "calls_random": 200,
+ "machine": {
+  "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+  "chip": "Apple M2",
+  "cpus": 8,
+  "memory_gb": 16,
+  "python": "3.13.2",
+  "shared": "a laptop shared with other jobs while this ran; load averages are recorded per round"
+ },
+ "summary": {
+  "old": {
+   "n": 633,
+   "min": 355.72066699387506,
+   "p25": 953.0108750332147,
+   "median": 1410.8158329618163,
+   "p75": 1847.771874978207,
+   "p95": 2421.499832998961,
+   "max": 4882.20720802201,
+   "round_medians_min": 1375.341750041116,
+   "round_medians_max": 1458.0200830241665
+  },
+  "new": {
+   "n": 633,
+   "min": 1.0566670098342001,
+   "p25": 3.567958017811179,
+   "median": 5.705833027604967,
+   "p75": 7.339167001191527,
+   "p95": 9.494125028140843,
+   "max": 12.205917038954794,
+   "round_medians_min": 5.539917037822306,
+   "round_medians_max": 6.060499988961965
+  },
+  "round_ratios": [
+   240.57752424381977,
+   254.67583546318073,
+   246.70174403711061
+  ],
+  "identical": 633,
+  "found": 206
+ },
+ "round_detail": [
+  {
+   "round": 1,
+   "load_before": [
+    5.1,
+    5.18,
+    6.28
+   ],
+   "old_median": 1458.0200830241665,
+   "new_median": 6.060499988961965
+  },
+  {
+   "round": 2,
+   "load_before": [
+    3.03,
+    3.98,
+    5.39
+   ],
+   "old_median": 1410.8830000041053,
+   "new_median": 5.539917037822306
+  },
+  {
+   "round": 3,
+   "load_before": [
+    2.71,
+    2.92,
+    4.44
+   ],
+   "old_median": 1375.341750041116,
+   "new_median": 5.5749170132912695
+  }
+ ],
+ "different": [],
+ "calls": [
+  {
+   "i": 0,
+   "source": "pilot-dev-2-after-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1556.971,
+    1526.595,
+    1514.439
+   ],
+   "new_ms": [
+    2.424,
+    2.456,
+    2.296
+   ]
+  },
+  {
+   "i": 1,
+   "source": "pilot-dev-2-after-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2387.504,
+    2383.279,
+    2326.683
+   ],
+   "new_ms": [
+    1.341,
+    1.45,
+    1.283
+   ]
+  },
+  {
+   "i": 2,
+   "source": "pilot-dev-2-after-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1685.541,
+    1586.827,
+    1517.27
+   ],
+   "new_ms": [
+    2.741,
+    2.879,
+    2.869
+   ]
+  },
+  {
+   "i": 3,
+   "source": "pilot-dev-2-after-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:HLP-145",
+   "to": "Ticket:HLP-236",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1962.769,
+    1919.922,
+    1801.227
+   ],
+   "new_ms": [
+    1.585,
+    1.493,
+    1.612
+   ]
+  },
+  {
+   "i": 4,
+   "source": "pilot-dev-2-after-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2451.865,
+    2366.278,
+    2203.333
+   ],
+   "new_ms": [
+    1.412,
+    1.255,
+    1.306
+   ]
+  },
+  {
+   "i": 5,
+   "source": "pilot-dev-2-before-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1536.098,
+    1567.3,
+    1547.834
+   ],
+   "new_ms": [
+    1.179,
+    1.359,
+    1.174
+   ]
+  },
+  {
+   "i": 6,
+   "source": "pilot-dev-2-before-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:HLP-145",
+   "to": "Ticket:HLP-236",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1766.097,
+    1762.003,
+    1749.977
+   ],
+   "new_ms": [
+    1.177,
+    1.374,
+    1.167
+   ]
+  },
+  {
+   "i": 7,
+   "source": "pilot-dev-2-before-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2386.01,
+    2346.655,
+    2325.369
+   ],
+   "new_ms": [
+    1.128,
+    1.176,
+    1.147
+   ]
+  },
+  {
+   "i": 8,
+   "source": "pilot-dev-2-before-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1684.268,
+    1613.719,
+    1516.379
+   ],
+   "new_ms": [
+    1.304,
+    1.359,
+    1.294
+   ]
+  },
+  {
+   "i": 9,
+   "source": "pilot-dev-2-before-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:HLP-145",
+   "to": "Ticket:HLP-236",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1900.966,
+    1825.474,
+    1755.339
+   ],
+   "new_ms": [
+    1.287,
+    1.198,
+    1.281
+   ]
+  },
+  {
+   "i": 10,
+   "source": "pilot-dev-2-before-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2475.726,
+    2315.99,
+    2210.983
+   ],
+   "new_ms": [
+    1.376,
+    1.159,
+    1.185
+   ]
+  },
+  {
+   "i": 11,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9686d46fe3",
+   "to": "Ticket:IDN-90",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1531.527,
+    1435.251,
+    1375.342
+   ],
+   "new_ms": [
+    10.152,
+    9.435,
+    9.428
+   ]
+  },
+  {
+   "i": 12,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-147",
+   "to": "Commit:09571e78f6",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    816.12,
+    736.753,
+    697.651
+   ],
+   "new_ms": [
+    5.958,
+    5.399,
+    5.537
+   ]
+  },
+  {
+   "i": 13,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-100",
+   "to": "Ticket:TLY-209",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2207.522,
+    2065.897,
+    1998.562
+   ],
+   "new_ms": [
+    6.627,
+    6.096,
+    6.288
+   ]
+  },
+  {
+   "i": 14,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:76e1bc9912",
+   "to": "Ticket:TLY-9",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1065.707,
+    953.011,
+    944.164
+   ],
+   "new_ms": [
+    7.948,
+    7.374,
+    7.585
+   ]
+  },
+  {
+   "i": 15,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-14",
+   "to": "Commit:cd48f2552c",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2007.107,
+    1813.922,
+    1799.42
+   ],
+   "new_ms": [
+    7.887,
+    7.394,
+    7.6
+   ]
+  },
+  {
+   "i": 16,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-72",
+   "to": "Commit:ccf0fb3085",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2859.447,
+    1984.652,
+    1959.783
+   ],
+   "new_ms": [
+    1.348,
+    1.183,
+    1.174
+   ]
+  },
+  {
+   "i": 17,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:065ede545a",
+   "to": "Decision:D-109",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1506.882,
+    1417.244,
+    1407.338
+   ],
+   "new_ms": [
+    6.327,
+    5.821,
+    5.878
+   ]
+  },
+  {
+   "i": 18,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/worker-pool-limits.md",
+   "to": "Ticket:IDN-113",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1389.572,
+    1317.803,
+    1314.454
+   ],
+   "new_ms": [
+    8.71,
+    8.149,
+    8.094
+   ]
+  },
+  {
+   "i": 19,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1e1ca514fc",
+   "to": "Ticket:TLY-127",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    977.614,
+    947.638,
+    910.757
+   ],
+   "new_ms": [
+    3.357,
+    3.193,
+    3.146
+   ]
+  },
+  {
+   "i": 20,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-247",
+   "to": "Ticket:LNT-31",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    399.414,
+    369.019,
+    357.412
+   ],
+   "new_ms": [
+    7.482,
+    7.005,
+    6.992
+   ]
+  },
+  {
+   "i": 21,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:88b87b68d3",
+   "to": "Commit:8ca522c608",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    692.105,
+    676.854,
+    647.952
+   ],
+   "new_ms": [
+    6.419,
+    5.964,
+    5.945
+   ]
+  },
+  {
+   "i": 22,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:4220173985",
+   "to": "Ticket:IDN-129",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1271.307,
+    1255.542,
+    1194.059
+   ],
+   "new_ms": [
+    4.164,
+    3.954,
+    3.895
+   ]
+  },
+  {
+   "i": 23,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:39fed4667e",
+   "to": "Ticket:OPS-155",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1226.657,
+    1219.579,
+    1137.735
+   ],
+   "new_ms": [
+    7.797,
+    7.365,
+    7.167
+   ]
+  },
+  {
+   "i": 24,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-249",
+   "to": "Decision:D-146",
+   "types": null,
+   "found": false,
+   "old_ms": [
+    453.712,
+    426.06,
+    416.129
+   ],
+   "new_ms": [
+    4.302,
+    4.036,
+    4.01
+   ]
+  },
+  {
+   "i": 25,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-77",
+   "to": "Ticket:OPS-11",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1567.913,
+    1494.891,
+    1484.379
+   ],
+   "new_ms": [
+    10.504,
+    9.518,
+    9.549
+   ]
+  },
+  {
+   "i": 26,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-414",
+   "to": "Ticket:HLP-11",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    708.345,
+    671.72,
+    695.878
+   ],
+   "new_ms": [
+    3.681,
+    3.377,
+    3.33
+   ]
+  },
+  {
+   "i": 27,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/lockout-timer-debugging.md",
+   "to": "Commit:c4193da44d",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1334.399,
+    1262.134,
+    1304.112
+   ],
+   "new_ms": [
+    5.491,
+    5.165,
+    4.794
+   ]
+  },
+  {
+   "i": 28,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/article-feedback-limits.md",
+   "to": "Ticket:OPS-118",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1515.283,
+    1428.714,
+    1452.552
+   ],
+   "new_ms": [
+    9.375,
+    8.926,
+    8.633
+   ]
+  },
+  {
+   "i": 29,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-233",
+   "to": "Commit:f96b448fa2",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1897.052,
+    1787.672,
+    1799.904
+   ],
+   "new_ms": [
+    6.979,
+    6.575,
+    6.383
+   ]
+  },
+  {
+   "i": 30,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/plan-change-page-debugging.md",
+   "to": "Commit:6563c133f1",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1431.521,
+    1355.259,
+    1356.338
+   ],
+   "new_ms": [
+    4.539,
+    4.433,
+    4.152
+   ]
+  },
+  {
+   "i": 31,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-471",
+   "to": "Ticket:HLP-70",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    656.383,
+    614.529,
+    621.659
+   ],
+   "new_ms": [
+    8.023,
+    7.688,
+    7.397
+   ]
+  },
+  {
+   "i": 32,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-105",
+   "to": "Ticket:LNT-21",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1560.368,
+    1476.071,
+    1467.104
+   ],
+   "new_ms": [
+    5.245,
+    4.965,
+    4.825
+   ]
+  },
+  {
+   "i": 33,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:IDN-158",
+   "to": "Ticket:TLY-10",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1711.035,
+    1610.837,
+    1603.483
+   ],
+   "new_ms": [
+    5.438,
+    5.253,
+    5.04
+   ]
+  },
+  {
+   "i": 34,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:79acebda38",
+   "to": "Decision:D-438",
+   "types": null,
+   "found": false,
+   "old_ms": [
+    1237.468,
+    1190.275,
+    1157.284
+   ],
+   "new_ms": [
+    5.775,
+    5.503,
+    5.528
+   ]
+  },
+  {
+   "i": 35,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/status-page-runbook.md",
+   "to": "Commit:9b86d9a7ff",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1581.557,
+    1503.658,
+    1480.225
+   ],
+   "new_ms": [
+    8.259,
+    7.769,
+    7.796
+   ]
+  },
+  {
+   "i": 36,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-311",
+   "to": "Commit:b05569c971",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    728.192,
+    693.821,
+    689.061
+   ],
+   "new_ms": [
+    3.527,
+    3.364,
+    3.408
+   ]
+  },
+  {
+   "i": 37,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f1b363543b",
+   "to": "Ticket:QRY-91",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    664.04,
+    632.68,
+    628.981
+   ],
+   "new_ms": [
+    2.974,
+    2.79,
+    2.978
+   ]
+  },
+  {
+   "i": 38,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/job-queue-overview.md",
+   "to": "Doc:docs/platform/staging-cluster-faq.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1078.582,
+    1022.113,
+    1014.99
+   ],
+   "new_ms": [
+    1.27,
+    1.256,
+    1.266
+   ]
+  },
+  {
+   "i": 39,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:b1a588034c",
+   "to": "Doc:docs/billing/receipt-faq.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    988.225,
+    925.304,
+    910.844
+   ],
+   "new_ms": [
+    6.858,
+    6.463,
+    6.421
+   ]
+  },
+  {
+   "i": 40,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-229",
+   "to": "Commit:c0ca5c929b",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    764.286,
+    715.759,
+    707.984
+   ],
+   "new_ms": [
+    6.351,
+    6.008,
+    5.884
+   ]
+  },
+  {
+   "i": 41,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:46e8fb2275",
+   "to": "Commit:5840a05c81",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1478.551,
+    1397.37,
+    1380.839
+   ],
+   "new_ms": [
+    4.375,
+    4.112,
+    4.043
+   ]
+  },
+  {
+   "i": 42,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-131",
+   "to": "Ticket:OPS-5",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2168.961,
+    2028.013,
+    2008.404
+   ],
+   "new_ms": [
+    5.201,
+    4.857,
+    4.798
+   ]
+  },
+  {
+   "i": 43,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:efac26a30c",
+   "to": "Commit:e8a7a91af3",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1056.021,
+    963.358,
+    955.268
+   ],
+   "new_ms": [
+    1.093,
+    1.057,
+    1.062
+   ]
+  },
+  {
+   "i": 44,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/refund-runbook.md",
+   "to": "Decision:D-336",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2164.504,
+    2025.752,
+    2010.208
+   ],
+   "new_ms": [
+    3.321,
+    3.203,
+    3.096
+   ]
+  },
+  {
+   "i": 45,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-468",
+   "to": "Ticket:IDN-66",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    762.942,
+    709.746,
+    707.598
+   ],
+   "new_ms": [
+    3.473,
+    3.353,
+    3.317
+   ]
+  },
+  {
+   "i": 46,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-140",
+   "to": "Doc:docs/mobile/session-token-overview.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1900.872,
+    1753.182,
+    1744.195
+   ],
+   "new_ms": [
+    6.17,
+    5.822,
+    5.824
+   ]
+  },
+  {
+   "i": 47,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f1197cfe61",
+   "to": "Ticket:QRY-48",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    929.324,
+    867.289,
+    859.797
+   ],
+   "new_ms": [
+    6.785,
+    6.537,
+    6.443
+   ]
+  },
+  {
+   "i": 48,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e2a2a644e2",
+   "to": "Doc:docs/mobile/app-badge-limits.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    998.717,
+    958.312,
+    946.034
+   ],
+   "new_ms": [
+    6.56,
+    6.443,
+    6.374
+   ]
+  },
+  {
+   "i": 49,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:897013a8d3",
+   "to": "Commit:edf783d914",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    855.222,
+    818.774,
+    808.59
+   ],
+   "new_ms": [
+    3.421,
+    3.329,
+    3.336
+   ]
+  },
+  {
+   "i": 50,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/certificate-renewal-runbook.md",
+   "to": "Ticket:QRY-9",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1865.251,
+    1740.046,
+    1726.176
+   ],
+   "new_ms": [
+    6.219,
+    5.874,
+    5.888
+   ]
+  },
+  {
+   "i": 51,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:000e98ec76",
+   "to": "Decision:D-523",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1476.861,
+    1375.977,
+    1356.239
+   ],
+   "new_ms": [
+    6.101,
+    6.042,
+    5.841
+   ]
+  },
+  {
+   "i": 52,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:abaa6bd6b3",
+   "to": "Doc:docs/platform/canary-deploy-runbook.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1458.02,
+    1368.851,
+    1353.692
+   ],
+   "new_ms": [
+    9.098,
+    8.532,
+    8.25
+   ]
+  },
+  {
+   "i": 53,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-135",
+   "to": "Commit:a31b587d15",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    694.406,
+    660.396,
+    656.229
+   ],
+   "new_ms": [
+    7.225,
+    6.38,
+    6.161
+   ]
+  },
+  {
+   "i": 54,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-15",
+   "to": "Decision:D-441",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1519.95,
+    1479.266,
+    1447.997
+   ],
+   "new_ms": [
+    6.629,
+    6.24,
+    6.187
+   ]
+  },
+  {
+   "i": 55,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-33",
+   "to": "Ticket:OPS-191",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1496.05,
+    1419.341,
+    1402.385
+   ],
+   "new_ms": [
+    7.777,
+    7.463,
+    7.416
+   ]
+  },
+  {
+   "i": 56,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-39",
+   "to": "Ticket:SRH-111",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2572.21,
+    2453.667,
+    2395.73
+   ],
+   "new_ms": [
+    9.733,
+    9.207,
+    9.13
+   ]
+  },
+  {
+   "i": 57,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-107",
+   "to": "Commit:69e13b9045",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1902.17,
+    2266.98,
+    1754.993
+   ],
+   "new_ms": [
+    8.113,
+    7.714,
+    7.644
+   ]
+  },
+  {
+   "i": 58,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:61cbdc1e18",
+   "to": "Ticket:TLY-171",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    573.165,
+    534.785,
+    530.855
+   ],
+   "new_ms": [
+    3.068,
+    3.135,
+    2.98
+   ]
+  },
+  {
+   "i": 59,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:39f8ce01e4",
+   "to": "Ticket:HLP-68",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    999.418,
+    944.353,
+    937.106
+   ],
+   "new_ms": [
+    8.11,
+    7.725,
+    7.751
+   ]
+  },
+  {
+   "i": 60,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-198",
+   "to": "Commit:91224bc715",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    744.95,
+    704.217,
+    696.725
+   ],
+   "new_ms": [
+    7.243,
+    7.002,
+    6.872
+   ]
+  },
+  {
+   "i": 61,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-44",
+   "to": "Ticket:IDN-100",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2567.24,
+    2405.214,
+    2421.5
+   ],
+   "new_ms": [
+    10.501,
+    9.869,
+    9.721
+   ]
+  },
+  {
+   "i": 62,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:3f24f87e32",
+   "to": "Ticket:OPS-62",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1262.258,
+    1206.822,
+    1201.662
+   ],
+   "new_ms": [
+    3.95,
+    3.681,
+    3.679
+   ]
+  },
+  {
+   "i": 63,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-85",
+   "to": "Ticket:LNT-16",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2535.213,
+    2378.856,
+    2351.896
+   ],
+   "new_ms": [
+    4.896,
+    4.696,
+    4.641
+   ]
+  },
+  {
+   "i": 64,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/status-page-overview.md",
+   "to": "Ticket:IDN-156",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1822.385,
+    1722.786,
+    1710.768
+   ],
+   "new_ms": [
+    8.765,
+    8.448,
+    8.424
+   ]
+  },
+  {
+   "i": 65,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-157",
+   "to": "Commit:d4eb2cc79a",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1174.881,
+    1084.663,
+    1074.556
+   ],
+   "new_ms": [
+    4.479,
+    4.276,
+    4.221
+   ]
+  },
+  {
+   "i": 66,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c5c913ec8b",
+   "to": "Ticket:LNT-9",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1164.664,
+    1101.534,
+    1097.906
+   ],
+   "new_ms": [
+    1.193,
+    1.125,
+    1.097
+   ]
+  },
+  {
+   "i": 67,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-563",
+   "to": "Decision:D-223",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    379.809,
+    385.785,
+    355.721
+   ],
+   "new_ms": [
+    4.855,
+    4.934,
+    4.688
+   ]
+  },
+  {
+   "i": 68,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:4f3e886552",
+   "to": "Ticket:SRH-160",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1436.734,
+    1391.296,
+    1365.338
+   ],
+   "new_ms": [
+    1.166,
+    1.287,
+    1.3
+   ]
+  },
+  {
+   "i": 69,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:7f6d9f90d7",
+   "to": "Ticket:TLY-210",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1414.023,
+    1362.995,
+    1325.666
+   ],
+   "new_ms": [
+    4.577,
+    4.436,
+    4.441
+   ]
+  },
+  {
+   "i": 70,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/payment-retry-overview.md",
+   "to": "Ticket:LNT-194",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2754.028,
+    2624.908,
+    2576.421
+   ],
+   "new_ms": [
+    10.815,
+    10.443,
+    10.456
+   ]
+  },
+  {
+   "i": 71,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/translated-article-runbook.md",
+   "to": "Commit:9e510a8976",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1524.735,
+    1447.391,
+    1370.387
+   ],
+   "new_ms": [
+    7.193,
+    6.45,
+    6.39
+   ]
+  },
+  {
+   "i": 72,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-23",
+   "to": "Ticket:TLY-84",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1863.144,
+    1760.724,
+    1700.583
+   ],
+   "new_ms": [
+    10.973,
+    10.505,
+    10.213
+   ]
+  },
+  {
+   "i": 73,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-175",
+   "to": "Commit:ab8459dec3",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1672.138,
+    1593.201,
+    1535.634
+   ],
+   "new_ms": [
+    5.991,
+    5.67,
+    5.604
+   ]
+  },
+  {
+   "i": 74,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/lockout-timer-runbook.md",
+   "to": "Decision:D-156",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1392.221,
+    1282.882,
+    1263.05
+   ],
+   "new_ms": [
+    5.304,
+    4.884,
+    4.894
+   ]
+  },
+  {
+   "i": 75,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:3959b23698",
+   "to": "Decision:D-449",
+   "types": null,
+   "found": false,
+   "old_ms": [
+    915.026,
+    835.439,
+    831.955
+   ],
+   "new_ms": [
+    4.595,
+    4.327,
+    4.17
+   ]
+  },
+  {
+   "i": 76,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-100",
+   "to": "Ticket:SRH-56",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2132.888,
+    2013.034,
+    2015.079
+   ],
+   "new_ms": [
+    6.122,
+    5.727,
+    5.706
+   ]
+  },
+  {
+   "i": 77,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-240",
+   "to": "Doc:docs/accounts/single-sign-on-debugging.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2110.4,
+    2095.199,
+    2065.427
+   ],
+   "new_ms": [
+    10.012,
+    9.379,
+    9.044
+   ]
+  },
+  {
+   "i": 78,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-97",
+   "to": "Decision:D-557",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2462.956,
+    2458.603,
+    2425.407
+   ],
+   "new_ms": [
+    3.78,
+    3.178,
+    3.116
+   ]
+  },
+  {
+   "i": 79,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-147",
+   "to": "Commit:4220173985",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1541.412,
+    1520.149,
+    1493.67
+   ],
+   "new_ms": [
+    10.733,
+    6.743,
+    6.703
+   ]
+  },
+  {
+   "i": 80,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:6868884cfc",
+   "to": "Ticket:IDN-165",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1263.584,
+    1233.231,
+    1218.032
+   ],
+   "new_ms": [
+    12.206,
+    4.439,
+    4.313
+   ]
+  },
+  {
+   "i": 81,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f4b10e1bb1",
+   "to": "Ticket:TLY-81",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1695.014,
+    1668.779,
+    1663.442
+   ],
+   "new_ms": [
+    6.158,
+    4.977,
+    4.82
+   ]
+  },
+  {
+   "i": 82,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e3bafef1f1",
+   "to": "Commit:89ca2006fa",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1265.079,
+    1328.512,
+    1234.702
+   ],
+   "new_ms": [
+    6.492,
+    6.041,
+    5.971
+   ]
+  },
+  {
+   "i": 83,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:b2ef7cb044",
+   "to": "Ticket:QRY-152",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1177.673,
+    1174.608,
+    1200.192
+   ],
+   "new_ms": [
+    8.9,
+    8.407,
+    8.368
+   ]
+  },
+  {
+   "i": 84,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:3f24f87e32",
+   "to": "Doc:docs/accounts/two-factor-prompt-overview.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1217.598,
+    1226.491,
+    1274.796
+   ],
+   "new_ms": [
+    7.35,
+    6.988,
+    6.799
+   ]
+  },
+  {
+   "i": 85,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:2a9f413777",
+   "to": "Doc:docs/search/search-filter-faq.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    949.224,
+    934.541,
+    965.788
+   ],
+   "new_ms": [
+    3.644,
+    3.568,
+    3.467
+   ]
+  },
+  {
+   "i": 86,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/exports/shared-report-link-debugging.md",
+   "to": "Commit:93025e1cc0",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1341.285,
+    1381.332,
+    1325.238
+   ],
+   "new_ms": [
+    4.485,
+    4.38,
+    4.357
+   ]
+  },
+  {
+   "i": 87,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1455027934",
+   "to": "Commit:5dfcd889c7",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    499.771,
+    500.4,
+    495.478
+   ],
+   "new_ms": [
+    5.206,
+    5.008,
+    5.078
+   ]
+  },
+  {
+   "i": 88,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c6599860c7",
+   "to": "Doc:docs/platform/rate-limiter-limits.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1112.9,
+    1126.751,
+    1104.033
+   ],
+   "new_ms": [
+    1.134,
+    1.158,
+    1.149
+   ]
+  },
+  {
+   "i": 89,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-103",
+   "to": "Decision:D-160",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1814.453,
+    1804.601,
+    1772.167
+   ],
+   "new_ms": [
+    8.399,
+    8.168,
+    8.11
+   ]
+  },
+  {
+   "i": 90,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/account-deletion-debugging.md",
+   "to": "Commit:9bcdca53a9",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1337.015,
+    1300.471,
+    1308.337
+   ],
+   "new_ms": [
+    7.416,
+    7.324,
+    7.069
+   ]
+  },
+  {
+   "i": 91,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/payout-report-runbook.md",
+   "to": "Commit:e8afb044aa",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1679.857,
+    1734.154,
+    1660.233
+   ],
+   "new_ms": [
+    4.484,
+    4.394,
+    4.284
+   ]
+  },
+  {
+   "i": 92,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-154",
+   "to": "Ticket:TLY-59",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    899.446,
+    926.367,
+    886.308
+   ],
+   "new_ms": [
+    4.119,
+    3.943,
+    3.951
+   ]
+  },
+  {
+   "i": 93,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-516",
+   "to": "Ticket:HLP-158",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    902.004,
+    920.432,
+    892.141
+   ],
+   "new_ms": [
+    7.195,
+    7.104,
+    6.875
+   ]
+  },
+  {
+   "i": 94,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-209",
+   "to": "Commit:ba58d39062",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2639.433,
+    2666.167,
+    2620.508
+   ],
+   "new_ms": [
+    10.391,
+    10.026,
+    10.086
+   ]
+  },
+  {
+   "i": 95,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:05baa433e7",
+   "to": "Ticket:IDN-175",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    697.463,
+    689.615,
+    680.861
+   ],
+   "new_ms": [
+    1.339,
+    1.362,
+    1.34
+   ]
+  },
+  {
+   "i": 96,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-149",
+   "to": "Commit:e58ba03ef1",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1819.697,
+    1832.196,
+    1844.839
+   ],
+   "new_ms": [
+    6.927,
+    6.778,
+    6.637
+   ]
+  },
+  {
+   "i": 97,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-104",
+   "to": "Ticket:LNT-184",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2348.083,
+    2395.041,
+    2350.795
+   ],
+   "new_ms": [
+    1.125,
+    1.215,
+    1.144
+   ]
+  },
+  {
+   "i": 98,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-103",
+   "to": "Decision:D-334",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2201.666,
+    2285.481,
+    2677.335
+   ],
+   "new_ms": [
+    7.496,
+    7.318,
+    7.268
+   ]
+  },
+  {
+   "i": 99,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:2599569c7f",
+   "to": "Ticket:IDN-196",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    774.08,
+    813.2,
+    770.455
+   ],
+   "new_ms": [
+    6.691,
+    6.394,
+    6.387
+   ]
+  },
+  {
+   "i": 100,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-13",
+   "to": "Ticket:SRH-84",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1777.737,
+    1843.453,
+    1752.367
+   ],
+   "new_ms": [
+    8.095,
+    7.735,
+    7.6
+   ]
+  },
+  {
+   "i": 101,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e6e21a0ca0",
+   "to": "Commit:15ae1b22d6",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1153.224,
+    1177.957,
+    1143.908
+   ],
+   "new_ms": [
+    6.675,
+    6.381,
+    6.212
+   ]
+  },
+  {
+   "i": 102,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:fb2e57be2c",
+   "to": "Ticket:LNT-185",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    681.268,
+    691.206,
+    675.742
+   ],
+   "new_ms": [
+    3.037,
+    2.902,
+    2.96
+   ]
+  },
+  {
+   "i": 103,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-514",
+   "to": "Decision:D-563",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    716.872,
+    731.612,
+    716.177
+   ],
+   "new_ms": [
+    4.716,
+    4.38,
+    4.448
+   ]
+  },
+  {
+   "i": 104,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-210",
+   "to": "Ticket:OPS-57",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2055.255,
+    1981.009,
+    1939.47
+   ],
+   "new_ms": [
+    10.153,
+    9.38,
+    9.454
+   ]
+  },
+  {
+   "i": 105,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/two-factor-prompt-debugging.md",
+   "to": "Commit:45ca073b84",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1466.494,
+    1388.634,
+    1359.348
+   ],
+   "new_ms": [
+    8.86,
+    8.151,
+    8.535
+   ]
+  },
+  {
+   "i": 106,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-116",
+   "to": "Decision:D-564",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1942.168,
+    1928.038,
+    1905.971
+   ],
+   "new_ms": [
+    2.697,
+    2.431,
+    2.618
+   ]
+  },
+  {
+   "i": 107,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-322",
+   "to": "Ticket:OPS-239",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    910.191,
+    914.385,
+    945.62
+   ],
+   "new_ms": [
+    1.408,
+    1.286,
+    1.357
+   ]
+  },
+  {
+   "i": 108,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-218",
+   "to": "Ticket:TLY-138",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1402.496,
+    1407.446,
+    1368.334
+   ],
+   "new_ms": [
+    4.646,
+    4.446,
+    4.51
+   ]
+  },
+  {
+   "i": 109,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-264",
+   "to": "Ticket:IDN-95",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    667.061,
+    697.396,
+    657.971
+   ],
+   "new_ms": [
+    7.347,
+    6.931,
+    7.026
+   ]
+  },
+  {
+   "i": 110,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:IDN-112",
+   "to": "Doc:docs/billing/plan-change-page-runbook.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1592.861,
+    1596.822,
+    1563.796
+   ],
+   "new_ms": [
+    8.76,
+    8.498,
+    8.358
+   ]
+  },
+  {
+   "i": 111,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c520c6c282",
+   "to": "Ticket:LNT-231",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1408.409,
+    1386.289,
+    1356.823
+   ],
+   "new_ms": [
+    5.016,
+    4.685,
+    4.667
+   ]
+  },
+  {
+   "i": 112,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/release-notes-page-debugging.md",
+   "to": "Ticket:TLY-216",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2106.954,
+    2027.542,
+    1953.998
+   ],
+   "new_ms": [
+    4.091,
+    3.913,
+    4.014
+   ]
+  },
+  {
+   "i": 113,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:04dd56cbae",
+   "to": "Ticket:QRY-213",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1077.428,
+    1024.886,
+    992.16
+   ],
+   "new_ms": [
+    7.442,
+    6.988,
+    6.916
+   ]
+  },
+  {
+   "i": 114,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9525aba8ec",
+   "to": "Commit:1c5f4f628a",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1487.147,
+    1511.997,
+    1396.641
+   ],
+   "new_ms": [
+    1.407,
+    1.194,
+    1.194
+   ]
+  },
+  {
+   "i": 115,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-153",
+   "to": "Decision:D-281",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1953.959,
+    1909.777,
+    1816.851
+   ],
+   "new_ms": [
+    8.112,
+    7.096,
+    7.097
+   ]
+  },
+  {
+   "i": 116,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:5fe8cc512c",
+   "to": "Commit:b11a5b0a7d",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1479.358,
+    1410.883,
+    1375.412
+   ],
+   "new_ms": [
+    7.424,
+    6.944,
+    6.64
+   ]
+  },
+  {
+   "i": 117,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9e2b69704d",
+   "to": "Ticket:LNT-125",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1398.031,
+    1315.252,
+    1287.658
+   ],
+   "new_ms": [
+    1.256,
+    1.192,
+    1.238
+   ]
+  },
+  {
+   "i": 118,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/single-sign-on-faq.md",
+   "to": "Ticket:IDN-119",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1538.65,
+    1411.696,
+    1385.155
+   ],
+   "new_ms": [
+    1.493,
+    1.429,
+    1.534
+   ]
+  },
+  {
+   "i": 119,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-55",
+   "to": "Commit:17a8f416be",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1454.58,
+    1409.76,
+    1341.265
+   ],
+   "new_ms": [
+    6.645,
+    6.185,
+    6.149
+   ]
+  },
+  {
+   "i": 120,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-240",
+   "to": "Commit:5ac995598b",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2186.416,
+    2116.482,
+    2054.926
+   ],
+   "new_ms": [
+    5.18,
+    4.919,
+    4.836
+   ]
+  },
+  {
+   "i": 121,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-80",
+   "to": "Ticket:HLP-189",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2010.381,
+    1930.869,
+    1882.413
+   ],
+   "new_ms": [
+    1.167,
+    1.154,
+    1.162
+   ]
+  },
+  {
+   "i": 122,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:90023cfc75",
+   "to": "Doc:docs/help/contact-form-faq.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    407.41,
+    391.117,
+    373.875
+   ],
+   "new_ms": [
+    6.102,
+    6.041,
+    5.838
+   ]
+  },
+  {
+   "i": 123,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-152",
+   "to": "Decision:D-531",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2442.076,
+    2207.279,
+    2151.622
+   ],
+   "new_ms": [
+    3.83,
+    3.631,
+    3.598
+   ]
+  },
+  {
+   "i": 124,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:b643a3d4d5",
+   "to": "Decision:D-103",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    404.999,
+    369.373,
+    360.623
+   ],
+   "new_ms": [
+    4.521,
+    4.276,
+    4.175
+   ]
+  },
+  {
+   "i": 125,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:dc7e1a0bbe",
+   "to": "Commit:50e24097d8",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    869.347,
+    835.027,
+    815.709
+   ],
+   "new_ms": [
+    5.978,
+    5.466,
+    5.412
+   ]
+  },
+  {
+   "i": 126,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:4f92eaecaf",
+   "to": "Ticket:IDN-95",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1216.835,
+    1141.164,
+    1111.46
+   ],
+   "new_ms": [
+    8.053,
+    7.525,
+    7.438
+   ]
+  },
+  {
+   "i": 127,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:346e4c8710",
+   "to": "Commit:adb3ef9a36",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1042.942,
+    985.367,
+    959.065
+   ],
+   "new_ms": [
+    5.997,
+    5.54,
+    5.575
+   ]
+  },
+  {
+   "i": 128,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-33",
+   "to": "Ticket:IDN-58",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2497.641,
+    2404.022,
+    2315.819
+   ],
+   "new_ms": [
+    5.441,
+    5.114,
+    5.006
+   ]
+  },
+  {
+   "i": 129,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-183",
+   "to": "Ticket:TLY-146",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1703.366,
+    1632.973,
+    1606.1
+   ],
+   "new_ms": [
+    11.462,
+    10.271,
+    10.424
+   ]
+  },
+  {
+   "i": 130,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-129",
+   "to": "Commit:6c1b808508",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2409.28,
+    2355.22,
+    2247.007
+   ],
+   "new_ms": [
+    9.125,
+    8.317,
+    8.196
+   ]
+  },
+  {
+   "i": 131,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-290",
+   "to": "Doc:docs/search/saved-search-debugging.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    591.988,
+    565.521,
+    552.321
+   ],
+   "new_ms": [
+    3.471,
+    3.049,
+    3.128
+   ]
+  },
+  {
+   "i": 132,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-246",
+   "to": "Ticket:SRH-144",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    411.629,
+    392.958,
+    385.546
+   ],
+   "new_ms": [
+    2.88,
+    2.739,
+    2.635
+   ]
+  },
+  {
+   "i": 133,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-217",
+   "to": "Commit:6563c133f1",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2235.728,
+    2166.102,
+    2098.561
+   ],
+   "new_ms": [
+    8.507,
+    7.845,
+    7.803
+   ]
+  },
+  {
+   "i": 134,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-330",
+   "to": "Commit:d4eb2cc79a",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1005.019,
+    989.474,
+    940.308
+   ],
+   "new_ms": [
+    6.202,
+    5.915,
+    5.892
+   ]
+  },
+  {
+   "i": 135,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-190",
+   "to": "Ticket:LNT-111",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1402.008,
+    1385.132,
+    1328.483
+   ],
+   "new_ms": [
+    9.699,
+    9.154,
+    9.284
+   ]
+  },
+  {
+   "i": 136,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/search/spell-check-limits.md",
+   "to": "Decision:D-235",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1222.552,
+    1207.482,
+    1189.656
+   ],
+   "new_ms": [
+    7.302,
+    6.914,
+    7.082
+   ]
+  },
+  {
+   "i": 137,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:0a479e0547",
+   "to": "Ticket:SRH-54",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1046.802,
+    1045.22,
+    1019.247
+   ],
+   "new_ms": [
+    8.859,
+    8.571,
+    9.154
+   ]
+  },
+  {
+   "i": 138,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-93",
+   "to": "Ticket:HLP-166",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1502.26,
+    1498.609,
+    1481.252
+   ],
+   "new_ms": [
+    5.0,
+    5.002,
+    4.993
+   ]
+  },
+  {
+   "i": 139,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1bdae1d797",
+   "to": "Doc:docs/accounts/session-token-limits.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1713.824,
+    1673.043,
+    1652.442
+   ],
+   "new_ms": [
+    8.905,
+    8.565,
+    8.614
+   ]
+  },
+  {
+   "i": 140,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-184",
+   "to": "Doc:docs/platform/secrets-store-faq.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2286.556,
+    2262.868,
+    2260.973
+   ],
+   "new_ms": [
+    1.179,
+    1.221,
+    1.207
+   ]
+  },
+  {
+   "i": 141,
+   "source": "random",
+   "arm": "E",
+   "from": "Person:support-bot",
+   "to": "Doc:docs/accounts/api-keys-page-runbook.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    4882.207,
+    4798.995,
+    4713.193
+   ],
+   "new_ms": [
+    5.088,
+    4.855,
+    4.844
+   ]
+  },
+  {
+   "i": 142,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-107",
+   "to": "Ticket:SRH-159",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    594.579,
+    586.14,
+    579.664
+   ],
+   "new_ms": [
+    1.364,
+    1.356,
+    1.345
+   ]
+  },
+  {
+   "i": 143,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-249",
+   "to": "Ticket:HLP-131",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    446.52,
+    419.534,
+    413.116
+   ],
+   "new_ms": [
+    6.988,
+    6.652,
+    6.639
+   ]
+  },
+  {
+   "i": 144,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-12",
+   "to": "Ticket:SRH-214",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2702.259,
+    2097.857,
+    2070.811
+   ],
+   "new_ms": [
+    3.998,
+    3.821,
+    3.836
+   ]
+  },
+  {
+   "i": 145,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-122",
+   "to": "Ticket:HLP-63",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2123.804,
+    2096.795,
+    2054.694
+   ],
+   "new_ms": [
+    4.663,
+    4.26,
+    4.166
+   ]
+  },
+  {
+   "i": 146,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-117",
+   "to": "Ticket:OPS-29",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2428.055,
+    2409.344,
+    2406.137
+   ],
+   "new_ms": [
+    9.994,
+    9.233,
+    9.342
+   ]
+  },
+  {
+   "i": 147,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:28214a9c3d",
+   "to": "Ticket:QRY-231",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1509.513,
+    1501.182,
+    1493.382
+   ],
+   "new_ms": [
+    5.177,
+    4.629,
+    4.75
+   ]
+  },
+  {
+   "i": 148,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-96",
+   "to": "Decision:D-397",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2002.68,
+    1958.794,
+    1937.77
+   ],
+   "new_ms": [
+    8.357,
+    7.543,
+    7.523
+   ]
+  },
+  {
+   "i": 149,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:ab319baf19",
+   "to": "Commit:d4034b1a62",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1454.797,
+    1446.118,
+    1424.068
+   ],
+   "new_ms": [
+    1.469,
+    1.296,
+    1.271
+   ]
+  },
+  {
+   "i": 150,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9555c953f9",
+   "to": "Ticket:OPS-115",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    872.139,
+    892.012,
+    848.451
+   ],
+   "new_ms": [
+    3.495,
+    3.263,
+    3.24
+   ]
+  },
+  {
+   "i": 151,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-41",
+   "to": "Ticket:LNT-115",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2294.03,
+    2319.325,
+    2281.763
+   ],
+   "new_ms": [
+    6.672,
+    6.343,
+    6.261
+   ]
+  },
+  {
+   "i": 152,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e7697d7c33",
+   "to": "Commit:a0c7a8412b",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1048.047,
+    1054.344,
+    1042.509
+   ],
+   "new_ms": [
+    6.873,
+    6.391,
+    6.295
+   ]
+  },
+  {
+   "i": 153,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-140",
+   "to": "Ticket:HLP-76",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1769.089,
+    1756.311,
+    1741.03
+   ],
+   "new_ms": [
+    6.157,
+    5.652,
+    5.807
+   ]
+  },
+  {
+   "i": 154,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-178",
+   "to": "Ticket:SRH-80",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2204.583,
+    2185.363,
+    2164.677
+   ],
+   "new_ms": [
+    10.516,
+    9.742,
+    9.794
+   ]
+  },
+  {
+   "i": 155,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:bc7dd1508b",
+   "to": "Ticket:TLY-215",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    794.838,
+    784.729,
+    778.81
+   ],
+   "new_ms": [
+    3.288,
+    3.042,
+    3.046
+   ]
+  },
+  {
+   "i": 156,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-209",
+   "to": "Commit:f7bd5f0184",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1546.718,
+    1506.68,
+    1488.196
+   ],
+   "new_ms": [
+    3.4,
+    3.209,
+    3.081
+   ]
+  },
+  {
+   "i": 157,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-6",
+   "to": "Ticket:OPS-75",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1286.814,
+    1274.945,
+    1262.575
+   ],
+   "new_ms": [
+    8.528,
+    8.125,
+    7.898
+   ]
+  },
+  {
+   "i": 158,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c46236536f",
+   "to": "Decision:D-234",
+   "types": null,
+   "found": false,
+   "old_ms": [
+    1406.251,
+    1361.739,
+    1347.066
+   ],
+   "new_ms": [
+    6.582,
+    5.799,
+    5.702
+   ]
+  },
+  {
+   "i": 159,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-428",
+   "to": "Doc:docs/platform/load-balancer-limits.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    608.359,
+    602.079,
+    597.317
+   ],
+   "new_ms": [
+    7.059,
+    6.235,
+    6.43
+   ]
+  },
+  {
+   "i": 160,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:6820745842",
+   "to": "Ticket:IDN-52",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1365.452,
+    1333.703,
+    1325.941
+   ],
+   "new_ms": [
+    8.905,
+    8.34,
+    8.12
+   ]
+  },
+  {
+   "i": 161,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c33b62a44d",
+   "to": "Commit:bd9019d3d6",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1421.48,
+    1421.212,
+    1394.159
+   ],
+   "new_ms": [
+    4.769,
+    4.508,
+    4.469
+   ]
+  },
+  {
+   "i": 162,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e98f58ef63",
+   "to": "Doc:docs/help/community-forum-debugging.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    925.667,
+    913.8,
+    906.289
+   ],
+   "new_ms": [
+    7.567,
+    6.812,
+    6.667
+   ]
+  },
+  {
+   "i": 163,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-160",
+   "to": "Ticket:OPS-127",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1972.392,
+    1980.97,
+    1936.705
+   ],
+   "new_ms": [
+    1.819,
+    1.356,
+    1.33
+   ]
+  },
+  {
+   "i": 164,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:54fc8fa5d6",
+   "to": "Commit:ede75d9eaa",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    801.513,
+    791.295,
+    778.712
+   ],
+   "new_ms": [
+    7.192,
+    6.122,
+    6.12
+   ]
+  },
+  {
+   "i": 165,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-65",
+   "to": "Commit:151689fb03",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1849.653,
+    1831.801,
+    1816.394
+   ],
+   "new_ms": [
+    4.319,
+    3.744,
+    3.756
+   ]
+  },
+  {
+   "i": 166,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-143",
+   "to": "Ticket:QRY-81",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2228.895,
+    2250.218,
+    2224.006
+   ],
+   "new_ms": [
+    1.223,
+    1.137,
+    1.117
+   ]
+  },
+  {
+   "i": 167,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-30",
+   "to": "Decision:D-395",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1303.864,
+    1297.882,
+    1282.482
+   ],
+   "new_ms": [
+    6.363,
+    6.07,
+    5.886
+   ]
+  },
+  {
+   "i": 168,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:09571e78f6",
+   "to": "Decision:D-360",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    623.08,
+    625.86,
+    609.634
+   ],
+   "new_ms": [
+    7.516,
+    4.628,
+    4.561
+   ]
+  },
+  {
+   "i": 169,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-166",
+   "to": "Ticket:SRH-87",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    394.703,
+    391.035,
+    385.086
+   ],
+   "new_ms": [
+    6.638,
+    5.982,
+    6.0
+   ]
+  },
+  {
+   "i": 170,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:5eea929e84",
+   "to": "Decision:D-406",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1214.75,
+    1209.357,
+    1195.332
+   ],
+   "new_ms": [
+    6.45,
+    5.257,
+    5.191
+   ]
+  },
+  {
+   "i": 171,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-173",
+   "to": "Ticket:IDN-104",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1484.728,
+    1499.561,
+    1471.73
+   ],
+   "new_ms": [
+    5.225,
+    4.596,
+    4.55
+   ]
+  },
+  {
+   "i": 172,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/mobile/photo-upload-limits.md",
+   "to": "Commit:a9ce187158",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1573.162,
+    1585.295,
+    1545.232
+   ],
+   "new_ms": [
+    5.182,
+    4.524,
+    4.447
+   ]
+  },
+  {
+   "i": 173,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-172",
+   "to": "Commit:1a00ee6a6e",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1542.534,
+    1549.633,
+    1538.612
+   ],
+   "new_ms": [
+    9.597,
+    7.634,
+    7.548
+   ]
+  },
+  {
+   "i": 174,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-9",
+   "to": "Doc:docs/search/search-bar-debugging.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1863.118,
+    1888.769,
+    1847.772
+   ],
+   "new_ms": [
+    10.916,
+    8.637,
+    8.599
+   ]
+  },
+  {
+   "i": 175,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-233",
+   "to": "Decision:D-188",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2440.825,
+    2436.276,
+    2407.327
+   ],
+   "new_ms": [
+    4.727,
+    3.463,
+    3.428
+   ]
+  },
+  {
+   "i": 176,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-238",
+   "to": "Doc:docs/exports/csv-export-runbook.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1822.268,
+    1840.066,
+    1813.531
+   ],
+   "new_ms": [
+    5.71,
+    4.952,
+    4.694
+   ]
+  },
+  {
+   "i": 177,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:6e48c6760c",
+   "to": "Ticket:TLY-68",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1415.647,
+    1423.916,
+    1410.816
+   ],
+   "new_ms": [
+    5.754,
+    4.794,
+    4.691
+   ]
+  },
+  {
+   "i": 178,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-198",
+   "to": "Commit:d3a851d204",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1971.406,
+    1972.719,
+    1953.013
+   ],
+   "new_ms": [
+    9.494,
+    8.282,
+    8.269
+   ]
+  },
+  {
+   "i": 179,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e6e21a0ca0",
+   "to": "Commit:cb777a7fc8",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1158.64,
+    1162.797,
+    1146.096
+   ],
+   "new_ms": [
+    7.494,
+    6.958,
+    6.732
+   ]
+  },
+  {
+   "i": 180,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e1d6458d72",
+   "to": "Ticket:HLP-226",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    834.201,
+    842.51,
+    830.92
+   ],
+   "new_ms": [
+    8.178,
+    7.566,
+    7.442
+   ]
+  },
+  {
+   "i": 181,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/search/saved-search-limits.md",
+   "to": "Commit:d43e887ff7",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1359.933,
+    1841.769,
+    1339.048
+   ],
+   "new_ms": [
+    2.902,
+    2.358,
+    2.325
+   ]
+  },
+  {
+   "i": 182,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-35",
+   "to": "Commit:af1e8a096a",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1543.568,
+    1532.808,
+    1515.652
+   ],
+   "new_ms": [
+    7.186,
+    6.658,
+    6.947
+   ]
+  },
+  {
+   "i": 183,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:IDN-139",
+   "to": "Commit:e450b7ad06",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1714.628,
+    1702.085,
+    1685.246
+   ],
+   "new_ms": [
+    7.816,
+    7.128,
+    7.778
+   ]
+  },
+  {
+   "i": 184,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-548",
+   "to": "Commit:2677e7b7ea",
+   "types": null,
+   "found": false,
+   "old_ms": [
+    375.045,
+    363.228,
+    359.431
+   ],
+   "new_ms": [
+    4.896,
+    4.537,
+    4.934
+   ]
+  },
+  {
+   "i": 185,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f2c1408626",
+   "to": "Commit:7ed2639b65",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    706.319,
+    700.387,
+    696.483
+   ],
+   "new_ms": [
+    6.01,
+    5.629,
+    5.893
+   ]
+  },
+  {
+   "i": 186,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-207",
+   "to": "Ticket:LNT-217",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2075.314,
+    2059.833,
+    2061.257
+   ],
+   "new_ms": [
+    6.476,
+    5.965,
+    6.107
+   ]
+  },
+  {
+   "i": 187,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:ba58d39062",
+   "to": "Ticket:HLP-138",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1284.648,
+    1196.452,
+    1187.307
+   ],
+   "new_ms": [
+    8.037,
+    7.377,
+    7.616
+   ]
+  },
+  {
+   "i": 188,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-32",
+   "to": "Ticket:HLP-230",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2308.469,
+    2274.942,
+    2256.796
+   ],
+   "new_ms": [
+    6.06,
+    5.586,
+    5.872
+   ]
+  },
+  {
+   "i": 189,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-5",
+   "to": "Commit:5dfcd889c7",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1368.136,
+    1338.739,
+    1333.805
+   ],
+   "new_ms": [
+    7.339,
+    6.948,
+    6.99
+   ]
+  },
+  {
+   "i": 190,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-104",
+   "to": "Ticket:TLY-138",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2389.248,
+    2350.373,
+    2348.813
+   ],
+   "new_ms": [
+    4.411,
+    4.07,
+    4.125
+   ]
+  },
+  {
+   "i": 191,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-184",
+   "to": "Commit:3c793773fb",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1460.145,
+    1433.642,
+    1423.067
+   ],
+   "new_ms": [
+    6.338,
+    5.783,
+    5.835
+   ]
+  },
+  {
+   "i": 192,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f455deb794",
+   "to": "Commit:68f74ad7a7",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1466.597,
+    1423.709,
+    1463.91
+   ],
+   "new_ms": [
+    8.004,
+    7.486,
+    7.684
+   ]
+  },
+  {
+   "i": 193,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-45",
+   "to": "Commit:1894b28edc",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1672.089,
+    1656.176,
+    1631.701
+   ],
+   "new_ms": [
+    8.501,
+    7.906,
+    8.063
+   ]
+  },
+  {
+   "i": 194,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-509",
+   "to": "Doc:docs/platform/status-page-overview.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    548.467,
+    535.086,
+    534.596
+   ],
+   "new_ms": [
+    3.335,
+    2.959,
+    3.067
+   ]
+  },
+  {
+   "i": 195,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:88b87b68d3",
+   "to": "Ticket:HLP-196",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    660.976,
+    653.467,
+    648.349
+   ],
+   "new_ms": [
+    3.254,
+    2.974,
+    2.989
+   ]
+  },
+  {
+   "i": 196,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-9",
+   "to": "Commit:a5a9f72095",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1345.897,
+    1324.769,
+    1321.575
+   ],
+   "new_ms": [
+    4.493,
+    4.078,
+    4.12
+   ]
+  },
+  {
+   "i": 197,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:af828f68d0",
+   "to": "Ticket:LNT-196",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1421.2,
+    1392.546,
+    1390.37
+   ],
+   "new_ms": [
+    4.782,
+    4.453,
+    4.401
+   ]
+  },
+  {
+   "i": 198,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f96b448fa2",
+   "to": "Commit:47b0595067",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    883.389,
+    888.147,
+    870.882
+   ],
+   "new_ms": [
+    1.154,
+    1.079,
+    1.115
+   ]
+  },
+  {
+   "i": 199,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-102",
+   "to": "Commit:59af19553f",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1479.782,
+    1450.158,
+    1442.225
+   ],
+   "new_ms": [
+    2.244,
+    2.074,
+    2.209
+   ]
+  },
+  {
+   "i": 200,
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/exports/job-queue-faq.md",
+   "to": "Doc:docs/accounts/api-keys-page-overview.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1946.691,
+    1924.25,
+    1889.863
+   ],
+   "new_ms": [
+    8.903,
+    8.323,
+    8.349
+   ]
+  },
+  {
+   "i": 201,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:2379edf5aa",
+   "to": "Commit:15e42c5730",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1155.503,
+    1153.082,
+    1134.921
+   ],
+   "new_ms": [
+    7.115,
+    6.768,
+    6.804
+   ]
+  },
+  {
+   "i": 202,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1ac3b167ba",
+   "to": "Ticket:OPS-47",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    622.406,
+    613.378,
+    604.658
+   ],
+   "new_ms": [
+    6.71,
+    6.27,
+    6.201
+   ]
+  },
+  {
+   "i": 203,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-108",
+   "to": "Doc:docs/exports/warehouse-sync-debugging.md",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1856.585,
+    1851.331,
+    1805.451
+   ],
+   "new_ms": [
+    5.183,
+    4.862,
+    4.745
+   ]
+  },
+  {
+   "i": 204,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-211",
+   "to": "Ticket:OPS-90",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2435.572,
+    2435.068,
+    2386.172
+   ],
+   "new_ms": [
+    6.053,
+    5.63,
+    5.623
+   ]
+  },
+  {
+   "i": 205,
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:0a448b1ff6",
+   "to": "Commit:322327e33c",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    434.417,
+    427.912,
+    415.145
+   ],
+   "new_ms": [
+    2.188,
+    2.003,
+    2.047
+   ]
+  },
+  {
+   "i": 206,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-4",
+   "to": "Ticket:IDN-159",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1302.862,
+    1300.378,
+    1276.457
+   ],
+   "new_ms": [
+    8.417,
+    7.95,
+    7.876
+   ]
+  },
+  {
+   "i": 207,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-155",
+   "to": "Ticket:QRY-28",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    1994.59,
+    1991.61,
+    1913.267
+   ],
+   "new_ms": [
+    8.828,
+    8.291,
+    8.311
+   ]
+  },
+  {
+   "i": 208,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-199",
+   "to": "Commit:eb0e6f4387",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2067.082,
+    2095.53,
+    2040.911
+   ],
+   "new_ms": [
+    3.679,
+    3.799,
+    3.474
+   ]
+  },
+  {
+   "i": 209,
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-113",
+   "to": "Commit:4ef9730082",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    2637.595,
+    2649.609,
+    2555.018
+   ],
+   "new_ms": [
+    1.145,
+    1.177,
+    1.125
+   ]
+  },
+  {
+   "i": 210,
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-478",
+   "to": "Commit:a659879750",
+   "types": null,
+   "found": true,
+   "old_ms": [
+    920.755,
+    914.429,
+    897.35
+   ],
+   "new_ms": [
+    6.098,
+    5.856,
+    5.88
+   ]
+  }
+ ]
+}

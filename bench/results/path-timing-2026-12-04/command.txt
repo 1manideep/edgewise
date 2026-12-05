@@ -1,0 +1,1 @@
+python scripts/measure_path.py --store data/demo-v2.rl --pairs 200 --seed 20261202 --rounds 3 --out bench/results/path-timing-2026-12-04

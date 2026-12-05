@@ -8,6 +8,7 @@ The README's [headline table](../README.md#what-it-measured) and every counted t
 - [Said plainly: every miss](#said-plainly-every-miss)
 - [On Haiku, and against a notes folder](#on-haiku-and-against-a-notes-folder)
 - [At a million items](#at-a-million-items)
+- [Shortest paths, timed](#shortest-paths-timed)
 
 ## Bench v2, counted on the test set (Dec 3)
 
@@ -129,3 +130,18 @@ Measured on Dec 4 on one cloud machine (16 vCPUs, 62 GB), in two sessions (in th
 **Serving a store this size.** Build the grant's tile set once with `edgewise tiles build --store S --grant G --tiles DIR`, then run `edgewise serve --store S --grant G --tiles DIR --profile brief`. `brief` then comes from the tiles; every other tool, the gate, budgets and receipts stay the walker's. At 1M items the tiled brief was byte for byte the walker's brief on all 30 dev questions of world v2 and on all 40 named questions of each real-data store ([report](../bench/results/million-2026-12/report.md)); `tests/test_serve_tiles.py` holds the same over a real MCP client on stdio. A tile set that belongs to another grant, or that a region refresh, an owner's `private` rule (a fence) or a note the sync has withdrawn has made stale, is refused with one sentence and the command that builds it again ([src/edgewise/tiles_serve.py](../src/edgewise/tiles_serve.py)).
 
 **What is still slow.** The first keyword search on a region, ever, builds the search index and saves it in the home: about 4 minutes at 1M (228 to 236 s). A new process that finds the saved index answers its first search in 50 to 59 s; every search after it takes 66 to 107 ms. The saved index takes 0.6 to 0.85 GB at 1M, and its folder is capped at 4 GB (`EDGEWISE_INDEX_MAX_MB`). A hub question's first read takes up to 5.3 s at 1M, and the largest dev question 3.1 s; asked again, they take 50 ms and 0.11 s.
+
+## Shortest paths, timed
+
+`path` used to run Relate's `ALL SHORTEST` over a quantified pattern with a `WHERE` on every step, which enumerates trails; it now runs a breadth-first search from both ends, one statement per level (`query.path_level`; [the statement](../README.md#how-it-uses-relate)). `scripts/measure_path.py` times both on the counted store (a read-only copy of `data/demo-v2.rl`, graph digest `sha256:fb42acb1...`), through the same engine call, each in a fresh session: the 11 `path` calls recorded in the dev pilot runs and 200 random pairs of members of the crew region (seed 20261202), 211 calls in all. The old statement is the code at the commit before the change (19d99a8). Three rounds, the two engines interleaved, on an Apple M2 laptop with 16 GB that was shared with other jobs.
+
+| | Old (`ALL SHORTEST`) | New (level by level) |
+|---|---|---|
+| Median per call | 1,411 ms | 5.7 ms |
+| Median by round (lowest to highest of 3) | 1,375 to 1,458 ms | 5.5 to 6.1 ms |
+| 95th percentile | 2,421 ms | 9.5 ms |
+| Fastest and slowest call | 356 to 4,882 ms | 1.1 to 12.2 ms |
+
+The median fell about 250 times (241, 255 and 247 in the three rounds). The rendered text of all 633 compared calls (211 calls, 3 rounds) is byte-identical between the two engines; a path was found for 206 of the 211 calls. Every call's time, the exact command and the machine are in [bench/results/path-timing-2026-12-04](../bench/results/path-timing-2026-12-04/summary.md).
+
+An earlier run on Dec 2, over the same 211 calls, gave a median of 2,662 ms before and 11.9 ms after (p95 5,665 and 22.7 ms). Its script and timings were never committed, so it is not the figure to quote; the table above replaces it. The speed-up is the same order of magnitude and the output identical; the absolute times differ with the machine's load and the store build.

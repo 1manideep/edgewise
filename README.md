@@ -367,7 +367,7 @@ MATCH (h)<-[r:DUPLICATES|FIXES]-(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]
 RETURN id AS h, type(r) AS t, n._id AS n, false AS out
 ```
 
-It replaced `ALL SHORTEST` over a quantified path pattern with a `WHERE` on every step, which enumerates trails: on world v2's crew region a `path` call went from a median of 2,662 ms to 11.9 ms (p95 5,665 ms to 22.7 ms) over 211 calls, with byte-identical output, on a shared laptop.
+It replaced `ALL SHORTEST` over a quantified path pattern with a `WHERE` on every step, which enumerates trails: on world v2's crew region a `path` call went from a median of 1,411 ms to 5.7 ms (p95 2,421 ms to 9.5 ms) over 211 calls and 3 rounds, with byte-identical output in all 633 comparisons, on a shared laptop ([every call's time](bench/results/path-timing-2026-12-04/summary.md)).
 
 Every owner question as plain Cypher for Relate's own CLI, each one tested: [docs/relate-recipes.md](docs/relate-recipes.md).
 
