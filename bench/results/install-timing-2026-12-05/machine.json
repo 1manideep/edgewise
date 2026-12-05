@@ -1,0 +1,10 @@
+{
+ "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+ "chip": "Apple M2 (4 performance and 4 efficiency cores)",
+ "cpus": 8,
+ "memory_gb": 16,
+ "python": "3.13.2 (pip runs and uv runs that found it); 3.13.18, downloaded by uv, on a PATH with only the system python3 3.9",
+ "uv": "0.13.13",
+ "network": "home network, one download of the 64 MB embedding model per cold run",
+ "shared": "a laptop shared with other jobs while this ran; the load average before each phase is in each run's JSON"
+}

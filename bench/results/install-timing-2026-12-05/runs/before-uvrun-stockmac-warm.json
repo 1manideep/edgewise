@@ -1,0 +1,242 @@
+{
+ "installer": "uv-run",
+ "ref": "integ-dec4",
+ "commit": "75e92af5fcec29a236e685e38a42682f8e0f15d8",
+ "home": "reused (warm)",
+ "venv_python": "Python 3.13.18",
+ "machine": "arm64, Darwin 25.3.0, 8 cores",
+ "load_at_end": "3.44 3.67 3.34",
+ "total_seconds_to_first_mcp_answer": 71.0,
+ "phases": [
+  {
+   "phase": "git clone",
+   "command": "/opt/homebrew/bin/git clone --quiet --branch integ-dec4 file://~/Downloads/Edgewise <work>/uvrun-bare-warm/edgewise",
+   "seconds": 2.2,
+   "load_before": "3.55 3.68 3.31"
+  },
+  {
+   "phase": "demo: first run, until the UI answers",
+   "command": "<scratch>/uvenv/bin/uv run --python 3.13 edgewise demo",
+   "seconds": 66.6,
+   "load_before": "3.55 3.68 3.31"
+  },
+  {
+   "phase": "demo: first run, until both MCP links answered",
+   "seconds": 68.8,
+   "probe": {
+    "scoped": {
+     "tools": [
+      "answer",
+      "find",
+      "path",
+      "walk",
+      "why"
+     ],
+     "blocked_by": [
+      "QRY-112",
+      "TLY-7"
+     ],
+     "seconds": 0.93
+    },
+    "open": {
+     "tools": [
+      "answer",
+      "find",
+      "path",
+      "walk",
+      "why"
+     ],
+     "blocked_by": [
+      "LDR-13",
+      "QRY-112",
+      "TLY-7"
+     ],
+     "seconds": 0.9
+    }
+   }
+  }
+ ],
+ "console": [
+  {
+   "t": 0.04,
+   "phase": "demo, first run",
+   "line": "Using CPython 3.13.18"
+  },
+  {
+   "t": 0.04,
+   "phase": "demo, first run",
+   "line": "Creating virtual environment at: .venv"
+  },
+  {
+   "t": 0.09,
+   "phase": "demo, first run",
+   "line": "   Building edgewise @ file://<work>/uvrun-bare-warm/edgewise"
+  },
+  {
+   "t": 1.43,
+   "phase": "demo, first run",
+   "line": "      Built edgewise @ file://<work>/uvrun-bare-warm/edgewise"
+  },
+  {
+   "t": 1.84,
+   "phase": "demo, first run",
+   "line": "Installed 62 packages in 154ms"
+  },
+  {
+   "t": 5.36,
+   "phase": "demo, first run",
+   "line": "World v2 is not built here yet. Building it once, at data/demo-v2.rl: every text is embedded on this machine, with no key."
+  },
+  {
+   "t": 9.97,
+   "phase": "demo, first run",
+   "line": "  embedding 8 of 6,968 texts    0%  5s"
+  },
+  {
+   "t": 13.59,
+   "phase": "demo, first run",
+   "line": "  embedding 792 of 6,968 texts   11%  8s, about 29s left"
+  },
+  {
+   "t": 16.64,
+   "phase": "demo, first run",
+   "line": "  embedding 1,560 of 6,968 texts   22%  11s, about 23s left"
+  },
+  {
+   "t": 19.37,
+   "phase": "demo, first run",
+   "line": "  embedding 2,328 of 6,968 texts   33%  14s, about 19s left"
+  },
+  {
+   "t": 21.25,
+   "phase": "demo, first run",
+   "line": "  embedding 2,840 of 6,968 texts   40%  16s, about 16s left"
+  },
+  {
+   "t": 24.31,
+   "phase": "demo, first run",
+   "line": "  embedding 3,608 of 6,968 texts   51%  19s, about 13s left"
+  },
+  {
+   "t": 27.68,
+   "phase": "demo, first run",
+   "line": "  embedding 4,376 of 6,968 texts   62%  22s, about 11s left"
+  },
+  {
+   "t": 32.11,
+   "phase": "demo, first run",
+   "line": "  embedding 4,888 of 6,968 texts   70%  27s, about 9s left"
+  },
+  {
+   "t": 36.11,
+   "phase": "demo, first run",
+   "line": "  embedding 5,680 of 6,968 texts   81%  31s, about 6s left"
+  },
+  {
+   "t": 40.54,
+   "phase": "demo, first run",
+   "line": "  embedding 6,430 of 6,968 texts   92%  35s, about 3s left"
+  },
+  {
+   "t": 45.11,
+   "phase": "demo, first run",
+   "line": "  embedding 6,968 of 6,968 texts  100%  40s"
+  },
+  {
+   "t": 47.56,
+   "phase": "demo, first run",
+   "line": "  region v2-open@b76e7a643162: 3,949 nodes"
+  },
+  {
+   "t": 47.56,
+   "phase": "demo, first run",
+   "line": "  region v2-crew@acab39e6a02f: 3,708 nodes"
+  },
+  {
+   "t": 47.56,
+   "phase": "demo, first run",
+   "line": "  checking the graph against the digest the repository records..."
+  },
+  {
+   "t": 48.16,
+   "phase": "demo, first run",
+   "line": "Built world v2 in 43s: data/demo-v2.rl, 119 MB. From now on it starts at once."
+  },
+  {
+   "t": 53.17,
+   "phase": "demo, first run",
+   "line": "Two demo agents walked 6 questions in 5s (first run only)."
+  },
+  {
+   "t": 65.02,
+   "phase": "demo, first run",
+   "line": "Stored the regions of 7 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only)."
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:55410  (Ctrl+C to stop)"
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "  UI           http://127.0.0.1:55410/"
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "  MCP, open    http://127.0.0.1:55410/mcp/open"
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "  MCP, scoped  http://127.0.0.1:55410/mcp/scoped"
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:55410/mcp/scoped"
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "               claude mcp add --transport http edgewise-open http://127.0.0.1:55410/mcp/open"
+  },
+  {
+   "t": 66.2,
+   "phase": "demo, first run",
+   "line": "  Other worlds: edgewise demo --world v1"
+  },
+  {
+   "t": 66.45,
+   "phase": "demo, first run",
+   "line": "[12/05/26 09:20:21] INFO     StreamableHTTP       streamable_http_manager.py:162"
+  },
+  {
+   "t": 66.45,
+   "phase": "demo, first run",
+   "line": "                             session manager                                    "
+  },
+  {
+   "t": 66.45,
+   "phase": "demo, first run",
+   "line": "                             started                                            "
+  },
+  {
+   "t": 68.9,
+   "phase": "demo, first run",
+   "line": "[12/05/26 09:20:23] INFO     StreamableHTTP       streamable_http_manager.py:166"
+  },
+  {
+   "t": 68.9,
+   "phase": "demo, first run",
+   "line": "                             session manager                                    "
+  },
+  {
+   "t": 68.9,
+   "phase": "demo, first run",
+   "line": "                             shutting down                                      "
+  }
+ ],
+ "run": "before-uvrun-stockmac-warm"
+}

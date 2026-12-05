@@ -14,9 +14,115 @@ the `Person` label and never sees a ticket's body; `edgewise host` (UI at `/`, t
 `/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run --help`; and, in a checkout, `edgewise bench
 report` on a committed run set.
 
-What a judge meets today is the next section, "Dec 4: the README as it is now". The sections after it are
-history: the timing tables were measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`),
-and the Dec 2 re-run on protocol v2 is at the end.
+What a judge meets today: the install and the first run are timed in the next section, "Dec 5: install and
+first run, phase by phase"; every README step after them is in "Dec 4: the README as it is now" (its install
+used pip, which the README no longer leads with). The sections after those are history: the timing tables were
+measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`), and the Dec 2 re-run on
+protocol v2 is at the end.
+
+## Dec 5: install and first run, phase by phase
+
+Measured on an Apple M2 (4 performance and 4 efficiency cores), 16 GB, macOS 26.3, on a home network, the
+laptop shared with other jobs (the load average before each run is in the table). Every run was timed by
+`scripts/time_first_run.py`: a new clone over `file://` from the local repository (the public one is older), a
+new virtual environment and a new `HOME`, so the pip or uv cache, uv's Pythons, the embedding-model cache and
+the world all started empty. That is **cold**; **warm** reuses an earlier run's `HOME` (package cache and model
+on disk, the world still built). `PATH` held only the system folders; **stock Mac** also leaves out
+`/usr/local/bin`, so the only `python3` is the system's 3.9. A run ends when both MCP links have answered the
+README's question through the virtual environment's own MCP client: the scoped link answers QRY-112 and TLY-7,
+the open link adds LDR-13, in every run. Each number is the wall clock of one run. The commands, the machine,
+every run's JSON (each console line with its second) and the build A/B are in
+[bench/results/install-timing-2026-12-05](../bench/results/install-timing-2026-12-05/command.txt).
+
+| Cold, `git clone` to both MCP links answering | Before (integ-dec4) | After (lane-in) |
+|---|---|---|
+| The README of Dec 4: pip, Python 3.13.2 on the `PATH` | 118.2 s | 74.6 s |
+| The README now: uv, stock Mac (uv downloads Python 3.13.18) | 81.6 s | 67.8 s (the README's lines word for word), 68.9 s, 62.4 s, 61.5 s |
+| uv, warm package cache and model | 70.6 s (Python 3.13.2 on the `PATH`) | 55.3 s (stock Mac) |
+| A later `edgewise demo`, to both links answering | 9.6 s | 5.0 s and 5.4 s (uv), 5.4 s (pip) |
+
+Every run, in seconds. "Start, model" runs from `edgewise demo` starting to the embedding model being ready
+(the 64 MB download on a cold run). "Build" is world v2: 6,968 texts embedded, two bench regions, the graph
+checked against the recorded digest. "Seed" is the two demo agents' walks, "regions" the regions of the seven
+scopes in `scopes/v2`, "serve" the server starting and both links answering. For `uv run`, "install" is the
+second uv reported the packages installed (Python, environment and install inside the one command).
+
+| Run | Code | Python | Load | Clone | Venv | Install | Start, model | Build | Seed | Regions | Serve | **Total** | Second start |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before-pip-cold | `307b79c` | 3.13.2 | 2.98 | 3.3 | 1.4 | 23.4 | 19.6 | 47.7 | 6.1 | 12.7 | 4.0 | **118.2** | |
+| before-uv-cold | `75e92af` | 3.13.2 | 3.21 | 3.0 | 0.2 | 4.8 | 12.9 | 37.2 | 5.0 | 11.8 | 3.9 | **78.8** | 9.6 |
+| before-uv-stockmac-cold | `75e92af` | 3.13.18 | 3.52 | 3.0 | 2.3 | 5.0 | 13.0 | 37.7 | 5.0 | 11.9 | 3.8 | **81.6** | |
+| before-uvrun-stockmac-cold | `75e92af` | 3.13.18 | 3.72 | 2.1 | | 8.05 | 13.0 | 38.2 | 5.0 | 11.6 | 3.8 | **81.8** | |
+| before-uv-warm | `75e92af` | 3.13.2 | 3.49 | 2.2 | 0.0 | 1.9 | 3.2 | 42.2 | 5.0 | 12.2 | 3.9 | **70.6** | |
+| before-uvrun-stockmac-warm | `75e92af` | 3.13.18 | 3.55 | 2.2 | | 1.84 | 3.5 | 42.8 | 5.0 | 11.8 | 3.8 | **71.0** | |
+| after-pip-cold | `9eddc16` | 3.13.2 | 6.42 | 2.4 | 1.3 | 20.7 | 10.0 | 29.7 | 5.1 | 1.8 | 3.7 | **74.6** | 5.4 |
+| after-uv-stockmac-cold | `9eddc16` | 3.13.18 | 4.16 | 3.7 | 4.2 | 5.9 | 14.5 | 30.1 | 5.0 | 1.7 | 3.7 | **68.9** | 5.0 |
+| after-uv-stockmac-cold-2 | `9eddc16` | 3.13.18 | 4.23 | 2.1 | 2.1 | 4.8 | 12.7 | 30.0 | 4.9 | 1.7 | 4.0 | **62.4** | |
+| after-uv-stockmac-cold-3 | `9eddc16` | 3.13.18 | 5.11 | 2.2 | 2.2 | 4.8 | 13.0 | 29.4 | 4.8 | 1.6 | 3.5 | **61.5** | |
+| after-uv-compile-bytecode-cold-1 | `9eddc16` | 3.13.18 | 5.81 | 2.3 | 2.3 | 5.8 | 11.7 | 28.8 | 5.0 | 1.7 | 3.7 | **61.3** | |
+| after-uv-compile-bytecode-cold-2 | `9eddc16` | 3.13.18 | 5.19 | 2.1 | 2.3 | 6.0 | 11.7 | 30.4 | 5.1 | 1.6 | 3.4 | **62.6** | |
+| after-uv-stockmac-warm | `9eddc16` | 3.13.18 | 5.42 | 2.7 | 0.0 | 1.9 | 3.4 | 36.0 | 5.7 | 1.8 | 3.9 | **55.3** | |
+| after-readme-word-for-word-cold | `f156d9e` | 3.13.18 | 1.98 | 2.2 | 2.7 | 8.2 | 13.9 | 30.2 | 4.9 | 1.7 | 3.9 | **67.8** | 5.4 |
+
+integ-dec4 moved between the before runs (`307b79c` for pip, `75e92af` for uv) by documentation and scripts
+only; `src/edgewise/demo` is the same in both. `9eddc16` is the change below (`adbdc1c`) plus the timing script.
+
+**The README, word for word** (`after-readme-word-for-word-cold`): a fresh clone of lane-in at `f156d9e`, a new
+`HOME`, and the four lines of its "Try it" run as written by `scripts/time_first_run.py --installer readme`,
+each in a new bash that has sourced `.venv/bin/activate` once it exists, as a terminal would. Three deviations,
+all forced by the machine: the clone came from the local repository, `edgewise demo` got `--port` (a free
+port) and `--no-open`, and `PATH` held only the system folders and `uv`. `uv venv --python 3.13` downloaded
+Python 3.13.18 (24.4 MiB) in 2.7 s; `uv pip install -e .` resolved 62 packages and downloaded the largest,
+ONNX Runtime (21.5 MiB), last, at 8.1 s. Both links answered at 67.8 s, a second start in 5.4 s. No step
+failed, and the demo printed no warning.
+
+**Before**, once installed, the first `edgewise demo` was the wait: the world build (37 to 48 s, 38.6 s of it
+embedding in one profiled build), the regions of the seven scopes (12 s), the model download (9 to 16 s: the
+network) and seeding (5 to 6 s). Opening world v2's 119 MB store costs Relate about 0.6 s, closing a writer
+about 0.5 s more, and storing the seven regions opened it 14 times. What changed:
+
+1. **The build embeds ahead of the store** (`demo/worlds.py`, `Ahead`). Writing a store embeds one batch,
+   writes it to Relate, then embeds the next, so the model waited while Relate wrote. The build now knows every
+   batch it will embed and computes them on up to four threads (half the cores), at most six ahead, handing
+   each back when the store asks for that same batch. The model's output depends on its batch, so the batches
+   are exactly the store's own and every vector is the one a plain build makes (6,968 of 6,968 compared bit for
+   bit after a full build; a test pins it with the real model). The whole build, three rounds interleaved:
+   42.4 s before, 38.1 s on 2 threads, **33.1 s on 4** (medians, `build-ab.json`). In the fresh-clone runs the
+   build went from 37 to 38 s to 29 to 30 s.
+2. **The regions are checked in one read session and written in one writer session** (`demo/seed.py`,
+   `store_regions`): 2 store opens instead of 14 on a first run, 1 instead of 7 on every later start. The step
+   went from 11.6 to 12.7 s to **1.6 to 1.8 s**, and writes the same regions (a test compares them with the
+   one-by-one path, a fence included).
+3. **The store id is read once per start** while the file is unchanged: the demo asked twice, each a 0.6 s
+   open (not timed alone). With 2 and 3, a later start went from 9.6 s to **5.0 s** to both links answering.
+4. **uv in the README.** Its install took 4.8 to 6.0 s cold where pip took 20.7 to 23.4 s, and `uv venv
+   --python 3.13` downloaded Python in 2.1 to 4.2 s, which removes the `brew install python@3.13` step on a
+   Mac. pip wins back about 3 s inside the first `edgewise demo`, because it compiles bytecode during its
+   install and uv leaves that to the first run.
+5. **Tried, not taken.** `uv pip install --compile-bytecode -e .`: totals 61.3 and 62.6 s against 62.4 and
+   61.5 s without it, no gain worth a longer line. `uv run --python 3.13 edgewise demo` as one command: 81.8 s
+   against 81.6 s, but it writes a `uv.lock` into the clone and every later README command would need `uv run`.
+
+**After**, what is left: the build (29 to 30 s: the CPU embedding 6,968 texts), the model download (8 to 10 s,
+about 5 s of it transfer), the install (5 to 6 s), seeding (5 s: the store is opened 7 times, 6 of them by the two
+demo grants in `grants.py` and the agents' sessions in `walker.py`) and serving (about 3.7 s, 2 opens in `hosted.py`).
+
+**The README's "6 min 32 s of `pip install`"** came from the Dec 2 run below, which kept no per-line log, so
+where it went cannot be read off. The same command, cold, took 23.4 s and 20.7 s today. Read off pip's own
+output in the 23.4 s run: 0.4 s to read the project, 2.9 s for the build backend and the package's metadata,
+10.8 s to resolve and download 119 wheels (about 64 MB, one at a time), 8.1 s to unpack them and compile their
+bytecode; nothing was built from source. Only the download can grow by minutes, so the likely cause was the
+network on Dec 2, not the package.
+
+**Not measured.** A slower network: about 64 MB of wheels and the 64 MB model take about 1 min 45 s at
+10 Mbit/s (estimated from the sizes; uv's Python adds 24.4 MiB when none is found), against about 10 s of
+transfer here, and the model download is cancelled after 180 s, which a line below about 3 Mbit/s would hit
+(`EDGEWISE_MODEL_TIMEOUT` raises it; the message says so). Linux and Windows: no Linux machine or container was
+used; the dependencies were resolved for x86_64 and aarch64 Linux, x86_64 Windows and both Mac architectures
+with `uv pip compile --python-platform` and their wheels looked up on PyPI. Linux needs glibc 2.28 or newer
+(ONNX Runtime) and has no musl wheels; native Windows resolves, but `edgewise` imports `fcntl` at start, so on
+Windows it runs only in WSL; Intel Macs and macOS 13 get ONNX Runtime 1.23.2, and with Python 3.13 nothing
+older than macOS 13 has an ONNX Runtime wheel.
 
 ## Dec 4: the README as it is now
 
