@@ -75,11 +75,12 @@ flowchart LR
     B -- SUPERVISES --> R
     R -- "MAY_USE_TOOL<br/>{grant, expires}" --> T
     R -- "MAY_READ_DATA<br/>{grant, scope, scope_digest, expires, depth,<br/>max_items_per_session, max_chars_per_session,<br/>max_hops_per_session, max_items_per_call}" --> D
-    R -. "USES_MODEL<br/>only when the config names an llm" .-> M
+    R -.->|"USES_MODEL<br/>only when the config names an llm"| M
 ```
 
-Every fact on the chart is read from what is enforced, never from the crew's own config, except the
-two the idea asks for that nothing enforces: who reports to whom, and which llm an agent names.
+Every permission and limit on the chart is read from what is enforced, never from the crew's own config.
+Only descriptions come from the crew's files: a role's `role`, `goal` and tasks, who reports to whom, and
+which llm each role names. Nothing enforces those.
 
 | On the chart | Read from | Enforced by |
 |---|---|---|
@@ -162,10 +163,11 @@ id  name         type                             entityType    labelsOrTypes  p
 
 (The org chart's five, of the ledger's constraints; the chain's own are left out.)
 
-**The chart never mixes into the chain.** The receipts in the same file are evidence, so `edgewise ledger
-check` (which `edgewise audit verify` and `edgewise ratchet` run first) fails on any link between an org
-node and a chain node (`Entry`, `Step`, `Walk`, `Ref`, `Project`), and on any node that carries labels of
-both. A ledger with a crew imported, walked and synced passes `ledger check` and `ratchet` unchanged.
+**The chart never mixes into the chain.** The receipts in the same file are evidence, so the ledger's
+check (`ledger.check`, which `edgewise audit verify`, `edgewise ratchet` and `crew drift` run before they
+read the ledger) fails on any link between an org node and a chain node (`Entry`, `Step`, `Walk`, `Ref`,
+`Project`), and on any node that carries labels of both. A ledger with a crew imported, walked and synced
+passes that check and `ratchet` unchanged.
 Tests: `test_any_mix_of_chart_and_chain_fails_the_check`, `test_a_ledger_with_a_crew_passes_ledger_check_and_ratchet`,
 and the ledger's own tests in `tests/test_ledger.py`.
 

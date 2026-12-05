@@ -18,7 +18,8 @@ a Ratchet token pinned to the scope, its region and an expiry), keeps what it di
                              members_digest, rule_digest, labels, links, start, depth})
     (:Role)-[:USES_MODEL]->(:Model {name})                           when the agent's config names an llm
 
-Every fact on it is read from what is enforced, never from the crew's own config: a role's tools from its
+Every permission and limit on it is read from what is enforced, never from the crew's own config (only
+the descriptions are: role, goal, tasks, reports_to and the llm a crew file names): a role's tools from its
 signed token's tool caveat (``Grant.tools``), its expiry from the token, its limits from the scope text the
 token pins by digest, its data from the region stored in the store, less what a fence or the sync holds
 back (what the walker serves). ``tokens`` is the grant's token chain, the set of token ids its receipts
@@ -49,7 +50,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 import relate
-import yaml  # type: ignore[import-untyped]
 
 from . import durable, ledger, ratchet, region
 from .grants import (
@@ -202,6 +202,12 @@ def _read_toml(path: Path) -> dict[str, Any]:
 
 
 def _read_yaml(path: Path, what: str) -> dict[str, Any]:
+    """A classic CrewAI YAML file. PyYAML is imported here, not with the module: it is only needed for
+    this layout, so every other command works without it."""
+    try:
+        import yaml  # type: ignore[import-untyped]
+    except ImportError as e:  # pragma: no cover - PyYAML ships with the declared dependencies
+        raise CrewError(f"Reading {what} needs PyYAML: install pyyaml, or use CrewAI's crew.jsonc.") from e
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
