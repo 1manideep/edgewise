@@ -39,8 +39,8 @@ bash examples/crew-org-chart/run.sh
 
 The worked example ([examples/crew-org-chart](../examples/crew-org-chart/README.md)) imports a CrewAI
 crew of three onto world v2 (`data/demo-v2.rl`), puts each role to work through `edgewise serve` and
-asks the three questions. It works on a copy of the store, with a home of its own, and took 28 s and 35 s
-from a fresh shell on two measured runs.
+asks the three questions. It works on a copy of the store, with a home of its own. From a fresh shell it
+took 24 s on a fresh checkout of the branch, and 28 s and 35 s in the working tree (measured).
 
 **The example's walks are scripted, not model runs.** Each role makes MCP calls chosen in advance, through
 the same server its printed config starts. No llm runs. The receipts they leave are real, because every

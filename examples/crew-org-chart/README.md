@@ -25,7 +25,7 @@ After the main README's setup (the environment active, and `edgewise demo` run o
 bash examples/crew-org-chart/run.sh
 ```
 
-It works on a copy of `data/demo-v2.rl` in a scratch folder (`$WORK` below), with a home of its own: your store, your `.edgewise` folder and your audit log are not touched. Measured: 28 s and 35 s on two runs from a fresh shell (`env -i`, the venv's `bin` on `PATH`) on an M2 laptop shared with other work, copying the 119 MB store and starting three `edgewise serve` processes included.
+It works on a copy of `data/demo-v2.rl` in a scratch folder (`$WORK` below), with a home of its own: your store, your `.edgewise` folder and your audit log are not touched. Measured from a fresh shell (`env -i`, the venv's `bin` on `PATH`) on an M2 laptop shared with other work: 24 s from a fresh checkout of the branch, and 28 s and 35 s in the working tree, copying the 119 MB store and starting three `edgewise serve` processes included.
 
 What follows is that run's output. Only the scratch folder's path is shortened to `$WORK`. Every command also prints the Cypher it ran (on the ledger or on the store), exactly as it ran on Relate 1.5.0; those blocks are left out here and shown in full in [the docs](../../docs/crew-org-chart.md).
 
