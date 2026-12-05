@@ -1,0 +1,1314 @@
+{
+ "src": "~/ew4/src/edgewise",
+ "python": "3.13.5",
+ "machine": "Linux x86_64",
+ "tiles": 9750,
+ "schema": "~/c/se-1m/schema.toml",
+ "scope": "~/c/se-1m/scope.toml",
+ "vectors": "none",
+ "budget_mb": 256,
+ "runs": 3,
+ "questions": 45,
+ "members": 1195010,
+ "summary": {
+  "cold_p50_median": 17.98,
+  "cold_p95_median": 1592.26,
+  "cold_max_median": 2023.17,
+  "cold_total_s_median": 13.81,
+  "cold_loads_median": 824,
+  "warm_p50_median": 5.07,
+  "warm_p95_median": 286.64,
+  "warm_max_median": 344.67,
+  "warm_total_s_median": 2.1,
+  "warm_loads_median": 0,
+  "open_s_median": 7.9
+ },
+ "unstable": [],
+ "rss_start_mb": 59.4,
+ "peak_rss_mb": 1475.7,
+ "per_run": [
+  {
+   "open_s": 8.39,
+   "rss_open_mb": 598.5,
+   "cold": {
+    "p50": 23.45,
+    "p95": 1595.46,
+    "max": 2159.33,
+    "total_s": 15.08,
+    "loads": 824,
+    "rss_mb": 893.1
+   },
+   "warm": {
+    "p50": 5.53,
+    "p95": 283.41,
+    "max": 336.61,
+    "total_s": 1.95,
+    "loads": 0,
+    "rss_mb": 893.1
+   },
+   "cache": {
+    "loads": 824,
+    "hits": 4171,
+    "evictions": 337,
+    "builds": 824,
+    "decodes": 4458,
+    "decode_ms": 3333.1,
+    "cooled": 983,
+    "dropped": 0,
+    "load_ms": 11797.7,
+    "peak_mb": 256.0,
+    "held_mb": 255.7,
+    "open_now": 0,
+    "tiles_kept": 824,
+    "kept_mb": 12.54,
+    "decoded_mb": 243.2
+   }
+  },
+  {
+   "open_s": 7.9,
+   "rss_open_mb": 1418.5,
+   "cold": {
+    "p50": 17.98,
+    "p95": 1564.55,
+    "max": 2023.17,
+    "total_s": 13.63,
+    "loads": 824,
+    "rss_mb": 1022.2
+   },
+   "warm": {
+    "p50": 5.07,
+    "p95": 286.64,
+    "max": 344.67,
+    "total_s": 2.1,
+    "loads": 0,
+    "rss_mb": 1022.2
+   },
+   "cache": {
+    "loads": 824,
+    "hits": 4171,
+    "evictions": 337,
+    "builds": 824,
+    "decodes": 4458,
+    "decode_ms": 3553.6,
+    "cooled": 983,
+    "dropped": 0,
+    "load_ms": 10873.0,
+    "peak_mb": 256.0,
+    "held_mb": 255.7,
+    "open_now": 0,
+    "tiles_kept": 824,
+    "kept_mb": 12.54,
+    "decoded_mb": 243.2
+   }
+  },
+  {
+   "open_s": 7.85,
+   "rss_open_mb": 1464.3,
+   "cold": {
+    "p50": 17.84,
+    "p95": 1592.26,
+    "max": 1899.49,
+    "total_s": 13.81,
+    "loads": 824,
+    "rss_mb": 1156.4
+   },
+   "warm": {
+    "p50": 5.03,
+    "p95": 288.16,
+    "max": 350.73,
+    "total_s": 2.13,
+    "loads": 0,
+    "rss_mb": 1156.4
+   },
+   "cache": {
+    "loads": 824,
+    "hits": 4171,
+    "evictions": 337,
+    "builds": 824,
+    "decodes": 4458,
+    "decode_ms": 3514.1,
+    "cooled": 983,
+    "dropped": 0,
+    "load_ms": 11119.4,
+    "peak_mb": 256.0,
+    "held_mb": 255.7,
+    "open_now": 0,
+    "tiles_kept": 824,
+    "kept_mb": 12.54,
+    "decoded_mb": 243.2
+   }
+  }
+ ],
+ "per_question": {
+  "title:Question:gamedev/23101": {
+   "cold_ms": [
+    24.7,
+    18.2,
+    18.84
+   ],
+   "warm_ms": [
+    3.13,
+    5.05,
+    3.18
+   ],
+   "cold_ms_median": 18.84,
+   "warm_ms_median": 3.18,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 1.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "b3a2a7d07a0cbe81",
+   "stable": true
+  },
+  "title:Question:dba/63423": {
+   "cold_ms": [
+    20.82,
+    14.94,
+    15.36
+   ],
+   "warm_ms": [
+    3.49,
+    5.65,
+    3.61
+   ],
+   "cold_ms_median": 15.36,
+   "warm_ms_median": 3.61,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 2.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "fd0317f7ab783d25",
+   "stable": true
+  },
+  "title:Question:security/168065": {
+   "cold_ms": [
+    20.88,
+    16.12,
+    16.29
+   ],
+   "warm_ms": [
+    1.55,
+    2.19,
+    1.67
+   ],
+   "cold_ms_median": 16.29,
+   "warm_ms_median": 1.67,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 3.4,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "4e535ba81a3e43f6",
+   "stable": true
+  },
+  "title:Question:unix/121311": {
+   "cold_ms": [
+    21.35,
+    17.98,
+    18.95
+   ],
+   "warm_ms": [
+    5.7,
+    5.03,
+    4.99
+   ],
+   "cold_ms_median": 18.95,
+   "warm_ms_median": 5.03,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 4.5,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "d959af2c3a4f4813",
+   "stable": true
+  },
+  "title:Question:academia/29880": {
+   "cold_ms": [
+    23.45,
+    18.0,
+    17.82
+   ],
+   "warm_ms": [
+    10.52,
+    6.13,
+    6.1
+   ],
+   "cold_ms_median": 18.0,
+   "warm_ms_median": 6.13,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 5.5,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "bb4e48891b2b5854",
+   "stable": true
+  },
+  "title:Question:academia/90205": {
+   "cold_ms": [
+    26.1,
+    20.08,
+    20.28
+   ],
+   "warm_ms": [
+    3.58,
+    3.12,
+    3.18
+   ],
+   "cold_ms_median": 20.28,
+   "warm_ms_median": 3.18,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 7.2,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "279be097d2f404fa",
+   "stable": true
+  },
+  "title:Question:softwareengineering/380525": {
+   "cold_ms": [
+    26.19,
+    20.31,
+    20.5
+   ],
+   "warm_ms": [
+    2.75,
+    2.6,
+    2.68
+   ],
+   "cold_ms_median": 20.5,
+   "warm_ms_median": 2.68,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 9.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "9fe87b5cdff2a376",
+   "stable": true
+  },
+  "title:Question:dba/128431": {
+   "cold_ms": [
+    17.81,
+    14.76,
+    14.79
+   ],
+   "warm_ms": [
+    3.43,
+    3.42,
+    3.47
+   ],
+   "cold_ms_median": 14.79,
+   "warm_ms_median": 3.43,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 10.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "0b52b5f310e06e48",
+   "stable": true
+  },
+  "title:Question:security/10929": {
+   "cold_ms": [
+    20.47,
+    17.33,
+    17.84
+   ],
+   "warm_ms": [
+    2.45,
+    2.48,
+    2.5
+   ],
+   "cold_ms_median": 17.84,
+   "warm_ms_median": 2.48,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 11.3,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "009d859cb004a8f7",
+   "stable": true
+  },
+  "title:Question:travel/162094": {
+   "cold_ms": [
+    30.38,
+    26.19,
+    26.95
+   ],
+   "warm_ms": [
+    9.81,
+    9.97,
+    9.79
+   ],
+   "cold_ms_median": 26.95,
+   "warm_ms_median": 9.81,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 13.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "33f3350416d0ffc8",
+   "stable": true
+  },
+  "title:Question:academia/5716": {
+   "cold_ms": [
+    19.51,
+    15.94,
+    16.36
+   ],
+   "warm_ms": [
+    5.05,
+    5.07,
+    5.03
+   ],
+   "cold_ms_median": 16.36,
+   "warm_ms_median": 5.05,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 14.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "ca24f8d79330777a",
+   "stable": true
+  },
+  "title:Question:softwareengineering/298082": {
+   "cold_ms": [
+    21.5,
+    17.01,
+    17.0
+   ],
+   "warm_ms": [
+    5.92,
+    4.95,
+    5.05
+   ],
+   "cold_ms_median": 17.01,
+   "warm_ms_median": 5.05,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 15.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "a75e7cca9e0cd829",
+   "stable": true
+  },
+  "title:Question:diy/172495": {
+   "cold_ms": [
+    21.72,
+    18.75,
+    19.26
+   ],
+   "warm_ms": [
+    5.91,
+    3.41,
+    3.52
+   ],
+   "cold_ms_median": 19.26,
+   "warm_ms_median": 3.52,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 16.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "2198bee27fcea575",
+   "stable": true
+  },
+  "title:Question:academia/190173": {
+   "cold_ms": [
+    29.04,
+    25.47,
+    26.66
+   ],
+   "warm_ms": [
+    12.17,
+    10.41,
+    10.82
+   ],
+   "cold_ms_median": 26.66,
+   "warm_ms_median": 10.82,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 18.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "a8e8bbf885dc1a1a",
+   "stable": true
+  },
+  "title:Question:dba/115840": {
+   "cold_ms": [
+    17.94,
+    13.93,
+    14.59
+   ],
+   "warm_ms": [
+    2.86,
+    2.84,
+    2.91
+   ],
+   "cold_ms_median": 14.59,
+   "warm_ms_median": 2.86,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 19.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "28a4440d5f92f0f6",
+   "stable": true
+  },
+  "title:Question:security/53988": {
+   "cold_ms": [
+    19.7,
+    17.15,
+    17.42
+   ],
+   "warm_ms": [
+    6.11,
+    6.29,
+    6.3
+   ],
+   "cold_ms_median": 17.42,
+   "warm_ms_median": 6.29,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 20.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "668a5d79e9911f8f",
+   "stable": true
+  },
+  "title:Question:security/212283": {
+   "cold_ms": [
+    24.84,
+    16.66,
+    16.89
+   ],
+   "warm_ms": [
+    3.16,
+    3.35,
+    3.31
+   ],
+   "cold_ms_median": 16.89,
+   "warm_ms_median": 3.31,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 21.2,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "e2be70ba66e9e531",
+   "stable": true
+  },
+  "title:Question:academia/85048": {
+   "cold_ms": [
+    16.88,
+    13.54,
+    14.03
+   ],
+   "warm_ms": [
+    2.75,
+    2.79,
+    2.83
+   ],
+   "cold_ms_median": 14.03,
+   "warm_ms_median": 2.79,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 22.2,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "08556487c317ba60",
+   "stable": true
+  },
+  "title:Question:diy/52517": {
+   "cold_ms": [
+    24.37,
+    20.03,
+    20.6
+   ],
+   "warm_ms": [
+    5.62,
+    5.93,
+    5.8
+   ],
+   "cold_ms_median": 20.6,
+   "warm_ms_median": 5.8,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 23.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "c8212557f4a9524c",
+   "stable": true
+  },
+  "title:Question:dba/123149": {
+   "cold_ms": [
+    16.33,
+    12.84,
+    13.39
+   ],
+   "warm_ms": [
+    3.17,
+    2.44,
+    2.52
+   ],
+   "cold_ms_median": 13.39,
+   "warm_ms_median": 2.52,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 24.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "6faf8230e33607b8",
+   "stable": true
+  },
+  "title:Question:travel/103223": {
+   "cold_ms": [
+    20.14,
+    15.68,
+    15.98
+   ],
+   "warm_ms": [
+    5.61,
+    5.41,
+    5.55
+   ],
+   "cold_ms_median": 15.98,
+   "warm_ms_median": 5.55,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 25.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "c3f1eac79ff36fe2",
+   "stable": true
+  },
+  "title:Question:security/35572": {
+   "cold_ms": [
+    20.56,
+    16.55,
+    17.45
+   ],
+   "warm_ms": [
+    4.22,
+    4.44,
+    4.38
+   ],
+   "cold_ms_median": 17.45,
+   "warm_ms_median": 4.38,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 26.7,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "102914228fef7057",
+   "stable": true
+  },
+  "title:Question:academia/59558": {
+   "cold_ms": [
+    20.7,
+    15.41,
+    15.65
+   ],
+   "warm_ms": [
+    4.81,
+    4.92,
+    5.02
+   ],
+   "cold_ms_median": 15.65,
+   "warm_ms_median": 4.92,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 27.7,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "dffb137c22bb00eb",
+   "stable": true
+  },
+  "title:Question:travel/129193": {
+   "cold_ms": [
+    26.53,
+    18.2,
+    18.3
+   ],
+   "warm_ms": [
+    7.39,
+    7.74,
+    7.68
+   ],
+   "cold_ms_median": 18.3,
+   "warm_ms_median": 7.68,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 28.7,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "432576ca211c2388",
+   "stable": true
+  },
+  "title:Question:dba/20794": {
+   "cold_ms": [
+    22.1,
+    15.52,
+    15.83
+   ],
+   "warm_ms": [
+    4.94,
+    5.13,
+    5.18
+   ],
+   "cold_ms_median": 15.83,
+   "warm_ms_median": 5.13,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 29.7,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "13cc3a95eec96d4e",
+   "stable": true
+  },
+  "title:Question:diy/187334": {
+   "cold_ms": [
+    22.99,
+    17.38,
+    17.58
+   ],
+   "warm_ms": [
+    4.27,
+    4.5,
+    4.39
+   ],
+   "cold_ms_median": 17.58,
+   "warm_ms_median": 4.39,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 31.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "0e0c55a04c617da9",
+   "stable": true
+  },
+  "title:Question:travel/87802": {
+   "cold_ms": [
+    26.98,
+    14.95,
+    14.91
+   ],
+   "warm_ms": [
+    2.34,
+    2.39,
+    2.39
+   ],
+   "cold_ms_median": 14.95,
+   "warm_ms_median": 2.39,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 32.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "0c2aa79391fd32e4",
+   "stable": true
+  },
+  "title:Question:travel/81846": {
+   "cold_ms": [
+    18.94,
+    15.95,
+    15.97
+   ],
+   "warm_ms": [
+    3.31,
+    3.32,
+    3.43
+   ],
+   "cold_ms_median": 15.97,
+   "warm_ms_median": 3.32,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 33.1,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "e5d05c0c0601b2f0",
+   "stable": true
+  },
+  "title:Question:travel/1625": {
+   "cold_ms": [
+    23.19,
+    17.58,
+    17.79
+   ],
+   "warm_ms": [
+    2.93,
+    2.96,
+    3.02
+   ],
+   "cold_ms_median": 17.79,
+   "warm_ms_median": 2.96,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 34.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "c91b5bf1cda8b9c5",
+   "stable": true
+  },
+  "title:Question:academia/66115": {
+   "cold_ms": [
+    24.4,
+    18.47,
+    18.78
+   ],
+   "warm_ms": [
+    7.79,
+    8.06,
+    8.19
+   ],
+   "cold_ms_median": 18.78,
+   "warm_ms_median": 8.06,
+   "cold_loads_median": 1,
+   "cold_builds_median": 1,
+   "cold_decodes_median": 1,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 35.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 237.5,
+   "digest": "266eb83a8e3389c4",
+   "stable": true
+  },
+  "hub:Project:softwareengineering": {
+   "cold_ms": [
+    2159.33,
+    2023.17,
+    1899.49
+   ],
+   "warm_ms": [
+    336.61,
+    344.67,
+    350.73
+   ],
+   "cold_ms_median": 2023.17,
+   "warm_ms_median": 344.67,
+   "cold_loads_median": 52,
+   "cold_builds_median": 52,
+   "cold_decodes_median": 52,
+   "cold_tiles_median": 52,
+   "cold_held_mb_median": 254.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 52,
+   "warm_tiles_median": 52,
+   "warm_held_mb_median": 255.5,
+   "digest": "73f0700ca610e438",
+   "stable": true
+  },
+  "hub:Project:unix": {
+   "cold_ms": [
+    1708.17,
+    1631.0,
+    1770.22
+   ],
+   "warm_ms": [
+    156.23,
+    160.11,
+    308.04
+   ],
+   "cold_ms_median": 1708.17,
+   "warm_ms_median": 160.11,
+   "cold_loads_median": 40,
+   "cold_builds_median": 40,
+   "cold_decodes_median": 40,
+   "cold_tiles_median": 40,
+   "cold_held_mb_median": 252.3,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 40,
+   "warm_tiles_median": 40,
+   "warm_held_mb_median": 254.9,
+   "digest": "6e3225e0eb4c765f",
+   "stable": true
+  },
+  "hub:Project:security": {
+   "cold_ms": [
+    1534.5,
+    1481.01,
+    1623.12
+   ],
+   "warm_ms": [
+    289.99,
+    290.69,
+    149.07
+   ],
+   "cold_ms_median": 1534.5,
+   "warm_ms_median": 289.99,
+   "cold_loads_median": 37,
+   "cold_builds_median": 37,
+   "cold_decodes_median": 37,
+   "cold_tiles_median": 37,
+   "cold_held_mb_median": 252.5,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 37,
+   "warm_tiles_median": 37,
+   "warm_held_mb_median": 255.7,
+   "digest": "116d8a8a22840614",
+   "stable": true
+  },
+  "hub:Project:academia": {
+   "cold_ms": [
+    1610.7,
+    1585.44,
+    1468.83
+   ],
+   "warm_ms": [
+    142.54,
+    142.56,
+    290.45
+   ],
+   "cold_ms_median": 1585.44,
+   "warm_ms_median": 142.56,
+   "cold_loads_median": 36,
+   "cold_builds_median": 36,
+   "cold_decodes_median": 36,
+   "cold_tiles_median": 36,
+   "cold_held_mb_median": 255.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 36,
+   "warm_tiles_median": 36,
+   "warm_held_mb_median": 255.1,
+   "digest": "7f647bad0275c271",
+   "stable": true
+  },
+  "hub:Project:diy": {
+   "cold_ms": [
+    1326.82,
+    1263.86,
+    1443.89
+   ],
+   "warm_ms": [
+    286.11,
+    290.11,
+    143.0
+   ],
+   "cold_ms_median": 1326.82,
+   "warm_ms_median": 286.11,
+   "cold_loads_median": 35,
+   "cold_builds_median": 35,
+   "cold_decodes_median": 35,
+   "cold_tiles_median": 35,
+   "cold_held_mb_median": 251.6,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 35,
+   "warm_tiles_median": 35,
+   "warm_held_mb_median": 254.8,
+   "digest": "ea0f193ccc3c95ce",
+   "stable": true
+  },
+  "hub:Project:gamedev": {
+   "cold_ms": [
+    1315.14,
+    1286.79,
+    1154.39
+   ],
+   "warm_ms": [
+    127.29,
+    128.32,
+    276.9
+   ],
+   "cold_ms_median": 1286.79,
+   "warm_ms_median": 128.32,
+   "cold_loads_median": 33,
+   "cold_builds_median": 33,
+   "cold_decodes_median": 33,
+   "cold_tiles_median": 33,
+   "cold_held_mb_median": 251.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 33,
+   "warm_tiles_median": 33,
+   "warm_held_mb_median": 255.7,
+   "digest": "cec51833ae5aa9bb",
+   "stable": true
+  },
+  "hub:Project:dba": {
+   "cold_ms": [
+    1196.61,
+    1126.34,
+    1307.07
+   ],
+   "warm_ms": [
+    272.59,
+    272.77,
+    129.76
+   ],
+   "cold_ms_median": 1196.61,
+   "warm_ms_median": 272.59,
+   "cold_loads_median": 33,
+   "cold_builds_median": 33,
+   "cold_decodes_median": 33,
+   "cold_tiles_median": 33,
+   "cold_held_mb_median": 251.9,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 33,
+   "warm_tiles_median": 33,
+   "warm_held_mb_median": 255.8,
+   "digest": "1edb4767f8827b41",
+   "stable": true
+  },
+  "hub:Project:travel": {
+   "cold_ms": [
+    1303.88,
+    1235.72,
+    1110.85
+   ],
+   "warm_ms": [
+    126.62,
+    122.75,
+    279.02
+   ],
+   "cold_ms_median": 1235.72,
+   "warm_ms_median": 126.62,
+   "cold_loads_median": 32,
+   "cold_builds_median": 32,
+   "cold_decodes_median": 32,
+   "cold_tiles_median": 32,
+   "cold_held_mb_median": 252.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 32,
+   "warm_tiles_median": 32,
+   "warm_held_mb_median": 255.2,
+   "digest": "6274b4cf34fcfe08",
+   "stable": true
+  },
+  "hub:Tag:diy/electrical": {
+   "cold_ms": [
+    96.51,
+    88.98,
+    88.98
+   ],
+   "warm_ms": [
+    11.48,
+    11.46,
+    11.48
+   ],
+   "cold_ms_median": 88.98,
+   "warm_ms_median": 11.48,
+   "cold_loads_median": 3,
+   "cold_builds_median": 3,
+   "cold_decodes_median": 3,
+   "cold_tiles_median": 3,
+   "cold_held_mb_median": 253.5,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 3,
+   "warm_tiles_median": 3,
+   "warm_held_mb_median": 255.9,
+   "digest": "b28782caace2bb4b",
+   "stable": true
+  },
+  "hub:Person:a164368": {
+   "cold_ms": [
+    60.29,
+    54.04,
+    54.4
+   ],
+   "warm_ms": [
+    7.6,
+    7.44,
+    7.45
+   ],
+   "cold_ms_median": 54.4,
+   "warm_ms_median": 7.45,
+   "cold_loads_median": 2,
+   "cold_builds_median": 2,
+   "cold_decodes_median": 2,
+   "cold_tiles_median": 2,
+   "cold_held_mb_median": 254.0,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 2,
+   "warm_tiles_median": 2,
+   "warm_held_mb_median": 255.1,
+   "digest": "e3c5d4f28cd41cbe",
+   "stable": true
+  },
+  "loose:Question:gamedev/23101": {
+   "cold_ms": [
+    450.89,
+    388.52,
+    391.83
+   ],
+   "warm_ms": [
+    5.53,
+    5.29,
+    5.37
+   ],
+   "cold_ms_median": 391.83,
+   "warm_ms_median": 5.37,
+   "cold_loads_median": 147,
+   "cold_builds_median": 147,
+   "cold_decodes_median": 242,
+   "cold_tiles_median": 148,
+   "cold_held_mb_median": 234.3,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 242,
+   "warm_tiles_median": 148,
+   "warm_held_mb_median": 255.7,
+   "digest": "30c77f9ea3369cb9",
+   "stable": true
+  },
+  "loose:Question:dba/63423": {
+   "cold_ms": [
+    1.48,
+    1.49,
+    1.47
+   ],
+   "warm_ms": [
+    1.48,
+    1.43,
+    1.48
+   ],
+   "cold_ms_median": 1.48,
+   "warm_ms_median": 1.48,
+   "cold_loads_median": 0,
+   "cold_builds_median": 0,
+   "cold_decodes_median": 0,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 234.3,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 0,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 255.7,
+   "digest": "4def16c2b1a737af",
+   "stable": true
+  },
+  "loose:Question:security/168065": {
+   "cold_ms": [
+    1.41,
+    1.42,
+    1.47
+   ],
+   "warm_ms": [
+    1.37,
+    1.35,
+    1.37
+   ],
+   "cold_ms_median": 1.42,
+   "warm_ms_median": 1.37,
+   "cold_loads_median": 0,
+   "cold_builds_median": 0,
+   "cold_decodes_median": 0,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 234.3,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 0,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 255.7,
+   "digest": "5caae2fb68d677ad",
+   "stable": true
+  },
+  "loose:Question:unix/121311": {
+   "cold_ms": [
+    1.43,
+    1.42,
+    1.37
+   ],
+   "warm_ms": [
+    1.33,
+    1.31,
+    1.35
+   ],
+   "cold_ms_median": 1.42,
+   "warm_ms_median": 1.33,
+   "cold_loads_median": 0,
+   "cold_builds_median": 0,
+   "cold_decodes_median": 0,
+   "cold_tiles_median": 1,
+   "cold_held_mb_median": 234.3,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 0,
+   "warm_tiles_median": 1,
+   "warm_held_mb_median": 255.7,
+   "digest": "6fd6d3527ea55d42",
+   "stable": true
+  },
+  "loose:Question:academia/29880": {
+   "cold_ms": [
+    1045.69,
+    934.69,
+    952.67
+   ],
+   "warm_ms": [
+    30.71,
+    179.54,
+    29.52
+   ],
+   "cold_ms_median": 952.67,
+   "warm_ms_median": 30.71,
+   "cold_loads_median": 344,
+   "cold_builds_median": 344,
+   "cold_decodes_median": 1654,
+   "cold_tiles_median": 411,
+   "cold_held_mb_median": 237.5,
+   "warm_loads_median": 0,
+   "warm_builds_median": 0,
+   "warm_decodes_median": 1654,
+   "warm_tiles_median": 411,
+   "warm_held_mb_median": 255.7,
+   "digest": "31895be22fbaee65",
+   "stable": true
+  }
+ }
+}

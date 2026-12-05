@@ -448,6 +448,24 @@ def _link(p: Proposal, pair: Pair, labels: Iterable[str]) -> str:
     return f"{_join(a, 'or')} to {_join(b, 'or')} ({rel})"
 
 
+def _one_line_per_link(links: list[tuple[Pair, tuple[str, str, str]]]) -> list[tuple[str, str, str]]:
+    """A link between two nodes of one kind (``Ticket to Ticket (DUPLICATES)``) reads the same both
+    ways. Its two directions become one line when they say the same, and say ``out`` and ``in`` when
+    they do not."""
+    by_text: dict[str, set[tuple[str, str, str]]] = {}
+    for _, row in links:
+        by_text.setdefault(row[1], set()).add(row)
+    rows: list[tuple[str, str, str]] = []
+    written: set[str] = set()
+    for (_, direction), (verdict, text, why) in links:
+        if len(by_text[text]) > 1:
+            rows.append((verdict, f"{text[:-1]}, {direction})", why))
+        elif text not in written:
+            rows.append((verdict, text, why))
+            written.add(text)
+    return rows
+
+
 def _table(rows: list[tuple[str, str, str]]) -> list[str]:
     w0 = max(len(r[0]) for r in rows)
     w1 = max(len(r[1]) for r in rows)
@@ -476,7 +494,7 @@ def render(p: Proposal, agent: str, since: str) -> str:
         rows.append(("keep" if keep else "drop", label, why))
     lines += _table(rows)
     lines += ["", "Links, from the kind of node it stood on to the kind it reached"]
-    rows = []
+    links: list[tuple[Pair, tuple[str, str, str]]] = []
     kept = link_pairs(new)
     for pair in sorted(link_pairs(p.old)):
         n = u.links.get(pair, 0)
@@ -487,7 +505,8 @@ def render(p: Proposal, agent: str, since: str) -> str:
         else:
             why = "never followed"
         labels = new.labels if pair in kept else p.old.labels
-        rows.append(("keep" if pair in kept else "drop", _link(p, pair, labels), why))
+        links.append((pair, ("keep" if pair in kept else "drop", _link(p, pair, labels), why)))
+    rows = _one_line_per_link(links)
     lines += _table(rows) if rows else ["  (the grant allows no links)"]
     lines.append("")
     if p.old.region is not None and new.region is not None:

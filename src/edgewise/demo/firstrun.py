@@ -90,8 +90,8 @@ def _timeout_message(seconds: float) -> str:
     return (
         f"The embedding model did not finish downloading in {clock(seconds)}, so the download was cancelled. "
         f"If your network cannot reach {hosts_to_allow()}, allow them, or copy the model folder from "
-        "another machine (its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it (see Setup "
-        f"and run in the README); on a slow line, set {TIMEOUT_ENV} to more seconds."
+        "another machine (its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it (see "
+        f"docs/setup.md); on a slow line, set {TIMEOUT_ENV} to more seconds."
     )
 
 

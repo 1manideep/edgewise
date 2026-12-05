@@ -23,14 +23,14 @@ README = ROOT / "README.md"
 GOLDEN = Path(__file__).resolve().parent / "golden" / "report_v2_readme.md"
 PRIMARY = "counted-test-2026-12-03"
 
-# The top table, checked by hand on Dec 4 2026 against counted-test-2026-12-03: correct answers,
-# input tokens and seconds from report.md section 2, private items per run from section 7, and the
-# worst question as the largest input_raw of each arm in metrics-v2.json.
+# The top table, checked by hand on Dec 4 2026 against counted-test-2026-12-03: correct answers and
+# input tokens from report.md section 2, private items per run from section 7. The same numbers as
+# before the arms got plain names; the worst-question and seconds columns moved to the full table.
 TOP_BY_HAND = [
-    "| **P. Edgewise brief attached, no tools** | **56** | **401** | **752** | **1.8** | **0, 0, 0** |",
-    "| **E. Edgewise `brief` tool** | **55** (55 to 57) | **1,916** | **4,562** | **3.8** | **0, 0, 0** |",
-    "| A. Search and read tools | 51 (49 to 53) | 5,547 | 110,815 | 5.5 | 103, 102, 104 |",
-    "| R. Relate's own MCP server | 55 (54 to 58) | 10,370 | 40,091 | 5.7 | 17, 16, 16 |",
+    "| **P. Brief in prompt (hook)** | **56** | **401** | **0, 0, 0** |",
+    "| **E. Brief tool** | **55** (55 to 57) | **1,916** | **0, 0, 0** |",
+    "| A. Search and read | 51 (49 to 53) | 5,547 | 103, 102, 104 |",
+    "| R. Relate MCP | 55 (54 to 58) | 10,370 | 17, 16, 16 |",
 ]
 
 

@@ -1,0 +1,39 @@
+{
+ "store": "~/c/se-1m-w/world.rl",
+ "mode": "new",
+ "repeat": 5,
+ "rss_start_mb": 57.6,
+ "open_s": 92.634,
+ "rss_open_mb": 6148.7,
+ "footprint_open_mb": 6148.7,
+ "questions": 12,
+ "rss_questions_mb": 8777.2,
+ "first_find_s": 59.189,
+ "rss_after_first_mb": 11133.2,
+ "footprint_after_first_mb": 11133.2,
+ "warm_median_ms": {
+  "p50": 105.98,
+  "p90": 144.67,
+  "max": 150.32,
+  "mean": 109.65
+ },
+ "rss_end_mb": 11166.5,
+ "footprint_end_mb": 11166.5,
+ "max_footprint_mb": 11166.5,
+ "peak_rss_mb": 11165.6,
+ "walker_above_open_mb": 5017.8,
+ "walker_above_open_footprint_mb": 5017.8,
+ "digest": "110300beb32ae81bde2b17f9abd3f80b44f0f8d7d1c1f51fa376ac531444754a",
+ "cold_first_find_s": {
+  "process_cold": 59.189,
+  "median": 33.531,
+  "all": [
+   59.189,
+   29.744,
+   33.531,
+   33.648,
+   31.953
+  ]
+ },
+ "peak_rss_after_colds_mb": 11165.6
+}

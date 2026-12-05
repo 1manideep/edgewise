@@ -1,0 +1,198 @@
+{
+ "src": "~/snap/8a172d0/src/edgewise",
+ "python": "3.13.5",
+ "machine": "Linux x86_64",
+ "tiles": 4196,
+ "schema": "~/c/v2-s256/schema.toml",
+ "scope": "~/ew4/bench/v2/scope-crew.toml",
+ "vectors": "none",
+ "budget_mb": 256,
+ "runs": 3,
+ "questions": 3,
+ "members": 939558,
+ "summary": {
+  "cold_p50_median": 15049.95,
+  "cold_p95_median": 42378.87,
+  "cold_max_median": 45415.42,
+  "cold_total_s_median": 62.88,
+  "cold_loads_median": 2468,
+  "warm_p50_median": 15398.05,
+  "warm_p95_median": 52977.79,
+  "warm_max_median": 57073.31,
+  "warm_total_s_median": 73.02,
+  "warm_loads_median": 2463,
+  "open_s_median": 6.84
+ },
+ "unstable": [],
+ "rss_start_mb": 47.3,
+ "peak_rss_mb": 1538.9,
+ "per_run": [
+  {
+   "open_s": 6.72,
+   "rss_open_mb": 500.0,
+   "cold": {
+    "p50": 17878.61,
+    "p95": 42232.42,
+    "max": 44938.4,
+    "total_s": 64.58,
+    "loads": 2468,
+    "rss_mb": 961.8
+   },
+   "warm": {
+    "p50": 14796.0,
+    "p95": 52977.79,
+    "max": 57220.21,
+    "total_s": 73.02,
+    "loads": 2463,
+    "rss_mb": 1009.6
+   },
+   "cache": {
+    "loads": 4931,
+    "hits": 2435,
+    "evictions": 4789,
+    "load_ms": 127483.7,
+    "peak_mb": 256.0,
+    "held_mb": 255.0,
+    "open_now": 142
+   }
+  },
+  {
+   "open_s": 6.84,
+   "rss_open_mb": 1448.0,
+   "cold": {
+    "p50": 15011.33,
+    "p95": 43568.65,
+    "max": 46741.69,
+    "total_s": 62.88,
+    "loads": 2468,
+    "rss_mb": 1144.9
+   },
+   "warm": {
+    "p50": 15398.05,
+    "p95": 47946.19,
+    "max": 51562.65,
+    "total_s": 68.13,
+    "loads": 2463,
+    "rss_mb": 1167.2
+   },
+   "cache": {
+    "loads": 4931,
+    "hits": 2435,
+    "evictions": 4789,
+    "load_ms": 121693.0,
+    "peak_mb": 256.0,
+    "held_mb": 255.0,
+    "open_now": 142
+   }
+  },
+  {
+   "open_s": 8.08,
+   "rss_open_mb": 1532.5,
+   "cold": {
+    "p50": 15049.95,
+    "p95": 42378.87,
+    "max": 45415.42,
+    "total_s": 61.6,
+    "loads": 2468,
+    "rss_mb": 1262.0
+   },
+   "warm": {
+    "p50": 16513.12,
+    "p95": 53017.29,
+    "max": 57073.31,
+    "total_s": 75.37,
+    "loads": 2463,
+    "rss_mb": 1268.6
+   },
+   "cache": {
+    "loads": 4931,
+    "hits": 2435,
+    "evictions": 4789,
+    "load_ms": 127208.5,
+    "peak_mb": 256.0,
+    "held_mb": 255.0,
+    "open_now": 142
+   }
+  }
+ ],
+ "per_question": {
+  "h1": {
+   "cold_ms": [
+    44938.4,
+    46741.69,
+    45415.42
+   ],
+   "warm_ms": [
+    57220.21,
+    51562.65,
+    57073.31
+   ],
+   "cold_ms_median": 45415.42,
+   "warm_ms_median": 57073.31,
+   "cold_loads_median": 1912,
+   "cold_builds_median": null,
+   "cold_decodes_median": null,
+   "cold_tiles_median": 1289,
+   "cold_held_mb_median": 254.5,
+   "warm_loads_median": 1907,
+   "warm_builds_median": null,
+   "warm_decodes_median": null,
+   "warm_tiles_median": 1289,
+   "warm_held_mb_median": 254.5,
+   "digest": "568e9bd6b63dfaf4",
+   "stable": true
+  },
+  "h2": {
+   "cold_ms": [
+    1148.21,
+    1127.73,
+    1138.68
+   ],
+   "warm_ms": [
+    1004.95,
+    1166.14,
+    1778.13
+   ],
+   "cold_ms_median": 1138.68,
+   "warm_ms_median": 1166.14,
+   "cold_loads_median": 19,
+   "cold_builds_median": null,
+   "cold_decodes_median": null,
+   "cold_tiles_median": 19,
+   "cold_held_mb_median": 255.4,
+   "warm_loads_median": 19,
+   "warm_builds_median": null,
+   "warm_decodes_median": null,
+   "warm_tiles_median": 19,
+   "warm_held_mb_median": 255.4,
+   "digest": "5a7aa735a8c77db1",
+   "stable": true
+  },
+  "h3": {
+   "cold_ms": [
+    17878.61,
+    15011.33,
+    15049.95
+   ],
+   "warm_ms": [
+    14796.0,
+    15398.05,
+    16513.12
+   ],
+   "cold_ms_median": 15049.95,
+   "warm_ms_median": 15398.05,
+   "cold_loads_median": 537,
+   "cold_builds_median": null,
+   "cold_decodes_median": null,
+   "cold_tiles_median": 438,
+   "cold_held_mb_median": 255.0,
+   "warm_loads_median": 537,
+   "warm_builds_median": null,
+   "warm_decodes_median": null,
+   "warm_tiles_median": 438,
+   "warm_held_mb_median": 255.0,
+   "digest": "3d329eae7717bb2f",
+   "stable": true
+  }
+ }
+}
