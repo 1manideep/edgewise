@@ -208,11 +208,11 @@ class Tiles:
         except (OSError, tiles.TileError, KeyError, TypeError, ValueError):
             raise self._refuse("holds no tile set this version can serve") from None
         scope, store = ew.scope, ew.store
-        if b.get("scope_id") != scope.id or b.get("region_id") != scope.region_id:
+        if b.get("scope_id") != scope.id:
             raise self._refuse(
                 f"was cut for the scope {b.get('scope_id')!r}, not for this grant's {scope.id!r}"
             )
-        if b.get("rule_digest") != scope.rule_digest:
+        if b.get("rule_digest") != scope.rule_digest or b.get("region_id") != scope.region_id:
             raise self._refuse(f"was cut under other rules of the scope {scope.id!r} than this grant's")
         if b.get("store_id") != store.meta.store_id:
             raise self._refuse(f"was cut from the store {b.get('store_id')!r}, not {store.meta.store_id!r}")

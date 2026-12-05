@@ -123,6 +123,10 @@ share_app = typer.Typer(
 app.add_typer(client_app, name="client")
 app.add_typer(memory_app, name="memory")
 app.add_typer(share_app, name="share")
+tiles_app = typer.Typer(
+    no_args_is_help=True, help="Tile sets: a grant's region cut into tiles, for briefs at a million items."
+)
+app.add_typer(tiles_app, name="tiles")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -1149,6 +1153,32 @@ def serve(
         err=True,
     )
     uvicorn.run(app_, host=bind, port=number, log_level="warning")
+
+
+@tiles_app.command("build")
+def tiles_build(
+    store: StoreOpt,
+    grant: Annotated[Path, typer.Option("--grant", help="The grant file whose region the set is cut for.")],
+    tiles: Annotated[Path, typer.Option("--tiles", help="The folder to build the set in; serve --tiles it.")],
+    home: HomeOpt = None,
+) -> None:
+    """Cut a grant's region into the tile set `edgewise serve --tiles` serves its brief from: under the
+    lifecycle as it reads now, with every fenced item and withdrawn note left out. The set is checked
+    before it is swapped in, and a server already serving the folder takes it at its next brief."""
+    from .tiles import TileError
+    from .tiles_build import BuildError
+    from .tiles_serve import build
+    from .walker import EdgewiseError
+
+    h = Home(home)
+    store = shipped(store)
+    if not store.is_file():
+        _fail(f"{store}: no such store")
+    try:
+        made = build(store, Grant.load(grant), h, tiles, say=lambda line: typer.echo(line, err=True))
+    except (GrantError, EdgewiseError, RegionError, StoreError, TileError, BuildError) as e:
+        _fail(str(e))
+    typer.echo(f"{tiles}: set {made.set_id}, {made.members:,} members in {made.tiles} tiles")
 
 
 # Claude Code reads a UserPromptSubmit hook's exit status: 0 adds its stdout to the model's context, 2
