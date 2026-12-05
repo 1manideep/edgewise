@@ -4,6 +4,8 @@
 
 **Why a graph:** permissions here are written over relationships (follow BLOCKS and FIXES, not everything), so an agent's region is what it can reach, and "why is this hidden from that agent" is a path question.
 
+**Crew Org Chart, the read side, enforced.** Edgewise answers the three questions of [Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) for what a crew reads: who can read a node is a query, every read is checked against the agent's grant before it runs, and after a run its receipts set what the grant allows against what the agent used ([the three, answered](#crew-org-chart-enforced)). It covers what each agent reads through its MCP tools; it does not meter a crew's other tools, its model choice or its spend.
+
 Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 
 ## What it measured
@@ -80,6 +82,8 @@ flowchart LR
 ```
 
 ## How it uses Relate
+
+Found while building Edgewise: {{ISSUE}}
 
 ### Mode
 
@@ -199,6 +203,211 @@ Owner commands, all read-only except `region add`, `refresh` and `remove`:
 | `edgewise region list` | Every region: id, scope, start, depth, members by label, grants that use it |
 | `edgewise region add`, `refresh`, `verify`, `remove` | Upkeep; `verify` reports drift after an import |
 | `edgewise export region --grant <file> out.rl` | A new store holding only that grant's region |
+
+## Crew Org Chart, enforced
+
+[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) models a multi-agent team as a graph of roles, tools, data and permissions, and asks three things of it: "who can read customer data" as a policy query, a policy check before every call, and after a run, what the policy granted against what the crew exercised. Edgewise does all three for reads. Here the crew is three agents on world v2, each with one grant from a scope file in [`scopes/v2/`](scopes/v2/):
+
+| Agent | Role | May read |
+|---|---|---|
+| quinn | QA | Tickets in Exports and Mobile, their duplicates, the commits that fix them and the decisions made on them. No people, no ticket bodies. |
+| mira | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
+| scout | Contractor | The Help center's docs, nothing else. |
+
+All three keep out what the owner's private Leadership project reaches. To give them their grants after `edgewise demo` has run once:
+
+```bash
+for a in quinn mira scout; do
+  edgewise grant issue --agent $a --scope scopes/v2/$a.toml --store data/demo-v2.rl --ttl 30d
+done
+```
+
+{{CO: one or two sentences on `edgewise crew`: it loads a CrewAI or LangGraph crew's config as a Relate graph of agents, tools and data, and issues these grants from it; the command that does it}}
+
+Every output below is real: world v2 at seed 7, with the two demo grants and these three. For questions 2 and 3, each crew agent first asked one question through the tools, and quinn also tried three things its grant does not allow.
+
+### 1. "Who can read people's records?" is a query
+
+World v2 has no customers; its personal data is its 32 people. One statement over the regions stored in the file answers for every agent at once:
+
+```cypher
+MATCH (g:EwRegion)
+OPTIONAL MATCH (g)-[:SEES]->(p:Person)
+RETURN g.id AS region, count(p) AS people ORDER BY region
+```
+
+```text
+region                  people
+mira@5f7e86b2d480       0
+quinn@60eed1e0901d      0
+scout@69a2cf697008      0
+v2-crew@acab39e6a02f    31
+v2-open@b76e7a643162    32
+```
+
+No crew agent can read a person. For one node, `who-can-see` runs the same match (`MATCH (g:EwRegion)-[s:SEES]->(n:Person {_id: $id})`), adds the grants that use each region and the path from a start node, and `why-not` names the rule that keeps it out:
+
+```console
+$ edgewise who-can-see --store data/demo-v2.rl --scopes scopes/v2 Person:asha
+Person:asha is seen by 2 regions.
+v2-crew@acab39e6a02f (grants: demo-scoped (active)), depth 1:
+  Project:HLP <-MEMBER_OF- Person:asha
+v2-open@b76e7a643162 (grants: demo (active)): every Person.
+$ edgewise why-not --store data/demo-v2.rl --agent quinn Person:asha
+quinn: The rule does not allow the label Person.
+$ edgewise who-can-see --store data/demo-v2.rl --scopes scopes/v2 Decision:D-396
+Decision:D-396 is seen by 3 regions.
+mira@5f7e86b2d480 (grants: mira (active)), depth 2:
+  Project:TLY <-IN_PROJECT- Ticket:TLY-3 <-DECIDED_IN- Decision:D-396
+v2-crew@acab39e6a02f (grants: demo-scoped (active)), depth 2:
+  Project:OPS <-MEMBER_OF- Person:omar <-DECIDED_BY- Decision:D-396
+v2-open@b76e7a643162 (grants: demo (active)): every Decision.
+$ edgewise why-not --store data/demo-v2.rl --agent mira Ticket:LDR-97
+mira: The rule excludes Ticket:LDR-97: its exclude reaches it (Project:LDR <-IN_PROJECT- Ticket:LDR-97), and a region never enters what its exclude reaches.
+```
+
+The answer is a path, because a grant is written over links: mira reads the Billing decision because it was made on a Billing ticket, and the demo's crew grant reaches it another way, through the person who made it.
+
+### 2. A policy check before every call
+
+Every call passes two checks before anything comes back:
+
+1. **The grant.** Ratchet checks the agent's token before the tool runs: bound to this agent's identity, this store and this exact scope, not expired, not revoked, and covering this tool. It writes `ALLOW` or `DENY` to the hash-chained log. This check is Ratchet's token check, not Cypher.
+2. **The region.** The tool's query joins the region inside Relate, so a node outside it cannot come back, and the walker checks every returned id against the region again:
+   ```cypher
+   MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
+   SEARCH n IN (FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) SCORE AS score
+   RETURN n._id AS id, score
+   ```
+
+quinn's grant does not include the `brief` tool, so Ratchet refused it before it ran. The agent was told:
+
+```text
+Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.
+```
+
+The other refusals came from the region: what is outside it does not exist for the agent, so the error is the one a name that was never there gets. `edgewise ledger sync` mirrors the log into a Relate graph ([the ledger](docs/relate-recipes-ledger.md)), where every refused call of every agent is one query:
+
+```cypher
+MATCH (e:Entry)
+WHERE e.decision = 'DENY' OR e.error IS NOT NULL
+RETURN e.line AS line, e.agent AS agent, e.tool AS tool, coalesce(e.error, e.reason) AS why
+ORDER BY line
+```
+
+```text
+line  agent  tool   why
+6     quinn  walk   Unknown relationship type 'BLOCKS'.
+8     quinn  walk   Unknown node id 'Project:LDR'. Use an id returned earlier in this session.
+20    scout  find   Unknown label 'Ticket'.
+23    quinn  brief  CAVEAT_NOT_SATISFIED
+```
+
+`edgewise audit verify` then replays the chain and checks the graph against it, line by line:
+
+```text
+ok: 23 entries, chain intact (.edgewise/audit.jsonl)
+checkpoint 23:e778ec1fcd6c9469a80267a4052b1bebd03fb26ef0f82664913fc1b473efd682 (keep it outside this home; verify --checkpoint checks it)
+ok: the ledger agrees with the chain, 23 of 23 entries (.edgewise/ledger.rl)
+```
+
+{{CO: `edgewise crew can <agent> <tool or node>`: the same check asked by the owner before a run, with its Cypher and real output}}
+
+### 3. Granted against exercised, after a run
+
+The idea calls this one the killer feature. Every call's receipt names the nodes and links that came back, so after a run the ledger holds what each agent used:
+
+```cypher
+MATCH (w:Walk {agent: $agent, store: $store})-[s:STEP]->(e:Step)
+WHERE w.grant IN $tokens AND s.ts >= $since
+RETURN w.id AS walk, s.seq AS seq, e.tool AS tool, e.nodes AS nodes, e.edge_from AS edge_from,
+       e.edge_type AS edge_type, e.edge_to AS edge_to, e.error IS NOT NULL AS error,
+       w.question_hash AS question
+ORDER BY walk, seq
+```
+
+`edgewise ratchet` sets that against the grant's scope (Relate runs one graph per statement, and the ledger and the store are two files, so this last step is Python) and proposes the narrowest grant that still covers every node the agent was shown:
+
+```console
+$ edgewise ratchet --agent quinn --store data/demo-v2.rl
+quinn, last 30 days: 1 question, 5 calls (2 refused), 5 nodes shown.
+
+What the grant allows, and what it used:
+
+Kinds of node
+  keep  Project   needed to reach what it was shown
+  keep  Ticket    shown 3
+  keep  Commit    shown 1
+  keep  Decision  shown 1
+
+Links, from the kind of node it stood on to the kind it reached
+  keep  Ticket to Decision (DECIDED_IN)  followed 1 time
+  drop  Ticket to Ticket (DUPLICATES)    never followed
+  keep  Ticket to Commit (FIXES)         followed 1 time
+  keep  Project to Ticket (IN_PROJECT)   never followed, but needed to reach what it was shown
+
+Start points: 1 of 2 stay: Exports and reports (QRY). Nothing it was shown needs the other 1: Mobile app (LNT).
+Steps out from a start point: 2, unchanged.
+Kept out: everything Leadership (LDR) reaches within 2 steps stays out of its sky, unchanged.
+Fields: unchanged. Receipts say which nodes came back, not which fields were read.
+Budgets per question: unchanged.
+
+Its sky shrinks from 958 nodes to 475. 483 leave it: 240 Tickets, 175 Commits, 67 Decisions and 1 Project.
+All 5 nodes it was shown stay inside.
+
+Issue this narrower grant to quinn? The current one stops working. [y/N]: Nothing was issued.
+```
+
+Its sky is its region. On a yes, the narrower grant is issued as a Ratchet attenuation, which can only narrow, and the old grant is refused from then on. One question is far too little to learn from, which is why the window defaults to 30 days. On a recorded bench run, `edgewise ratchet-measure` does the same with no model call, and replays the calls under the narrower grant to count what it would have broken: {{RATCHET: on the counted test run's arm E, the sky before and after, and the calls that came back the same, were refused, or lost a needed node}}.
+
+{{CO: `edgewise crew drift`: the same diff for a whole crew, one line per agent, with its Cypher and real output}}
+
+The same receipts answer the safety question for the whole crew: `edgewise ledger touched` counts every node any agent was shown, by project. The private project reads 0:
+
+```text
+project  label     nodes
+HLP      Doc       3
+IDN                0
+LDR                0
+LNT                0
+OPS                0
+QRY      Commit    1
+QRY      Decision  1
+QRY      Ticket    3
+SRH                0
+TLY      Decision  3
+```
+
+What this does not cover is in [the FAQ](#questions-you-may-have): Edgewise checks reads through its own tools, not a crew's other tools, models or spend.
+
+## Questions you may have
+
+### Why not one store file per agent?
+
+It is the first thing to try, and for one agent with data of its own it is enough. For a crew that works from shared data it fails in four places:
+
+- **Copies go stale and repeat the data.** Every change has to reach every copy, and until it does, an agent answers from old facts. Each copy repeats what its agent shares with the others.
+- **A file per agent cannot hide part of a project the agent shares.** mira works in Billing but reads only its tickets, decisions and docs: no commits, no people. The demo's crew grant reads all of Billing. A file cut by project hands mira Billing's commits and people too, and quinn's scope leaves out ticket bodies even in its own projects. Cutting by kind of node, link and field is what a scope does. In world v2, crew tickets also link into the private project, so even the project line is not clean ([World v2](#world-v2)).
+- **Nothing answers "who sees what" across separate files.** Here it is one `MATCH` over `SEES` links in one file ([above](#1-who-can-read-peoples-records-is-a-query)).
+- **There are no shared receipts.** Here every call of every agent is in one hash-chained log, and one ledger query counts every node any agent was shown, by project.
+
+When one file per agent really is right (a sandboxed or offline agent), cut it from the grant, not by hand: `edgewise export region --grant quinn quinn.rl` wrote quinn's region as its own store, 958 nodes, without the fields its scope hides (`Ticket.body`, `Ticket.created`), and the same grant opens it. It is a snapshot, so it goes stale like any copy: export again after a change.
+
+And when the boundary is a whole project, a key may be all you need. On our simulation of Pawl, where the private part is one project, a crew-only key in Pawl's own API matched Edgewise on safety and correctness, at 7,428 input tokens per question against Edgewise's 17,416 ([Would it improve Pawl?](#would-it-improve-pawl)). Edgewise is for the boundary inside a project: kinds of node, fields and links.
+
+### Why not Relate's own MCP server with `--read-only`?
+
+`relate serve --mcp stdio --read-only --safe` is the strongest way to put an agent on a Relate file today, and the bench runs it as arm R. Read-only and safe mode do what they say: no agent can write the store, and a `MATCH` with no `LIMIT` is refused. Scoping agents is not their job: the server has one view for every client, so every agent reads the whole store (per-agent scope is an open request on Relate, [#860](https://github.com/relatedb/relate/issues/860)).
+
+On the 60 counted test questions, R answered 55 correctly, as many as Edgewise's `brief` tool (E, 55) and one fewer than the attached brief (P, 56), at a median of 10,370 input tokens against 1,916 and 401. R was handed 17, 16 and 16 out-of-grant items in its three runs; E and P, 0 in every run. (Out-of-grant items, as the pre-registration defines them in section 6.7: "the items, counted with repeats, whose id is a private item".) On the 11 hidden and boundary questions, R's answers told the user a private item exists in 11 of 11, every run; E's and P's in 0. That measure is registered for the sealed set, so on the test set it is exploratory. Edgewise runs on the same Relate file and adds the per-agent view.
+
+### Does Edgewise govern a whole crew?
+
+Only what each agent reads through Edgewise's MCP tools. It does not see or meter a crew's other tools (a shell, a browser, a payment API), its model choice or its spend, and it cannot stop an agent that is handed the `.rl` file itself, or another tool over it. Budgets per question on reads (hops, items, characters) are in; Crew Org Chart's budgets per tool and per model are not. {{CO: one line on what `edgewise crew` reads from a CrewAI or LangGraph config, and what it leaves out}}
+
+### Can an agent talk its way past the gate?
+
+The scope comes from the grant, never from the agent: an agent that passes its own scope argument changes nothing. Agents write no Cypher. Every query is a template, an identifier is used only after an exact match against the compiled scope, and the walker checks every returned id against the region again. Outside its region nothing exists for the agent, not even in an error: when quinn asked to follow `BLOCKS`, it got `Unknown relationship type 'BLOCKS'.`, and for the private project, `Unknown node id 'Project:LDR'.` What a region does not stop is in [Honest limits](#honest-limits): text inside the region can carry instructions, and timing can leak coarse facts.
 
 ## Protocol v2: five tools
 
