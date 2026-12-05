@@ -679,6 +679,14 @@ class Preview:
         return any(not fence.items <= kept for fence in self.fences_before.values())
 
     @property
+    def fences_gone(self) -> tuple[Fence, ...]:
+        """The fences of the rules in force whose ``private`` line this text no longer has (by selector),
+        in selector order. ``apply`` lifts each one the store holds as the rules wrote it. Every one of
+        them is in ``widening`` when it fenced an item (``fence-released``), so none goes without the
+        owner's ``widen``."""
+        return tuple(f for text, f in sorted(self.fences_before.items()) if text not in self.fences)
+
+    @property
     def needs_refresh(self) -> bool:
         """Whether a stored region is out of line in a way only ``edgewise region refresh`` fixes: an item
         a fence released, a compiled scope removed, or an agent's scope changed. A fence that only grew
@@ -721,6 +729,11 @@ class Preview:
             out.append(f"  fenced items left {n} stored {'region' if n == 1 else 'regions'} at once")
         if self.needs_refresh:
             out.append("  then run `edgewise region refresh`")
+            if self.fences_lifted:
+                out.append(
+                    "  items a lifted fence released stay out of every stored region until you run "
+                    "`edgewise region refresh --widen`"
+                )
         return "\n".join(out)
 
 
@@ -964,7 +977,9 @@ def preview(
 @dataclass(frozen=True)
 class Applied:
     """What ``apply`` did: the log entry, the preview it acted on, the scope files written and removed, the
-    fence rows (written when the store can take them, else for the caller to write)."""
+    fence rows (written when the store can take them, else for the caller to write) and the ids of the
+    fences whose ``private`` lines are gone (lifted when ``fences_written``, else for the caller to lift
+    with ``Store.remove_fence``)."""
 
     entry: L.LogEntry | None
     preview: Preview
@@ -972,10 +987,64 @@ class Applied:
     removed: tuple[Path, ...]
     fence_rows: tuple[dict[str, Any], ...]
     fences_written: bool
+    lifted: tuple[str, ...] = ()
 
     @property
     def needs_refresh(self) -> bool:
         return self.preview.needs_refresh
+
+
+FENCE_COUNTS: Final = "fences"  # the receipt's counts key for what an apply did to the store's fences
+
+
+def _rules_origin(origin: Any) -> bool:
+    """Whether a fence's origin names a rules file: the owner's home file, or ``folder:<path>``."""
+    if not isinstance(origin, str):
+        return False
+    folder = F.FOLDER_RULES_PREFIX
+    return origin == HOME or (origin.startswith(folder) and len(origin) > len(folder))
+
+
+def _rule_made(store: Store, gone: Sequence[Fence]) -> dict[str, frozenset[str]]:
+    """Of ``gone`` (fences whose ``private`` lines are gone), each one the store holds as a rules apply
+    wrote it, by id, with every item it fences now (those it links and those it names that the store did
+    not hold). A stored fence is the rules' when its id and selector are the gone fence's (``Fence.id`` is
+    its selector's digest) and its origin names a rules file. Any other fence, such as the importer's
+    front-matter fence, a graph import's or one written by hand, is never lifted by a rules apply, even
+    one that shares the id. Read in one statement, by id."""
+    if not gone:
+        return {}
+    from ..store import FENCE_LABEL, FENCES
+
+    want = {f.id: f for f in gone}
+    rows = store.run(
+        f"MATCH (g:{FENCE_LABEL}) WHERE g.id IN $ids OPTIONAL MATCH (g)-[:{FENCES}]->(n) "
+        "RETURN g.id AS id, g.selector AS selector, g.origin AS origin, g.absent AS absent, "
+        "collect(n._id) AS items",
+        {"ids": sorted(want)},
+    )
+    out: dict[str, frozenset[str]] = {}
+    for r in rows:
+        fence = want.get(str(r["id"]))
+        if fence is None or r["selector"] != fence.selector or not _rules_origin(r["origin"]):
+            continue
+        out[fence.id] = frozenset(str(i) for i in [*r["items"], *(r["absent"] or [])])
+    return out
+
+
+def _fence_counts(pv: Preview, lifted: Sequence[str], released: int) -> dict[str, int]:
+    """What an apply did to the store's fences, for its receipt: fences added (a new ``private``
+    selector), changed (the same selector matching other items), lifted (a ``private`` line gone, its
+    fence taken out of the store) and the items no fence holds any more because of those lifts."""
+    before = pv.fences_before
+    return {
+        "added": sum(1 for text in pv.fences if text not in before),
+        "changed": sum(
+            1 for text, f in pv.fences.items() if text in before and f.items != before[text].items
+        ),
+        "lifted": len(lifted),
+        "released": released,
+    }
 
 
 def _narrow_regions(store: Store, scopes: Sequence[CompiledScope]) -> tuple[str, ...]:
@@ -1009,17 +1078,38 @@ def apply(
     """Apply ``files`` (spec 3.6): preview; a widening text without ``widen=True`` raises ``Widens``
     carrying the preview and writes nothing; else fences (when they changed and the store can take them),
     then the compiled scope files, then one owner ``RULES`` entry and its receipt (with per-region counts)
-    through the lifecycle log. Applying the text already in force records nothing."""
+    through the lifecycle log. Applying the text already in force records nothing.
+
+    Fences: every ``private`` selector's fence is written (``Store.add_fences`` with ``replace``), then
+    every fence whose ``private`` line is gone is lifted (``Store.remove_fence``, the one way a fence
+    leaves the store), if the rules wrote it (``_rule_made``): a fence made any other way stays. Writing
+    comes first, so a stop between the two leaves more fenced, never less. A lift is a widening
+    (``fence-released``), so it needs ``widen``, and it adds no member to a stored region: a region
+    written or narrowed while the fence stood withholds what it kept out, so every reader goes on hiding
+    a released item until ``edgewise region refresh --widen`` and serves it after, all together. (A region
+    stored before the fence and never narrowed still holds the item; it was refused while the fence
+    stood, and serves its stored members again at once.) The receipt's counts carry, under ``fences``,
+    how many fences were added, changed and lifted and how many items no fence holds any more."""
     pv = preview(store, home, files, scopes=scopes, as_of=as_of)
     if pv.widens and not widen:
         raise Widens(pv)
     rows = tuple(f.row() for f in pv.fences.values())
     fences_written = False
+    lift = _rule_made(store, pv.fences_gone)
+    lifted: list[str] = []
+    counts: dict[str, dict[str, int]] = dict(pv.counts())
     if pv.fences_changed:
         add = getattr(store, "add_fences", None)
-        if callable(add) and not store.read_only:
+        remove = getattr(store, "remove_fence", None)
+        if callable(add) and callable(remove) and not store.read_only:
             add(list(rows), replace=True)
+            lifted = [fence_id for fence_id in sorted(lift) if remove(fence_id)]
             fences_written = True
+            freed: set[str] = set()
+            for fence_id in lifted:
+                freed |= lift[fence_id]
+            released = len(freed - store.fenced_ids()) if freed else 0
+            counts[FENCE_COUNTS] = _fence_counts(pv, lifted, released)
             narrowed = _narrow_regions(store, scopes)
             if narrowed:
                 pv = replace(pv, narrowed=narrowed)
@@ -1044,13 +1134,14 @@ def apply(
             pv.files,
             added=pv.added,
             removed=pv.removed,
-            counts=pv.counts(),
+            counts=counts,
             human=human,
         )
     from ..region_index import purge_hidden  # never raises: a purge never fails the apply
 
     purge_hidden(store, home)
-    return Applied(entry, pv, tuple(written), tuple(gone), rows, fences_written)
+    to_lift = tuple(lifted) if fences_written else tuple(sorted(lift))
+    return Applied(entry, pv, tuple(written), tuple(gone), rows, fences_written, to_lift)
 
 
 def history(home: Home, store_id: str, state: L.LogState | None = None) -> list[L.AppliedRules]:
@@ -1115,6 +1206,7 @@ def adopt(files: Mapping[str, str], folder: str, lines: Sequence[int] | None = N
 
 __all__ = [
     "DEFAULT_LIMITS",
+    "FENCE_COUNTS",
     "LIMIT_KEYS",
     "SCOPES_DIR",
     "SELECT_KEYS",
