@@ -1684,6 +1684,28 @@ def bench_pawl(
     typer.echo(f"transcripts in {root}; next: edgewise bench pawl-report --set {set_id}")
 
 
+HISTORY_PAGE = Path("docs/history.md")
+
+
+def _from_docs(block: str) -> str:
+    """A generated block as it reads from a page in docs/: its links to bench/ start one folder up."""
+    return block.replace("](bench/", "](../bench/")
+
+
+def _replace_bench_block(page: Path, block: str) -> bool:
+    """Swap the generated bench block (markers included) in a page; False if the page has none."""
+    from .bench.report import README_END, README_START
+
+    if not page.exists():
+        return False
+    text = page.read_text(encoding="utf-8")
+    pattern = re.compile(re.escape(README_START) + r".*?" + re.escape(README_END), re.DOTALL)
+    if not pattern.search(text):
+        return False
+    page.write_text(pattern.sub(lambda _: block, text), encoding="utf-8")
+    return True
+
+
 @bench_app.command("pawl-report")
 def bench_pawl_report(
     set_id: Annotated[str, typer.Option("--set", help="The run set.")],
@@ -1693,7 +1715,7 @@ def bench_pawl_report(
     ),
     schema: SchemaOpt = Path("pawl.schema.toml"),
     update_readme: Annotated[
-        bool, typer.Option("--update-readme", help="Rewrite the README's Pawl block from this set.")
+        bool, typer.Option("--update-readme", help="Rewrite the Pawl block in docs/history.md from this set.")
     ] = False,
     followup: Annotated[
         str | None, typer.Option(help="A scored follow-up set to show next to this one in the README.")
@@ -1728,9 +1750,10 @@ def bench_pawl_report(
                     f"No scored follow-up at {path}: run edgewise bench pawl-report --set {followup} first."
                 )
             extra = json.loads(path.read_text())
-        if not update_pawl_readme(Path("README.md"), pawl_readme_block(summary, extra)):
-            _fail("README.md has no Pawl block (<!-- pawl-sim:start --> ... <!-- pawl-sim:end -->).")
-        typer.echo("README.md Pawl block updated")
+        block = _from_docs(pawl_readme_block(summary, extra))
+        if not (HISTORY_PAGE.exists() and update_pawl_readme(HISTORY_PAGE, block)):
+            _fail(f"{HISTORY_PAGE} has no Pawl block (<!-- pawl-sim:start --> ... <!-- pawl-sim:end -->).")
+        typer.echo(f"{HISTORY_PAGE} Pawl block updated")
 
 
 @bench_app.command("report")
@@ -1742,12 +1765,11 @@ def bench_report(
         "scopes/no-people.toml"
     ),
     update_readme: Annotated[
-        bool, typer.Option("--update-readme", help="Rewrite the README's bench block.")
+        bool, typer.Option("--update-readme", help="Rewrite the bench block in docs/history.md.")
     ] = False,
 ) -> None:
     """Score a run set from its transcripts and write metrics.json, summary.json and report.md."""
-    from .bench.report import counted_sets, write_report
-    from .bench.report import update_readme as rewrite
+    from .bench.report import counted_sets, readme_block, write_report
     from .bench.score import score_set, write_metrics
     from .demo.questions import load_questions
 
@@ -1765,9 +1787,10 @@ def bench_report(
     if summary["undecided"]:
         typer.echo(f"{len(summary['undecided'])} answers need a person: see report.md", err=True)
     if update_readme:
-        if not rewrite(Path("README.md"), summary, counted_sets(out)):
-            _fail("README.md has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
-        typer.echo("README.md bench block updated")
+        block = _from_docs(readme_block(summary, counted_sets(out)))
+        if not _replace_bench_block(HISTORY_PAGE, block):
+            _fail(f"{HISTORY_PAGE} has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
+        typer.echo(f"{HISTORY_PAGE} bench block updated")
 
 
 LOOPBACK_BINDS = ("127.0.0.1", "localhost", "::1")
