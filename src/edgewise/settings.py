@@ -451,6 +451,22 @@ def _build_options() -> dict[str, Option]:
             default_factory=_model_cache_default,
         ),
         Option(
+            "index.dir",
+            TextSpec("a folder path, or off", max_len=4096),
+            "",
+            "Where saved keyword postings go, for every home of the process; off saves none.",
+            file_ok=False,
+            note="Set by $EDGEWISE_INDEX_DIR only; unset, each home keeps its own in <home>/index.",
+        ),
+        Option(
+            "index.max_mb",
+            IntSpec(0, 1_048_576),
+            4096,
+            "The cap on one folder's saved keyword postings, in MB.",
+            file_ok=False,
+            note="Set by $EDGEWISE_INDEX_MAX_MB only.",
+        ),
+        Option(
             "bench.model",
             TextSpec("a model id", max_len=100),
             "claude-sonnet-5-5",
