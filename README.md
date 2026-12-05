@@ -277,7 +277,7 @@ claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.
 claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo.v2-open.world-v2-seed-7-scale-1.token"
 ```
 
-**Evidence with the prompt, no tool calls** (the fewest tokens): a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. Run `edgewise demo` once so that `data/demo-v2.rl` exists, issue a grant that allows `brief`, and try the hook by hand, from the same folder:
+**Evidence with the prompt, no tool calls** (the fewest tokens): a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. With `edgewise demo` running, or after it has run once so that `data/demo-v2.rl` exists, issue a grant that allows `brief`, and try the hook by hand, from the same folder in a second terminal:
 
 ```bash
 edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d
@@ -298,7 +298,7 @@ The hook adds nothing unless the prompt names an item key of the region, such as
   "command": "/abs/path/to/edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token"}]}]}}
 ```
 
-The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A prompt that names no item of the region (most coding prompts) gets nothing added, and a failure never blocks the prompt.
+The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A prompt that names no item of the region (most coding prompts) gets nothing added, and a failure never blocks the prompt: the hook then exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
 
 **Over HTTP for your own grants** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored). `edgewise host --store <store>` serves any store read-only the way the demo does, with a per-address rate limit.
 
@@ -553,7 +553,7 @@ pip install -e ".[dev]"
 ruff check src tests && mypy && pytest
 ```
 
-The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
+The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. The first `pytest` downloads the embedding model before it collects the tests, from the same hosts as the demo; without the network, the tests that need the model skip, and each says why. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
 
 There is no CI: GitHub Actions is not used on this repository. Every check above runs on your own machine.
 
