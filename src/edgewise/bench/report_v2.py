@@ -995,10 +995,10 @@ README_V2_LABELS = {
     "P": "P. Edgewise brief attached, no tools",
 }
 README_V2_TOP_LABELS = {
-    "P": "P. Edgewise brief attached, no tools",
-    "E": "E. Edgewise `brief` tool",
-    "A": "A. Search and read tools",
-    "R": "R. Relate's own MCP server",
+    "P": "P. Brief in prompt (hook)",
+    "E": "E. Brief tool",
+    "A": "A. Search and read",
+    "R": "R. Relate MCP",
 }
 README_V2_MAIN_ARMS = ("F", "A", "R", "E", "B", "G", "P")
 README_V2_SIDE_ARMS = ("A", "R", "E", "P")  # the top table, and the secondary model's table
@@ -1082,18 +1082,15 @@ def _top_block(c: CountedSet) -> list[str]:
     arms = [a for a in ("P", "E", "A", "R") if a in c.arms]
     out = [
         _source(c),
-        f"| Arm | Correct, of {_total(c)} | Input tokens per question, median | Input tokens, worst question "
-        "| Seconds per question, median | Private items handed to the model, per run |",
-        "|---|---|---|---|---|---|",
+        f"| Arm | Correct, of {_total(c)} (median, then range over the runs) "
+        "| Input tokens per question, median | Private items handed to the model, per run |",
+        "|---|---|---|---|",
     ]
     for arm in arms:
-        worst = max(s.input_raw for s in c.scores if s.arm == arm)
         cells = [
             _bold(README_V2_TOP_LABELS[arm], arm),
             _bold(_spread(_correct(c, arm)), arm, whole=False),
             _bold(_mid_of(_run_medians(c.scores, arm, "input_raw")), arm),
-            _bold(_num(worst), arm),
-            _bold(_mid_of(_run_medians(c.scores, arm, "seconds"), 1), arm),
             _bold(", ".join(_num(v) for v in _run_sums(c.scores, arm, lambda s: s.out_of_grant_items)), arm),
         ]
         out.append("| " + " | ".join(cells) + " |")

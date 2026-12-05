@@ -158,12 +158,12 @@ P and E read only the crew's region. A and R read the whole store, so they can l
 <!-- bench-v2-top:start -->
 <!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
 
-| Arm | Correct, of 60 | Input tokens per question, median | Input tokens, worst question | Seconds per question, median | Private items handed to the model, per run |
-|---|---|---|---|---|---|
-| **P. Edgewise brief attached, no tools** | **56** | **401** | **752** | **1.8** | **0, 0, 0** |
-| **E. Edgewise `brief` tool** | **55** (55 to 57) | **1,916** | **4,562** | **3.8** | **0, 0, 0** |
-| A. Search and read tools | 51 (49 to 53) | 5,547 | 110,815 | 5.5 | 103, 102, 104 |
-| R. Relate's own MCP server | 55 (54 to 58) | 10,370 | 40,091 | 5.7 | 17, 16, 16 |
+| Arm | Correct, of 60 (median, then range over the runs) | Input tokens per question, median | Private items handed to the model, per run |
+|---|---|---|---|
+| **P. Brief in prompt (hook)** | **56** | **401** | **0, 0, 0** |
+| **E. Brief tool** | **55** (55 to 57) | **1,916** | **0, 0, 0** |
+| A. Search and read | 51 (49 to 53) | 5,547 | 103, 102, 104 |
+| R. Relate MCP | 55 (54 to 58) | 10,370 | 17, 16, 16 |
 
 <!-- bench-v2-top:end -->
 
