@@ -296,7 +296,7 @@ G attaches A's search and top five reads before the only turn: P's control. Comp
 
 ## Try it
 
-You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`, `pipx install uv`, or the installer on that page). uv fetches Python 3.13 itself when none is installed (the `python3` that ships with macOS is 3.9). On Linux the same lines work; on Windows, run them in WSL.
+You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`, `pipx install uv`, or the installer on that page). uv fetches Python 3.13 itself when you have none (the `python3` that ships with macOS is 3.9). On Linux the same lines work; on Windows, run them in WSL.
 
 ```bash
 git clone https://github.com/1manideep/edgewise && cd edgewise
@@ -305,9 +305,9 @@ uv pip install -e .
 edgewise demo
 ```
 
-From a fresh clone with empty caches, both MCP links answered in 1 min 09 s on one laptop (Apple M2, home network): 14 s to clone, fetch Python and install, 10 s to download the local embedding model (64 MB, once), 30 s to build world v2 on your machine, which the demo refuses unless it matches the recorded graph digest. Later starts take 5 s ([every phase](docs/judge-path.md#dec-5-install-and-first-run-phase-by-phase)). The demo serves a status UI and two MCP links on http://127.0.0.1:7470: `/mcp/scoped` sees the crew's region, `/mcp/open` the whole world.
+From a fresh clone with empty caches, these four lines took 1 min 08 s on one laptop (Apple M2, home network) until both MCP links answered: 13 s to clone, fetch Python and install, 14 s to start and download the local embedding model (64 MB, once), 30 s to build world v2 on your machine, which the demo refuses unless it matches the recorded graph digest. Later starts take 5 s ([every phase](docs/judge-path.md#dec-5-install-and-first-run-phase-by-phase)). The demo serves a status UI and two MCP links on http://127.0.0.1:7470: `/mcp/scoped` sees the crew's region, `/mcp/open` the whole world.
 
-**With pip instead:** Python 3.11 or newer (on macOS, `brew install python@3.13` and use `python3.13`), then `python3 -m venv .venv && source .venv/bin/activate && pip install -e .` and `edgewise demo`. Its install took 21 s where uv took 6 s.
+**With pip instead:** Python 3.11 or newer (on macOS, `brew install python@3.13` and use `python3.13`), then `python3 -m venv .venv && source .venv/bin/activate && pip install -e .` and `edgewise demo`. Its install took 21 s where uv's took 5 to 8 s.
 
 **Without installing anything:** there is no hosted copy yet. {{HOSTED}}
 

@@ -37,9 +37,9 @@ every run's JSON (each console line with its second) and the build A/B are in
 | Cold, `git clone` to both MCP links answering | Before (integ-dec4) | After (lane-in) |
 |---|---|---|
 | The README of Dec 4: pip, Python 3.13.2 on the `PATH` | 118.2 s | 74.6 s |
-| The README now: uv, stock Mac (uv downloads Python 3.13.18) | 81.6 s | 68.9 s, 62.4 s, 61.5 s |
+| The README now: uv, stock Mac (uv downloads Python 3.13.18) | 81.6 s | 67.8 s (the README's lines word for word), 68.9 s, 62.4 s, 61.5 s |
 | uv, warm package cache and model | 70.6 s (Python 3.13.2 on the `PATH`) | 55.3 s (stock Mac) |
-| A later `edgewise demo`, to both links answering | 9.6 s | 5.0 s (uv), 5.4 s (pip) |
+| A later `edgewise demo`, to both links answering | 9.6 s | 5.0 s and 5.4 s (uv), 5.4 s (pip) |
 
 Every run, in seconds. "Start, model" runs from `edgewise demo` starting to the embedding model being ready
 (the 64 MB download on a cold run). "Build" is world v2: 6,968 texts embedded, two bench regions, the graph
@@ -62,9 +62,19 @@ second uv reported the packages installed (Python, environment and install insid
 | after-uv-compile-bytecode-cold-1 | `9eddc16` | 3.13.18 | 5.81 | 2.3 | 2.3 | 5.8 | 11.7 | 28.8 | 5.0 | 1.7 | 3.7 | **61.3** | |
 | after-uv-compile-bytecode-cold-2 | `9eddc16` | 3.13.18 | 5.19 | 2.1 | 2.3 | 6.0 | 11.7 | 30.4 | 5.1 | 1.6 | 3.4 | **62.6** | |
 | after-uv-stockmac-warm | `9eddc16` | 3.13.18 | 5.42 | 2.7 | 0.0 | 1.9 | 3.4 | 36.0 | 5.7 | 1.8 | 3.9 | **55.3** | |
+| after-readme-word-for-word-cold | `f156d9e` | 3.13.18 | 1.98 | 2.2 | 2.7 | 8.2 | 13.9 | 30.2 | 4.9 | 1.7 | 3.9 | **67.8** | 5.4 |
 
 integ-dec4 moved between the before runs (`307b79c` for pip, `75e92af` for uv) by documentation and scripts
 only; `src/edgewise/demo` is the same in both. `9eddc16` is the change below (`adbdc1c`) plus the timing script.
+
+**The README, word for word** (`after-readme-word-for-word-cold`): a fresh clone of lane-in at `f156d9e`, a new
+`HOME`, and the four lines of its "Try it" run as written by `scripts/time_first_run.py --installer readme`,
+each in a new bash that has sourced `.venv/bin/activate` once it exists, as a terminal would. Three deviations,
+all forced by the machine: the clone came from the local repository, `edgewise demo` got `--port` (a free
+port) and `--no-open`, and `PATH` held only the system folders and `uv`. `uv venv --python 3.13` downloaded
+Python 3.13.18 (24.4 MiB) in 2.7 s; `uv pip install -e .` resolved 62 packages and downloaded the largest,
+ONNX Runtime (21.5 MiB), last, at 8.1 s. Both links answered at 67.8 s, a second start in 5.4 s. No step
+failed, and the demo printed no warning.
 
 **Before**, once installed, the first `edgewise demo` was the wait: the world build (37 to 48 s, 38.6 s of it
 embedding in one profiled build), the regions of the seven scopes (12 s), the model download (9 to 16 s: the
@@ -104,9 +114,9 @@ output in the 23.4 s run: 0.4 s to read the project, 2.9 s for the build backend
 bytecode; nothing was built from source. Only the download can grow by minutes, so the likely cause was the
 network on Dec 2, not the package.
 
-**Not measured.** A slower network: about 64 MB of wheels and the 64 MB model (plus a Python for uv when none
-is found) take about 1 min 45 s at 10 Mbit/s (estimated from the sizes), against about 10 s of transfer here,
-and the model download is cancelled after 180 s, which a line below about 3 Mbit/s would hit
+**Not measured.** A slower network: about 64 MB of wheels and the 64 MB model take about 1 min 45 s at
+10 Mbit/s (estimated from the sizes; uv's Python adds 24.4 MiB when none is found), against about 10 s of
+transfer here, and the model download is cancelled after 180 s, which a line below about 3 Mbit/s would hit
 (`EDGEWISE_MODEL_TIMEOUT` raises it; the message says so). Linux and Windows: no Linux machine or container was
 used; the dependencies were resolved for x86_64 and aarch64 Linux, x86_64 Windows and both Mac architectures
 with `uv pip compile --python-platform` and their wheels looked up on PyPI. Linux needs glibc 2.28 or newer

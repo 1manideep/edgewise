@@ -45,27 +45,27 @@ pip install -e .
 edgewise demo
 ```
 
-**Linux** takes the same lines. Every dependency has wheels for x86_64 and aarch64 Linux, so nothing compiles; ONNX Runtime's need glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later), and there are none for Alpine (musl). With no browser to open, use the address the demo prints. **Windows:** run the Linux lines in WSL 2; WSL forwards `localhost` to Windows by default, so a Windows browser should reach the demo at the same address. Native Windows does not work: the audit log and the stores lock files with `fcntl`, which Windows lacks. **Macs:** with Python 3.13, ONNX Runtime needs macOS 13 or newer; Intel Macs and macOS 13 get version 1.23.2, where Apple silicon on macOS 14 or newer gets 1.32.0 (the world's graph digest leaves out vectors, so the build is checked the same way). None of these was run here: the dependencies were resolved for each platform with `uv pip compile --python-platform`, and their wheels looked up on PyPI.
+**Linux** takes the same lines. Every dependency has wheels for x86_64 and aarch64 Linux, so nothing compiles; ONNX Runtime's need glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later), and there are none for Alpine (musl). With no browser to open, use the address the demo prints. **Windows:** run the Linux lines in WSL 2; WSL forwards `localhost` to Windows by default, so a Windows browser should reach the demo at the same address. Native Windows does not work: `edgewise` imports `fcntl`, a Unix-only module, when it starts. **Macs:** with Python 3.13, ONNX Runtime needs macOS 13 or newer; Intel Macs and macOS 13 get version 1.23.2, where Apple silicon on macOS 14 or newer gets 1.32.0 (the world's graph digest leaves out vectors, so the build is checked the same way). None of these was run here: the dependencies were resolved for each platform with `uv pip compile --python-platform`, and their wheels looked up on PyPI.
 
 ### How long the first run takes
 
-From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, no world; for uv, no Python 3.13 on the `PATH`), to both MCP links answering the README's question. Apple M2, 16 GB, macOS 26.3, home network, a laptop shared with other jobs (load average 4 to 6). One run each, timed by `scripts/time_first_run.py`; every run, phase by phase, is in [the judge path](judge-path.md#dec-5-install-and-first-run-phase-by-phase).
+From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, no world; for uv, no Python 3.13 on the `PATH`), to both MCP links answering the README's question. Apple M2, 16 GB, macOS 26.3, home network, a laptop shared with other jobs (load average 2 to 6). One run each, timed by `scripts/time_first_run.py`; the uv column is the lines above run word for word; every run, phase by phase, is in [the judge path](judge-path.md#dec-5-install-and-first-run-phase-by-phase).
 
 | Step | uv | pip |
 |---|---|---|
-| `git clone` | 3.7 s | 2.4 s |
-| virtual environment (uv: Python 3.13 downloaded) | 4.2 s | 1.3 s |
-| install | 5.9 s | 20.7 s |
-| `edgewise demo`: start, then the embedding model (64 MB, once) | 14.5 s | 10.0 s |
-| world v2 built (6,968 texts embedded on this machine) and its digest checked | 30.1 s | 29.7 s |
-| two demo agents seeded, the regions of the 7 scopes in `scopes/v2` stored | 6.7 s | 6.9 s |
-| served, both MCP links answered | 3.8 s | 3.6 s |
-| **total** | **68.9 s** | **74.6 s** |
-| a later `edgewise demo`, to both links answering | 5.0 s | 5.4 s |
+| `git clone` | 2.2 s | 2.4 s |
+| virtual environment (uv: Python 3.13 downloaded) | 2.7 s | 1.3 s |
+| install | 8.2 s | 20.7 s |
+| `edgewise demo`: start, then the embedding model (64 MB, once) | 13.9 s | 10.0 s |
+| world v2 built (6,968 texts embedded on this machine) and its digest checked | 30.2 s | 29.7 s |
+| two demo agents seeded, the regions of the 7 scopes in `scopes/v2` stored | 6.6 s | 6.9 s |
+| served, both MCP links answered | 3.9 s | 3.7 s |
+| **total** | **67.8 s** | **74.6 s** |
+| a later `edgewise demo`, to both links answering | 5.4 s | 5.4 s |
 
 uv's first `edgewise demo` takes about 3 s longer to reach the download than pip's: pip compiles Python's bytecode inside its install, uv leaves it to the first run. `uv pip install --compile-bytecode -e .` moved about 1 s of it into a 1 s longer install, so the total did not change (two pairs of runs).
 
-On a slower network the downloads grow: about 64 MB of wheels and the 64 MB model, plus a Python for uv when none is found. At 10 Mbit/s the wheels and the model alone take about 1 min 45 s (estimated from their sizes), against about 10 s here. The model download stops after 3 minutes and says so; below about 3 Mbit/s, set `EDGEWISE_MODEL_TIMEOUT` to more seconds (for example `EDGEWISE_MODEL_TIMEOUT=900 edgewise demo`).
+On a slower network the downloads grow: about 64 MB of wheels and the 64 MB model, plus, for uv, a 24 MiB Python when none is found. At 10 Mbit/s the wheels and the model alone take about 1 min 45 s (estimated from their sizes), against about 10 s here. The model download stops after 3 minutes and says so; below about 3 Mbit/s, set `EDGEWISE_MODEL_TIMEOUT` to more seconds (for example `EDGEWISE_MODEL_TIMEOUT=900 edgewise demo`).
 
 ## What `edgewise demo` does
 
