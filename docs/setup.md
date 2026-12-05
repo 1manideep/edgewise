@@ -1,0 +1,202 @@
+# Setup and run, in full
+
+The README's [Try it](../README.md#try-it) has the quick start. This page has every other way in.
+
+- [Prerequisites and the quick start](#prerequisites-and-the-quick-start)
+- [What `edgewise demo` does](#what-edgewise-demo-does)
+- [Claude Code over HTTP](#claude-code-over-http)
+- [Claude Code over stdio](#claude-code-over-stdio)
+- [The brief with the prompt: the Claude Code hook](#the-brief-with-the-prompt-the-claude-code-hook)
+- [Your own grants, your own data](#your-own-grants-your-own-data)
+- [What an agent sees: the tools](#what-an-agent-sees-the-tools)
+- [Owner commands](#owner-commands)
+- [World v2](#world-v2)
+- [The browser explorer](#the-browser-explorer)
+- [Where the data lives](#where-the-data-lives)
+- [Relate's own CLI](#relates-own-cli)
+- [Run the bench with your own key](#run-the-bench-with-your-own-key)
+- [Develop](#develop)
+
+## Prerequisites and the quick start
+
+Python 3.11 or newer, and git. The `python3` that ships with macOS is 3.9, which is too old: install a newer one (for example `brew install python@3.13`) and use it below, for example `python3.13 -m venv .venv`. This line checks:
+
+```bash
+python3 -c 'import sys; assert sys.version_info >= (3, 11), "Edgewise needs Python 3.11 or newer"'
+```
+
+Then:
+
+```bash
+git clone https://github.com/1manideep/edgewise && cd edgewise
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+edgewise demo
+```
+
+On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Later runs start at once.
+
+## What `edgewise demo` does
+
+`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region, with nothing of the owner's private Leadership project). On its first run it builds the world on your machine (3,949 nodes, every text embedded locally) and refuses it unless its graph digest matches the one the repository records, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), and walks a few questions with each so there is something to see.
+
+It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co and us.aws.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts.
+
+`--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
+
+## Claude Code over HTTP
+
+With `edgewise demo` running, add both demo links, each under its own name, so you can ask each the same question and compare:
+
+```bash
+claude mcp add --transport http edgewise-scoped http://127.0.0.1:7470/mcp/scoped
+claude mcp add --transport http edgewise-open http://127.0.0.1:7470/mcp/open
+```
+
+Start `claude` and ask "Using edgewise-scoped, which tickets is QRY-49 blocked by?", then the same with edgewise-open, and watch each walk appear live on the UI's Walks screen. The scoped link answers QRY-112 and TLY-7; the open link also finds LDR-13, a ticket of the private Leadership project, outside the crew's region. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's view holds no node of the private project, no name for it and no gap where it would be, and its walks and receipts are its own.
+
+The first time Claude Code calls an Edgewise tool, it asks whether to allow it: answer yes, or choose not to be asked again. To ask in one line with no prompt, allow the server's tools up front:
+
+```bash
+claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"
+```
+
+`claude mcp list` shows what is added. `claude mcp add` refuses a name that already exists, so to point a name somewhere else, remove it first: `claude mcp remove edgewise-scoped`.
+
+## Claude Code over stdio
+
+One grant per server. Run these from the repository folder with the environment active: `$(which edgewise)` and `$PWD` turn into absolute paths, because Claude Code starts the server itself, outside the environment and perhaps in another folder. `edgewise demo` made both grants (in `.edgewise/grants/`); they last 8 hours, and running it again renews them in place. The names differ from the HTTP ones, so both kinds can be added side by side:
+
+```bash
+claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token"
+claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo.v2-open.world-v2-seed-7-scale-1.token"
+```
+
+## The brief with the prompt: the Claude Code hook
+
+The fewest tokens: a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. This is arm P of the bench. With `edgewise demo` running, or after it has run once so that `data/demo-v2.rl` exists, issue a grant that allows `brief`, and try the hook by hand, from the same folder in a second terminal:
+
+```bash
+edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d
+echo '{"prompt": "What fixes QRY-49?"}' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token
+```
+
+The second command prints one line of JSON. Its `additionalContext` is the evidence the model gets:
+
+```text
+Evidence from the team's graph for this question (A -TYPE-> B: A links to B):
+QRY-49 (Ticket: Report filter loses the column order) <-FIXES- 5c28098788 (Commit: Refactor report filter handling (QRY-181, QRY-49))
+```
+
+The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). A grant lasts 8 hours unless you set `--ttl`, and the hook adds nothing once the grant has ended. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`:
+
+```json
+{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
+  "command": "/abs/path/to/edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token"}]}]}}
+```
+
+The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A failure never blocks the prompt: the hook then exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
+
+## Your own grants, your own data
+
+**Over HTTP for your own grants** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored). `edgewise host --store <store>` serves any store read-only the way the demo does, with a per-address rate limit.
+
+**Your own data**: `edgewise import json|markdown <source> --out <store>` builds a store from a JSON graph or a folder of markdown notes (`--overwrite` replaces an existing store); `edgewise grant issue --agent <name> --scope scopes/no-people.toml --store <store> --ttl 8h` gives an agent a grant and writes its region if it is missing.
+
+**Grants.** Each agent has its own Ed25519 identity. A grant is a [Ratchet](https://pypi.org/project/ratchet-authz-core/) token bound to that identity, to one store and to the exact scope it was issued for (the scope's id and a hash of its content), with an expiry; editing a scope file after issuing does not widen any grant. Grants only narrow: attenuation can shorten the expiry or drop tools, never add. `edgewise grant revoke <token id>` stops a grant on its next call, including in servers already running.
+
+**Receipts.** Every call is authorized first (Ratchet writes an `ALLOW` or `DENY` entry) and leaves a receipt after (the nodes and edges that came back, characters, hops, the budget left), in one hash-chained log, `.edgewise/audit.jsonl`. An agent's own words (questions, search terms, goals, answers) are never stored. Each receipt carries its question's keyed hash, an HMAC under a key derived from the store's secret, so receipts can be grouped by question while nobody without the secret can test a guess at one; Ratchet hashes each call's arguments, and the gate hands it keyed digests of the words for the same reason. `edgewise audit verify` replays the chain and names the first entry that was edited, removed or reordered; the UI's Receipts screen has the same check.
+
+**Narrowing a grant.** `edgewise ratchet --agent <name> --since 30d` compares what an agent's grant allows with what its receipts show it used, and proposes a narrower rule: fewer kinds of node, links, start points or steps, never more. Its output calls the region the agent's "sky". A region's exclude rule stays as it is, so the narrower grant keeps out everything the old one kept out. Only on your yes does it issue the narrower grant, as a Ratchet attenuation; the old grant is refused from then on. A server loads the narrower grant when it starts, so restart any server the agent uses. It reads the receipts from the ledger ([docs/relate-recipes-ledger.md](relate-recipes-ledger.md)). `edgewise ratchet-measure <bench run folder>` does the same on recorded walks with no model call: it replays each recorded call under the grant it was walked with, learns a narrower grant, replays the same calls under it, and counts what came back the same, what was refused and which needed nodes were lost, once learning from every question and once learning from half and replaying the other half, on a scratch copy of the store.
+
+## What an agent sees: the tools
+
+Protocol v2, as the MCP server publishes it:
+
+| Tool | What it does |
+|---|---|
+| `find` | Search by words and meaning, one line per node. With goal, also the top hit's best neighbors. |
+| `walk` | A node's neighbors, one line each. With goal, the best few with fields. One hop. |
+| `path` | The shortest chain of links between two nodes you have seen. |
+| `answer` | Your answer and the ids it rests on. |
+| `why` | An earlier answer and its evidence, checked again. |
+
+A grant issued with `--brief` also allows `brief`, which does the graph work for a question in one call; `edgewise serve --profile brief` publishes only `brief` and `answer`, the two tools bench arm E has. `answer` refuses any id the session was not shown, so every answer rests on a path the agent actually walked inside its region. The tool list and instructions take 986 tokens (guarded by `tests/golden/tool_tokens.json`).
+
+## Owner commands
+
+All read-only except `region add`, `refresh` and `remove`:
+
+| Command | What it answers |
+|---|---|
+| `edgewise who-can-see <node>` | Every region that sees the node, the grants that use each, and the path from a start node |
+| `edgewise why-not --agent <name> <node>` | The first rule that keeps the node from that agent, for each of its grants |
+| `edgewise region list` | Every region: id, scope, start, depth, members by label, grants that use it |
+| `edgewise region add`, `refresh`, `verify`, `remove` | Upkeep; `verify` reports drift after an import |
+| `edgewise export region --grant <file> out.rl` | A new store holding only that grant's region, without the fields its scope hides |
+| `edgewise ledger sync`, `ledger touched` | Mirror the audit log into a Relate graph; count every node any agent was shown, by project |
+
+The same questions as plain Cypher, to run with Relate's own CLI, are in [docs/relate-recipes.md](relate-recipes.md) and [docs/relate-recipes-ledger.md](relate-recipes-ledger.md).
+
+## World v2
+
+World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`quinn`, `mira`, `scout`), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
+
+`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves about 119 MB; when the optional Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
+
+## The browser explorer
+
+`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server and no key. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
+
+Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](specs/browser-explorer.md#9-browser-measurements)).
+
+There is no hosted copy yet. Run it locally (Node 22.12 or newer):
+
+```bash
+cd explorer && npm ci && npm run build && npm run preview
+```
+
+and open http://127.0.0.1:8831/?scope=no-people&q=q16. Two limits: the explorer has no meaning search (keyword only), and its receipts are not signed.
+
+## Where the data lives
+
+- `data/demo-v2.rl` (built on your machine by `edgewise demo`, git-ignored) and `data/demo-v2-graph/` (its committed mirror): world v2, the demo's and the bench's world.
+- `data/demo.rl`: the first bench's smaller workspace, world v1 (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships), with the regions of the committed scopes, and `data/demo-graph/`, its mirror; `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph. Every name is invented; see `data/NAMES.md`.
+- `explorer/public/demo.bundle.json`: the demo store as the browser explorer loads it; a test rebuilds it and fails if it changed (`pytest tests/test_explorer_export.py`).
+- `.edgewise/` (created on first use, git-ignored): agent keys, per-store signing secrets, grants, revocations, the audit log and recorded answers. Move it with `EDGEWISE_HOME`.
+- `bench/results/`: every bench set, pilot or counted, with its transcripts.
+
+## Relate's own CLI
+
+Optional: only for the recipes, or to look inside a store; Edgewise runs without it. `pip install relate-db` gives only the Python library, with no `relate` command. The CLI is a separate binary from Relate's official installer, which puts it in `~/.local/bin`. This line checks for it and says how to get it:
+
+```bash
+command -v relate >/dev/null || echo "No relate CLI. Get it with: curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin)"
+```
+
+Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN count(n) AS nodes'`. (`edgewise bench install-relate` runs the same installer into `.bench-tools/` instead and checks that it is version 1.5.0.)
+
+## Run the bench with your own key
+
+It spends model credit. Bench v2, every arm on world v2:
+
+```bash
+pip install -e ".[bench]"
+edgewise bench install-relate          # Relate 1.5.0's CLI, needed only by arm R, into .bench-tools/
+edgewise demo generate --world v2      # skip if edgewise demo has built it
+edgewise bench run-v2 --set my-pilot --env-file <file with ANTHROPIC_API_KEY=...>
+edgewise bench report-v2 bench/results/my-pilot
+```
+
+The key is read from that file and never committed or printed. The provider is Anthropic and the model `claude-sonnet-5-5` (change it with `--model`). The v1 public bench is in [bench/README.md](../bench/README.md), the Pawl simulation in [bench/PAWL-SIM.md](../bench/PAWL-SIM.md), and how the counted runs were set up in [docs/results.md](results.md).
+
+## Develop
+
+```bash
+pip install -e ".[dev]"
+ruff check src tests && mypy && pytest
+```
+
+The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. The first `pytest` downloads the embedding model before it collects the tests, from the same hosts as the demo; without the network, the tests that need the model skip, and each says why. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
+
+There is no CI: GitHub Actions is not used on this repository. Every check above runs on your own machine.
