@@ -15,8 +15,10 @@ as it was made: ``prebrief.brief_once``, a question of its own, not a tool call.
 2. Mirror the receipts into a ledger and let the ratchet learn a narrower grant from them.
 3. Replay the questions again under the narrower grant, and compare what came back, call by call.
 
-It does this twice: learning from every question and replaying them all (the narrower grant should
-change nothing), then learning from every other question and replaying the rest (the cost of least
+It does this twice: learning from every question and replaying them all (for find, walk and path the
+narrower grant should change nothing; a brief may still change, because what it picks as an anchor and
+which chain it looks for depend on the region's shape, such as which items are hubs, and no receipt
+records that), then learning from every other question and replaying the rest (the cost of least
 privilege on questions the ratchet never saw). Files that ask the same question (their receipts carry
 one question hash) stay on one side, so the replayed half holds no question the ratchet learned from.
 Nothing outside the scratch folder is written.
