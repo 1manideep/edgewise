@@ -513,6 +513,8 @@ Measured on Dec 4 on one cloud machine (16 vCPUs, 62 GB), in two sessions (in th
 
 "Before" is the code just before each fix, measured the same day on the same machine in 1 to 3 runs, except the region write's, which is from an earlier run on older code. "Now" is 3 to 5 runs per figure, except the region write and the first search in a new process: one run per case. On Stack Exchange a repeat keyword search takes 107 ms. What is still slow at this size is under [Honest limits](#honest-limits).
 
+To serve a store this size, build the grant's tile set once with `edgewise tiles build --store S --grant G --tiles DIR`, then run `edgewise serve --store S --grant G --tiles DIR --profile brief`. Brief then comes from the tiles: at 100k items it was byte for byte the walker's brief on all 33 questions we compared (30 dev and 3 hub questions, each naming an item), over a real MCP client on stdio. A tile set that belongs to another grant, or that a fence, a withdrawn note or a region refresh has made stale, is refused with one sentence and the command that builds it again.
+
 ## Honest limits
 
 What a region does not stop ([full threat model](docs/specs/regions-and-protocol-v2.md), section 9):
