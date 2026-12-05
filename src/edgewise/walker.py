@@ -525,6 +525,7 @@ class Edgewise:
             dimensions=int(self.store.meta.embedding_dimensions),
             preview=self._combine_on,
             mask=mask,
+            index_dir=self.gate.home.root / "index",
         )
 
     def _drop_masked(self) -> None:

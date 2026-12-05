@@ -56,17 +56,21 @@ import functools
 import itertools
 import math
 import re
+import shutil
+import struct
 import threading
+import time
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import relate
 
-from . import query
+from . import postings_store, query
 from .query import QueryError
 from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope
@@ -107,6 +111,10 @@ class RegionIndex:
     vectors alone: a label's text goes into Relate (a second database, the old way) only when an arm or a
     query holds something the postings cannot vouch for. With the preview (``COMBINE`` reads both kinds in
     one statement) or another analyzer, every arm is in Relate, exactly as before.
+
+    With ``index_dir`` (or ``EDGEWISE_INDEX_DIR``, which wins; ``off`` for neither), each arm's postings
+    are saved there once and mapped back by every later index whose rows for the arm are byte for byte the
+    same (``postings_store``): the rows are still read, and a hit skips the build.
     """
 
     def __init__(
@@ -118,6 +126,7 @@ class RegionIndex:
         dimensions: int,
         preview: bool,
         mask: Mask | None = None,
+        index_dir: str | Path | None = None,
     ) -> None:
         self._scope = scope
         self._rows = rows
@@ -128,6 +137,8 @@ class RegionIndex:
         self._db: relate.Connection | None = None
         self._built: list[str] = []
         self._own_text = analyzer == "english" and not preview
+        root = postings_store.resolve(index_dir) if self._own_text else None
+        self._saved = None if root is None else postings_store.at(root)
         self._postings: dict[tuple[str, str], Postings] = {}
         self._text_db: relate.Connection | None = None
         self._text_built: set[str] = set()
@@ -318,7 +329,7 @@ class RegionIndex:
             asked = set("".join(terms).lower()) if terms else set()
             text = False
             for prop in self._scope.search_props(label):
-                built = Postings.attempt(ids, [props.get(prop) for _, props in members], also=asked)
+                built = self._arm(label, prop, ids, [props.get(prop) for _, props in members], asked)
                 if isinstance(built, Postings):
                     self._postings[(label, prop)] = built
                 else:
@@ -342,6 +353,31 @@ class RegionIndex:
         for source in self._scope.vector_sources(label):
             db.execute(vector_index_ddl(label, source, self._dimensions))
         self._built.append(label)
+
+    def _arm(
+        self, label: str, prop: str, ids: Sequence[str], values: Sequence[Any], also: AbstractSet[str]
+    ) -> Postings | Fallback:
+        """``Postings.attempt`` on one arm's members, or, with a folder of saved postings, the file a build
+        from exactly these ids and texts saved there (``postings_store``), else that build, saved. Either
+        way the build's character check runs here, in this process (``Postings.admits``, on the characters
+        the file keeps), and an arm it turns down falls back to Relate as a build here would; an arm with a
+        value that is not text is never looked up."""
+        saved = self._saved
+        texts = None if saved is None else _arm_texts(values)
+        if saved is None or texts is None:
+            return Postings.attempt(ids, values, also=also)
+
+        def build() -> tuple[Postings | Fallback, postings_store.Arrays | None]:
+            built = Postings.attempt(ids, values, also=also)
+            return built, built.arrays() if isinstance(built, Postings) else None
+
+        key = postings_store.key(label, prop, ids, texts)
+        got = saved.obtain(key, label, prop, len(ids), build, Postings.saved)
+        if isinstance(got, Fallback) or (got.chars is not None and Postings.admits(got.chars, also)):
+            return got
+        # the arm holds a character this process's Relate was not seen to treat as modelled: what a build
+        # here gives (the same check on the same characters, so the same fallback)
+        return Postings.attempt(ids, values, also=also)
 
     def _text(
         self, label: str, scanned: Sequence[tuple[str, dict[str, Any]]] | None = None
@@ -787,6 +823,16 @@ class Fallback:
     members: int
 
 
+@dataclass(frozen=True)
+class Vouched:
+    """What ``Postings.vouch`` found in an arm it passed: ``chars``, every character its lowercased texts
+    hold that the check asked about (what ``Postings.admits`` checks again), and ``relowered``, the texts
+    the running Relate lowercased for it (by member), which the build reads in place of ``str.lower``."""
+
+    chars: frozenset[str]
+    relowered: dict[int, str]
+
+
 class Postings:
     """One keyword arm (a label's property) as Relate's ``english`` full-text index scores it: per member
     (in creation order, which is id order) its length in tokens, and per stem the members that hold it with
@@ -795,22 +841,46 @@ class Postings:
     def __init__(
         self,
         ids: Sequence[str],
-        vocab: dict[str, int],
+        vocab: dict[str, int] | postings_store.SortedTerms,
         start: np.ndarray,
         docs: np.ndarray,
         tf: np.ndarray,
         lengths: np.ndarray,
+        chars: str | None = None,
     ):
         """From the members that hold each term, in order, with their counts (``docs[start[t]:start[t + 1]]``
-        and ``tf`` the same for term ``t``), and every member's ``lengths``."""
+        and ``tf`` the same for term ``t``), and every member's ``lengths``. ``ids`` and ``vocab`` are a
+        list and a dict when built, and the saved file's own when mapped (``saved``): ``vocab.get`` and
+        ``ids[i]`` give the same numbers and ids either way, and every number searched is computed here from
+        the same arrays, so a saved arm scores as the build it was saved from, to the last bit. ``chars``
+        are the characters ``vouch`` checked for the build (in code point order), which a saved file keeps
+        so a process that maps it makes the same check (``admits``)."""
         self.ids = ids
         self.vocab = vocab
         self.start = start
         self.docs = docs
         self.tf = tf
+        self.lengths = lengths
+        self.chars = chars
+        self.path: Path | None = None  # the saved file it is mapped from, if it is
         self.n = int(np.count_nonzero(lengths))
         avg = int(lengths.sum()) / self.n if self.n else 0.0
         self.norm = _K1 * ((1 - _B) + _B * lengths.astype(np.float64) / avg) if self.n else np.zeros(len(ids))
+
+    @classmethod
+    def saved(cls, saved: postings_store.Saved) -> Postings:
+        """An arm mapped from its saved file (``postings_store``); ``path`` names the file."""
+        arm = cls(saved.ids, saved.vocab, saved.start, saved.docs, saved.tf, saved.lengths, saved.chars)
+        arm.path = saved.path
+        return arm
+
+    def arrays(self) -> postings_store.Arrays:
+        """What a saved file is written from: this arm as built."""
+        if not isinstance(self.vocab, dict) or self.chars is None:
+            raise TypeError("only a built arm is saved")
+        return postings_store.Arrays(
+            self.ids, self.vocab, self.start, self.docs, self.tf, self.lengths, self.chars
+        )
 
     @classmethod
     def build(cls, ids: Sequence[str], values: Sequence[Any]) -> Postings | None:
@@ -826,7 +896,17 @@ class Postings:
         value is not text, or a text holds a character the running Relate was not seen to treat as
         ``_Chars`` says (with how many members do). The characters of ``also`` (a query's) are asked of
         Relate in the same round, and have no say in the arm."""
-        n = len(ids)
+        vouched = cls.vouch(values, also)
+        if isinstance(vouched, Fallback):
+            return vouched
+        return cls.from_vouched(ids, values, vouched)
+
+    @classmethod
+    def vouch(cls, values: Sequence[Any], also: AbstractSet[str] = frozenset()) -> Fallback | Vouched:
+        """The check ``attempt`` makes before it builds: why the arm cannot have postings (``Fallback``), or,
+        when it can, what the build needs from it (``Vouched``). The verdict is ``admits`` on the characters
+        of the arm's lowercased texts, so a saved arm, which keeps those characters, is checked in the
+        process that maps it exactly as a build there would check it."""
         # every character the lowercased texts hold, asked of Relate in one round before any block (a round
         # costs about the same for one new character as for thousands)
         seen: set[str] = set()
@@ -850,9 +930,7 @@ class Postings:
             relowered = dict(zip(at, _relate_lower([_joined(values[i]) for i in at]), strict=True))
             for text in relowered.values():
                 seen.update(text)
-        if also - seen - _ASCII_LOWER:
-            _CHARS.certify(_ASCII_LOWER | seen | also)  # one round for both; the arm's verdict is below
-        if not _CHARS.certify(_ASCII_LOWER | seen):
+        if not cls.admits(seen, also):
             bad = _CHARS.uncertain(_ASCII_LOWER | seen)
             holds = re.compile(f"[{_charset(bad)}]").search
             carried = sum(
@@ -861,6 +939,23 @@ class Postings:
                 if holds(relowered[i] if i in relowered else _joined(value).lower())
             )
             return Fallback("character", carried)
+        return Vouched(frozenset(seen), relowered)
+
+    @staticmethod
+    def admits(chars: AbstractSet[str] | str, also: AbstractSet[str] = frozenset()) -> bool:
+        """``vouch``'s verdict on an arm whose lowercased texts hold ``chars``: True when the running Relate
+        was seen to treat every one as ``_Chars`` says. The characters of ``also`` (a query's) are asked of
+        Relate in the same round, and have no say."""
+        seen = set(chars)
+        if also - seen - _ASCII_LOWER:
+            _CHARS.certify(_ASCII_LOWER | seen | also)  # one round for both; the arm's verdict is below
+        return _CHARS.certify(_ASCII_LOWER | seen)
+
+    @classmethod
+    def from_vouched(cls, ids: Sequence[str], values: Sequence[Any], vouched: Vouched) -> Postings:
+        """The postings of an arm ``vouch`` passed, ``vouched`` being what it returned."""
+        relowered = vouched.relowered
+        n = len(ids)
         pattern = _CHARS.pattern()
         vocab: dict[str, int] = {}
         code_of: dict[str, int] = {}  # token -> term number, -1 for a stopword
@@ -885,7 +980,7 @@ class Postings:
             lengths[lo : lo + len(tokens)] = np.bincount(doc - lo, minlength=len(tokens))
             pairs, tf = np.unique(codes * n + doc, return_counts=True)  # one (term, member) each, its count
             blocks.append(((pairs // n).astype(np.int32), (pairs % n).astype(np.int32), tf.astype(np.int32)))
-        return cls(ids, vocab, *_by_term(blocks, len(vocab)), lengths)
+        return cls(ids, vocab, *_by_term(blocks, len(vocab)), lengths, "".join(sorted(vouched.chars)))
 
     def search(self, stems: Sequence[str | None], k: int) -> list[dict[str, Any]]:
         """The best ``k`` members for the query's stems, in query order (None for a word with no token),
@@ -922,6 +1017,161 @@ def _joined(value: Any) -> str:
     """A value's texts as the one text the index reads (a value that is not text gives none)."""
     parts = _texts(value)
     return " ".join(parts) if parts else ""
+
+
+def _arm_texts(values: Sequence[Any]) -> list[str] | None:
+    """The one text each value gives the index (``_joined``), or None when a value is not text: the
+    postings of an arm are a function of its ids and these texts alone (``Postings.attempt``)."""
+    out: list[str] = []
+    for value in values:
+        if value is not None and not isinstance(value, str) and _texts(value) is None:
+            return None
+        out.append(_joined(value))
+    return out
+
+
+_LEN = struct.Struct("<I")
+
+
+class Ahead:
+    """A region's keyword arms built and saved before any walker asks for them (``tiles_build``'s hook), so
+    a walker's first search on the region maps each arm from its file instead of building it.
+
+    ``add`` takes each member as the tile build streams it past (its label and visible properties) and
+    spools the one text each search property gives the index (``_joined``) to a file of its label under
+    ``spool``. ``finish`` then reads one label back at a time, puts its members in id order and builds and
+    saves each arm (``postings_store.Folder.ahead``), from the very ids and texts a walker's plain index holds
+    when it hides nothing the source does not. When the walker hides more (a fence, a withdrawal, a
+    lifecycle mask), its rows give another key and it builds its own arm: a file saved here is only ever
+    found by an index holding the rows it was built from. An arm with a value that is not text is never
+    saved, as in the walker. Nothing here can fail the tile build: a spool that cannot be written stops
+    spooling, and ``finish`` saves nothing for it."""
+
+    def __init__(self, scope: CompiledScope, folder: postings_store.Folder, spool: Path) -> None:
+        self._scope = scope
+        self.folder = folder
+        self._spool = spool
+        self._files: dict[str, Any] = {}
+        self._odd: set[tuple[str, str]] = set()  # arms with a value that is not text: never saved
+        self.broken: str | None = None
+
+    def add(self, label: str, node_id: str, props: Mapping[str, Any]) -> None:
+        """Spool one member's texts (its id, then one text per search property of ``label``)."""
+        if self.broken is not None:
+            return
+        names = self._scope.search_props(label)
+        if not names:
+            return
+        texts = [node_id]
+        for prop in names:
+            value = props.get(prop)
+            if value is not None and not isinstance(value, str) and _texts(value) is None:
+                self._odd.add((label, prop))
+            texts.append(_joined(value))
+        record = b"".join(
+            _LEN.pack(len(b)) + b for b in (text.encode("utf-8", "surrogatepass") for text in texts)
+        )
+        try:
+            f = self._files.get(label)
+            if f is None:
+                f = self._files[label] = open(self._spool / f"{label}.spool", "wb")  # noqa: SIM115
+            f.write(record)
+        except OSError as e:
+            self.broken = f"the spool could not be written: {e.strerror or e}"
+            self.close()
+
+    def finish(self, say: Callable[[str], None]) -> dict[str, Any]:
+        """Build and save every spooled arm, one at a time, then prune the folder (never an arm saved or
+        kept here). What it did: the folder, the labels, how many arms were saved, kept (already there),
+        left to Relate (``fallback``) or not written (``unsaved``), and each file's size in bytes."""
+        out: dict[str, Any] = {
+            "folder": str(self.folder.root),
+            "labels": [],
+            "arms": 0,
+            "members": 0,
+            "saved": 0,
+            "kept": 0,
+            "fallback": 0,
+            "unsaved": 0,
+            "bytes": 0,
+            "files": {},
+        }
+        if self.broken is not None:
+            out["error"] = self.broken
+            say(f"index: nothing saved ({self.broken})")
+            return out
+        for f in self._files.values():
+            f.close()
+        keys: set[str] = set()
+        for label in sorted(self._files):
+            self._finish_label(label, out, keys, say)
+        self.folder.prune(keep=keys)
+        return out
+
+    def _finish_label(
+        self, label: str, out: dict[str, Any], keys: set[str], say: Callable[[str], None]
+    ) -> None:
+        """Build and save ``label``'s arms from its spool, in id order, one arm at a time."""
+        names = self._scope.search_props(label)
+        ids, cols = _read_spool(self._spool / f"{label}.spool", 1 + len(names))
+        out["labels"].append(label)
+        out["members"] += len(ids)
+        for prop, texts in zip(names, cols, strict=True):
+            out["arms"] += 1
+            clock = time.perf_counter()
+            if (label, prop) in self._odd:
+                outcome = "fallback"
+            else:
+                key = postings_store.key(label, prop, ids, texts)
+
+                def build(texts: list[str] = texts) -> postings_store.Arrays | None:
+                    built = Postings.attempt(ids, texts)
+                    return built.arrays() if isinstance(built, Postings) else None
+
+                outcome = self.folder.ahead(key, label, prop, build)
+                if outcome in ("saved", "kept"):
+                    keys.add(key)
+                    size = self.folder.path(key).stat().st_size
+                    out["files"][f"{label}.{prop}"] = size
+                    out["bytes"] += size
+            out[outcome] += 1
+            say(f"index {label}.{prop}: {outcome} in {time.perf_counter() - clock:.2f} s")
+        (self._spool / f"{label}.spool").unlink()
+
+    def close(self) -> None:
+        """Close and delete the spool (the folder of saved postings is kept)."""
+        for f in self._files.values():
+            with contextlib.suppress(OSError):
+                f.close()
+        self._files = {}
+        shutil.rmtree(self._spool, ignore_errors=True)
+
+
+def _read_spool(path: Path, width: int) -> tuple[list[str], list[list[str]]]:
+    """A label's spooled members in id order: their ids, and one list of texts per search property."""
+    cols: list[list[str]] = [[] for _ in range(width)]
+    size = _LEN.size
+    with path.open("rb") as f:
+        rest = b""
+        col = 0
+        while chunk := f.read(1 << 23):
+            buf = rest + chunk if rest else chunk
+            pos, end = 0, len(buf)
+            while pos + size <= end:
+                (n,) = _LEN.unpack_from(buf, pos)
+                if pos + size + n > end:
+                    break
+                cols[col].append(buf[pos + size : pos + size + n].decode("utf-8", "surrogatepass"))
+                col = (col + 1) % width
+                pos += size + n
+            rest = buf[pos:]
+    if rest or col or len({len(c) for c in cols}) > 1:
+        raise ValueError(f"the spool {path.name} is torn")
+    ids = cols[0]
+    order = sorted(range(len(ids)), key=ids.__getitem__)
+    if any(i != k for k, i in enumerate(order)):
+        cols = [[c[i] for i in order] for c in cols]
+    return cols[0], cols[1:]
 
 
 def _by_term(
