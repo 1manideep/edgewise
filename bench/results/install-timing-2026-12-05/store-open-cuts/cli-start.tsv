@@ -1,0 +1,181 @@
+run	command	seconds
+base-7a7ea66-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.025
+base-7a7ea66-1	edgewise --help	0.619
+base-7a7ea66-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.097
+base-7a7ea66-1	edgewise --help	0.546
+base-7a7ea66-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.033
+base-7a7ea66-1	edgewise --help	0.537
+base-7a7ea66-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.016
+base-7a7ea66-1	edgewise --help	0.534
+base-7a7ea66-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.069
+base-7a7ea66-1	edgewise --help	0.574
+opens-751876e-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.046
+opens-751876e-1	edgewise --help	0.673
+opens-751876e-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.077
+opens-751876e-1	edgewise --help	0.604
+opens-751876e-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.125
+opens-751876e-1	edgewise --help	0.605
+opens-751876e-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.056
+opens-751876e-1	edgewise --help	0.717
+opens-751876e-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.067
+opens-751876e-1	edgewise --help	0.57
+opens-model-6e73afb-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.035
+opens-model-6e73afb-1	edgewise --help	0.629
+opens-model-6e73afb-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.018
+opens-model-6e73afb-1	edgewise --help	0.539
+opens-model-6e73afb-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.022
+opens-model-6e73afb-1	edgewise --help	0.54
+opens-model-6e73afb-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.019
+opens-model-6e73afb-1	edgewise --help	0.542
+opens-model-6e73afb-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.024
+opens-model-6e73afb-1	edgewise --help	0.54
+opens-model-cli-7e3e088-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.792
+opens-model-cli-7e3e088-1	edgewise --help	0.39
+opens-model-cli-7e3e088-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.795
+opens-model-cli-7e3e088-1	edgewise --help	0.307
+opens-model-cli-7e3e088-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.792
+opens-model-cli-7e3e088-1	edgewise --help	0.304
+opens-model-cli-7e3e088-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.783
+opens-model-cli-7e3e088-1	edgewise --help	0.359
+opens-model-cli-7e3e088-1	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.796
+opens-model-cli-7e3e088-1	edgewise --help	0.31
+opens-model-cli-7e3e088-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.79
+opens-model-cli-7e3e088-2	edgewise --help	0.395
+opens-model-cli-7e3e088-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.782
+opens-model-cli-7e3e088-2	edgewise --help	0.308
+opens-model-cli-7e3e088-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.786
+opens-model-cli-7e3e088-2	edgewise --help	0.307
+opens-model-cli-7e3e088-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.792
+opens-model-cli-7e3e088-2	edgewise --help	0.307
+opens-model-cli-7e3e088-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.783
+opens-model-cli-7e3e088-2	edgewise --help	0.306
+opens-model-6e73afb-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.024
+opens-model-6e73afb-2	edgewise --help	0.618
+opens-model-6e73afb-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.013
+opens-model-6e73afb-2	edgewise --help	0.554
+opens-model-6e73afb-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.048
+opens-model-6e73afb-2	edgewise --help	0.543
+opens-model-6e73afb-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.01
+opens-model-6e73afb-2	edgewise --help	0.543
+opens-model-6e73afb-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.024
+opens-model-6e73afb-2	edgewise --help	0.534
+opens-751876e-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.06
+opens-751876e-2	edgewise --help	0.613
+opens-751876e-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.006
+opens-751876e-2	edgewise --help	0.528
+opens-751876e-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.005
+opens-751876e-2	edgewise --help	0.526
+opens-751876e-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.014
+opens-751876e-2	edgewise --help	0.525
+opens-751876e-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.018
+opens-751876e-2	edgewise --help	0.526
+base-7a7ea66-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.017
+base-7a7ea66-2	edgewise --help	0.614
+base-7a7ea66-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.012
+base-7a7ea66-2	edgewise --help	0.531
+base-7a7ea66-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.012
+base-7a7ea66-2	edgewise --help	0.531
+base-7a7ea66-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.019
+base-7a7ea66-2	edgewise --help	0.532
+base-7a7ea66-2	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.011
+base-7a7ea66-2	edgewise --help	0.531
+base-7a7ea66-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.036
+base-7a7ea66-3	edgewise --help	0.618
+base-7a7ea66-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.012
+base-7a7ea66-3	edgewise --help	0.535
+base-7a7ea66-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.023
+base-7a7ea66-3	edgewise --help	0.539
+base-7a7ea66-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.011
+base-7a7ea66-3	edgewise --help	0.531
+base-7a7ea66-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.009
+base-7a7ea66-3	edgewise --help	0.532
+opens-751876e-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.031
+opens-751876e-3	edgewise --help	0.621
+opens-751876e-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.014
+opens-751876e-3	edgewise --help	0.534
+opens-751876e-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.015
+opens-751876e-3	edgewise --help	0.532
+opens-751876e-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.022
+opens-751876e-3	edgewise --help	0.535
+opens-751876e-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.014
+opens-751876e-3	edgewise --help	0.531
+opens-model-6e73afb-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.03
+opens-model-6e73afb-3	edgewise --help	0.617
+opens-model-6e73afb-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.016
+opens-model-6e73afb-3	edgewise --help	0.532
+opens-model-6e73afb-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.01
+opens-model-6e73afb-3	edgewise --help	0.534
+opens-model-6e73afb-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.012
+opens-model-6e73afb-3	edgewise --help	0.531
+opens-model-6e73afb-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.022
+opens-model-6e73afb-3	edgewise --help	0.533
+opens-model-cli-7e3e088-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.804
+opens-model-cli-7e3e088-3	edgewise --help	0.394
+opens-model-cli-7e3e088-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.79
+opens-model-cli-7e3e088-3	edgewise --help	0.308
+opens-model-cli-7e3e088-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.79
+opens-model-cli-7e3e088-3	edgewise --help	0.307
+opens-model-cli-7e3e088-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.787
+opens-model-cli-7e3e088-3	edgewise --help	0.307
+opens-model-cli-7e3e088-3	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.787
+opens-model-cli-7e3e088-3	edgewise --help	0.306
+base-7a7ea66-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.027
+base-7a7ea66-4	edgewise --help	0.617
+base-7a7ea66-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.02
+base-7a7ea66-4	edgewise --help	0.532
+base-7a7ea66-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.022
+base-7a7ea66-4	edgewise --help	0.533
+base-7a7ea66-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.016
+base-7a7ea66-4	edgewise --help	0.532
+base-7a7ea66-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.022
+base-7a7ea66-4	edgewise --help	0.534
+lane-sp-207b6d5-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.799
+lane-sp-207b6d5-4	edgewise --help	0.396
+lane-sp-207b6d5-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.789
+lane-sp-207b6d5-4	edgewise --help	0.306
+lane-sp-207b6d5-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.796
+lane-sp-207b6d5-4	edgewise --help	0.31
+lane-sp-207b6d5-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.796
+lane-sp-207b6d5-4	edgewise --help	0.306
+lane-sp-207b6d5-4	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.788
+lane-sp-207b6d5-4	edgewise --help	0.307
+lane-sp-207b6d5-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.833
+lane-sp-207b6d5-5	edgewise --help	0.393
+lane-sp-207b6d5-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.795
+lane-sp-207b6d5-5	edgewise --help	0.31
+lane-sp-207b6d5-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.794
+lane-sp-207b6d5-5	edgewise --help	0.308
+lane-sp-207b6d5-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.794
+lane-sp-207b6d5-5	edgewise --help	0.308
+lane-sp-207b6d5-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.794
+lane-sp-207b6d5-5	edgewise --help	0.307
+base-7a7ea66-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.028
+base-7a7ea66-5	edgewise --help	0.618
+base-7a7ea66-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.012
+base-7a7ea66-5	edgewise --help	0.534
+base-7a7ea66-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.024
+base-7a7ea66-5	edgewise --help	0.534
+base-7a7ea66-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.014
+base-7a7ea66-5	edgewise --help	0.545
+base-7a7ea66-5	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.017
+base-7a7ea66-5	edgewise --help	0.533
+base-7a7ea66-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.029
+base-7a7ea66-6	edgewise --help	0.631
+base-7a7ea66-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.022
+base-7a7ea66-6	edgewise --help	0.534
+base-7a7ea66-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.018
+base-7a7ea66-6	edgewise --help	0.532
+base-7a7ea66-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.02
+base-7a7ea66-6	edgewise --help	0.534
+base-7a7ea66-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	1.017
+base-7a7ea66-6	edgewise --help	0.532
+lane-sp-207b6d5-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.8
+lane-sp-207b6d5-6	edgewise --help	0.394
+lane-sp-207b6d5-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.799
+lane-sp-207b6d5-6	edgewise --help	0.31
+lane-sp-207b6d5-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.787
+lane-sp-207b6d5-6	edgewise --help	0.308
+lane-sp-207b6d5-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.793
+lane-sp-207b6d5-6	edgewise --help	0.308
+lane-sp-207b6d5-6	edgewise who-can-see --store data/demo-v2.rl Project:LDR	0.799
+lane-sp-207b6d5-6	edgewise --help	0.306

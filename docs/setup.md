@@ -63,6 +63,8 @@ From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, 
 | **total** | **67.8 s** | **74.6 s** |
 | a later `edgewise demo`, to both links answering | 5.4 s | 5.4 s |
 
+Later on Dec 5, fewer store opens took the seeding and regions step from 6.8 s to 5.1 s and a later start from 5.4 s to 4.7 s (medians of 6 and 3 fresh-clone runs with uv, interleaved with the code the table measured; [store-open-cuts](../bench/results/install-timing-2026-12-05/store-open-cuts/report.md)). The total moves by less than the network does: in those runs the install alone took 3.3 s to 430 s.
+
 uv's first `edgewise demo` takes about 3 s longer to reach the download than pip's: pip compiles Python's bytecode inside its install, uv leaves it to the first run. `uv pip install --compile-bytecode -e .` moved about 1 s of it into a 1 s longer install, so the total did not change (two pairs of runs).
 
 On a slower network the downloads grow: about 64 MB of wheels and the 64 MB model, plus, for uv, a 24 MiB Python when none is found. At 10 Mbit/s the wheels and the model alone take about 1 min 45 s (estimated from their sizes), against about 10 s here. The model download stops after 3 minutes and says so; below about 3 Mbit/s, set `EDGEWISE_MODEL_TIMEOUT` to more seconds (for example `EDGEWISE_MODEL_TIMEOUT=900 edgewise demo`).
