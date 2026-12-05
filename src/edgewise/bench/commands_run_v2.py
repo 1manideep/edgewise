@@ -12,8 +12,10 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from .arm_relate import DEFAULT_TOOLS
-
+# arm_relate.DEFAULT_TOOLS (a test holds them equal). Importing arm_relate here imported the MCP client
+# and the bench arms with it on every ``edgewise`` command, because the CLI registers these commands at
+# start: about 0.25 s of each start. The commands import what they run when they run.
+DEFAULT_TOOLS = Path(".bench-tools")
 QUESTION_SETS = {
     "dev": Path("bench/v2/questions-dev.toml"),
     "test": Path("bench/v2/questions-test.toml"),

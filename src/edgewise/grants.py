@@ -90,7 +90,7 @@ from ratchet_core import (
 from . import audit, durable, provenance
 from .agent_text import QUESTION_LABEL, TEXT_LABEL, derive, question_hash, text_digest
 from .audit import SharedAuditSink
-from .scope import Scope, narrowing_problem
+from .scope import CompiledScope, Scope, narrowing_problem
 
 TOOLS = ("find", "walk", "path", "answer", "why")
 BRIEF_TOOL = "brief"
@@ -873,30 +873,69 @@ def grant_for_store(
     ``write`` adds ``remember``; ``brief`` adds ``brief``; ``propose`` adds ``propose``. The region is
     computed with ``home``, whose marks and rules a ``[region.select]`` reading tags, badges or ``ids
     from`` files needs (without them ``region.compute`` refuses such a selection)."""
-    from .region import ensure
+    wanted = GrantRequest(agent, scope_path, ttl_seconds, human, write=write, brief=brief, propose=propose)
+    return grants_for_store(home, store_path, [wanted], save=save)[0]
+
+
+@dataclass(frozen=True)
+class GrantRequest:
+    """One grant for ``grants_for_store``: the arguments ``grant_for_store`` takes for it."""
+
+    agent: str
+    scope_path: str | Path
+    ttl_seconds: float
+    human: str = "owner"
+    write: bool = False
+    brief: bool = False
+    propose: bool = False
+
+
+def grants_for_store(
+    home: Home, store_path: str | Path, wanted: Sequence[GrantRequest], *, save: bool = True
+) -> list[Grant]:
+    """``grant_for_store`` for each request, in order, on one store: each grant binds and is checked
+    exactly as that one's is.
+
+    Opening a store costs Relate about 0.6 s on world v2's, so the store is opened once, read-only, to
+    read its id, check every scope against its schema and find each region that is missing, stored for
+    another rule, or shows an item a fence now keeps out: the test ``region.ensure`` makes before it
+    writes. Only those regions go through ``region.ensure``, which opens the store again to write them
+    (and checks again first). A stored region that passes is left alone, as ``region.ensure`` leaves it.
+    Every scope file is read and checked before a region is written or a grant issued, so a bad one
+    issues none."""
+    from .region import _shows_fenced, ensure, load
     from .scope import compile_scope
     from .store import Store
 
-    text = Path(scope_path).read_text(encoding="utf-8")
-    scope = Scope.from_toml(text)
+    texts = [Path(w.scope_path).read_text(encoding="utf-8") for w in wanted]
+    scopes = [Scope.from_toml(text) for text in texts]
     with Store.open(store_path, read_only=True) as store:
-        compiled = compile_scope(scope, store.schema)
         store_id = store.meta.store_id
-    ensure(store_path, compiled, home=home)
-    if not home.agent_path(agent).exists():
-        new_agent(home, agent)
-    grant = issue_grant(
-        home,
-        store_id=store_id,
-        agent=agent,
-        scope=scope,
-        scope_toml=text,
-        ttl_seconds=ttl_seconds,
-        human=human,
-        write=write,
-        brief=brief,
-        propose=propose,
-    )
-    if save:
-        save_grant(home, grant)
-    return grant
+        compiled = [compile_scope(scope, store.schema) for scope in scopes]
+        due: dict[str, CompiledScope] = {}
+        for c in compiled:
+            found = load(store, c.region_id)
+            if found is None or found.rule_digest != c.rule_digest or _shows_fenced(store, c):
+                due.setdefault(c.region_id, c)
+    for c in due.values():
+        ensure(store_path, c, home=home)
+    grants: list[Grant] = []
+    for w, scope, text in zip(wanted, scopes, texts, strict=True):
+        if not home.agent_path(w.agent).exists():
+            new_agent(home, w.agent)
+        grant = issue_grant(
+            home,
+            store_id=store_id,
+            agent=w.agent,
+            scope=scope,
+            scope_toml=text,
+            ttl_seconds=w.ttl_seconds,
+            human=w.human,
+            write=w.write,
+            brief=w.brief,
+            propose=w.propose,
+        )
+        if save:
+            save_grant(home, grant)
+        grants.append(grant)
+    return grants

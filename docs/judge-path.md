@@ -107,6 +107,8 @@ about 0.5 s more, and storing the seven regions opened it 14 times. What changed
 about 5 s of it transfer), the install (5 to 6 s), seeding (5 s: the store is opened 7 times, 6 of them by the two
 demo grants in `grants.py` and the agents' sessions in `walker.py`) and serving (about 3.7 s, 2 opens in `hosted.py`).
 
+**Later on Dec 5: fewer store opens.** Three more changes, measured the same way (uv, stock Mac, cold), the variants interleaved with `7a7ea66`, the order reversed every other round. Grants check their scopes and regions in one read of the store, the demo issues its two grants together, and the regions check also reads the store id (`grants.py`, `demo/seed.py`): store opens 13 to 9 on a first run, 6 to 5 on a later start. Seeding and the regions went from 6.78 s (6 runs, 6.7 to 7.0) to **5.10 s** (3 runs, 5.1 to 5.2), a later start from 5.40 s (5.1 to 5.8) to **4.70 s**; serving did not change (3.7 to 3.8 s). The CLI no longer imports the MCP client at start: `edgewise who-can-see` 1.02 s to 0.80 s, `edgewise --help` 0.53 s to 0.31 s; the demo imports it anyway to serve, so the demo does not change. `edgewise demo generate --world v2` now embeds ahead of the store as the demo's build does: 53.8 s to 38.1 s (medians of 3 interleaved builds), the same graph digest. One loaded model shared per process was tried and not taken: no difference measured (6.76 s against 6.71 s for a first start in one process). PyPI stalled in some of these runs (install 3.3 s to 430 s), so their totals measure the network; every run and what is left is in [store-open-cuts](../bench/results/install-timing-2026-12-05/store-open-cuts/report.md).
+
 **The README's "6 min 32 s of `pip install`"** came from the Dec 2 run below, which kept no per-line log, so
 where it went cannot be read off. The same command, cold, took 23.4 s and 20.7 s today. Read off pip's own
 output in the 23.4 s run: 0.4 s to read the project, 2.9 s for the build backend and the package's metadata,
@@ -114,11 +116,19 @@ output in the 23.4 s run: 0.4 s to read the project, 2.9 s for the build backend
 bytecode; nothing was built from source. Only the download can grow by minutes, so the likely cause was the
 network on Dec 2, not the package.
 
+**Linux, one run each.** The README's lines word for word on a Debian 13 x86_64 virtual machine (16 vCPU,
+62 GiB, a datacenter network), each run with a new, empty `HOME`, at `7a7ea66`: the code the "after" runs
+above measured, before the store-open cuts made later the same day. Clone to both MCP links answering: 54.9 s and
+54.3 s with uv fetching Python 3.13, 52.9 s with the system's 3.13, 71.7 s with pip; a second start 11.0 s.
+The build took 22 to 23 s; seeding (9.8 s) and the regions (3.4 s) about twice the Mac's. Every package
+was a prebuilt wheel, the digest check passed, both links gave the README's answers, nothing warned
+([linux/](../bench/results/install-timing-2026-12-05/linux/report.md)).
+
 **Not measured.** A slower network: about 64 MB of wheels and the 64 MB model take about 1 min 45 s at
 10 Mbit/s (estimated from the sizes; uv's Python adds 24.4 MiB when none is found), against about 10 s of
 transfer here, and the model download is cancelled after 180 s, which a line below about 3 Mbit/s would hit
-(`EDGEWISE_MODEL_TIMEOUT` raises it; the message says so). Linux and Windows: no Linux machine or container was
-used; the dependencies were resolved for x86_64 and aarch64 Linux, x86_64 Windows and both Mac architectures
+(`EDGEWISE_MODEL_TIMEOUT` raises it; the message says so). Windows, aarch64 Linux and musl: no machine or
+container was used; the dependencies were resolved for x86_64 and aarch64 Linux, x86_64 Windows and both Mac architectures
 with `uv pip compile --python-platform` and their wheels looked up on PyPI. Linux needs glibc 2.28 or newer
 (ONNX Runtime) and has no musl wheels; native Windows resolves, but `edgewise` imports `fcntl` at start, so on
 Windows it runs only in WSL; Intel Macs and macOS 13 get ONNX Runtime 1.23.2, and with Python 3.13 nothing

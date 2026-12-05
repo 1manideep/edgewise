@@ -1926,28 +1926,40 @@ def _demo_file_missing(e: FileNotFoundError) -> NoReturn:
 def _demo_ready(the_world: World, path: Path, h: Home) -> Any:
     """Seed the demo's agents on first run, make sure their grants (and the regions the README grants
     from) are there, and return the app to serve."""
-    from .demo.seed import ensure_grants, seed, store_regions
+    from .demo.seed import ensure_grants, regions_due, seed, store_regions
     from .demo.worlds import clock
     from .hosted import host_app
 
+    # The regions still to store are found first: that read of the store also gives its id, which the
+    # seeding needs, so a later start opens world v2's store (about 0.6 s each) once for both.
+    folder = shipped(the_world.grant_scopes) if the_world.grant_scopes is not None else None
+    due: list[Path] | None = None
+    unstored: Exception | None = None
+    if folder is not None:
+        try:
+            due = regions_due(path, folder)
+        except (RegionError, StoreError, ScopeError, OSError) as e:
+            unstored = e
     started = time.monotonic()
     sessions = seed(h, path, the_world)
     if sessions:
         took = time.monotonic() - started
         _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
     grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
-    if the_world.grant_scopes is not None:
-        folder = shipped(the_world.grant_scopes)
-        try:
-            stored = store_regions(h, path, folder)
-        except (RegionError, StoreError, ScopeError, OSError) as e:
-            _say(f"  The regions of {the_world.grant_scopes} were not stored ({e}).")
-        else:
-            if stored:
-                _say(
-                    f"Stored the regions of {len(stored)} scopes in {the_world.grant_scopes}, so grant issue "
-                    "on them works while the demo runs (first run only)."
-                )
+    if folder is not None:
+        stored: list[str] = []
+        if unstored is None:
+            try:
+                stored = store_regions(h, path, folder, due)
+            except (RegionError, StoreError, ScopeError, OSError) as e:
+                unstored = e
+        if unstored is not None:
+            _say(f"  The regions of {the_world.grant_scopes} were not stored ({unstored}).")
+        elif stored:
+            _say(
+                f"Stored the regions of {len(stored)} scopes in {the_world.grant_scopes}, so grant issue "
+                "on them works while the demo runs (first run only)."
+            )
     links = {
         name: h.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
         for name, agent in the_world.links.items()

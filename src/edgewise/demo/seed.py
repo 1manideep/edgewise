@@ -14,7 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from .. import audit
-from ..grants import Grant, GrantError, Home, grant_for_store, grant_status, list_grants
+from ..grants import Grant, GrantError, GrantRequest, Home, grant_status, grants_for_store, list_grants
 from ..resources import shipped
 from ..scope import CompiledScope, Scope
 from ..store import Store
@@ -31,53 +31,105 @@ REFUSED = "I can't see that with this grant."
 _STORE_IDS: dict[tuple[str, int, int], str] = {}
 
 
+def _stat_key(store: Path) -> tuple[str, int, int] | None:
+    """What ``store_id_of`` keys a store's id by: its resolved path, size and modification time."""
+    path = Path(store).resolve()
+    stat = path.stat() if path.is_file() else None
+    return (str(path), stat.st_size, stat.st_mtime_ns) if stat is not None else None
+
+
 def store_id_of(store: Path) -> str:
     """The id a store records. Opening world v2 takes Relate about 0.6 s and a demo start asks twice
     (to seed, then to serve), so the id is kept per file for as long as the file is unchanged: same
     path, same size, same modification time."""
-    path = Path(store).resolve()
-    stat = path.stat() if path.is_file() else None
-    key = (str(path), stat.st_size, stat.st_mtime_ns) if stat is not None else None
+    key = _stat_key(store)
     if key is not None and key in _STORE_IDS:
         return _STORE_IDS[key]
-    with Store.open(path, read_only=True) as st:  # a missing store: Store.open's own "no such store"
+    with Store.open(Path(store).resolve(), read_only=True) as st:  # a missing store: "no such store"
         store_id = st.meta.store_id
     if key is not None:
         _STORE_IDS[key] = store_id
     return store_id
 
 
+def _holds_any(home: Home, agent: str, scope_id: str) -> bool:
+    """Whether ``home`` holds a grant file of ``agent`` for ``scope_id`` on any store. A grant's file is
+    named for its agent, scope and store (``Home.grant_path``), so with none, no grant of the agent's on
+    this store can be reused, whatever the store's id."""
+    folder = home.root / "grants"
+    prefix = f"{agent}.{scope_id}."
+    return folder.is_dir() and any(
+        f.name.startswith(prefix) and f.name.endswith(".token") for f in folder.iterdir()
+    )
+
+
 def ensure_grants(
     home: Home, store: Path, scopes: Path | Mapping[str, Path], ttl_seconds: float = 8 * 3600
 ) -> dict[str, Grant]:
     """An active grant per demo agent, reused while it lasts. ``scopes`` maps each agent to its scope
-    file, or is the folder that holds world v1's scope files."""
+    file, or is the folder that holds world v1's scope files.
+
+    The grants that are due are issued together (``grants_for_store``: one read of the store for all of
+    them). On a first run no agent holds a grant file at all, so the store's id is not read on its own
+    first: the grants carry it, and it is kept for ``store_id_of`` when the file did not change while
+    they were issued."""
     files = (
         {agent: scopes / f"{scope}.toml" for agent, scope in AGENTS.items()}
         if isinstance(scopes, Path)
         else scopes
     )
+    scope_ids = {agent: Scope.load(scope_file).id for agent, scope_file in files.items()}
     grants: dict[str, Grant] = {}
-    store_id = store_id_of(store)
-    for agent, scope_file in files.items():
-        path = home.grant_path(agent, Scope.load(scope_file).id, store_id)
-        if path.exists():
+    if any(_holds_any(home, agent, scope_ids[agent]) for agent in files):
+        store_id = store_id_of(store)
+        for agent in files:
+            path = home.grant_path(agent, scope_ids[agent], store_id)
+            if path.exists():
+                try:
+                    existing = Grant.load(path)
+                    if grant_status(home, existing) == "active":
+                        grants[agent] = existing
+                except GrantError:
+                    pass
+    due = [agent for agent in files if agent not in grants]
+    if due:
+        before = _stat_key(store)
+        wanted = [GrantRequest(agent, files[agent], ttl_seconds) for agent in due]
+        issued = grants_for_store(home, store, wanted)
+        grants.update(zip(due, issued, strict=True))
+        if before is not None and _stat_key(store) == before:
+            _STORE_IDS[before] = issued[0].store_id
+    return {agent: grants[agent] for agent in files}
+
+
+def regions_due(store: Path, folder: Path) -> list[Path]:
+    """The scope files in ``folder`` that fit the store and whose region is not stored yet (or no longer
+    matches its rule, or holds an item a fence keeps out), found in one read-only session. A scope file
+    written for another schema is passed over. The store's id is read in the same session and kept for
+    ``store_id_of`` (when the file did not change meanwhile), so a later demo start, which needs both,
+    opens world v2's store once for them, not twice."""
+    from ..scope import ScopeError, compile_scope
+
+    before = _stat_key(store)
+    due: list[Path] = []
+    with Store.open(store, read_only=True) as st:
+        store_id = st.meta.store_id
+        for file in sorted(folder.glob("*.toml")):
             try:
-                existing = Grant.load(path)
-                if grant_status(home, existing) == "active":
-                    grants[agent] = existing
-                    continue
-            except GrantError:
-                pass
-        grants[agent] = grant_for_store(
-            home, store, agent=agent, scope_path=scope_file, ttl_seconds=ttl_seconds
-        )
-    return grants
+                compiled = compile_scope(Scope.load(file), st.schema)
+            except ScopeError:
+                continue
+            if not _region_current(st, compiled):
+                due.append(file)
+    if before is not None and _stat_key(store) == before:
+        _STORE_IDS[before] = store_id
+    return due
 
 
-def store_regions(home: Home, store: Path, folder: Path) -> list[str]:
+def store_regions(home: Home, store: Path, folder: Path, due: list[Path] | None = None) -> list[str]:
     """Store the region of each scope file in ``folder`` that fits the store and is not stored yet (or no
-    longer matches its rule), and return the ids of the regions written.
+    longer matches its rule), and return the ids of the regions written. ``due`` is what
+    ``regions_due`` found, when the caller looked first.
 
     ``edgewise grant issue`` writes a scope's region into the store the first time, and a running server
     holds the store, so a grant on a new scope could not be issued while the demo serves. Stored here,
@@ -89,17 +141,9 @@ def store_regions(home: Home, store: Path, folder: Path) -> list[str]:
     read-only session and every missing region written in one writer session (``region.add``), not a
     read and a write session per scope: 2 opens instead of 14 on a first run, 1 instead of 7 later."""
     from ..region import add
-    from ..scope import ScopeError, compile_scope
 
-    due: list[Path] = []
-    with Store.open(store, read_only=True) as st:
-        for file in sorted(folder.glob("*.toml")):
-            try:
-                compiled = compile_scope(Scope.load(file), st.schema)
-            except ScopeError:
-                continue
-            if not _region_current(st, compiled):
-                due.append(file)
+    if due is None:
+        due = regions_due(store, folder)
     if not due:
         return []
     return [a.region.id for a in add(store, due, home=home) if a.written and a.region is not None]
