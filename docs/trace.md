@@ -531,14 +531,14 @@ s = None
 try:
     s = self._resolve(session, client)
     result = work(s)
-except EdgewiseError as e:          # a refused call leaves no trace
+except EdgewiseError as e:  # a refused call leaves no trace
     self._rec = trace.OFF
     self._receipt(tool, s, None, str(e))
     raise
 ...
-rec.bind(s.id, len(s.steps))        # after work(s), before the receipt
+rec.bind(s.id, len(s.steps))  # after work(s), before the receipt
 done = rec.finish(s.steps[-1].nodes)
-self._guard_drops += done.dropped   # the receipt's REGION_GUARD alarm
+self._guard_drops += done.dropped  # the receipt's REGION_GUARD alarm
 self._rec = trace.OFF
 self._receipt(tool, s, s.steps[-1], None)
 ```
@@ -619,10 +619,10 @@ travels (the open tile set holds `rec` for the call, set by `Edgewise._run`).
 ### Lane G2: routes
 
 ```python
-traces = walker.tracer.log.traces(session_id)               # list[Trace], the last 64
+traces = walker.tracer.log.traces(session_id)  # list[Trace], the last 64
 owner_json = [t.to_dict("owner") for t in traces]
-link_json = [t.to_dict("link") for t in traces if t.agent == grant.agent]   # and the session is the grant's
-stop = walker.tracer.log.subscribe(lambda t: push_event(t.to_dict("owner")))   # /api/events
+link_json = [t.to_dict("link") for t in traces if t.agent == grant.agent]  # and the session is the grant's
+stop = walker.tracer.log.subscribe(lambda t: push_event(t.to_dict("owner")))  # /api/events
 ```
 
 The owner sees every session. A link's view sees only its own grant's sessions, matched by agent, scope and

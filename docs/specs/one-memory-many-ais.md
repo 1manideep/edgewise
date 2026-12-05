@@ -349,7 +349,7 @@ A share is a Ratchet token, issued with the store's broker secret like a grant, 
 ```python
 broker.issue(
     human_identity="owner",
-    primary_identity=load_agent(home, reader),        # sender-bound: only the reader's walker can use it
+    primary_identity=load_agent(home, reader),  # sender-bound: only the reader's walker can use it
     caveats=[
         tool_name_caveat("(read_notes)"),
         resource_caveat(re.escape(f"edgewise-memory://{store_id}")),

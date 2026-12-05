@@ -52,15 +52,19 @@ Open one handle per walker or brief session. Opening reads the file once, create
 ```python
 from edgewise import pathmem
 
-key = pathmem.derive_key(home.store_secret(store_id))          # once per store
+key = pathmem.derive_key(home.store_secret(store_id))  # once per store
 mem = pathmem.PathMemory.open(
-    home.root, agent, scope.region_id,
+    home.root,
+    agent,
+    scope.region_id,
     key=key,
     members_digest=region.members_digest,
-    live=pathmem.Alive(members, life.is_outdated),   # members: anything with `in` (RegionGraph.index, Walker.members)
-    life_digest=life.life_digest,                    # "" when there is no lifecycle view
-    known_tiles=tile_ids,                            # optional
-    settings=pathmem.MemorySettings(**memory_options),   # from edgewise.toml; enabled=False returns NO_MEMORY
+    live=pathmem.Alive(
+        members, life.is_outdated
+    ),  # members: anything with `in` (RegionGraph.index, Walker.members)
+    life_digest=life.life_digest,  # "" when there is no lifecycle view
+    known_tiles=tile_ids,  # optional
+    settings=pathmem.MemorySettings(**memory_options),  # from edgewise.toml; enabled=False returns NO_MEMORY
 )
 ```
 
@@ -88,9 +92,9 @@ Owner side (the CLI and UI; never an agent tool):
 
 ```python
 pathmem.proposals(home.root, region_id, key=key, members_digest=..., settings_of=..., edge_ok=...)
-pathmem.clear_agent(home.root, agent)            # edgewise memory clear <agent>; also on revoke
-pathmem.clear_region(home.root, region_id)       # region refresh or removal
-pathmem.retain_regions(home.root, agent, held)   # grant change: drop regions no longer held
+pathmem.clear_agent(home.root, agent)  # edgewise memory clear <agent>; also on revoke
+pathmem.clear_region(home.root, region_id)  # region refresh or removal
+pathmem.retain_regions(home.root, agent, held)  # grant change: drop regions no longer held
 ```
 
 `memory.promote`: `own` (default) gives the agent its own learned shortcut and lists it in `proposals`; `propose` lists it in `proposals` only and changes nothing for the agent; `off` does neither. A proposal is inert until the owner writes it into the rules.

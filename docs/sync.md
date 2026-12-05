@@ -69,7 +69,8 @@ clears the entry.
 
 ```python
 from edgewise.sync import read_withdrawn
-hidden = read_withdrawn(home, store_id)   # frozenset of node ids, e.g. {"Doc:diary/2026-12-01.md"}
+
+hidden = read_withdrawn(home, store_id)  # frozenset of node ids, e.g. {"Doc:diary/2026-12-01.md"}
 ```
 
 `read_withdrawn` raises `SyncError` for a list that is there but does not check out. A reader must treat
@@ -124,10 +125,11 @@ class FolderRules(Protocol):
     def place(self, rel_path: str, front_matter: Mapping[str, str]) -> Placement: ...
     def anchors(self) -> Iterable[tuple[str, Mapping[str, Any]]]: ...
 
+
 @dataclass(frozen=True)
 class Placement:
-    include: bool = True                      # False: read, then dropped; nothing links to it
-    edges: tuple[tuple[str, str], ...] = ()   # ("IN_PROJECT", "Project:team"): the note joins that region
+    include: bool = True  # False: read, then dropped; nothing links to it
+    edges: tuple[tuple[str, str], ...] = ()  # ("IN_PROJECT", "Project:team"): the note joins that region
 ```
 
 - `digest` changes whenever the rules change. A new digest forces a full rebuild (reason `rules`), because
@@ -205,8 +207,8 @@ watcher would only replace `scan_folder`.
 from edgewise.sync import Syncer
 
 with Syncer("~/Notes", "~/.edgewise-private/notes.rl", home=home, exclude=["Personal"]) as sync:
-    sync.wait_idle()              # block until the store matches the folder
-    sync.status()                 # {"busy", "pending", "withdrawn", "builds", "seq", "error", ...}
+    sync.wait_idle()  # block until the store matches the folder
+    sync.status()  # {"busy", "pending", "withdrawn", "builds", "seq", "error", ...}
 ```
 
 Options: `schema`, `embedder`, `rules`, `scopes`, `debounce` (2.0), `poll_interval` (0.5), `background`
