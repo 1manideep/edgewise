@@ -31,6 +31,7 @@ import json
 import os
 import re
 import textwrap
+import threading
 import time
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack, suppress
@@ -834,3 +835,45 @@ def test_a_quiet_call_opens_nothing_and_a_write_is_read_at_once(tmp_path: Path) 
     w.withdraw([X])  # a file of the home moves: the next call reads again
     assert tracker.current().stamp.withdrawn != settled.stamp.withdrawn
     assert tracker.reads == reads + 1
+
+
+# The events stream ---------------------------------------------------------------------------------------
+
+
+def _stream(client: TestClient, url: str) -> tuple[list[str], threading.Event]:
+    """Read ``url``'s event stream on a thread: the lines so far, and an event set when the server ends it."""
+    lines: list[str] = []
+    ended = threading.Event()
+
+    def read() -> None:
+        with suppress(Exception), client.stream("GET", url) as response:
+            for line in response.iter_lines():
+                lines.append(line)
+        ended.set()
+
+    threading.Thread(target=read, daemon=True).start()
+    deadline = time.monotonic() + 10
+    while "event: hello" not in lines and not ended.is_set() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert "event: hello" in lines, lines
+    return lines, ended
+
+
+@pytest.mark.parametrize("change", ["revoked", "re-pointed"])
+def test_a_link_stream_ends_when_its_link_stops_giving_its_grant(change: str, tmp_path: Path) -> None:
+    """The events stream outlives the request that opened it, so it asks again on every turn whether its
+    link still gives the grant it was opened under, and ends at once when it does not: every other page of
+    the link answers as a link that never was from then on."""
+    w = _world(tmp_path)
+    w.link("lnk", SCOPES / "open.toml")
+    s = Servers(w, walkers=False)
+    try:
+        _, ended = _stream(s.link, "/v/lnk/api/events")
+        assert not ended.wait(1.5)  # a live link's stream stays open
+        if change == "revoked":
+            revoke(w.home, w.tokens["lnk"])
+        else:
+            _repoint(w, s)
+        assert ended.wait(10), f"the stream went on after its link was {change}"
+    finally:
+        s.close()
