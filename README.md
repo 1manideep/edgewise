@@ -498,17 +498,20 @@ Reports: [pawl-sim-r3-2026-12-01](bench/results/pawl-sim-r3-2026-12-01/report.md
 
 ## At a million items
 
-Measured on Dec 4 on one cloud machine (16 vCPUs, 62 GB; other jobs ran at the same time, so the times run somewhat high) on three stores: world v2 grown to 1,000,744 items (939,558 in the crew's region), a Stack Exchange dump of 1,321,489 items (1,195,010 in one region), and 1,037,406 OpenAlex items. A store this size is served from tiles: slices of the region on disk, loaded as a walk needs them, with a 256 MB cache. Every brief and every search answer we compared was identical before and after these changes.
+Measured on Dec 4 on one cloud machine (16 vCPUs, 62 GB), in two sessions (in the first, other jobs ran at the same time, so its times run somewhat high), on three stores: world v2 grown to 1,000,744 items (939,558 in the crew's region), a Stack Exchange dump of 1,321,489 items (1,195,010 in one region), and 1,037,406 OpenAlex items. A store this size is served from tiles: slices of the region on disk, loaded as a walk needs them, with a 256 MB cache. Every brief and every search answer we compared was identical before and after these changes.
 
 | At 1M items | Before | Now |
 |---|---|---|
-| Keyword search (`find`), a repeat call, median of 12 questions (OpenAlex) | 72 s | 68 ms |
-| The slowest Stack Exchange question | 224 s first time, 196 s after | 7.5 s first time, 31 ms after |
+| Keyword search (`find`), a repeat call, median of 12 questions (OpenAlex) | 72 s | 67 ms |
+| The first keyword search in a new process, with the search index saved (OpenAlex / Stack Exchange) | 229 s / 220 s | 50 s / 59 s |
+| 45 Stack Exchange questions, the slowest | 224 s first time, 196 s after | 2.0 s first time, 0.35 s after |
+| Three hub questions on world v2, the slowest, first time | 26 s | 5.3 s |
 | Three hub questions on world v2, asked again | 1.2 to 57 s | 5 to 51 ms |
-| 30 dev questions on world v2, median | 334 ms first time, 317 ms after | 194 ms first time, 5.3 ms after |
+| 30 dev questions on world v2, median | 334 ms first time, 317 ms after | 124 ms first time, 4.3 ms after |
+| The slowest dev question, bigger than the tile cache | 16.6 s first time, 14.6 s after | 3.1 s first time, 0.11 s after |
 | Writing the 1.2M-member Stack Exchange region | did not finish in an hour | 397 s; 57 s when nothing changed, 91 s when 1% changed |
 
-"Before" is the code just before each fix, measured the same day on the same machine in 1 to 3 runs, except the region write's, which is from an earlier run on older code. "Now" is 3 to 5 runs per figure, except the region write: one run per case. On Stack Exchange a repeat keyword search takes 107 ms. What is still slow at this size is under [Honest limits](#honest-limits).
+"Before" is the code just before each fix, measured the same day on the same machine in 1 to 3 runs, except the region write's, which is from an earlier run on older code. "Now" is 3 to 5 runs per figure, except the region write and the first search in a new process: one run per case. On Stack Exchange a repeat keyword search takes 107 ms. What is still slow at this size is under [Honest limits](#honest-limits).
 
 ## Honest limits
 
@@ -524,8 +527,8 @@ What a region does not stop ([full threat model](docs/specs/regions-and-protocol
 
 What is still slow at a million items ([the numbers](#at-a-million-items)):
 
-- **The first keyword search on a newly opened region.** It builds the search index: about 3.5 minutes at 1M, where the old code took about 2.6 minutes. Every search after it takes milliseconds.
-- **A walk bigger than the tile cache.** A question that needs more tiles than the 256 MB cache holds reads them again every time: one world v2 dev question reads 1,536 tiles and takes 14.6 s. The first read of a hub question can take 26 s; asked again, it takes milliseconds.
+- **The first keyword search on a region, ever.** It builds the search index and saves it in the home: about 4 minutes at 1M (227 to 237 s). A new process that finds the saved index answers its first search in 50 to 59 s; every search after it takes 66 to 107 ms. The saved index takes 0.6 to 0.85 GB at 1M, and its folder is capped at 4 GB (`EDGEWISE_INDEX_MAX_MB`).
+- **The first read of a big walk.** A hub question's first read takes up to 5.3 s at 1M, and the largest dev question 3.1 s; asked again, they take 50 ms and 0.11 s.
 
 ## Grants and receipts
 
