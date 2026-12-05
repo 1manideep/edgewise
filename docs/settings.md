@@ -32,8 +32,11 @@ memory.enabled             off      forced by the bench
 - **Environment.** `EDGEWISE_` plus the key in capitals with dots as underscores:
   `badges.weight` is `$EDGEWISE_BADGES_WEIGHT`. The two names the code already reads keep working:
   `$EDGEWISE_HOME`, `$EDGEWISE_MODEL_CACHE`, and `$BENCH_MODEL` (as well as `$EDGEWISE_BENCH_MODEL`). An
-  empty variable counts as unset, as it does today. A variable that is close to a setting's name but not
-  one (a typo) is reported as a warning and ignored.
+  empty variable counts as unset, as it does today. So an empty variable cannot clear a list that the
+  settings file sets: the file's list stays. To clear it for one run, pass an empty flag
+  (`--set serve.allowed_host=`); to clear it for good, set it to an empty list in the file. (A variable that
+  holds only spaces is not empty: it applies, and for a list it gives the empty list.) A variable that is
+  close to a setting's name but not one (a typo) is reported as a warning and ignored.
 - **Flags.** `--set key=value` (repeatable) for any key, plus each command's own flags. Lists are comma
   separated (`--set serve.allowed_host=a.example.com,b.example.com`). `on`, `off`, `true`, `false`, `yes`,
   `no`, `1` and `0` all mean what they say for on/off keys; the file takes `true`/`false` or `"on"`/`"off"`.
@@ -92,9 +95,9 @@ flowchart TD
     D -->|no| NO
 ```
 
-- **In the file**, the owner step is `edgewise settings set KEY VALUE --widen` (or the confirm in the
-  settings screen). It writes the value and, under `[widened]`, a keyed hash of that key and value made
-  with `<home>/settings.key` (32 random bytes, created on first use, mode 0600). A widened file copied
+- **In the file**, the owner step is `edgewise settings set KEY VALUE --widen`. There is no settings screen
+  or route in the UI today, so the command is the only way to give the confirm. It writes the value and,
+  under `[widened]`, a keyed hash of that key and value made with `<home>/settings.key` (32 random bytes, created on first use, mode 0600). A widened file copied
   from another home, edited by hand, or changed under an old acknowledgement fails to load until the owner
   applies it here. Passing `--widen` to some other command does not launder a value that is already in the
   file; re-applying that very value with `--widen` accepts it.
