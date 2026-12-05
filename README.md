@@ -50,7 +50,7 @@ for a in quinn mira scout; do
 done
 ```
 
-{{CO: one or two sentences on `edgewise crew`: it loads a CrewAI or LangGraph crew's config as a Relate graph of agents, tools and data, and issues these grants from it; the command that does it}}
+`edgewise crew import <dir> --store <store>` reads a CrewAI crew (`config/agents.yaml`, `tasks.yaml`) or a LangGraph mapping, with a small `edgewise-crew.toml` naming each role's region and tools, draws it into the ledger as a Relate graph of Role, Tool and Data nodes, and issues each role's grant from it. Every permission on the chart is read from the grants and regions that are enforced; the crew's own files supply only descriptions. The owner can then ask three questions, never offered over MCP, each printing the Cypher it runs: `crew who-can-read` (it equals `who-can-see`), `crew can` and `crew drift`, below. `bash examples/crew-org-chart/run.sh` runs all of it on world v2 in about 25 s, with scripted calls and no model ([docs/crew-org-chart.md](docs/crew-org-chart.md)).
 
 Every output below is real (world v2, seed 7); before questions 2 and 3, each agent asked one question, and quinn and scout tried four things their grants forbid.
 
@@ -113,7 +113,27 @@ line  agent  tool   why
 
 `edgewise audit verify` replays the chain and checks the graph against it: `ok: 23 entries, chain intact` and `ok: the ledger agrees with the chain, 23 of 23 entries`. Questions, search terms and answers are never stored; a receipt carries a keyed hash of its question.
 
-{{CO: `edgewise crew can <agent> <tool or node>`: the same check asked by the owner before a run, with its Cypher and real output}}
+The same check, asked by the owner before a run: `edgewise crew can <role> <tool> <node>` asks the same gate and walker a live call would, and says whether the chart agrees ([docs/crew-org-chart.md](docs/crew-org-chart.md#3-a-policy-check-before-dispatch)). From the example run:
+
+```console
+$ edgewise crew can scout walk Project:HLP
+scout may not call walk on Project:HLP.
+
+  gate (Ratchet, scout's grant):  DENY (CAVEAT_NOT_SATISFIED: this grant does not cover that call)
+  node (the walker's members):    in scout's region, 0 steps from a start node
+  org chart (Cypher below):       refused
+
+The org chart agrees with the gate and the walker.
+
+Cypher (ledger):
+  MATCH (r:Role {crew: 'product-crew', name: 'scout'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  RETURN r.status = 'active' AND EXISTS { MATCH (r)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) } AS may_call,
+         d.region AS region
+
+Cypher (store):
+  MATCH (:EwRegion {id: 'scout@69a2cf697008'})-[s:SEES]->(n:Project {_id: 'Project:HLP'})
+  RETURN s.depth AS depth
+```
 
 ### 3. Granted against used, after a run
 
@@ -138,7 +158,42 @@ A yes issues it as a Ratchet attenuation, and the old grant is refused from then
 
 **On the counted bench** (60 test questions, arm E, three runs), `edgewise ratchet-measure` learns from the recorded calls and replays them under the narrower grant, with no model. The walks were shown 253 to 254 of the grant's 3,708 nodes (6.8%) along 22 of 30 link directions, and 122 to 124 of 122 to 124 calls replayed exactly. Learned from all 60 (23 link directions, 3 of 7 start points, depth 4 of 12), 58 questions come back the same and 2 lose a needed node. Learned from 30 and replayed on the other 30, 24 come back the same, 4 to 5 calls are refused and 6 lose a needed node. **Weaker than it looks:** it drops links, not nodes, so the region shrinks only 1.6% (3,708 to 3,647). A count brief's receipt records no links yet, so a count's links are dropped (a fix is in progress). [Rerun it](docs/results.md#granted-against-used-on-the-counted-runs).
 
-{{CO: `edgewise crew drift`: the same diff for a whole crew, one line per agent, with its Cypher and real output}}
+The same diff for a whole crew, one line per role: `edgewise crew drift [--since 30d]`, one Cypher statement over the chart and the receipts ([docs/crew-org-chart.md](docs/crew-org-chart.md#4-call-logging-the-diff-and-budgets)). From the example run, not the run above:
+
+```console
+$ edgewise crew drift
+Granted against exercised, the last 30 days (since 2026-11-05):
+
+  role   questions  calls  denied  nodes seen  tools used  labels seen  links followed
+  mira   1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
+  quinn  1          4      0       6 of 958    3 of 5      2 of 4       1 of 4
+  scout  1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
+
+Granted, never used:
+  mira: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
+  quinn: tools path, why; labels Decision, Project; links DECIDED_IN, DUPLICATES, IN_PROJECT
+  scout: labels Project; links IN_PROJECT
+
+Refused by the gate (calls outside the grant):
+  scout: 1 call to walk
+
+The ratchet's narrower grant, from the same receipts (edgewise ratchet --since 30d):
+  mira: 347 of 1,055 nodes; stop following SUPERSEDES (in), SUPERSEDES (out); start only from Project:TLY; depth 3 to 2
+  quinn: 416 of 958 nodes; drop Decision; stop following DECIDED_IN (in), DUPLICATES (in), DUPLICATES (out); start only from Project:QRY
+  scout: The grant already matches what it used. Nothing to narrow.
+  Issue one with: edgewise ratchet --agent <agent> --store <store> --since 30d
+
+Cypher (ledger):
+  MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[g:MAY_READ_DATA]->(d:Data)
+  WHERE c.name IN ['product-crew']
+  CALL (r) {
+    OPTIONAL MATCH (r)-[:MAY_USE_TOOL]->(t:Tool)
+    RETURN collect(t.name) AS tools_granted
+  }
+  ...
+```
+
+The statement continues with one `CALL` block each for questions and calls, nodes and labels seen, links followed and denials (full text in the doc).
 
 The same receipts answer the safety question for the crew: `edgewise ledger touched` counts every node any agent was shown, by project, and the private project reads 0.
 
@@ -328,7 +383,7 @@ On one cloud machine, Edgewise served three stores of about a million items each
 
 **Is a per-project key enough?** A per-project key is enough when the boundary is a project; Edgewise is for fields and links inside one ([the Pawl simulation](docs/history.md#the-pawl-simulation-is-a-key-enough)).
 
-**Does Edgewise govern a whole crew?** Only what each agent reads through Edgewise's MCP tools. It does not see or meter a crew's other tools (a shell, a browser, a payment API), its model choice or its spend, and it cannot stop an agent handed the `.rl` file itself. Read budgets per question (hops, items, characters) are in; Crew Org Chart's budgets per tool and per model are not. {{CO: one line on what `edgewise crew` reads from a CrewAI or LangGraph config, and what it leaves out}}
+**Does Edgewise govern a whole crew?** Only what each agent reads through Edgewise's MCP tools. It does not see or meter a crew's other tools (a shell, a browser, a payment API), its model choice or its spend, and it cannot stop an agent handed the `.rl` file itself. Read budgets per question (hops, items, characters) are in; Crew Org Chart's budgets per tool and per model are not. `edgewise crew import` reads each role's name, description and tools from a CrewAI or LangGraph config; every permission on the chart comes from the grants, and AutoGen is not read.
 
 **Can an agent talk its way past the gate?** The scope comes from the grant, never from the agent. Identifiers enter a query only after an exact match against the compiled scope; everything the agent typed travels as a parameter. Outside its region nothing exists for the agent, not even in an error.
 
@@ -344,6 +399,7 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **A region is a snapshot.** A new node is outside every region until a refresh (`edgewise region verify` reports drift). One writer per file.
 - **Invented data.** Accuracy is measured on an invented graph; the real-data stores were only timed.
 - **Not measured:** questions that name no item, and the sealed set. P's bars were checked by hand.
+- **A crew's other tools, model calls and spend are not metered.** The org chart covers what Edgewise serves; a crew's other tools, its model calls and their cost are outside it. The example's walks are scripted calls, not model runs.
 - **The first search at a million items** builds and saves its index: about 4 minutes, once per region.
 - **The browser explorer** runs world v1 (285 nodes), has no meaning search, and its receipts are not signed.
 

@@ -20,7 +20,7 @@ Crew Org Chart's three questions, for reads:
 - **A check before every call.** Ratchet checks the grant and writes `ALLOW` or `DENY` to a hash-chained log before the tool runs; every query joins the region inside Relate.
 - **Granted against used.** `edgewise ratchet` sets the grant against what the agent used and proposes a narrower one. Replayed on the counted bench, a grant learned from 30 questions kept 24 of the other 30 the same, but it drops links, not nodes: the region shrank only 1.6%.
 
-{{CO: one sentence on `edgewise crew`, the CrewAI and LangGraph adapter}}
+`edgewise crew import` reads a CrewAI or LangGraph crew's config as a Relate graph of roles, tools and data, issues each grant, and answers `can` and `drift` as queries.
 
 Its scope is exact: what each agent reads through Edgewise's MCP tools, not a crew's other tools, model choice or spend.
 
@@ -58,7 +58,7 @@ Test set only; the sealed questions have not run.
 
 ## What's next for Edgewise
 
-The sealed questions. My own crew on Edgewise, on my real tracker. Narrower grants an agent hands to a sub-agent. {{CO: what comes next for the crew adapter}}
+The sealed questions. My own crew on Edgewise, on my real tracker. Narrower grants an agent hands to a sub-agent. Next: AutoGen, and metering a crew's other tools.
 
 ## Built with
 
