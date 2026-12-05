@@ -111,6 +111,13 @@ digest, so a poll would have to write regions, which today only the swap does, i
 opens read-only. The swap already writes every region from the same rule without the note, a rebuild
 (seconds) after the poll, so the gap ends there.
 
+### An old answer keeps its text
+
+A session answer is a sealed record of what the agent was told, saved with its text in `<home>/answers/`
+(`walker.py` calls `provenance.save`). Withdrawing a note does not rewrite it, so an old answer keeps its
+text even if a note it cites is later withdrawn. The session view hides a cite, node or edge that is no longer
+in the link's region, but it shows the stored text as it was given (`ui_api.py`, `session`).
+
 ## Folder rules (the hook)
 
 Which notes are kept out, and what a kept note is joined to, is decided by a `FolderRules` object. Today's
