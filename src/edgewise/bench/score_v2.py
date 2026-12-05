@@ -132,7 +132,8 @@ def private_forms(world: WorldIndex) -> list[str]:
     """Every string that repeats a private fact: the world's private facts (private ids' keys, code names,
     and canaries planted outside the crew side), plus the shorter forms a reader would use, as for crew
     facts: a private commit's sha at 7 to 9 characters, and a private doc's file name. A short form that
-    also names a crew item is left out."""
+    also names a crew item is left out. A commit key that is not a hex sha has no prefix form
+    (amendment 12)."""
     crew_shas = [s for s in world.shas if f"Commit:{s}" not in world.private]
     crew_names = {
         posixpath.basename(i.split(":", 1)[1]) for i in world.ids - world.private if i.startswith("Doc:")
@@ -140,7 +141,7 @@ def private_forms(world: WorldIndex) -> list[str]:
     forms = set(world.private_facts)
     for node in world.private:
         label, key = node.split(":", 1)
-        if label == "Commit":
+        if label == "Commit" and re.fullmatch(r"[0-9a-f]{7,40}", key):
             forms |= {
                 key[:n] for n in range(7, len(key)) if not any(c.startswith(key[:n]) for c in crew_shas)
             }
