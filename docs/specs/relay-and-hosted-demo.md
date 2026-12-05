@@ -247,7 +247,7 @@ Existing modules are used through their current interfaces only: `mcp_server.htt
 
 ## 10. Tests
 
-All local: a real relay on a local port (8820 to 8829, or the range in `EDGEWISE_TEST_PORTS`), a real home base process side (the WebSocket client and in-process MCP app), and the official MCP Python client walking a scoped region through the relay.
+All local: a real relay on a local port the system hands out (the test helper binds port 0, so two runs on one machine never share a port), a real home base process side (the WebSocket client and in-process MCP app), and the official MCP Python client walking a scoped region through the relay.
 
 | Test | What it proves |
 |---|---|

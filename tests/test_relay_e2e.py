@@ -518,7 +518,7 @@ def test_a_full_walk_logs_no_question_secret_or_home_id(
 
 def _own_port() -> int:
     """A port the system hands out, so two copies of this test on one machine cannot pick the same one
-    (``free_port`` tries 8820 first, and so does the other copy)."""
+    (``free_port`` does the same: it binds port 0 and keeps the port the system gives)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
