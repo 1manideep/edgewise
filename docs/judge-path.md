@@ -14,8 +14,57 @@ the `Person` label and never sees a ticket's body; `edgewise host` (UI at `/`, t
 `/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run --help`; and, in a checkout, `edgewise bench
 report` on a committed run set.
 
-The timing tables below were measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`); the
-Dec 2 re-run on protocol v2 is at the end.
+What a judge meets today is the next section, "Dec 4: the README as it is now". The sections after it are
+history: the timing tables were measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`),
+and the Dec 2 re-run on protocol v2 is at the end.
+
+## Dec 4: the README as it is now
+
+A fresh clone at commit `e0cb971` (branch `lane-jp`, from the local repository: the public one is older), a new
+virtual environment and an empty `HOME`, so the pip cache, the embedding-model cache and the world were all
+empty. The README's commands ran in the README's order, with `edgewise demo` left running in the background as a
+judge leaves it in a first terminal. Machine: Apple M2, 16 GB, macOS 26.3, Python 3.13.2, on a home network,
+shared with other jobs while it ran, so an idle machine is likely faster. Every number is the wall clock of one run.
+
+| Step (README order) | Seconds | Result |
+|---|---|---|
+| Python version check | 0.0 | passes |
+| `git clone` | 8.8 | |
+| `python3 -m venv .venv` | 2.2 | |
+| `pip install -e .`, cold pip cache | 22.4 | |
+| `edgewise demo`, until the UI answers: model download (64 MB, about 5 s), world v2 built (1 min 03 s, 119 MB), two agents seeded (6 s), the regions of the 7 scopes in `scopes/v2` stored | 97.3 | `http://127.0.0.1:7470` answers |
+| `edgewise who-can-see --store data/demo-v2.rl Project:LDR` | 1.4 | the README's output |
+| `edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR` | 1.5 | the README's output |
+| An MCP client on `/mcp/scoped` and `/mcp/open` (stand-in for Claude Code: list tools, `find` QRY-49, `walk` `BLOCKS`, then probe for the private project) | 2.9 | the scoped link never returns the private project; asking it for `Project:LDR` gets the same "Unknown node id" as an id that does not exist |
+| `edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d`, with the demo running | 2.2 | grant written, tools include `brief` |
+| `echo '{"prompt": "What fixes QRY-49?"}' \| edgewise brief-hook ...` | 1.4 | the README's JSON (QRY-49 and the commit that fixes it) |
+| the same hook, a prompt that names no item | 2.1 | exit 0, nothing printed |
+| the same hook, a grant file that does not exist | 0.6 | exit 1, one sentence on stderr that says how to issue the grant |
+| `edgewise rules apply` while the demo holds the store | 2.3 | exit 1, one sentence: stop the server, run it again, start the server |
+| `edgewise region refresh` while the demo holds the store | 0.7 | exit 1, the same sentence |
+| `edgewise import markdown data/demo-graph --out rebuilt.rl` | 6.1 | 3 Project, 120 Ticket, 40 Decision, 12 Person, 30 Doc, 80 Commit; 612 edges |
+| the `relate` check line | 0.0 | prints its install hint (no `relate` here) |
+| `edgewise demo` again (warm: model and world on disk) | 10.3 | `http://127.0.0.1:7470` answers |
+| `edgewise demo` from an empty folder, same editable install | 86.1 | `http://127.0.0.1:7470` answers; outside a checkout the world is built once in `~/.cache/edgewise/worlds` (1 min 03 s), as the README says |
+
+Not run: `claude mcp add` and `claude -p` (no Claude Code CLI on this machine; the MCP client above stands in for
+it) and the browser explorer's `npm` build. The plain (non-editable) install was checked separately, the same
+evening: `pip install <clone>` into a new virtual environment with an empty `HOME` (cold pip cache) took 32.0 s; in
+the installed package `resources.CHECKOUT` is `None`, so nothing resolves outside the package, and `edgewise demo`
+from an empty folder answered in 88.2 s (model cache filled, world built once in `~/.cache/edgewise/worlds`). With
+it running, `edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store
+~/.cache/edgewise/worlds/demo-v2.rl --brief --ttl 30d` exited 0, the scope file coming from the package.
+
+What the last judge run found, and the fix (each fix has a test in `tests/test_judge_path_r2.py` that failed before it):
+
+| Path | Before | After |
+|---|---|---|
+| `grant issue --brief` in the README's order, with `edgewise demo` running | **failed**: `storage locked`, because the first grant on a scope writes its region | works. The demo stores the regions of every scope in `scopes/v2` on its first run, so a grant on them only reads; a scope whose region is not stored yet gets one sentence that names the running server and what to do |
+| `brief-hook` with a missing or wrong grant | printed `GrantError` and exited 0, so Claude Code added nothing and said nothing | exit 1 and one sentence on stderr, which Claude Code never adds to the model's context; a usage error is exit 1 too, never 2, which would block the prompt |
+| `edgewise demo` outside the clone with `pip install -e .` | **failed**: an 85-line traceback (`FileNotFoundError` on `bench/v2/scope-open.toml`) | works. In an editable install the README's repository paths resolve to the checkout's own files; a built wheel never looks outside the package; a file that is still missing is one sentence |
+| the first `pytest` | 73 tests skipped (no model yet), and passed on the second run | the model is fetched before collection (7.6 s, measured); offline, each of those tests skips with the reason and the hosts to allow |
+| `rules apply` and `region refresh` while a server runs | `storage locked` | one sentence: which server holds the store, and stop, run again, start |
+| the model download's error | named only huggingface.co | names the six hosts the download uses |
 
 ## What broke, and the fix
 
@@ -63,7 +112,7 @@ cache, so the cold start of a judge's first `edgewise demo` is in the log of eve
 
 ## Where the README no longer matches the code
 
-Items 1 to 6 and 8 were fixed in README.md on branch readme-fixes (each command was run as written). Each item has the line and the fix.
+Items 1 to 6 and 8 were fixed in README.md on branch readme-fixes (each command was run as written). Each item has the line and the fix. This list is from Dec 1: its line numbers are the README's of that day, and it is kept as a record.
 
 1. **Line 117**, `edgewise import markdown data/demo-graph` "reads it back". `--out` is required, so the command
    exits with `Missing option '--out'`. Fix: `edgewise import markdown data/demo-graph --out rebuilt.rl` (checked:
