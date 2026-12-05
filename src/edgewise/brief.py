@@ -1219,12 +1219,18 @@ def _count(
     out: _Out,
 ) -> str:
     """Items of the asked kind linked to every anchor, filtered by quoted field values, counted. An
-    anchor whose kind a named type joins to the asked kind counts only links of that type."""
+    anchor whose kind a named type joins to the asked kind counts only links of that type.
+
+    The links that put each listed item in the count go to the brief's edges as stored, the way a walk's
+    steps do (``Ticket:ATL-1 -IN_PROJECT-> Project:ATL``): every link between the item and each anchor
+    that the count accepts, so the receipt, the answer's provenance and the ratchet see what it used. An
+    item the line does not list (past ``MAX_COUNT_LIST``) is not shown, so neither are its links."""
     gists = out.gists
     kinds = frozenset(p.kinds)
     deck = _decisions(out, g, kinds)
     common: set[int] | None = None
     heads = []
+    admitted: list[tuple[str, dict[int, list[Entry]]]] = []  # per anchor: item -> the links that count
     for a in anchors:
         ia = g.index[a]
         via = {
@@ -1236,11 +1242,12 @@ def _count(
                 for k in kinds
             )
         }
-        near = {
-            e.to
-            for e in connect.row(g, ia)
-            if (not kinds or _is_kind(g, e.to, kinds, deck)) and (not via or e.type in via)
-        }
+        links: dict[int, list[Entry]] = {}
+        for e in connect.row(g, ia):
+            if (not kinds or _is_kind(g, e.to, kinds, deck)) and (not via or e.type in via):
+                links.setdefault(e.to, []).append(e)
+        admitted.append((a, links))
+        near = set(links)
         common = near if common is None else common & near
         name = _name(out, a, gists=gists)
         heads.append(f"{name} by {' or '.join(sorted(via))}" if via else name)
@@ -1256,7 +1263,14 @@ def _count(
                 used.append(v)
     kind = "/".join(sorted(kinds)) if kinds else "item"
     cond = "".join(f' with "{v}"' for v in used)
-    listed = ", ".join(_name(out, i, gist=False) for i in ids[:MAX_COUNT_LIST])
+    shown = ids[:MAX_COUNT_LIST]
+    listed = ", ".join(_name(out, i, gist=False) for i in shown)
+    for i in shown:
+        for a, links in admitted:
+            for e in sorted(links[g.index[i]], key=lambda x: (x.type, x.back)):
+                edge = (i, e.type, a) if e.back else (a, e.type, i)
+                if edge not in out.edges:
+                    out.edges.append(edge)
     more = f", and {len(ids) - MAX_COUNT_LIST} more" if len(ids) > MAX_COUNT_LIST else ""
     linked = " and ".join(heads)
     tail = f": {listed}{more}." if ids else "."
