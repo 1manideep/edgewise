@@ -712,6 +712,10 @@ _NEW_FILE = "a new store file, never served before it is whole"
 _REGIONS = "regions (EwRegion and its links): the region's entry in the mark"
 _FENCES = "fences and the regions they narrow: the fences and region entries in the mark"
 _LEDGER = "the ledger, another database: never a store a grant reads"
+_CHART = (
+    "the ledger file (ledger.rl), never a store: the crew org chart's Crew, Role, Tool, Data and Model nodes "
+    "and their IN_CREW, MAY_USE_TOOL, MAY_READ_DATA, REPORTS_TO, SUPERVISES and USES_MODEL links"
+)
 
 # Every writer of a store, and what it writes in place. Node content is written only into a new file.
 WRITERS: dict[tuple[str, str], str] = {
@@ -739,6 +743,8 @@ WRITERS: dict[tuple[str, str], str] = {
         "relate_world/leaks.py",
         "plant_life",
     ): "facts and fences of a test world's canaries: the facts and fences in the mark",
+    ("crew.py", "_open"): "opens the ledger file for the org chart, read only or for writing: " + _CHART,
+    ("crew.py", "refresh"): "writes the chart's constraints and each stale crew's chart: " + _CHART,
     ("ledger.py", "Ledger.open"): _LEDGER,
     ("ledger.py", "Ledger._prepare"): _LEDGER,
     ("ledger.py", "sync"): _LEDGER,

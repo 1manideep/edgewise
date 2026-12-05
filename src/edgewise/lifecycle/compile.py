@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from .. import durable
+from ..idlist import run_chunked
 from . import facts as F
 from . import log as L
 from . import rules as R
@@ -1017,11 +1018,16 @@ def _rule_made(store: Store, gone: Sequence[Fence]) -> dict[str, frozenset[str]]
     from ..store import FENCE_LABEL, FENCES
 
     want = {f.id: f for f in gone}
-    rows = store.run(
+    # One statement per piece of ids (a rules file can lift thousands of ``private`` lines). A fence's row
+    # is grouped on the fence itself, so each fence lands in exactly one piece and its items are whole.
+    rows = run_chunked(
+        store.run,
         f"MATCH (g:{FENCE_LABEL}) WHERE g.id IN $ids OPTIONAL MATCH (g)-[:{FENCES}]->(n) "
         "RETURN g.id AS id, g.selector AS selector, g.origin AS origin, g.absent AS absent, "
         "collect(n._id) AS items",
-        {"ids": sorted(want)},
+        {},
+        "ids",
+        sorted(want),
     )
     out: dict[str, frozenset[str]] = {}
     for r in rows:

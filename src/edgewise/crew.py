@@ -38,11 +38,12 @@ enforces data reads through its own tools; it does not meter a crew's other tool
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import re
 import tempfile
 import tomllib
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -71,6 +72,7 @@ from .grants import (
     scope_digest,
     supersede,
 )
+from .idlist import chunks
 from .ledger import Ledger, LedgerError
 from .region import Region, RegionError
 from .schema import IDENT
@@ -1224,6 +1226,47 @@ def run_store(
     return rows, Statement("store", text)
 
 
+Runner = Callable[[str, Mapping[str, Any]], tuple[list[dict[str, Any]], Statement]]
+
+
+def _in_pieces(
+    run: Runner,
+    template: str,
+    params: Mapping[str, Any],
+    keys: Sequence[str],
+    order: Callable[[dict[str, Any]], Any] | None = None,
+) -> tuple[list[dict[str, Any]], list[Statement]]:
+    """Run ``template`` once per piece of the lists ``params[k]`` for each ``k`` in ``keys``, never with a
+    list longer than ``idlist.MAX_IN_LIST`` (Relate takes a minute for one id past 65,536), and return the
+    rows with the statement of every piece, each with its values written in.
+
+    A list that fits runs as one statement, exactly as before. Longer lists run once per piece, and with
+    two lists once per pair of pieces, so every row that matches the whole lists is returned by exactly
+    one piece (a name or id given twice is sent once, as ``IN`` counts it once). That holds for a
+    statement whose rows depend only on the row they describe (a crew's role, a region's members grouped
+    on that region), as each one here does. The rows of the pieces are then put in the statement's own
+    ``ORDER BY`` through ``order``, a key; the sort is stable."""
+    rows: list[dict[str, Any]] = []
+    statements: list[Statement] = []
+    for pieces in itertools.product(*(list(chunks(list(dict.fromkeys(params[k])))) for k in keys)):
+        got, st = run(template, {**params, **{k: list(p) for k, p in zip(keys, pieces, strict=True)}})
+        rows.extend(got)
+        statements.append(st)
+    if order is not None and len(statements) > 1:
+        rows.sort(key=order)
+    return rows, statements
+
+
+def _as_one(statements: Sequence[Statement]) -> Statement:
+    """The statements of the pieces as the one a caller prints. One piece is that statement itself. With
+    more, each piece follows a comment line that numbers it, so every piece still pastes as it is."""
+    if len(statements) == 1:
+        return statements[0]
+    n = len(statements)
+    text = "\n".join(f"// piece {i} of {n}\n{st.text}" for i, st in enumerate(statements, 1))
+    return Statement(statements[0].graph, text)
+
+
 # Choosing crews and roles ---------------------------------------------------------------------------------
 
 
@@ -1276,7 +1319,14 @@ ORDER BY crew, role"""
 
 
 def show(path: Path, crews: Sequence[str]) -> tuple[list[dict[str, Any]], Statement]:
-    return run_ledger(path, SHOW, {"crews": list(crews)})
+    rows, statements = _in_pieces(
+        lambda template, params: run_ledger(path, template, params),
+        SHOW,
+        {"crews": list(crews)},
+        ("crews",),
+        lambda r: (r["crew"], r["role"]),
+    )
+    return rows, _as_one(statements)
 
 
 # Who can read ---------------------------------------------------------------------------------------------
@@ -1395,16 +1445,26 @@ def who_can_read(
             by_region.setdefault(s.region.id, []).append(s)
 
     def roles_of(seen: Sequence[str]) -> list[dict[str, Any]]:
-        rows, st = run_ledger(
-            path, ROLES_FOR, {"store": store.meta.store_id, "crews": names, "regions": sorted(seen)}
+        rows, pieces = _in_pieces(
+            lambda template, params: run_ledger(path, template, params),
+            ROLES_FOR,
+            {"store": store.meta.store_id, "crews": names, "regions": sorted(seen)},
+            ("crews", "regions"),
+            lambda r: (r["crew"], r["role"]),
         )
-        statements.append(st)
+        statements.extend(pieces)
         return rows
 
     if kind == "node":
         label = store.schema.label_of(ident) or "?"
-        rows, st = run_store(store, _label_template(SIGHTINGS, label), {"id": ident, "regions": regions})
-        statements.append(st)
+        rows, pieces = _in_pieces(
+            lambda template, params: run_store(store, template, params),
+            _label_template(SIGHTINGS, label),
+            {"id": ident, "regions": regions},
+            ("regions",),
+            lambda r: r["region"],
+        )
+        statements.extend(pieces)
         linked = {str(r["region"]): {ident} for r in rows}
         scopes = {s.region.id: s.scope for s in all_states if s.region is not None and s.scope is not None}
         # region.who_can_see, the function behind `edgewise who-can-see`: the links above, less a region
@@ -1412,12 +1472,24 @@ def who_can_read(
         sightings = {x.region.id: x for x in region.who_can_see(store, ident, scopes, home=home)}
     else:
         if kind == "label":
-            rows, st = run_store(store, _label_template(LABEL_MEMBERS, ident), {"regions": regions})
-            statements.append(st)
+            rows, pieces = _in_pieces(
+                lambda template, params: run_store(store, template, params),
+                _label_template(LABEL_MEMBERS, ident),
+                {"regions": regions},
+                ("regions",),
+                lambda r: r["region"],
+            )
+            statements.extend(pieces)
             tot, st2 = run_store(store, _label_template(LABEL_TOTAL, ident), {})
         else:
-            rows, st = run_store(store, PROJECT_MEMBERS, {"regions": regions, "project": ident})
-            statements.append(st)
+            rows, pieces = _in_pieces(
+                lambda template, params: run_store(store, template, params),
+                PROJECT_MEMBERS,
+                {"regions": regions, "project": ident},
+                ("regions",),
+                lambda r: r["region"],
+            )
+            statements.extend(pieces)
             tot, st2 = run_store(store, PROJECT_TOTAL, {"project": ident})
         statements.append(st2)
         linked = {str(r["region"]): {str(i) for i in r["ids"]} for r in rows if r["ids"]}
@@ -1649,7 +1721,14 @@ def _tool_order(tool: str) -> tuple[int, str]:
 
 def drift_rows(path: Path, crews: Sequence[str], since: str) -> tuple[list[dict[str, Any]], Statement]:
     """The one statement: every role's granted policy beside what its receipts show it exercised."""
-    rows, st = run_ledger(path, DRIFT, {"crews": list(crews), "since": since_ms(since)})
+    rows, statements = _in_pieces(
+        lambda template, params: run_ledger(path, template, params),
+        DRIFT,
+        {"crews": list(crews), "since": since_ms(since)},
+        ("crews",),
+        lambda r: (r["crew"], r["role"]),
+    )
+    st = _as_one(statements)
     for r in rows:
         for k in ("labels_seen", "labels_unused", "links_followed"):
             r[k] = sorted(r[k] or [])
