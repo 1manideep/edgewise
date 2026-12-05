@@ -352,7 +352,7 @@ flowchart LR
   G --> L[(Audit log<br/>hash-chained receipts)]
 ```
 
-The schema is in [edgewise.schema.toml](edgewise.schema.toml) and [world-v2.schema.toml](world-v2.schema.toml); regions add `EwRegion` nodes and `SEES` and `STARTS_AT` links. Node ids have uniqueness constraints, and every import and region write is one transaction.
+The schema is in [edgewise.schema.toml](edgewise.schema.toml) and [world-v2.schema.toml](world-v2.schema.toml); regions add `EwRegion` nodes and `SEES` and `STARTS_AT` links. Node ids have uniqueness constraints. An import commits in pieces under a 64 MiB budget; a region write is all or nothing (a large one is written as a hidden draft, then swapped in by one small commit).
 
 **What Relate runs, and what is Edgewise's own code.** Relate stores the graph and indexes, computes each region in Cypher, runs every read template joined to the region, and runs vector search and rank fusion on a region index (an in-memory Relate database of the region's members only). Edgewise's code checks the grant, plans the brief over the region's links, and scores keywords from its own postings, which reproduce Relate's `english` analyzer and BM25 bit for bit, because Relate 1.5 analyzes every document again on each full-text query.
 

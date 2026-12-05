@@ -108,8 +108,8 @@ Embedding all Stack Exchange text once is about 277M tokens; 1M OpenAlex abstrac
   peak of 562 MB. The real worlds are smaller in links; the memory is set by the id sets, not the text.
 - **Store builds.** The 10k OpenAlex graph builds a store with the 64-dimension hashing embedder in 30 s
   (`scripts/realdata/build_store.py --hash`). With the real 384-dimension embedder a 10,028-paper store fails
-  on Relate's 256 MB per-commit limit, because `Store.add_nodes` writes one label in one transaction (known
-  from the million-node plan). A million-item store needs the chunked commits of the tiles build, not this
+  on Relate's 256 MB per-commit limit, because `Store.add_nodes` then wrote one label in one transaction (known
+  from the million-node plan; it now commits in pieces under `COMMIT_BUDGET`, 64 MiB, in `store.py`). A million-item store needs the chunked commits of the tiles build, not this
   script.
 - **OpenAlex needs a key for a million works.** Plain paging stops at 10,000 works per query, which the
   fetch script works around with month windows; the daily budget without a key is about 190,000 works.
