@@ -1072,6 +1072,10 @@ def add(
                     "refresh --widen."
                 )
             out.append(Added(file, rewritten, True, note=note, drift=moved))
+        if home is not None:
+            from .region_index import purge_hidden  # never raises: a purge never fails the region write
+
+            purge_hidden(writer, home)
     return out
 
 

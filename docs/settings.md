@@ -137,6 +137,8 @@ Kinds: neutral (does not change who sees what), narrows, **widens** (some values
 |---|---|---|---|---|
 | `home` | `(the working folder's .edgewise)` | a folder path | neutral | The state folder: grants, agents, receipts, this file. Set by --home or $EDGEWISE_HOME only; the settings file lives inside it. |
 | `model_cache` | `(~/.cache/edgewise/fastembed)` | a folder path | neutral | Where the embedding model is cached. |
+| `index.dir` | `(<home>/index)` | a folder path, or off | neutral | Where saved keyword postings go, for every home of the process; off saves none. Set by $EDGEWISE_INDEX_DIR only; unset, each home keeps its own in <home>/index. A fence, a lifted fence, a withdrawn note, a lifecycle mark, a rules apply, a region refresh or a sync swap deletes at once every saved file whose rows held an item it hides; a file a running search still maps is deleted when it lets go, and is never handed out again. |
+| `index.max_mb` | `4096` | a whole number from 0 to 1,048,576 | neutral | The cap on one folder's saved keyword postings, in MB (4 GB); the least recently used go first. Set by $EDGEWISE_INDEX_MAX_MB only. |
 | `bench.model` | `claude-sonnet-5-5` | a model id | neutral | The model the bench runs use. |
 | `serve.host` | `127.0.0.1` | a host name or address | neutral | Address `edgewise serve --http` binds. |
 | `serve.port` | `7480` | a whole number from 0 to 65,535 | neutral | Port `edgewise serve --http` binds. |

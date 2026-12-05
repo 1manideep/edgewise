@@ -53,11 +53,15 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import itertools
+import json
 import math
+import os
 import re
 import shutil
 import struct
+import tempfile
 import threading
 import time
 import unicodedata
@@ -74,7 +78,9 @@ from . import postings_store, query
 from .query import QueryError
 from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope
-from .store import BATCH, fulltext_index_ddl, vector_index_ddl
+from .store import BATCH, Store, fulltext_index_ddl, vector_index_ddl
+
+Lineage = postings_store.Lineage  # the store, region and view an index serves (``postings_store``)
 
 HYBRID_SEARCH = "hybrid-search"  # the preview that admits SEARCH ... COMBINE
 
@@ -89,10 +95,12 @@ class Mask:
     member that replaces it; such a member is indexed too, and a hit on it stands for its successor. A
     member neither kept nor a pointer is left out. The walker builds two: the live mask (``keep`` is the
     view's ``keeps``, ``pointers`` its successors) and the history mask (``keep`` is the view's
-    ``in_lens``, no pointers)."""
+    ``in_lens``, no pointers). ``view`` names which (``live`` or ``history``): the saved files of an index
+    under it carry that view in their lineage, so a purge can tell them apart."""
 
     keep: Callable[[str], bool]
     pointers: Mapping[str, str] = field(default_factory=dict)
+    view: str = "live"
 
     def admits(self, node_id: str) -> bool:
         return node_id in self.pointers or self.keep(node_id)
@@ -113,8 +121,10 @@ class RegionIndex:
     one statement) or another analyzer, every arm is in Relate, exactly as before.
 
     With ``index_dir`` (or ``EDGEWISE_INDEX_DIR``, which wins; ``off`` for neither), each arm's postings
-    are saved there once and mapped back by every later index whose rows for the arm are byte for byte the
-    same (``postings_store``): the rows are still read, and a hit skips the build.
+    are saved there once and mapped back by every later index of the same region view (``lineage``: the
+    store, the region, and plain, live or history) whose rows for the arm are byte for byte the same
+    (``postings_store``): the rows are still read, and a hit skips the build. A region never uses another
+    region's file, even over the same rows.
     """
 
     def __init__(
@@ -127,8 +137,10 @@ class RegionIndex:
         preview: bool,
         mask: Mask | None = None,
         index_dir: str | Path | None = None,
+        lineage: Lineage | None = None,
     ) -> None:
         self._scope = scope
+        self._lineage = lineage
         self._rows = rows
         self._analyzer = analyzer
         self._dimensions = dimensions
@@ -371,8 +383,12 @@ class RegionIndex:
             built = Postings.attempt(ids, values, also=also)
             return built, built.arrays() if isinstance(built, Postings) else None
 
-        key = postings_store.key(label, prop, ids, texts)
-        got = saved.obtain(key, label, prop, len(ids), build, Postings.saved)
+        key = postings_store.key(label, prop, ids, texts, self._lineage)
+        pointers = self._mask.pointers if self._mask is not None else {}
+        stands_for = sum(1 for i in ids if i in pointers) if pointers else 0
+        got = saved.obtain(
+            key, label, prop, len(ids), build, Postings.saved, lineage=self._lineage, pointers=stands_for
+        )
         if isinstance(got, Fallback) or (got.chars is not None and Postings.admits(got.chars, also)):
             return got
         # the arm holds a character this process's Relate was not seen to treat as modelled: what a build
@@ -1047,8 +1063,15 @@ class Ahead:
     saved, as in the walker. Nothing here can fail the tile build: a spool that cannot be written stops
     spooling, and ``finish`` saves nothing for it."""
 
-    def __init__(self, scope: CompiledScope, folder: postings_store.Folder, spool: Path) -> None:
+    def __init__(
+        self,
+        scope: CompiledScope,
+        folder: postings_store.Folder,
+        spool: Path,
+        lineage: Lineage | None = None,
+    ) -> None:
         self._scope = scope
+        self._lineage = lineage
         self.folder = folder
         self._spool = spool
         self._files: dict[str, Any] = {}
@@ -1122,13 +1145,13 @@ class Ahead:
             if (label, prop) in self._odd:
                 outcome = "fallback"
             else:
-                key = postings_store.key(label, prop, ids, texts)
+                key = postings_store.key(label, prop, ids, texts, self._lineage)
 
                 def build(texts: list[str] = texts) -> postings_store.Arrays | None:
                     built = Postings.attempt(ids, texts)
                     return built.arrays() if isinstance(built, Postings) else None
 
-                outcome = self.folder.ahead(key, label, prop, build)
+                outcome = self.folder.ahead(key, label, prop, build, lineage=self._lineage)
                 if outcome in ("saved", "kept"):
                     keys.add(key)
                     size = self.folder.path(key).stat().st_size
@@ -1145,6 +1168,180 @@ class Ahead:
                 f.close()
         self._files = {}
         shutil.rmtree(self._spool, ignore_errors=True)
+
+
+# Purging on change (``postings_store``: what each change purges, and the backstop) ----------------------
+
+# The lifecycle fields each view's mask reads (``lifecycle.resolve``): the live view keeps what is live and
+# in the lens, so status, expires and replaced_by (which make an item outdated) and lens; history keeps
+# what is in the lens. Every other field ranks or shows an item, and never decides whether it is indexed.
+LIVE_FIELDS = frozenset({"status", "replaced_by", "expires", "lens"})
+HISTORY_FIELDS = frozenset({"lens"})
+
+
+def purge_for_log(home: Any, store_id: str, entries: Iterable[Any]) -> postings_store.Purged | None:
+    """What the owner's lifecycle log just recorded (``lifecycle.log``'s entries) purges: a ``MARK`` or an
+    ``ACCEPT`` on a field the live view reads, its live files holding the subject and those holding a
+    member that stands for a successor (its redirect may pass the subject); on ``lens``, the history files
+    holding the subject too. A ``RULES`` entry names no ids (its lines select by folder, tag, label and
+    more), so every live and history file of the store. ``PROPOSE`` (inert until the owner accepts it),
+    ``REJECT`` (changes nothing) and every other field purge nothing: None. Never raises."""
+    out = postings_store.Purged()
+    try:
+        live: set[str] = set()
+        history: set[str] = set()
+        rules = False
+        for e in entries:
+            if e.kind == "RULES":
+                rules = True
+            elif e.kind in ("MARK", "ACCEPT"):
+                if e.field in LIVE_FIELDS:
+                    live.add(e.subject)
+                if e.field in HISTORY_FIELDS:
+                    history.add(e.subject)
+        if rules:
+            return postings_store.purge_views(home, store_id, ("live", "history"))
+        if not live:
+            return None
+        out.add(postings_store.purge_members(home, store_id, live, ("live",), pointer_views=("live",)))
+        if history:
+            out.add(postings_store.purge_members(home, store_id, history, ("history",)))
+    except Exception as e:  # a purge never fails the change it follows
+        out.fail(f"purging after the lifecycle log of {store_id}", e, _owed(home, store_id))
+    return out
+
+
+def _owed(home: Any, store_id: str) -> tuple[postings_store.Folder | None, str]:
+    """What a failed purge leaves owed: the home's folder, if it resolves, and the store."""
+    try:
+        return postings_store.folder_of(home), store_id
+    except Exception:  # the folder itself does not resolve: nothing can be saved there either
+        return None, store_id
+
+
+def purge_hidden(store: Store, home: Any) -> postings_store.Purged:
+    """Purge every saved file of ``store`` whose rows held an item its region does not show now: the
+    region is no longer stored, or the file holds an id outside ``region.visible_members`` (the stored
+    members, less the fences the region does not lift, less the withdrawn notes), whatever its view; and
+    the live and history files that hold an item whose note facts (``EwFact``) moved since the last purge
+    here (all of them the first time, when nothing was recorded), or, live, a member that stands for a
+    successor. Fences, lifted fences, a region add or refresh and a store swap each come here. Never
+    raises: what it could not do is in ``failed`` and logged."""
+    from . import region as regions  # region.add calls this: imported on use
+
+    clock = time.perf_counter()
+    out = postings_store.Purged()
+    store_id = "*"
+    try:
+        folder = postings_store.folder_of(home)
+        if folder is None:
+            return out
+        out.folder = str(folder.root)
+        store_id = store.meta.store_id
+        entries = folder.entries()
+        facts = _facts_by_subject(store)
+        moved = _facts_moved(folder, store_id, facts)
+        moved_ids = sorted(s.encode("utf-8", "surrogatepass") for s in moved or ())
+        stored = {r.id: r for r in regions.all_regions(store)}
+        shows: dict[str, frozenset[bytes]] = {}
+        clean: dict[tuple[str, bytes], bool] = {}
+        for e in entries:
+            lin = e.lineage
+            if lin is None:
+                folder.purge(e.key, out)
+                continue
+            if lin.store_id != store_id:
+                continue
+            out.checked += 1
+            found = stored.get(lin.region_id)
+            if found is None:
+                folder.purge(e.key, out)
+                continue
+            if lin.region_id not in shows:
+                visible = regions.visible_members(store, home, found)
+                shows[lin.region_id] = frozenset(i.encode("utf-8", "surrogatepass") for i in visible)
+            try:
+                ids = postings_store.member_ids(e.path)
+            except FileNotFoundError:
+                continue
+            except (postings_store.CorruptFile, OSError, ValueError, TypeError, IndexError):
+                folder.purge(e.key, out)  # a file that does not read cannot be shown clean
+                continue
+            tag = (lin.region_id, ids.digest())
+            if tag not in clean:
+                clean[tag] = shows[lin.region_id].issuperset(ids.all())
+            stale = not clean[tag]
+            if not stale and lin.view != "plain" and (moved is None or moved):
+                stale = (
+                    moved is None
+                    or ids.holds_any(moved_ids)
+                    or (lin.view == "live" and int(e.header.get("pointers") or 0) > 0)
+                )
+            if stale:
+                folder.purge(e.key, out)
+        if entries and not out.failed:
+            _record_facts(folder, store_id, facts)
+    except Exception as e:  # a purge never fails the change it follows
+        out.fail(f"purging the hidden items of store {store_id}", e, _owed(home, store_id))
+    out.seconds = time.perf_counter() - clock
+    return out
+
+
+def purge_hidden_at(store_path: str | Path, home: Any) -> postings_store.Purged:
+    """``purge_hidden`` on the store at ``store_path``, opened read-only for it (the sync's swap), and only
+    when the home's folder holds a saved file at all. Never raises."""
+    out = postings_store.Purged()
+    try:
+        folder = postings_store.folder_of(home)
+        if folder is None or not folder.entries():
+            return out
+        with Store.open(store_path, read_only=True) as st:
+            return purge_hidden(st, home)
+    except Exception as e:  # a purge never fails the change it follows
+        out.fail(f"purging the hidden items of {store_path}", e, _owed(home, "*"))
+    return out
+
+
+def _facts_by_subject(store: Store) -> dict[str, str]:
+    """A digest of every note and export fact the store holds, by subject."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in store.fact_rows():
+        groups.setdefault(str(row.get("subject")), []).append(row)
+    return {
+        s: hashlib.sha256(json.dumps(rows, sort_keys=True, default=str).encode()).hexdigest()[:32]
+        for s, rows in groups.items()
+    }
+
+
+def _facts_path(folder: postings_store.Folder, store_id: str) -> Path:
+    return folder.root / "facts" / f"{hashlib.sha256(store_id.encode()).hexdigest()[:32]}.json"
+
+
+def _facts_moved(
+    folder: postings_store.Folder, store_id: str, now: Mapping[str, str]
+) -> frozenset[str] | None:
+    """The subjects whose facts differ from the last purge's record, or None when there is none."""
+    try:
+        before = json.loads(_facts_path(folder, store_id).read_text(encoding="utf-8"))["subjects"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(before, dict):
+        return None
+    return frozenset(s for s in set(before) | set(now) if before.get(s) != now.get(s))
+
+
+def _record_facts(folder: postings_store.Folder, store_id: str, facts: Mapping[str, str]) -> None:
+    path = _facts_path(folder, store_id)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"subjects": dict(facts)}, fh, sort_keys=True)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+        raise
 
 
 def _read_spool(path: Path, width: int) -> tuple[list[str], list[list[str]]]:

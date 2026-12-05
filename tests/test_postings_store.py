@@ -17,10 +17,19 @@ rows for it are byte for byte the same, and answers exactly as the build it was 
    or forged file is rejected, deleted and built again, never served.
 5. **Bounds.** Files 0600 and folders 0700; age and size pruning; ``off`` turns saving off.
 6. **The tile build** saves each built region's arms, so a walker's first search on that region loads them.
+7. **Purged on change.** Each change that hides an item deletes, before it returns, every file whose rows
+   held it, and nothing else: a fence (``rules apply``, sparing the region that lifts it), a fence that a
+   lifting region does not lift, a region refresh that drops an item, an owner mark or an accepted proposal
+   on a field the live or history view reads (an agent's proposal and other fields purge nothing), a rules
+   apply (every live and history file), a note the sync withdraws and a sync swap that drops a note. A
+   change no hook sees is finished by the backstop at the next search; a file a search maps, here or in
+   another process, outlives its purge until it is let go and is never handed out again; a purge that
+   fails is logged, never fails the change, and the next search finishes it.
 """
 
 from __future__ import annotations
 
+import fcntl
 import os
 import random
 import shutil
@@ -49,10 +58,14 @@ from edgewise import (
     region_index,
     tiles_build,
 )
+from edgewise import region as region_store
 from edgewise.embed import HashEmbedder
+from edgewise.lifecycle import compile as lc_compile
+from edgewise.lifecycle import log as lc_log
 from edgewise.region_index import Mask, Postings, RegionIndex
 from edgewise.relate_world import leaks
 from edgewise.relate_world.leaks import LifeCanary
+from edgewise.scope import Scope, compile_scope
 from edgewise.walker import RRF_K
 from tests.conftest import DIMS, build_store
 from tests.test_fences_as_walls import plant
@@ -543,9 +556,13 @@ def two_grants(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path,
     shutil.rmtree(tmp, ignore_errors=True)
 
 
-def test_a_region_uses_another_regions_file_only_when_its_admitted_rows_are_byte_identical(
+def test_a_region_never_uses_another_regions_file_even_over_byte_identical_rows(
     two_grants: tuple[Path, Home, dict[str, Any]],
 ) -> None:
+    """Each file names the store, region and view it was built for (``Lineage``, in its key and header),
+    so a purge can find every file of a region by its header alone. Two regions whose admitted rows are
+    byte for byte the same therefore each build their own file (this replaced the earlier rule, under
+    which they shared one), and each region's file holds exactly its own admitted rows."""
     store, home, grants = two_grants
     folder = postings_store.at(home.root / "index")
     seen: dict[str, dict[tuple[str, str], tuple[Path | None, tuple[list[str], list[str]]]]] = {}
@@ -556,15 +573,21 @@ def test_a_region_uses_another_regions_file_only_when_its_admitted_rows_are_byte
             seen[scope_id] = {arm: (path, _admitted(ew, *arm)) for arm, path in paths.items()}
             for arm in paths:
                 _holds_only(ew, arm)
+    by_path = {e.path: e for e in folder.entries()}
     for a in seen:
-        for b in seen:
-            for arm in seen[a]:
-                path_a, rows_a = seen[a][arm]
-                path_b, rows_b = seen[b][arm]
-                assert (path_a == path_b) == (rows_a == rows_b), (a, b, arm)
-    # the regions' Project rows are one, so they share a file; their Ticket rows differ, so they never do
-    assert seen["lifts-none"][("Project", "name")][0] == seen["lifts-atl"][("Project", "name")][0]
-    assert seen["lifts-none"][("Ticket", "title")][0] != seen["lifts-atl"][("Ticket", "title")][0]
+        for arm, (path_a, _) in seen[a].items():
+            assert path_a is not None
+            lineage = by_path[path_a].lineage
+            assert lineage is not None
+            assert lineage.region_id.split("@")[0] == a
+            assert lineage.view == "plain"
+            for b in seen:
+                if b != a:
+                    assert path_a != seen[b][arm][0], (a, b, arm)
+    # the regions' Project rows are one, yet each region has its own file over them
+    assert seen["lifts-none"][("Project", "name")][1] == seen["lifts-atl"][("Project", "name")][1]
+    assert seen["lifts-none"][("Project", "name")][0] != seen["lifts-atl"][("Project", "name")][0]
+    assert seen["lifts-none"][("Ticket", "title")][1] != seen["lifts-atl"][("Ticket", "title")][1]
 
 
 def test_an_item_one_region_fences_is_in_no_file_the_other_can_get_and_back(
@@ -1135,3 +1158,554 @@ def test_a_failing_hook_leaves_the_new_tile_set_in_place(
     assert rep.index["error"] == "OSError: disk full"
     assert "index" in rep.seconds
     assert not list((tmp_path / "tiles").glob(".index-*"))  # the spool is gone
+
+
+# 7. Purged on change: every change that hides an item deletes the files that held it, at once ----------
+
+AS_OF = "2026-12-01T00:00:00Z"
+LIFTS = {"lifts-none": "", "lifts-atl2": "private = ['id Ticket:ATL-2']\n"}
+
+
+def _saved(home: Home) -> dict[str, postings_store.Entry]:
+    """Every saved file in the home's index folder, by key."""
+    return {e.key: e for e in postings_store.at(home.root / "index").entries()}
+
+
+def _holding(home: Home, item: str) -> dict[str, postings_store.Entry]:
+    """The saved files whose members include ``item``, by key."""
+    want = [item.encode()]
+    return {k: e for k, e in _saved(home).items() if postings_store.member_ids(e.path).holds_any(want)}
+
+
+def _of(entries: dict[str, postings_store.Entry], region: str, view: str | None = None) -> set[str]:
+    """The keys of ``entries`` built for the region of scope ``region`` (and ``view``, if given)."""
+    return {
+        k
+        for k, e in entries.items()
+        if e.lineage is not None
+        and e.lineage.region_id.split("@")[0] == region
+        and (view is None or e.lineage.view == view)
+    }
+
+
+def _answers_as_built(ew: Edgewise, index: RegionIndex | None = None) -> None:
+    """Every arm of the index holds exactly its admitted rows and answers as an index built in memory."""
+    idx = index or ew._index
+    assert idx is not None
+    for arm in idx._postings:
+        _holds_only(ew, arm, idx)
+        for terms in (["export"], ["atlas"], ["login"]):
+            assert _rows(lambda: idx.keyword(arm[0], arm[1], terms, 5)) == _fresh_rows(  # noqa: B023
+                ew, arm[0], arm[1], terms, 5, idx
+            )
+
+
+def _lift_world(tmp: Path, lifts: dict[str, str] = LIFTS) -> tuple[Path, Home, dict[str, tuple[Path, Any]]]:
+    """One store and one home, a region per entry of ``lifts`` (its scope's ``private`` line), each
+    searched once so every arm has a saved file."""
+    store = build_store(tmp / "w.rl")
+    home = Home(tmp / "home")
+    out: dict[str, tuple[Path, Any]] = {}
+    for scope_id, lift in lifts.items():
+        path = tmp / f"{scope_id}.toml"
+        path.write_text(textwrap.dedent(SELECT.format(id=scope_id)) + lift)
+        out[scope_id] = (
+            path,
+            grant_for_store(home, store, agent=f"a-{scope_id}", scope_path=path, ttl_seconds=3600),
+        )
+        with Edgewise.open(store, grant=out[scope_id][1], home=home) as ew:
+            _arm_paths(ew)
+    return store, home, out
+
+
+def _apply(store: Path, home: Home, text: str, grants: dict[str, tuple[Path, Any]], **kw: Any) -> Any:
+    """``rules apply`` as the CLI and the owner's Rules page run it (``compile.apply``)."""
+    with Store.open(store, read_only=False) as st_:
+        scopes = [compile_scope(Scope.load(p), st_.schema) for p, _ in grants.values()]
+        return lc_compile.apply(st_, home, {"home": text}, scopes=scopes, as_of=AS_OF, **kw)
+
+
+def test_a_fence_purges_at_once_the_files_that_held_its_item_and_spares_the_region_that_lifts_it(
+    tmp_path: Path,
+) -> None:
+    store, home, grants = _lift_world(tmp_path)
+    item = "Ticket:ATL-2"
+    before = _saved(home)
+    held = _holding(home, item)
+    assert _of(held, "lifts-none")
+    assert _of(held, "lifts-atl2")
+    done = _apply(store, home, "private id Ticket:ATL-2\n", grants)
+    assert done.fences_written
+    after = _saved(home)
+    assert set(before) - set(after) == _of(
+        held, "lifts-none"
+    )  # exactly the fencing region's files that held it
+    assert not set(after) - set(before)
+    assert _of(_holding(home, item), "lifts-none") == set()
+    assert _of(_holding(home, item), "lifts-atl2") == _of(
+        held, "lifts-atl2"
+    )  # it lifts the fence: still right
+    for scope_id, (_, grant) in grants.items():
+        with Edgewise.open(store, grant=grant, home=home) as ew:
+            assert (item in ew.members) == (scope_id == "lifts-atl2")
+            paths = _arm_paths(ew)
+            _answers_as_built(ew)
+            assert {p.name.removesuffix(postings_store.SUFFIX) for p in paths.values() if p} >= (
+                set(after) & _of(after, scope_id)
+            )
+
+
+def test_a_lifted_item_is_purged_from_the_lifting_regions_files_once_a_fence_it_does_not_lift_holds_it(
+    tmp_path: Path,
+) -> None:
+    """lifts-atl2 lifts the fence ``id Ticket:ATL-2``, so its files hold the item; when the owner also
+    fences the project, a fence it does not lift, those files go at once."""
+    store, home, grants = _lift_world(tmp_path)
+    item = "Ticket:ATL-2"
+    _apply(store, home, "private id Ticket:ATL-2\n", grants)
+    lifted = _of(_holding(home, item), "lifts-atl2")
+    assert lifted
+    _apply(store, home, "private id Ticket:ATL-2\nprivate project ATL\n", grants)
+    assert not _holding(home, item)
+    assert not set(_saved(home)) & lifted
+    for ticket in ("Ticket:ATL-1", "Ticket:ATL-5"):
+        assert not _holding(home, ticket)
+    with Edgewise.open(store, grant=grants["lifts-atl2"][1], home=home) as ew:
+        assert item not in ew.members
+        _arm_paths(ew)
+        _answers_as_built(ew)
+
+
+def test_a_change_no_hook_sees_is_finished_by_the_backstop_at_the_next_search(tmp_path: Path) -> None:
+    """A ticket's title edited in the store by hand (no purge hook runs): the next search saves a file
+    over the new rows, and the older file of the same store, region and arm is deleted as it is replaced.
+    Every other arm keeps its file."""
+    store, home, grants = _lift_world(tmp_path, {"lifts-none": ""})
+    _, grant = grants["lifts-none"]
+    with Edgewise.open(store, grant=grant, home=home) as ew:
+        before = _arm_paths(ew)
+    with Store.open(store, read_only=False) as st_:
+        st_.run("MATCH (t:Ticket {_id: 'Ticket:ATL-1'}) SET t.title = 'Export stalls on the edited queue'")
+    with Edgewise.open(store, grant=grant, home=home) as ew:
+        after = _arm_paths(ew)
+        _answers_as_built(ew)
+    assert after[("Ticket", "title")] != before[("Ticket", "title")]
+    old = before[("Ticket", "title")]
+    assert old is not None
+    assert not old.exists()
+    assert not _gone(old)
+    for arm in after:
+        if arm != ("Ticket", "title"):
+            assert after[arm] == before[arm], arm
+    assert {p for p in after.values() if p} == {e.path for e in _saved(home).values()}
+
+
+def test_a_region_refresh_that_drops_an_item_purges_every_file_that_held_it(tmp_path: Path) -> None:
+    store = build_store(tmp_path / "w.rl")
+    home = Home(tmp_path / "home")
+    scope_path = tmp_path / "atl.toml"
+    scope_path.write_text(ATL_SCOPE)
+    grant = grant_for_store(home, store, agent="atl", scope_path=scope_path, ttl_seconds=600)
+    item = "Ticket:ATL-2"
+    with Edgewise.open(store, grant=grant, home=home) as ew:
+        assert item in ew.members
+        _arm_paths(ew)
+    held = _holding(home, item)
+    assert held
+    with Store.open(
+        store, read_only=False
+    ) as st_:  # the ticket leaves the project: the rule no longer reaches it
+        st_.run(
+            "MATCH (:Ticket {_id: $t})-[r:IN_PROJECT]->(:Project {_id: 'Project:ATL'}) DELETE r", {"t": item}
+        )
+    assert set(_holding(home, item)) == set(held)  # nothing is hidden until the region is refreshed
+    (added,) = region_store.add(store, [scope_path], refresh=True, home=home)
+    assert added.drift is not None
+    assert not _holding(home, item)
+    assert set(held).isdisjoint(_saved(home))
+    with Edgewise.open(store, grant=grant, home=home) as ew:
+        assert item not in ew.members
+        _arm_paths(ew)
+        _answers_as_built(ew)
+
+
+def _life_world(tmp: Path) -> tuple[Path, Home, str, Any]:
+    path = build_store(tmp / "w.rl")
+    scope_path = tmp / "atl.toml"
+    scope_path.write_text(ATL_SCOPE)
+    with Store.open(path, read_only=True) as st_:
+        sid = st_.meta.store_id
+    home = Home(tmp / "home")
+    lifecycle.mark(home, sid, "Ticket:ATL-5", "replaced_by", "Ticket:ATL-1", op="set", at="2026-11-15")
+    grant = grant_for_store(home, path, agent="life", scope_path=scope_path, ttl_seconds=600, brief=True)
+    return path, home, sid, grant
+
+
+def _every_view(
+    path: Path, home: Home, grant: Any, *, check: bool = False
+) -> dict[str, dict[Any, Path | None]]:
+    """Search the plain, live and history indexes once, so each arm of each view has its file."""
+    with Edgewise.open(path, grant=grant, home=home, embedder=HashEmbedder(DIMS), as_of="2026-12-01") as ew:
+        out = {"plain": _arm_paths(ew)}
+        for view, history in (("live", False), ("history", True)):
+            idx = ew._search_index(history)
+            out[view] = _arm_paths(ew, idx)
+            if check:
+                _answers_as_built(ew, idx)
+        return out
+
+
+def test_a_proposal_purges_nothing_and_the_owners_accept_purges_the_live_files_that_held_it(
+    tmp_path: Path,
+) -> None:
+    path, home, sid, grant = _life_world(tmp_path)
+    item = "Ticket:ATL-2"
+    _every_view(path, home, grant)
+    before = _saved(home)
+    assert _of(_holding(home, item), "atl", "live")
+    held = _of(_holding(home, item), "atl", "live")
+    fact = lc_log.propose(home, sid, "life", item, "status", "outdated")
+    assert set(_saved(home)) == set(before)  # inert until the owner accepts it: no membership moved
+    lc_log.accept(home, sid, fact.seq)
+    after = _saved(home)
+    gone = set(before) - set(after)
+    pointers = {
+        k for k, e in before.items() if e.lineage and e.lineage.view == "live" and e.header.get("pointers")
+    }
+    assert gone == held | pointers
+    assert all(before[k].lineage.view == "live" for k in gone)  # type: ignore[union-attr]
+    _every_view(path, home, grant, check=True)
+    assert not _of(_holding(home, item), "atl", "live")  # outdated, no successor: live no longer holds it
+    assert _of(_holding(home, item), "atl", "plain")  # the plain view never reads the lifecycle
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "views"),
+    [
+        ("status", "outdated", {"live"}),
+        ("lens", "atlas", {"live", "history"}),
+        ("tag", "stale", set()),
+        ("tier", "verified", set()),
+    ],
+)
+def test_an_owner_mark_purges_the_views_whose_rows_its_field_decides(
+    field: str, value: str, views: set[str], tmp_path: Path
+) -> None:
+    """This agent has no lens, so its history search runs on the plain index; two history files of the
+    store, one holding the item and one not, stand for a lensed agent's."""
+    path, home, sid, grant = _life_world(tmp_path)
+    item = "Ticket:ATL-2"
+    _every_view(path, home, grant)
+    folder = postings_store.at(home.root / "index")
+    history = postings_store.Lineage(sid, "atl@lensed", "history")
+    with_item, _ = _obtain(folder, ["atlas export", "login"], history, ids=["Ticket:ATL-1", item])
+    without, _ = _obtain(folder, ["atlas export", "login"], history, ids=["Ticket:ATL-1", "Ticket:ATL-5"])
+    before = _saved(home)
+    lifecycle.mark(home, sid, item, field, value, op="add" if field in ("tag", "lens") else "set")
+    gone = set(before) - set(_saved(home))
+    assert {before[k].lineage.view for k in gone} == views  # type: ignore[union-attr]
+    assert (with_item in gone) == ("history" in views)
+    assert without not in gone
+    for view in views:
+        assert not _of(_holding(home, item), "atl", view)
+    _every_view(path, home, grant, check=True)
+
+
+def test_a_rules_apply_purges_the_live_and_history_files_and_keeps_the_plain_ones(tmp_path: Path) -> None:
+    path, home, _sid, grant = _life_world(tmp_path)
+    _every_view(path, home, grant)
+    before = _saved(home)
+    with Store.open(path, read_only=True) as st_:
+        done = lc_compile.apply(st_, home, {"home": "badge verified label Doc\n"}, as_of=AS_OF)
+    assert done.entry is not None
+    after = _saved(home)
+    assert set(after) == {k for k, e in before.items() if e.lineage and e.lineage.view == "plain"}
+    _every_view(path, home, grant, check=True)
+
+
+def test_a_note_the_sync_withdraws_leaves_no_file_and_a_running_walker_reads_on(tmp_path: Path) -> None:
+    from tests.test_sync import World
+
+    world = World(tmp_path)
+    world.write("export.md", "# Export design\nHow the export worker streams rows to CSV.")
+    world.write("login.md", "# Login\nThe login export of the audit log.")
+    s = world.syncer().start()
+    try:
+        s.sync_now()
+        g = grant_for_store(
+            world.home,
+            world.store,
+            agent="reader",
+            scope_path=ROOT / "scopes" / "open.toml",
+            ttl_seconds=3600,
+        )
+        item = "Doc:login.md"
+        with Edgewise.open(world.store, grant=g, home=world.home, embedder=HashEmbedder(DIMS)) as ew:
+            paths = _arm_paths(ew)
+            held = _holding(world.home, item)
+            assert held
+            (world.notes / "login.md").unlink()
+            s.tick()  # the first look withdraws it, long before the rebuild
+            assert not _holding(world.home, item)  # no file under its key holds it now
+            mapped = [
+                p
+                for p in paths.values()
+                if p is not None and p.name.removesuffix(postings_store.SUFFIX) in held
+            ]
+            assert mapped
+            assert not any(p.exists() for p in mapped)
+            gone = [q for p in mapped for q in p.parent.glob(p.name + postings_store.GONE + "*")]
+            assert len(gone) == len(mapped)  # still mapped by this walker: renamed, not yet deleted
+            ew._sync_check()  # what the walker's next call does first
+            assert item in ew._hidden
+            _arm_paths(ew)
+            _answers_as_built(ew)
+        import gc
+
+        gc.collect()
+        assert not any(q.exists() for q in gone)  # the walker let go: deleted
+        world.settle(s)
+        with Edgewise.open(world.store, grant=g, home=world.home, embedder=HashEmbedder(DIMS)) as ew:
+            assert item not in ew.members
+            _arm_paths(ew)
+            _answers_as_built(ew)
+        assert not _holding(world.home, item)
+    finally:
+        s.stop()
+
+
+def test_a_sync_swap_that_drops_a_note_from_the_region_purges_every_file_that_held_it(tmp_path: Path) -> None:
+    from tests.test_sync import ProjectRules, World, _team_scope
+
+    world = World(tmp_path)
+    world.write("team/plan.md", "# Plan\nship the export")
+    world.write("team/draft.md", "# Draft\nthe export draft")
+    scope = _team_scope()
+    s = world.syncer(rules=ProjectRules(), scopes=[scope]).start()
+    try:
+        s.sync_now()
+        scope_path = tmp_path / "team.toml"
+        scope_path.write_text(
+            'id = "team"\nlabels = ["Project", "Doc"]\n[relationships]\nIN_PROJECT = "both"\n'
+            '[region]\nstart = ["Project:team"]\ndepth = 2\n'
+        )
+        g = grant_for_store(world.home, world.store, agent="team", scope_path=scope_path, ttl_seconds=3600)
+        item = "Doc:team/draft.md"
+        with Edgewise.open(world.store, grant=g, home=world.home, embedder=HashEmbedder(DIMS)) as ew:
+            assert item in ew.members
+            _arm_paths(ew)
+        held = _holding(world.home, item)
+        assert held
+        world.write(
+            "team/draft.md", "---\nprivate: yes\n---\n# Draft\nthe export draft"
+        )  # still in the folder
+        s.tick()
+        assert set(_holding(world.home, item)) == set(held)  # not withdrawn: the file is still there
+        assert world.settle(s) == 1  # the swap: the note is no longer stored
+        assert not _holding(world.home, item)
+        with Edgewise.open(world.store, grant=g, home=world.home, embedder=HashEmbedder(DIMS)) as ew:
+            assert item not in ew.members
+            _arm_paths(ew)
+            _answers_as_built(ew)
+    finally:
+        s.stop()
+
+
+def _obtain(
+    folder: postings_store.Folder,
+    vals: Sequence[str],
+    lineage: postings_store.Lineage | None = None,
+    *,
+    ids: Sequence[str] | None = None,
+) -> tuple[str, Postings]:
+    ids = list(ids) if ids is not None else [f"Doc:{i:04d}" for i in range(len(vals))]
+    key = postings_store.key("Doc", "title", ids, vals, lineage)
+
+    def build() -> tuple[Postings, postings_store.Arrays]:
+        b = _built(ids, vals)
+        return b, b.arrays()
+
+    return key, folder.obtain(key, "Doc", "title", len(ids), build, Postings.saved, lineage=lineage)
+
+
+def _gone(path: Path) -> list[Path]:
+    return list(path.parent.glob(path.name + postings_store.GONE + "*"))
+
+
+def test_a_newer_file_of_the_same_store_region_and_arm_deletes_the_older_at_once(tmp_path: Path) -> None:
+    import gc
+
+    _, vals = _arm()
+    changed = ["export changed", *vals[1:]]
+    folder = postings_store.Folder(tmp_path)
+    plain = postings_store.Lineage("s1", "r@1", "plain")
+    k1, p1 = _obtain(folder, vals, plain)
+    # another region, another store, another view: none of them replaces it
+    for other in (
+        postings_store.Lineage("s1", "r@2", "plain"),
+        postings_store.Lineage("s2", "r@1", "plain"),
+        postings_store.Lineage("s1", "r@1", "live"),
+        postings_store.Lineage("s1", "r@1", "history"),
+    ):
+        _obtain(folder, changed, other)
+    assert folder.path(k1).exists()
+    del p1
+    gc.collect()
+    k2, p2 = _obtain(folder, changed, plain)  # the region's rows moved: the newer file replaces the older
+    assert not folder.path(k1).exists()
+    assert not _gone(folder.path(k1))
+    assert folder.path(k2).exists()
+    # the tile build saving ahead moves the slot too; a mapped file is renamed, and deleted when let go
+    rows3 = ["export again", *vals[1:]]
+    ids = [f"Doc:{i:04d}" for i in range(len(rows3))]
+    k3 = postings_store.key("Doc", "title", ids, rows3, plain)
+    assert folder.ahead(k3, "Doc", "title", lambda: _built(ids, rows3).arrays(), lineage=plain) == "saved"
+    assert not folder.path(k2).exists()
+    (held,) = _gone(folder.path(k2))
+    assert list(p2.ids) == ids  # the mapping reads on
+    del p2
+    gc.collect()
+    assert not held.exists()
+    assert folder.path(k3).exists()
+
+
+_HOLDER = """
+import sys
+from pathlib import Path
+from edgewise import postings_store, region_index
+vals = sys.argv[2].split("|")
+ids = [f"Doc:{i:04d}" for i in range(len(vals))]
+key = postings_store.key("Doc", "title", ids, vals)
+folder = postings_store.Folder(Path(sys.argv[1]))
+def build():
+    raise AssertionError("built")
+p = folder.obtain(key, "Doc", "title", len(ids), build, region_index.Postings.saved)
+print(p.path is not None, flush=True)
+sys.stdin.readline()
+n = len(list(p.ids))
+del p
+import gc
+gc.collect()
+print(n, flush=True)
+sys.stdin.readline()
+"""
+
+
+@pytest.mark.parametrize("ends", ["lets go", "is killed"])
+def test_a_purged_file_a_search_maps_survives_until_it_lets_go_and_is_never_handed_out_again(
+    ends: str, tmp_path: Path
+) -> None:
+    import gc
+
+    _, vals = _arm()
+    folder = postings_store.Folder(tmp_path)
+    key, mine = _obtain(folder, vals)
+    path = folder.path(key)
+    script = tmp_path / "holder.py"
+    script.write_text(_HOLDER)
+    other = subprocess.Popen(
+        [sys.executable, str(script), str(tmp_path), "|".join(vals)],
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert other.stdout is not None
+        assert other.stdin is not None
+        assert other.stdout.readline().strip() == "True"  # the other process maps the file
+        before = (list(mine.ids), mine.lengths.tobytes())
+        assert folder.purge(key) == "held"
+        assert not path.exists()  # off its key: no index anywhere finds it again
+        (gone,) = _gone(path)
+        assert (list(mine.ids), mine.lengths.tobytes()) == before  # both searches read on, unharmed
+        built = folder.counts.built
+        k2, again = _obtain(folder, vals)  # a new index of this process is not handed the purged copy
+        assert k2 == key
+        assert again is not mine
+        assert folder.counts.built == built + 1
+        del mine, again
+        gc.collect()
+        folder.prune()
+        assert gone.exists()  # the other process still maps it: neither unmapping nor pruning deletes it
+        if ends == "lets go":
+            other.stdin.write("\n")
+            other.stdin.flush()
+            assert other.stdout.readline().strip() == str(len(vals))  # it read on, then let go
+            assert not gone.exists()  # the last mapping, in the other process, deleted it
+            other.stdin.write("\n")
+            other.stdin.flush()
+            assert other.wait(timeout=60) == 0
+        else:
+            other.kill()
+            other.wait(timeout=60)
+            assert gone.exists()
+            folder.prune()  # what a killed process left, pruning sweeps
+            assert not gone.exists()
+    finally:
+        if other.poll() is None:
+            other.kill()
+            other.wait(timeout=60)
+
+
+def test_a_mapped_file_costs_one_descriptor_and_its_lock_lives_with_the_map(tmp_path: Path) -> None:
+    """A process can map as many saved files as before the purge: the reader's own descriptor closes at
+    once, and the map's duplicate keeps the shared lock until it is unmapped."""
+    import gc
+
+    _, vals = _arm()
+    regions = [postings_store.Lineage("s1", f"r@{n}", "plain") for n in range(6)]
+    keys = [_obtain(postings_store.Folder(tmp_path), vals, lin)[0] for lin in regions]
+    gc.collect()
+    folder = postings_store.Folder(tmp_path)  # nothing mapped yet in this one
+    paths = [folder.path(k) for k in keys]
+
+    def free(path: Path) -> bool:
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+        return True
+
+    before = len(os.listdir("/dev/fd"))
+    mapped = [_obtain(folder, vals, lin)[1] for lin in regions]
+    assert folder.counts.built == 0
+    assert all(p.path is not None for p in mapped)
+    assert len(os.listdir("/dev/fd")) - before == len(regions)  # one per map, not two
+    assert not any(free(p) for p in paths)  # each map holds its shared lock
+    del mapped
+    gc.collect()
+    assert len(os.listdir("/dev/fd")) == before
+    assert all(free(p) for p in paths)
+
+
+def test_a_purge_that_fails_is_logged_never_fails_the_change_and_the_next_search_finishes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    path, home, sid, grant = _life_world(tmp_path)
+    item = "Ticket:ATL-2"
+    _every_view(path, home, grant)
+    held = _of(_holding(home, item), "atl", "live")
+    assert held
+    real = postings_store.Folder.entries
+
+    def broken(self: postings_store.Folder) -> list[postings_store.Entry]:
+        raise OSError("the disk is gone")
+
+    monkeypatch.setattr(postings_store.Folder, "entries", broken)
+    with caplog.at_level("WARNING", logger="edgewise.index"):
+        fact = lifecycle.mark(home, sid, item, "status", "outdated", op="set")  # the change stands
+    assert fact.subject == item
+    assert any(
+        "could not finish" in r.getMessage() and "the disk is gone" in r.getMessage() for r in caplog.records
+    )
+    monkeypatch.setattr(postings_store.Folder, "entries", real)
+    assert held <= set(_saved(home))  # not purged yet: owed
+    assert list((home.root / "index" / "owed").iterdir())
+    _every_view(path, home, grant, check=True)  # the next search finishes it before it maps a file
+    assert not held & set(_saved(home))
+    assert not list((home.root / "index" / "owed").iterdir())
+    assert not _of(_holding(home, item), "atl", "live")

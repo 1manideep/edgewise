@@ -1008,6 +1008,9 @@ def _append(
             if extra:
                 args |= dict(extra)
             _write_receipt(home, store_id, kind, args, human)
+        from ..region_index import purge_for_log  # never raises: a purge never fails an entry
+
+        purge_for_log(home, store_id, written)
         return written
 
 

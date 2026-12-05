@@ -923,7 +923,7 @@ def build(
     root.mkdir(parents=True, exist_ok=True)
     sets = root / "sets"
     sets.mkdir(exist_ok=True)
-    ahead = _ahead(scope, root, index_dir)
+    ahead = _ahead(scope, source, root, index_dir)
     work = Path(tempfile.mkdtemp(prefix=".staging-", dir=sets))
     try:
         ids = source.members()
@@ -1176,7 +1176,9 @@ def build(
     return rep
 
 
-def _ahead(scope: CompiledScope, root: Path, index_dir: str | Path | None) -> region_index.Ahead | None:
+def _ahead(
+    scope: CompiledScope, source: Source, root: Path, index_dir: str | Path | None
+) -> region_index.Ahead | None:
     """The hook that saves the region's keyword postings for its walkers, or None when saving is off
     (``postings_store.resolve``) or the store's analyzer is not ``english`` (the only one with postings).
     Its spool is a private folder beside the tile sets, deleted when the build ends."""
@@ -1184,7 +1186,8 @@ def _ahead(scope: CompiledScope, root: Path, index_dir: str | Path | None) -> re
     if folder is None or scope.schema.store.analyzer != "english":
         return None
     spool = Path(tempfile.mkdtemp(prefix=".index-", dir=root))
-    return region_index.Ahead(scope, postings_store.at(folder), spool)
+    lineage = region_index.Lineage(source.store_id, scope.region_id, "plain")
+    return region_index.Ahead(scope, postings_store.at(folder), spool, lineage)
 
 
 def _write_map(

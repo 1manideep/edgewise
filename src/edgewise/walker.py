@@ -90,7 +90,7 @@ from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .idlist import run_chunked
 from .region import Region, RegionError, fences_for, open_region
-from .region_index import HYBRID_SEARCH, Mask, RegionIndex
+from .region_index import HYBRID_SEARCH, Lineage, Mask, RegionIndex
 from .render import (
     count,
     dead_line,
@@ -526,6 +526,7 @@ class Edgewise:
             preview=self._combine_on,
             mask=mask,
             index_dir=self.gate.home.root / "index",
+            lineage=Lineage(self.store.meta.store_id, self.scope.region_id, mask.view if mask else "plain"),
         )
 
     def _drop_masked(self) -> None:
@@ -1202,7 +1203,7 @@ class Edgewise:
             return self._index
         if history:
             if self._history_index is None:
-                self._history_index = self._new_index(Mask(keep=lv.in_lens))
+                self._history_index = self._new_index(Mask(keep=lv.in_lens, view="history"))
             return self._history_index
         if self._live_index is None:
             pointers = {old: r.to for old, r in lv.succ.items() if lv.in_lens(old)}
