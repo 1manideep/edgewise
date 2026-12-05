@@ -683,8 +683,11 @@ class _LinkViews:
         path: str = scope["path"]
         if not (path == "/v" or path.startswith("/v/")):
             if self.owner:
-                graph = await run_in_threadpool(self.live.current)
-                await self.app({**scope, VIEWER_KEY: OWNER, GRAPH_KEY: graph}, receive, send)
+                # Only the API reads the store; the page and its files are the same whatever it holds.
+                inner: AsgiScope = {**scope, VIEWER_KEY: OWNER}
+                if path.startswith("/api/"):
+                    inner[GRAPH_KEY] = await run_in_threadpool(self.live.current)
+                await self.app(inner, receive, send)
             elif path.startswith(STATIC_PREFIX):
                 # The built UI's files, the same for everyone. No viewer is set, so a route that
                 # asked for one here would fail rather than answer as the owner.
