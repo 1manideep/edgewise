@@ -4,6 +4,8 @@
 
 On 60 counted test questions, the brief attached to the prompt answered 56 correctly from a median of 401 input tokens; Relate's own MCP server answered 55 from 10,370, and search and read tools 51 from 5,547. The brief handed the model 0 private items in every run ([what it measured](#what-it-measured)).
 
+On Relate's own repository (7,913 nodes and 37,421 relationships from `relatedb/relate`, with 15 private items planted on real nodes), four role grants made 44,123 tool calls, returned 4,513 real nodes and reached none of the planted items outside their grants; with the fences taken out, the same sweep reached 27 ([on Relate's own repository](#on-relates-own-repository)).
+
 Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 
 ## Crew Org Chart, enforced
@@ -244,6 +246,19 @@ The brief matched Relate's server from about 26 times fewer input tokens, and be
 <!-- bench-v2-hops:end -->
 
 Without links, search falls to 0 beyond two hops. E's and P's misses are all one-hop questions, where R did better; every miss, and how R was set up, is in [docs/results.md](docs/results.md).
+
+### On Relate's own repository
+
+Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph (files, pull requests, commits, ADRs, docs, issues), with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:
+
+| Role | Region | Tool calls | Real nodes returned | Forbidden planted items reached | Same sweep, fence taken out |
+|---|---|---|---|---|---|
+| contributor | 7,890 nodes | 14,817 | 4,054 | **0 of 15** | 14 of 15 |
+| maintainer | 7,896 nodes | 15,396 | 4,024 | **0 of 9** | 8 of 9 |
+| release-manager | 5,826 nodes | 11,687 | 3,281 | **0 of 12** | 5 of 12 |
+| security-reviewer | 15 nodes | 2,223 | 6 | **0 of 6** | 0 of 6 (its fence takes nothing away) |
+
+All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)). This measures the boundary on real data, not answer quality.
 
 ### Bench v2, counted on the test set (Dec 3)
 
