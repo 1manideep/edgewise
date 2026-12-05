@@ -877,3 +877,24 @@ def test_a_link_stream_ends_when_its_link_stops_giving_its_grant(change: str, tm
         assert ended.wait(10), f"the stream went on after its link was {change}"
     finally:
         s.close()
+
+
+def test_a_set_worked_out_on_a_moved_store_is_never_kept_under_the_older_mark(tmp_path: Path) -> None:
+    """A request holds its snapshot while the store moves under it, and a member set it works out then
+    comes from the store as it is now. That set must never be kept under the snapshot's mark: the store
+    can come back to exactly the state the snapshot read (the same fence written again), and its mark
+    with it."""
+    from edgewise.ui_api import LiveGraph
+
+    w = _world(tmp_path)
+    w.link("lnk", SCOPES / "open.toml")
+    w.fence([X])
+    live = LiveGraph(w.store, w.home)
+    held = live.current()  # a request's snapshot: X is fenced
+    scope = compile_scope(Scope.load(SCOPES / "open.toml"), held.schema)
+    _remove_fence(w)  # the store moves while the request runs
+    assert X in held.members(scope)  # worked out on the store as it is now
+    w.fence([X])  # and comes back to the state the snapshot read
+    now = live.current()
+    assert now.mark(scope) == held.mark(scope)  # the same state, so the same mark
+    assert X not in now.members(scope)

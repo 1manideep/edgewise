@@ -334,14 +334,25 @@ class Graph:
         if cached is not None and cached[0] == mark:
             return cached[1]
         try:
+            found = membership.file_id(self.store_path)
             with Store.open(self.store_path) as store:
                 ids = self._work_out(store, scope)
+                same = self._as_read(store, found)
         except (StoreError, OSError):  # a writer holds the store
             return frozenset()
         if ids is None:
             return frozenset()
-        self._members[key] = (mark, ids, scope)
+        if same:  # a set worked out on a store that moved since this snapshot answers now, and is not kept
+            self._members[key] = (mark, ids, scope)
         return ids
+
+    def _as_read(self, store: Store, found: membership.FileId | None) -> bool:
+        """Whether ``store`` (open) and the home's files are still as this snapshot's view read them, so a
+        set worked out through ``store`` may be kept under this snapshot's mark."""
+        now, then = membership.stamp(self.store_path, self.home, self.store_id), self.basis.stamp
+        if (now.sync_head, now.withdrawn, now.life) != (then.sync_head, then.withdrawn, then.life):
+            return False
+        return membership.store_state(store, found) == self.basis.state
 
     def _work_out(self, store: Store, scope: CompiledScope) -> frozenset[str] | None:
         """``scope``'s members read through ``store`` (open), or None when they cannot be known now (a
