@@ -734,6 +734,9 @@ class Syncer:
                 return
             self._withdrawn |= gone
             self._save_withdrawn(old.store_id)
+            from .postings_store import purge_members  # never raises: a purge never fails the sync
+
+            purge_members(self.home, old.store_id, gone)
 
     def _save_withdrawn(self, store_id: str) -> None:
         try:
@@ -1044,6 +1047,9 @@ class Syncer:
             self._discard(staged)
             raise
         self._phase("swapped", seq=seq)
+        from .region_index import purge_hidden_at  # never raises: a purge never fails the swap
+
+        purge_hidden_at(self.store_path, self.home)
         regions: dict[str, dict[str, str | None]] = {
             rid: {"before": old.regions.get(rid), "after": members.get(rid)}
             for rid in sorted(set(old.regions) | set(members))

@@ -1047,6 +1047,9 @@ def apply(
             counts=pv.counts(),
             human=human,
         )
+    from ..region_index import purge_hidden  # never raises: a purge never fails the apply
+
+    purge_hidden(store, home)
     return Applied(entry, pv, tuple(written), tuple(gone), rows, fences_written)
 
 
