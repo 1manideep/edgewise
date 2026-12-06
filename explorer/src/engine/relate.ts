@@ -77,6 +77,44 @@ export interface StoreMeta {
   edgewise_version: string;
 }
 
+/** One planted item of the relate world: a private item that imitates real work, and the roles whose
+ * grant may reach it by design (every other grant must never return it). */
+export interface PlantedItem {
+  id: string;
+  /** What kind of private item it imitates, such as "embargoed security advisory draft". */
+  kind: string;
+  /** Its title as the store holds it, "[PLANTED] ..." */
+  title: string;
+  /** The role ids that may see it, sorted. */
+  audience: string[];
+}
+
+/** What a role's grant reaches, as the store holds it (checked against the manifest at export). */
+export interface WorldRole {
+  /** ``<role>@<12 hex of the rule digest>``, the EwRegion id. */
+  region: string;
+  members: number;
+  members_digest: string;
+  /** The planted items inside the region: exactly the ones whose audience names the role. */
+  planted: string[];
+}
+
+/** The ``world`` block of a bundle exported with ``--world relate``: where the data came from, the
+ * graph digest, the planted items, every role's region, and the open link. */
+export interface World {
+  format: "edgewise-explorer-world/1";
+  id: string;
+  source: { repo: string; sha: string; committed_at: string; fetched_at: string };
+  /** ``sha256:<hex>`` of the store's graph (digest.ts works it out again from the bundle). */
+  graph_digest: string;
+  schema_digest: string;
+  counts: { nodes: number; relationships: number };
+  planted: PlantedItem[];
+  roles: Record<string, WorldRole>;
+  /** The open link: every label, every link both ways, no region rule, the roles' own budget. */
+  open: { scope: ScopeJson; toml: string };
+}
+
 /** What `python -m edgewise.explorer_export bundle` writes. */
 export interface Bundle {
   format: "edgewise-explorer/1";
@@ -87,6 +125,8 @@ export interface Bundle {
   nodes: Record<string, Props[]>;
   edges: Record<string, [string, string][]>;
   questions: DemoQuestion[];
+  /** Only in a world bundle (``--world relate``). */
+  world?: World;
 }
 
 const BATCH = 256;
