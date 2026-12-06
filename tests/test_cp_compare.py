@@ -458,8 +458,8 @@ def test_the_relate_world_marks_the_planted_items(relate_store: Path, tmp_path: 
 
     planted_ids = {p.id for p in planted.ITEMS}
     said: list[str] = []
-    c = compare.run(  # ADR-0041, a key of the store, is one a planted incident review references
-        "What references ADR-0041?",
+    c = compare.run(  # ADR-0041, a key of the store: a planted incident review references it
+        "ADR-0041",
         compare.plan(world="relate", store=relate_store),
         Home(tmp_path / "home"),
         say=said.append,

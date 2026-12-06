@@ -130,6 +130,39 @@ The hook adds nothing unless the prompt names an item of the region, by its key 
 
 The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A failure never blocks the prompt: the hook then exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
 
+## Both links side by side: `edgewise compare`
+
+`edgewise compare "<question>"` asks the question through both demo links at once and prints what each hands an agent: the brief the hook above attaches, run once under the scoped link's scope (`bench/v2/scope-crew.toml`, agent `demo-scoped`) and once under the open one's (`bench/v2/scope-open.toml`, agent `demo`). No model runs, no key is needed and nothing goes over the network. It reads `data/demo-v2.rl`, so run `edgewise demo` once first; the demo may keep running.
+
+```bash
+edgewise compare "which tickets is QRY-49 blocked by?"
+```
+
+Each side is the brief's items as a tree, in the brief's order, with each link written as the brief writes it (`<-BLOCKS-`: the item links to the one above it). An item of the open side that the scoped grant's region does not hold is marked `PRIVATE`, and the first two get one line each on the rule that keeps them out, as `edgewise why-not` gives it. The scoped side is printed as its walker returned it: nothing stands where the private items would be, because nothing is missing from its agent's point of view. The last line counts both sides: items, private items and tokens. The tokens are an estimate, the characters of the brief as the hook attaches it divided by 4 (`brief.BUDGET_CHARS`); no tokenizer runs.
+
+From 120 columns the sides stand side by side, as long as every title keeps 20 columns; below that, or when a key is long, they are stacked. Titles are cut with `…`, never wrapped. Colour (red for private items, green for none) is used only on a terminal: never when the output is piped or `NO_COLOR` is set, and always with `FORCE_COLOR=1` (to record a terminal).
+
+| Option | What it does |
+|---|---|
+| `--store <path>` | The store. Default: the world's, `data/demo-v2.rl` for v2. |
+| `--scoped <grant>` | A grant file for the scoped side instead of the demo's scoped link. It must allow `brief` (`edgewise grant issue ... --brief`), be active in the home and be for the store. |
+| `--open <grant>` | The same for the open side. Private items are always the open side's items that the scoped side's region lacks. |
+| `--world v2\|v1\|relate` | v2 is the demo's world. v1 is the first demo world (`data/demo.rl`, `scopes/no-people.toml` against `scopes/open.toml`). relate is Relate's own repository, below. |
+| `--role <role>` | With `--world relate`: contributor (default), maintainer, security-reviewer or release-manager. |
+| `--json` | The comparison as JSON for scripts: per side its link or grant file, agent, scope, region, the brief, its items (each with `private`, and `why_not` for a private one), its links and its counts. |
+| `--width <columns>` | Lay out for this many columns instead of the terminal's (at least 60). |
+| `--home <path>` | The state folder, as for every command (default `$EDGEWISE_HOME` or `./.edgewise`). |
+
+Each run issues its own two grants, which allow `brief`, last 10 minutes and are never saved, so the demo's link grants and any grant you issued stay as they are. Each brief leaves its receipt in the home's audit log like any other.
+
+**On Relate's own repository**, once `data/relate-repo.rl` is built (`edgewise world relate-fetch`, then `edgewise world relate`; without it the command says so):
+
+```bash
+edgewise compare "ADR-0041" --world relate --role contributor
+```
+
+A question that names an item, here the key of one decision record, gets a brief. The scoped side is the role's grant (`scopes/relate/<role>.toml`). The open side is the same rule with its exclude taken out, the control the leak check runs; its region is stored in the store on the first run, which needs the store to itself, so stop a server that has it open, once. Planted items (`data/relate-repo/PLANTED.md`) are marked `PLANTED` instead of `PRIVATE`.
+
 ## Your own grants, your own data
 
 **Over HTTP for your own grants** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored). `edgewise host --store <store>` serves any store read-only the way the demo does, with a per-address rate limit.

@@ -49,6 +49,26 @@ claude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTo
 
 Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open link adds LDR-13, a ticket of the private Leadership project. Each walk appears live on the UI's Walks screen, and the scoped view (http://127.0.0.1:7470/v/scoped/) shows no node of the private project, no name for it and no gap where it would be. `edgewise who-can-see --store data/demo-v2.rl Project:LDR` answers that only the open demo sees it.
 
+**Or see both in one command, with no model and no key:** `edgewise compare` prints the brief each link hands an agent for a question, side by side from 120 columns, and marks what the scoped link never sees. Trimmed, at 80 columns:
+
+```text
+$ edgewise compare "which tickets is QRY-49 blocked by?"
+SCOPED  /mcp/scoped
+QRY-49  Report filter loses the column order
+├─ <-BLOCKS- QRY-112  Audit log export ignores the date filter
+├─ -BLOCKS-> QRY-234  Audit log export goes to the wrong address
+└─ <-BLOCKS- TLY-7    Payment retry is late by a day
+
+OPEN  /mcp/open
+QRY-49  Report filter loses the column order
+├─ <-BLOCKS- LDR-13   Budget sign-off for the report filter work in Ex…  PRIVATE
+├─ <-BLOCKS- QRY-112  Audit log export ignores the date filter
+...
+scoped 4 items, 0 private, ~86 tokens   open 5 items, 1 private, ~109 tokens
+```
+
+It works with the demo running or stopped ([every option](docs/setup.md#both-links-side-by-side-edgewise-compare)).
+
 Stdio, the Claude Code hook (the brief in the prompt), firewall hosts, your own data, the browser explorer and the bench: [docs/setup.md](docs/setup.md).
 
 ## What it measured
