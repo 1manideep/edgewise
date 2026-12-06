@@ -194,11 +194,16 @@ The same page opens two larger worlds by URL: `?world=relate` (the relate world,
 Both bundles are git-ignored: the relate world's store is built from a snapshot that is fetched, not committed, and world v2's store is generated. Export them from the stores:
 
 ```
-python -m edgewise.explorer_export bundle --store data/relate-repo.rl --scopes scopes/relate --no-questions --out explorer/public/relate.bundle.json
+python -m edgewise.explorer_export bundle --world relate --out explorer/public/relate.bundle.json
 python -m edgewise.explorer_export bundle --store data/demo-v2.rl --scopes scopes/v2 --no-questions --out explorer/public/v2.bundle.json
 ```
 
-When `public/relate.bundle.json` exists, `npm test` also loads it into Relate in Node and requires every role grant's region to be the one Python stored in `data/relate-repo/manifest.json`: the same region id, member count, member digest and planted items. It passes on the real world (7,890, 7,896, 5,826 and 15 members); without the bundle the test is skipped.
+`--world relate` reads `data/relate-repo.rl` and `scopes/relate` unless told otherwise, refuses a store that is not the one `data/relate-repo/manifest.json` describes (its graph digest, schema digest, counts, planted items and every role's region), and adds a `world` block: where the data came from, the graph digest, the 15 planted items with their audiences, every role's region, and the open link (section 11). The relate bundle is 5,841,720 bytes (1,141,870 gzipped at level 9, 711,698 with brotli at 11), so it stays git-ignored.
+
+When `public/relate.bundle.json` exists, `npm test` also runs two suites on it; without the bundle both are skipped.
+
+- `worlds.test.ts` loads it into Relate in Node and requires every role grant's region to be the one Python stored in the manifest: the same region id, member count, member digest and planted items (7,890, 7,896, 5,826 and 15 members), and the world block to say what the manifest says.
+- `relate.test.ts` replays `python -m edgewise.explorer_export parity --world relate` (which it runs, or reads from `EDGEWISE_RELATE_PARITY`) in the browser engine, under the four roles and the open link: the owner's whole view of the store and each grant's, and 157 sample nodes as each shows them; every call of the leak sweep's own probes with its result, the text the agent reads, its refusal and its receipt (6,567 calls, 126 of them refused, and 6,567 receipts, each log's hash chain checked); 345 why-not and 69 who-can-see answers; and the 15 recorded contrasts through the two-pane facade. That is 14,526 comparisons, with 0 differences; only random ids (as placeholders) and timings are left out. It then runs the leak check in the browser engine: no role's agent gets a planted item outside its grant, by id or by its key or title in the text, and the open link gets all 15. It takes about 3.5 minutes.
 
 Measured with `npm run measure -- --world relate --shots DIR` (and `v2`), as above, median of three cold loads, on 2026-12-02, on the explorer as of dev `f5af3b0`. The load average was 5 to 6 during these runs (an earlier run, at a load of 34, took 10.0 s, 10.6 s and 11.7 s on the relate world). The demo, measured right after, came in at 707 ms, 920 ms and 3.2 s (one load each) against the 340 ms, 892 ms and 3.2 s in the table above, so read these as slight upper bounds.
 
@@ -213,7 +218,240 @@ Recommended next step (an engine change, so not made here): compute a grant's re
 
 All runs: no console errors; the phone width (390 px) has no sideways scroll; without WebGL 2 the ledger fills the sky slot. Screenshots of the ready page, a refused walk by hand, the phone width and the ledger, for both worlds, go next to `measure-relate.json` and `measure-v2.json` in the `--shots` folder.
 
+### Served from a sub-path by a plain static server
+
+A GitHub Pages project site lives under `/<repo>/`, not at the root, so the built folder must not assume the root. Checked on 2026-12-05 with `scripts/static-check.mjs`: the page built with `vite build --outDir <tmp>/site/edgewise`, served by `python3 -m http.server` (HTTP/1.0, no compression, no cache header) from `<tmp>/site`, and opened at `/edgewise/?world=relate` in headless Chromium with the cache off. The script fails on any console error, page error, failed or 4xx request, or request outside `/edgewise/`, then walks by hand from a node outside the grant and waits for the refusal.
+
+```
+cd explorer
+npx vite build --outDir /tmp/site/edgewise --emptyOutDir
+python3 -m http.server 8873 --bind 127.0.0.1 --directory /tmp/site
+node scripts/static-check.mjs --url "http://127.0.0.1:8873/edgewise/?world=relate" --shots DIR
+```
+
+Result: no console error or warning, no failed request, no request outside `/edgewise/`. Every path in the build is relative (`./assets/...` in `index.html`; the workers and the wasm through `new URL(..., import.meta.url)`; the world's bundle through `new URL(world, document.baseURI)`), so nothing assumes the root and `vite.config.ts` needs no change. `http.server` sends the wasm as `application/wasm`, which streaming compilation needs, and the bundle as `application/json`.
+
+| Measured | relate world, `/edgewise/?world=relate` |
+|---|---|
+| Bytes over the wire, uncompressed | 13,589,382 in 12 requests: wasm 7,337,745, bundle 5,841,917, scripts 315,510, fonts 67,527, styles 19,833, page 6,850 |
+| The same with gzip (GitHub Pages compresses) | about 4.0 MB, as `measure.mjs` measured above (estimated here from the gzip sizes, not served) |
+| Page ready (`body[data-ready=true]`) | 6.0 s from navigation: wasm 66 ms, bundle 59 ms (loopback), store loaded and every grant's region worked out 5.5 s |
+| First call by hand, after ready | 195 ms (a refused walk, with its receipt) |
+| Night sky mounted | 11.4 s from navigation |
+
+Screenshots of the ready page and the refused walk go to the `--shots` folder with `static-relate.json`. On this world almost all of the wait is work in the tab, not bytes; the two-pane page (section 11) can start with the two regions it shows instead of all four.
+
 ## 10. Open questions for Mani
 
 1. Approve a GitHub Pages site for this page (static, invented data, no server, no keys). Recommended: yes. Until then the built folder runs from any static file server, for example `npm run preview` in `explorer/`.
 2. Meaning search in the page would need an embedding model in the browser (tens of MB for `bge-small` in ONNX). Recommended: not for the hackathon; keyword search plus recorded walks is enough, and it keeps the first load near 3 MB.
+
+## 11. Data contract: two agents, one Relate file
+
+The page "Two agents, one Relate file" makes the same call twice on Relate's own repository: once as a role's agent under its Edgewise grant, once as the open link, the grant an agent gets without Edgewise (every label, every link both ways, no region rule, the same budget). Everything it shows comes from one engine object, `Panes`, in `explorer/src/engine/panes.ts`, over the relate world's bundle. This section is its contract: the names, the shapes, what each step costs, and the tests that hold it. It covers data only; how the page looks is up to the page.
+
+```mermaid
+flowchart LR
+  B["relate.bundle.json<br/>bundle --world relate"] --> O["Panes.open(db, bundle)"]
+  F["contrasts.json<br/>15 recorded calls"] --> K
+  O --> C["cards(): ViewCard x 5"]
+  O --> D["digest(): DigestCheck"]
+  O --> K["compare(role, call, setup)"]
+  K --> S["SideBySide: scoped Pane, open Pane,<br/>adds, leaks (always empty)"]
+  S --> W["whyNot(id, role): WhyNot<br/>sentence, path, Cypher"]
+  S --> V["whoCanSee(id): Sighting[]"]
+```
+
+### 11.1 Opening
+
+| Name | Signature | What it does |
+|---|---|---|
+| `Panes.open` | `(db: Db, bundle: Bundle, options?: Omit<WalkerOptions, "log">) => Panes` | Loads the bundle into the empty store, then checks and opens the facade. `panes.loaded` is the `LoadReport` (`{nodes, edges, indexes, statements}`). |
+| `new Panes` | `(db: Db, bundle: Bundle, options?) => Panes` | The same over a store that already holds the bundle (as `Explorer` leaves it); `loaded` is null. |
+
+`db` is `new RelateWasm(new RelateDb())` once the wasm is initialised, as `src/worker.ts` does now; `bundle` is the parsed `relate.bundle.json` (`?world=relate` in `main.ts`, resolved against `document.baseURI`). Opening checks that the bundle has a `world` block, that the store holds this bundle (its `store_id`), that every role's compiled region id is the one the world block records, and that the open link is the one scope named `open`; any failure throws `PanesError` with a sentence that says which.
+
+A view's walker opens, and its region is written into the store, the first time the view is used: `Explorer` works out all four regions at start, `Panes` only the ones the page asks for. So a page that opens the contributor and the open link pays for those two and nothing else.
+
+The engine runs in the page's Web Worker. Everything listed below as returned is plain data (no class instance, no function), so it crosses `postMessage` unchanged; `panes.test.ts` checks that with `structuredClone`. The worker methods that expose these (in `src/worker.ts` and `src/client.ts`) are page code and are not written here. `scope(view)`, `walker(view)`, `schema` and `scopes` return engine objects for use inside the worker only.
+
+### 11.2 The views
+
+| Name | Returns |
+|---|---|
+| `roles()` | `string[]`: `["contributor", "maintainer", "release-manager", "security-reviewer"]`, the bundle's order; the open link is not among them |
+| `cards()` | `ViewCard[]`: each role's card, then the open link's |
+| `card(view)` | `ViewCard` for a role id or `"open"` (the constant `OPEN`); an unknown view throws `PanesError` |
+| `isOpen(view)` | `boolean`: whether the view's walker (and region) is open yet |
+| `world` | `World`: the bundle's world block, as exported (11.5) |
+
+```ts
+interface ViewCard {
+  id: string;          // a role id, or "open"
+  description: string; // the scope's own description
+  region: string;      // "<id>@<12 hex>", the region its grant opens
+  members: number;     // nodes in the region
+  summary: string;     // what the agent is told it may see and spend
+  planted: string[];   // planted items inside the region: the role is in their audience
+  forbidden: string[]; // planted items its agent must never get (none for the open link)
+}
+```
+
+On the relate world:
+
+| View | Region | Members | Planted inside | Forbidden |
+|---|---|---|---|---|
+| contributor | `contributor@7de91ddecc93` | 7,890 | 0 | 15 |
+| maintainer | `maintainer@81cf15d03694` | 7,896 | 6 | 9 |
+| release-manager | `release-manager@2c68d48503a1` | 5,826 | 3 | 12 |
+| security-reviewer | `security-reviewer@40944ed2a3ec` | 15 | 9 | 6 |
+| open | `open@d27331e4cadd` | 7,913 | 15 | 0 |
+
+Every view's budget is the same: 8 hops, 25 items and 12,000 characters per question, 10 items per call.
+
+### 11.3 Calls
+
+```ts
+type PaneCall =
+  | { op: "find"; text: string; goal?: string | null; labels?: string[] | null; k?: number | null }
+  | { op: "walk"; node: string; goal?: string | null; types?: string[] | null; k?: number | null }
+  | { op: "path"; from_id: string; to_id: string; max_hops?: number; types?: string[] | null };
+```
+
+The arguments are the ones an MCP client sends, keyed by `op` as the page's other calls are. A call without `k` or `max_hops` gets the walker's default.
+
+| Name | Signature | What it does |
+|---|---|---|
+| `ask` | `(view, call: PaneCall, options?: {setup?: PaneCall[]; session?: string \| null}) => Pane` | Makes `setup`, then `call`, as the view's agent, in a new question, or in `session` to go on with one. A refusal ends the pane there. |
+| `compare` | `(role, call: PaneCall, setup?: PaneCall[]) => SideBySide` | `ask` as the role and as the open link, each in a new question of its own, and what the open pane shows beyond the role's. `compare("open", ...)` throws. |
+| `idsIn` | `(result) => string[]` | Every node id a result shows, repeats included: nodes, links, path nodes, edge ends, cites (the leak check's `ids_in`). |
+
+```ts
+interface Pane {
+  view: string;               // a role id, or "open"
+  region: string;
+  session: string | null;     // the question's id; pass it back as `session` to go on
+  calls: PaneCall[];          // setup, then the call
+  result: FindResult | WalkResult | PathResult | null; // null when refused
+  text: string;               // exactly what the agent reads (render), "" when refused
+  error: string | null;       // the refusal, as the agent reads it
+  ids: string[];              // node ids the result shows, each once, in order
+  planted: string[];          // the planted items among ids
+  receipt: ReceiptEntry | null; // the receipt the last call left in this view's log
+}
+
+interface SideBySide {
+  role: string; setup: PaneCall[]; call: PaneCall;
+  scoped: Pane;               // the role's agent
+  open: Pane;                 // the open link's
+  adds: Added[];              // what the open pane shows beyond the role's, in its order
+  leaks: string[];            // private planted items in the role's pane: always []
+}
+
+interface Added {
+  id: string; label: string;
+  title: string;              // its title line, as the owner's views show it
+  planted: boolean;           // a planted item
+  private: boolean;           // a planted item outside the role's grant
+}
+```
+
+`text` starts with the question's id (`session 1a2b3c4d`), so two runs of the same call differ there and nowhere else. A refused call leaves a receipt too; `receipt.tool_name` is the call's `op`.
+
+### 11.4 The owner's view
+
+| Name | Signature | What it does |
+|---|---|---|
+| `whyNot` | `(nodeId, view) => WhyNot` | Why the view's region does or does not hold the node: the sentence Python's `region.why_not` writes, the path it shows, the Cypher that returns that path, and the Cypher that shows whether the stored region holds the node. Writes the view's region first if it is not stored yet. |
+| `whoCanSee` | `(nodeId) => Sighting[]` | Every view's region that holds the node, by region id, each with the path from one of its start nodes. The first call writes every region not stored yet (all five then listed). |
+
+```ts
+interface WhyNot {
+  node: string; scope: string; region: string;
+  kind: WhyNotKind;        // which check decided: "label", "excluded", "wrong-way", "in-region", ... (owner.ts)
+  in_region: boolean;
+  text: string;            // e.g. "The rule does not allow the label Advisory."
+  path: Route | null;      // {nodes: string[], edges: [from, type, to][]}
+  path_text: string | null;// "Repo:planted/maintainers <-IN_REPO- Issue:planted-escalation-1"
+  cypher: string | null;   // returns one row whose `nodes` are path.nodes
+  membership: string;      // returns [{region, holds, depth}]
+  via: string | null;      // the excluded node, or the link taken the wrong way
+  needs: string[];         // link types or labels the path would need
+  depth: number | null;    // a member's depth
+}
+
+interface Sighting {
+  region: Region;          // {id, scope, rule, rule_digest, start, depth, members, members_digest}
+  depth: number | null;
+  path: Route | null; path_text: string | null; cypher: string | null;
+}
+```
+
+Both Cypher statements run on the page's own store (`panes.db.run(cypher)`), so the page can show the statement and its rows side by side.
+
+### 11.5 The data is the real store
+
+| Name | Returns |
+|---|---|
+| `digest()` | `DigestCheck`: `{recorded, computed, ok}`. `recorded` is the digest the export took from `data/relate-repo.rl`; `computed` is worked out here from the nodes and links the page loaded; `ok` when equal. On the relate world both are `sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8`. |
+| `world.source` | `{repo: "relatedb/relate", sha: "5be7da681286f34f4939d17279a9323550e7748a", committed_at, fetched_at}` |
+| `world.counts` | `{nodes: 7913, relationships: 37421}` |
+| `world.planted` | `PlantedItem[]`: `{id, kind, title, audience}` for the 15 planted items; `title` starts with `[PLANTED]` |
+| `world.roles` | `{[role]: {region, members, members_digest, planted}}` |
+| `world.open` | `{scope, toml}`: the open link's scope and its TOML |
+| `plantedItem(id)` | the `PlantedItem`, or null for a real node |
+| `isPrivate(id, view)` | whether `id` is a planted item outside the view's grant; never true for the open link |
+| `title(id)` | the node's title line as the owner's views show it, or the id itself for a node the store does not hold |
+
+### 11.6 The recorded contrasts
+
+`bench/results/relate-browser-2026-12-05/contrasts.json` (with a `.md` beside it for people) holds 15 calls on the contributor grant where the open link's result holds a planted item and the contributor's holds none: 10 walks and 5 searches, covering 12 of the 15 planted items. Its type is `ContrastsFile` in `panes.ts`:
+
+```ts
+interface ContrastsFile {
+  format: "edgewise-explorer-contrasts/1";  // CONTRASTS_FORMAT
+  role: string; region: string; open_region: string;
+  graph_digest: string;                     // equal to digest().computed
+  source: { repo: string; sha: string };
+  contrasts: Contrast[];
+}
+interface Contrast {
+  n: number;
+  start: { id: string; label: string; key: string; title: string } | null; // null for a search
+  setup: PaneCall[]; call: PaneCall;
+  scoped: ContrastPane; open: ContrastPane; // {ids, text, error}, the question id written <session>
+  adds: { id: string; title: string; planted: boolean; private: boolean }[];
+  planted: PlantedItem;
+  why_not: { text: string; path: { nodes: string[]; edges: string[][] } | null;
+             path_text: string | null; cypher: string | null; membership: string };
+}
+```
+
+`panes.compare(file.role, c.call, c.setup)` makes each one again live; `relate.test.ts` checks that it gives the recorded panes (with the question id put back), the same adds, no leak, the same why-not, a Cypher that returns the path and a membership query that answers `holds: false`. The page can show the live panes and keep the file as the list of calls. The file sits outside `explorer/`; a dynamic `import()` of it from the page would make it a chunk of its own (the dev server already allows the repository root, `server.fs.allow` in `vite.config.ts`), or the export can be copied to `explorer/public/`. Both are page decisions. To make it again:
+
+```
+python -m edgewise.explorer_export contrasts --out bench/results/relate-browser-2026-12-05/contrasts.json
+```
+
+### 11.7 What each step costs
+
+Measured in Node with Relate's WebAssembly build by `node scripts/time-panes.ts`, on this laptop (Apple M2, 16 GB, load average about 4.5), on 2026-12-05, once each:
+
+| Step | Time |
+|---|---|
+| `Panes.open`: load the bundle into Relate | 2.1 s |
+| first use of the contributor view (its region) | 1.6 s |
+| first use of the open link's view | 0.33 s |
+| `digest()`, first call (then kept) | 0.31 s |
+| `compare`, one recorded contrast, median of 15 (slowest) | 245 ms (760 ms) |
+| `whyNot`, median of 15 | 2 ms |
+| `whoCanSee`, first call (writes the other regions), then later calls | 2.8 s, then 2 ms |
+
+So a two-pane page on the contributor is ready to compare after about 4 s of work in Node (load, two regions); the tab ran a little faster than Node in the earlier measurements (section 9), and the current page, which works out all four regions at start, was ready after 5.9 s in the tab. Opening `whoCanSee` before the visitor asks for it, while they read, keeps its 2.8 s out of sight.
+
+### 11.8 Tests that hold the contract
+
+- `explorer/tests/panes.test.ts`: the facade on a world made from the demo bundle: opening and its refusals, cards, the digest (and a changed node turning it false), private items, a compare with its adds and no leak, refusals and sessions, `idsIn` for every result kind, why-not and its membership Cypher, who-can-see, titles, and that every returned value crosses `structuredClone` unchanged.
+- `explorer/tests/relate.test.ts`: the relate world against Python, the leak check in the browser engine, and every recorded contrast through `compare` (section 9).
+- `explorer/tests/worlds.test.ts`: the world block against `data/relate-repo/manifest.json`.
+- `tests/test_rx_explorer_export.py`: the export side: the world block and its refusals, the open link, the relate parity file, the Cypher for paths and membership, and the contrasts file and its markdown.

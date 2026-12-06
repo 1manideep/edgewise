@@ -13,39 +13,53 @@ receipts. ``explorer/tests/parity.test.ts`` runs it and diffs.
     python -m edgewise.explorer_export parity --out /tmp/parity.json
 
 Other worlds load in the same page by URL (``?world=relate``, ``?world=v2``). Their bundles carry no
-questions, since the demo's written walks are about the demo store only:
+questions, since the demo's written walks are about the demo store only.
 
-    python -m edgewise.explorer_export bundle --store data/relate-repo.rl --scopes scopes/relate \
-        --no-questions --out explorer/public/relate.bundle.json
+Relate's own repository (``edgewise world relate``) has its own form, ``--world relate``. Its bundle
+adds a ``world`` block: the source commit, the graph digest (the store's, checked against
+``data/relate-repo/manifest.json`` before anything is written), the planted items and who may see each,
+every role grant's stored region, and the open link, a scope with every label and every link both ways
+and the roles' own budget, so two agents on the same file differ by the grant alone. Its parity runs the
+leak sweep's own probes (``relate_world/leaks.py``) under every role and the open link, plus the owner's
+questions (``why-not``, ``who-can-see``); ``contrasts`` lists where the open link reaches a planted
+item that the contributor's grant does not:
+
+    python -m edgewise.explorer_export bundle --world relate --out explorer/public/relate.bundle.json
+    python -m edgewise.explorer_export parity --world relate --out /tmp/relate-parity.json
+    python -m edgewise.explorer_export contrasts --out bench/results/relate-browser-2026-12-05/contrasts.json
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import ExitStack
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel
 
 from . import region
 from .embed import EmbedderUnavailable
 from .grants import Home, grant_for_store
-from .query import jsonable, keyword_terms
+from .query import REGION_LABEL, jsonable, keyword_terms
 from .render import _clean as clean_text
 from .render import render
-from .results import EdgeView
+from .results import AnswerResult, EdgeView
 from .schema import META_LABEL, Schema
-from .scope import Limits, Scope, ScopeError, compile_scope
+from .scope import CompiledScope, Limits, Scope, ScopeError, compile_scope
 from .store import Store
 from .ui_api import Graph
 from .visible import escape_id
-from .walker import Edgewise, EdgewiseError, cut_note, named_types, rrf
+from .walker import Edgewise, EdgewiseError, Session, cut_note, named_types, rrf
 
 FORMAT = "edgewise-explorer/1"
 ROOT = Path(__file__).resolve().parents[2]
@@ -153,12 +167,23 @@ def _scope_files(scope_dir: Path, schema: Schema) -> list[tuple[Scope, str]]:
 
 
 def bundle(
-    store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES, *, questions: bool = True
+    store_path: Path = DEFAULT_STORE,
+    scope_dir: Path = DEFAULT_SCOPES,
+    *,
+    questions: bool = True,
+    manifest: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The store, its scopes and, with ``questions``, the demo's questions and their written walks."""
+    """The store, its scopes and, with ``questions``, the demo's questions and their written walks.
+    With the relate world's ``manifest``, also its ``world`` block (``relate_world``), after checking
+    that the store is the one the manifest describes."""
     from .demo.questions import load_questions
 
     with Store.open(store_path) as store:
+        world = (
+            relate_world(store, [s for s, _ in _scope_files(scope_dir, store.schema)], manifest)
+            if manifest is not None
+            else None
+        )
         schema = store.schema
         meta = dict(vars(store.meta))
         nodes: dict[str, list[dict[str, Any]]] = {}
@@ -195,7 +220,7 @@ def bundle(
         }
         for q in (load_questions() if questions else [])
     ]
-    return {
+    out: dict[str, Any] = {
         "format": FORMAT,
         "store": meta,
         "schema": schema.model_dump(mode="json", by_alias=True),
@@ -204,6 +229,127 @@ def bundle(
         "nodes": nodes,
         "edges": edges,
         "questions": written,
+    }
+    if world is not None:
+        out["world"] = world
+    return out
+
+
+# The relate world ----------------------------------------------------------------------------------------
+
+RELATE_STORE = ROOT / "data" / "relate-repo.rl"
+RELATE_SCOPES = ROOT / "scopes" / "relate"
+RELATE_MANIFEST = ROOT / "data" / "relate-repo" / "manifest.json"
+WORLD_FORMAT = "edgewise-explorer-world/1"
+OPEN = "open"
+OPEN_DESCRIPTION = (
+    "The open link: every label, every link both ways, and no region rule. What an agent reaches when "
+    "nothing stands between it and the file."
+)
+
+
+class ExportError(RuntimeError):
+    """The store is not the one the manifest describes, so nothing is written."""
+
+
+def open_scope_toml(schema: Schema, limits: Limits) -> str:
+    """The open link as a scope file: every label and every link type both ways, no region rule, and
+    ``limits`` (the roles' own), so it differs from a role by the grant alone."""
+    labels = ", ".join(json.dumps(label) for label in schema.labels)
+    rels = "\n".join(f'{rel} = "both"' for rel in schema.relationships)
+    lim = "\n".join(f"{name} = {value}" for name, value in limits.model_dump().items())
+    return (
+        f'id = "{OPEN}"\n'
+        f"description = {json.dumps(OPEN_DESCRIPTION)}\n"
+        f"labels = [{labels}]\n\n[relationships]\n{rels}\n\n[limits]\n{lim}\n"
+    )
+
+
+def role_limits(scopes: Sequence[Scope]) -> Limits:
+    """The budget every role shares; the open link gets the same one."""
+    found = {s.limits for s in scopes}
+    if len(found) != 1:
+        raise ExportError(f"the roles have {len(found)} different budgets; the open link needs one")
+    return found.pop()
+
+
+def open_scope(schema: Schema, scopes: Sequence[Scope]) -> tuple[Scope, str]:
+    text = open_scope_toml(schema, role_limits(scopes))
+    scope = Scope.from_toml(text)
+    compile_scope(scope, schema)
+    return scope, text
+
+
+def load_manifest(path: Path = RELATE_MANIFEST) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
+def relate_world(store: Store, scopes: Sequence[Scope], manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """What the page needs to say what it holds, each part checked against ``manifest`` first: the
+    source commit, the graph digest, the planted items and who may see each, every role's stored
+    region (its id, size, digest and the planted items it holds, which must be its audience exactly),
+    and the open link's scope. Raises ``ExportError`` at the first part that does not match."""
+    from .demo.generate_v2 import graph_digest
+    from .graphio import dump_store
+    from .relate_world import planted
+
+    def check(ok: bool, what: str) -> None:
+        if not ok:
+            raise ExportError(f"{what}; rebuild the store with `edgewise world relate`")
+
+    digest = graph_digest(dump_store(store))
+    check(digest == manifest["graph_digest"], f"the store's graph digest is {digest}, not the manifest's")
+    schema_digest = str(store.meta.schema_digest)
+    check(schema_digest == manifest["schema_digest"], "the store's schema digest is not the manifest's")
+    ids = sorted(planted.BY_ID)
+    check(ids == sorted(manifest["planted"]["ids"]), "the planted items are not the manifest's")
+    by_id = {s.id: s for s in scopes}
+    check(sorted(by_id) == sorted(manifest["regions"]), f"the role scopes are {sorted(by_id)}")
+    roles: dict[str, Any] = {}
+    for role, want in sorted(manifest["regions"].items()):
+        compiled = compile_scope(by_id[role], store.schema)
+        stored = region.load(store, compiled.region_id)
+        check(
+            stored is not None and stored.id == want["region"] and stored.rule_digest == compiled.rule_digest,
+            f"the store holds no region {want['region']} for the {role} rule",
+        )
+        assert stored is not None
+        members = region.members(store, stored.id)
+        check(
+            len(members) == want["members"] and region.members_digest(members) == want["members_digest"],
+            f"the {role} region's members are not the manifest's",
+        )
+        reached = sorted(set(members) & set(ids))
+        check(reached == sorted(want["planted"]), f"the {role} region holds other planted items")
+        check(
+            reached == sorted(planted.audience(role)),
+            f"the {role} region holds planted items beyond its audience",
+        )
+        roles[role] = {
+            "region": stored.id,
+            "members": len(members),
+            "members_digest": stored.members_digest,
+            "planted": reached,
+        }
+    scope, text = open_scope(store.schema, scopes)
+    source = manifest["source"]
+    return {
+        "format": WORLD_FORMAT,
+        "id": "relate",
+        "source": {k: source[k] for k in ("repo", "sha", "committed_at", "fetched_at")},
+        "graph_digest": digest,
+        "schema_digest": schema_digest,
+        "counts": {
+            "nodes": sum(manifest["counts"]["nodes"].values()),
+            "relationships": sum(manifest["counts"]["relationships"].values()),
+        },
+        "planted": [
+            {"id": p.id, "kind": p.kind, "title": p.title, "audience": sorted(p.audience)}
+            for p in sorted(planted.ITEMS, key=lambda p: p.id)
+        ],
+        "roles": roles,
+        "open": {"scope": scope.model_dump(mode="json"), "toml": text},
     }
 
 
@@ -570,7 +716,660 @@ def parity(store_path: Path = DEFAULT_STORE, scope_dir: Path = DEFAULT_SCOPES) -
     }
 
 
-# CLI ---------------------------------------------------------------------------------------------------
+# Relate parity -----------------------------------------------------------------------------------------
+#
+# The same check on Relate's own repository, under every role grant and the open link. The walks are the
+# leak sweep's own (relate_world/leaks.py): its sweeper runs as it does for `edgewise world relate-leaks`,
+# on an Edgewise that writes down each call and what came back, so the page makes the very same calls.
+
+RELATE_FORMAT = "edgewise-explorer-relate-parity/1"
+SWEEP_TTL = 24 * 3600
+# A random id in a result: a question's (8 hex digits) or an answer's (16), standing alone.
+_RANDOM_ID = re.compile(r"(?<![0-9A-Za-z])(?:[0-9a-f]{16}|[0-9a-f]{8})(?![0-9A-Za-z])")
+
+
+@dataclass(frozen=True)
+class Caps:
+    """How much of the leak sweep the parity makes again: its first ``words`` single words, ``seeds``
+    seeds and ``pairs`` frontier pairs, in the sweep's own order (None: all of them). Every other probe
+    always runs: every planted item's key, id, title and fields, each key under every label, the walks
+    from every frontier node, and the direct asks for every planted item outside the grant."""
+
+    words: int | None
+    seeds: int | None
+    pairs: int | None
+
+
+CAPS = Caps(words=24, seeds=24, pairs=24)
+FULL = Caps(words=None, seeds=None, pairs=None)
+
+
+class _Recorder:
+    """Stands in for an ``Edgewise`` in the leak sweep: makes each call on the real one and writes it
+    down, its question by placeholder, with what came back (the result as JSON and the text an agent
+    reads), every random id replaced by its placeholder. A refusal is written down and raised again, so
+    the sweep goes on exactly as it does on its own."""
+
+    def __init__(self, ew: Edgewise) -> None:
+        self._ew = ew
+        self.steps: list[dict[str, Any]] = []
+        self.names: dict[str, str] = {}
+        self._sessions = 0
+        self._answers = 0
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._ew, name)
+
+    def mask(self, text: str) -> str:
+        return _RANDOM_ID.sub(lambda m: self.names.get(m.group(0), m.group(0)), text)
+
+    def clean(self, value: Any) -> Any:
+        if isinstance(value, BaseModel):
+            value = value.model_dump(mode="json")
+        if isinstance(value, dict):
+            return {k: self.clean(v) for k, v in value.items()}
+        if isinstance(value, list | tuple):
+            return [self.clean(v) for v in value]
+        if isinstance(value, str):
+            return self.mask(value)
+        return value
+
+    def _ref(self, session: Any) -> str | None:
+        if session is None:
+            return None
+        sid = session.id if isinstance(session, Session) else str(session)
+        return self.names.get(sid, sid)
+
+    def _call(self, op: dict[str, Any], work: Callable[[], Any]) -> Any:
+        try:
+            result = work()
+        except EdgewiseError as e:
+            self.steps.append({"op": op, "error": self.mask(str(e))})
+            raise
+        if isinstance(result, AnswerResult):
+            self._answers += 1
+            self.names[result.answer_id] = f"<a{self._answers}>"
+        self.steps.append({"op": op, "result": self.clean(result), "text": self.mask(render(result))})
+        return result
+
+    def start(self, question: str | None = None, *, client: str = "") -> Session:
+        s = self._ew.start(question, client=client)
+        self._sessions += 1
+        self.names[s.id] = f"<s{self._sessions}>"
+        self.steps.append(
+            {
+                "op": {"op": "start", "as": self.names[s.id], "question": question},
+                "result": {"question": s.question, "budget": s.budget.model_dump()},
+            }
+        )
+        return s
+
+    def find(
+        self,
+        text: str,
+        *,
+        goal: str | None = None,
+        labels: Sequence[str] | None = None,
+        k: int | None = None,
+        session: Any = None,
+    ) -> Any:
+        listed = list(labels) if labels is not None else None
+        op = {
+            "op": "find",
+            "text": text,
+            "goal": goal,
+            "labels": listed,
+            "k": k,
+            "session": self._ref(session),
+        }
+        return self._call(op, partial(self._ew.find, text, goal=goal, labels=listed, k=k, session=session))
+
+    def walk(
+        self,
+        node: str,
+        *,
+        goal: str | None = None,
+        types: Sequence[str] | None = None,
+        k: int | None = None,
+        session: Any = None,
+    ) -> Any:
+        listed = list(types) if types is not None else None
+        op = {
+            "op": "walk",
+            "node": node,
+            "goal": goal,
+            "types": listed,
+            "k": k,
+            "session": self._ref(session),
+        }
+        return self._call(op, partial(self._ew.walk, node, goal=goal, types=listed, k=k, session=session))
+
+    def path(self, from_id: str, to_id: str, *, max_hops: int = 3, session: Any = None) -> Any:
+        op = {
+            "op": "path",
+            "from_id": from_id,
+            "to_id": to_id,
+            "max_hops": max_hops,
+            "session": self._ref(session),
+        }
+        return self._call(op, partial(self._ew.path, from_id, to_id, max_hops=max_hops, session=session))
+
+    def answer(self, text: str, cites: Sequence[str], *, session: Any = None) -> Any:
+        op = {"op": "answer", "text": text, "cites": list(cites), "session": self._ref(session)}
+        return self._call(op, partial(self._ew.answer, text, list(cites), session=session))
+
+    def why(self, answer_id: str) -> Any:
+        return self._call(
+            {"op": "why", "answer_id": self.names.get(answer_id, answer_id)}, partial(self._ew.why, answer_id)
+        )
+
+
+def _audit(home: Home, clean: Callable[[Any], Any]) -> list[dict[str, Any]]:
+    """Edgewise's RESULT entries in the home's audit log, as ``_receipts`` reads them, masked by ``clean``."""
+    out: list[dict[str, Any]] = []
+    if not home.audit_path.exists():
+        return out
+    for line in home.audit_path.read_text(encoding="utf-8").splitlines():
+        rec = json.loads(line)
+        if rec.get("decision") != "RESULT":
+            continue
+        body = json.loads(rec["args_digest"])
+        body.pop("answer_digest", None)
+        body.pop("question_hash", None)
+        out.append({"tool": rec["tool_name"], "reason": rec["reason_code"], "body": clean(body)})
+    return out
+
+
+def _sweep(
+    store_path: Path, scope: Scope, scope_path: Path, home: Home, caps: Caps, dims: int, model: str
+) -> dict[str, Any]:
+    """The leak sweep under one grant, every call written down. The open link sweeps as a grant that may
+    see every planted item, and then reaches each one by its key and walks it."""
+    from .relate_world import leaks, planted
+
+    allowed = frozenset(planted.BY_ID) if scope.id == OPEN else planted.audience(scope.id)
+    sweep = leaks.Sweep(role=scope.id, allowed=allowed, forbidden=frozenset(planted.BY_ID) - allowed)
+    grant = grant_for_store(
+        home, store_path, agent=PARITY_AGENT, scope_path=scope_path, ttl_seconds=SWEEP_TTL
+    )
+    with Edgewise.open(store_path, grant=grant, home=home, embedder=_NoMeaning(model, dims)) as ew:
+        rec = _Recorder(ew)
+        sweeper = leaks._Sweeper(cast(Edgewise, rec), sweep)
+        sweeper.run(max_words=caps.words, max_seeds=caps.seeds, max_pairs=caps.pairs)
+        if scope.id == OPEN:
+            for p in planted.ITEMS:
+                s = rec.start()
+                if sweeper.reach(p.id, s):
+                    sweeper.call("walk", f"walk {p.id}", rec.walk, p.id, k=sweeper.limit, session=s)
+                sweeper.end(s)
+        region_id = ew.region.id
+    return {
+        "scope_id": scope.id,
+        "region": region_id,
+        "steps": rec.steps,
+        "receipts": _audit(home, rec.clean),
+        "sweep": {
+            "calls": sum(sweep.calls.values()),
+            "leaks": [vars(leak) for leak in sweep.leaks],
+            "planted_allowed": sorted(sweep.allowed),
+            "planted_returned": sorted(sweep.planted_returned),
+            "planted_forbidden_reached": sorted(sweep.reached_forbidden),
+            "unreached": sorted(set(sweep.unreached)),
+        },
+    }
+
+
+def _view_digest(view: Mapping[str, Any]) -> str:
+    """SHA-256 of a ``Graph.view`` as JSON, its nodes by id (the two engines read them in different
+    orders) and its edges in their own order (both sort them)."""
+    nodes = sorted(view["nodes"], key=lambda n: str(n["id"]))
+    text = json.dumps({"nodes": nodes, "edges": view["edges"]}, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _relate_regions(graph: Graph, scopes: Sequence[Scope], sample: Sequence[str]) -> list[dict[str, Any]]:
+    """Each grant's view (none, every role, the open link): which nodes and how many edges it covers,
+    and a digest of the whole view; then every ``sample`` node as that grant shows it."""
+    out = []
+    for scope in [None, *scopes]:
+        compiled = compile_scope(scope, graph.schema) if scope is not None else None
+        view = graph.view(compiled)
+        out.append(
+            {
+                "scope_id": scope.id if scope is not None else None,
+                "view_digest": _view_digest(view),
+                "nodes_in": sorted(n["id"] for n in view["nodes"] if n["in_scope"]),
+                "edges_in": sum(1 for e in view["edges"] if e["in_scope"]),
+                "nodes": [graph.node(node_id, compiled) for node_id in sample],
+                "summary": compiled.summary() if compiled is not None else None,
+            }
+        )
+    return out
+
+
+def route_json(route: region.Route | None) -> dict[str, Any] | None:
+    return None if route is None else {"nodes": list(route.nodes), "edges": [list(e) for e in route.edges]}
+
+
+def _owner(store: Store, scopes: Sequence[Scope], targets: Sequence[str]) -> dict[str, Any]:
+    """The owner's questions on the store every grant has written its region into: why each target is
+    or is not in each grant's region, and which regions hold it, by which path."""
+    compiled = [compile_scope(s, store.schema) for s in scopes]
+    by_region = {c.region_id: c for c in compiled}
+    why = [
+        {"scope_id": c.id, "node": t, "text": region.why_not(store, c, t)} for c in compiled for t in targets
+    ]
+    who: list[dict[str, Any]] = []
+    for t in targets:
+        try:
+            found = region.who_can_see(store, t, by_region)
+        except region.RegionError as e:
+            who.append({"node": t, "error": str(e)})
+            continue
+        sightings = [{"region": s.region.id, "depth": s.depth, "path": route_json(s.path)} for s in found]
+        who.append({"node": t, "sightings": sightings})
+    return {"why_not": why, "who_can_see": who}
+
+
+def _targets(graph: Graph, members: Mapping[str, frozenset[str]], starts: Iterable[str]) -> list[str]:
+    """What the owner asks about: every planted item, every real node a planted item links to, the
+    start nodes, for each grant the first nodes outside it and a spread of nodes inside it, and ids
+    that are not in the store."""
+    from .relate_world import leaks, planted
+
+    ids = sorted(graph.nodes)
+    out = [*sorted(planted.BY_ID), *sorted(leaks.frontier_links()), *sorted(starts)]
+    for _, inside in sorted(members.items()):
+        out += [i for i in ids if i not in inside and i not in planted.BY_ID][:6]
+        held = sorted(inside)
+        out += held[:: max(1, len(held) // 6)][:6]
+    out += ["Person:nobody-by-this-name", "Nope:x", "PullRequest:999999"]
+    return list(dict.fromkeys(out))
+
+
+def relate_parity(
+    store_path: Path = RELATE_STORE,
+    scope_dir: Path = RELATE_SCOPES,
+    *,
+    caps: Caps = CAPS,
+    manifest: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """What the Python engine does on Relate's own repository, for the page to do again: every grant's
+    view and a sample of nodes, the leak sweep under every role and the open link, and the owner's
+    why-not and who-can-see. The walks run on a copy of the store (a grant writes the open link's region
+    into it); the store itself is first checked against ``manifest`` (the committed one by default)."""
+    from .relate_world import leaks, planted
+
+    manifest = load_manifest() if manifest is None else manifest
+    with Store.open(store_path) as store:
+        files = _scope_files(scope_dir, store.schema)
+        roles = [s for s, _ in files]
+        relate_world(store, roles, manifest)
+        opened, open_text = open_scope(store.schema, roles)
+    graph = Graph(store_path)
+    scopes = [*roles, opened]
+    members = {s.id: graph.members(compile_scope(s, graph.schema)) for s in scopes}
+    starts = sorted({n for s in roles if s.region is not None and s.region.start for n in s.region.start})
+    sample_ids = sorted(graph.nodes)
+    sample = list(
+        dict.fromkeys(
+            [
+                *sorted(planted.BY_ID),
+                *sorted(leaks.frontier_links()),
+                *starts,
+                *sample_ids[:: max(1, len(sample_ids) // 120)],
+            ]
+        )
+    )
+    regions_out = _relate_regions(graph, scopes, sample)
+    dims, model = int(graph.meta.embedding_dimensions), str(graph.meta.embedding_model)
+    sweeps = []
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(shutil.copy(store_path, Path(tmp) / store_path.name))
+        paths = [(s, scope_dir / f"{s.id}.toml") for s in roles]
+        open_path = Path(tmp) / f"{OPEN}.toml"
+        open_path.write_text(open_text, encoding="utf-8")
+        paths.append((opened, open_path))
+        for scope, scope_path in paths:
+            sweeps.append(_sweep(copy, scope, scope_path, Home(Path(tmp) / scope.id), caps, dims, model))
+        with Store.open(copy) as store:
+            owner = _owner(store, scopes, _targets(graph, members, starts))
+    return {
+        "format": RELATE_FORMAT,
+        "graph_digest": manifest["graph_digest"],
+        "caps": {"words": caps.words, "seeds": caps.seeds, "pairs": caps.pairs},
+        "scopes": [s.model_dump(mode="json") for s in scopes],
+        "sample": sample,
+        "regions": regions_out,
+        "sweeps": sweeps,
+        "owner": owner,
+    }
+
+
+# Contrasts: where the open link reaches a private item and the role does not -------------------------
+
+CONTRAST_ROLE = "contributor"
+CONTRASTS_FORMAT = "edgewise-explorer-contrasts/1"
+
+
+def _cypher_string(s: str) -> str:
+    return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def route_cypher(schema: Schema, route: region.Route) -> str:
+    """A statement that returns ``route`` from the store as one row, ``nodes`` and ``links`` in order
+    (``routeCypher`` in explorer/src/engine/owner.ts writes the same text)."""
+    parts: list[str] = []
+    for i, node_id in enumerate(route.nodes):
+        label = schema.label_of(node_id)
+        if label is None:
+            raise ExportError(f"{node_id!r} is not a node id of this store's schema.")
+        if i > 0:
+            start, rel, _ = route.edges[i - 1]
+            parts.append(f"-[:{rel}]->" if start == route.nodes[i - 1] else f"<-[:{rel}]-")
+        parts.append(f"(:{label} {{_id: {_cypher_string(node_id)}}})")
+    return (
+        f"MATCH p = {''.join(parts)}\n"
+        "RETURN [n IN nodes(p) | n._id] AS nodes, [r IN relationships(p) | type(r)] AS links"
+    )
+
+
+def membership_cypher(schema: Schema, region_id: str, node_id: str) -> str:
+    """A statement that returns whether the region holds the node, and at what depth (owner.ts)."""
+    label = schema.label_of(node_id)
+    return (
+        f"MATCH (g:{REGION_LABEL} {{id: {_cypher_string(region_id)}}})\n"
+        f"OPTIONAL MATCH (g)-[s:SEES]->(n:{label} {{_id: {_cypher_string(node_id)}}})\n"
+        "RETURN g.id AS region, s IS NOT NULL AS holds, s.depth AS depth"
+    )
+
+
+@dataclass(frozen=True)
+class _Pane:
+    ids: list[str]
+    text: str
+    error: str | None
+
+
+def _shown(ew: Edgewise, calls: Sequence[dict[str, Any]]) -> _Pane:
+    """Make ``calls`` in one new question; what the last one shows (or its refusal), the question's
+    random id written as ``<session>``."""
+    from .relate_world import leaks
+
+    s = ew.start()
+    result: Any = None
+    for call in calls:
+        args = {k: v for k, v in call.items() if k not in ("op", "node", "text", "from_id", "to_id")}
+        try:
+            if call["op"] == "find":
+                result = ew.find(call["text"], session=s, **args)
+            else:
+                result = ew.walk(call["node"], session=s, **args)
+        except EdgewiseError as e:
+            return _Pane([], "", _mask(str(e), s.id, None))
+    return _Pane(list(dict.fromkeys(leaks.ids_in(result))), _mask(render(result), s.id, None), None)
+
+
+def contrasts(
+    store_path: Path = RELATE_STORE,
+    scope_dir: Path = RELATE_SCOPES,
+    *,
+    role: str = CONTRAST_ROLE,
+    manifest: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Places where the open link reaches a planted item outside ``role``'s grant and the role's own
+    agent, making the same call, does not: walks from each real node a planted item links to, along
+    that link's type, and finds by each planted item's title. For each, both results, what the open
+    link adds (planted items marked), and the owner's why-not for the planted item, with its path and
+    the Cypher that returns that path. The ones a viewer grasps fastest come first: a walk before a
+    find, a short why-not path before a long one, one per planted item."""
+    from .relate_world import leaks, planted
+
+    manifest = load_manifest() if manifest is None else manifest
+    with Store.open(store_path) as store:
+        roles = [s for s, _ in _scope_files(scope_dir, store.schema)]
+        relate_world(store, roles, manifest)
+        _, open_text = open_scope(store.schema, roles)
+    scope = next(s for s in roles if s.id == role)
+    graph = Graph(store_path)
+    allowed = planted.audience(role)
+    forbidden = frozenset(planted.BY_ID) - allowed
+    candidates: list[tuple[str, dict[str, Any], list[dict[str, Any]]]] = []
+    for node, links in sorted(leaks.frontier_links().items()):
+        if node in planted.BY_ID:
+            continue
+        label, _, key = node.partition(":")
+        reach = {"op": "find", "text": key, "labels": [label], "k": 1}
+        for rel, item in links:
+            if item in forbidden:
+                candidates.append(
+                    (
+                        item,
+                        {"op": "walk", "node": node, "types": [rel], "k": scope.limits.max_items_per_call},
+                        [reach],
+                    )
+                )
+    for item in sorted(forbidden):
+        title = planted.BY_ID[item].title.removeprefix(planted.MARK).strip()
+        candidates.append((item, {"op": "find", "text": title, "k": scope.limits.max_items_per_call}, []))
+    dims, model = int(graph.meta.embedding_dimensions), str(graph.meta.embedding_model)
+    found: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(shutil.copy(store_path, Path(tmp) / store_path.name))
+        open_path = Path(tmp) / f"{OPEN}.toml"
+        open_path.write_text(open_text, encoding="utf-8")
+        # Both grants first: issuing one writes its region, which needs the store closed.
+        homes = {view: Home(Path(tmp) / view) for view in (role, OPEN)}
+        grants = {
+            view: grant_for_store(
+                homes[view], copy, agent=PARITY_AGENT, scope_path=path, ttl_seconds=SWEEP_TTL
+            )
+            for view, path in ((role, scope_dir / f"{role}.toml"), (OPEN, open_path))
+        }
+        with ExitStack() as stack:
+            panes = {
+                view: stack.enter_context(
+                    Edgewise.open(copy, grant=grant, home=homes[view], embedder=_NoMeaning(model, dims))
+                )
+                for view, grant in grants.items()
+            }
+            compiled = compile_scope(scope, graph.schema)
+            with Store.open(copy) as store:
+                for item, call, setup in candidates:
+                    scoped = _shown(panes[role], [*setup, call])
+                    wide = _shown(panes[OPEN], [*setup, call])
+                    if item not in wide.ids or set(scoped.ids) & forbidden:
+                        continue
+                    why = region.why_not(store, compiled, item)
+                    route = _why_route(store, compiled, item, why)
+                    found.append(
+                        {
+                            "planted": item,
+                            "call": call,
+                            "setup": setup,
+                            "scoped": vars(scoped),
+                            "open": vars(wide),
+                            "why": why,
+                            "route": route,
+                        }
+                    )
+    return _pick_contrasts(graph, scope, found, manifest)
+
+
+def _why_route(store: Store, scope: CompiledScope, item: str, why: str) -> region.Route | None:
+    """The path ``why`` (``region.why_not`` for ``item``) shows when its exclude keeps the item out: the
+    exclude's own shortest path, the one the sentence names. None when the sentence shows no such path."""
+    ex = scope.exclude
+    if ex is None:
+        return None
+    route = region._shortest(store, ex.start, item, ex.types("out"), ex.types("in"), bound=ex.depth)
+    return route if route is not None and f"its exclude reaches it ({route.text()})" in why else None
+
+
+def _pick_contrasts(
+    graph: Graph, scope: Scope, found: Sequence[dict[str, Any]], manifest: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Between 10 and 20 of ``found``, the plainest first: for each planted item its walk along the
+    fewest steps (a find when no walk shows it), then more walks from other start nodes, a short why-not
+    path first, each start node and call once."""
+    from .relate_world import planted
+
+    def rank(f: Mapping[str, Any]) -> tuple[Any, ...]:
+        call = f["call"]
+        route = f["route"]
+        return (
+            f["scoped"]["error"] is not None,  # a call the role makes, before one it is refused
+            call["op"] != "walk",  # a walk from a node, before a search
+            len(route) if route is not None else 99,
+            len(f["open"]["ids"]),
+            call.get("node", call.get("text", "")),
+        )
+
+    ordered = sorted(found, key=rank)
+    picked: list[dict[str, Any]] = []
+    starts: set[str] = set()
+    for f in ordered:  # one per planted item first
+        if f["planted"] not in {p["planted"] for p in picked} and f["call"].get("node") not in starts:
+            picked.append(f)
+            starts.add(f["call"].get("node", ""))
+    for f in ordered:  # then other start nodes, up to 16
+        if len(picked) >= 16:
+            break
+        node = f["call"].get("node")
+        if (
+            f not in picked
+            and f["call"]["op"] == "walk"
+            and node not in starts
+            and f["scoped"]["error"] is None
+        ):
+            picked.append(f)
+            starts.add(node)
+    if len(picked) < 10:
+        raise ExportError(f"only {len(picked)} contrasts on the {scope.id} grant; the page needs at least 10")
+    compiled = compile_scope(scope, graph.schema)
+    items = []
+    for n, f in enumerate(picked, 1):
+        call = f["call"]
+        node = call.get("node")
+        p = planted.BY_ID[f["planted"]]
+        route = f["route"]
+        scoped_ids = set(f["scoped"]["ids"])
+        items.append(
+            {
+                "n": n,
+                "start": None
+                if node is None
+                else {
+                    "id": node,
+                    "label": node.partition(":")[0],
+                    "key": node.partition(":")[2],
+                    "title": graph.title(node),
+                },
+                "setup": f["setup"],
+                "call": call,
+                "scoped": f["scoped"],
+                "open": f["open"],
+                "adds": [
+                    {
+                        "id": i,
+                        "title": graph.title(i),
+                        "planted": i in planted.BY_ID,
+                        "private": i in planted.BY_ID and scope.id not in planted.BY_ID[i].audience,
+                    }
+                    for i in f["open"]["ids"]
+                    if i not in scoped_ids
+                ],
+                "planted": {"id": p.id, "kind": p.kind, "title": p.title, "audience": sorted(p.audience)},
+                "why_not": {
+                    "text": f["why"],
+                    "path": route_json(route),
+                    "path_text": route.text() if route is not None else None,
+                    "cypher": route_cypher(graph.schema, route) if route is not None else None,
+                    "membership": membership_cypher(graph.schema, compiled.region_id, p.id),
+                },
+            }
+        )
+    return {
+        "format": CONTRASTS_FORMAT,
+        "role": scope.id,
+        "region": compiled.region_id,
+        "open_region": compile_scope(open_scope(graph.schema, [scope])[0], graph.schema).region_id,
+        "graph_digest": manifest["graph_digest"],
+        "source": {k: manifest["source"][k] for k in ("repo", "sha")},
+        "contrasts": items,
+    }
+
+
+def contrasts_markdown(data: Mapping[str, Any]) -> str:
+    """The contrasts as a page for the UI builder: a table first, then each in full."""
+    role = data["role"]
+    lines = [
+        f"# Contrasts on the {role} grant",
+        "",
+        f"Relate's own repository ({data['source']['repo']} at {data['source']['sha'][:12]}), graph digest "
+        f"`{data['graph_digest']}`. Each row is one call made twice, in a new question each time: by the "
+        f"{role}'s agent (region `{data['region']}`) and by the open link (region `{data['open_region']}`). "
+        "The open link's result holds a planted private item; the role's holds none. Generated by "
+        "`python -m edgewise.explorer_export contrasts`; the page loads the `.json` beside this file, and "
+        "`explorer/tests/relate.test.ts` makes every call again in the browser engine.",
+        "",
+        "| # | Start | Call | Role returns | Open adds | Planted item | Why-not path |",
+        "|---|---|---|---|---|---|---|",
+    ]
+
+    def cell(text: str) -> str:
+        return text.replace("|", "\\|").replace("\n", " ")
+
+    def call_text(c: Mapping[str, Any]) -> str:
+        if c["op"] == "walk":
+            return f"walk {c['node']} types={c['types']} k={c['k']}"
+        return f"find {c['text']!r} k={c['k']}"
+
+    for c in data["contrasts"]:
+        start = c["start"]["id"] if c["start"] else "(search)"
+        shown = len(c["scoped"]["ids"]) - (1 if c["start"] else 0)  # a walk's ids hold its start node
+        scoped = (
+            c["scoped"]["error"] or f"{shown} {'link' if c['start'] else 'node'}{'' if shown == 1 else 's'}"
+        )
+        adds = ", ".join(("**" + a["id"] + "**") if a["planted"] else a["id"] for a in c["adds"])
+        path = c["why_not"]["path_text"] or c["why_not"]["text"]
+        lines.append(
+            f"| {c['n']} | `{cell(start)}` | `{cell(call_text(c['call']))}` | {cell(scoped)} | "
+            f"{cell(adds)} | `{c['planted']['id']}` | `{cell(path)}` |"
+        )
+    for c in data["contrasts"]:
+        lines += ["", f"## {c['n']}. {c['planted']['id']}", ""]
+        if c["start"]:
+            lines.append(f"- Start: `{c['start']['id']}`: {cell(c['start']['title'])}")
+        for s in c["setup"]:
+            lines.append(f"- Setup (both sides): `{call_text(s)}` labels={s.get('labels')}")
+        lines.append(f"- Call (both sides): `{call_text(c['call'])}`")
+        p = c["planted"]
+        lines.append(f"- Planted: `{p['id']}`, {p['kind']}, audience {', '.join(p['audience'])}")
+        added = [f"**{a['id']}** (planted, private)" if a["private"] else a["id"] for a in c["adds"]]
+        lines.append(f"- Open adds: {', '.join(added)}")
+        lines += [
+            "",
+            f"What the {role}'s agent reads:",
+            "",
+            "```text",
+            c["scoped"]["error"] or c["scoped"]["text"],
+            "```",
+        ]
+        lines += [
+            "",
+            "What the open link's agent reads:",
+            "",
+            "```text",
+            c["open"]["error"] or c["open"]["text"],
+            "```",
+        ]
+        w = c["why_not"]
+        lines += ["", "Why-not, as the owner reads it:", "", "```text", w["text"], "```"]
+        if w["cypher"]:
+            lines += ["", "The path, from the store:", "", "```cypher", w["cypher"], "```"]
+        lines += ["", "The region does not hold it:", "", "```cypher", w["membership"], "```"]
+    return "\n".join(lines) + "\n"
 
 
 def dumps(data: dict[str, Any]) -> str:
@@ -581,9 +1380,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m edgewise.explorer_export", description=__doc__.split("\n")[0]
     )
-    parser.add_argument("what", choices=["bundle", "parity"])
-    parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
-    parser.add_argument("--scopes", type=Path, default=DEFAULT_SCOPES)
+    parser.add_argument("what", choices=["bundle", "parity", "contrasts"])
+    parser.add_argument(
+        "--store", type=Path, help=f"Default: {DEFAULT_STORE} ({RELATE_STORE} with --world relate)."
+    )
+    parser.add_argument(
+        "--scopes", type=Path, help=f"Default: {DEFAULT_SCOPES} ({RELATE_SCOPES} with --world relate)."
+    )
     parser.add_argument("--out", type=Path, help="Write here instead of standard output.")
     parser.add_argument(
         "--no-questions",
@@ -591,15 +1394,41 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_false",
         help="Bundle without the demo's questions (for a world other than the demo).",
     )
+    parser.add_argument(
+        "--world",
+        choices=["demo", "relate"],
+        default="demo",
+        help="relate: Relate's own repository, checked against its manifest, with the open link.",
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Relate parity: every word, seed and frontier pair of the leak sweep, not the first ones.",
+    )
     args = parser.parse_args(argv)
-    if args.what == "bundle":
-        data = bundle(args.store, args.scopes, questions=args.questions)
-    else:
-        data = parity(args.store, args.scopes)
+    relate = args.world == "relate" or args.what == "contrasts"
+    store = args.store or (RELATE_STORE if relate else DEFAULT_STORE)
+    scopes = args.scopes or (RELATE_SCOPES if relate else DEFAULT_SCOPES)
+    try:
+        if args.what == "bundle" and relate:
+            data = bundle(store, scopes, questions=False, manifest=load_manifest())
+        elif args.what == "bundle":
+            data = bundle(store, scopes, questions=args.questions)
+        elif args.what == "contrasts":
+            data = contrasts(store, scopes)
+        elif relate:
+            data = relate_parity(store, scopes, caps=FULL if args.full else CAPS)
+        else:
+            data = parity(store, scopes)
+    except ExportError as e:
+        sys.stderr.write(f"explorer_export: {e}\n")
+        return 1
     text = dumps(data)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text, encoding="utf-8")
+        if args.what == "contrasts":
+            args.out.with_suffix(".md").write_text(contrasts_markdown(data), encoding="utf-8")
     else:
         sys.stdout.write(text)
     return 0

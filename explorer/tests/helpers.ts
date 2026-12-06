@@ -44,3 +44,26 @@ export function pythonParity(): unknown {
   execFileSync(python, ["-m", "edgewise.explorer_export", "parity", "--out", out], { cwd: REPO, stdio: "inherit" });
   return JSON.parse(readFileSync(out, "utf8"));
 }
+
+/** The relate world's bundle (generated, not committed: explorer_export bundle --world relate). */
+export const RELATE_BUNDLE = join(EXPLORER, "public/relate.bundle.json");
+/** Its contrasts, as the export wrote them for the page. */
+export const RELATE_CONTRASTS = join(REPO, "bench/results/relate-browser-2026-12-05/contrasts.json");
+
+export function relateBundle(): Bundle {
+  return JSON.parse(readFileSync(RELATE_BUNDLE, "utf8")) as Bundle;
+}
+
+/** What the Python engine says on the relate world: EDGEWISE_RELATE_PARITY names a file, or Python writes
+ * one (`parity --world relate`, about a minute). */
+export function pythonRelateParity(): unknown {
+  const given = process.env.EDGEWISE_RELATE_PARITY;
+  if (given) return JSON.parse(readFileSync(given, "utf8"));
+  const python = process.env.EDGEWISE_PYTHON ?? join(REPO, ".venv/bin/python");
+  const out = join(mkdtempSync(join(tmpdir(), "edgewise-relate-parity-")), "relate-parity.json");
+  execFileSync(python, ["-m", "edgewise.explorer_export", "parity", "--world", "relate", "--out", out], {
+    cwd: REPO,
+    stdio: "inherit",
+  });
+  return JSON.parse(readFileSync(out, "utf8"));
+}
