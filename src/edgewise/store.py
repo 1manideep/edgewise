@@ -43,6 +43,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -98,6 +99,11 @@ MAX_FENCE_ID = 256
 # No preview names: a name Relate later hides fails the open closed (ADR-0756), so a store never opts in.
 STORE_CONFIG = "version: 1\n"
 INCOMPLETE = "incomplete"  # the meta node's property while a multi-commit write is unfinished
+# Relate refuses an open when the file is replaced while it is being opened (a sync swap is an atomic
+# os.replace). The new file is whole, so the open is tried again; any other error is raised at once.
+SWAPPED_WHILE_OPENING = "storage identity changed while opening"
+OPEN_TRIES = 4
+OPEN_PAUSE_S = 0.005
 
 
 def fulltext_index_ddl(label: str, prop: str, analyzer: str) -> str:
@@ -122,6 +128,18 @@ def vector_index_ddl(label: str, source: str | None, dimensions: int) -> str:
 
 class StoreError(RuntimeError):
     """The store cannot be opened, or a write to it was refused."""
+
+
+def _connect(p: Path, *, read_only: bool) -> relate.Connection:
+    """Connect to the file at ``p``, trying again only when it was swapped for a new one mid-open."""
+    for attempt in range(OPEN_TRIES):
+        try:
+            return relate.connect(str(p), read_only=read_only)
+        except relate.Error as e:
+            if SWAPPED_WHILE_OPENING not in str(e) or attempt == OPEN_TRIES - 1:
+                raise StoreError(f"{p}: cannot open the store ({e})") from e
+        time.sleep(OPEN_PAUSE_S * (attempt + 1))
+    raise AssertionError("unreachable")
 
 
 @dataclass(frozen=True)
@@ -338,10 +356,7 @@ class Store:
         p = Path(path)
         if not p.is_file():
             raise StoreError(f"{p}: no such store")
-        try:
-            conn = relate.connect(str(p), read_only=read_only)
-        except relate.Error as e:
-            raise StoreError(f"{p}: cannot open the store ({e})") from e
+        conn = _connect(p, read_only=read_only)
         try:
             rows = conn.execute(f"MATCH (m:{META_LABEL}) RETURN m {{.*}} AS m").fetchall()
             if len(rows) != 1:
