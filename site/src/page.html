@@ -83,6 +83,14 @@ strong { color: var(--text); font-weight: 600; }
 .num { font-variant-numeric: tabular-nums; }
 .scroll { overflow-x: auto; }
 [hidden] { display: none !important; }
+/* No scrollbar shows anywhere: the page and every box still scroll by wheel, trackpad, touch and keys.
+   Where a box has more to scroll, a soft fade at that edge says so (edgeFade in the script). */
+html, body, * { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; width: 0; height: 0; background: transparent; }
+[data-fade=y] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-a, 0px), #000 calc(100% - var(--fade-b, 0px)), transparent); mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-a, 0px), #000 calc(100% - var(--fade-b, 0px)), transparent); }
+[data-fade=x] { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-a, 0px), #000 calc(100% - var(--fade-b, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-a, 0px), #000 calc(100% - var(--fade-b, 0px)), transparent); }
+[data-fade].fade-a { --fade-a: 26px; }
+[data-fade].fade-b { --fade-b: 34px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ================================================================ shared pieces */
@@ -159,7 +167,7 @@ details.more > .code { margin-top: 8px; }
 
 /* ================================================================ app (#app/...) */
 .app { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); gap: var(--frame-w); min-height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); }
-.nav { position: sticky; top: var(--frame-w); align-self: start; height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 18px 12px; overflow-y: auto; scrollbar-width: none; }
+.nav { position: sticky; top: var(--frame-w); align-self: start; height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 18px 12px; overflow-y: auto; }
 .nav .brand { padding: 4px 10px 2px; }
 .nav-store { padding: 6px 10px 14px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .nav-store code { color: var(--text); }
@@ -499,6 +507,52 @@ details.more > .code { margin-top: 8px; }
 
 .read-close { justify-content: flex-start; margin-top: clamp(64px, calc(10 * var(--vh)), 104px); padding-top: 40px; border-top: 1px solid rgba(238,240,246,.1); }
 
+/* ================================================================ the opening crawl (#how)
+   A homage, in Edgewise's own colours and type, over the reading page's own sky: the stars never move.
+   An opener line alone, the name large and receding, then the story crawling up a tilted plane and
+   fading toward its vanishing point; then the crawl fades out as the reading page fades in. Only
+   transform and opacity animate. The times (s): opener 0.3 to 3.9; name 4.1 to 13.1; crawl from 5.0;
+   the hand-over: the crawl leaves 29.0 to 30.3, the page arrives 29.6 to 31.0. Skip, Esc, a click, a tap or a scroll hand over at once. */
+.crawl { position: fixed; inset: 0; z-index: 40; overflow: hidden; color-scheme: dark; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.read.crawling > :not(.crawl) { opacity: 0; }
+.crawl.on { animation: crawl-out 1.3s ease-in-out 29s both; }
+.read.playing > :not(.crawl) { animation: crawl-in 1.4s ease-out 29.6s both; }
+.read.skip .crawl { animation: crawl-out .6s ease both; }
+.read.crawling.skip > :not(.crawl) { animation: crawl-in .7s ease-out .1s both; }
+@keyframes crawl-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes crawl-in { from { opacity: 0; } to { opacity: 1; } }
+
+.crawl-open { position: absolute; inset: 0 var(--gutter); display: grid; place-items: center; padding-bottom: calc(6 * var(--vh)); }
+.crawl-open p { max-width: 16em; font: italic 400 clamp(26px, min(calc(4.8 * var(--vh)), calc(7.2 * var(--vw))), 68px)/1.28 var(--serif); letter-spacing: .004em; color: #b9c1ff; text-align: center; text-wrap: balance; opacity: 0; }
+.crawl.on .crawl-open p { animation: crawl-opener 3.6s ease-in-out .3s both; }
+@keyframes crawl-opener { 0% { opacity: 0; } 22%, 78% { opacity: 1; } 100% { opacity: 0; } }
+
+.crawl-title { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: calc(6 * var(--vh)); perspective: calc(70 * var(--vh)); }
+.crawl-name { display: grid; justify-items: center; gap: .16em; font: 400 min(calc(13 * var(--vw)), calc(23 * var(--vh)))/.86 var(--serif); letter-spacing: .14em; color: #f2f3f9; text-shadow: 0 0 .22em rgba(167,178,255,.32); opacity: 0; }
+.crawl-name span { margin-right: -.14em; }
+.crawl-name svg { width: .3em; height: .3em; color: #b9c1ff; filter: none; }
+.crawl.on .crawl-name { animation: crawl-recede 9s linear 4.1s both; }
+@keyframes crawl-recede { 0% { opacity: 0; transform: translateZ(0); } 4% { opacity: 1; } 62% { opacity: 1; } 100% { opacity: 0; transform: translateZ(calc(-420 * var(--vh))); } }
+
+.crawl-stage { position: absolute; inset: 0; perspective: calc(34 * var(--vh)); perspective-origin: 50% 80%; -webkit-mask-image: linear-gradient(to bottom, transparent 20%, rgba(0,0,0,.5) 40%, #000 60%); mask-image: linear-gradient(to bottom, transparent 20%, rgba(0,0,0,.5) 40%, #000 60%); }
+.crawl-plane { --cf: clamp(16px, min(calc(3.9 * var(--vh)), calc((100 * var(--vw) - 2 * var(--gutter)) / 18.5)), 64px); position: absolute; top: 100%; left: 0; right: 0; width: min(calc(100 * var(--vw) - 2 * var(--gutter)), 23em); margin: 0 auto; font: 600 var(--cf)/1.5 var(--sans); letter-spacing: -.004em; color: #f3ece0; text-align: justify; hyphens: manual; -webkit-hyphens: manual; transform-origin: 50% 0; transform: rotateX(25deg); }
+.crawl-plane p + p { margin-top: .9em; }
+.crawl-plane .crawl-sub { margin-bottom: 1.25em; font-size: .72em; letter-spacing: .26em; text-transform: uppercase; color: #a7b2ff; text-align: center; hyphens: none; }
+.crawl.on .crawl-plane { animation: crawl-rise 25.6s linear 5s both; }
+@keyframes crawl-rise { from { transform: rotateX(25deg) translateY(0); } to { transform: rotateX(25deg) translateY(calc((-100% - 50 * var(--vh)) * 1.0667)); } }
+
+.crawl-skip { position: absolute; top: max(16px, env(safe-area-inset-top, 0px)); right: var(--gutter); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 18px; border: 0; border-radius: 99px; background: rgba(4,5,11,.4); box-shadow: inset 0 0 0 1px rgba(238,240,246,.16); color: rgba(238,240,246,.6); font: 500 13.5px/1 var(--sans); cursor: pointer; opacity: 0; }
+.crawl-skip svg { width: 14px; height: 14px; }
+.crawl-skip:hover { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.32); }
+.crawl-skip:focus-visible { outline: 2px solid var(--sky-region); outline-offset: 3px; }
+.crawl.on .crawl-skip { animation: crawl-in .8s ease .8s both; }
+
+/* "Play the intro again", beside the kicker */
+.read-kicker-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.read-replay { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -12px -12px -12px 0; padding: 0 12px; border: 0; border-radius: 99px; background: none; color: var(--sky-dim); font: 500 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.read-replay svg { width: 17px; height: 17px; }
+.read-replay:hover { color: var(--sky-ink); background: rgba(167,178,255,.08); }
+
 @media (max-width: 760px) {
   .read-points, .read-figs { grid-template-columns: minmax(0, 1fr); }
   .read-fig-sky { aspect-ratio: 1 / 1; }
@@ -541,7 +595,7 @@ details.more > .code { margin-top: 8px; }
 .chat-sub { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font: 400 12px/1.4 var(--mono); color: var(--muted); }
 .chat-sub .sep { color: var(--faint); }
 .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 18%, transparent); }
-.chat-log { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 18px 2px 18px; scrollbar-width: thin; }
+.chat-log { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 18px 2px 18px; }
 .chat-empty { margin: auto 0; display: grid; gap: 14px; justify-items: start; padding: 0 6px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 .chat-empty-mark { width: 28px; height: 28px; color: var(--scoped); }
 .msg-q { align-self: flex-end; max-width: 86%; padding: 10px 15px; border-radius: 18px 18px 6px 18px; background: var(--accent); color: var(--on-accent); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; animation: rise .35s var(--ease) both; }
@@ -595,7 +649,7 @@ details.more > .code { margin-top: 8px; }
 .stage-legend .k-walk { background: var(--sky-walk); opacity: .8; }
 .stage-legend .k-route { height: 3px; background: var(--sky-route); }
 .stage-legend .k-fence { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--sky-private) 55%, transparent), transparent); }
-.stage-how { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
+.stage-how { min-height: 0; overflow-y: auto; padding-right: 2px; }
 .stage-how .sky-panels { gap: 12px; }
 .stage-how .sky-panel { padding: 16px 14px 12px; }
 .stage-how .sky-panel { grid-template-rows: auto auto auto 1fr; } .stage-how .sky-brief { align-self: end; }
@@ -745,8 +799,8 @@ details.more > .code { margin-top: 8px; }
   .org { height: 420px; }
   .rat-bar { grid-template-columns: 60px minmax(0, 1fr) 52px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) {   /* the crawl plays only when asked for (Play the intro) */
+  :where(*:not(.crawling, .crawling *)) { transition: none !important; animation: none !important; }
 }
 </style>
 
@@ -794,6 +848,19 @@ details.more > .code { margin-top: 8px; }
 
 <!-- ================================================================ HOW IT WORKS (#how): the reading page, on the night sky -->
 <div class="read" id="view-how" data-view="how" hidden>
+  <section class="crawl" id="crawl" aria-label="Opening titles" hidden>
+    <div class="crawl-open"><p>Not long ago, in one shared graph....</p></div>
+    <div class="crawl-title"><p class="crawl-name"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>EDGEWISE</span></p></div>
+    <div class="crawl-stage">
+      <div class="crawl-plane" lang="en">
+        <p class="crawl-sub">Part I · The Fence</p>
+        <p>Teams of AI agents now share one graph. Tickets, code, decisions and people all live in the same Relate file, and every agent could read all of it.</p>
+        <p>Even the private parts. One question about a stuck ticket could pull Leadership’s private notes into the model, along with thousands of rows nobody needed.</p>
+        <p>Then came Edgewise. It gives each agent its own region of the graph, a short brief instead of a dump, and a fence the search never crosses. Now every agent reads only its part, and nothing private reaches the model....</p>
+      </div>
+    </div>
+    <button class="crawl-skip" id="crawl-skip" type="button">Skip intro<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 7 5 5-5 5M13 7l5 5-5 5"/></svg></button>
+  </section>
   <header class="land-top read-top">
     <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
@@ -804,7 +871,10 @@ details.more > .code { margin-top: 8px; }
   </header>
   <article class="read-col" aria-labelledby="read-title">
     <header class="read-head">
-      <p class="read-kicker">How it works</p>
+      <div class="read-kicker-row">
+        <p class="read-kicker">How it works</p>
+        <button class="read-replay" id="read-replay" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M10.2 8.6v6.8l5.4-3.4z" fill="currentColor" stroke="none"/></svg><span>Play the intro again</span></button>
+      </div>
       <h1 class="read-title" id="read-title">Every agent gets its own piece of the graph.</h1>
       <p class="read-lede">Teams of AI agents now share one graph: tickets, code, decisions, people. Most tools hand every agent the whole thing. Edgewise hands each agent only the part its job needs, and nothing private ever reaches the model.</p>
     </header>

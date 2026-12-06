@@ -128,6 +128,27 @@ fitScreen();
 window.addEventListener('resize', fitScreen);
 // How much an element is scaled on screen (its drawn width over its layout width), for pointer and rects.
 const zoomOf = (el) => (el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1);
+// Scrollbars are hidden everywhere (CSS). A box that scrolls gets a soft fade at each edge that has more
+// beyond it: fade-a at the top or left, fade-b at the bottom or right. Boxes are found again after the
+// DOM changes (one pass a frame at most), and checked on their own scroll and resize.
+const FADE_Y = '.chat-log, .stage-how, .link-rows, .nav', FADE_X = '.scroll, .code-copy .code';
+const fadeRO = new ResizeObserver((es) => es.forEach((e) => edgeFade(e.target)));
+function edgeFade(el) {
+  const y = el.dataset.fade === 'y';
+  const pos = y ? el.scrollTop : el.scrollLeft, room = y ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+  el.classList.toggle('fade-a', room > 1 && pos > 1);
+  el.classList.toggle('fade-b', room > 1 && pos < room - 1);
+}
+let fadeQueued = 0;
+function fadeAll() {
+  fadeQueued = 0;
+  for (const [sel, axis] of [[FADE_Y, 'y'], [FADE_X, 'x']]) for (const el of $$(sel)) {
+    if (!el.dataset.fade) { el.dataset.fade = axis; fadeRO.observe(el); }
+    edgeFade(el);
+  }
+}
+document.addEventListener('scroll', (e) => { if (e.target.dataset && e.target.dataset.fade) edgeFade(e.target); }, { capture: true, passive: true });
+new MutationObserver(() => { if (!fadeQueued) fadeQueued = requestAnimationFrame(fadeAll); }).observe(document.body, { childList: true, subtree: true, characterData: true });
 // Canvas pixels per layout pixel: the screen's, times the page zoom, at most 2 (memory).
 const canvasDpr = () => Math.min(2, (window.devicePixelRatio || 1) * FIT.z);
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -1643,10 +1664,13 @@ function renderScreen(id) {
 /* ==================================================================================================
    7. LANDING (#home): a night sky, made for its looks. It is generated, not read from the store: one seed
    gives the same sky on every visit, laid out by the screen's shape, and it draws at once, without waiting
-   for any data. Seven constellations of linked stars, each round a bright, ringed hub, joined across the
-   screen by bridges of stepping stars, small constellations in the gaps, and the Leadership stars apart,
-   dark, behind the fence's glow. The light spreads from the middle constellation along the links in about
-   2.5 s: quick at first, easing out at the end.
+   for any data. 8 to 12 constellations by screen size (8 on a phone, 9 or 10 on an iPad, 11 or 12 on a
+   laptop or desktop), a few big, some medium, some small, packed across the whole screen with open sky
+   between. Each is linked stars round one to four bright, ringed hubs; bridges of stepping stars join them,
+   small constellations fill the gaps, and the Leadership stars sit apart, dark, behind the fence's glow,
+   with a keep-out zone round its label so no line or star crosses it. Labels go biggest first, only where
+   they fit clear of each other, the scrims and the glow. The light spreads from the first constellation
+   along the links in about 2.5 s: quick at first, easing out at the end.
    Speed: the still sky (field stars, the dim stars, the glow) is drawn once into a cache; the links that
    finish are added to that cache in one batched path a frame; a frame is then one image copy, one path for
    the links still growing, one for their bright heads, and a few labels.
@@ -1657,7 +1681,8 @@ const LAND = { st: null, gen: null, t0: 0, raf: 0, GROW: 0.3, END: 2.5 };
 // (and at the latest after 4 s), so that work never stalls the draw.
 let landed;
 const LANDED = new Promise((res) => { landed = res; setTimeout(res, 4000); });
-const LAND_NAMES = [['QRY', 'Exports and reports'], ['OPS', 'Platform and deploys'], ['IDN', 'Accounts and sign-in'], ['LNT', 'Mobile app'], ['TLY', 'Billing'], ['SRH', 'Search'], ['HLP', 'Help center']];
+const LAND_NAMES = [['QRY', 'Exports and reports'], ['OPS', 'Platform and deploys'], ['IDN', 'Accounts and sign-in'], ['LNT', 'Mobile app'], ['TLY', 'Billing'], ['SRH', 'Search'], ['HLP', 'Help center'],
+  ['API', 'Public API'], ['PAY', 'Payments'], ['DOC', 'Docs'], ['DAT', 'Data pipeline'], ['NTF', 'Notifications']];
 
 function buildLand() {
   const canvas = $('#land-sky');
@@ -1665,7 +1690,7 @@ function buildLand() {
   const ro = new ResizeObserver(() => sizeLand());
   ro.observe($('#view-home'));
   ro.observe($('.land-foot'));
-  if (document.fonts) document.fonts.ready.then(() => sizeLand());
+  if (document.fonts) document.fonts.ready.then(() => { landTags(LAND.st); sizeLand(); });
 }
 
 // A small seeded random source, so the stars sit in the same places on every visit.
@@ -1688,6 +1713,7 @@ function sizeLand() {
     st.canvas.width = Math.round(w * dpr);
     st.canvas.height = Math.round(h * dpr);
     LAND.gen = landGen(st, area);
+    landTags(st);
     landBase(st);
     landReset(st);
   }
@@ -1714,6 +1740,20 @@ function landKeepOut(st) {
     const r = $(sel).getBoundingClientRect();
     return { x: (r.left - view.left) / z - 14, y: (r.top - view.top) / z - 22, w: r.width / z + 28, h: r.height / z + 44 };
   }).filter((b) => b.w > 20);
+  // the dark ovals behind the words and the buttons (.land-copy::before, .land-actions::before): a name
+  // inside one reads dim, so the names and the constellations keep out of their cores
+  st.scrims = [['.land-copy', 130, 220, 110, 220], ['.land-actions', 70, 110, 70, 110]].map(([sel, t, r, b, l]) => {
+    const q = $(sel).getBoundingClientRect(), x0 = (q.left - view.left) / z - l, y0 = (q.top - view.top) / z - t;
+    const W = q.width / z + l + r, H = q.height / z + t + b;
+    return { cx: x0 + W / 2, cy: y0 + H / 2, rx: W / 2, ry: H / 2 };
+  }).filter((o) => o.rx > 120);
+}
+
+// How deep a point sits in the scrims: 0 at an oval's middle, 1 at its rim and beyond.
+function scrimDepth(st, x, y) {
+  let d = 1;
+  for (const o of st.scrims || []) d = Math.min(d, Math.hypot((x - o.cx) / o.rx, (y - o.cy) / o.ry));
+  return d;
 }
 
 // Nearest-neighbour lookups on a grid of buckets, for the links and for placing things in open sky.
@@ -1745,6 +1785,24 @@ function starGrid(X, Y, cell) {
   return { put, near };
 }
 
+// How many constellations the screen holds: twelve on a wide screen (eleven at 1280), ten on a landscape
+// iPad, nine on a portrait one, eight on a phone.
+function landCount(w, h) {
+  if (w < 600) return 8;
+  if (w < 1280 || h > w * 0.72) return h > w * 1.05 ? 9 : 10;
+  return w < 1400 ? 11 : 12;
+}
+
+// A name's box on the sky, as skyLabel measures it: the text at (x, y) with its align, padded for the scrim.
+function tagBox(st, text, [x, y, align]) {
+  const size = Math.round(Math.max(9.5, 10.5 * st.k));
+  SKY.font = SKY.font || getComputedStyle(document.body).getPropertyValue('--mono').trim() || 'monospace';
+  st.ctx.font = `500 ${size}px ${SKY.font}`;
+  const w = st.ctx.measureText(text).width;
+  const tx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  return { x: tx - 3, y: y - size, w: w + 6, h: size + 4, tx, ty: y, size };
+}
+
 function landGen(st, [L, T, R, B]) {
   const w = st.w, h = st.h, AW = R - L, AH = B - T, S = Math.min(AW, AH), tall = AH > AW * 1.05;
   const rnd = seeded(2027);
@@ -1757,56 +1815,102 @@ function landGen(st, [L, T, R, B]) {
   const inText = (x, y, pad = 0) => textBoxes.some((b) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad);
   const navBoxes = st.keep.slice(0, 2);   // the brand and the nav: no constellation star behind them
   const inNav = (x, y) => navBoxes.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
+  const rectGap = (x, y, b) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+  const grow = (b, p) => ({ x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p });
+  // does the segment a-b pass through box z (Liang-Barsky)
+  const segHits = (ax, ay, bx, by, z) => {
+    let t0 = 0, t1 = 1;
+    const dx = bx - ax, dy = by - ay, P = [-dx, dx, -dy, dy], Q = [ax - z.x, z.x + z.w - ax, ay - z.y, z.y + z.h - ay];
+    for (let i = 0; i < 4; i++) {
+      if (P[i] === 0) { if (Q[i] < 0) return false; continue; }
+      const r = Q[i] / P[i];
+      if (P[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return true;
+  };
 
-  // the centres: Leadership first, apart on the right; then seven more, each as far from the others and
-  // from the edges as the screen allows (best of many tries), a little shy of the words
+  // Leadership first, apart on the right: its stars, the box of their glow, and where the fence's name
+  // goes (the first place clear of the words, as the labels pick it). Nothing else enters that zone: no
+  // star of another constellation, and no link crosses it.
   const ls = Math.max(15, Math.min(44, S * 0.048));            // Leadership's spread
   let lx = tall ? L + AW * 0.8 : L + AW * 0.9, ly = tall ? T + AH * 0.55 : T + AH * 0.42;
   lx = Math.min(lx, w - ls * 3.4);
-  const C = [[lx, ly]], pad = S * 0.08;
-  for (let n = 0; n < 7; n++) {
-    let best = null, bs = -1;
-    for (let c = 0; c < 600; c++) {
-      const x = L + pad + rnd() * (AW - 2 * pad), y = T + pad + rnd() * (AH - 2 * pad);
-      let s = Infinity;
-      for (let j = 0; j < C.length; j++) s = Math.min(s, Math.hypot(x - C[j][0], y - C[j][1]) * (j === 0 ? 0.9 : 1));
-      s = Math.min(s, 2.1 * Math.min(x - L, R - x), 2.1 * Math.min(y - T, B - y) * (tall ? 1 : 1.25));
-      if (inText(x, y)) s *= 0.88;
+  const lX = [], lY = [], lM = [], nl = Math.round(Math.max(90, Math.min(380, (AW * AH) / 5400)));
+  for (let q = 0; q < nl; q++) {
+    const [gx, gy] = gauss();
+    lX.push(Math.max(3, Math.min(w - 3, lx + gx * ls * 1.15))); lY.push(Math.max(3, Math.min(h - 3, ly + gy * ls * 0.9))); lM.push(Math.pow(rnd(), 3));
+  }
+  const gcx = lX.reduce((p, q) => p + q, 0) / nl, gcy = lY.reduce((p, q) => p + q, 0) / nl;
+  const gR = Math.max(10, lX.map((x, q) => Math.hypot(x - gcx, lY[q] - gcy)).sort((p, q) => p - q)[Math.floor(nl / 2)]);
+  const lys = [...lY].sort((p, q) => p - q), gTop = lys[Math.floor(nl * 0.04)] - gR * 0.35, gBot = lys[Math.floor(nl * 0.96)] + gR * 0.35;
+  const fs = Math.round(Math.max(9.5, 10.5 * k)), fw = FENCE_LABEL.length * fs * 0.64 + 6;   // a little wider than it measures
+  const estBox = ([x, y, al]) => { const tx = al === 'center' ? x - fw / 2 : al === 'right' ? x - fw : x; return { x: tx - 3, y: y - fs, w: fw + 6, h: fs + 4 }; };
+  const fHalf = (gBot - gTop) * 0.6, fMid = (gTop + gBot) / 2 + 4, edge = w - 8;
+  const fCands = [[gcx, gTop - 8, 'center'], [gcx, gBot + 16, 'center'], [edge, gTop - 8, 'right'], [edge, gBot + 16, 'right'], [gcx + fHalf, fMid, 'left'], [gcx - fHalf, fMid, 'right']];
+  const fClear = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= w - 2 && b.y + b.h <= h - 2 && st.keep.every((o) => b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y);
+  const fenceAt = fCands.find((c) => fClear(estBox(c))) || fCands[0];
+  const Z = [grow(estBox(fenceAt), 7 * k), { x: gcx - gR * 2.3, y: gTop - gR * 0.3, w: gR * 4.6, h: gBot - gTop + gR * 0.6 }];
+  const inZone = (x, y, p = 0) => Z.some((z) => rectGap(x, y, z) <= p);
+  const crosses = (a, b) => Z.some((z) => segHits(X[a], Y[a], X[b], Y[b], z));
+
+  // the constellations' sizes: a few big, more of middle size, some small; then their places, biggest
+  // first, each where it keeps the most open sky round it (best of many tries): away from the others, the
+  // edges (a constellation may run a little off the screen) and the fence, and the big ones off the words
+  const n = landCount(w, h), nBig = n >= 11 ? 3 : 2, nSmall = Math.round(n * 0.34);
+  const f = [];
+  for (let i = 0; i < n; i++) f.push(i < nBig ? 0.9 + 0.1 * rnd() : i < n - nSmall ? 0.6 + 0.14 * rnd() : 0.4 + 0.1 * rnd());
+  f.sort((p, q) => q - p);
+  const PHI = 0.6, Ru = Math.sqrt((PHI * AW * AH) / (Math.PI * f.reduce((s, v) => s + v * v, 0)));
+  const C = [[lx, ly]], Rad = [ls * 3.2];
+  for (let i = 0; i < n; i++) {
+    const r = Ru * f[i];
+    let best = null, bs = -Infinity;
+    for (let c = 0; c < 700; c++) {
+      const x = L + rnd() * AW, y = T + rnd() * AH;
+      let s = Math.min(x - L, R - x, y - T, B - y) - r * 0.55;
+      for (let j = 0; j < C.length; j++) s = Math.min(s, Math.hypot(x - C[j][0], y - C[j][1]) - r - Rad[j]);
+      for (const z of Z) s = Math.min(s, rectGap(x, y, z) - r * 0.8);
+      for (const b of textBoxes) s = Math.min(s, rectGap(x, y, b) - r * 0.35 + r * 0.45 * (b.w * b.h < 30000 ? 1 : 0));
+      const dS = scrimDepth(st, x, y);
+      if (dS < 0.95) s -= Ru * (0.95 - dS) * 1.5;
       if (s > bs) { bs = s; best = [x, y]; }
     }
-    C.push(best);
+    C.push(best); Rad.push(r);
   }
-  // the one nearest the middle of the sky (and not under the words) is where the light starts, and takes
-  // the first name
-  const mid = [L + AW * 0.5, T + AH * 0.45], toMid = (i) => Math.hypot(C[i][0] - mid[0], C[i][1] - mid[1]) * (inText(C[i][0], C[i][1], 60) ? 3 : 1);
-  const order = [1, 2, 3, 4, 5, 6, 7].sort((a, b) => toMid(a) - toMid(b));
+  // the light starts at the one nearest the middle of the sky that is not under the words
+  const mid = [L + AW * 0.5, T + AH * 0.45], toMid = (i) => Math.hypot(C[i][0] - mid[0], C[i][1] - mid[1]) * (inText(C[i][0], C[i][1], 60) ? 3 : 1) * (f[i - 1] < 0.55 ? 1.5 : 1);
+  const order = Array.from({ length: n }, (_, i) => i + 1).sort((a, b) => toMid(a) - toMid(b));
 
-  // the constellations: a core round a hub, and one to three smaller clumps round their own hubs
-  const rho = (w < 600 ? 1.4 : 1) / (92 * k * k);   // stars per square pixel in a constellation's reach (more on a phone)
+  // the constellations: a core round a hub, and up to three smaller clumps round their own hubs (the big
+  // ones have the most); each one's reach is cut where it would meet a neighbour, so open sky stays between
+  const rho = ((w < 600 ? 1.2 : 1) * 1.75) / (92 * k * k);   // stars per square pixel in a constellation's reach
   const SPOKE = 34;                          // the share of a hub's near stars tied straight to it, in %
   const groups = [], hubs = [], spokes = [];
-  for (let gi = 1; gi < 8; gi++) {
+  for (let gi = 1; gi <= n; gi++) {
     const [cx, cy] = C[gi];
-    let dn = Infinity;
-    for (let j = 0; j < 8; j++) if (j !== gi) dn = Math.min(dn, Math.hypot(cx - C[j][0], cy - C[j][1]));
-    const rc = Math.min(S * 0.36, dn * 0.47), n = Math.round(Math.PI * rc * rc * rho);
-    const parts = 2 + Math.floor(rnd() * 3), clumps = [{ x: cx, y: cy, s: rc * 0.4, wt: 0.56 }];
+    let reach = Rad[gi];
+    for (let j = 0; j <= n; j++) if (j !== gi) reach = Math.min(reach, Math.hypot(cx - C[j][0], cy - C[j][1]) * (Rad[gi] / (Rad[gi] + Rad[j])));
+    reach = Math.max(reach, Rad[gi] * 0.5);
+    const rc = reach * 0.78, cnt = Math.round(Math.PI * rc * rc * rho), fi = f[gi - 1];
+    const parts = fi > 0.8 ? 3 + Math.floor(rnd() * 2) : fi > 0.55 ? 2 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 2);
+    const core = parts === 1 ? 1 : parts === 2 ? 0.68 : 0.56, clumps = [{ x: cx, y: cy, s: rc * 0.4, wt: core }];
     let ang = rnd() * Math.PI * 2;
     for (let j = 1; j < parts; j++) {
       ang += ((Math.PI * 2) / (parts - 1)) * (0.65 + rnd() * 0.5);
       const dd = rc * (0.5 + 0.28 * rnd());
-      clumps.push({ x: cx + Math.cos(ang) * dd, y: cy + Math.sin(ang) * dd, s: rc * (0.19 + 0.1 * rnd()), wt: 0.44 / (parts - 1) });
+      clumps.push({ x: cx + Math.cos(ang) * dd, y: cy + Math.sin(ang) * dd, s: rc * (0.21 + 0.1 * rnd()), wt: (1 - core) / (parts - 1) });
     }
     const ids = [];
     for (const c of clumps) {
       const rot = rnd() * Math.PI, ax = 1 + rnd() * 0.6, cs = Math.cos(rot), sn = Math.sin(rot);
+      if (inZone(c.x, c.y, 4) || !onSky(c.x, c.y)) continue;
       const hub = add(c.x, c.y, 1, gi);
       hubs.push(hub); ids.push(hub);
       const first = X.length;
-      for (let q = Math.round(n * c.wt); q > 0; q--) {
+      for (let q = Math.round(cnt * c.wt); q > 0; q--) {
         const [gx, gy] = gauss(), u = gx * c.s * ax, v = (gy * c.s) / ax, x = c.x + u * cs - v * sn, y = c.y + u * sn + v * cs;
         const m = Math.pow(rnd(), 2.8);
-        if (onSky(x, y) && !inNav(x, y)) ids.push(add(x, y, m, gi));
+        if (onSky(x, y) && !inNav(x, y) && !inZone(x, y, 5 * k)) ids.push(add(x, y, m, gi));
       }
       spokes.push([hub, first, X.length, c.s]);
     }
@@ -1825,38 +1929,43 @@ function landGen(st, [L, T, R, B]) {
   const grid = starGrid(X, Y, 18 * k);
   for (let i = 0; i < nCluster; i++) grid.put(i);
   for (const gr of groups) {
+    if (!gr.ids.length) continue;
     const cand = [], inG = (j) => grp[j] === gr.gi;
     for (const i of gr.ids) for (const [d, j] of grid.near(X[i], Y[i], 6, gr.rc, inG)) if (j > i) cand.push([d, i, j]);
     for (const [hub, a, b, s] of spokes) if (grp[hub] === gr.gi) {
       for (let j = a; j < b; j++) { const d = Math.hypot(X[j] - X[hub], Y[j] - Y[hub]); if (d < s * 1.3 && (j * 2654435761 >>> 0) % 100 < SPOKE) cand.push([d * 0.12, hub, j]); }
     }
     cand.sort((p, q) => p[0] - q[0]);
-    for (const [, i, j] of cand) if (join(i, j)) link(i, j);
+    for (const [, i, j] of cand) if (find(i) !== find(j) && !crosses(i, j)) { join(i, j); link(i, j); }
     // any piece the neighbours missed: tied to the nearest star of the main piece
-    const root = find(gr.hub);
-    for (const i of gr.ids) if (find(i) !== root) {
+    for (const i of gr.ids) if (find(i) !== find(gr.hub)) {
       const r = find(gr.hub), hit = grid.near(X[i], Y[i], 1, S, (j) => inG(j) && find(j) === r)[0];
-      if (hit && join(i, hit[1])) link(i, hit[1]);
+      if (hit && !crosses(i, hit[1]) && join(i, hit[1])) link(i, hit[1]);
     }
   }
 
-  // bridges across the screen: the shortest links between the constellations that join them all, plus two
-  // more for a loop or two; never past Leadership. Each is a gentle arc of bright stepping stars.
+  // bridges across the screen: the shortest links between the constellations that join them all, plus a
+  // few more for a loop or two; never past Leadership or through the fence's name. Each is a gentle arc of
+  // stepping stars, close enough together to read as a chain.
   const segNear = (ax, ay, bx, by, px, py) => {
     const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
     return Math.hypot(ax + t * dx - px, ay + t * dy - py);
   };
+  const live = groups.filter((g) => g.ids.length).map((g) => g.gi);
   const pairs = [];
-  for (let a = 1; a < 8; a++) for (let b = a + 1; b < 8; b++) {
-    if (segNear(C[a][0], C[a][1], C[b][0], C[b][1], lx, ly) < ls * 4.2) continue;
-    pairs.push([Math.hypot(C[a][0] - C[b][0], C[a][1] - C[b][1]), a, b]);
+  for (const a of live) for (const b of live) {
+    if (b <= a) continue;
+    const [ax, ay] = C[a], [bx, by] = C[b], len = Math.hypot(bx - ax, by - ay);
+    if (segNear(ax, ay, bx, by, lx, ly) < ls * 4.2) continue;
+    if (Z.some((z) => segHits(ax, ay, bx, by, grow(z, len * 0.13 + 6 * k)))) continue;
+    pairs.push([len, a, b]);
   }
   pairs.sort((p, q) => p[0] - q[0]);
-  const cu = [0, 1, 2, 3, 4, 5, 6, 7], cf = (x) => { while (cu[x] !== x) x = cu[x] = cu[cu[x]]; return x; };
+  const cu = Array.from({ length: n + 1 }, (_, i) => i), cf = (x) => { while (cu[x] !== x) x = cu[x] = cu[cu[x]]; return x; };
   const bridges = [], spare = [];
   for (const p of pairs) { const x = cf(p[1]), y = cf(p[2]); if (x !== y) { cu[x] = y; bridges.push(p); } else spare.push(p); }
   const longest = bridges.length ? bridges[bridges.length - 1][0] : 0;
-  bridges.push(...spare.filter((p) => p[0] < longest * 1.25).slice(0, 2));
+  bridges.push(...spare.filter((p) => p[0] < longest * 1.25).slice(0, n >= 11 ? 3 : 2));
   const rim = (gi, tx, ty) => {        // the star of a constellation that faces a point, a little way in
     const g = groups[gi - 1], [cx, cy] = C[gi], d = Math.hypot(tx - cx, ty - cy);
     const px = cx + ((tx - cx) / d) * g.rc * 0.62, py = cy + ((ty - cy) / d) * g.rc * 0.62;
@@ -1864,13 +1973,14 @@ function landGen(st, [L, T, R, B]) {
   };
   for (const [, ga, gb] of bridges) {
     const a = rim(ga, C[gb][0], C[gb][1]), b = rim(gb, C[ga][0], C[ga][1]);
-    const dx = X[b] - X[a], dy = Y[b] - Y[a], len = Math.hypot(dx, dy), steps = Math.max(1, Math.round(len / (88 * k)));
+    const dx = X[b] - X[a], dy = Y[b] - Y[a], len = Math.hypot(dx, dy), steps = Math.max(1, Math.round(len / (54 * k)));
     const bow = (rnd() - 0.5) * 0.24 * len, ring = len > 240 * k && rnd() < 0.7 ? 1 + Math.floor(rnd() * steps) : 0;
     let prev = a;
     for (let s = 1; s <= steps; s++) {
-      const f = s / (steps + 1), [jx, jy] = gauss();
-      const x = X[a] + dx * f - (dy / len) * bow * Math.sin(Math.PI * f) + jx * 7 * k, y = Y[a] + dy * f + (dx / len) * bow * Math.sin(Math.PI * f) + jy * 7 * k;
-      const i = add(x, y, s === ring ? 1 : 0.35 + 0.5 * rnd(), -1);
+      const fr = s / (steps + 1), [jx, jy] = gauss();
+      const x = X[a] + dx * fr - (dy / len) * bow * Math.sin(Math.PI * fr) + jx * 5 * k, y = Y[a] + dy * fr + (dx / len) * bow * Math.sin(Math.PI * fr) + jy * 5 * k;
+      if (inZone(x, y, 4 * k)) continue;
+      const i = add(x, y, s === ring ? 1 : 0.3 + 0.55 * rnd(), -1);
       up.push(i); grid.put(i);
       if (s === ring) hubs.push(i);
       link(prev, i); join(prev, i); prev = i;
@@ -1878,38 +1988,37 @@ function landGen(st, [L, T, R, B]) {
     link(prev, b); join(prev, b);
   }
 
-  // small constellations in the open sky between: four to seven brighter stars each, a short walk with
-  // a branch now and then, tied to the nearest star when one is close
-  const nMini = Math.max(2, Math.min(14, Math.round((AW * AH) / 140000)));
-  for (let n = 0; n < nMini; n++) {
+  // small constellations in the open sky between: five to nine brighter stars each, a short walk with a
+  // branch now and then, tied to the nearest star when one is close
+  const nMini = Math.max(3, Math.min(22, Math.round((AW * AH) / 95000)));
+  for (let q = 0; q < nMini; q++) {
     let best = null, bs = -1;
     for (let c = 0; c < 90; c++) {
       const x = L + rnd() * AW, y = T + rnd() * AH;
-      if (inText(x, y, 30) || inNav(x, y) || Math.hypot(x - lx, y - ly) < ls * 4.5) continue;
+      if (inText(x, y, 30) || inNav(x, y) || inZone(x, y, 40 * k) || Math.hypot(x - lx, y - ly) < ls * 4.5) continue;
       const hit = grid.near(x, y, 1, 170 * k)[0], s = hit ? hit[0] : 170 * k;
       if (s > bs) { bs = s; best = [x, y]; }
     }
-    if (!best || bs < 46 * k) continue;
+    if (!best || bs < 42 * k) continue;
     const ids = [add(best[0], best[1], 0.55 + 0.45 * rnd(), -2)];
     up.push(ids[0]); grid.put(ids[0]);
     let ang = rnd() * Math.PI * 2;
-    for (let s = 3 + Math.floor(rnd() * 4); s > 0; s--) {
+    for (let s = 4 + Math.floor(rnd() * 5); s > 0; s--) {
       const from = rnd() < 0.25 && ids.length > 2 ? ids[Math.floor(rnd() * (ids.length - 1))] : ids[ids.length - 1];
       ang += (rnd() - 0.5) * 1.9;
-      const step = (24 + rnd() * 30) * k, x = X[from] + Math.cos(ang) * step, y = Y[from] + Math.sin(ang) * step;
-      if (inText(x, y, 10) || inNav(x, y)) continue;
+      const step = (22 + rnd() * 28) * k, x = X[from] + Math.cos(ang) * step, y = Y[from] + Math.sin(ang) * step;
+      if (inText(x, y, 10) || inNav(x, y) || !onSky(x, y) || inZone(x, y, 6 * k)) continue;
       const i = add(x, y, 0.3 + 0.7 * Math.pow(rnd(), 1.5), -2);
+      if (crosses(from, i)) { X.pop(); Y.pop(); M.pop(); grp.pop(); continue; }
       up.push(i); grid.put(i); ids.push(i);
       link(from, i); join(from, i);
     }
     const tie = grid.near(X[ids[0]], Y[ids[0]], 1, 150 * k, (j) => grp[j] !== -2 && grp[j] !== 0)[0];
-    if (tie) { link(ids[0], tie[1]); join(ids[0], tie[1]); }
+    if (tie && !crosses(ids[0], tie[1])) { link(ids[0], tie[1]); join(ids[0], tie[1]); }
   }
 
   // Leadership: dimmer stars, no links, behind the fence's glow
-  const ldr = [];
-  const nl = Math.round(Math.max(90, Math.min(380, (AW * AH) / 5400)));
-  for (let q = 0; q < nl; q++) { const [gx, gy] = gauss(); ldr.push(add(lx + gx * ls * 1.15, ly + gy * ls * 0.9, Math.pow(rnd(), 3), 0)); }
+  const ldr = lX.map((x, q) => add(x, lY[q], lM[q], 0));
 
   // when each link lights: its distance along the links from the start, spread over the draw so the front
   // moves quickly at first and eases out at the end
@@ -1918,7 +2027,7 @@ function landGen(st, [L, T, R, B]) {
     const a = ea[e], b = eb[e], l = Math.hypot(X[a] - X[b], Y[a] - Y[b]);
     adj[a].push(b, l); adj[b].push(a, l); deg[a]++; deg[b]++;
   }
-  const far = new Float64Array(N).fill(Infinity), root = groups[order[0] - 1].hub;
+  const far = new Float64Array(N).fill(Infinity), root = groups[order.find((gi) => groups[gi - 1].ids.length) - 1].hub;
   const reach = (src, d0) => {             // Dijkstra on a small binary heap
     far[src] = d0;
     const H = [[d0, src]];
@@ -1943,7 +2052,7 @@ function landGen(st, [L, T, R, B]) {
   const T0 = 0.05, D = LAND.END - 0.1 - LAND.GROW - T0;
   const when = (d) => T0 + D * (1 - Math.pow(1 - Math.min(1, d / maxFar), 1 / 2.2));
   const E = ea.map((a, e) => { const b = eb[e], near = far[a] <= far[b]; return [when(Math.min(far[a], far[b])), near ? a : b, near ? b : a]; }).sort((p, q) => p[0] - q[0]);
-  const n = E.length, Et = new Float32Array(n), Ea = new Int32Array(n), Eb = new Int32Array(n);
+  const ne = E.length, Et = new Float32Array(ne), Ea = new Int32Array(ne), Eb = new Int32Array(ne);
   E.forEach(([t, a, b], q) => { Et[q] = t; Ea[q] = a; Eb[q] = b; });
 
   // each star's size and brightness from its links and its own magnitude, as the store's stars are drawn
@@ -1957,19 +2066,86 @@ function landGen(st, [L, T, R, B]) {
   const isHub = new Uint8Array(N);
   for (const i of hubs) isHub[i] = 1;
 
-  // the names, above or beside their constellation, each fading in as the light reaches its hub
-  const labels = order.map((gi, q) => {
-    const g = groups[gi - 1], xs = g.ids.map((i) => X[i]).sort((p, s) => p - s), ys = g.ids.map((i) => Y[i]).sort((p, s) => p - s);
-    const pc = (v, f) => v[Math.floor(f * (v.length - 1))];
-    const cx = C[gi][0], my = C[gi][1], top = pc(ys, 0.05) - 10 * k, below = pc(ys, 0.95) + 20 * k, lx2 = pc(xs, 0.05) - 12 * k, rx = pc(xs, 0.95) + 12 * k;
+  // the names, biggest constellation first (landTags places as many as fit), each fading in as the light
+  // reaches its hub; the places to try, round the constellation's edge
+  const tagSpec = groups.filter((g) => g.ids.length).map((g, q) => {
+    const xs = g.ids.map((i) => X[i]).sort((p, s) => p - s), ys = g.ids.map((i) => Y[i]).sort((p, s) => p - s);
+    const pc = (v, fr) => v[Math.floor(fr * (v.length - 1))];
+    const cx = C[g.gi][0], my = C[g.gi][1], top = pc(ys, 0.05) - 10 * k, below = pc(ys, 0.95) + 20 * k, lx2 = pc(xs, 0.05) - 12 * k, rx = pc(xs, 0.95) + 12 * k;
+    const top2 = pc(ys, 0.2), bot2 = pc(ys, 0.8) + 10 * k;
     return {
+      gi: g.gi,
       text: `${LAND_NAMES[q][0]}  ${LAND_NAMES[q][1]}`,
       t: Math.min(LAND.END - 0.55, when(far[g.hub]) + 0.25),
-      cands: [[cx, top, 'center'], [cx, below, 'center'], [rx, my, 'left'], [lx2, my, 'right'], [rx, top, 'left'], [lx2, top, 'right'], [rx, below, 'left'], [lx2, below, 'right'], [cx, my, 'center']],
+      cands: [[cx, top, 'center'], [cx, below, 'center'], [rx, my, 'left'], [lx2, my, 'right'], [rx, top, 'left'], [lx2, top, 'right'], [rx, below, 'left'], [lx2, below, 'right'],
+        [rx, top2, 'left'], [lx2, top2, 'right'], [rx, bot2, 'left'], [lx2, bot2, 'right'], [cx, top - 14 * k, 'center'], [cx, below + 14 * k, 'center']],
     };
-  }).sort((p, q) => p.t - q.t);
+  });
 
-  return { X: Float32Array.from(X), Y: Float32Array.from(Y), N, r, a, grp: Int8Array.from(grp), isHub, root, ldr, E: { t: Et, a: Ea, b: Eb, n }, heads: new Float32Array(n * 2), labels };
+  return { X: Float32Array.from(X), Y: Float32Array.from(Y), N, r, a, grp: Int8Array.from(grp), isHub, root, ldr, E: { t: Et, a: Ea, b: Eb, n: ne }, heads: new Float32Array(ne * 2), tagSpec, fenceAt, glow: Z[1], n };
+}
+
+// Where the names go, once a sky is made and again when the fonts are in: the fence's name at the place
+// kept for it, then each constellation's, biggest first, at the place round it that covers the fewest stars
+// and is clear of the words and of the names already placed. One that fits nowhere is left out.
+function landTags(st) {
+  const G = LAND.gen;
+  if (!G) return;
+  const placed = st.keep.slice();
+  const inside = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= st.w - 2 && b.y + b.h <= st.h - 2;
+  const clear = (b) => placed.every((o) => b.x + b.w + 4 <= o.x || o.x + o.w + 4 <= b.x || b.y + b.h + 3 <= o.y || o.y + o.h + 3 <= b.y);
+  st.fence = tagBox(st, FENCE_LABEL, G.fenceAt);
+  const f = st.fence, fp = 12 * st.k;   // the fence's name keeps a little more room round it, and no name sits on its glow
+  placed.push({ x: f.x - fp, y: f.y - fp, w: f.w + 2 * fp, h: f.h + 2 * fp }, G.glow);
+  // the stars in cells, so each place looks only at the stars round it (out to REACH)
+  const CELL = 32, REACH = 64 * st.k, cells = new Map();
+  for (let i = 0; i < G.N; i++) {
+    if (G.grp[i] === 0) continue;
+    const q = Math.floor(G.X[i] / CELL) * 4096 + Math.floor(G.Y[i] / CELL);
+    let c = cells.get(q);
+    if (!c) cells.set(q, (c = []));
+    c.push(i);
+  }
+  const tags = [];
+  for (const sp of G.tagSpec) {
+    let best = null, bs = Infinity;
+    sp.cands.forEach((c, q) => {
+      const b = tagBox(st, sp.text, c);
+      if (!inside(b) || !clear(b)) return;
+      // stars under the name (a ringed hub counts most), and how close it sits to its own constellation
+      // against any other: a name nearer another one's stars would read as that one's
+      let s = q * 2, own = REACH, other = Infinity;
+      const x0 = Math.floor((b.x - REACH) / CELL), x1 = Math.floor((b.x + b.w + REACH) / CELL);
+      const y0 = Math.floor((b.y - REACH) / CELL), y1 = Math.floor((b.y + b.h + REACH) / CELL);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+        const cell = cells.get(cx * 4096 + cy);
+        if (!cell) continue;
+        for (const i of cell) {
+          const x = G.X[i], y = G.Y[i], gi = G.grp[i];
+          if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) s += G.isHub[i] ? 12 : 1;
+          if (gi < 0) continue;
+          const d = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+          if (gi === sp.gi) { if (d < own) own = d; } else if (d < other) other = d;
+        }
+      }
+      if (other < Math.max(26 * st.k, own * 1.6)) s += 200;
+      if (own > 30 * st.k) s += (own - 30 * st.k) * 3;
+      const dS = Math.min(scrimDepth(st, b.x, b.y + b.h / 2), scrimDepth(st, b.x + b.w, b.y + b.h / 2));
+      if (dS < 0.85) s += 300 + 400 * (0.85 - dS);
+      if (s < bs) { bs = s; best = b; }
+    });
+    if (best) { placed.push(best); tags.push({ text: sp.text, t: sp.t, b: best }); }
+  }
+  st.tags = tags.sort((p, q) => p.t - q.t);
+}
+
+// A name on the sky, drawn as skyLabel draws one: a scrim behind, the text on it.
+function drawTag(g, b, text, col) {
+  g.font = `500 ${b.size}px ${SKY.font}`;
+  g.fillStyle = rgba(SKY.c.sky, 0.72);
+  g.fillRect(b.x, b.y, b.w, b.h);
+  g.fillStyle = col;
+  g.fillText(text, b.tx, b.ty);
 }
 
 // Stars of one colour batched by brightness: one path per step of alpha instead of one fill per star.
@@ -2004,7 +2180,6 @@ function landBase(st) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(P.small, P.x, P.y, P.w, P.h, P.x * P.q, P.y * P.q, P.w * P.q, P.h * P.q);
   g.restore();
-  st.areas = [{ lines: [FENCE_LABEL], ...glow.box }];
   const all = Array.from({ length: G.N }, (_, i) => i);
   landStarsBy(g, G, all, (i) => G.a[i] * (G.grp[i] === 0 ? 0.3 : 0.8), (i) => G.r[i], C.star);
 }
@@ -2084,16 +2259,12 @@ function paintLand(t) {
     g.fill();
   }
   // the names: the fence's first (always there), then each constellation's as the light reaches it
-  st.placed = st.keep.slice();
-  for (const area of st.areas) {
-    const top = area.top - 8, bottom = area.bottom + 16, mid = (area.top + area.bottom) / 2 + 4, half = (area.bottom - area.top) * 0.6, edge = st.w - 8;
-    skyLabel(st, g, area.lines[0], [[area.x, top, 'center'], [area.x, bottom, 'center'], [edge, top, 'right'], [edge, bottom, 'right'], [area.x + half, mid, 'left'], [area.x - half, mid, 'right']], rgba(C.priv, 0.7), 500, true);
-  }
-  for (const lb of G.labels) {
-    const f = ease((t - lb.t) / 0.45);
+  if (st.fence) drawTag(g, st.fence, FENCE_LABEL, rgba(C.priv, 0.7));
+  for (const tg of st.tags || []) {
+    const f = ease((t - tg.t) / 0.45);
     if (f <= 0) break;
     g.globalAlpha = f;
-    skyLabel(st, g, lb.text, lb.cands, rgba(C.dim, 0.95), 500, true);
+    drawTag(g, tg.b, tg.text, rgba(C.dim, 0.95));
     g.globalAlpha = 1;
   }
 }
@@ -2458,6 +2629,64 @@ function showRead() {
 }
 
 /* ==================================================================================================
+   9c. THE OPENING CRAWL (#how): plays on the first visit to #how in a session, then hands over to the
+   reading page. The sequence is all CSS (see "the opening crawl" in the styles); here: start it once the
+   fonts are in, skip it (the button, Esc, a click, a tap, a scroll or a scroll key), and tidy up when the
+   reading page has faded in. With reduced motion it does not play by itself; "Play the intro" plays it when asked.
+   ================================================================================================== */
+
+const CRAWL = { on: false, leaving: false, seen: false, t0: 0, OUT: 29, KEY: 'edgewise-crawl-seen' };
+function crawlSeen() {
+  if (CRAWL.seen) return true;
+  try { return sessionStorage.getItem(CRAWL.KEY) === '1'; } catch { return false; }
+}
+function markCrawl() {
+  CRAWL.seen = true;
+  try { sessionStorage.setItem(CRAWL.KEY, '1'); } catch { /* storage off: remembered for this page only */ }
+}
+const CRAWL_SKIP_KEYS = new Set(['Escape', 'Enter', ' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
+function skipCrawl(e) {
+  if (!CRAWL.on || CRAWL.leaving) return;
+  if (e.type === 'keydown' && (!CRAWL_SKIP_KEYS.has(e.key) || e.metaKey || e.ctrlKey || e.altKey)) return;
+  if (e.cancelable && e.type !== 'click') e.preventDefault();      // a scroll or a key skips, it does not scroll
+  if (CRAWL.t0 && performance.now() - CRAWL.t0 > CRAWL.OUT * 1000) return;   // already handing over
+  CRAWL.leaving = true;
+  $('#view-how').classList.add('skip');
+}
+const CRAWL_EVENTS = ['click', 'wheel', 'touchmove', 'keydown'];
+function startCrawl() {
+  const read = $('#view-how'), el = $('#crawl');
+  stopCrawl();
+  markCrawl();
+  window.scrollTo(0, 0);
+  el.hidden = false;
+  read.classList.add('crawling');
+  CRAWL.on = true; CRAWL.leaving = false; CRAWL.t0 = 0;
+  for (const t of CRAWL_EVENTS) window.addEventListener(t, skipCrawl, { capture: true, passive: false });
+  // the sequence starts once its type is in (at most 1.2 s), so no line ever swaps its face mid-way
+  const begin = () => { if (!CRAWL.on || CRAWL.t0) return; CRAWL.t0 = performance.now(); el.classList.add('on'); read.classList.add('playing'); };
+  Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]).then(begin, begin);
+}
+function stopCrawl() {
+  if (!CRAWL.on) return;
+  CRAWL.on = CRAWL.leaving = false;
+  for (const t of CRAWL_EVENTS) window.removeEventListener(t, skipCrawl, { capture: true });
+  const el = $('#crawl');
+  el.classList.remove('on');
+  el.hidden = true;
+  $('#view-how').classList.remove('crawling', 'playing', 'skip');
+}
+function buildCrawl() {
+  const el = $('#crawl'), btn = $('#read-replay');
+  // done when the reading page has fully faded in (it ends after the crawl has faded out)
+  $('#view-how').addEventListener('animationend', (e) => { if (e.animationName === 'crawl-in' && e.target.classList.contains('read-col')) stopCrawl(); });
+  const label = () => { btn.querySelector('span').textContent = reduced() && !CRAWL.seen ? 'Play the intro' : 'Play the intro again'; };
+  label();
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', label);
+  btn.addEventListener('click', () => { startCrawl(); label(); });
+}
+
+/* ==================================================================================================
    10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings, #app/<screen>
    (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
    ================================================================================================== */
@@ -2476,7 +2705,8 @@ function go() {
   document.documentElement.style.background = route.view === 'home' || route.view === 'how' ? 'var(--sky)' : '';
   if (route.view === 'home') { if (was !== 'home' || !LAND.t0) playLand(); }
   else { cancelAnimationFrame(LAND.raf); landed(); }
-  if (route.view === 'how') showRead();
+  if (route.view === 'how') { showRead(); if (was !== 'how' && !crawlSeen() && !reduced()) startCrawl(); }
+  else stopCrawl();
   if (route.view === 'ask') {
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
@@ -2490,7 +2720,9 @@ buildSky();
 buildChat();
 buildLand();
 buildRead();
+buildCrawl();
 go();
+fadeAll();
 LANDED.then(loadWorld).then(() => {
   go();
   document.body.dataset.ready = '1';
