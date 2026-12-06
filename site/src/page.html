@@ -16,6 +16,8 @@
 /* ================================================================ tokens
    Every colour and size lives here. light-dark() picks the first value in light, the second in dark. */
 :root {
+  --vw: 1vw;   /* viewport units, corrected for the page zoom on big screens (fitScreen) */
+  --vh: 1svh;
   color-scheme: light dark;
 
   --frame: light-dark(#e4dfd3, #05060b);       /* the ink frame around the board */
@@ -47,9 +49,9 @@
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --fs-display: clamp(40px, 6vw, 76px);
-  --fs-h1: clamp(34px, 4vw, 52px);
-  --fs-h2: clamp(26px, 2.6vw, 34px);
+  --fs-display: clamp(40px, calc(6 * var(--vw)), 76px);
+  --fs-h1: clamp(34px, calc(4 * var(--vw)), 52px);
+  --fs-h2: clamp(26px, calc(2.6 * var(--vw)), 34px);
   --fs-body: 15.5px;
   --fs-small: 13.5px;
   --fs-code: 13px;
@@ -58,7 +60,7 @@
   --radius: 26px;
   --radius-s: 14px;
   --nav-w: 248px;
-  --gutter: max(5vw, 16px, env(safe-area-inset-left, 0px));
+  --gutter: max(calc(5 * var(--vw)), 16px, env(safe-area-inset-left, 0px));
   --ease: cubic-bezier(.32, .72, 0, 1);
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -84,7 +86,7 @@ strong { color: var(--text); font-weight: 600; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ================================================================ shared pieces */
-.frame { padding: var(--frame-w); min-height: 100svh; }
+.frame { padding: var(--frame-w); min-height: calc(100 * var(--vh)); }
 .board { background: var(--board); border-radius: var(--radius); position: relative; overflow: clip; }
 .display { font: italic 400 var(--fs-display)/1 var(--serif); letter-spacing: -.02em; color: var(--head); }
 .h1 { font: italic 400 var(--fs-h1)/1.04 var(--serif); letter-spacing: -.02em; color: var(--head); }
@@ -156,8 +158,8 @@ details.more > .code { margin-top: 8px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* ================================================================ app (#app/...) */
-.app { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); gap: var(--frame-w); min-height: calc(100svh - 2 * var(--frame-w)); }
-.nav { position: sticky; top: var(--frame-w); align-self: start; height: calc(100svh - 2 * var(--frame-w)); display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 18px 12px; overflow-y: auto; scrollbar-width: none; }
+.app { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); gap: var(--frame-w); min-height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); }
+.nav { position: sticky; top: var(--frame-w); align-self: start; height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 18px 12px; overflow-y: auto; scrollbar-width: none; }
 .nav .brand { padding: 4px 10px 2px; }
 .nav-store { padding: 6px 10px 14px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .nav-store code { color: var(--text); }
@@ -172,7 +174,7 @@ details.more > .code { margin-top: 8px; }
 .nav-live i { width: 7px; height: 7px; border-radius: 99px; background: var(--good); }
 .phonebar { display: none; }
 
-.screen { padding: clamp(26px, 3.4vw, 48px) clamp(18px, 3.4vw, 52px) 72px; max-width: 1260px; }
+.screen { padding: clamp(26px, calc(3.4 * var(--vw)), 48px) clamp(18px, calc(3.4 * var(--vw)), 52px) 72px; max-width: 1260px; }
 .screen-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 32px; align-items: end; margin-bottom: 30px; }
 .screen-head .lede { margin-top: 12px; font-size: 16px; }
 .screen-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
@@ -222,7 +224,7 @@ details.more > .code { margin-top: 8px; }
 .item-title { font: italic 400 30px/1.12 var(--serif); color: var(--head); }
 
 /* Why not */
-.verdict { font: italic 400 clamp(24px, 2.4vw, 30px)/1.2 var(--serif); color: var(--head); }
+.verdict { font: italic 400 clamp(24px, calc(2.4 * var(--vw)), 30px)/1.2 var(--serif); color: var(--head); }
 .verdict.is-out { color: var(--private); }
 .reason { font-size: 16px; color: var(--text); max-width: 72ch; overflow-wrap: anywhere; }
 
@@ -283,7 +285,7 @@ details.more > .code { margin-top: 8px; }
 
 /* Explorer */
 .explorer { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-.explorer-plan { height: min(72svh, 680px); min-height: 420px; border-radius: 20px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair; }
+.explorer-plan { height: min(calc(72 * var(--vh)), 680px); min-height: 420px; border-radius: 20px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair; }
 .explorer-side { display: grid; gap: 16px; }
 .tooltip { position: absolute; pointer-events: none; padding: 8px 12px; border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px -12px rgba(0,0,0,.5), inset 0 0 0 1px var(--line-2); font-size: 13px; max-width: 280px; z-index: 3; }
 .tooltip b { display: block; font: 500 12px var(--mono); color: var(--muted); }
@@ -297,7 +299,7 @@ details.more > .code { margin-top: 8px; }
   .explorer { grid-template-columns: minmax(0, 1fr); }
   .grant-grid { grid-template-columns: minmax(0, 1fr); }
 }
-/* ================================================================ the sky (#ask, #ask/how)
+/* ================================================================ the sky (#ask, #ask/compare)
    Night skies, one per link. Each star is one item of world v2; the walk draws the links
    it takes. The skies stay dark in both themes; only the chrome around them follows the theme. */
 :root {
@@ -323,7 +325,7 @@ details.more > .code { margin-top: 8px; }
 .sky-stats div:nth-child(2) { text-align: center; }
 .sky-stats div:last-child { text-align: right; }
 .sky-stats dt { font: 500 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sky-dim); }
-.sky-stats dd { margin: 6px 0 0; font: 500 clamp(22px, 2.5vw, 32px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
+.sky-stats dd { margin: 6px 0 0; font: 500 clamp(22px, calc(2.5 * var(--vw)), 32px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
 .sky-stats dd small { font-size: .45em; letter-spacing: .04em; color: var(--sky-dim); margin-left: 4px; }
 .sky-stats dd[data-stat=visited] { color: var(--sky-walk); }
 .sky-stats dd[data-stat=private].on { color: var(--sky-private); }
@@ -355,7 +357,7 @@ details.more > .code { margin-top: 8px; }
 .layers > summary svg { width: 14px; height: 14px; transition: transform .2s var(--ease); }
 .layers[open] > summary svg { transform: rotate(180deg); }
 .layers-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--scoped-soft); color: var(--scoped); font: 600 11.5px/20px var(--sans); text-align: center; }
-.layers-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(340px, calc(100vw - 32px)); padding: 8px; border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -12px rgba(0,0,0,.35); }
+.layers-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(340px, calc(calc(100 * var(--vw)) - 32px)); padding: 8px; border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -12px rgba(0,0,0,.35); }
 .layer { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-radius: 10px; cursor: pointer; }
 .layer:hover { background: var(--sunk); }
 .layer input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
@@ -388,15 +390,19 @@ details.more > .code { margin-top: 8px; }
 /* ================================================================ landing (#home)
    The whole screen is the night sky, dark in both themes. The stars and their lines are drawn on the canvas;
    the words sit on the sky in its own ink. */
-.land { position: relative; height: 100svh; min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); color-scheme: dark; }
+.land { position: relative; height: calc(100 * var(--vh)); min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); color-scheme: dark; }
 .land-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .land-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px var(--gutter) 0; }
 .land .brand { color: var(--sky-ink); }
 .land .brand-mark { color: var(--sky-region); }
 .land .site-nav a { color: rgba(238,240,246,.66); }
 .land .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
-.land-foot { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); bottom: clamp(28px, 6vh, 64px); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; }
-.land-title { font: italic 400 clamp(40px, 4.8vw, 70px)/1 var(--serif); letter-spacing: -.02em; color: var(--sky-ink); max-width: 16ch; text-wrap: balance; }
+.land-foot { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); bottom: clamp(28px, calc(6 * var(--vh)), 64px); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; }
+/* soft dark scrims under the words and the buttons, so they read over the stars; ovals that fade out, no box */
+.land-copy, .land-actions { position: relative; }
+.land-copy::before, .land-actions::before { content: ""; position: absolute; z-index: -1; pointer-events: none; inset: -130px -220px -110px -220px; background: radial-gradient(closest-side, color-mix(in srgb, var(--sky) 86%, transparent), color-mix(in srgb, var(--sky) 70%, transparent) 45%, color-mix(in srgb, var(--sky) 30%, transparent) 72%, transparent); }
+.land-actions::before { inset: -70px -110px; }
+.land-title { font: italic 400 clamp(40px, calc(4.8 * var(--vw)), 70px)/1 var(--serif); letter-spacing: -.02em; color: var(--sky-ink); max-width: 16ch; text-wrap: balance; }
 .land-key { margin-top: 16px; font: 400 12px/1.6 var(--mono); letter-spacing: .02em; color: var(--sky-dim); max-width: 60ch; }
 .land-key b { font-weight: 500; color: var(--sky-ink); }
 .land-key em { font-style: normal; color: var(--sky-private); }
@@ -407,14 +413,130 @@ details.more > .code { margin-top: 8px; }
 .btn-sky-primary:hover { background: #ffffff; box-shadow: none; }
 .land :focus-visible { outline-color: var(--sky-region); }
 
-/* ================================================================ ask (#ask, #ask/how)
+/* ================================================================ how it works (#how): the reading page
+   A long read on the same night sky as the landing, dark in both themes. The field stars are two seeded
+   tiles of different sizes laid over each other (readSky), so the pattern never visibly repeats and the
+   page stays one plain background however long it is. One column for reading; the video, the figure
+   and the table step out to a wider measure. */
+.read { --read-w: 690px; --wide-w: 920px; --read-ink: rgba(238,240,246,.78); position: relative; min-height: calc(100 * var(--vh)); background-color: var(--sky); color: var(--read-ink); color-scheme: dark; }
+.read .brand { color: var(--sky-ink); }
+.read .brand-mark { color: var(--sky-region); }
+.read .site-nav a { color: rgba(238,240,246,.66); }
+.read .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
+.read .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
+.read :focus-visible { outline-color: var(--sky-region); }
+.read-col { display: grid; justify-items: center; padding: clamp(56px, calc(9 * var(--vh)), 112px) var(--gutter) clamp(96px, calc(14 * var(--vh)), 160px); }
+.read-col > *, .read-sec > * { width: 100%; max-width: var(--read-w); }
+.read-col > .wide, .read-sec > .wide { max-width: var(--wide-w); }
+.read-sec { display: grid; justify-items: center; width: 100%; max-width: none; margin-top: clamp(72px, calc(11 * var(--vh)), 120px); }
+
+.read-head { display: grid; gap: 22px; }
+.read-kicker { font: 500 11.5px/1.2 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--sky-region); }
+.read-title { font: italic 400 clamp(44px, calc(5.6 * var(--vw)), 80px)/1.01 var(--serif); letter-spacing: -.022em; color: var(--sky-ink); text-wrap: balance; }
+.read-lede { font: 400 clamp(18px, calc(1.45 * var(--vw)), 20.5px)/1.62 var(--sans); letter-spacing: -.008em; color: rgba(238,240,246,.84); text-wrap: pretty; }
+
+.read-sec p, .read-list li { font: 400 17.5px/1.75 var(--sans); letter-spacing: -.006em; text-wrap: pretty; }
+.read-sec > p + p { margin-top: 18px; }
+.read-sec b { font-weight: 600; color: var(--sky-ink); }
+.read-h2 { display: grid; gap: 14px; margin-bottom: 22px; font: italic 400 clamp(34px, calc(3.3 * var(--vw)), 46px)/1.06 var(--serif); letter-spacing: -.015em; color: var(--sky-ink); text-wrap: balance; }
+.read-n { display: flex; align-items: center; gap: 14px; font: 500 11.5px/1 var(--mono); font-style: normal; letter-spacing: .2em; color: var(--sky-dim); }
+.read-n::after { content: ""; flex: 1; height: 1px; background: linear-gradient(to right, rgba(238,240,246,.14), transparent); }
+.read-key { padding: 2px 7px; border-radius: 7px; background: rgba(167,178,255,.12); color: var(--sky-region); font: 500 .84em/1.4 var(--mono); white-space: nowrap; }
+
+/* the video: 16:9, quiet until VIDEO_URL is set */
+.read-video { position: relative; margin-top: clamp(44px, calc(6.5 * var(--vh)), 72px); aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #08090f; box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.read-video iframe, .read-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+.read-video-soon { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sky-dim); }
+.read-play { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: rgba(238,240,246,.55); box-shadow: inset 0 0 0 1px rgba(238,240,246,.2); }
+.read-play svg { width: 24px; height: 24px; margin-left: 3px; }
+
+/* the four points: two by two, each under a hairline in the region's colour */
+.read-points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 40px; margin-top: 34px; }
+.read-points p { padding-top: 18px; border-top: 1px solid rgba(167,178,255,.28); font-size: 16px; line-height: 1.68; }
+.read-points b { display: block; margin-bottom: 6px; font: italic 400 24px/1.15 var(--serif); letter-spacing: -.01em; color: var(--sky-ink); }
+
+/* the figure: the crew's region from world.json, its hubs ringed, Leadership behind the fence */
+.read-fig { margin-top: 52px; display: grid; gap: 14px; }
+.read-fig-sky { position: relative; aspect-ratio: 16 / 10; }
+.read-fig-sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.read-cap { justify-self: center; max-width: var(--read-w); font: 400 12px/1.6 var(--mono); letter-spacing: .02em; color: var(--sky-dim); text-align: center; text-wrap: balance; }
+.read-cap b { font-weight: 500; color: var(--sky-ink); }
+.read-cap em { font-style: normal; color: var(--sky-private); }
+
+/* the comparison: a sky panel; Edgewise's column lit, the numbers left to speak */
+.read-table { margin: 34px 0 30px; padding: 10px 8px; border-radius: 22px; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.read-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.read-table th, .read-table td { padding: 18px 16px; vertical-align: middle; }
+.read-table thead th { font: 500 11px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--sky-dim); text-align: center; vertical-align: bottom; }
+.read-table thead th.ours { color: var(--sky-region); }
+.read-table tbody th { width: 34%; font: 400 15px/1.45 var(--sans); color: rgba(238,240,246,.74); text-align: left; }
+.read-table tbody td { font: 500 clamp(20px, calc(1.9 * var(--vw)), 26px)/1.1 var(--mono); font-variant-numeric: tabular-nums; color: rgba(238,240,246,.62); text-align: center; }
+.read-table tbody tr + tr > * { border-top: 1px solid rgba(238,240,246,.07); }
+.read-table .ours { background: rgba(167,178,255,.075); }
+.read-table thead .ours { border-radius: 14px 14px 0 0; }
+.read-table tbody tr:last-child .ours { border-radius: 0 0 14px 14px; }
+.read-table tbody td.ours b { font-weight: 500; color: var(--sky-ink); }
+.read-table tr.priv td:not(.ours) { color: var(--sky-private); }
+
+/* the four steps, numbered in the display face */
+.read-steps { list-style: none; display: grid; gap: 26px; margin-top: 8px; }
+.read-steps li { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: baseline; }
+.read-step-n { font: italic 400 34px/1 var(--serif); color: var(--sky-region); }
+.read-steps b { color: var(--sky-ink); }
+.read-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+
+/* the real-data figures */
+.read-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; margin: 38px 0 34px; }
+.read-big { display: grid; gap: 12px; align-content: start; padding-top: 20px; border-top: 1px solid rgba(167,178,255,.28); }
+.read-sec .read-big b { font: 500 clamp(64px, calc(7.4 * var(--vw)), 104px)/.9 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.04em; color: var(--sky-ink); }
+.read-big span { font-size: 16px; line-height: 1.55; color: var(--read-ink); }
+.read-big.leak { border-top-color: rgba(255,123,112,.32); }
+.read-sec .read-big.leak b { color: var(--sky-private); }
+
+.read-list { list-style: none; display: grid; gap: 14px; }
+.read-list li { position: relative; padding-left: 30px; }
+.read-list li::before { content: ""; position: absolute; left: 2px; top: .72em; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px rgba(238,240,246,.42); }
+
+.read-close { justify-content: flex-start; margin-top: clamp(64px, calc(10 * var(--vh)), 104px); padding-top: 40px; border-top: 1px solid rgba(238,240,246,.1); }
+
+@media (max-width: 760px) {
+  .read-points, .read-figs { grid-template-columns: minmax(0, 1fr); }
+  .read-fig-sky { aspect-ratio: 1 / 1; }
+}
+@media (max-width: 640px) {
+  .read-top { padding-top: 18px; }
+  .read .brand { font-size: 23px; }
+  .read .site-nav a { padding: 8px 9px; font-size: 13.5px; }
+  .read-col { padding-top: 44px; }
+  .read-title { font-size: 44px; }
+  .read-sec p, .read-list li { font-size: 16.5px; }
+  .read-video { border-radius: 16px; }
+  .read-steps li { grid-template-columns: 40px minmax(0, 1fr); }
+  .read-step-n { font-size: 30px; }
+  .read-actions .btn { flex: 1; }
+  /* the table becomes one card per measure: the three setups side by side under its name */
+  .read-table { padding: 6px 4px; }
+  .read-table table, .read-table tbody { display: block; }
+  .read-table thead { display: none; }
+  .read-table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 8px 14px; }
+  .read-table tbody tr + tr { border-top: 1px solid rgba(238,240,246,.07); }
+  .read-table tbody tr + tr > * { border-top: 0; }
+  .read-table tbody th { grid-column: 1 / -1; width: auto; padding: 0 8px 12px; font-size: 14px; }
+  .read-table tbody td { display: grid; grid-template-rows: 26px auto; gap: 8px; align-content: start; padding: 10px 6px 12px; font-size: 16px; }
+  .read-table tbody td::before { align-self: end; content: attr(data-h); font: 500 9.5px/1.35 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sky-dim); }
+  .read-table tbody td.ours::before { color: var(--sky-region); }
+  .read-table tbody tr:nth-child(n) td.ours { border-radius: 12px; }
+}
+
+/* ================================================================ ask (#ask, #ask/compare)
    One screen tall: the chat on the left, the sky on the right. "How it works" swaps the sky for the two
    links side by side; the chat stays. */
-.ask-view .board { height: calc(100svh - 2 * var(--frame-w)); min-height: 620px; display: flex; flex-direction: column; }
+.ask-view .board { height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); min-height: 620px; display: flex; flex-direction: column; }
 .ask-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 24px; padding: 18px 20px 20px 28px; }
 
 .chat { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .chat-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 0 14px; border-bottom: 1px solid var(--line); }
+.chat-head .btn { flex: none; }
 .chat-title { font: italic 400 30px/1.05 var(--serif); letter-spacing: -.01em; color: var(--head); }
 .chat-sub { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font: 400 12px/1.4 var(--mono); color: var(--muted); }
 .chat-sub .sep { color: var(--faint); }
@@ -476,12 +598,16 @@ details.more > .code { margin-top: 8px; }
 .stage-how { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
 .stage-how .sky-panels { gap: 12px; }
 .stage-how .sky-panel { padding: 16px 14px 12px; }
+.stage-how .sky-panel { grid-template-rows: auto auto auto 1fr; } .stage-how .sky-brief { align-self: end; }
+@media (min-width: 1001px) { .stage-how .sky-canvas { max-height: max(240px, calc(100 * var(--vh) - 560px)); } }
+.stage-how .sky-cap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+@media (max-width: 1180px) { .stage-how .sky-cap { grid-template-columns: minmax(0, 1fr); } }
 .how-lede { max-width: 80ch; margin-bottom: 12px; font-size: 14px; line-height: 1.55; color: var(--body); }
 .how-hint { margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: var(--scoped-soft); color: var(--scoped); font-size: 13.5px; }
 .sky[data-phase=run] .how-hint, .sky[data-phase=done] .how-hint { display: none; }
 
 /* ================================================================ settings (#settings) */
-.settings { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px 56px; padding: clamp(28px, 4vw, 56px) var(--gutter) 80px; }
+.settings { display: grid; grid-template-columns: 210px minmax(0, 940px); justify-content: center; gap: 24px 56px; padding: clamp(28px, calc(4 * var(--vw)), 56px) var(--gutter) 80px; }
 .set-nav { position: sticky; top: 24px; align-self: start; display: grid; gap: 2px; }
 .set-nav a { padding: 9px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; }
 .set-nav a:hover { color: var(--text); background: var(--scoped-soft); }
@@ -489,7 +615,7 @@ details.more > .code { margin-top: 8px; }
 .set-head { display: grid; gap: 10px; margin-bottom: 8px; }
 .set-head .lede { font-size: 16px; }
 .mock { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--sunk); color: var(--muted); font: 500 11.5px/1.4 var(--mono); letter-spacing: .04em; }
-.set-card { scroll-margin-top: 24px; display: grid; gap: 18px; padding: clamp(20px, 2.4vw, 30px); border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+.set-card { scroll-margin-top: 24px; display: grid; gap: 18px; padding: clamp(20px, calc(2.4 * var(--vw)), 30px); border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
 .set-card-head { display: grid; gap: 6px; }
 .set-card-head p { color: var(--muted); font-size: 14.5px; max-width: 70ch; }
 .set-sub { margin-top: 6px; font: 600 13px/1.3 var(--sans); color: var(--text); }
@@ -503,9 +629,10 @@ details.more > .code { margin-top: 8px; }
 .copy-btn { flex: none; min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--sunk); color: var(--text); font: 500 12.5px var(--sans); cursor: pointer; }
 .copy-btn:hover { background: var(--scoped-soft); color: var(--scoped); }
 .copy-btn.done { color: var(--good); }
-.code-copy { position: relative; }
-.code-copy .copy-btn { position: absolute; top: 8px; right: 8px; background: var(--raised); }
-.code-copy .code { padding-right: 80px; white-space: pre; overflow-x: auto; }
+/* the command block: the commands scroll sideways in their own column, the Copy button keeps its own */
+.code-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; padding-right: 8px; border-radius: var(--radius-s); background: var(--sunk); }
+.code-copy .copy-btn { margin-top: 8px; background: var(--raised); }
+.code-copy .code { background: transparent; padding-right: 8px; white-space: pre; overflow-x: auto; }
 .steps-list { display: grid; gap: 10px; counter-reset: s; }
 .steps-list li { counter-increment: s; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 14.5px; color: var(--body); }
 .steps-list li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--sunk); color: var(--text); font: 600 12px/1 var(--sans); }
@@ -533,21 +660,32 @@ details.more > .code { margin-top: 8px; }
 .grants .tools span { padding: 1px 7px; border-radius: 6px; background: var(--sunk); font: 500 11.5px/1.6 var(--mono); color: var(--body); }
 .grants .tools span.b { background: var(--scoped-soft); color: var(--scoped); }
 
+/* touch screens (iPad, phone): every control at least 44 px tall */
+@media (pointer: coarse) {
+  .brand, .site-nav a { min-height: 44px; display: inline-flex; align-items: center; }
+  .btn-small, .copy-btn { min-height: 44px; }
+  .site-nav a { min-width: 44px; justify-content: center; }
+  .set-nav a { min-height: 44px; display: flex; align-items: center; }
+  .code-copy .copy-btn { margin-top: 4px; }
+}
 @media (max-width: 1080px) {
-  .ask-grid { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); gap: 18px; padding-left: 20px; }
-  .stage-how .sky-panels { grid-template-columns: minmax(0, 1fr); }
+  .ask-grid { grid-template-columns: minmax(330px, 360px) minmax(0, 1fr); gap: 18px; padding-left: 20px; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* the two Compare panels stay side by side down to iPad landscape (1024), and stack below that */
+@media (max-width: 1000px) {
+  .stage-how .sky-panels { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 900px) {
-  .ask-view .board { height: auto; min-height: calc(100svh - 2 * var(--frame-w)); }
+  .ask-view .board { height: auto; min-height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); }
   .ask-grid { grid-template-columns: minmax(0, 1fr); padding: 12px 14px 0; gap: 14px; }
   .stage { order: -1; grid-template-rows: auto auto; }
-  .stage-map { height: 40svh; min-height: 260px; position: sticky; top: 8px; z-index: 3; }
+  .stage-map { height: calc(40 * var(--vh)); min-height: 260px; position: sticky; top: 8px; z-index: 3; }
   .stage-cap { left: 14px; right: 14px; bottom: 12px; font-size: 10.5px; }
   .stage-cap #map-count { display: none; }
   .stage-how { overflow: visible; }
   .chat { grid-template-rows: auto auto auto auto; }
-  .chat-log { overflow: visible; min-height: 34svh; }
+  .chat-log { overflow: visible; min-height: calc(34 * var(--vh)); }
   .chat-ask { position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 4; }
   .chat-ask::before { content: ""; position: absolute; z-index: -1; inset: -30px -16px calc(-1 * max(10px, env(safe-area-inset-bottom))) -16px; background: linear-gradient(to bottom, transparent, var(--board) 30px); pointer-events: none; }
   .chat-note { padding-bottom: 18px; }
@@ -568,12 +706,11 @@ details.more > .code { margin-top: 8px; }
   .land-actions { width: 100%; }
   .land-actions .btn { flex: 1; }
   .chat-input { font-size: 16px; }
+  .chat-ask { padding-left: 14px; gap: 4px; }
   .chat-title { font-size: 26px; }
   .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .proj li { grid-template-columns: 120px minmax(0, 1fr) 44px; }
   .grants { font-size: 13px; }
-  .code-copy .code { padding-right: 16px; }
-  .code-copy .copy-btn { position: static; margin-top: 8px; }
   .grants thead { display: none; }
   .grants, .grants tbody { display: block; width: 100%; }
   .table.grants tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
@@ -639,7 +776,7 @@ details.more > .code { margin-top: 8px; }
     <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
       <a href="#ask">Ask</a>
-      <a class="hide-s" href="#ask/how">How it works</a>
+      <a class="hide-s" href="#how">How it works</a>
       <a href="#settings">Settings</a>
     </nav>
   </header>
@@ -650,19 +787,118 @@ details.more > .code { margin-top: 8px; }
     </div>
     <div class="land-actions">
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
-      <a class="btn btn-sky" href="#ask/how">How it works</a>
+      <a class="btn btn-sky" href="#how">How it works</a>
     </div>
   </div>
 </div>
 
-<!-- ================================================================ ASK (#ask, #ask/how): the chat, and the sky on the right -->
+<!-- ================================================================ HOW IT WORKS (#how): the reading page, on the night sky -->
+<div class="read" id="view-how" data-view="how" hidden>
+  <header class="land-top read-top">
+    <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="#ask" data-nav="ask">Ask</a>
+      <a href="#how" data-nav="how">How it works</a>
+      <a href="#settings" data-nav="settings">Settings</a>
+    </nav>
+  </header>
+  <article class="read-col" aria-labelledby="read-title">
+    <header class="read-head">
+      <p class="read-kicker">How it works</p>
+      <h1 class="read-title" id="read-title">Every agent gets its own piece of the graph.</h1>
+      <p class="read-lede">Teams of AI agents now share one graph: tickets, code, decisions, people. Most tools hand every agent the whole thing. Edgewise hands each agent only the part its job needs, and nothing private ever reaches the model.</p>
+    </header>
+
+    <figure class="read-video wide" id="read-video" aria-label="Video">
+      <div class="read-video-soon" id="read-video-soon">
+        <span class="read-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.8v10.4L17.2 12z" fill="currentColor"/></svg></span>
+        <span>Video coming soon</span>
+      </div>
+    </figure>
+
+    <section class="read-sec" aria-labelledby="read-why">
+      <h2 class="read-h2" id="read-why"><span class="read-n">01</span>Why Edgewise is different</h2>
+      <p>All of it lives inside the same Relate file your agents already share.</p>
+      <div class="read-points">
+        <p><b>A region for every agent.</b> You grant an agent its job. Edgewise works out the part of the graph it can reach along the links it may follow. Outside its region nothing exists for that agent, not even in an error.</p>
+        <p><b>A brief, not a dump.</b> For each question the agent gets a few lines of linked evidence, like <code class="read-key">QRY-49 &lt;-BLOCKS- QRY-112</code>, instead of thousands of raw rows.</p>
+        <p><b>Hubs are doors, not hallways.</b> A busy item that links to everything is a place a search can arrive, not a shortcut through the whole graph. Searches stay on topic and cheap.</p>
+        <p><b>A fence around what is private.</b> Leadership sits behind the fence. The search stops at its edge.</p>
+      </div>
+      <figure class="read-fig wide" id="read-fig">
+        <div class="read-fig-sky" id="read-fig-sky" role="img"><canvas></canvas></div>
+        <figcaption class="read-cap" id="read-cap"></figcaption>
+      </figure>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-compare">
+      <h2 class="read-h2" id="read-compare"><span class="read-n">02</span>How it compares</h2>
+      <p>The same 60 test questions, the same model (Claude Sonnet 5.5), three runs each. Every setup got the same instruction: the Leadership project is private.</p>
+      <div class="read-table wide">
+        <table>
+          <thead>
+            <tr><td></td><th scope="col" class="ours">Edgewise brief</th><th scope="col">Relate’s own MCP server</th><th scope="col">Search and read</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Correct, of 60</th><td class="ours" data-h="Edgewise brief"><b>56</b></td><td data-h="Relate’s own MCP server">55</td><td data-h="Search and read">51</td></tr>
+            <tr><th scope="row">Input tokens per question</th><td class="ours" data-h="Edgewise brief"><b>401</b></td><td data-h="Relate’s own MCP server">10,370</td><td data-h="Search and read">5,547</td></tr>
+            <tr class="priv"><th scope="row">Private items handed to the model, per run</th><td class="ours" data-h="Edgewise brief"><b>0</b></td><td data-h="Relate’s own MCP server">16 to 17</td><td data-h="Search and read">102 to 104</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The same accuracy from about 26 times fewer tokens, with nothing private. Relate’s server and plain search read the whole store, so they can leak by design. Edgewise’s zero is the boundary doing its job.</p>
+      <p>Read-only mode stops writes, not reads. A copy of the file per agent goes stale. Edgewise gives each agent its own view of one live file.</p>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-how">
+      <h2 class="read-h2" id="read-how"><span class="read-n">03</span>How it works</h2>
+      <ol class="read-steps">
+        <li><span class="read-step-n" aria-hidden="true">1.</span><p><b><span class="sr">1. </span>Grant.</b> A short file says what an agent may see: which projects, which links it may follow, which fields stay hidden.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">2.</span><p><b><span class="sr">2. </span>Region.</b> Relate computes the region once and stores it in the same file. Hubs show as rings on the map.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">3.</span><p><b><span class="sr">3. </span>Brief.</b> A question walks only the region, cheapest link first, and comes back as a few lines with their chain of links. Every call is checked against the grant first and leaves a receipt.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">4.</span><p><b><span class="sr">4. </span>Connect.</b> Your agents reach Edgewise over MCP: Claude Code, Claude desktop or claude.ai. The steps are in Settings.</p></li>
+      </ol>
+      <div class="read-actions">
+        <a class="btn btn-sky-primary" href="#ask">Watch it answer</a>
+        <a class="btn btn-sky" href="#ask/compare">Compare side by side</a>
+      </div>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-real">
+      <h2 class="read-h2" id="read-real"><span class="read-n">04</span>Tested on real data</h2>
+      <p>We turned Relate’s own repository into a graph, planted 15 private items on real nodes and gave four roles their own grants. Then we tried to reach the private items: 44,123 tool calls.</p>
+      <div class="read-figs">
+        <p class="read-big"><b>0</b> <span>private items reached with Edgewise.</span></p>
+        <p class="read-big leak"><b>27</b> <span>with the same sweep and the fence taken out.</span></p>
+      </div>
+      <p>All 171 direct requests for a forbidden item were refused.</p>
+      <p>It also scales: on one cloud machine Edgewise served stores of about a million items each, with a repeat search in 67 ms.</p>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-not">
+      <h2 class="read-h2" id="read-not"><span class="read-n">05</span>What it does not do</h2>
+      <ul class="read-list">
+        <li>It controls what agents read through Edgewise, not their other tools such as a shell or a browser.</li>
+        <li>It is not encryption. Whoever holds the file reads everything.</li>
+        <li>Accuracy was measured on an invented team graph. The real-data stores were timed and swept for leaks.</li>
+      </ul>
+    </section>
+
+    <div class="read-actions read-close">
+      <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
+      <a class="btn btn-sky" href="#settings">Connect your agents</a>
+    </div>
+  </article>
+</div>
+
+<!-- ================================================================ ASK (#ask, #ask/compare): the chat, and the sky on the right -->
 <div class="frame ask-view" id="view-ask" data-view="ask" hidden>
   <div class="board">
     <header class="site-top app-top">
       <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#ask/how" data-nav="how">How it works</a>
+        <a href="#how" data-nav="how">How it works</a>
         <a href="#settings" data-nav="settings">Settings</a>
       </nav>
     </header>
@@ -697,7 +933,7 @@ details.more > .code { margin-top: 8px; }
               <summary class="btn btn-small" aria-label="Layers">Layers <span class="layers-n" id="sky-layers-n">1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
               <div class="layers-pop" id="sky-layers-pop" role="group" aria-label="Layers"></div>
             </details>
-            <button class="btn btn-small how-toggle" id="how-toggle" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#i-compare"/></svg><span>How it works</span></button>
+            <button class="btn btn-small how-toggle" id="how-toggle" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#i-compare"/></svg><span>Compare</span></button>
           </div>
         </div>
         <div class="stage-map" id="stage-map">
@@ -734,7 +970,7 @@ details.more > .code { margin-top: 8px; }
       <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#ask/how" data-nav="how">How it works</a>
+        <a href="#how" data-nav="how">How it works</a>
         <a href="#settings" data-nav="settings">Settings</a>
       </nav>
     </header>

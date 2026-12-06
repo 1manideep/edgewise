@@ -1,6 +1,10 @@
 {
 'use strict';
 
+// The video on How it works (#how). Empty: "Video coming soon". A YouTube or Loom link, or a link to an
+// .mp4 (or .webm, .m4v, .mov) file, puts the video there instead.
+const VIDEO_URL = '';
+
 /* ==================================================================================================
    1. CONTENT
    Every figure here is copied from the Edgewise README or its docs, with the source beside it.
@@ -106,6 +110,26 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const pct = (a, b) => (b ? Math.max(0, Math.min(100, (100 * a) / b)) : 0);
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Big screens: the whole page is scaled up (CSS zoom on <html>) so a 1920, 2560 or 3440 wide screen reads
+// like a 1600 x 900 one, not a small page in the middle of a big screen. Viewport units in the CSS go
+// through --vw and --vh, set here to the zoomed page's own size (zoom does not scale vw and vh itself).
+const FIT = { z: 1 };
+function fitScreen() {
+  const z = Math.round(Math.max(1, Math.min(1.6, innerWidth / 1600, innerHeight / 900)) * 20) / 20;
+  const root = document.documentElement.style;
+  FIT.z = z;
+  if (z <= 1) { root.removeProperty('zoom'); root.removeProperty('--vw'); root.removeProperty('--vh'); return; }
+  root.zoom = String(z);
+  root.setProperty('--vw', `${innerWidth / z / 100}px`);
+  root.setProperty('--vh', `${innerHeight / z / 100}px`);
+}
+fitScreen();
+window.addEventListener('resize', fitScreen);
+// How much an element is scaled on screen (its drawn width over its layout width), for pointer and rects.
+const zoomOf = (el) => (el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1);
+// Canvas pixels per layout pixel: the screen's, times the page zoom, at most 2 (memory).
+const canvasDpr = () => Math.min(2, (window.devicePixelRatio || 1) * FIT.z);
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const keyOf = (id) => String(id).split(':').slice(1).join(':');
 const labelOf = (id) => String(id).split(':')[0];
@@ -423,7 +447,7 @@ function mountCanvas(box, draw) {
   const resize = () => {
     const w = box.clientWidth, h = box.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = canvasDpr();
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -447,7 +471,7 @@ new MutationObserver(themeChanged).observe(document.documentElement, { attribute
 if (document.fonts) document.fonts.ready.then(themeChanged);
 
 /* ==================================================================================================
-   5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "How it works"
+   5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "Compare"
    swaps it for two skies side by side, one per link, over the same stars. A question lights the search's
    hits, then the walks run (all three panels share one clock). A walk is Edgewise's
    own search (connect.reach) from QRY-49, cheapest link first; the scoped one never crosses the fence
@@ -665,7 +689,7 @@ const rgba = (rgb, a) => rgb.replace(/^rgba?\(([^,]+),([^,]+),([^,)]+).*$/, `rgb
 function sizeSky(st) {
   const w = st.box.clientWidth, h = st.box.clientHeight;
   if (!w || !h) return;
-  st.dpr = Math.min(2, window.devicePixelRatio || 1);
+  st.dpr = canvasDpr();
   st.w = w; st.h = h;
   st.canvas.width = Math.round(w * st.dpr);
   st.canvas.height = Math.round(h * st.dpr);
@@ -806,7 +830,7 @@ function drawGlow(st, g, alpha) {
   g.drawImage(c, 0, 0);
   g.restore();
 }
-// How strongly a sky panel shows the fence: the two "How it works" panels always; the map with its
+// How strongly a sky panel shows the fence: the two Compare panels always; the map with its
 // Fence layer, faded in and out over 0.7 s when the layer is switched.
 const FENCE = { from: 0, to: 0, t0: 0, raf: 0 };
 function fenceFade() {
@@ -1488,7 +1512,7 @@ const SCREENS = {
     });
     const hit = (e) => {
       const st = screenCanvas, rect = box.getBoundingClientRect();
-      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const zb = zoomOf(box), x = (e.clientX - rect.left) / zb, y = (e.clientY - rect.top) / zb;
       let best = null, bd = 9;
       const cx = Math.floor(x / 12), cy = Math.floor(y / 12);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [id, p] of st.buckets?.get(cx + i + ',' + (cy + j)) || []) {
@@ -1635,38 +1659,77 @@ function sizeLand() {
   const st = LAND.st, box = $('#view-home');
   const w = box.clientWidth, h = box.clientHeight;
   if (!st || !w || !h) return;
-  st.dpr = Math.min(2, window.devicePixelRatio || 1);
+  st.dpr = canvasDpr();
   st.w = w; st.h = h;
   st.canvas.width = Math.round(w * st.dpr);
   st.canvas.height = Math.round(h * st.dpr);
   SKY.c = SKY.c || skyColours();
   if (SKY.d) landProject(st);
+  landKeepOut(st);
   landBase(st);
   st.done = layerCanvas(st);
   st.doneUpTo = 0;
   paintLand(landTime());
 }
 
-// Where the constellations go: the upper part of the screen, leaving the foot to the words. On a tall
-// screen the sky is turned a quarter, so it fills the height.
+// Where the constellations go: over the whole screen below the nav, edge to edge with a margin, behind
+// the words. Each project's stars keep their shape (one scale for all of them) while the projects' centres
+// spread out with the screen: wide screens spread wide, tall ones tall (there the sky is turned a quarter,
+// so its long side meets the screen's long side).
 function landProject(st) {
   const V = SKY.VIEW, d = SKY.d, w = st.w, h = st.h;
   const tall = h > w * 1.05;
-  const top = tall ? 78 : Math.max(84, h * 0.1);
-  const bottom = tall ? h - Math.max(290, h * 0.36) : h - Math.max(220, h * 0.27);
-  const left = w * 0.04, right = w * 0.96;
+  const view = $('#view-home').getBoundingClientRect(), nav = $('.land-top').getBoundingClientRect(), z = zoomOf($('#view-home'));
+  const m = Math.max(18, Math.min(w, h) * 0.035);
+  // on a tall screen the words take a band across the foot: the sky stops above them on a phone, and
+  // runs a little way under them on an iPad; on a wide screen it runs under them to the bottom edge
+  const foot = $('.land-foot').getBoundingClientRect(), footTop = (foot.top - view.top) / z, footH = foot.height / z;
+  const left = m, right = w - m, top = (nav.bottom - view.top) / z + m * 0.5 + 18;
+  const bottom = !tall ? h - m : Math.min(h - m, w < 600 ? footTop - 10 : footTop + footH * 0.3);
+  const U = (i) => (tall ? d.pos[i][1] - V.y0 : d.pos[i][0] - V.x0);
+  const W = (i) => (tall ? V.x1 - d.pos[i][0] : d.pos[i][1] - V.y0);
   const vw = tall ? V.y1 - V.y0 : V.x1 - V.x0, vh = tall ? V.x1 - V.x0 : V.y1 - V.y0;
-  // fit, then let the long side stretch up to 1.35 times, so the constellations spread over the screen
-  const s = Math.min((right - left) / vw, (bottom - top) / vh);
-  const sx = Math.min(s * 1.35, (right - left) / vw), sy = Math.min(s * 1.35, (bottom - top) / vh);
-  const ox = left + (right - left - sx * vw) / 2, oy = top + (bottom - top - sy * vh) / 2;
-  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
-  for (let i = 0; i < d.N; i++) {
-    const [x, y] = d.pos[i];
-    if (tall) { st.X[i] = ox + (y - V.y0) * sx; st.Y[i] = oy + (V.x1 - x) * sy; }
-    else { st.X[i] = ox + (x - V.x0) * sx; st.Y[i] = oy + (y - V.y0) * sy; }
+  const groups = d.projects ? [...d.projects.values()] : [];
+  const grouped = new Uint8Array(d.N);
+  for (const ids of groups) for (const i of ids) grouped[i] = 1;
+  for (let i = 0; i < d.N; i++) if (!grouped[i]) groups.push([i]);
+  const q = (vals, c, f) => { const o = vals.map((x) => x - c).sort((a, b) => a - b); return o[Math.floor(f * (o.length - 1))]; };
+  const G = groups.map((ids) => {
+    const us = ids.map(U), ws = ids.map(W);
+    const cu = us.reduce((a, b) => a + b, 0) / us.length, cw = ws.reduce((a, b) => a + b, 0) / ws.length;
+    // Leadership's glow reaches past its stars: give it that room, so the glow stays on the screen
+    const f = d.projects && ids === d.projects.get('Project:LDR') ? 1.9 : 1;
+    return { ids, c: [cu, cw], lo: [q(us, cu, 0.01) * f, q(ws, cw, 0.01) * f], hi: [q(us, cu, 0.99) * f, q(ws, cw, 0.99) * f] };
+  });
+  // along one axis: how far apart the centres go (b) so the stars span [L, R] at the shape scale si
+  const fit = (si, k, L, R) => {
+    const ext = (b) => { let lo = Infinity, hi = -Infinity; for (const g of G) { lo = Math.min(lo, b * g.c[k] + si * g.lo[k]); hi = Math.max(hi, b * g.c[k] + si * g.hi[k]); } return [lo, hi]; };
+    let b0 = 0, b1 = (8 * (R - L)) / (k ? vh : vw);
+    if (ext(0)[1] - ext(0)[0] > R - L) return null;
+    for (let n = 0; n < 40; n++) { const b = (b0 + b1) / 2, [lo, hi] = ext(b); if (hi - lo > R - L) b1 = b; else b0 = b; }
+    return { b: b0, a: L - ext(b0)[0] };
+  };
+  let si = Math.min((right - left) / vw, (bottom - top) / vh) * 1.3, fu, fw;
+  for (let n = 0; n < 40; n++) {
+    fu = fit(si, 0, left, right); fw = fit(si, 1, top, bottom);
+    if (fu && fw && fu.b >= si * 0.9 && fw.b >= si * 0.9) break;
+    si *= 0.96;
   }
-  st.k = Math.max(0.72, Math.min(1.3, (s * vw) / 900));
+  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
+  for (const g of G) for (const i of g.ids) {
+    st.X[i] = Math.max(4, Math.min(w - 4, fu.a + fu.b * g.c[0] + si * (U(i) - g.c[0])));
+    st.Y[i] = Math.max(4, Math.min(h - 4, fw.a + fw.b * g.c[1] + si * (W(i) - g.c[1])));
+  }
+  st.k = Math.max(0.72, Math.min(1.6, (si * vw) / 900));
+}
+
+// What the labels on the sky keep clear of: the brand, the nav, the headline, its line and the buttons.
+function landKeepOut(st) {
+  const view = $('#view-home').getBoundingClientRect(), z = zoomOf($('#view-home'));
+  st.keep = ['.land-top .brand', '.land-top .site-nav', '.land-title', '.land-key', '.land-actions'].map((sel) => {
+    const r = $(sel).getBoundingClientRect();
+    return { x: (r.left - view.left) / z - 14, y: (r.top - view.top) / z - 22, w: r.width / z + 28, h: r.height / z + 44 };
+  }).filter((b) => b.w > 20);
 }
 
 // The still sky: field stars, the items as stars (Leadership's dim), the hubs' reticles, the fence.
@@ -1736,7 +1799,7 @@ function landTime() {
 function paintLand(t) {
   const st = LAND.st, g = st.ctx, C = SKY.c;
   if (!st.base) return;
-  st.placed = [];
+  st.placed = (st.keep || []).slice();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(st.base, 0, 0);
   if (LAND.edges && st.X) {
@@ -1772,11 +1835,13 @@ function paintLand(t) {
       for (const [p, ids] of LAND.labels) {
         const xs = ids.map((i) => st.X[i]), ys = ids.map((i) => st.Y[i]).sort((u, v) => u - v);
         const cx = xs.reduce((s, x) => s + x, 0) / xs.length, top = ys[Math.floor(ys.length * 0.06)] - 10 * st.k;
-        skyLabel(st, g, `${keyOf(p)}  ${world.byId.get(p).t}`, [[cx, top, 'center']], rgba(C.dim, 0.95 * f), 500, true);
+        const below = ys[Math.floor(ys.length * 0.94)] + 20 * st.k, mid = ys[Math.floor(ys.length / 2)];
+        const xs2 = [...xs].sort((u, v) => u - v), lx = xs2[Math.floor(xs2.length * 0.04)] - 12 * st.k, rx = xs2[Math.floor(xs2.length * 0.96)] + 12 * st.k;
+        skyLabel(st, g, `${keyOf(p)}  ${world.byId.get(p).t}`, [[cx, top, 'center'], [cx, below, 'center'], [rx, mid, 'left'], [lx, mid, 'right'], [rx, top, 'left'], [lx, top, 'right'], [rx, below, 'left'], [lx, below, 'right'], [cx, mid, 'center']], rgba(C.dim, 0.95 * f), 500, true);
       }
     }
   } else g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
-  for (const area of st.areas) skyLabel(st, g, area.lines[0], [[area.x, area.top - 8, 'center'], [area.x, area.bottom + 16, 'center']], rgba(C.priv, 0.7), 500, true);
+  for (const area of st.areas) skyLabel(st, g, area.lines[0], [[area.x, area.top - 8, 'center'], [area.x, area.bottom + 16, 'center'], [area.x + (area.bottom - area.top) * 0.6, (area.top + area.bottom) / 2 + 4, 'left'], [area.x - (area.bottom - area.top) * 0.6, (area.top + area.bottom) / 2 + 4, 'right']], rgba(C.priv, 0.7), 500, true);
 }
 
 function playLand() {
@@ -1861,10 +1926,10 @@ function buildChat() {
     input.value = '';
   });
   $('#chat-new').addEventListener('click', newChat);
-  $('#how-toggle').addEventListener('click', () => { location.hash = route.how ? '#ask' : '#ask/how'; });
+  $('#how-toggle').addEventListener('click', () => { location.hash = route.compare ? '#ask' : '#ask/compare'; });
 }
 
-// "How it works": the map gives way to the two links side by side. With a question asked, the run
+// "Compare": the map gives way to the two links side by side. With a question asked, the run
 // plays again there, so both links answer it in view.
 function showHow(how, entering) {
   $('#stage-map').hidden = how;
@@ -1872,7 +1937,7 @@ function showHow(how, entering) {
   $('#sky').dataset.mode = how ? 'how' : 'map';
   const b = $('#how-toggle');
   b.setAttribute('aria-pressed', String(how));
-  b.querySelector('span').textContent = how ? 'Back to the map' : 'How it works';
+  b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
   $('#stage-title').textContent = how ? 'Without and with Edgewise' : 'The crew’s region';
   if (how && entering && SKY.state === 'run' && SKY.ready) askSky(SKY.question);
   else skyRepaint();
@@ -2001,27 +2066,132 @@ document.addEventListener('click', (e) => {
 });
 
 /* ==================================================================================================
-   10. ROUTER: #home (the landing), #ask, #ask/how, #settings, #app/<screen> (the earlier screens, off the
-   main nav). #compare now opens #ask/how.
+   9b. HOW IT WORKS (#how): the reading page. The words are in the markup. Here: the field stars, the
+   video (VIDEO_URL, at the top of this file), and the figure of the crew's region.
    ================================================================================================== */
 
-const route = { view: 'home', screen: 'overview', how: false };
+// The video: a YouTube or Loom link becomes their player, a video file a <video>; anything else, or
+// nothing, keeps "Video coming soon".
+function videoHtml(url) {
+  const u = String(url || '').trim();
+  if (!u) return '';
+  const frame = (src) => `<iframe src="${esc(src)}" title="Edgewise, how it works" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+  let m = u.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
+  if (m) return frame(`https://www.youtube-nocookie.com/embed/${m[1]}?rel=0`);
+  m = u.match(/loom\.com\/(?:share|embed)\/([0-9a-f]{32})/i);
+  if (m) return frame(`https://www.loom.com/embed/${m[1]}`);
+  if (/\.(mp4|webm|m4v|mov)(?:[?#]|$)/i.test(u)) return `<video src="${esc(u)}" controls playsinline preload="metadata"></video>`;
+  return '';
+}
+function buildVideo() {
+  const html = videoHtml(VIDEO_URL);
+  if (!html) return;
+  $('#read-video').innerHTML = html;
+}
+
+// The field stars: two seeded tiles, 1031 and 677 px, drawn once per pixel density and laid over each
+// other as the page's background, sparser than the landing's so the words come first.
+const READ = { dpr: 0, fig: null };
+function readSky() {
+  const dpr = canvasDpr();
+  if (READ.dpr === dpr) return;
+  READ.dpr = dpr;
+  SKY.c = SKY.c || skyColours();
+  const tile = (size, per, seed) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.round(size * dpr);
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    const rnd = seeded(seed), n = Math.round((size * size) / per);
+    for (let k = 0; k < n; k++) {
+      const x = rnd() * size, y = rnd() * size, m = Math.pow(rnd(), 3.4), bright = rnd() < 0.012;
+      g.fillStyle = rgba(SKY.c.star, bright ? 0.72 : 0.07 + 0.4 * m);
+      disc(g, x, y, bright ? 0.95 : 0.26 + 0.66 * m);
+    }
+    return c.toDataURL('image/png');
+  };
+  const v = $('#view-how').style;
+  v.backgroundImage = `url(${tile(1031, 5600, 71)}), url(${tile(677, 9800, 113)})`;
+  v.backgroundSize = '1031px 1031px, 677px 677px';
+}
+
+// The figure: the region as the landing draws it, still. Its stars, its links (the landing's spanning
+// tree), its hubs ringed, and Leadership apart behind the fence's glow.
+function readFig() {
+  const box = $('#read-fig-sky');
+  if (!SKY.ready || !LAND.edges || !box.clientWidth) return;
+  const d = SKY.d, C = SKY.c, V = SKY.VIEW, r = d.raw;
+  const canvas = box.querySelector('canvas');
+  const st = READ.fig || (READ.fig = { canvas, ctx: canvas.getContext('2d'), areas: [], placed: [] });
+  const w = box.clientWidth, h = box.clientHeight;
+  st.dpr = canvasDpr(); st.w = w; st.h = h;
+  canvas.width = Math.round(w * st.dpr); canvas.height = Math.round(h * st.dpr);
+  const pad = Math.max(14, Math.min(w, h) * 0.06);
+  const s = Math.min((w - 2 * pad) / (V.x1 - V.x0), (h - 2 * pad) / (V.y1 - V.y0));
+  const ox = (w - s * (V.x1 - V.x0)) / 2 - V.x0 * s, oy = (h - s * (V.y1 - V.y0)) / 2 - V.y0 * s;
+  st.k = Math.max(0.62, Math.min(1.15, w / 760));
+  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
+  for (let i = 0; i < d.N; i++) { st.X[i] = ox + d.pos[i][0] * s; st.Y[i] = oy + d.pos[i][1] * s; }
+  const g = st.ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  drawGlow(st, g, 1);
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  for (let i = 0; i < d.N; i++) {
+    const inside = d.inRegion[i];
+    g.fillStyle = rgba(C.star, inside ? starA(i) * 0.8 : starA(i) * 0.3);
+    disc(g, st.X[i], st.Y[i], starR(st, i) * (inside ? 1 : 0.85));
+  }
+  g.lineCap = 'round';
+  g.lineWidth = 0.7 * st.k;
+  g.strokeStyle = rgba(C.region, 0.32);
+  g.beginPath();
+  for (const [a, b] of LAND.edges) { g.moveTo(st.X[a], st.Y[a]); g.lineTo(st.X[b], st.Y[b]); }
+  g.stroke();
+  for (const [, b] of LAND.edges) { g.fillStyle = `rgba(236,240,255,${Math.min(1, starA(b) + 0.4)})`; disc(g, st.X[b], st.Y[b], starR(st, b) + 0.2 * st.k); }
+  for (const i of d.hubs.scoped) { g.fillStyle = rgba(C.ink, 0.95); disc(g, st.X[i], st.Y[i], starR(st, i) + 0.4); hubMark(st, g, i, rgba(C.ink, 0.55)); }
+  st.placed = [];
+  const b = st.glowBox, mid = (b.top + b.bottom) / 2 + 4, half = (b.bottom - b.top) * 0.55;
+  // the fence's name, only where it sits on open sky: never across the region's own stars
+  const cands = [[b.x, b.top - 6, 'center'], [b.x, b.bottom + 14, 'center'], [b.x + half, mid, 'left'], [b.x - half, mid, 'right']];
+  const under = (q) => { let n = 0; for (let i = 0; i < d.N; i++) if (d.inRegion[i] && st.X[i] >= q.x && st.X[i] <= q.x + q.w && st.Y[i] >= q.y && st.Y[i] <= q.y + q.h) n++; return n; };
+  const spot = cands.find((c) => { const q = skyLabel(st, g, FENCE_LABEL, [c], '', 500, true, true); return q && under(q) <= 2; });
+  if (spot) skyLabel(st, g, FENCE_LABEL, [spot], rgba(C.priv, 0.72), 500, true);
+  box.setAttribute('aria-label', `World v2 as a night sky: the crew’s region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
+  $('#read-cap').innerHTML = `World v2. Lit, the crew’s region: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
+}
+
+function buildRead() {
+  buildVideo();
+  new ResizeObserver(() => { if (route.view === 'how') { readSky(); readFig(); } }).observe($('#view-how'));
+}
+function showRead() {
+  readSky();
+  readFig();
+}
+
+/* ==================================================================================================
+   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings, #app/<screen>
+   (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
+   ================================================================================================== */
+
+const route = { view: 'home', screen: 'overview', compare: false };
 function go() {
   let h = location.hash.replace(/^#/, '');
-  if (h === 'compare') { history.replaceState(null, '', '#ask/how'); h = 'ask/how'; }
+  if (h === 'compare' || h === 'ask/how') { history.replaceState(null, '', '#ask/compare'); h = 'ask/compare'; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
-  const was = route.view, wasHow = route.how;
-  route.view = m ? 'app' : h === 'ask' || h === 'ask/how' ? 'ask' : h === 'settings' ? 'settings' : 'home';
-  route.how = h === 'ask/how';
+  const was = route.view, wasCompare = route.compare;
+  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home';
+  route.compare = h === 'ask/compare';
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
-  for (const v of ['home', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
-  const here = route.view === 'ask' ? (route.how ? 'how' : 'ask') : route.view;
-  $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.documentElement.style.background = route.view === 'home' ? 'var(--sky)' : '';
+  for (const v of ['home', 'how', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
+  $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === route.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.documentElement.style.background = route.view === 'home' || route.view === 'how' ? 'var(--sky)' : '';
   if (route.view === 'home') { if (was !== 'home' || !LAND.t0) playLand(); }
   else cancelAnimationFrame(LAND.raf);
+  if (route.view === 'how') showRead();
   if (route.view === 'ask') {
-    showHow(route.how, route.how && (!wasHow || was !== 'ask'));
+    showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
   }
   if (route.view === 'settings') renderSettings();
@@ -2032,8 +2202,10 @@ window.addEventListener('hashchange', go);
 buildSky();
 buildChat();
 buildLand();
+buildRead();
 go();
 loadWorld().then(() => {
+  sizeLand();
   landEdges();
   go();
   document.body.dataset.ready = '1';

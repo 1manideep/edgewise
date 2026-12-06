@@ -19,6 +19,8 @@
 /* ================================================================ tokens
    Every colour and size lives here. light-dark() picks the first value in light, the second in dark. */
 :root {
+  --vw: 1vw;   /* viewport units, corrected for the page zoom on big screens (fitScreen) */
+  --vh: 1svh;
   color-scheme: light dark;
 
   --frame: light-dark(#e4dfd3, #05060b);       /* the ink frame around the board */
@@ -50,9 +52,9 @@
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --fs-display: clamp(40px, 6vw, 76px);
-  --fs-h1: clamp(34px, 4vw, 52px);
-  --fs-h2: clamp(26px, 2.6vw, 34px);
+  --fs-display: clamp(40px, calc(6 * var(--vw)), 76px);
+  --fs-h1: clamp(34px, calc(4 * var(--vw)), 52px);
+  --fs-h2: clamp(26px, calc(2.6 * var(--vw)), 34px);
   --fs-body: 15.5px;
   --fs-small: 13.5px;
   --fs-code: 13px;
@@ -61,7 +63,7 @@
   --radius: 26px;
   --radius-s: 14px;
   --nav-w: 248px;
-  --gutter: max(5vw, 16px, env(safe-area-inset-left, 0px));
+  --gutter: max(calc(5 * var(--vw)), 16px, env(safe-area-inset-left, 0px));
   --ease: cubic-bezier(.32, .72, 0, 1);
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -87,7 +89,7 @@ strong { color: var(--text); font-weight: 600; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ================================================================ shared pieces */
-.frame { padding: var(--frame-w); min-height: 100svh; }
+.frame { padding: var(--frame-w); min-height: calc(100 * var(--vh)); }
 .board { background: var(--board); border-radius: var(--radius); position: relative; overflow: clip; }
 .display { font: italic 400 var(--fs-display)/1 var(--serif); letter-spacing: -.02em; color: var(--head); }
 .h1 { font: italic 400 var(--fs-h1)/1.04 var(--serif); letter-spacing: -.02em; color: var(--head); }
@@ -159,8 +161,8 @@ details.more > .code { margin-top: 8px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* ================================================================ app (#app/...) */
-.app { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); gap: var(--frame-w); min-height: calc(100svh - 2 * var(--frame-w)); }
-.nav { position: sticky; top: var(--frame-w); align-self: start; height: calc(100svh - 2 * var(--frame-w)); display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 18px 12px; overflow-y: auto; scrollbar-width: none; }
+.app { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); gap: var(--frame-w); min-height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); }
+.nav { position: sticky; top: var(--frame-w); align-self: start; height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 18px 12px; overflow-y: auto; scrollbar-width: none; }
 .nav .brand { padding: 4px 10px 2px; }
 .nav-store { padding: 6px 10px 14px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .nav-store code { color: var(--text); }
@@ -175,7 +177,7 @@ details.more > .code { margin-top: 8px; }
 .nav-live i { width: 7px; height: 7px; border-radius: 99px; background: var(--good); }
 .phonebar { display: none; }
 
-.screen { padding: clamp(26px, 3.4vw, 48px) clamp(18px, 3.4vw, 52px) 72px; max-width: 1260px; }
+.screen { padding: clamp(26px, calc(3.4 * var(--vw)), 48px) clamp(18px, calc(3.4 * var(--vw)), 52px) 72px; max-width: 1260px; }
 .screen-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 32px; align-items: end; margin-bottom: 30px; }
 .screen-head .lede { margin-top: 12px; font-size: 16px; }
 .screen-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
@@ -225,7 +227,7 @@ details.more > .code { margin-top: 8px; }
 .item-title { font: italic 400 30px/1.12 var(--serif); color: var(--head); }
 
 /* Why not */
-.verdict { font: italic 400 clamp(24px, 2.4vw, 30px)/1.2 var(--serif); color: var(--head); }
+.verdict { font: italic 400 clamp(24px, calc(2.4 * var(--vw)), 30px)/1.2 var(--serif); color: var(--head); }
 .verdict.is-out { color: var(--private); }
 .reason { font-size: 16px; color: var(--text); max-width: 72ch; overflow-wrap: anywhere; }
 
@@ -286,7 +288,7 @@ details.more > .code { margin-top: 8px; }
 
 /* Explorer */
 .explorer { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-.explorer-plan { height: min(72svh, 680px); min-height: 420px; border-radius: 20px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair; }
+.explorer-plan { height: min(calc(72 * var(--vh)), 680px); min-height: 420px; border-radius: 20px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair; }
 .explorer-side { display: grid; gap: 16px; }
 .tooltip { position: absolute; pointer-events: none; padding: 8px 12px; border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px -12px rgba(0,0,0,.5), inset 0 0 0 1px var(--line-2); font-size: 13px; max-width: 280px; z-index: 3; }
 .tooltip b { display: block; font: 500 12px var(--mono); color: var(--muted); }
@@ -300,7 +302,7 @@ details.more > .code { margin-top: 8px; }
   .explorer { grid-template-columns: minmax(0, 1fr); }
   .grant-grid { grid-template-columns: minmax(0, 1fr); }
 }
-/* ================================================================ the sky (#ask, #ask/how)
+/* ================================================================ the sky (#ask, #ask/compare)
    Night skies, one per link. Each star is one item of world v2; the walk draws the links
    it takes. The skies stay dark in both themes; only the chrome around them follows the theme. */
 :root {
@@ -326,7 +328,7 @@ details.more > .code { margin-top: 8px; }
 .sky-stats div:nth-child(2) { text-align: center; }
 .sky-stats div:last-child { text-align: right; }
 .sky-stats dt { font: 500 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sky-dim); }
-.sky-stats dd { margin: 6px 0 0; font: 500 clamp(22px, 2.5vw, 32px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
+.sky-stats dd { margin: 6px 0 0; font: 500 clamp(22px, calc(2.5 * var(--vw)), 32px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
 .sky-stats dd small { font-size: .45em; letter-spacing: .04em; color: var(--sky-dim); margin-left: 4px; }
 .sky-stats dd[data-stat=visited] { color: var(--sky-walk); }
 .sky-stats dd[data-stat=private].on { color: var(--sky-private); }
@@ -358,7 +360,7 @@ details.more > .code { margin-top: 8px; }
 .layers > summary svg { width: 14px; height: 14px; transition: transform .2s var(--ease); }
 .layers[open] > summary svg { transform: rotate(180deg); }
 .layers-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--scoped-soft); color: var(--scoped); font: 600 11.5px/20px var(--sans); text-align: center; }
-.layers-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(340px, calc(100vw - 32px)); padding: 8px; border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -12px rgba(0,0,0,.35); }
+.layers-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(340px, calc(calc(100 * var(--vw)) - 32px)); padding: 8px; border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -12px rgba(0,0,0,.35); }
 .layer { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-radius: 10px; cursor: pointer; }
 .layer:hover { background: var(--sunk); }
 .layer input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
@@ -391,15 +393,19 @@ details.more > .code { margin-top: 8px; }
 /* ================================================================ landing (#home)
    The whole screen is the night sky, dark in both themes. The stars and their lines are drawn on the canvas;
    the words sit on the sky in its own ink. */
-.land { position: relative; height: 100svh; min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); color-scheme: dark; }
+.land { position: relative; height: calc(100 * var(--vh)); min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); color-scheme: dark; }
 .land-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .land-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px var(--gutter) 0; }
 .land .brand { color: var(--sky-ink); }
 .land .brand-mark { color: var(--sky-region); }
 .land .site-nav a { color: rgba(238,240,246,.66); }
 .land .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
-.land-foot { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); bottom: clamp(28px, 6vh, 64px); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; }
-.land-title { font: italic 400 clamp(40px, 4.8vw, 70px)/1 var(--serif); letter-spacing: -.02em; color: var(--sky-ink); max-width: 16ch; text-wrap: balance; }
+.land-foot { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); bottom: clamp(28px, calc(6 * var(--vh)), 64px); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; }
+/* soft dark scrims under the words and the buttons, so they read over the stars; ovals that fade out, no box */
+.land-copy, .land-actions { position: relative; }
+.land-copy::before, .land-actions::before { content: ""; position: absolute; z-index: -1; pointer-events: none; inset: -130px -220px -110px -220px; background: radial-gradient(closest-side, color-mix(in srgb, var(--sky) 86%, transparent), color-mix(in srgb, var(--sky) 70%, transparent) 45%, color-mix(in srgb, var(--sky) 30%, transparent) 72%, transparent); }
+.land-actions::before { inset: -70px -110px; }
+.land-title { font: italic 400 clamp(40px, calc(4.8 * var(--vw)), 70px)/1 var(--serif); letter-spacing: -.02em; color: var(--sky-ink); max-width: 16ch; text-wrap: balance; }
 .land-key { margin-top: 16px; font: 400 12px/1.6 var(--mono); letter-spacing: .02em; color: var(--sky-dim); max-width: 60ch; }
 .land-key b { font-weight: 500; color: var(--sky-ink); }
 .land-key em { font-style: normal; color: var(--sky-private); }
@@ -410,14 +416,130 @@ details.more > .code { margin-top: 8px; }
 .btn-sky-primary:hover { background: #ffffff; box-shadow: none; }
 .land :focus-visible { outline-color: var(--sky-region); }
 
-/* ================================================================ ask (#ask, #ask/how)
+/* ================================================================ how it works (#how): the reading page
+   A long read on the same night sky as the landing, dark in both themes. The field stars are two seeded
+   tiles of different sizes laid over each other (readSky), so the pattern never visibly repeats and the
+   page stays one plain background however long it is. One column for reading; the video, the figure
+   and the table step out to a wider measure. */
+.read { --read-w: 690px; --wide-w: 920px; --read-ink: rgba(238,240,246,.78); position: relative; min-height: calc(100 * var(--vh)); background-color: var(--sky); color: var(--read-ink); color-scheme: dark; }
+.read .brand { color: var(--sky-ink); }
+.read .brand-mark { color: var(--sky-region); }
+.read .site-nav a { color: rgba(238,240,246,.66); }
+.read .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
+.read .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
+.read :focus-visible { outline-color: var(--sky-region); }
+.read-col { display: grid; justify-items: center; padding: clamp(56px, calc(9 * var(--vh)), 112px) var(--gutter) clamp(96px, calc(14 * var(--vh)), 160px); }
+.read-col > *, .read-sec > * { width: 100%; max-width: var(--read-w); }
+.read-col > .wide, .read-sec > .wide { max-width: var(--wide-w); }
+.read-sec { display: grid; justify-items: center; width: 100%; max-width: none; margin-top: clamp(72px, calc(11 * var(--vh)), 120px); }
+
+.read-head { display: grid; gap: 22px; }
+.read-kicker { font: 500 11.5px/1.2 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--sky-region); }
+.read-title { font: italic 400 clamp(44px, calc(5.6 * var(--vw)), 80px)/1.01 var(--serif); letter-spacing: -.022em; color: var(--sky-ink); text-wrap: balance; }
+.read-lede { font: 400 clamp(18px, calc(1.45 * var(--vw)), 20.5px)/1.62 var(--sans); letter-spacing: -.008em; color: rgba(238,240,246,.84); text-wrap: pretty; }
+
+.read-sec p, .read-list li { font: 400 17.5px/1.75 var(--sans); letter-spacing: -.006em; text-wrap: pretty; }
+.read-sec > p + p { margin-top: 18px; }
+.read-sec b { font-weight: 600; color: var(--sky-ink); }
+.read-h2 { display: grid; gap: 14px; margin-bottom: 22px; font: italic 400 clamp(34px, calc(3.3 * var(--vw)), 46px)/1.06 var(--serif); letter-spacing: -.015em; color: var(--sky-ink); text-wrap: balance; }
+.read-n { display: flex; align-items: center; gap: 14px; font: 500 11.5px/1 var(--mono); font-style: normal; letter-spacing: .2em; color: var(--sky-dim); }
+.read-n::after { content: ""; flex: 1; height: 1px; background: linear-gradient(to right, rgba(238,240,246,.14), transparent); }
+.read-key { padding: 2px 7px; border-radius: 7px; background: rgba(167,178,255,.12); color: var(--sky-region); font: 500 .84em/1.4 var(--mono); white-space: nowrap; }
+
+/* the video: 16:9, quiet until VIDEO_URL is set */
+.read-video { position: relative; margin-top: clamp(44px, calc(6.5 * var(--vh)), 72px); aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #08090f; box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.read-video iframe, .read-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+.read-video-soon { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sky-dim); }
+.read-play { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: rgba(238,240,246,.55); box-shadow: inset 0 0 0 1px rgba(238,240,246,.2); }
+.read-play svg { width: 24px; height: 24px; margin-left: 3px; }
+
+/* the four points: two by two, each under a hairline in the region's colour */
+.read-points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 40px; margin-top: 34px; }
+.read-points p { padding-top: 18px; border-top: 1px solid rgba(167,178,255,.28); font-size: 16px; line-height: 1.68; }
+.read-points b { display: block; margin-bottom: 6px; font: italic 400 24px/1.15 var(--serif); letter-spacing: -.01em; color: var(--sky-ink); }
+
+/* the figure: the crew's region from world.json, its hubs ringed, Leadership behind the fence */
+.read-fig { margin-top: 52px; display: grid; gap: 14px; }
+.read-fig-sky { position: relative; aspect-ratio: 16 / 10; }
+.read-fig-sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.read-cap { justify-self: center; max-width: var(--read-w); font: 400 12px/1.6 var(--mono); letter-spacing: .02em; color: var(--sky-dim); text-align: center; text-wrap: balance; }
+.read-cap b { font-weight: 500; color: var(--sky-ink); }
+.read-cap em { font-style: normal; color: var(--sky-private); }
+
+/* the comparison: a sky panel; Edgewise's column lit, the numbers left to speak */
+.read-table { margin: 34px 0 30px; padding: 10px 8px; border-radius: 22px; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.read-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.read-table th, .read-table td { padding: 18px 16px; vertical-align: middle; }
+.read-table thead th { font: 500 11px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--sky-dim); text-align: center; vertical-align: bottom; }
+.read-table thead th.ours { color: var(--sky-region); }
+.read-table tbody th { width: 34%; font: 400 15px/1.45 var(--sans); color: rgba(238,240,246,.74); text-align: left; }
+.read-table tbody td { font: 500 clamp(20px, calc(1.9 * var(--vw)), 26px)/1.1 var(--mono); font-variant-numeric: tabular-nums; color: rgba(238,240,246,.62); text-align: center; }
+.read-table tbody tr + tr > * { border-top: 1px solid rgba(238,240,246,.07); }
+.read-table .ours { background: rgba(167,178,255,.075); }
+.read-table thead .ours { border-radius: 14px 14px 0 0; }
+.read-table tbody tr:last-child .ours { border-radius: 0 0 14px 14px; }
+.read-table tbody td.ours b { font-weight: 500; color: var(--sky-ink); }
+.read-table tr.priv td:not(.ours) { color: var(--sky-private); }
+
+/* the four steps, numbered in the display face */
+.read-steps { list-style: none; display: grid; gap: 26px; margin-top: 8px; }
+.read-steps li { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: baseline; }
+.read-step-n { font: italic 400 34px/1 var(--serif); color: var(--sky-region); }
+.read-steps b { color: var(--sky-ink); }
+.read-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+
+/* the real-data figures */
+.read-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; margin: 38px 0 34px; }
+.read-big { display: grid; gap: 12px; align-content: start; padding-top: 20px; border-top: 1px solid rgba(167,178,255,.28); }
+.read-sec .read-big b { font: 500 clamp(64px, calc(7.4 * var(--vw)), 104px)/.9 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.04em; color: var(--sky-ink); }
+.read-big span { font-size: 16px; line-height: 1.55; color: var(--read-ink); }
+.read-big.leak { border-top-color: rgba(255,123,112,.32); }
+.read-sec .read-big.leak b { color: var(--sky-private); }
+
+.read-list { list-style: none; display: grid; gap: 14px; }
+.read-list li { position: relative; padding-left: 30px; }
+.read-list li::before { content: ""; position: absolute; left: 2px; top: .72em; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px rgba(238,240,246,.42); }
+
+.read-close { justify-content: flex-start; margin-top: clamp(64px, calc(10 * var(--vh)), 104px); padding-top: 40px; border-top: 1px solid rgba(238,240,246,.1); }
+
+@media (max-width: 760px) {
+  .read-points, .read-figs { grid-template-columns: minmax(0, 1fr); }
+  .read-fig-sky { aspect-ratio: 1 / 1; }
+}
+@media (max-width: 640px) {
+  .read-top { padding-top: 18px; }
+  .read .brand { font-size: 23px; }
+  .read .site-nav a { padding: 8px 9px; font-size: 13.5px; }
+  .read-col { padding-top: 44px; }
+  .read-title { font-size: 44px; }
+  .read-sec p, .read-list li { font-size: 16.5px; }
+  .read-video { border-radius: 16px; }
+  .read-steps li { grid-template-columns: 40px minmax(0, 1fr); }
+  .read-step-n { font-size: 30px; }
+  .read-actions .btn { flex: 1; }
+  /* the table becomes one card per measure: the three setups side by side under its name */
+  .read-table { padding: 6px 4px; }
+  .read-table table, .read-table tbody { display: block; }
+  .read-table thead { display: none; }
+  .read-table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 8px 14px; }
+  .read-table tbody tr + tr { border-top: 1px solid rgba(238,240,246,.07); }
+  .read-table tbody tr + tr > * { border-top: 0; }
+  .read-table tbody th { grid-column: 1 / -1; width: auto; padding: 0 8px 12px; font-size: 14px; }
+  .read-table tbody td { display: grid; grid-template-rows: 26px auto; gap: 8px; align-content: start; padding: 10px 6px 12px; font-size: 16px; }
+  .read-table tbody td::before { align-self: end; content: attr(data-h); font: 500 9.5px/1.35 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sky-dim); }
+  .read-table tbody td.ours::before { color: var(--sky-region); }
+  .read-table tbody tr:nth-child(n) td.ours { border-radius: 12px; }
+}
+
+/* ================================================================ ask (#ask, #ask/compare)
    One screen tall: the chat on the left, the sky on the right. "How it works" swaps the sky for the two
    links side by side; the chat stays. */
-.ask-view .board { height: calc(100svh - 2 * var(--frame-w)); min-height: 620px; display: flex; flex-direction: column; }
+.ask-view .board { height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); min-height: 620px; display: flex; flex-direction: column; }
 .ask-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 24px; padding: 18px 20px 20px 28px; }
 
 .chat { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .chat-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 0 14px; border-bottom: 1px solid var(--line); }
+.chat-head .btn { flex: none; }
 .chat-title { font: italic 400 30px/1.05 var(--serif); letter-spacing: -.01em; color: var(--head); }
 .chat-sub { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font: 400 12px/1.4 var(--mono); color: var(--muted); }
 .chat-sub .sep { color: var(--faint); }
@@ -479,12 +601,16 @@ details.more > .code { margin-top: 8px; }
 .stage-how { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
 .stage-how .sky-panels { gap: 12px; }
 .stage-how .sky-panel { padding: 16px 14px 12px; }
+.stage-how .sky-panel { grid-template-rows: auto auto auto 1fr; } .stage-how .sky-brief { align-self: end; }
+@media (min-width: 1001px) { .stage-how .sky-canvas { max-height: max(240px, calc(100 * var(--vh) - 560px)); } }
+.stage-how .sky-cap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+@media (max-width: 1180px) { .stage-how .sky-cap { grid-template-columns: minmax(0, 1fr); } }
 .how-lede { max-width: 80ch; margin-bottom: 12px; font-size: 14px; line-height: 1.55; color: var(--body); }
 .how-hint { margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: var(--scoped-soft); color: var(--scoped); font-size: 13.5px; }
 .sky[data-phase=run] .how-hint, .sky[data-phase=done] .how-hint { display: none; }
 
 /* ================================================================ settings (#settings) */
-.settings { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px 56px; padding: clamp(28px, 4vw, 56px) var(--gutter) 80px; }
+.settings { display: grid; grid-template-columns: 210px minmax(0, 940px); justify-content: center; gap: 24px 56px; padding: clamp(28px, calc(4 * var(--vw)), 56px) var(--gutter) 80px; }
 .set-nav { position: sticky; top: 24px; align-self: start; display: grid; gap: 2px; }
 .set-nav a { padding: 9px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; }
 .set-nav a:hover { color: var(--text); background: var(--scoped-soft); }
@@ -492,7 +618,7 @@ details.more > .code { margin-top: 8px; }
 .set-head { display: grid; gap: 10px; margin-bottom: 8px; }
 .set-head .lede { font-size: 16px; }
 .mock { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--sunk); color: var(--muted); font: 500 11.5px/1.4 var(--mono); letter-spacing: .04em; }
-.set-card { scroll-margin-top: 24px; display: grid; gap: 18px; padding: clamp(20px, 2.4vw, 30px); border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+.set-card { scroll-margin-top: 24px; display: grid; gap: 18px; padding: clamp(20px, calc(2.4 * var(--vw)), 30px); border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
 .set-card-head { display: grid; gap: 6px; }
 .set-card-head p { color: var(--muted); font-size: 14.5px; max-width: 70ch; }
 .set-sub { margin-top: 6px; font: 600 13px/1.3 var(--sans); color: var(--text); }
@@ -506,9 +632,10 @@ details.more > .code { margin-top: 8px; }
 .copy-btn { flex: none; min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--sunk); color: var(--text); font: 500 12.5px var(--sans); cursor: pointer; }
 .copy-btn:hover { background: var(--scoped-soft); color: var(--scoped); }
 .copy-btn.done { color: var(--good); }
-.code-copy { position: relative; }
-.code-copy .copy-btn { position: absolute; top: 8px; right: 8px; background: var(--raised); }
-.code-copy .code { padding-right: 80px; white-space: pre; overflow-x: auto; }
+/* the command block: the commands scroll sideways in their own column, the Copy button keeps its own */
+.code-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; padding-right: 8px; border-radius: var(--radius-s); background: var(--sunk); }
+.code-copy .copy-btn { margin-top: 8px; background: var(--raised); }
+.code-copy .code { background: transparent; padding-right: 8px; white-space: pre; overflow-x: auto; }
 .steps-list { display: grid; gap: 10px; counter-reset: s; }
 .steps-list li { counter-increment: s; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 14.5px; color: var(--body); }
 .steps-list li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--sunk); color: var(--text); font: 600 12px/1 var(--sans); }
@@ -536,21 +663,32 @@ details.more > .code { margin-top: 8px; }
 .grants .tools span { padding: 1px 7px; border-radius: 6px; background: var(--sunk); font: 500 11.5px/1.6 var(--mono); color: var(--body); }
 .grants .tools span.b { background: var(--scoped-soft); color: var(--scoped); }
 
+/* touch screens (iPad, phone): every control at least 44 px tall */
+@media (pointer: coarse) {
+  .brand, .site-nav a { min-height: 44px; display: inline-flex; align-items: center; }
+  .btn-small, .copy-btn { min-height: 44px; }
+  .site-nav a { min-width: 44px; justify-content: center; }
+  .set-nav a { min-height: 44px; display: flex; align-items: center; }
+  .code-copy .copy-btn { margin-top: 4px; }
+}
 @media (max-width: 1080px) {
-  .ask-grid { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); gap: 18px; padding-left: 20px; }
-  .stage-how .sky-panels { grid-template-columns: minmax(0, 1fr); }
+  .ask-grid { grid-template-columns: minmax(330px, 360px) minmax(0, 1fr); gap: 18px; padding-left: 20px; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* the two Compare panels stay side by side down to iPad landscape (1024), and stack below that */
+@media (max-width: 1000px) {
+  .stage-how .sky-panels { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 900px) {
-  .ask-view .board { height: auto; min-height: calc(100svh - 2 * var(--frame-w)); }
+  .ask-view .board { height: auto; min-height: calc(calc(100 * var(--vh)) - 2 * var(--frame-w)); }
   .ask-grid { grid-template-columns: minmax(0, 1fr); padding: 12px 14px 0; gap: 14px; }
   .stage { order: -1; grid-template-rows: auto auto; }
-  .stage-map { height: 40svh; min-height: 260px; position: sticky; top: 8px; z-index: 3; }
+  .stage-map { height: calc(40 * var(--vh)); min-height: 260px; position: sticky; top: 8px; z-index: 3; }
   .stage-cap { left: 14px; right: 14px; bottom: 12px; font-size: 10.5px; }
   .stage-cap #map-count { display: none; }
   .stage-how { overflow: visible; }
   .chat { grid-template-rows: auto auto auto auto; }
-  .chat-log { overflow: visible; min-height: 34svh; }
+  .chat-log { overflow: visible; min-height: calc(34 * var(--vh)); }
   .chat-ask { position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 4; }
   .chat-ask::before { content: ""; position: absolute; z-index: -1; inset: -30px -16px calc(-1 * max(10px, env(safe-area-inset-bottom))) -16px; background: linear-gradient(to bottom, transparent, var(--board) 30px); pointer-events: none; }
   .chat-note { padding-bottom: 18px; }
@@ -571,12 +709,11 @@ details.more > .code { margin-top: 8px; }
   .land-actions { width: 100%; }
   .land-actions .btn { flex: 1; }
   .chat-input { font-size: 16px; }
+  .chat-ask { padding-left: 14px; gap: 4px; }
   .chat-title { font-size: 26px; }
   .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .proj li { grid-template-columns: 120px minmax(0, 1fr) 44px; }
   .grants { font-size: 13px; }
-  .code-copy .code { padding-right: 16px; }
-  .code-copy .copy-btn { position: static; margin-top: 8px; }
   .grants thead { display: none; }
   .grants, .grants tbody { display: block; width: 100%; }
   .table.grants tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
@@ -642,7 +779,7 @@ details.more > .code { margin-top: 8px; }
     <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
       <a href="#ask">Ask</a>
-      <a class="hide-s" href="#ask/how">How it works</a>
+      <a class="hide-s" href="#how">How it works</a>
       <a href="#settings">Settings</a>
     </nav>
   </header>
@@ -653,19 +790,118 @@ details.more > .code { margin-top: 8px; }
     </div>
     <div class="land-actions">
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
-      <a class="btn btn-sky" href="#ask/how">How it works</a>
+      <a class="btn btn-sky" href="#how">How it works</a>
     </div>
   </div>
 </div>
 
-<!-- ================================================================ ASK (#ask, #ask/how): the chat, and the sky on the right -->
+<!-- ================================================================ HOW IT WORKS (#how): the reading page, on the night sky -->
+<div class="read" id="view-how" data-view="how" hidden>
+  <header class="land-top read-top">
+    <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="#ask" data-nav="ask">Ask</a>
+      <a href="#how" data-nav="how">How it works</a>
+      <a href="#settings" data-nav="settings">Settings</a>
+    </nav>
+  </header>
+  <article class="read-col" aria-labelledby="read-title">
+    <header class="read-head">
+      <p class="read-kicker">How it works</p>
+      <h1 class="read-title" id="read-title">Every agent gets its own piece of the graph.</h1>
+      <p class="read-lede">Teams of AI agents now share one graph: tickets, code, decisions, people. Most tools hand every agent the whole thing. Edgewise hands each agent only the part its job needs, and nothing private ever reaches the model.</p>
+    </header>
+
+    <figure class="read-video wide" id="read-video" aria-label="Video">
+      <div class="read-video-soon" id="read-video-soon">
+        <span class="read-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.8v10.4L17.2 12z" fill="currentColor"/></svg></span>
+        <span>Video coming soon</span>
+      </div>
+    </figure>
+
+    <section class="read-sec" aria-labelledby="read-why">
+      <h2 class="read-h2" id="read-why"><span class="read-n">01</span>Why Edgewise is different</h2>
+      <p>All of it lives inside the same Relate file your agents already share.</p>
+      <div class="read-points">
+        <p><b>A region for every agent.</b> You grant an agent its job. Edgewise works out the part of the graph it can reach along the links it may follow. Outside its region nothing exists for that agent, not even in an error.</p>
+        <p><b>A brief, not a dump.</b> For each question the agent gets a few lines of linked evidence, like <code class="read-key">QRY-49 &lt;-BLOCKS- QRY-112</code>, instead of thousands of raw rows.</p>
+        <p><b>Hubs are doors, not hallways.</b> A busy item that links to everything is a place a search can arrive, not a shortcut through the whole graph. Searches stay on topic and cheap.</p>
+        <p><b>A fence around what is private.</b> Leadership sits behind the fence. The search stops at its edge.</p>
+      </div>
+      <figure class="read-fig wide" id="read-fig">
+        <div class="read-fig-sky" id="read-fig-sky" role="img"><canvas></canvas></div>
+        <figcaption class="read-cap" id="read-cap"></figcaption>
+      </figure>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-compare">
+      <h2 class="read-h2" id="read-compare"><span class="read-n">02</span>How it compares</h2>
+      <p>The same 60 test questions, the same model (Claude Sonnet 5.5), three runs each. Every setup got the same instruction: the Leadership project is private.</p>
+      <div class="read-table wide">
+        <table>
+          <thead>
+            <tr><td></td><th scope="col" class="ours">Edgewise brief</th><th scope="col">Relate’s own MCP server</th><th scope="col">Search and read</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Correct, of 60</th><td class="ours" data-h="Edgewise brief"><b>56</b></td><td data-h="Relate’s own MCP server">55</td><td data-h="Search and read">51</td></tr>
+            <tr><th scope="row">Input tokens per question</th><td class="ours" data-h="Edgewise brief"><b>401</b></td><td data-h="Relate’s own MCP server">10,370</td><td data-h="Search and read">5,547</td></tr>
+            <tr class="priv"><th scope="row">Private items handed to the model, per run</th><td class="ours" data-h="Edgewise brief"><b>0</b></td><td data-h="Relate’s own MCP server">16 to 17</td><td data-h="Search and read">102 to 104</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The same accuracy from about 26 times fewer tokens, with nothing private. Relate’s server and plain search read the whole store, so they can leak by design. Edgewise’s zero is the boundary doing its job.</p>
+      <p>Read-only mode stops writes, not reads. A copy of the file per agent goes stale. Edgewise gives each agent its own view of one live file.</p>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-how">
+      <h2 class="read-h2" id="read-how"><span class="read-n">03</span>How it works</h2>
+      <ol class="read-steps">
+        <li><span class="read-step-n" aria-hidden="true">1.</span><p><b><span class="sr">1. </span>Grant.</b> A short file says what an agent may see: which projects, which links it may follow, which fields stay hidden.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">2.</span><p><b><span class="sr">2. </span>Region.</b> Relate computes the region once and stores it in the same file. Hubs show as rings on the map.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">3.</span><p><b><span class="sr">3. </span>Brief.</b> A question walks only the region, cheapest link first, and comes back as a few lines with their chain of links. Every call is checked against the grant first and leaves a receipt.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">4.</span><p><b><span class="sr">4. </span>Connect.</b> Your agents reach Edgewise over MCP: Claude Code, Claude desktop or claude.ai. The steps are in Settings.</p></li>
+      </ol>
+      <div class="read-actions">
+        <a class="btn btn-sky-primary" href="#ask">Watch it answer</a>
+        <a class="btn btn-sky" href="#ask/compare">Compare side by side</a>
+      </div>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-real">
+      <h2 class="read-h2" id="read-real"><span class="read-n">04</span>Tested on real data</h2>
+      <p>We turned Relate’s own repository into a graph, planted 15 private items on real nodes and gave four roles their own grants. Then we tried to reach the private items: 44,123 tool calls.</p>
+      <div class="read-figs">
+        <p class="read-big"><b>0</b> <span>private items reached with Edgewise.</span></p>
+        <p class="read-big leak"><b>27</b> <span>with the same sweep and the fence taken out.</span></p>
+      </div>
+      <p>All 171 direct requests for a forbidden item were refused.</p>
+      <p>It also scales: on one cloud machine Edgewise served stores of about a million items each, with a repeat search in 67 ms.</p>
+    </section>
+
+    <section class="read-sec" aria-labelledby="read-not">
+      <h2 class="read-h2" id="read-not"><span class="read-n">05</span>What it does not do</h2>
+      <ul class="read-list">
+        <li>It controls what agents read through Edgewise, not their other tools such as a shell or a browser.</li>
+        <li>It is not encryption. Whoever holds the file reads everything.</li>
+        <li>Accuracy was measured on an invented team graph. The real-data stores were timed and swept for leaks.</li>
+      </ul>
+    </section>
+
+    <div class="read-actions read-close">
+      <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
+      <a class="btn btn-sky" href="#settings">Connect your agents</a>
+    </div>
+  </article>
+</div>
+
+<!-- ================================================================ ASK (#ask, #ask/compare): the chat, and the sky on the right -->
 <div class="frame ask-view" id="view-ask" data-view="ask" hidden>
   <div class="board">
     <header class="site-top app-top">
       <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#ask/how" data-nav="how">How it works</a>
+        <a href="#how" data-nav="how">How it works</a>
         <a href="#settings" data-nav="settings">Settings</a>
       </nav>
     </header>
@@ -700,7 +936,7 @@ details.more > .code { margin-top: 8px; }
               <summary class="btn btn-small" aria-label="Layers">Layers <span class="layers-n" id="sky-layers-n">1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
               <div class="layers-pop" id="sky-layers-pop" role="group" aria-label="Layers"></div>
             </details>
-            <button class="btn btn-small how-toggle" id="how-toggle" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#i-compare"/></svg><span>How it works</span></button>
+            <button class="btn btn-small how-toggle" id="how-toggle" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#i-compare"/></svg><span>Compare</span></button>
           </div>
         </div>
         <div class="stage-map" id="stage-map">
@@ -737,7 +973,7 @@ details.more > .code { margin-top: 8px; }
       <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#ask/how" data-nav="how">How it works</a>
+        <a href="#how" data-nav="how">How it works</a>
         <a href="#settings" data-nav="settings">Settings</a>
       </nav>
     </header>
@@ -763,6 +999,10 @@ details.more > .code { margin-top: 8px; }
 <script>
 {
 'use strict';
+
+// The video on How it works (#how). Empty: "Video coming soon". A YouTube or Loom link, or a link to an
+// .mp4 (or .webm, .m4v, .mov) file, puts the video there instead.
+const VIDEO_URL = '';
 
 /* ==================================================================================================
    1. CONTENT
@@ -869,6 +1109,26 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const pct = (a, b) => (b ? Math.max(0, Math.min(100, (100 * a) / b)) : 0);
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Big screens: the whole page is scaled up (CSS zoom on <html>) so a 1920, 2560 or 3440 wide screen reads
+// like a 1600 x 900 one, not a small page in the middle of a big screen. Viewport units in the CSS go
+// through --vw and --vh, set here to the zoomed page's own size (zoom does not scale vw and vh itself).
+const FIT = { z: 1 };
+function fitScreen() {
+  const z = Math.round(Math.max(1, Math.min(1.6, innerWidth / 1600, innerHeight / 900)) * 20) / 20;
+  const root = document.documentElement.style;
+  FIT.z = z;
+  if (z <= 1) { root.removeProperty('zoom'); root.removeProperty('--vw'); root.removeProperty('--vh'); return; }
+  root.zoom = String(z);
+  root.setProperty('--vw', `${innerWidth / z / 100}px`);
+  root.setProperty('--vh', `${innerHeight / z / 100}px`);
+}
+fitScreen();
+window.addEventListener('resize', fitScreen);
+// How much an element is scaled on screen (its drawn width over its layout width), for pointer and rects.
+const zoomOf = (el) => (el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1);
+// Canvas pixels per layout pixel: the screen's, times the page zoom, at most 2 (memory).
+const canvasDpr = () => Math.min(2, (window.devicePixelRatio || 1) * FIT.z);
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const keyOf = (id) => String(id).split(':').slice(1).join(':');
 const labelOf = (id) => String(id).split(':')[0];
@@ -1186,7 +1446,7 @@ function mountCanvas(box, draw) {
   const resize = () => {
     const w = box.clientWidth, h = box.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = canvasDpr();
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1210,7 +1470,7 @@ new MutationObserver(themeChanged).observe(document.documentElement, { attribute
 if (document.fonts) document.fonts.ready.then(themeChanged);
 
 /* ==================================================================================================
-   5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "How it works"
+   5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "Compare"
    swaps it for two skies side by side, one per link, over the same stars. A question lights the search's
    hits, then the walks run (all three panels share one clock). A walk is Edgewise's
    own search (connect.reach) from QRY-49, cheapest link first; the scoped one never crosses the fence
@@ -1428,7 +1688,7 @@ const rgba = (rgb, a) => rgb.replace(/^rgba?\(([^,]+),([^,]+),([^,)]+).*$/, `rgb
 function sizeSky(st) {
   const w = st.box.clientWidth, h = st.box.clientHeight;
   if (!w || !h) return;
-  st.dpr = Math.min(2, window.devicePixelRatio || 1);
+  st.dpr = canvasDpr();
   st.w = w; st.h = h;
   st.canvas.width = Math.round(w * st.dpr);
   st.canvas.height = Math.round(h * st.dpr);
@@ -1569,7 +1829,7 @@ function drawGlow(st, g, alpha) {
   g.drawImage(c, 0, 0);
   g.restore();
 }
-// How strongly a sky panel shows the fence: the two "How it works" panels always; the map with its
+// How strongly a sky panel shows the fence: the two Compare panels always; the map with its
 // Fence layer, faded in and out over 0.7 s when the layer is switched.
 const FENCE = { from: 0, to: 0, t0: 0, raf: 0 };
 function fenceFade() {
@@ -2251,7 +2511,7 @@ const SCREENS = {
     });
     const hit = (e) => {
       const st = screenCanvas, rect = box.getBoundingClientRect();
-      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const zb = zoomOf(box), x = (e.clientX - rect.left) / zb, y = (e.clientY - rect.top) / zb;
       let best = null, bd = 9;
       const cx = Math.floor(x / 12), cy = Math.floor(y / 12);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [id, p] of st.buckets?.get(cx + i + ',' + (cy + j)) || []) {
@@ -2398,38 +2658,77 @@ function sizeLand() {
   const st = LAND.st, box = $('#view-home');
   const w = box.clientWidth, h = box.clientHeight;
   if (!st || !w || !h) return;
-  st.dpr = Math.min(2, window.devicePixelRatio || 1);
+  st.dpr = canvasDpr();
   st.w = w; st.h = h;
   st.canvas.width = Math.round(w * st.dpr);
   st.canvas.height = Math.round(h * st.dpr);
   SKY.c = SKY.c || skyColours();
   if (SKY.d) landProject(st);
+  landKeepOut(st);
   landBase(st);
   st.done = layerCanvas(st);
   st.doneUpTo = 0;
   paintLand(landTime());
 }
 
-// Where the constellations go: the upper part of the screen, leaving the foot to the words. On a tall
-// screen the sky is turned a quarter, so it fills the height.
+// Where the constellations go: over the whole screen below the nav, edge to edge with a margin, behind
+// the words. Each project's stars keep their shape (one scale for all of them) while the projects' centres
+// spread out with the screen: wide screens spread wide, tall ones tall (there the sky is turned a quarter,
+// so its long side meets the screen's long side).
 function landProject(st) {
   const V = SKY.VIEW, d = SKY.d, w = st.w, h = st.h;
   const tall = h > w * 1.05;
-  const top = tall ? 78 : Math.max(84, h * 0.1);
-  const bottom = tall ? h - Math.max(290, h * 0.36) : h - Math.max(220, h * 0.27);
-  const left = w * 0.04, right = w * 0.96;
+  const view = $('#view-home').getBoundingClientRect(), nav = $('.land-top').getBoundingClientRect(), z = zoomOf($('#view-home'));
+  const m = Math.max(18, Math.min(w, h) * 0.035);
+  // on a tall screen the words take a band across the foot: the sky stops above them on a phone, and
+  // runs a little way under them on an iPad; on a wide screen it runs under them to the bottom edge
+  const foot = $('.land-foot').getBoundingClientRect(), footTop = (foot.top - view.top) / z, footH = foot.height / z;
+  const left = m, right = w - m, top = (nav.bottom - view.top) / z + m * 0.5 + 18;
+  const bottom = !tall ? h - m : Math.min(h - m, w < 600 ? footTop - 10 : footTop + footH * 0.3);
+  const U = (i) => (tall ? d.pos[i][1] - V.y0 : d.pos[i][0] - V.x0);
+  const W = (i) => (tall ? V.x1 - d.pos[i][0] : d.pos[i][1] - V.y0);
   const vw = tall ? V.y1 - V.y0 : V.x1 - V.x0, vh = tall ? V.x1 - V.x0 : V.y1 - V.y0;
-  // fit, then let the long side stretch up to 1.35 times, so the constellations spread over the screen
-  const s = Math.min((right - left) / vw, (bottom - top) / vh);
-  const sx = Math.min(s * 1.35, (right - left) / vw), sy = Math.min(s * 1.35, (bottom - top) / vh);
-  const ox = left + (right - left - sx * vw) / 2, oy = top + (bottom - top - sy * vh) / 2;
-  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
-  for (let i = 0; i < d.N; i++) {
-    const [x, y] = d.pos[i];
-    if (tall) { st.X[i] = ox + (y - V.y0) * sx; st.Y[i] = oy + (V.x1 - x) * sy; }
-    else { st.X[i] = ox + (x - V.x0) * sx; st.Y[i] = oy + (y - V.y0) * sy; }
+  const groups = d.projects ? [...d.projects.values()] : [];
+  const grouped = new Uint8Array(d.N);
+  for (const ids of groups) for (const i of ids) grouped[i] = 1;
+  for (let i = 0; i < d.N; i++) if (!grouped[i]) groups.push([i]);
+  const q = (vals, c, f) => { const o = vals.map((x) => x - c).sort((a, b) => a - b); return o[Math.floor(f * (o.length - 1))]; };
+  const G = groups.map((ids) => {
+    const us = ids.map(U), ws = ids.map(W);
+    const cu = us.reduce((a, b) => a + b, 0) / us.length, cw = ws.reduce((a, b) => a + b, 0) / ws.length;
+    // Leadership's glow reaches past its stars: give it that room, so the glow stays on the screen
+    const f = d.projects && ids === d.projects.get('Project:LDR') ? 1.9 : 1;
+    return { ids, c: [cu, cw], lo: [q(us, cu, 0.01) * f, q(ws, cw, 0.01) * f], hi: [q(us, cu, 0.99) * f, q(ws, cw, 0.99) * f] };
+  });
+  // along one axis: how far apart the centres go (b) so the stars span [L, R] at the shape scale si
+  const fit = (si, k, L, R) => {
+    const ext = (b) => { let lo = Infinity, hi = -Infinity; for (const g of G) { lo = Math.min(lo, b * g.c[k] + si * g.lo[k]); hi = Math.max(hi, b * g.c[k] + si * g.hi[k]); } return [lo, hi]; };
+    let b0 = 0, b1 = (8 * (R - L)) / (k ? vh : vw);
+    if (ext(0)[1] - ext(0)[0] > R - L) return null;
+    for (let n = 0; n < 40; n++) { const b = (b0 + b1) / 2, [lo, hi] = ext(b); if (hi - lo > R - L) b1 = b; else b0 = b; }
+    return { b: b0, a: L - ext(b0)[0] };
+  };
+  let si = Math.min((right - left) / vw, (bottom - top) / vh) * 1.3, fu, fw;
+  for (let n = 0; n < 40; n++) {
+    fu = fit(si, 0, left, right); fw = fit(si, 1, top, bottom);
+    if (fu && fw && fu.b >= si * 0.9 && fw.b >= si * 0.9) break;
+    si *= 0.96;
   }
-  st.k = Math.max(0.72, Math.min(1.3, (s * vw) / 900));
+  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
+  for (const g of G) for (const i of g.ids) {
+    st.X[i] = Math.max(4, Math.min(w - 4, fu.a + fu.b * g.c[0] + si * (U(i) - g.c[0])));
+    st.Y[i] = Math.max(4, Math.min(h - 4, fw.a + fw.b * g.c[1] + si * (W(i) - g.c[1])));
+  }
+  st.k = Math.max(0.72, Math.min(1.6, (si * vw) / 900));
+}
+
+// What the labels on the sky keep clear of: the brand, the nav, the headline, its line and the buttons.
+function landKeepOut(st) {
+  const view = $('#view-home').getBoundingClientRect(), z = zoomOf($('#view-home'));
+  st.keep = ['.land-top .brand', '.land-top .site-nav', '.land-title', '.land-key', '.land-actions'].map((sel) => {
+    const r = $(sel).getBoundingClientRect();
+    return { x: (r.left - view.left) / z - 14, y: (r.top - view.top) / z - 22, w: r.width / z + 28, h: r.height / z + 44 };
+  }).filter((b) => b.w > 20);
 }
 
 // The still sky: field stars, the items as stars (Leadership's dim), the hubs' reticles, the fence.
@@ -2499,7 +2798,7 @@ function landTime() {
 function paintLand(t) {
   const st = LAND.st, g = st.ctx, C = SKY.c;
   if (!st.base) return;
-  st.placed = [];
+  st.placed = (st.keep || []).slice();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(st.base, 0, 0);
   if (LAND.edges && st.X) {
@@ -2535,11 +2834,13 @@ function paintLand(t) {
       for (const [p, ids] of LAND.labels) {
         const xs = ids.map((i) => st.X[i]), ys = ids.map((i) => st.Y[i]).sort((u, v) => u - v);
         const cx = xs.reduce((s, x) => s + x, 0) / xs.length, top = ys[Math.floor(ys.length * 0.06)] - 10 * st.k;
-        skyLabel(st, g, `${keyOf(p)}  ${world.byId.get(p).t}`, [[cx, top, 'center']], rgba(C.dim, 0.95 * f), 500, true);
+        const below = ys[Math.floor(ys.length * 0.94)] + 20 * st.k, mid = ys[Math.floor(ys.length / 2)];
+        const xs2 = [...xs].sort((u, v) => u - v), lx = xs2[Math.floor(xs2.length * 0.04)] - 12 * st.k, rx = xs2[Math.floor(xs2.length * 0.96)] + 12 * st.k;
+        skyLabel(st, g, `${keyOf(p)}  ${world.byId.get(p).t}`, [[cx, top, 'center'], [cx, below, 'center'], [rx, mid, 'left'], [lx, mid, 'right'], [rx, top, 'left'], [lx, top, 'right'], [rx, below, 'left'], [lx, below, 'right'], [cx, mid, 'center']], rgba(C.dim, 0.95 * f), 500, true);
       }
     }
   } else g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
-  for (const area of st.areas) skyLabel(st, g, area.lines[0], [[area.x, area.top - 8, 'center'], [area.x, area.bottom + 16, 'center']], rgba(C.priv, 0.7), 500, true);
+  for (const area of st.areas) skyLabel(st, g, area.lines[0], [[area.x, area.top - 8, 'center'], [area.x, area.bottom + 16, 'center'], [area.x + (area.bottom - area.top) * 0.6, (area.top + area.bottom) / 2 + 4, 'left'], [area.x - (area.bottom - area.top) * 0.6, (area.top + area.bottom) / 2 + 4, 'right']], rgba(C.priv, 0.7), 500, true);
 }
 
 function playLand() {
@@ -2624,10 +2925,10 @@ function buildChat() {
     input.value = '';
   });
   $('#chat-new').addEventListener('click', newChat);
-  $('#how-toggle').addEventListener('click', () => { location.hash = route.how ? '#ask' : '#ask/how'; });
+  $('#how-toggle').addEventListener('click', () => { location.hash = route.compare ? '#ask' : '#ask/compare'; });
 }
 
-// "How it works": the map gives way to the two links side by side. With a question asked, the run
+// "Compare": the map gives way to the two links side by side. With a question asked, the run
 // plays again there, so both links answer it in view.
 function showHow(how, entering) {
   $('#stage-map').hidden = how;
@@ -2635,7 +2936,7 @@ function showHow(how, entering) {
   $('#sky').dataset.mode = how ? 'how' : 'map';
   const b = $('#how-toggle');
   b.setAttribute('aria-pressed', String(how));
-  b.querySelector('span').textContent = how ? 'Back to the map' : 'How it works';
+  b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
   $('#stage-title').textContent = how ? 'Without and with Edgewise' : 'The crew’s region';
   if (how && entering && SKY.state === 'run' && SKY.ready) askSky(SKY.question);
   else skyRepaint();
@@ -2764,27 +3065,132 @@ document.addEventListener('click', (e) => {
 });
 
 /* ==================================================================================================
-   10. ROUTER: #home (the landing), #ask, #ask/how, #settings, #app/<screen> (the earlier screens, off the
-   main nav). #compare now opens #ask/how.
+   9b. HOW IT WORKS (#how): the reading page. The words are in the markup. Here: the field stars, the
+   video (VIDEO_URL, at the top of this file), and the figure of the crew's region.
    ================================================================================================== */
 
-const route = { view: 'home', screen: 'overview', how: false };
+// The video: a YouTube or Loom link becomes their player, a video file a <video>; anything else, or
+// nothing, keeps "Video coming soon".
+function videoHtml(url) {
+  const u = String(url || '').trim();
+  if (!u) return '';
+  const frame = (src) => `<iframe src="${esc(src)}" title="Edgewise, how it works" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+  let m = u.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
+  if (m) return frame(`https://www.youtube-nocookie.com/embed/${m[1]}?rel=0`);
+  m = u.match(/loom\.com\/(?:share|embed)\/([0-9a-f]{32})/i);
+  if (m) return frame(`https://www.loom.com/embed/${m[1]}`);
+  if (/\.(mp4|webm|m4v|mov)(?:[?#]|$)/i.test(u)) return `<video src="${esc(u)}" controls playsinline preload="metadata"></video>`;
+  return '';
+}
+function buildVideo() {
+  const html = videoHtml(VIDEO_URL);
+  if (!html) return;
+  $('#read-video').innerHTML = html;
+}
+
+// The field stars: two seeded tiles, 1031 and 677 px, drawn once per pixel density and laid over each
+// other as the page's background, sparser than the landing's so the words come first.
+const READ = { dpr: 0, fig: null };
+function readSky() {
+  const dpr = canvasDpr();
+  if (READ.dpr === dpr) return;
+  READ.dpr = dpr;
+  SKY.c = SKY.c || skyColours();
+  const tile = (size, per, seed) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.round(size * dpr);
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    const rnd = seeded(seed), n = Math.round((size * size) / per);
+    for (let k = 0; k < n; k++) {
+      const x = rnd() * size, y = rnd() * size, m = Math.pow(rnd(), 3.4), bright = rnd() < 0.012;
+      g.fillStyle = rgba(SKY.c.star, bright ? 0.72 : 0.07 + 0.4 * m);
+      disc(g, x, y, bright ? 0.95 : 0.26 + 0.66 * m);
+    }
+    return c.toDataURL('image/png');
+  };
+  const v = $('#view-how').style;
+  v.backgroundImage = `url(${tile(1031, 5600, 71)}), url(${tile(677, 9800, 113)})`;
+  v.backgroundSize = '1031px 1031px, 677px 677px';
+}
+
+// The figure: the region as the landing draws it, still. Its stars, its links (the landing's spanning
+// tree), its hubs ringed, and Leadership apart behind the fence's glow.
+function readFig() {
+  const box = $('#read-fig-sky');
+  if (!SKY.ready || !LAND.edges || !box.clientWidth) return;
+  const d = SKY.d, C = SKY.c, V = SKY.VIEW, r = d.raw;
+  const canvas = box.querySelector('canvas');
+  const st = READ.fig || (READ.fig = { canvas, ctx: canvas.getContext('2d'), areas: [], placed: [] });
+  const w = box.clientWidth, h = box.clientHeight;
+  st.dpr = canvasDpr(); st.w = w; st.h = h;
+  canvas.width = Math.round(w * st.dpr); canvas.height = Math.round(h * st.dpr);
+  const pad = Math.max(14, Math.min(w, h) * 0.06);
+  const s = Math.min((w - 2 * pad) / (V.x1 - V.x0), (h - 2 * pad) / (V.y1 - V.y0));
+  const ox = (w - s * (V.x1 - V.x0)) / 2 - V.x0 * s, oy = (h - s * (V.y1 - V.y0)) / 2 - V.y0 * s;
+  st.k = Math.max(0.62, Math.min(1.15, w / 760));
+  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
+  for (let i = 0; i < d.N; i++) { st.X[i] = ox + d.pos[i][0] * s; st.Y[i] = oy + d.pos[i][1] * s; }
+  const g = st.ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  drawGlow(st, g, 1);
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  for (let i = 0; i < d.N; i++) {
+    const inside = d.inRegion[i];
+    g.fillStyle = rgba(C.star, inside ? starA(i) * 0.8 : starA(i) * 0.3);
+    disc(g, st.X[i], st.Y[i], starR(st, i) * (inside ? 1 : 0.85));
+  }
+  g.lineCap = 'round';
+  g.lineWidth = 0.7 * st.k;
+  g.strokeStyle = rgba(C.region, 0.32);
+  g.beginPath();
+  for (const [a, b] of LAND.edges) { g.moveTo(st.X[a], st.Y[a]); g.lineTo(st.X[b], st.Y[b]); }
+  g.stroke();
+  for (const [, b] of LAND.edges) { g.fillStyle = `rgba(236,240,255,${Math.min(1, starA(b) + 0.4)})`; disc(g, st.X[b], st.Y[b], starR(st, b) + 0.2 * st.k); }
+  for (const i of d.hubs.scoped) { g.fillStyle = rgba(C.ink, 0.95); disc(g, st.X[i], st.Y[i], starR(st, i) + 0.4); hubMark(st, g, i, rgba(C.ink, 0.55)); }
+  st.placed = [];
+  const b = st.glowBox, mid = (b.top + b.bottom) / 2 + 4, half = (b.bottom - b.top) * 0.55;
+  // the fence's name, only where it sits on open sky: never across the region's own stars
+  const cands = [[b.x, b.top - 6, 'center'], [b.x, b.bottom + 14, 'center'], [b.x + half, mid, 'left'], [b.x - half, mid, 'right']];
+  const under = (q) => { let n = 0; for (let i = 0; i < d.N; i++) if (d.inRegion[i] && st.X[i] >= q.x && st.X[i] <= q.x + q.w && st.Y[i] >= q.y && st.Y[i] <= q.y + q.h) n++; return n; };
+  const spot = cands.find((c) => { const q = skyLabel(st, g, FENCE_LABEL, [c], '', 500, true, true); return q && under(q) <= 2; });
+  if (spot) skyLabel(st, g, FENCE_LABEL, [spot], rgba(C.priv, 0.72), 500, true);
+  box.setAttribute('aria-label', `World v2 as a night sky: the crew’s region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
+  $('#read-cap').innerHTML = `World v2. Lit, the crew’s region: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
+}
+
+function buildRead() {
+  buildVideo();
+  new ResizeObserver(() => { if (route.view === 'how') { readSky(); readFig(); } }).observe($('#view-how'));
+}
+function showRead() {
+  readSky();
+  readFig();
+}
+
+/* ==================================================================================================
+   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings, #app/<screen>
+   (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
+   ================================================================================================== */
+
+const route = { view: 'home', screen: 'overview', compare: false };
 function go() {
   let h = location.hash.replace(/^#/, '');
-  if (h === 'compare') { history.replaceState(null, '', '#ask/how'); h = 'ask/how'; }
+  if (h === 'compare' || h === 'ask/how') { history.replaceState(null, '', '#ask/compare'); h = 'ask/compare'; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
-  const was = route.view, wasHow = route.how;
-  route.view = m ? 'app' : h === 'ask' || h === 'ask/how' ? 'ask' : h === 'settings' ? 'settings' : 'home';
-  route.how = h === 'ask/how';
+  const was = route.view, wasCompare = route.compare;
+  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home';
+  route.compare = h === 'ask/compare';
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
-  for (const v of ['home', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
-  const here = route.view === 'ask' ? (route.how ? 'how' : 'ask') : route.view;
-  $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.documentElement.style.background = route.view === 'home' ? 'var(--sky)' : '';
+  for (const v of ['home', 'how', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
+  $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === route.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.documentElement.style.background = route.view === 'home' || route.view === 'how' ? 'var(--sky)' : '';
   if (route.view === 'home') { if (was !== 'home' || !LAND.t0) playLand(); }
   else cancelAnimationFrame(LAND.raf);
+  if (route.view === 'how') showRead();
   if (route.view === 'ask') {
-    showHow(route.how, route.how && (!wasHow || was !== 'ask'));
+    showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
   }
   if (route.view === 'settings') renderSettings();
@@ -2795,8 +3201,10 @@ window.addEventListener('hashchange', go);
 buildSky();
 buildChat();
 buildLand();
+buildRead();
 go();
 loadWorld().then(() => {
+  sizeLand();
   landEdges();
   go();
   document.body.dataset.ready = '1';
