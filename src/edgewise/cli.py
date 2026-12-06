@@ -1265,6 +1265,59 @@ def brief_hook(
         typer.echo(out)
 
 
+@app.command("compare")
+def compare_cmd(
+    question: Annotated[str, typer.Argument(help="The question, as an agent would ask it.")],
+    store: Annotated[
+        Path | None,
+        typer.Option(
+            help="The .rl store (default: the world's, as edgewise demo or world relate builds it)."
+        ),
+    ] = None,
+    scoped: Annotated[
+        Path | None,
+        typer.Option(
+            help="A grant file allowing brief, for the scoped side (default: the demo's scoped link)."
+        ),
+    ] = None,
+    open_: Annotated[
+        Path | None,
+        typer.Option(
+            "--open", help="A grant file allowing brief, for the open side (default: the demo's open link)."
+        ),
+    ] = None,
+    world: Annotated[
+        str, typer.Option(help="v2 (the demo's world), v1, or relate (Relate's repository).")
+    ] = "v2",
+    role: Annotated[
+        str | None,
+        typer.Option(help="With --world relate: the role grant on the scoped side (default: contributor)."),
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the comparison as JSON, for scripts.")
+    ] = False,
+    width: Annotated[
+        int | None, typer.Option(min=1, help="Lay out for this many columns (default: the terminal's).")
+    ] = None,
+    home: HomeOpt = None,
+) -> None:
+    """One question through the scoped link and the open one, side by side: the brief each hands an
+    agent (the one the Claude Code hook attaches), the open side's private items marked, and a count of
+    both. No model and no key."""
+    from . import compare
+
+    try:
+        the_plan = compare.plan(world=world, role=role, store=store, scoped=scoped, open_=open_)
+        result = compare.run(question, the_plan, Home(home), say=_say)
+    except compare.CompareError as e:
+        _fail(str(e))
+    if as_json:
+        typer.echo(json.dumps(result.to_json(), indent=2, ensure_ascii=False))
+        return
+    color = compare.use_color(sys.stdout)
+    typer.echo(compare.render(result, width, color=color), color=color)
+
+
 @link_app.command("add")
 def link_add(
     grant: Annotated[Path, typer.Option(help="The grant this link opens.")],
