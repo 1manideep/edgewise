@@ -10,13 +10,13 @@ why-not for a handful of items, and the receipts of the crew example's scripted 
 from __future__ import annotations
 
 import json
-import tomllib
 import sys
+import tomllib
 from pathlib import Path
 
 from edgewise import Home
 from edgewise.query import REGION_LABEL
-from edgewise.region import why_not, who_can_see
+from edgewise.region import who_can_see, why_not
 from edgewise.scope import load_scope
 from edgewise.store import Store
 
@@ -27,9 +27,31 @@ SCOPES = {
     "scout": INTEG / "scopes/v2/scout.toml",
     "v2-crew": INTEG / "bench/v2/scope-crew.toml",
 }
-TITLE = {"Project": "name", "Ticket": "title", "Decision": "text", "Person": "name", "Doc": "title", "Commit": "message"}
-KEY = {"Project": "key", "Ticket": "key", "Decision": "id", "Person": "handle", "Doc": "path", "Commit": "sha"}
-PICKS = ["Ticket:QRY-49", "Ticket:LDR-13", "Decision:D-527", "Project:LDR", "Ticket:QRY-112", "Ticket:TLY-7", "Project:HLP"]
+TITLE = {
+    "Project": "name",
+    "Ticket": "title",
+    "Decision": "text",
+    "Person": "name",
+    "Doc": "title",
+    "Commit": "message",
+}
+KEY = {
+    "Project": "key",
+    "Ticket": "key",
+    "Decision": "id",
+    "Person": "handle",
+    "Doc": "path",
+    "Commit": "sha",
+}
+PICKS = [
+    "Ticket:QRY-49",
+    "Ticket:LDR-13",
+    "Decision:D-527",
+    "Project:LDR",
+    "Ticket:QRY-112",
+    "Ticket:TLY-7",
+    "Project:HLP",
+]
 
 
 def main(store_path: str, home_path: str, out: str) -> None:
@@ -44,12 +66,22 @@ def main(store_path: str, home_path: str, out: str) -> None:
                 p = dict(r["p"])
                 title = p.get(TITLE[label]) if TITLE[label] in props else None
                 key = p.get(KEY[label]) if KEY[label] in props else None
-                nodes.append({"id": p["_id"], "l": label, "k": str(key or ""), "t": str(title or "")[:90],
-                              **({"s": p["status"]} if "status" in p and label == "Ticket" else {})})
+                nodes.append(
+                    {
+                        "id": p["_id"],
+                        "l": label,
+                        "k": str(key or ""),
+                        "t": str(title or "")[:90],
+                        **({"s": p["status"]} if "status" in p and label == "Ticket" else {}),
+                    }
+                )
         home_of: dict[str, str] = {}
         for r in st.run("MATCH (n)-[:IN_PROJECT]->(p:Project) RETURN n._id AS n, p._id AS p"):
             home_of[r["n"]] = r["p"]
-        for r in st.run("MATCH (n)-[:DECIDED_IN|FIXES]->(t:Ticket)-[:IN_PROJECT]->(p:Project) RETURN n._id AS n, p._id AS p"):
+        for r in st.run(
+            "MATCH (n)-[:DECIDED_IN|FIXES]->(t:Ticket)-[:IN_PROJECT]->(p:Project) "
+            "RETURN n._id AS n, p._id AS p"
+        ):
             home_of.setdefault(r["n"], r["p"])
         for n in nodes:
             if n["l"] == "Project":
@@ -63,15 +95,19 @@ def main(store_path: str, home_path: str, out: str) -> None:
         regions = {}
         for r in st.run(f"MATCH (g:{REGION_LABEL}) RETURN g.id AS id"):
             rid = r["id"]
-            members = [x["id"] for x in st.run(
-                f"MATCH (:{REGION_LABEL} {{id: $id}})-[:SEES]->(n) RETURN n._id AS id", {"id": rid})]
+            members = [
+                x["id"]
+                for x in st.run(
+                    f"MATCH (:{REGION_LABEL} {{id: $id}})-[:SEES]->(n) RETURN n._id AS id", {"id": rid}
+                )
+            ]
             if rid.split("@")[0] in ("v2-crew", "mira", "quinn", "scout"):
                 regions[rid] = members
         compiled = {name: load_scope(path, schema) for name, path in SCOPES.items()}
         by_region = {}
         for rid in regions:
             for name, sc in compiled.items():
-                if rid.startswith(sc.id + "@") or rid.startswith(name + "@"):
+                if rid.startswith((sc.id + "@", name + "@")):
                     by_region[rid] = sc
         who = {}
         for item in PICKS:
@@ -82,8 +118,13 @@ def main(store_path: str, home_path: str, out: str) -> None:
         why = {}
         for name, sc in compiled.items():
             why[name] = {item: why_not(st, sc, item, home=home) for item in PICKS}
-        scopes = {name: {"toml": path.read_text(), "rule": tomllib.loads(path.read_text())} for name, path in SCOPES.items()}
-    receipts = [json.loads(line) for line in (Path(home_path) / "audit.jsonl").read_text().splitlines() if line]
+        scopes = {
+            name: {"toml": path.read_text(), "rule": tomllib.loads(path.read_text())}
+            for name, path in SCOPES.items()
+        }
+    receipts = [
+        json.loads(line) for line in (Path(home_path) / "audit.jsonl").read_text().splitlines() if line
+    ]
     for rc in receipts:
         chain = rc.pop("delegation_chain", None) or [""]
         rc["agent"] = chain[0].split("/")[2] if chain[0].startswith("ratchet://") else ""
@@ -92,10 +133,25 @@ def main(store_path: str, home_path: str, out: str) -> None:
             rc["args"] = json.loads(rc.pop("args_digest"))
         except (ValueError, TypeError, KeyError):
             rc["args"] = None
-    data = {"nodes": nodes, "edges": edges, "regions": regions, "who": who, "why": why,
-            "scopes": scopes, "receipts": receipts}
+    data = {
+        "nodes": nodes,
+        "edges": edges,
+        "regions": regions,
+        "who": who,
+        "why": why,
+        "scopes": scopes,
+        "receipts": receipts,
+    }
     Path(out).write_text(json.dumps(data, separators=(",", ":")))
-    print(len(nodes), "nodes", len(edges), "edges", {k: len(v) for k, v in regions.items()}, Path(out).stat().st_size, "bytes")
+    print(
+        len(nodes),
+        "nodes",
+        len(edges),
+        "edges",
+        {k: len(v) for k, v in regions.items()},
+        Path(out).stat().st_size,
+        "bytes",
+    )
 
 
 if __name__ == "__main__":
