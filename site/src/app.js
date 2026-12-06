@@ -540,7 +540,6 @@ function skyStars(raw) {
   SKY.VIEW = { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
   for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `, ${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
   $('#map-count').textContent = `World v2 · the crew’s region, ${fmt(SKY.d.R)} of ${fmt(N)} items`;
-  landStars();
   buildLayers();
   SKY.panels.forEach(sizeSky);
 }
@@ -759,8 +758,8 @@ function skyBase(st) {
 }
 
 // A hub's quiet marker: a thin ring with four short ticks, like a reticle.
-function hubMark(st, g, i, col) {
-  const x = st.X[i], y = st.Y[i], r = starR(st, i) + 3.6 * st.k, t = 2.6 * st.k;
+function hubMark(st, g, i, col) { reticle(g, st.X[i], st.Y[i], starR(st, i) + 3.6 * st.k, 2.6 * st.k, col); }
+function reticle(g, x, y, r, t, col) {
   g.strokeStyle = col;
   g.lineWidth = 0.9;
   ring(g, x, y, r);
@@ -781,15 +780,23 @@ const GLOW_MAX = 0.24;   // the tint's strength at the densest point
 function fenceGlow(st) {
   if (st.glow && st.glowFor === st.X && st.glowC === SKY.c.priv) return st.glow;
   const ids = SKY.d.raw.fence.ids;
-  const xs = ids.map((i) => st.X[i]), ys = ids.map((i) => st.Y[i]);
+  const out = densityGlow(st, ids.map((i) => st.X[i]), ids.map((i) => st.Y[i]));
+  st.glowBox = out.box;
+  st.glow = out.canvas; st.glowFor = st.X; st.glowC = SKY.c.priv;
+  return out.canvas;
+}
+// The glow itself, for any group of stars on a panel: the canvas, and the box its name goes round. With
+// layer false (the landing) it hands back the small map and the part of it that glows, to be drawn
+// straight onto a canvas, scaled up, without a full-size layer in between.
+function densityGlow(st, xs, ys, q = 3, layer = true) {
   const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
-  const spread = ids.map((_, k) => Math.hypot(xs[k] - cx, ys[k] - cy)).sort((a, b) => a - b);
+  const spread = xs.map((_, k) => Math.hypot(xs[k] - cx, ys[k] - cy)).sort((a, b) => a - b);
   const R0 = Math.max(10, spread[Math.floor(spread.length / 2)]);   // the cluster's median radius, on screen
-  const q = 3, W = Math.ceil(st.w / q), H = Math.ceil(st.h / q);
+  const W = Math.ceil(st.w / q), H = Math.ceil(st.h / q);
   const field = new Float32Array(W * H);
   const add = (sigma, weight) => {
     const s = sigma / q, reach = Math.ceil(s * 3), inv = 1 / (2 * s * s);
-    for (let k = 0; k < ids.length; k++) {
+    for (let k = 0; k < xs.length; k++) {
       const gx = xs[k] / q, gy = ys[k] / q;
       const x0 = Math.max(0, Math.floor(gx - reach)), x1 = Math.min(W - 1, Math.ceil(gx + reach));
       const y0 = Math.max(0, Math.floor(gy - reach)), y1 = Math.min(H - 1, Math.ceil(gy + reach));
@@ -812,13 +819,18 @@ function fenceGlow(st) {
     img.data[n * 4] = r; img.data[n * 4 + 1] = gr; img.data[n * 4 + 2] = b; img.data[n * 4 + 3] = Math.round(a * 255);
   }
   sg.putImageData(img, 0, 0);
-  const c = layerCanvas(st), g = c.getContext('2d');
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  g.drawImage(small, 0, 0, W * q, H * q);
   const sy = [...ys].sort((a, b) => a - b);
-  st.glowBox = { x: cx, top: sy[Math.floor(sy.length * 0.04)] - R0 * 0.35, bottom: sy[Math.floor(sy.length * 0.96)] + R0 * 0.35 };
-  st.glow = c; st.glowFor = st.X; st.glowC = SKY.c.priv;
-  return c;
+  let c = null;
+  if (layer) {
+    c = layerCanvas(st);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(small, 0, 0, W * q, H * q);
+  }
+  const reach = Math.ceil((R0 * 1.05 * 3) / q) + 1, sx = [...xs].sort((a, b) => a - b);
+  const bx = Math.max(0, Math.floor(sx[0] / q) - reach), by = Math.max(0, Math.floor(sy[0] / q) - reach);
+  const part = { small, q, x: bx, y: by, w: Math.min(W, Math.ceil(sx[sx.length - 1] / q) + reach + 1) - bx, h: Math.min(H, Math.ceil(sy[sy.length - 1] / q) + reach + 1) - by };
+  return { canvas: c, part, box: { x: cx, top: sy[Math.floor(sy.length * 0.04)] - R0 * 0.35, bottom: sy[Math.floor(sy.length * 0.96)] + R0 * 0.35 } };
 }
 function drawGlow(st, g, alpha) {
   if (alpha <= 0.005 || !SKY.d) return;
@@ -1629,98 +1641,70 @@ function renderScreen(id) {
 }
 
 /* ==================================================================================================
-   7. LANDING (#home): the crew's region as a night sky. The stars are world v2's items (data/layers.json);
-   the lines are real links of the region, a spanning tree of the shortest ones, drawn outward from QRY-49
-   like light spreading. Leadership stays dark behind its fence. The faint field stars between the
-   constellations are decoration, not items.
+   7. LANDING (#home): a night sky, made for its looks. It is generated, not read from the store: one seed
+   gives the same sky on every visit, laid out by the screen's shape, and it draws at once, without waiting
+   for any data. Seven constellations of linked stars, each round a bright, ringed hub, joined across the
+   screen by bridges of stepping stars, small constellations in the gaps, and the Leadership stars apart,
+   dark, behind the fence's glow. The light spreads from the middle constellation along the links in about
+   2.5 s: quick at first, easing out at the end.
+   Speed: the still sky (field stars, the dim stars, the glow) is drawn once into a cache; the links that
+   finish are added to that cache in one batched path a frame; a frame is then one image copy, one path for
+   the links still growing, one for their bright heads, and a few labels.
    ================================================================================================== */
 
-const LAND = { st: null, edges: null, labels: null, t0: 0, raf: 0, GROW: 0.55, END: 8.2 };
+const LAND = { st: null, gen: null, t0: 0, raf: 0, GROW: 0.3, END: 2.5 };
+// The store is fetched and parsed once the sky has drawn, or as soon as the visitor leaves the landing
+// (and at the latest after 4 s), so that work never stalls the draw.
+let landed;
+const LANDED = new Promise((res) => { landed = res; setTimeout(res, 4000); });
+const LAND_NAMES = [['QRY', 'Exports and reports'], ['OPS', 'Platform and deploys'], ['IDN', 'Accounts and sign-in'], ['LNT', 'Mobile app'], ['TLY', 'Billing'], ['SRH', 'Search'], ['HLP', 'Help center']];
 
 function buildLand() {
   const canvas = $('#land-sky');
-  LAND.st = { canvas, ctx: canvas.getContext('2d'), w: 0, h: 0, dpr: 1, k: 1, areas: [], placed: [] };
-  new ResizeObserver(sizeLand).observe($('#view-home'));
+  LAND.st = { canvas, ctx: canvas.getContext('2d', { alpha: false }), w: 0, h: 0, dpr: 1, k: 1, areas: [], placed: [], keep: [] };
+  const ro = new ResizeObserver(() => sizeLand());
+  ro.observe($('#view-home'));
+  ro.observe($('.land-foot'));
+  if (document.fonts) document.fonts.ready.then(() => sizeLand());
 }
 
-// Called once the stars are in (skyStars): the caption, then the sky.
-function landStars() {
-  const d = SKY.d, r = d.raw;
-  $('#land-key').innerHTML = `World v2, one star per item: <b>${fmt(d.N)}</b>. Lit, the crew’s region: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
-  sizeLand();
-}
-
-// A small seeded random source, so the field stars sit in the same places on every visit.
+// A small seeded random source, so the stars sit in the same places on every visit.
 function seeded(seed) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// The sky is made again only when its box changes (a new size, or the words below it settling once the
+// fonts are in); otherwise a resize just repaints the frame it is on.
 function sizeLand() {
   const st = LAND.st, box = $('#view-home');
   const w = box.clientWidth, h = box.clientHeight;
   if (!st || !w || !h) return;
-  st.dpr = canvasDpr();
-  st.w = w; st.h = h;
-  st.canvas.width = Math.round(w * st.dpr);
-  st.canvas.height = Math.round(h * st.dpr);
   SKY.c = SKY.c || skyColours();
-  if (SKY.d) landProject(st);
   landKeepOut(st);
-  landBase(st);
-  st.done = layerCanvas(st);
-  st.doneUpTo = 0;
+  const area = landArea(w, h), dpr = canvasDpr();
+  const key = [w, h, dpr, ...area.map(Math.round)].join(' ');
+  if (key !== st.key) {
+    st.key = key; st.dpr = dpr; st.w = w; st.h = h;
+    st.canvas.width = Math.round(w * dpr);
+    st.canvas.height = Math.round(h * dpr);
+    LAND.gen = landGen(st, area);
+    landBase(st);
+    landReset(st);
+  }
   paintLand(landTime());
 }
 
-// Where the constellations go: over the whole screen below the nav, edge to edge with a margin, behind
-// the words. Each project's stars keep their shape (one scale for all of them) while the projects' centres
-// spread out with the screen: wide screens spread wide, tall ones tall (there the sky is turned a quarter,
-// so its long side meets the screen's long side).
-function landProject(st) {
-  const V = SKY.VIEW, d = SKY.d, w = st.w, h = st.h;
-  const tall = h > w * 1.05;
-  const view = $('#view-home').getBoundingClientRect(), nav = $('.land-top').getBoundingClientRect(), z = zoomOf($('#view-home'));
-  const m = Math.max(18, Math.min(w, h) * 0.035);
-  // on a tall screen the words take a band across the foot: the sky stops above them on a phone, and
-  // runs a little way under them on an iPad; on a wide screen it runs under them to the bottom edge
-  const foot = $('.land-foot').getBoundingClientRect(), footTop = (foot.top - view.top) / z, footH = foot.height / z;
-  const left = m, right = w - m, top = (nav.bottom - view.top) / z + m * 0.5 + 18;
+// Where the constellations go: the whole screen below the nav, edge to edge with a margin, behind the
+// words. On a tall screen the words take a band across the foot: the sky stops above them on a phone and
+// runs a little way under them on an iPad; on a wide screen it runs under them to the bottom edge.
+function landArea(w, h) {
+  const view = $('#view-home').getBoundingClientRect(), z = zoomOf($('#view-home'));
+  const nav = $('.land-top').getBoundingClientRect(), foot = $('.land-foot').getBoundingClientRect();
+  const tall = h > w * 1.05, m = Math.max(18, Math.min(w, h) * 0.035);
+  const footTop = (foot.top - view.top) / z, footH = foot.height / z;
+  const top = (nav.bottom - view.top) / z + m * 0.5 + 18;
   const bottom = !tall ? h - m : Math.min(h - m, w < 600 ? footTop - 10 : footTop + footH * 0.3);
-  const U = (i) => (tall ? d.pos[i][1] - V.y0 : d.pos[i][0] - V.x0);
-  const W = (i) => (tall ? V.x1 - d.pos[i][0] : d.pos[i][1] - V.y0);
-  const vw = tall ? V.y1 - V.y0 : V.x1 - V.x0, vh = tall ? V.x1 - V.x0 : V.y1 - V.y0;
-  const groups = d.projects ? [...d.projects.values()] : [];
-  const grouped = new Uint8Array(d.N);
-  for (const ids of groups) for (const i of ids) grouped[i] = 1;
-  for (let i = 0; i < d.N; i++) if (!grouped[i]) groups.push([i]);
-  const q = (vals, c, f) => { const o = vals.map((x) => x - c).sort((a, b) => a - b); return o[Math.floor(f * (o.length - 1))]; };
-  const G = groups.map((ids) => {
-    const us = ids.map(U), ws = ids.map(W);
-    const cu = us.reduce((a, b) => a + b, 0) / us.length, cw = ws.reduce((a, b) => a + b, 0) / ws.length;
-    // Leadership's glow reaches past its stars: give it that room, so the glow stays on the screen
-    const f = d.projects && ids === d.projects.get('Project:LDR') ? 1.9 : 1;
-    return { ids, c: [cu, cw], lo: [q(us, cu, 0.01) * f, q(ws, cw, 0.01) * f], hi: [q(us, cu, 0.99) * f, q(ws, cw, 0.99) * f] };
-  });
-  // along one axis: how far apart the centres go (b) so the stars span [L, R] at the shape scale si
-  const fit = (si, k, L, R) => {
-    const ext = (b) => { let lo = Infinity, hi = -Infinity; for (const g of G) { lo = Math.min(lo, b * g.c[k] + si * g.lo[k]); hi = Math.max(hi, b * g.c[k] + si * g.hi[k]); } return [lo, hi]; };
-    let b0 = 0, b1 = (8 * (R - L)) / (k ? vh : vw);
-    if (ext(0)[1] - ext(0)[0] > R - L) return null;
-    for (let n = 0; n < 40; n++) { const b = (b0 + b1) / 2, [lo, hi] = ext(b); if (hi - lo > R - L) b1 = b; else b0 = b; }
-    return { b: b0, a: L - ext(b0)[0] };
-  };
-  let si = Math.min((right - left) / vw, (bottom - top) / vh) * 1.3, fu, fw;
-  for (let n = 0; n < 40; n++) {
-    fu = fit(si, 0, left, right); fw = fit(si, 1, top, bottom);
-    if (fu && fw && fu.b >= si * 0.9 && fw.b >= si * 0.9) break;
-    si *= 0.96;
-  }
-  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
-  for (const g of G) for (const i of g.ids) {
-    st.X[i] = Math.max(4, Math.min(w - 4, fu.a + fu.b * g.c[0] + si * (U(i) - g.c[0])));
-    st.Y[i] = Math.max(4, Math.min(h - 4, fw.a + fw.b * g.c[1] + si * (W(i) - g.c[1])));
-  }
-  st.k = Math.max(0.72, Math.min(1.6, (si * vw) / 900));
+  return [m, top, w - m, bottom];
 }
 
 // What the labels on the sky keep clear of: the brand, the nav, the headline, its line and the buttons.
@@ -1732,128 +1716,401 @@ function landKeepOut(st) {
   }).filter((b) => b.w > 20);
 }
 
-// The still sky: field stars, the items as stars (Leadership's dim), the hubs' reticles, the fence.
+// Nearest-neighbour lookups on a grid of buckets, for the links and for placing things in open sky.
+function starGrid(X, Y, cell) {
+  const map = new Map(), key = (cx, cy) => cx * 65536 + cy;
+  const put = (i) => { const q = key(Math.floor(X[i] / cell), Math.floor(Y[i] / cell)); let b = map.get(q); if (!b) map.set(q, (b = [])); b.push(i); };
+  // the n nearest stars to (x, y) that pass ok(j), out to the distance cap
+  const near = (x, y, n, cap, ok) => {
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell), best = [];
+    for (let ring = 0; ring * cell <= cap + cell; ring++) {
+      for (let gx = cx - ring; gx <= cx + ring; gx++) for (let gy = cy - ring; gy <= cy + ring; gy++) {
+        if (Math.max(Math.abs(gx - cx), Math.abs(gy - cy)) !== ring) continue;
+        const b = map.get(key(gx, gy));
+        if (!b) continue;
+        for (const j of b) {
+          if (ok && !ok(j)) continue;
+          const dx = X[j] - x, dy = Y[j] - y, d = Math.sqrt(dx * dx + dy * dy);
+          if (d > cap || (best.length === n && d >= best[n - 1][0])) continue;
+          if (best.length === n) best.pop();
+          let at = best.length;
+          while (at > 0 && best[at - 1][0] > d) at--;
+          best.splice(at, 0, [d, j]);
+        }
+      }
+      if (best.length === n && best[n - 1][0] <= ring * cell) break;
+    }
+    return best;
+  };
+  return { put, near };
+}
+
+function landGen(st, [L, T, R, B]) {
+  const w = st.w, h = st.h, AW = R - L, AH = B - T, S = Math.min(AW, AH), tall = AH > AW * 1.05;
+  const rnd = seeded(2027);
+  const k = (st.k = Math.max(0.85, Math.min(1.15, Math.sqrt(w * h) / 1150)));
+  const gauss = () => { let u = 0; while (u < 1e-6) u = rnd(); const v = rnd(), r = Math.min(2.6, Math.sqrt(-2 * Math.log(u))); return [r * Math.cos(2 * Math.PI * v), r * Math.sin(2 * Math.PI * v)]; };
+  const X = [], Y = [], M = [], grp = [];
+  const add = (x, y, m, gi) => { X.push(Math.max(3, Math.min(w - 3, x))); Y.push(Math.max(3, Math.min(h - 3, y))); M.push(m); grp.push(gi); return X.length - 1; };
+  const onSky = (x, y) => x > 2 && x < w - 2 && y > 2 && y < h - 2;
+  const textBoxes = st.keep.slice(2);   // the headline, its line, the buttons
+  const inText = (x, y, pad = 0) => textBoxes.some((b) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad);
+  const navBoxes = st.keep.slice(0, 2);   // the brand and the nav: no constellation star behind them
+  const inNav = (x, y) => navBoxes.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
+
+  // the centres: Leadership first, apart on the right; then seven more, each as far from the others and
+  // from the edges as the screen allows (best of many tries), a little shy of the words
+  const ls = Math.max(15, Math.min(44, S * 0.048));            // Leadership's spread
+  let lx = tall ? L + AW * 0.8 : L + AW * 0.9, ly = tall ? T + AH * 0.55 : T + AH * 0.42;
+  lx = Math.min(lx, w - ls * 3.4);
+  const C = [[lx, ly]], pad = S * 0.08;
+  for (let n = 0; n < 7; n++) {
+    let best = null, bs = -1;
+    for (let c = 0; c < 600; c++) {
+      const x = L + pad + rnd() * (AW - 2 * pad), y = T + pad + rnd() * (AH - 2 * pad);
+      let s = Infinity;
+      for (let j = 0; j < C.length; j++) s = Math.min(s, Math.hypot(x - C[j][0], y - C[j][1]) * (j === 0 ? 0.9 : 1));
+      s = Math.min(s, 2.1 * Math.min(x - L, R - x), 2.1 * Math.min(y - T, B - y) * (tall ? 1 : 1.25));
+      if (inText(x, y)) s *= 0.88;
+      if (s > bs) { bs = s; best = [x, y]; }
+    }
+    C.push(best);
+  }
+  // the one nearest the middle of the sky (and not under the words) is where the light starts, and takes
+  // the first name
+  const mid = [L + AW * 0.5, T + AH * 0.45], toMid = (i) => Math.hypot(C[i][0] - mid[0], C[i][1] - mid[1]) * (inText(C[i][0], C[i][1], 60) ? 3 : 1);
+  const order = [1, 2, 3, 4, 5, 6, 7].sort((a, b) => toMid(a) - toMid(b));
+
+  // the constellations: a core round a hub, and one to three smaller clumps round their own hubs
+  const rho = (w < 600 ? 1.4 : 1) / (92 * k * k);   // stars per square pixel in a constellation's reach (more on a phone)
+  const SPOKE = 34;                          // the share of a hub's near stars tied straight to it, in %
+  const groups = [], hubs = [], spokes = [];
+  for (let gi = 1; gi < 8; gi++) {
+    const [cx, cy] = C[gi];
+    let dn = Infinity;
+    for (let j = 0; j < 8; j++) if (j !== gi) dn = Math.min(dn, Math.hypot(cx - C[j][0], cy - C[j][1]));
+    const rc = Math.min(S * 0.36, dn * 0.47), n = Math.round(Math.PI * rc * rc * rho);
+    const parts = 2 + Math.floor(rnd() * 3), clumps = [{ x: cx, y: cy, s: rc * 0.4, wt: 0.56 }];
+    let ang = rnd() * Math.PI * 2;
+    for (let j = 1; j < parts; j++) {
+      ang += ((Math.PI * 2) / (parts - 1)) * (0.65 + rnd() * 0.5);
+      const dd = rc * (0.5 + 0.28 * rnd());
+      clumps.push({ x: cx + Math.cos(ang) * dd, y: cy + Math.sin(ang) * dd, s: rc * (0.19 + 0.1 * rnd()), wt: 0.44 / (parts - 1) });
+    }
+    const ids = [];
+    for (const c of clumps) {
+      const rot = rnd() * Math.PI, ax = 1 + rnd() * 0.6, cs = Math.cos(rot), sn = Math.sin(rot);
+      const hub = add(c.x, c.y, 1, gi);
+      hubs.push(hub); ids.push(hub);
+      const first = X.length;
+      for (let q = Math.round(n * c.wt); q > 0; q--) {
+        const [gx, gy] = gauss(), u = gx * c.s * ax, v = (gy * c.s) / ax, x = c.x + u * cs - v * sn, y = c.y + u * sn + v * cs;
+        const m = Math.pow(rnd(), 2.8);
+        if (onSky(x, y) && !inNav(x, y)) ids.push(add(x, y, m, gi));
+      }
+      spokes.push([hub, first, X.length, c.s]);
+    }
+    groups.push({ gi, ids, hub: ids[0], rc });
+  }
+  const nCluster = X.length;
+
+  // the links inside each constellation: a spanning tree (Kruskal) over each star's nearest neighbours and
+  // each hub's spokes; spokes count as shorter, so the trees fan out from the hubs like starbursts
+  const up = [];
+  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+  const join = (a, b) => { const p = find(a), q = find(b); if (p === q) return false; up[p] = q; return true; };
+  const ea = [], eb = [];
+  const link = (a, b) => { ea.push(a); eb.push(b); };
+  for (let i = 0; i < nCluster; i++) up.push(i);
+  const grid = starGrid(X, Y, 18 * k);
+  for (let i = 0; i < nCluster; i++) grid.put(i);
+  for (const gr of groups) {
+    const cand = [], inG = (j) => grp[j] === gr.gi;
+    for (const i of gr.ids) for (const [d, j] of grid.near(X[i], Y[i], 6, gr.rc, inG)) if (j > i) cand.push([d, i, j]);
+    for (const [hub, a, b, s] of spokes) if (grp[hub] === gr.gi) {
+      for (let j = a; j < b; j++) { const d = Math.hypot(X[j] - X[hub], Y[j] - Y[hub]); if (d < s * 1.3 && (j * 2654435761 >>> 0) % 100 < SPOKE) cand.push([d * 0.12, hub, j]); }
+    }
+    cand.sort((p, q) => p[0] - q[0]);
+    for (const [, i, j] of cand) if (join(i, j)) link(i, j);
+    // any piece the neighbours missed: tied to the nearest star of the main piece
+    const root = find(gr.hub);
+    for (const i of gr.ids) if (find(i) !== root) {
+      const r = find(gr.hub), hit = grid.near(X[i], Y[i], 1, S, (j) => inG(j) && find(j) === r)[0];
+      if (hit && join(i, hit[1])) link(i, hit[1]);
+    }
+  }
+
+  // bridges across the screen: the shortest links between the constellations that join them all, plus two
+  // more for a loop or two; never past Leadership. Each is a gentle arc of bright stepping stars.
+  const segNear = (ax, ay, bx, by, px, py) => {
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(ax + t * dx - px, ay + t * dy - py);
+  };
+  const pairs = [];
+  for (let a = 1; a < 8; a++) for (let b = a + 1; b < 8; b++) {
+    if (segNear(C[a][0], C[a][1], C[b][0], C[b][1], lx, ly) < ls * 4.2) continue;
+    pairs.push([Math.hypot(C[a][0] - C[b][0], C[a][1] - C[b][1]), a, b]);
+  }
+  pairs.sort((p, q) => p[0] - q[0]);
+  const cu = [0, 1, 2, 3, 4, 5, 6, 7], cf = (x) => { while (cu[x] !== x) x = cu[x] = cu[cu[x]]; return x; };
+  const bridges = [], spare = [];
+  for (const p of pairs) { const x = cf(p[1]), y = cf(p[2]); if (x !== y) { cu[x] = y; bridges.push(p); } else spare.push(p); }
+  const longest = bridges.length ? bridges[bridges.length - 1][0] : 0;
+  bridges.push(...spare.filter((p) => p[0] < longest * 1.25).slice(0, 2));
+  const rim = (gi, tx, ty) => {        // the star of a constellation that faces a point, a little way in
+    const g = groups[gi - 1], [cx, cy] = C[gi], d = Math.hypot(tx - cx, ty - cy);
+    const px = cx + ((tx - cx) / d) * g.rc * 0.62, py = cy + ((ty - cy) / d) * g.rc * 0.62;
+    return grid.near(px, py, 1, S, (j) => grp[j] === gi)[0][1];
+  };
+  for (const [, ga, gb] of bridges) {
+    const a = rim(ga, C[gb][0], C[gb][1]), b = rim(gb, C[ga][0], C[ga][1]);
+    const dx = X[b] - X[a], dy = Y[b] - Y[a], len = Math.hypot(dx, dy), steps = Math.max(1, Math.round(len / (88 * k)));
+    const bow = (rnd() - 0.5) * 0.24 * len, ring = len > 240 * k && rnd() < 0.7 ? 1 + Math.floor(rnd() * steps) : 0;
+    let prev = a;
+    for (let s = 1; s <= steps; s++) {
+      const f = s / (steps + 1), [jx, jy] = gauss();
+      const x = X[a] + dx * f - (dy / len) * bow * Math.sin(Math.PI * f) + jx * 7 * k, y = Y[a] + dy * f + (dx / len) * bow * Math.sin(Math.PI * f) + jy * 7 * k;
+      const i = add(x, y, s === ring ? 1 : 0.35 + 0.5 * rnd(), -1);
+      up.push(i); grid.put(i);
+      if (s === ring) hubs.push(i);
+      link(prev, i); join(prev, i); prev = i;
+    }
+    link(prev, b); join(prev, b);
+  }
+
+  // small constellations in the open sky between: four to seven brighter stars each, a short walk with
+  // a branch now and then, tied to the nearest star when one is close
+  const nMini = Math.max(2, Math.min(14, Math.round((AW * AH) / 140000)));
+  for (let n = 0; n < nMini; n++) {
+    let best = null, bs = -1;
+    for (let c = 0; c < 90; c++) {
+      const x = L + rnd() * AW, y = T + rnd() * AH;
+      if (inText(x, y, 30) || inNav(x, y) || Math.hypot(x - lx, y - ly) < ls * 4.5) continue;
+      const hit = grid.near(x, y, 1, 170 * k)[0], s = hit ? hit[0] : 170 * k;
+      if (s > bs) { bs = s; best = [x, y]; }
+    }
+    if (!best || bs < 46 * k) continue;
+    const ids = [add(best[0], best[1], 0.55 + 0.45 * rnd(), -2)];
+    up.push(ids[0]); grid.put(ids[0]);
+    let ang = rnd() * Math.PI * 2;
+    for (let s = 3 + Math.floor(rnd() * 4); s > 0; s--) {
+      const from = rnd() < 0.25 && ids.length > 2 ? ids[Math.floor(rnd() * (ids.length - 1))] : ids[ids.length - 1];
+      ang += (rnd() - 0.5) * 1.9;
+      const step = (24 + rnd() * 30) * k, x = X[from] + Math.cos(ang) * step, y = Y[from] + Math.sin(ang) * step;
+      if (inText(x, y, 10) || inNav(x, y)) continue;
+      const i = add(x, y, 0.3 + 0.7 * Math.pow(rnd(), 1.5), -2);
+      up.push(i); grid.put(i); ids.push(i);
+      link(from, i); join(from, i);
+    }
+    const tie = grid.near(X[ids[0]], Y[ids[0]], 1, 150 * k, (j) => grp[j] !== -2 && grp[j] !== 0)[0];
+    if (tie) { link(ids[0], tie[1]); join(ids[0], tie[1]); }
+  }
+
+  // Leadership: dimmer stars, no links, behind the fence's glow
+  const ldr = [];
+  const nl = Math.round(Math.max(90, Math.min(380, (AW * AH) / 5400)));
+  for (let q = 0; q < nl; q++) { const [gx, gy] = gauss(); ldr.push(add(lx + gx * ls * 1.15, ly + gy * ls * 0.9, Math.pow(rnd(), 3), 0)); }
+
+  // when each link lights: its distance along the links from the start, spread over the draw so the front
+  // moves quickly at first and eases out at the end
+  const N = X.length, deg = new Uint16Array(N), adj = Array.from({ length: N }, () => []);
+  for (let e = 0; e < ea.length; e++) {
+    const a = ea[e], b = eb[e], l = Math.hypot(X[a] - X[b], Y[a] - Y[b]);
+    adj[a].push(b, l); adj[b].push(a, l); deg[a]++; deg[b]++;
+  }
+  const far = new Float64Array(N).fill(Infinity), root = groups[order[0] - 1].hub;
+  const reach = (src, d0) => {             // Dijkstra on a small binary heap
+    far[src] = d0;
+    const H = [[d0, src]];
+    const pop = () => { const top = H[0], last = H.pop(); if (H.length) { H[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return top; };
+    const push = (x) => { H.push(x); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
+    while (H.length) {
+      const [d, u] = pop();
+      if (d > far[u]) continue;
+      const A = adj[u];
+      for (let q = 0; q < A.length; q += 2) { const v = A[q], nd = d + A[q + 1]; if (nd < far[v]) { far[v] = nd; push([nd, v]); } }
+    }
+  };
+  reach(root, 0);
+  for (;;) {                               // a piece the links never reached: lit as the front passes it
+    let pick = -1, pd = Infinity;
+    for (let i = 0; i < N; i++) if (far[i] === Infinity && deg[i]) { const d = Math.hypot(X[i] - X[root], Y[i] - Y[root]); if (d < pd) { pd = d; pick = i; } }
+    if (pick < 0) break;
+    reach(pick, pd * 1.05);
+  }
+  let maxFar = 0;
+  for (let i = 0; i < N; i++) if (deg[i] && far[i] > maxFar) maxFar = far[i];
+  const T0 = 0.05, D = LAND.END - 0.1 - LAND.GROW - T0;
+  const when = (d) => T0 + D * (1 - Math.pow(1 - Math.min(1, d / maxFar), 1 / 2.2));
+  const E = ea.map((a, e) => { const b = eb[e], near = far[a] <= far[b]; return [when(Math.min(far[a], far[b])), near ? a : b, near ? b : a]; }).sort((p, q) => p[0] - q[0]);
+  const n = E.length, Et = new Float32Array(n), Ea = new Int32Array(n), Eb = new Int32Array(n);
+  E.forEach(([t, a, b], q) => { Et[q] = t; Ea[q] = a; Eb[q] = b; });
+
+  // each star's size and brightness from its links and its own magnitude, as the store's stars are drawn
+  const r = new Float32Array(N), a = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const lg = Math.log2(1 + deg[i]);
+    r[i] = (0.34 + 0.2 * lg + 0.3 * M[i]) * k;
+    a[i] = Math.min(1, 0.1 + 0.09 * lg + 0.22 * M[i]);
+    if (grp[i] === 0) { r[i] = (0.46 + 0.42 * M[i]) * k; a[i] = Math.min(1, 0.45 + 0.55 * M[i]); }
+  }
+  const isHub = new Uint8Array(N);
+  for (const i of hubs) isHub[i] = 1;
+
+  // the names, above or beside their constellation, each fading in as the light reaches its hub
+  const labels = order.map((gi, q) => {
+    const g = groups[gi - 1], xs = g.ids.map((i) => X[i]).sort((p, s) => p - s), ys = g.ids.map((i) => Y[i]).sort((p, s) => p - s);
+    const pc = (v, f) => v[Math.floor(f * (v.length - 1))];
+    const cx = C[gi][0], my = C[gi][1], top = pc(ys, 0.05) - 10 * k, below = pc(ys, 0.95) + 20 * k, lx2 = pc(xs, 0.05) - 12 * k, rx = pc(xs, 0.95) + 12 * k;
+    return {
+      text: `${LAND_NAMES[q][0]}  ${LAND_NAMES[q][1]}`,
+      t: Math.min(LAND.END - 0.55, when(far[g.hub]) + 0.25),
+      cands: [[cx, top, 'center'], [cx, below, 'center'], [rx, my, 'left'], [lx2, my, 'right'], [rx, top, 'left'], [lx2, top, 'right'], [rx, below, 'left'], [lx2, below, 'right'], [cx, my, 'center']],
+    };
+  }).sort((p, q) => p.t - q.t);
+
+  return { X: Float32Array.from(X), Y: Float32Array.from(Y), N, r, a, grp: Int8Array.from(grp), isHub, root, ldr, E: { t: Et, a: Ea, b: Eb, n }, heads: new Float32Array(n * 2), labels };
+}
+
+// Stars of one colour batched by brightness: one path per step of alpha instead of one fill per star.
+function landStarsBy(g, G, list, alphaOf, radiusOf, col) {
+  const steps = new Map();
+  for (const i of list) { const q = Math.round(alphaOf(i) * 20); let b = steps.get(q); if (!b) steps.set(q, (b = [])); b.push(i); }
+  for (const [q, ids] of steps) {
+    if (q <= 0) continue;
+    g.fillStyle = rgba(col, q / 20);
+    g.beginPath();
+    for (const i of ids) { const rr = radiusOf(i); g.moveTo(G.X[i] + rr, G.Y[i]); g.arc(G.X[i], G.Y[i], rr, 0, Math.PI * 2); }
+    g.fill();
+  }
+}
+
+// The still sky, drawn once a size: field stars, the fence's glow, and every star of the sky, dim.
 function landBase(st) {
-  const C = SKY.c, d = SKY.d;
+  const C = SKY.c, G = LAND.gen;
   st.base = layerCanvas(st);
   const g = st.base.getContext('2d');
   g.fillStyle = C.sky;
   g.fillRect(0, 0, st.w, st.h);
   const rnd = seeded(49), n = Math.round((st.w * st.h) / 2300);
-  for (let k = 0; k < n; k++) {
+  for (let q = 0; q < n; q++) {
     const x = rnd() * st.w, y = rnd() * st.h, m = Math.pow(rnd(), 3.2), bright = rnd() < 0.01;
     g.fillStyle = rgba(C.star, bright ? 0.8 : 0.08 + 0.42 * m);
     disc(g, x, y, bright ? 1.05 : 0.28 + 0.7 * m);
   }
-  if (!d || !st.X) return;
-  drawGlow(st, g, 1);
-  for (let i = 0; i < d.N; i++) {
-    const inside = d.depth[i] >= 0;
-    g.fillStyle = rgba(C.star, inside ? starA(i) * 0.8 : starA(i) * 0.3);
-    disc(g, st.X[i], st.Y[i], starR(st, i) * (inside ? 1 : 0.85));
-  }
-  for (const i of d.hubs.scoped) { g.fillStyle = rgba(C.ink, 0.95); disc(g, st.X[i], st.Y[i], starR(st, i) + 0.4); hubMark(st, g, i, rgba(C.ink, 0.55)); }
-  st.areas = [{ lines: [FENCE_LABEL], ...st.glowBox }];
+  const glow = densityGlow(st, G.ldr.map((i) => G.X[i]), G.ldr.map((i) => G.Y[i]), 4, false), P = glow.part;
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(P.small, P.x, P.y, P.w, P.h, P.x * P.q, P.y * P.q, P.w * P.q, P.h * P.q);
+  g.restore();
+  st.areas = [{ lines: [FENCE_LABEL], ...glow.box }];
+  const all = Array.from({ length: G.N }, (_, i) => i);
+  landStarsBy(g, G, all, (i) => G.a[i] * (G.grp[i] === 0 ? 0.3 : 0.8), (i) => G.r[i], C.star);
 }
 
-// The constellations: a spanning tree of the region's own links, shortest first (Kruskal), then each
-// link's start time from its distance along the tree from QRY-49, so the lines spread out from it.
-function landEdges() {
-  const d = SKY.d, P = d.pos;
-  const len = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]);
-  const all = [];
-  for (const [a, list] of world.out) {
-    const i = d.index.get(a);
-    if (!d.inRegion[i]) continue;
-    for (const [, b] of list) { const j = d.index.get(b); if (j !== i && d.inRegion[j]) all.push([len(i, j), i, j]); }
+// Back to the start of the draw: the cache holds the still sky and the first, lit hub.
+function landReset(st) {
+  const G = LAND.gen;
+  if (!G || !st.base) return;
+  st.done = st.done && st.done.width === st.canvas.width && st.done.height === st.canvas.height ? st.done : layerCanvas(st);
+  const dg = st.done.getContext('2d');
+  dg.setTransform(1, 0, 0, 1, 0, 0);
+  dg.drawImage(st.base, 0, 0);
+  dg.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  st.lit = new Uint8Array(G.N);
+  st.doneUpTo = 0;
+  landLight(st, dg, [G.root]);
+}
+
+// Stars the light has reached, drawn into the cache: lit, and the hubs among them ringed.
+function landLight(st, dg, ids) {
+  const G = LAND.gen, C = SKY.c, fresh = ids.filter((i) => !st.lit[i] && (st.lit[i] = 1));
+  if (!fresh.length) return;
+  landStarsBy(dg, G, fresh, (i) => Math.min(1, G.a[i] + 0.4), (i) => G.r[i] + 0.2 * st.k, 'rgb(236,240,255)');
+  for (const i of fresh) if (G.isHub[i]) {
+    dg.fillStyle = rgba(C.ink, 0.95);
+    disc(dg, G.X[i], G.Y[i], G.r[i] + 0.4);
+    reticle(dg, G.X[i], G.Y[i], G.r[i] + 3.6 * st.k, 2.6 * st.k, rgba(C.ink, 0.55));
   }
-  all.sort((x, y) => x[0] - y[0]);
-  const up = Int32Array.from({ length: d.N }, (_, i) => i);
-  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
-  const adj = Array.from({ length: d.N }, () => []);
-  for (const [l, i, j] of all) { const a = find(i), b = find(j); if (a === b) continue; up[a] = b; adj[i].push([j, l]); adj[j].push([i, l]); }
-  const far = new Float32Array(d.N).fill(-1), from = new Int32Array(d.N).fill(-1), order = [];
-  const roots = [d.anchor, ...[...Array(d.N).keys()].filter((i) => d.inRegion[i] && adj[i].length).sort((a, b) => d.deg[b] - d.deg[a])];
-  for (const r of roots) {           // QRY-49's piece first; any other piece spreads from its busiest item
-    if (far[r] >= 0) continue;
-    far[r] = 0;
-    const stack = [r];
-    while (stack.length) {
-      const u = stack.pop();
-      for (const [v, l] of adj[u]) if (far[v] < 0) { far[v] = far[u] + l; from[v] = u; order.push(v); stack.push(v); }
-    }
-  }
-  const max = Math.max(...order.map((v) => far[v])) || 1;
-  const span = LAND.END - 0.6 - LAND.GROW;
-  LAND.edges = order.map((v) => [from[v], v, 0.35 + (far[v] / max) * span]).sort((a, b) => a[2] - b[2]);
-  LAND.labels = [...d.projects].filter(([p]) => p !== 'Project:LDR').map(([p, ids]) => [p, ids]);
 }
 
 function landTime() {
-  if (!LAND.edges) return 0;
   if (reduced()) return LAND.END;
   if (!LAND.t0) return 0;
   return Math.min(LAND.END, (performance.now() - LAND.t0) / 1000);
 }
 
 function paintLand(t) {
-  const st = LAND.st, g = st.ctx, C = SKY.c;
-  if (!st.base) return;
-  st.placed = (st.keep || []).slice();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(st.base, 0, 0);
-  if (LAND.edges && st.X) {
-    const E = LAND.edges, line = rgba(C.region, 0.34), lit = 'rgba(236,240,255,1)';
+  const st = LAND.st, G = LAND.gen, g = st.ctx, C = SKY.c;
+  if (!G || !st.done) return;
+  const E = G.E, GROW = LAND.GROW;
+  // links that have finished since the last frame: one path into the cache, then the stars they reach
+  let k1 = st.doneUpTo;
+  while (k1 < E.n && E.t[k1] + GROW <= t) k1++;
+  if (k1 > st.doneUpTo) {
     const dg = st.done.getContext('2d');
-    if (st.doneUpTo === 0) dg.clearRect(0, 0, st.w, st.h);
     dg.lineCap = 'round';
     dg.lineWidth = 0.7 * st.k;
-    while (st.doneUpTo < E.length && E[st.doneUpTo][2] + LAND.GROW <= t) {   // finished links, drawn once
-      const [a, b] = E[st.doneUpTo++];
-      dg.strokeStyle = line;
-      dg.beginPath(); dg.moveTo(st.X[a], st.Y[a]); dg.lineTo(st.X[b], st.Y[b]); dg.stroke();
-      dg.fillStyle = rgba(lit, Math.min(1, starA(b) + 0.4));
-      disc(dg, st.X[b], st.Y[b], starR(st, b) + 0.2 * st.k);
-    }
-    g.drawImage(st.done, 0, 0);
-    g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+    dg.strokeStyle = rgba(C.region, 0.34);
+    dg.beginPath();
+    for (let q = st.doneUpTo; q < k1; q++) { dg.moveTo(G.X[E.a[q]], G.Y[E.a[q]]); dg.lineTo(G.X[E.b[q]], G.Y[E.b[q]]); }
+    dg.stroke();
+    landLight(st, dg, Array.from(E.b.subarray(st.doneUpTo, k1)));
+    st.doneUpTo = k1;
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(st.done, 0, 0);
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  // links still growing: one path for the lines, one for the bright points at their heads
+  let q = k1, nh = 0;
+  if (q < E.n && E.t[q] <= t) {
+    const Hd = G.heads;
     g.lineCap = 'round';
-    for (let k = st.doneUpTo; k < E.length && E[k][2] <= t; k++) {      // links still growing
-      const [a, b, t0] = E[k], p = ease((t - t0) / LAND.GROW);
-      const x = st.X[a] + (st.X[b] - st.X[a]) * p, y = st.Y[a] + (st.Y[b] - st.Y[a]) * p;
-      g.strokeStyle = rgba(C.region, 0.5); g.lineWidth = 0.8 * st.k;
-      g.beginPath(); g.moveTo(st.X[a], st.Y[a]); g.lineTo(x, y); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.9)';
-      disc(g, x, y, 0.9 * st.k);
+    g.lineWidth = 0.8 * st.k;
+    g.strokeStyle = rgba(C.region, 0.5);
+    g.beginPath();
+    for (; q < E.n && E.t[q] <= t; q++) {
+      const a = E.a[q], b = E.b[q], p = ease((t - E.t[q]) / GROW);
+      const x = G.X[a] + (G.X[b] - G.X[a]) * p, y = G.Y[a] + (G.Y[b] - G.Y[a]) * p;
+      g.moveTo(G.X[a], G.Y[a]); g.lineTo(x, y);
+      Hd[nh++] = x; Hd[nh++] = y;
     }
-    const a = SKY.d.anchor;
-    g.fillStyle = C.ink;
-    disc(g, st.X[a], st.Y[a], 2.4 * st.k);
-    // the projects' names, once their lines are in
-    const f = ease((t - LAND.END * 0.55) / 1.2);
-    if (f > 0) {
-      for (const [p, ids] of LAND.labels) {
-        const xs = ids.map((i) => st.X[i]), ys = ids.map((i) => st.Y[i]).sort((u, v) => u - v);
-        const cx = xs.reduce((s, x) => s + x, 0) / xs.length, top = ys[Math.floor(ys.length * 0.06)] - 10 * st.k;
-        const below = ys[Math.floor(ys.length * 0.94)] + 20 * st.k, mid = ys[Math.floor(ys.length / 2)];
-        const xs2 = [...xs].sort((u, v) => u - v), lx = xs2[Math.floor(xs2.length * 0.04)] - 12 * st.k, rx = xs2[Math.floor(xs2.length * 0.96)] + 12 * st.k;
-        skyLabel(st, g, `${keyOf(p)}  ${world.byId.get(p).t}`, [[cx, top, 'center'], [cx, below, 'center'], [rx, mid, 'left'], [lx, mid, 'right'], [rx, top, 'left'], [lx, top, 'right'], [rx, below, 'left'], [lx, below, 'right'], [cx, mid, 'center']], rgba(C.dim, 0.95 * f), 500, true);
-      }
-    }
-  } else g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
-  for (const area of st.areas) skyLabel(st, g, area.lines[0], [[area.x, area.top - 8, 'center'], [area.x, area.bottom + 16, 'center'], [area.x + (area.bottom - area.top) * 0.6, (area.top + area.bottom) / 2 + 4, 'left'], [area.x - (area.bottom - area.top) * 0.6, (area.top + area.bottom) / 2 + 4, 'right']], rgba(C.priv, 0.7), 500, true);
+    g.stroke();
+    const hr = 0.9 * st.k;
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.beginPath();
+    for (let m = 0; m < nh; m += 2) { g.moveTo(Hd[m] + hr, Hd[m + 1]); g.arc(Hd[m], Hd[m + 1], hr, 0, Math.PI * 2); }
+    g.fill();
+  }
+  // the names: the fence's first (always there), then each constellation's as the light reaches it
+  st.placed = st.keep.slice();
+  for (const area of st.areas) {
+    const top = area.top - 8, bottom = area.bottom + 16, mid = (area.top + area.bottom) / 2 + 4, half = (area.bottom - area.top) * 0.6, edge = st.w - 8;
+    skyLabel(st, g, area.lines[0], [[area.x, top, 'center'], [area.x, bottom, 'center'], [edge, top, 'right'], [edge, bottom, 'right'], [area.x + half, mid, 'left'], [area.x - half, mid, 'right']], rgba(C.priv, 0.7), 500, true);
+  }
+  for (const lb of G.labels) {
+    const f = ease((t - lb.t) / 0.45);
+    if (f <= 0) break;
+    g.globalAlpha = f;
+    skyLabel(st, g, lb.text, lb.cands, rgba(C.dim, 0.95), 500, true);
+    g.globalAlpha = 1;
+  }
 }
 
 function playLand() {
   cancelAnimationFrame(LAND.raf);
-  if (!LAND.edges || !LAND.st.base) return;
-  LAND.st.doneUpTo = 0;
-  if (reduced()) { LAND.t0 = 1; paintLand(LAND.END); return; }
+  if (!LAND.gen) sizeLand();
+  if (!LAND.gen) { landed(); return; }
+  landReset(LAND.st);
+  if (reduced()) { LAND.t0 = 1; paintLand(LAND.END); landed(); return; }
   LAND.t0 = performance.now();
+  paintLand(0);
   const tick = () => {
     const t = landTime();
     paintLand(t);
     if (t < LAND.END && route.view === 'home') LAND.raf = requestAnimationFrame(tick);
+    else landed();
   };
   LAND.raf = requestAnimationFrame(tick);
 }
@@ -2091,7 +2348,7 @@ function buildVideo() {
 
 // The field stars: two seeded tiles, 1031 and 677 px, drawn once per pixel density and laid over each
 // other as the page's background, sparser than the landing's so the words come first.
-const READ = { dpr: 0, fig: null };
+const READ = { dpr: 0, fig: null, tree: null };
 function readSky() {
   const dpr = canvasDpr();
   if (READ.dpr === dpr) return;
@@ -2115,11 +2372,41 @@ function readSky() {
   v.backgroundSize = '1031px 1031px, 677px 677px';
 }
 
-// The figure: the region as the landing draws it, still. Its stars, its links (the landing's spanning
-// tree), its hubs ringed, and Leadership apart behind the fence's glow.
+// The figure: the region, still. Its stars, its links (a spanning tree of its own links), its hubs ringed, and Leadership apart behind the fence's glow.
+// The figure's links: a spanning tree of the region's own links, shortest first (Kruskal), walked out
+// from QRY-49.
+function regionTree() {
+  const d = SKY.d, P = d.pos;
+  const len = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]);
+  const all = [];
+  for (const [a, list] of world.out) {
+    const i = d.index.get(a);
+    if (!d.inRegion[i]) continue;
+    for (const [, b] of list) { const j = d.index.get(b); if (j !== i && d.inRegion[j]) all.push([len(i, j), i, j]); }
+  }
+  all.sort((x, y) => x[0] - y[0]);
+  const up = Int32Array.from({ length: d.N }, (_, i) => i);
+  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+  const adj = Array.from({ length: d.N }, () => []);
+  for (const [l, i, j] of all) { const a = find(i), b = find(j); if (a === b) continue; up[a] = b; adj[i].push([j, l]); adj[j].push([i, l]); }
+  const far = new Float32Array(d.N).fill(-1), from = new Int32Array(d.N).fill(-1), order = [];
+  const roots = [d.anchor, ...[...Array(d.N).keys()].filter((i) => d.inRegion[i] && adj[i].length).sort((a, b) => d.deg[b] - d.deg[a])];
+  for (const r of roots) {           // QRY-49's piece first; any other piece spreads from its busiest item
+    if (far[r] >= 0) continue;
+    far[r] = 0;
+    const stack = [r];
+    while (stack.length) {
+      const u = stack.pop();
+      for (const [v, l] of adj[u]) if (far[v] < 0) { far[v] = far[u] + l; from[v] = u; order.push(v); stack.push(v); }
+    }
+  }
+  READ.tree = order.map((v) => [from[v], v]);
+}
+
 function readFig() {
   const box = $('#read-fig-sky');
-  if (!SKY.ready || !LAND.edges || !box.clientWidth) return;
+  if (!SKY.ready || !box.clientWidth) return;
+  if (!READ.tree) regionTree();
   const d = SKY.d, C = SKY.c, V = SKY.VIEW, r = d.raw;
   const canvas = box.querySelector('canvas');
   const st = READ.fig || (READ.fig = { canvas, ctx: canvas.getContext('2d'), areas: [], placed: [] });
@@ -2146,9 +2433,9 @@ function readFig() {
   g.lineWidth = 0.7 * st.k;
   g.strokeStyle = rgba(C.region, 0.32);
   g.beginPath();
-  for (const [a, b] of LAND.edges) { g.moveTo(st.X[a], st.Y[a]); g.lineTo(st.X[b], st.Y[b]); }
+  for (const [a, b] of READ.tree) { g.moveTo(st.X[a], st.Y[a]); g.lineTo(st.X[b], st.Y[b]); }
   g.stroke();
-  for (const [, b] of LAND.edges) { g.fillStyle = `rgba(236,240,255,${Math.min(1, starA(b) + 0.4)})`; disc(g, st.X[b], st.Y[b], starR(st, b) + 0.2 * st.k); }
+  for (const [, b] of READ.tree) { g.fillStyle = `rgba(236,240,255,${Math.min(1, starA(b) + 0.4)})`; disc(g, st.X[b], st.Y[b], starR(st, b) + 0.2 * st.k); }
   for (const i of d.hubs.scoped) { g.fillStyle = rgba(C.ink, 0.95); disc(g, st.X[i], st.Y[i], starR(st, i) + 0.4); hubMark(st, g, i, rgba(C.ink, 0.55)); }
   st.placed = [];
   const b = st.glowBox, mid = (b.top + b.bottom) / 2 + 4, half = (b.bottom - b.top) * 0.55;
@@ -2188,7 +2475,7 @@ function go() {
   $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === route.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.documentElement.style.background = route.view === 'home' || route.view === 'how' ? 'var(--sky)' : '';
   if (route.view === 'home') { if (was !== 'home' || !LAND.t0) playLand(); }
-  else cancelAnimationFrame(LAND.raf);
+  else { cancelAnimationFrame(LAND.raf); landed(); }
   if (route.view === 'how') showRead();
   if (route.view === 'ask') {
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
@@ -2204,9 +2491,7 @@ buildChat();
 buildLand();
 buildRead();
 go();
-loadWorld().then(() => {
-  sizeLand();
-  landEdges();
+LANDED.then(loadWorld).then(() => {
   go();
   document.body.dataset.ready = '1';
 }).catch((err) => {
