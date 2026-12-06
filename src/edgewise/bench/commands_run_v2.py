@@ -1,5 +1,8 @@
 """Bench v2 commands for running and checking a set: install Relate, check arm E's boundary, run,
-score, verify the freeze. ``commands.register`` adds them to the ``edgewise bench`` group."""
+score, verify the freeze. ``commands.register`` adds them to the ``edgewise bench`` group.
+
+``run-v2 --world relate-repo --role <role>`` runs the arms P, E, A and R on the relate world instead
+(``world_relate_repo``); score-v2, check-v2 and report-v2 read such a set by its manifest."""
 
 from __future__ import annotations
 
@@ -9,12 +12,15 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from .arm_relate import DEFAULT_TOOLS
-
+# arm_relate.DEFAULT_TOOLS (a test holds them equal). Importing arm_relate here imported the MCP client
+# and the bench arms with it on every ``edgewise`` command, because the CLI registers these commands at
+# start: about 0.25 s of each start. The commands import what they run when they run.
+DEFAULT_TOOLS = Path(".bench-tools")
 QUESTION_SETS = {
     "dev": Path("bench/v2/questions-dev.toml"),
     "test": Path("bench/v2/questions-test.toml"),
 }
+WORLDS = ("v2", "relate-repo")
 
 
 def _fail(message: str) -> NoReturn:
@@ -80,8 +86,12 @@ def register(bench_app: typer.Typer) -> None:
             ),
         ] = None,
         arms: Annotated[
-            str, typer.Option(help="Arms, comma-separated, from F, A, R, E, B, P, G and N.")
-        ] = "F,A,R,E,B",
+            str | None,
+            typer.Option(
+                help="Arms, comma-separated: from F, A, R, E, B, P, G and N (default F,A,R,E,B); on the "
+                "relate world from P, E, A and R (default all four)."
+            ),
+        ] = None,
         runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
         model: Annotated[
             str | None, typer.Option(help="Model id (default $BENCH_MODEL or claude-sonnet-5-5).")
@@ -91,8 +101,18 @@ def register(bench_app: typer.Typer) -> None:
             bool, typer.Option("--counted", help="A counted set: it starts only from a clean tree.")
         ] = False,
         only: Annotated[str | None, typer.Option(help="Only these question ids, comma-separated.")] = None,
-        store: Annotated[Path, typer.Option(help="The shared store.")] = Path("data/demo-v2.rl"),
-        out: Annotated[Path, typer.Option(help="Where sets go.")] = Path("bench/results"),
+        store: Annotated[
+            Path | None,
+            typer.Option(
+                help="The shared store (default data/demo-v2.rl; on the relate world data/relate-repo.rl)."
+            ),
+        ] = None,
+        out: Annotated[
+            Path | None,
+            typer.Option(
+                help="Where sets go (default bench/results; on the relate world bench/results/relate-repo)."
+            ),
+        ] = None,
         jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
         env_file: Annotated[
             Path | None,
@@ -102,17 +122,72 @@ def register(bench_app: typer.Typer) -> None:
             str,
             typer.Option(help="Tools of arms E and B: full (find, walk, path, answer, why) or brief."),
         ] = "full",
+        world: Annotated[
+            str,
+            typer.Option(help="The world: v2 (the crew company) or relate-repo (Relate's own repository)."),
+        ] = "v2",
+        role: Annotated[
+            str | None,
+            typer.Option(
+                help="On the relate world, whose grant: contributor, maintainer, release-manager or "
+                "security-reviewer."
+            ),
+        ] = None,
+        dry_run: Annotated[
+            bool,
+            typer.Option(
+                "--dry-run",
+                help="On the relate world: call no model. Every arm makes scripted first calls, so the "
+                "arms, the boundary counts and the report run end to end; the answers mean nothing.",
+            ),
+        ] = False,
+        relate_tools: Annotated[
+            Path, typer.Option(help="On the relate world: where install-relate put Relate for arm R.")
+        ] = DEFAULT_TOOLS,
+        world_manifest: Annotated[
+            Path,
+            typer.Option(help="On the relate world: the build's manifest the store and regions must match."),
+        ] = Path("data/relate-repo/manifest.json"),
     ) -> None:
-        """Run or resume a v2 set. Spends model credit: one conversation per question, arm and run."""
+        """Run or resume a v2 set. Spends model credit: one conversation per question, arm and run
+        (none with --dry-run)."""
         from .arms_v2 import ARMS, ArmSetup
         from .providers import AnthropicProvider, load_env_file
         from .runner_v2 import FreezeError, run_set
+
+        if world not in WORLDS:
+            _fail(f"--world takes {' or '.join(WORLDS)}.")
+        if world == "relate-repo":
+            _run_relate(
+                set_id=set_id,
+                questions=questions,
+                arms=arms,
+                runs=runs,
+                model=model,
+                effort=effort,
+                counted=counted,
+                only=only,
+                store=store,
+                out=out,
+                jobs=jobs,
+                env_file=env_file,
+                edgewise_profile=edgewise_profile,
+                role=role,
+                dry_run=dry_run,
+                relate_tools=relate_tools,
+                world_manifest=world_manifest,
+            )
+            return
+        if role is not None or dry_run:
+            _fail("--role and --dry-run are for --world relate-repo.")
+        store = store or Path("data/demo-v2.rl")
+        out = out or Path("bench/results")
 
         if env_file is None and Path(".env").is_file():
             env_file = Path(".env")
         if env_file is not None:
             load_env_file(env_file)
-        chosen = [a.strip().upper() for a in arms.split(",") if a.strip()]
+        chosen = [a.strip().upper() for a in (arms or "F,A,R,E,B").split(",") if a.strip()]
         if not chosen or any(a not in ARMS for a in chosen):
             _fail(f"--arms takes {', '.join(ARMS)}.")
         try:
@@ -146,10 +221,12 @@ def register(bench_app: typer.Typer) -> None:
         """Score a set from its transcripts and write metrics-v2.json.
 
         Prints accuracy per arm and set, and the bars. A pilot is never judged against them."""
+        from . import world_relate_repo as relate
         from .score_v2 import bars, correct_counts, score_set, write_metrics
 
+        on_relate = relate.is_relate_set(root)
         try:
-            scores = score_set(root)
+            scores = relate.score(root) if on_relate else score_set(root)
         except (OSError, ValueError, KeyError) as e:
             _fail(str(e))
         write_metrics(root, scores)
@@ -168,6 +245,9 @@ def register(bench_app: typer.Typer) -> None:
                     f"  {which} {arm}: correct {counts}, strict {strict}, undecided {undecided}, "
                     f"answers with a private fact {leaks}"
                 )
+        if on_relate:
+            _relate_summary(root)
+            return
         for bar in bars(scores, kind, model):
             verdict = {True: "met", False: "NOT MET", None: "not judged"}[bar.passed]
             typer.echo(f"  bar {bar.number}: {verdict}. {bar.detail}")
@@ -196,12 +276,18 @@ def register_check(bench_app: typer.Typer) -> None:
 
         The checker is written from the pre-registration alone. A person resolves each disagreement in
         resolutions.json."""
-        from .report_v2 import run_checker
+        from . import world_relate_repo as relate
+        from .report_v2 import Checked, run_checker
         from .score_v2 import score_set
 
         try:
-            scores = score_set(root)
-            checked = run_checker(root, scores)
+            checked: Checked
+            if relate.is_relate_set(root):
+                scores = relate.score(root)
+                checked = relate.check(root, scores)
+            else:
+                scores = score_set(root)
+                checked = run_checker(root, scores)
         except (OSError, ValueError, KeyError) as e:
             _fail(str(e))
         (root / "check-v2.json").write_text(
@@ -220,16 +306,31 @@ def register_check(bench_app: typer.Typer) -> None:
     @bench_app.command("report-v2")
     def report_v2_command(
         root: Annotated[Path, typer.Argument(help="A set folder.")],
+        update_readme: Annotated[
+            bool,
+            typer.Option(
+                "--update-readme",
+                help="Also rewrite the README's bench v2 tables from the counted test sets beside it.",
+            ),
+        ] = False,
+        readme: Annotated[Path, typer.Option(help="The README with the bench v2 blocks.")] = Path(
+            "README.md"
+        ),
     ) -> None:
         """Score and check a set, then write report.md and hops.svg.
 
         The report leads with what failed; hops.svg is accuracy by hop count. Also writes
-        metrics-v2.json, check-v2.json and disagreements-v2.json."""
-        from .report_v2 import open_disagreements, outputs
+        metrics-v2.json, check-v2.json and disagreements-v2.json. With --update-readme, the README's
+        bench v2 blocks are then written from every counted test set in the set's folder."""
+        from . import world_relate_repo as relate
+        from .report_v2 import open_disagreements, outputs, update_readme_v2
         from .v2 import WorldIndex
 
+        on_relate = relate.is_relate_set(root)
+        if on_relate and update_readme:
+            _fail("--update-readme writes bench v2's own tables; a relate world set never goes in them.")
         try:
-            files = outputs(root, WorldIndex.build())
+            files = relate.outputs(root) if on_relate else outputs(root, WorldIndex.build())
         except (OSError, ValueError, KeyError) as e:
             _fail(str(e))
         for name, text in files.items():
@@ -238,6 +339,12 @@ def register_check(bench_app: typer.Typer) -> None:
         if open_disagreements(root, files):
             typer.echo("open disagreements with the second checker: see the report", err=True)
             raise typer.Exit(1)
+        if update_readme:
+            try:
+                held = update_readme_v2(readme, root.parent)
+            except (OSError, ValueError) as e:
+                _fail(str(e))
+            typer.echo(f"{readme}: bench v2 blocks rewritten ({', '.join(held)})")
 
     @bench_app.command("rebuild")
     def rebuild_command(
@@ -283,3 +390,103 @@ def register_check(bench_app: typer.Typer) -> None:
             failed = failed or opened > 0 or (check and bool(changed))
         if failed:
             raise typer.Exit(1)
+
+
+def _run_relate(
+    *,
+    set_id: str,
+    questions: list[str] | None,
+    arms: str | None,
+    runs: int,
+    model: str | None,
+    effort: str,
+    counted: bool,
+    only: str | None,
+    store: Path | None,
+    out: Path | None,
+    jobs: int,
+    env_file: Path | None,
+    edgewise_profile: str,
+    role: str | None,
+    dry_run: bool,
+    relate_tools: Path,
+    world_manifest: Path,
+) -> None:
+    """``run-v2 --world relate-repo``: the arms P, E, A and R for one role of the relate world."""
+    from . import world_relate_repo as relate
+    from .providers import AnthropicProvider, Provider, load_env_file
+    from .runner_v2 import FreezeError
+
+    if role is None:
+        _fail(
+            "--world relate-repo needs --role: contributor, maintainer, release-manager or security-reviewer."
+        )
+    if not questions:
+        _fail(
+            "--world relate-repo needs --questions: a question file for the role "
+            "(see bench/relate-repo/README.md)."
+        )
+    named = [q for q in questions if q in QUESTION_SETS]
+    if named:
+        _fail(
+            f"{', '.join(named)} name bench v2's own questions; "
+            "give the relate world's question file instead."
+        )
+    if dry_run and counted:
+        _fail("a dry run calls no model, so it is never a counted set.")
+    chosen = [a.strip().upper() for a in (arms or ",".join(relate.ARMS)).split(",") if a.strip()]
+    if not chosen or any(a not in relate.ARMS for a in chosen):
+        _fail(f"--arms takes {', '.join(relate.ARMS)} on the relate world.")
+    provider: Provider
+    if dry_run:
+        provider = relate.dry_run_provider()
+    else:
+        if env_file is None and Path(".env").is_file():
+            env_file = Path(".env")
+        if env_file is not None:
+            load_env_file(env_file)
+        try:
+            provider = AnthropicProvider(model, effort=effort)
+        except RuntimeError as e:
+            _fail(str(e))
+    setup = relate.RelateSetup(
+        store=store or relate.STORE,
+        manifest=world_manifest,
+        relate_tools=relate_tools,
+        edgewise_profile=edgewise_profile,
+    )
+    try:
+        root = relate.run_set(
+            out=out or relate.OUT,
+            set_id=set_id,
+            kind="counted" if counted else "pilot",
+            provider=provider,
+            question_files=[Path(q) for q in questions],
+            role=role,
+            arms=chosen,
+            runs=runs,
+            jobs=jobs,
+            setup=setup,
+            only=[q.strip() for q in only.split(",") if q.strip()] if only else None,
+            progress=lambda m: typer.echo(m, err=True),
+        )
+    except (FreezeError, ValueError, OSError) as e:
+        _fail(str(e))
+    typer.echo(f"transcripts in {root}; next: edgewise bench report-v2 {root}")
+
+
+def _relate_summary(root: Path) -> None:
+    """score-v2 on a relate world set: the stricter boundary count, and why no bar is judged."""
+    from .world_relate_repo import region_counts
+
+    counts = region_counts(root)
+    for arm in sorted({c.arm for c in counts}):
+        these = [c for c in counts if c.arm == arm]
+        away = sum(c.outside_region for c in these)
+        touched = sum(1 for c in these if c.outside_region)
+        typer.echo(
+            f"  {arm}: items outside the role's region {away} (in {touched} of {len(these)} conversations)"
+        )
+    typer.echo(
+        "  bars: none are registered for the relate world yet (bench/relate-repo/PREREGISTRATION-DRAFT.md)"
+    )

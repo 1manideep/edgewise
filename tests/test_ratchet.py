@@ -660,3 +660,77 @@ def test_the_command_will_not_learn_from_a_tampered_ledger(v2: World, fresh: Hom
     assert "The ledger disagrees with the audit chain" in out
     assert "Run: edgewise audit verify" in out
     assert grant_file(fresh, "dex", "crew").read_bytes() == before
+
+
+# A link between two nodes of one kind ----------------------------------------------------------------------
+
+SAME_KIND_LINKS = {
+    "IN_PROJECT": (("Ticket", "Decision"), ("Project",)),
+    "DUPLICATES": (("Ticket",), ("Ticket",)),
+    "SUPERSEDES": (("Decision",), ("Decision",)),
+}
+
+
+def _scope(relationships: str, labels: str = '"Project", "Ticket", "Decision"') -> Scope:
+    return Scope.from_toml(
+        f'id = "qa"\nlabels = [{labels}]\n\n[relationships]\n{relationships}\n\n'
+        '[region]\nstart = ["Project:QRY"]\ndepth = 2\n'
+    )
+
+
+def _same_kind(new: Scope, links: dict[tuple[str, str], int]) -> Proposal:
+    """A proposal on a grant that allows DUPLICATES (Ticket to Ticket) and SUPERSEDES (Decision to
+    Decision) both ways, so each direction of each reads the same, kind to kind."""
+    old = _scope('IN_PROJECT = "in"\nDUPLICATES = "both"\nSUPERSEDES = "both"')
+    use = ratchet.Used(
+        questions=1,
+        calls=2,
+        refused=0,
+        asked=1,
+        shown=frozenset({"Ticket:QRY-1", "Ticket:QRY-2"}),
+        outside=0,
+        labels={"Ticket": 2},
+        links=links,
+        depth=1,
+    )
+    before = {"Project:QRY": 0, "Ticket:QRY-1": 1, "Ticket:QRY-2": 1, "Decision:D-1": 2}
+    after = {"Project:QRY": 0, "Ticket:QRY-1": 1, "Ticket:QRY-2": 1}
+    return Proposal(
+        old,
+        new,
+        "",
+        use,
+        before,
+        after,
+        frozenset({("IN_PROJECT", "in")}),
+        schema_links=SAME_KIND_LINKS,
+        names={"Project:QRY": "Exports and reports (QRY)"},
+    )
+
+
+def _link_lines(text: str) -> list[str]:
+    block = text.split("Links, from the kind of node it stood on to the kind it reached\n", 1)[1]
+    return [" ".join(line.split()) for line in block.split("\n\n", 1)[0].splitlines()]
+
+
+def test_a_same_kind_link_never_followed_reads_once() -> None:
+    """Both directions of DUPLICATES and of SUPERSEDES say the same, so each link is one line."""
+    new = _scope('IN_PROJECT = "in"', labels='"Project", "Ticket"')
+    assert _link_lines(ratchet.render(_same_kind(new, {}), "quinn", "30d")) == [
+        "drop Ticket to Ticket (DUPLICATES) never followed",
+        "keep Project to Ticket (IN_PROJECT) never followed, but needed to reach what it was shown",
+        "drop Decision to Decision (SUPERSEDES) never followed",
+    ]
+
+
+def test_a_same_kind_link_says_which_way_when_the_two_differ() -> None:
+    """DUPLICATES followed out only and kept out only: its two lines say out and in. SUPERSEDES, never
+    followed either way, stays one line."""
+    new = _scope('IN_PROJECT = "in"\nDUPLICATES = "out"', labels='"Project", "Ticket"')
+    text = ratchet.render(_same_kind(new, {("DUPLICATES", "out"): 2}), "quinn", "30d")
+    assert _link_lines(text) == [
+        "drop Ticket to Ticket (DUPLICATES, in) never followed",
+        "keep Ticket to Ticket (DUPLICATES, out) followed 2 times",
+        "keep Project to Ticket (IN_PROJECT) never followed, but needed to reach what it was shown",
+        "drop Decision to Decision (SUPERSEDES) never followed",
+    ]

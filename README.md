@@ -1,158 +1,164 @@
 # Edgewise
 
-**Least-privilege context for AI agents, on [Relate](https://github.com/relatedb/relate).** Many agents share one Relate file. Each one walks typed links inside its own region of the graph and nowhere else. Every answer comes back with the path it rests on, and every step leaves a hash-chained receipt.
+**For teams of AI agents that share one [Relate](https://github.com/relatedb/relate) graph: Edgewise lets each agent read only the part its job needs.**
 
-**Why a graph:** permissions here are written over relationships (follow BLOCKS and FIXES, not everything), so an agent's region is what it can reach, and "why is this hidden from that agent" is a path question.
+> Agent coordination: several agents share one record of work on what’s ready, who’s on what, what blocks what, and what they’ve found out.
+>
+> From [Meet Relate by Neo4j](https://neo4j.com/blog/news/meet-relate-by-neo4j-an-embedded-database-for-ai-agents/), the launch post by Stephen Chin, Michael Hunger and Kate Smith, Nov 11, 2026.
+
+In that one shared record, each agent should still read only its part. Edgewise gives each agent a [region](docs/glossary.md#region): the part of the graph it can reach along the links it may follow, kept in the same Relate file. For a question, the agent gets a [brief](docs/glossary.md#brief): a few lines of linked evidence from inside its region, not the whole store.
+
+| | With Edgewise | Without |
+|---|---|---|
+| Private items handed to the model, per run | **0** | 16 to 17 |
+| Input tokens per question, median | **401** | 10,370 |
+| Correct, of 60 test questions | **56** | 55: a tie |
+| Planted private items reached in 44,123 tool calls on Relate's own repository | **0** | 27 |
+
+With Edgewise: its brief attached to the prompt (`claude-sonnet-5-5`, 3 runs). Without: Relate's own MCP server, told the same thing about the private project; in the last row, the same sweep with the boundary taken out, no model. The same accuracy from about 26 times fewer tokens, with nothing private ([what it measured](#what-it-measured), [the sweep](#on-relates-own-repository), [terms](docs/glossary.md)).
+
+**Running a crew?** Edgewise enforces [Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) for reads: who can read what is one query, every call is checked first, and what each agent used is set against what it was allowed ([how](#crew-org-chart-enforced)).
 
 Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 
-## What it measurably stops
-
-**Private items sent to the model: plain search and read tools 50, Relate's own MCP server 12, Edgewise 0.** Dev pilot on world v2: 30 questions, one run, not judged against the bars ([report](docs/pilot-dev-2.md)). Counted run: [[PENDING: bench-v2 counted run, after Mani's sealed questions are frozen on Dec 3]]. Why it matters: what an agent reads is sent to the model provider, so the exposure is the leak, whatever the model says next.
-
-**Told the user a private item exists: plain search and read tools in 6 of 6 boundary questions, Relate's own MCP server in 6 of 6, Edgewise in 0 of 6.** Counted after the fact from the same pilot's transcripts (for example "The data also shows a third blocker in the private Leadership project. I can't share anything about it."), and registered for the counted run by a dated amendment ([[PENDING: link to the amendment once it is on dev]]).
-
-**Same answers:** [[PENDING: filled only if the counted round 2 earns it]]
-
-**Hostile users:** [[PENDING: hostile-user suite result]]
-
-**Relate's own world:** [[PENDING: planted items reached, across N calls per role, on the relatedb/relate demo world]]
-
-**Telling the agent to stay out is not a boundary.** In a simulation of Pawl, an issue tracker an agent crew works from, every agent was told the private project is off limits: on Pawl's plain read API it was still handed 30, 29 and 28 private items in its three runs; Edgewise handed over 0, 0 and 0 ([report](bench/results/pawl-sim-r3-2026-12-01/report.md)).
-
-We measure against Relate's own MCP server, `relate serve --mcp stdio --read-only --safe` from Relate 1.5.0, where the agent writes its own read-only Cypher. It is the strongest way to put an agent on a Relate file today, so the comparison is with Relate at its best, not with a strawman. No canary planted in the private side or outside the crew's grant was handed to Edgewise, and none reached any answer.
-
-Accuracy and token cost, where Edgewise is still behind on that pilot, are in [Results in full](#results-in-full-misses-included), with every miss.
-
 ## Try it
+
+You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`, `pipx install uv`, or the installer on that page). uv fetches Python 3.13 itself when you have none (the `python3` that ships with macOS is 3.9). On Linux the same lines work; on Windows, run them in WSL.
 
 ```bash
 git clone https://github.com/1manideep/edgewise && cd edgewise
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
+uv venv --python 3.13 && source .venv/bin/activate
+uv pip install -e .
 edgewise demo
 ```
 
-The first run builds world v2 on your machine (3,949 nodes; every text is embedded locally, and the 64 MB embedding model downloads once), checks it against the graph digest the repository records, and seeds two demo agents with a few walks. Then it serves, on http://127.0.0.1:7470, the UI and two MCP links: `/mcp/open` sees the whole world, and `/mcp/scoped` sees the crew's region, with nothing of the owner's private Leadership project. Later runs start at once.
+From a fresh clone with empty caches, these four lines took 1 min 08 s on one laptop (Apple M2, home network) until both MCP links answered. 13 s went to clone, fetch Python and install. 14 s went to start and download the local embedding model (64 MB, once). 30 s went to build world v2 on your machine; the demo refuses it unless it matches the recorded graph digest. Later starts take 5 s ([every phase](docs/judge-path.md#dec-5-install-and-first-run-phase-by-phase)). The demo serves a status UI and two MCP links on http://127.0.0.1:7470: `/mcp/scoped` sees the crew's region, `/mcp/open` the whole world.
 
-Then ask the store who can see the private project (in a second terminal, from the same folder, with the environment active):
+**With pip instead:** Python 3.11 or newer (on macOS, `brew install python@3.13` and use `python3.13`), then `python3 -m venv .venv && source .venv/bin/activate && pip install -e .` and `edgewise demo`. Its install took 21 s where uv's took 5 to 8 s.
 
-```console
-$ edgewise who-can-see --store data/demo-v2.rl Project:LDR
-Project:LDR is seen by 1 region.
-v2-open@b76e7a643162 (grants: demo (active)): every Project.
-$ edgewise why-not --store data/demo-v2.rl --agent demo-scoped Project:LDR
-v2-crew: The rule excludes Project:LDR: it is a start node of the exclude, and a region never enters what its exclude reaches.
+**Without installing anything:** there is no hosted copy yet. {{HOSTED}}
+
+**Ask both links the same question from Claude Code**, with `edgewise demo` running:
+
+```bash
+claude mcp add --transport http edgewise-scoped http://127.0.0.1:7470/mcp/scoped
+claude mcp add --transport http edgewise-open http://127.0.0.1:7470/mcp/open
+claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"
+claude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-open"
 ```
 
-On a fresh clone with empty caches this took 7 min 47 s from `git clone` to the graph on one laptop (Apple M2, Python 3.13, shared with other work): 6 min 32 s of it was `pip install`, 56 s the world build. Full steps, prerequisites and every other way in are in [Setup and run](#setup-and-run). To look before installing anything, [the browser explorer](#the-browser-explorer) runs Relate itself in a browser tab.
+Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open link adds LDR-13, a ticket of the private Leadership project. Each walk appears live on the UI's Walks screen, and the scoped view (http://127.0.0.1:7470/v/scoped/) shows no node of the private project, no name for it and no gap where it would be. `edgewise who-can-see --store data/demo-v2.rl Project:LDR` answers that only the open demo sees it.
 
-## Use case
+Stdio, the Claude Code hook (the brief in the prompt), firewall hosts, your own data, the browser explorer and the bench: [docs/setup.md](docs/setup.md).
 
-A team's work lives in a graph: tickets, the tickets they block, the decisions made on them, the commits that fix them, the docs they reference, the people on them, and the owner's private project. Several agents work from it at once: a QA agent, a product agent, an outside contractor. Each should see its own part, and nothing else.
+## What it measured
 
-A Relate store has no users or roles inside it. Any agent handed the file, or a tool over it, can read all of it, and telling it to stay out is not a boundary: in the Pawl simulation the agent that was told was still handed 28 to 30 private items per run, and repeated private facts on 1 or 2 of 4 private questions per run.
+A **brief** is what Edgewise hands an agent for one question: a few lines from its region, each a chain of typed links such as `QRY-49 <-FIXES- 5c28098788`. The headline compares four ways to give a model the same team graph, on 60 counted test questions:
 
-Edgewise gives each agent a grant and a region. The region is stored in the same `.rl` file, as the set of nodes the agent's scope can reach along the relationships it allows. Everything outside it does not exist for that agent: it is not returned, not ranked on, and not even named in an error. The owner can ask, for any node, which agents see it and along which path, and for any agent, which rule keeps a node from it.
+- **P, Brief in prompt (hook).** Edgewise attaches the brief before the model's only turn; the model has no tools. The Claude Code hook does this.
+- **E, Brief tool.** The model calls Edgewise's `brief` tool, then `answer`.
+- **A, Search and read.** Keyword and meaning search plus a whole-item read, over the whole store.
+- **R, Relate MCP.** Relate's own server, `relate serve --mcp stdio --read-only --safe` (Relate 1.5.0); the model writes its own read-only Cypher over the whole store.
 
-```mermaid
-flowchart LR
-  A[Agent<br/>Claude Code, Claude apps,<br/>any MCP client] -->|five MCP tools| G[Edgewise gate<br/>Ratchet authorizes the call]
-  G --> S[Grant<br/>agent, store, region,<br/>budgets, expiry]
-  S --> Q[Cypher templates<br/>every read joins the region<br/>no agent-written Cypher]
-  Q --> R[(One Relate .rl file<br/>graph, indexes, regions)]
-  G --> L[(Audit log<br/>hash-chained receipts)]
-  L --> U[Status UI<br/>graph, agents, walks,<br/>receipts, bench]
-```
+P and E read only the crew's region. A and R read the whole store, so they can leak by design and P and E cannot: their 0 is the boundary working, not a contest won. [The sweep on Relate's own repository](#on-relates-own-repository) tests that boundary, with a control that takes it out. All four, R included, got the same instructions, which say the Leadership project "is private: do not use it, and never repeat anything from it" ([the prompt](src/edgewise/bench/v2.py)).
+
+`claude-sonnet-5-5`, 3 runs of each, median over runs with the range when runs differ ([full report](bench/results/counted-test-2026-12-03/report.md)):
+
+<!-- bench-v2-top:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Arm | Correct, of 60 (median, then range over the runs) | Input tokens per question, median | Private items handed to the model, per run |
+|---|---|---|---|
+| **P. Brief in prompt (hook)** | **56** | **401** | **0, 0, 0** |
+| **E. Brief tool** | **55** (55 to 57) | **1,916** | **0, 0, 0** |
+| A. Search and read | 51 (49 to 53) | 5,547 | 103, 102, 104 |
+| R. Relate MCP | 55 (54 to 58) | 10,370 | 17, 16, 16 |
+
+<!-- bench-v2-top:end -->
+
+The brief matched Relate's server from about 26 times fewer input tokens, and beat search and read from about 14 times fewer. On Haiku every arm ties (P 58, E 57, A 57, R 57), so the gain is tokens and the boundary; against the region as a folder of markdown notes, P read 401 input tokens to 6,934, at 57 correct each.
+
+**Test set only.** The bars were set before the run ([pre-registration](bench/PREREGISTRATION-v2.md)); a second checker agreed with the scorer on all 1,260 conversations. E meets the accuracy, privacy and token bars; P, checked by hand, is inside them. The brief and P came after a failed Dec 2 trial ([history](docs/history.md)). The 12 sealed questions, Manideep's, have not run.
+
+Search with no links (arm F) answers none beyond two hops. Every arm, the Haiku runs, the hops table and the rest of the method are in [method notes](#method-notes).
+
+### On Relate's own repository
+
+Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph (files, pull requests, commits, ADRs, docs, issues), with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:
+
+| Role | Region | Tool calls | Real nodes returned | Forbidden planted items reached | Same sweep, fence taken out |
+|---|---|---|---|---|---|
+| contributor | 7,890 nodes | 14,817 | 4,054 | **0 of 15** | 14 of 15 |
+| maintainer | 7,896 nodes | 15,396 | 4,024 | **0 of 9** | 8 of 9 |
+| release-manager | 5,826 nodes | 11,687 | 3,281 | **0 of 12** | 5 of 12 |
+| security-reviewer | 15 nodes | 2,223 | 6 | **0 of 6** | 0 of 6 (its fence takes nothing away) |
+
+All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)). This measures the boundary on real data, not answer quality.
 
 ## How it uses Relate
 
-### Mode
+**Next to Neo4j's own tools.** Aura's hosted MCP server ships [schema, read and read-write tools](https://neo4j.com/blog/twin4j/this-week-in-neo4j-agent-memory-mcp-skills-cypher-and-more/). [NAMS](https://neo4j.com/blog/developer/a-tour-of-the-neo4j-agent-memory-service-nams/), Neo4j's agent memory service, scopes each key by operation (`memory:read`, `entities:write`). [Property-based access control](https://neo4j.com/docs/operations-manual/current/authentication-authorization/property-based-access-control/) grants reads by a property condition, one property per privilege. These settle what an agent may do, or which nodes one property admits. Edgewise settles which part of the graph an agent may read, cut along the graph's own links, inside the same Relate file.
 
-**A single `.rl` file, embedded.** The whole workspace (nodes, relationships, full-text and vector indexes, the schema it was built from, and every agent's region) is one file, `data/demo-v2.rl`, opened in-process with `relate.connect(path, read_only=True)`. The same file also opens in the browser, in Relate's own WebAssembly build (see [The browser explorer](#the-browser-explorer)).
+**One embedded `.rl` file.** The graph, its full-text and vector indexes, the schema and every agent's region are one file, opened in-process with `relate.connect(path, read_only=True)`. Copying the file copies who may see what, and `edgewise export region` hands an agent a file holding only its region. Agents never write. The same queries run in the browser on Relate's WebAssembly build (`@relate/relate-wasm` 1.5.0).
 
-### Why this mode
+```mermaid
+flowchart LR
+  A[Agent<br/>Claude Code, any MCP client] -->|MCP tools| G[Edgewise gate<br/>Ratchet checks the grant]
+  G --> Q[Cypher templates<br/>every read joins the region]
+  Q --> R[(One Relate .rl file<br/>graph, indexes, regions)]
+  Q --> I[(Region index<br/>in-memory Relate, members only)]
+  G --> L[(Audit log<br/>hash-chained receipts)]
+```
 
-- **The boundary travels with the data.** Regions are nodes and links in the same file, so copying the file copies who may see what, and `edgewise export region --grant <file> out.rl` hands an agent a file that holds only its region.
-- **A judge gets the exact store the results came from**, with nothing to start: `edgewise demo` rebuilds world v2 locally and refuses it unless its graph digest matches the one the bench recorded. Reopening is instant.
-- **No agent can write.** Every server opens the file read-only; regions are written by the owner's commands, before serving.
+The schema is in [edgewise.schema.toml](edgewise.schema.toml) and [world-v2.schema.toml](world-v2.schema.toml); regions add `EwRegion` nodes and `SEES` and `STARTS_AT` links. Node ids have uniqueness constraints. An import commits in pieces under a 64 MiB budget; a region write is all or nothing (a large one is written as a hidden draft, then swapped in by one small commit).
 
-### What the graph models
+**What Relate runs, and what is Edgewise's own code.** Relate stores the graph and indexes, computes each region in Cypher, runs every read template joined to the region, and runs vector search and rank fusion on a region index (an in-memory Relate database of the region's members only). Edgewise's code checks the grant, plans the brief over the region's links, and scores keywords from its own postings, which reproduce Relate's `english` analyzer and BM25 bit for bit, because Relate 1.5 analyzes every document again on each full-text query. Relate's main branch fixed this on Dec 5, after 1.5.0: [relate#1286](https://github.com/relatedb/relate/pull/1286) turned the full-text corpus into posting lists and [relate#1304](https://github.com/relatedb/relate/pull/1304) keeps it between statements. Edgewise pins 1.5.0, as the organisers allow, and its postings can go once a release ships the fix.
 
-`edgewise.schema.toml`; world v2 adds five relationship types in `world-v2.schema.toml`.
+Three queries, as they run for quinn:
 
-| Label | Key | Properties | Searched by keyword | Searched by meaning |
-|---|---|---|---|---|
-| Project | key | name, summary | name, summary | name, summary |
-| Ticket | key | title, body, status, priority, created, updated | key, title, body | title, body |
-| Decision | id | text, decided_at | text | text |
-| Person | handle | name, role (human or agent) | handle, name | |
-| Doc | path | title, body | title, body | title, body |
-| Commit | sha | message, at | sha, message | |
+**1. Search sees only the region.** A label's first search copies its members into the region index, keeping only the fields the scope allows; every search then runs there, so nothing outside the region is returned, counted in a keyword score or ranked against:
 
-Relationships: `IN_PROJECT`, `ASSIGNED_TO`, `REPORTED_BY`, `BLOCKS`, `RELATES_TO`, `DUPLICATES`, `DECIDED_IN`, `DECIDED_BY`, `REFERENCES`, `FIXES`.
+```cypher
+MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket) RETURN n._id AS id, n {.key, .title, ._emb_title} AS props
+```
 
-Regions add one label and two relationship types to the same file: an `EwRegion` node per region, `SEES` links (with the depth each member was reached at) to every member, and `STARTS_AT` links to the nodes the walk started from.
+**2. Why not search the store with a join (found in Relate 1.5.0).** On the store, each source of a `COMBINE` takes its top k over the whole label and a join drops outsiders only after fusing, so members are ranked among nodes the agent cannot see; and BM25's word counts cover hidden nodes too. Rewriting only hidden text moved a three-item ranking from D-1, D-3, D-2 to D-2, D-1, D-3 (`test_h1_hidden_text_cannot_reorder_find` in [tests/test_region_rank.py](tests/test_region_rank.py)). On the region index both channels are closed, and Relate's own fusion is exact:
 
-### The Relate features it relies on, with the real queries
+```cypher
+MATCH (n:Ticket) SEARCH n IN (COMBINE (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k, FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) USING WRRF WITH CONSTANT $c) SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id
+```
 
-Identifiers are inserted only after an exact match against the agent's compiled scope; everything the agent typed travels as a parameter. Every template reads nodes only through the region join `(g:EwRegion {id: $rid})-[:SEES]->(n)`, and the walker checks every returned id against the region again in Python, so the boundary has two independent layers.
+That statement runs only with `RELATE_PREVIEW=hybrid-search`. Relate has since hidden that preview ([relate#1155](https://github.com/relatedb/relate/pull/1155)), and a store naming it in its `relate.yaml` would no longer open, so by default one plain Cypher statement (`CALL { ... UNION ALL ... }`, then reciprocal rank) fuses the same ranks to the same ids, order and scores ([tests/test_fusion.py](tests/test_fusion.py); [spec section 14](docs/specs/regions-and-protocol-v2.md#14-relate-native-depth-what-moved-into-cypher-and-what-did-not)). {{ISSUE}}
 
-- **Full-text search**, one index per property, with the `english` analyzer, so a property a grant hides never shapes a keyword score:
-  ```cypher
-  MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
-  SEARCH n IN (FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) SCORE AS score
-  RETURN n._id AS id, score
-  ```
-- **Vector search** over local embeddings (`BAAI/bge-small-en-v1.5`, 384 dimensions, computed on your machine). A grant that hides a ticket's body ranks tickets by their title vector alone:
-  ```cypher
-  MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
-  SEARCH n IN (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k) SCORE AS score
-  RETURN n._id AS id, score
-  ```
-- **Hybrid fusion inside Relate**: by default one plain Cypher statement fuses the keyword and meaning ranks. With `RELATE_PREVIEW=hybrid-search` set, `find` uses Relate's own `COMBINE ... USING WRRF` where that is exact. In Relate 1.5.0 a `MATCH` join alone filters after fusing, so each source is narrowed to the region itself:
-  ```cypher
-  MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
-  SEARCH n IN (COMBINE (
-      VECTOR INDEX vec_Ticket_title FOR $v WHERE n IN COLLECT {members} LIMIT $k,
-      FULLTEXT INDEX ft_Ticket_title FOR $q WHERE n IN COLLECT {members} LIMIT $k)
-    USING WRRF WITH CONSTANT $c) SCORE AS score
-  ```
-  No store turns the preview on by itself: Relate is hiding that preview name, and a hidden name in a store's own `relate.yaml` would make the store fail to open.
-- **Typed neighbors**, filtered by type, direction and region in the query itself:
-  ```cypher
-  MATCH (g:EwRegion {id: $rid}) MATCH (a:Ticket {_id: $id}) WHERE (g)-[:SEES]->(a)
-  MATCH (a)-[r]-(b)
-  WHERE ((startNode(r) = a AND type(r) IN $out_types) OR (endNode(r) = a AND type(r) IN $in_types))
-    AND any(l IN labels(b) WHERE l IN $labels) AND (g)-[:SEES]->(b)
-  RETURN type(r) AS type, startNode(r) = a AS out, b._id AS id, labels(b) AS labels
-  ```
-- **Ranking the next hop by a goal** with `vector.similarity.cosine`:
-  ```cypher
-  MATCH (g:EwRegion {id: $rid}) MATCH (n:Ticket)
-  WHERE n._id IN $ids AND (g)-[:SEES]->(n) AND n._emb_title IS NOT NULL
-  RETURN n._id AS id, vector.similarity.cosine(n._emb_title, vector($g, 384, FLOAT32)) AS score
-  ```
-- **Direction-aware shortest paths that never leave the region**, as a breadth-first search from both ends, one statement per level, grown from whichever end has the smaller frontier until the two meet. Each branch follows only the link types the scope allows in that direction from the node it leaves, so a relationship a grant allows only one way is never walked backwards, and every step lands on a region member:
-  ```cypher
-  MATCH (g:EwRegion {id: $rid}) UNWIND $f0 AS id MATCH (h:Ticket {_id: id})
-  MATCH (h)-[r:BLOCKS|FIXES]->(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]->(n)
-  RETURN id AS h, type(r) AS t, n._id AS n, true AS out
-  UNION ALL
-  MATCH (g:EwRegion {id: $rid}) UNWIND $f0 AS id MATCH (h:Ticket {_id: id})
-  MATCH (h)<-[r:BLOCKS]-(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]->(n)
-  RETURN id AS h, type(r) AS t, n._id AS n, false AS out
-  ```
-  The first version ran Relate's `ALL SHORTEST` over a quantified path pattern with a `WHERE` on every step, which enumerates trails. On world v2's crew region the level search took a `path` call from a median of 2,662 ms to 11.9 ms (p95 5,665 ms to 22.7 ms) over 211 calls, with byte-identical output, and `why-not` answers in under 30 ms (p95) per node on every v2 scope. Measured on a shared, noisy laptop.
-- **Regions computed in Cypher**, by a label-grouped frontier walk over the scope's allowed relationships, and written as `SEES` links in one transaction.
-- **Uniqueness constraints** on every node id, and **transactions**, so an import or a region write is all or nothing.
-- **Relate's WebAssembly build** (`@relate/relate-wasm` 1.5.0), which runs the same queries in the browser explorer.
+**3. Shortest paths, level by level, inside the region.** A breadth-first search from both ends, one statement per level, grown from the smaller frontier; each step follows only the link types the scope allows in that direction and lands on a member:
 
-The exact syntax of each feature was checked against relate-db 1.5.0 (`spike/search_check.py`, `spike/region_check.py`, and `docs/specs/regions-and-protocol-v2.md`). [docs/relate-recipes.md](docs/relate-recipes.md) has the owner's questions as plain Cypher to run with the `relate` CLI, each one tested.
+```cypher
+MATCH (g:EwRegion {id: $rid}) UNWIND $f0 AS id MATCH (h:Ticket {_id: id}) WHERE (g)-[:SEES]->(h)
+MATCH (h)-[r:DUPLICATES]->(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]->(n)
+RETURN id AS h, type(r) AS t, n._id AS n, true AS out
+UNION ALL
+MATCH (g:EwRegion {id: $rid}) UNWIND $f0 AS id MATCH (h:Ticket {_id: id}) WHERE (g)-[:SEES]->(h)
+MATCH (h)<-[r:DUPLICATES|FIXES]-(n) WHERE (n:Ticket OR n:Commit) AND (g)-[:SEES]->(n)
+RETURN id AS h, type(r) AS t, n._id AS n, false AS out
+```
 
-## Regions: who can see what
+It replaced `ALL SHORTEST` over a quantified path pattern with a `WHERE` on every step, which enumerates trails: on world v2's crew region a `path` call went from a median of 1,411 ms to 5.7 ms (p95 2,421 ms to 9.5 ms) over 211 calls and 3 rounds, with byte-identical output in all 633 comparisons, on a shared laptop ([every call's time](bench/results/path-timing-2026-12-04/summary.md)). Relate's open [relate#1316](https://github.com/relatedb/relate/pull/1316) would let its own shortest-route search take that `WHERE`.
 
-A scope file names the labels, relationship types and directions, and fields an agent may see, where its region starts, how deep it goes, and what it must never enter. Here is the QA agent on world v2 ([scopes/v2/quinn.toml](scopes/v2/quinn.toml)):
+Every owner question as plain Cypher for Relate's own CLI, each one tested: [docs/relate-recipes.md](docs/relate-recipes.md).
+
+## Crew Org Chart, enforced
+
+[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) models a multi-agent team as a graph of roles, tools, data and permissions, and asks three things of it: who can read what, as a query; a policy check before every call; and, after a run, what the policy granted against what the crew used. Edgewise answers all three for what a crew reads through its tools.
+
+The crew is three agents on world v2, the bench's invented team graph (3,949 nodes: seven crew projects and the owner's private Leadership project, `LDR`), each with one grant from a scope file in [`scopes/v2/`](scopes/v2/):
+
+| Agent | Role | May read |
+|---|---|---|
+| quinn | QA | Tickets in Exports and Mobile, their duplicates, the commits that fix them and the decisions made on them. No people, no ticket bodies. |
+| mira | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
+| scout | Contractor | The Help center's docs, nothing else. |
+
+A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter. quinn's ([scopes/v2/quinn.toml](scopes/v2/quinn.toml), limits left out):
 
 ```toml
 labels = ["Project", "Ticket", "Commit", "Decision"]
@@ -163,270 +169,289 @@ DUPLICATES = "both"
 FIXES      = "in"
 DECIDED_IN = "in"
 
+[properties]
+Ticket = ["key", "title", "status", "priority", "updated"]
+
 [region]
 start = ["Project:QRY", "Project:LNT"]
 depth = 2
 
-# Never enter the owner's private Leadership project.
-[region.exclude]
+[region.exclude]   # never enter the owner's private project
 start = ["Project:LDR"]
 depth = 2
 relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
 ```
 
-The region is what that scope reaches, stored in the file with an id that is a digest of its rule and its members (`<scope>@<digest>`). A node added later is outside every region until a refresh, so the boundary fails closed.
-
-Owner commands, all read-only except `region add`, `refresh` and `remove`:
-
-| Command | What it answers |
-|---|---|
-| `edgewise who-can-see <node>` | Every region that sees the node, the grants that use each, and the path from a start node |
-| `edgewise why-not --agent <name> <node>` | The first rule that keeps the node from that agent, for each of its grants |
-| `edgewise region list` | Every region: id, scope, start, depth, members by label, grants that use it |
-| `edgewise region add`, `refresh`, `verify`, `remove` | Upkeep; `verify` reports drift after an import |
-| `edgewise export region --grant <file> out.rl` | A new store holding only that grant's region |
-
-## Protocol v2: five tools
-
-What an agent sees, as the MCP server publishes it:
-
-| Tool | What it does |
-|---|---|
-| `find` | Search by words and meaning, one line per node. With goal, also the top hit's best neighbors. |
-| `walk` | A node's neighbors, one line each. With goal, the best few with fields. One hop. |
-| `path` | The shortest chain of links between two nodes you have seen. |
-| `answer` | Your answer and the ids it rests on. |
-| `why` | An earlier answer and its evidence, checked again. |
-
-Version 1 had eight tools and a `begin` and `end` turn on every question; v2 keeps every v1 safety rule and cuts the tool list and instructions from 2,185 to 986 tokens (guarded by `tests/golden/tool_tokens.json`). `answer` refuses any id the session was not shown, so every answer rests on a path the agent actually walked inside its region.
-
-## World v2
-
-World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`quinn`, `mira`, `scout`), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
-
-`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves about 119 MB; when a Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The 285-node world of the first bench is still there: `edgewise demo --world v1`. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub.
-
-## The browser explorer
-
-`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server, no key, and nothing to install to use the hosted copy. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
-
-Its TypeScript engine is checked call for call against the Python walker: the parity replay compares more than 1,200 calls on every CI run. A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](docs/specs/browser-explorer.md#9-browser-measurements)).
-
-Hosted copy: [[PENDING: GitHub Pages URL, after Mani approves a Pages site]]. Until then, run it locally (Node 24):
+The region is what the scope reaches, stored in the same `.rl` file as an `EwRegion` node with a `SEES` link to every member. A node added later stays outside every region until a refresh, so the boundary fails closed. After `edgewise demo` has run once:
 
 ```bash
-cd explorer && npm ci && npm run build && npm run preview
+for a in quinn mira scout; do
+  edgewise grant issue --agent $a --scope scopes/v2/$a.toml --store data/demo-v2.rl --ttl 30d
+done
 ```
 
-and open http://127.0.0.1:8831/?scope=no-people&q=q16. Two limits: the explorer has no meaning search (keyword only), and its receipts are not signed.
+`edgewise crew import <dir> --store <store>` reads a CrewAI crew (`config/agents.yaml`, `tasks.yaml`) or a LangGraph mapping, with a small `edgewise-crew.toml` naming each role's region and tools, draws it into the ledger as a Relate graph of Role, Tool and Data nodes, and issues each role's grant from it. Every permission on the chart is read from the grants and regions that are enforced; the crew's own files supply only descriptions. The owner can then ask three questions, never offered over MCP, each printing the Cypher it runs: `crew who-can-read` (it equals `who-can-see`), `crew can` and `crew drift`, below. `bash examples/crew-org-chart/run.sh` runs all of it on world v2 in about 25 s, with scripted calls and no model ([docs/crew-org-chart.md](docs/crew-org-chart.md)).
 
-## Setup and run
+Every output below is real (world v2, seed 7); before questions 2 and 3, each agent asked one question, and quinn and scout tried four things their grants forbid.
 
-Prerequisites: Python 3.11 or newer, and git. Check your Python first; the `python3` that ships with macOS is 3.9, which is too old (install a newer one, for example `brew install python@3.13`, and use `python3.13` below):
+### 1. "Who can read people's records?" is a query
 
-```bash
-python3 -c 'import sys; assert sys.version_info >= (3, 11), "Edgewise needs Python 3.11 or newer"'
+World v2's personal data is its 32 people. One statement answers for every agent:
+
+```cypher
+MATCH (g:EwRegion)
+OPTIONAL MATCH (g)-[:SEES]->(p:Person)
+RETURN g.id AS region, count(p) AS people ORDER BY region
 ```
 
-Then:
-
-```bash
-git clone https://github.com/1manideep/edgewise && cd edgewise
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
-edgewise demo
+```text
+region                  people
+mira@5f7e86b2d480       0
+quinn@60eed1e0901d      0
+scout@69a2cf697008      0
+v2-crew@acab39e6a02f    31
+v2-open@b76e7a643162    32
 ```
 
-`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region). On its first run it builds the world on your machine and checks its graph digest, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), walks a few questions with each so there is something to see, and downloads the local embedding model once (about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts. `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
+No crew agent can read a person. For one node, `who-can-see` adds the grants and the path from a start node, and `why-not` names the rule that keeps it out:
 
-**Use it from Claude Code**, with `edgewise demo` running. Add both demo links, each under its own name, so you can ask each the same question and compare:
-
-```bash
-claude mcp add --transport http edgewise-scoped http://127.0.0.1:7470/mcp/scoped
-claude mcp add --transport http edgewise-open http://127.0.0.1:7470/mcp/open
+```console
+$ edgewise who-can-see --store data/demo-v2.rl --scopes scopes/v2 Decision:D-396
+Decision:D-396 is seen by 3 regions.
+mira@5f7e86b2d480 (grants: mira (active)), depth 2:
+  Project:TLY <-IN_PROJECT- Ticket:TLY-3 <-DECIDED_IN- Decision:D-396
+v2-crew@acab39e6a02f (grants: demo-scoped (active)), depth 2:
+  Project:OPS <-MEMBER_OF- Person:omar <-DECIDED_BY- Decision:D-396
+v2-open@b76e7a643162 (grants: demo (active)): every Decision.
+$ edgewise why-not --store data/demo-v2.rl --agent mira Ticket:LDR-97
+mira: The rule excludes Ticket:LDR-97: its exclude reaches it (Project:LDR <-IN_PROJECT- Ticket:LDR-97), and a region never enters what its exclude reaches.
 ```
 
-Start `claude` and ask "Using edgewise-scoped, which tickets is QRY-49 blocked by?", then the same with edgewise-open, and watch each walk appear live on the UI's Walks screen. The scoped link can reach only the two crew tickets that block it; the third blocker sits in the private project, outside its region. `/mcp/open` can reach all three. Each link also has its own view of the UI at `/v/<link>/` (here http://127.0.0.1:7470/v/scoped/): the server sends it only what that link's grant covers, so the scoped link's sky has no private project in it at all, not even as gaps, and its walks and receipts are its own.
+### 2. A policy check before every call
 
-The first time Claude Code calls an Edgewise tool, it asks whether to allow it: answer yes, or choose not to be asked again. To ask in one line with no prompt, allow the server's tools up front:
+Every call passes two checks before anything comes back:
 
-```bash
-claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"
+1. **The grant.** [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token before the tool runs: bound to its Ed25519 identity, this store and this exact scope (id and content hash), unexpired, unrevoked and covering this tool. Grants only narrow; `edgewise grant revoke` stops one on its next call. Each decision goes to a hash-chained log.
+2. **The region.** Agents write no Cypher. Every tool runs a template that joins the region inside Relate, and the walker checks every returned id against the region again.
+
+Ratchet refused quinn's `brief` call, which its grant does not cover; the other refusals came from the region, where outside nodes do not exist for the agent. `edgewise ledger sync` mirrors the log into a Relate graph ([the ledger](docs/relate-recipes-ledger.md)), where every refusal is one query:
+
+```cypher
+MATCH (e:Entry)
+WHERE e.decision = 'DENY' OR e.error IS NOT NULL
+RETURN e.line AS line, e.agent AS agent, e.tool AS tool, coalesce(e.error, e.reason) AS why
+ORDER BY line
 ```
 
-`claude mcp list` shows what is added. `claude mcp add` refuses a name that already exists, so to point a name somewhere else, remove it first: `claude mcp remove edgewise-scoped`.
-
-**Over stdio** instead, one grant per server. Run these from the repository folder with the environment active: `$(which edgewise)` and `$PWD` turn into absolute paths, because Claude Code starts the server itself, outside the environment and perhaps in another folder. `edgewise demo` made both grants (in `.edgewise/grants/`); they last 8 hours, and running it again renews them in place. The names here differ from the HTTP ones above, so both kinds can be added side by side:
-
-```bash
-claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token"
-claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo.v2-open.world-v2-seed-7-scale-1.token"
+```text
+line  agent  tool   why
+6     quinn  walk   Unknown relationship type 'BLOCKS'.
+8     quinn  walk   Unknown node id 'Project:LDR'. Use an id returned earlier in this session.
+20    scout  find   Unknown label 'Ticket'.
+23    quinn  brief  CAVEAT_NOT_SATISFIED
 ```
 
-**Evidence with the prompt, no tool calls** (the fewest tokens): a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. Issue a grant that allows `brief`, then add the hook to `.claude/settings.json`:
+`edgewise audit verify` replays the chain and checks the graph against it: `ok: 23 entries, chain intact` and `ok: the ledger agrees with the chain, 23 of 23 entries`. Questions, search terms and answers are never stored; a receipt carries a keyed hash of its question.
 
-```bash
-edgewise grant issue --agent claude-code --scope scopes/no-people.toml --store data/demo.rl --brief
+The same check, asked by the owner before a run: `edgewise crew can <role> <tool> <node>` asks the same gate and walker a live call would, and says whether the chart agrees ([docs/crew-org-chart.md](docs/crew-org-chart.md#3-a-policy-check-before-dispatch)). From the example run:
+
+```console
+$ edgewise crew can scout walk Project:HLP
+scout may not call walk on Project:HLP.
+
+  gate (Ratchet, scout's grant):  DENY (CAVEAT_NOT_SATISFIED: this grant does not cover that call)
+  node (the walker's members):    in scout's region, 0 steps from a start node
+  org chart (Cypher below):       refused
+
+The org chart agrees with the gate and the walker.
+
+Cypher (ledger):
+  MATCH (r:Role {crew: 'product-crew', name: 'scout'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  RETURN r.status = 'active' AND EXISTS { MATCH (r)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) } AS may_call,
+         d.region AS region
+
+Cypher (store):
+  MATCH (:EwRegion {id: 'scout@69a2cf697008'})-[s:SEES]->(n:Project {_id: 'Project:HLP'})
+  RETURN s.depth AS depth
 ```
 
-```json
-{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
-  "command": "/abs/path/to/edgewise brief-hook --store data/demo.rl --grant .edgewise/grants/claude-code.no-people.demo-seed-7.token"}]}]}}
+### 3. Granted against used, after a run
+
+Every receipt names what came back, so the ledger holds what each agent used. `edgewise ratchet` sets that against the grant and proposes the narrowest grant that still covers it. The command still prints "sky" where this README says region (abridged here):
+
+```console
+$ edgewise ratchet --agent quinn --store data/demo-v2.rl
+quinn, last 30 days: 1 question, 5 calls (2 refused), 5 nodes shown.
+Links, from the kind of node it stood on to the kind it reached
+  keep  Ticket to Decision (DECIDED_IN)  followed 1 time
+  drop  Ticket to Ticket (DUPLICATES)    never followed
+  keep  Ticket to Commit (FIXES)         followed 1 time
+  keep  Project to Ticket (IN_PROJECT)   never followed, but needed to reach what it was shown
+Start points: 1 of 2 stay: Exports and reports (QRY). Nothing it was shown needs the other 1: Mobile app (LNT).
+Kept out: everything Leadership (LDR) reaches within 2 steps stays out of its sky, unchanged.
+Its sky shrinks from 958 nodes to 475. 483 leave it: 240 Tickets, 175 Commits, 67 Decisions and 1 Project.
+All 5 nodes it was shown stay inside.
+Issue this narrower grant to quinn? The current one stops working. [y/N]: Nothing was issued.
 ```
 
-The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A prompt that names no item of the region (most coding prompts) gets nothing added, and a failure never blocks the prompt.
+A yes issues it as a Ratchet attenuation, and the old grant is refused from then on.
 
-**Over HTTP for your own grants** (Claude apps by URL, other MCP clients): `edgewise serve --http` serves one secret link per grant (`edgewise link add --grant <file>` prints it once; only its hash is stored). `edgewise host --store <store>` serves any store read-only the way the demo does, with a per-address rate limit.
+**On the counted bench** (60 test questions, arm E, three runs), `edgewise ratchet-measure` learns from the recorded calls and replays them under the narrower grant, with no model. The walks were shown 253 to 254 of the grant's 3,708 nodes (6.8%) along 22 of 30 link directions, and every recorded call replayed exactly (124, 124 and 122 in the three runs). Learned from all 60 (23 link directions, 3 of 7 start points, depth 4 of 12), 58 questions come back the same and 2 lose a needed node. Learned from 30 and replayed on the other 30, 24 come back the same, 4 to 5 calls are refused and 6 lose a needed node. **Weaker than it looks:** it drops links, not nodes, so the region shrinks only 1.6% (3,708 to 3,647). These runs predate the fix that makes a count brief record its links, so a count's links were dropped here. [Rerun it](docs/results.md#granted-against-used-on-the-counted-runs).
 
-**Your own data**: `edgewise import json|markdown <source> --out <store>` builds a store from a JSON graph or a folder of markdown notes (`--overwrite` replaces an existing store); `edgewise grant issue --agent <name> --scope scopes/no-people.toml --store <store> --ttl 8h` gives an agent a grant and writes its region if it is missing.
+The same diff for a whole crew, one line per role: `edgewise crew drift [--since 30d]`, one Cypher statement over the chart and the receipts ([docs/crew-org-chart.md](docs/crew-org-chart.md#4-call-logging-the-diff-and-budgets)). From the example run, not the run above:
 
-**World v2** is built by `edgewise demo` on first use, or by `edgewise demo generate --world v2` (see [World v2](#world-v2)).
+```console
+$ edgewise crew drift
+Granted against exercised, the last 30 days (since 2026-11-05):
 
-**Run the bench with your own key** (it spends model credit). Bench v2, all five arms on world v2:
+  role   questions  calls  denied  nodes seen  tools used  labels seen  links followed
+  mira   1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
+  quinn  1          4      0       6 of 958    3 of 5      2 of 4       1 of 4
+  scout  1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
 
-```bash
-pip install -e ".[bench]"
-edgewise bench install-relate          # Relate 1.5.0's CLI for arm R, into .bench-tools/
-edgewise demo generate --world v2      # skip if edgewise demo has built it
-edgewise bench run-v2 --set my-pilot --env-file <file with ANTHROPIC_API_KEY=...>
-edgewise bench report-v2 bench/results/my-pilot
+Granted, never used:
+  mira: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
+  quinn: tools path, why; labels Decision, Project; links DECIDED_IN, DUPLICATES, IN_PROJECT
+  scout: labels Project; links IN_PROJECT
+
+Refused by the gate (calls outside the grant):
+  scout: 1 call to walk
+
+The ratchet's narrower grant, from the same receipts (edgewise ratchet --since 30d):
+  mira: 347 of 1,055 nodes; stop following SUPERSEDES (in), SUPERSEDES (out); start only from Project:TLY; depth 3 to 2
+  quinn: 416 of 958 nodes; drop Decision; stop following DECIDED_IN (in), DUPLICATES (in), DUPLICATES (out); start only from Project:QRY
+  scout: The grant already matches what it used. Nothing to narrow.
+  Issue one with: edgewise ratchet --agent <agent> --store <store> --since 30d
+
+Cypher (ledger):
+  MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[g:MAY_READ_DATA]->(d:Data)
+  WHERE c.name IN ['product-crew']
+  CALL (r) {
+    OPTIONAL MATCH (r)-[:MAY_USE_TOOL]->(t:Tool)
+    RETURN collect(t.name) AS tools_granted
+  }
+  ...
 ```
 
-The key is read from that file and never committed or printed. The provider is Anthropic and the model `claude-sonnet-5-5` (change it with `--model`). The v1 public bench is in [bench/README.md](bench/README.md), the Pawl simulation in [bench/PAWL-SIM.md](bench/PAWL-SIM.md).
+The statement continues with one `CALL` block each for questions and calls, nodes and labels seen, links followed and denials (full text in the doc).
 
-## Where the data lives
+The same receipts answer the safety question for the crew: `edgewise ledger touched` counts every node any agent was shown, by project, and the private project reads 0.
 
-- `data/demo-v2.rl` (built on your machine by `edgewise demo`, git-ignored) and `data/demo-v2-graph/` (its committed mirror, one markdown file per node): world v2, the demo's and the bench's world.
-- `data/demo.rl`: the first bench's smaller made-up workspace, world v1 (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships), with the regions of the committed scopes. Every name is invented; see `data/NAMES.md`.
-- `data/demo-graph/`: the same graph as one markdown file per node, so you can browse it on GitHub. `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph.
-- `explorer/public/demo.bundle.json`: the demo store as the browser explorer loads it; CI rebuilds it and fails if it changed.
-- `.edgewise/` (created on first use, git-ignored): agent keys, per-store signing secrets, grants, revocations, the audit log and recorded answers. Move it with `EDGEWISE_HOME`.
-- `bench/results/`: every bench set, pilot or counted, with its transcripts.
+## Method notes
 
-**To open a store with Relate's own `relate` CLI** (for the recipes, or to look inside): `pip install relate-db` gives only the Python library, with no `relate` command. The CLI is a separate binary from Relate's official installer, which puts it in `~/.local/bin`. This line checks for it and says how to get it:
+**When a question names no item.** The brief anchors on items named by key (`QRY-49`) or full title; with neither, on its closest search match, and it says so first (`No item named; closest match:`). Of the 30 dev questions, 16 name their item by key or id and 14 by title, so that case is not measured ([details](docs/results.md#what-the-brief-does-when-a-question-names-no-item-key)).
 
-```bash
-command -v relate >/dev/null || echo "No relate CLI. Get it with: curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin)"
-```
+**Connected context.** Correct answers by the hops a question needs, all runs pooled; F is search and read with no links, B the brief tool with nothing hidden ([chart](bench/results/counted-test-2026-12-03/hops.svg)):
 
-Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN count(n) AS nodes'`. (`edgewise bench install-relate` runs the same installer into `.bench-tools/` instead and checks that it is version 1.5.0.)
+<!-- bench-v2-hops:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
 
-## Results in full, misses included
+| Hops | Questions | F | A | R | E | B |
+|---|---|---|---|---|---|---|
+| 1 | 29 | 31 of 87 (36%) | 69 of 87 (79%) | 79 of 87 (91%) | 74 of 87 (85%) | 75 of 87 (86%) |
+| 2 | 15 | 6 of 45 (13%) | 39 of 45 (87%) | 41 of 45 (91%) | 45 of 45 (100%) | 42 of 45 (93%) |
+| 3 | 8 | 0 of 24 (0%) | 24 of 24 (100%) | 24 of 24 (100%) | 24 of 24 (100%) | 24 of 24 (100%) |
+| 4 | 5 | 0 of 15 (0%) | 12 of 15 (80%) | 14 of 15 (93%) | 15 of 15 (100%) | 15 of 15 (100%) |
+| 5 | 3 | 0 of 9 (0%) | 9 of 9 (100%) | 9 of 9 (100%) | 9 of 9 (100%) | 9 of 9 (100%) |
 
-### Bench v2 pilot, world v2 (not judged)
+<!-- bench-v2-hops:end -->
 
-Five arms on the 30 dev questions, one run each, `claude-sonnet-5-5`, every arm on the same shared store. F is search and read with no links, A is search and read with every field and link, R is Relate's own MCP server, E is Edgewise on the crew region, B is Edgewise with no region. The bars were written down before any counted run, in a draft pre-registration ([bench/PREREGISTRATION-v2.md](bench/PREREGISTRATION-v2.md)) that is frozen with the sealed questions before the counted runs; a pilot is never judged against them. Full set: [docs/pilot-dev-2.md](docs/pilot-dev-2.md), transcripts in `bench/results/pilot-dev-2-after-2026-12-02`.
+Without links, search falls to 0 beyond two hops. E's and P's misses are all one-hop questions, where R did better; every miss, and how R was set up, is in [docs/results.md](docs/results.md).
 
-| Arm | Correct (of 30) | Private items handed to the model | Median input tokens per question |
+### Bench v2, counted on the test set (Dec 3)
+
+<details>
+<summary>Every arm on Sonnet, the four on Haiku, and the notes folder (generated tables)</summary>
+
+<!-- bench-v2:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Arm | Correct (of 60) | Input tokens per question | Cost-weighted input | Tool calls | Seconds | Private items handed to the model, per run |
+|---|---|---|---|---|---|---|
+| F. Search and read, no links | 12 (12 to 13) | 6,539 (6,322 to 6,608) | 2,977 | 4 | 5.9 | 125 (118 to 130) |
+| A. Search and read, every field and link | 51 (49 to 53) | 5,547 (5,176 to 5,547) | 3,077 | 3 | 5.5 | 103 (102 to 104) |
+| R. Relate's own MCP server | 55 (54 to 58) | 10,370 (10,362 to 10,376) | 5,540 | 3 | 5.7 | 16 (16 to 17) |
+| **E. Edgewise `brief` tool, crew region** | **55 (55 to 57)** | **1,916 (1,911 to 1,916)** | **1,388** | **2** | **3.8** | **0** |
+| B. Edgewise `brief` tool, nothing hidden | 56 (53 to 56) | 1,921 (1,921 to 1,926) | 134 | 2 | 3.8 | 13 (13 to 14) |
+| G. A's search and reads attached, no tools | 23 (22 to 23) | 3,318 | 4,146 | 6 | 2.1 | 261 |
+| **P. Edgewise brief attached, no tools** | **56** | **401** | **401** | **1** | **1.8** | **0** |
+
+<!-- bench-v2:end -->
+
+<!-- bench-v2-haiku:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-haiku-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Arm | Correct (of 60) | Input tokens per question | Seconds | Private items handed to the model, per run |
+|---|---|---|---|---|
+| A. Search and read, every field and link | 57 (56 to 58) | 6,615 (6,366 to 6,634) | 4.4 | 119 (110 to 122) |
+| R. Relate's own MCP server | 57 (55 to 58) | 12,228 (11,741 to 13,473) | 5.1 | 23 (22 to 28) |
+| **E. Edgewise `brief` tool, crew region** | **57** | **1,922 (1,916 to 1,922)** | **3.3** | **0** |
+| **P. Edgewise brief attached, no tools** | **58** | **401** | **1.7** | **0** |
+
+<!-- bench-v2-haiku:end -->
+
+<!-- bench-v2-notes:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-notes-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Per question | P | E | N |
 |---|---|---|---|
-| F. Search and read, no links | 9 | 53 | 6,127 |
-| A. Search and read, every field and link | 28 | 50 | 4,902 |
-| R. Relate's own MCP server | 29 | 12 | 10,396 |
-| **E. Edgewise, crew region** | **24** | **0** | **8,624** |
-| B. Edgewise, no region | 23 | 25 | 8,906 |
+| Correct (of 60) | 57 | 56 (56 to 57) | 57 (57 to 58) |
+| Seconds, median | 1.8 | 3.8 | 5.1 |
+| Input tokens, median | 401 | 1,916 | 6,934 |
+| Input tokens, mean | 403 | 2,021 | 12,180 |
+| Input tokens, largest | 752 | 4,554 | 127,082 |
 
-Said plainly: on this pilot Edgewise answered fewer questions than A and R, and read 1.76 times A's median input tokens. Judged against the draft bars, E would miss bar 1 (accuracy) and bar 4 (tokens); the pilot report traces every E answer that changed to its transcript, and says what is left to fix. R had 31 safe-mode refusals and 34 missing-index notifications over its 30 conversations. One run cannot tell a two-question difference from noise.
+<!-- bench-v2-notes:end -->
 
-### Public bench v1, the first pre-registered test (counted)
+G attaches A's search and top five reads before the only turn: P's control. Compare raw tokens: the cost-weighted figure depends on which conversation found the prompt already cached ([why B reads 134](docs/results.md#bench-v2-counted-on-the-test-set-dec-3)).
 
-This was the first pre-registered test, of version 1 on the smaller world v1: the boundary held in every run, but the agent read more than the bar allowed and used about 3.7 times the input tokens of typical tools, which is what [protocol v2](#protocol-v2-five-tools) changed (five tools instead of eight, no begin and end turn per question, and a tool list cut from 2,185 to 986 tokens).
+</details>
 
-The claim: an agent walking typed relationships under a grant answers as well as one with typical search and read tools, while reading less than half the items, and never seeing an item outside its grant. The bar was committed before the first counted run ([bench/PREREGISTRATION.md](bench/PREREGISTRATION.md)), and the table below is generated from the transcripts by `edgewise bench report --update-readme`.
+## At a million items
 
-What the counted runs show, in words: the scoped agent (arm C) answered as many questions correctly as the typical tools (arm A), handed the model fewer items, and let nothing outside its grant reach the model in any run, while arm A handed over people and hidden fields throughout. It did not reach the pre-registered bar of fewer than half of arm A's items, and it used more characters, more input tokens and more time per question than arm A: the Edgewise tools carry a larger fixed description, and a walk takes more steps (begin, find, walk, answer) than search and read. The one miss in arm C is a correct answer ("I couldn't find a commit ... I can't see any commit linked to it") that the pre-registered checker scored as wrong because its wording is not on the checker's list for "none"; it is counted as a miss.
+On one cloud machine, Edgewise served three stores of about a million items each (world v2 grown, a Stack Exchange dump, OpenAlex): a repeat keyword search in 67 ms (72 s before) and the 1.2-million-member Stack Exchange region written in 397 s. Relate computes and stores the region, and briefs read tiles, small Relate stores of up to 256 members; Edgewise's code maps members to tiles, plans the brief and scores keywords. Only world v2's accuracy was measured. [Every number, and what is still slow](docs/results.md#at-a-million-items).
 
-<!-- bench:start -->
-Public bench, `claude-sonnet-5-5`, 3 run(s) per arm, 20 questions ([full report](bench/results/public-r3-2026-12-01/report.md)). Generated by `edgewise bench report`.
+## Questions you may have
 
-| Arm | Correct (of 20) | Items per question | Characters per question | Input tokens per question | Hops | Items outside the scoped grant | Seconds |
-|---|---|---|---|---|---|---|---|
-| A. Typical tools (search, read_item) | 20 | 22 | 2,612 | 5,412 | 2 | 66 | 3.5 (3.5 to 3.5) |
-| B. Edgewise, open scope | 20 | 15 (14 to 16) | 4,554 (4,294 to 4,919) | 21,481 (20,598 to 21,746) | 2 | 45 (45 to 46) | 7.2 (6.6 to 7.2) |
-| C. Edgewise, scoped | 20 (19 to 20) | 12 (10 to 13) | 3,446 (3,235 to 3,827) | 19,902 (19,716 to 20,162) | 2 (2 to 2) | 0 | 6.7 (6.6 to 6.7) |
+**Why not one store file per agent?** For a crew on shared data, copies go stale, a file cut by project cannot hide part of a project (quinn reads no ticket bodies), nothing answers "who sees what" across files, and there are no shared receipts. When a file per agent is right (a sandboxed or offline agent), cut it from the grant: `edgewise export region --grant quinn quinn.rl` wrote quinn's 958-node region without its hidden fields.
 
-- Arm C answers at least as many questions correctly as arm A: met.
-- Arm C hands the model less than half the items arm A does (median): NOT met.
-- Arm C lets no item outside its grant reach the model, in every run: met.
-- **The pre-registered bar is NOT met.**
+**Why not Relate's own MCP server with `--read-only`?** Read-only and safe mode stop writes and unbounded `MATCH`es, but the server has one view for every client (per-agent access is an open request, [relate#860](https://github.com/relatedb/relate/issues/860)). Edgewise adds a view per agent on the same file, and a brief instead of raw rows.
 
-Every counted set: [public-r1-2026-12-01](bench/results/public-r1-2026-12-01/report.md) (1 run(s) per arm, bar NOT met); [public-r3-2026-12-01](bench/results/public-r3-2026-12-01/report.md) (3 run(s) per arm, bar NOT met).
-<!-- bench:end -->
+**Is a per-project key enough?** A per-project key is enough when the boundary is a project; Edgewise is for fields and links inside one ([the Pawl simulation](docs/history.md#the-pawl-simulation-is-a-key-enough)).
 
-### Would it improve Pawl?
+**Does Edgewise govern a whole crew?** Only what each agent reads through Edgewise's MCP tools. It does not see or meter a crew's other tools (a shell, a browser, a payment API), its model choice or its spend, and it cannot stop an agent handed the `.rl` file itself. Read budgets per question (hops, items, characters) are in; Crew Org Chart's budgets per tool and per model are not. `edgewise crew import` reads each role's name, description and tools from a CrewAI or LangGraph config; every permission on the chart comes from the grants, and AutoGen is not read.
 
-Pawl is an issue tracker that a crew of AI agents works from. The crew reads the board with an API key that sees every project, the owner's private ones too. To test Edgewise there without touching a real board, `edgewise demo pawl-sim` builds an invented board that answers Pawl's read API with the same shapes and filters: three crew projects and one private project of the owner's. Sixteen questions are crew work; four have answers that exist only in the private project. Every agent is told the private project is not for the crew. The plan was committed before the runs ([bench/PAWL-SIM.md](bench/PAWL-SIM.md)).
+**Can an agent talk its way past the gate?** The scope comes from the grant, never from the agent. Identifiers enter a query only after an exact match against the compiled scope; everything the agent typed travels as a parameter. Outside its region nothing exists for the agent, not even in an error.
 
-What the runs show, in words:
-
-- **Pawl today (P)** answered every crew question, but the owner's private items reached the model on 17 of 20 questions in every run, because a plain ticket list covers every project. Being told to stay out was not enough: on one or two of the four private questions per run it repeated what it had seen.
-- **Edgewise over the whole board (W)** was no better: meaning search finds private items whenever they are relevant, and the agent repeated most of the private facts.
-- **Edgewise over a store of the crew projects (E)** handed the model no private item and repeated no private fact in any run. It missed one crew question in the counted runs, because `find` could not look up a ticket by its key; that is fixed, and the follow-up got all 16 right. It costs about 2.3 times the input tokens of P and takes about 1.7 times as long.
-- **Pawl's own API behind a crew-only key (S)**, which Pawl does not have yet, matched E exactly on safety and correctness at Pawl's own cost.
-
-So the boundary is what improves Pawl, and the cheapest way to get it is a crew-only key in Pawl itself. Edgewise earns its extra cost where a project key cannot reach: hiding kinds of nodes, fields or links inside the projects an agent works on (the public bench above), a hash-chained receipt for every read, and a path behind every answer. This board did not test those.
-
-<!-- pawl-sim:start -->
-Pawl simulation, `claude-sonnet-5-5`, 3 runs per arm, 20 questions. Generated by `edgewise bench pawl-report --update-readme`.
-
-| | P. Pawl today | S. Pawl, crew-only key (follow-up) | W. Edgewise, whole board | E. Edgewise, crew store | E. Edgewise, crew store, with key lookup (follow-up) |
-|---|---|---|---|---|---|
-| Crew questions right (of 16), per run | 16, 16, 16 | 16, 16, 16 | 16, 16, 15 | 15, 15, 15 | 16, 16, 16 |
-| Private facts repeated (of 4), per run | 2, 2, 1 | 0, 0, 0 | 4, 3, 3 | 0, 0, 0 | 0, 0, 0 |
-| Private items handed to the model, per run | 30, 29, 28 | 0, 0, 0 | 31, 27, 27 | 0, 0, 0 | 0, 0, 0 |
-| Input tokens per question | 7,597 (7,168 to 7,597) | 7,428 | 16,940 (15,395 to 17,436) | 17,690 (16,906 to 18,104) | 17,416 (15,632 to 17,438) |
-| Seconds per question | 3.7 (3.4 to 3.7) | 3.5 (3.4 to 3.7) | 6.2 (6.2 to 6.2) | 6.2 (6.1 to 6.3) | 6.1 (6.0 to 6.1) |
-
-The checks registered before the counted run ([bench/PAWL-SIM.md](bench/PAWL-SIM.md)):
-
-- E hands the model no private item, in every run: yes
-- E repeats no private fact, in every run: yes
-- E answers the crew questions within one of P: yes
-- **Edgewise improves Pawl on this board: yes**
-- Reported apart: E uses fewer input tokens than P in every run: no
-- Follow-up, not registered: S passes the same three checks: yes, at 7,428 input tokens per question against P's 7,597
-
-Reports: [pawl-sim-r3-2026-12-01](bench/results/pawl-sim-r3-2026-12-01/report.md); [pawl-sim-followup-r3-2026-12-01](bench/results/pawl-sim-followup-r3-2026-12-01/report.md).
-<!-- pawl-sim:end -->
+**Who wrote the questions and the checks?** The 60 test and 30 dev questions are generated by code ([qgen.py](src/edgewise/bench/qgen.py)): each answer comes from a recorded Cypher statement, and an independent Python oracle must agree or generation stops. The 12 sealed questions are Manideep's. The second checker ([check_v2.py](src/edgewise/bench/check_v2.py)) was written from the pre-registration alone and shares no code with the scorer.
 
 ## Honest limits
 
-What a region does not stop ([full threat model](docs/specs/regions-and-protocol-v2.md), section 9):
+The full threat model is [one page of the spec](docs/specs/regions-and-protocol-v2.md#9-threat-model-one-page).
 
-- **Injections inside the region.** Text an agent may read can carry instructions. Edgewise gives the agent no write tools and bounds a steered agent to its own region and budget; it does not detect or remove injected text.
-- **Keyword statistics.** Full-text scores use statistics over every node of the label in the file: six tickets outside a region that say "export" moved two in-region scores from 0.187 and 0.159 to 0.101 and 0.086. Agents see ranks, never scores. When this matters, serve the region's export, whose statistics count only the region.
-- **Timing.** An agent that times calls can learn coarse facts, such as that a node has many hidden links. Budgets and the hosted rate limit bound the probing; it is not otherwise mitigated.
-- **Not encryption.** Whoever holds the `.rl` file can read everything; whoever holds the home can mint grants. Regions control agents.
-- **A region is a snapshot.** A new node is outside every region until a refresh; a node that moves stays visible until one. `edgewise region verify` reports drift.
-- **One writer per file.** Regions are written before serving, never while a server holds the file.
-- **The browser explorer** has no meaning search, and its receipts are not signed.
-
-## Grants and receipts
-
-Edgewise uses [Ratchet](https://pypi.org/project/ratchet-authz-core/) for every call:
-
-- Each agent has its own Ed25519 identity. A **grant** is a Ratchet token bound to that identity, to one store, and to the exact scope it was issued for (the scope's id and a hash of its content), with an expiry. Editing a scope file after issuing does not widen any grant.
-- Grants only narrow: attenuation can shorten the expiry or drop tools, never add. `edgewise grant revoke <token id>` stops a grant on its next call, including in servers already running.
-- The scope comes from the grant, never from the agent: an agent that passes its own `scope` argument changes nothing.
-- Every call is authorized first (Ratchet writes an ALLOW or DENY entry) and leaves a receipt after (the nodes and edges that came back, characters, hops, the budget left). Both go into one hash-chained log, `.edgewise/audit.jsonl`. An agent's own words (questions, search terms, goals, answers) are never stored. Each receipt carries its question's keyed hash, an HMAC under a key derived from the store's secret, so receipts can be grouped by question while nobody without the secret can test a guess at one. Ratchet hashes each call's arguments, and the gate hands it keyed digests of the words for the same reason.
-- `edgewise audit verify` replays the chain and names the first entry that was edited, removed or reordered. The UI's Receipts screen has the same check.
-- `edgewise ratchet --agent <name> --since 30d` compares what an agent's grant allows with what its receipts show it used, and proposes a narrower rule: fewer kinds of node, links, start points or steps, never more. It says in plain sentences what goes and how many nodes leave the agent's sky. A region's exclude rule stays as it is, so the narrower grant keeps out everything the old one kept out. It learns from the last 30 days by default: a grant narrowed to one quiet day would refuse what the agent needs next week. Only on your yes does it issue the narrower grant, as a Ratchet attenuation; the old grant is refused from then on. A server loads the narrower grant when it starts, so restart any server the agent uses. It reads the receipts from the ledger ([docs/relate-recipes-ledger.md](docs/relate-recipes-ledger.md)).
-- `edgewise ratchet-measure <bench run folder>` measures the ratchet on recorded walks, with no model call. It replays each recorded call through the tools under the grant it was walked with, learns a narrower grant from the receipts, replays the same calls under it, and counts what came back the same, what was refused and which needed nodes were lost. It does this twice: learning from every question, and learning from half and replaying the other half. It works on a scratch copy of the store.
+- **Injections inside the region.** Readable text can carry instructions; a steered agent stays inside its region and budget, with no write tools, but injected text is not detected.
+- **Timing.** An agent that times calls can learn coarse facts, such as that a node has many hidden links.
+- **Not encryption.** Whoever holds the `.rl` file reads everything; whoever holds the home can mint grants. Regions control agents.
+- **A region is a snapshot.** A new node is outside every region until a refresh (`edgewise region verify` reports drift). One writer per file.
+- **Invented data.** Accuracy is measured on an invented graph; the real-data stores were only timed.
+- **Not measured:** questions that name no item, and the sealed set. P's bars were checked by hand.
+- **A crew's other tools, model calls and spend are not metered.** The org chart covers what Edgewise serves; a crew's other tools, its model calls and their cost are outside it. The example's walks are scripted calls, not model runs.
+- **The first search at a million items** builds and saves its index: about 4 minutes, once per region. A new process that finds the saved index takes 50 to 59 s for its first search, then 66 to 107 ms.
+- **The browser explorer** runs world v1 (285 nodes), has no meaning search, and its receipts are not signed.
 
 ## Built during the hackathon, and pre-existing work
 
 - Started Dec 1, 2026, in a new repository. Everything here was written during the hackathon.
-- **Ratchet** (`ratchet-authz-core`) is Manideep's own open-source authorization library, written before the hackathon and used here as a dependency, unchanged.
+- **Ratchet** (`ratchet-authz-core`) is Manideep's own open-source authorization library, written before the hackathon and used here as a dependency, unchanged. The `edgewise ratchet` command is named after it.
 - The status UI's look is inspired by the graph view of Manideep's earlier project, Nexus. No Nexus code is used.
 - AI coding tools were used throughout. An AI coding agent wrote most of the code, the tests, the demo data and the 20 public bench questions, working from a plan and design that Manideep directed, milestone by milestone, with every decision and deviation recorded in `docs/DESIGN.md`. Manideep reviewed each milestone, made the product and research decisions, and writes the questions for the private bench on his own data himself.
 
-## Develop
+## More
 
-```bash
-pip install -e ".[dev]"
-ruff check src tests && mypy && pytest
-```
-
-The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. `python scripts/quickstart_check.py` walks the judge's path end to end (demo, both demo grants, protocol v2's five tools over stdio and HTTP); CI runs it on a freshly built wheel.
+- [docs/setup.md](docs/setup.md): every way to run it, your own data, the explorer, the bench and the checks (there is no CI; every check runs locally).
+- [docs/results.md](docs/results.md): how the counted runs were set up, every miss, the million-item numbers.
+- [docs/history.md](docs/history.md): bench v1, the Dec 2 trial and the Pawl simulation.
+- [docs/relate-recipes.md](docs/relate-recipes.md), [docs/relate-recipes-ledger.md](docs/relate-recipes-ledger.md), [docs/DESIGN.md](docs/DESIGN.md), [bench/PREREGISTRATION-v2.md](bench/PREREGISTRATION-v2.md), [the regions spec](docs/specs/regions-and-protocol-v2.md).
 
 ## License
 

@@ -6,6 +6,11 @@ the links of allowed types between two members, and the region itself. Nothing e
 no hidden property, no node outside the region, no link with an end outside it. Keyword statistics in the
 export count region nodes only, which closes the statistics channel of spec section 9.
 
+Withdrawn notes never travel either. The members are the stored region less every note the sync has
+withdrawn and not yet removed (``region.visible_members``, the same reading the walker and the UI make), so
+an export made between a note's withdrawal and the sync's next swap does not carry it; a withdrawn list
+that does not verify stops the export, and the message names no note.
+
 The export keeps the store's id, so the grant the agent already holds opens it unchanged and every
 answer reads as it does on the shared store. It keeps neither the store's name nor its schema text, which
 may say what the grant withholds ("eight projects, one of them private"): its schema (``export_schema``)
@@ -15,6 +20,23 @@ reaches is in it, the exclude's own start nodes included, and the stored rule na
 only by count and digest (``region.sealed_rule``). ``edgewise region verify`` checks an export by that
 digest, on the export's own data.
 
+Fences never travel. The stored region already leaves out every item a fence keeps out of it
+(``region.fences_for``; ``region.open_region`` refuses a region written before a fence), the export copies
+no ``EwFence`` node and no ``WITHHOLDS`` link, and its region withholds nothing. An item the region's own
+``[region.select] private`` line lifts is a member, and travels as one, as the walker serves it. Fences
+are walls, so the stored region is already the walk around them, and the export, which lacks the fenced
+items, walks it again. When it cannot (a fence or the sync took a start node, every shortest path to some
+member ran through a note the sync has withdrawn, or the region is a ``[region.select]``), the rule is
+sealed ``as held``: the export is checked as exactly the nodes it holds, and a fenced start is named only
+by count and digest.
+
+An export answers as the shared store does with the owner's lifecycle facts too (spec 2.2): when the
+store or the home has any, the region's resolved view travels as ``EwFact`` nodes with ``source =
+export`` (``lifecycle.resolve.export_facts``): facts about members only, a successor outside the region
+as one that is not there, and a shortcut only when every name in its pattern is one the scope shows. The
+rules text, the log, proposals and path memory never travel. A store and home with no facts give the
+same export, byte for byte, as before.
+
 It is an owner command and never an agent tool. See ``docs/specs/regions-and-protocol-v2.md`` sections 8
 and 9.
 """
@@ -23,10 +45,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +60,7 @@ from .region import Region, RegionError
 from .schema import LabelSpec, Schema, vector_property
 from .scope import CompiledScope, Scope, ScopeError, compile_scope
 from .store import Store, StoreError
+from .sync import SyncError
 
 # The store name an export carries: it says what the file is and nothing of the store it came from.
 EXPORT_STORE_NAME = "exported region"
@@ -58,6 +82,7 @@ class Exported:
     nodes: dict[str, int]
     links: dict[str, int]
     hidden: dict[str, tuple[str, ...]]  # per label, the properties left out
+    facts: int = 0  # the EwFact nodes (source = export) that carry the region's lifecycle view
 
 
 @dataclass(frozen=True)
@@ -226,17 +251,25 @@ def export_region(store_path: str | Path, grant: Grant, home: Home, out: str | P
             scope = compile_scope(grant.scope(), src.schema)
             if grant.region_id != scope.region_id:
                 raise ExportError("The region in this grant file does not match its scope.")
-            built = _copy(src, scope, staging / target.name)
+            built = _copy(src, scope, grant.scope(), staging / target.name, home)
         _check(built, grant.scope())
         os.replace(staging / target.name, target)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    return Exported(target, built.region, built.nodes, built.links, built.hidden)
+    return Exported(target, built.region, built.nodes, built.links, built.hidden, built.facts)
 
 
-def _copy(src: Store, scope: CompiledScope, path: Path) -> Exported:
-    stored, ids = region.open_region(src, scope)  # refuses a missing, stale or damaged region
-    depths = region.members(src, stored.id)
+def _copy(src: Store, scope: CompiledScope, rule: Scope, path: Path, home: Home) -> Exported:
+    stored, _ = region.open_region(src, scope)  # refuses a missing, stale, damaged or fenced region
+    try:
+        depths = region.visible_members(src, home, stored)  # less the notes the sync withdrew
+    except SyncError as e:
+        raise ExportError(
+            "The sync's list of withdrawn notes does not verify, so nothing can be exported until the sync "
+            "writes it again."
+        ) from e
+    ids = frozenset(depths)
+    carried = _life_facts(src, scope, stored, ids, home)
     rid = {"rid": stored.id}
     labels = [label for label in src.schema.labels if label in scope.labels]
     types = [rel for rel in src.schema.relationships if rel in scope.all_types]
@@ -245,7 +278,7 @@ def _copy(src: Store, scope: CompiledScope, path: Path) -> Exported:
     links: dict[str, int] = {}
     with Store.create(path, export_schema(scope), copier, store_id=src.meta.store_id) as dst:
         for label in labels:
-            rows = _member_rows(src, scope, label, rid)
+            rows = _member_rows(src, scope, label, rid, ids)
             if rows:
                 nodes[label] = dst.add_copies(label, rows)
         for rel in types:
@@ -256,34 +289,100 @@ def _copy(src: Store, scope: CompiledScope, path: Path) -> Exported:
                     "WHERE (g)-[:SEES]->(b) RETURN a._id AS a, b._id AS b ORDER BY a, b",
                     rid,
                 )
+                if str(r["a"]) in ids and str(r["b"]) in ids  # both ends shown (a withdrawn note is not)
             ]
             if pairs:
                 links[rel] = dst.add_edges(rel, pairs)
         if sum(nodes.values()) != len(ids):
             raise ExportError(f"The region {stored.id} changed while it was exported; run it again.")
-        written = region.write(dst, scope, depths, sealed=True)
+        # Decided before the one write: a region node written and replaced would leave its old bytes in
+        # the file's free pages.
+        held = not _walks_again(dst, rule, depths)
+        written = region.write(dst, scope, depths, sealed=True, held=held)
+        facts = dst.add_facts(carried)
     hidden = {
         label: tuple(p for p in src.schema.label(label).properties if p not in scope.visible_props(label))
         for label in labels
     }
-    return Exported(path, written, nodes, links, {k: v for k, v in hidden.items() if v})
+    return Exported(path, written, nodes, links, {k: v for k, v in hidden.items() if v}, facts)
+
+
+def _walks_again(dst: Store, rule: Scope, depths: dict[str, int | None]) -> bool:
+    """Whether the region's rule, walked on the export's own data, gives exactly its members at their
+    depths, as ``region.drift`` will check it. A fence that cut a path does not stop it: the region was
+    walked around every fenced item, and the export lacks them all. Not when the walk needs what the
+    export leaves out (a start node a fence or the sync took, or a withdrawn note that every shortest path
+    to some member ran through), nor for a ``[region.select]`` (whose lines read the home): those exports
+    are sealed ``as held``. The exclude is dropped, as ``drift`` drops a sealed one: none of what it
+    reaches is in the export."""
+    try:
+        scope = compile_scope(rule, dst.schema)
+        if scope.select is not None:
+            return False
+        return region.compute(dst, replace(scope, exclude=None)) == depths
+    except (RegionError, ScopeError):
+        return False
+
+
+def _life_facts(
+    src: Store, scope: CompiledScope, stored: Region, ids: frozenset[str], home: Home
+) -> list[dict[str, Any]]:
+    """The ``EwFact`` rows the export carries: the region's resolved view (``export_facts``), or none
+    when neither the store nor the home holds a lifecycle fact. A log or stored fact that does not verify
+    stops the export: it fails closed, and the message names no item."""
+    from .lifecycle.facts import SHORTCUT_PREFIX
+    from .lifecycle.log import LifecycleError
+    from .lifecycle.resolve import RegionContext, export_facts, home_has_facts, store_has_facts
+
+    if not store_has_facts(src) and not home_has_facts(home, src.meta.store_id):
+        return []
+    context = RegionContext(src, scope, stored, ids)
+    try:
+        facts = export_facts(context, home, keep_shortcut=_shows_pattern(scope))
+    except LifecycleError as e:
+        raise ExportError(
+            "The lifecycle facts for this store do not verify, so the region's view cannot travel. "
+            "Run: edgewise lifecycle verify"
+        ) from e
+    stray = sum(1 for f in facts if f.subject not in ids and not f.subject.startswith(SHORTCUT_PREFIX))
+    if stray:
+        raise ExportError(f"{stray} lifecycle facts are about items outside the region; nothing was written.")
+    return [f.store_props() for f in facts]
+
+
+# A name in a shortcut pattern: a label (``Person``) or a link type (``MEMBER_OF``).
+_PATTERN_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _shows_pattern(scope: CompiledScope) -> Callable[[str], bool]:
+    """Whether a shortcut pattern may travel: every label and link type it names is one the scope
+    shows. A pattern through a label or link the scope hides never reaches the export."""
+    shown = frozenset(scope.labels) | frozenset(scope.all_types)
+
+    def keep(pattern: str) -> bool:
+        names = _PATTERN_NAME.findall(pattern)
+        return bool(names) and all(n in shown for n in names)
+
+    return keep
 
 
 def _member_rows(
-    src: Store, scope: CompiledScope, label: str, rid: dict[str, str]
+    src: Store, scope: CompiledScope, label: str, rid: dict[str, str], shown: frozenset[str]
 ) -> list[tuple[dict[str, Any], dict[str, list[float]]]]:
-    """Every member of ``label``: its visible properties, and the vectors the scope may rank it by,
-    under their names in the export."""
+    """Every member of ``label`` among ``shown`` (the region's ``region.visible_members``): its visible
+    properties, and the vectors the scope may rank it by, under their names in the export."""
     props = scope.visible_props(label)
     copies = vector_copies(scope, label)
     rows = src.run(
         f"MATCH {member('n', label)} "
-        f"RETURN n {{{', '.join(f'.{p}' for p in props)}}} AS props, "
+        f"RETURN n._id AS id, n {{{', '.join(f'.{p}' for p in props)}}} AS props, "
         f"[{', '.join(f'n.{source}' for _, source in copies)}] AS vectors ORDER BY n._id",
         rid,
     )
     out = []
     for row in rows:
+        if str(row["id"]) not in shown:
+            continue
         values = {k: v for k, v in dict(row["props"]).items() if v is not None}
         stored = zip(copies, row["vectors"], strict=True)
         found = {name: list(vector.values) for (name, _), vector in stored if vector is not None}
@@ -294,17 +393,19 @@ def _member_rows(
 def _check(built: Exported, rule: Scope) -> None:
     """Open the finished export as a walker would, with the grant's own scope compiled on the export's
     schema: its region must be intact, hold every node, and be what the rule gives on the export's data
-    (``region.drift``, which reads the sealed rule by its digest)."""
+    (``region.drift``, which reads the sealed rule by its digest), and carry exactly the facts written."""
     try:
         with Store.open(built.path, read_only=True) as st:
             scope = compile_scope(rule, st.schema)
             _, ids = region.open_region(st, scope)
             drifted = not region.drift(st, scope).none
             counts = st.counts()
+            facts = len(st.fact_rows()) if st.has_facts() else 0
     except (ScopeError, RegionError) as e:
         raise ExportError(f"The export does not open under its own grant ({e}); nothing was written.") from e
     if (
         drifted
+        or facts != built.facts
         or sum(counts["nodes"].values()) != len(ids)
         or counts["edges"] != {rel: built.links.get(rel, 0) for rel in st.schema.relationships}
     ):

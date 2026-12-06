@@ -35,9 +35,11 @@ caveats, in the call the gate itself builds (``Grant.call_args``). Every path th
 runs it first.
 
 A read grant's tool caveat names the five read tools. A write grant's also names ``remember``, the one
-tool that writes (a note in the shared memory, see memory.py). Which tools a grant has is read from its
-signed token, never from a field of the grant file, and narrowing can drop ``remember`` but nothing can
-add it: Ratchet ANDs a new tool caveat with the old one, so a read grant stays a read grant.
+tool that writes (a note in the shared memory, see memory.py), and a grant issued with ``--propose`` names
+``propose`` (an agent's suggestion that a mark be made, inert until the owner accepts it). Which tools a
+grant has is read from its signed token, never from a field of the grant file, and narrowing can drop
+``remember`` or ``propose`` but nothing can add them: Ratchet ANDs a new tool caveat with the old one, so a
+read grant stays a read grant.
 """
 
 from __future__ import annotations
@@ -88,14 +90,16 @@ from ratchet_core import (
 from . import audit, durable, provenance
 from .agent_text import QUESTION_LABEL, TEXT_LABEL, derive, question_hash, text_digest
 from .audit import SharedAuditSink
-from .scope import Scope, narrowing_problem
+from .scope import CompiledScope, Scope, narrowing_problem
 
 TOOLS = ("find", "walk", "path", "answer", "why")
 BRIEF_TOOL = "brief"
 WRITE_TOOL = "remember"
 WRITE_TOOLS = (*TOOLS, WRITE_TOOL)
-# Every tool a grant can name, in protocol order. ``brief`` is opt-in: today's read grant keeps its caveat.
-KNOWN_TOOLS = (*TOOLS, BRIEF_TOOL, WRITE_TOOL)
+PROPOSE_TOOL = "propose"
+# Every tool a grant can name, in protocol order. ``brief`` and ``propose`` are opt-in: today's read grant
+# keeps its caveat.
+KNOWN_TOOLS = (*TOOLS, BRIEF_TOOL, WRITE_TOOL, PROPOSE_TOOL)
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 STORE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 GRANT_VERSION = 2
@@ -155,7 +159,10 @@ class Home:
                 return self.store_secret(store_id)
             before = self.keys(audit.HEAD_LABEL)
             data = secrets.token_bytes(32)
-            _write_private(path, data)
+            # Atomically: the secret appears whole or not at all, since a reader checks ``exists`` above
+            # without this lock (an exclusive create, then a write, showed it empty for a moment). The
+            # lock and the second ``exists`` keep the first writer's secret: nothing replaces one.
+            durable.replace(path, data, mode=0o600)
             audit.admit(self.audit_path, before, self.keys(audit.HEAD_LABEL))
         return data
 
@@ -395,6 +402,11 @@ class Grant:
         """Whether this grant may call ``remember``."""
         return WRITE_TOOL in self.tools
 
+    @property
+    def can_propose(self) -> bool:
+        """Whether this grant may call ``propose``."""
+        return PROPOSE_TOOL in self.tools
+
     def scope(self) -> Scope:
         """The scope in force: the issued one, or the narrowest. Refuses a scope text that no longer
         matches the token."""
@@ -494,8 +506,13 @@ def tool_pattern(tools: Sequence[str]) -> str:
     return "(" + "|".join(re.escape(t) for t in tools) + ")"
 
 
-def _tools(*, write: bool, brief: bool) -> tuple[str, ...]:
-    return (*TOOLS, *((BRIEF_TOOL,) if brief else ()), *((WRITE_TOOL,) if write else ()))
+def _tools(*, write: bool, brief: bool, propose: bool = False) -> tuple[str, ...]:
+    return (
+        *TOOLS,
+        *((BRIEF_TOOL,) if brief else ()),
+        *((WRITE_TOOL,) if write else ()),
+        *((PROPOSE_TOOL,) if propose else ()),
+    )
 
 
 def issue_grant(
@@ -509,9 +526,11 @@ def issue_grant(
     human: str = "owner",
     write: bool = False,
     brief: bool = False,
+    propose: bool = False,
 ) -> Grant:
     """Mint a grant. The scope must already have been compiled against the store's schema. A write grant
-    may also leave notes (``remember``); a read grant is exactly the five read tools."""
+    may also leave notes (``remember``); a ``propose`` grant may also suggest marks (``propose``); a read
+    grant is exactly the five read tools."""
     if ttl_seconds <= 0:
         raise GrantError("The time to live must be positive.")
     if Scope.from_toml(scope_toml) != scope:
@@ -523,7 +542,7 @@ def issue_grant(
         human_identity=human,
         primary_identity=identity,
         caveats=[
-            tool_name_caveat(tool_pattern(_tools(write=write, brief=brief))),
+            tool_name_caveat(tool_pattern(_tools(write=write, brief=brief, propose=propose))),
             resource_caveat(re.escape(_resource(store_id))),
             arg_constraint_caveat("scope", equals=scope.id),
             arg_constraint_caveat("scope_digest", equals=digest),
@@ -772,7 +791,7 @@ DENIED = {
 }
 # Call arguments that hold an agent's own words. Ratchet keeps a plain SHA-256 of every call's
 # arguments in its ALLOW and DENY entries, so these reach it only as keyed digests (agent_text.py).
-AGENT_TEXT = frozenset({"text", "goal"})
+AGENT_TEXT = frozenset({"text", "goal", "value", "question"})
 
 
 class Gate:
@@ -846,34 +865,77 @@ def grant_for_store(
     save: bool = True,
     write: bool = False,
     brief: bool = False,
+    propose: bool = False,
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
     exist yet, and saves the grant under the home (save_grant: the grant it replaces is revoked).
-    ``write`` adds ``remember``; ``brief`` adds ``brief``."""
-    from .region import ensure
+    ``write`` adds ``remember``; ``brief`` adds ``brief``; ``propose`` adds ``propose``. The region is
+    computed with ``home``, whose marks and rules a ``[region.select]`` reading tags, badges or ``ids
+    from`` files needs (without them ``region.compute`` refuses such a selection)."""
+    wanted = GrantRequest(agent, scope_path, ttl_seconds, human, write=write, brief=brief, propose=propose)
+    return grants_for_store(home, store_path, [wanted], save=save)[0]
+
+
+@dataclass(frozen=True)
+class GrantRequest:
+    """One grant for ``grants_for_store``: the arguments ``grant_for_store`` takes for it."""
+
+    agent: str
+    scope_path: str | Path
+    ttl_seconds: float
+    human: str = "owner"
+    write: bool = False
+    brief: bool = False
+    propose: bool = False
+
+
+def grants_for_store(
+    home: Home, store_path: str | Path, wanted: Sequence[GrantRequest], *, save: bool = True
+) -> list[Grant]:
+    """``grant_for_store`` for each request, in order, on one store: each grant binds and is checked
+    exactly as that one's is.
+
+    Opening a store costs Relate about 0.6 s on world v2's, so the store is opened once, read-only, to
+    read its id, check every scope against its schema and find each region that is missing, stored for
+    another rule, or shows an item a fence now keeps out: the test ``region.ensure`` makes before it
+    writes. Only those regions go through ``region.ensure``, which opens the store again to write them
+    (and checks again first). A stored region that passes is left alone, as ``region.ensure`` leaves it.
+    Every scope file is read and checked before a region is written or a grant issued, so a bad one
+    issues none."""
+    from .region import _shows_fenced, ensure, load
     from .scope import compile_scope
     from .store import Store
 
-    text = Path(scope_path).read_text(encoding="utf-8")
-    scope = Scope.from_toml(text)
+    texts = [Path(w.scope_path).read_text(encoding="utf-8") for w in wanted]
+    scopes = [Scope.from_toml(text) for text in texts]
     with Store.open(store_path, read_only=True) as store:
-        compiled = compile_scope(scope, store.schema)
         store_id = store.meta.store_id
-    ensure(store_path, compiled)
-    if not home.agent_path(agent).exists():
-        new_agent(home, agent)
-    grant = issue_grant(
-        home,
-        store_id=store_id,
-        agent=agent,
-        scope=scope,
-        scope_toml=text,
-        ttl_seconds=ttl_seconds,
-        human=human,
-        write=write,
-        brief=brief,
-    )
-    if save:
-        save_grant(home, grant)
-    return grant
+        compiled = [compile_scope(scope, store.schema) for scope in scopes]
+        due: dict[str, CompiledScope] = {}
+        for c in compiled:
+            found = load(store, c.region_id)
+            if found is None or found.rule_digest != c.rule_digest or _shows_fenced(store, c):
+                due.setdefault(c.region_id, c)
+    for c in due.values():
+        ensure(store_path, c, home=home)
+    grants: list[Grant] = []
+    for w, scope, text in zip(wanted, scopes, texts, strict=True):
+        if not home.agent_path(w.agent).exists():
+            new_agent(home, w.agent)
+        grant = issue_grant(
+            home,
+            store_id=store_id,
+            agent=w.agent,
+            scope=scope,
+            scope_toml=text,
+            ttl_seconds=w.ttl_seconds,
+            human=w.human,
+            write=w.write,
+            brief=w.brief,
+            propose=w.propose,
+        )
+        if save:
+            save_grant(home, grant)
+        grants.append(grant)
+    return grants

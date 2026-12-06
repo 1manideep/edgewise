@@ -17,6 +17,11 @@ and visible values alone. So everything a tool returns is a function of the regi
 call: changing, adding or deleting anything outside it changes no byte an agent reads
 (``tests/test_region_rank.py``).
 
+A keyword arm the region index's postings cannot answer is searched by Relate's full scan of the arm, the
+same rows, at that scan's cost; the call's receipt then names each such arm under ``keyword_fallback``
+(label, property, reason, and how many members carry the reason; never text, never an id), so an
+operator sees every search that paid it (``RegionIndex.fallbacks``).
+
 Protocol v2 (spec section 10). A question starts with its first call and ends with ``answer``; there
 is no begin or end. ``find`` gives entry points (and, with a goal, the top node's best links),
 ``walk`` follows one node's links, ``path`` joins two nodes, ``answer`` records the answer and the ids
@@ -26,10 +31,41 @@ returned to it.
 A call names its question with ``session``, or leaves it out and joins the open question of its
 ``client``. The MCP server passes each client's name, so two agents from different vendors on one
 link each get their own question and budget without having to carry an id.
+
+Fences and withdrawn notes. What a fence leaves out (``region.fences_for``: every fenced item, less those of a
+fence the region's own ``[region.select] private`` line lifts) and what the sync has withdrawn
+(its signed list, ``sync.read_withdrawn``) is taken out of the members before any tool runs, so such an item
+is never returned, named, counted or stepped on, and every refusal about it reads word for word as one about
+an id the store lacks. The second check drops one silently: it is the owner's choice, not a failed join. The
+sync's head and withdrawn list cost one ``stat`` each per call; a walker opened with ``follow_sync`` opens
+the store again when the head's sequence moves, and every walker honours a new withdrawn list at once.
+
+Lifecycle (spec sections 2, 7 and 14). Unless ``lifecycle.enabled`` is off, the walker holds a
+``LifeSource`` for its region (the package is imported then, never at module import) and reads its view at
+the start of every call: one ``stat`` of the log's head when nothing moved. The empty view is held as
+``None``, and every lifecycle branch tests that first, so a store with no facts runs exactly the code it ran
+before, byte for byte, and no ``LifeView`` hook ever runs on ``LifeView.EMPTY``. Under a view:
+
+* ``find`` searches the pointer index (``region_index.Mask``): an outdated hit stands for its successor,
+  with a redirect note; an outdated item named by its key, with no successor, gets a dead note; a hit
+  search met and could not show is counted in one skipped note.
+* ``walk`` leaves links to outdated items out of its list and its count, and says how many.
+* ``path`` never steps through an outdated item, or one outside the lens; an end may be one only when this
+  question returned its id.
+* ``brief`` walks the masked graph (``connect.RegionGraph.for_view``) with a lexicon of kept members.
+* ``why`` says which items the answer cites are outdated now.
+* ``history=True`` lifts the outdated half of the mask for one ``find`` or ``brief``; never the region, a
+  fence or the lens.
+
+Every successful receipt under a view carries ``life`` (its digest, and the redirects, skipped count,
+history flag, lens digest and pinned ``as_of`` when they apply). Every call records a question trace
+(``trace.py``) when ``trace.enabled`` is on; the walker only ever records member ids and never reads a trace
+back, so tracing costs a call its few microseconds of recording and nothing else.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import secrets
@@ -37,21 +73,37 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
 from pathlib import Path
-from types import TracebackType
-from typing import Any, TypeVar
+from types import ModuleType, TracebackType
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import relate
 from ratchet_core import WorkloadIdentity
 
 from . import brief as briefing
 from . import connect, provenance, query, shortest
+from . import trace as tracing
+from .agent_text import derive, text_digest
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
-from .region import Region, RegionError, open_region
-from .region_index import HYBRID_SEARCH, RegionIndex
-from .render import count, link_line, node_line, path_lines
+from .idlist import run_chunked
+from .region import Region, RegionError, fences_for, open_region
+from .region_index import HYBRID_SEARCH, Lineage, Mask, RegionIndex
+from .render import (
+    count,
+    dead_line,
+    lens_line,
+    life_date,
+    link_line,
+    node_line,
+    now_outdated_line,
+    path_lines,
+    redirect_line,
+    skipped_hits_line,
+    skipped_links_line,
+)
 from .results import (
     AnswerResult,
     BriefResult,
@@ -70,6 +122,10 @@ from .results import (
 )
 from .scope import CompiledScope, Direction, Limits, compile_scope
 from .store import Store
+
+if TYPE_CHECKING:
+    from .lifecycle import LifeSettings, LifeSource, LifeView
+    from .settings import Settings
 
 RRF_K = 60
 MIN_DEPTH = 20
@@ -99,10 +155,31 @@ NOTHING_MATCHED = "Nothing matched."
 MEANING_OFF = (
     "Meaning search is off because the local model is not available; these are keyword matches only."
 )
+LIFE_LOG_FAILS = "The lifecycle log does not verify; run edgewise lifecycle verify."
+WITHDRAWN_FAILS = (
+    "The sync's list of withdrawn notes does not verify, so nothing is served until the sync writes it again."
+)
+NOT_THE_STORE = "The store was replaced by a different one; open it again."
+HISTORY_NOT_BOOL = "history must be true or false."
+PROPOSE_OFF = "Proposals are not available here."
+PROPOSE_TEXT = "node, field and value must be text."
+PROPOSE_TWO_ITEMS = "A proposal names two different items."
+AS_OF_BAD = "as_of must be a date (2026-11-03) or an instant (2026-11-03T09:00:00Z)."
+LENS_LABEL = b"edgewise lens name v1"  # the use of a store secret that digests a lens name for receipts
 
 
 class EdgewiseError(Exception):
     """A refused or invalid request. The message is one plain sentence an agent can act on."""
+
+
+class EdgewiseUnavailable(EdgewiseError):
+    """The walker cannot serve now, for a reason only its owner can fix (a region a fence has outrun, a
+    store it cannot open, damaged settings). The message is for the owner, and may hold a count or a path;
+    ``kind`` names the cause; a server tells an agent one fixed sentence per kind, never the message."""
+
+    def __init__(self, message: str, kind: str) -> None:
+        self.kind = kind
+        super().__init__(message)
 
 
 class EdgewiseDenied(EdgewiseError):
@@ -214,6 +291,65 @@ class SearchPlan:
     meaning_off: bool
 
 
+@dataclass
+class _CallLife:
+    """What one call did under a lifecycle view, for its receipt (``life``) and its trace."""
+
+    redirects: list[tuple[str, str | None]] = field(default_factory=list)
+    skipped: int = 0
+    history: bool = False
+    pin: str | None = None
+    conflicts: list[tuple[str, str]] = field(default_factory=list)
+
+
+@dataclass
+class _Hits:
+    """A search under a lifecycle view (``_life_search``): the ids to show, in rank order, and what the
+    view did to the rest. ``pointed`` holds each outdated hit and the successor it stands for, in rank
+    order (several old items may point at one successor, which shows once); ``dead`` holds outdated items
+    named by key that have no successor; ``skipped`` counts the outdated hits search met and could not
+    show; ``via`` says how each shown id was found, for the trace."""
+
+    ids: list[str]
+    meaning_off: bool
+    via: dict[str, str] = field(default_factory=dict)
+    pointed: list[tuple[str, str]] = field(default_factory=list)
+    dead: list[str] = field(default_factory=list)
+    skipped: int = 0
+    masked: int = 0
+
+
+Signature = bytes | None
+
+
+def content_key(path: Path) -> Signature:
+    """What a small file that is only ever replaced whole says now: a digest of its bytes, or None when
+    it is not there. Not its inode, size or time: a coarse clock gives two writes one time, and a file
+    system can hand a freed inode to the next file, so a replaced file of the same size could pass for
+    the old one. The files are a head (under 100 bytes), a link list (hundreds) and the withdrawn list
+    (about 30 bytes an id), so a read and a hash cost 20 to 60 microseconds, and 3 milliseconds for a
+    list of 100,000 ids."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    return hashlib.blake2b(data, digest_size=16).digest()
+
+
+def _history(history: object) -> bool:
+    if not isinstance(history, bool):
+        raise EdgewiseError(HISTORY_NOT_BOOL)
+    return history
+
+
+def _history_arg(args: dict[str, Any], history: object) -> dict[str, Any]:
+    """Name ``history`` in Ratchet's arguments only when it is not the default, so every call that leaves
+    it out hashes exactly as before; anything odd goes in as text and is refused by the tool."""
+    if history is not False:
+        args["history"] = history if isinstance(history, bool) else repr(history)
+    return args
+
+
 # The walker ------------------------------------------------------------------------------------------
 
 
@@ -225,42 +361,60 @@ class Edgewise:
         embedder: Embedder | None = None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        as_of: datetime | str | None = None,
+        settings: Settings | None = None,
+        tracer: tracing.Tracer | None = None,
+        follow_sync: bool = False,
+        trace_log: tracing.TraceLog | None = None,
     ) -> None:
+        """``as_of`` pins the date the lifecycle is read at (else ``lifecycle.as_of``, else the clock).
+        ``settings`` are the home's (``settings.load``) unless given. ``tracer`` keeps the question traces
+        (one is made from ``trace.enabled`` unless given, and keeps them in ``trace_log`` when that is
+        given, so several walkers of one process share one log). ``follow_sync`` opens the store again
+        when the sync swaps it; without it the walker keeps reading the file it opened, which stays
+        consistent."""
         if gate.grant.store_id != store.meta.store_id:
             raise EdgewiseError("This grant is for a different store.")
         self.store = store
         self.gate = gate
-        self.scope: CompiledScope = compile_scope(gate.grant.scope(), store.schema)
-        if gate.grant.region_id != self.scope.region_id:
-            raise EdgewiseError("The region in this grant file does not match its scope.")
-        try:
-            self.region: Region
-            self.region, self.members = open_region(store, self.scope)
-        except RegionError as e:
-            raise EdgewiseError(str(e)) from e
-        self._guard_drops = 0
-        self.embedder = embedder or embedder_for(
-            store.meta.embedding_model, int(store.meta.embedding_dimensions)
-        )
-        if self.embedder.model_name != store.meta.embedding_model:
-            raise EdgewiseError(
-                f"This store was embedded with {store.meta.embedding_model}, not {self.embedder.model_name}."
-            )
+        self._embedder_in: Embedder | None = embedder
         self._clock = clock
         self._sessions: dict[str, Session] = {}
         self._open: dict[str, str] = {}  # client -> the id of its open question
-        self.opening = self._opening()
         self.fusion = "auto"
         self.fused_by: str | None = None  # how the last find fused: "combine", "cypher" or "python"
-        self._combine_on = HYBRID_SEARCH in store.preview_features()
-        self._index = RegionIndex(
-            self.scope,
-            self._region_rows,
-            analyzer=store.schema.store.analyzer,
-            dimensions=int(store.meta.embedding_dimensions),
-            preview=self._combine_on,
-        )
-        self._briefer: briefing.Briefer | None = None
+        self._guard_drops = 0
+        self.follow_sync = bool(follow_sync)
+        self._settings = settings if settings is not None else _load_settings(gate.home)
+        self._read_settings(as_of)
+        self.tracer = tracer if tracer is not None else self._new_tracer(trace_log)
+        self._rec: tracing.Recorder = tracing.OFF
+        self._call_life: _CallLife | None = None
+        self._receipt_extra: dict[str, Any] = {}  # fields a tool adds to its own receipt (propose)
+        self._why_calls = 0
+        # The lifecycle: the package (imported only when lifecycle is not off), the region's source, and
+        # the view in force, None when it is empty.
+        self._life: ModuleType | None = None
+        self._life_settings: LifeSettings | None = None
+        self._life_source: LifeSource | None = None
+        self._life_view: LifeView | None = None  # what the source returned last, EMPTY included
+        self._lv: LifeView | None = None
+        self._life_key: str | None = None
+        self._lens_key: str | None = None
+        # The sync's files, watched by signature (``_sync_check``).
+        self._sync: ModuleType | None = None
+        self._head_path: Path | None = None
+        self._withdrawn_path: Path | None = None
+        self._head_sig: Signature = None
+        self._head_seq: int | None = None
+        self._withdrawn_sig: Signature = None
+        self._withdrawn: frozenset[str] = frozenset()
+        self._index: RegionIndex | None = None
+        self._live_index: RegionIndex | None = None
+        self._history_index: RegionIndex | None = None
+        self._attach(store)
+        self._sync_check(initial=True)
+        self._life_check()
 
     @classmethod
     def open(
@@ -271,22 +425,262 @@ class Edgewise:
         identity: WorkloadIdentity | None = None,
         home: Home | str | Path | None = None,
         embedder: Embedder | None = None,
+        as_of: datetime | str | None = None,
+        settings: Settings | None = None,
+        tracer: tracing.Tracer | None = None,
+        follow_sync: bool = False,
+        trace_log: tracing.TraceLog | None = None,
     ) -> Edgewise:
         h = home if isinstance(home, Home) else Home(home)
         g = grant if isinstance(grant, Grant) else Grant.load(grant)
         ident = identity or load_agent(h, g.agent)
         store = Store.open(path, read_only=True)
         try:
-            return cls(store, Gate(h, g, ident, store.meta.store_id), embedder)
+            return cls(
+                store,
+                Gate(h, g, ident, store.meta.store_id),
+                embedder,
+                as_of=as_of,
+                settings=settings,
+                tracer=tracer,
+                follow_sync=follow_sync,
+                trace_log=trace_log,
+            )
         except Exception:
             store.close()
             raise
 
     def close(self) -> None:
         try:
-            self._index.close()
+            self._close_indexes()
         finally:
             self.store.close()
+
+    # What the walker serves from -------------------------------------------------------------------
+
+    def _attach(self, store: Store) -> None:
+        """Read what the walker serves from out of ``store``: the compiled scope, the region, its members,
+        and what a fence keeps out of them. Nothing on the walker changes until all of it checks out, so a
+        reopen that fails leaves the walker on the store it had.
+
+        What a fence keeps out is ``region.fences_for``, read as ``region.visible_members`` reads it for the
+        UI and the export and ``tiles_life.kept_out`` for the tiles: every fenced item, less those of a
+        fence the region's own ``[region.select] private`` line lifts.
+        So a lifted item the stored region holds is served here as those readers serve it (unless the sync
+        withdrew it), and a lift in one region shows nothing to another region's grant. ``open_region``
+        already refuses a stored region that holds an item ``fences_for`` keeps out; the walker takes such
+        items out of its members as well, so what it serves never rests on that refusal alone."""
+        scope = compile_scope(self.gate.grant.scope(), store.schema)
+        if self.gate.grant.region_id != scope.region_id:
+            raise EdgewiseError("The region in this grant file does not match its scope.")
+        try:
+            region, members = open_region(store, scope)
+        except RegionError as e:
+            raise EdgewiseUnavailable(str(e), "region") from e
+        embedder = self._embedder_in or embedder_for(
+            store.meta.embedding_model, int(store.meta.embedding_dimensions)
+        )
+        if embedder.model_name != store.meta.embedding_model:
+            raise EdgewiseUnavailable(
+                f"This store was embedded with {store.meta.embedding_model}, not {embedder.model_name}.",
+                "store",
+            )
+        fenced = fences_for(store, scope) & members
+        self.store = store
+        self.scope: CompiledScope = scope
+        self.region: Region = region
+        self.embedder: Embedder = embedder
+        self._embedder_in = embedder  # a reopen keeps it
+        self._base: frozenset[str] = members
+        self._fenced: frozenset[str] = fenced
+        self._combine_on = HYBRID_SEARCH in store.preview_features()
+        self._set_hidden(self._withdrawn & members)
+
+    def _set_hidden(self, withdrawn: frozenset[str]) -> None:
+        """Take what is fenced or withdrawn out of the members, and start every index, graph and view built
+        over the old members again (each is built on first use)."""
+        self._withdrawn = withdrawn
+        hidden = self._fenced | withdrawn
+        self._hidden: frozenset[str] = hidden
+        self.members: frozenset[str] = self._base - hidden if hidden else self._base
+        self.opening = self._opening()
+        self._close_indexes()
+        self._index = self._new_index(None)
+        self._graph: connect.RegionGraph | None = None
+        self._titles: dict[str, str] = {}
+        self._briefer: briefing.Briefer | None = None
+        self._drop_masked()
+        self._trace_view = tracing.RegionView(
+            self.members, len(self.members), labels=frozenset(self.scope.labels)
+        )
+        self._life_source = self._new_life_source()
+        self._life_view = self._lv = None
+        self._life_key = None
+
+    def _new_index(self, mask: Mask | None) -> RegionIndex:
+        return RegionIndex(
+            self.scope,
+            self._region_rows,
+            analyzer=self.store.schema.store.analyzer,
+            dimensions=int(self.store.meta.embedding_dimensions),
+            preview=self._combine_on,
+            mask=mask,
+            index_dir=self.gate.home.root / "index",
+            lineage=Lineage(self.store.meta.store_id, self.scope.region_id, mask.view if mask else "plain"),
+        )
+
+    def _drop_masked(self) -> None:
+        """Forget what was built under the lifecycle view in force: its indexes, briefers and path mask."""
+        for index in (self._live_index, self._history_index):
+            if index is not None:
+                index.close()
+        self._live_index = self._history_index = None
+        self._live_briefer: briefing.Briefer | None = None
+        self._history_briefer: briefing.Briefer | None = None
+        self._avoid: frozenset[str] | None = None
+
+    def _close_indexes(self) -> None:
+        if self._index is not None:
+            self._index.close()
+            self._index = None
+        for index in (self._live_index, self._history_index):
+            if index is not None:
+                index.close()
+        self._live_index = self._history_index = None
+
+    # Settings, the lifecycle and the sync -----------------------------------------------------------
+
+    def _read_settings(self, as_of: datetime | str | None) -> None:
+        s = self._settings
+        self._life_on = s.get_str("lifecycle.enabled") != "off"
+        self._skipped_line = s.get_bool("lifecycle.skipped_line")
+        self._date_format = s.get_str("lifecycle.date_format")
+        pinned = s.get_str("lifecycle.as_of")
+        self._as_of = as_of if as_of is not None else (None if pinned == "now" else pinned)
+        try:
+            self._lens: str | None = s.for_agent(self.gate.grant.agent).lens
+        except ValueError:  # an agent name settings cannot hold has no lens of its own
+            self._lens = None
+
+    def _new_tracer(self, log: tracing.TraceLog | None = None) -> tracing.Tracer:
+        s = self._settings
+        return tracing.Tracer.from_settings(
+            {
+                "trace.enabled": s.get_bool("trace.enabled"),
+                "trace.parents_per_level": s.get_int("trace.parents_per_level"),
+            },
+            skipped_line=self._skipped_line,
+            log=log,
+        )
+
+    def _new_life_source(self) -> LifeSource | None:
+        """The region's lifecycle source, over the visible members, or None when lifecycle is off (the
+        package is then never imported)."""
+        if not self._life_on:
+            return None
+        if self._life is None:
+            from . import lifecycle
+
+            s = self._settings
+            self._life = lifecycle
+            note_marks: Any = s.get_str("lifecycle.note_marks")  # one of NoteMarks: settings checked it
+            self._life_settings = lifecycle.LifeSettings(
+                note_marks=note_marks,
+                redirect_max_steps=s.get_int("lifecycle.redirect_max_steps"),
+                same_as=s.get_bool("aliases.same_as"),
+                pins=s.get_bool("pins.enabled"),
+                conflicts=s.get_bool("conflicts.enabled"),
+                shortcuts=s.get_bool("shortcuts.enabled"),
+            )
+        life = self._life
+        context = life.RegionContext(self.store, self.scope, self.region, self.members)
+        try:
+            source: LifeSource = life.LifeSource(
+                self.gate.home, context, lens=self._lens, settings=self._life_settings, as_of=self._as_of
+            )
+        except ValueError:
+            raise EdgewiseError(AS_OF_BAD) from None
+        return source
+
+    def _refresh(self) -> None:
+        """Bring the walker up to date before a call: the sync's head and withdrawn list, then the
+        lifecycle view. Each costs one ``stat`` when nothing moved."""
+        self._sync_check()
+        self._life_check()
+
+    def _life_check(self) -> None:
+        source = self._life_source
+        if source is None:
+            return
+        life = self._life
+        assert life is not None
+        try:
+            view = source.view()
+        except life.LifecycleLogError:
+            raise EdgewiseError(LIFE_LOG_FAILS) from None
+        if view is self._life_view:
+            return
+        self._life_view = view
+        lv = None if view is life.LifeView.EMPTY else view
+        key = None if lv is None else lv.life_digest
+        if key != self._life_key:
+            self._drop_masked()
+            self._life_key = key
+        self._lv = lv
+
+    def _sync_check(self, *, initial: bool = False) -> None:
+        """Honour the sync: a new withdrawn list at once, and with ``follow_sync`` a swapped store (the
+        head's sequence moved). A list that does not verify refuses the call, never reads as empty."""
+        home = self.gate.home
+        if self._sync is None:
+            if not (home.root / "sync").is_dir():
+                return
+            from . import sync
+
+            self._sync = sync
+            store_id = self.store.meta.store_id
+            self._head_path = sync.head_path(home, store_id)
+            self._withdrawn_path = sync.withdrawn_path(home, store_id)
+        sync = self._sync
+        store_id = self.store.meta.store_id
+        assert self._head_path is not None
+        assert self._withdrawn_path is not None
+        head_sig = content_key(self._head_path)
+        if head_sig != self._head_sig:
+            head = sync.read_head(home, store_id)
+            seq = None if head is None else head[0]
+            moved = seq != self._head_seq
+            self._head_sig, self._head_seq = head_sig, seq
+            if moved and self.follow_sync and not initial:
+                self._reopen()
+        withdrawn_sig = content_key(self._withdrawn_path)
+        if withdrawn_sig != self._withdrawn_sig:
+            try:
+                ids = sync.read_withdrawn(home, store_id)
+            except sync.SyncError:
+                raise EdgewiseError(WITHDRAWN_FAILS) from None
+            self._withdrawn_sig = withdrawn_sig
+            withdrawn = ids & self._base
+            if withdrawn != self._withdrawn:
+                self._set_hidden(withdrawn)
+
+    def _reopen(self) -> None:
+        """Open the store's file again after a swap and serve from it; on any failure, keep the old one."""
+        old = self.store
+        new = Store.open(old.path, read_only=True)
+        try:
+            if new.meta.store_id != old.meta.store_id:
+                raise EdgewiseError(NOT_THE_STORE)
+            self._attach(new)
+        except BaseException:
+            new.close()
+            raise
+        old.close()
+
+    @property
+    def life_view(self) -> LifeView | None:
+        """The lifecycle view the walker serves under, or None when it is empty or lifecycle is off."""
+        return self._lv
 
     def __enter__(self) -> Edgewise:
         return self
@@ -347,11 +741,53 @@ class Edgewise:
                 body["answer_digest"] = step.answer_digest
         if session is not None:
             body["budget"] = session.budget.model_dump()
+        if error is None and self._call_life is not None:
+            body["life"] = self._life_body(self._call_life)
+        extra, self._receipt_extra = self._receipt_extra, {}
+        if error is None:
+            body |= extra
         if error is not None:
             body["error"] = error
+        slow = [entry for index in self._indexes() for entry in index.drain_fallbacks()]
+        if slow:
+            body["keyword_fallback"] = slow
         self._alarm(body)
         reason = "REFUSED" if error else "BUDGET_EXHAUSTED" if step and step.budget_exhausted else "OK"
         self.gate.receipt(tool, body, reason)
+
+    def _indexes(self) -> list[RegionIndex]:
+        """The region indexes this walker has open."""
+        return [i for i in (self._index, self._live_index, self._history_index) if i is not None]
+
+    def _life_body(self, life: _CallLife) -> dict[str, Any]:
+        """A receipt's ``life`` (spec 2.5): the view's digest always; the redirects the call followed
+        (``[old, null]`` for no successor), the outdated items it skipped, history mode, the lens (a keyed
+        digest of its name, never the name) and a pinned ``as_of`` only when they apply. Ids only, and
+        every one a member."""
+        lv = self._lv
+        assert lv is not None
+        body: dict[str, Any] = {"life_digest": lv.life_digest}
+        if life.history:
+            body["history"] = True
+        if life.redirects:
+            body["redirects"] = [[old, new] for old, new in life.redirects]
+        if life.skipped:
+            body["skipped"] = life.skipped
+        if life.pin is not None:
+            body["pin"] = life.pin
+        if life.conflicts:
+            body["conflicts"] = [list(pair) for pair in life.conflicts]
+        if lv.lens_name is not None:
+            body["lens"] = self._lens_digest(lv.lens_name)
+        if self._as_of is not None:
+            body["as_of"] = lv.as_of
+        return body
+
+    def _lens_digest(self, name: str) -> str:
+        if self._lens_key is None:
+            key = derive(self.gate.home.store_secret(self.store.meta.store_id), LENS_LABEL)
+            self._lens_key = text_digest(key, name)
+        return self._lens_key
 
     def _alarm(self, body: dict[str, Any]) -> None:
         """Add the second check's drops in this call, if any, to the receipt body, and reset them."""
@@ -368,20 +804,47 @@ class Edgewise:
         region; ``answer`` ends the question."""
         self._authorize(tool, args)
         self._guard_drops = 0
+        self._call_life = None
         s: Session | None = None
+        rec: tracing.Recorder = tracing.OFF
         try:
+            self._refresh()
             s = self._resolve(session, client)
+            if self._lv is not None and tool != "answer":
+                self._call_life = _CallLife()
+            if self.tracer.enabled:
+                rec = self._begin(tool, s.id, len(s.steps) + 1)
+            self._rec = rec
             result = work(s)
         except EdgewiseError as e:
+            self._rec = tracing.OFF
             self._receipt(tool, s, None, str(e))
             raise
+        finally:
+            self._rec = tracing.OFF
         if not s.announced and not s.ended:
             result.opening = self.opening
             s.announced = True
-        self._receipt(tool, s, s.steps[-1], None)
+            if self._lv is not None and self._lv.lens_name is not None and tool != "brief":
+                lens = lens_line(self._lv.lens_name)
+                result.message = f"{lens} {result.message}" if result.message else lens
+        step = s.steps[-1]
+        self._receipt(tool, s, step, None)
+        if rec.on:
+            rec.finish(shown=step.nodes)
         if s.ended:
             self._drop(s)
         return result
+
+    def _begin(self, tool: str, session_id: str, call: int) -> tracing.Recorder:
+        """The call's trace recorder, named and told the view it runs under."""
+        rec = self.tracer.begin(
+            tool, agent=self.gate.grant.agent, region=self.region.id, view=self._trace_view
+        )
+        rec.bind(session_id, call)
+        if self._lv is not None:
+            rec.life(self._lv.life_digest)
+        return rec
 
     # Questions -------------------------------------------------------------------------------------
 
@@ -517,6 +980,7 @@ class Edgewise:
         k: int | None = None,
         session: SessionRef = None,
         client: str = "",
+        history: bool = False,
     ) -> FindResult:
         """Entry points for a question: hybrid keyword and vector search over the region.
 
@@ -532,31 +996,58 @@ class Edgewise:
 
         With ``goal``, the top node's best links for it come too (up to 3, within the per-call limit),
         for one hop: the step an agent takes next anyway, without spending a turn on it.
+
+        Under a lifecycle view, outdated items leave the results: a hit on one that has a successor
+        stands for the successor, with a note ``OLD is outdated, use NEW (replaced Nov 3).``, and the
+        rest are counted in one note. ``history=True`` searches every member the lens keeps instead,
+        outdated ones too, each with its note.
         """
-        args = {
-            "session": _sid(session),
-            "text": text,
-            "goal": goal,
-            "labels": _jsonable_list(labels),
-            "k": k,
-        }
-        return self._run("find", args, session, client, lambda s: self._find(s, text, goal, labels, k))
+        args = _history_arg(
+            {
+                "session": _sid(session),
+                "text": text,
+                "goal": goal,
+                "labels": _jsonable_list(labels),
+                "k": k,
+            },
+            history,
+        )
+        return self._run(
+            "find", args, session, client, lambda s: self._find(s, text, goal, labels, k, history)
+        )
 
     def _find(
-        self, s: Session, text: str, goal: str | None, labels: Sequence[str] | None, k: int | None
+        self,
+        s: Session,
+        text: str,
+        goal: str | None,
+        labels: Sequence[str] | None,
+        k: int | None,
+        history: bool = False,
     ) -> FindResult:
         _check_text(text, "Give some text to search for.")
+        history = _history(history)
         if goal is not None:
             _check_text(goal, "Say what you are looking for in goal.")
             if not s.steps and s.question_hash is None:
                 s.question_hash = self.gate.question_hash(goal)
-        top, meaning_off = self._search(text, self._labels(labels), self._k(k, FIND_K))
+        rec = self._rec
+        rec.stage("search")
+        hits: _Hits | None = None
+        if self._lv is None:
+            top, meaning_off = self._search(text, self._labels(labels), self._k(k, FIND_K))
+        else:
+            hits = self._life_search(text, self._labels(labels), self._k(k, FIND_K), history)
+            top, meaning_off = hits.ids, hits.meaning_off
+        rec.stage("fields")
         views = self._views(top, full=True)
         mark = self._mark(s)
         kept, dropped = self._fit(s, [views[i] for i in top], partial(node_line, full=True))
         notes = [MEANING_OFF] if meaning_off else []
-        if not top:
+        lines = [] if hits is None else self._find_lines(s, hits, kept, history)
+        if not top and not lines:
             notes.append(NOTHING_MATCHED)
+        notes += lines
         links: list[EdgeView] = []
         no_hop = False
         room = min(FIND_LINKS, self.scope.limits.max_items_per_call - len(top))
@@ -567,6 +1058,8 @@ class Edgewise:
             else:
                 first = kept[0]
                 edges = self._edges(first.label, first.id, set(self.scope.all_types))
+                if self._lv is not None:
+                    edges, _ = self._life_edges(edges, history)
                 named = self._named_types(goal, first.label)
                 best = self._ranked_links(edges, goal, room, named)
                 s.hops_used += 1
@@ -602,6 +1095,138 @@ class Edgewise:
         exact = self._exact(text, wanted)
         return (exact + [i for i in fused if i not in exact])[:n], plan.meaning_off
 
+    def _life_search(self, text: str, wanted: Sequence[str], n: int, history: bool) -> _Hits:
+        """``_search`` under the lifecycle view (spec 7.4 item 2 and 7.5), in the same order: keys the
+        text names first, then fused hits.
+
+        Live: search runs on the pointer index. A kept hit stands for itself; a pointer hit for its
+        successor, which keeps the better of the two ranks, once; an outdated item named by its key with
+        no successor is a dead note; a hit outside the lens is masked without a word (a lens is the
+        owner's filter, not news to the agent); an outdated hit that cannot be shown (its successor is of a
+        label the call did not ask for) is skipped and counted. History: search runs on every member in
+        the lens, and every hit stands for itself."""
+        lv = self._lv
+        assert lv is not None
+        plan = self._plan(text, wanted)
+        index = self._search_index(history)
+        fused = [node_id for node_id, _ in self._fuse(plan, max(MIN_DEPTH, 4 * n), index=index)]
+        exact = self._exact(text, wanted)
+        keyed = set(exact)
+        order = exact + [i for i in fused if i not in keyed]
+        hits = _Hits([], plan.meaning_off)
+        labels = set(wanted)
+        for node_id in order:
+            if len(hits.ids) >= n:
+                break
+            via = "key" if node_id in keyed else "search"
+            if not lv.in_lens(node_id):
+                hits.masked += 1
+                continue
+            if history or lv.keeps(node_id):
+                if node_id not in hits.via:
+                    hits.ids.append(node_id)
+                    hits.via[node_id] = via
+                continue
+            succ = lv.successor(node_id)
+            if succ is None:
+                if via == "key":
+                    hits.dead.append(node_id)
+                else:
+                    hits.skipped += 1
+                continue
+            if self._label(succ.to) not in labels:
+                hits.skipped += 1
+                continue
+            hits.pointed.append((node_id, succ.to))
+            if succ.to not in hits.via:
+                hits.ids.append(succ.to)
+                hits.via[succ.to] = "redirect"
+        return hits
+
+    def _find_lines(self, s: Session, hits: _Hits, kept: Sequence[NodeView], history: bool) -> list[str]:
+        """The notes a lifecycle search adds to ``find``, for the results that fit: a redirect line for
+        each one that stands for an outdated hit (and in history mode for each outdated result), a dead
+        line for each outdated key with no successor, and the skipped line. Every id a note names becomes
+        one this question returned, so ``path`` may end on it and ``answer`` may cite it."""
+        lv, life, rec = self._lv, self._call_life, self._rec
+        assert lv is not None
+        assert life is not None
+        life.history = history
+        lines: list[str] = []
+        shown = {view.id for view in kept}
+        for old, new in hits.pointed:
+            if new in shown:
+                lines.append(self._outdated_line(old))
+                life.redirects.append((old, new))
+                rec.redirect(old, new)
+                s.seen.add(old)
+        for view in kept:
+            if rec.on:
+                rec.anchor(view.id, hits.via.get(view.id, "search"))
+            if history and lv.is_outdated(view.id):
+                succ = lv.successor(view.id)
+                lines.append(self._outdated_line(view.id))
+                life.redirects.append((view.id, None if succ is None else succ.to))
+                rec.redirect(view.id, None if succ is None else succ.to)
+                if succ is not None:
+                    s.seen.add(succ.to)
+        for old in hits.dead:
+            lines.append(dead_line(old))
+            life.redirects.append((old, None))
+            rec.redirect(old, None)
+            s.seen.add(old)
+        if hits.skipped:
+            life.skipped += hits.skipped
+            rec.skipped(hits.skipped)
+            if self._skipped_line:
+                lines.append(skipped_hits_line(hits.skipped))
+        if hits.masked:
+            rec.lens_masked(hits.masked)
+        return lines
+
+    def _outdated_line(self, old: str) -> str:
+        """``OLD is outdated, use NEW (replaced DATE).``, or ``OLD is outdated.`` when it has no successor
+        in view: the same words for none, one outside the region and one the store lacks (spec 7.3)."""
+        lv = self._lv
+        assert lv is not None
+        succ = lv.successor(old)
+        if succ is None:
+            return dead_line(old)
+        return redirect_line(old, succ.to, life_date(succ.on, lv.as_of, self._date_format))
+
+    def _search_index(self, history: bool) -> RegionIndex:
+        """The index a search runs on: the plain one with no view; under one, the pointer index, or in
+        history mode the index of every member in the lens (the plain one when there is no lens)."""
+        lv = self._lv
+        if lv is None or (history and lv.lens is None):
+            assert self._index is not None
+            return self._index
+        if history:
+            if self._history_index is None:
+                self._history_index = self._new_index(Mask(keep=lv.in_lens, view="history"))
+            return self._history_index
+        if self._live_index is None:
+            pointers = {old: r.to for old, r in lv.succ.items() if lv.in_lens(old)}
+            self._live_index = self._new_index(Mask(keep=lv.keeps, pointers=pointers))
+        return self._live_index
+
+    def _life_edges(
+        self, edges: list[tuple[str, Direction, str]], history: bool
+    ) -> tuple[list[tuple[str, Direction, str]], int]:
+        """``edges`` without the links to items the view masks, and how many of those led to outdated
+        items in the lens (the ones a note may count; a lens masks without a word)."""
+        lv = self._lv
+        assert lv is not None
+        keep = lv.in_lens if history else lv.keeps
+        out: list[tuple[str, Direction, str]] = []
+        outdated = 0
+        for edge in edges:
+            if keep(edge[2]):
+                out.append(edge)
+            elif lv.in_lens(edge[2]):
+                outdated += 1
+        return out, outdated
+
     def _plan(self, text: str, wanted: Sequence[str]) -> SearchPlan:
         """The sources a search reads: every allowed vector index and every visible searchable property
         of the wanted labels, and the query in each one's form."""
@@ -619,43 +1244,51 @@ class Edgewise:
                 meaning, meaning_off = [], True
         return SearchPlan(tuple(meaning), tuple(keyword), vector, tuple(terms), meaning_off)
 
-    def _fuse(self, plan: SearchPlan, depth: int, how: str | None = None) -> list[tuple[str, float]]:
+    def _fuse(
+        self, plan: SearchPlan, depth: int, how: str | None = None, index: RegionIndex | None = None
+    ) -> list[tuple[str, float]]:
         """Reciprocal rank fusion (k = 60) of the plan's meaning and keyword sources: ids with their
         fused scores, best first, ties by id. Each source returns up to ``depth`` region members; within
         a kind a node keeps its best score; each kind is ranked; rank r (from 1) adds 1 / (60 + r).
         Every source is searched on the region index (``region_index.py``), never on the store, so the
-        result depends on the region's data and the text alone."""
+        result depends on the region's data and the text alone. ``index`` is the plain index unless a
+        lifecycle search names its own."""
         how = how or self.fusion
+        index = index or self._index
+        assert index is not None
         if how not in FUSIONS:
             raise ValueError(f"fusion must be one of {', '.join(FUSIONS)}")
         if not plan.meaning and not plan.keyword:
             self.fused_by = None
             return []
         if how != "python":
-            fused = self._fuse_in_relate(plan, depth, how)
+            fused = self._fuse_in_relate(plan, depth, how, index)
             if fused is not None:
                 return fused
         self.fused_by = "python"
-        return self._fuse_in_python(plan, depth)
+        return self._fuse_in_python(plan, depth, index)
 
-    def _fuse_in_relate(self, plan: SearchPlan, depth: int, how: str) -> list[tuple[str, float]] | None:
+    def _fuse_in_relate(
+        self, plan: SearchPlan, depth: int, how: str, index: RegionIndex
+    ) -> list[tuple[str, float]] | None:
         """Fusion as one statement inside Relate, or None when Python must do it: a keyword term that
         Relate's parser rejects fails the statement (Python then keeps the terms that parse), and a row
         outside the region means the two checks disagree (Python's path drops it and records why)."""
         combine = self._combine_cypher(plan)
         if how == "combine" and combine is None:
             raise EdgewiseError("COMBINE cannot fuse this search exactly.")
-        if combine is not None and how != "cypher":
-            cypher, fused_by = combine, "combine"
-        else:
-            cypher, fused_by = query.hybrid_search(self.scope, plan.meaning, plan.keyword), "cypher"
-        params: dict[str, Any] = {"k": depth, "c": RRF_K}
-        if plan.meaning:
-            params["v"] = plan.vector
-        if plan.keyword:
-            params["q"] = query.keyword_query(plan.terms)
         try:
-            rows = self._index.run(_labels_of(plan), cypher, params)
+            if combine is not None and how != "cypher":
+                fused_by = "combine"
+                params: dict[str, Any] = {"k": depth, "c": RRF_K, "q": query.keyword_query(plan.terms)}
+                if plan.meaning:
+                    params["v"] = plan.vector
+                rows = index.run(_labels_of(plan), combine, params)
+            else:
+                # query.hybrid_search's statement; its keyword arms come from the index's postings
+                # (region_index.RegionIndex.hybrid), the fusion is still one statement in Relate.
+                fused_by = "cypher"
+                rows = index.hybrid(plan.meaning, plan.keyword, plan.vector, plan.terms, depth, RRF_K)
         except relate.ProgrammingError:
             return None
         if any(str(row["id"]) not in self.members for row in rows):
@@ -675,17 +1308,19 @@ class Edgewise:
             return None
         return query.combine_search(self.scope, label, meaning, keyword)
 
-    def _fuse_in_python(self, plan: SearchPlan, depth: int) -> list[tuple[str, float]]:
+    def _fuse_in_python(
+        self, plan: SearchPlan, depth: int, index: RegionIndex | None = None
+    ) -> list[tuple[str, float]]:
         """The same fusion one source at a time, each source's rows through the second check first."""
+        index = index or self._index
+        assert index is not None
         vector_best: dict[str, float] = {}
         keyword_best: dict[str, float] = {}
         for label, prop in plan.meaning:
             cypher = query.vector_search(self.scope, label, prop)
-            _keep_best(
-                vector_best, self._admit(self._index.run([label], cypher, {"v": plan.vector, "k": depth}))
-            )
+            _keep_best(vector_best, self._admit(index.run([label], cypher, {"v": plan.vector, "k": depth})))
         for label, prop in plan.keyword:
-            _keep_best(keyword_best, self._admit(self._keyword(label, prop, list(plan.terms), depth)))
+            _keep_best(keyword_best, self._admit(self._keyword(label, prop, list(plan.terms), depth, index)))
         return rrf([ranked(vector_best), ranked(keyword_best)])
 
     def _exact(self, text: str, labels: Sequence[str]) -> list[str]:
@@ -706,11 +1341,14 @@ class Edgewise:
                 found[str(r["id"])] = lowered.find(str(r["key"]).lower())
         return sorted(found, key=lambda i: (found[i], i))
 
-    def _keyword(self, label: str, prop: str, terms: list[str], depth: int) -> list[dict[str, Any]]:
-        cypher = query.fulltext_search(self.scope, label, prop)
+    def _keyword(
+        self, label: str, prop: str, terms: list[str], depth: int, index: RegionIndex | None = None
+    ) -> list[dict[str, Any]]:
+        on = index or self._index
+        assert on is not None
 
         def search(words: list[str], k: int) -> list[dict[str, Any]]:
-            return self._index.run([label], cypher, {"q": query.keyword_query(words), "k": k})
+            return on.keyword(label, prop, words, k)  # query.fulltext_search's rows, from the postings
 
         try:
             return search(terms, depth)
@@ -746,7 +1384,8 @@ class Edgewise:
         ``k`` (the per-call limit unless given), and how many more there are. With ``goal``: the ``k``
         best neighbors for it (5 unless given), with every visible property. The score uses only what
         the scope shows: the neighbor's allowed vectors, or for a label without one, its id and visible
-        title. ``types`` narrows either to some relationship types."""
+        title. ``types`` narrows either to some relationship types. Under a lifecycle view, links to
+        outdated items are left out of the list and of its count, and one note says how many."""
         args = {"session": _sid(session), "node": node, "goal": goal, "types": _jsonable_list(types), "k": k}
         return self._run("walk", args, session, client, lambda s: self._walk(s, node, goal, types, k))
 
@@ -773,13 +1412,19 @@ class Edgewise:
                 budget_exhausted=True,
                 message=NO_HOPS,
             )
+        rec = self._rec
+        rec.stage("engine")
+        edges = self._edges(here, node_id, wanted)
+        skipped = 0
+        if self._lv is not None:
+            edges, skipped = self._life_edges(edges, False)
+        rec.stage("fields")
         if goal is None:
-            edges = self._edges(here, node_id, wanted)
             views = self._views([other for _, _, other in edges[:n]], full=False)
             total = len(edges)
             candidates = [EdgeView(type=t, direction=d, node=views[o]) for t, d, o in edges[:n]]
         else:
-            total, candidates = self._best_links(here, node_id, goal, wanted, n)
+            total, candidates = len(edges), self._ranked_links(edges, goal, n)
         s.hops_used += 1
         kept, dropped = self._fit(s, candidates, partial(link_line, full=ranking))
         spent = self._record(
@@ -791,6 +1436,12 @@ class Edgewise:
             notes.append(f"and {count(more, 'more link')}, ranked lower.")
         elif more:
             notes.append(f"and {count(more, 'more link')}; pass types or goal to narrow.")
+        if skipped:
+            assert self._call_life is not None
+            self._call_life.skipped += skipped
+            rec.skipped(skipped)
+            if self._skipped_line:
+                notes.append(skipped_links_line(skipped))
         if dropped:
             notes.append(self._dropped(dropped))
         return WalkResult(
@@ -874,7 +1525,9 @@ class Edgewise:
             by_label.setdefault(str(self.store.schema.label_of(node_id)), []).append(node_id)
         for label, label_ids in by_label.items():
             for prop in self.scope.vector_sources(label):
-                rows = self._q(query.goal_scores(self.scope, label, prop, dims), {"ids": label_ids, "g": g})
+                rows = run_chunked(
+                    self._q, query.goal_scores(self.scope, label, prop, dims), {"g": g}, "ids", label_ids
+                )
                 _keep_best(scores, self._admit(rows))
         missing = [i for i in ids if i not in scores]
         if missing:
@@ -910,7 +1563,9 @@ class Edgewise:
         """The shortest allowed path between two nodes this question has returned, at most ``max_hops``
         long and never longer than the hops left; ``types`` narrows it to some relationship types. Costs
         its length in hops, and its lines. Of several shortest paths, the one whose node ids, then
-        links, sort first."""
+        links, sort first. It never steps through an item a fence or the sync withholds, nor, under a
+        lifecycle view, through an outdated item or one outside the lens; an end may be one only because
+        this question returned it."""
         args = {
             "session": _sid(session),
             "from_id": from_id,
@@ -954,7 +1609,8 @@ class Edgewise:
             self.scope.labels,
             partial(query.path_level, self.scope),
         )
-        route = shortest.shortest(expand, [from_id], to_id, bound)
+        self._rec.stage("engine")
+        route = shortest.shortest(expand, [from_id], to_id, bound, self._path_avoid(from_id, to_id))
         if route is None or not self._path_ok(route.nodes, route.edges):
             spent = self._record(s, "path", [], [], mark, False)
             note = " The hop budget limited the search." if bound < max_hops else ""
@@ -966,6 +1622,7 @@ class Edgewise:
                 message=f"No allowed path within {count(bound, 'hop')}.{note}",
             )
         nodes, edges = route.nodes, route.edges
+        self._rec.stage("fields")
         views = self._views(nodes, full=False)
         found = PathView(nodes=[views[n] for n in nodes], edges=edges)
         drawn = path_lines(found)
@@ -996,6 +1653,8 @@ class Edgewise:
             return False
         if not all(self._member(n) for n in nodes):
             return False
+        if self._lv is not None and not all(self._lv.keeps(n) for n in nodes[1:-1]):
+            return False
         for i, (start, rel, end) in enumerate(edges):
             here, there = nodes[i], nodes[i + 1]
             if {start, end} != {here, there}:
@@ -1005,6 +1664,24 @@ class Edgewise:
             if lh is None or lt is None or not self.scope.edge_ok(rel, direction, lh, lt):
                 return False
         return True
+
+    def _path_avoid(self, from_id: str, to_id: str) -> frozenset[str]:
+        """The nodes a path may not step on: the hidden ones, and under a view the outdated ones and those
+        outside the lens; the two ends are let through. Empty, and so today's search, with neither."""
+        if self._avoid is None:
+            lv = self._lv
+            if lv is None:
+                self._avoid = self._hidden
+            else:
+                parts = set(self._hidden)
+                parts.update(lv.outdated)
+                if lv.lens is not None:
+                    parts.update(self.members - lv.lens)
+                self._avoid = frozenset(parts)
+        avoid = self._avoid
+        if from_id in avoid or to_id in avoid:
+            return avoid - {from_id, to_id}
+        return avoid
 
     # brief -----------------------------------------------------------------------------------------
 
@@ -1016,34 +1693,56 @@ class Edgewise:
         types: Sequence[str] | None = None,
         session: SessionRef = None,
         client: str = "",
+        history: bool = False,
     ) -> BriefResult:
         """The evidence for a question in one call (``brief.py``): the items it names, the shape it asks
         for, worked out on the region's links by the hub-aware engine (``connect.py``), and packed as a
-        few text lines. Every item it shows comes back in this question, so ``answer`` may cite it."""
-        args = {
-            "session": _sid(session),
-            "question": question,
-            "keys": _jsonable_list(keys),
-            "types": _jsonable_list(types),
-        }
-        return self._run("brief", args, session, client, lambda s: self._brief(s, question, keys, types))
+        few text lines. Every item it shows comes back in this question, so ``answer`` may cite it.
+
+        Under a lifecycle view the engine walks kept members only, and names kept members only;
+        ``history=True`` lifts the outdated half of that mask for this call."""
+        args = _history_arg(
+            {
+                "session": _sid(session),
+                "question": question,
+                "keys": _jsonable_list(keys),
+                "types": _jsonable_list(types),
+            },
+            history,
+        )
+        return self._run(
+            "brief", args, session, client, lambda s: self._brief(s, question, keys, types, history)
+        )
 
     def _brief(
-        self, s: Session, question: str, keys: Sequence[str] | None, types: Sequence[str] | None
+        self,
+        s: Session,
+        question: str,
+        keys: Sequence[str] | None,
+        types: Sequence[str] | None,
+        history: bool = False,
     ) -> BriefResult:
         _check_text(question, "Give the question.")
         if len(question) > MAX_TEXT_CHARS:
             raise EdgewiseError(f"The question is too long; keep it under {MAX_TEXT_CHARS} characters.")
         if keys is not None and (isinstance(keys, str) or not isinstance(keys, Sequence)):
             raise EdgewiseError("keys must be a list of item keys.")
+        history = _history(history)
         wanted = sorted(self._types(types)) if types else []
-        b = self.briefer.brief(
+        search: Callable[[str], str | briefing.Hit | None] = self._top_hit
+        if self._lv is not None:
+            search = partial(self._life_top_hit, history=history)
+        rec = self._rec
+        rec.stage("engine")
+        b = self._briefer_for(history).brief(
             question,
             keys=[k for k in keys or [] if isinstance(k, str)],
             types=wanted,
             fields=self._field_values,
-            search=self._top_hit,
+            search=search,
+            announce=not s.announced,
         )
+        rec.stage("fields")
         mark = self._mark(s)
         views = self._views(b.nodes, full=False) if b.nodes else {}
         nodes = [views[n] for n in b.nodes if n in views]
@@ -1051,6 +1750,8 @@ class Edgewise:
         s.items_used += min(len(nodes), s.items_left)
         s.chars_used += min(len(b.text), s.chars_left)
         spent = self._record(s, "brief", [v.id for v in nodes], b.edges, mark, False)
+        if self._lv is not None:
+            self._brief_life(s, b, history)
         return BriefResult(
             session_id=s.id,
             text=b.text,
@@ -1061,26 +1762,112 @@ class Edgewise:
             spent=spent,
         )
 
+    def _life_top_hit(self, question: str, *, history: bool) -> briefing.Hit | None:
+        """``_top_hit`` under the view: the top live hit, or the successor a pointer hit stands for."""
+        hits = self._life_search(question, sorted(self.scope.labels), 1, history)
+        if not hits.ids:
+            return None
+        top = hits.ids[0]
+        old = next((o for o, n in hits.pointed if n == top), None)
+        return briefing.Hit(top, hits.via.get(top, "search"), old)
+
+    def _brief_life(self, s: Session, b: briefing.Brief, history: bool) -> None:
+        """What a brief under a view tells the receipt and the trace: how each anchor was found, the
+        redirects and dead items its text names (each becomes one this question returned), the outdated items
+        it skipped, its pin and its conflict pairs, and the shortcuts it used. The lines themselves are in the
+        brief's text (``brief.py``)."""
+        life, rec = self._call_life, self._rec
+        assert life is not None
+        life.history = history
+        for node_id, how in b.anchors:
+            rec.anchor(node_id, how)
+        for old, new in b.redirects:
+            life.redirects.append((old, new))
+            rec.redirect(old, new)
+            s.seen.add(old)
+        if b.skipped:
+            life.skipped += b.skipped
+            rec.skipped(b.skipped)
+        life.pin = b.pin
+        life.conflicts.extend(b.conflicts)
+        for name, src, dst, via in b.shortcuts:
+            rec.shortcut(name, src, dst, via)
+
     @property
     def briefer(self) -> briefing.Briefer:
         """The region's links and names, read once per walker: only members, only links the scope
-        allows, only titles the scope shows."""
-        if self._briefer is None:
+        allows, only titles the scope shows; under a lifecycle view, only what the view keeps."""
+        return self._briefer_for(False)
+
+    def _briefer_for(self, history: bool) -> briefing.Briefer:
+        lv = self._lv
+        if lv is None:
+            if self._briefer is None:
+                self._briefer = self._make_briefer(self._region_graph(), None)
+            return self._briefer
+        if history:
+            if self._history_briefer is None:
+                self._history_briefer = self._life_briefer(lv, True)
+            return self._history_briefer
+        if self._live_briefer is None:
+            self._live_briefer = self._life_briefer(lv, False)
+        return self._live_briefer
+
+    def _life_briefer(self, lv: LifeView, history: bool) -> briefing.Briefer:
+        """The brief's engine under a view: the plain graph cut to what the view keeps and given its
+        shortcuts (cached per region and view in ``brief.py``), the lexicon with the redirect table, and the
+        settings that shape the lines."""
+        s = self._settings
+        graph = self._region_graph()
+        words = {
+            name: s.get_str(f"badges.words.{name}")
+            for name in ("truth", "verified", "draft", "decision", "outdated")
+        }
+        return briefing.Briefer.for_view(
+            graph,
+            lv,
+            self._titles,
+            schema_types=tuple(self.store.schema.relationships),
+            allowed_types=tuple(t for t in self.store.schema.relationships if t in self.scope.all_types),
+            labels=tuple(label for label in self.store.schema.labels if label in self.scope.labels),
+            ends={
+                t: (frozenset(spec.from_), frozenset(spec.to))
+                for t, spec in self.store.schema.relationships.items()
+            },
+            history=history,
+            date_format=self._date_format,
+            skipped_line=self._skipped_line,
+            badges=s.get_bool("badges.show_in_brief"),
+            badge_words=words,
+            max_fanout=s.get_int("shortcuts.max_fanout"),
+            max_steps=s.get_int("shortcuts.max_steps"),
+        )
+
+    def _region_graph(self) -> connect.RegionGraph:
+        """The region's plain graph and its members' titles, read once per set of members."""
+        if self._graph is None:
             links = self.region_links()
             members = sorted(self.members)
             views = self._views(members, full=False)
-            self._briefer = briefing.Briefer(
-                graph=connect.RegionGraph.build(members, self._label, links, self._walkable),
-                lex=briefing.Lexicon.build({i: v.title for i, v in views.items()}),
-                schema_types=tuple(self.store.schema.relationships),
-                allowed_types=tuple(t for t in self.store.schema.relationships if t in self.scope.all_types),
-                labels=tuple(label for label in self.store.schema.labels if label in self.scope.labels),
-                ends={
-                    t: (frozenset(spec.from_), frozenset(spec.to))
-                    for t, spec in self.store.schema.relationships.items()
-                },
-            )
-        return self._briefer
+            self._titles = {i: v.title for i, v in views.items()}
+            self._graph = connect.RegionGraph.build(members, self._label, links, self._walkable)
+        return self._graph
+
+    def _make_briefer(
+        self, graph: connect.RegionGraph, keep: Callable[[str], bool] | None
+    ) -> briefing.Briefer:
+        titles = self._titles if keep is None else {i: t for i, t in self._titles.items() if keep(i)}
+        return briefing.Briefer(
+            graph=graph,
+            lex=briefing.Lexicon.build(titles),
+            schema_types=tuple(self.store.schema.relationships),
+            allowed_types=tuple(t for t in self.store.schema.relationships if t in self.scope.all_types),
+            labels=tuple(label for label in self.store.schema.labels if label in self.scope.labels),
+            ends={
+                t: (frozenset(spec.from_), frozenset(spec.to))
+                for t, spec in self.store.schema.relationships.items()
+            },
+        )
 
     def region_links(self) -> list[tuple[str, str, str]]:
         """Every stored link whose two ends are members, of a type the scope names, as
@@ -1141,9 +1928,13 @@ class Edgewise:
         ordered: list[str] = []
         for cited in cites:
             node_id = _cited(s, cited)
+            if node_id not in self.members:  # withdrawn since it was returned: as if never returned
+                raise EdgewiseError(f"You can only cite ids returned in this session; {cited!r} was not.")
             if node_id not in ordered:
                 ordered.append(node_id)
         walked = [edge for step in s.steps for edge in step.edges]
+        if self._hidden:
+            walked = [e for e in walked if e[0] in self.members and e[2] in self.members]
         nodes, edges = provenance.connect(ordered, walked)
         unsealed = provenance.AnswerRecord(
             answer_id=provenance.new_answer_id(),
@@ -1173,14 +1964,80 @@ class Edgewise:
             spent=spent,
         )
 
+    def propose(
+        self, node: str, field: str, value: str, *, session: SessionRef = None, client: str = ""
+    ) -> FindResult:
+        """Suggest a mark to the owner: ``node`` is outdated (``field`` ``status``, ``value`` ``outdated``),
+        replaced by another item (``replaced_by``), in conflict with one (``conflict``), also called a name
+        (``alias``) or tagged (``tag``). Only a grant issued with ``--propose`` may call it. The node, and a
+        target that is an item, must have been returned in this question, and an id this question did not
+        return is refused with the sentence any unknown id gets. A proposal is written to the lifecycle
+        log as an agent's, inert: nothing changes until the owner accepts it. At most
+        ``proposals.per_question`` a question and ``proposals.per_hour`` an hour."""
+        args = {"session": _sid(session), "node": node, "field": field, "value": value}
+        return self._run("propose", args, session, client, lambda s: self._propose(s, node, field, value))
+
+    def _propose(self, s: Session, node: str, field: str, value: str) -> FindResult:
+        if not self._life_on or not self._settings.get_bool("proposals.enabled"):
+            raise EdgewiseError(PROPOSE_OFF)
+        if not (isinstance(node, str) and isinstance(field, str) and isinstance(value, str)):
+            raise EdgewiseError(PROPOSE_TEXT)
+        self._seen_label(s, node)  # the one refusal for an id this question did not return
+        if field in ("replaced_by", "conflict"):
+            self._seen_label(s, value)
+            if value == node:
+                raise EdgewiseError(PROPOSE_TWO_ITEMS)
+        per_question = self._settings.get_int("proposals.per_question")
+        if sum(1 for step in s.steps if step.tool == "propose") >= per_question:
+            raise EdgewiseError(
+                f"You have made {count(per_question, 'proposal')} in this question; the owner reads each "
+                "one, so keep to those that matter."
+            )
+        from . import lifecycle
+
+        try:
+            fact = lifecycle.propose(
+                self.gate.home,
+                self.store.meta.store_id,
+                self.gate.grant.agent,
+                node,
+                field,
+                value,
+                per_hour=self._settings.get_int("proposals.per_hour"),
+            )
+        except lifecycle.ProposalRefused as e:
+            raise EdgewiseError(str(e)) from None
+        except lifecycle.LifecycleLogError:
+            raise EdgewiseError(LIFE_LOG_FAILS) from None
+        except lifecycle.LifecycleError as e:
+            raise EdgewiseUnavailable(str(e), "lifecycle") from None
+        spent = self._record(s, "propose", [node], [], self._mark(s), False)
+        self._receipt_extra = lifecycle.receipt_fields(fact)
+        return FindResult(
+            session_id=s.id,
+            budget=s.budget,
+            spent=spent,
+            nodes=[],
+            message=f"Proposal {fact.seq} recorded. It changes nothing until the owner accepts it.",
+        )
+
     @property
     def _answers(self) -> Path:
         return self.gate.home.root / "answers"
 
     def why(self, answer_id: str) -> WhyResult:
         """The path behind an earlier answer, checked again against the store and this grant's scope.
-        It needs no open question: an answer outlives the question that gave it."""
+        It needs no open question: an answer outlives the question that gave it. Under a lifecycle view
+        it adds a line for each cited item that is outdated now; an item a fence or the sync withholds
+        is left out of the cites, as of the path."""
         self._authorize("why", {"answer_id": answer_id})
+        self._guard_drops = 0
+        self._call_life = None
+        try:
+            self._refresh()
+        except EdgewiseError as e:
+            self.gate.receipt("why", {"session_id": None, "error": str(e)}, "REFUSED")
+            raise
         try:
             record = provenance.load(self._answers, answer_id)
         except ValueError:  # not a record any more: its bytes were edited or cut
@@ -1205,6 +2062,11 @@ class Edgewise:
                 if record.digest
                 else f"Answer {answer_id} was recorded without a seal, so why cannot vouch for it."
             )
+        rec: tracing.Recorder = tracing.OFF
+        if self.tracer.enabled:
+            self._why_calls += 1
+            rec = self._begin("why", record.session_id, self._why_calls)
+        rec.stage("engine")
         holding: list[tuple[str, str, str]] = []
         for a, rel, b in record.edges:
             la, lb = self.store.schema.label_of(a), self.store.schema.label_of(b)
@@ -1223,27 +2085,72 @@ class Edgewise:
             for n in record.nodes
             if (lab := self.store.schema.label_of(n)) and lab in self.scope.labels and self._member(n)
         ]
+        rec.stage("fields")
         views = self._views(visible, full=False)
         nodes = [n for n in visible if n in views]
         lost = len(record.edges) - len(holding) + len(record.nodes) - len(nodes)
-        message = None
+        notes: list[str] = []
         if lost:
-            message = f"{count(lost, 'part')} of this path no longer hold{'s' if lost == 1 else ''}."
+            notes.append(f"{count(lost, 'part')} of this path no longer hold{'s' if lost == 1 else ''}.")
+        # A cite passes the same check as the path's nodes, as of this call: a node of a label the grant
+        # covers and a member of the region now, so an item fenced or withdrawn since the answer is never
+        # named. A cite that is one of the path's nodes keeps the verdict it was given there, so the
+        # guard's drop counter counts it once.
+        on_path, kept = set(record.nodes), set(visible)
+        cites = [
+            c
+            for c in record.cites
+            if c in kept
+            or (
+                c not in on_path
+                and (lab := self.store.schema.label_of(c)) is not None
+                and lab in self.scope.labels
+                and self._member(c)
+            )
+        ]
+        life: _CallLife | None = None
+        if self._lv is not None:
+            life = _CallLife()
+            notes += self._why_lines(cites, life, rec)
         body: dict[str, Any] = {
             "session_id": record.session_id,
             "nodes": nodes,
             "edges": [list(e) for e in holding],
         }
+        if life is not None:
+            body["life"] = self._life_body(life)
         self._alarm(body)
         self.gate.receipt("why", body, "OK")
+        if rec.on:
+            rec.finish(shown=nodes)
         return WhyResult(
             answer_id=record.answer_id,
             session_id=record.session_id,
             text=record.text,
-            cites=record.cites,
+            cites=cites,
             path=PathView(nodes=[views[n] for n in nodes], edges=holding),
-            message=message,
+            message=" ".join(notes) or None,
         )
+
+    def _why_lines(self, cites: Sequence[str], life: _CallLife, rec: tracing.Recorder) -> list[str]:
+        """``QRY-12 is now outdated, use QRY-40 (replaced Nov 3).`` for each cited member that is outdated
+        under the view now (spec 7.5)."""
+        lv = self._lv
+        assert lv is not None
+        lines: list[str] = []
+        for cited in cites:
+            if cited not in self.members or not lv.is_outdated(cited):
+                continue
+            succ = lv.successor(cited)
+            if succ is None:
+                lines.append(now_outdated_line(cited, None))
+            else:
+                lines.append(
+                    now_outdated_line(cited, succ.to, life_date(succ.on, lv.as_of, self._date_format))
+                )
+            life.redirects.append((cited, None if succ is None else succ.to))
+            rec.redirect(cited, None if succ is None else succ.to)
+        return lines
 
     # The region ------------------------------------------------------------------------------------
 
@@ -1256,9 +2163,12 @@ class Edgewise:
         return self._admit(self._q(query.region_rows(self.scope, label), {}))
 
     def _member(self, node_id: str) -> bool:
-        """The second check: is ``node_id`` one of the region's members, as loaded at open?"""
+        """The second check: is ``node_id`` one of the region's members, as loaded at open? A member a
+        fence or the sync withholds is dropped without an alarm: the first check does not know of it."""
         if node_id in self.members:
             return True
+        if node_id in self._hidden:
+            return False
         self._guard_drops += 1
         return False
 
@@ -1305,7 +2215,12 @@ class Edgewise:
 
     def _seen_label(self, s: Session, node_id: str) -> str:
         label = self.store.schema.label_of(node_id) if isinstance(node_id, str) else None
-        if node_id not in s.seen or label is None or label not in self.scope.labels:
+        if (
+            node_id not in s.seen
+            or node_id not in self.members
+            or label is None
+            or label not in self.scope.labels
+        ):
             raise EdgewiseError(f"Unknown node id {node_id!r}. Use an id returned earlier in this session.")
         return label
 
@@ -1319,7 +2234,7 @@ class Edgewise:
         views: dict[str, NodeView] = {}
         for label, label_ids in by_label.items():
             names = self.scope.visible_props(label) if full else self.scope.title_props(label)
-            rows = self._q(query.fetch_props(self.scope, label, names), {"ids": label_ids})
+            rows = run_chunked(self._q, query.fetch_props(self.scope, label, names), {}, "ids", label_ids)
             for row in self._admit(rows):
                 raw = dict(row["props"])
                 node_id = str(row["id"])
@@ -1330,6 +2245,15 @@ class Edgewise:
                     fields=query.node_fields(self.scope, label, raw) if full else {},
                 )
         return views
+
+
+def _load_settings(home: Home) -> Settings:
+    from . import settings as config
+
+    try:
+        return config.load(home=home.root)
+    except config.SettingsError as e:
+        raise EdgewiseUnavailable(f"The settings do not check out: {e}", "settings") from None
 
 
 def _check_text(text: str, empty: str) -> None:
@@ -1440,6 +2364,7 @@ __all__ = [
     "Edgewise",
     "EdgewiseDenied",
     "EdgewiseError",
+    "EdgewiseUnavailable",
     "Session",
     "Step",
     "cosine01",

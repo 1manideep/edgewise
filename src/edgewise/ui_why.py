@@ -8,12 +8,15 @@ order, with the same sentences, as breadth first searches over the nodes and edg
 
 Each answer also has a short rule name and one plain line for the panel; the full sentence, with the
 path it rests on, is there for whoever wants it.
+
+Fences are walls here too (G9): given the items a fence keeps out of the region (``walls``, as
+``region.fences_for`` gives them), no search steps on one, so no path and no sentence names one.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .region import REFRESH, Route
@@ -126,9 +129,19 @@ class Paths:
         return Route(nodes, edges)
 
 
-def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None], node_id: str) -> WhyNot:
+def why_not(
+    paths: Paths,
+    scope: CompiledScope,
+    stored: Mapping[str, int | None],
+    node_id: str,
+    *,
+    walls: Collection[str] = frozenset(),
+) -> WhyNot:
     """The first rule of ``scope`` that keeps ``node_id`` out of its stored region ``stored``: the checks
-    and sentences of ``region.why_not``, in its order."""
+    and sentences of ``region.why_not``, in its order. ``walls`` is every item a fence keeps out of the
+    region (``region.fences_for``): one of them is kept from every reader, and no search steps on one,
+    whichever rule it relaxes, so every answer reads as it would on the graph without them."""
+    walls = frozenset(walls)
     label = paths.labels.get(node_id)
     if label is None:
         return WhyNot("missing", "Not in this store.", f"There is no node {node_id} in this store.")
@@ -137,6 +150,13 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
             "label",
             f"The rule leaves out every {label}.",
             f"The rule does not allow the label {label}.",
+        )
+    if node_id in walls:
+        return WhyNot(
+            "withheld",
+            "Kept from every reader.",
+            f"{node_id} is kept from every reader: a fence keeps it out of every region, or the sync "
+            "withdrew it.",
         )
     fenced = paths.excluded(scope)
     if scope.exclude is not None and node_id in fenced:
@@ -148,8 +168,13 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
                 f"The rule excludes {node_id}: it is a start node of the exclude, {never}",
             )
         starts = [s for s in scope.exclude.start if s in paths.labels]
-        route = paths.shortest(starts, node_id, _exclude_step(scope), scope.exclude.depth)
-        assert route is not None  # every excluded node is reached by the exclude's own steps
+        route = paths.shortest(starts, node_id, _exclude_step(scope), scope.exclude.depth, avoid=walls)
+        if route is None:  # the exclude reaches it only through a fenced item, which no text names
+            return WhyNot(
+                "excluded",
+                "The rule's exclude reaches it; a region never enters there.",
+                f"The rule excludes {node_id}: its exclude reaches it, {never}",
+            )
         return WhyNot(
             "excluded",
             "The rule's exclude reaches it; a region never enters there.",
@@ -175,9 +200,9 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
             "The rule follows no links.",
             "The rule allows no link types, so only its start nodes are in the region.",
         )
-    any_way = paths.shortest(starts, node_id, lambda rel, _d, _l: rel in types)
+    any_way = paths.shortest(starts, node_id, lambda rel, _d, _l: rel in types, avoid=walls)
     if any_way is None:
-        everything = paths.shortest(starts, node_id, lambda _r, _d, _l: True)
+        everything = paths.shortest(starts, node_id, lambda _r, _d, _l: True, avoid=walls)
         if everything is None:
             return WhyNot(
                 "unlinked",
@@ -198,7 +223,7 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
     def directed(rel: str, way: str, _label: str) -> bool:
         return rel in (out_types if way == "out" else in_types)
 
-    walked = paths.shortest(starts, node_id, directed)
+    walked = paths.shortest(starts, node_id, directed, avoid=walls)
     if walked is None:
         wrong = _wrong_way(any_way, scope)
         return WhyNot(
@@ -211,9 +236,9 @@ def why_not(paths: Paths, scope: CompiledScope, stored: Mapping[str, int | None]
     def step(rel: str, way: str, lab: str) -> bool:
         return directed(rel, way, lab) and lab in scope.labels
 
-    allowed = paths.shortest(starts, node_id, step)
+    allowed = paths.shortest(starts, node_id, step, avoid=walls)
     if allowed is not None and fenced:
-        avoiding = paths.shortest(starts, node_id, step, avoid=fenced)
+        avoiding = paths.shortest(starts, node_id, step, avoid=fenced | walls)
         if avoiding is None:
             first = next(n for n in allowed.nodes if n in fenced)
             return WhyNot(

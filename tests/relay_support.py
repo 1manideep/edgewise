@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import socket
 import threading
 import time
@@ -21,26 +20,26 @@ from edgewise.relay.protocol import HomeKey, Limits, relay_link
 from edgewise.relay.service import RelayService
 from tests.conftest import SCOPES, grant_file
 
-
-def _ports() -> range:
-    """8820-8829, or ``EDGEWISE_TEST_PORTS=first-last`` when two checkouts run their tests side by side."""
-    first, _, last = os.environ.get("EDGEWISE_TEST_PORTS", "8820-8829").partition("-")
-    return range(int(first), int(last or first) + 1)
-
-
-PORTS = _ports()
+_HANDED_OUT: set[int] = set()
+_PORT_LOCK = threading.Lock()
 
 
 def free_port() -> int:
-    for port in PORTS:
-        with socket.socket() as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as uvicorn binds; TIME_WAIT is fine
-            try:
-                s.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-            return port
-    raise RuntimeError(f"No free port in {PORTS.start}-{PORTS.stop - 1}.")
+    """A port the system hands out (bind to port 0), so two test runs on one machine never pick the same one.
+
+    Nothing needs a known range: the relay's host guard names hosts, not ports, and every caller reads the
+    port back from the thread it starts. A port this process has already handed out is not handed out twice.
+    """
+    with _PORT_LOCK:
+        for _ in range(100):
+            with socket.socket() as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as uvicorn binds; TIME_WAIT is fine
+                s.bind(("127.0.0.1", 0))
+                port = int(s.getsockname()[1])
+            if port not in _HANDED_OUT:
+                _HANDED_OUT.add(port)
+                return port
+    raise RuntimeError("The system gave no new free port in 100 tries.")
 
 
 def wait_for(check: Callable[[], bool], timeout: float = 10.0, what: str = "a condition") -> None:

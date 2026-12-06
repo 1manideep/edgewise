@@ -1,0 +1,377 @@
+{
+ "installer": "uv-run",
+ "ref": "integ-dec4",
+ "commit": "75e92af5fcec29a236e685e38a42682f8e0f15d8",
+ "home": "new (cold)",
+ "venv_python": "Python 3.13.18",
+ "machine": "arm64, Darwin 25.3.0, 8 cores",
+ "load_at_end": "3.52 3.72 3.25",
+ "total_seconds_to_first_mcp_answer": 81.8,
+ "phases": [
+  {
+   "phase": "git clone",
+   "command": "/opt/homebrew/bin/git clone --quiet --branch integ-dec4 file://~/Downloads/Edgewise <work>/uvrun-bare-cold/edgewise",
+   "seconds": 2.1,
+   "load_before": "3.72 3.74 3.21"
+  },
+  {
+   "phase": "demo: first run, until the UI answers",
+   "command": "<scratch>/uvenv/bin/uv run --python 3.13 edgewise demo",
+   "seconds": 77.5,
+   "load_before": "3.72 3.74 3.21"
+  },
+  {
+   "phase": "demo: first run, until both MCP links answered",
+   "seconds": 79.7,
+   "probe": {
+    "scoped": {
+     "tools": [
+      "answer",
+      "find",
+      "path",
+      "walk",
+      "why"
+     ],
+     "blocked_by": [
+      "QRY-112",
+      "TLY-7"
+     ],
+     "seconds": 0.9
+    },
+    "open": {
+     "tools": [
+      "answer",
+      "find",
+      "path",
+      "walk",
+      "why"
+     ],
+     "blocked_by": [
+      "LDR-13",
+      "QRY-112",
+      "TLY-7"
+     ],
+     "seconds": 0.86
+    }
+   }
+  }
+ ],
+ "console": [
+  {
+   "t": 0.38,
+   "phase": "demo, first run",
+   "line": "Downloading cpython-3.13.18-macos-aarch64-none (download) (24.4MiB)"
+  },
+  {
+   "t": 2.04,
+   "phase": "demo, first run",
+   "line": " Downloaded cpython-3.13.18-macos-aarch64-none (download)"
+  },
+  {
+   "t": 2.55,
+   "phase": "demo, first run",
+   "line": "Using CPython 3.13.18"
+  },
+  {
+   "t": 2.55,
+   "phase": "demo, first run",
+   "line": "Creating virtual environment at: .venv"
+  },
+  {
+   "t": 3.63,
+   "phase": "demo, first run",
+   "line": "   Building edgewise @ file://<work>/uvrun-bare-cold/edgewise"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading pygments (1.2MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading tokenizers (3.0MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading pillow (4.6MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading hf-xet (3.4MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading numpy (5.3MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading cryptography (3.8MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading relate-db (9.4MiB)"
+  },
+  {
+   "t": 3.78,
+   "phase": "demo, first run",
+   "line": "Downloading onnxruntime (21.5MiB)"
+  },
+  {
+   "t": 3.79,
+   "phase": "demo, first run",
+   "line": "Downloading pydantic-core (2.0MiB)"
+  },
+  {
+   "t": 5.07,
+   "phase": "demo, first run",
+   "line": " Downloaded pygments"
+  },
+  {
+   "t": 5.45,
+   "phase": "demo, first run",
+   "line": " Downloaded pydantic-core"
+  },
+  {
+   "t": 5.87,
+   "phase": "demo, first run",
+   "line": " Downloaded tokenizers"
+  },
+  {
+   "t": 6.06,
+   "phase": "demo, first run",
+   "line": " Downloaded hf-xet"
+  },
+  {
+   "t": 6.14,
+   "phase": "demo, first run",
+   "line": " Downloaded cryptography"
+  },
+  {
+   "t": 6.34,
+   "phase": "demo, first run",
+   "line": " Downloaded pillow"
+  },
+  {
+   "t": 6.43,
+   "phase": "demo, first run",
+   "line": " Downloaded numpy"
+  },
+  {
+   "t": 6.71,
+   "phase": "demo, first run",
+   "line": "      Built edgewise @ file://<work>/uvrun-bare-cold/edgewise"
+  },
+  {
+   "t": 6.92,
+   "phase": "demo, first run",
+   "line": " Downloaded relate-db"
+  },
+  {
+   "t": 7.93,
+   "phase": "demo, first run",
+   "line": " Downloaded onnxruntime"
+  },
+  {
+   "t": 8.05,
+   "phase": "demo, first run",
+   "line": "Installed 62 packages in 126ms"
+  },
+  {
+   "t": 11.63,
+   "phase": "demo, first run",
+   "line": "Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into ~/.cache/edgewise/fastembed. This happens once; later runs use the copy on disk."
+  },
+  {
+   "t": 16.0,
+   "phase": "demo, first run",
+   "line": ""
+  },
+  {
+   "t": 16.46,
+   "phase": "demo, first run",
+   "line": "Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]"
+  },
+  {
+   "t": 20.94,
+   "phase": "demo, first run",
+   "line": "Fetching 5 files:  20%|██        | 1/5 [00:00<00:01,  2.20it/s]"
+  },
+  {
+   "t": 20.95,
+   "phase": "demo, first run",
+   "line": "Fetching 5 files: 100%|██████████| 5/5 [00:04<00:00,  1.02s/it]"
+  },
+  {
+   "t": 20.95,
+   "phase": "demo, first run",
+   "line": "Fetching 5 files: 100%|██████████| 5/5 [00:04<00:00,  1.01it/s]"
+  },
+  {
+   "t": 21.08,
+   "phase": "demo, first run",
+   "line": "  model ready in 9s"
+  },
+  {
+   "t": 21.08,
+   "phase": "demo, first run",
+   "line": "World v2 is not built here yet. Building it once, at data/demo-v2.rl: every text is embedded on this machine, with no key."
+  },
+  {
+   "t": 21.35,
+   "phase": "demo, first run",
+   "line": "  embedding 8 of 6,968 texts    0%  0s"
+  },
+  {
+   "t": 24.96,
+   "phase": "demo, first run",
+   "line": "  embedding 792 of 6,968 texts   11%  4s, about 28s left"
+  },
+  {
+   "t": 27.92,
+   "phase": "demo, first run",
+   "line": "  embedding 1,560 of 6,968 texts   22%  7s, about 23s left"
+  },
+  {
+   "t": 30.54,
+   "phase": "demo, first run",
+   "line": "  embedding 2,328 of 6,968 texts   33%  9s, about 18s left"
+  },
+  {
+   "t": 32.34,
+   "phase": "demo, first run",
+   "line": "  embedding 2,840 of 6,968 texts   40%  11s, about 16s left"
+  },
+  {
+   "t": 35.28,
+   "phase": "demo, first run",
+   "line": "  embedding 3,608 of 6,968 texts   51%  14s, about 13s left"
+  },
+  {
+   "t": 38.57,
+   "phase": "demo, first run",
+   "line": "  embedding 4,376 of 6,968 texts   62%  17s, about 10s left"
+  },
+  {
+   "t": 43.07,
+   "phase": "demo, first run",
+   "line": "  embedding 4,888 of 6,968 texts   70%  22s, about 9s left"
+  },
+  {
+   "t": 47.71,
+   "phase": "demo, first run",
+   "line": "  embedding 5,680 of 6,968 texts   81%  27s, about 6s left"
+  },
+  {
+   "t": 52.02,
+   "phase": "demo, first run",
+   "line": "  embedding 6,430 of 6,968 texts   92%  31s, about 3s left"
+  },
+  {
+   "t": 56.53,
+   "phase": "demo, first run",
+   "line": "  embedding 6,968 of 6,968 texts  100%  35s"
+  },
+  {
+   "t": 58.65,
+   "phase": "demo, first run",
+   "line": "  region v2-open@b76e7a643162: 3,949 nodes"
+  },
+  {
+   "t": 58.65,
+   "phase": "demo, first run",
+   "line": "  region v2-crew@acab39e6a02f: 3,708 nodes"
+  },
+  {
+   "t": 58.65,
+   "phase": "demo, first run",
+   "line": "  checking the graph against the digest the repository records..."
+  },
+  {
+   "t": 59.26,
+   "phase": "demo, first run",
+   "line": "Built world v2 in 38s: data/demo-v2.rl, 119 MB. From now on it starts at once."
+  },
+  {
+   "t": 64.24,
+   "phase": "demo, first run",
+   "line": "Two demo agents walked 6 questions in 5s (first run only)."
+  },
+  {
+   "t": 75.87,
+   "phase": "demo, first run",
+   "line": "Stored the regions of 7 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only)."
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:54186  (Ctrl+C to stop)"
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "  UI           http://127.0.0.1:54186/"
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "  MCP, open    http://127.0.0.1:54186/mcp/open"
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "  MCP, scoped  http://127.0.0.1:54186/mcp/scoped"
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:54186/mcp/scoped"
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "               claude mcp add --transport http edgewise-open http://127.0.0.1:54186/mcp/open"
+  },
+  {
+   "t": 76.96,
+   "phase": "demo, first run",
+   "line": "  Other worlds: edgewise demo --world v1"
+  },
+  {
+   "t": 77.29,
+   "phase": "demo, first run",
+   "line": "[12/05/26 09:16:30] INFO     StreamableHTTP       streamable_http_manager.py:162"
+  },
+  {
+   "t": 77.29,
+   "phase": "demo, first run",
+   "line": "                             session manager                                    "
+  },
+  {
+   "t": 77.29,
+   "phase": "demo, first run",
+   "line": "                             started                                            "
+  },
+  {
+   "t": 79.84,
+   "phase": "demo, first run",
+   "line": "[12/05/26 09:16:32] INFO     StreamableHTTP       streamable_http_manager.py:166"
+  },
+  {
+   "t": 79.84,
+   "phase": "demo, first run",
+   "line": "                             session manager                                    "
+  },
+  {
+   "t": 79.84,
+   "phase": "demo, first run",
+   "line": "                             shutting down                                      "
+  }
+ ],
+ "run": "before-uvrun-stockmac-cold"
+}

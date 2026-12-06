@@ -1,0 +1,94 @@
+{
+  "store": "~/c/se-1m-w/world.rl",
+  "store_mb": 1045.7,
+  "scope": "~/c/se-1m-w/scope.toml",
+  "commit_links": 50000,
+  "python": "3.13.5",
+  "machine": "Linux-6.12.117+deb13-cloud-amd64-x86_64-with-glibc2.41",
+  "phases": {
+    "members": {
+      "phase": "members",
+      "members": 1195010,
+      "compute_s": 114.92,
+      "wall_s": 150.09,
+      "peak_rss_mb": 6653.0,
+      "exit": 0
+    },
+    "after_first": {
+      "phase": "after_first",
+      "members": 1195010,
+      "region_links_before": 1195018,
+      "hidden_copies_before": 0,
+      "write_s": 396.66,
+      "peak_rss_mb_to_end_of_write": 7099.0,
+      "checks": {
+        "live_nodes": 1,
+        "hidden_copies": 1,
+        "members_exact": true,
+        "digest_exact": true,
+        "open_region_ok": true,
+        "question_ids": 0,
+        "question_ids_in_store": 0,
+        "question_ids_in_region": 0,
+        "question_ids_as_computed": true,
+        "check_s": 16.66,
+        "ok": true
+      },
+      "store_mb": 1045.7,
+      "wall_s": 452.71,
+      "peak_rss_mb": 7306.2,
+      "exit": 0
+    },
+    "after_again": {
+      "phase": "after_again",
+      "members": 1195010,
+      "region_links_before": 1195018,
+      "hidden_copies_before": 1,
+      "write_s": 57.32,
+      "peak_rss_mb_to_end_of_write": 7327.9,
+      "checks": {
+        "live_nodes": 1,
+        "hidden_copies": 1,
+        "members_exact": true,
+        "digest_exact": true,
+        "open_region_ok": true,
+        "question_ids": 0,
+        "question_ids_in_store": 0,
+        "question_ids_in_region": 0,
+        "question_ids_as_computed": true,
+        "check_s": 15.54,
+        "ok": true
+      },
+      "store_mb": 1045.7,
+      "wall_s": 112.51,
+      "peak_rss_mb": 7406.9,
+      "exit": 0
+    },
+    "after_changed": {
+      "phase": "after_changed",
+      "members": 1183060,
+      "region_links_before": 1195018,
+      "hidden_copies_before": 1,
+      "write_s": 90.91,
+      "peak_rss_mb_to_end_of_write": 7285.2,
+      "checks": {
+        "live_nodes": 1,
+        "hidden_copies": 1,
+        "members_exact": true,
+        "digest_exact": true,
+        "open_region_ok": true,
+        "question_ids": 0,
+        "question_ids_in_store": 0,
+        "question_ids_in_region": 0,
+        "question_ids_as_computed": true,
+        "check_s": 18.76,
+        "ok": true
+      },
+      "store_mb": 1045.7,
+      "wall_s": 150.06,
+      "peak_rss_mb": 7314.4,
+      "exit": 0
+    }
+  },
+  "ok": true
+}

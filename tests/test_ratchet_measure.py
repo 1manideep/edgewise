@@ -264,6 +264,13 @@ def test_the_report_reads_without_ids(measured: tuple[Measurement, str, str]) ->
     same = f"  {m.calls} of {m.calls} calls came back the same; {QUESTIONS} of {QUESTIONS} questions the same"
     assert f"{same} end to end." in lines
     assert any(line.startswith("  Kept: ") and "kinds of node" in line for line in lines)
+    every = m.trials[0].proposal
+    used = (
+        f"  Used: the walks it learned from were shown {len(every.used.shown):,} of the grant's "
+        f"{len(every.before):,} nodes, and followed {len(every.used.links)} link direction"
+    )
+    assert any(line.startswith(used) for line in lines)
+    assert 0 < len(every.used.shown) < len(every.before)
     # The open grant has no start points: dropping links leaves every node of a kept kind in its sky.
     assert f"  Sky: {len(m.trials[0].proposal.before):,} nodes, unchanged." in lines
     half = m.trials[1]
@@ -275,6 +282,10 @@ def test_the_report_reads_without_ids(measured: tuple[Measurement, str, str]) ->
     data = as_json(m)
     assert [t["learned_from"] for t in data["trials"]] == [list(m.questions), list(m.questions[0::2])]
     assert Scope.from_toml(data["trials"][0]["scope"]) == m.trials[0].proposal.new
+    assert data["trials"][0]["used_nodes"] == len(every.used.shown)
+    assert data["trials"][0]["used_link_directions"] == len(every.used.links)
+    assert data["by_tool"] == {name: {"calls": n, "faithful": k} for name, n, k in m.by_tool}
+    assert sum(n for _, n, _ in m.by_tool) == m.calls
 
 
 def test_the_command(world: World, runs: Path, tmp_path: Path) -> None:

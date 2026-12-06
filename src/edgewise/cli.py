@@ -7,15 +7,16 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 
-from . import audit, clients, ledger, memory, ratchet, region, shares
+from . import audit, clients, crew, ledger, memory, ratchet, region, shares
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
 from .export import ExportError, export_region
@@ -36,14 +37,33 @@ from .grants import (
 from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
 from .ledger import LedgerError
+from .owner import (
+    HOME_FILE,
+    OwnerError,
+    check_files,
+    facts_about,
+    ids_from_refused,
+    known_scopes,
+    life_settings,
+    need_items,
+    owner_rule_facts,
+    read_rules,
+    stored_region_views,
+    stored_scopes,
+    view_line,
+)
+from .owner import pin_ids as pin_rule_ids
 from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relate_world.commands import register as register_world
 from .relay.cli import relay_app
 from .resources import shipped
 from .schema import Schema, SchemaError
-from .scope import CompiledScope, Scope, ScopeError, compile_scope
+from .scope import ScopeError, compile_scope
 from .store import Store, StoreError
+
+if TYPE_CHECKING:
+    from .demo.worlds import World
 
 app = typer.Typer(
     no_args_is_help=True, add_completion=False, help="Least-privilege context for agents, on Relate."
@@ -103,6 +123,10 @@ share_app = typer.Typer(
 app.add_typer(client_app, name="client")
 app.add_typer(memory_app, name="memory")
 app.add_typer(share_app, name="share")
+tiles_app = typer.Typer(
+    no_args_is_help=True, help="Tile sets: a grant's region cut into tiles, for briefs at a million items."
+)
+app.add_typer(tiles_app, name="tiles")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]
@@ -111,6 +135,27 @@ HomeOpt = Annotated[
     Path | None, typer.Option("--home", help="State folder (default $EDGEWISE_HOME or ./.edgewise).")
 ]
 StoreOpt = Annotated[Path, typer.Option("--store", help="The .rl store.")]
+AsOfOpt = Annotated[
+    str | None,
+    typer.Option("--as-of", help="Read the lifecycle as of this date or instant, like 2026-11-03."),
+]
+SetOpt = Annotated[
+    list[str] | None,
+    typer.Option("--set", help="A setting for this run only, like tags.inline=on (repeatable)."),
+]
+SettingsFileOpt = Annotated[
+    Path | None, typer.Option("--settings", help="Read this settings file instead of <home>/edgewise.toml.")
+]
+WidenSettingsOpt = Annotated[
+    bool,
+    typer.Option("--widen", help="Let a --set or environment value that gives access through for this run."),
+]
+WidenRegionOpt = Annotated[
+    bool,
+    typer.Option(
+        "--widen", help="Let items a lifted fence released join the region (the owner's explicit step)."
+    ),
+]
 ScopesOpt = Annotated[Path, typer.Option("--scopes", help="Folder of scope files to look rules up in.")]
 LedgerOpt = Annotated[
     Path | None, typer.Option("--ledger", help="The ledger file (default: ledger.rl in the home folder).")
@@ -120,6 +165,27 @@ LedgerOpt = Annotated[
 def _fail(message: str) -> NoReturn:
     typer.echo(message, err=True)
     raise typer.Exit(1)
+
+
+def _locked(error: BaseException) -> bool:
+    """Whether ``error``, or an error that caused it, is Relate refusing a writer because another process
+    has the store open: a running server (edgewise demo, serve, host or ui) once its first call opened it."""
+    seen: BaseException | None = error
+    while seen is not None:
+        if "storage locked" in str(seen):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+def _busy(store: Path, needs: str, *, also: str = "") -> str:
+    """One sentence for a write a running server's hold on ``store`` refuses: what is going on and what
+    to do. The lock itself is right; only the words were not."""
+    return (
+        f"A running Edgewise server (edgewise demo, serve, host or ui) has {store} open, and {needs} must "
+        f"write to it, which needs the store to itself: stop that server (Ctrl+C), run this command "
+        f"again, then start the server again{also}."
+    )
 
 
 def parse_ttl(text: str) -> float:
@@ -159,6 +225,14 @@ def grant_issue(
     brief: Annotated[
         bool, typer.Option("--brief", help="Also allow brief: the evidence for a question in one call.")
     ] = False,
+    propose: Annotated[
+        bool,
+        typer.Option(
+            "--propose",
+            help="Also allow propose: the agent may suggest that an item be marked outdated, replaced, "
+            "tagged, named or flagged. A suggestion changes nothing until you accept it.",
+        ),
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """Issue a grant and save it under the home folder. Issuing again for the same agent and scope
@@ -174,17 +248,20 @@ def grant_issue(
             human=human,
             write=write,
             brief=brief,
+            propose=propose,
             save=False,
         )
         replaced = save_grant(h, grant)
     except (GrantError, ScopeError, StoreError, RegionError, OSError) as e:
+        if _locked(e):
+            _fail(_busy(store, f"the first grant on {scope.name} (its region is stored once)"))
         _fail(str(e))
     expires = datetime.fromtimestamp(grant.expires_at, UTC).replace(microsecond=0).isoformat()
     typer.echo(f"grant  {h.grant_path(agent, grant.scope_id, grant.store_id)}")
     typer.echo(f"token  {grant.token_id}")
     typer.echo(f"scope  {grant.scope_id}  expires {expires}")
     typer.echo(f"region {grant.region_id}")
-    if grant.can_write or brief:
+    if grant.can_write or brief or propose:
         typer.echo(f"tools  {', '.join(grant.tools)}")
     _replaced(replaced)
 
@@ -593,6 +670,8 @@ def export_region_cmd(
     typer.echo(f"  links: {_counts(done.links) if done.links else 'none'}")
     left_out = [f"{label}.{p}" for label, props in done.hidden.items() for p in props]
     typer.echo(f"  left out: {', '.join(left_out) if left_out else 'no property'}")
+    if done.facts:
+        typer.echo(f"  facts: {done.facts} (the region's lifecycle view, for its members)")
     typer.echo(f"  serve it: edgewise serve --store {done.path} --grant {grant_file}")
 
 
@@ -669,9 +748,11 @@ def _report_added(store: Path, added: list[region.Added], *, refresh: bool) -> N
                     f"{a.region.id}  {'refreshed' if refresh else 'rewritten'}: {a.region.members} nodes; "
                     f"{len(d.joined)} joined, {len(d.left)} left, {len(d.moved)} at a new depth"
                 )
-                for word, ids in (("joined", d.joined), ("left", d.left)):
+                for word, ids in (("joined", d.joined), ("left", d.left), ("released", d.released)):
                     if ids:
                         typer.echo(f"  {word}: {_counts(region.by_label(ids, st))}")
+            if a.note:
+                typer.echo(f"  {a.note}")
 
 
 @region_app.command("add")
@@ -681,12 +762,14 @@ def region_add(
     all_in: Annotated[
         Path | None, typer.Option("--all", help="Every scope file in this folder that fits the store.")
     ] = None,
+    widen: WidenRegionOpt = False,
+    home: HomeOpt = None,
 ) -> None:
     """Compute and store the region of each scope that is not stored yet. Run it before serving."""
     try:
-        added = region.add(store, _scope_files(files, all_in))
+        added = region.add(store, _scope_files(files, all_in), widen=widen, home=Home(home))
     except (RegionError, StoreError) as e:
-        _fail(str(e))
+        _fail(_busy(store, "region add") if _locked(e) else str(e))
     _report_added(store, added, refresh=False)
 
 
@@ -697,27 +780,17 @@ def region_refresh(
     all_in: Annotated[
         Path | None, typer.Option("--all", help="Every scope file in this folder that fits the store.")
     ] = None,
+    widen: WidenRegionOpt = False,
+    home: HomeOpt = None,
 ) -> None:
-    """Recompute regions from today's data and say which nodes joined or left. Run it after an import."""
+    """Recompute regions from today's data and say which nodes joined or left. Run it after an import.
+
+    Items a lifted fence released stay out, and are counted, until you run it again with --widen."""
     try:
-        added = region.add(store, _scope_files(files, all_in), refresh=True)
+        added = region.add(store, _scope_files(files, all_in), refresh=True, widen=widen, home=Home(home))
     except (RegionError, StoreError) as e:
-        _fail(str(e))
+        _fail(_busy(store, "region refresh") if _locked(e) else str(e))
     _report_added(store, added, refresh=True)
-
-
-def _known_scopes(st: Store, home: Home, scopes: Path) -> dict[str, CompiledScope]:
-    """Region id to compiled scope, from the scope files in ``scopes`` and the grants in ``home``."""
-    texts = [path.read_text(encoding="utf-8") for path in sorted(scopes.glob("*.toml"))]
-    texts += [g.scope_toml for g in list_grants(home) if g.store_id == st.meta.store_id]
-    known: dict[str, CompiledScope] = {}
-    for text in texts:
-        try:
-            compiled = compile_scope(Scope.from_toml(text), st.schema)
-        except ScopeError:
-            continue
-        known[compiled.region_id] = compiled
-    return known
 
 
 def _users(home: Home, st: Store, region_id: str) -> list[str]:
@@ -755,7 +828,7 @@ def region_verify(
     drifted = False
     try:
         with Store.open(store) as st:
-            known = _known_scopes(st, Home(home), scopes)
+            known = known_scopes(st, Home(home), scopes)
             for r in region.all_regions(st):
                 scope = known.get(r.id)
                 if scope is None:
@@ -803,7 +876,7 @@ def who_can_see(
     h = Home(home)
     try:
         with Store.open(store) as st:
-            sightings = region.who_can_see(st, node_id, _known_scopes(st, h, scopes))
+            sightings = region.who_can_see(st, node_id, known_scopes(st, h, scopes), home=h)
             typer.echo(f"{node_id} is seen by {len(sightings)} region{'s' if len(sightings) != 1 else ''}.")
             for sight in sightings:
                 r: Region = sight.region
@@ -837,7 +910,7 @@ def why_not(
                     typer.echo(f"{g.scope_id}: the grant is {status}, so {agent} sees nothing through it.")
                     continue
                 scope = compile_scope(g.scope(), st.schema)
-                typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id)}")
+                typer.echo(f"{g.scope_id}: {region.why_not(st, scope, node_id, home=h)}")
     except (StoreError, RegionError, ScopeError, GrantError) as e:
         _fail(str(e))
 
@@ -981,6 +1054,7 @@ def ratchet_measure(
 
 @app.command("serve")
 def serve(
+    ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store to serve.")] = Path("data/demo.rl"),
     grant: Annotated[Path | None, typer.Option(help="The grant file (stdio).")] = None,
     http: Annotated[
@@ -995,59 +1069,198 @@ def serve(
             "edgewise.example.com or 192.168.1.20:7480 (repeatable). Any other Host gets 421."
         ),
     ] = None,
+    as_of: AsOfOpt = None,
+    tiles: Annotated[
+        Path | None,
+        typer.Option(
+            "--tiles",
+            help="Answer brief from the tile set built in this folder (edgewise tiles build), for a "
+            "region too big to brief from the store. Every other tool is served as without it.",
+        ),
+    ] = None,
+    profile: Annotated[
+        str,
+        typer.Option(
+            "--profile",
+            help="full: find, walk, path, answer, why (and brief with --tiles). brief: brief, answer.",
+        ),
+    ] = "full",
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
-    """Serve the Edgewise tools over MCP: stdio for one grant, or HTTP with one link per grant."""
-    from .mcp_server import http_app, serve_stdio
+    """Serve the Edgewise tools over MCP: stdio for one grant, or HTTP with one link per grant.
+
+    The tool list carries `history` when the store holds lifecycle facts, and `propose` on a grant issued
+    with --propose. --as-of pins the date the lifecycle is read at, for a demo or a bench run. The address
+    and port come from the settings (serve.host, serve.port, serve.allowed_host) unless given here.
+
+    --tiles answers brief from a tile set, checked against the grant before anything is served: a set cut
+    for another scope, region, store or lifecycle refuses the start, with the command that builds it."""
+    from .mcp_server import PROFILES, http_app, serve_stdio
+
+    given = {
+        "serve.host": (host, "host"),
+        "serve.port": (port, "port"),
+        "serve.allowed_host": (tuple(allowed_host or ()), "allowed_host"),
+    }
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, given)
+    h = Home(home)
+    store = shipped(store)
+    if not store.is_file():
+        _fail(f"{store}: no such store")
+    if as_of is not None:
+        _instant(as_of)  # a bad date is refused here, in a sentence, not at the first call
+    if profile not in PROFILES:
+        _fail(f"--profile is {' or '.join(PROFILES)}, not {profile!r}.")
+    refused: tuple[type[Exception], ...] = (GrantError,)
+    if tiles is not None:
+        from .tiles_serve import TilesRefused
+
+        if not tiles.is_dir():
+            _fail(f"{tiles}: no such folder; build the tile set into it first with edgewise tiles build.")
+        refused = (GrantError, TilesRefused)
+    if not http:
+        if grant is None:
+            _fail("Pass --grant with the grant file to serve over stdio.")
+        try:
+            if tiles is None:
+                serve_stdio(store, grant, h, profile, as_of=as_of, settings=cfg)
+            else:
+                serve_stdio(store, grant, h, profile, as_of=as_of, settings=cfg, tiles=tiles)
+        except refused as e:
+            _fail(str(e))
+        return
+    import uvicorn
+
+    bind, number = cfg.get_str("serve.host"), cfg.get_int("serve.port")
+    stops: tuple[type[Exception], ...] = (HostsError, *refused[1:])
+    try:
+        app_ = http_app(
+            store,
+            h,
+            allowed_hosts=cfg.get("serve.allowed_host") or None,
+            as_of=as_of,
+            settings=cfg,
+            tiles=tiles,
+            profile=profile,
+        )
+    except stops as e:
+        _fail(str(e))
+    typer.echo(
+        f"Edgewise MCP on http://{_netloc(bind, number)}/mcp/<link secret>  (edgewise link add makes one)",
+        err=True,
+    )
+    uvicorn.run(app_, host=bind, port=number, log_level="warning")
+
+
+@tiles_app.command("build")
+def tiles_build(
+    store: StoreOpt,
+    grant: Annotated[Path, typer.Option("--grant", help="The grant file whose region the set is cut for.")],
+    tiles: Annotated[Path, typer.Option("--tiles", help="The folder to build the set in; serve --tiles it.")],
+    home: HomeOpt = None,
+) -> None:
+    """Cut a grant's region into the tile set `edgewise serve --tiles` serves its brief from: under the
+    lifecycle as it reads now, with every fenced item and withdrawn note left out. The set is checked
+    before it is swapped in, and a server already serving the folder takes it at its next brief."""
+    from .tiles import TileError
+    from .tiles_build import BuildError
+    from .tiles_serve import build
+    from .walker import EdgewiseError
 
     h = Home(home)
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
-    if not http:
-        if grant is None:
-            _fail("Pass --grant with the grant file to serve over stdio.")
-        try:
-            serve_stdio(store, grant, h)
-        except GrantError as e:
-            _fail(str(e))
-        return
-    import uvicorn
-
     try:
-        app_ = http_app(store, h, allowed_hosts=allowed_host)
-    except HostsError as e:
+        made = build(store, Grant.load(grant), h, tiles, say=lambda line: typer.echo(line, err=True))
+    except (GrantError, EdgewiseError, RegionError, StoreError, TileError, BuildError) as e:
         _fail(str(e))
-    typer.echo(
-        f"Edgewise MCP on http://{_netloc(host, port)}/mcp/<link secret>  (edgewise link add makes one)",
-        err=True,
-    )
-    uvicorn.run(app_, host=host, port=port, log_level="warning")
+    typer.echo(f"{tiles}: set {made.set_id}, {made.members:,} members in {made.tiles} tiles")
 
 
-@app.command("brief-hook")
+# Claude Code reads a UserPromptSubmit hook's exit status: 0 adds its stdout to the model's context, 2
+# blocks the prompt (and erases it), and any other status is a non-blocking error: the prompt goes on,
+# Claude Code reports the hook as failed, and its stderr never reaches the model (the debug log keeps
+# it). So a brief-hook that cannot help exits HOOK_FAILED with its reason on stderr.
+HOOK_FAILED = 1
+
+
+class _HookCommand(TyperCommand):
+    """``brief-hook``'s command: a mistyped option exits ``HOOK_FAILED``, not click's usage status 2,
+    which Claude Code would take as "block this prompt"."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        try:
+            return super().parse_args(ctx, args)
+        except Exception as e:  # Typer's own (vendored) click UsageError: exit_code 2
+            if getattr(e, "exit_code", None) == 2:
+                e.exit_code = HOOK_FAILED  # type: ignore[attr-defined]
+            raise
+
+
+def _hook_failed(why: str, fix: str) -> NoReturn:
+    typer.echo(f"edgewise brief-hook added no evidence to this prompt: {why} {fix}", err=True)
+    raise typer.Exit(HOOK_FAILED)
+
+
+def _brief_grant(path: Path, store: Path) -> Grant:
+    """The hook's grant, loaded and checked to allow brief: a grant that does not would add nothing to
+    every prompt, without a word."""
+    issue = f"edgewise grant issue --agent claude-code --scope <scope file> --store {store} --brief"
+    try:
+        grant = Grant.load(path)
+    except (GrantError, OSError) as e:
+        _hook_failed(_sentence(str(e)), f"Issue one with: {issue}")
+    if "brief" not in grant.tools:
+        _hook_failed(f"the grant {path} does not allow brief.", f"Issue it again with --brief: {issue}")
+    return grant
+
+
+def _sentence(text: str) -> str:
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+@app.command("brief-hook", cls=_HookCommand)
 def brief_hook(
+    ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store.")] = Path("data/demo.rl"),
     grant: Annotated[Path | None, typer.Option(help="A grant file that allows brief.")] = None,
+    as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
     """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
     as context, so the model starts with the evidence and needs no tool call. Adds nothing when the
-    prompt names no item of the grant's region, and never blocks the prompt."""
-    import sys
-
+    prompt names no item of the grant's region, and never blocks the prompt: when it cannot help, it
+    says why on stderr, which never reaches the model, and exits 1."""
     from .prebrief import hook_output
     from .walker import Edgewise
 
     if grant is None:
-        _fail("Pass --grant with a grant file issued with --brief.")
+        _hook_failed("no --grant was given.", "Pass --grant with a grant file issued with --brief.")
+    store = shipped(store)
+    if not store.is_file():
+        _hook_failed(
+            f"there is no store at {store}.",
+            "Run the hook from the folder that holds it, or pass its full path with --store.",
+        )
+    the_grant = _brief_grant(grant, store)
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})  # a refusal exits 1, on stderr
     try:
         payload = json.loads(sys.stdin.read() or "{}")
-        with Edgewise.open(shipped(store), grant=Grant.load(grant), home=Home(home)) as ew:
+        with Edgewise.open(store, grant=the_grant, home=Home(home), as_of=as_of, settings=cfg) as ew:
             out = hook_output(ew, payload if isinstance(payload, dict) else {})
-    except Exception as e:  # a hook that fails must not stop the prompt
-        typer.echo(f"edgewise brief-hook: {type(e).__name__}: {e}", err=True)
-        return
+    except Exception as e:  # a hook that fails must not stop the prompt, nor speak to the model
+        _hook_failed(
+            f"{type(e).__name__}: {_sentence(str(e))}",
+            "Run the hook's command in a terminal, with the same event on stdin, to see it again.",
+        )
     if out:
         typer.echo(out)
 
@@ -1471,6 +1684,28 @@ def bench_pawl(
     typer.echo(f"transcripts in {root}; next: edgewise bench pawl-report --set {set_id}")
 
 
+HISTORY_PAGE = Path("docs/history.md")
+
+
+def _from_docs(block: str) -> str:
+    """A generated block as it reads from a page in docs/: its links to bench/ start one folder up."""
+    return block.replace("](bench/", "](../bench/")
+
+
+def _replace_bench_block(page: Path, block: str) -> bool:
+    """Swap the generated bench block (markers included) in a page; False if the page has none."""
+    from .bench.report import README_END, README_START
+
+    if not page.exists():
+        return False
+    text = page.read_text(encoding="utf-8")
+    pattern = re.compile(re.escape(README_START) + r".*?" + re.escape(README_END), re.DOTALL)
+    if not pattern.search(text):
+        return False
+    page.write_text(pattern.sub(lambda _: block, text), encoding="utf-8")
+    return True
+
+
 @bench_app.command("pawl-report")
 def bench_pawl_report(
     set_id: Annotated[str, typer.Option("--set", help="The run set.")],
@@ -1480,7 +1715,7 @@ def bench_pawl_report(
     ),
     schema: SchemaOpt = Path("pawl.schema.toml"),
     update_readme: Annotated[
-        bool, typer.Option("--update-readme", help="Rewrite the README's Pawl block from this set.")
+        bool, typer.Option("--update-readme", help="Rewrite the Pawl block in docs/history.md from this set.")
     ] = False,
     followup: Annotated[
         str | None, typer.Option(help="A scored follow-up set to show next to this one in the README.")
@@ -1515,9 +1750,10 @@ def bench_pawl_report(
                     f"No scored follow-up at {path}: run edgewise bench pawl-report --set {followup} first."
                 )
             extra = json.loads(path.read_text())
-        if not update_pawl_readme(Path("README.md"), pawl_readme_block(summary, extra)):
-            _fail("README.md has no Pawl block (<!-- pawl-sim:start --> ... <!-- pawl-sim:end -->).")
-        typer.echo("README.md Pawl block updated")
+        block = _from_docs(pawl_readme_block(summary, extra))
+        if not (HISTORY_PAGE.exists() and update_pawl_readme(HISTORY_PAGE, block)):
+            _fail(f"{HISTORY_PAGE} has no Pawl block (<!-- pawl-sim:start --> ... <!-- pawl-sim:end -->).")
+        typer.echo(f"{HISTORY_PAGE} Pawl block updated")
 
 
 @bench_app.command("report")
@@ -1529,12 +1765,11 @@ def bench_report(
         "scopes/no-people.toml"
     ),
     update_readme: Annotated[
-        bool, typer.Option("--update-readme", help="Rewrite the README's bench block.")
+        bool, typer.Option("--update-readme", help="Rewrite the bench block in docs/history.md.")
     ] = False,
 ) -> None:
     """Score a run set from its transcripts and write metrics.json, summary.json and report.md."""
-    from .bench.report import counted_sets, write_report
-    from .bench.report import update_readme as rewrite
+    from .bench.report import counted_sets, readme_block, write_report
     from .bench.score import score_set, write_metrics
     from .demo.questions import load_questions
 
@@ -1552,9 +1787,10 @@ def bench_report(
     if summary["undecided"]:
         typer.echo(f"{len(summary['undecided'])} answers need a person: see report.md", err=True)
     if update_readme:
-        if not rewrite(Path("README.md"), summary, counted_sets(out)):
-            _fail("README.md has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
-        typer.echo("README.md bench block updated")
+        block = _from_docs(readme_block(summary, counted_sets(out)))
+        if not _replace_bench_block(HISTORY_PAGE, block):
+            _fail(f"{HISTORY_PAGE} has no bench block (<!-- bench:start --> ... <!-- bench:end -->).")
+        typer.echo(f"{HISTORY_PAGE} bench block updated")
 
 
 LOOPBACK_BINDS = ("127.0.0.1", "localhost", "::1")
@@ -1587,22 +1823,32 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
     typer.echo(f"Edgewise UI on {url}  (Ctrl+C to stop)", err=True)
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    uvicorn.run(build_app(store, home), host=host, port=port, log_level="warning")
+    # The owner's own process on a loopback address: the only server that has the write routes.
+    uvicorn.run(build_app(store, home, writes=True), host=host, port=port, log_level="warning")
 
 
 @app.command("ui")
 def ui(
+    ctx: typer.Context,
     store: Annotated[Path, typer.Option(help="The .rl store to show.")] = Path("data/demo.rl"),
     host: Annotated[
         str, typer.Option(help="Address to bind: a loopback address (127.0.0.1, localhost or ::1).")
     ] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = False,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
     home: HomeOpt = None,
 ) -> None:
-    """The status UI: the graph, agents and grants, live walks, receipts and the bench. Read-only, and
-    on this computer only."""
-    _serve_ui(store, Home(home), host, port, open_browser)
+    """The status UI: the graph, agents and grants, live walks, receipts and the bench, and your own
+    marks, rules and proposals. On this computer only: it listens on a loopback address, and its changes
+    need the token the page gets from the server. The address and port come from the settings (ui.host,
+    ui.port) unless given here."""
+    cfg = _run_settings(
+        ctx, home, set_, widen, settings_file, {"ui.host": (host, "host"), "ui.port": (port, "port")}
+    )
+    _serve_ui(store, Home(home), cfg.get_str("ui.host"), cfg.get_int("ui.port"), open_browser)
 
 
 @app.command("host")
@@ -1618,6 +1864,14 @@ def host(
             "names are always answered; any other Host gets 421."
         ),
     ] = None,
+    race: Annotated[
+        bool,
+        typer.Option(
+            "--race",
+            help="Also mount the race (/api/race): it reads its model key from the environment and "
+            "spends money per race, within its budgets.",
+        ),
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """The public demo on this machine: MCP links /mcp/open and /mcp/scoped and each link's view of the
@@ -1633,17 +1887,19 @@ def host(
     h = Home(home or Path(".edgewise/host"))
     try:
         scopes, table = public_scopes(store)
-        app_ = host_app(store, h, scopes=scopes, per_minute=per_minute, allowed_hosts=allowed_host)
+        app_ = host_app(store, h, scopes=scopes, per_minute=per_minute, allowed_hosts=allowed_host, race=race)
     except (HostsError, PublicLinkError) as e:
         _fail(str(e))
     base = f"http://{_netloc(bind, port)}"
     names = ", ".join([*LOOPBACK_BINDS, *(allowed_host or [])])
+    raced = f"  Race         {base}/api/race  (each race spends money, within its budgets)\n" if race else ""
     typer.echo(
         f"Edgewise demo on {base}  (Ctrl+C to stop)\n"
         f"  UI, open     {base}/v/open/\n"
         f"  UI, scoped   {base}/v/scoped/\n"
         f"  MCP, open    {base}/mcp/open\n"
         f"  MCP, scoped  {base}/mcp/scoped\n"
+        f"{raced}"
         f"  Scopes       open: {table['open']}, scoped: {table['scoped']} (in {scopes})\n"
         f"  Claude Code: claude mcp add --transport http edgewise-scoped {base}/mcp/scoped\n"
         f"               claude mcp add --transport http edgewise-open {base}/mcp/open\n"
@@ -1656,6 +1912,60 @@ def host(
 
 def _say(line: str) -> None:
     typer.echo(line, err=True)
+
+
+def _demo_file_missing(e: FileNotFoundError) -> NoReturn:
+    """One sentence, not a traceback, when a file the demo is built from is in neither the working folder,
+    the installed package nor the checkout (resources.shipped)."""
+    _fail(
+        f"edgewise demo cannot find {e.filename or e}, which it is built from: run it from the folder you "
+        "cloned, or install the package with pip install <that folder> (a built package carries the file)."
+    )
+
+
+def _demo_ready(the_world: World, path: Path, h: Home) -> Any:
+    """Seed the demo's agents on first run, make sure their grants (and the regions the README grants
+    from) are there, and return the app to serve."""
+    from .demo.seed import ensure_grants, regions_due, seed, store_regions
+    from .demo.worlds import clock
+    from .hosted import host_app
+
+    # The regions still to store are found first: that read of the store also gives its id, which the
+    # seeding needs, so a later start opens world v2's store (about 0.6 s each) once for both.
+    folder = shipped(the_world.grant_scopes) if the_world.grant_scopes is not None else None
+    due: list[Path] | None = None
+    unstored: Exception | None = None
+    if folder is not None:
+        try:
+            due = regions_due(path, folder)
+        except (RegionError, StoreError, ScopeError, OSError) as e:
+            unstored = e
+    started = time.monotonic()
+    sessions = seed(h, path, the_world)
+    if sessions:
+        took = time.monotonic() - started
+        _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
+    grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
+    if folder is not None:
+        stored: list[str] = []
+        if unstored is None:
+            try:
+                stored = store_regions(h, path, folder, due)
+            except (RegionError, StoreError, ScopeError, OSError) as e:
+                unstored = e
+        if unstored is not None:
+            _say(f"  The regions of {the_world.grant_scopes} were not stored ({unstored}).")
+        elif stored:
+            _say(
+                f"Stored the regions of {len(stored)} scopes in {the_world.grant_scopes}, so grant issue "
+                "on them works while the demo runs (first run only)."
+            )
+    links = {
+        name: h.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
+        for name, agent in the_world.links.items()
+    }
+    # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
+    return host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
 
 
 @demo_app.callback()
@@ -1677,16 +1987,13 @@ def demo(
     a few walks each, the UI, and MCP links any client can use. No key."""
     if ctx.invoked_subcommand is not None:
         return
-    import time
 
     import uvicorn
 
     from .demo import generate_v2
     from .demo.firstrun import fetch_model, model_of, model_on_disk, quiet_token_nudge
-    from .demo.seed import ensure_grants, seed
     from .demo.worlds import WORLDS, BuildError, build_v2, clock, store_path
     from .embed import EmbedderUnavailable
-    from .hosted import host_app
 
     quiet_token_nudge()
     the_world = WORLDS.get(world)
@@ -1698,6 +2005,8 @@ def demo(
     if not model_on_disk():
         try:
             fetch_model(*model_of(path, Path(generate_v2.SCHEMA_FILE)), _say)
+        except FileNotFoundError as e:
+            _demo_file_missing(e)
         except (EmbedderUnavailable, StoreError, SchemaError, OSError) as e:
             _fail(str(e))
     if not path.is_file():
@@ -1707,23 +2016,16 @@ def demo(
         )
         try:
             took = build_v2(path, _say)
+        except FileNotFoundError as e:
+            _demo_file_missing(e)
         except (BuildError, StoreError, RegionError, SchemaError, ValueError, OSError) as e:
             _fail(f"the world {world} build failed: {e}")
         size = path.stat().st_size / 1e6
         _say(f"Built world {world} in {clock(took)}: {path}, {size:.0f} MB. From now on it starts at once.")
-    h = Home(home)
-    started = time.monotonic()
-    sessions = seed(h, path, the_world)
-    if sessions:
-        took = time.monotonic() - started
-        _say(f"Two demo agents walked {sessions} questions in {clock(took)} (first run only).")
-    grants = ensure_grants(h, path, {a: shipped(f) for a, f in the_world.agents.items()})
-    links = {
-        name: h.grant_path(agent, grants[agent].scope_id, grants[agent].store_id)
-        for name, agent in the_world.links.items()
-    }
-    # The demo's links are the owner's own and it listens on 127.0.0.1 only, so it keeps the owner's view.
-    app_ = host_app(path, h, scopes=the_world.scope_dir(), grants=links, owner=True)
+    try:
+        app_ = _demo_ready(the_world, path, Home(home))
+    except FileNotFoundError as e:
+        _demo_file_missing(e)
     base = f"http://127.0.0.1:{port}"
     others = ", ".join(f"--world {w}" for w in WORLDS if w != world)
     _say(
@@ -1741,6 +2043,1423 @@ def demo(
 
         threading.Timer(1.5, lambda: webbrowser.open(base)).start()
     uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+
+
+# Settings (spec section 15) -------------------------------------------------------------------------------
+
+settings_app = typer.Typer(
+    no_args_is_help=True, help="The settings file, <home>/edgewise.toml: show, check, set, unset, keys, path."
+)
+config_app = typer.Typer(no_args_is_help=True, help="Checks of the settings file.")
+app.add_typer(settings_app, name="settings")
+app.add_typer(config_app, name="config")
+
+
+def _given(ctx: typer.Context, param: str) -> bool:
+    """Whether the user typed this option, as against Typer filling in its default. A default never hides
+    the settings file or the environment: only an option actually given goes in as a flag."""
+    source = ctx.get_parameter_source(param)
+    return source is not None and source.name != "DEFAULT"
+
+
+def _run_settings(
+    ctx: typer.Context,
+    home: Path | None,
+    set_items: list[str] | None,
+    widen: bool,
+    file: Path | None,
+    given: dict[str, tuple[Any, str]],
+) -> Any:
+    """This run's settings: the file, then the environment, then ``--set`` and each option the user gave
+    (``given`` maps a settings key to its value and the option's name). A refusal is one sentence that
+    names the key, the allowed values and the file line."""
+    from . import settings as config
+
+    flags: dict[str, Any] = {}
+    try:
+        flags.update(config.parse_assignments(set_items or ()))
+        flags.update({key: value for key, (value, param) in given.items() if _given(ctx, param)})
+        return config.load(home=home, file=file, flags=flags, widen=widen)
+    except config.SettingsError as e:  # WideningRefused is one
+        _fail(str(e))
+
+
+@settings_app.command("show")
+def settings_show(
+    ctx: typer.Context,
+    agent: Annotated[str | None, typer.Option(help="Also show this agent's own settings.")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Plain JSON.")] = False,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every setting, its value and where the value came from (default, the file and its line, the
+    environment, a flag)."""
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
+    try:
+        typer.echo(json.dumps(cfg.as_dict(), indent=2) if as_json else cfg.format(agent))
+    except ValueError as e:
+        _fail(str(e))
+
+
+def _check_report(home: Path | None, file: Path | None) -> None:
+    from . import settings as config
+
+    report = config.check(home=home, file=file)
+    typer.echo(report.format())
+    if not report.ok:
+        raise typer.Exit(1)
+
+
+@settings_app.command("check")
+def settings_check(settings_file: SettingsFileOpt = None, home: HomeOpt = None) -> None:
+    """Check the settings file: every problem with its line, and every value that gives access without
+    your acknowledgement. Writes nothing. Exits 1 if there is anything to fix."""
+    _check_report(home, settings_file)
+
+
+@config_app.command("check")
+def config_check(settings_file: SettingsFileOpt = None, home: HomeOpt = None) -> None:
+    """The same as `edgewise settings check`: the settings file, with widening values flagged."""
+    _check_report(home, settings_file)
+
+
+def _change(
+    updates: dict[str, Any],
+    unset: list[str],
+    widen: bool,
+    file: Path | None,
+    home: Path | None,
+    dry_run: bool,
+) -> None:
+    from . import settings as config
+
+    try:
+        done = config.change(updates, unset=unset, home=home, file=file, widen=widen, dry_run=dry_run)
+    except config.SettingsError as e:  # WideningRefused is one: it names the command that acknowledges it
+        _fail(str(e))
+    except OSError as e:
+        _fail(str(e))
+    for c in done.changes:
+        typer.echo(c.describe())
+    if not done.changes:
+        typer.echo("Nothing changed.")
+    elif dry_run:
+        typer.echo(f"Nothing was written (--dry-run); {done.path} is as it was.")
+    else:
+        typer.echo(f"written: {done.path}")
+
+
+@settings_app.command("set")
+def settings_set(
+    key: Annotated[str, typer.Argument(help="The setting, like lifecycle.history_param.")],
+    value: Annotated[str, typer.Argument(help="Its new value.")],
+    widen: Annotated[
+        bool, typer.Option("--widen", help="Allow a value that gives someone more access (your step).")
+    ] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Say what would change; write nothing.")] = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Set one setting in the file. A value that gives access needs --widen; anything else needs nothing."""
+    _change({key: value}, [], widen, settings_file, home, dry_run)
+
+
+@settings_app.command("unset")
+def settings_unset(
+    key: Annotated[str, typer.Argument(help="The setting to put back to its default.")],
+    widen: Annotated[
+        bool, typer.Option("--widen", help="Allow it when the default gives more access (your step).")
+    ] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Say what would change; write nothing.")] = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Take one setting out of the file, so it has its default again."""
+    _change({}, [key], widen, settings_file, home, dry_run)
+
+
+@settings_app.command("keys")
+def settings_keys() -> None:
+    """Every setting: its default, what it allows, whether it can give access, and what it does."""
+    from .settings import OPTIONS
+
+    for opt in OPTIONS.values():
+        default = opt.spec.render(opt.default_value())
+        typer.echo(f"{opt.key}  (default {default}; {opt.spec.allowed()}; {opt.access})")
+        typer.echo(f"    {opt.doc}")
+
+
+@settings_app.command("path")
+def settings_path_cmd(home: HomeOpt = None) -> None:
+    """Where the settings file is, or would be."""
+    from .settings import settings_path
+
+    typer.echo(settings_path(home))
+
+
+# Lifecycle: the owner's marks (spec section 6) ----------------------------------------------------------
+#
+# Every write goes through the library function the spec names, so the CLI, the UI and a script leave the
+# same log entries and receipts. A refusal prints the library's own sentence and exits 1; nothing here
+# prints a traceback for a refusal, and nothing names an item the owner did not name himself.
+
+MARK_WORDS = ("outdated", "live", "expires", "badge", "tag")
+BADGES = ("truth", "verified", "draft", "decision")
+
+
+def _refusals() -> tuple[type[Exception], ...]:
+    """The errors the lifecycle library raises for something the owner asked for, which print as a
+    sentence. Imported late, so a command that never touches the lifecycle never imports it."""
+    from .lifecycle import FactError, LifecycleError
+    from .lifecycle import compile as compile_
+    from .lifecycle import rules as rules_
+    from .settings import SettingsError
+
+    return (
+        LifecycleError,
+        FactError,
+        SettingsError,
+        rules_.RulesError,
+        compile_.SelectError,
+        StoreError,
+        RegionError,
+        GrantError,
+        ScopeError,
+        OwnerError,
+        OSError,
+    )
+
+
+def _store_id(store: Path) -> str:
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            return st.meta.store_id
+    except StoreError as e:
+        _fail(str(e))
+
+
+def _write_marks(
+    store: Path, home: Path | None, ids: tuple[str, ...], build: Callable[[], list[Any]], said: str
+) -> None:
+    """Check the ids, write ``build()``'s marks as one batch, and say what was written."""
+    from . import lifecycle
+
+    h = Home(home)
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            need_items(st, *ids)
+            sid = st.meta.store_id
+        written = lifecycle.mark_many(h, sid, build())
+    except _refusals() as e:
+        _fail(str(e))
+    first, last = written[0].seq, written[-1].seq
+    entry = f"log entry {first}" if first == last else f"log entries {first} to {last}"
+    typer.echo(f"{said}  ({entry})")
+
+
+def _parse_date(value: str | None, what: str) -> str:
+    from . import lifecycle
+
+    try:
+        return lifecycle.normalize_at(value or "")
+    except lifecycle.FactError as e:
+        _fail(f"{what}: {e}.")
+
+
+@app.command("mark")
+def mark_cmd(
+    item: Annotated[str, typer.Argument(help="The item id, like Ticket:QRY-12.")],
+    what: Annotated[str, typer.Argument(help=f"One of: {', '.join(MARK_WORDS)}.")],
+    value: Annotated[
+        str | None, typer.Argument(help="The date for expires, the badge for badge, the tag for tag.")
+    ] = None,
+    replaced_by: Annotated[
+        str | None, typer.Option("--replaced-by", help="With outdated: the item that replaces it.")
+    ] = None,
+    on: Annotated[
+        str | None, typer.Option("--on", help="With outdated: the date it was replaced, like 2026-11-03.")
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Write your word about one item: outdated (with --replaced-by and --on), live, expires, badge or tag.
+
+    Your word beats every rule and every note, so `mark X live` rescues one item from a bulk rule.
+    `edgewise unmark` withdraws it again."""
+    from .lifecycle import Mark
+
+    if what not in MARK_WORDS:
+        _fail(f"Mark an item {', '.join(MARK_WORDS[:-1])} or {MARK_WORDS[-1]}, not {what!r}.")
+    if what != "outdated" and (replaced_by is not None or on is not None):
+        _fail("--replaced-by and --on go with outdated only.")
+    if what in ("expires", "badge", "tag") and not value:
+        _fail(
+            f"Say the {'date' if what == 'expires' else 'badge' if what == 'badge' else 'tag'}: "
+            f"edgewise mark {item} {what} <value>."
+        )
+    if what in ("outdated", "live") and value is not None:
+        _fail(f"`{what}` takes no value after it.")
+    at = _parse_date(on, "--on")
+    ids = (item, *((replaced_by,) if replaced_by else ()))
+
+    def build() -> list[Any]:
+        if what == "outdated":
+            rows = [Mark(item, "status", "outdated", at=at)]
+            if replaced_by:
+                rows.append(Mark(item, "replaced_by", replaced_by, at=at))
+            return rows
+        if what == "live":
+            return [Mark(item, "status", "live")]
+        if what == "expires":
+            return [Mark(item, "expires", _parse_date(value, "the date"))]
+        if what == "badge":
+            word = (value or "").strip().lower()
+            if word not in BADGES:
+                _fail(f"A badge is one of {', '.join(BADGES)}, not {value!r}.")
+            return [Mark(item, "decision", "yes") if word == "decision" else Mark(item, "tier", word)]
+        return [Mark(item, "tag", value or "", op="add")]
+
+    said = {
+        "outdated": f"{item} is outdated"
+        + (f", replaced by {replaced_by}" if replaced_by else "")
+        + (f", from {at}" if at else ""),
+        "live": f"{item} is live, whatever a rule or a note says",
+        "expires": f"{item} expires {value}",
+        "badge": f"{item} has the badge {value}",
+        "tag": f"{item} has the tag {value}",
+    }[what]
+    _write_marks(store, home, ids, build, said)
+
+
+@app.command("unmark")
+def unmark_cmd(
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    field: Annotated[
+        str,
+        typer.Argument(
+            help="What to withdraw: status, expires, replaced_by, badge (or truth, verified, draft, "
+            "decision), tag, alias, conflict, pin, same_as."
+        ),
+    ],
+    value: Annotated[str | None, typer.Argument(help="For a tag, alias or conflict: which one.")] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Withdraw your word about an item, so the rule or note under it shows through.
+
+    That is not the same as `mark X live`, which overrides everything below."""
+    from .lifecycle import FIELDS, Mark
+
+    names = ("badge", "truth", "verified", "draft", "decision")
+    if field not in (*FIELDS, *names):
+        _fail(f"Nothing to withdraw called {field!r}. Try one of: {', '.join((*FIELDS[:8], 'badge'))}.")
+
+    def build() -> list[Any]:
+        if field in names:
+            word = field if field != "badge" else (value or "").strip().lower()
+            if word in ("truth", "verified", "draft"):
+                return [Mark(item, "tier", op="clear")]
+            if word == "decision":
+                return [Mark(item, "decision", op="clear")]
+            return [Mark(item, "tier", op="clear"), Mark(item, "decision", op="clear")]
+        return [Mark(item, field, value or "", op="clear")]
+
+    _write_marks(store, home, (item,), build, f"{item}: your word about {field} is withdrawn")
+
+
+@app.command("untag")
+def untag_cmd(
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    tag: Annotated[str, typer.Argument(help="The tag to take off.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Take a tag off an item, whoever put it there."""
+    from .lifecycle import Mark
+
+    _write_marks(
+        store,
+        home,
+        (item,),
+        lambda: [Mark(item, "tag", tag, op="remove")],
+        f"{item} no longer has the tag {tag}",
+    )
+
+
+@app.command("alias")
+def alias_cmd(
+    name: Annotated[str, typer.Argument(help="The name, like Bob.")],
+    item: Annotated[str, typer.Argument(help="The item it names, like Person:rchen.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Give an item another name: a question that uses it finds the item."""
+    from .lifecycle import Mark
+
+    _write_marks(
+        store, home, (item,), lambda: [Mark(item, "alias", name, op="add")], f'"{name}" now names {item}'
+    )
+
+
+@app.command("same")
+def same_cmd(
+    first: Annotated[str, typer.Argument(help="The item that is the same as the second.")],
+    second: Annotated[str, typer.Argument(help="The canonical item.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Say two items are one (one person in two systems). The first reads as the second."""
+    from .lifecycle import Mark
+
+    if first == second:
+        _fail("An item is the same as itself already.")
+    _write_marks(
+        store,
+        home,
+        (first, second),
+        lambda: [Mark(first, "same_as", second)],
+        f"{first} is the same as {second}",
+    )
+
+
+@app.command("pin")
+def pin_cmd(
+    item: Annotated[str, typer.Argument(help="The item to lead the brief with.")],
+    topic: Annotated[str, typer.Argument(help='The topic words, like "csv export".')],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Pin an item as the source of truth for a topic: a question with every topic word leads with it."""
+    from .lifecycle import Mark
+
+    _write_marks(store, home, (item,), lambda: [Mark(item, "pin", topic)], f'{item} is pinned for "{topic}"')
+
+
+@app.command("unpin")
+def unpin_cmd(
+    item: Annotated[str, typer.Argument(help="The pinned item.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Withdraw your pin for an item."""
+    from .lifecycle import Mark
+
+    _write_marks(store, home, (item,), lambda: [Mark(item, "pin", op="clear")], f"{item} is no longer pinned")
+
+
+@app.command("conflict")
+def conflict_cmd(
+    first: Annotated[str, typer.Argument(help="One item.")],
+    second: Annotated[str, typer.Argument(help="The item it disagrees with.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Flag two live items that disagree: a brief that mentions either shows both, with their dates."""
+    from .lifecycle import Mark
+
+    if first == second:
+        _fail("An item cannot conflict with itself.")
+    _write_marks(
+        store,
+        home,
+        (first, second),
+        lambda: [Mark(first, "conflict", second, op="add")],
+        f"{first} and {second} are flagged as disagreeing",
+    )
+
+
+@app.command("unconflict")
+def unconflict_cmd(
+    first: Annotated[str, typer.Argument(help="One item.")],
+    second: Annotated[str, typer.Argument(help="The other.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Take the conflict flag off two items, whichever way round it was written."""
+    from .lifecycle import Mark
+
+    _write_marks(
+        store,
+        home,
+        (first, second),
+        lambda: [Mark(first, "conflict", second, op="remove"), Mark(second, "conflict", first, op="remove")],
+        f"{first} and {second} are no longer flagged",
+    )
+
+
+# Lifecycle: the rules file (spec sections 3 and 6) -------------------------------------------------------
+
+rules_app = typer.Typer(
+    no_args_is_help=True,
+    help="The rules file: what is outdated, replaced, badged, named and pinned, and what each agent sees.",
+)
+app.add_typer(rules_app, name="rules")
+
+RulesFileOpt = Annotated[
+    Path | None,
+    typer.Option("--file", help="The rules file (default: <home>/rules/<store id>.rules)."),
+]
+WidenRulesOpt = Annotated[
+    bool,
+    typer.Option("--widen", help="Allow a text that gives an agent more than it had (the owner's step)."),
+]
+LiftOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--lift", help='A floor folder to lift, like "Personal" (repeatable, one folder at a time).'
+    ),
+]
+
+
+def _instant(as_of: str | None) -> str:
+    from . import lifecycle
+
+    try:
+        return lifecycle.as_of_instant(as_of)
+    except lifecycle.FactError as e:
+        _fail(f"--as-of: {e}.")
+
+
+@rules_app.command("check")
+def rules_check(
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    widen: WidenRulesOpt = False,
+    lift: LiftOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Read the rules file and say what is wrong with it, line by line. Writes nothing.
+
+    An error stops `rules apply`. A warning lets it through. A held line is in a folder's own file and
+    waits for you to adopt it."""
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        rt = read_rules(h, sid, file)
+        with Store.open(shipped(store), read_only=True) as st:
+            found = check_files(st, h, rt, widen=widen, lift=lift or ())
+    except _refusals() as e:
+        _fail(str(e))
+    status, lines = found[0], found[1:]
+    for line in lines:
+        typer.echo(line)
+    lines_n = sum(
+        1
+        for t in rt.files.values()
+        for line in t.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+    problems = sum(1 for line in lines if line.startswith("error:"))
+    if status == "error":
+        typer.echo(
+            f"{problems} {'error' if problems == 1 else 'errors'} in {lines_n} lines; "
+            "`rules apply` would refuse."
+        )
+        raise typer.Exit(1)
+    typer.echo(f"ok: {lines_n} lines" + (" (with the warnings above)" if lines else ", nothing to fix") + ".")
+
+
+@rules_app.command("preview")
+def rules_preview(
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    as_of: AsOfOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """What `rules apply` would do, per region and per agent, in counts. Writes nothing."""
+    from .lifecycle import compile as compile_
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        rt = read_rules(h, sid, file)
+        ids_from_refused(rt)
+        with Store.open(shipped(store), read_only=True) as st:
+            found = check_files(st, h, rt, widen=True, lift=())
+            if found[0] == "error":
+                typer.echo("\n".join(found[1:]))
+                _fail("The text has errors; run `edgewise rules check` for them.")
+            pv = compile_.preview(st, h, rt.files, scopes=stored_scopes(st, h, scopes), as_of=_instant(as_of))
+    except _refusals() as e:
+        _fail(str(e))
+    typer.echo(pv.report())
+    if pv.unchanged:
+        typer.echo("This is the text in force already; applying it records nothing.")
+    elif pv.widens:
+        typer.echo("This text widens: `rules apply --widen` is the owner's step for it.")
+
+
+@rules_app.command("apply")
+def rules_apply(
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    widen: WidenRulesOpt = False,
+    lift: LiftOpt = None,
+    pin_ids: Annotated[
+        str | None,
+        typer.Option(
+            "--pin-ids",
+            help="Home file line numbers, like 7,9: write what those lines match over the whole store as "
+            "your own facts, so regions that hide the selected data still get them.",
+        ),
+    ] = None,
+    as_of: AsOfOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Record the rules file: fences, the compiled scopes, and one receipted entry in the lifecycle log.
+
+    Narrowing lines apply at once. A text that gives an agent more than it had stops with its preview
+    unless you pass --widen. Lifecycle lines take effect at the next call; fences and scopes need
+    `edgewise region refresh`."""
+    from .lifecycle import compile as compile_
+
+    h = Home(home)
+    at = _instant(as_of)
+    try:
+        sid = _store_id(store)
+        rt = read_rules(h, sid, file)
+        ids_from_refused(rt)
+        with Store.open(shipped(store), read_only=True) as st:
+            found = check_files(st, h, rt, widen=widen, lift=lift or ())
+            if found[0] == "error":
+                typer.echo("\n".join(found[1:]))
+                _fail("The text has errors, so nothing was applied. Fix them, or see `edgewise rules check`.")
+            stored = stored_scopes(st, h, scopes)
+            pv = compile_.preview(st, h, rt.files, scopes=stored, as_of=at)
+        if pv.widens and not widen:
+            typer.echo(pv.report())
+            _fail(
+                "This text gives an agent more than it had, so nothing was applied. Read the lines above, "
+                "then run again with --widen."
+            )
+        with Store.open(shipped(store), read_only=not pv.fences_changed) as st:
+            done = compile_.apply(st, h, rt.files, widen=widen, scopes=stored, as_of=at)
+            pinned = pin_rule_ids(st, h, rt, pin_ids, at) if pin_ids else 0
+    except compile_.Widens as e:
+        typer.echo(e.preview.report())
+        _fail("This text gives an agent more than it had, so nothing was applied. Run again with --widen.")
+    except _refusals() as e:
+        if _locked(e):
+            _fail(
+                _busy(
+                    store,
+                    "rules apply (its fences live in the store)",
+                    also=", or, if that server is edgewise ui, apply the same text on its Rules page",
+                )
+            )
+        _fail(str(e))
+    typer.echo(done.preview.report())
+    if done.entry is None:
+        typer.echo("Nothing changed: this is the text in force already, so nothing was recorded.")
+    else:
+        typer.echo(f"applied: log entry {done.entry.seq}, rules {done.preview.digest[:12]}")
+    if done.fences_written:
+        typer.echo(f"  fences written: {len(done.fence_rows)}")
+    for path in done.written:
+        typer.echo(f"  scope written: {path}")
+    for path in done.removed:
+        typer.echo(f"  scope removed: {path}")
+    if pinned:
+        typer.echo(f"  {pinned} facts from lines {pin_ids} written as your own, in every region")
+
+
+@rules_app.command("adopt")
+def rules_adopt(
+    folder: Annotated[
+        str, typer.Argument(help="The folder whose rules file to adopt lines from, like Work.")
+    ],
+    lines: Annotated[
+        str | None, typer.Option("--lines", help="Only these line numbers of the folder's file, like 2,4.")
+    ] = None,
+    file: RulesFileOpt = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    widen: WidenRulesOpt = False,
+    home: HomeOpt = None,
+) -> None:
+    """Copy the lines a folder's own rules file holds back into your file. Adopting widens by definition,
+    so without --widen this shows the lines and what they would do, and writes nothing."""
+    import re as re_
+
+    from .lifecycle import compile as compile_
+    from .lifecycle import rules as rules_
+
+    h = Home(home)
+    name = folder if folder.startswith("folder:") else f"folder:{folder}"
+    try:
+        wanted = [int(n) for n in re_.split(r"[,\s]+", lines.strip()) if n] if lines else None
+    except ValueError:
+        _fail("--lines takes line numbers, like 2,4.")
+    try:
+        sid = _store_id(store)
+        rt = read_rules(h, sid, file)
+        if name not in rt.files:
+            others = ", ".join(n for n in rt.files if n != HOME_FILE) or "none"
+            _fail(f"No rules file of {name} is in force. The folders with one: {others}.")
+        held = [
+            (n, t)
+            for f, n, t in compile_.held_lines(rt.files)
+            if f == name and (wanted is None or n in wanted)
+        ]
+        adopted = compile_.adopt(rt.files, name, wanted)
+        with Store.open(shipped(store), read_only=True) as st:
+            pv = compile_.preview(st, h, adopted, scopes=stored_scopes(st, h, scopes))
+        if not held or adopted == rt.files:
+            typer.echo(
+                f"{name} holds no lines waiting for you" + (" (or you have them already)." if held else ".")
+            )
+            return
+        typer.echo(f"{name} holds {len(held)} {'line' if len(held) == 1 else 'lines'} that wait for you:")
+        for n, text in held:
+            typer.echo(f"  line {n}: {text}")
+        typer.echo(pv.report())
+        if not widen:
+            typer.echo(
+                "Nothing was written. Adopting widens by definition; run again with --widen to adopt them."
+            )
+            return
+        with Store.open(shipped(store), read_only=not pv.fences_changed) as st:
+            done = compile_.apply(st, h, adopted, widen=True, scopes=stored_scopes(st, h, scopes))
+        from . import durable
+
+        text = adopted[HOME_FILE]
+        durable.replace(rt.path, text.encode("utf-8"))
+        assert isinstance(rules_.parse(text), rules_.Program)
+    except _refusals() as e:
+        _fail(str(e))
+    typer.echo(f"adopted: log entry {done.entry.seq if done.entry else 'none'}; your rules file is {rt.path}")
+
+
+# Lifecycle: facts, the log, proposals and path memory (spec sections 2.5, 6 and 11) ---------------------
+
+lifecycle_app = typer.Typer(no_args_is_help=True, help="The lifecycle log and what it says about an item.")
+proposals_app = typer.Typer(
+    invoke_without_command=True,
+    help="What agents proposed: list them, then `accept` or `reject` one by its number.",
+)
+app.add_typer(lifecycle_app, name="lifecycle")
+app.add_typer(proposals_app, name="proposals")
+
+
+def _who(f: Any) -> str:
+    """Where a fact came from, as the owner reads it."""
+    if f.source == "owner":
+        return "you"
+    if f.source == "rule":
+        line = f.actor.rpartition(":")[2]
+        file = "" if f.origin in ("", "home") else f" of {f.origin}"
+        return f"rules line {line}{file}"
+    if f.source == "note":
+        return f"the note {f.origin or f.actor}"
+    if f.source == "export":
+        return "an export"
+    return f"agent {f.actor} (a proposal)"
+
+
+def _fact_text(f: Any) -> str:
+    what = f"{f.op} {f.field}" + (f" {f.value}" if f.value else "")
+    when = f", from {f.at}" if f.at else ""
+    return f"{_who(f)}: {what}{when}"
+
+
+def _show_item(st: Store, h: Home, sid: str, item: str, at: str, cfg: Any = None) -> None:
+    from . import lifecycle
+
+    facts = facts_about(st, h, sid, item, at)
+    if not facts:
+        typer.echo("  no fact says anything about it: it is live, with no badge.")
+        return
+    for w in lifecycle.explain(facts, at, life_settings(h, cfg)):
+        head = f"  {w.field}: {w.value if w.value is not None else '(none)'}"
+        typer.echo(head)
+        for f in sorted(w.facts, key=lambda f: (-f.rank, f.seq)):
+            mark = "  <- decides" if w.fact is not None and f is w.fact else ""
+            typer.echo(f"      {_fact_text(f)}{mark}")
+
+
+@lifecycle_app.command("show")
+def lifecycle_show(
+    ctx: typer.Context,
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    region_id: Annotated[
+        str | None, typer.Option("--region", help="Only this region (an id or the start of one).")
+    ] = None,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every fact about an item, which one wins and why, and what each region shows of it."""
+    h = Home(home)
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
+    at = _instant(as_of)
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            need_items(st, item)
+            typer.echo(f"{item}  (as of {at})")
+            _show_item(st, h, st.meta.store_id, item, at, cfg)
+            seen = stored_region_views(st, h, scopes, item, at, region_id, cfg)
+            if not seen:
+                typer.echo("  no stored region holds it" + (f" under {region_id}." if region_id else "."))
+            for rc, view in seen:
+                users = _users(h, st, rc.id)
+                typer.echo(f"  in region {rc.id} ({', '.join(users) or 'no grant'}): {view_line(view, item)}")
+    except _refusals() as e:
+        _fail(str(e))
+
+
+@lifecycle_app.command("verify")
+def lifecycle_verify(store: StoreOpt = Path("data/demo.rl"), home: HomeOpt = None) -> None:
+    """Replay the lifecycle log: the hash chain, its signed head, and a receipt for every entry. Exits 1
+    on any problem. A walker refuses to open on a log that does not verify."""
+    from . import lifecycle
+    from .lifecycle.log import read as read_log
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        problems = lifecycle.verify(h, sid)
+        count = 0 if problems else len(read_log(h, sid).entries)
+    except _refusals() as e:
+        _fail(str(e))
+    if problems:
+        for line in problems:
+            typer.echo(line)
+        typer.echo(
+            f"The lifecycle log does not verify ({len(problems)} problem{'s' * (len(problems) != 1)})."
+        )
+        raise typer.Exit(1)
+    if not count:
+        typer.echo("The lifecycle log is empty: nothing has been marked, applied or proposed.")
+        return
+    typer.echo(
+        f"The lifecycle log verifies: {count} entries, the head is signed, every entry has its receipt."
+    )
+
+
+@rules_app.command("show")
+def rules_show(
+    ctx: typer.Context,
+    item: Annotated[str, typer.Argument(help="The item id.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    as_of: AsOfOpt = None,
+    set_: SetOpt = None,
+    widen: WidenSettingsOpt = False,
+    settings_file: SettingsFileOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Every rules line and every fact that touches one item, and which one wins."""
+    from . import lifecycle
+
+    h = Home(home)
+    cfg = _run_settings(ctx, home, set_, widen, settings_file, {})
+    at = _instant(as_of)
+    try:
+        sid = _store_id(store)
+        with Store.open(shipped(store), read_only=True) as st:
+            need_items(st, item)
+            in_force = lifecycle.applied_rules(h, sid)
+            typer.echo(f"{item}  (as of {at}, rules {in_force.digest[:12] if in_force else 'none applied'})")
+            if in_force is not None:
+                touching = [f for f in owner_rule_facts(st, h, in_force.files, at) if f.subject == item]
+                for f in touching:
+                    typer.echo(f"  line {f.actor.rpartition(':')[2]}: {_fact_text(f).split(': ', 1)[1]}")
+                if not touching:
+                    typer.echo("  no rules line touches it.")
+            _show_item(st, h, sid, item, at, cfg)
+    except _refusals() as e:
+        _fail(str(e))
+
+
+def _state_word(p: Any) -> str:
+    return {"open": "open", "accepted": "accepted", "rejected": "rejected"}[p.state]
+
+
+@proposals_app.callback()
+def proposals_list(
+    ctx: typer.Context,
+    show_all: Annotated[bool, typer.Option("--all", help="Also list the ones already answered.")] = False,
+    store: StoreOpt = Path("data/demo.rl"),
+    scopes: ScopesOpt = Path("scopes"),
+    home: HomeOpt = None,
+) -> None:
+    """List what agents proposed. A proposal changes nothing until you accept it."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from . import lifecycle
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        shown = [p for p in lifecycle.proposals(h, sid) if show_all or p.state == "open"]
+        for p in shown:
+            e = p.entry
+            what = f"{e.field} {e.value}" if e.value else e.field
+            typer.echo(f"{e.seq:>4}  {_state_word(p):<8}  {e.actor}  {e.subject}  {what}  ({e.recorded})")
+        if not shown:
+            typer.echo("No open proposals." if not show_all else "No proposals.")
+        else:
+            typer.echo("`edgewise proposals accept N` makes one your own word; `reject N` closes it.")
+        _list_learned_shortcuts(h, store, scopes)
+    except _refusals() as e:
+        _fail(str(e))
+
+
+def _list_learned_shortcuts(h: Home, store: Path, scopes: Path) -> None:
+    """Chain patterns agents used again and again, which you may write into the rules as a shortcut."""
+    from . import pathmem
+
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            key = pathmem.derive_key(h.store_secret(st.meta.store_id))
+            for scope in stored_scopes(st, h, scopes):
+                found = region.load(st, scope.region_id)
+                if found is None:
+                    continue
+                for p in pathmem.proposals(h.root, found.id, key=key, members_digest=found.members_digest):
+                    who = ", ".join(p.agents)
+                    typer.echo(
+                        f"shortcut  {p.pattern}  used by {who} in {found.id}; add it to your rules to adopt"
+                    )
+    except (GrantError, pathmem.PathMemoryError):
+        return  # no secret yet, or nothing was ever remembered: no shortcut to offer
+
+
+def _answer_proposal(seq: int, store: Path, home: Path | None, *, accept: bool) -> None:
+    from . import lifecycle
+
+    h = Home(home)
+    try:
+        sid = _store_id(store)
+        if accept:
+            fact = lifecycle.accept(h, sid, seq)
+            typer.echo(
+                f"accepted {seq}: {fact.subject}: {fact.field} {fact.value}".rstrip() + " is now your word."
+            )
+        else:
+            lifecycle.reject(h, sid, seq)
+            typer.echo(f"rejected {seq}: nothing changed.")
+    except _refusals() as e:
+        _fail(str(e))
+
+
+@proposals_app.command("accept")
+def proposals_accept(
+    seq: Annotated[int, typer.Argument(help="The proposal's number.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Make a proposal your own word: the log records your fact, citing the proposal."""
+    _answer_proposal(seq, store, home, accept=True)
+
+
+@proposals_app.command("reject")
+def proposals_reject(
+    seq: Annotated[int, typer.Argument(help="The proposal's number.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """Close a proposal. Nothing changes."""
+    _answer_proposal(seq, store, home, accept=False)
+
+
+@memory_app.command("show")
+def memory_show(
+    agent: Annotated[str, typer.Argument(help="The agent's name.")],
+    store: StoreOpt = Path("data/demo.rl"),
+    home: HomeOpt = None,
+) -> None:
+    """What an agent's path memory holds, in counts: items, chain patterns and tiles. Never the questions."""
+    from . import pathmem
+
+    h = Home(home)
+    try:
+        with Store.open(shipped(store), read_only=True) as st:
+            key = pathmem.derive_key(h.store_secret(st.meta.store_id))
+            rows = []
+            for r in region.all_regions(st):
+                path = h.root / pathmem.DIR_NAME / agent / f"{r.id}.json"
+                if not path.is_file():
+                    continue
+                status, state = pathmem._read(
+                    path, agent, r.id, key
+                )  # counts only: it never rewrites the file
+                rows.append((r.id, status, state))
+    except (GrantError, StoreError, pathmem.PathMemoryError) as e:
+        _fail(str(e))
+    if not rows:
+        typer.echo(f"{agent} remembers nothing.")
+        return
+    for rid, status, state in rows:
+        if status != "ok" or state is None:
+            typer.echo(f"{rid}  the file does not verify; it is reset the next time {agent} asks")
+        else:
+            typer.echo(
+                f"{rid}  {len(state.items)} items, {len(state.patterns)} patterns, {len(state.tiles)} tiles"
+            )
+
+
+@memory_app.command("clear")
+def memory_clear(
+    agent: Annotated[str, typer.Argument(help="The agent's name.")],
+    region_id: Annotated[str | None, typer.Option("--region", help="Only this region.")] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Forget what an agent's path memory holds: all of it, or one region's."""
+    from . import pathmem
+
+    h = Home(home)
+    try:
+        if region_id is None:
+            removed = pathmem.clear_agent(h.root, agent)
+        else:
+            folder = h.root / pathmem.DIR_NAME / agent
+            others = {p.stem for p in folder.glob("*.json")} - {region_id} if folder.is_dir() else set()
+            removed = pathmem.retain_regions(h.root, agent, others)
+    except pathmem.PathMemoryError as e:
+        _fail(str(e))
+    where = f" in {region_id}" if region_id else ""
+    typer.echo(f"{agent}: {removed} remembered {'region' if removed == 1 else 'regions'} cleared{where}.")
+
+
+# The crew org chart ------------------------------------------------------------------------------------
+# Owner-side commands only: none of them is an MCP tool, and none changes what a grant allows except
+# `crew import`, which issues and revokes grants the way `edgewise grant issue` and `grant revoke` do.
+
+crew_app = typer.Typer(
+    no_args_is_help=True,
+    help="A crew of agents as an org chart in the ledger: roles, tools and data, from the signed grants.",
+)
+app.add_typer(crew_app, name="crew")
+CrewOpt = Annotated[
+    str | None, typer.Option("--crew", help="Only this crew (default: every crew on the store).")
+]
+CrewStoreOpt = Annotated[
+    Path | None, typer.Option("--store", help="The .rl store (default: the one the crew was imported on).")
+]
+
+
+def _cell(value: object) -> str:
+    if value is None:
+        return "-"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, int):
+        return f"{value:,}"
+    if isinstance(value, list | tuple):
+        return ", ".join(str(v) for v in value) or "-"
+    return str(value)
+
+
+def _crew_table(rows: list[dict[str, object]], indent: str = "  ") -> None:
+    if not rows:
+        typer.echo(f"{indent}(no rows)")
+        return
+    cols = list(rows[0])
+    cells = [[_cell(r.get(c)) for c in cols] for r in rows]
+    widths = [max(len(c), *(len(row[i]) for row in cells)) for i, c in enumerate(cols)]
+    typer.echo(indent + "  ".join(c.ljust(w) for c, w in zip(cols, widths, strict=True)).rstrip())
+    for row in cells:
+        typer.echo(indent + "  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip())
+
+
+def _cypher(statements: Sequence[crew.Statement]) -> None:
+    """Each statement as it ran, values written in: paste a ledger one into `edgewise ledger query`."""
+    seen: set[tuple[str, str]] = set()
+    for st in statements:
+        if (st.graph, st.text) in seen:
+            continue
+        seen.add((st.graph, st.text))
+        typer.echo(f"\nCypher ({st.graph}):")
+        for line in st.text.splitlines():
+            typer.echo(f"  {line}")
+
+
+def _crew_store(h: Home, store: Path | None, name: str | None) -> Path:
+    return shipped(store) if store is not None else crew.store_of(h, name)
+
+
+def _crew_errors() -> tuple[type[BaseException], ...]:
+    return (crew.CrewError, GrantError, ScopeError, StoreError, RegionError, LedgerError, NarrowingError)
+
+
+def _show_chart(h: Home, store: Path, names: list[str], ledger_file: Path | None) -> list[crew.Statement]:
+    with Store.open(store) as st:
+        recs = crew.crews_on(h, st)
+        chart = crew.refresh(h, st, [r for r in recs if r["name"] in names], ledger_file)
+    rows, statement = crew.show(chart.path, names)
+    _crew_table(rows)
+    return [statement]
+
+
+def _configs(h: Home, rec: dict[str, Any], which: str, role: str | None = None) -> None:
+    for key, crewai_text, langgraph_text in crew.configs(h, rec):
+        if role is not None and key != role:
+            continue
+        if which in ("crewai", "both"):
+            typer.echo(f"\nCrewAI, {key} (crewai_tools.MCPServerAdapter over stdio):\n")
+            typer.echo(crewai_text.rstrip())
+        if which in ("langgraph", "both"):
+            typer.echo(f"\nLangGraph, {key} (langchain_mcp_adapters.MultiServerMCPClient over stdio):\n")
+            typer.echo(langgraph_text.rstrip())
+
+
+ConfigOpt = Annotated[
+    str,
+    typer.Option("--config", help="Print each role's MCP client config: crewai, langgraph, both or none."),
+]
+
+
+@crew_app.command("import")
+def crew_import(
+    folder: Annotated[
+        Path,
+        typer.Argument(
+            help="The crew folder: CrewAI's crew.jsonc or config/agents.yaml, and edgewise-crew.toml."
+        ),
+    ],
+    store: StoreOpt = Path("data/demo-v2.rl"),
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", help="Apply a re-import's plan, revoking the grants it replaces or removes."),
+    ] = False,
+    config: ConfigOpt = "both",
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Give every agent of a CrewAI (or LangGraph) crew its own identity and grant on the store, and draw
+    the crew into the ledger as an org chart. Run it again after editing the crew: it shows what would be
+    added, changed and removed, and changes nothing without --yes."""
+    if config not in ("crewai", "langgraph", "both", "none"):
+        _fail("--config takes crewai, langgraph, both or none.")
+    h = Home(home)
+    path = shipped(store)
+    try:
+        spec = crew.read_crew(folder)
+        with Store.open(path) as st:
+            plan = crew.plan(h, spec, st)
+    except _crew_errors() as e:
+        _fail(str(e))
+    agents = len(spec.roles)
+    typer.echo(
+        f"{spec.name}: a {spec.framework} crew of {agents} agent{'s' if agents != 1 else ''}, on {path}"
+    )
+    typer.echo("")
+    _crew_table(
+        [
+            {
+                "role": s.key,
+                "plan": s.action,
+                "why": "; ".join(s.why) or ("new" if s.action == "add" else "-"),
+            }
+            for s in plan.steps
+        ]
+    )
+    if plan.needs_yes and not yes:
+        typer.echo("\nNothing was changed. Run again with --yes to apply this plan.")
+        notes = []
+        for s in plan.steps:
+            if s.revokes is None:
+                continue
+            if s.action == "remove":
+                notes.append(f"revokes the grant of {s.key}, who left the crew")
+            elif s.takes_over:
+                notes.append(
+                    f"revokes the live grant {s.key} holds, which no crew issued, and issues a new one"
+                )
+            else:
+                notes.append(f"revokes the grant {s.key} holds now and issues the new one")
+        if notes:
+            typer.echo(f"--yes also {'; '.join(notes)}.")
+        return
+    try:
+        if plan.changes:
+            done = crew.apply(h, path, plan)
+            typer.echo(
+                f"\nIssued {len(done.issued)} grant{'s' if len(done.issued) != 1 else ''}, revoked "
+                f"{len(done.revoked)}. The crew's record: {crew.record_path(h, spec.name)}"
+            )
+        else:
+            typer.echo(f"\nNothing to change: the grants match {folder}.")
+        typer.echo(f"\nThe org chart ({crew.chart_path(h, ledger_file)}):\n")
+        statements = _show_chart(h, path, [spec.name], ledger_file)
+        rec = crew.load_record(h, spec.name)
+    except _crew_errors() as e:
+        if _locked(e):
+            _fail(_busy(path, "crew import"))
+        _fail(str(e))
+    if rec is not None and config != "none":
+        _configs(h, rec, config)
+    _cypher(statements)
+
+
+@crew_app.command("show")
+def crew_show(
+    name: Annotated[str | None, typer.Argument(help="The crew (default: every crew in the home).")] = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """The org chart: each role, who it reports to, its tools, its data and its limits, as the grants say."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, name)
+        with Store.open(path) as st:
+            names = [str(r["name"]) for r in crew.crews_on(h, st, name)]
+        statements = _show_chart(h, path, names, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    _cypher(statements)
+
+
+@crew_app.command("config")
+def crew_config(
+    name: Annotated[str, typer.Argument(help="The crew.")],
+    role: Annotated[str | None, typer.Option("--role", help="Only this role.")] = None,
+    for_: Annotated[str, typer.Option("--for", help="crewai, langgraph or both.")] = "both",
+    home: HomeOpt = None,
+) -> None:
+    """Each role's MCP client config: `edgewise serve` with that role's grant, for CrewAI or LangGraph.
+    Config text only: nothing is installed."""
+    h = Home(home)
+    if for_ not in ("crewai", "langgraph", "both"):
+        _fail("--for takes crewai, langgraph or both.")
+    try:
+        rec = crew.load_record(h, name)
+    except crew.CrewError as e:
+        _fail(str(e))
+    if rec is None:
+        _fail(f"No crew {name} was imported in this home: run edgewise crew import <folder>.")
+    if role is not None and role not in rec["roles"]:
+        _fail(f"The crew {name} has no role {role}: the roles are {', '.join(sorted(rec['roles']))}.")
+    _configs(h, rec, for_, role)
+
+
+@crew_app.command("who-can-read")
+def crew_who_can_read(
+    target: Annotated[
+        str, typer.Argument(help="A node id (Ticket:QRY-12), a label (Ticket) or a project key.")
+    ],
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Which roles can read a node, a label or a project: the same answer as `edgewise who-can-see`,
+    named by role, with each role's path to a node or its share of a label or a project."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, crew_name)
+        with Store.open(path) as st:
+            found = crew.who_can_read(h, st, crew.crews_on(h, st, crew_name), target, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    reading = [r for r in found.readers if r.count]
+    held = [r for r in found.readers if not r.count and r.held]
+    roles = len(reading) + len(found.others)
+    if found.kind == "node":
+        typer.echo(f"{found.target}: {len(reading)} of {roles} roles can read it.")
+        rows: list[dict[str, object]] = [
+            {
+                "role": r.role,
+                "agent": r.agent,
+                "grant": r.status,
+                "region": r.region,
+                "depth": r.depth,
+                "path from a start node": r.path or "(every node of its labels)",
+            }
+            for r in reading
+        ]
+    else:
+        what = "label" if found.kind == "label" else "project"
+        some = "no role reads any of them"
+        if reading:
+            some = f"{len(reading)} of {roles} roles read some of them"
+        typer.echo(f"{found.target} ({what}, {found.total:,} nodes): {some}.")
+        rows = [
+            {
+                "role": r.role,
+                "agent": r.agent,
+                "grant": r.status,
+                "region": r.region,
+                "reads": f"{r.count:,} of {found.total:,}",
+                "held back": r.held,
+            }
+            for r in reading
+        ]
+    if rows:
+        typer.echo("")
+        _crew_table(rows)
+    for r in held:
+        typer.echo(
+            f"\n{r.role}'s region links to {'it' if found.kind == 'node' else f'{r.held:,} of them'}, but a "
+            "fence or the sync holds that back: the walker never serves it."
+        )
+    inactive = [r.role for r in reading if not r.active]
+    if inactive:
+        typer.echo(
+            f"\nNot now: the grant of {', '.join(inactive)} is not active, so the gate refuses every call."
+        )
+    unread = "Cannot read it" if found.kind == "node" else "Read none of them"
+    typer.echo(f"\n{unread}: {', '.join(found.others) or 'none'}.")
+    for role, why in found.unserved:
+        typer.echo(f"Nothing at all for {role} now: {why}")
+    _cypher(found.statements)
+
+
+@crew_app.command("can")
+def crew_can(
+    role: Annotated[str, typer.Argument(help="The role, as named in the crew.")],
+    tool: Annotated[str, typer.Argument(help="An Edgewise tool: find, walk, path, answer, why or brief.")],
+    node: Annotated[str, typer.Argument(help="A node id, like Ticket:QRY-12.")],
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Would the gate let this role call this tool on this node? Asks the gate itself (Ratchet, with the
+    role's own grant; its log line goes to a scratch file) and the walker's member set, then checks the
+    org chart's Cypher gives the same answer. Exit 0: allowed; 1: refused; 2: the org chart disagrees."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, crew_name)
+        with Store.open(path) as st:
+            v = crew.can(h, st, crew.crews_on(h, st, crew_name), role, tool, node, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    verb = "may" if v.allowed else "may not"
+    typer.echo(f"{v.role} {verb} call {v.tool} on {v.node}.\n")
+    gate = f"{v.gate}" + ("" if v.gate == "ALLOW" else f" ({v.reason}: {crew.deny_words(v.reason)})")
+    if not v.exists:
+        where = "no such node in the store"
+    elif v.unserved is not None:
+        where = f"{v.role}'s region is not served now: {v.unserved}"
+    elif not v.linked:
+        where = f"outside {v.role}'s region"
+    elif v.held:
+        where = f"linked to {v.role}'s region, but held back by a fence or the sync"
+    else:
+        where = f"in {v.role}'s region, {v.depth} step{'s' if v.depth != 1 else ''} from a start node"
+        if v.depth is None:
+            where = f"in {v.role}'s region"
+    lines = [
+        (f"gate (Ratchet, {v.agent}'s grant):", gate),
+        ("node (the walker's members):", where),
+        ("org chart (Cypher below):", "allowed" if v.chart else "refused"),
+    ]
+    wide = max(len(label) for label, _ in lines)
+    for label, said in lines:
+        typer.echo(f"  {label:<{wide}}  {said}")
+    if v.agrees:
+        typer.echo("\nThe org chart agrees with the gate and the walker.")
+    else:
+        typer.echo(
+            "\nThe org chart DISAGREES with the gate and the walker; they decide. "
+            "Run: edgewise crew import <folder>"
+        )
+    _cypher(v.statements)
+    if not v.agrees:
+        raise typer.Exit(2)
+    if not v.allowed:
+        raise typer.Exit(1)
+
+
+@crew_app.command("drift")
+def crew_drift(
+    since: Annotated[
+        str, typer.Option("--since", help="How far back to read the receipts: 30d, 7d or 24h.")
+    ] = "30d",
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+    ledger_only: Annotated[
+        bool,
+        typer.Option(
+            "--ledger-only",
+            help="Read the ledger file as it is (a copy from the machine the crew runs on): no sync, no "
+            "check against the chain or the grants, no narrower grant proposed.",
+        ),
+    ] = False,
+) -> None:
+    """Granted against exercised, per role: what each grant allows beside what its receipts show the role
+    used, and the narrower grant `edgewise ratchet` would propose from the same receipts."""
+    h = Home(home)
+    try:
+        if ledger_only:
+            found = crew.drift_from_ledger(
+                Path(ledger_file) if ledger_file else crew.chart_path(h),
+                [crew_name] if crew_name else None,
+                since,
+            )
+        else:
+            path = _crew_store(h, store, crew_name)
+            with Store.open(path) as st:
+                found = crew.drift(h, st, path, crew.crews_on(h, st, crew_name), since, ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    start = (ratchet.now() - ratchet.parse_since(since)).date().isoformat()
+    typer.echo(f"Granted against exercised, the last {ratchet.span_words(since)} (since {start}):\n")
+    rows: list[dict[str, object]] = []
+    for d in found.roles:
+        r = d.row
+        if not r:
+            continue
+        rows.append(
+            {
+                "role": d.role,
+                "questions": r["questions"],
+                "calls": r["calls"],
+                "denied": r["denied"],
+                "nodes seen": f"{r['nodes_seen']:,} of {r['region']:,}",
+                "tools used": f"{len(r['tools_called'])} of {len(r['tools_granted'])}",
+                "labels seen": f"{len(r['labels_seen'])} of {len(r['labels_granted'])}",
+                "links followed": f"{len(r['links_followed'])} of {len(r['links_granted'])}",
+            }
+        )
+    _crew_table(rows)
+    typer.echo("\nGranted, never used:")
+    for d in found.roles:
+        r = d.row
+        if not r:
+            typer.echo(f"  {d.role}: {d.note}")
+            continue
+        unused_links = [x for x in r["links_granted"] if x not in r["links_followed"]]
+        parts = [
+            f"tools {', '.join(r['tools_unused'])}" if r["tools_unused"] else "",
+            f"labels {', '.join(r['labels_unused'])}" if r["labels_unused"] else "",
+            f"links {', '.join(unused_links)}" if unused_links else "",
+        ]
+        typer.echo(
+            f"  {d.role}: {'; '.join(p for p in parts if p) or 'nothing: it used every tool, label and link'}"
+        )
+    refused = [d for d in found.roles if d.row and d.row["denied"]]
+    if refused:
+        typer.echo("\nRefused by the gate (calls outside the grant):")
+        for d in refused:
+            tools = ", ".join(d.row["tools_denied"])
+            typer.echo(f"  {d.role}: {d.row['denied']} call{'s' if d.row['denied'] != 1 else ''} to {tools}")
+    if not ledger_only:
+        typer.echo(
+            f"\nThe ratchet's narrower grant, from the same receipts (edgewise ratchet --since {since}):"
+        )
+        for d in found.roles:
+            if d.proposal is None:
+                typer.echo(f"  {d.role}: {d.note or 'no proposal'}")
+                continue
+            words = crew.proposal_words(d.proposal)
+            typer.echo(f"  {d.role}: {'; '.join(words)}")
+        typer.echo("  Issue one with: edgewise ratchet --agent <agent> --store <store> --since " + since)
+    else:
+        typer.echo("\n(--ledger-only: no sync, no check against the chain, no narrower grant proposed.)")
+    _cypher(found.statements)
 
 
 register_bench_v2(bench_app)

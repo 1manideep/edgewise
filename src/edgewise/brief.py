@@ -19,16 +19,56 @@ looked for in one direction first); three get their exact join. Nothing meaningf
 
 ``render`` packs it as text lines with bare keys, under a small budget: chains first, each item's gist
 at its first mention, no JSON and no receipt text.
+
+Lifecycle (spec sections 7.4, 8, 9, 10 and 14). A ``Briefer`` built with ``Briefer.for_view`` reads one
+region's ``LifeView``; one built the old way (no ``life``) runs exactly the code it always ran, so a store
+with no lifecycle facts gives byte-identical briefs. Under a view:
+
+* the graph is cut to the members the view keeps (``RegionGraph.for_view``, cached per region and view
+  digest), then given the owner's shortcuts (``shortcuts.py``): masks first, shortcuts after;
+* **anchors**: an outdated item the question names (by key, title or alias) is not an anchor but a
+  redirect: its successor anchors, and a ``OLD is outdated, use NEW (replaced Nov 3).`` line says so; with
+  no successor in view the line is ``OLD is outdated.`` and nothing anchors. Both words read the same for a
+  successor that is hidden, missing, outside the lens or too far along the chain (spec 7.3). An alias
+  anchors its item and says ``"Bob" is rchen.``; a ``same_as`` pair is one item, told by the canonical id;
+* **kept lines** (lens, pin, redirect, dead, alias, conflict and skipped lines) are written first, and
+  ``_done`` cuts only the lines of the brief itself;
+* **ranking and gists**: a chain's tier (``truth``, ``verified``, none, ``draft``) is the key after its
+  length; a name that several items share lists its ``truth`` and ``verified`` ones first; a gist carries at
+  most one badge, at the item's first mention; a ``decision`` badge counts as the asked kind ``Decision``;
+* **pins**: ``Pinned: GIST.`` leads when every word of a pin's topic is in the question (or an anchor
+  carries the pin's tag); the most specific pin wins, one per brief;
+* **conflict flags** (first to cut, spec 10.4): when a brief names either side of a flagged pair, one line
+  and both items' gists;
+* **history** (``Briefer.for_view(..., history=True)``): the outdated half of the mask is lifted, never the
+  region or the lens; outdated items are anchors and chain steps, their gists say ``outdated`` and the date,
+  and redirect lines still appear. No skipped line.
+
+Everything a lifecycle line names is a member of the region: the view holds members only, the lexicon is
+built from members only, and the skipped count is taken over the region's own links. This module does not
+import the lifecycle package; the view is read through its own attributes.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+import threading
+import weakref
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import TYPE_CHECKING
 
-from . import connect
-from .connect import Chain, Entry, RegionGraph
+from . import connect, shortcuts
+from .agent_text import normalize
+from .connect import Chain, Entry, RegionGraph, ShortcutEntry
+from .render import count as counted
+from .render import dead_line, lens_line, life_date, redirect_line
+from .title_index import MAX_TITLE, TitleIndex, normalize_title
+from .visible import visible
+
+if TYPE_CHECKING:
+    from .lifecycle import LifeView
 
 BUDGET_CHARS = 1400  # about 350 tokens
 GIST_CHARS = 56
@@ -46,13 +86,50 @@ _COUNT = re.compile(r"\b(count|how many|number of)\b", re.I)
 WHO = ("who", "whom", "whose")
 
 
+TIER_RANK = {"truth": 0, "verified": 1, "draft": 3}  # the rest (no tier) is 2: truth, verified, none, draft
+ALIAS_MIN = 2  # the shortest alias a question can write out (titles start at ``MIN_TITLE``)
+
+
 @dataclass
 class Lexicon:
-    """What a question can name in a region: keys (bare, as written and lower case) and titles."""
+    """What a question can name in a region: keys (bare, as written and lower case) and titles.
+
+    ``index`` is built with the lexicon, once per region: the planner looks titles up through it instead of
+    trying each one, so a question costs the same in a region of any size. The maps are not changed after
+    the lexicon is built.
+
+    The fields after ``gists`` are lifecycle's and are empty in a lexicon ``build`` makes (``build_life``
+    fills them, from a ``LifeView``): ``ghost_keys``, ``ghost_titles`` and ``ghosts`` are the redirect table
+    (the names of outdated members, each stands for its successor or for none), ``alias_titles`` the names
+    the owner gave members, ``said`` which ids a text names only through an alias or a ``same_as`` (and what
+    to call it), ``merged`` the ids a ``same_as`` folded into their canonical id."""
 
     keys: dict[str, list[str]]
-    titles: dict[str, list[str]]  # a title or name, lower case, to the ids that carry it
+    titles: dict[str, list[str]]  # a title or name, normalized (title_index.normalize_title), to its ids
     gists: dict[str, str]  # id to its title line
+    ghost_keys: dict[str, list[str]] = field(default_factory=dict, repr=False, compare=False)
+    ghost_titles: dict[str, list[str]] = field(default_factory=dict, repr=False, compare=False)
+    ghosts: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    alias_titles: dict[str, list[str]] = field(default_factory=dict, repr=False, compare=False)
+    said: dict[str, dict[str, str]] = field(default_factory=dict, repr=False, compare=False)
+    merged: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    tiers: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
+    index: TitleIndex = field(init=False, repr=False, compare=False)
+    names: dict[str, str] = field(init=False, repr=False, compare=False)  # id to its written name
+    ghost_index: TitleIndex | None = field(init=False, repr=False, compare=False, default=None)
+    alias_index: TitleIndex | None = field(init=False, repr=False, compare=False, default=None)
+
+    def __post_init__(self) -> None:
+        self.index = TitleIndex(self.titles)
+        self.names = _names(self.gists)
+        if self.ghost_titles:
+            self.ghost_index = TitleIndex(self.ghost_titles)
+        if self.alias_titles:
+            self.alias_index = TitleIndex(self.alias_titles)
+
+    @property
+    def has_life(self) -> bool:
+        return bool(self.ghosts or self.alias_titles or self.said or self.merged)
 
     @classmethod
     def build(cls, gists: Mapping[str, str]) -> Lexicon:
@@ -63,10 +140,127 @@ class Lexicon:
             keys.setdefault(key, []).append(node_id)
             if key.lower() != key:
                 keys.setdefault(key.lower(), []).append(node_id)
-            title = " ".join(gists[node_id].split()).lower()
-            if 6 <= len(title) <= 120:
+            title = normalize_title(gists[node_id])
+            if title is not None:
                 titles.setdefault(title, []).append(node_id)
         return cls(keys, titles, dict(gists))
+
+    @classmethod
+    def build_life(
+        cls,
+        gists: Mapping[str, str],
+        view: LifeView,
+        *,
+        ghosts: Mapping[str, str] | None = None,
+        merged: Mapping[str, str] | None = None,
+    ) -> Lexicon:
+        """The lexicon of a region under ``view``. ``gists`` are the titles of the members the brief walks
+        (the view's kept members, or in history mode every member in the lens), ``ghosts`` the titles of
+        the outdated members a question may still name (the redirect table), ``merged`` the ``same_as``
+        pairs folded into their canonical item (``merge_pairs``). A name several items share lists the
+        ones with the strongest tier first (spec 8.2), then by id."""
+        merged = dict(merged or {})
+        ghosts = dict(ghosts or {})
+        keys: dict[str, list[str]] = {}
+        titles: dict[str, list[str]] = {}
+        said: dict[str, dict[str, str]] = {}
+
+        def put(table: dict[str, list[str]], text: str, target: str) -> bool:
+            held = table.setdefault(text, [])
+            if target in held:
+                return False
+            held.append(target)
+            return True
+
+        for node_id in sorted(gists):
+            target = merged.get(node_id, node_id)
+            key = node_id.partition(":")[2]
+            for text in {key, key.lower()}:
+                if put(keys, text, target) and target != node_id:
+                    said.setdefault(text, {})[target] = key
+            title = normalize_title(gists[node_id])
+            if title is not None and put(titles, title, target) and target != node_id:
+                said.setdefault(title, {})[target] = key
+        tiers = view.tier
+        for table in (keys, titles):
+            for held in table.values():
+                if len(held) > 1:
+                    held.sort(key=lambda i: (TIER_RANK.get(tiers.get(i, ""), 2), i) if tiers else (0, i))
+        kept = {i: t for i, t in gists.items() if i not in merged}
+        alias_titles: dict[str, list[str]] = {}
+        ghost_titles: dict[str, list[str]] = {}
+        for alias, ids in view.aliases.items():
+            text = " ".join(alias.split()).lower()
+            if not ALIAS_MIN <= len(text) <= MAX_TITLE or text in keys:  # an exact key beats an alias
+                continue
+            for i in ids:
+                target = merged.get(i, i)
+                if target in kept:
+                    named = target in titles.get(text, ()) or target in keys.get(text, ())
+                    if not named and put(alias_titles, text, target):
+                        said.setdefault(text, {})[target] = alias
+                elif i in ghosts:
+                    put(ghost_titles, text, i)
+        for table in (alias_titles, ghost_titles):
+            for held in table.values():
+                held.sort(key=lambda i: (TIER_RANK.get(tiers.get(i, ""), 2), i) if tiers else (0, i))
+        ghost_keys: dict[str, list[str]] = {}
+        for node_id in sorted(ghosts):
+            key = node_id.partition(":")[2]
+            for text in {key, key.lower()}:
+                put(ghost_keys, text, node_id)
+            title = normalize_title(ghosts[node_id])
+            if title is not None and title not in titles:
+                put(ghost_titles, title, node_id)
+        return cls(
+            keys,
+            titles,
+            kept,
+            ghost_keys=ghost_keys,
+            ghost_titles=ghost_titles,
+            ghosts=ghosts,
+            alias_titles=alias_titles,
+            said=said,
+            merged=merged,
+            tiers=tiers,
+        )
+
+    def old_name(self, node_id: str) -> str:
+        """An outdated item's name in a line: its bare key, or its whole id where another member or
+        outdated item has that key (the same rule ``names`` follows for shown items)."""
+        key = bare(node_id)
+        clash = len(self.keys.get(key, ())) + len(self.ghost_keys.get(key, ()))
+        return key if clash <= 1 else node_id
+
+
+@dataclass(frozen=True)
+class Hit:
+    """What a ``search`` callback may return in place of a bare id: the item it found, how
+    (``search``, ``key``, ``title``, ``alias``, ``redirect``), and the outdated item it stands for, when the
+    hit was a pointer to its successor (the brief then says so)."""
+
+    id: str
+    via: str = "search"
+    old: str | None = None
+
+
+@dataclass(frozen=True)
+class LifeCtx:
+    """What a ``Briefer`` needs of a region's lifecycle, beside its masked graph: the view, the plain graph
+    the skipped count reads (outdated items are still in it), the settings that shape the text, and the pins
+    ready to test. Build it with ``Briefer.for_view``."""
+
+    view: LifeView
+    plain: RegionGraph
+    graphs: ViewGraphs | None = None  # keeps the cached graph set alive for as long as this Briefer
+    history: bool = False
+    date_format: str = "Nov 3"
+    skipped_line: bool = True
+    badges: bool = True
+    words: Mapping[str, str] = field(default_factory=dict)
+    pins: tuple[
+        tuple[frozenset[str], str, str], ...
+    ] = ()  # (topic stems, topic, pinned id), most specific first
 
 
 @dataclass
@@ -80,6 +274,10 @@ class Plan:
     values: list[str]  # quoted text that named no item: a field value to filter on
     guessed: bool = False  # the anchor came from search, not from the question's words
     ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
+    via: dict[str, str] = field(default_factory=dict)  # anchor id to how the question named it
+    said: dict[str, str] = field(default_factory=dict)  # anchor id to the alias it was named by
+    redirects: list[tuple[str, str | None]] = field(default_factory=list)  # (outdated id, its successor)
+    pin: str | None = None
 
 
 @dataclass
@@ -88,6 +286,12 @@ class Brief:
     nodes: list[str]
     edges: list[tuple[str, str, str]]  # (from id, type, to id), as stored
     shape: str
+    anchors: tuple[tuple[str, str], ...] = ()  # (id, how the question named it), for the trace
+    redirects: tuple[tuple[str, str | None], ...] = ()  # (outdated id, successor in view or None), as told
+    skipped: int = 0  # outdated items one link from what the brief shows, not named in a line
+    pin: str | None = None
+    conflicts: tuple[tuple[str, str], ...] = ()  # the flagged pairs the text tells
+    shortcuts: tuple[tuple[str, str, str, tuple[str, ...]], ...] = ()  # (name, from, to, middle ids)
 
 
 def bare(node_id: str) -> str:
@@ -104,8 +308,47 @@ NOTHING_LINE = "Nothing in this region matches the question's items. Say it is n
 GUESSED_LINE = "No item named; closest match:"
 
 
-def _loose(text: str) -> str:
-    return " ".join(re.sub(r"[^0-9a-z]+", " ", text.lower()).split())
+def title_candidates(low: str, lex: Lexicon) -> list[tuple[str, list[str]]]:
+    """The titles and names the planner tries against ``low`` (the question, lower case), each with the ids
+    that carry it, in the order it tries them: longest first, then alphabetical.
+
+    Only titles the question writes out at word edges come back, looked up in the lexicon's index rather
+    than tried one by one; that is exactly the set a scan of every title would find there, so the planner
+    reads the question as it always did. This is the one place the planner gets the names it looks for.
+    """
+    return [(title, lex.titles[title]) for title in lex.index.candidates(low)]
+
+
+def _written(low: str, lex: Lexicon) -> list[tuple[str, list[str], str]]:
+    """The titles and names the planner tries against ``low``, as ``(text, ids, kind)``, in the order it
+    tries them: longest first, then alphabetical. ``kind`` is ``title`` (live members, aliases among them) or
+    ``ghost`` (outdated members, the redirect table). Without lifecycle names it is ``title_candidates``."""
+    out = [(title, ids, "title") for title, ids in title_candidates(low, lex)]
+    if not (lex.ghost_index or lex.alias_index):
+        return out
+    seen = {title: k for k, (title, _, _) in enumerate(out)}
+    extra: list[tuple[str, list[str], str]] = []
+    if lex.alias_index is not None:
+        for text in lex.alias_index.candidates(low):
+            alias_ids = lex.alias_titles[text]
+            if text in seen:  # a title and an alias with the same words: both are candidates
+                _, held, kind = out[seen[text]]
+                out[seen[text]] = (text, sorted({*held, *alias_ids}, key=_tier_order(lex)), kind)
+            else:
+                extra.append((text, alias_ids, "title"))
+    if lex.ghost_index is not None:
+        for text in lex.ghost_index.candidates(low):
+            if text not in lex.titles:  # a live item with these words is the one a question means
+                extra.append((text, lex.ghost_titles[text], "ghost"))
+    if extra:
+        out.extend(extra)
+        out.sort(key=lambda e: (-len(e[0]), e[0]))
+    return out
+
+
+def _tier_order(lex: Lexicon) -> Callable[[str], tuple[int, str]]:
+    tiers = lex.tiers
+    return lambda i: (TIER_RANK.get(tiers.get(i, ""), 2), i)
 
 
 def plan(
@@ -118,12 +361,13 @@ def plan(
     labels: Sequence[str],
     keys: Sequence[str] = (),
     types: Sequence[str] = (),
-    search: Callable[[str], str | None] | None = None,
+    search: Callable[[str], str | Hit | None] | None = None,
+    life: LifeCtx | None = None,
 ) -> Plan:
     from .walker import named_types
 
     unquoted = _QUOTED.sub(" ", question)
-    found: list[tuple[int, str, list[str]]] = []  # position, matched text, candidate ids
+    found: list[tuple[int, str, list[str], str]] = []  # position, matched text, candidate ids, kind
     taken: list[tuple[int, int]] = []
 
     def free(a: int, b: int) -> bool:
@@ -131,7 +375,7 @@ def plan(
 
     low = question.lower()
     # Titles and names written out in full, longest first, at word boundaries.
-    for title in sorted(lex.titles, key=lambda t: (-len(t), t)):
+    for title, title_ids, kind in _written(low, lex):
         start = 0
         while (i := low.find(title, start)) >= 0:
             j = i + len(title)
@@ -139,52 +383,75 @@ def plan(
             edge_ok = (i == 0 or not low[i - 1].isalnum()) and (j == len(low) or not low[j].isalnum())
             if edge_ok and free(i, j):
                 taken.append((i, j))
-                found.append((i, title, lex.titles[title]))
+                found.append((i, title, title_ids, kind))
     # Key-like words outside what titles took.
     for m in _KEYLIKE.finditer(question):
         word = m.group(0).strip("./:-")
         if not _KEY_MARK.search(word) or not free(m.start(), m.end()):
             continue
         ids = lex.keys.get(word) or lex.keys.get(word.lower())
+        kind = "key"
+        if not ids and lex.ghost_keys:
+            ids = lex.ghost_keys.get(word) or lex.ghost_keys.get(word.lower())
+            kind = "ghost"
         if ids:
             taken.append((m.start(), m.end()))
-            found.append((m.start(), word, ids))
+            found.append((m.start(), word, ids, kind))
     # A quoted name written a little differently (case, punctuation, spacing) still names its item.
-    loose: dict[str, list[str]] | None = None
     for m in _QUOTED.finditer(question):
         if not free(m.start(), m.end()):
             continue
-        if loose is None:
-            loose = {}
-            for t, t_ids in lex.titles.items():
-                loose.setdefault(_loose(t), []).extend(t_ids)
-        ids = loose.get(_loose(m.group(1) or m.group(2) or ""))
+        quoted = m.group(1) or m.group(2) or ""
+        ids = lex.index.loose_ids(quoted)
+        kind = "title"
+        if not ids and lex.ghost_index is not None:
+            ids = lex.ghost_index.loose_ids(quoted)
+            kind = "ghost"
         if ids:
             taken.append((m.start(), m.end()))
-            found.append((m.start(), m.group(0), sorted(set(ids))))
+            found.append((m.start(), m.group(0), ids, kind))
     pos = len(question)
     for k in keys:
         if not isinstance(k, str):
             continue
         ids = [k] if k in lex.gists else (lex.keys.get(k) or lex.keys.get(k.lower()) or [])
+        kind = "key"
+        if not ids and lex.has_life:
+            if k in lex.merged:
+                ids = [lex.merged[k]]
+            elif k in lex.ghosts:
+                ids, kind = [k], "ghost"
+            elif lex.ghost_keys:
+                ids = lex.ghost_keys.get(k) or lex.ghost_keys.get(k.lower()) or []
+                kind = "ghost"
         if ids and not any(ids == f[2] for f in found):
             pos += 1
-            found.append((pos, k, ids))
+            found.append((pos, k, ids, kind))
     found.sort(key=lambda f: f[0])
 
     picked: list[str] = []
-    ambiguous: list[list[str]] = []
-    for _, _, ids in found:
+    ambiguous: list[tuple[list[str], str, str]] = []
+    via: dict[str, str] = {}
+    said: dict[str, str] = {}
+    redirects: list[tuple[str, str | None]] = []
+    for _, text, ids, kind in found:
+        if kind == "ghost":
+            ids = _successors(ids, lex, g, life, redirects)
+            kind = "redirect"
+            if not ids:
+                continue
         if len(ids) == 1:
             if ids[0] not in picked:
                 picked.append(ids[0])
+                via[ids[0]] = _how(lex, text, ids[0], kind, said)
         else:
-            ambiguous.append(ids)
-    for ids in ambiguous:  # a name several items share: keep those next to another anchor
+            ambiguous.append((ids, text, kind))
+    for ids, text, kind in ambiguous:  # a name several items share: keep those next to another anchor
         near = [i for i in ids if any(_adjacent(g, i, a) for a in picked)]
         choice = near or ids
         if choice[0] not in picked:
             picked.append(choice[0])
+            via[choice[0]] = _how(lex, text, choice[0], kind, said)
 
     # Words inside an item's name ("Exports and reports") say nothing about links or kinds.
     plain = question
@@ -231,19 +498,109 @@ def plan(
         if text and text.lower() not in lex.titles and free(m.start(), m.end()):
             values.append(text)
 
+    pin = _pin(question, picked, lex, g, life) if life is not None and life.pins else None
     guessed = False
-    if not picked and search is not None:
+    dead = any(new is None for _, new in redirects)
+    if not picked and search is not None and not dead and pin is None:
         # A quoted phrase that names no item is the best thing to search for; else the whole question.
         named_phrase = [v for v in values if len(v.split()) >= 3]
         hit = search(named_phrase[0] if named_phrase and not count else question)
         if hit is not None:
+            if isinstance(hit, Hit):
+                via[hit.id] = hit.via
+                if hit.old is not None:
+                    redirects.append((hit.old, hit.id))
+                hit = hit.id
+            else:
+                via[hit] = "search"
             picked, guessed = [hit], True
-    return Plan(picked, qualifiers, named, mentions, kinds, count, values, guessed)
+    return Plan(
+        picked,
+        qualifiers,
+        named,
+        mentions,
+        kinds,
+        count,
+        values,
+        guessed,
+        via=via,
+        said=said,
+        redirects=redirects,
+        pin=pin,
+    )
+
+
+def _how(lex: Lexicon, text: str, node_id: str, kind: str, said: dict[str, str]) -> str:
+    """How a question named an item, for the trace: ``key``, ``title``, ``alias`` (a name the owner gave it,
+    or a ``same_as`` item it stands for) or ``redirect``; the alias is kept for the line that tells it."""
+    if lex.said and kind != "redirect":
+        alias = (lex.said.get(text) or lex.said.get(text.lower()) or {}).get(node_id)
+        if alias is not None:
+            said[node_id] = alias
+            return "alias"
+    return kind
+
+
+def _successors(
+    ids: Sequence[str],
+    lex: Lexicon,
+    g: RegionGraph,
+    life: LifeCtx | None,
+    redirects: list[tuple[str, str | None]],
+) -> list[str]:
+    """The items outdated ``ids`` stand for. Each outdated id adds its redirect (to its successor, or to
+    None when the view has none the brief can walk): the same words for none, a hidden one and a missing one
+    (spec 7.3), because the view only ever names a successor that is a member."""
+    out: list[str] = []
+    if life is None:
+        return out
+    for old in ids:
+        s = life.view.successor(old)
+        new = None if s is None else lex.merged.get(s.to, s.to)
+        if new is not None and (new not in lex.gists or g.local(new) is None):
+            new = None
+        redirects.append((old, new))
+        if new is not None and new not in out:
+            out.append(new)
+    return out
+
+
+_TOKEN = re.compile(r"[^\W_]+")
+
+
+def _stems(text: str) -> frozenset[str]:
+    return frozenset(stem(w) for w in _TOKEN.findall(normalize(text)))
+
+
+def _has_tag(tags: Iterable[str], tag: str) -> bool:
+    return any(t == tag or t.startswith(tag + "/") for t in tags)
+
+
+def _pin(question: str, picked: Sequence[str], lex: Lexicon, g: RegionGraph, life: LifeCtx) -> str | None:
+    """The pin that applies (spec 10.2): every word of its topic is in the question (after ``stem``), or its
+    ``tag:`` is carried by an anchor. The most specific wins (most words, then id); one per brief. The
+    pinned item must be a member the brief walks."""
+    words: frozenset[str] | None = None
+    best: tuple[tuple[int, str], str] | None = None
+    for stems, topic, pinned in life.pins:
+        if topic.startswith("tag:"):
+            ok = any(_has_tag(life.view.tags.get(a, ()), topic[4:]) for a in picked)
+            n = 1
+        else:
+            if words is None:
+                words = _stems(question)
+            ok, n = bool(stems) and stems <= words, len(stems)
+        if not ok or pinned not in lex.gists or g.local(pinned) is None:
+            continue
+        key = (-n, pinned)
+        if best is None or key < best[0]:
+            best = (key, pinned)
+    return None if best is None else best[1]
 
 
 def _adjacent(g: RegionGraph, a: str, b: str) -> bool:
     ia, ib = g.local(a), g.local(b)
-    return ia is not None and ib is not None and any(e.to == ib for e in g.adj[ia])
+    return ia is not None and ib is not None and any(e.to == ib for e in connect.row(g, ia))
 
 
 # Shapes ------------------------------------------------------------------------------------------------
@@ -257,6 +614,9 @@ class _Out:
     told: set[str] = field(default_factory=set)  # ids whose gist has been written
     names: dict[str, str] = field(default_factory=dict)
     gists: Mapping[str, str] = field(default_factory=dict)
+    life: LifeCtx | None = None
+    head: list[str] = field(default_factory=list)  # kept lines that lead the brief
+    shortcuts: list[tuple[str, str, str, tuple[str, ...]]] = field(default_factory=list)
 
 
 def build(
@@ -266,14 +626,19 @@ def build(
     *,
     fields: Callable[[list[str]], dict[str, dict[str, object]]],
     budget: int = BUDGET_CHARS,
+    life: LifeCtx | None = None,
+    announce: bool = False,
 ) -> Brief:
     out = _Out()
-    out.names = _names(lex.gists)
+    out.names = lex.names
     out.gists = lex.gists
+    out.life = life
     types = frozenset(p.types) if p.types else None
     anchors = [a for a in p.anchors if g.local(a) is not None]
+    if life is not None:
+        return _build_life(p, g, lex, anchors, types, fields, budget, out, announce)
     if not anchors:
-        return _done(out, NOTHING_LINE, "none")
+        return _with_anchors(_done(out, NOTHING_LINE, "none"), p, anchors)
     if p.guessed:
         out.lines.append(GUESSED_LINE)
     if p.count:
@@ -284,7 +649,244 @@ def build(
         shape = _two(g, anchors[0], anchors[1], types, out)
     else:
         shape = _many(g, anchors[:3], types, out)
-    return _done(out, None, shape, budget)
+    return _with_anchors(_done(out, None, shape, budget), p, anchors)
+
+
+def _with_anchors(b: Brief, p: Plan, anchors: Sequence[str]) -> Brief:
+    """``b`` told how each anchor it walked was named (for the trace)."""
+    b.anchors = tuple((a, p.via.get(a, "search" if p.guessed else "title")) for a in anchors)
+    return b
+
+
+def _used(p: Plan, anchors: Sequence[str]) -> list[str]:
+    """The anchors a brief of this plan walks: all of a count's, one or two, else the first three."""
+    return list(anchors) if p.count or len(anchors) <= 2 else list(anchors[:3])
+
+
+def _build_life(
+    p: Plan,
+    g: RegionGraph,
+    lex: Lexicon,
+    anchors: list[str],
+    types: frozenset[str] | None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]],
+    budget: int,
+    out: _Out,
+    announce: bool,
+) -> Brief:
+    """``build`` under a lifecycle view: the kept lines first, the shapes as always, then the conflict and
+    skipped lines, and every line a lifecycle feature adds is told to the receipt."""
+    life = out.life
+    assert life is not None
+    view = life.view
+    gists = out.gists
+    used = _used(p, anchors)
+    if announce and view.lens_name is not None:
+        out.head.append(lens_line(view.lens_name))
+    pin = p.pin if p.pin is not None and g.local(p.pin) is not None else None
+    if pin is not None:
+        out.head.append(f"Pinned: {_name(out, pin, gists=gists)}.")
+    told: list[tuple[str, str | None]] = []
+    for old, new in _redirects(p, lex, life, used):
+        told.append((old, new))
+        oldname = lex.old_name(old) if old in lex.ghosts else lex.names.get(old, bare(old))
+        if new is None:
+            out.head.append(dead_line(oldname))
+        else:
+            out.head.append(
+                redirect_line(
+                    oldname,
+                    lex.names.get(new, bare(new)),
+                    life_date(_succ_date(view, old), view.as_of, life.date_format),
+                )
+            )
+    for a in used:
+        alias = p.said.get(a)
+        if alias is not None:
+            out.head.append(_alias_line(alias, lex.names.get(a, bare(a))))
+    answered = bool(anchors) or pin is not None or any(new is None for _, new in told)
+    if not anchors:
+        shape = "none"
+    else:
+        if p.guessed:
+            out.lines.append(GUESSED_LINE)
+        if p.count:
+            shape = _count(p, g, anchors, types, fields, out)
+        elif len(anchors) == 1:
+            shape = _one(p, g, anchors[0], types, out)
+        elif len(anchors) == 2:
+            shape = _two(g, anchors[0], anchors[1], types, out)
+        else:
+            shape = _many(g, anchors[:3], types, out)
+    b = _done_life(out, None if answered else NOTHING_LINE, shape, budget, p, g, lex, fields, told)
+    b.anchors = tuple((a, p.via.get(a, "search" if p.guessed else "title")) for a in anchors)
+    if pin is not None:
+        b.anchors += ((pin, "pin"),)
+        b.pin = pin
+    return b
+
+
+def _alias_line(alias: str, name: str) -> str:
+    """``"Bob" is rchen.``: the name the owner gave the item, as the question named it."""
+    said = " ".join(visible(alias).split()).replace('"', "'")
+    return f'"{said}" is {name}.'
+
+
+def _succ_date(view: LifeView, old: str) -> str:
+    s = view.successor(old)
+    return "" if s is None else s.on
+
+
+def _redirects(p: Plan, lex: Lexicon, life: LifeCtx, used: Sequence[str]) -> list[tuple[str, str | None]]:
+    """The redirect and dead lines this brief tells, in the order the question named them: each outdated
+    item it named whose successor it walks (or has none), and in history mode each outdated anchor. A line
+    names an outdated member of the region, never anything else."""
+    out: list[tuple[str, str | None]] = []
+    seen: set[str] = set()
+    walked = set(used)
+    for old, new in p.redirects:
+        if old not in seen and (new is None or new in walked):
+            seen.add(old)
+            out.append((old, new))
+    if life.history:  # an outdated anchor with a successor says so; one with none says so in its gist
+        for a in used:
+            succ = life.view.successor(a) if a not in seen and life.view.is_outdated(a) else None
+            if succ is not None:
+                seen.add(a)
+                out.append((a, lex.merged.get(succ.to, succ.to)))
+    return out
+
+
+def _cut(lines: Sequence[str], room: int) -> tuple[list[str], int]:
+    """The lines that fit ``room`` characters (the first always does), and how many were cut: the rule
+    ``_done`` has always applied, with the room the kept lines left."""
+    kept, used, cut = [], 0, 0
+    for i, ln in enumerate(lines):
+        if used + len(ln) + 1 > room and i > 0:
+            cut = len(lines) - i
+            break
+        kept.append(ln)
+        used += len(ln) + 1
+    return kept, cut
+
+
+def _done_life(
+    out: _Out,
+    line: str | None,
+    shape: str,
+    budget: int,
+    p: Plan,
+    g: RegionGraph,
+    lex: Lexicon,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]],
+    told: Sequence[tuple[str, str | None]],
+) -> Brief:
+    """``_done`` with kept lines. The lines that lead the brief (lens, pin, redirect, dead, alias) and the
+    ones that close it (conflict, skipped) are reserved out of the budget first and never cut; the
+    brief's own lines fill what is left, cut exactly as before."""
+    life = out.life
+    assert life is not None
+    body = out.lines + ([line] if line else [])
+    flagged = _conflict_lines(out, g, lex, life, fields) if life.view.conflicts else ([], [])
+    tail = list(flagged[0])
+    shown = list(out.nodes)
+    skipped = 0
+    text, cut = "", 0
+    for _ in range(3):  # the skipped count depends on what is shown, and the line on the count
+        counted_now = _skipped(life, shown, {old for old, _ in told}) if not life.history else 0
+        closing = tail + ([_skipped_line(counted_now)] if counted_now and life.skipped_line else [])
+        room = budget - sum(len(x) + 1 for x in out.head + closing)
+        lines, cut = _cut(body, room)
+        if cut:
+            lines.append(f"({cut} more lines not shown.)")
+        text = "\n".join(out.head + lines + closing)
+        now = [n for n in out.nodes if bare(n) in _tokens(text) or n in text]
+        skipped = counted_now
+        if now == shown:
+            break
+        shown = now
+    keep_edges = [e for e in out.edges if e[0] in shown and e[2] in shown]
+    b = Brief(text, shown, keep_edges, shape)
+    b.redirects = tuple(told)
+    b.skipped = skipped
+    b.conflicts = tuple(flagged[1])
+    sc = [s for s in out.shortcuts if s[1] in shown and s[2] in shown]
+    b.shortcuts = tuple(sc)
+    return b
+
+
+def _skipped_line(n: int) -> str:
+    return (
+        f"{counted(n, 'outdated item')} skipped; brief with history=true to see {'it' if n == 1 else 'them'}."
+    )
+
+
+def _skipped(life: LifeCtx, shown: Sequence[str], named: set[str]) -> int:
+    """Distinct outdated members one allowed link from an item the brief shows, less those a redirect or
+    dead line already named (spec 7.4.4). Counted over the region's own links (the plain graph holds
+    members only), so what it counts is a fact about members."""
+    view = life.view
+    if not view.outdated:
+        return 0
+    plain = life.plain
+    seen: set[str] = set()
+    for node_id in shown:
+        u = plain.index.get(node_id)
+        if u is None:
+            continue
+        for e in plain.adj[u]:
+            other = plain.ids[e.to]
+            if other in view.outdated and view.in_lens(other) and other not in named:
+                seen.add(other)
+    return len(seen)
+
+
+def _conflict_lines(
+    out: _Out,
+    g: RegionGraph,
+    lex: Lexicon,
+    life: LifeCtx,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]],
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Conflict flags (spec 10.4): for each flagged pair of live members this brief mentions either side
+    of, one line with each side's date when known, then the gist of each side not yet told. A flag needs both
+    sides to be members the brief walks, so a hidden or outdated side never draws one."""
+    shown = set(out.nodes)
+    pairs: list[tuple[str, str]] = []
+    for a, b in life.view.conflicts:
+        a, b = lex.merged.get(a, a), lex.merged.get(b, b)
+        walked = g.local(a) is not None and g.local(b) is not None
+        if a != b and (a in shown or b in shown) and walked and (a, b) not in pairs:
+            pairs.append((a, b))
+        if len(pairs) == MAX_CONFLICTS:
+            break
+    if not pairs:
+        return [], []
+    ids = sorted({x for pair in pairs for x in pair})
+    props = fields(ids)
+    lines: list[str] = []
+    gists: list[str] = []
+    for a, b in pairs:
+        dates = [d for d in (_date_of(life, props.get(a, {})), _date_of(life, props.get(b, {}))) if d]
+        when = f" ({', '.join(dates)})" if dates else ""
+        lines.append(
+            f"{out.names.get(a, bare(a))} and {out.names.get(b, bare(b))} disagree{when}; both shown."
+        )
+        for x in (a, b):
+            if x not in out.told:
+                gists.append(_name(out, x, gists=out.gists))
+    return lines + gists, pairs
+
+
+MAX_CONFLICTS = 4
+DATE_FIELDS = ("updated", "decided_at", "at", "created")  # the item's ``date``, in the order spec 3.3 reads
+
+
+def _date_of(life: LifeCtx, props: Mapping[str, object]) -> str:
+    for name in DATE_FIELDS:
+        if props.get(name) not in (None, ""):
+            return life_date(str(props[name])[:10], life.view.as_of, life.date_format)
+    return ""
 
 
 def _done(out: _Out, line: str | None, shape: str, budget: int = BUDGET_CHARS) -> Brief:
@@ -305,8 +907,36 @@ def _done(out: _Out, line: str | None, shape: str, budget: int = BUDGET_CHARS) -
     return Brief(text, shown, keep_edges, shape)
 
 
-def _tokens(text: str) -> set[str]:
-    return set(re.findall(r"[^\s(),:]+", text))
+# The marks a sentence or a quote puts after a word (closers) and before one (openers). Commas, colons and
+# parentheses split words already. A mark is never taken from inside a word, only from its ends.
+_CLOSERS = frozenset(".;!?'\"`]}\u201d\u2019\u00bb\u2026")  # with the curly quotes, guillemet and ellipsis
+_OPENERS = frozenset("'\"`[{\u201c\u2018\u00ab")  # with the curly quotes and guillemet
+_MARKS = _CLOSERS | _OPENERS
+
+
+@lru_cache(maxsize=64)
+def _tokens(text: str) -> frozenset[str]:
+    """Each word of ``text`` an id can be shown as. Words split at white space, parentheses, commas and
+    colons, and each counts as written and with the marks a sentence or a quote put around it taken off,
+    one mark at a time from either end: ``OPS-225.`` is ``OPS-225.`` and ``OPS-225``, ``"D-7".`` is also
+    ``D-7``. Only a word's ends lose marks, so a dot inside an id stays (``docs/a.md.`` gives
+    ``docs/a.md``, never ``docs/a``), an id is never found inside a longer word (``OPS-22`` is not in
+    ``OPS-225.``), and a word of marks alone gives nothing new (``...`` never shows the id ``.``).
+
+    Cached, as ``_done`` and ``_done_life`` ask it once per node they named, of one text."""
+    out: set[str] = set()
+    for word in re.findall(r"[^\s(),:]+", text):
+        out.add(word)
+        if word[0] not in _OPENERS and word[-1] not in _CLOSERS:
+            continue
+        starts = [0]
+        while starts[-1] < len(word) and word[starts[-1]] in _OPENERS:
+            starts.append(starts[-1] + 1)
+        ends = [len(word)]
+        while ends[-1] > 0 and word[ends[-1] - 1] in _CLOSERS:
+            ends.append(ends[-1] - 1)
+        out.update(word[i:j] for i in starts for j in ends if any(ch not in _MARKS for ch in word[i:j]))
+    return frozenset(out)
 
 
 def _names(gists: Mapping[str, str]) -> dict[str, str]:
@@ -325,10 +955,35 @@ def _name(out: _Out, node_id: str, *, gist: bool = True, gists: Mapping[str, str
         return name
     out.told.add(node_id)
     label = node_id.partition(":")[0]
+    if out.life is not None and (badge := _badge(out.life, node_id, label)):
+        label = f"{label}, {badge}"
     title = " ".join(gists.get(node_id, "").split())
     if len(title) > GIST_CHARS:
         title = title[: GIST_CHARS - 3].rstrip() + "..."
     return f"{name} ({label}: {title})" if title else f"{name} ({label})"
+
+
+def _badge(life: LifeCtx, node_id: str, label: str) -> str:
+    """The one badge a gist carries (spec 8.1): ``outdated`` and its date in history mode, else the
+    strongest of ``truth``, ``verified``, ``decision`` (not on a Decision, which says so already) and
+    ``draft``, in the words the owner set. Nothing when badges are off."""
+    view = life.view
+    if life.history and node_id in view.outdated:
+        word = life.words.get("outdated", "outdated")
+        when = life_date(view.outdated[node_id], view.as_of, life.date_format)
+        return f"{word} {when}" if when else word
+    if not life.badges:
+        return ""
+    tier = view.tier.get(node_id)
+    if tier in ("truth", "verified"):
+        word = tier
+    elif node_id in view.decision and label != "Decision":
+        word = "decision"
+    elif tier == "draft":
+        word = "draft"
+    else:
+        return ""
+    return life.words.get(word, word)
 
 
 def _chain_text(
@@ -337,6 +992,9 @@ def _chain_text(
     parts = [_name(out, g.ids[nodes[0]], gists=gists)]
     for k, e in enumerate(steps):
         a, b = g.ids[nodes[k]], g.ids[nodes[k + 1]]
+        if isinstance(e, ShortcutEntry):
+            _shortcut_text(out, g, parts, a, b, e)
+            continue
         parts.append(f"<-{e.type}-" if e.back else f"-{e.type}->")
         parts.append(_name(out, b, gists=gists))
         edge = (b, e.type, a) if e.back else (a, e.type, b)
@@ -345,18 +1003,39 @@ def _chain_text(
     return " ".join(parts)
 
 
+def _shortcut_text(out: _Out, g: RegionGraph, parts: list[str], a: str, b: str, e: ShortcutEntry) -> None:
+    """``a ~> b (Label: title) via m`` (spec 9.1): the shortcut as one step, the items it passes by name
+    only. The middle items and the links it stands for count as returned in this question."""
+    middle = [g.ids[v] for v in e.via]
+    parts.append("~>")
+    parts.append(_name(out, b, gists=out.gists))
+    parts.append("via " + ", ".join(_name(out, m, gist=False) for m in middle))
+    walk = [a, *middle, b]
+    for k, leg in enumerate(e.legs):
+        x, y = walk[k], walk[k + 1]
+        edge = (y, leg.type, x) if leg.back else (x, leg.type, y)
+        if edge not in out.edges:
+            out.edges.append(edge)
+    use = (e.type[1:], a, b, tuple(middle))
+    if use not in out.shortcuts:
+        out.shortcuts.append(use)
+
+
 def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out: _Out) -> str:
     s = g.index[anchor]
     gists = out.gists
     depth = min(MAX_DEPTH, sum(p.mentions.values())) if types else 1
     uses = dict(p.mentions) if types else None
     kinds = frozenset(p.kinds)
+    deck = _decisions(out, g, kinds)
     paths = connect.typed_paths(g, s, types, max(1, depth), uses=uses)
     if kinds:
-        hit = [x for x in paths if g.labels[x[0][-1]] in kinds]
+        hit = [x for x in paths if _is_kind(g, x[0][-1], kinds, deck)]
         if not hit and types is not None:
-            more = connect.typed_paths(g, s, types, max(1, depth), uses=uses, last_labels=kinds)
-            hit = [x for x in more if g.labels[x[0][-1]] in kinds]
+            more = connect.typed_paths(
+                g, s, types, max(1, depth), uses=uses, last_labels=kinds | _deck_labels(g, deck)
+            )
+            hit = [x for x in more if _is_kind(g, x[0][-1], kinds, deck)]
         paths = hit
     # A chain that is the start of a longer one shown says nothing more, so it is dropped.
     kept: list[tuple[list[int], list[Entry]]] = []
@@ -364,7 +1043,10 @@ def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out
         if any(y[0][: len(x[0])] == x[0] for y in kept):
             continue
         kept.append(x)
-    kept.sort(key=lambda x: (len(x[1]), [_key(g, n) for n in x[0]]))
+    if out.life is not None and out.life.view.tier:  # the tier of a chain's end breaks ties in length
+        kept.sort(key=lambda x: (len(x[1]), _rank(out, g, x[0][-1]), [_key(g, n) for n in x[0]]))
+    else:
+        kept.sort(key=lambda x: (len(x[1]), [_key(g, n) for n in x[0]]))
     if not kept:
         head = _name(out, anchor, gists=gists)
         kind = "/".join(sorted(kinds))
@@ -387,9 +1069,31 @@ def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out
         ends.append(nodes[-1])
     if len(kept) > MAX_CHAINS:
         out.lines.append(f"({len(kept) - MAX_CHAINS} more chains not shown.)")
-    if kinds and g.labels[s] not in kinds:
-        _same_kind(g, [n for n in ends if g.labels[n] in kinds], kinds, types, out)
+    if kinds and not _is_kind(g, s, kinds, deck):
+        _same_kind(g, [n for n in ends if _is_kind(g, n, kinds, deck)], kinds, types, out, deck)
     return "typed"
+
+
+def _rank(out: _Out, g: RegionGraph, n: int) -> int:
+    """Where an item's tier sorts: ``truth``, ``verified``, none, ``draft``."""
+    assert out.life is not None
+    return TIER_RANK.get(out.life.view.tier.get(g.ids[n], ""), 2)
+
+
+def _decisions(out: _Out, g: RegionGraph, kinds: frozenset[str]) -> frozenset[str] | None:
+    """The items that carry the ``decision`` badge, when the question asks for a ``Decision`` (spec 8.2):
+    they count as the asked kind whatever their label. None otherwise, and under no view."""
+    if out.life is None or "Decision" not in kinds or not out.life.view.decision:
+        return None
+    return frozenset(i for i in out.life.view.decision if g.local(i) is not None)
+
+
+def _deck_labels(g: RegionGraph, deck: frozenset[str] | None) -> frozenset[str]:
+    return frozenset(g.labels[g.index[i]] for i in deck or ())
+
+
+def _is_kind(g: RegionGraph, n: int, kinds: frozenset[str], deck: frozenset[str] | None) -> bool:
+    return g.labels[n] in kinds or (deck is not None and g.ids[n] in deck)
 
 
 def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, out: _Out) -> None:
@@ -400,8 +1104,9 @@ def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, 
         frm, to = p.ends.get(t, (frozenset(), frozenset()))
         if label not in frm or label not in to:
             continue
-        outs = any(e.type == t and not e.back for e in g.adj[s])
-        ins = any(e.type == t and e.back for e in g.adj[s])
+        row = connect.row(g, s)
+        outs = any(e.type == t and not e.back for e in row)
+        ins = any(e.type == t and e.back for e in row)
         if outs and ins:
             continue
         name = _name(out, g.ids[s], gists=out.gists)  # the title rides on the first mention only
@@ -415,7 +1120,12 @@ def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, 
 
 
 def _same_kind(
-    g: RegionGraph, start: list[int], kinds: frozenset[str], named: frozenset[str] | None, out: _Out
+    g: RegionGraph,
+    start: list[int],
+    kinds: frozenset[str],
+    named: frozenset[str] | None,
+    out: _Out,
+    deck: frozenset[str] | None = None,
 ) -> None:
     """Links among items of the asked kind, of a type the question did not name, from the items shown,
     up to ``SAME_KIND_STEPS`` away: a newer decision that replaces the one shown."""
@@ -425,9 +1135,13 @@ def _same_kind(
     for _ in range(SAME_KIND_STEPS):
         nxt = []
         for u in frontier:
-            for e in g.adj[u]:
+            for e in connect.row(g, u):
                 x = e.to
-                if g.labels[x] not in kinds or (named and e.type in named) or (g.p.hub_doors and g.hub[x]):
+                if (
+                    not _is_kind(g, x, kinds, deck)
+                    or (named and e.type in named)
+                    or (g.p.hub_doors and g.hub[x])
+                ):
                     continue
                 a, b = (x, u) if e.back else (u, x)
                 if (a, b, e.type) in told:
@@ -473,9 +1187,9 @@ def _tell_chain(
             line += " that links many others; that alone is no evidence."
         out.lines.append(line)
         return "none"
-    middle = len(chain.nodes) - 2
+    links = sum(len(e.legs) if isinstance(e, ShortcutEntry) else 1 for e in chain.steps)
     label = "Chain" if chain.status == "linked" or types else "Weak chain (only loose links)"
-    out.lines.append(f"{label}, {len(chain.steps)} links, {middle} between:")
+    out.lines.append(f"{label}, {links} links, {links - 1} between:")
     out.lines.append(_chain_text(out, g, chain.nodes, chain.steps, gists))
     return chain.status
 
@@ -505,11 +1219,18 @@ def _count(
     out: _Out,
 ) -> str:
     """Items of the asked kind linked to every anchor, filtered by quoted field values, counted. An
-    anchor whose kind a named type joins to the asked kind counts only links of that type."""
+    anchor whose kind a named type joins to the asked kind counts only links of that type.
+
+    The links that put each listed item in the count go to the brief's edges as stored, the way a walk's
+    steps do (``Ticket:ATL-1 -IN_PROJECT-> Project:ATL``): every link between the item and each anchor
+    that the count accepts, so the receipt, the answer's provenance and the ratchet see what it used. An
+    item the line does not list (past ``MAX_COUNT_LIST``) is not shown, so neither are its links."""
     gists = out.gists
     kinds = frozenset(p.kinds)
+    deck = _decisions(out, g, kinds)
     common: set[int] | None = None
     heads = []
+    admitted: list[tuple[str, dict[int, list[Entry]]]] = []  # per anchor: item -> the links that count
     for a in anchors:
         ia = g.index[a]
         via = {
@@ -521,9 +1242,12 @@ def _count(
                 for k in kinds
             )
         }
-        near = {
-            e.to for e in g.adj[ia] if (not kinds or g.labels[e.to] in kinds) and (not via or e.type in via)
-        }
+        links: dict[int, list[Entry]] = {}
+        for e in connect.row(g, ia):
+            if (not kinds or _is_kind(g, e.to, kinds, deck)) and (not via or e.type in via):
+                links.setdefault(e.to, []).append(e)
+        admitted.append((a, links))
+        near = set(links)
         common = near if common is None else common & near
         name = _name(out, a, gists=gists)
         heads.append(f"{name} by {' or '.join(sorted(via))}" if via else name)
@@ -539,7 +1263,14 @@ def _count(
                 used.append(v)
     kind = "/".join(sorted(kinds)) if kinds else "item"
     cond = "".join(f' with "{v}"' for v in used)
-    listed = ", ".join(_name(out, i, gist=False) for i in ids[:MAX_COUNT_LIST])
+    shown = ids[:MAX_COUNT_LIST]
+    listed = ", ".join(_name(out, i, gist=False) for i in shown)
+    for i in shown:
+        for a, links in admitted:
+            for e in sorted(links[g.index[i]], key=lambda x: (x.type, x.back)):
+                edge = (i, e.type, a) if e.back else (a, e.type, i)
+                if edge not in out.edges:
+                    out.edges.append(edge)
     more = f", and {len(ids) - MAX_COUNT_LIST} more" if len(ids) > MAX_COUNT_LIST else ""
     linked = " and ".join(heads)
     tail = f": {listed}{more}." if ids else "."
@@ -558,7 +1289,9 @@ def _id_key(node_id: str) -> tuple[int, str]:
 
 @dataclass
 class Briefer:
-    """A region's graph and lexicon, built once, and the briefs asked of them."""
+    """A region's graph and lexicon, built once, and the briefs asked of them.
+
+    ``life`` is set by ``for_view`` alone: a Briefer built any other way never looks at a lifecycle view."""
 
     graph: RegionGraph
     lex: Lexicon
@@ -566,6 +1299,68 @@ class Briefer:
     allowed_types: tuple[str, ...]
     labels: tuple[str, ...]
     ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
+    life: LifeCtx | None = None
+
+    @classmethod
+    def for_view(
+        cls,
+        plain: RegionGraph,
+        view: LifeView,
+        titles: Mapping[str, str],
+        *,
+        schema_types: Sequence[str],
+        allowed_types: Sequence[str],
+        labels: Sequence[str],
+        ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] | None = None,
+        history: bool = False,
+        date_format: str = "Nov 3",
+        skipped_line: bool = True,
+        badges: bool = True,
+        badge_words: Mapping[str, str] | None = None,
+        max_fanout: int = shortcuts.DEFAULT_FANOUT,
+        max_steps: int = shortcuts.DEFAULT_STEPS,
+    ) -> Briefer:
+        """The Briefer for ``plain`` (the region's own graph, built over its members) under ``view``.
+
+        The graph is the plain one cut to the members the view keeps (live and in the lens), then given the
+        owner's shortcuts; in history mode it is the one with the outdated half of the mask lifted (the
+        lens kept, no shortcut). ``titles`` are the members' titles. Both graphs are built once per
+        region and view digest and kept (``view_graphs``), so a second walker on the same region pays
+        nothing. ``same_as`` pairs that are both kept are folded into one item first."""
+        merged = merge_pairs(view, plain)
+        graphs = view_graphs(plain, view, merged, max_fanout=max_fanout, max_steps=max_steps)
+        graph = graphs.history if history else graphs.live
+        keep = view.in_lens if history else view.keeps
+        gists = {i: t for i, t in titles.items() if keep(i) and i in graphs.index}
+        gists.update({i: titles[i] for i in merged if i in titles and keep(i)})
+        ghosts: dict[str, str] = {}
+        if not history:
+            ghosts = {i: titles[i] for i in view.outdated if i in titles and view.in_lens(i)}
+        lex = Lexicon.build_life(gists, view, ghosts=ghosts, merged=merged)
+        pins = []
+        for topic, pinned in view.pins.items():
+            pins.append((_stems(topic) if not topic.startswith("tag:") else frozenset(), topic, pinned))
+        pins.sort(key=lambda x: (-max(len(x[0]), 1), x[2]))
+        ctx = LifeCtx(
+            view=view,
+            plain=graphs.base,
+            graphs=graphs,
+            history=history,
+            date_format=date_format,
+            skipped_line=skipped_line,
+            badges=badges,
+            words=dict(badge_words or {}),
+            pins=tuple(pins),
+        )
+        return cls(
+            graph=graph,
+            lex=lex,
+            schema_types=tuple(schema_types),
+            allowed_types=tuple(allowed_types),
+            labels=tuple(labels),
+            ends=dict(ends or {}),
+            life=ctx,
+        )
 
     def brief(
         self,
@@ -574,9 +1369,12 @@ class Briefer:
         keys: Sequence[str] = (),
         types: Sequence[str] = (),
         fields: Callable[[list[str]], dict[str, dict[str, object]]],
-        search: Callable[[str], str | None] | None = None,
+        search: Callable[[str], str | Hit | None] | None = None,
         budget: int = BUDGET_CHARS,
+        announce: bool = False,
     ) -> Brief:
+        """The brief for ``question``. ``announce`` leads it with the lens line, for the first result of a
+        question under a lens (spec 10.3); it does nothing without a view or a lens."""
         p = plan(
             question,
             self.lex,
@@ -587,9 +1385,120 @@ class Briefer:
             keys=keys,
             types=types,
             search=search,
+            life=self.life,
         )
         p.ends = self.ends
-        return build(p, self.graph, self.lex, fields=fields, budget=budget)
+        return build(p, self.graph, self.lex, fields=fields, budget=budget, life=self.life, announce=announce)
 
 
-__all__ = ["BUDGET_CHARS", "Brief", "Briefer", "Lexicon", "Plan", "bare", "build", "plan"]
+# The region's graphs under a view -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ViewGraphs:
+    """One region's graphs under one view: ``live`` (masked, with shortcuts), ``history`` (the lens alone),
+    ``base`` (the plain graph, after ``same_as`` folding: what skipped counts read) and its ids."""
+
+    live: RegionGraph
+    history: RegionGraph
+    base: RegionGraph
+    index: Mapping[str, int]
+
+
+_cache: weakref.WeakValueDictionary[tuple[int, str, int, int], ViewGraphs] = weakref.WeakValueDictionary()
+_lock = threading.Lock()
+
+
+def merge_pairs(view: LifeView, plain: RegionGraph) -> dict[str, str]:
+    """The ``same_as`` pairs this region folds (spec 10.1): both items are members of ``plain`` and kept by
+    the view. Where either is not, nothing happens in this region."""
+    if not view.same_as:
+        return {}
+    index = plain.index
+    return {
+        a: c
+        for a, c in view.same_as.items()
+        if a != c and a in index and c in index and view.keeps(a) and view.keeps(c)
+    }
+
+
+def view_graphs(
+    plain: RegionGraph,
+    view: LifeView,
+    merged: Mapping[str, str] | None = None,
+    *,
+    max_fanout: int = shortcuts.DEFAULT_FANOUT,
+    max_steps: int = shortcuts.DEFAULT_STEPS,
+) -> ViewGraphs:
+    """``plain`` under ``view``, built once per region and view and then reused: folded by ``same_as``,
+    cut by the alive mask (``for_view``), and only then given the shortcuts (the other order is refused).
+    The cache is keyed by the graph object, the view's digest and the shortcut limits. It holds its entries
+    weakly: a graph set lives as long as a ``Briefer`` (its ``LifeCtx``) uses it, so a walker's live and
+    history Briefers share one and a region that is gone takes its entry with it. The key's graph is
+    held by the entry itself, so its identity cannot be reused while the entry is there."""
+    merged = merge_pairs(view, plain) if merged is None else merged
+    key = (id(plain), view.life_digest, max_fanout, max_steps)
+    with _lock:
+        hit = _cache.get(key)
+    if hit is not None:
+        return hit
+    base = contract(plain, merged) if merged else plain
+    masked = base.for_view(view)
+    live = shortcuts.attach(masked, view.shortcuts, max_fanout=max_fanout, max_steps=max_steps)
+    built = ViewGraphs(live, live.for_history(), base, base.index)
+    with _lock:
+        _cache[key] = built
+    return built
+
+
+def contract(g: RegionGraph, merged: Mapping[str, str]) -> RegionGraph:
+    """``g`` with each item of ``merged`` folded into its canonical item (spec 10.1): the first leaves the
+    graph, and its links become the canonical item's. A link between the two ends of one item is dropped, and
+    degrees, hubs and every link's cost are worked out again over what is left, as ``RegionGraph.build``
+    would over the folded items alone."""
+    canon = {g.index[a]: g.index[c] for a, c in merged.items()}
+    keep = [u for u in range(len(g.ids)) if u not in canon]
+    number = {u: k for k, u in enumerate(keep)}
+    raw: list[list[tuple[int, str, bool]]] = [[] for _ in keep]
+    for u in range(len(g.ids)):
+        src = number[canon.get(u, u)]
+        for e in g.adj[u]:
+            dst = number[canon.get(e.to, e.to)]
+            if dst != src:
+                raw[src].append((dst, e.type, e.back))
+    for row in raw:
+        row[:] = sorted(set(row))
+    degree = [len(row) for row in raw]
+    adj, h, hub, cap, ceiling = connect._price(raw, degree, g.p)
+    ids = [g.ids[u] for u in keep]
+    return RegionGraph(
+        ids,
+        {i: k for k, i in enumerate(ids)},
+        [g.labels[u] for u in keep],
+        adj,
+        degree,
+        h,
+        hub,
+        cap,
+        ceiling,
+        g.p,
+    )
+
+
+__all__ = [
+    "BUDGET_CHARS",
+    "Brief",
+    "Briefer",
+    "Hit",
+    "Lexicon",
+    "LifeCtx",
+    "Plan",
+    "ViewGraphs",
+    "bare",
+    "build",
+    "contract",
+    "merge_pairs",
+    "plan",
+    "title_candidates",
+    "view_graphs",
+]

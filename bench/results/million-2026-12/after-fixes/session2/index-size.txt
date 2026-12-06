@@ -1,0 +1,4 @@
+Size of the saved search index folder after each run (du -sh), from the run logs of session 2.
+
+OpenAlex, runs 1, 2 and 3: 596M
+Stack Exchange, runs 1 and 2: 844M

@@ -1,0 +1,59 @@
+# THE RACE SLOT (not installed, not enabled). Copy to /etc/systemd/system/edgewise-race.service,
+# fill in ExecStart with the race server's real command once it exists, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now edgewise-race
+# and add a Caddy route (vm/race.caddy.example) so the public name reaches it.
+#
+# What the slot already gives it:
+#   - the same user, sandbox and memory settings as the public service
+#   - the API key from Secret Manager, written to /run/edgewise-race/secrets.env (root-only on disk,
+#     owned by the service user, never in the repository, a log or this file) by ExecStartPre
+#   - the 1M store at /var/lib/edgewise/stores/million.rl (./update.sh --store million=<path>)
+#   - the code of the current release, and its virtualenv
+#   - loopback port 8830 (Caddy is the only door)
+#
+# If the race joins the public service's process instead, none of this is needed: delete this file.
+[Unit]
+Description=Edgewise race server
+After=network-online.target edgewise.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=edgewise
+Group=edgewise
+WorkingDirectory=/opt/edgewise/current/app
+Environment=PYTHONPATH=/opt/edgewise/current/app/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=EDGEWISE_MODEL_CACHE=/var/lib/edgewise/models
+Environment=HF_HUB_OFFLINE=1
+Environment=EDGEWISE_RACE_STORE=/var/lib/edgewise/stores/million.rl
+# "+" runs this one line as root: it reads the secret with the VM's own identity and writes the file.
+ExecStartPre=+/usr/local/sbin/edgewise-fetch-secret @SECRET_NAME@ /run/edgewise-race/secrets.env ANTHROPIC_API_KEY edgewise
+EnvironmentFile=-/run/edgewise-race/secrets.env
+# TODO(race lane): the real command and port. Bind loopback only.
+ExecStart=/opt/edgewise/current/venv/bin/python -m edgewise.race.server --host 127.0.0.1 --port 8830
+Restart=always
+RestartSec=3
+RuntimeDirectory=edgewise-race
+RuntimeDirectoryMode=0750
+MemoryHigh=@RACE_MEMORY_HIGH@
+MemoryMax=@RACE_MEMORY_MAX@
+TasksMax=512
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

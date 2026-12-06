@@ -1,0 +1,54 @@
+# The schema of the Stack Exchange world: questions, answers, people, tags, and sites as regions.
+# Written by edgewise.importers.realdata_stackexchange. Source: Stack Exchange data dumps (CC BY-SA).
+#
+# Project is a site (the region a scope selects). Person is an author with several posts on a site.
+# Every post names its author and links to its original page, as the license asks.
+
+[store]
+name = "Stack Exchange world: questions and answers from several sites"
+embedding_model = "BAAI/bge-small-en-v1.5"
+embedding_dimensions = 384
+analyzer = "english"
+
+[labels.Project]
+key = "key"
+properties = { key = "string", name = "string", summary = "text" }
+search = ["name", "summary"]
+title = ["key", "name"]
+
+[labels.Question]
+key = "id"
+properties = { id = "string", title = "string", body = "text", tags = "string", score = "int", views = "int", created = "datetime", answers = "int", author = "string", url = "string", license = "string" }
+embed = ["title", "body"]
+search = ["title", "body", "tags"]
+title = ["id", "title"]
+
+[labels.Answer]
+key = "id"
+properties = { id = "string", title = "string", body = "text", score = "int", created = "datetime", accepted = "bool", author = "string", url = "string", license = "string" }
+embed = ["body"]
+search = ["title", "body"]
+title = ["id", "title"]
+
+[labels.Person]
+key = "id"
+properties = { id = "string", name = "string", reputation = "int", joined = "datetime", posts = "int" }
+search = ["name"]
+title = ["id", "name"]
+
+[labels.Tag]
+key = "id"
+properties = { id = "string", name = "string", site = "string", uses = "int" }
+search = ["name"]
+title = ["id", "name"]
+
+[relationships]
+IN_PROJECT      = { from = ["Question", "Answer"], to = ["Project"] }
+ANSWERS         = { from = ["Answer"], to = ["Question"] }
+ACCEPTED_ANSWER = { from = ["Question"], to = ["Answer"] }
+AUTHORED_BY     = { from = ["Question", "Answer"], to = ["Person"] }
+TAGGED          = { from = ["Question"], to = ["Tag"] }
+DUPLICATE_OF    = { from = ["Question"], to = ["Question"] }
+LINKS_TO        = { from = ["Question"], to = ["Question"] }
+PART_OF         = { from = ["Tag"], to = ["Project"] }
+MEMBER_OF       = { from = ["Person"], to = ["Project"] }

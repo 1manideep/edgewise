@@ -17,6 +17,14 @@ store that also holds the owner's private project is the seven crew projects min
 private project reaches through ``IN_PROJECT``, ``DECIDED_IN`` and ``FIXES``. Without it, any link
 type the crew may follow (a ticket blocked by a private ticket, a person assigned in both) walks
 straight in.
+
+A scope may instead select its members by what they are, not by where a walk reaches: a
+``[region.select]`` table of selector lines (``any``, ``except`` and ``private``, the rules grammar's
+selectors, spec section 3.3), which ``edgewise rules apply`` writes into a compiled scope. Its region is
+the items of the allowed labels that match an ``any`` line and no ``except`` line, computed by the owner
+(``region.py``) and stored as ``SEES`` links like any other, so nothing that enforces a region changes. A
+scope has start nodes or a selection, never both. The rule's canonical JSON gains ``select`` only when
+the table is there, so every other rule keeps its digest, its region id and its grants.
 """
 
 from __future__ import annotations
@@ -30,7 +38,15 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    model_serializer,
+    model_validator,
+)
 
 from .schema import Schema
 
@@ -75,6 +91,41 @@ class RegionSpec(BaseModel):
     exclude: ExcludeSpec | None = None
 
 
+class SelectRule(BaseModel):
+    """A ``[region.select]`` table: ``any`` (``sees`` bodies; the region is their union), ``except``
+    (bodies taken out of it) and ``private`` (the selectors of the fences this region is let through, from
+    ``agent A sees private S`` lines). Every entry is in the canonical form the rules grammar prints, so
+    one meaning has one spelling and one rule digest (``lifecycle.compile.SelectSpec`` checks it)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+
+    any: tuple[str, ...] = Field(min_length=1)
+    except_: tuple[str, ...] = Field(default=(), alias="except")
+    private: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _canonical(self) -> SelectRule:
+        for key, entries in (("any", self.any), ("except", self.except_), ("private", self.private)):
+            if len(set(entries)) != len(entries):
+                raise ValueError(f"[region.select] {key} lists an entry twice")
+        # Only a scope with a selection loads the rules grammar: every other scope never imports it.
+        from .lifecycle.compile import SelectError, SelectSpec
+
+        try:
+            SelectSpec.from_toml(self.table())
+        except SelectError as e:
+            raise ValueError(str(e)) from e
+        return self
+
+    def table(self) -> dict[str, list[str]]:
+        """The table as the scope file spells it (``except`` under its own name)."""
+        return {"any": list(self.any), "except": list(self.except_), "private": list(self.private)}
+
+    def rule(self) -> dict[str, list[str]]:
+        """What the canonical rule JSON carries: each list sorted, since order means nothing in a union."""
+        return {key: sorted(entries) for key, entries in self.table().items()}
+
+
 def _pairs(relationships: Mapping[str, Allowed]) -> list[list[str]]:
     """``{"BLOCKS": "both"}`` as sorted ``[type, direction]`` pairs."""
     return sorted(
@@ -92,6 +143,43 @@ class Scope(BaseModel):
     properties: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     limits: Limits = Field(default_factory=Limits)
     region: RegionSpec | None = None
+    select: SelectRule | None = None  # spelled ``[region.select]`` in the file; see ``_select_in_region``
+
+    @model_validator(mode="before")
+    @classmethod
+    def _select_in_region(cls, data: Any) -> Any:
+        """``[region.select]`` is read into ``select``: a selection is not a walk, so it has no place among
+        a region's start, depth and exclude. A table with both start nodes and a selection is refused, so
+        which rule decides the members is never a question."""
+        if not isinstance(data, Mapping):
+            return data
+        if "select" in data:
+            raise ValueError("write the selection as [region.select], not as a top-level select")
+        region = data.get("region")
+        if not isinstance(region, Mapping) or "select" not in region:
+            return data
+        rest = sorted(k for k in region if k != "select")
+        unknown = [k for k in rest if k not in RegionSpec.model_fields]
+        if unknown:
+            raise ValueError(f"[region] has no key {unknown[0]!r}")
+        if rest:
+            raise ValueError(
+                "a region either walks from start nodes or selects its members with [region.select], "
+                f"not both (it also names {', '.join(rest)})"
+            )
+        out = {k: v for k, v in data.items() if k != "region"}
+        out["select"] = region["select"]
+        return out
+
+    @model_serializer(mode="wrap")
+    def _dump(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Dumped as the file spells it: no ``select`` key at all without a selection (so every existing
+        scope dumps, and its grants digest it, exactly as before), and ``region.select`` with one."""
+        out: dict[str, Any] = handler(self)
+        out.pop("select", None)
+        if self.select is not None:
+            out["region"] = {"select": self.select.table()}
+        return out
 
     @property
     def rule(self) -> str:
@@ -114,6 +202,8 @@ class Scope(BaseModel):
                 "depth": ex.depth,
                 "relationships": _pairs(ex.relationships),
             }
+        if self.select is not None:
+            body["select"] = self.select.rule()
         return json.dumps(body, sort_keys=True, separators=(",", ":"))
 
     @property
@@ -133,7 +223,7 @@ class Scope(BaseModel):
         except ValidationError as e:
             first = e.errors()[0]
             where = ".".join(str(p) for p in first["loc"])
-            raise ScopeError(f"{where}: {first['msg']}") from e
+            raise ScopeError(f"{where}: {first['msg']}" if where else str(first["msg"])) from e
 
     @classmethod
     def load(cls, path: str | Path) -> Scope:
@@ -167,6 +257,7 @@ class CompiledScope:
     rule_digest: str
     region_id: str
     exclude: Exclusion | None = None
+    select: SelectRule | None = None
 
     def visible_props(self, label: str) -> tuple[str, ...]:
         return self.props.get(label, ())
@@ -285,6 +376,7 @@ def compile_scope(scope: Scope, schema: Schema) -> CompiledScope:
         rule_digest=scope.rule_digest,
         region_id=scope.region_id,
         exclude=exclude,
+        select=scope.select,
     )
 
 
@@ -354,6 +446,8 @@ def narrowing_problem(old: Scope, new: Scope) -> str | None:
         rel, direction = wider[0]
         return f"it allows {rel} {direction}, which the old scope does not"
     if old.region is not None:
+        if new.region is None and new.select is not None:
+            return "it selects its members where the old scope walked from start nodes"
         if new.region is None:
             return "it drops the start nodes, which would reach every node of its labels"
         added = sorted(set(new.region.start) - set(old.region.start))
@@ -364,6 +458,11 @@ def narrowing_problem(old: Scope, new: Scope) -> str | None:
         kept_out = _exclude_problem(old.region.exclude, new.region.exclude)
         if kept_out:
             return kept_out
+    if old.region is None and new.region is not None and old.select is not None:
+        return "it walks from start nodes where the old scope selected its members"
+    selected = _select_problem(old.select, new.select)
+    if selected:
+        return selected
     for label in new.labels:
         before = old.properties.get(label)
         after = new.properties.get(label)
@@ -396,6 +495,27 @@ def _exclude_problem(old: ExcludeSpec | None, new: ExcludeSpec | None) -> str | 
     if fewer:
         rel, direction = fewer[0]
         return f"its exclude rule no longer follows {rel} {direction}"
+    return None
+
+
+def _select_problem(old: SelectRule | None, new: SelectRule | None) -> str | None:
+    """Why ``new``'s selection may let in what ``old``'s kept out, or None. A narrower selection keeps
+    some of the old ``any`` lines, all of its ``except`` lines and some of its ``private`` lines: each
+    only removes members. Anything else (a new ``any`` line, a dropped ``except``) is not provably
+    narrower, so it is refused rather than guessed at."""
+    if old is None:
+        return None
+    if new is None:
+        return "it drops [region.select], which would reach every node of its labels"
+    more = sorted(set(new.any) - set(old.any))
+    if more:
+        return f"its [region.select] adds the line {more[0]!r}"
+    dropped = sorted(set(old.except_) - set(new.except_))
+    if dropped:
+        return f"its [region.select] no longer takes out {dropped[0]!r}"
+    lifted = sorted(set(new.private) - set(old.private))
+    if lifted:
+        return f"its [region.select] lets in the private {lifted[0]!r}"
     return None
 
 

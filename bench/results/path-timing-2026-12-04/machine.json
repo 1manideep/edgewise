@@ -1,0 +1,8 @@
+{
+ "platform": "macOS-26.3-arm64-arm-64bit-Mach-O",
+ "chip": "Apple M2",
+ "cpus": 8,
+ "memory_gb": 16,
+ "python": "3.13.2",
+ "shared": "a laptop shared with other jobs while this ran; load averages are recorded per round"
+}

@@ -1,0 +1,12 @@
+{
+ "what": "worlds.build_v2 wall time, world v2 (3,949 nodes, 6,968 texts), model cached, store written to a scratch folder and deleted after each build",
+ "code": "lane-in working tree after 337a219 (the change under test); workers=0 replaces worlds.Ahead with a pass-through, which is the integ-dec4 path",
+ "command": "for round in 1 2 3; do for n in 0 4 2; do uptime; PYTHONPATH=src python bench/results/install-timing-2026-12-05/build_ab.py <scratch>/ab.rl $n; done; done",
+ "rounds": [
+  {"round": 1, "before_s": 41.6, "ahead_4_s": 31.8, "ahead_2_s": 35.9, "load_before": ["5.68 4.54 3.84", "5.20 4.58 3.89", "6.54 5.00 4.07"]},
+  {"round": 2, "before_s": 42.4, "ahead_4_s": 33.1, "ahead_2_s": 38.1, "load_before": ["6.40 5.15 4.16", "5.35 5.02 4.16", "9.49 6.19 4.63"]},
+  {"round": 3, "before_s": 43.6, "ahead_4_s": 33.4, "ahead_2_s": 38.6, "load_before": ["8.41 6.32 4.74", "6.67 6.16 4.76", "8.98 6.83 5.06"]}
+ ],
+ "median_s": {"before": 42.4, "ahead_4": 33.1, "ahead_2": 38.1},
+ "same_vectors": "tests/test_firstrun_speed.py::test_with_the_real_model_every_vector_ahead_is_the_one_in_sequence (real model, 3 threads); a full build ahead on 4 threads gave all 6,968 vectors bit-identical to a plain build (checked once, by comparing every stored vector)"
+}

@@ -41,6 +41,7 @@ import relate
 
 from . import audit
 from .grants import Home
+from .idlist import run_chunked
 from .schema import IDENT
 from .store import Store, StoreError
 from .walker import IDLE_SECONDS
@@ -68,6 +69,22 @@ CONSTRAINTS = {
 }
 NODE_LABELS = frozenset({"Ledger", "Entry", "Step", "Walk", "Ref", "Project"})
 REL_TYPES = frozenset({"NEXT", "STEP", "RETURNED"})
+# The crew org chart (crew.py) shares this file, so granted vs exercised is one statement. It is not the
+# chain's: check leaves its labels and types alone, but still refuses any mix of the two (an org link to or
+# from a chain node, a chain link to or from an org node, a node with labels from both), which would let
+# the org chart change what a chain query reads. The crew commands check the org chart against the signed
+# grants it describes.
+ORG_LABELS = frozenset({"Crew", "Role", "Tool", "Data", "Model"})
+ORG_TYPES = frozenset({"IN_CREW", "REPORTS_TO", "SUPERVISES", "MAY_USE_TOOL", "MAY_READ_DATA", "USES_MODEL"})
+_MIXED = (
+    "MATCH (a)-[x]-(b) WHERE (type(x) IN $org_types AND any(l IN labels(b) WHERE l IN $chain_labels)) "
+    "OR (type(x) IN $chain_types AND any(l IN labels(b) WHERE l IN $org_labels)) "
+    "RETURN count(DISTINCT x) AS n"
+)
+_BOTH = (
+    "MATCH (n) WHERE any(l IN labels(n) WHERE l IN $org_labels) "
+    "AND any(l IN labels(n) WHERE l IN $chain_labels) RETURN count(n) AS n"
+)
 
 # The safety recipe: every node any agent was shown, by project and label. A project nobody touched still
 # gets its row, with 0; nodes without a project (people) come last, as "(none)".
@@ -563,7 +580,7 @@ def homes(store: Store, ids: Iterable[str]) -> dict[str, str | None]:
             )
             + "RETURN n._id AS id, collect(DISTINCT p._id) AS direct, collect(DISTINCT q._id) AS via"
         )
-        for r in store.run(cypher, {"ids": group}):
+        for r in run_chunked(store.run, cypher, {}, "ids", group):
             found = sorted(str(x) for x in (r["direct"] or r["via"]) if x is not None)
             if len(found) > 1:
                 keys = ", ".join(f.partition(":")[2] for f in found)
@@ -626,10 +643,22 @@ class _Found:
     node_labels: dict[str, int] = field(default_factory=dict)
     rel_types: dict[str, int] = field(default_factory=dict)
     stray_refs: int = 0
+    mixed_links: int = 0
+    mixed_nodes: int = 0
 
 
 def _read(db: Ledger) -> _Found:
     f = _Found()
+    sets = {
+        "org_labels": sorted(ORG_LABELS),
+        "org_types": sorted(ORG_TYPES),
+        "chain_labels": sorted(NODE_LABELS),
+        "chain_types": sorted(REL_TYPES),
+    }
+    f.mixed_links = int(db.run(_MIXED, sets)[0]["n"])
+    f.mixed_nodes = int(db.run(_BOTH, sets)[0]["n"])
+    if f.mixed_links or f.mixed_nodes:
+        return f  # the chain reads below assume chain links join chain nodes only
     for r in db.run("MATCH (e:Entry) RETURN e {.*} AS e, labels(e) AS labels"):
         line = int(r["e"]["line"])
         f.entries[line] = dict(r["e"])
@@ -668,6 +697,13 @@ def _compare(
     found: _Found, all_rows: Sequence[Row], walks: Mapping[str, WalkInfo]
 ) -> list[tuple[int | None, str]]:
     problems: list[tuple[int | None, str]] = []
+    if found.mixed_links or found.mixed_nodes:
+        what = []
+        if found.mixed_links:
+            what.append(f"{found.mixed_links} link(s) joining the org chart to the chain")
+        if found.mixed_nodes:
+            what.append(f"{found.mixed_nodes} node(s) labelled both as the org chart and as the chain")
+        return [(None, f"the ledger mixes the org chart into the chain: {' and '.join(what)}")]
     m = max(found.entries, default=0)
     genesis = found.entries.get(0)
     if genesis is None or genesis.get("entry_hash") != GENESIS:
@@ -740,8 +776,8 @@ def _compare(
             )
             differs = _differs(key, got_walk.get(key), want_walk.get(key))
             problems.append((first_line, f"the walk that starts at entry {first_line}: {differs}"))
-    stray_labels = sorted(set(found.node_labels) - NODE_LABELS)
-    stray_types = sorted(set(found.rel_types) - REL_TYPES)
+    stray_labels = sorted(set(found.node_labels) - NODE_LABELS - ORG_LABELS)
+    stray_types = sorted(set(found.rel_types) - REL_TYPES - ORG_TYPES)
     if stray_labels or stray_types:
         problems.append(
             (None, f"the ledger holds what the chain does not say: {', '.join(stray_labels + stray_types)}")

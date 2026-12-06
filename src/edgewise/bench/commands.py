@@ -59,7 +59,7 @@ def generate_v2_command(
 
     The mirror and the canary list are written by default only for seed 7 at scale 1, the world the
     bench runs on, so building a bigger world for timing never overwrites the committed mirror."""
-    from ..demo.worlds import BuildError, Progress, compact, texts_to_embed
+    from ..demo.worlds import Ahead, BuildError, Progress, compact, embed_workers, planned_batches
     from ..embed import embedder_for
     from ..graphio import dump_store, write_store
     from ..schema import Schema, SchemaError
@@ -85,11 +85,15 @@ def generate_v2_command(
                 _fail(f"{out} already exists; pass --overwrite to replace it")
             out.unlink()
         typer.echo(f"Building {out} (every text is embedded on this machine; it takes minutes)...", err=True)
-        embedder = Progress(
-            embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions),
-            texts_to_embed(world.workspace, loaded),
-        )
-        write_store(world.workspace, out, loaded, embedder, store_id=f"world-v2-seed-{seed}-scale-{scale:g}")
+        # Embedded ahead of the store, on worker threads, as the demo's build is: the same batches, so
+        # the same vectors (demo.worlds.Ahead).
+        planned = planned_batches(world.workspace, loaded)
+        inner = embedder_for(loaded.store.embedding_model, loaded.store.embedding_dimensions)
+        with Ahead(inner, planned, embed_workers()) as ahead:
+            embedder = Progress(ahead, sum(len(texts) for texts in planned))
+            write_store(
+                world.workspace, out, loaded, embedder, store_id=f"world-v2-seed-{seed}-scale-{scale:g}"
+            )
         with Store.open(out) as store:
             stored = generate_v2.graph_digest(dump_store(store))
     except (SchemaError, StoreError, ValueError, OSError) as e:
