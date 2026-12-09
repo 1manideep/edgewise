@@ -3420,7 +3420,9 @@ function buildLand() {
   const ro = new ResizeObserver(() => sizeLand());
   ro.observe($('#view-home'));
   ro.observe($('.land-foot'));
-  if (document.fonts) document.fonts.ready.then(() => { landTags(LAND.st); sizeLand(); });
+  // once the type is in, the words' boxes are measured again and the names placed clear of them, whether
+  // or not the first sizing ran before the fonts arrived
+  if (document.fonts) document.fonts.ready.then(() => { landKeepOut(LAND.st); landTags(LAND.st); sizeLand(); });
 }
 
 // A small seeded random source, so the stars sit in the same places on every visit.
