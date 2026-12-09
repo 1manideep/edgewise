@@ -5,10 +5,16 @@ python -m edgewise.runner check    what is installed and ready; changes nothing,
 python -m edgewise.runner once "Which tickets is QRY-49 blocked by?"
                                    one real run from the shell, steps printed as they come (the VM-day
                                    smoke test; it counts against the subscription like any run)
+python -m edgewise.runner live --store PATH --state DIR [--host 127.0.0.1] [--port 8850]
+        [--public-host NAME]... [--trusted-proxies N] [--origin URL]... [--brief-per-minute 20]
+        [--mcp-per-minute 60]
+                                   the live service (live.py): the Ask box's comparison and the two
+                                   public MCP links, no model and no sign-in token; the store is only read
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import logging
@@ -16,6 +22,7 @@ import os
 import secrets
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 from .admission import Admission, DayLedger, UsageMeter
@@ -182,9 +189,63 @@ def once(cfg: RunnerConfig, question: str) -> int:
     return 0
 
 
+def live_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m edgewise.runner live", description="The live service.")
+    p.add_argument("--store", type=Path, required=True, help="world v2's store, opened read-only")
+    p.add_argument("--state", type=Path, required=True, help="the service's folder: receipts, key, home")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8850)
+    p.add_argument("--public-host", action="append", default=[], help="a name the service answers to")
+    p.add_argument("--trusted-proxies", type=int, default=0, help="proxies in front that set X-Forwarded-For")
+    p.add_argument("--origin", action="append", default=[], help="another page origin to answer")
+    p.add_argument("--brief-per-minute", type=int, default=20)
+    p.add_argument("--mcp-per-minute", type=int, default=60)
+    return p
+
+
+def live(argv: list[str]) -> int:
+    """Serve the live service. Health answers at once; the store opens and warms on a thread."""
+    import uvicorn
+
+    from .live import create_app
+
+    opts = live_parser().parse_args(argv)
+    if not opts.store.is_file():
+        print(f"there is no store at {opts.store}", file=sys.stderr)
+        return 2
+    if opts.trusted_proxies < 0 or opts.brief_per_minute < 1 or opts.mcp_per_minute < 1:
+        print("--trusted-proxies must be 0 or more, and the limits 1 or more", file=sys.stderr)
+        return 2
+    state = opts.state.resolve()
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(state, 0o700)
+    (state / "home").mkdir(mode=0o700, exist_ok=True)
+    app = create_app(
+        opts.store.resolve(),
+        state,
+        public_hosts=opts.public_host,
+        trusted_proxies=opts.trusted_proxies,
+        origins=opts.origin,
+        brief_per_minute=opts.brief_per_minute,
+        mcp_per_minute=opts.mcp_per_minute,
+    )
+    uvicorn.run(
+        app,
+        host=opts.host,
+        port=opts.port,
+        log_level="info",
+        access_log=False,
+        server_header=False,
+        proxy_headers=False,
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    if args[:1] == ["live"]:
+        return live(args[1:])
     try:
         cfg = RunnerConfig.from_env(os.environ)
     except ConfigError as e:
