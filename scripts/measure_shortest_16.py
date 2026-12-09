@@ -406,11 +406,18 @@ def summary_md(res: dict[str, Any]) -> str:
     for e in ("Dp", "D", "C"):
         if e in s:
             med, p95 = s[e]["median"], s[e]["p95"]
-            word = "lower" if med < a_med else "higher"
+            ratio = med / a_med
+            word = "faster" if med < a_med else "slower"
+            if abs(ratio - 1) < 0.1:
+                word = f"about as fast as A (median within a tenth, {word})"
+            else:
+                word += " than A"
+            times = f"{ratio:,.0f}" if ratio >= 10 else f"{ratio:,.2f}"
             lines.append(
-                f"{e} ({NAME[e]}): median {fmt(med)} ms per call, {med / a_med:,.2f} times A's {fmt(a_med)} "
-                f"ms ({word}); 95th percentile {fmt(p95)} ms against A's {fmt(a_p95)} ms; "
-                f"{s[e]['identical']} of {total} outputs byte-identical to A."
+                f"{e} ({NAME[e]}) is {word}, A being Edgewise's level-by-level search on the same Relate: "
+                f"median {fmt(med)} ms per call against {fmt(a_med)} ms ({times} times A's), 95th "
+                f"percentile {fmt(p95)} ms against {fmt(a_p95)} ms; {s[e]['identical']} of {total} outputs "
+                "byte-identical to A's."
             )
     lines += [
         "",
@@ -441,6 +448,9 @@ def summary_md(res: dict[str, Any]) -> str:
         "against the region's `SEES` links, collected in the same statement, as a relationship predicate.",
         "- Dp: as D, with the members' store ids passed as a parameter, read once per open (Edgewise also "
         "reads its members once per open).",
+        "- U: a control, not a candidate: as D without the membership predicate, the allowed types only. "
+        "It shows whether an unfenced search would leave the region on these calls, and so whether the "
+        "fence check has anything to catch.",
         "",
         "For C, D and Dp the `path` tool of this checkout runs unchanged but for its search, which is the "
         "statement. Of several shortest paths it keeps the one whose node ids, then links, sort first, as "
@@ -472,9 +482,14 @@ def summary_md(res: dict[str, Any]) -> str:
         "",
     ]
     if "C" in s:
+        at = s["C"]["rows_at_limit"]
         lines.append(
-            f"C returned 256 rows, its limit, on {s['C']['rows_at_limit']} of {total} calls; "
-            "on those it picked among the first 256 shortest paths only."
+            f"C returned 256 rows, its `LIMIT`, on {at} of {total} calls"
+            + (
+                "; on those it picked among the first 256 shortest paths only."
+                if at
+                else ", so the limit never cut a set of shortest paths short."
+            )
         )
         lines.append("")
     if "U" in s:
@@ -482,7 +497,9 @@ def summary_md(res: dict[str, Any]) -> str:
         broke = len({w["call"] for w in res["fence"]["control_where"]})
         lines.append(
             f"U, the control without the fence: rows that fail the fence check, {u['row_fence_breaks']} "
-            f"(on {broke} of the {n} calls); outputs that match A's, {u['identical']} of {total}. "
+            f"(on {broke} of the {n} calls); outputs that match A's, {u['identical']} of {total}; paths "
+            f"found, {u['found']} of {total}. Where its first path leaves the region, the `path` tool's own "
+            "second check (`_path_ok`) refuses it and the call reports no path. "
             + (
                 "The check does catch an unfenced path; the fenced engines' counts are in the table."
                 if u["row_fence_breaks"]
@@ -499,7 +516,7 @@ def summary_md(res: dict[str, Any]) -> str:
         meds = " | ".join(fmt(r["medians"][e]) for e in cols)
         lines.append(f"| {r['round']} | {', '.join(r['order'])} | {meds} | {load} |")
     lines += ["", "## Statements", ""]
-    for e in ("C", "D", "Dp"):
+    for e in ("C", "D", "Dp", "U"):
         if e in eng and eng[e].get("statement"):
             lines += [
                 f"{e}, as run for the first random pair (its two labels, at most 4 hops):",
@@ -537,8 +554,10 @@ def summary_md(res: dict[str, Any]) -> str:
         "relationship (`-[r WHERE id(startNode(r)) IN own]-{1,4}`), Relate 1.6.0 reads `r` as a list "
         "and refuses `startNode(r)`.",
         "- A `WHERE` on the group's nodes (`((x)-[r]-(y) WHERE (g)-[:SEES]->(y))`, or `id(y) IN $own`) "
-        "was tried and runs on the walker rung, at seconds per call: these were trials, not measured here.",
-        "- Times are on a shared machine; the per-call times of every round are in results.json.",
+        "was tried on three pairs before this run: `PROFILE` showed the walker rung and each call took "
+        "longer than D's slowest here. Those trials are not in results.json.",
+        "- Times are on a shared machine; the per-call times of every round are in results.json. They "
+        "are not comparable with bench/results/path-timing-2026-12-04, which ran on an Apple M2 laptop.",
         "",
     ]
     return "\n".join(lines)
@@ -560,6 +579,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261202)
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--engines", default=",".join(ENGINES))
+    ap.add_argument("--summary-only", action="store_true", help="rewrite summary.md from results.json")
     ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--members", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--mode", help=argparse.SUPPRESS)
@@ -575,6 +595,10 @@ def main() -> None:
         return
     if args.members:
         members_worker(args)
+        return
+    if args.summary_only:
+        res = json.loads((ROOT / args.out / "results.json").read_text(encoding="utf-8"))
+        (ROOT / args.out / "summary.md").write_text(summary_md(res), encoding="utf-8")
         return
 
     engines = [e for e in ENGINES if e in args.engines.split(",")]
