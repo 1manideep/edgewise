@@ -18,7 +18,8 @@
 		max_size 1MB
 	}
 
-	# Access log: a rolling file, seven days or 100 MB, no client addresses and no request headers.
+	# Access log: a rolling file, seven days or 100 MB, no client addresses and no request headers. The
+	# compare runner's route adds one field, the calling page's origin (runner.caddy), for idle stop.
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 20MiB

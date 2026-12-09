@@ -11,7 +11,13 @@
 #
 # CORS, the request size cap and the per-visitor limits are the runner's own; Caddy adds the visitor's
 # address to X-Forwarded-For, which the runner reads (EDGEWISE_RUNNER_TRUSTED_PROXIES=1).
+#
+# The access log keeps no request headers (Caddyfile.tmpl). For these routes only, it gains one field:
+# "origin", the page that called (empty for curl and most scanners). Idle stop counts a call as a visitor
+# only when it comes from one of the runner's allowed origins (vm/edgewise-idle-stop). An origin names the
+# site, not the person. (log_append: Caddy 2.8 and later; provision.sh validates the Caddyfile.)
 handle /api/compare/* {
+	log_append origin {http.request.header.Origin}
 	reverse_proxy 127.0.0.1:@RUNNER_PORT@ {
 		flush_interval -1
 		transport http {

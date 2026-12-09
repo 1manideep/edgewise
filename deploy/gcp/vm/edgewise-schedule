@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# The VM's side of the schedule (./ops.sh schedule). Runs as root.
+#
+#   GO_LIVE_AT  from this instant on, idle stop is off for good (IDLE_MIN=0, its timer disabled): the VM
+#               stays on 24/7. Judging starts at submission.
+#   STOP_AT     at this instant the VM powers itself off: the spend cap. Google marks it TERMINATED; the
+#               disk and the IP are kept. A boot after STOP_AT powers off again, until STOP_AT is cleared
+#               or moved later (./ops.sh schedule, which also works while the VM is stopped).
+#
+# Where the times live. The laptop writes them into the VM's metadata (edgewise-go-live-at,
+# edgewise-stop-at), which can be changed while the VM is stopped; that is how a stop-at that keeps
+# powering the VM off is cleared. This script copies them into /etc/edgewise/schedule.conf (sync) and
+# turns them into two persistent systemd timers. When the metadata server cannot be reached, the copy in
+# schedule.conf stands. A re-provision never touches schedule.conf or the timers.
+#
+#   edgewise-schedule sync      metadata -> schedule.conf -> timers; past a go-live, go live (ops.sh, provision)
+#   edgewise-schedule boot      sync, then go live or power off if either instant has passed (at every boot)
+#   edgewise-schedule go-live   the go-live timer: idle stop off for good, if GO_LIVE_AT has come
+#   edgewise-schedule stop-at   the stop-at timer: power off, if STOP_AT has come
+#   edgewise-schedule status    the times, the timers, idle stop
+#
+# Belt and braces. Each instant is acted on by its timer (OnCalendar at that instant, Persistent=true, so a
+# boot after it fires it too), AND by the boot unit, which does not depend on systemd's reading of
+# "persistent" for a timer that never ran. Each action checks the instant again itself, so a timer firing
+# for an instant since moved later does nothing. edgewise-idle-stop also refuses to stop at or after
+# GO_LIVE_AT on its own.
+#
+# Paths and commands can be redirected for tests (SCHEDULE_CONF, IDLE_CONF, SCHEDULE_UNIT_DIR, SYSTEMCTL,
+# POWEROFF, LOG, METADATA_URL, CURL, EDGEWISE_CLOCK_LIB, SCHEDULE_RETRIES); on the VM none of them is set.
+
+set -u
+CONF="${SCHEDULE_CONF:-/etc/edgewise/schedule.conf}"
+IDLE_CONF="${IDLE_CONF:-/etc/edgewise/idle-stop.conf}"
+UNIT_DIR="${SCHEDULE_UNIT_DIR:-/etc/systemd/system}"
+SYSTEMCTL="${SYSTEMCTL:-systemctl}"
+POWEROFF="${POWEROFF:-systemctl poweroff}"
+LOG="${LOG:-logger -t edgewise-schedule}"
+METADATA_URL="${METADATA_URL:-http://metadata.google.internal/computeMetadata/v1/instance/attributes}"
+CURL="${CURL:-curl}"
+RETRIES="${SCHEDULE_RETRIES:-5}"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=edgewise-clock.sh
+source "${EDGEWISE_CLOCK_LIB:-/usr/local/lib/edgewise/clock.sh}" || { echo "edgewise-schedule: the clock library is missing" >&2; exit 1; }
+
+say() { $LOG "$*"; printf '%s\n' "$*"; }
+
+# conf_get <NAME>: the value in schedule.conf, only if it is a valid UTC time (the file is read, never run).
+conf_get() {
+  local v=""
+  [[ -f "$CONF" ]] && v="$(grep -E "^$1=" "$CONF" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+  if [[ -n "$v" ]] && clock_norm "$v" >/dev/null; then clock_norm "$v"; fi
+}
+
+write_conf() {  # write_conf <go-live or empty> <stop-at or empty>
+  local tmp
+  tmp="$(mktemp "${CONF}.XXXXXX")" || return 1
+  {
+    echo "# Written by edgewise-schedule from the VM's metadata. Change it with ./ops.sh schedule, not here."
+    echo "# UTC. Empty: not set."
+    echo "GO_LIVE_AT=$1"
+    echo "STOP_AT=$2"
+  } >"$tmp"
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$CONF"
+}
+
+# metadata <key>: prints the value and returns 0 when it is set; returns 4 when it is not set (404);
+# returns 1 when the metadata server could not be asked. Retries a few times at boot, when the network
+# may still be coming up.
+metadata() {
+  local key="$1" try=0 code tmp
+  tmp="$(mktemp)"
+  while ((try < RETRIES)); do
+    code="$($CURL -s -m 3 -H 'Metadata-Flavor: Google' -o "$tmp" -w '%{http_code}' "$METADATA_URL/$key" 2>/dev/null)"
+    case "$code" in
+      200) cat "$tmp"; rm -f "$tmp"; return 0 ;;
+      404) rm -f "$tmp"; return 4 ;;
+    esac
+    try=$((try + 1))
+    ((try < RETRIES)) && sleep 2
+  done
+  rm -f "$tmp"
+  return 1
+}
+
+# pull <key> <current value>: the value the metadata gives, or the current one when it cannot be read.
+pull() {
+  local key="$1" cur="$2" v rc
+  v="$(metadata "$key")"; rc=$?
+  case "$rc" in
+    0)
+      if clock_norm "$v" >/dev/null; then clock_norm "$v"; else
+        $LOG "metadata $key is not a UTC time ('$v'): keeping ${cur:-nothing}"
+        echo "$cur"
+      fi ;;
+    4) echo "" ;;
+    *) $LOG "the metadata server did not answer for $key: keeping ${cur:-nothing}"; echo "$cur" ;;
+  esac
+}
+
+# timer <name> <time or empty> <what it does>: write, enable or remove edgewise-<name>.timer. Returns 0
+# when a unit file changed (so a daemon-reload is due).
+timer() {
+  local name="$1" at="$2" what="$3" file="$UNIT_DIR/edgewise-$1.timer" want
+  if [[ -z "$at" ]]; then
+    [[ -f "$file" ]] || return 1
+    $SYSTEMCTL disable --now "edgewise-$name.timer" >/dev/null 2>&1
+    rm -f "$file"
+    return 0
+  fi
+  want="$(printf '%s\n' \
+    "# Written by edgewise-schedule (./ops.sh schedule). Not touched by a re-provision." \
+    "[Unit]" \
+    "Description=Edgewise $name at $at: $what" \
+    "" \
+    "[Timer]" \
+    "OnCalendar=$(clock_systemd "$(clock_parse "$at")")" \
+    "Persistent=true" \
+    "AccuracySec=1s" \
+    "Unit=edgewise-$name.service" \
+    "" \
+    "[Install]" \
+    "WantedBy=timers.target")"
+  if [[ -f "$file" && "$(cat "$file")" == "$want" ]]; then return 1; fi
+  printf '%s\n' "$want" >"$file"
+  chmod 0644 "$file"
+  return 0
+}
+
+apply_timers() {
+  local go="$1" stop="$2" changed=0
+  timer go-live "$go" "idle stop off for good, the VM stays on" && changed=1
+  timer stop-at "$stop" "the VM powers off (the spend cap)" && changed=1
+  if ((changed)); then $SYSTEMCTL daemon-reload; fi
+  if [[ -n "$go" ]]; then $SYSTEMCTL enable --now edgewise-go-live.timer >/dev/null 2>&1; fi
+  if [[ -n "$stop" ]]; then $SYSTEMCTL enable --now edgewise-stop-at.timer >/dev/null 2>&1; fi
+  return 0
+}
+
+idle_min() {
+  local m=""
+  [[ -f "$IDLE_CONF" ]] && m="$(grep -E '^IDLE_MIN=[0-9]+$' "$IDLE_CONF" | tail -n 1 | cut -d= -f2)"
+  echo "${m:-0}"
+}
+
+# go_live: idle stop off for good. Quiet when it already is.
+go_live() {
+  local go="$1"
+  if [[ "$(idle_min)" == 0 ]] && ! $SYSTEMCTL is-enabled --quiet edgewise-idle-stop.timer 2>/dev/null; then return 0; fi
+  printf '# Minutes with no visitor before the VM stops itself. 0: never. Set to 0 at go-live (%s) by edgewise-schedule.\nIDLE_MIN=0\n' \
+    "$go" >"$IDLE_CONF"
+  chmod 0644 "$IDLE_CONF"
+  $SYSTEMCTL disable --now edgewise-idle-stop.timer >/dev/null 2>&1
+  say "go-live $go has come: idle stop is off for good, the VM stays on (stop-at: ${STOP:-none})"
+}
+
+power_off() {
+  say "stop-at $1 has come: powering off. The disk and the IP are kept. To run again: ./ops.sh schedule clear --stop-at (or set a later one), then ./ops.sh start"
+  $POWEROFF
+}
+
+sync_schedule() {
+  local go stop
+  go="$(conf_get GO_LIVE_AT)"
+  stop="$(conf_get STOP_AT)"
+  go="$(pull edgewise-go-live-at "$go")"
+  stop="$(pull edgewise-stop-at "$stop")"
+  if [[ "$go" != "$(conf_get GO_LIVE_AT)" || "$stop" != "$(conf_get STOP_AT)" || ! -f "$CONF" ]]; then
+    write_conf "$go" "$stop" || { say "could not write $CONF"; return 1; }
+    $LOG "schedule: go-live ${go:-none}, stop-at ${stop:-none}"
+  fi
+  apply_timers "$go" "$stop"
+  GO="$go" STOP="$stop"
+}
+
+has_come() { [[ -n "$1" ]] && (($(clock_now) >= $(clock_parse "$1"))); }
+
+GO="" STOP=""
+case "${1:-}" in
+  sync)
+    sync_schedule || exit 1
+    if has_come "$GO"; then go_live "$GO"; fi ;;
+  boot)
+    sync_schedule
+    GO="${GO:-$(conf_get GO_LIVE_AT)}" STOP="${STOP:-$(conf_get STOP_AT)}"
+    if has_come "$GO"; then go_live "$GO"; fi
+    if has_come "$STOP"; then power_off "$STOP"; fi ;;
+  go-live)
+    GO="$(conf_get GO_LIVE_AT)" STOP="$(conf_get STOP_AT)"
+    if has_come "$GO"; then go_live "$GO"; else $LOG "go-live timer fired, but GO_LIVE_AT is ${GO:-not set} and has not come: nothing done"; fi ;;
+  stop-at)
+    STOP="$(conf_get STOP_AT)"
+    if has_come "$STOP"; then power_off "$STOP"; else $LOG "stop-at timer fired, but STOP_AT is ${STOP:-not set} and has not come: nothing done"; fi ;;
+  status)
+    GO="$(conf_get GO_LIVE_AT)" STOP="$(conf_get STOP_AT)"
+    now="$(clock_now)"
+    for pair in "go-live:$GO" "stop-at:$STOP"; do
+      name="${pair%%:*}" at="${pair#*:}"
+      if [[ -z "$at" ]]; then printf '%-8s not set\n' "$name"; continue; fi
+      if ((now >= $(clock_parse "$at"))); then when="has come"; else when="in $(((($(clock_parse "$at") - now) + 59) / 60)) min"; fi
+      en="$($SYSTEMCTL is-enabled "edgewise-$name.timer" 2>/dev/null)"
+      next="$($SYSTEMCTL show -p NextElapseUSecRealtime --value "edgewise-$name.timer" 2>/dev/null)"
+      printf '%-8s %s (%s), timer %s, next run %s\n' "$name" "$at" "$when" "${en:-missing}" "${next:-none}"
+    done
+    act="$($SYSTEMCTL is-active edgewise-idle-stop.timer 2>/dev/null)"
+    printf 'idle     IDLE_MIN=%s, timer %s\n' "$(idle_min)" "${act:-inactive}" ;;
+  *)
+    echo "usage: edgewise-schedule sync | boot | go-live | stop-at | status" >&2
+    exit 2 ;;
+esac
+exit 0

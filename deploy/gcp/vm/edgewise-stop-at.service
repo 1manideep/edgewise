@@ -1,0 +1,6 @@
+[Unit]
+Description=Edgewise stop-at: the VM powers off, disk and IP kept (started by edgewise-stop-at.timer, which edgewise-schedule writes)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/edgewise-schedule stop-at

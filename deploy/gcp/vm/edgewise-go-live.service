@@ -1,0 +1,6 @@
+[Unit]
+Description=Edgewise go-live: idle stop off for good (started by edgewise-go-live.timer, which edgewise-schedule writes)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/edgewise-schedule go-live

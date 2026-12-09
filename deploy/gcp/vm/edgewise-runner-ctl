@@ -47,7 +47,7 @@ port() {
 # The runner's own Python, as its user, in its folder, with its settings (and, for check and once, its token).
 as_runner() {
   load "$ETC/runner.env"
-  load "$LOCAL"
+  load "${SETTINGS_TRIAL:-$LOCAL}"
   export HOME="$STATE" PYTHONPATH="$APP/app/src" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LANG=C.UTF-8
   cd "$STATE"
   if [[ -n "${AS_RUNNER+x}" ]]; then
@@ -106,9 +106,9 @@ case "$cmd" in
     { grep -v -E "^${name}=" "$LOCAL" 2>/dev/null || true; } >"$new"
     if [[ "$cmd" == set ]]; then printf '%s=%s\n' "$name" "$value" >>"$new"; fi
     # The runner reads it at start; a value it cannot use would stop it, so it is tried first.
+    # SETTINGS_TRIAL: as_runner reads the new file in place of runner.local.env, in this subshell only.
     if ! (
-      LOCAL="$new"
-      as_runner -c 'import os, sys
+      SETTINGS_TRIAL="$new" as_runner -c 'import os, sys
 from edgewise.runner.config import ConfigError, RunnerConfig
 try:
     RunnerConfig.from_env(os.environ)

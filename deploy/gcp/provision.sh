@@ -13,6 +13,7 @@
 # as soon as it starts, and that only works once edgewise.manideep.info points at the VM.
 
 set -Eeuo pipefail
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 

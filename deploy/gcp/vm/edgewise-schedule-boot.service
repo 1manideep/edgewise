@@ -1,0 +1,14 @@
+[Unit]
+Description=Edgewise schedule at boot: take the times from the VM's metadata; past go-live, idle stop off; past stop-at, power off
+# The metadata server needs the network. The timers below are written by this unit's sync.
+Wants=network-online.target
+After=network-online.target
+Before=edgewise-idle-stop.timer
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/edgewise-schedule boot
+TimeoutStartSec=90s
+
+[Install]
+WantedBy=multi-user.target
