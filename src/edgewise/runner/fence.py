@@ -65,6 +65,9 @@ TOOL_WORDS: Final = TOOLS | {"other", "unknown", "invalid"}
 # The links the recorder watches: /mcp/scoped and /mcp/open. Every other path passes through unrecorded.
 LINKS: Final = frozenset({"scoped", "open"})
 MAX_BODY: Final = 64 * 1024
+# At most this many receipts per request body. MCP refuses batches, so a batch runs no call at all; the
+# cap keeps one 64 KB batch from writing a thousand receipts.
+MAX_CALLS: Final = 20
 TOO_LONG: Final = 300
 # Lists nested deeper than this are not looked into: they count as "other".
 MAX_DEPTH: Final = 16
@@ -311,7 +314,9 @@ class McpRecorder:
 
     initialize, tools/list and notifications leave none. A body that is not JSON-RPC is passed on as it
     came and leaves one receipt, tool ``invalid`` and args ``["other"]``. A tool name that is not an
-    Edgewise tool is recorded as ``other``. Everything else passes through untouched and unrecorded.
+    Edgewise tool is recorded as ``other``. A body holding more than ``max_calls`` tool calls (a batch,
+    which MCP refuses whole) leaves receipts for its first ``max_calls``. Everything else passes through
+    untouched and unrecorded.
 
     ``on_refused(code, link)``, when given, hears of a request refused here (``too_large``), which leaves
     no receipt. A callback that raises never breaks a response: it is logged by its class only."""
@@ -324,6 +329,7 @@ class McpRecorder:
         visitor: Callable[[AsgiScope], str],
         keyed: Callable[[str, str], str],
         max_body: int = MAX_BODY,
+        max_calls: int = MAX_CALLS,
         on_refused: Callable[[str, str], None] | None = None,
     ) -> None:
         self.app = app
@@ -331,6 +337,7 @@ class McpRecorder:
         self.visitor = visitor
         self.keyed = keyed
         self.max_body = max_body
+        self.max_calls = max_calls
         self.on_refused = on_refused
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
@@ -426,7 +433,7 @@ class McpRecorder:
                         visitor,
                         canonical(arguments),
                     )
-                    for tool, arguments in calls
+                    for tool, arguments in calls[: self.max_calls]
                 ]
         except Exception as e:
             log.warning("a tool call's receipt could not be made: %s", type(e).__name__)

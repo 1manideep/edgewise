@@ -403,6 +403,16 @@ def test_a_batch_leaves_one_receipt_per_tool_call_and_none_for_the_rest() -> Non
     ]
 
 
+def test_a_batch_of_many_calls_leaves_at_most_max_calls_receipts() -> None:
+    inner, receipts = Inner(status=400), no_receipts()
+    body = json.dumps([call("find", {"text": f"QRY-{n}"}, n) for n in range(300)]).encode()
+    assert len(body) < 64 * 1024
+    assert drive(recorder(inner, receipts), [body])[0] == 400
+    assert inner.bodies == [body]
+    assert len(receipts) == 20
+    assert {(r["tool"], r["status"]) for r in receipts} == {("find", 400)}
+
+
 @pytest.mark.parametrize(
     "message",
     [
