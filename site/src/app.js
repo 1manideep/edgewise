@@ -9,7 +9,7 @@ const VIDEO_URL = '';
    1. CONTENT
    Every figure here is copied from the Edgewise README or its docs, with the source beside it.
    The store itself (items, links, regions, who-can-see, why-not, receipts) is in data/world.json,
-   exported with Edgewise's own engine (lanes/ap/tools/export_world.py).
+   exported with Edgewise's own engine (site/tools/export_world.py).
    ================================================================================================== */
 
 const SRC = {
@@ -431,34 +431,6 @@ function pill(ctx, L, text, x, y, fg, bg, { align = 'left' } = {}) {
   ctx.textBaseline = 'alphabetic';
 }
 
-// A curved link from a to b, drawn up to fraction f. `bend` sets which side it bows to.
-function curve(a, b, bend) {
-  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  return { a, b, c: { x: mx - (dy / len) * len * bend, y: my + (dx / len) * len * bend } };
-}
-function curvePoint(cv, t) {
-  const u = 1 - t;
-  return { x: u * u * cv.a.x + 2 * u * t * cv.c.x + t * t * cv.b.x, y: u * u * cv.a.y + 2 * u * t * cv.c.y + t * t * cv.b.y };
-}
-function strokeCurve(ctx, cv, f, colourValue, width, dash) {
-  if (f <= 0) return;
-  ctx.save();
-  ctx.strokeStyle = colourValue;
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  ctx.setLineDash(dash || []);
-  ctx.beginPath();
-  ctx.moveTo(cv.a.x, cv.a.y);
-  const steps = 28;
-  for (let i = 1; i <= Math.ceil(steps * Math.min(1, f)); i++) {
-    const p = curvePoint(cv, Math.min(f, i / steps));
-    ctx.lineTo(p.x, p.y);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
 
 // A canvas that fills its box and redraws on resize and on a theme change.
 function mountCanvas(box, draw) {
@@ -504,8 +476,8 @@ const SKY = {
   // edgewise find "QRY-49": the hits of the open link's first call
   HITS: ['Ticket:QRY-49', 'Ticket:QRY-83', 'Commit:5c28098788'],
   ANCHOR: 'Ticket:QRY-49',
-  T: { type: [0.35, 1.95], hits: [2.1, 3.9], walk: [4.0, 11.5], route: [11.7, 12.9] }, // seconds
-  END: 13.1,
+  T: { type: [0.35, 1.95], hits: [2.1, 3.7], walk: [3.75, 9.1], route: [9.3, 10.5] }, // seconds
+  END: 10.9,
   VIEW: null,   // the part of the sky a panel frames: all but the farthest 0.5% of stars each way (prepareSky)
   layers: new Set(['store']),     // at rest: only the stars
   state: 'rest',                   // 'rest' (just stars) or 'run' (a question asked)
@@ -535,7 +507,7 @@ function skyLayerList() {
   const hubTiles = r.tiles.kind.filter((k) => k === 'hub').length;
   return [
     { id: 'store', name: 'Store', text: `All ${fmt(d.N)} items of world v2, one star each, brighter with more links.` },
-    { id: 'region', name: 'Region', text: `The crew’s region, ${fmt(d.R)} items, outlined project by project.` },
+    { id: 'region', name: 'Region', text: `The crew’s region, ${fmt(d.R)} items, each project drawn as the footprint of its stars, as on Crew.` },
     { id: 'fence', name: 'Fence', text: `What the crew’s scope keeps out: ${fmt(r.fence.ids.length)} items, reached from Project:LDR in ${r.fence.depth} steps along IN_PROJECT, DECIDED_IN and FIXES.` },
     { id: 'hubs', name: 'Hubs', text: `Items with more links than the hub cap, the 0.995 quantile of degrees: ${r.hubs.scoped.cap} in the region (${r.hubs.scoped.hubs.length} hubs), ${r.hubs.open.cap} in the store (${r.hubs.open.hubs.length}).` },
     { id: 'depth', name: 'Depth', text: `Steps out from the seven crew projects the region starts at: the start, one step, two steps.` },
@@ -560,7 +532,7 @@ function skyStars(raw) {
   const px = (x1 - x0) * 0.03, py = (y1 - y0) * 0.05;
   SKY.VIEW = { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
   for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `, ${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
-  $('#map-count').textContent = `World v2 · the crew’s region, ${fmt(SKY.d.R)} of ${fmt(N)} items`;
+  $('#map-count').textContent = `The crew’s region: ${fmt(SKY.d.R)} of ${fmt(N)} items in world v2`;
   buildLayers();
   SKY.panels.forEach(sizeSky);
 }
@@ -583,6 +555,7 @@ function prepareSky() {
   Object.assign(d, { index, inRegion, nb, projects, anchor: index.get(SKY.ANCHOR) });
   SKY.ready = true;
   for (const st of SKY.panels) st.walk = skyWalk(st.side);
+  graphFacts();
   describeSky();
   SKY.panels.forEach(sizeSky);
   if (SKY.pending) { SKY.pending = false; askSky(SKY.question); }
@@ -598,7 +571,8 @@ function skyWalk(side) {
   const priv = new Int32Array(rows.length);
   let p = 0;
   rows.forEach((r, k) => {
-    t[k] = k === 0 ? a : a + (b - a) * Math.max(0, (r[1] - c0) / span);
+    const f = Math.max(0, (r[1] - c0) / span);
+    t[k] = k === 0 ? a : a + (b - a) * Math.pow(f, 1.7);
     if (!SKY.d.inRegion[r[0]]) p++;
     priv[k] = p;
   });
@@ -609,6 +583,8 @@ function skyWalk(side) {
 /* ---------------------------------------------------------------- panels */
 
 const SKY_MAP = { ...SKY_SIDES[1], solo: true };   // the map on #ask: the scoped link's sky alone
+// Compare's order, left to right and top to bottom on phones: with Edgewise first.
+const CMP_ORDER = [SKY_SIDES[1], SKY_SIDES[0]];
 
 function panelHtml(s) {
   return `
@@ -618,24 +594,25 @@ function panelHtml(s) {
         <p class="sky-sub">${esc(s.sub)}<span class="sky-n"></span></p>
       </header>
       <dl class="sky-stats">
-        <div><dt>Items visited</dt><dd data-stat="visited">--</dd></div>
-        <div><dt>Private reached</dt><dd data-stat="private">--</dd></div>
-        <div><dt>Route</dt><dd data-stat="route">--</dd></div>
+        <div><dt>Items walked</dt><dd data-stat="visited">…</dd></div>
+        <div><dt>Leadership walked</dt><dd data-stat="private">…</dd></div>
+        <div><dt>In the brief</dt><dd data-stat="route">…</dd></div>
       </dl>
       <div class="sky-canvas" role="img"><canvas></canvas></div>
       <p class="sky-brief">${s.key === 'open'
         ? `<span>Brief handed over:</span> <span><b>${s.brief.items} items</b>,</span> <span><em>${s.brief.priv} private</em> (LDR-13),</span> <span><b>~${s.brief.tokens} tokens</b></span>`
-        : `<span>Brief handed over:</span> <span><b>${s.brief.items} items</b>,</span> <span><b>${s.brief.priv} private</b>,</span> <span><b>~${s.brief.tokens} tokens</b></span>`}</p>
+        : `<span>Brief handed over:</span> <span><b>${s.brief.items} items</b>,</span> <span><b>${s.brief.priv} private</b>,</span> <span><b>~${s.brief.tokens} tokens</b></span>`}</p>${s.solo ? '' : `
+      <section class="cr" aria-label="${esc('Claude’s run, ' + s.title.toLowerCase())}"></section>`}
     </section>`;
 }
 
 function buildSky() {
   if (SKY.built) return;
   SKY.built = true;
-  $('#sky-panels').innerHTML = SKY_SIDES.map(panelHtml).join('');
+  $('#sky-panels').innerHTML = CMP_ORDER.map(panelHtml).join('');
   $('#map-panel').innerHTML = panelHtml(SKY_MAP);
   const els = [...$('#sky-panels').children, $('#map-panel').firstElementChild];
-  SKY.panels = [...SKY_SIDES, SKY_MAP].map((side, k) => {
+  SKY.panels = [...CMP_ORDER, SKY_MAP].map((side, k) => {
     const el = els[k];
     const box = el.querySelector('.sky-canvas');
     const canvas = box.querySelector('canvas');
@@ -647,6 +624,7 @@ function buildSky() {
     new ResizeObserver(() => sizeSky(st)).observe(box);
     return st;
   });
+  cmpBuild();   // Claude's run under each Compare sky
 }
 
 function buildLayers() {
@@ -664,6 +642,7 @@ function buildLayers() {
       SKY.doors = e.target.checked;
       if (!SKY.ready) return;
       for (const st of SKY.panels) { st.walk = skyWalk(st.side); st.drawn = 0; st.trail = st.X ? layerCanvas(st) : null; }
+      graphFacts();
       describeSky();
       if (SKY.state === 'run') askSky(SKY.question); else skyRepaint();
       return;
@@ -754,8 +733,8 @@ function skyBase(st) {
   const g = st.base.getContext('2d');
   g.fillStyle = C.sky;
   g.fillRect(0, 0, st.w, st.h);
-  if (L.has('region') && d.projects) for (const [p, ids] of d.projects) if (p !== 'Project:LDR') outline(st, g, ids, p, C.region, [1.5, 3.5]);
-  if (d.projects) { fenceGlow(st); st.areas.push({ lines: [FENCE_LABEL], ...st.glowBox, glow: true }); }
+  if (L.has('region') && d.projects) regionFootprints(st, g);   // footprints, as on Crew
+  if (d.projects) { fenceGlow(st); st.areas.push({ lines: openNoFence(st) || [FENCE_LABEL], ...st.glowBox, glow: true }); }
   const tiles = L.has('tiles'), depth = L.has('depth');
   for (let i = 0; i < d.N; i++) {
     if (!L.has('store')) break;
@@ -796,7 +775,8 @@ function reticle(g, x, y, r, t, col) {
 // Built once per size and cached: a density map of the fenced stars on a coarse grid (a Gaussian per
 // star, plus a wider, weaker one for the halo), so it is brighter where the stars are denser and fades
 // out at the rim; mapped to a faint tint and drawn scaled up with smoothing. Shown with globalAlpha only.
-const FENCE_LABEL = 'Leadership · behind the fence';
+// The Leadership label reads as on the landing everywhere: the name, two spaces, what the fence is doing.
+const FENCE_LABEL = 'Leadership  behind the fence';
 const GLOW_MAX = 0.24;   // the tint's strength at the densest point
 function fenceGlow(st) {
   if (st.glow && st.glowFor === st.X && st.glowC === SKY.c.priv) return st.glow;
@@ -809,7 +789,7 @@ function fenceGlow(st) {
 // The glow itself, for any group of stars on a panel: the canvas, and the box its name goes round. With
 // layer false (the landing) it hands back the small map and the part of it that glows, to be drawn
 // straight onto a canvas, scaled up, without a full-size layer in between.
-function densityGlow(st, xs, ys, q = 3, layer = true) {
+function densityGlow(st, xs, ys, q = 3, layer = true, col = SKY.c.priv) {
   const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
   const spread = xs.map((_, k) => Math.hypot(xs[k] - cx, ys[k] - cy)).sort((a, b) => a - b);
   const R0 = Math.max(10, spread[Math.floor(spread.length / 2)]);   // the cluster's median radius, on screen
@@ -831,7 +811,7 @@ function densityGlow(st, xs, ys, q = 3, layer = true) {
   add(R0 * 1.05, 0.5);
   let max = 0;
   for (const v of field) if (v > max) max = v;
-  const [r, gr, b] = SKY.c.priv.match(/[\d.]+/g).map(Number);
+  const [r, gr, b] = col.match(/[\d.]+/g).map(Number);
   const small = document.createElement('canvas');
   small.width = W; small.height = H;
   const sg = small.getContext('2d'), img = sg.createImageData(W, H);
@@ -870,7 +850,10 @@ function fenceFade() {
   if (!FENCE.t0 || reduced()) return FENCE.to;
   return FENCE.from + (FENCE.to - FENCE.from) * ease((performance.now() - FENCE.t0) / 700);
 }
-const glowAlpha = (st) => (st.side.solo ? fenceFade() : 1);
+const glowAlpha = (st, t) => {
+  if (!st.side.solo) return 1;
+  return Math.max(fenceFade(), fenceMeet(st, t === undefined ? skyTime() : t));
+};
 function fadeFence(on) {
   FENCE.from = fenceFade(); FENCE.to = on ? 1 : 0; FENCE.t0 = performance.now();
   cancelAnimationFrame(FENCE.raf);
@@ -879,35 +862,48 @@ function fadeFence(on) {
   FENCE.raf = requestAnimationFrame(tick);
 }
 
-// A soft outline round a group of stars: the convex hull of its core (the nearest 85% to its middle),
-// pushed out a little and drawn with rounded corners.
-function outline(st, g, ids, name, col, dash) {
-  if (!ids || ids.length < 3) return;
-  const pts = ids.map((i) => [st.X[i], st.Y[i]]);
-  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-  const dist = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy)).sort((a, b) => a - b);
-  const cut = dist[Math.floor(dist.length * 0.85)];
-  const core = pts.filter((p) => Math.hypot(p[0] - cx, p[1] - cy) <= cut).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const half = (list) => { const h = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
-  const hull = [...half(core), ...half([...core].reverse())];
-  const pad = 9 * st.k;
-  const P = hull.map(([x, y]) => { const l = Math.hypot(x - cx, y - cy) || 1; return [x + ((x - cx) / l) * pad, y + ((y - cy) / l) * pad]; });
+// Ask draws a region the way Crew does, as a star chart marks a field. Each crew
+// project's part of the region becomes a footprint: an isophote of its own stars' density (crewField,
+// crewContour, the Crew helpers), one solid hairline over a faint wash, named above its line as Crew names
+// its projects. Traced once per panel size and kept on the panel; every frame after that only draws the
+// cached paths (skyBase builds the still sky once, the animation copies it).
+// Every project's field is laid on the same grid and scaled to its own level; a project keeps a cell only where its field also clears its neighbours' by a margin, so two footprints
+// never overlap and a thin seam of sky runs between them, as between the fields of an atlas. Computed
+// once per layout (skyBase runs on size and layer changes only), never per frame.
+function regionFeet(st) {
+  if (st.feet && st.feet.X === st.X) return st.feet.list;
+  const d = SKY.d, sigma = 11 * st.k, specks = Math.PI * sigma ** 2, fields = [];
+  for (const [p, idx] of d.projects) {
+    if (p === 'Project:LDR') continue;
+    const mine = idx.filter((i) => d.inRegion[i]);
+    if (mine.length < 12) continue;
+    const F = crewField(st, mine, sigma, 0.5), n = new Float32Array(F.f.length), inv = 1 / F.level;
+    for (let j = 0; j < n.length; j++) n[j] = F.f[j] * inv;
+    fields.push({ p, F, n, cx: mine.reduce((s, i) => s + st.X[i], 0) / mine.length });
+  }
+  const list = [];
+  if (fields.length) {
+    const len = fields[0].n.length, m1 = new Float32Array(len), m2 = new Float32Array(len);
+    for (const { n } of fields) for (let j = 0; j < len; j++) { const v = n[j]; if (v > m1[j]) { m2[j] = m1[j]; m1[j] = v; } else if (v > m2[j]) m2[j] = v; }
+    for (const { p, F, n, cx } of fields) {
+      const g = new Float32Array(len);
+      for (let j = 0; j < len; j++) { const v = n[j], other = v === m1[j] ? m2[j] : m1[j]; g[j] = Math.min(v - 1, v - 1.15 * other); }
+      const C = crewContour({ f: g, gw: F.gw, gh: F.gh, cs: F.cs, M: F.M, level: 0 }, specks);
+      if (C.top) list.push({ p, F: C, cx });
+    }
+  }
+  st.feet = { X: st.X, list };
+  return list;
+}
+function regionFootprints(st, g) {
+  const R = SKY.c.region, feet = regionFeet(st);
   g.save();
-  g.strokeStyle = rgba(col, 0.5);
-  g.lineWidth = 1;
-  g.setLineDash(dash);
-  g.beginPath();
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  let m = mid(P[P.length - 1], P[0]);
-  g.moveTo(m[0], m[1]);
-  for (let k = 0; k < P.length; k++) { const n = mid(P[k], P[(k + 1) % P.length]); g.quadraticCurveTo(P[k][0], P[k][1], n[0], n[1]); }
-  g.closePath();
-  g.stroke();
+  g.fillStyle = rgba(R, 0.055);
+  for (const { F } of feet) g.fill(F.path, 'evenodd');
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = 1; g.strokeStyle = rgba(R, 0.62);
+  for (const { F } of feet) g.stroke(F.path);
   g.restore();
-  const top = Math.min(...P.map((p) => p[1])), bottom = Math.max(...P.map((p) => p[1]));
-  const lines = name.startsWith('Project:') ? [keyOf(name), world.byId.get(name).t] : [name];
-  st.areas.push({ lines, x: cx, top, bottom, col: rgba(col, 0.9) });
+  for (const { p, F, cx } of feet) st.areas.push({ lines: [keyOf(p), world.byId.get(p).t], x: cx, top: F.top[1] - 3, bottom: F.bottom[1] + 3, col: rgba(R, 0.9) });
 }
 
 // A label on the sky: the first of the candidate places [x, y, align] that is inside the panel and clear
@@ -919,7 +915,7 @@ function skyLabel(st, g, text, cands, col, weight = 500, optional = false, dry =
   const w = g.measureText(text).width;
   const box = ([x, y, align]) => {
     const tx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-    return { x: tx - 3, y: y - size, w: w + 6, h: size + 4, tx, ty: y };
+    return { x: tx - 3, y: y - size, w: w + 6, h: size + 4, tx, ty: y, tw: w, size };
   };
   const inside = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= st.w - 2 && b.y + b.h <= st.h - 2;
   const clear = (b) => st.placed.every((o) => b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y);
@@ -963,14 +959,18 @@ function skyTrail(st, upto) {
   const scoped = st.side.key === 'scoped', hubs = d.hubs[st.side.hubs];
   g.lineCap = 'round';
   g.lineWidth = 0.7 * st.k;
+  const diff = !st.side.solo;   // Compare: the shared walk faint, the walk into Leadership lit
   for (let k = st.drawn; k < upto; k++) {
     const [u, , p] = w.rows[k];
     if (p < 0) continue;
+    if (diff) graphLink(g, st, d, C, w.rows[k]); else
     g.strokeStyle = d.inRegion[u] ? rgba(C.walk, 0.34) : rgba(C.priv, 0.42);
     g.beginPath(); g.moveTo(st.X[p], st.Y[p]); g.lineTo(st.X[u], st.Y[u]); g.stroke();
   }
+  if (diff) g.lineWidth = 0.7 * st.k;
   if (scoped) {            // links into what the fence keeps out: the walk stops at the fence
     g.save();
+    if (diff) graphGates(g, st, d, C, w, upto); else {
     g.setLineDash([1.5, 2.5]);
     g.strokeStyle = rgba(C.priv, 0.6);
     for (let k = st.drawn; k < upto; k++) {
@@ -981,13 +981,15 @@ function skyTrail(st, upto) {
         g.beginPath(); g.moveTo(st.X[u], st.Y[u]); g.lineTo(st.X[u] + dx * s, st.Y[u] + dy * s); g.stroke();
       }
     }
+    }
     g.restore();
   }
   for (let k = st.drawn; k < upto; k++) {
     const u = w.rows[k][0];
     g.fillStyle = d.inRegion[u] ? rgba('rgb(214,240,255)', 0.95) : rgba(C.priv, 1);
+    if (diff && d.inRegion[u]) g.fillStyle = rgba('rgb(214,240,255)', 0.42);
     disc(g, st.X[u], st.Y[u], starR(st, u) + 0.3 * st.k);
-    if (SKY.doors && hubs.has(u) && u !== d.anchor) { g.strokeStyle = rgba(C.walk, 0.9); g.lineWidth = 1.1; ring(g, st.X[u], st.Y[u], starR(st, u) + 3.6 * st.k); g.lineWidth = 0.7 * st.k; }
+    if (SKY.doors && hubs.has(u) && u !== d.anchor) { g.strokeStyle = rgba(C.walk, diff ? 0.4 : 0.9); g.lineWidth = 1.1; ring(g, st.X[u], st.Y[u], starR(st, u) + 3.6 * st.k); g.lineWidth = 0.7 * st.k; }
   }
   st.drawn = upto;
 }
@@ -1009,7 +1011,7 @@ function paintSky(st, t) {
     g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
     st.placed = [];
     areaLabels(st, g);
-    for (const key of ['visited', 'priv', 'route']) { st.shown[key] = '--'; st.dd[key].textContent = '--'; st.dd[key].classList.remove('on'); }
+    for (const key of ['visited', 'priv', 'route']) { st.shown[key] = '…'; st.dd[key].textContent = '…'; st.dd[key].classList.remove('on'); }
     st.brief.classList.remove('on');
     return;
   }
@@ -1018,12 +1020,12 @@ function paintSky(st, t) {
   skyTrail(st, upto);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(st.base, 0, 0);
-  drawGlow(st, g, glowAlpha(st));
+  drawGlow(st, g, glowAlpha(st, t));
   g.drawImage(st.trail, 0, 0);
   g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
   st.placed = [];
   const labels = [];   // [priority, draw]: placed after every mark, the most important first
-  const label = (prio, ...args) => labels.push([prio, () => skyLabel(st, g, ...args)]);
+  const label = (prio, ...args) => labels.push([prio, typeof args[0] === 'function' ? args[0] : () => skyLabel(st, g, ...args)]);
 
   // the wavefront: what settled in the last moment, sharp and bright, then fading into the trail
   g.fillStyle = 'rgba(255,255,255,0.9)';
@@ -1075,19 +1077,20 @@ function paintSky(st, t) {
   if (st.side.key === 'open' && w.at.has(ldr) && w.at.get(ldr) < upto && t < T.route[0] + 0.8) {
     label(1, 'LDR-13 private', [[st.X[ldr] + 8, st.Y[ldr] - 7, 'left'], [st.X[ldr] - 8, st.Y[ldr] - 7, 'right'], [st.X[ldr], st.Y[ldr] + 18, 'center']], C.priv, 600);
   }
-  if (st.side.key === 'scoped' && t >= T.route[0]) {
-    g.strokeStyle = rgba(C.priv, 0.7); g.lineWidth = 1;
-    ring(g, st.X[ldr], st.Y[ldr], 4 * st.k);
-    label(2, 'LDR-13 not reached', [[st.X[ldr] + 9, st.Y[ldr] + 4, 'left'], [st.X[ldr] - 9, st.Y[ldr] + 4, 'right'], [st.X[ldr], st.Y[ldr] + 18, 'center'], [st.X[ldr], st.Y[ldr] - 10, 'center']], rgba(C.priv, 0.85));
-  }
+  // the scoped side, on Ask and on Compare alike: where the walk meets the fence, the fence flares
+  // (no item label; nobody outside knows what LDR-13 is)
+  if (st.side.key === 'scoped') fenceArcs(st, g, t);
   if (t >= T.hits[0]) {
     g.fillStyle = C.ink;
     disc(g, st.X[a], st.Y[a], 3 * st.k);
     label(0, 'QRY-49', [[st.X[a] - 9, st.Y[a] - 8, 'right'], [st.X[a] - 9, st.Y[a] + 14, 'right'], [st.X[a] + 9, st.Y[a] + 14, 'left']], C.ink, 600);
   }
 
+  const early = !st.side.solo;   // Compare: the fence's name first, so it always finds room
+  fenceName(st, t);
+  if (early) areaLabels(st, g);
   labels.sort((x, y) => x[0] - y[0]).forEach(([, draw]) => draw());
-  areaLabels(st, g);
+  if (!early) areaLabels(st, g);
 
   // the counters
   const show = (key, html, on) => {
@@ -1096,11 +1099,12 @@ function paintSky(st, t) {
     st.dd[key].innerHTML = html;
     st.dd[key].classList.toggle('on', !!on);
   };
-  const priv = upto ? w.priv[upto - 1] : 0;
+  let priv = upto ? w.priv[upto - 1] : 0;
+  if (SKY.facts) priv = leadershipWalked(w, upto);
   show('visited', fmt(upto));
   show('priv', fmt(priv), priv > 0);
   const found = t >= T.route[0] + 0.55;
-  show('route', found ? `1<small>hop</small>` : '--', found);
+  show('route', found ? `${st.side.brief.items}<small>items</small>` : '…', found);
   st.brief.classList.toggle('on', t >= T.route[1]);
 }
 
@@ -1109,12 +1113,14 @@ function paintSky(st, t) {
 function skyTime() {
   if (SKY.state === 'rest') return 0;
   if (!SKY.t0 || reduced()) return SKY.END;
-  return Math.min(SKY.END, (performance.now() - SKY.t0) / 1000);
+  return Math.min(SKY.END, (performance.now() - SKY.t0) / 1000 / (SKY.slow || 1));
 }
 function skyFrame() {
   const t = skyTime();
   $('#sky').dataset.phase = SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
-  for (const st of SKY.panels) paintSky(st, t);
+  const real = cmpReal();   // each Compare sky runs on its own run's clock
+  for (const st of SKY.panels) paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
+  cmpFrame(real);
   chatTick(t);
   return t;
 }
@@ -1132,7 +1138,7 @@ function askSky(text) {
   SKY.t0 = performance.now() - (SKY.T.hits[0] - 0.1) * 1000;
   const tick = () => {
     const t = skyFrame();
-    if (t < SKY.END && route.view === 'ask') SKY.raf = requestAnimationFrame(tick);
+    if ((t < SKY.END || cmpRunning()) && route.view === 'ask') SKY.raf = requestAnimationFrame(tick);
   };
   SKY.raf = requestAnimationFrame(tick);
 }
@@ -1159,7 +1165,6 @@ const agentName = (id) => AGENTS.find((a) => a.id === id)?.name || id;
 const agentOptions = (ids, sel) => ids.map((id) => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(agentName(id))}${AGENTS.find((a) => a.id === id).role ? ', ' + esc(AGENTS.find((a) => a.id === id).role) : ''}</option>`).join('');
 const PICKS = ['Ticket:QRY-49', 'Ticket:QRY-112', 'Ticket:TLY-7', 'Ticket:LDR-13', 'Decision:D-527', 'Project:HLP', 'Project:LDR'];
 const head = (title, lede, tools = '') => `<header class="screen-head"><div><h1 class="h1">${title}</h1><p class="lede">${lede}</p></div>${tools ? `<div class="screen-tools">${tools}</div>` : ''}</header>`;
-const nodeChip = (id) => `<span class="chip${world.byId.get(id)?.home === 'LDR' ? ' chip-private' : ''}" title="${esc(titleOf(id))}">${esc(id)}</span>`;
 
 // A small plan with one agent's region lit, for the overview and who-can-see.
 function regionPlan(box, agentId, highlight) {
@@ -1682,7 +1687,7 @@ const LAND = { st: null, gen: null, t0: 0, raf: 0, GROW: 0.3, END: 2.5 };
 let landed;
 const LANDED = new Promise((res) => { landed = res; setTimeout(res, 4000); });
 const LAND_NAMES = [['QRY', 'Exports and reports'], ['OPS', 'Platform and deploys'], ['IDN', 'Accounts and sign-in'], ['LNT', 'Mobile app'], ['TLY', 'Billing'], ['SRH', 'Search'], ['HLP', 'Help center'],
-  ['API', 'Public API'], ['PAY', 'Payments'], ['DOC', 'Docs'], ['DAT', 'Data pipeline'], ['NTF', 'Notifications']];
+  ['API', 'Public API'], ['PAY', 'Payments'], ['DOC', 'Docs'], ['DAT', 'Data pipeline'], ['NTF', 'Notifications'], ['ANL', 'Analytics'], ['INF', 'Infrastructure'], ['SUP', 'Support'], ['MKT', 'Marketing site']];
 
 function buildLand() {
   const canvas = $('#land-sky');
@@ -1803,13 +1808,19 @@ function tagBox(st, text, [x, y, align]) {
   return { x: tx - 3, y: y - size, w: w + 6, h: size + 4, tx, ty: y, size };
 }
 
+// The landing's second fenced kind: secrets, such as .env files, in sky blue. It is part of the picture
+// only: the real map on Ask has no such region, so nothing there claims one.
+const LAND_SECRET = 'rgb(104,196,255)';
+const LAND_FENCES = ['Leadership  behind the fence', 'Secrets  .env files'];
+
 function landGen(st, [L, T, R, B]) {
-  const w = st.w, h = st.h, AW = R - L, AH = B - T, S = Math.min(AW, AH), tall = AH > AW * 1.05;
+  const w = st.w, h = st.h, AW = R - L, AH = B - T, S = Math.min(AW, AH), tall = AH > AW * 1.05, phone = w < 600;
   const rnd = seeded(2027);
   const k = (st.k = Math.max(0.85, Math.min(1.15, Math.sqrt(w * h) / 1150)));
-  const gauss = () => { let u = 0; while (u < 1e-6) u = rnd(); const v = rnd(), r = Math.min(2.6, Math.sqrt(-2 * Math.log(u))); return [r * Math.cos(2 * Math.PI * v), r * Math.sin(2 * Math.PI * v)]; };
+  const gauss = (cap = 2.6) => { let u = 0; while (u < 1e-6) u = rnd(); const v = rnd(), r = Math.min(cap, Math.sqrt(-2 * Math.log(u))); return [r * Math.cos(2 * Math.PI * v), r * Math.sin(2 * Math.PI * v)]; };
   const X = [], Y = [], M = [], grp = [];
-  const add = (x, y, m, gi) => { X.push(Math.max(3, Math.min(w - 3, x))); Y.push(Math.max(3, Math.min(h - 3, y))); M.push(m); grp.push(gi); return X.length - 1; };
+  const add = (x, y, m, gi) => { X.push(x); Y.push(y); M.push(m); grp.push(gi); return X.length - 1; };
+  const clampX = (x) => Math.max(3, Math.min(w - 3, x)), clampY = (y) => Math.max(3, Math.min(h - 3, y));
   const onSky = (x, y) => x > 2 && x < w - 2 && y > 2 && y < h - 2;
   const textBoxes = st.keep.slice(2);   // the headline, its line, the buttons
   const inText = (x, y, pad = 0) => textBoxes.some((b) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad);
@@ -1829,196 +1840,215 @@ function landGen(st, [L, T, R, B]) {
     return true;
   };
 
-  // Leadership first, apart on the right: its stars, the box of their glow, and where the fence's name
-  // goes (the first place clear of the words, as the labels pick it). Nothing else enters that zone: no
-  // star of another constellation, and no link crosses it.
-  const ls = Math.max(15, Math.min(44, S * 0.048));            // Leadership's spread
-  let lx = tall ? L + AW * 0.8 : L + AW * 0.9, ly = tall ? T + AH * 0.55 : T + AH * 0.42;
-  lx = Math.min(lx, w - ls * 3.4);
-  const lX = [], lY = [], lM = [], nl = Math.round(Math.max(90, Math.min(380, (AW * AH) / 5400)));
-  for (let q = 0; q < nl; q++) {
-    const [gx, gy] = gauss();
-    lX.push(Math.max(3, Math.min(w - 3, lx + gx * ls * 1.15))); lY.push(Math.max(3, Math.min(h - 3, ly + gy * ls * 0.9))); lM.push(Math.pow(rnd(), 3));
-  }
-  const gcx = lX.reduce((p, q) => p + q, 0) / nl, gcy = lY.reduce((p, q) => p + q, 0) / nl;
-  const gR = Math.max(10, lX.map((x, q) => Math.hypot(x - gcx, lY[q] - gcy)).sort((p, q) => p - q)[Math.floor(nl / 2)]);
-  const lys = [...lY].sort((p, q) => p - q), gTop = lys[Math.floor(nl * 0.04)] - gR * 0.35, gBot = lys[Math.floor(nl * 0.96)] + gR * 0.35;
-  const fs = Math.round(Math.max(9.5, 10.5 * k)), fw = FENCE_LABEL.length * fs * 0.64 + 6;   // a little wider than it measures
-  const estBox = ([x, y, al]) => { const tx = al === 'center' ? x - fw / 2 : al === 'right' ? x - fw : x; return { x: tx - 3, y: y - fs, w: fw + 6, h: fs + 4 }; };
-  const fHalf = (gBot - gTop) * 0.6, fMid = (gTop + gBot) / 2 + 4, edge = w - 8;
-  const fCands = [[gcx, gTop - 8, 'center'], [gcx, gBot + 16, 'center'], [edge, gTop - 8, 'right'], [edge, gBot + 16, 'right'], [gcx + fHalf, fMid, 'left'], [gcx - fHalf, fMid, 'right']];
-  const fClear = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= w - 2 && b.y + b.h <= h - 2 && st.keep.every((o) => b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y);
-  const fenceAt = fCands.find((c) => fClear(estBox(c))) || fCands[0];
-  const Z = [grow(estBox(fenceAt), 7 * k), { x: gcx - gR * 2.3, y: gTop - gR * 0.3, w: gR * 4.6, h: gBot - gTop + gR * 0.6 }];
+  // The two fenced kinds first, set apart: Leadership on the right, in red, and the secrets on the left,
+  // in sky blue. Each is a loose cloud of dim stars with no links, the box of its glow, and the first place
+  // for its name clear of the words. Nothing else enters those zones: no star of a constellation, and no
+  // link crosses them.
+  const Z = [], fences = [];
   const inZone = (x, y, p = 0) => Z.some((z) => rectGap(x, y, z) <= p);
   const crosses = (a, b) => Z.some((z) => segHits(X[a], Y[a], X[b], Y[b], z));
+  const fence = (fx, fy, spread, count, label, col) => {
+    const fX = [], fY = [], fM = [];
+    for (let q = 0; q < count; q++) { const [gx, gy] = gauss(); fX.push(clampX(fx + gx * spread * 1.15)); fY.push(clampY(fy + gy * spread * 0.9)); fM.push(Math.pow(rnd(), 3)); }
+    const gcx = fX.reduce((p, q) => p + q, 0) / count, gcy = fY.reduce((p, q) => p + q, 0) / count;
+    const gR = Math.max(10, fX.map((x, q) => Math.hypot(x - gcx, fY[q] - gcy)).sort((p, q) => p - q)[Math.floor(count / 2)]);
+    const ys = [...fY].sort((p, q) => p - q), gTop = ys[Math.floor(count * 0.04)] - gR * 0.35, gBot = ys[Math.floor(count * 0.96)] + gR * 0.35;
+    const fs = Math.round(Math.max(9.5, 10.5 * k)), fw = label.length * fs * 0.64 + 6;   // a little wider than it measures
+    const estBox = ([x, y, al]) => { const tx = al === 'center' ? x - fw / 2 : al === 'right' ? x - fw : x; return { x: tx - 3, y: y - fs, w: fw + 6, h: fs + 4 }; };
+    const fHalf = (gBot - gTop) * 0.6, fMid = (gTop + gBot) / 2 + 4, right = fx > w / 2, edge = right ? w - 8 : 8;
+    const cands = [[gcx, gTop - 8, 'center'], [gcx, gBot + 16, 'center'], [edge, gTop - 8, right ? 'right' : 'left'], [edge, gBot + 16, right ? 'right' : 'left'],
+      [gcx + fHalf, fMid, 'left'], [gcx - fHalf, fMid, 'right']];
+    const clear = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= w - 2 && b.y + b.h <= h - 2 && st.keep.every((o) => b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y) &&
+      Z.every((o) => b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y);
+    const at = cands.find((c) => clear(estBox(c))) || cands[0];
+    const zone = [grow(estBox(at), 7 * k), { x: gcx - gR * 2.3, y: gTop - gR * 0.3, w: gR * 4.6, h: gBot - gTop + gR * 0.6 }];
+    Z.push(...zone);
+    fences.push({ fX, fY, fM, gcx, gcy, gR, at, label, col, glow: zone[1], R: gR * 3.2 });
+  };
+  const ls = Math.max(15, Math.min(44, S * 0.048)), nl = Math.round(Math.max(90, Math.min(380, (AW * AH) / 5400)));
+  let lx = tall ? L + AW * 0.8 : L + AW * 0.9, ly = tall ? T + AH * 0.58 : T + AH * 0.42;
+  lx = Math.min(lx, w - ls * 3.4);
+  fence(lx, ly, ls, nl, LAND_FENCES[0], SKY.c.priv);
+  const ss = ls * 0.8;
+  let sx = tall ? L + AW * 0.2 : L + AW * 0.075, sy = tall ? T + AH * 0.3 : T + AH * 0.37;
+  sx = Math.max(sx, ss * 3.4);
+  fence(sx, sy, ss, Math.round(nl * 0.55), LAND_FENCES[1], LAND_SECRET);
 
-  // the constellations' sizes: a few big, more of middle size, some small; then their places, biggest
-  // first, each where it keeps the most open sky round it (best of many tries): away from the others, the
-  // edges (a constellation may run a little off the screen) and the fence, and the big ones off the words
-  const n = landCount(w, h), nBig = n >= 11 ? 3 : 2, nSmall = Math.round(n * 0.34);
+  // The open sky the constellations share: a grid of points over the screen below the nav, minus the
+  // words (and the cores of their dark ovals), the nav, and the two fences.
+  const gs = Math.max(7, Math.sqrt((AW * AH) / 7200));
+  const PX = [], PY = [];
+  for (let y = T + gs / 2; y < B; y += gs) for (let x = L + gs / 2; x < R; x += gs) {
+    if (inText(x, y, 16 * k) || inNav(x, y) || scrimDepth(st, x, y) < 0.72 || inZone(x, y, 24 * k)) continue;
+    PX.push(x); PY.push(y);
+  }
+  const NP = PX.length;
+
+  // Their sizes: a few big, more of middle size, some small. One more, big, sits at the top, half above
+  // the screen's edge, between the brand and the nav: its rays come down into the sky from outside it.
+  const n = landCount(w, h) + 1, nBig = n >= 11 ? 3 : 2, nSmall = Math.round(n * 0.3);
   const f = [];
-  for (let i = 0; i < n; i++) f.push(i < nBig ? 0.9 + 0.1 * rnd() : i < n - nSmall ? 0.6 + 0.14 * rnd() : 0.4 + 0.1 * rnd());
+  for (let i = 0; i < n; i++) f.push(i < nBig ? 0.92 + 0.08 * rnd() : i < n - nSmall ? 0.64 + 0.14 * rnd() : 0.44 + 0.1 * rnd());
   f.sort((p, q) => q - p);
-  const PHI = 0.6, Ru = Math.sqrt((PHI * AW * AH) / (Math.PI * f.reduce((s, v) => s + v * v, 0)));
-  const C = [[lx, ly]], Rad = [ls * 3.2];
+  const PHI = 0.86, Ru = Math.sqrt((PHI * NP * gs * gs) / (Math.PI * (f.reduce((s, v) => s + v * v, 0) + 0.45)));
+  const topR = Ru * (phone ? 0.86 : 0.98);
+  const navL = navBoxes[0] ? navBoxes[0].x + navBoxes[0].w : L, navR = navBoxes[1] ? navBoxes[1].x : R;
+  const topC = [Math.max(navL + topR * 0.7, Math.min(navR - topR * 0.7, (navL + navR) / 2 - AW * 0.03)), -topR * 0.08];
+
+  // Where they go, laid out like a picture rather than scattered: each first at the place that keeps the
+  // most open sky round it, then eased (Lloyd's relaxation, each weighted by its size) until every one sits
+  // in the middle of the sky that is nearest to it. The sky is shared out with no big holes, and the shape
+  // of each share becomes the shape of its constellation, so they fit together with even gaps between.
+  const SX = [topC[0], ...fences.map((q) => q.gcx)], SY = [topC[1], ...fences.map((q) => q.gcy)], SW = [topR, ...fences.map((q) => q.R)];
+  const FIXED = SX.length;
   for (let i = 0; i < n; i++) {
     const r = Ru * f[i];
-    let best = null, bs = -Infinity;
-    for (let c = 0; c < 700; c++) {
-      const x = L + rnd() * AW, y = T + rnd() * AH;
-      let s = Math.min(x - L, R - x, y - T, B - y) - r * 0.55;
-      for (let j = 0; j < C.length; j++) s = Math.min(s, Math.hypot(x - C[j][0], y - C[j][1]) - r - Rad[j]);
-      for (const z of Z) s = Math.min(s, rectGap(x, y, z) - r * 0.8);
-      for (const b of textBoxes) s = Math.min(s, rectGap(x, y, b) - r * 0.35 + r * 0.45 * (b.w * b.h < 30000 ? 1 : 0));
-      const dS = scrimDepth(st, x, y);
-      if (dS < 0.95) s -= Ru * (0.95 - dS) * 1.5;
-      if (s > bs) { bs = s; best = [x, y]; }
+    let best = 0, bs = -Infinity;
+    for (let c = 0; c < 260; c++) {
+      const p = Math.floor(rnd() * NP), x = PX[p], y = PY[p];
+      let s = Math.min(x - L, R - x, y - T, B - y) * 0.6;
+      for (let j = 0; j < SX.length; j++) s = Math.min(s, Math.hypot(x - SX[j], y - SY[j]) - r - SW[j]);
+      if (s > bs) { bs = s; best = p; }
     }
-    C.push(best); Rad.push(r);
+    SX.push(PX[best]); SY.push(PY[best]); SW.push(r);
   }
-  // the light starts at the one nearest the middle of the sky that is not under the words
-  const mid = [L + AW * 0.5, T + AH * 0.45], toMid = (i) => Math.hypot(C[i][0] - mid[0], C[i][1] - mid[1]) * (inText(C[i][0], C[i][1], 60) ? 3 : 1) * (f[i - 1] < 0.55 ? 1.5 : 1);
-  const order = Array.from({ length: n }, (_, i) => i + 1).sort((a, b) => toMid(a) - toMid(b));
+  const NS = SX.length, owner = new Int16Array(NP);
+  const assign = () => {
+    for (let p = 0; p < NP; p++) {
+      let bj = 0, bd = Infinity;
+      for (let j = 0; j < NS; j++) { const d = Math.hypot(PX[p] - SX[j], PY[p] - SY[j]) / SW[j]; if (d < bd) { bd = d; bj = j; } }
+      owner[p] = bj;
+    }
+  };
+  for (let it = 0; it < 9; it++) {
+    assign();
+    const sx2 = new Float64Array(NS), sy2 = new Float64Array(NS), c2 = new Float64Array(NS);
+    for (let p = 0; p < NP; p++) { const j = owner[p]; sx2[j] += PX[p]; sy2[j] += PY[p]; c2[j]++; }
+    for (let j = FIXED; j < NS; j++) if (c2[j]) { SX[j] = sx2[j] / c2[j]; SY[j] = sy2[j] / c2[j]; }
+  }
+  assign();
+  // each share's spread and lean (its second moments), for the shape of its constellation
+  const mom = Array.from({ length: NS }, () => [0, 0, 0, 0]);
+  for (let p = 0; p < NP; p++) { const m = mom[owner[p]], dx = PX[p] - SX[owner[p]], dy = PY[p] - SY[owner[p]]; m[0] += dx * dx; m[1] += dy * dy; m[2] += dx * dy; m[3]++; }
 
-  // the constellations: a core round a hub, and up to three smaller clumps round their own hubs (the big
-  // ones have the most); each one's reach is cut where it would meet a neighbour, so open sky stays between
-  const rho = ((w < 600 ? 1.2 : 1) * 1.75) / (92 * k * k);   // stars per square pixel in a constellation's reach
-  const SPOKE = 34;                          // the share of a hub's near stars tied straight to it, in %
-  const groups = [], hubs = [], spokes = [];
-  for (let gi = 1; gi <= n; gi++) {
-    const [cx, cy] = C[gi];
-    let reach = Rad[gi];
-    for (let j = 0; j <= n; j++) if (j !== gi) reach = Math.min(reach, Math.hypot(cx - C[j][0], cy - C[j][1]) * (Rad[gi] / (Rad[gi] + Rad[j])));
-    reach = Math.max(reach, Rad[gi] * 0.5);
-    const rc = reach * 0.78, cnt = Math.round(Math.PI * rc * rc * rho), fi = f[gi - 1];
-    const parts = fi > 0.8 ? 3 + Math.floor(rnd() * 2) : fi > 0.55 ? 2 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 2);
-    const core = parts === 1 ? 1 : parts === 2 ? 0.68 : 0.56, clumps = [{ x: cx, y: cy, s: rc * 0.4, wt: core }];
+  // The constellations: a core round a bright hub and one to three smaller clumps round their own hubs,
+  // filling about four fifths of each share so open sky stays between them.
+  const rho = ((phone ? 1.1 : 1) * 1.2) / (92 * k * k);   // stars per square pixel in a constellation
+  const groups = [], hubs = [];
+  const shape = (cx, cy, A1, A2, th, parts, cnt, gi, keep) => {
+    const cs = Math.cos(th), sn = Math.sin(th), at = (u, v) => [cx + u * cs - v * sn, cy + u * sn + v * cs];
+    const core = parts === 1 ? 1 : parts === 2 ? 0.66 : 0.54, clumps = [{ x: cx, y: cy, a: A1 * 0.4, b: A2 * 0.4, wt: core }];
     let ang = rnd() * Math.PI * 2;
     for (let j = 1; j < parts; j++) {
-      ang += ((Math.PI * 2) / (parts - 1)) * (0.65 + rnd() * 0.5);
-      const dd = rc * (0.5 + 0.28 * rnd());
-      clumps.push({ x: cx + Math.cos(ang) * dd, y: cy + Math.sin(ang) * dd, s: rc * (0.21 + 0.1 * rnd()), wt: (1 - core) / (parts - 1) });
+      ang += ((Math.PI * 2) / (parts - 1)) * (0.7 + rnd() * 0.4);
+      const fr = 0.5 + 0.16 * rnd(), [x, y] = at(Math.cos(ang) * A1 * fr, Math.sin(ang) * A2 * fr), s = Math.sqrt(A1 * A2) * (0.2 + 0.07 * rnd());
+      clumps.push({ x, y, a: s, b: s * (0.75 + 0.25 * rnd()), wt: (1 - core) / (parts - 1) });
     }
-    const ids = [];
+    const ids = [], hubIds = [];
     for (const c of clumps) {
-      const rot = rnd() * Math.PI, ax = 1 + rnd() * 0.6, cs = Math.cos(rot), sn = Math.sin(rot);
-      if (inZone(c.x, c.y, 4) || !onSky(c.x, c.y)) continue;
+      if (!keep(c.x, c.y, true)) continue;
       const hub = add(c.x, c.y, 1, gi);
-      hubs.push(hub); ids.push(hub);
-      const first = X.length;
+      hubs.push(hub); hubIds.push(hub); ids.push(hub);
+      const rot = rnd() * Math.PI, cr = Math.cos(rot), sr = Math.sin(rot), useTh = c.wt === core;
       for (let q = Math.round(cnt * c.wt); q > 0; q--) {
-        const [gx, gy] = gauss(), u = gx * c.s * ax, v = (gy * c.s) / ax, x = c.x + u * cs - v * sn, y = c.y + u * sn + v * cs;
-        const m = Math.pow(rnd(), 2.8);
-        if (onSky(x, y) && !inNav(x, y) && !inZone(x, y, 5 * k)) ids.push(add(x, y, m, gi));
+        // a mix of a soft disc and a Gaussian: a denser core without a hard bright knot
+        let gx, gy;
+        if (rnd() < 0.45) { const rr = 1.75 * Math.sqrt(rnd()), aa = rnd() * Math.PI * 2; gx = rr * Math.cos(aa); gy = rr * Math.sin(aa); } else [gx, gy] = gauss(2.3);
+        const u = gx * c.a, v = gy * c.b;
+        const x = useTh ? c.x + u * cs - v * sn : c.x + u * cr - v * sr, y = useTh ? c.y + u * sn + v * cs : c.y + u * sr + v * cr;
+        if (keep(x, y, false)) ids.push(add(x, y, Math.pow(rnd(), 2.8), gi));
       }
-      spokes.push([hub, first, X.length, c.s]);
     }
-    groups.push({ gi, ids, hub: ids[0], rc });
+    return { ids, hubIds };
+  };
+  const free = (x, y) => !inNav(x, y) && !inZone(x, y, 5 * k) && !inText(x, y, 2);
+  for (let j = FIXED; j < NS; j++) {
+    const gi = groups.length + 2, [mxx, myy, mxy, c] = mom[j], fi = f[j - FIXED];
+    if (c < 6) continue;
+    const a = mxx / c, b = myy / c, x2 = mxy / c, tr = a + b, dd = Math.sqrt(Math.max(0, (tr * tr) / 4 - (a * b - x2 * x2)));
+    const l1 = tr / 2 + dd, l2 = Math.max(tr / 2 - dd, l1 * 0.2), th = 0.5 * Math.atan2(2 * x2, a - b);
+    const A1 = 2 * Math.sqrt(l1) * 0.86, A2 = 2 * Math.sqrt(l2) * 0.86, area = c * gs * gs;
+    const parts = fi > 0.8 ? 3 + Math.floor(rnd() * 2) : fi > 0.55 ? 2 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 2);
+    const out = shape(SX[j], SY[j], A1, A2, th, parts, Math.round(area * 0.62 * rho), gi, (x, y, hub) => onSky(x, y) && free(x, y) && (!hub || !inZone(x, y, 4)));
+    if (out.ids.length) groups.push({ gi, ids: out.ids, hubs: out.hubIds, hub: out.hubIds[0], cx: SX[j], cy: SY[j], ext: Math.max(A1, A2), f: fi });
+  }
+  {   // the one at the top: half of it above the screen; only the stars a little way past the edge are kept
+    const gi = 1, out = shape(topC[0], topC[1], topR * 1.18, topR * 0.92, (rnd() - 0.5) * 0.3, 3, Math.round(Math.PI * topR * topR * 0.62 * rho * 0.6), gi,
+      (x, y) => y > -topR * 0.3 && x > -10 && x < w + 10 && free(x, y));
+    if (out.ids.length) groups.unshift({ gi, ids: out.ids, hubs: out.hubIds, hub: out.hubIds[0], cx: topC[0], cy: topC[1], ext: topR, f: 0.95 });
   }
   const nCluster = X.length;
 
-  // the links inside each constellation: a spanning tree (Kruskal) over each star's nearest neighbours and
-  // each hub's spokes; spokes count as shorter, so the trees fan out from the hubs like starbursts
-  const up = [];
-  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
-  const join = (a, b) => { const p = find(a), q = find(b); if (p === q) return false; up[p] = q; return true; };
+  // The links, drawn the way the store's own links look: most stars tied straight to a hub, so each
+  // constellation fans out in long rays from its bright stars, crossing as they go; the rest tied to a near
+  // neighbour already in. Every star is tied once, so the links form a tree the light can travel.
   const ea = [], eb = [];
   const link = (a, b) => { ea.push(a); eb.push(b); };
-  for (let i = 0; i < nCluster; i++) up.push(i);
-  const grid = starGrid(X, Y, 18 * k);
+  const grid = starGrid(X, Y, 18 * k), on = new Uint8Array(nCluster);
   for (let i = 0; i < nCluster; i++) grid.put(i);
   for (const gr of groups) {
-    if (!gr.ids.length) continue;
-    const cand = [], inG = (j) => grp[j] === gr.gi;
-    for (const i of gr.ids) for (const [d, j] of grid.near(X[i], Y[i], 6, gr.rc, inG)) if (j > i) cand.push([d, i, j]);
-    for (const [hub, a, b, s] of spokes) if (grp[hub] === gr.gi) {
-      for (let j = a; j < b; j++) { const d = Math.hypot(X[j] - X[hub], Y[j] - Y[hub]); if (d < s * 1.3 && (j * 2654435761 >>> 0) % 100 < SPOKE) cand.push([d * 0.12, hub, j]); }
-    }
-    cand.sort((p, q) => p[0] - q[0]);
-    for (const [, i, j] of cand) if (find(i) !== find(j) && !crosses(i, j)) { join(i, j); link(i, j); }
-    // any piece the neighbours missed: tied to the nearest star of the main piece
-    for (const i of gr.ids) if (find(i) !== find(gr.hub)) {
-      const r = find(gr.hub), hit = grid.near(X[i], Y[i], 1, S, (j) => inG(j) && find(j) === r)[0];
-      if (hit && !crosses(i, hit[1]) && join(i, hit[1])) link(i, hit[1]);
+    const H = gr.hubs, wt = H.map((_, q) => (q === 0 ? 1 : 0.5));
+    for (const hb of H) on[hb] = 1;
+    for (let q = 1; q < H.length; q++) if (!crosses(H[q], H[0])) link(H[0], H[q]);
+    const near = (i) => Math.min(...H.map((hb) => Math.hypot(X[i] - X[hb], Y[i] - Y[hb])));
+    const rest = gr.ids.filter((i) => !on[i]).map((i) => [near(i), i]).sort((p, q) => p[0] - q[0]);
+    for (const [, i] of rest) {
+      let to = -1;
+      if (rnd() < 0.52) {
+        let bs = -1;
+        H.forEach((hb, q) => { const d = Math.hypot(X[i] - X[hb], Y[i] - Y[hb]), s = (wt[q] / Math.pow(d + 8, 2)) * (0.35 + rnd()); if (d < Math.min(gr.ext * 0.75, 118 * k) && s > bs && !crosses(hb, i)) { bs = s; to = hb; } });
+      } else {
+        const hit = grid.near(X[i], Y[i], 3, gr.ext, (j) => on[j] && grp[j] === gr.gi && !crosses(j, i));
+        if (hit.length) to = hit[Math.floor(rnd() * hit.length)][1];
+      }
+      if (to < 0) { const hb = H.find((x) => !crosses(x, i)); if (hb !== undefined) to = hb; }
+      if (to >= 0) { link(to, i); on[i] = 1; }
     }
   }
 
-  // bridges across the screen: the shortest links between the constellations that join them all, plus a
-  // few more for a loop or two; never past Leadership or through the fence's name. Each is a gentle arc of
-  // stepping stars, close enough together to read as a chain.
+  // Between the constellations: the shortest ties that join them all, and a few more for a loop or two,
+  // never past a fence. Each is one long straight ray from a hub to a star of its neighbour, and where the
+  // gap is wide a ringed star of its own sits in it, with rays out to both sides.
   const segNear = (ax, ay, bx, by, px, py) => {
     const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
     return Math.hypot(ax + t * dx - px, ay + t * dy - py);
   };
-  const live = groups.filter((g) => g.ids.length).map((g) => g.gi);
   const pairs = [];
-  for (const a of live) for (const b of live) {
-    if (b <= a) continue;
-    const [ax, ay] = C[a], [bx, by] = C[b], len = Math.hypot(bx - ax, by - ay);
-    if (segNear(ax, ay, bx, by, lx, ly) < ls * 4.2) continue;
-    if (Z.some((z) => segHits(ax, ay, bx, by, grow(z, len * 0.13 + 6 * k)))) continue;
+  for (let a = 0; a < groups.length; a++) for (let b = a + 1; b < groups.length; b++) {
+    const A = groups[a], Bg = groups[b], len = Math.hypot(Bg.cx - A.cx, Bg.cy - A.cy);
+    if (fences.some((q) => segNear(A.cx, A.cy, Bg.cx, Bg.cy, q.gcx, q.gcy) < q.R * 1.25)) continue;
+    if (Z.some((z) => segHits(A.cx, A.cy, Bg.cx, Bg.cy, grow(z, 6 * k)))) continue;
     pairs.push([len, a, b]);
   }
   pairs.sort((p, q) => p[0] - q[0]);
-  const cu = Array.from({ length: n + 1 }, (_, i) => i), cf = (x) => { while (cu[x] !== x) x = cu[x] = cu[cu[x]]; return x; };
+  const cu = groups.map((_, i) => i), cf = (x) => { while (cu[x] !== x) x = cu[x] = cu[cu[x]]; return x; };
   const bridges = [], spare = [];
   for (const p of pairs) { const x = cf(p[1]), y = cf(p[2]); if (x !== y) { cu[x] = y; bridges.push(p); } else spare.push(p); }
   const longest = bridges.length ? bridges[bridges.length - 1][0] : 0;
-  bridges.push(...spare.filter((p) => p[0] < longest * 1.25).slice(0, n >= 11 ? 3 : 2));
-  const rim = (gi, tx, ty) => {        // the star of a constellation that faces a point, a little way in
-    const g = groups[gi - 1], [cx, cy] = C[gi], d = Math.hypot(tx - cx, ty - cy);
-    const px = cx + ((tx - cx) / d) * g.rc * 0.62, py = cy + ((ty - cy) / d) * g.rc * 0.62;
-    return grid.near(px, py, 1, S, (j) => grp[j] === gi)[0][1];
+  bridges.push(...spare.filter((p) => p[0] < longest * 1.2).slice(0, n >= 11 ? 4 : 2));
+  const facing = (g, tx, ty, fr) => {        // a star of a constellation that faces a point, part way out
+    const d = Math.hypot(tx - g.cx, ty - g.cy) || 1, px = g.cx + ((tx - g.cx) / d) * g.ext * fr, py = g.cy + ((ty - g.cy) / d) * g.ext * fr;
+    const hit = grid.near(px, py, 6, S, (j) => grp[j] === g.gi && on[j]);
+    return hit.length ? hit[Math.floor(rnd() * hit.length)][1] : g.hub;
   };
-  for (const [, ga, gb] of bridges) {
-    const a = rim(ga, C[gb][0], C[gb][1]), b = rim(gb, C[ga][0], C[ga][1]);
-    const dx = X[b] - X[a], dy = Y[b] - Y[a], len = Math.hypot(dx, dy), steps = Math.max(1, Math.round(len / (54 * k)));
-    const bow = (rnd() - 0.5) * 0.24 * len, ring = len > 240 * k && rnd() < 0.7 ? 1 + Math.floor(rnd() * steps) : 0;
-    let prev = a;
-    for (let s = 1; s <= steps; s++) {
-      const fr = s / (steps + 1), [jx, jy] = gauss();
-      const x = X[a] + dx * fr - (dy / len) * bow * Math.sin(Math.PI * fr) + jx * 5 * k, y = Y[a] + dy * fr + (dx / len) * bow * Math.sin(Math.PI * fr) + jy * 5 * k;
-      if (inZone(x, y, 4 * k)) continue;
-      const i = add(x, y, s === ring ? 1 : 0.3 + 0.55 * rnd(), -1);
-      up.push(i); grid.put(i);
-      if (s === ring) hubs.push(i);
-      link(prev, i); join(prev, i); prev = i;
-    }
-    link(prev, b); join(prev, b);
+  for (const [len, ga, gb] of bridges) {
+    const A = groups[ga], Bg = groups[gb];
+    const from = rnd() < 0.5 ? A : Bg, to = from === A ? Bg : A;
+    const s = facing(to, from.cx, from.cy, 0.55 + 0.2 * rnd()), hb = from.hubs[Math.floor(rnd() * Math.min(2, from.hubs.length))];
+    if (!crosses(hb, s)) link(hb, s);
+    if (len < 150 * k) continue;
+    // a ringed star in the gap, tied to a few stars on each side
+    const a0 = facing(A, Bg.cx, Bg.cy, 0.9), b0 = facing(Bg, A.cx, A.cy, 0.9), t = 0.4 + 0.2 * rnd(), off = (rnd() - 0.5) * 0.3 * len;
+    const nx = -(Y[b0] - Y[a0]) / len, ny = (X[b0] - X[a0]) / len;
+    const x = X[a0] + (X[b0] - X[a0]) * t + nx * off, y = Y[a0] + (Y[b0] - Y[a0]) * t + ny * off;
+    if (!onSky(x, y) || inText(x, y, 20) || inNav(x, y) || inZone(x, y, 16 * k) || grid.near(x, y, 1, 24 * k).length) continue;
+    const c = add(x, y, 1, -1);
+    grid.put(c); hubs.push(c);
+    for (const g of [A, Bg]) for (let q = 1 + Math.floor(rnd() * 3); q > 0; q--) { const j = facing(g, x, y, 0.5 + 0.5 * rnd()); if (!crosses(c, j)) link(c, j); }
   }
 
-  // small constellations in the open sky between: five to nine brighter stars each, a short walk with a
-  // branch now and then, tied to the nearest star when one is close
-  const nMini = Math.max(3, Math.min(22, Math.round((AW * AH) / 95000)));
-  for (let q = 0; q < nMini; q++) {
-    let best = null, bs = -1;
-    for (let c = 0; c < 90; c++) {
-      const x = L + rnd() * AW, y = T + rnd() * AH;
-      if (inText(x, y, 30) || inNav(x, y) || inZone(x, y, 40 * k) || Math.hypot(x - lx, y - ly) < ls * 4.5) continue;
-      const hit = grid.near(x, y, 1, 170 * k)[0], s = hit ? hit[0] : 170 * k;
-      if (s > bs) { bs = s; best = [x, y]; }
-    }
-    if (!best || bs < 42 * k) continue;
-    const ids = [add(best[0], best[1], 0.55 + 0.45 * rnd(), -2)];
-    up.push(ids[0]); grid.put(ids[0]);
-    let ang = rnd() * Math.PI * 2;
-    for (let s = 4 + Math.floor(rnd() * 5); s > 0; s--) {
-      const from = rnd() < 0.25 && ids.length > 2 ? ids[Math.floor(rnd() * (ids.length - 1))] : ids[ids.length - 1];
-      ang += (rnd() - 0.5) * 1.9;
-      const step = (22 + rnd() * 28) * k, x = X[from] + Math.cos(ang) * step, y = Y[from] + Math.sin(ang) * step;
-      if (inText(x, y, 10) || inNav(x, y) || !onSky(x, y) || inZone(x, y, 6 * k)) continue;
-      const i = add(x, y, 0.3 + 0.7 * Math.pow(rnd(), 1.5), -2);
-      if (crosses(from, i)) { X.pop(); Y.pop(); M.pop(); grp.pop(); continue; }
-      up.push(i); grid.put(i); ids.push(i);
-      link(from, i); join(from, i);
-    }
-    const tie = grid.near(X[ids[0]], Y[ids[0]], 1, 150 * k, (j) => grp[j] !== -2 && grp[j] !== 0)[0];
-    if (tie && !crosses(ids[0], tie[1])) { link(ids[0], tie[1]); join(ids[0], tie[1]); }
-  }
-
-  // Leadership: dimmer stars, no links, behind the fence's glow
-  const ldr = lX.map((x, q) => add(x, lY[q], lM[q], 0));
+  // The fenced stars last: dimmer, no links, behind their glows
+  const fenced = fences.map((q, fi) => q.fX.map((x, m) => add(x, q.fY[m], q.fM[m], fi === 0 ? 0 : -4)));
 
   // when each link lights: its distance along the links from the start, spread over the draw so the front
   // moves quickly at first and eases out at the end
@@ -2027,13 +2057,16 @@ function landGen(st, [L, T, R, B]) {
     const a = ea[e], b = eb[e], l = Math.hypot(X[a] - X[b], Y[a] - Y[b]);
     adj[a].push(b, l); adj[b].push(a, l); deg[a]++; deg[b]++;
   }
-  const far = new Float64Array(N).fill(Infinity), root = groups[order.find((gi) => groups[gi - 1].ids.length) - 1].hub;
+  // the light starts at the constellation nearest the middle of the sky that is not under the words
+  const mid = [L + AW * 0.5, T + AH * 0.45], toMid = (g) => Math.hypot(g.cx - mid[0], g.cy - mid[1]) * (inText(g.cx, g.cy, 60) ? 3 : 1) * (g.f < 0.55 ? 1.5 : 1) * (g.gi === 1 ? 4 : 1);
+  const root = [...groups].sort((a, b) => toMid(a) - toMid(b))[0].hub;
+  const far = new Float64Array(N).fill(Infinity);
   const reach = (src, d0) => {             // Dijkstra on a small binary heap
     far[src] = d0;
-    const H = [[d0, src]];
-    const pop = () => { const top = H[0], last = H.pop(); if (H.length) { H[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return top; };
-    const push = (x) => { H.push(x); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
-    while (H.length) {
+    const Hp = [[d0, src]];
+    const pop = () => { const top = Hp[0], last = Hp.pop(); if (Hp.length) { Hp[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < Hp.length && Hp[l][0] < Hp[m][0]) m = l; if (r < Hp.length && Hp[r][0] < Hp[m][0]) m = r; if (m === i) break; [Hp[i], Hp[m]] = [Hp[m], Hp[i]]; i = m; } } return top; };
+    const push = (x) => { Hp.push(x); let i = Hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (Hp[p][0] <= Hp[i][0]) break; [Hp[i], Hp[p]] = [Hp[p], Hp[i]]; i = p; } };
+    while (Hp.length) {
       const [d, u] = pop();
       if (d > far[u]) continue;
       const A = adj[u];
@@ -2050,7 +2083,7 @@ function landGen(st, [L, T, R, B]) {
   let maxFar = 0;
   for (let i = 0; i < N; i++) if (deg[i] && far[i] > maxFar) maxFar = far[i];
   const T0 = 0.05, D = LAND.END - 0.1 - LAND.GROW - T0;
-  const when = (d) => T0 + D * (1 - Math.pow(1 - Math.min(1, d / maxFar), 1 / 2.2));
+  const when = (d) => T0 + D * (1 - Math.pow(1 - Math.min(1, d / maxFar), 1 / 1.55));
   const E = ea.map((a, e) => { const b = eb[e], near = far[a] <= far[b]; return [when(Math.min(far[a], far[b])), near ? a : b, near ? b : a]; }).sort((p, q) => p[0] - q[0]);
   const ne = E.length, Et = new Float32Array(ne), Ea = new Int32Array(ne), Eb = new Int32Array(ne);
   E.forEach(([t, a, b], q) => { Et[q] = t; Ea[q] = a; Eb[q] = b; });
@@ -2059,30 +2092,33 @@ function landGen(st, [L, T, R, B]) {
   const r = new Float32Array(N), a = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const lg = Math.log2(1 + deg[i]);
-    r[i] = (0.34 + 0.2 * lg + 0.3 * M[i]) * k;
+    r[i] = (0.34 + 0.2 * Math.min(lg, 5.2) + 0.3 * M[i]) * k;
     a[i] = Math.min(1, 0.1 + 0.09 * lg + 0.22 * M[i]);
-    if (grp[i] === 0) { r[i] = (0.46 + 0.42 * M[i]) * k; a[i] = Math.min(1, 0.45 + 0.55 * M[i]); }
+    if (grp[i] === 0 || grp[i] === -4) { r[i] = (0.46 + 0.42 * M[i]) * k; a[i] = Math.min(1, 0.45 + 0.55 * M[i]); }
   }
   const isHub = new Uint8Array(N);
   for (const i of hubs) isHub[i] = 1;
 
   // the names, biggest constellation first (landTags places as many as fit), each fading in as the light
   // reaches its hub; the places to try, round the constellation's edge
-  const tagSpec = groups.filter((g) => g.ids.length).map((g, q) => {
+  const named = [...groups].sort((p, q) => q.ids.length - p.ids.length);
+  const tagSpec = named.map((g, q) => {
     const xs = g.ids.map((i) => X[i]).sort((p, s) => p - s), ys = g.ids.map((i) => Y[i]).sort((p, s) => p - s);
     const pc = (v, fr) => v[Math.floor(fr * (v.length - 1))];
-    const cx = C[g.gi][0], my = C[g.gi][1], top = pc(ys, 0.05) - 10 * k, below = pc(ys, 0.95) + 20 * k, lx2 = pc(xs, 0.05) - 12 * k, rx = pc(xs, 0.95) + 12 * k;
-    const top2 = pc(ys, 0.2), bot2 = pc(ys, 0.8) + 10 * k;
+    const cx = Math.max(40, Math.min(w - 40, g.cx)), my = Math.max(pc(ys, 0.3), g.cy), top = pc(ys, 0.05) - 10 * k, below = pc(ys, 0.95) + 20 * k, lx2 = pc(xs, 0.05) - 12 * k, rx = pc(xs, 0.95) + 12 * k;
+    const top2 = pc(ys, 0.2), bot2 = pc(ys, 0.8) + 10 * k, nm = LAND_NAMES[q % LAND_NAMES.length];
     return {
       gi: g.gi,
-      text: `${LAND_NAMES[q][0]}  ${LAND_NAMES[q][1]}`,
+      text: `${nm[0]}  ${nm[1]}`,
       t: Math.min(LAND.END - 0.55, when(far[g.hub]) + 0.25),
       cands: [[cx, top, 'center'], [cx, below, 'center'], [rx, my, 'left'], [lx2, my, 'right'], [rx, top, 'left'], [lx2, top, 'right'], [rx, below, 'left'], [lx2, below, 'right'],
         [rx, top2, 'left'], [lx2, top2, 'right'], [rx, bot2, 'left'], [lx2, bot2, 'right'], [cx, top - 14 * k, 'center'], [cx, below + 14 * k, 'center']],
     };
   });
 
-  return { X: Float32Array.from(X), Y: Float32Array.from(Y), N, r, a, grp: Int8Array.from(grp), isHub, root, ldr, E: { t: Et, a: Ea, b: Eb, n: ne }, heads: new Float32Array(ne * 2), tagSpec, fenceAt, glow: Z[1], n };
+  const F = fences.map((q, fi) => ({ ids: fenced[fi], at: q.at, label: q.label, col: q.col, glow: q.glow, gcx: q.gcx, gcy: q.gcy, gR: q.gR, zone: Z[fi * 2] }));
+  LAND_FENCE.gen = landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences: F });
+  return { X: Float32Array.from(X), Y: Float32Array.from(Y), N, r, a, grp: Int8Array.from(grp), isHub, root, ldr: fenced[0], fences: F, E: { t: Et, a: Ea, b: Eb, n: ne }, heads: new Float32Array(ne * 2), tagSpec, fenceAt: F[0].at, glow: F[0].glow, n };
 }
 
 // Where the names go, once a sky is made and again when the fonts are in: the fence's name at the place
@@ -2094,13 +2130,15 @@ function landTags(st) {
   const placed = st.keep.slice();
   const inside = (b) => b.x >= 2 && b.y >= 2 && b.x + b.w <= st.w - 2 && b.y + b.h <= st.h - 2;
   const clear = (b) => placed.every((o) => b.x + b.w + 4 <= o.x || o.x + o.w + 4 <= b.x || b.y + b.h + 3 <= o.y || o.y + o.h + 3 <= b.y);
-  st.fence = tagBox(st, FENCE_LABEL, G.fenceAt);
-  const f = st.fence, fp = 12 * st.k;   // the fence's name keeps a little more room round it, and no name sits on its glow
-  placed.push({ x: f.x - fp, y: f.y - fp, w: f.w + 2 * fp, h: f.h + 2 * fp }, G.glow);
+  // the fences' names keep a little more room round them, and no name sits on their glows
+  st.fences = G.fences.map((F) => Object.assign(tagBox(st, F.label, F.at), { label: F.label, col: F.col }));
+  st.fence = st.fences[0];
+  const fp = 12 * st.k;
+  st.fences.forEach((f, fi) => placed.push({ x: f.x - fp, y: f.y - fp, w: f.w + 2 * fp, h: f.h + 2 * fp }, G.fences[fi].glow));
   // the stars in cells, so each place looks only at the stars round it (out to REACH)
   const CELL = 32, REACH = 64 * st.k, cells = new Map();
   for (let i = 0; i < G.N; i++) {
-    if (G.grp[i] === 0) continue;
+    if (G.grp[i] === 0 || G.grp[i] === -4) continue;
     const q = Math.floor(G.X[i] / CELL) * 4096 + Math.floor(G.Y[i] / CELL);
     let c = cells.get(q);
     if (!c) cells.set(q, (c = []));
@@ -2128,13 +2166,13 @@ function landTags(st) {
           if (gi === sp.gi) { if (d < own) own = d; } else if (d < other) other = d;
         }
       }
-      if (other < Math.max(26 * st.k, own * 1.6)) s += 200;
+      if (other < (st.w < 600 ? Math.max(12 * st.k, own * 1.2) : Math.max(26 * st.k, own * 1.6))) s += 200;
       if (own > 30 * st.k) s += (own - 30 * st.k) * 3;
       const dS = Math.min(scrimDepth(st, b.x, b.y + b.h / 2), scrimDepth(st, b.x + b.w, b.y + b.h / 2));
       if (dS < 0.85) s += 300 + 400 * (0.85 - dS);
       if (s < bs) { bs = s; best = b; }
     });
-    if (best) { placed.push(best); tags.push({ text: sp.text, t: sp.t, b: best }); }
+    if (best && bs < 200) { placed.push(best); tags.push({ text: sp.text, t: sp.t, b: best }); }
   }
   st.tags = tags.sort((p, q) => p.t - q.t);
 }
@@ -2169,19 +2207,11 @@ function landBase(st) {
   g.fillStyle = C.sky;
   g.fillRect(0, 0, st.w, st.h);
   const rnd = seeded(49), n = Math.round((st.w * st.h) / 2300);
-  for (let q = 0; q < n; q++) {
-    const x = rnd() * st.w, y = rnd() * st.h, m = Math.pow(rnd(), 3.2), bright = rnd() < 0.01;
-    g.fillStyle = rgba(C.star, bright ? 0.8 : 0.08 + 0.42 * m);
-    disc(g, x, y, bright ? 1.05 : 0.28 + 0.7 * m);
-  }
-  const glow = densityGlow(st, G.ldr.map((i) => G.X[i]), G.ldr.map((i) => G.Y[i]), 4, false), P = glow.part;
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  g.drawImage(P.small, P.x, P.y, P.w, P.h, P.x * P.q, P.y * P.q, P.w * P.q, P.h * P.q);
-  g.restore();
-  const all = Array.from({ length: G.N }, (_, i) => i);
-  landStarsBy(g, G, all, (i) => G.a[i] * (G.grp[i] === 0 ? 0.3 : 0.8), (i) => G.r[i], C.star);
+  landField(g, st.w, st.h, n, rnd, seeded(7));
+  // each fence's glow, in its own colour
+  st.glowParts = G.fences.map((F) => densityGlow(st, F.ids.map((i) => G.X[i]), F.ids.map((i) => G.Y[i]), 4, false, F.col).part);
+  const all = Array.from({ length: G.N }, (_, i) => i), fenced = (i) => G.grp[i] === 0 || G.grp[i] === -4;
+  landStarsBy(g, G, all, (i) => G.a[i] * (fenced(i) ? 0.3 : 0.8), (i) => G.r[i], C.star);
 }
 
 // Back to the start of the draw: the cache holds the still sky and the first, lit hub.
@@ -2211,9 +2241,9 @@ function landLight(st, dg, ids) {
 }
 
 function landTime() {
-  if (reduced()) return LAND.END;
+  if (reduced()) return landEnd();
   if (!LAND.t0) return 0;
-  return Math.min(LAND.END, (performance.now() - LAND.t0) / 1000);
+  return Math.min(landEnd(), (performance.now() - LAND.t0) / 1000);
 }
 
 function paintLand(t) {
@@ -2236,7 +2266,9 @@ function paintLand(t) {
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(st.done, 0, 0);
+  landFenceGlow(st, g, t);
   g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  landFenceReach(st, g, t);
   // links still growing: one path for the lines, one for the bright points at their heads
   let q = k1, nh = 0;
   if (q < E.n && E.t[q] <= t) {
@@ -2259,7 +2291,7 @@ function paintLand(t) {
     g.fill();
   }
   // the names: the fence's first (always there), then each constellation's as the light reaches it
-  if (st.fence) drawTag(g, st.fence, FENCE_LABEL, rgba(C.priv, 0.7));
+  landFenceName(st, g, t);
   for (const tg of st.tags || []) {
     const f = ease((t - tg.t) / 0.45);
     if (f <= 0) break;
@@ -2274,13 +2306,13 @@ function playLand() {
   if (!LAND.gen) sizeLand();
   if (!LAND.gen) { landed(); return; }
   landReset(LAND.st);
-  if (reduced()) { LAND.t0 = 1; paintLand(LAND.END); landed(); return; }
+  if (reduced()) { LAND.t0 = 1; paintLand(landEnd()); landed(); return; }
   LAND.t0 = performance.now();
   paintLand(0);
   const tick = () => {
     const t = landTime();
     paintLand(t);
-    if (t < LAND.END && route.view === 'home') LAND.raf = requestAnimationFrame(tick);
+    if (t < landEnd() && route.view === 'home') LAND.raf = requestAnimationFrame(tick);
     else landed();
   };
   LAND.raf = requestAnimationFrame(tick);
@@ -2299,51 +2331,36 @@ const BRIEF = {
   items: 4, priv: 0, tokens: 86,
 };
 const CHAT = { pending: null };
-const whoHtml = `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg>Edgewise<span class="faint">· edgewise-scoped</span></p>`;
 
 function answerHtml() {
   const B = BRIEF;
-  return `${whoHtml}
+  return `${askWho()}
     <div class="msg-body">
       <p><code>${B.anchor[0]}</code>, ${esc(B.anchor[1])}, is blocked by two tickets:</p>
       <ul>${B.blockedBy.map(([k, t]) => `<li><code>${k}</code><span>${esc(t)}</span></li>`).join('')}</ul>
       <p>It blocks one: <code>${B.blocks[0][0]}</code>, ${esc(B.blocks[0][1])}.</p>
     </div>
     <div class="cites"><span class="cite-label">From</span>${B.chains.map((c) => `<span class="cite">${esc(c)}</span>`).join('')}</div>
-    <p class="msg-foot"><span>Brief: <b>${B.items} items</b></span><span><b class="zero">${B.priv} private</b></span><span><b>~${B.tokens} tokens</b></span><span>from the crew’s region</span></p>`;
+    <p class="msg-foot"><span>Brief: <b>${B.items} items</b></span><span><b class="zero">${B.priv} private</b></span><span><b>~${B.tokens} tokens</b></span><span>from the crew’s region</span></p>${relateRanHtml()}`;
 }
 
-function chatScroll() {
-  const log = $('#chat-log');
-  log.scrollTop = log.scrollHeight;
-}
 
 function sendQuestion(text) {
-  if (CHAT.pending) { CHAT.pending.innerHTML = answerHtml(); CHAT.pending = null; }
-  $('#chat-empty').hidden = true;
-  const log = $('#chat-log');
-  log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(text)}</li><li class="msg-a">${whoHtml}<div class="msg-body"><span class="msg-wait"><i><b></b></i>Searching the crew’s region</span></div></li>`);
-  CHAT.pending = log.lastElementChild;
-  $('#chat-new').hidden = false;
-  chatScroll();
-  askSky(text);
+  askWithoutEnd();
+  writeSettle();
+  askSend(text);
 }
 
 // The answer arrives as the route draws on the sky.
 function chatTick(t) {
-  if (!CHAT.pending || SKY.state !== 'run' || t < SKY.T.route[0] + 0.5) return;
-  CHAT.pending.innerHTML = answerHtml();
-  CHAT.pending = null;
-  chatScroll();
+  if (askRunTick(t)) return;
+  if (CHAT.kind === 'brief' || WRITE.writing) writeAnswer(t);
 }
 
 function newChat() {
-  CHAT.pending = null;
-  $$('#chat-log > li:not(#chat-empty)').forEach((li) => li.remove());
-  $('#chat-empty').hidden = false;
-  $('#chat-new').hidden = true;
-  restSky();
-  $('#sky-input').focus({ preventScroll: true });
+  askWithoutEnd();
+  WRITE.writing = null;
+  askNew();
 }
 
 function buildChat() {
@@ -2355,6 +2372,8 @@ function buildChat() {
   });
   $('#chat-new').addEventListener('click', newChat);
   $('#how-toggle').addEventListener('click', () => { location.hash = route.compare ? '#ask' : '#ask/compare'; });
+  askBuild();
+  askRunBuild();
 }
 
 // "Compare": the map gives way to the two links side by side. With a question asked, the run
@@ -2366,7 +2385,7 @@ function showHow(how, entering) {
   const b = $('#how-toggle');
   b.setAttribute('aria-pressed', String(how));
   b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
-  $('#stage-title').textContent = how ? 'Without and with Edgewise' : 'The crew’s region';
+  $('#stage-title').textContent = how ? 'With and without Edgewise' : 'The crew’s region';
   if (how && entering && SKY.state === 'run' && SKY.ready) askSky(SKY.question);
   else skyRepaint();
 }
@@ -2383,41 +2402,59 @@ const DEMO = {
   digest: 'sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e',   // data/demo-v2-graph/README.md
 };
 
+// Connect's one-card stage (connectStage, in the Connect part): declared here, before the first route.
+const CN = { segs: [], at: -1, top: 0, raf: 0, ro: null, bound: false, client: 'http' };
+
 function copyField(text, label) {
   return `<div class="copy"><code title="${esc(text)}">${esc(label || text)}</code><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`;
 }
 
 function renderSettings() {
+  readSky();   // the night sky behind Connect
   const ready = world.ready;
   const size = (scope) => (ready && world.regions[scope] ? fmt(world.regions[scope].set.size) : '…');
   const counts = {};
   if (ready) for (const n of world.nodes) { const k = n.p || 'people'; counts[k] = (counts[k] || 0) + 1; }
   const projects = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   const most = Math.max(1, ...projects.map((p) => p[1]));
-  const add = `claude mcp add --transport http edgewise-scoped ${DEMO.base}/mcp/scoped\nclaude mcp add --transport http edgewise-open ${DEMO.base}/mcp/open`;
   const tools = (list) => `<span class="tools">${list.map((t) => `<span class="${t === 'brief' ? 'b' : ''}">${t}</span>`).join('')}</span>`;
   const people = AGENTS.filter((a) => a.reports !== undefined);
+  const pick = CN.client;
+  const clients = connectClients();
+  const panel = (c) => `<div class="client-panel" data-client="${c.id}"${c.id === pick ? '' : ' hidden'}>
+    <p class="client-what">${c.what}</p>
+    ${c.code ? codeCopy(c.code) : ''}
+    ${c.steps ? `<ol class="steps-list">${c.steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>` : ''}
+    <p class="set-after">${c.after}</p>
+  </div>`;
+  const ask = 'claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"\nclaude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-open"';
+  const run = 'git clone https://github.com/1manideep/edgewise && cd edgewise\nuv venv --python 3.13 && source .venv/bin/activate\nuv pip install -e .\nedgewise demo';
   $('#settings').innerHTML = `
-    <nav class="set-nav" aria-label="Settings">
-      <a href="#settings" data-jump="set-connect">Connect to Claude</a>
+    <nav class="set-nav" aria-label="On this page">
+      <a href="#settings" data-jump="set-run"><span class="set-nn">1</span>Run Edgewise</a>
+      <a href="#settings" data-jump="set-add"><span class="set-nn">2</span>Add it to your agent</a>
+      <a href="#settings" data-jump="set-ask"><span class="set-nn">3</span>Ask, and check the fence</a>
+      <a href="#settings" data-jump="set-agents" class="set-nav-gap">Agents and grants</a>
       <a href="#settings" data-jump="set-store">Your Relate store</a>
-      <a href="#settings" data-jump="set-agents">Agents and grants</a>
     </nav>
     <div class="set-main">
       <header class="set-head">
-        <h1 class="h1">Settings</h1>
-        <p class="lede">Connect Claude to your Edgewise, check the store it serves, and see which agent may read which part of it.</p>
-        <span class="mock">Mockup · nothing here is saved</span>
+        <h1 class="h1">Connect your agents</h1>
+        <p class="lede">Edgewise runs on your machine, next to your Relate file, and your agents reach it over MCP. Three steps, about a minute.</p>
+        <p class="set-honest">This page saves nothing. Every command runs on your machine.</p>
       </header>
 
-      <section class="set-card" id="set-connect" aria-labelledby="set-connect-h">
+      <section class="set-card set-step" id="set-run" aria-labelledby="set-run-h">
+        <span class="step-num" aria-hidden="true">1</span>
         <div class="set-card-head">
-          <h2 class="h2" id="set-connect-h">Connect to Claude</h2>
-          <p><code>edgewise demo</code> serves two MCP links on ${esc(DEMO.base)}. Give your agents the scoped one; the open one is there to compare.</p>
+          <h2 class="h2" id="set-run-h">Run Edgewise</h2>
+          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. The demo builds world v2, an invented team graph, on your machine and refuses it unless its digest matches the recorded one.</p>
         </div>
+        ${codeCopy(run)}
+        <p class="set-after">From a fresh clone this took 1 min 08 s on an M2 laptop until both links answered. Later starts take 5 s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
         <div class="links">
           <div class="link-card is-scoped">
-            <h3>edgewise-scoped <span class="chip chip-scoped">for agents</span></h3>
+            <h3>edgewise-scoped <span class="chip chip-scoped">give this to agents</span></h3>
             <p>The crew’s region, ${size('v2-crew')} items. Never Leadership.</p>
             ${copyField(DEMO.base + '/mcp/scoped')}
           </div>
@@ -2427,19 +2464,45 @@ function renderSettings() {
             ${copyField(DEMO.base + '/mcp/open')}
           </div>
         </div>
-        <h3 class="set-sub">Claude Code</h3>
-        <div class="code-copy"><div class="code">${esc(add)}</div><button class="copy-btn" type="button" data-copy="${esc(add)}">Copy</button></div>
-        <p class="muted" style="font-size:13.5px">Then ask: “Using edgewise-scoped, which tickets is QRY-49 blocked by?” <code>claude mcp list</code> shows what is added.</p>
-        <h3 class="set-sub">Claude desktop and claude.ai</h3>
-        <ol class="steps-list">
-          <li><span>Serve Edgewise at an address the internet can reach. Claude desktop and claude.ai call custom connectors from Anthropic’s side, so <code>127.0.0.1</code> will not do.</span></li>
-          <li><span>In Claude, open <b>Settings</b>, then <b>Connectors</b>, and choose <b>Add custom connector</b>.</span></li>
-          <li><span>Name it <code>edgewise-scoped</code> and paste the link’s address, ending in <code>/mcp/scoped</code>.</span></li>
-        </ol>
-        <div class="form-grid">
-          <label class="field"><span>Public address of the scoped link</span><input type="url" placeholder="https://edgewise.example.com/mcp/scoped" autocomplete="off"></label>
-          <label class="field"><span>Access token</span><input type="password" placeholder="Paste a grant token" autocomplete="off"></label>
+      </section>
+
+      <section class="set-card set-step" id="set-add" aria-labelledby="set-add-h">
+        <span class="step-num" aria-hidden="true">2</span>
+        <div class="set-card-head set-head-row">
+          <div><h2 class="h2" id="set-add-h">Add it to your agent</h2><p>Pick how your agent should read the graph.</p></div>
+          <label class="client-pick"><span class="sr">Your agent</span><select class="select" id="cn-client">${clients.map((c) => `<option value="${c.id}"${c.id === pick ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
         </div>
+        ${clients.map(panel).join('')}
+      </section>
+
+      <section class="set-card set-step" id="set-ask" aria-labelledby="set-ask-h">
+        <span class="step-num" aria-hidden="true">3</span>
+        <div class="set-card-head">
+          <h2 class="h2" id="set-ask-h">Ask, and check the fence</h2>
+          <p>Ask both links the same question.</p>
+        </div>
+        ${codeCopy(ask)}
+        <ul class="expect" aria-label="What you should see">
+          <li class="ok"><svg aria-hidden="true"><use href="#i-yes"/></svg><span><code>edgewise-scoped</code> answers <b>QRY-112</b> and <b>TLY-7</b>.</span></li>
+          <li class="leak"><svg aria-hidden="true"><use href="#i-no"/></svg><span><code>edgewise-open</code> adds <b>LDR-13</b>, a ticket of the private Leadership project.</span></li>
+        </ul>
+        <p class="set-after">Each walk shows live on the demo’s Walks screen at <code>${esc(DEMO.base)}</code>. No terminal at hand? <a href="#ask">Play the recorded run</a>.</p>
+      </section>
+
+      <section class="set-card" id="set-agents" aria-labelledby="set-agents-h">
+        <div class="set-card-head">
+          <h2 class="h2" id="set-agents-h">Agents and grants</h2>
+          <p>Who may read which region, with which tools. Read only here: grants are issued from the command line.</p>
+        </div>
+        <div class="scroll"><table class="table grants">
+          <thead><tr><th>Agent</th><th>Region</th><th class="r">Items</th><th>Tools</th><th>Link or expiry</th></tr></thead>
+          <tbody>
+            <tr><td><strong>demo-scoped</strong><div class="muted">the scoped link</div></td><td><code>v2-crew</code></td><td class="r">${size('v2-crew')}</td><td>${tools(AGENTS[1].tools)}</td><td><code>/mcp/scoped</code></td></tr>
+            <tr><td><strong>demo</strong><div class="muted">the open link</div></td><td><code>v2-open</code>, the whole world</td><td class="r">${ready ? fmt(world.nodes.length) : '…'}</td><td>${tools(AGENTS[0].tools)}</td><td><code>/mcp/open</code></td></tr>
+            ${people.map((a) => `<tr><td><strong>${esc(a.name)}</strong><div class="muted">${esc(a.role)}${a.reports ? `, reports to ${esc(a.reports)}` : ''}</div></td><td><code>${esc(a.scope)}</code></td><td class="r">${size(a.scope)}</td><td>${tools(a.tools)}</td><td>expires ${esc(a.expires)}</td></tr>`).join('')}
+          </tbody>
+        </table></div>
+        <p class="muted" style="font-size:13.5px">The crew’s three agents come from the crew example’s import (<code>examples/crew-org-chart</code>).</p>
       </section>
 
       <section class="set-card" id="set-store" aria-labelledby="set-store-h">
@@ -2459,28 +2522,13 @@ function renderSettings() {
         </div>
         <ul class="proj" aria-label="Items per project">${projects.map(([k, n]) => {
           const priv = k === 'Project:LDR';
-          const name = k === 'people' ? 'People' : `${keyOf(k)} · ${world.byId.get(k)?.t || ''}`;
-          return `<li class="${priv ? 'is-private' : ''}"><span>${esc(name)}${priv ? ' · private' : ''}</span><span class="bar"><i style="width:${pct(n, most)}%"></i></span><b>${fmt(n)}</b></li>`;
+          const name = k === 'people' ? 'People' : `${world.byId.get(k)?.t || ''}`;   // the key in its own quiet mono
+          return `<li class="${priv ? 'is-private' : ''}"><span>${k === 'people' ? '' : `<code class="proj-k">${esc(keyOf(k))}</code>`}${esc(name)}${priv ? ', private' : ''}</span><span class="bar"><i style="width:${pct(n, most)}%"></i></span><b>${fmt(n)}</b></li>`;
         }).join('')}</ul>
         <p class="muted" style="font-size:13.5px">Rebuild it with <code>edgewise demo generate --world v2</code>; it prints the same digest.</p>
       </section>
-
-      <section class="set-card" id="set-agents" aria-labelledby="set-agents-h">
-        <div class="set-card-head">
-          <h2 class="h2" id="set-agents-h">Agents and grants</h2>
-          <p>Who may read which region, with which tools. Read only here: grants are issued from the command line.</p>
-        </div>
-        <div class="scroll"><table class="table grants">
-          <thead><tr><th>Agent</th><th>Region</th><th class="r">Items</th><th>Tools</th><th>Link or expiry</th></tr></thead>
-          <tbody>
-            <tr><td><strong>demo-scoped</strong><div class="muted">the scoped link</div></td><td><code>v2-crew</code></td><td class="r">${size('v2-crew')}</td><td>${tools(AGENTS[1].tools)}</td><td><code>/mcp/scoped</code></td></tr>
-            <tr><td><strong>demo</strong><div class="muted">the open link</div></td><td><code>v2-open</code>, the whole world</td><td class="r">${ready ? fmt(world.nodes.length) : '…'}</td><td>${tools(AGENTS[0].tools)}</td><td><code>/mcp/open</code></td></tr>
-            ${people.map((a) => `<tr><td><strong>${esc(a.name)}</strong><div class="muted">${esc(a.role)}${a.reports ? `, reports to ${esc(a.reports)}` : ''}</div></td><td><code>${esc(a.scope)}</code></td><td class="r">${size(a.scope)}</td><td>${tools(a.tools)}</td><td>expires ${esc(a.expires)}</td></tr>`).join('')}
-          </tbody>
-        </table></div>
-        <p class="muted" style="font-size:13.5px">The crew’s three agents come from the crew example’s import (<code>examples/crew-org-chart</code>).</p>
-      </section>
     </div>`;
+  connectStage();   // one card at a time
 }
 
 document.addEventListener('click', (e) => {
@@ -2490,7 +2538,7 @@ document.addEventListener('click', (e) => {
     try { navigator.clipboard.writeText(b.dataset.copy).then(done, () => {}); } catch { /* no clipboard: nothing to do */ }
   }
   const j = e.target.closest('[data-jump]');
-  if (j) { e.preventDefault(); document.getElementById(j.dataset.jump).scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' }); }
+  if (j) { e.preventDefault(); if (!connectJump(j.dataset.jump)) document.getElementById(j.dataset.jump).scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' }); }
 });
 
 /* ==================================================================================================
@@ -2520,6 +2568,7 @@ function buildVideo() {
 // The field stars: two seeded tiles, 1031 and 677 px, drawn once per pixel density and laid over each
 // other as the page's background, sparser than the landing's so the words come first.
 const READ = { dpr: 0, fig: null, tree: null };
+const READ_FENCE = FENCE_LABEL;   // the figure's fence name
 function readSky() {
   const dpr = canvasDpr();
   if (READ.dpr === dpr) return;
@@ -2531,16 +2580,15 @@ function readSky() {
     const g = c.getContext('2d');
     g.scale(dpr, dpr);
     const rnd = seeded(seed), n = Math.round((size * size) / per);
-    for (let k = 0; k < n; k++) {
-      const x = rnd() * size, y = rnd() * size, m = Math.pow(rnd(), 3.4), bright = rnd() < 0.012;
-      g.fillStyle = rgba(SKY.c.star, bright ? 0.72 : 0.07 + 0.4 * m);
-      disc(g, x, y, bright ? 0.95 : 0.26 + 0.66 * m);
-    }
+    starTile(g, size, n, rnd, seeded(seed + 1));
     return c.toDataURL('image/png');
   };
   const v = $('#view-how').style;
   v.backgroundImage = `url(${tile(1031, 5600, 71)}), url(${tile(677, 9800, 113)})`;
   v.backgroundSize = '1031px 1031px, 677px 677px';
+  // Connect (#settings) sits on the same night sky, the same stars, in both themes
+  const set = $('#view-settings').style;
+  set.backgroundImage = v.backgroundImage; set.backgroundSize = v.backgroundSize;
 }
 
 // The figure: the region, still. Its stars, its links (a spanning tree of its own links), its hubs ringed, and Leadership apart behind the fence's glow.
@@ -2613,10 +2661,10 @@ function readFig() {
   // the fence's name, only where it sits on open sky: never across the region's own stars
   const cands = [[b.x, b.top - 6, 'center'], [b.x, b.bottom + 14, 'center'], [b.x + half, mid, 'left'], [b.x - half, mid, 'right']];
   const under = (q) => { let n = 0; for (let i = 0; i < d.N; i++) if (d.inRegion[i] && st.X[i] >= q.x && st.X[i] <= q.x + q.w && st.Y[i] >= q.y && st.Y[i] <= q.y + q.h) n++; return n; };
-  const spot = cands.find((c) => { const q = skyLabel(st, g, FENCE_LABEL, [c], '', 500, true, true); return q && under(q) <= 2; });
-  if (spot) skyLabel(st, g, FENCE_LABEL, [spot], rgba(C.priv, 0.72), 500, true);
+  const spot = cands.find((c) => { const q = skyLabel(st, g, READ_FENCE, [c], '', 500, true, true); return q && under(q) <= 2; });
+  if (spot) skyLabel(st, g, READ_FENCE, [spot], rgba(C.priv, 0.72), 500, true);
   box.setAttribute('aria-label', `World v2 as a night sky: the crew’s region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
-  $('#read-cap').innerHTML = `World v2. Lit, the crew’s region: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
+  $('#read-cap').innerHTML = `World v2. Lit, <span class="tone-region">the crew’s region</span>: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
 }
 
 function buildRead() {
@@ -2635,7 +2683,7 @@ function showRead() {
    reading page has faded in. With reduced motion it does not play by itself; "Play the intro" plays it when asked.
    ================================================================================================== */
 
-const CRAWL = { on: false, leaving: false, seen: false, t0: 0, OUT: 29, KEY: 'edgewise-crawl-seen' };
+const CRAWL = { on: false, leaving: false, seen: false, t0: 0, OUT: 28.5, KEY: 'edgewise-crawl-seen' };
 function crawlSeen() {
   if (CRAWL.seen) return true;
   try { return sessionStorage.getItem(CRAWL.KEY) === '1'; } catch { return false; }
@@ -2686,6 +2734,508 @@ function buildCrawl() {
   btn.addEventListener('click', () => { startCrawl(); label(); });
 }
 
+/* Crew ==========================================================================================
+   Crew (#crew): granted against used, on the sky. Everything is read from data/world.json: each
+   agent's region (stored), the receipts of the crew example (what each agent was shown), and the
+   narrower region, worked out here from the narrower scope the ratchet proposes (README, "Granted
+   against used": quinn 958 to 416, mira 1,055 to 347). The page checks its own count against those
+   numbers before it shows one.
+   ================================================================================================== */
+
+// The ratchet's narrower scopes (README: edgewise ratchet --since 30d), as region rules.
+const NARROWER = {
+  quinn: { starts: ['Project:QRY'], depth: 2, rels: { IN_PROJECT: 'in', FIXES: 'in' }, labels: ['Project', 'Ticket', 'Commit'], expect: 416,
+    changes: 'Drop the label Decision, stop following DECIDED_IN and DUPLICATES, start only from Exports and reports.' },
+  mira: { starts: ['Project:TLY'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', CITES: 'out' }, labels: ['Project', 'Ticket', 'Decision', 'Doc'], expect: 347,
+    changes: 'Stop following SUPERSEDES, start only from Billing, depth 3 to 2.' },
+};
+const EXCLUDE = { starts: ['Project:LDR'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', FIXES: 'in' } };
+const DRIFT_CYPHER = "MATCH (r:Role)-[:MAY_USE_TOOL]->(t:Tool)\nWHERE NOT EXISTS {\n  MATCH (w:Walk {agent: r.agent})-[:STEP]->(:Step {tool: t.name})\n  WHERE w.grant IN r.tokens }\nRETURN r.name AS role, collect(t.name) AS granted_never_called";
+
+const CREW = { agent: 'quinn', p: 0, from: 0, to: 0, t0: 0, raf: 0, st: null, built: false, cache: {} };
+
+const CREW_VIEW = `
+<div class="frame ask-view crew-view" id="view-crew" data-view="crew" hidden>
+  <div class="board">
+    <header class="site-top app-top">
+      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="#ask" data-nav="ask">Ask</a>
+        <a href="#crew" data-nav="crew">Crew</a>
+        <a href="#how" data-nav="how">How it works</a>
+        <a href="#settings" data-nav="settings">Connect</a>
+      </nav>
+    </header>
+    <div class="ask-grid">
+      <section class="crew-side" aria-labelledby="crew-title">
+        <div class="chat-head">
+          <div>
+            <h1 class="chat-title" id="crew-title">Granted against used</h1>
+            <p class="chat-sub"><span>What each agent may read, set against what it read.</span></p>
+          </div>
+        </div>
+        <div class="crew-body" id="crew-body"></div>
+      </section>
+      <section class="stage sky crew-stage" aria-label="The agent's region on the sky">
+        <div class="stage-bar">
+          <h2 class="stage-title" id="crew-stage-title">quinn’s region</h2>
+          <div class="sky-tools crew-tools"><div class="crew-agents" id="crew-agents"></div></div>
+        </div>
+        <div class="stage-map crew-map">
+          <canvas id="crew-canvas" role="img"></canvas>
+          <div class="stage-cap" aria-hidden="true">
+            <span id="crew-count"></span>
+            <span class="stage-legend"><span><i class="k-granted"></i>granted</span><span><i class="k-used"></i>used</span><span><i class="k-read"></i>read</span><span><i class="k-fence"></i>the fence</span></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>`;
+
+// Put the Crew link after Ask in every site nav, and the view before Settings.
+function crewMount() {
+  for (const a of $$('nav.site-nav a[href="#ask"]')) {
+    a.insertAdjacentHTML('afterend', a.dataset.nav ? '<a href="#crew" data-nav="crew">Crew</a>' : '<a class="hide-s" href="#crew">Crew</a>');
+  }
+  $('#view-settings').insertAdjacentHTML('beforebegin', CREW_VIEW.trim());
+}
+
+// The router's hook: show or hide the view, and draw it when shown.
+function crewRoute() {
+  $('#view-crew').hidden = route.view !== 'crew';
+  if (route.view === 'crew') renderCrew();
+}
+
+// The region a scope's rules reach: breadth first from its starts, by link direction and label.
+
+function reachSet({ starts, depth, rels, labels }, skip) {
+  const keep = labels ? new Set(labels) : null;
+  const seen = new Set(starts);
+  let front = [...starts];
+  for (let k = 0; k < depth; k++) {
+    const next = [];
+    for (const u of front) {
+      const cand = [];
+      for (const [t, v] of world.out.get(u) || []) if (rels[t] === 'out' || rels[t] === 'both') cand.push(v);
+      for (const [t, v] of world.into.get(u) || []) if (rels[t] === 'in' || rels[t] === 'both') cand.push(v);
+      for (const v of cand) {
+        if (seen.has(v) || (skip && skip.has(v)) || (keep && !keep.has(world.byId.get(v).l))) continue;
+        seen.add(v); next.push(v);
+      }
+    }
+    front = next;
+  }
+  return seen;
+}
+
+// What one agent was shown and cited, from its receipts.
+function crewData(agent) {
+  if (CREW.cache[agent]) return CREW.cache[agent];
+  const rc = world.receipts.filter((r) => r.agent === agent);
+  const read = new Set(), cited = new Set(), links = [];
+  let refused = [];
+  for (const r of rc) {
+    if (r.decision === 'DENY') refused.push(r.tool_name);
+    if (r.decision !== 'RESULT' || !r.args) continue;
+    if (r.tool_name === 'answer') r.args.nodes.forEach((n) => cited.add(n));
+    else r.args.nodes.forEach((n) => read.add(n));
+    (r.args.edges || []).forEach((e) => links.push(e));
+  }
+  const region = world.regions[agent].set;
+  let narrow = null;
+  if (NARROWER[agent]) {
+    const out = reachSet(EXCLUDE);
+    narrow = reachSet(NARROWER[agent], out);
+    if (narrow.size !== NARROWER[agent].expect) console.warn(agent, 'narrower region', narrow.size, 'expected', NARROWER[agent].expect);
+  }
+  const drift = DRIFT.find((d) => d.role === agent);
+  return (CREW.cache[agent] = { read, cited, links, refused, region, narrow, drift, keptAll: narrow ? [...read].every((n) => narrow.has(n)) : true });
+}
+
+function crewHtml(agent) {
+  const c = crewData(agent), d = c.drift, R = NARROWER[agent];
+  const done = CREW.to === 1 && R;
+  const granted = done ? c.narrow.size : c.region.size;
+  return `
+    <div class="crew-pair">
+      <div><b data-crew="granted">${fmt(granted)}</b><span>items it may read${done ? `<i class="was">${fmt(c.region.size)}</i>` : ''}</span></div>
+      <div class="used"><b>${fmt(c.read.size)}</b><span>items it was shown, in ${d.calls} calls</span></div>
+    </div>
+    <dl class="crew-rows">
+      <div><dt>Tools it called</dt><dd>${d.tools[0]} of ${d.tools[1]}</dd></div>
+      <div><dt>Kinds of item it saw</dt><dd>${d.labels[0]} of ${d.labels[1]}</dd></div>
+      <div><dt>Links it followed</dt><dd>${d.links[0]} of ${d.links[1]}</dd></div>
+      <div><dt>Calls refused</dt><dd class="${d.denied ? 'bad' : ''}">${d.denied ? `${d.denied}, <code>${esc(c.refused.join(', '))}</code> is not in its grant` : '0'}</dd></div>
+    </dl>
+    <p class="crew-never"><b>Granted, never used</b>${esc(d.never)}</p>
+    <div class="crew-act">
+      ${R ? (done ? `<button class="btn" id="crew-back" type="button">Show the grant it has now</button>` : `<button class="btn btn-primary" id="crew-narrow" type="button">Narrow to what it used</button>`)
+          : `<button class="btn" type="button" disabled>Nothing to narrow</button>`}
+      <p class="crew-out" id="crew-out">${R ? (done ? `<b>${fmt(c.region.size)} to ${fmt(c.narrow.size)} items.</b> All ${c.read.size} it was shown stay inside. ${esc(R.changes)}` : esc(R.changes))
+        : 'The grant already matches what it used.'}</p>
+    </div>
+    <details class="more crew-cypher"><summary>One Cypher statement on the ledger</summary><div class="code">${esc(DRIFT_CYPHER)}</div></details>
+    <p class="crew-foot">From the crew example’s receipts: real calls through the real gate, scripted, no model. The narrower region is worked out here from the ratchet’s narrower scope and matches <code>edgewise ratchet</code>. Nothing is issued from this page.</p>`;
+}
+
+function crewSize() {
+  const st = CREW.st, box = st.box;
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h || !SKY.d) return;
+  st.dpr = canvasDpr(); st.w = w; st.h = h;
+  st.canvas.width = Math.round(w * st.dpr); st.canvas.height = Math.round(h * st.dpr);
+  const V = SKY.VIEW, d = SKY.d;
+  const s = Math.min(w / (V.x1 - V.x0), h / (V.y1 - V.y0));
+  const ox = (w - s * (V.x1 - V.x0)) / 2 - V.x0 * s, oy = (h - s * (V.y1 - V.y0)) / 2 - V.y0 * s;
+  st.k = Math.max(0.62, Math.min(1.25, w / 640));
+  st.X = new Float32Array(d.N); st.Y = new Float32Array(d.N);
+  for (let i = 0; i < d.N; i++) { st.X[i] = ox + d.pos[i][0] * s; st.Y[i] = oy + d.pos[i][1] * s; }
+  st.glow = null;
+  crewPaint();
+}
+
+function crewPaint() {
+  const st = CREW.st;
+  if (!st || !st.X || !world.ready || !SKY.d) return;
+  SKY.c = SKY.c || skyColours();
+  const d = SKY.d, C = SKY.c, g = st.ctx, c = crewData(CREW.agent);
+  const p = CREW.p;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = C.sky; g.fillRect(0, 0, st.canvas.width, st.canvas.height);
+  drawGlow(st, g, 1);
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  st.placed = []; st.areas = [{ lines: [FENCE_LABEL], ...st.glowBox, glow: true }];
+  const ids = world.nodes;
+  crewWash(st, g, c, p);
+  for (let i = 0; i < d.N; i++) {
+    const id = ids[i].id, r = starR(st, i);
+    if (!c.region.has(id)) { g.fillStyle = rgba(C.star, starA(i) * 0.5); disc(g, st.X[i], st.Y[i], r * 0.85); continue; }
+    const leaves = c.narrow && !c.narrow.has(id);
+    const a = Math.min(1, starA(i) + 0.55) * (leaves ? 0.62 : 1);   // the used part's stars stand out
+    const f = leaves ? p : 0;
+    g.fillStyle = rgba(f > 0.5 ? C.star : C.region, a * (1 - f) + starA(i) * 0.5 * f);
+    disc(g, st.X[i], st.Y[i], r * (1 + 0.4 * (1 - f)));
+  }
+  // The region as a chart marks one. No dotted hulls: the granted region is a footprint, an
+  // isophote of its own stars' density (one solid hairline, a faint wash), and the part it used (the
+  // narrower grant the ratchet works out from its receipts) is a brighter footprint inside it.
+  crewFootprints(st, g, c, p);
+  // each project's part of the region, named as an atlas names a constellation; a part the narrower grant drops fades out
+  for (const [proj, idx] of d.projects) {
+    if (proj === 'Project:LDR') continue;
+    const mine = idx.filter((i) => c.region.has(ids[i].id));
+    if (mine.length < 12) continue;
+    const kept = c.narrow ? mine.filter((i) => c.narrow.has(ids[i].id)) : mine;
+    const goes = kept.length < mine.length * 0.2;
+    if (goes && p > 0.5) continue;
+    crewArea(st, mine, proj, rgba(C.region, 0.9 * (goes ? 1 - p : 1)));
+  }
+  // the links it followed, then what it was shown, then what its answer cited
+  const at = (n) => d.index.get(n);
+  g.strokeStyle = rgba(C.walk, 0.9); g.lineWidth = 1.4 * st.k; g.lineCap = 'round';
+  for (const [a, , b] of c.links) { const i = at(a), j = at(b); g.beginPath(); g.moveTo(st.X[i], st.Y[i]); g.lineTo(st.X[j], st.Y[j]); g.stroke(); }
+  const labels = [];
+  for (const n of c.read) {
+    const i = at(n), x = st.X[i], y = st.Y[i], cited = c.cited.has(n);
+    g.fillStyle = cited ? C.route : C.ink; disc(g, x, y, starR(st, i) + 1.1 * st.k);
+    g.strokeStyle = cited ? C.route : rgba(C.ink, 0.9); g.lineWidth = 1.2; ring(g, x, y, starR(st, i) + 5 * st.k);
+    labels.push([cited ? 0 : 1, keyOf(n).length > 18 ? keyOf(n).split('/').pop() : keyOf(n), x, y, cited ? C.route : rgba(C.ink, 0.9)]);
+  }
+  labels.sort((a, b) => a[0] - b[0]).forEach(([, t, x, y, col]) => skyLabel(st, g, t, [[x + 10, y + 4, 'left'], [x - 10, y + 4, 'right'], [x, y - 11, 'center'], [x, y + 19, 'center']], col, 600, true));
+  areaLabels(st, g);
+  const size = c.narrow ? Math.round(c.region.size - (c.region.size - c.narrow.size) * p) : c.region.size;
+  $('#crew-count').textContent = `${CREW.agent}’s region, ${fmt(size)} of ${fmt(d.N)} items`;
+  const big = $('[data-crew=granted]');
+  if (big && CREW.t0) big.textContent = fmt(size);
+}
+
+/* Footprints, the way survey maps and X-ray isophote charts mark a region. Each set of stars
+   becomes a density field (a Gaussian per star, on a grid of a few pixels); the footprint is the level
+   that keeps 95% of the set inside, traced by marching squares into one solid hairline, with a flat wash
+   under it. Cached per agent and canvas size; the narrowing only changes alphas. */
+function crewField(st, list, sigma, keep) {
+  // the grid runs a margin past the canvas on every side, so the field is zero at its border and every contour closes
+  const cs = Math.max(2, 2.6 * st.k), M = Math.ceil(3.5 * sigma), gw = Math.ceil((st.w + 2 * M) / cs) + 2, gh = Math.ceil((st.h + 2 * M) / cs) + 2;
+  const f = new Float32Array(gw * gh), s = sigma / cs, R = Math.ceil(3 * s), k2 = 1 / (2 * s * s);
+  for (const i of list) {
+    const x = (st.X[i] + M) / cs, y = (st.Y[i] + M) / cs, x0 = Math.max(0, Math.floor(x - R)), x1 = Math.min(gw - 1, Math.ceil(x + R));
+    const y0 = Math.max(0, Math.floor(y - R)), y1 = Math.min(gh - 1, Math.ceil(y + R));
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+      const dx = gx - x, dy = gy - y; f[gy * gw + gx] += Math.exp(-(dx * dx + dy * dy) * k2);
+    }
+  }
+  const at = (i) => { const x = Math.round((st.X[i] + M) / cs), y = Math.round((st.Y[i] + M) / cs); return f[Math.min(gh - 1, Math.max(0, y)) * gw + Math.min(gw - 1, Math.max(0, x))]; };
+  const v = list.map(at).sort((a, b) => a - b);
+  const level = Math.max(0.3, v[Math.floor(v.length * 0.05)] * keep);
+  return { f, gw, gh, cs, M, level };
+}
+// The isophote at the field's level: marching squares (linear along each cell edge), the segments chained
+// into closed loops, specks smaller than a few stars dropped, each loop smoothed (Chaikin, twice) so the
+// line reads as a drawn contour, not a staircase. One path for the hairline and the wash (even-odd).
+function crewContour(F, minArea) {
+  const { f, gw, gh, cs, M, level: L } = F, segs = [];
+  for (let y = 0; y < gh - 1; y++) for (let x = 0; x < gw - 1; x++) {
+    const a = f[y * gw + x], b = f[y * gw + x + 1], c = f[(y + 1) * gw + x + 1], d = f[(y + 1) * gw + x];
+    const k = (a >= L ? 8 : 0) | (b >= L ? 4 : 0) | (c >= L ? 2 : 0) | (d >= L ? 1 : 0);
+    if (k === 0 || k === 15) continue;
+    const t = (p, q) => (L - p) / (q - p);
+    const T = [x + t(a, b), y], Rt = [x + 1, y + t(b, c)], B = [x + t(d, c), y + 1], Lf = [x, y + t(a, d)];
+    const seg = (P, Q) => segs.push([P, Q]);
+    switch (k) {
+      case 1: case 14: seg(Lf, B); break;
+      case 2: case 13: seg(B, Rt); break;
+      case 3: case 12: seg(Lf, Rt); break;
+      case 4: case 11: seg(T, Rt); break;
+      case 6: case 9: seg(T, B); break;
+      case 7: case 8: seg(Lf, T); break;
+      case 5: if ((a + b + c + d) / 4 >= L) { seg(Lf, T); seg(B, Rt); } else { seg(Lf, B); seg(T, Rt); } break;
+      case 10: if ((a + b + c + d) / 4 >= L) { seg(T, Rt); seg(Lf, B); } else { seg(Lf, T); seg(B, Rt); } break;
+    }
+  }
+  const key = (P) => `${Math.round(P[0] * 1000)},${Math.round(P[1] * 1000)}`;
+  const ends = new Map();
+  segs.forEach((S, i) => { for (const P of S) { const k = key(P); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(i); } });
+  const used = new Uint8Array(segs.length), loops = [];
+  for (let i = 0; i < segs.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const loop = [segs[i][0], segs[i][1]];
+    for (;;) {
+      const tail = loop[loop.length - 1], next = (ends.get(key(tail)) || []).find((j) => !used[j]);
+      if (next === undefined) break;
+      used[next] = 1;
+      const S = segs[next];
+      loop.push(key(S[0]) === key(tail) ? S[1] : S[0]);
+    }
+    loops.push(loop.map(([x, y]) => [x * cs - M, y * cs - M]));
+  }
+  const area = (P) => { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
+  const chaikin = (P) => { const out = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } return out; };
+  const path = new Path2D(), kept = [];
+  let top = null, bottom = null, left = null, right = null;
+  for (let P of loops) {
+    if (P.length < 4 || area(P) < minArea) continue;
+    P = chaikin(chaikin(P));
+    kept.push(P);
+    path.moveTo(P[0][0], P[0][1]);
+    for (let i = 1; i < P.length; i++) path.lineTo(P[i][0], P[i][1]);
+    path.closePath();
+    for (const q of P) { if (!top || q[1] < top[1]) top = q; if (!bottom || q[1] > bottom[1]) bottom = q; if (!left || q[0] < left[0]) left = q; if (!right || q[0] > right[0]) right = q; }
+  }
+  return { path, loops: kept, top, bottom, left, right };
+}
+function crewFoot(st, c) {
+  const key = `${CREW.agent} ${st.w}x${st.h}`;
+  if (CREW.foot && CREW.foot.key === key) return CREW.foot;
+  const d = SKY.d, ids = world.nodes, specks = Math.PI * (11 * st.k) ** 2;
+  const list = (set) => { const out = []; for (let i = 0; i < d.N; i++) if (set.has(ids[i].id)) out.push(i); return out; };
+  // granted: a wider kernel and a lower level, so its line runs outside the used one, like nested isophotes
+  const mk = (set, sig, keep) => crewContour(crewField(st, list(set), sig * st.k, keep), specks);
+  const granted = mk(c.region, 13, 0.42), used = c.narrow ? mk(new Set([...c.narrow].filter((n) => c.region.has(n))), 9.5, 0.6) : null;
+  return (CREW.foot = { key, granted, used });
+}
+function crewWash(st, g, c, p) {
+  const F = crewFoot(st, c), R = SKY.c.region;
+  if (!F.used || p < 1) { g.fillStyle = rgba(R, 0.055 * (F.used ? 1 - p : 1)); g.fill(F.granted.path, 'evenodd'); }
+  if (F.used) { g.fillStyle = rgba(R, 0.13); g.fill(F.used.path, 'evenodd'); }
+}
+function crewFootprints(st, g, c, p) {
+  const F = crewFoot(st, c), C = SKY.c, n = (set) => fmt(set.size);
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  const ga = F.used ? 1 - p : 1;
+  if (ga > 0.01) { g.strokeStyle = rgba(C.region, 0.62 * ga); g.lineWidth = 1; g.stroke(F.granted.path); }
+  if (F.used) { g.strokeStyle = rgba(C.ink, 0.86); g.lineWidth = 1.35; g.stroke(F.used.path); }
+  g.restore();
+  // each footprint named at its edge, on a short leader, as a survey map names its fields: its top, else
+  // its bottom, else a side, whichever is on the canvas and clear of the names already placed
+  const tag = (o, order, text, col) => {
+    for (const side of order) {
+      const pt = o[side];
+      if (!pt) continue;
+      const [x, y] = pt, L = 12 * st.k, sz = Math.round(Math.max(9.5, 10.5 * st.k));
+      const at = { top: [x, y - L - 3, 'center'], bottom: [x, y + L + sz, 'center'], left: [x - L, y + sz / 2 - 1, 'right'], right: [x + L, y + sz / 2 - 1, 'left'] }[side];
+      const b = skyLabel(st, g, text, [at], col, 600, true);
+      if (!b) continue;
+      g.save(); g.strokeStyle = col; g.lineWidth = 1; g.globalAlpha = 0.7; g.beginPath();
+      if (side === 'top') { g.moveTo(x, y - 2); g.lineTo(x, b.y + b.h - 1); }
+      else if (side === 'bottom') { g.moveTo(x, y + 2); g.lineTo(x, b.y + 1); }
+      else if (side === 'left') { g.moveTo(x - 2, y); g.lineTo(b.x + b.w, y); }
+      else { g.moveTo(x + 2, y); g.lineTo(b.x, y); }
+      g.stroke(); g.restore();
+      return;
+    }
+  };
+  if (ga > 0.5) tag(F.granted, ['top', 'left', 'right', 'bottom'], `granted, ${n(c.region)} items`, rgba(C.region, 0.95 * ga));
+  if (F.used) tag(F.used, ['bottom', 'right', 'left', 'top'], p > 0.5 ? `granted now, ${n(c.narrow)} items` : `used, ${n(c.narrow)} items`, rgba(C.ink, 0.92));
+}
+// A project's name, set above (or below) its own stars, without drawing any outline.
+function crewArea(st, idx, proj, col) {
+  const pts = idx.map((i) => [st.X[i], st.Y[i]]);
+  const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length, cy = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+  const dist = pts.map((q) => Math.hypot(q[0] - cx, q[1] - cy)).sort((a, b) => a - b), cut = dist[Math.floor(dist.length * 0.85)];
+  const core = pts.filter((q) => Math.hypot(q[0] - cx, q[1] - cy) <= cut), pad = 9 * st.k;
+  const top = Math.min(...core.map((q) => q[1])) - pad, bottom = Math.max(...core.map((q) => q[1])) + pad;
+  st.areas.push({ lines: [keyOf(proj), world.byId.get(proj).t], x: cx, top, bottom, col });
+}
+
+function crewAnimate(to) {
+  CREW.from = CREW.p; CREW.to = to; CREW.t0 = performance.now();
+  cancelAnimationFrame(CREW.raf);
+  const tick = () => {
+    const k = reduced() ? 1 : Math.min(1, (performance.now() - CREW.t0) / 1800);
+    CREW.p = CREW.from + (CREW.to - CREW.from) * ease(k);
+    crewPaint();
+    if (k < 1) CREW.raf = requestAnimationFrame(tick); else { CREW.t0 = 0; renderCrewSide(); }
+  };
+  CREW.raf = requestAnimationFrame(tick);
+}
+
+function renderCrewSide() {
+  $('#crew-body').innerHTML = world.ready ? crewHtml(CREW.agent) : '<p class="crew-out">Loading the store…</p>';
+  const b = $('#crew-narrow');
+  if (b) b.addEventListener('click', () => { b.disabled = true; crewAnimate(1); });
+  const back = $('#crew-back');
+  if (back) back.addEventListener('click', () => { back.disabled = true; CREW.to = 0; renderCrewSide(); crewAnimate(0); });
+}
+
+/* The agents as a row of names at the top of Crew, three in view, click to
+   switch. With more agents than that, an arrow at the row's end opens a menu of the rest; the one picked
+   becomes active and takes the row's last place. The row is a tablist (arrow keys, Home and End move and
+   pick), the arrow a menu button (arrow keys, Escape). Names and roles are AGENTS', in the old dropdown's
+   order. */
+const CREW_ROW = { max: 3, row: null };
+function crewAgentList() {
+  return ['quinn', 'mira', 'scout'].map((id) => AGENTS.find((a) => a.id === id)).filter(Boolean);
+}
+function crewRowBoot() {
+  CREW_ROW.row = crewAgentList().slice(0, CREW_ROW.max).map((a) => a.id);
+  if (!CREW_ROW.row.includes(CREW.agent)) CREW_ROW.row[CREW_ROW.max - 1] = CREW.agent;
+  const box = $('#crew-agents');
+  crewRowBuild();
+  box.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-agent]');
+    if (t) { crewPick(t.dataset.agent, t.getAttribute('role') === 'menuitem'); return; }
+    if (e.target.closest('#crew-more-btn')) crewMenu(!crewMenuOpen(), false);
+  });
+  box.addEventListener('keydown', (e) => {
+    const tab = e.target.closest('[role=tab]'), item = e.target.closest('[role=menuitem]');
+    if (tab) {
+      const tabs = $$('[role=tab]', box), k = tabs.indexOf(tab);
+      const to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      crewPick(tabs[(to + tabs.length) % tabs.length].dataset.agent, true);
+    } else if (item) {
+      const items = $$('[role=menuitem]', box), k = items.indexOf(item);
+      const to = { ArrowDown: k + 1, ArrowUp: k - 1, Home: 0, End: items.length - 1 }[e.key];
+      if (e.key === 'Escape') { e.preventDefault(); crewMenu(false, false); $('#crew-more-btn').focus(); }
+      else if (e.key === 'Tab') crewMenu(false, false);
+      else if (to !== undefined) { e.preventDefault(); items[(to + items.length) % items.length].focus(); }
+    } else if (e.target.id === 'crew-more-btn' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault(); crewMenu(true, true);
+    }
+  });
+  document.addEventListener('click', (e) => { if (crewMenuOpen() && !e.target.closest('.crew-more')) crewMenu(false, false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && crewMenuOpen()) { crewMenu(false, false); $('#crew-more-btn').focus(); } });
+  new ResizeObserver(() => crewInk(false)).observe(box);
+}
+function crewRowBuild() {
+  const all = crewAgentList(), rest = all.filter((a) => !CREW_ROW.row.includes(a.id));
+  const name = (a) => `<span class="ct-n">${esc(a.name)}</span><span class="ct-r">${esc(a.role)}</span>`;
+  $('#crew-agents').innerHTML = `
+    <div class="crew-tabs" role="tablist" aria-label="Agent"><i class="crew-ink" aria-hidden="true"></i>${CREW_ROW.row.map((id) => all.find((a) => a.id === id)).map((a) =>
+      `<button class="crew-tab" type="button" role="tab" id="crew-tab-${a.id}" data-agent="${a.id}" aria-controls="crew-body">${name(a)}</button>`).join('')}</div>${rest.length ? `
+    <div class="crew-more">
+      <button class="crew-more-btn" id="crew-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="crew-more-menu" aria-label="More agents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="crew-more-menu" id="crew-more-menu" role="menu" aria-label="More agents" hidden>${rest.map((a) => `<button type="button" role="menuitem" tabindex="-1" data-agent="${a.id}">${name(a)}</button>`).join('')}</div>
+    </div>` : ''}`;
+  $('#crew-body').setAttribute('role', 'tabpanel');
+  crewRowSync();
+  crewInk(false);
+}
+// Mark the active name (selected, and the row's one tab stop) and slide the marker under it.
+function crewRowSync() {
+  for (const t of $$('#crew-agents [role=tab]')) {
+    const on = t.dataset.agent === CREW.agent;
+    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+  }
+  $('#crew-body').setAttribute('aria-labelledby', `crew-tab-${CREW.agent}`);
+}
+function crewInk(animate) {
+  const bar = $('#crew-agents .crew-tabs'), t = $(`#crew-tab-${CREW.agent}`);
+  if (!bar || !t || !t.offsetWidth) return;
+  const ink = bar.querySelector('.crew-ink');
+  bar.classList.toggle('glide', !!animate && !reduced());
+  ink.style.width = `${t.offsetWidth}px`;
+  ink.style.transform = `translateX(${t.offsetLeft}px)`;
+}
+function crewMenuOpen() { const m = $('#crew-more-menu'); return !!m && !m.hidden; }
+function crewMenu(open, focus) {
+  const m = $('#crew-more-menu'), b = $('#crew-more-btn');
+  if (!m) return;
+  m.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  if (open && focus) m.querySelector('[role=menuitem]').focus();
+}
+function crewPick(id, focus) {
+  const fresh = !CREW_ROW.row.includes(id);
+  if (fresh) CREW_ROW.row = [...CREW_ROW.row.slice(0, CREW_ROW.max - 1), id];
+  if (id !== CREW.agent) {
+    cancelAnimationFrame(CREW.raf);
+    CREW.agent = id; CREW.p = 0; CREW.to = 0; CREW.t0 = 0;
+    $('#crew-stage-title').textContent = `${CREW.agent}’s region`;
+    renderCrewSide(); crewPaint();
+  }
+  if (fresh) crewRowBuild(); else { crewRowSync(); crewInk(true); }
+  if (focus) $(`#crew-tab-${id}`).focus();
+}
+
+function renderCrew() {
+  if (!CREW.built) {
+    CREW.built = true;
+    const canvas = $('#crew-canvas');
+    CREW.st = { side: { solo: false }, box: canvas.parentElement, canvas, ctx: canvas.getContext('2d') };
+    new ResizeObserver(crewSize).observe(CREW.st.box);
+    crewRowBoot();
+  }
+  renderCrewSide();
+  crewSize();
+  crewInk(false);
+}
+
+
+crewMount();
+
+/* What Relate did ================================================================================
+   Show Relate doing the work: under the answer, what Relate did for it (the grant, the region as a
+   Cypher template in the same .rl file, the walk); the landing names Relate and the bench; the replay
+   note says plainly what it is. The statement is the README's ("How it uses Relate", query 1); the
+   region id and counts are world.json's and layers.json's.
+   ================================================================================================== */
+
+function relateRanHtml() {
+  const r = world.regions['v2-crew'], d = SKY.d;
+  const walked = d && d.raw.flood.scoped.length;
+  return `<details class="ran" id="relate-ran" open>
+    <summary>How Relate answered it</summary>
+    <ol class="ran-steps">
+      <li><div><b>The grant.</b> Before any read, Ratchet checks that the scoped link’s grant covers <code>brief</code>. It does, and the call leaves a receipt.</div></li>
+      <li><div><b>The region, inside Relate.</b> The crew’s region is stored in the same <code>.rl</code> file as the graph. Every read is a Cypher template joined to it:
+        <div class="code ran-code"><span class="k">MATCH</span> (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
+<span class="k">RETURN</span> n._id <span class="k">AS</span> id, n {.key, .title} <span class="k">AS</span> props</div>
+        <span class="ran-note"><code>$rid</code> is <code>${esc(r ? r.id : 'v2-crew')}</code>: ${r ? fmt(r.set.size) : '3,708'} items. Leadership is not one of them.</span></div></li>
+      <li><div><b>The walk.</b> ${walked ? fmt(walked) : '1,346'} items visited, cheapest link first, none of them private. What came back is the brief above.</div></li>
+    </ol>
+  </details>`;
+}
+
+// Ask only: the landing keeps its own line.
+function relateMount() {
+  $('#view-ask .chat-note').innerHTML = 'Whatever you ask, this replays one recorded run: QRY-49, from the README. To ask your own, <a href="#settings">connect Claude</a>.';
+}
+
+relateMount();
+
 /* ==================================================================================================
    10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings, #app/<screen>
    (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
@@ -2693,16 +3243,19 @@ function buildCrawl() {
 
 const route = { view: 'home', screen: 'overview', compare: false };
 function go() {
+  if (moveGo()) return;
   let h = location.hash.replace(/^#/, '');
   if (h === 'compare' || h === 'ask/how') { history.replaceState(null, '', '#ask/compare'); h = 'ask/compare'; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
   const was = route.view, wasCompare = route.compare;
   route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home';
+  if (h === 'crew') route.view = 'crew';
   route.compare = h === 'ask/compare';
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
   for (const v of ['home', 'how', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
   $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === route.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.documentElement.style.background = route.view === 'home' || route.view === 'how' ? 'var(--sky)' : '';
+  document.documentElement.style.background = route.view === 'home' || route.view === 'how' || route.view === 'ask' ? 'var(--sky)' : '';
+  if (route.view === 'ask') askNight();
   if (route.view === 'home') { if (was !== 'home' || !LAND.t0) playLand(); }
   else { cancelAnimationFrame(LAND.raf); landed(); }
   if (route.view === 'how') { showRead(); if (was !== 'how' && !crawlSeen() && !reduced()) startCrawl(); }
@@ -2713,14 +3266,432 @@ function go() {
   }
   if (route.view === 'settings') renderSettings();
   if (route.view === 'app') { renderScreen(route.screen); $('#screen').focus({ preventScroll: true }); }
+  crewRoute();
   if (was !== route.view || route.view !== 'settings') window.scrollTo(0, 0);
 }
+/* Compare: only the difference is lit. Also holds graphFacts and fenceName, which Ask's solo map uses. */
+// Facts drawn and counted from the data: what each walk reaches, the Leadership items the open walk takes
+// in, and the links the scoped walk meets at the fence and does not follow.
+function graphFacts() {
+  const d = SKY.d, N = d.N;
+  const fence = new Uint8Array(N);
+  d.raw.fence.ids.forEach((i) => { fence[i] = 1; });
+  const reach = {};
+  for (const key of ['open', 'scoped']) {
+    const side = SKY_SIDES.find((s) => s.key === key);
+    const set = new Uint8Array(N);
+    for (const r of d.raw.flood[SKY.doors ? side.walk : side.walkThrough]) set[r[0]] = 1;
+    reach[key] = set;
+  }
+  let cuts = 0, ldr = 0;
+  for (const [a, list] of world.out) for (const [, b] of list) {
+    const i = d.index.get(a), j = d.index.get(b);
+    if ((reach.scoped[i] && !d.inRegion[j]) || (reach.scoped[j] && !d.inRegion[i])) cuts++;
+  }
+  for (let i = 0; i < N; i++) if (reach.open[i] && fence[i]) ldr++;
+  SKY.facts = { fence, reach, cuts, ldr, fenceN: d.raw.fence.ids.length };
+}
+// Without Edgewise there is no fence: the open Compare sky never calls Leadership fenced.
+function openNoFence(st) { return st.side.key === 'open' && !st.side.solo ? ['Leadership  no fence on this side'] : null; }
+function leadershipWalked(w, upto) {
+  let n = 0;
+  for (let k = 0; k < upto; k++) if (SKY.facts.fence[w.rows[k][0]]) n++;
+  return n;
+}
+// One link of Compare's walk: the walk both sides share faint, the walk into Leadership lit.
+function graphLink(g, st, d, C, row) {
+  const u = row[0];
+  g.strokeStyle = d.inRegion[u] ? rgba(C.walk, 0.17) : rgba(C.priv, 0.62);
+  g.lineWidth = (d.inRegion[u] ? 0.7 : 0.9) * st.k;
+}
+// Where the walk meets the fence: a short solid stub with a bar across its end, a closed gate.
+function graphGates(g, st, d, C, w, upto) {
+  g.strokeStyle = rgba(C.priv, 0.85);
+  g.lineWidth = 0.9 * st.k;
+  for (let k = st.drawn; k < upto; k++) {
+    const u = w.rows[k][0];
+    for (const v of d.nb[u]) {
+      if (d.inRegion[v]) continue;
+      const dx = st.X[v] - st.X[u], dy = st.Y[v] - st.Y[u], l = Math.hypot(dx, dy) || 1, s = Math.min(l * 0.3, 20 * st.k) / l;
+      const ex = st.X[u] + dx * s, ey = st.Y[u] + dy * s, nx = -dy / l * 3 * st.k, ny = dx / l * 3 * st.k;
+      g.beginPath(); g.moveTo(st.X[u], st.Y[u]); g.lineTo(ex, ey);
+      g.moveTo(ex - nx, ey - ny); g.lineTo(ex + nx, ey + ny);
+      g.stroke();
+    }
+  }
+}
+// The fence's name on the sky: what it did in this picture, counted from the data.
+function fenceName(st, t) {
+  const area = st.areas && st.areas.find((x) => x.glow);
+  if (!area) return;
+  const F = SKY.facts, run = SKY.state === 'run' && t >= SKY.T.walk[0] + 1;
+  area.lines = st.side.solo ? fenceLines(st) : (openNoFence(st) || [FENCE_LABEL]);
+  if (!F || !run) return;
+  if (!st.side.solo) {
+    area.lines = st.side.key === 'open'
+      ? (() => { const n = st.walk ? leadershipWalked(st.walk, settledBy(st.walk, t)) : F.ldr; return n ? ['Leadership  reached and read', `${fmt(n)} of ${fmt(F.fenceN)} items walked`] : openNoFence(st); })()
+      : [FENCE_LABEL, `${fmt(F.cuts)} links not followed`];
+  }
+  if (!st.side.solo) {   // keep the name inside a narrow Compare sky
+    const g = st.ctx, size = Math.round(Math.max(9.5, 10.5 * st.k));
+    g.font = `700 ${size}px ${SKY.font || 'monospace'}`;
+    const half = Math.max(...area.lines.map((l) => g.measureText(l).width)) / 2 + 6;
+    area.cx = area.cx ?? area.x;
+    area.x = Math.max(half, Math.min(st.w - half, area.cx));
+  }
+}
+
+/* Compare: Claude's run under each sky, each at its own speed.
+   One object, data/compare-runs.json (written by tools/export_compare.py), drives both panes: per side
+   the model, the steps (a model turn with its tokens, or a tool call with a short result), how long each
+   step took, the totals and the answer. The deployed app will hand back the same shape from a live run;
+   notes-compare.md documents it. Each sky's walk is laid over its own run (the walk while the side reads,
+   the answer's route while Claude writes), so the faster side finishes first. Played CMP.F times slower
+   than real time; every clock on the page shows real seconds. */
+const CMP = { data: null, F: 4, sides: {}, max: 0, ready: false, built: false };
+fetch('data/compare-runs.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) cmpLoad(d); }).catch(() => {});
+
+function cmpLoad(d) {
+  CMP.data = d;
+  for (const key of ['open', 'scoped']) {
+    const s = d.sides[key];
+    let at = 0;
+    const steps = s.steps.map((x) => { const o = { ...x, private: x.private || [], a: at, b: at + x.ms / 1000 }; at = o.b; return o; });
+    const reads = steps.filter((x) => x.kind === 'tool' && x.items > 0);
+    const D = s.totals.ms / 1000;
+    CMP.sides[key] = { ...s, steps, D, readEnd: reads.length ? reads[reads.length - 1].b : D / 2 };
+  }
+  CMP.max = Math.max(CMP.sides.open.D, CMP.sides.scoped.D);
+  CMP.ready = true;
+  cmpBuild();
+  skyRepaint();
+}
+
+// Seconds of the real run played so far: -1 at rest, everything under reduced motion.
+function cmpReal() {
+  if (!CMP.ready || SKY.state === 'rest') return -1;
+  if (!SKY.t0 || reduced()) return Infinity;
+  return Math.max(0, (performance.now() - SKY.t0) / 1000 - (SKY.T.hits[0] - 0.1)) / CMP.F;
+}
+const cmpRunning = () => CMP.ready && SKY.state === 'run' && cmpReal() <= CMP.max + 0.05;
+// A side's sky time at a moment of its run: the search's hits and the walk while it reads, then the
+// answer's route while Claude writes; the end frame once the run is done.
+function cmpSkyT(st, real) {
+  const c = CMP.sides[st.side.key], T = SKY.T, t0 = T.hits[0] - 0.1;
+  if (!c || real >= c.D) return SKY.END;
+  if (real <= c.readEnd) return t0 + (T.walk[1] - t0) * (real / c.readEnd);
+  return T.walk[1] + (SKY.END - T.walk[1]) * ((real - c.readEnd) / (c.D - c.readEnd));
+}
+
+const cmpSec = (x) => `${x.toFixed(2)}<small> s</small>`;
+// The answer as Claude wrote it: item keys marked; on the side without Edgewise, the sentence that tells
+// the user a private item exists is marked too.
+function cmpAnswer(text, key) {
+  return text.split(/(?<=\.)\s+/).map((sen) => {
+    let h = esc(sen).replace(/\b([A-Z]{2,4}-\d+)\b/g, '<code>$1</code>');
+    if (key === 'open' && /private|Leadership/.test(sen)) h = `<em>${h}</em>`;
+    return h;
+  }).join(' ');
+}
+// One line of the log per tool call: when its result came back, the tool, and what it handed Claude.
+function cmpLine(x, n) {
+  const stamp = `<span class="cr-at">${x.b.toFixed(2)} s</span>`;
+  const brief = x.name === 'brief';
+  const name = `<code class="cr-tool"${x.input ? ` title="${esc(x.input)}"` : ''}>${esc(brief ? 'Edgewise brief' : x.name)}</code>`;
+  let what;
+  if (brief) {
+    const rows = x.result.split('\n').map((l) => l.replace(/\s*\([^)]*\)/g, ''));
+    what = `<span class="cr-what">Attached before Claude starts: ${x.items} items, ${x.private.length} private</span>` +
+      rows.map((r) => `<span class="cr-row">${esc(r)}</span>`).join('');
+  } else if (x.name === 'read_cypher' && !/^Refused/.test(x.result)) {
+    what = x.result.split('\n').map((r) => {
+      const [k, ...t] = r.split(/\s{2,}/), priv = x.private.some((id) => keyOf(id) === k);
+      return `<span class="cr-row${priv ? ' priv' : ''}"><b>${esc(k)}</b> ${esc(t.join(' '))}${priv ? ' <i>private</i>' : ''}</span>`;
+    }).join('');
+  } else {
+    what = `<span class="cr-what${/^Refused/.test(x.result) ? ' refused' : ''}">${esc(x.result)}</span>`;
+  }
+  return `<li data-n="${n}">${stamp}${name}<span class="cr-body">${what}</span></li>`;
+}
+
+function cmpBuild() {
+  if (!CMP.ready || !SKY.built || CMP.built) return;
+  CMP.built = true;
+  const d = CMP.data, pct = (x) => `${(100 * x / CMP.max).toFixed(3)}%`;
+  $('#sky-panels').insertAdjacentHTML('beforebegin', `
+          <div class="cmp-strip" id="cmp-strip">
+            <div class="cmp-slot">
+              <p class="cmp-label"><b>${esc(d.label)}</b> on <code>${esc(d.model)}</code>, played at a quarter of real speed. The clocks show real seconds.</p>
+              <p class="cmp-diff" id="cmp-diff" aria-live="polite"></p>
+            </div>
+            <button class="btn btn-small cmp-replay" id="cmp-replay" type="button" hidden>Play again</button>
+          </div>`);
+  $('#cmp-replay').addEventListener('click', () => { if (SKY.state === 'run') askSky(SKY.question); });
+  for (const st of SKY.panels) {
+    if (st.side.solo) continue;
+    const s = CMP.sides[st.side.key], el = st.el.querySelector('.cr');
+    const at = (x) => `${(100 * x / s.D).toFixed(3)}%`;   // inside this run's own bar
+    const seg = s.steps.map((x) => `<i class="seg ${x.kind === 'model' ? 'k-think' : x.private.length ? 'k-priv' : 'k-tool'}" style="left:${at(x.a)};width:${at(x.b - x.a)}"></i>`).join('');
+    const ticks = Array.from({ length: Math.floor(CMP.max) + 1 }, (_, k) => `<span style="left:${pct(k)}">${k} s</span>`).join('');
+    const tools = s.steps.map((x, n) => [x, n]).filter(([x]) => x.kind === 'tool');
+    el.innerHTML = `
+        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(s.link)}</p></header>
+        <div class="cr-track" aria-hidden="true">
+          <div class="cr-bar" style="width:${pct(s.D)}"><span class="cr-segs dim">${seg}</span><span class="cr-segs lit">${seg}</span></div>
+          <i class="cr-play"></i>
+          <div class="cr-ticks">${ticks}</div>
+        </div>
+        <p class="cr-now" aria-hidden="true"></p>
+        <dl class="cr-meter">
+          <div><dt>Tokens in</dt><dd data-m="tin">0</dd></div>
+          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
+          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
+          <div><dt>Time</dt><dd data-m="time">0</dd></div>
+          <div><dt>Private items read</dt><dd data-m="priv">0</dd></div>
+        </dl>
+        <ol class="cr-log">${tools.map(([x, n]) => cmpLine(x, n)).join('')}</ol>
+        <div class="cr-answer"><p><span class="cr-answer-k">Answer</span>${cmpAnswer(s.answer, st.side.key)}</p></div>`;
+    // the bars of both panes share one scale (the slower run's length), so their lengths compare
+    st.cr = {
+      el, s, shown: {}, lit: el.querySelector('.cr-segs.lit'), play: el.querySelector('.cr-play'), now: el.querySelector('.cr-now'),
+      dd: Object.fromEntries([...el.querySelectorAll('[data-m]')].map((x) => [x.dataset.m, x])),
+      lines: [...el.querySelectorAll('.cr-log li')], answer: el.querySelector('.cr-answer'), pct,
+    };
+  }
+}
+
+// The run's state at a moment, from its steps: tokens go in when a call is sent and come out as it
+// streams; a tool call counts when it starts, its private items when its result is back.
+function cmpState(s, r) {
+  const o = { tin: 0, tout: 0, calls: 0, priv: new Set(), now: '' };
+  const lastTurn = s.steps.filter((x) => x.kind === 'model').pop();
+  for (const x of s.steps) {
+    if (r < x.a || r < 0) break;
+    const p = Math.min(1, (r - x.a) / Math.max(1e-6, x.b - x.a));
+    if (x.kind === 'model') {
+      o.tin += x.tokens_in; o.tout += Math.round(x.tokens_out * p);
+      if (p < 1) o.now = x === lastTurn ? 'Claude is writing the answer' : 'Claude is choosing its next step';
+    } else {
+      if (!x.pre) o.calls++;
+      if (p >= 1) x.private.forEach((i) => o.priv.add(i));
+      else o.now = x.pre ? 'Edgewise is finding the brief' : `Running ${x.name}`;
+    }
+  }
+  return o;
+}
+
+function cmpFrame(real) {
+  if (!CMP.built) return;
+  const rest = SKY.state === 'rest', all = {};
+  for (const st of SKY.panels) {
+    if (!st.cr) continue;
+    const R = st.cr, s = R.s, r = rest ? -1 : Math.min(real, s.D), done = !rest && real >= s.D;
+    const o = cmpState(s, r);
+    all[st.side.key] = { o, done };
+    const put = (k, html, cls) => {
+      const key = html + (cls ? '|on' : '');   // the class can change while the text does not (3.18 s, then done)
+      if (R.shown[k] === key) return;
+      R.shown[k] = key;
+      if (R.dd[k]) { R.dd[k].innerHTML = html; R.dd[k].classList.toggle('on', !!cls); } else if (k === 'now') R.now.innerHTML = html;
+    };
+    // at rest the counters read zero, dimmed, ready to count
+    put('tin', rest ? '0' : fmt(o.tin));
+    put('tout', rest ? '0' : fmt(o.tout));
+    put('calls', rest ? '0' : String(o.calls));
+    put('time', rest ? cmpSec(0) : cmpSec(r), done);
+    put('priv', rest ? '0' : String(o.priv.size), o.priv.size > 0);
+    R.el.classList.toggle('rest', rest);
+    put('now', rest || done ? '' : `<i></i>${esc(o.now)}`);   // when done, the Time counter says it
+    R.now.classList.toggle('done', done);
+    const f = rest ? 0 : r / s.D;
+    R.lit.style.clipPath = `inset(0 ${(100 * (1 - f)).toFixed(2)}% 0 0)`;
+    R.play.style.left = R.pct(Math.max(0, r));
+    R.play.classList.toggle('on', !rest && !done);
+    R.lines.forEach((li) => li.classList.toggle('on', !rest && r >= s.steps[+li.dataset.n].b));
+    R.answer.classList.toggle('on', done);
+    R.el.classList.toggle('done', done);
+  }
+  const diff = $('#cmp-diff'), both = all.open && all.scoped && all.open.done && all.scoped.done;
+  $('#cmp-replay').hidden = !both;
+  $('#cmp-strip').classList.toggle('done', !!both);
+  if (both && !diff.classList.contains('on')) diff.innerHTML = cmpDiffLine();
+  diff.classList.toggle('on', !!both);
+}
+
+// The one plain line on the difference, from the two runs' totals.
+function cmpDiffLine() {
+  const o = CMP.sides.open, s = CMP.sides.scoped, a = o.totals, b = s.totals;
+  const same = SKY_SIDES[1].answers.map(keyOf);
+  const times = Math.round(a.tokens_in / Math.max(1, b.tokens_in));
+  const n = (x, one, many) => (x === 0 ? `no ${many}` : `${fmt(x)} ${x === 1 ? one : many}`);
+  return `Same answer, ${same.join(' and ')}. With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${times >= 2 ? ` (${times} times fewer)` : ''}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
+}
+
+/* Landing: the light stops at the fence. The sky draws in more evenly; then the lit stars
+   nearest Leadership each send one link toward it. It grows, turns to the fence's red dashes, and halts at
+   the fence's edge with a small ping and a bar. The fence's glow and its name arrive only as the first link
+   touches it: the one glow, introduced as an event. About 3.2 s in all, then the sky is still. With reduced
+   motion the landing shows the final frame. Hooks: landGen (when, probes), landBase (glow not baked),
+   landTime and playLand (landEnd), paintLand (glow, reach, name). */
+const LAND_FENCE = { gen: null };
+function landEnd() { return LAND_FENCE.gen ? LAND_FENCE.gen.tail : LAND.END; }
+function landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences }) {
+  const probes = [], marks = [];
+  fences.forEach((F, fi) => {
+    const { gcx, gcy, gR } = F, Rf = gR * 1.75, near = [], mine = [], most = fi === 0 ? 3 : 2;
+    for (let i = 0; i < N; i++) if (deg[i] && grp[i] > 0 && far[i] < Infinity) { const d = Math.hypot(X[i] - gcx, Y[i] - gcy); if (d > Rf + 60 * k) near.push([d, i]); }
+    near.sort((p, q) => p[0] - q[0]);
+    for (const [d, i] of near) {
+      if (mine.length === most || d > Rf * 4.6) break;
+      const ang = Math.atan2(Y[i] - gcy, X[i] - gcx);
+      if (mine.some((p) => Math.abs(Math.atan2(Math.sin(p.ang - ang), Math.cos(p.ang - ang))) < 0.55)) continue;
+      const ux = (gcx - X[i]) / d, uy = (gcy - Y[i]) / d;
+      // never across a fence's name, nor through the other fence
+      if (Z.some((z, zi) => (zi === fi * 2 || Math.floor(zi / 2) !== fi) && segHits(X[i], Y[i], gcx - ux * Rf, gcy - uy * Rf, z))) continue;
+      mine.push({ i, ang, x0: X[i], y0: Y[i], ux, uy, len: d - Rf, lit: when(far[i]) + LAND.GROW, col: F.col, fi });
+    }
+    // the secrets' fence is met a beat after Leadership's, so the eye takes them one at a time
+    const pStart = Math.min(2.05, Math.max(1.45, ...mine.map((p) => p.lit))) + fi * 0.32;
+    mine.forEach((p, q) => { p.t0 = pStart + q * 0.14; p.t1 = p.t0 + 0.62; });
+    probes.push(...mine);
+    marks.push(mine.length ? mine[0].t1 : 1.9 + fi * 0.32);
+  });
+  return { probes, fenceT: marks[0], marks, tail: Math.max(LAND.END, ...marks.map((m) => m + 1.25)) };
+}
+// each fence's glow, from nothing to its full strength over about 0.6 s, as the first link touches it
+function landFenceGlow(st, g, t) {
+  const M = LAND_FENCE.gen;
+  if (!M || !st.glowParts) return;
+  st.glowParts.forEach((P, fi) => {
+    const fu = Math.max(0, Math.min(1, (t - M.marks[fi]) / 0.9));
+    const fa = fu <= 0 ? 0 : ease(fu) * (1 + 0.45 * Math.sin(Math.PI * Math.min(1, fu * 1.15)));
+    if (fa <= 0.004) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = Math.min(1, fa);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(P.small, P.x, P.y, P.w, P.h, P.x * P.q * st.dpr, P.y * P.q * st.dpr, P.w * P.q * st.dpr, P.h * P.q * st.dpr);
+    g.restore();
+  });
+}
+// the links that reach for a fence, and stop at it, in that fence's colour
+function landFenceReach(st, g, t) {
+  const M = LAND_FENCE.gen, C = SKY.c;
+  if (!M) return;
+  for (const p of M.probes) {
+    const u = ease((t - p.t0) / (p.t1 - p.t0));
+    if (u <= 0) continue;
+    const solid = 0.5, L = p.len * u;
+    g.lineCap = 'round';
+    g.lineWidth = 1.05 * st.k;
+    g.strokeStyle = rgba(C.region, 0.72);
+    g.beginPath(); g.moveTo(p.x0, p.y0); g.lineTo(p.x0 + p.ux * Math.min(L, p.len * solid), p.y0 + p.uy * Math.min(L, p.len * solid)); g.stroke();
+    if (L > p.len * solid) {
+      g.save(); g.setLineDash([2 * st.k, 3 * st.k]); g.lineWidth = 1.2 * st.k; g.strokeStyle = rgba(p.col, 0.9);
+      g.beginPath(); g.moveTo(p.x0 + p.ux * p.len * solid, p.y0 + p.uy * p.len * solid); g.lineTo(p.x0 + p.ux * L, p.y0 + p.uy * L); g.stroke(); g.restore();
+    }
+    const hx = p.x0 + p.ux * L, hy = p.y0 + p.uy * L;
+    if (u < 1) { g.fillStyle = 'rgba(255,255,255,0.9)'; disc(g, hx, hy, 0.9 * st.k); continue; }
+    const k2 = Math.max(0, Math.min(1, (t - p.t1) / 0.25)), bl = 6.5 * st.k * ease(k2);
+    const ping = (t - p.t1) / 0.7;   // the touch: one ring off the fence, fading
+    if (ping < 1) { g.strokeStyle = rgba(p.col, 0.75 * (1 - ping)); g.lineWidth = 1; ring(g, hx, hy, (3 + 16 * ease(ping)) * st.k); }
+    g.strokeStyle = rgba(p.col, 0.95); g.lineWidth = 1.6 * st.k;
+    g.beginPath(); g.moveTo(hx - p.uy * bl, hy + p.ux * bl); g.lineTo(hx + p.uy * bl, hy - p.ux * bl); g.stroke();
+  }
+}
+// each fence's name, as its glow arrives
+function landFenceName(st, g, t) {
+  const M = LAND_FENCE.gen;
+  if (!st.fences || !M) return;
+  st.fences.forEach((b, fi) => {
+    const f = ease((t - M.marks[fi] - 0.25) / 0.6);
+    if (f <= 0) return;
+    g.globalAlpha = f;
+    drawTag(g, b, b.label, rgba(b.col, 0.78));
+    g.globalAlpha = 1;
+  });
+}
+
+/* Ask: the fence answers and the answer writes itself. Same data, same walk order, one
+   shared cost clock: the empty cheap start of the walk passes quickly (walk 3.75 to 9.1 s),
+   the fence flares on the map the moment the walk first meets it (even with the Fence layer off), a ring
+   closes on LDR-13 as the answer draws, and the answer's lines arrive in step with their routes. Hooks:
+   skyWalk (curve), glowAlpha (meet), paintSky (ring), chatTick, sendQuestion, newChat. */
+const WRITE = { writing: null, steps: [] };
+// the moment the walk first meets the fence: a settled item with a link the fence keeps out
+function fenceMeetAt(st) {
+  const w = st.walk;
+  if (!w) return -1;
+  if (w.meet === undefined) {
+    w.meet = -1;
+    if (st.side.key === 'scoped') for (let k = 0; k < w.rows.length && w.meet < 0; k++) if (SKY.d.nb[w.rows[k][0]].some((v) => !SKY.d.inRegion[v])) w.meet = w.t[k];
+    if (st.side.key === 'open' && st.side.solo) for (let k = 0; k < w.rows.length && w.meet < 0; k++) if (!SKY.d.inRegion[w.rows[k][0]]) w.meet = w.t[k];   // the without run on the map
+  }
+  return w.meet;
+}
+// the fence brightens as the walk meets it (a breath over its rest strength) and stays, dim, for the run
+function fenceMeet(st, t) {
+  if (SKY.state !== 'run' || !SKY.d) return 0;
+  const m = fenceMeetAt(st);
+  if (m < 0 || t < m) return 0;
+  const u = Math.min(1, (t - m) / 1.1);
+  return 0.62 * ease(u) + 0.55 * Math.sin(Math.PI * Math.min(1, u * 1.2)) * (1 - u * 0.4);
+}
+// the answer, written in step with the sky: it opens as the first route leaves QRY-49; each blocking
+// ticket's line arrives as its route lands (QRY-112, then TLY-7); the sources and the brief's count follow
+function writeAnswer(t) {
+  if (SKY.state !== 'run') return;
+  const R = SKY.T.route[0];
+  if (CHAT.pending && t >= R) {
+    // the brief is the recorded answer (the same lines, plus its Compare link)
+    CHAT.pending.innerHTML = askBrief();
+    const el = WRITE.writing = CHAT.pending; CHAT.pending = null;
+    const body = el.querySelector('.msg-body');
+    const land = (n) => R + n * 0.28 + 0.55;
+    WRITE.steps = [[body.children[0], R + 0.05], ...[...body.querySelectorAll('li')].map((li, n) => [li, land(n)]),
+      [body.children[2], land(1) + 0.14], [el.querySelector('.cites'), land(1) + 0.26], [el.querySelector('.msg-foot'), land(1) + 0.36],
+      [el.querySelector('.relate-ran'), land(1) + 0.46], [el.querySelector('.msg-next'), land(1) + 0.46]].filter(([e]) => e);
+    for (const [e] of WRITE.steps) { e.style.opacity = '0'; e.style.animation = 'none'; }
+    askScroll(el.previousElementSibling);
+  }
+  if (!WRITE.writing) return;
+  let left = 0;
+  for (const [e, at] of WRITE.steps) {
+    const u = ease((t - at) / 0.38);
+    e.style.opacity = String(u);
+    e.style.transform = u < 1 ? `translateY(${(1 - u) * 6}px)` : '';
+    if (u < 1) left++;
+  }
+  if (!left || t >= SKY.END) writeSettle();
+}
+// a run cut short (a new question, a new chat): whatever was being written is shown whole
+function writeSettle() {
+  for (const [e] of WRITE.steps) { e.style.opacity = ''; e.style.transform = ''; e.style.animation = ''; }
+  WRITE.writing = null; WRITE.steps = [];
+}
+
+/* A change of page is one camera move, not a cut. Same-document View Transitions with the sky
+   as a shared element. A plain swap where View Transitions are missing or
+   motion is reduced, and never on the first paint. Hook: the first line of go(). */
+const MOVE = { routed: false, inside: false };
+const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home'; };
+function moveGo() {
+  if (MOVE.inside) return false;
+  const first = !MOVE.routed;
+  MOVE.routed = true;
+  if (first || moveView(location.hash) === route.view || !document.startViewTransition || reduced()) return false;
+  const vt = document.startViewTransition(() => { MOVE.inside = true; try { go(); } finally { MOVE.inside = false; } });
+  vt.ready.catch(() => {}); vt.updateCallbackDone.catch(() => {}); vt.finished.catch(() => {});   // a skipped transition is not an error
+  return true;
+}
+
 window.addEventListener('hashchange', go);
 buildSky();
 buildChat();
 buildLand();
 buildRead();
 buildCrawl();
+connectBoot();
 go();
 fadeAll();
 LANDED.then(loadWorld).then(() => {
@@ -2731,5 +3702,547 @@ LANDED.then(loadWorld).then(() => {
   console.error(err);
   go();
 });
+
+
+/* Ask plays recorded runs, and is honest about everything else ===================================
+   The empty state lists the runs this page can play back. Each answer is the engine's own recorded
+   output: the brief from edgewise compare (README), why and who-can-see from data/world.json. A
+   question that matches none of them is told so, and gets the command that asks it for real.
+   Hooks: sendQuestion, chatTick, newChat (first line each) and buildChat (last line). No top-level
+   consts here, so the block works wherever it sits in the file. */
+function askRuns() {
+  return [
+    { id: 'brief', q: 'Which tickets is QRY-49 blocked by?', tag: 'The brief', match: /qry[\s-]?49\b/i },
+    { id: 'fence', q: 'Can this agent read LDR-13?', tag: 'The fence', match: /ldr[\s-]?13\b|leadership/i },
+    { id: 'who', q: 'Which agents can see decision D-527?', tag: 'Who can see', match: /d[\s-]?527\b/i },
+  ];
+}
+function askWho() { return '<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Edgewise<span class="faint">, edgewise-scoped</span></span></p>'; }
+function askOp(cmd) { return `<p class="msg-who msg-who-op"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>For you, the operator<span class="faint">, from <code>${esc(cmd)}</code></span></span></p>`; }
+function askRunOf(text) { return askRuns().find((r) => r.match.test(text)) || null; }
+function askRunsHtml(compact) {
+  return `<ul class="runs${compact ? ' runs-compact' : ''}">${askRuns().map((r) => `
+  <li><button class="run" type="button" data-run="${r.id}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6.8v10.4L17.2 12z" fill="currentColor"/></svg><span class="run-q">${esc(r.q).replace(/([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</span><span class="run-tag">${esc(r.tag)}</span></button></li>`).join('')}</ul>`;
+}
+
+// QRY-49: the brief's answer, and a way to see the same question without Edgewise.
+function askBrief() {
+  return answerHtml() +
+    '<p class="msg-next"><button class="btn btn-small" type="button" data-without><svg aria-hidden="true"><use href="#i-compare"/></svg>Same question without Edgewise</button></p>';
+}
+
+// LDR-13: the scoped agent is told nothing (outside its region nothing exists), and the operator sees why.
+function askFence() {
+  const why = (world.why['v2-crew'] || {})['Ticket:LDR-13'] || '';
+  const path = pathFromSentence(why);
+  const seers = (world.who['Ticket:LDR-13'] || []).map((w) => w.region.split('@')[0]);
+  const onlyOpen = seers.length === 1 && seers[0] === 'v2-open';
+  return `${askWho()}
+    <div class="msg-body"><p>There is no <code>LDR-13</code> in this agent’s region. Outside its region nothing exists for it, not even in an error, so it gets the same reply as for an id that was never there.</p></div>
+    <div class="msg-op">${askOp('edgewise why')}
+      <p>${esc(why.replace(/Ticket:LDR-13/g, 'LDR-13').replace(/ \([^)]*\)/, ''))}</p>
+      ${path ? `<div class="cites"><span class="cite cite-private">${esc(path)}</span></div>` : ''}
+      ${onlyOpen ? '<p>Who can see it: only the open link, the one that reads the whole store.</p>' : ''}
+    </div>
+    <p class="msg-foot"><span><b class="zero">0 private</b> handed to the agent</span><span>recorded from <code>why</code> and <code>who-can-see</code></span></p>`;
+}
+
+// D-527: who can see it, reader by reader, from who-can-see and why.
+function askWhoSees() {
+  const id = 'Decision:D-527', t = titleOf(id);
+  const who = new Map((world.who[id] || []).map((w) => [w.region.split('@')[0], w]));
+  const shortWhy = (s) => { const parts = String(s).split('. '); const keep = parts.length > 1 ? parts[parts.length - 1] : parts[0]; return keep.split(':')[0].replace(/\.$/, '') + '.'; };
+  const readers = [['v2-open', 'Open link', 'the whole store'], ['v2-crew', 'Scoped link', 'the crew’s region'], ['mira', 'mira', 'Product'], ['quinn', 'quinn', 'QA'], ['scout', 'scout', 'Contractor']];
+  const rows = readers.map(([rid, name, role]) => {
+    const w = who.get(rid);
+    const why = (world.why[rid] || {})[id];
+    const yes = !!w;
+    const detail = !yes ? shortWhy(why || '') : w.path ? `Yes, ${w.depth} steps in` : 'Yes, it reads everything';
+    return `<li class="${yes ? 'is-yes' : 'is-no'}"><svg aria-hidden="true"><use href="#i-${yes ? 'yes' : 'no'}"/></svg><span class="who-n"><b>${esc(name)}</b> <span class="faint">${esc(role)}</span></span><span class="who-d">${esc(detail)}</span></li>`;
+  }).join('');
+  const n = readers.filter(([rid]) => who.has(rid)).length;
+  return `${askOp('edgewise who-can-see')}
+    <div class="msg-body"><p><code>D-527</code> ${esc(String(t).replace(/\.$/, ''))}.</p><p>${n} of the ${readers.length} readers can see it.</p></div>
+    <ul class="who-list">${rows}</ul>
+    <p class="msg-foot"><span>Asked of the store, not by an agent</span><span>recorded from <code>who-can-see</code> and <code>why</code></span></p>`;
+}
+
+// Anything else: not recorded. Say so, and hand over the command that asks it for real.
+function askMissing(text) {
+  const q = text.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
+  const cmd = `claude -p "Using edgewise-scoped, ${q}" --allowedTools "mcp__edgewise-scoped"`;
+  return `${askWho()}
+    <div class="msg-body">
+      <p>That one was not recorded. This page has no model behind it: it plays back runs recorded from the engine, so it will not make up an answer.</p>
+      <p>Ask it for real from Claude Code, with Edgewise running on your machine:</p>
+    </div>
+    <div class="code-copy msg-code"><div class="code">${esc(cmd).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(cmd)}">Copy</button></div>
+    <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up, about a minute</a></p>
+    <p class="runs-h">Or play a recorded run</p>
+    ${askRunsHtml(true)}`;
+}
+
+function askScroll(el) {
+  const log = $('#chat-log');
+  if (el) log.scrollTop = Math.max(0, el.offsetTop - log.offsetTop - 12);
+  else log.scrollTop = log.scrollHeight;
+}
+
+function askSettle() {
+  if (!CHAT.pending) return;
+  const li = CHAT.pending, k = CHAT.kind;
+  li.innerHTML = k === 'brief' ? askBrief() : k === 'fence' ? askFence() : k === 'who' ? askWhoSees() : askMissing(CHAT.text);
+  li.classList.toggle('msg-miss', !k);
+  CHAT.pending = null;
+  askScroll(li.previousElementSibling);
+}
+
+// The fence run switches the sky's Fence layer on, through the Layers dropdown, so the two stay in step.
+function askFenceLayer(on) {
+  const cb = $('#sky-layers-pop input[value=fence]');
+  if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+}
+
+function askSend(text) {
+  clearTimeout(CHAT.timer);
+  askSettle();
+  const run = askRunOf(text);
+  $('#chat-empty').hidden = true;
+  const log = $('#chat-log');
+  const wait = run && run.id === 'brief' ? 'Searching the crew’s region' : run ? 'Looking it up' : 'Checking the recorded runs';
+  log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(text).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</li><li class="msg-a">${askWho()}<div class="msg-body"><span class="msg-wait"><i><b></b></i>${wait}</span></div></li>`);
+  CHAT.pending = log.lastElementChild;
+  CHAT.kind = run ? run.id : null;
+  CHAT.text = text;
+  $('#chat-new').hidden = false;
+  askScroll();
+  if (run && run.id === 'brief') { askFenceLayer(false); askSky(text); return; }
+  restSky();
+  askFenceLayer(!!run && run.id === 'fence');
+  CHAT.timer = setTimeout(askSettle, reduced() ? 0 : run ? 900 : 700);
+}
+
+
+function askNew() {
+  clearTimeout(CHAT.timer);
+  CHAT.pending = null;
+  $$('#chat-log > li:not(#chat-empty)').forEach((li) => li.remove());
+  $('#chat-empty').hidden = false;
+  $('#chat-new').hidden = true;
+  askFenceLayer(false);
+  restSky();
+  $('#sky-input').focus({ preventScroll: true });
+}
+
+function askBuild() {
+  const empty = $('#chat-empty');
+  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the crew’s region with a few linked lines, and the sky shows where they came from.';
+  empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
+  $('.chat-note').textContent = 'Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.';
+  $('#chat-log').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-run]');
+    if (b) sendQuestion(askRuns().find((r) => r.id === b.dataset.run).q);
+  });
+}
+
+/* Connect (#settings): three steps and one agent dropdown =========================================
+   #settings keeps the store section and the agents table;
+   its nav, header and "Connect to Claude" section give way to three numbered steps: run Edgewise, add it
+   to your agent (one dropdown: the README's and docs/setup.md's lines for each way), ask and check.
+   Hooks: renderSettings (last line) and the boot (connectBoot, once). */
+function connectClients() {
+  const base = DEMO.base;
+  return [
+    { id: 'http', name: 'Claude Code, as a tool',
+      what: 'Your agent calls Edgewise’s tools when it needs the graph. On the bench, the brief as a tool answered 55 of 60 at 1,916 input tokens per question.',
+      code: `claude mcp add --transport http edgewise-scoped ${base}/mcp/scoped\nclaude mcp add --transport http edgewise-open ${base}/mcp/open`,
+      after: '<code>claude mcp list</code> shows what is added.' },
+    { id: 'hook', name: 'Claude Code, brief in the prompt',
+      what: 'Edgewise adds the brief to each prompt before the model starts, so a question about the graph is answered in one turn with no tools. The fewest tokens: 56 of 60 at 401 input tokens per question.',
+      code: 'edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d\necho \'{"prompt": "What fixes QRY-49?"}\' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token',
+      after: 'The second line prints the evidence the model would get. Then add the same <code>brief-hook</code> command as a <code>UserPromptSubmit</code> hook in <code>.claude/settings.json</code> (<a href="https://github.com/1manideep/edgewise/blob/main/docs/setup.md#the-brief-with-the-prompt-the-claude-code-hook">the exact lines</a>). It adds nothing unless the prompt names an item, such as QRY-49.' },
+    { id: 'stdio', name: 'Claude Code, over stdio',
+      what: 'Claude Code starts Edgewise itself, one server per grant. Run these from the repository folder with the environment active.',
+      code: 'claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token"',
+      after: '<code>edgewise demo</code> made the grant; it lasts 8 hours, and running the demo again renews it.' },
+    { id: 'app', name: 'Claude desktop or claude.ai',
+      what: 'These call custom connectors from Anthropic’s side, so <code>127.0.0.1</code> will not do: serve Edgewise at an address the internet can reach first.',
+      steps: ['In Claude, open <b>Settings</b>, then <b>Connectors</b>, and choose <b>Add custom connector</b>.', 'Name it <code>edgewise-scoped</code> and paste the public address of the scoped link, ending in <code>/mcp/scoped</code>.'],
+      after: '<code>edgewise host --store &lt;store&gt;</code> serves a store read only the way the demo does, with a rate limit per address.' },
+  ];
+}
+function codeCopy(text) { return `<div class="code-copy"><div class="code">${esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
+
+function connectBoot() {
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'cn-client') return;
+    CN.client = e.target.value;
+    $$('.client-panel').forEach((p) => { p.hidden = p.dataset.client !== CN.client; });
+  });
+}
+
+/* Connect shows one card at a time. The cards share one place: a stage pinned to
+   the window (position: sticky) inside a tall section, and the window's own scroll position picks the card,
+   so wheel, trackpad, touch, the scrollbar keys and the claude.ai frame all work alike and no wheel event is
+   taken over. Each card owns a stretch of the scroll: first, when it is taller than the window, the stretch
+   that slides it up until its foot shows (scrolled as a page would scroll it), then a calm stretch after
+   which the next card replaces it in the same place. Scrolling back brings the earlier card back. Tabbing
+   into a later card's control brings that card in; the page's own links jump to their card. The swap is a
+   short cross-fade with a small rise (CSS), instant under reduced motion. The left nav and a rail of marks
+   show which card is in view. */
+function connectStage() {
+  const main = $('#settings .set-main'), cards = main ? $$(':scope > .set-card', main) : [];
+  if (cards.length < 2) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'cn-scroll'; wrap.id = 'cn-scroll';
+  wrap.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
+    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && !c.classList.contains('set-step') && cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
+  cards[0].before(wrap);
+  const stage = wrap.querySelector('#cn-stage');
+  cards.forEach((c) => { stage.append(c); c.dataset.cn = 'next'; });
+  CN.at = -1;
+  if (CN.ro) CN.ro.disconnect();
+  CN.ro = new ResizeObserver(() => cnMeasure());
+  CN.ro.observe(stage);
+  cards.forEach((c) => CN.ro.observe(c));
+  if (!CN.bound) {
+    CN.bound = true;
+    addEventListener('scroll', cnQueue, { passive: true });
+    addEventListener('resize', cnQueue);
+    document.addEventListener('focusin', (e) => {
+      const card = e.target.closest && e.target.closest('#cn-stage > .set-card');
+      if (card) requestAnimationFrame(() => cnReveal(card, e.target));
+    });
+  }
+  cnMeasure();
+}
+function cnCards() { return $$('#cn-stage > .set-card'); }
+function cnLive() { const v = $('#view-settings'); return v && !v.hidden && $('#cn-stage'); }
+// The stretch of scroll each card owns: its overflow (how far it slides up when taller than the stage
+// leaves room for) and, for every card but the last, the calm stretch before the next one comes in.
+function cnMeasure() {
+  const stage = cnLive();
+  if (!stage) return;
+  // Where the page is wide and tall enough, the page's head stays pinned too, and the cards change under it,
+  // so the page reads as one head and one card; on phones only the card stage is pinned.
+  const main = $('#settings .set-main'), head = $('#settings .set-head'), VH = innerHeight;
+  const gap = parseFloat(getComputedStyle(main).rowGap) || 24;
+  const pin = innerWidth > 900 && head.offsetHeight + 48 <= VH * 0.34;
+  main.classList.toggle('cn-pinhead', pin);
+  CN.top = pin ? Math.round(24 + head.offsetHeight + gap) : 0;
+  main.style.setProperty('--cn-top', `${CN.top}px`);
+  const cs = getComputedStyle(stage), H = stage.clientHeight;
+  const room = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const D = Math.round(Math.min(520, Math.max(280, VH * 0.5)));
+  let at = 0;
+  CN.segs = cnCards().map((c, k, all) => {
+    const over = Math.max(0, Math.ceil(c.offsetHeight - room));
+    const seg = { start: at, over, len: over + (k < all.length - 1 ? D : 0) };
+    at += seg.len;
+    return seg;
+  });
+  $('#cn-scroll').style.height = `${H + at}px`;
+  CN.at = -1;
+  cnUpdate();
+}
+function cnQueue() { if (!CN.raf) CN.raf = requestAnimationFrame(() => { CN.raf = 0; cnUpdate(); }); }
+// How far the scroll has gone into the stage's own stretch (0 when the stage pins).
+function cnPos() { return CN.top - $('#cn-scroll').getBoundingClientRect().top; }
+function cnUpdate() {
+  const stage = cnLive();
+  if (!stage || !CN.segs.length) return;
+  const s = cnPos() + 0.5, segs = CN.segs;
+  let i = 0;
+  while (i < segs.length - 1 && s >= segs[i + 1].start) i++;
+  const cards = cnCards(), pan = Math.max(0, Math.min(segs[i].over, s - 0.5 - segs[i].start));
+  cards[i].style.translate = `0 ${-Math.round(pan)}px`;
+  stage.classList.toggle('cn-pan', pan > 1);
+  if (i === CN.at) return;
+  CN.at = i;
+  cards.forEach((c, k) => { c.dataset.cn = k < i ? 'prev' : k > i ? 'next' : 'on'; });
+  // a card coming back from above returns at its foot, one coming up from below at its head
+  cards.forEach((c, k) => { if (k > i) c.style.translate = '0 0'; else if (k < i) c.style.translate = `0 ${-segs[k].over}px`; });
+  $$('.cn-marks i', stage).forEach((m, k) => m.classList.toggle('on', k === i));
+  $('#cn-now').textContent = `${cards[i].querySelector('h2').textContent}, card ${i + 1} of ${cards.length}`;
+  const id = cards[i].id;
+  $$('#settings .set-nav [data-jump]').forEach((x) => { if (x.dataset.jump === id) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+}
+// Scroll the window to where card k shows, slid by pan; instant, so passing cards never flash by.
+function cnGo(k, pan = 0) {
+  const seg = CN.segs[k];
+  if (!seg) return;
+  const to = scrollY + cnPos() * -1 + seg.start + Math.max(0, Math.min(seg.over, Math.round(pan)));
+  scrollTo({ top: Math.max(0, Math.ceil(to)), behavior: 'instant' });
+  cnUpdate();
+}
+// Focus moved into a card (Tab, or a link to it): bring that card in, slid so the control shows.
+function cnReveal(card, el) {
+  if (!cnLive()) return;
+  const k = cnCards().indexOf(card), seg = CN.segs[k];
+  if (k < 0 || !seg) return;
+  const r = el.getBoundingClientRect();
+  if (k === CN.at && r.top >= CN.top && r.bottom <= innerHeight) return;
+  const y = r.top - card.getBoundingClientRect().top;
+  cnGo(k, y - (innerHeight - CN.top) * 0.3);
+}
+function connectJump(id) {
+  const k = cnCards().findIndex((c) => c.id === id);
+  if (k < 0 || !cnLive()) return false;
+  cnGo(k);
+  return true;
+}
+
+// Ask on the night, as How it works: the reading page's field-star
+// tiles, made once a pixel ratio by readSky, copied onto the Ask page. Hook: go(), for the ask view.
+function askNight() {
+  if (route.compare && SKY.fw) askWithoutEnd();   // Compare plays both links at their own pace
+  readSky();
+  const v = $('#view-how').style, a = $('#view-ask').style;
+  if (a.backgroundImage !== v.backgroundImage) { a.backgroundImage = v.backgroundImage; a.backgroundSize = v.backgroundSize; }
+}
+
+/* One light. Field stars get their colour temperature (mostly white, some blue-white, a few
+   warm, a rare orange), and at rest the crew's region is drawn as constellations, as How it works draws it. */
+function starTint(u) {
+  return ['rgb(232,235,244)', 'rgb(188,206,255)', 'rgb(255,226,190)', 'rgb(255,186,132)'][u < 0.6 ? 0 : u < 0.84 ? 1 : u < 0.96 ? 2 : 3];
+}
+function landField(g, w, h, n, rnd, tint) {   // the landing's field stars, as landBase draws them, tinted
+  for (let q = 0; q < n; q++) {
+    const x = rnd() * w, y = rnd() * h, m = Math.pow(rnd(), 3.2), bright = rnd() < 0.014;
+    g.fillStyle = rgba(starTint(tint()), bright ? 0.92 : 0.1 + 0.46 * m);
+    disc(g, x, y, bright ? 1.25 : 0.3 + 0.72 * m);
+  }
+}
+function starTile(g, size, n, rnd, tint) {     // a tile of the page's field stars, as readSky draws it, tinted
+  for (let k = 0; k < n; k++) {
+    const x = rnd() * size, y = rnd() * size, m = Math.pow(rnd(), 3.4), bright = rnd() < 0.012;
+    g.fillStyle = rgba(starTint(tint()), bright ? 0.8 : 0.07 + 0.4 * m);
+    disc(g, x, y, bright ? 0.95 : 0.26 + 0.66 * m);
+  }
+}
+/* Ask: the fence on the solo map, and the same question without Edgewise.
+   - The solo map's fence: its name reads as a sentence (fenceLines, from fenceName), the
+     "LDR-13 not reached" label is gone, and where the walk meets the fence, arcs like a Wi-Fi signal flare
+     and then rest, dim (fenceArcs, from paintSky).
+   - "Same question without Edgewise" plays in Ask, on the map: the open link's walk, slower (the example
+     run's 3.2 s against 2.0 s), with its steps written into the chat as they happen and its own counters
+     for time, tokens, tool calls and private items; the brief's own run shows its counters too. The numbers
+     are the example run's, data/compare-runs.json; nothing here calls anything.
+   Hooks: buildChat (last line), sendQuestion and newChat (first line), chatTick (first line), skyTime
+   (SKY.slow), paintSky (the scoped solo block), fenceName (solo lines), fenceMeetAt (open solo). */
+// Both runs come from the one example run Compare plays, data/compare-runs.json (CMP.data, loaded by the
+// compare block), so Ask and Compare always show the same numbers. Null until the file has loaded.
+// Only the chat's wording of each turn lives here; every number is the file's.
+const WITHOUT_SAID = [
+  ['Reads the schema of the whole store', 'get_schema'],
+  ['Asks for QRY-49’s blockers. Refused: a read with no limit', 'read_cypher'],
+  ['Asks again with LIMIT 50 and gets three tickets, one of them <em>LDR-13</em>, a private Leadership ticket', 'read_cypher'],
+  ['Writes the answer', ''],
+];
+function exampleRuns() {
+  const d = CMP.data;
+  if (!d) return null;
+  if (CMP.runs && CMP.runs.src === d) return CMP.runs;
+  const side = (s, title) => ({
+    title, link: s.link, answer: s.answer, totals: s.totals,
+    steps: s.steps.map((x) => ({ ...x, kind: x.pre ? 'pre' : x.kind, private: (x.private || []).length })),
+  });
+  const open = side(d.sides.open, 'Without Edgewise'), scoped = side(d.sides.scoped, 'With Edgewise');
+  open.said = WITHOUT_SAID;
+  const O = open.totals, P = scoped.totals, calls = (n) => (n ? `${n} tool call${n === 1 ? '' : 's'}` : 'no tool calls');
+  CMP.runs = {
+    src: d, label: d.label || 'Example run', open, scoped,
+    difference: `With Edgewise, Claude read ${fmt(P.tokens_in)} tokens instead of ${fmt(O.tokens_in)} (about ${Math.round(O.tokens_in / P.tokens_in)} times fewer), made ${calls(P.tool_calls)} instead of ${O.tool_calls}, finished in ${runSecs(P.ms)} instead of ${runSecs(O.ms)}, and was handed ${P.private ? fmt(P.private) : 'no'} Leadership item${P.private === 1 ? '' : 's'}.`,
+  };
+  return CMP.runs;
+}
+
+// Where a run stands at a moment of its own time (ms): tokens, tool calls and private items so far, and
+// which of its model turns have begun. Tokens in count up over the first 120 ms of their turn, tokens out
+// over its last 120 ms.
+function runAt(R, ms) {
+  let at = 0, tin = 0, tout = 0, calls = 0, priv = 0, turns = 0;
+  for (const s of R.steps) {
+    const end = at + s.ms;
+    if (ms >= at) {
+      if (s.kind === 'model') { turns++; tin += s.tokens_in * Math.min(1, (ms - at) / 120); tout += s.tokens_out * Math.max(0, Math.min(1, (ms - end + 120) / 120)); }
+      if (s.kind === 'tool') { calls++; if (s.private && ms >= end) priv += s.private; }
+    }
+    at = end;
+  }
+  return { ms: Math.min(ms, R.totals.ms), tin: Math.round(tin), tout: Math.round(tout), calls, priv, turns, done: ms >= R.totals.ms };
+}
+
+// The run's own clock: the map's run from the first hit to its end is the example run's whole time.
+function runMs(R, t) {
+  const s0 = SKY.T.hits[0] - 0.1;
+  return Math.max(0, Math.min(1, (t - s0) / (SKY.END - 0.4 - s0))) * R.totals.ms;
+}
+
+function runSecs(ms) { return `${(ms / 1000).toFixed(2)} s`; }   // as Compare shows them
+
+// The counters on the map: the side's name, then time, tokens in and out, tool calls and private items.
+function runMeterHtml() {
+  return `<p class="fw-meter-h"><b data-fw="title"></b><span data-fw="label">Example run</span></p>
+    <dl class="fw-meter-n">
+      <div><dt>Time</dt><dd data-fw="ms"></dd></div>
+      <div><dt>Tokens in</dt><dd data-fw="tin"></dd></div>
+      <div class="fw-out"><dt>Tokens out</dt><dd data-fw="tout"></dd></div>
+      <div><dt>Tool calls</dt><dd data-fw="calls"></dd></div>
+      <div><dt>Private</dt><dd data-fw="priv"></dd></div>
+    </dl>`;
+}
+function runMeter(key, t) {
+  const m = $('#fw-meter');
+  if (!m) return;
+  if (!key) { m.hidden = true; return; }
+  const F = exampleRuns();
+  if (!F) { m.hidden = true; return; }
+  const R = F[key], at = runAt(R, runMs(R, t)), put = (k, v) => { const el = m.querySelector(`[data-fw=${k}]`); if (el.textContent !== v) el.textContent = v; };
+  m.hidden = false;
+  m.dataset.side = key;
+  put('title', R.title);
+  put('label', F.label);
+  put('ms', runSecs(at.ms));
+  put('tin', fmt(at.tin));
+  put('tout', fmt(at.tout));
+  put('calls', String(at.calls));
+  put('priv', String(at.priv));
+  m.querySelector('[data-fw=priv]').classList.toggle('on', at.priv > 0);
+  return at;
+}
+
+// The chat's card for the run without Edgewise: its steps (each shown as its turn begins), then the
+// answer, the two runs side by side, and the way to Compare.
+function withoutHtml() {
+  const F = exampleRuns(), R = F.open, S = F.scoped, ids = (s) => s.replace(/\b([A-Z]{2,4}-\d+)\b/g, '<code>$1</code>');
+  let at = 0;
+  const starts = [];
+  for (const s of R.steps) { if (s.kind === 'model') starts.push([at, s.tokens_in]); at += s.ms; }
+  const steps = R.said.map(([what, tool], n) => `<li data-at="${starts[n][0]}"><span class="fw-step-n">${n + 1}</span><span class="fw-step-t">${ids(what).replace('<code>LDR-13</code>', 'LDR-13')}${tool ? ` <code class="fw-tool">${tool}</code>` : ''}</span><span class="fw-step-k">${fmt(starts[n][1])} tokens</span></li>`).join('');
+  const row = (X, cls) => `<tr class="${cls}"><th scope="row">${X.title}</th><td>${runSecs(X.totals.ms)}</td><td>${fmt(X.totals.tokens_in)}</td><td>${X.totals.tool_calls}</td><td class="${X.totals.private ? 'leak' : ''}">${X.totals.private}</td></tr>`;
+  return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Without Edgewise<span class="faint">, ${esc(R.link.split(',')[0])}</span></span></p>
+    <ol class="fw-steps">${steps}</ol>
+    <div class="fw-end" data-at="${R.totals.ms}">
+      <div class="msg-body"><p>${ids(esc(R.answer))}</p></div>
+      <p class="fw-leak">It left LDR-13 out of the answer, but the private ticket had already reached the model in what it read.</p>
+      <table class="fw-table"><caption>${esc(F.label)}</caption><thead><tr><td></td><th scope="col">Time</th><th scope="col">Tokens in</th><th scope="col">Tool calls</th><th scope="col">Private</th></tr></thead>
+        <tbody>${row(S, 'is-scoped')}${row(R, 'is-open')}</tbody></table>
+      <p class="fw-diff">${esc(F.difference)}</p>
+      <p class="msg-next"><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Compare side by side</a></p>
+    </div>`;
+}
+
+function soloPanel() { return SKY.panels.find((p) => p.side.solo); }
+function soloSide(side) {
+  const st = soloPanel();
+  if (!st || st.side === side) return;
+  st.side = side;
+  if (SKY.ready) { st.walk = skyWalk(side); skyBase(st); }
+  st.drawn = 0;
+  if (st.X) st.trail = layerCanvas(st);
+}
+
+// "Same question without Edgewise", played on the map
+function askWithout() {
+  if (!SKY.ready || !exampleRuns()) return;
+  clearTimeout(CHAT.timer);
+  writeSettle();
+  askSettle();
+  const q = 'Which tickets is QRY-49 blocked by?';
+  const log = $('#chat-log');
+  log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(q).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}<span class="fw-q-tag">without Edgewise</span></li><li class="msg-a msg-open">${withoutHtml()}</li>`);
+  const el = log.lastElementChild;
+  CHAT.kind = 'without'; CHAT.pending = null; CHAT.text = q;
+  SKY.fw = { el, steps: [...el.querySelectorAll('[data-at]')].map((e) => [e, +e.dataset.at]) };
+  $('#chat-new').hidden = false;
+  askScroll(el.previousElementSibling);
+  SKY.openSolo = SKY.openSolo || { ...SKY_SIDES[0], solo: true };   // the map, walked by the open link
+  soloSide(SKY.openSolo);
+  const F = exampleRuns();
+  SKY.slow = F.open.totals.ms / F.scoped.totals.ms;
+  $('#stage-title').textContent = 'The whole store, without Edgewise';
+  // on a phone the map sits above the chat: bring it into view, so the run and its counters are seen
+  if (matchMedia('(max-width: 900px)').matches) $('#sky').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  askSky(q);
+}
+// back to the scoped map and its own speed: a new question, a new chat, Compare
+function askWithoutEnd() {
+  SKY.slow = 1;
+  if (SKY.fw) for (const [e] of SKY.fw.steps) e.classList.add('on');
+  SKY.fw = null;
+  if (CHAT.kind === 'without') CHAT.kind = null;
+  soloSide(SKY_MAP);
+  runMeter(null);
+  if (!route.compare) $('#stage-title').textContent = 'The crew’s region';
+}
+
+// Each frame of a run (from chatTick): the counters, and the without card's steps as they happen.
+// True when the frame is the without run's, so the other ticks leave it alone.
+function askRunTick(t) {
+  if (SKY.state !== 'run' || route.compare) { runMeter(null); return CHAT.kind === 'without'; }
+  if (CHAT.kind === 'brief') { runMeter('scoped', t); return false; }
+  if (CHAT.kind !== 'without' || !SKY.fw) { runMeter(null); return false; }
+  const at = runMeter('open', t), ms = runMs(exampleRuns().open, t);   // the without run starts only once the file is in
+  let shown = false;
+  for (const [e, when] of SKY.fw.steps) if (ms >= when && !e.classList.contains('on')) { e.classList.add('on'); shown = true; }
+  if (shown && at && at.done) askScroll(SKY.fw.el.previousElementSibling);
+  return true;
+}
+
+function askRunBuild() {
+  $('#stage-map').insertAdjacentHTML('beforeend', `<div class="fw-meter" id="fw-meter" hidden>${runMeterHtml()}</div>`);
+  $('#chat-log').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-without]');
+    if (b) { e.preventDefault(); askWithout(); }
+  });
+}
+
+// The solo map's fence name, as a sentence: what Leadership is, then what the search does at it.
+function fenceLines(st) {
+  return st.side.key === 'open' ? ['Leadership  no fence', 'without Edgewise, the search goes in'] : [FENCE_LABEL, 'the search stops here'];
+}
+
+// Where the scoped walk meets the fence: up to four of its stars with links the fence keeps out, apart
+// from each other. At each, three arcs open toward the fence like a Wi-Fi signal, flare as the walk
+// arrives, and rest dim for the rest of the run.
+function fenceArcs(st, g, t) {
+  const d = SKY.d, w = st.walk, C = SKY.c;
+  if (!w.fwArcs) {
+    const cand = [];
+    for (let k = 0; k < w.rows.length; k++) {
+      const u = w.rows[k][0];
+      let n = 0, dx = 0, dy = 0;
+      for (const v of d.nb[u]) if (!d.inRegion[v]) { const l = Math.hypot(st.X[v] - st.X[u], st.Y[v] - st.Y[u]) || 1; dx += (st.X[v] - st.X[u]) / l; dy += (st.Y[v] - st.Y[u]) / l; n++; }
+      if (n) cand.push({ u, n, ang: Math.atan2(dy, dx), at: w.t[k] });
+    }
+    cand.sort((a, b) => b.n - a.n || a.at - b.at);
+    const pick = [];
+    for (const c of cand) {
+      if (pick.length === 4) break;
+      if (pick.some((p) => Math.hypot(st.X[p.u] - st.X[c.u], st.Y[p.u] - st.Y[c.u]) < 46 * st.k)) continue;
+      pick.push(c);
+    }
+    w.fwArcs = { pick };
+  }
+  g.save();
+  g.lineCap = 'round';
+  for (const p of w.fwArcs.pick) {
+    const age = t - p.at;
+    if (age < 0) continue;
+    const x = st.X[p.u], y = st.Y[p.u];
+    for (let q = 0; q < 3; q++) {
+      const a = age - q * 0.12, f = Math.max(0, Math.min(1, a / 0.45));
+      if (f <= 0) continue;
+      const flare = Math.exp(-Math.max(0, a - 0.45) * 2.2);   // bright on arrival, then down to its rest
+      const r = (6 + q * 4.6) * st.k * (0.7 + 0.3 * ease(f)), span = 0.62 - q * 0.08;
+      g.strokeStyle = rgba(C.priv, (0.34 + 0.6 * flare) * ease(f) * (1 - q * 0.18));
+      g.lineWidth = (1.3 - q * 0.15) * st.k;
+      g.beginPath(); g.arc(x, y, r, p.ang - span, p.ang + span); g.stroke();
+    }
+  }
+  g.restore();
+}
+
 
 }
