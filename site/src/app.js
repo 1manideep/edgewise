@@ -2544,7 +2544,7 @@ function renderSettings() {
           <h2 class="h2" id="set-agents-h">Agents and grants</h2>
           <p>Who may read which region, with which tools. Read only here: grants are issued from the command line.</p>
         </div>
-        <div class="scroll"><table class="table grants">
+        <div class="scroll grants-scroll"><table class="table grants">
           <thead><tr><th>Agent</th><th>Region</th><th class="r">Items</th><th>Tools</th><th>Link or expiry</th></tr></thead>
           <tbody>
             <tr><td><strong>demo-scoped</strong><div class="muted">the scoped link</div></td><td><code>v2-crew</code></td><td class="r">${size('v2-crew')}</td><td>${tools(AGENTS[1].tools)}</td><td><code>/mcp/scoped</code></td></tr>

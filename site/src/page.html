@@ -137,7 +137,7 @@ details.more > .code { margin-top: 8px; }
 .table td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 .table th:first-child, .table td:first-child { padding-left: 0; }
 .table .r { text-align: right; }
-.table tbody tr:hover { background: var(--scoped-soft); }
+@media (hover: hover) and (pointer: fine) { .table tbody tr:hover { background: var(--scoped-soft); } }   /* a tap leaves no row lit */
 
 .select, .input { min-height: 44px; border: 1px solid var(--line-3); border-radius: 12px; background: var(--raised); color: var(--text); padding: 0 14px; font-size: 16px; }
 .select { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; cursor: pointer; }
@@ -758,6 +758,11 @@ details.more > .code { margin-top: 8px; }
 .proj li b { text-align: right; font: 500 13px var(--mono); color: var(--text); }
 .grants td code { font-size: 12.5px; }
 .grants td:last-child { white-space: nowrap; }
+/* The table reaches 12px past the card's text column on each side and its outer cells take those 12px back, so
+   the text stays in line and a lit row has the same inner padding as its cells. */
+.grants-scroll { margin-inline: -12px; }
+.table.grants th:first-child, .table.grants td:first-child { padding-left: 12px; }
+.table.grants th:last-child, .table.grants td:last-child { padding-right: 12px; }
 .grants .tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .grants .tools span { padding: 1px 7px; border-radius: 6px; background: var(--sunk); font: 500 11.5px/1.6 var(--mono); color: var(--body); }
 .grants .tools span.b { background: var(--scoped-soft); color: var(--scoped); }
@@ -815,8 +820,8 @@ details.more > .code { margin-top: 8px; }
   .grants { font-size: 13px; }
   .grants thead { display: none; }
   .grants, .grants tbody { display: block; width: 100%; }
-  .table.grants tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .table.grants td { display: block; padding: 0; border: 0; }
+  .table.grants tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+  .table.grants td, .table.grants td:is(:first-child, :last-child) { display: block; padding: 0; border: 0; }
   .grants td:nth-child(1) { grid-column: 1; grid-row: 1; }
   .grants td:nth-child(2) { grid-column: 1; grid-row: 2; color: var(--body); }
   .grants td:nth-child(2)::before { content: "region "; color: var(--faint); }
