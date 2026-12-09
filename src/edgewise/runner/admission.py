@@ -169,14 +169,22 @@ class UsageMeter:
         return None
 
     def note(self, info: dict[str, Any]) -> None:
-        """Keep a rate_limit_event's ``rate_limit_info``."""
+        """Keep a rate_limit_event's ``rate_limit_info``. Within one window usage only grows, so of two
+        readings of the same window (two sides report it at once, in any order) the higher one stands;
+        a reading of a later window replaces it, and one of an earlier window is stale."""
         now = self.clock()
         windows = info.get("unifiedWindows")
         for name, w in (windows if isinstance(windows, dict) else {}).items():
             if not isinstance(w, dict) or not isinstance(w.get("utilization"), int | float):
                 continue
             resets = self._epoch(w.get("resetsAt")) or now + 3600
-            self.windows[str(name)] = {"used": float(w["utilization"]), "resets": resets}
+            used = float(w["utilization"])
+            old = self.windows.get(str(name))
+            if old is not None and abs(resets - old["resets"]) <= 60:
+                used = max(used, old["used"])
+            elif old is not None and resets < old["resets"]:
+                continue
+            self.windows[str(name)] = {"used": used, "resets": resets}
         if info.get("status") == "rejected":
             resets = self._epoch(info.get("resetsAt")) or max(
                 [w["resets"] for w in self.windows.values()] or [now + 3600]

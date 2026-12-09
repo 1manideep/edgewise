@@ -124,6 +124,7 @@ class SideStream:
         self.spawned_at = spawned_at
         self.t0: float | None = None
         self.last_end = 0.0
+        self._done_ms = 0  # the steps so far, in whole ms from t0: each step is a difference of these
         self.steps: list[dict[str, Any]] = []
         self.model = ""
         self.tools: list[str] = []
@@ -221,9 +222,6 @@ class SideStream:
                 name = self._short(str(block.get("name", "")))
                 turn.calls.append(name)
                 self._tool_uses[str(block.get("id", ""))] = (name, block.get("input"))
-                if name == "answer" and isinstance(block.get("input"), dict):
-                    text = block["input"].get("text")
-                    self._answer_tool = text if isinstance(text, str) else self._answer_tool
             elif block.get("type") == "text" and isinstance(block.get("text"), str):
                 turn.text.append(block["text"])
         if not turn.stopped:
@@ -259,9 +257,11 @@ class SideStream:
         return [step]
 
     def _ms(self, end: float) -> int:
+        # Rounded from t0, not step by step: the steps' ms then add up to the side's total exactly.
         end = max(end, self.last_end)
-        ms = round((end - self.last_end) * 1000)
-        self.last_end = end
+        base = self.t0 if self.t0 is not None else self.spawned_at
+        done = round((end - base) * 1000)
+        ms, self._done_ms, self.last_end = done - self._done_ms, done, end
         return ms
 
     def _tool_results(self, event: dict[str, Any], now: float) -> list[dict[str, Any]]:
@@ -285,6 +285,8 @@ class SideStream:
             }
             if is_error:
                 step["error"] = True
+            elif name == "answer" and isinstance(args, dict) and isinstance(args.get("text"), str):
+                self._answer_tool = args["text"]  # the answer the server accepted, not a refused draft
             self.steps.append(step)
             out.append(step)
         return out

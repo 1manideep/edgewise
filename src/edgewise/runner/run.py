@@ -9,7 +9,9 @@ both run folders are deleted before ``compare`` returns.
 Events go out through ``emit(name, data)`` while they happen:
 
   side_start  {side, startup_ms, model}       the side's session is up (its server connected)
-  step        {side, index, step}             one finished step, in the page's step shape
+  step        {side, index, step}             one finished step, in the page's step shape (side_done
+                                              has the final numbers: the last step's ms also counts the
+                                              moment until the result event)
   side_done   {side, data}                    the whole side: steps, totals, answer
 
 ``compare`` returns the ``edgewise-compare/1`` object, or raises ``RunError``.
@@ -311,8 +313,8 @@ class Runner:
                         "side_start",
                         {"side": stream.side, "startup_ms": stream.startup_ms, "model": stream.model},
                     )
-                for step in steps:
-                    await emit("step", {"side": stream.side, "index": index, "step": step})
+                for step in steps:  # a copy: the last step's time grows to the result event at the end
+                    await emit("step", {"side": stream.side, "index": index, "step": dict(step)})
                     index += 1
                 if stream.failure is not None or event.get("type") == "result":
                     break
