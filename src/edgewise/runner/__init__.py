@@ -22,7 +22,7 @@ Events while it happens (``app``).
     prepare    the runner's own copies of the demo store, the crew region written into one of them
     app        the HTTP endpoints (SSE, plain JSON, status, health) and CORS
 
-The front-end contract (endpoints, events, status codes, the fallback) is in notes-runner.md.
+The front-end contract (endpoints, events, status codes, the fallback) is in docs/compare-runner.md.
 """
 
 from __future__ import annotations

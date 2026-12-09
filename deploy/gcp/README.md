@@ -271,7 +271,7 @@ claude mcp add --transport http edgewise-open   https://edgewise.manideep.info/m
 ./ops.sh status
 ```
 
-The site's Compare view talks to `https://edgewise.manideep.info/api/compare`. The front-end contract is in `notes-runner.md` at the repository root: endpoints, events, status codes, and when the page falls back to the example run.
+The site's Compare view talks to `https://edgewise.manideep.info/api/compare`. The front-end contract is in `docs/compare-runner.md`: endpoints, events, status codes, and when the page falls back to the example run.
 
 ### Step 8. Later: the 1M store and the race
 
@@ -356,7 +356,7 @@ A failed release never becomes "previous". It keeps the last three releases and 
 | no new run while a Claude usage window is this full (read from Claude Code's own rate-limit events) | 85% |
 | pages allowed to call it (CORS) | `https://edgewise-relate.web.app`, plus `RUNNER_ORIGINS` |
 
-**When it cannot run**, it says why: not signed in yet, store copies still being made, busy, a cap reached, or resting for the usage window. The page then plays the example run. Status codes and payloads are in `notes-runner.md`.
+**When it cannot run**, it says why: not signed in yet, store copies still being made, busy, a cap reached, or resting for the usage window. The page then plays the example run. Status codes and payloads are in `docs/compare-runner.md`.
 
 **Its settings.**
 

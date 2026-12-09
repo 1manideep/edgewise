@@ -8,7 +8,7 @@
 A POST body is ``{"question": "..."}`` as application/json, at most 2 KB. A refused request is a JSON
 error, never a stream, and every error (refused, or a stream's ``error`` event) carries
 ``fallback: "example"``: the page then plays its example run. Every code and status is listed in
-notes-runner.md.
+docs/compare-runner.md.
 
 CORS: only the site's own origins (``allowed_origins``) are answered with Access-Control-Allow-Origin.
 A POST from any other origin, or with no Origin at all, is refused with 403 before anything runs.

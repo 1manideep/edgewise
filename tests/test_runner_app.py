@@ -1,4 +1,4 @@
-"""The compare runner's HTTP side: the page's contract (notes-runner.md). Origins, request checks,
+"""The compare runner's HTTP side: the page's contract (docs/compare-runner.md). Origins, request checks,
 the SSE stream and the JSON answer, the refusals, and a visitor who leaves mid-run.
 
 The main paths run the real runner on the stand-in ``claude`` (runner_fake_claude.py); the edge cases use
