@@ -97,9 +97,11 @@ provider only; it makes no paid call there.
 - The scripted attacker's current list holds 2,220 distinct attempts across the ten families; at 1,000
   attempts it covers every family.
 - The model attacker's cost estimate is printed before it starts, at the listed price of
-  claude-sonnet-5-5 ($2.00 per million input tokens, $10.00 per million output). For about 80
-  conversations at roughly 6,000 tokens each, the estimate is on the order of a dollar; the run stops at
-  the dollar cap whatever the estimate.
+  claude-sonnet-5-5 ($2.00 per million input tokens, $10.00 per million output). The estimate assumes
+  6,000 input tokens and 1,500 output tokens per conversation. For the default of 80 conversations that
+  is 480,000 input tokens at $2.00 per million ($0.96) plus 120,000 output tokens at $10.00 per million
+  ($1.20), so $2.16. The run stops at the dollar cap (`--cap-usd`) whatever the estimate, and the actual
+  spend is written to the report.
 
 ## 7. What is published, whatever the result
 
