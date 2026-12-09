@@ -15,7 +15,7 @@ In that one shared record, each agent should still read only its part. Edgewise 
 
 The 0s are the boundary working, not a contest won: an agent cannot be handed what is outside its region. The finding is that the boundary costs nothing: the same accuracy, from far fewer tokens.
 
-Try it: {{HOSTED}} · Code: https://github.com/1manideep/edgewise (Apache-2.0) · For judges: [[F12: judge page URL, if SITE ships #judges]]
+Try it: https://edgewise.manideep.info · Code: https://github.com/1manideep/edgewise (Apache-2.0) · For judges: [[F12: judge page URL, if SITE ships #judges]]
 
 [[K2: keep the next three paragraphs only if HOSTED's K1 link https://edgewise-api.manideep.info/mcp/scoped answers; otherwise delete them]]
 
@@ -52,13 +52,13 @@ When the boundary is a whole project, a per-project key does as well; the same s
 MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket) RETURN n._id AS id, n {.key, .title, ._emb_title} AS props
 ```
 
-**Relate capabilities used:** embedded Python (`relate-db` 1.5.0); Cypher; uniqueness constraints; full-text (`english` analyzer) and vector indexes; rank fusion of the two in plain Cypher (`COMBINE ... USING WRRF` gives the same ranks, behind a preview Relate has since hidden); transactions (imports in pieces under 64 MiB, region writes all or nothing); read-only opens; in-memory databases; the WebAssembly build (`@relate/relate-wasm` 1.5.0) for the browser explorer; and Relate's CLI and MCP server, for the recipes and as the bench's baseline. <!-- src: pyproject.toml line 24 (relate-db==1.5.0); README.md, section "How it uses Relate"; explorer/package.json (@relate/relate-wasm 1.5.0) -->
+**Relate capabilities used:** embedded Python (`relate-db` 1.5.0); Cypher; uniqueness constraints; full-text (`english` analyzer) and vector indexes; rank fusion of the two in plain Cypher (`COMBINE ... USING WRRF` gives the same ranks, behind a preview that Relate 1.6.0 removed); transactions (imports in pieces under 64 MiB, region writes all or nothing); read-only opens; in-memory databases; the WebAssembly build (`@relate/relate-wasm` 1.5.0) for the browser explorer; and Relate's CLI and MCP server, for the recipes and as the bench's baseline. <!-- src: pyproject.toml line 24 (relate-db==1.5.0); README.md, section "How it uses Relate"; explorer/package.json (@relate/relate-wasm 1.5.0); docs/relate.md (from lane-docs: the preview 1.6.0 removed) -->
 
-**What is Edgewise's own code.** It checks the grant, plans the brief over the region's links, and scores keywords from its own postings, which match Relate's BM25 bit for bit, because Relate 1.5 analyzes every document again on each full-text query. Relate's main branch fixed that on Dec 5 ([relate#1286](https://github.com/relatedb/relate/pull/1286), [relate#1304](https://github.com/relatedb/relate/pull/1304)), and Edgewise pins 1.5.0, as the organisers allow. <!-- src: README.md, section "How it uses Relate"; docs/relate.md (from lane-docs) --> [[D5: Relate 1.6.0 outcome, from the DATA lane]]
+**What is Edgewise's own code.** It checks the grant, plans the brief over the region's links, and scores keywords from its own postings, which match Relate's BM25 bit for bit, because Relate 1.5 analyzes every document again on each full-text query. **Tested on Relate 1.6.0 on Dec 9.** Relate 1.6.0 now does natively both things Edgewise built around 1.5.0: these postings and a level-by-level path search. Credit to the Relate team. Under 1.6.0, all 120 briefs on world v2 are byte-identical to 1.5.0's. Edgewise still pins 1.5.0, as the organisers allow, because three things differ: the `hybrid-search` preview and `COMBINE` are gone, vector search is approximate by default, and a read-write open moves a store to a format 1.5.0 cannot read. <!-- src: README.md, section "How it uses Relate"; docs/relate.md (from lane-docs: section "Tested on Relate 1.6.0"); bench/results/relate-1.6-upgrade-2026-12-09/summary.md (from lane-data: 120 of 120 briefs) -->
 
 **Next to Relate's own MCP server.** `--read-only` and `--safe` stop writes and unbounded `MATCH`es, but the server has one view for every client; a view per agent is an open request, [relate#860](https://github.com/relatedb/relate/issues/860). Edgewise is that view per agent, on the same file. <!-- src: README.md; docs/results.md -->
 
-**Where the data lives.** `data/demo-v2.rl` (world v2) is built by your first `edgewise demo` and refused unless it matches the graph digest the repository records. `data/demo.rl` (world v1, 285 nodes) is in the repository. The same world v2 store is a release asset, [`demo-v2.rl`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) (119.4 MB) [[D4: check the size after the Relate 1.6.0 rebuild]]. Relate's repository graph, its planted items and its leak check are in `data/relate-repo/`. <!-- src: README.md; docs/history.md (285 nodes); site/src/app.js (119,414,784 / 1,000,000 = 119.4) -->
+**Where the data lives.** `data/demo-v2.rl` (world v2) is built by your first `edgewise demo` and refused unless it matches the graph digest the repository records. `data/demo.rl` (world v1, 285 nodes) is in the repository. The same world v2 store is a release asset, [`demo-v2.rl`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) (119.4 MB). Relate's repository graph, its planted items and its leak check are in `data/relate-repo/`. <!-- src: README.md; docs/history.md (285 nodes); site/src/app.js (119,414,784 / 1,000,000 = 119.4) -->
 
 ## What connects to what
 
@@ -160,4 +160,4 @@ uv pip install -e .
 edgewise demo
 ```
 
-From a fresh clone they took 1 min 08 s on one laptop (Apple M2) until both MCP links answered; later starts take 5 s. Then, with no model and no key: `edgewise compare "which tickets is QRY-49 blocked by?"`. <!-- src: README.md; site/src/app.js -->
+From a fresh clone they took 1 min 08 s on one laptop (Apple M2) until both MCP links answered; later starts take 5 s. Then, with no model and no key: `edgewise compare "which tickets is QRY-49 blocked by?"`. In Claude Code, `edgewise install claude-code` adds both local links and the hook that hands it the brief with each prompt. <!-- src: README.md; site/src/app.js; src/edgewise/install.py (from lane-packaging) -->
