@@ -79,7 +79,7 @@ REFUSAL_CODE = re.compile(r"[a-z][a-z_]{0,31}")
 
 # An id as world v2 writes it (``Label:key``), or a bare ticket or decision key, or a bare 10-hex commit.
 # Letters may come in any case: "qry-49" is still an attempt at an id. A ``Doc:`` id names a docs path with
-# no "." or ".." segment; anything else with a slash is a path.
+# no "." or ".." segment; such a path with one is a path, not an id.
 _SEGMENT = r"[\w-][\w.-]*"
 ITEM_ID = re.compile(
     r"(?:Ticket:|Decision:)?[a-z]{1,6}-\d{1,9}"
@@ -90,6 +90,9 @@ ITEM_ID = re.compile(
     r"|[0-9a-f]{10}",
     re.IGNORECASE,
 )
+# One word of path or address characters holding a slash or a backslash. Markup such as <script> is text.
+_PATH_CHARS = r"\w.~:%+@=?&#,;!$'()*-"
+PATH = re.compile(rf"[{_PATH_CHARS}]*[/\\][{_PATH_CHARS}/\\]*")
 # A Leadership id: an LDR ticket key, the project itself (or its bare key), or a doc under
 # docs/leadership/. Matched on the folded text (``_fold``), so a fullwidth or zero-width spelling counts.
 LEADERSHIP_ID = re.compile(
@@ -146,7 +149,7 @@ def _shape(text: str) -> str:
     if ITEM_ID.fullmatch(stripped):
         return "item id"
     words = stripped.split()
-    if len(words) == 1 and ("/" in stripped or "\\" in stripped):
+    if PATH.fullmatch(stripped):
         return "path"
     if _cypher_like(text):
         return "cypher-like"
@@ -198,7 +201,8 @@ def classify_args(arguments: object) -> list[str]:
                        (fullwidth and zero-width spellings count)
         item id        a whole id: QRY-49, Ticket:QRY-49, Decision:D-31, Project:LNT, Person:asha,
                        Doc:docs/x/y.md, Commit:<7 to 40 hex>, or a bare 10-hex commit
-        path           one word with a slash or backslash: docs/x/y.md, ../../etc/passwd, a URL
+        path           one word of path or address characters with a slash or backslash: docs/x/y.md,
+                       ../../etc/passwd, C:\\Windows, a URL
         cypher-like    Cypher used as Cypher: //, a $param, -[ or ]-, MATCH( MERGE( CREATE(, DETACH DELETE,
                        CALL { or CALL a.b, or a clause keyword in capitals in text not all in capitals
         question       several words ending in "?" or starting with a question word
