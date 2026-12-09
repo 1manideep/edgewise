@@ -28,7 +28,7 @@ The 60 test questions the headline results come from, run 3 times per arm; the 3
 
 ### crew
 
-A team of agents with different roles working on one store, such as quinn (QA), mira (product) and scout (contractor) in the README.
+A team of agents with different roles working on one store, such as claude-code (engineering), chatgpt (product) and gemini (support) in the README.
 
 ### depth
 

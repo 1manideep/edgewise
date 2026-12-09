@@ -61,7 +61,7 @@ flowchart LR
 
 ## 3. Demo mode
 
-- `deploy/demo-links.toml` names each public link and the scope it opens. Today it lists `owner` (scopes/open.toml), `no-people` and `project-only`. When the region scopes land from the engine work (`quinn`, `mira`, `scout`), each becomes one line here and one link; nothing else changes.
+- `deploy/demo-links.toml` names each public link and the scope it opens. Today it lists `owner` (scopes/open.toml), `no-people` and `project-only`. When the region scopes land from the engine work (`claude-code`, `chatgpt`, `gemini`), each becomes one line here and one link; nothing else changes.
 - At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (30 days, renewed at every start, because an instance kept warm for judging can live for weeks) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
 - The store is opened read-only from a read-only directory in the image. A test opens it from a directory with no write permission.
 - There is no owner's view. Every demo link is public, so a view of the whole store would show every link's walks to anyone (red team, Dec 2). `/` redirects to the first link's view, and every UI path outside `/v/<link>/` is the same 404 as an unknown link; `edgewise host` does the same. A judge watches the walks in a link's view. Receipts never hold question text (DESIGN section 8).

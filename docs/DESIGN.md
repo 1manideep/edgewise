@@ -694,7 +694,7 @@ Sections, in this order:
 **Secrets and data**
 - No keys, tokens, link secrets or `.edgewise/` contents in the repo. `.env`, `.edgewise/` and `~/.edgewise-private/` are git-ignored or outside the repo. Never print a secret's value in logs or output.
 - Nothing from Mani's real Pawl board goes into the repo, the README, the UI screenshots, the video or any post: no ticket titles, names, text or ids. Counts only.
-- Pawl access is read-only through its API with `PAWL_KEY` from the environment. Never write to Pawl, and never change the live crew (Mira, Dex, Quinn) or its prompts.
+- Pawl access is read-only through its API with `PAWL_KEY` from the environment. Never write to Pawl, and never change the live crew (Dex and the two other agents) or its prompts.
 - Mani writes the real-bench questions. Never write, edit or add them.
 
 **Checks**

@@ -23,7 +23,7 @@ The four names are the names of the demo's clients and nothing more: no logos, a
 | D6 | Safety | A note is data: one quoted line that names its author. Plain text only, 1 to 500 characters, 10 per question, 60 per hour per agent, 10,000 per home. A note can only be about a node the writer was shown in this question; it carries no links. | 4 |
 | D7 | Protocol | Read grants see exactly today's protocol, byte for byte, until a note is visible. Notes add one indented line under a full node line. Write grants get a sixth tool. The explorer keeps its 1,239-call parity unchanged; note lines in the explorer are a later, optional step. | 5 |
 | D8 | UI | Four new read routes (`/api/clients`, `/api/notes`, `/api/shares`, `/api/shares/preview`) and two event types. The API gives each client a fixed slot (0 to 3); the UI picks the hues. | 6 |
-| D9 | Demo data | Four client scopes replace quinn, mira and scout. Every demo note is written live through the real `remember` path (Mani's answer to M4): no seed file. The world v2 digest does not change. | 7 |
+| D9 | Demo data | Four client scopes replace the three earlier demo scopes (QA, product, contractor). Every demo note is written live through the real `remember` path (Mani's answer to M4): no seed file. The world v2 digest does not change. | 7 |
 | D10 | Plan | Twelve steps, about 40 build hours for the core and 47 with every optional step. The bench surface is pinned by two hashes that equal the pilot's. | 8 |
 
 Decisions for Mani are collected in section 9. Findings outside this feature are in section 10.
@@ -718,7 +718,7 @@ Query: `author`, `about`, `reader` (owner only: what that reader sees now), `lim
   2. The owner runs `edgewise share add --reader claude --author chatgpt` and reads the preview: 3 notes, region unchanged. Types `y`. A `SHARE` line appears in the ledger panel.
   3. Claude asks again. ChatGPT's note N-4 appears under D-116, tagged `by chatgpt (shared)`. The answer gives the reason, says D-129 now holds, and cites `Decision:D-116`, `Decision:D-129` and `Note:N-4`. The answer's provenance draws a line from ChatGPT's mark to Claude's trail.
   4. The owner runs `edgewise share revoke`. Claude's next call shows no ChatGPT note; `why` on the earlier answer says one part no longer holds.
-- **Storyboard names.** The draft storyboard's quinn, mira and scout become Claude Code, ChatGPT and Gemini (section 7.1 maps them). Shot 6's "same link, Claude and Gemini" stays possible: both can use one client's link, and receipts show the declared `client` field differing.
+- **Storyboard names.** The draft storyboard's QA, product and contractor agents become Claude Code, ChatGPT and Gemini (section 7.1 maps them). Shot 6's "same link, Claude and Gemini" stays possible: both can use one client's link, and receipts show the declared `client` field differing.
 
 The yes in the video is the CLI. A UI button that issues the share (`POST /api/shares`, `POST /api/shares/{id}/revoke`) is step 10, optional, and only on `edgewise ui --owner-actions` bound to 127.0.0.1: same-origin `Origin` check, `Content-Type: application/json` required (so other sites cannot send it without a preflight that is never answered), and never in `host`, relay or demo mode, where judges reach the UI. Section 9, M1.
 
@@ -728,13 +728,13 @@ The yes in the video is the CLI. A UI button that issues the share (`POST /api/s
 
 ### 7.1 Four client scopes
 
-The three v2 demo scopes on the `ui-regions` branch (`scopes/v2/quinn.toml`, `mira.toml`, `scout.toml`) become four. Each keeps the `[region.exclude]` of the private project that `ui-regions` added in `e527554` ("Agent scopes never enter the private Leadership project"). Measured on world v2 by `spike/many_ais_regions.py` with the engine's own `region.compute`:
+The three v2 demo scopes on the `ui-regions` branch (QA, product and contractor) become four. Each keeps the `[region.exclude]` of the private project that `ui-regions` added in `e527554` ("Agent scopes never enter the private Leadership project"). Measured on world v2 by `spike/many_ais_regions.py` with the engine's own `region.compute`:
 
 | Client | Replaces | Labels | Start, depth | Members | Private inside |
 |---|---|---|---|---|---|
-| `claude-code` | quinn, without decisions | Project, Ticket, Commit | QRY, LNT; 2 | 832 (480 tickets, 350 commits, 2 projects) | 0 |
-| `chatgpt` | mira | Project, Ticket, Decision, Doc | TLY, SRH, IDN; 3 | 1,055 (197 decisions, 135 docs, 720 tickets, 3 projects) | 0 |
-| `gemini` | scout | Project, Doc | HLP; 1 | 46 (45 docs) | 0 |
+| `claude-code` | the QA scope, without decisions | Project, Ticket, Commit | QRY, LNT; 2 | 832 (480 tickets, 350 commits, 2 projects) | 0 |
+| `chatgpt` | the product scope | Project, Ticket, Decision, Doc | TLY, SRH, IDN; 3 | 1,055 (197 decisions, 135 docs, 720 tickets, 3 projects) | 0 |
+| `gemini` | the contractor scope | Project, Doc | HLP; 1 | 46 (45 docs) | 0 |
 | `claude` | new | Project, Ticket, Decision, Doc, Commit | all seven crew projects; 3 | 3,677 | 0 |
 
 - Claude Code, ChatGPT and Gemini share no node with each other. Each lies wholly inside Claude's region. All four together cover 3,677 nodes and no private one.
@@ -768,7 +768,7 @@ Each step lands on its own branch off dev, in small commits, with the full suite
 
 | # | Step | Tests | Hours |
 |---|---|---|---|
-| 1 | The four client scopes (appendix B) in `scopes/v2/`, quinn, mira and scout removed, `clients.json`, `edgewise client add` and `client list`. | Each region at seed 7 has the member counts of 7.1 and no private node (private set from the world, as the bench does); `client add` is idempotent; a read grant's caveat is today's. | 2 |
+| 1 | The four client scopes (appendix B) in `scopes/v2/`, the three earlier demo scopes removed, `clients.json`, `edgewise client add` and `client list`. | Each region at seed 7 has the member counts of 7.1 and no private node (private set from the world, as the bench does); `client add` is idempotent; a read grant's caveat is today's. | 2 |
 | 2 | `memory.py`: create, `write_note` with lease wait, chain, constraints and head file; `MemoryReader`; `verify`. | Every fact of appendix A sections 3 to 7 as a test: snapshot visibility, a killed writer leaves nothing, fork refused, four writer processes give a gapless chain, verify finds an edited, deleted and inserted note, the head file lags after a crash and verify says so. | 5 |
 | 3 | Shares: rule file, token, `share add/revoke/list`, the preview and the yes, SHARE and UNSHARE audit lines, the share check without an audit sink. Grant `--write`. | A share for claude cannot be used by chatgpt's identity; an edited rule file fails; revoke takes effect on the next check with no restart; no TTY and no `--yes` refuses; `audit verify` passes with SHARE lines; `attenuate_grant` can drop remember and nothing adds it. | 4 |
 | 4 | Walker: `remember` with every check and limit of section 4, note lines in find and walk with goal, budget charge, cites and `why` on notes, receipts `notes`, `shares`, `note`, `note_digest`, optional `client`. Render: `note_line`, `more-line`, the budget sentence. | Golden files for every note line form and every refusal of 4.4; a notes query forced to return a note outside the region raises REGION_GUARD and the note is not shown; a revoked share makes `why` count a lost part; limits at their edges. | 6 |
@@ -825,7 +825,7 @@ Nothing in this spec changes a pre-registered bar, a reference answer, a questio
 | M2 | Shared notes about nodes outside the reader's region | (a) hidden: a share shows only notes on nodes the reader can see; (b) shown, with the node id hidden | **(a)**. A share can then never reveal anything about the world the reader cannot see, and the owner reasons from one region. For shares to Claude both options give the same result, since Claude's region holds the other three. |
 | M3 | The 1,000-token ceiling of regions spec 10.2 for write grants | (a) keep 1,000 for read grants (the bench surface, unchanged) and record the write surface separately, measured once with the counting endpoint; (b) hold write grants to 1,000 too, which means shortening the five read tools' text and re-measuring the bench surface | **(a)**. The ceiling exists for the bench's surface, which does not change. Measuring the write surface needs one `count_tokens` call with his key, which this spec did not make. Because this touches a stated threshold, it waits for his yes. |
 | M4 | Demo notes | (a) seeded (appendix C) plus one live `remember` in the video; (b) all live | **(a)**, for the reasons in 7.2. |
-| M5 | Claude Code's region | (a) tickets and commits only, as he said (drops quinn's decisions); (b) keep quinn's decisions | **(a)**, his words. It also keeps the four regions cleanly apart. |
+| M5 | Claude Code's region | (a) tickets and commits only, as he said (drops the QA scope's decisions); (b) keep the QA scope's decisions | **(a)**, his words. It also keeps the four regions cleanly apart. |
 
 **Mani's answers, Dec 2.**
 - **M1: (b).** The owner says yes with a button in the local app. Its back end comes with step 8 or 10. The CLI `share add`, with its preview and `y`, is built anyway (step 3); the button's back end calls the same `shares.preview` and `shares.add`.
@@ -841,7 +841,7 @@ Nothing in this spec changes a pre-registered bar, a reference answer, a questio
 1. **Regions spec section 4, fact 2, is true for `.rl` bundles only.** In a store directory a writer opens while readers hold it, and a reader opens while a writer holds it (A.1, A.2). The decision it supported (regions in the data store, written before serving) still stands for `.rl`; the sentence should say "a `.rl` bundle". Step 12 fixes it.
 2. **The token ceiling guard does not exist.** Regions spec 10.2 says `tests/golden/tool_tokens.json` records the measured count and a test fails at 1,000 or more, re-measured with `scripts/count_tool_tokens.py`. Neither file has ever existed on any branch (`git log --all`, A.11). The bench manifest does record arm E's prompt tokens (1,193) and hashes.
 3. **`[region.include]` does not exist.** A region includes its start nodes and what its links reach within `depth`; only `[region.exclude]` exists as a table.
-4. **ChatGPT's region needs its exclude.** Without it, 5 Leadership docs are members (A.10). `ui-regions` commit `e527554` already found and fixed this for mira; the renamed scope must keep it.
+4. **ChatGPT's region needs its exclude.** Without it, 5 Leadership docs are members (A.10). `ui-regions` commit `e527554` already found and fixed this for the product scope; the renamed scope must keep it.
 5. **Live freshness is CLI only.** `relate serve --read-only=live` follows the writer's commits in a store directory; the Python binding has no such option. If a later binding adds it, walkers could drop the head file and reopen.
 6. **Ratchet's JSONL sink is single-writer.** `JsonlAuditSink` caches the last hash it wrote, so two processes appending to one log break the chain (A.13). That was already possible before this feature (two stdio servers on one home); four clients make it certain. Edgewise now appends through `audit.SharedAuditSink` (2.5). Worth raising with Ratchet: a sink that reads its tail under a lock.
 
@@ -1026,11 +1026,11 @@ claude                3677 members  {'Commit': 1225, 'Decision': 450, 'Doc': 315
 chatgpt without its [region.exclude]: 5 private members  Doc:docs/leadership/board-xanthelle.md, Doc:docs/leadership/contract-corvantis.md, Doc:docs/leadership/contract-thistlecove.md, Doc:docs/leadership/contract-yarrowmede.md, Doc:docs/leadership/plan-jessamor-budget.md
 
 == the v2 demo scopes they replace (ui-regions branch)
-quinn                  958 members  {'Commit': 350, 'Decision': 126, 'Project': 2, 'Ticket': 480}
+(QA)                   958 members  {'Commit': 350, 'Decision': 126, 'Project': 2, 'Ticket': 480}
                      private inside: 0
-mira                  1055 members  {'Decision': 197, 'Doc': 135, 'Project': 3, 'Ticket': 720}
+(product)             1055 members  {'Decision': 197, 'Doc': 135, 'Project': 3, 'Ticket': 720}
                      private inside: 0
-scout                   46 members  {'Doc': 45, 'Project': 1}
+(contractor)            46 members  {'Doc': 45, 'Project': 1}
                      private inside: 0
 
 == the bench's crew region (must not move)
@@ -1083,7 +1083,7 @@ arm E tools_sha256  633ed5531bfe1545e8a7721888781262850c866e39dc50b0ff50610912e1
 arm E system_sha256 1a09f8e648f6b3288e350dbea80c9c7a1d133b84b1fd027dc6c2e61eadc87e6e same as the pilot
 ```
 
-The quinn, mira and scout lines read the scopes at the tip of `ui-regions` (`2b01756`), which includes `e527554`, so they already carry the exclude.
+The three earlier scopes' lines read their files at the tip of `ui-regions` (`2b01756`), which includes `e527554`, so they already carry the exclude. Their rows are labelled here by role; the spike printed each file's id. Those files have since been removed, and the spike now prints the four shipped `scopes/v2` files in that section instead.
 
 ### A.11 The other checks quoted in the body
 
@@ -1094,12 +1094,10 @@ $ git log --all --oneline -- tests/golden/tool_tokens.json scripts/count_tool_to
 $ git show e527554 --format='%s%n%n%b' --stat
 Agent scopes never enter the private Leadership project
 
-Mira's decisions cite five leadership docs, so her region held them. Each v2 agent scope now names the private project in [region.exclude], and the region test takes the private set from the world as the bench does, by links rather than by the letters of an id.
+[The product scope]'s decisions cite five leadership docs, so its region held them. Each v2 agent scope now names the private project in [region.exclude], and the region test takes the private set from the world as the bench does, by links rather than by the letters of an id.
 
 
- scopes/v2/mira.toml      |  7 +++++++
- scopes/v2/quinn.toml     |  7 +++++++
- scopes/v2/scout.toml     |  7 +++++++
+ (the three earlier v2 demo scope files, 7 lines added to each)
  tests/test_ui_regions.py | 15 ++++++++++-----
  4 files changed, 31 insertions(+), 5 deletions(-)
 ```
@@ -1317,7 +1315,7 @@ max_chars_per_session = 12000
 max_items_per_call    = 10
 ```
 
-The spike computed the regions with the limits of section 7's table for all four; Gemini's smaller limits (scout's) do not change membership, since limits are not part of the rule.
+The spike computed the regions with the limits of section 7's table for all four; Gemini's smaller limits (the contractor scope's) do not change membership, since limits are not part of the rule.
 
 ---
 

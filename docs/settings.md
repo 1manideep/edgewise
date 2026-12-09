@@ -53,7 +53,7 @@ weight = 0.7
 [lifecycle]
 as_of = 2026-12-01        # a date, or "now"
 
-[agents.mira]
+[agents.chatgpt]
 lens = "decisions"
 memory = false
 ```
@@ -204,7 +204,7 @@ from edgewise import settings
 s = settings.load(home=home, flags={"tags.inline": "on"})  # raises SettingsError / WideningRefused
 s.get("badges.weight")  # 0.5
 s.source("badges.weight")  # Source(layer="default")
-s.for_agent("mira").memory  # the agent's own switch, else the global one
+s.for_agent("chatgpt").memory  # the agent's own switch, else the global one
 settings.check(home=home)  # a report of every problem, never raises
 settings.change({"badges.weight": "0.7"}, home=home)  # atomic write; widening needs widen=True
 ```
