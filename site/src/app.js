@@ -1276,7 +1276,7 @@ function restSky() {
    ================================================================================================== */
 
 const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'claude-code', whyAgent: 'claude-code', whyItem: 'Ticket:LDR-13', walk: 'gemini',
-  rcAgent: 'all', rcDecision: 'all', overviewAgent: 'crew', exAgent: 'crew', exNode: 'Ticket:QRY-49', ratchetIssued: {} };
+  rcAgent: 'all', rcDecision: 'all', overviewAgent: 'crew', exAgent: 'crew', exNode: 'Ticket:QRY-49' };
 let screenCanvas = null;   // the current screen's plan, stopped when the screen changes
 
 const agentName = (id) => AGENTS.find((a) => a.id === id)?.name || id;
@@ -1572,11 +1572,12 @@ const SCREENS = {
 
   ledger: { title: 'Ledger', group: 'Agents', icon: 'ledger', render(main) {
     main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. What each role used, set against what it was allowed, the last 30 days.') + `
+      <p class="scroll-hint" aria-hidden="true">Scroll sideways for every column<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></p>
       <div class="scroll"><table class="table">
         <thead><tr><th>Role</th><th class="r">Questions</th><th class="r">Calls</th><th class="r">Refused</th><th style="min-width:200px">Items seen, of its region</th><th class="r">Tools</th><th class="r">Kinds</th><th class="r">Links</th></tr></thead>
         <tbody>${DRIFT.map((d) => `<tr><td><strong>${esc(agentName(d.role))}</strong></td><td class="r">${d.questions}</td><td class="r">${d.calls}</td><td class="r"${d.denied ? ' style="color:var(--private)"' : ''}>${d.denied}</td>
           <td><div style="display:grid;gap:5px"><span class="num">${d.seen} of ${fmt(d.region)}</span><div class="bar"><i style="width:${Math.max(1.5, pct(d.seen, d.region))}%"></i></div></div></td>
-          <td class="r">${d.tools[0]} of ${d.tools[1]}</td><td class="r">${d.labels[0]} of ${d.labels[1]}</td><td class="r">${d.links[0]} of ${d.links[1]}</td></tr>`).join('')}</tbody>
+          <td class="r nowrap">${d.tools[0]} of ${d.tools[1]}</td><td class="r nowrap">${d.labels[0]} of ${d.labels[1]}</td><td class="r nowrap">${d.links[0]} of ${d.links[1]}</td></tr>`).join('')}</tbody>
       </table></div>
       <div class="section cols-2">
         <div><h2 class="h2">Granted, never used</h2><ul style="display:grid;gap:10px;margin-top:14px">${DRIFT.map((d) => `<li><strong>${esc(agentName(d.role))}</strong>: <span class="muted">${esc(d.never)}</span></li>`).join('')}</ul>
@@ -1595,8 +1596,7 @@ const SCREENS = {
 
   ratchet: { title: 'Ratchet', group: 'Agents', icon: 'ratchet', render(main) {
     main.innerHTML = head('Ratchet', 'Narrow a grant to what the agent used. The ratchet reads the receipts, keeps every link and start point the agent needed, and offers the narrower grant. Grants only ever narrow.') + `
-      <div class="cols-3">${RATCHET.map((r) => {
-        const issued = ui.ratchetIssued[r.role];
+      <div class="cols-3 rat-grid">${RATCHET.map((r) => {
         const same = r.now === r.next;
         return `<article class="card rat" data-role="${r.role}">
           <div class="grant-head"><h2 class="h2">${esc(agentName(r.role))}</h2><span class="muted" style="font-size:13.5px">${esc(AGENTS.find((a) => a.id === r.role).role)}</span></div>
@@ -1605,9 +1605,8 @@ const SCREENS = {
             <div class="rat-bar"><span class="muted">Narrower</span><div class="bar"><i style="width:${pct(r.next, 1055)}%"></i></div><span class="r">${fmt(r.next)}</span></div>
           </div>
           <ul>${r.changes.map(([k, t]) => `<li><em class="${k}">${k}</em><span>${esc(t)}</span></li>`).join('')}</ul>
-          ${same ? '' : issued === 'ask' ? `<div class="confirm"><p>Issue this narrower grant to ${esc(agentName(r.role))}? The current one stops working.</p><div class="hero-actions"><button class="btn btn-primary btn-small" data-act="yes">Issue it</button><button class="btn btn-small" data-act="no">Cancel</button></div></div>`
-            : issued === 'yes' ? `<p class="verify-out ok">${icon('yes').replace('<svg', '<svg width="18" height="18"')} Issued as a Ratchet attenuation. The old grant is refused from now on.</p>`
-            : `<button class="btn btn-small" data-act="ask" type="button">Issue the narrower grant</button>`}
+          ${same ? '' : `<div class="rat-issue"><button class="btn btn-small" type="button" disabled aria-describedby="rat-ro-${r.role}">Issue the narrower grant</button>
+            <p class="rat-ro" id="rat-ro-${r.role}">${icon('grants')}Issued from the CLI; this page is read-only.</p></div>`}
         </article>`;
       }).join('')}</div>
       <div class="section cols-side">
@@ -1620,13 +1619,7 @@ const SCREENS = {
           </div></div>
         <div class="card card-flat"><h3 class="h3">Weaker than it looks</h3><p style="font-size:14.5px">Learned from 30 and replayed on the other 30, 24 come back the same, 4 to 5 calls are refused and 6 lose a needed item. <a href="${SRC.ratchet}">Source</a></p></div>
       </div>
-      <p class="faint" style="margin-top:28px;font-size:13px">Figures above the bench are from the org chart example’s receipts (edgewise ratchet --since 30d). Issuing here is a design state: nothing is sent.</p>`;
-    $$('.rat', main).forEach((card) => card.addEventListener('click', (e) => {
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (!act) return;
-      ui.ratchetIssued[card.dataset.role] = act === 'no' ? undefined : act;
-      SCREENS.ratchet.render(main);
-    }));
+      <p class="faint" style="margin-top:28px;font-size:13px">Figures above the bench are from the org chart example’s receipts (edgewise ratchet --since 30d).</p>`;
   } },
 
   explorer: { title: 'Explorer', group: 'Graph', icon: 'explorer', render(main) {
@@ -1762,7 +1755,7 @@ function renderNav(current) {
   $('#app-nav').innerHTML = `<a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <p class="nav-store">world v2, <code>data/demo-v2.rl</code><br>${world.ready ? fmt(world.nodes.length) + ' items, 5 readers' : 'Loading the store'}</p>
     ${Object.entries(groups).map(([g, list]) => `<p class="nav-group">${g}</p>${list.map(([id, s]) => `<a class="nav-item" href="#app/${id}"${id === current ? ' aria-current="page"' : ''}>${icon(s.icon)}${esc(s.title)}</a>`).join('')}`).join('')}
-    <div class="nav-foot"><a class="nav-item" href="#compare">${icon('compare')}Compare side by side</a><span class="nav-live"><i></i>Demo server answering on 7470</span></div>`;
+    <div class="nav-foot"><a class="nav-item" href="#compare">${icon('compare')}Compare side by side</a></div>`;
   const sel = $('#phone-screen');
   sel.innerHTML = Object.entries(SCREENS).map(([id, s]) => `<option value="${id}"${id === current ? ' selected' : ''}>${esc(s.title)}</option>`).join('') + '<option value="compare">Compare side by side</option>';
 }
@@ -2862,7 +2855,7 @@ function readFig() {
   const under = (q) => { let n = 0; for (let i = 0; i < d.N; i++) if (d.inRegion[i] && st.X[i] >= q.x && st.X[i] <= q.x + q.w && st.Y[i] >= q.y && st.Y[i] <= q.y + q.h) n++; return n; };
   const spot = cands.find((c) => { const q = skyLabel(st, g, READ_FENCE, [c], '', 500, true, true); return q && under(q) <= 2; });
   if (spot) skyLabel(st, g, READ_FENCE, [spot], rgba(C.priv, 0.72), 500, true);
-  box.setAttribute('aria-label', `World v2 as a night sky: the agents’ shared region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
+  box.setAttribute('aria-label', `World v2 as a map of stars: the agents’ shared region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
   $('#read-cap').innerHTML = `World v2. Lit, <span class="tone-region">the agents’ shared region</span>: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
 }
 
@@ -2958,12 +2951,7 @@ const CREW_VIEW = `
   <div class="board">
     <header class="site-top app-top">
       <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-      <nav class="site-nav" aria-label="Site">
-        <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#agents" data-nav="crew">Agents</a>
-        <a href="#how" data-nav="how">How it works</a>
-        <a href="#settings" data-nav="settings">Connect</a>
-      </nav>
+      <nav class="site-nav" aria-label="Site"></nav>
     </header>
     <div class="ask-grid">
       <section class="crew-side" aria-labelledby="crew-title">
@@ -2975,7 +2963,7 @@ const CREW_VIEW = `
         </div>
         <div class="crew-body" id="crew-body"></div>
       </section>
-      <section class="stage sky crew-stage" aria-label="The agent's region on the sky">
+      <section class="stage sky crew-stage" aria-label="The agent's region on the map">
         <div class="stage-bar">
           <h2 class="stage-title" id="crew-stage-title">Claude Code’s region</h2>
           <div class="sky-tools crew-tools"><div class="crew-agents" id="crew-agents"></div></div>
@@ -2992,12 +2980,28 @@ const CREW_VIEW = `
   </div>
 </div>`;
 
-// Put the Agents link after Ask in every site nav, and the view before Settings.
+// Put the view before Settings.
 function crewMount() {
-  for (const a of $$('nav.site-nav a[href="#ask"]')) {
-    a.insertAdjacentHTML('afterend', a.dataset.nav ? '<a href="#agents" data-nav="crew">Agents</a>' : '<a class="hide-s" href="#agents">Agents</a>');
-  }
   $('#view-settings').insertAdjacentHTML('beforebegin', CREW_VIEW.trim());
+}
+
+/* The site's nav: one list, the same items in the same order on every page. Each page's header holds an empty
+   <nav class="site-nav" aria-label="Site"></nav> and navMount fills them all, so a new page needs only that line.
+   data-nav is the router's view name: go() marks the page's own item with aria-current. Proof opens the hosted
+   app on Walks and receipts, the hash-chained log of every call the gate allowed or refused, checked in one click. */
+const SITE_NAV = [
+  { href: '#ask', view: 'ask', text: 'Ask' },
+  { href: '#agents', view: 'crew', text: 'Agents' },
+  { href: '#app/walks', view: 'app', text: 'Proof' },
+  { href: '#how', view: 'how', text: 'How it works' },
+  { href: '#settings', view: 'settings', text: 'Connect' },
+  { href: 'https://github.com/1manideep/edgewise', text: 'GitHub', icon: 'github' },
+];
+function navMount() {
+  const html = SITE_NAV.map((n) => n.view
+    ? `<a href="${n.href}" data-nav="${n.view}">${n.text}</a>`
+    : `<a class="site-nav-out" href="${n.href}" rel="noopener">${icon(n.icon)}<span>${n.text}</span></a>`).join('');
+  for (const nav of $$('nav.site-nav')) nav.innerHTML = html;
 }
 
 // The router's hook: show or hide the view, and draw it when shown.
@@ -3404,6 +3408,7 @@ function renderCrew() {
 
 
 crewMount();
+navMount();
 
 /* What Relate did ================================================================================
    Show Relate doing the work: under the answer, what Relate did for it (the grant, the region as a
@@ -4686,7 +4691,7 @@ function askNew() {
 
 function askBuild() {
   const empty = $('#chat-empty');
-  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the sky shows where they came from.';
+  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the map shows where they came from.';
   empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
   $('.chat-note').textContent = liveOn()
     ? 'Plays back runs recorded from the engine. Anything else runs live when the live runner is free, or gets the exact command to ask it yourself.'
