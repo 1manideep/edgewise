@@ -42,7 +42,7 @@ class RunnerConfig:
     prompt_mode: str = (
         "replace"  # replace: the bench's prompt is the system prompt; append: added to Claude Code's
     )
-    # The two servers
+    # Relate's server (the open side), the store copies, and the brief's embedding model (the scoped side)
     relate: Path = Path("/opt/relate/bin/relate")
     store: Path = Path("/var/lib/edgewise/stores/demo.rl")  # the public demo store, world v2 (a symlink)
     scope: Path | None = None  # None: the crew scope shipped with this package (scope-crew.toml)

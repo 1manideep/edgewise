@@ -4,14 +4,16 @@ The site's Compare view, and Ask's "Same question without Edgewise", can ask a q
 question starts two brand-new Claude Code sessions (`claude -p`) on a small server:
 
 - **open**: Claude with Relate's own MCP server over the whole store (`relate serve --read-only --safe`);
-- **scoped**: Claude with Edgewise under the crew grant (`edgewise serve --profile brief`).
+- **scoped**: Claude with Edgewise under the crew grant. Edgewise finds the brief for the question
+  before Claude starts, and it comes with the question, as in the example runs (bench arm P). This side
+  has no tool at all, so Claude answers in one turn.
 
 Both sides stream their steps to the page while they happen, in the same `edgewise-compare/1` shape the
 page plays from its example run. Whenever a live run cannot happen, or stops partway, the page plays the
 example run instead.
 
-Code: `src/edgewise/runner/` (the package docstring is the map). Server setup: `deploy/gcp/README.md`,
-section 6.
+Code: `src/edgewise/runner/` (the package docstring is the map; the brief is `attach.py`). Server setup:
+`deploy/gcp/README.md`, section 6.
 
 ```mermaid
 flowchart LR
@@ -88,7 +90,7 @@ Frames are standard SSE: `id`, `event`, one line of JSON in `data`, then a blank
 | Event | Data | When |
 |---|---|---|
 | `accepted` | `{run_id, format, question, model, timeout_seconds, sides}` | first, at once; `question` is the cleaned text |
-| `side_start` | `{side, startup_ms, model}` | a side's session is up and its MCP server connected |
+| `side_start` | `{side, startup_ms, model}` | a side's session is up (on the open side, its MCP server connected) |
 | `step` | `{side, index, step}` | one finished step of one side |
 | `side_done` | `{side, data}` | one side is finished: its steps, totals and answer |
 | `result` | the whole `edgewise-compare/1` object | last, when both sides are done |
@@ -103,11 +105,51 @@ The two sides run at the same time, so their events interleave. Each side's step
 ```
 
 - `side_done` is final. A side's last step can still grow until Claude Code reports its result.
-- A live run has no `pre: true` steps: Claude makes every call itself.
+- The scoped side's first step is its brief, `"pre": true`, sent right after its `side_start` (see the
+  next section). The open side has no `pre` step: Claude makes every call itself.
 - A model step may carry `"estimated": true` when Claude Code did not report its final output count; a
   tool step may carry `"error": true`.
 - `private` lists the private (Leadership) items a call handed over. `totals.private` counts distinct
   items.
+
+## The scoped side's brief
+
+```mermaid
+flowchart LR
+  G[the run's own crew grant] --> O[Edgewise opens on it]
+  O --> B[brief for the question]
+  B --> A[question, blank line, the brief]
+  A -->|stdin| C[claude -p, no tool]
+  C --> T[one turn, the answer]
+```
+
+The example runs are bench arm P: Edgewise's `brief` is asked for the question before the model's turn,
+and the model gets one message, the question and then the brief under the line "Evidence from the
+team's graph for this question (A -TYPE-> B: A links to B):". The live runner does the same for every
+run, with the same engine, the run's own crew grant, the crew region and path memory off. The message
+on stdin is byte for byte the one arm P sent (the tests hold it to every dev recording). The open side
+is not touched: it gets the question alone, and the same command, environment and server as before.
+
+The brief is built before either Claude Code process starts. If it cannot be built, the run stops
+with `not_live` before anything is spent, and the page plays the example run. The open side does not
+start either, so the comparison is never one-sided (the page ends the whole live run on any error, so a
+run with one side could not be shown anyway). The brief has a time limit of its own, the same 90 s; past
+it the run stops with `timeout`, unspent. Both sides keep their whole limit from their launch, as before.
+
+How the brief is counted, as in the example runs:
+
+| Counter | What it holds |
+|---|---|
+| `steps[0]` | `{"kind": "tool", "name": "brief", "pre": true, ...}`: the brief, attached before Claude starts |
+| its `ms` | finding the brief and attaching it: the first thing on the side's clock |
+| its `items`, `private` | the node ids in the brief's own receipt, and the Leadership ones among them (none, since the crew region holds none) |
+| `totals.ms` | the brief's `ms`, then the session from ready to result |
+| `totals.tokens_in` | everything the model read, the brief included |
+| `totals.tool_calls` | Claude's own calls only, so 0: the brief is not one of Claude's calls |
+| `startup_ms` | opening Edgewise and loading its embedding model, then starting Claude Code; not on either side's clock, as arm P's arm was built before its clock started |
+
+The brief's `step` arrives with its `ms` already spent. A page that runs a clock from `side_start`
+should start the scoped side's clock at that step's `ms`; `side_done` always has the true totals.
 
 ## Limits
 
@@ -116,7 +158,7 @@ The two sides run at the same time, so their events interleave. Each side's step
 | questions running at once, for everyone | 1 |
 | questions per visitor per UTC day | 5 |
 | questions per UTC day, for everyone | 60 |
-| one question, both sides, start to finish | 90 s |
+| one question, both sides, from their launch to the result (the brief before them has its own 90 s) | 90 s |
 | model turns per side | 12 |
 | question length | 3 to 300 characters |
 | no new run while the Claude usage window is this full | 85% |
@@ -146,20 +188,23 @@ Every refusal is JSON: `{"error": {"code", "message"}, "fallback": "example", "r
 | 503 | `busy` | another live question is running |
 | 503 | `daily_cap` | the day's questions are used |
 | 503 | `usage_guard` | resting until the usage window resets |
-| 503 | `not_live` | not ready: not signed in, the store copies not made yet, or a tool missing |
+| 503 | `not_live` | not ready: not signed in, the store copies not made yet, the brief's model not loaded, or a tool missing |
 
-A run that was admitted and then fails ends the stream with an `error` event: `not_signed_in`,
-`tools_down` (a side's MCP server did not start), `usage_limit`, `timeout` (504, both sides stopped),
-`step_cap` (more than 12 turns) or `run_failed`.
+A run that was admitted and then fails ends the stream with an `error` event: `not_live` (the brief could
+not be built; nothing started), `not_signed_in`, `tools_down` (the open side's MCP server did not start),
+`usage_limit`, `timeout` (504, both sides stopped), `step_cap` (more than 12 turns) or `run_failed`.
 
 ## Isolation
 
 - Each side is a new process with a new, empty home, config folder, temp folder and working folder.
 - No saved session, no settings files, no CLAUDE.md and no memory. Only the sign-in token is passed in;
   an API key never is.
-- Each side may call its one MCP server's tools and nothing else: no built-in tools, no other server, no
-  slash commands. Anything not allowed is denied, never asked.
-- The two sides of one question share nothing, and the store copies they read are read-only.
+- The open side may call its one MCP server's tools and nothing else: no built-in tools, no other server,
+  no slash commands. The scoped side has no server and no tool at all. Anything not allowed is denied,
+  never asked.
+- The question and the brief go to stdin, never on the command line.
+- The two sides of one question share nothing, and the store copies they read are read-only. The brief
+  is built in the runner under the run's own grant and home, which are deleted with the run.
 
 ## The fallback
 
@@ -194,5 +239,7 @@ Defaults are in `src/edgewise/runner/config.py`; each is an `EDGEWISE_RUNNER_*` 
 ## Tests
 
 `tests/test_runner_*.py` run the real runner against a stand-in `claude`
-(`tests/runner_fake_claude.py`) that plays recorded dev-set sessions, so no test makes a live call.
-`tests/runner_support.py` shows how to start it on loopback.
+(`tests/runner_fake_claude.py`) that plays recorded dev-set sessions (arm R for the open side, arm P for
+the scoped side), so no test makes a live call. `tests/runner_support.py` shows how to start it on
+loopback. `tests/test_runner_attach.py` builds the brief with the real engine on world v2 and holds it to
+arm P's own message, byte for byte, on every dev question.

@@ -7,8 +7,8 @@ as the bench counts arm R and arm E.
 Items, per tool:
   read_cypher  the rows, read the way the bench reads arm R (``bench.arm_relate.recognize``): whole
                nodes by their ``_id``, and any value that is exactly an item's id or key
-  brief, ...   the node ids the Edgewise server itself wrote in its receipt for that call (the run's
-               own audit log), so nothing is guessed from the text
+  brief        (the scoped side's attached brief, attach.py) the node ids Edgewise itself wrote in
+               the brief's receipt (the run's own audit log), so nothing is guessed from the text
   get_schema   none: the schema names kinds and counts, not items
   answer       none: it cites items the side already had
 """

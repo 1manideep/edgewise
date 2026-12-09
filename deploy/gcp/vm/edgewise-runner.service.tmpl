@@ -1,6 +1,7 @@
 # The compare runner: the site's Compare and "Same question without Edgewise", run live. Each question
-# starts two fresh Claude Code sessions (Relate's own MCP server over the whole store; Edgewise with the
-# crew's brief) and streams their steps to the page (src/edgewise/runner). Behind Caddy at /api/compare/*.
+# starts two fresh Claude Code sessions (Relate's own MCP server over the whole store; the question with
+# Edgewise's brief for the crew attached, found by the runner first) and streams their steps to the page
+# (src/edgewise/runner). Behind Caddy at /api/compare/*.
 # Rendered by vm/provision.sh (the @NAME@ markers are filled in); do not edit the installed copy by hand.
 [Unit]
 Description=Edgewise compare runner (both sides of a question as fresh Claude Code sessions)
@@ -37,7 +38,7 @@ RestartSec=3
 # The first start makes the two store copies and checks the crew's region (a minute or so).
 TimeoutStartSec=180
 TimeoutStopSec=30
-# Stopping the service stops every Claude Code process and MCP server it started, whatever they do.
+# Stopping the service stops every Claude Code process and Relate MCP server it started, whatever they do.
 KillMode=control-group
 RuntimeDirectory=edgewise-runner
 RuntimeDirectoryMode=0750

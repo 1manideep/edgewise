@@ -119,8 +119,9 @@ fi
 
 # ---- memory limits: each service is capped below the whole machine, so one that leaks can never take the
 # OS, Caddy, SSH or the other service with it. The public service measured 567 MB after a real find; one
-# compare run is two Claude Code processes and two MCP servers, about 1.5 GB by estimate (not yet measured
-# on the VM: ./ops.sh status during the first live run shows it).
+# compare run is two Claude Code processes, Relate's MCP server and the brief's embedding model in the
+# runner, about 1.5 GB by estimate (not yet measured on the VM: ./ops.sh status during the first live run
+# shows it).
 total_mb="$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)"
 if [[ "$RUNNER" == on ]]; then
   mem_max=$((total_mb * 35 / 100))

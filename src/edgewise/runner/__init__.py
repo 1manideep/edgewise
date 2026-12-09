@@ -5,7 +5,8 @@ package runs the same thing for real on a small VM, with Claude Code headless (`
 to the owner's subscription:
 
     open    Claude with Relate's own MCP server over the whole store (``relate serve --read-only --safe``)
-    scoped  Claude with Edgewise under the crew grant (``edgewise serve --profile brief``)
+    scoped  Claude with Edgewise under the crew grant: Edgewise's brief for the question, found before
+            Claude Code starts and attached after the question, as bench arm P had it; no tool at all
 
 Every run is a new process with a new, empty home, config folder, temp folder and working folder, no
 saved session, no settings files, no CLAUDE.md and no memory; only the sign-in token is passed in. The
@@ -16,6 +17,7 @@ Events while it happens (``app``).
     config     RunnerConfig, from EDGEWISE_RUNNER_* settings
     catalog    which items a result handed over, and which of them are private (Leadership)
     launch     the exact command, environment, MCP config and folders of one side
+    attach     the scoped side's brief: found under the run's grant, attached to the question
     convert    stream-json to steps, a side, and the edgewise-compare/1 object
     admission  one run per visitor, a global concurrency cap, a per-day cap, the usage guard
     run        both sides of one question, with the hard timeout and the cleanup

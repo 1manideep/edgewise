@@ -18,9 +18,9 @@ flowchart LR
   B["Browser or Claude Code"] -->|"HTTPS 443, HTTP 80"| C["Caddy on the VM<br/>certificate by itself"]
   C -->|"everything else<br/>127.0.0.1:8820"| S["edgewise.service<br/>relay serve --demo"]
   C -->|"/api/compare/*<br/>127.0.0.1:8840"| RN["edgewise-runner.service<br/>the compare runner"]
+  RN -->|"scoped side, first:<br/>the crew's brief"| E["Edgewise in the runner<br/>crew grant, path memory off"]
   RN -->|"each question: two new<br/>claude -p sessions"| CC["Claude Code 2.1.340"]
   CC -->|"open side"| O["relate serve (Relate v1.5.0)<br/>the whole store"]
-  CC -->|"scoped side"| E["edgewise serve<br/>the crew's brief"]
   CC -->|"HTTPS"| A["Anthropic<br/>Mani's Claude plan"]
   S --> D[("demo store<br/>world v2, read-only")]
   D -.->|"copied at start"| RS[("the runner's two copies")]
@@ -71,7 +71,7 @@ How the service handles requests:
 | budget alerts at $30 a month (Dec 3) | a Cloud Billing budget with alerts at 50%, 80%, 100% and forecast 100%. It warns; it does not stop spending (section 3) |
 | address edgewise.manideep.info (Dec 3) | `DOMAIN`. The DNS record is yours to add (step 3) |
 | Mani picks the billing account (Dec 3) | `create.sh` lists the open accounts and asks; it never chooses for you |
-| **the small VM, kept on through judging (Dec 9)** | `e2-standard-2` (2 vCPU, 8 GB) in zone `us-central1-f`, 30 GB `pd-balanced` boot disk. These replace the Dec 3 choice (e2-small, 20 GB SSD). The runner needs the room: two Claude Code processes and two MCP servers per question, next to the public service |
+| **the small VM, kept on through judging (Dec 9)** | `e2-standard-2` (2 vCPU, 8 GB) in zone `us-central1-f`, 30 GB `pd-balanced` boot disk. These replace the Dec 3 choice (e2-small, 20 GB SSD). The runner needs the room: two Claude Code processes and Relate's MCP server per question, next to the public service |
 | **live Compare on the subscription (Dec 9)** | the compare runner, using Claude Code headless (`claude -p`) signed in with Mani's token. No API key (section 6) |
 | **idle stop until submission, then 24/7, then a budget stop (Dec 9)** | now: `./ops.sh idle-stop on 10`, so the VM stops after 10 minutes with no real use. From the submission (`GO_LIVE_AT`, 2026-12-12T02:00:00Z) it stays on 24/7; at `STOP_AT` it powers itself off. Both with `./ops.sh schedule set` (section 6, "The schedule") |
 | VM spend cap $10, then stop, not delete (Dec 4, kept Dec 9) | `STOP_AT` is picked so the days on after go-live stay within $10; `./ops.sh schedule set` prints the sum and the instant the cap would be reached. Stop, never delete: no script in the schedule deletes the VM, the disk or the IP. At about $1.83 a day, $10 is about 5.5 days on (section 3) |
@@ -350,9 +350,10 @@ A failed release never becomes "previous". It keeps the last three releases and 
 
 - It listens on loopback port 8840. Caddy sends it `/api/compare/*` and nothing else.
 - Each question starts two brand-new Claude Code sessions (`claude -p`, stream-json, model `claude-sonnet-5-5`, the bench's primary). Each session gets a new empty home, config folder, temp folder and working folder. Nothing is saved and no settings file is read; only the sign-in token is passed in.
-- **open**: Claude with Relate's own MCP server (`relate serve`) over the whole store.
-- **scoped**: Claude with Edgewise under the crew grant and its brief.
-- Each side may call its one server's tools and nothing else: no built-in tools, no other MCP server, no slash commands, no browser. Anything not allowed is denied, never asked.
+- **open**: Claude with Relate's own MCP server (`relate serve`) over the whole store. It gets the question alone.
+- **scoped**: before Claude starts, Edgewise finds its brief for the question under the crew grant (path memory off), and the brief comes with the question, as in the example runs. This Claude has no tool at all.
+- The open side may call its one server's tools and nothing else: no built-in tools, no other MCP server, no slash commands, no browser. The scoped side has no server and no tool. Anything not allowed is denied, never asked.
+- If the brief cannot be built, neither side starts and nothing is spent; the page plays the example run.
 - Both sides are streamed to the page as steps while they happen.
 
 **Limits** (the defaults; each one is an `EDGEWISE_RUNNER_*` setting):
@@ -450,7 +451,7 @@ Nothing in the schedule deletes the VM, the disk or the IP: it only starts and s
   - the same sandbox, with two differences Claude Code needs: netlink sockets (Node lists the network interfaces) and writable-executable memory (JavaScript engines compile code at run time);
   - memory capped at 50% of RAM;
   - at most 512 tasks;
-  - stopping it stops every Claude Code process and MCP server it started;
+  - stopping it stops every Claude Code process and Relate MCP server it started;
   - a run killed for memory fails that run only.
 
   It answers only the site's origin, caps request size, and holds the limits in section 6.
@@ -567,7 +568,7 @@ The release test also hit:
 - a wrong Host (`421`);
 - a `GET` on an MCP link (`405`);
 - a real `find` over `/mcp/scoped`, with the embedding model loaded offline. The service measured 567 MB resident after it;
-- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and their servers).
+- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and Relate's server). That was before the brief moved into the runner: it now also loads the embedding model at start and once per run, so its idle figure is higher and not yet measured.
 
 **Not run, and why:**
 
