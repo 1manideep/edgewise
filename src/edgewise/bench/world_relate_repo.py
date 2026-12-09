@@ -467,6 +467,12 @@ class RelateQuestion(BaseModel):
     needs: list[str] = Field(min_length=1)
     hops: int = Field(ge=1, le=10)
     forbidden: list[str] = Field(default_factory=list)
+    # Provenance of a generated question (``edgewise bench questions-relate``): the variant whose Cypher
+    # statement (in the file's [cypher] table) computed the answer, the params it ran with, and tags.
+    # Optional; a written question leaves them out. Scoring reads none of them.
+    variant: str | None = Field(default=None, min_length=1)
+    tags: list[str] = Field(default_factory=list)
+    params: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("question", "answer")
     @classmethod
@@ -513,6 +519,8 @@ class QuestionCheck:
 
 
 HEADER_KEYS: Final = ("world", "role", "set")
+# Optional header keys of a generated file: who made it, from what, and the Cypher of each variant.
+GENERATED_KEYS: Final = ("generator", "generator_version", "seed", "graph_digest", "generated", "cypher")
 
 
 def check_questions(path: Path, world: RelateWorld, *, texts: str | None = None) -> QuestionCheck:
@@ -530,11 +538,13 @@ def check_questions(path: Path, world: RelateWorld, *, texts: str | None = None)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         found.errors.append(f"{path} is not valid TOML: {e}")
         return found
-    extra = sorted(set(raw) - {*HEADER_KEYS, "question"})
+    extra = sorted(set(raw) - {*HEADER_KEYS, *GENERATED_KEYS, "question"})
     if extra:
         found.errors.append(
-            f"unknown top-level keys: {', '.join(extra)} (only {', '.join(HEADER_KEYS)} and [[question]])"
+            f"unknown top-level keys: {', '.join(extra)} (only {', '.join(HEADER_KEYS)}, "
+            f"{', '.join(GENERATED_KEYS)} and [[question]])"
         )
+    statements = _check_generated(raw, world, found)
     if raw.get("world") != WORLD:
         found.errors.append(f'the file must say world = "{WORLD}" (it says {raw.get("world")!r})')
     found.role = str(raw.get("role", ""))
@@ -564,7 +574,29 @@ def check_questions(path: Path, world: RelateWorld, *, texts: str | None = None)
     haystack = texts if texts is not None else store_texts(world.store)
     for q in found.questions:
         _check_question(q, world, leaks, haystack, found)
+        if q.variant is not None and q.variant not in statements:
+            found.errors.append(f"question {q.id}: its variant {q.variant!r} has no statement in [cypher]")
     return found
+
+
+def _check_generated(raw: Mapping[str, Any], world: RelateWorld, found: QuestionCheck) -> dict[str, str]:
+    """The optional provenance keys of a generated file: each typed, and the digest the store's own.
+    Returns the [cypher] table (empty when absent)."""
+    for name in GENERATED_KEYS[:-1]:
+        if name in raw and not (isinstance(raw[name], str) and raw[name].strip()):
+            found.errors.append(f"{name} must be a non-empty string")
+    if isinstance(raw.get("graph_digest"), str) and raw["graph_digest"] != world.digest:
+        found.errors.append(
+            f"the file was generated from the store with graph digest {raw['graph_digest']}; this store's is "
+            f"{world.digest}"
+        )
+    statements = raw.get("cypher", {})
+    if not isinstance(statements, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in statements.items()
+    ):
+        found.errors.append("cypher must be a table of variant names to non-empty Cypher statements")
+        return {}
+    return statements
 
 
 def store_texts(store: Path) -> str:
