@@ -302,8 +302,11 @@ def ask_receipt(
     return r
 
 
-def _with_receipt(result: Mapping[str, Any], stored: Receipt, computed: str) -> dict[str, Any]:
+def _with_receipt(result: Mapping[str, Any], question: str, stored: Receipt, computed: str) -> dict[str, Any]:
+    """The answer for this caller: its own question echoed (a cached or shared answer was computed for
+    another caller's wording of it), how it was computed, and where its receipt is."""
     out = dict(result)
+    out["question"] = question
     out["computed"] = computed
     out["ledger"] = RUNS_PREFIX + str(result["run"])
     out["receipt"] = {"seq": stored["seq"], "hash": str(stored["hash"])[:16]}
@@ -341,7 +344,9 @@ def _handlers(live: _Live) -> list[BaseRoute]:
         if cached is not None:
             stored = keep(200, "question", result=cached, computed="cache")
             request.state.computed = "cache"
-            return Json(_with_receipt(cached, stored, "cache"), headers={"Cache-Control": "no-store"})
+            return Json(
+                _with_receipt(cached, question, stored, "cache"), headers={"Cache-Control": "no-store"}
+            )
         if not live.brief.ready:
             keep(503, "question")
             return error(503, "warming", "The live service is starting. Try again in a few seconds.",
@@ -366,7 +371,7 @@ def _handlers(live: _Live) -> list[BaseRoute]:
             return error(500, "failed", "The brief could not be computed.")
         stored = keep(200, "question", result=result, computed=computed)
         request.state.computed = computed
-        return Json(_with_receipt(result, stored, computed), headers={"Cache-Control": "no-store"})
+        return Json(_with_receipt(result, question, stored, computed), headers={"Cache-Control": "no-store"})
 
     async def run(request: Request) -> Response:
         run_id = str(request.path_params["run"])

@@ -304,6 +304,9 @@ def test_the_receipt_matches_the_answer(served: tuple[TestClient, LiveApp, Path,
     cached = ask(client, "  Which tickets block QRY-112 now ").json()
     assert cached["computed"] == "cache"
     assert cached["run"] == body["run"]
+    # it echoes this caller's own wording, never the first asker's
+    assert body["question"] == "which tickets block QRY-112 now?"
+    assert cached["question"] == "Which tickets block QRY-112 now"
     assert cached["receipt"]["seq"] > body["receipt"]["seq"]
     assert client.get("/api/brief/runs/r-nosuchrun000").status_code == 404
     assert client.get("/api/brief/runs/../../etc").status_code == 404
