@@ -19,7 +19,8 @@ What the Ask map needs to draw each run comes from the engine, as export_layers.
 QRY-49: the walk (connect.reach) from the item the question is about, on both graphs, and the chain
 (connect.connect) to each item of the answer. The brief each link hands over, its items, links and size,
 is edgewise compare's own output for the suggestion's plain wording, run on the demo store; the script
-checks that the scoped brief holds the same items as the brief arm P recorded for the original wording.
+checks that the scoped brief holds the same items, and every line, of the brief arm P recorded for the
+original wording.
 
 Writes two files into OUT_DIR:
 
@@ -72,7 +73,7 @@ SUGGESTIONS = [
         "id": "docs",
         "dev": "d29",
         "label": "Find the docs",
-        "q": "Which docs does the report template ticket that fails on a slow network reference?",
+        "q": "Which docs are referenced by the report template ticket that breaks on slow networks?",
         "match": r"report template|slow network|qry[\s-]?134\b",
         "start": "Ticket:QRY-134",
         "hits": ["Ticket:QRY-134"],
@@ -101,12 +102,16 @@ SUGGESTIONS = [
         "dev": "d30",
         "label": "Count tickets",
         "q": 'How many Platform and deploys tickets assigned to release-bot are "in review"?',
-        "match": r"release[\s-]?bot|platform and deploys|\bops\b",
+        "match": r"release[\s-]?bot|platform and deploys|deploy tickets|\bops\b",
         "start": "Project:OPS",
         "hits": ["Project:OPS", "Person:release-bot"],
         "answers": {
             "scoped": [
-                "Ticket:OPS-95", "Ticket:OPS-97", "Ticket:OPS-134", "Ticket:OPS-150", "Ticket:OPS-225",
+                "Ticket:OPS-95",
+                "Ticket:OPS-97",
+                "Ticket:OPS-134",
+                "Ticket:OPS-150",
+                "Ticket:OPS-225",
             ],
             "open": [],
         },
@@ -132,7 +137,7 @@ SUGGESTIONS = [
         "id": "owner",
         "dev": "d26",
         "label": "Find an owner",
-        "q": "Who owns the thing blocking the synonyms list that times out at the end of the month?",
+        "q": "Who owns the ticket blocking the synonyms list that times out at the end of the month?",
         "match": r"synonyms|srh[\s-]?72\b",
         "start": "Ticket:SRH-72",
         "hits": ["Ticket:SRH-72"],
@@ -173,11 +178,14 @@ def short_result(e: dict) -> str:
     if name == "get_schema":
         s = json.loads(res)
         kinds = [
-            k for k, v in s.items()
+            k
+            for k, v in s.items()
             if isinstance(v, dict) and v.get("type") == "node" and not k.startswith(("Ew", "Edgewise"))
         ]
-        return (f"The store\u2019s schema: {len(kinds)} kinds of item and every link between them, "
-                "the whole store")
+        return (
+            f"The store\u2019s schema: {len(kinds)} kinds of item and every link between them, "
+            "the whole store"
+        )
     if name == "read_cypher":
         rows = json.loads(res)["rows"]
         lines = ("  ".join("" if v is None else str(v) for v in r.values()) for r in rows)
@@ -192,24 +200,37 @@ def side(key: str, path: Path, priv: frozenset[str]) -> dict:
     for e in ev:
         if e["event"] == "model":
             u = e["usage"]
-            steps.append({
-                "kind": "model", "turn": e["turn"],
-                "tokens_in": (
-                    u["input_tokens"] + u["cache_read_input_tokens"] + u["cache_creation_input_tokens"]
-                ),
-                "tokens_out": u["output_tokens"], "calls": e["tool_calls"],
-                "ms": round(e["seconds"] * 1000) if "seconds" in e else None,
-            })
+            steps.append(
+                {
+                    "kind": "model",
+                    "turn": e["turn"],
+                    "tokens_in": (
+                        u["input_tokens"] + u["cache_read_input_tokens"] + u["cache_creation_input_tokens"]
+                    ),
+                    "tokens_out": u["output_tokens"],
+                    "calls": e["tool_calls"],
+                    "ms": round(e["seconds"] * 1000) if "seconds" in e else None,
+                }
+            )
         elif e["event"] == "tool":
             ids = [n["id"] for n in e.get("nodes", [])]
-            steps.append({
-                "kind": "tool", "name": e["name"], "pre": bool(e.get("pre")),
-                "input": e["input"].get("statement") or e["input"].get("question") or "",
-                "result": e["result"] if e["name"] == "brief" else short_result(e),
-                "items": len(ids), "private": [i for i in ids if i in priv],
-                "ms": None,
-                "_kind": "refused" if e.get("is_error") else "schema" if e["name"] == "get_schema" else "ran",
-            })
+            steps.append(
+                {
+                    "kind": "tool",
+                    "name": e["name"],
+                    "pre": bool(e.get("pre")),
+                    "input": e["input"].get("statement") or e["input"].get("question") or "",
+                    "result": e["result"] if e["name"] == "brief" else short_result(e),
+                    "items": len(ids),
+                    "private": [i for i in ids if i in priv],
+                    "ms": None,
+                    "_kind": "refused"
+                    if e.get("is_error")
+                    else "schema"
+                    if e["name"] == "get_schema"
+                    else "ran",
+                }
+            )
         elif e["event"] == "attached":
             for s in steps:
                 if s["kind"] == "tool" and s["pre"]:
@@ -237,12 +258,19 @@ def side(key: str, path: Path, priv: frozenset[str]) -> dict:
         "tool_calls": sum(1 for s in steps if s["kind"] == "tool" and not s["pre"]),
         "turns": sum(1 for s in steps if s["kind"] == "model"),
         "ms": total_ms,
-        "private": len(ids), "private_ids": ids, "private_handed": len(handed),
+        "private": len(ids),
+        "private_ids": ids,
+        "private_handed": len(handed),
     }
     model = next(e["model"] for e in ev if e["event"] == "model")
     return {
-        "model": model, "link": LINK[key], "steps": steps, "totals": totals, "answer": fin["text"],
-        "source": str(path.relative_to(ROOT)), "question_recorded": ev[0]["question"],
+        "model": model,
+        "link": LINK[key],
+        "steps": steps,
+        "totals": totals,
+        "answer": fin["text"],
+        "source": str(path.relative_to(ROOT)),
+        "question_recorded": ev[0]["question"],
     }
 
 
@@ -267,7 +295,8 @@ def graphs(world: dict):
 
     plain = replace(connect.Params(), hub_doors=False)
     g = {
-        "scoped": build(members, crew), "open": build(sorted(label_of), opened),
+        "scoped": build(members, crew),
+        "open": build(sorted(label_of), opened),
         "scoped_no_doors": build(members, crew, plain),
         "open_no_doors": build(sorted(label_of), opened, plain),
     }
@@ -284,8 +313,10 @@ def flood(g, s_id: str, at: dict[str, int]) -> list[list[int]]:
 def chain(g, s_id: str, t_id: str) -> dict:
     c = connect.connect(g, g.index[s_id], g.index[t_id])
     return {
-        "status": c.status, "nodes": [g.ids[u] for u in c.nodes],
-        "steps": [[e.type, e.back, e.w] for e in c.steps], "cost": c.cost,
+        "status": c.status,
+        "nodes": [g.ids[u] for u in c.nodes],
+        "steps": [[e.type, e.back, e.w] for e in c.steps],
+        "cost": c.cost,
         "shared_hub": None if c.shared_hub is None else g.ids[c.shared_hub],
     }
 
@@ -293,10 +324,14 @@ def chain(g, s_id: str, t_id: str) -> dict:
 def brief_of(side: dict) -> dict:
     c = side["counts"]
     return {
-        "items": c["items"], "priv": c["private"], "tokens": c["tokens_estimate"], "chars": c["chars"],
+        "items": c["items"],
+        "priv": c["private"],
+        "tokens": c["tokens_estimate"],
+        "chars": c["chars"],
         "ids": [i["id"] for i in side["items"]],
         "private_ids": [i["id"] for i in side["items"] if i["private"]],
-        "links": side["links"], "text": side["brief"],
+        "links": side["links"],
+        "text": side["brief"],
     }
 
 
@@ -346,9 +381,13 @@ def main(store: str, out_dir: str) -> None:
         recorded = o.pop("question_recorded")
         p.pop("question_recorded")
         runs[s["id"]] = {
-            "format": "edgewise-compare/1", "label": "Example run",
-            "question": s["q"], "question_recorded": recorded, "dev_id": dev,
-            "sides": {"open": o, "scoped": p}, "model": o["model"],
+            "format": "edgewise-compare/1",
+            "label": "Example run",
+            "question": s["q"],
+            "question_recorded": recorded,
+            "dev_id": dev,
+            "sides": {"open": o, "scoped": p},
+            "model": o["model"],
         }
 
         # what each link's brief holds for the plain wording, and that it is the brief P recorded
@@ -357,6 +396,9 @@ def main(store: str, out_dir: str) -> None:
         rec_ids = set(re.findall(r"\b[A-Z]{2,4}-\d+\b", pre["result"]))
         got_ids = {i["key"] for i in cmp["scoped"]["items"] if re.fullmatch(r"[A-Z]{2,4}-\d+", i["key"])}
         assert rec_ids == got_ids, (dev, rec_ids, got_ids)
+        # and every line P recorded, so a doc or a link the ids above do not show cannot drop out either
+        for line in pre["result"].splitlines():
+            assert line in cmp["scoped"]["brief"], (dev, line)
         assert not any(i["private"] for i in cmp["scoped"]["items"]), dev
 
         start = s["start"]
@@ -370,26 +412,45 @@ def main(store: str, out_dir: str) -> None:
         for k in ("scoped", "open"):
             for t in s["answers"][k]:
                 walks[start]["routes"][k][t] = chain(g[k], start, t)
-        named = sorted({
-            start, *s["hits"], *s["answers"]["scoped"], *s["answers"]["open"], *o["totals"]["private_ids"],
-            *(i["id"] for side_ in cmp.values() for i in side_["items"]),
-        })
-        out.append({
-            "id": s["id"], "q": s["q"], "label": s["label"], "match": s["match"], "run": s["id"],
-            "map": {
-                "start": start, "hits": s["hits"], "walks": "suggestion-walks.json",
-                "scoped": {"answers": s["answers"]["scoped"], "brief": brief_of(cmp["scoped"])},
-                "open": {"answers": s["answers"]["open"], "reached_private": o["totals"]["private_ids"],
-                         "brief": brief_of(cmp["open"])},
-                "items": {
-                    i: {
-                        "key": node[i]["k"], "title": node[i]["t"], "label": node[i]["l"],
-                        "private": i in priv,
-                    }
-                    for i in named
+        named = sorted(
+            {
+                start,
+                *s["hits"],
+                *s["answers"]["scoped"],
+                *s["answers"]["open"],
+                *o["totals"]["private_ids"],
+                *(i["id"] for side_ in cmp.values() for i in side_["items"]),
+            }
+        )
+        out.append(
+            {
+                "id": s["id"],
+                "q": s["q"],
+                "label": s["label"],
+                "match": s["match"],
+                "run": s["id"],
+                "map": {
+                    "start": start,
+                    "hits": s["hits"],
+                    "walks": "suggestion-walks.json",
+                    "scoped": {"answers": s["answers"]["scoped"], "brief": brief_of(cmp["scoped"])},
+                    "open": {
+                        "answers": s["answers"]["open"],
+                        "reached_private": o["totals"]["private_ids"],
+                        "brief": brief_of(cmp["open"]),
+                    },
+                    "items": {
+                        i: {
+                            "key": node[i]["k"],
+                            "title": node[i]["t"],
+                            "label": node[i]["l"],
+                            "private": i in priv,
+                        }
+                        for i in named
+                    },
                 },
-            },
-        })
+            }
+        )
 
     for s in out:  # every id the files name is an item of world v2
         for i in s["map"]["items"]:
@@ -403,8 +464,8 @@ def main(store: str, out_dir: str) -> None:
     doc = {
         "format": "edgewise-suggestions/1",
         "about": "Ask's suggested questions in plain words, in order. Each plays its example run (runs[run], "
-                 "edgewise-compare/1) and draws its walk from suggestion-walks.json. Made by "
-                 "site/tools/export_suggestions.py from dev-set recordings of bench v2.",
+        "edgewise-compare/1) and draws its walk from suggestion-walks.json. Made by "
+        "site/tools/export_suggestions.py from dev-set recordings of bench v2.",
         "suggestions": out,
         "runs": runs,
     }
@@ -412,7 +473,7 @@ def main(store: str, out_dir: str) -> None:
     w = {
         "format": "edgewise-suggestion-walks/1",
         "about": "Per start item, the walks (connect.reach) and the routes to each answer (connect.connect), "
-                 "in layers.json's own format: node numbers index world.json nodes, -1 means none.",
+        "in layers.json's own format: node numbers index world.json nodes, -1 means none.",
         "params": {k: {"ceiling": g[k].ceiling, "hops": g[k].p.hops} for k in ("scoped", "open")},
         "starts": walks,
     }
@@ -423,10 +484,12 @@ def main(store: str, out_dir: str) -> None:
     for s in out:
         r = runs[s["run"]]["sides"]
         a, b = r["open"]["totals"], r["scoped"]["totals"]
-        print(f"{s['id']:6} {s['run']:6} open {a['turns']} turns {a['tool_calls']} calls "
-              f"{a['tokens_in']:>6} tok "
-              f"{a['ms'] / 1000:.2f} s private {a['private']} ({a['private_handed']} handed) | "
-              f"edgewise {b['tokens_in']} tok {b['ms'] / 1000:.2f} s private {b['private']} | {s['q']}")
+        print(
+            f"{s['id']:6} {s['run']:6} open {a['turns']} turns {a['tool_calls']} calls "
+            f"{a['tokens_in']:>6} tok "
+            f"{a['ms'] / 1000:.2f} s private {a['private']} ({a['private_handed']} handed) | "
+            f"edgewise {b['tokens_in']} tok {b['ms'] / 1000:.2f} s private {b['private']} | {s['q']}"
+        )
     for start, x in walks.items():
         on_open = sum(1 for r in x["flood"]["open"] if world["nodes"][r[0]]["id"] in priv)
         print(start, {k: len(v) for k, v in x["flood"].items()}, "private on the open walk", on_open)

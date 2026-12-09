@@ -4,7 +4,7 @@
  "suggestions": [
   {
    "id": "docs",
-   "q": "Which docs does the report template ticket that fails on a slow network reference?",
+   "q": "Which docs are referenced by the report template ticket that breaks on slow networks?",
    "label": "Find the docs",
    "match": "report template|slow network|qry[\\s-]?134\\b",
    "run": "docs",
@@ -107,7 +107,7 @@
    "id": "count",
    "q": "How many Platform and deploys tickets assigned to release-bot are \"in review\"?",
    "label": "Count tickets",
-   "match": "release[\\s-]?bot|platform and deploys|\\bops\\b",
+   "match": "release[\\s-]?bot|platform and deploys|deploy tickets|\\bops\\b",
    "run": "count",
    "map": {
     "start": "Project:OPS",
@@ -323,7 +323,7 @@
   },
   {
    "id": "owner",
-   "q": "Who owns the thing blocking the synonyms list that times out at the end of the month?",
+   "q": "Who owns the ticket blocking the synonyms list that times out at the end of the month?",
    "label": "Find an owner",
    "match": "synonyms|srh[\\s-]?72\\b",
    "run": "owner",
@@ -430,7 +430,7 @@
   "docs": {
    "format": "edgewise-compare/1",
    "label": "Example run",
-   "question": "Which docs does the report template ticket that fails on a slow network reference?",
+   "question": "Which docs are referenced by the report template ticket that breaks on slow networks?",
    "question_recorded": "Which docs does QRY-134 reference?",
    "dev_id": "d29",
    "sides": {
@@ -871,7 +871,7 @@
   "owner": {
    "format": "edgewise-compare/1",
    "label": "Example run",
-   "question": "Who owns the thing blocking the synonyms list that times out at the end of the month?",
+   "question": "Who owns the ticket blocking the synonyms list that times out at the end of the month?",
    "question_recorded": "Who owns the ticket that is blocking SRH-72?",
    "dev_id": "d26",
    "sides": {
