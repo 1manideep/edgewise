@@ -2,8 +2,9 @@
 which tools, under which limits" is a Cypher query over the grants that really bind them.
 
 A crew is written for its framework (CrewAI's ``crew.jsonc`` with ``agents/<name>.jsonc``, as ``crewai
-create crew`` lays it out now, or its classic ``config/agents.yaml``; or a plain list of named agents for
-LangGraph) plus one small Edgewise file beside it, ``edgewise-crew.toml``, that names each agent's scope
+create crew`` lays it out now, or its classic ``config/agents.yaml``; AutoGen's saved team, ``team.json``,
+read by ``crew_autogen.py``; or a plain list of named agents for LangGraph) plus one small Edgewise file
+beside it, ``edgewise-crew.toml``, that names each agent's scope
 file. ``edgewise crew import`` gives every role an agent identity and a grant on the store (``grants.py``:
 a Ratchet token pinned to the scope, its region and an expiry), keeps what it did in the home
 (``crews/<crew>.json``), and draws the org chart into the ledger, beside the receipts::
@@ -87,13 +88,14 @@ CREW_JSON = (
     "crew.jsonc",
     "crew.json",
 )  # CrewAI's JSON-first layout; agents/<name>.jsonc (or .json) beside it
+TEAM_FILE = "team.json"  # an AutoGen team, saved with team.dump_component() (crew_autogen.py)
 CREW_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,62}")
 # What a crew role can be granted: the read tools, and brief. Writing (remember) and proposing marks are
 # not offered to a crew: they need the owner's settings, and a crew import is no place to switch them on.
 CREW_TOOLS = (*TOOLS, BRIEF_TOOL)
 DEFAULT_EXPIRES = "30d"
-FRAMEWORKS = ("crewai", "langgraph")
+FRAMEWORKS = ("crewai", "langgraph", "autogen")
 
 ORG_LABELS = ledger.ORG_LABELS
 ORG_TYPES = ledger.ORG_TYPES
@@ -185,7 +187,9 @@ class CrewSpec:
     folder: Path
     digest: str
     roles: tuple[RoleSpec, ...]
-    layout: str | None = None  # CrewAI's: "jsonc" (crew.jsonc, agents/) or "yaml" (config/agents.yaml)
+    layout: str | None = None  # CrewAI's: "jsonc" (crew.jsonc, agents/) or "yaml" (config/agents.yaml);
+    # AutoGen's: the team's kind (RoundRobinGroupChat, SelectorGroupChat, Swarm, ...)
+    people: tuple[str, ...] = ()  # AutoGen's UserProxyAgents: persons in the team, with no role and no grant
 
     def role(self, key: str) -> RoleSpec:
         return next(r for r in self.roles if r.key == key)
@@ -394,7 +398,7 @@ def _tools(value: Any, key: str) -> tuple[str, ...]:
 
 AGENT_SETTINGS = {"scope", "agent", "reports_to", "expires", "tools"}
 LANGGRAPH_SETTINGS = {"role", "goal", "llm", "name"}
-TOP_SETTINGS = {"crew", "framework", "expires", "agents"}
+TOP_SETTINGS = {"crew", "framework", "expires", "agents", "team"}
 
 
 def read_crew(folder: str | Path) -> CrewSpec:
@@ -415,16 +419,25 @@ def read_crew(folder: str | Path) -> CrewSpec:
     for k in mapping:
         if k not in TOP_SETTINGS:
             raise CrewError(
-                f"{MAPPING} has an unknown setting {k!r}: the settings are crew, framework, expires and the "
-                "[agents.<name>] tables."
+                f"{MAPPING} has an unknown setting {k!r}: the settings are crew, framework, expires, team "
+                "and the [agents.<name>] tables."
             )
     agents_path = root / AGENTS_YAML
     crew_file = _crew_json(root)
-    framework = str(
-        mapping.get("framework", "crewai" if agents_path.is_file() or crew_file is not None else "langgraph")
+    detected = (
+        "crewai"
+        if agents_path.is_file() or crew_file is not None
+        else "autogen"
+        if "team" in mapping or (root / TEAM_FILE).is_file()
+        else "langgraph"
     )
+    framework = str(mapping.get("framework", detected))
     if framework not in FRAMEWORKS:
-        raise CrewError(f"framework in {MAPPING} must be crewai or langgraph, not {framework!r}.")
+        raise CrewError(f"framework in {MAPPING} must be crewai, langgraph or autogen, not {framework!r}.")
+    if "team" in mapping and framework != "autogen":
+        raise CrewError(
+            f'team in {MAPPING} names an AutoGen team file: remove it, or set framework = "autogen".'
+        )
     name = str(mapping.get("crew", root.resolve().name)).lower().replace("_", "-")
     if not CREW_NAME.fullmatch(name):
         raise CrewError(
@@ -449,6 +462,7 @@ def read_crew(folder: str | Path) -> CrewSpec:
     described: dict[str, dict[str, Any]] = {}
     tasks: dict[str, list[str]] = {}
     layout: str | None = None
+    people: tuple[str, ...] = ()
     if framework == "crewai":
         if crew_file is not None and agents_path.is_file():
             raise CrewError(
@@ -464,6 +478,30 @@ def read_crew(folder: str | Path) -> CrewSpec:
             _crewai_json(root, crew_file) if crew_file is not None else _crewai_classic(root)
         )
         texts += read
+        for key in described:
+            if key not in tables:
+                raise CrewError(
+                    f"The agent {key} in {where} has no [agents.{key}] table in {MAPPING}: add one with its "
+                    "scope file."
+                )
+        for key in tables:
+            if key not in described:
+                raise CrewError(
+                    f"[agents.{key}] in {MAPPING} names no agent of {where}: remove it or add {key} there."
+                )
+    elif framework == "autogen":
+        from .crew_autogen import read_team
+
+        team = read_team(root, mapping.get("team"))
+        where, described, tasks = team.where, team.described, team.tasks
+        texts += team.texts
+        layout, people = team.kind, team.people
+        for key in tables:
+            if key in people:
+                raise CrewError(
+                    f"[agents.{key}] in {MAPPING} is for {key}, a UserProxyAgent: a person gets no role and "
+                    "no grant, so remove that table."
+                )
         for key in described:
             if key not in tables:
                 raise CrewError(
@@ -554,7 +592,7 @@ def read_crew(folder: str | Path) -> CrewSpec:
             )
     digest = hashlib.sha256(b"\0".join(texts)).hexdigest()
     return CrewSpec(
-        name, framework, root.resolve(), digest, tuple(sorted(roles, key=lambda r: r.key)), layout
+        name, framework, root.resolve(), digest, tuple(sorted(roles, key=lambda r: r.key)), layout, people
     )
 
 
@@ -1893,8 +1931,44 @@ def langgraph_config(key: str, role: Mapping[str, Any], args: Sequence[str]) -> 
     )
 
 
+def autogen_config(key: str, role: Mapping[str, Any], args: Sequence[str]) -> str:
+    """AutoGen's MCP support for one role: an ``McpWorkbench`` over ``StdioServerParams`` handed to the
+    agent (autogen-ext 0.7.5, ``autogen_ext.tools.mcp``). The model client is OpenAI's, with the model the
+    crew names: swap in the one your team uses."""
+    var = re.sub(r"\W", "_", key)
+    body = ",\n".join(f"        {_py(a)}" for a in args)
+    fields = "".join(
+        f"        {k}={_py(role[f])},\n"
+        for k, f in (("description", "role"), ("system_message", "goal"))
+        if role.get(f)
+    )
+    return (
+        f"# {key}: {role.get('role') or key}\n"
+        "from autogen_agentchat.agents import AssistantAgent\n"
+        "from autogen_ext.models.openai import OpenAIChatCompletionClient\n"
+        "from autogen_ext.tools.mcp import McpWorkbench, StdioServerParams\n\n"
+        f"{var}_edgewise = StdioServerParams(\n"
+        '    command="edgewise",\n'
+        f"    args=[\n{body},\n    ],\n"
+        "    read_timeout_seconds=60,\n)\n"
+        f"async with McpWorkbench(server_params={var}_edgewise) as {var}_workbench:\n"
+        f"    {var} = AssistantAgent(\n"
+        f"        {_py(var)},\n"
+        f"        model_client=OpenAIChatCompletionClient(model={_py(role.get('llm') or 'gpt-4o')}),\n"
+        f"        workbench={var}_workbench,\n"
+        f"{fields}"
+        "    )\n"
+    )
+
+
+def autogen_configs(home: Home, rec: Mapping[str, Any]) -> Iterable[tuple[str, str]]:
+    """Per role: its key and its AutoGen block."""
+    for key, role in sorted(rec["roles"].items()):
+        yield key, autogen_config(key, role, serve_args(rec["store_path"], role["grant_file"], home))
+
+
 def configs(home: Home, rec: Mapping[str, Any]) -> Iterable[tuple[str, str, str]]:
-    """Per role: its key, its CrewAI block and its LangGraph block."""
+    """Per role: its key, its CrewAI block and its LangGraph block (AutoGen's is ``autogen_configs``)."""
     for key, role in sorted(rec["roles"].items()):
         args = serve_args(rec["store_path"], role["grant_file"], home)
         yield (
