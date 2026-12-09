@@ -303,6 +303,12 @@ class BudgetGuard:
     def close(self) -> None:
         self._db.close()
 
+    def __enter__(self) -> BudgetGuard:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
     def _run(self, cypher: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         return [dict(row) for row in self._db.execute(cypher, params or {})]
 
