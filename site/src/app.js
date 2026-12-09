@@ -1177,7 +1177,7 @@ function paintSky(st, t) {
   let priv = upto ? w.priv[upto - 1] : 0;
   if (SKY.facts) priv = leadershipWalked(w, upto);
   show('visited', fmt(upto));
-  show('priv', fmt(priv), priv > 0);
+  show('priv', SKY.facts ? `${fmt(priv)}<small> of ${fmt(SKY.facts.fenceN)}</small>` : fmt(priv), priv > 0);
   const found = t >= T.route[0] + 0.55;
   show('route', found ? `${runSide(st.side).brief.items}<small>${runSide(st.side).brief.items === 1 ? 'item' : 'items'}</small>` : '…', found);
   st.brief.classList.toggle('on', t >= T.route[1]);
