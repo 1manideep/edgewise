@@ -1,0 +1,171 @@
+"""The runner's command line (settings from EDGEWISE_RUNNER_*, the token from CLAUDE_CODE_OAUTH_TOKEN).
+
+python -m edgewise.runner serve    prepare the store copies, then serve the HTTP endpoints
+python -m edgewise.runner check    what is installed and ready; changes nothing, prints no secret
+python -m edgewise.runner once "Which tickets is QRY-49 blocked by?"
+                                   one real run from the shell, steps printed as they come (the VM-day
+                                   smoke test; it counts against the subscription like any run)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import secrets
+import subprocess
+import sys
+from typing import Any
+
+from .admission import Admission, DayLedger, UsageMeter
+from .config import TOKEN_ENV, ConfigError, RunnerConfig
+from .prepare import PrepareError, file_sha256, prepare
+from .run import RunError, Runner
+
+log = logging.getLogger("edgewise.runner")
+
+
+def _version(argv: list[str]) -> str:
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"cannot run ({type(e).__name__})"
+    return (
+        (done.stdout or done.stderr).strip().splitlines()[0] if (done.stdout or done.stderr).strip() else "?"
+    )
+
+
+def check(cfg: RunnerConfig) -> int:
+    """Print what is ready. Exit 0 when a run could start now."""
+    problems: list[str] = []
+
+    def line(label: str, value: str, ok: bool = True) -> None:
+        print(f"{'ok ' if ok else 'NO '} {label}: {value}")
+        if not ok:
+            problems.append(label)
+
+    line(
+        "claude",
+        _version([str(cfg.claude), "--version"]) if cfg.claude.is_file() else f"missing at {cfg.claude}",
+        cfg.claude.is_file(),
+    )
+    line(
+        "relate",
+        _version([str(cfg.relate), "--version"]) if cfg.relate.is_file() else f"missing at {cfg.relate}",
+        cfg.relate.is_file(),
+    )
+    line(
+        "sign-in token",
+        "present (not shown)" if os.environ.get(TOKEN_ENV) else f"{TOKEN_ENV} is not set",
+        bool(os.environ.get(TOKEN_ENV)),
+    )
+    line(
+        "api key",
+        "not set"
+        if not os.environ.get("ANTHROPIC_API_KEY")
+        else "ANTHROPIC_API_KEY is set; it is never passed on",
+        True,
+    )
+    line("crew scope", str(cfg.scope_path), cfg.scope_path.is_file())
+    store_ok = cfg.store.exists()
+    line("demo store", str(cfg.store.resolve()) if store_ok else f"missing at {cfg.store}", store_ok)
+    if store_ok:
+        digest = file_sha256(cfg.store.resolve())
+        marker = cfg.stores_dir / digest[:16] / "ready.json"
+        if marker.is_file():
+            b = json.loads(marker.read_text(encoding="utf-8")).get("boundary", {})
+            region, inside = b.get("region"), b.get("private_inside")
+            line("store copies", f"ready, crew region {region} with {inside} private items inside")
+        else:
+            line("store copies", "not made yet (the service makes them when it starts)", False)
+    print(
+        f"    model {cfg.model}, timeout {cfg.timeout_seconds:g} s, {cfg.max_concurrent} at once, "
+        f"{cfg.per_visitor_per_day} per visitor and {cfg.daily_runs} in all per day, "
+        f"usage stop {cfg.usage_stop:.0%}"
+    )
+    print(f"    origins: {', '.join(cfg.allowed_origins)}")
+    return 1 if problems else 0
+
+
+def build(cfg: RunnerConfig) -> tuple[Runner, Admission]:
+    usage = UsageMeter(cfg.usage_path, cfg.usage_stop)
+    runner = Runner(cfg, token=os.environ.get(TOKEN_ENV) or None, prepared=None, usage=usage)
+    admission = Admission(cfg, DayLedger(cfg.ledger_path), usage)
+    return runner, admission
+
+
+def ready(runner: Runner) -> None:
+    runner.clear_leftovers()
+    runner.not_live_reason = "The demo store is being prepared."
+    try:
+        runner.prepared = prepare(runner.cfg)
+    except (PrepareError, OSError) as e:
+        runner.not_live_reason = "The demo store could not be prepared."
+        log.error("not live: %s", e)
+        return
+    runner.not_live_reason = None
+    log.info("live on store %s (%s)", runner.prepared.source.name, runner.prepared.digest[:12])
+
+
+def serve(cfg: RunnerConfig) -> int:
+    import uvicorn
+
+    from .app import Service, create_app
+
+    runner, admission = build(cfg)
+    app = create_app(Service(cfg, runner, admission), on_startup=lambda: ready(runner))
+    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="info", access_log=False, proxy_headers=False)
+    return 0
+
+
+def once(cfg: RunnerConfig, question: str) -> int:
+    runner, _admission = build(cfg)
+    ready(runner)
+
+    async def show(name: str, data: dict[str, Any]) -> None:
+        if name == "step":
+            s = data["step"]
+            what = (
+                f"turn {s['turn']}: {s['tokens_in']} in, {s['tokens_out']} out"
+                if s["kind"] == "model"
+                else (f"{s['name']}: {s['items']} items, {len(s['private'])} private")
+            )
+            print(f"  {data['side']:<6} {s['ms']:>6} ms  {what}", flush=True)
+        elif name == "side_start":
+            print(f"  {data['side']:<6} ready after {data['startup_ms']} ms ({data['model']})", flush=True)
+
+    try:
+        result = asyncio.run(runner.compare(secrets.token_urlsafe(9), question, show))
+    except RunError as e:
+        print(f"refused: {e.code} ({e.status}): {e.message}", file=sys.stderr)
+        return 1
+    for side in ("open", "scoped"):
+        t = result["sides"][side]["totals"]
+        print(
+            f"{side}: {t['tokens_in']} tokens in, {t['tool_calls']} tool calls, {t['ms']} ms, "
+            f"{t['private']} private {t['private_ids']}\n  {result['sides'][side]['answer']}"
+        )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    try:
+        cfg = RunnerConfig.from_env(os.environ)
+    except ConfigError as e:
+        print(f"bad setting: {e}", file=sys.stderr)
+        return 2
+    if args[:1] == ["serve"] and len(args) == 1:
+        return serve(cfg)
+    if args[:1] == ["check"] and len(args) == 1:
+        return check(cfg)
+    if args[:1] == ["once"] and len(args) == 2:
+        return once(cfg, args[1])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
