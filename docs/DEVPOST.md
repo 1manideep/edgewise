@@ -52,7 +52,7 @@ AI coding tools were used throughout. An AI coding agent wrote most of the code,
 - **Version 1 failed its own bar,** at about 3.7 times plain tools' input tokens. I published the miss and rebuilt: five tools instead of eight, then the brief.
 - **Paths were slow.** `ALL SHORTEST` over a quantified path pattern enumerated trails; a level-by-level search from both ends took `path` from a median of 1,411 ms to 5.7 ms.
 - **A million items.** A 1.2-million-member region write did not finish within an hour; now 397 s. A repeat keyword search fell from 72 s to 67 ms.
-- {{ISSUE}}
+- **A Relate slowdown.** One id past 65,536, `WHERE n._id IN $ids` stopped using its index: 0.06 s became 8 s on Relate 1.6.0 (14.6 s on 1.5.0). Edgewise sends long id lists in pieces of 2,000, and I filed the cause and a two-line fix with Relate: [relate#1518](https://github.com/relatedb/relate/issues/1518).
 
 ## Accomplishments that we're proud of
 

@@ -148,7 +148,7 @@ MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket) RETURN n._id AS id, n {.key, .t
 MATCH (n:Ticket) SEARCH n IN (COMBINE (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k, FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) USING WRRF WITH CONSTANT $c) SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id
 ```
 
-That statement runs only with `RELATE_PREVIEW=hybrid-search`. Relate has since hidden that preview ([relate#1155](https://github.com/relatedb/relate/pull/1155)), and a store naming it in its `relate.yaml` would no longer open, so by default one plain Cypher statement (`CALL { ... UNION ALL ... }`, then reciprocal rank) fuses the same ranks to the same ids, order and scores ([tests/test_fusion.py](tests/test_fusion.py); [spec section 14](docs/specs/regions-and-protocol-v2.md#14-relate-native-depth-what-moved-into-cypher-and-what-did-not)). {{ISSUE}}
+That statement runs only with `RELATE_PREVIEW=hybrid-search`. Relate has since hidden that preview ([relate#1155](https://github.com/relatedb/relate/pull/1155)), and a store naming it in its `relate.yaml` would no longer open, so by default one plain Cypher statement (`CALL { ... UNION ALL ... }`, then reciprocal rank) fuses the same ranks to the same ids, order and scores ([tests/test_fusion.py](tests/test_fusion.py); [spec section 14](docs/specs/regions-and-protocol-v2.md#14-relate-native-depth-what-moved-into-cypher-and-what-did-not)).
 
 **3. Shortest paths, level by level, inside the region.** A breadth-first search from both ends, one statement per level, grown from the smaller frontier; each step follows only the link types the scope allows in that direction and lands on a member:
 
@@ -430,6 +430,8 @@ G attaches A's search and top five reads before the only turn: P's control. Comp
 ## At a million items
 
 On one cloud machine, Edgewise served three stores of about a million items each (world v2 grown, a Stack Exchange dump, OpenAlex): a repeat keyword search in 67 ms (72 s before) and the 1.2-million-member Stack Exchange region written in 397 s. Relate computes and stores the region, and briefs read tiles, small Relate stores of up to 256 members; Edgewise's code maps members to tiles, plans the brief and scores keywords. Only world v2's accuracy was measured. [Every number, and what is still slow](docs/results.md#at-a-million-items).
+
+One Relate limit showed up on the way: one id past 65,536, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s. Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)), and the cause and a fix are filed upstream as [relate#1518](https://github.com/relatedb/relate/issues/1518).
 
 ## Questions you may have
 

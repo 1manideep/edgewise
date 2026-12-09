@@ -244,16 +244,22 @@ def test_the_launch_sentence_is_quoted_word_for_word_and_linked() -> None:
         assert "Stephen Chin, Michael Hunger and Kate Smith, Nov 11, 2026" in text
 
 
-@pytest.mark.parametrize("placeholder", ["{{HOSTED}}", "{{ISSUE}}"])
+@pytest.mark.parametrize("placeholder", ["{{HOSTED}}"])
 def test_each_publish_time_placeholder_sits_in_one_place(placeholder: str) -> None:
     assert README.count(placeholder) == 1
     assert DEVPOST.count(placeholder) == 1
     assert "{{" not in GLOSSARY
     hosted = README.split("\n## Try it\n", 1)[1].split("\n## ", 1)[0]
-    if placeholder == "{{HOSTED}}":
-        assert "**Without installing anything:** there is no hosted copy yet. {{HOSTED}}" in hosted
-    else:
-        assert README.index("{{ISSUE}}") > README.index("\n## How it uses Relate\n")
+    assert "**Without installing anything:** there is no hosted copy yet. {{HOSTED}}" in hosted
+
+
+def test_the_relate_issue_is_linked_where_its_placeholder_was() -> None:
+    link = "[relate#1518](https://github.com/relatedb/relate/issues/1518)"
+    assert "{{ISSUE}}" not in README
+    assert "{{ISSUE}}" not in DEVPOST
+    assert README.count(link) == 1
+    assert DEVPOST.count(link) == 1
+    assert README.index(link) > README.index("\n## How it uses Relate\n")
 
 
 def test_the_devpost_tools_disclosure_is_unchanged() -> None:

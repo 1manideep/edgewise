@@ -4,8 +4,10 @@ Relate answers ``WHERE n.prop IN $ids`` quickly while the list holds up to 65,53
 cliff one id above that: measured on a label of 67,200 members, 65,536 ids took 0.6 s, 65,537 ids took
 60 s, and 66,000 ids took 74 s. The same ids in pieces of 2,000 took 1.35 s in all. Pieces of 10,000
 took 3.2 s for the same rows, so 2,000 is the size to use, well under the cliff and not so small that
-the per-statement cost shows. (The cause is a guess: the cost looks like matching rows times list
-length once the list passes 65,536, as if the list stopped being hashed.)
+the per-statement cost shows. The cause is in Relate's executor: ``membership_index.rs`` indexes an
+``IN`` list only up to 65,536 elements and 1 MiB of string bytes, and scans it linearly past either
+cap, so longer ids hit the cliff sooner (52,429 ids of 20 bytes). Pieces of 2,000 stay far under
+both. Filed with a fix as https://github.com/relatedb/relate/issues/1518 (0.06 s to 8 s on 1.6.0).
 
 Every statement in this package that puts a list of ids in ``IN $ids`` goes through ``run_chunked``
 (or loops over ``chunks``), unless its list is bounded by something small; ``tests/test_id_lists.py``
