@@ -78,7 +78,7 @@ Crew Org Chart's three questions, answered for reads:
 2. **A check before every call.** Ratchet checks the agent's token before the tool runs and writes each `ALLOW` or `DENY` to a hash-chained log. Then every tool runs a template that joins the region inside Relate, and the walker checks every returned id again. `edgewise ledger sync` copies the log into a Relate graph, where every refusal is one query. <!-- src: README.md, section "2. A policy check before every call" -->
 3. **Granted against used.** `edgewise ratchet` sets an agent's grant against what its receipts show it used, and proposes the narrowest grant that still covers it. On world v2, the QA agent's 832 items become 416, and all 6 items it was shown stay inside; the Product agent's 1,055 become 347; the Contractor agent's grant already matches what it used. `edgewise crew drift` does it for the whole crew in one Cypher statement. <!-- src: README.md, section "3. Granted against used, after a run" (832 to 416, 6 nodes) and 339 to 341 (1,055 to 347; the Contractor agent's grant already matches) -->
 
-`edgewise crew import` reads a CrewAI crew or a LangGraph mapping into the same graph, as Role, Tool and Data nodes, and issues each role's grant from it. `bash examples/crew-org-chart/run.sh` runs all of this on world v2 in about 25 s, with scripted calls and no model. <!-- src: README.md, section "Crew Org Chart, enforced" -->
+`edgewise crew import` reads a CrewAI crew, a LangGraph mapping or an AutoGen team into the same graph, as Role, Tool and Data nodes, and issues each role's grant from it. A grant can also cap a role's calls per tool and per model pool, and one Cypher statement checks that before every call. `bash examples/crew-org-chart/run.sh` runs all of this on world v2 in about 25 s, with scripted calls and no model. <!-- src: README.md, section "Crew Org Chart, enforced"; docs/crew-org-chart.md (from lane-crew) rows 3, 8 and 11 and section "2. Framework adapters"; tests/test_budgets.py -->
 
 ## What it measured
 
@@ -109,7 +109,7 @@ The bars were set before the run ([pre-registration](https://github.com/1manidee
 - **Invented data for accuracy.** Accuracy is measured on an invented team graph; on Relate's own repository only the boundary was measured, with no model. [[C6: if the Relate-repository bench ran, say what it adds here]]
 - **Not measured:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. <!-- src: docs/results.md line 92; README.md, section "What it measured" -->
 - **Granted against used is weaker than it looks.** Replayed on the counted bench with no model, the narrower grant drops links, not nodes: learned from all 60 questions, it shrank the region only 1.6% (3,708 to 3,647). Learned from 30 and replayed on the other 30, it kept 24 of them the same. <!-- src: README.md, section "3. Granted against used, after a run"; bench/results/ratchet-counted-2026-12-04/summary.md lines 25, 33 and 51; docs/results.md lines 68 and 73 -->
-- **A crew's other tools, model calls and spend are not metered.** Edgewise governs what each agent reads through its MCP tools, not a shell or a browser, and cannot stop an agent handed the `.rl` file itself. The crew example's walks are scripted, not model runs.
+- **A crew's other tools and its spend are not metered.** Call caps hold only for the tools Edgewise serves, and a model pool counts the characters Edgewise hands the model, not tokens or price. Edgewise governs what each agent reads through its MCP tools, not a shell or a browser, and cannot stop an agent handed the `.rl` file itself. The crew example's walks are scripted, not model runs. <!-- src: docs/crew-org-chart.md (from lane-crew), section "What is not covered"; README.md, section "Honest limits" -->
 - **Not encryption.** Whoever holds the `.rl` file reads everything; whoever holds the home folder can mint grants. Regions control agents.
 - **Timing.** An agent that times its calls can learn coarse facts, such as that a node has many hidden links.
 - **Injections inside the region** are not detected; a steered agent still stays inside its region, with no write tools. A region is a snapshot until a refresh, and a file has one writer.
@@ -138,7 +138,7 @@ I reviewed each milestone, made the product and research decisions, and write th
 - The 12 sealed questions, run under the same pre-registered bars.
 - My own crew on Edgewise, on my real tracker.
 - Narrower grants that an agent hands to a sub-agent.
-- AutoGen configs next to CrewAI and LangGraph, and metering a crew's other tools.
+- Metering a crew's other tools, beyond the ones Edgewise serves.
 - Read views in Relate itself: I drafted a design for [relate#860](https://github.com/relatedb/relate/issues/860), a named read view stored in the `.rl` file ([the proposal](https://github.com/1manideep/edgewise/blob/main/docs/relate-read-views-proposal.md)).
 
 ## Built with
