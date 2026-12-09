@@ -8,6 +8,11 @@
 # sends one HEAD request to its URL, following the redirects, and Try it yourself offers the download only
 # when the last answer is 200 with the size DEMO_FILE records; otherwise the card shows the setup alone.
 # DEMO_FILE_CHECK=off sh build.sh builds without the download and without asking the network.
+#
+# Live runs: RUNNER_URL is the compare runner's base address (docs/compare-runner.md), for example
+# RUNNER_URL=https://edgewise.manideep.info/api/compare sh build.sh. Empty (the default), live is off: the page
+# never makes a request to a runner and plays its example runs. The site sends no Content-Security-Policy
+# (firebase.json, page.html); if one is ever added, its connect-src takes the runner's origin from this setting.
 set -e
 cd "$(dirname "$0")"
 node --check src/app.js
@@ -24,9 +29,17 @@ else
 fi
 echo "demo data download $( [ $DEMO_FILE_OK = true ] && echo shown || echo left out ): $why"
 export DEMO_FILE_OK
+RUNNER_URL=${RUNNER_URL%/}
+case "$RUNNER_URL" in
+  '') echo "live runs: off (RUNNER_URL is empty)" ;;
+  https://*|http://127.0.0.1:*|http://localhost:*) echo "live runs: $RUNNER_URL" ;;
+  *) echo "RUNNER_URL must be https://, or http:// on 127.0.0.1 or localhost for a local test" >&2; exit 1 ;;
+esac
+export RUNNER_URL
 python3 - <<'PY'
 import json
 import os
+import re
 
 page = open("src/page.html").read()
 js = open("src/app.js").read()
@@ -40,6 +53,11 @@ mark = "const SUGGEST = /* __SUGGESTIONS__ */ null;"
 assert js.count(mark) == 1, "app.js has no suggestions marker"
 blob = json.dumps(sug, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 js = js.replace(mark, f"const SUGGEST = /* __SUGGESTIONS__ */ {blob};", 1)
+runner = os.environ.get("RUNNER_URL", "")
+assert re.fullmatch(r"(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?)?", runner), "RUNNER_URL is not a plain URL"
+mark = "const RUNNER = /* __RUNNER_URL__ */ '';"
+assert js.count(mark) == 1, "app.js has no runner marker"
+js = js.replace(mark, f"const RUNNER = /* __RUNNER_URL__ */ {json.dumps(runner)};", 1)
 head = (
     '<title>Edgewise</title>\n'
     '<meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">\n'

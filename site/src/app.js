@@ -1069,6 +1069,7 @@ const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
 
 function paintSky(st, t) {
   if (!st.base) return;
+  liveHead(st, false);
   const d = SKY.d, C = SKY.c, T = SKY.T, w = st.walk, g = st.ctx;
   if (SKY.state === 'rest' || !w) {   // at rest: the stars and any layers switched on, nothing else
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1215,8 +1216,8 @@ function skyFrame() {
   const t = skyTime();
   $('#sky').dataset.phase = SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
   const real = cmpReal();   // each Compare sky runs on its own run's clock
-  for (const st of SKY.panels) paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
-  cmpFrame(real);
+  for (const st of SKY.panels) if (!liveOwns(st)) paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
+  if (LIVE.view) liveFrame(); else cmpFrame(real);
   chatTick(t);
   return t;
 }
@@ -2512,7 +2513,9 @@ function showHow(how, entering) {
   if (how && entering) {
     // nothing asked yet: Compare plays the run it holds (the first suggestion's, or the last one asked),
     // and the map goes back to its stars when Compare is left
-    if (SKY.state !== 'run') { SKY.cmpOnly = true; askSky(CMP.data.question); } else askSky(SKY.question);
+    const cur = LIVE.cur && LIVE.cur.phase !== 'failed' && LIVE.cur.phase !== 'stopped' ? LIVE.cur.asked : null;
+    if (liveCompare(cur || (SKY.state === 'run' && !SKY.cmpOnly ? SKY.question : CMP.data.question))) skyRepaint();
+    else if (SKY.state !== 'run') { SKY.cmpOnly = true; askSky(CMP.data.question); } else askSky(SKY.question);
   } else if (!how && SKY.cmpOnly) { SKY.cmpOnly = false; restSky(); }
   else skyRepaint();
 }
@@ -3409,6 +3412,7 @@ function go() {
   route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home';
   if (h === 'crew') route.view = 'crew';
   route.compare = h === 'ask/compare';
+  if (route.view !== 'ask') liveStop();
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
   for (const v of ['home', 'how', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
   $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === route.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -3494,7 +3498,11 @@ function fenceName(st, t) {
       ? (() => { const n = st.walk ? leadershipWalked(st.walk, settledBy(st.walk, t)) : F.ldr; return n ? ['Leadership  reached and read', `${fmt(n)} of ${fmt(F.fenceN)} items walked`] : openNoFence(st); })()
       : [FENCE_LABEL, `${fmt(F.cuts)} links not followed`];
   }
-  if (!st.side.solo) {   // keep the name inside a narrow Compare sky
+  if (!st.side.solo) fenceFit(st, area);
+}
+// Keep the fence's name inside a narrow Compare sky.
+function fenceFit(st, area) {
+  if (!st.side.solo) {
     const g = st.ctx, size = Math.round(Math.max(9.5, 10.5 * st.k));
     g.font = `700 ${size}px ${SKY.font || 'monospace'}`;
     const half = Math.max(...area.lines.map((l) => g.measureText(l).width)) / 2 + 6;
@@ -3512,7 +3520,7 @@ function fenceName(st, t) {
    be shown later by handing it to cmpLoad. Each sky's walk is laid over its own run (the walk while the side reads,
    the answer's route while Claude writes), so the faster side finishes first. Played CMP.F times slower
    than real time; every clock on the page shows real seconds. */
-const CMP = { data: null, F: 4, sides: {}, max: 0, ready: false, built: false };
+const CMP = { data: null, F: 4, sides: {}, max: 0, ready: false, built: false, why: '' };
 
 // A run in the shape Compare plays: edgewise-compare/1, with both sides' steps, totals and answer.
 function cmpValid(d) {
@@ -3551,7 +3559,7 @@ function cmpReal() {
   if (!SKY.t0 || reduced()) return Infinity;
   return Math.max(0, (performance.now() - SKY.t0) / 1000 - (SKY.T.hits[0] - 0.1)) / CMP.F;
 }
-const cmpRunning = () => CMP.ready && SKY.state === 'run' && cmpReal() <= CMP.max + 0.05;
+const cmpRunning = () => !LIVE.view && CMP.ready && SKY.state === 'run' && cmpReal() <= CMP.max + 0.05;
 // A side's sky time at a moment of its run: the search's hits and the walk while it reads, then the
 // answer's route while Claude writes; the end frame once the run is done.
 function cmpSkyT(st, real) {
@@ -3585,7 +3593,8 @@ function cmpLine(x, n) {
   let what;
   if (brief) {
     const rows = x.result.split('\n').map((l) => l.replace(/\s*\([^)]*\)/g, ''));
-    what = `<span class="cr-what">Attached before Claude starts: ${x.items} items, ${x.private.length} private</span>` +
+    // attached before Claude starts in the example run; in a live run Claude asks for it itself
+    what = `<span class="cr-what">${x.pre ? 'Attached before Claude starts' : 'Handed over when Claude asked'}: ${x.items} items, ${x.private.length} private</span>` +
       rows.map((r) => `<span class="cr-row">${esc(r)}</span>`).join('');
   } else if (x.name === 'read_cypher' && !/^Refused/.test(x.result)) {
     what = x.result.split('\n').map((r) => {
@@ -3599,7 +3608,7 @@ function cmpLine(x, n) {
 }
 
 function cmpBuild() {
-  if (!CMP.ready || !SKY.built || CMP.built) return;
+  if (!CMP.ready || !SKY.built || CMP.built || LIVE.view) return;
   CMP.built = true;
   const d = CMP.data, pct = (x) => `${(100 * x / CMP.max).toFixed(3)}%`;
   $('#sky-panels').insertAdjacentHTML('beforebegin', `
@@ -3609,7 +3618,8 @@ function cmpBuild() {
               <p class="cmp-label"><b>${esc(d.label)}</b> on <code>${esc(d.model)}</code>, played at a quarter of real speed. The clocks show real seconds.${d.question_recorded && d.question_recorded !== d.question ? ` Recorded as “${esc(d.question_recorded)}”, which gets the same brief.` : ''}</p>
               <p class="cmp-diff" id="cmp-diff" aria-live="polite"></p>
             </div>
-            <button class="btn btn-small cmp-replay" id="cmp-replay" type="button" hidden>Play again</button>
+            <button class="btn btn-small cmp-replay" id="cmp-replay" type="button" hidden>Play again</button>${CMP.why ? `
+            <p class="cmp-why">${esc(CMP.why)} This is the example run instead.</p>` : ''}
           </div>`);
   $('#cmp-replay').addEventListener('click', () => { if (SKY.state === 'run') askSky(SKY.question); });
   for (const st of SKY.panels) {
@@ -3706,8 +3716,8 @@ function cmpFrame(real) {
 
 // The plain lines on the difference: whether each answer was right (the bench's own scoring), whether the
 // answer without Edgewise gives a private item away, then the two runs' totals.
-function cmpDiffLine() {
-  const o = CMP.sides.open, s = CMP.sides.scoped, a = o.totals, b = s.totals;
+function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
+  const a = o.totals, b = s.totals;
   const right = (x) => !!x.scored && x.scored.status === 'correct';
   const tells = !!(o.scored && o.scored.discloses && o.scored.discloses.length);
   const lead = right(s) && right(o)
@@ -3716,6 +3726,621 @@ function cmpDiffLine() {
   const times = Math.round(a.tokens_in / Math.max(1, b.tokens_in));
   const n = (x, one, many) => (x === 0 ? `no ${many}` : `${fmt(x)} ${x === 1 ? one : many}`);
   return `${lead}With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${times >= 2 ? ` (${times} times fewer)` : ''}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
+}
+
+/* Live runs: the compare runner (docs/compare-runner.md). RUNNER is the build's RUNNER_URL. Empty, live is
+   off: nothing here ever asks the network and every view plays its example run, as before.
+   On, and only when Compare or "Same question without Edgewise" opens: GET /status (a short timeout); if it
+   says open, POST /stream and read the Server-Sent Events from the body (EventSource cannot POST). Each
+   side's steps are drawn as they arrive, in real time, on its own clock; side_done is final. Anything other
+   than a result (not open, a refusal, an error event, a cut stream, a timeout, no network) plays the example
+   run instead, with one quiet line on why. A live run keeps every event's arrival time, so it can be played
+   again as it happened. Hooks: skyFrame (panels a live run owns, liveFrame), cmpBuild (not while live),
+   cmpRunning, showHow (liveCompare), askSend (liveStop, liveTyped), askNew and go (liveStop), askWithout
+   (liveWithout), askWithoutEnd and askRunTick (LIVE.solo), paintSky (liveHead). */
+const RUNNER = /* __RUNNER_URL__ */ '';
+const LIVE = { cur: null, view: null, solo: false, card: null, built: null, runs: new Map(), raf: 0, keys: null };
+const liveOn = () => !!RUNNER;
+const liveKey = (q) => String(q).replace(/\s+/g, ' ').trim().toLowerCase();
+
+// Why there is no live run, in plain words: from the status, or from a refusal's or an error event's code.
+function liveWhyStatus(s) {
+  if (!s || typeof s !== 'object') return LIVE_WHY.network;
+  if (!s.live) return s.why || LIVE_WHY.not_live;
+  if (s.yours_running) return LIVE_WHY.visitor_busy;
+  if (s.resting_for > 0) return LIVE_WHY.usage_guard;
+  if (s.yours_left_today === 0) return LIVE_WHY.visitor_daily_cap;
+  if (s.runs_left_today === 0) return LIVE_WHY.daily_cap;
+  if (s.running >= s.max_concurrent) return LIVE_WHY.busy;
+  return LIVE_WHY.not_live;
+}
+const LIVE_WHY = {
+  network: 'The live runner could not be reached.',
+  not_live: 'The live runner is not taking questions just now.',
+  busy: 'Another live question is running, one at a time.',
+  visitor_busy: 'Your last live question is still running.',
+  visitor_daily_cap: 'Your live questions for today are used.',
+  daily_cap: 'Today’s live questions are all used.',
+  usage_guard: 'Live runs are resting until the plan’s usage window resets.',
+  bad_question: 'The live runner takes questions of 3 to 300 characters of plain text.',
+  origin_refused: 'The live runner does not answer this page.',
+  not_signed_in: 'The live run stopped: Claude Code on the runner is not signed in.',
+  tools_down: 'The live run stopped: a side’s MCP server did not start.',
+  usage_limit: 'The live run stopped: the plan’s usage limit was reached.',
+  timeout: 'The live run passed its time limit, so both sides were stopped.',
+  step_cap: 'The live run stopped: Claude took more turns than a run allows.',
+  run_failed: 'The live run stopped: Claude Code ended without a result.',
+  cut: 'The live run’s stream ended before its result.',
+};
+const liveWhy = (code) => LIVE_WHY[code] || (/^bad_|^too_large$|^json_required$/.test(code) ? LIVE_WHY.bad_question : LIVE_WHY.cut);
+
+// One live question: its status check, its stream, every event with the moment it arrived.
+function liveSide() { return { start: null, model: '', steps: [], done: null }; }
+function liveGet(q) {
+  const key = liveKey(q);
+  if (LIVE.cur && LIVE.cur.key === key && LIVE.cur.phase !== 'failed' && LIVE.cur.phase !== 'stopped') return LIVE.cur;
+  const held = LIVE.runs.get(key);
+  if (held) { liveStop(); LIVE.cur = held; return held; }
+  liveStop();
+  const run = {
+    key, asked: q, question: q, model: '', timeout: 0, phase: 'check', why: '', t0: 0, replay: 0, last: 0,
+    sides: { open: liveSide(), scoped: liveSide() }, result: null, ctrl: new AbortController(), subs: [],
+  };
+  LIVE.cur = run;
+  liveAsk(run);
+  return run;
+}
+function liveSub(run, hooks) { run.subs.push(hooks); return run; }
+function liveEmit(run, what, ...args) { for (const h of run.subs.slice()) if (h[what]) h[what](run, ...args); }
+const liveNowAbs = (run) => (performance.now() - run.t0) / 1000;
+
+async function liveAsk(run) {
+  let status = null;
+  try {
+    const timer = new AbortController(), stop = setTimeout(() => timer.abort(), 3500);
+    run.ctrl.signal.addEventListener('abort', () => timer.abort());
+    const res = await fetch(`${RUNNER}/status`, { signal: timer.signal, cache: 'no-store', credentials: 'omit' });
+    clearTimeout(stop);
+    status = res.ok ? await res.json() : null;
+  } catch { status = null; }
+  if (run.phase !== 'check') return;   // stopped while it was asked
+  if (!status || !status.open) return liveFail(run, liveWhyStatus(status));
+  try {
+    const res = await fetch(`${RUNNER}/stream`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: run.asked }),
+      signal: run.ctrl.signal, cache: 'no-store', credentials: 'omit',
+    });
+    if (!res.ok || !res.body) {
+      let code = '';
+      try { code = (await res.json()).error.code; } catch { /* not JSON */ }
+      return liveFail(run, liveWhy(code));
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      for (let k = buf.search(/\r?\n\r?\n/); k >= 0; k = buf.search(/\r?\n\r?\n/)) {
+        const frame = buf.slice(0, k);
+        buf = buf.slice(k).replace(/^\r?\n\r?\n/, '');
+        let ev = 'message', data = '';
+        for (const line of frame.split(/\r?\n/)) {
+          if (!line || line[0] === ':') continue;   // ": still here"
+          const c = line.indexOf(':'), f = c < 0 ? line : line.slice(0, c), v = c < 0 ? '' : line.slice(c + 1).replace(/^ /, '');
+          if (f === 'event') ev = v; else if (f === 'data') data += (data ? '\n' : '') + v;
+        }
+        if (data) liveEvent(run, ev, JSON.parse(data));
+        if (run.phase === 'done' || run.phase === 'failed' || run.phase === 'stopped') { reader.cancel().catch(() => {}); return; }
+      }
+    }
+    if (run.phase !== 'done') liveFail(run, LIVE_WHY.cut);
+  } catch {
+    if (run.phase === 'check' || run.phase === 'run') liveFail(run, run.phase === 'run' ? LIVE_WHY.cut : LIVE_WHY.network);
+  }
+}
+
+function liveEvent(run, ev, d) {
+  const side = d && run.sides[d.side];
+  if (ev === 'accepted') {
+    run.t0 = performance.now(); run.phase = 'run';
+    run.question = d.question || run.asked; run.model = d.model || ''; run.timeout = d.timeout_seconds || 0;
+    liveEmit(run, 'start');
+  } else if (run.phase !== 'run') {
+    return;
+  } else if (ev === 'side_start' && side) {
+    side.start = liveNowAbs(run); side.model = d.model || run.model;
+  } else if (ev === 'step' && side && d.step) {
+    if (side.start === null) side.start = 0;
+    side.steps[d.index] = { ...d.step, at: liveNowAbs(run) };
+  } else if (ev === 'side_done' && side && d.data) {
+    if (side.start === null) side.start = 0;
+    side.done = { at: liveNowAbs(run), data: d.data };
+    liveEmit(run, 'side', d.side);
+  } else if (ev === 'result') {
+    for (const k of ['open', 'scoped']) if (!run.sides[k].done && d.sides && d.sides[k]) run.sides[k].done = { at: liveNowAbs(run), data: d.sides[k] };
+    run.result = d; run.phase = 'done';
+    LIVE.runs.set(run.key, run);
+    liveEmit(run, 'done');
+  } else if (ev === 'error') {
+    return liveFail(run, liveWhy(d.code));
+  }
+  run.last = performance.now();
+  liveLoop();
+}
+
+function liveFail(run, why) {
+  if (run.phase === 'failed' || run.phase === 'stopped') return;
+  run.phase = 'failed'; run.why = why;
+  try { run.ctrl.abort(); } catch { /* already done */ }
+  if (LIVE.view === run) liveHide();
+  liveEmit(run, 'fail', why);
+}
+// A new question, a new chat, or leaving Ask: a run still going is stopped (the server stops both sides).
+function liveStop() {
+  const run = LIVE.cur;
+  LIVE.cur = null;
+  if (run && (run.phase === 'check' || run.phase === 'run')) { run.phase = 'stopped'; try { run.ctrl.abort(); } catch { /* done */ } }
+  if (LIVE.view) liveHide();
+  LIVE.solo = false; LIVE.card = null;
+}
+// The live run leaves the panes: Compare shows its example run again.
+function liveHide() {
+  LIVE.view = null; LIVE.built = null;
+  cancelAnimationFrame(LIVE.raf); LIVE.raf = 0;
+  cmpReset();
+  cmpBuild();
+  skyRepaint();
+}
+function cmpReset() {
+  $('#cmp-strip')?.remove();
+  for (const st of SKY.panels) { delete st.cr; delete st.lv; }
+  CMP.built = false;
+}
+// Compare's example run, after a live run could not happen: the question asked on the map, else the run it holds.
+function cmpExample() {
+  if (!route.compare) return;
+  if (SKY.state === 'run' && !SKY.cmpOnly) askSky(SKY.question);
+  else { SKY.cmpOnly = true; askSky(CMP.data.question); }
+}
+
+// Compare opens, or a question is asked while it is open: run it live, or say why not and play the example.
+function liveCompare(q) {
+  if (!liveOn() || !SKY.built) return false;
+  const run = liveGet(q);
+  if (!run.subs.some((h) => h.compare)) {
+    liveSub(run, {
+      compare: true,
+      fail: (_r, why) => { CMP.why = why; cmpReset(); cmpBuild(); cmpExample(); },
+    });
+  }
+  if (run.phase === 'failed') return false;
+  CMP.why = '';
+  liveShow(run);
+  return true;
+}
+function liveShow(run) {
+  LIVE.view = run;
+  if (LIVE.built !== run) livePanesBuild(run);
+  liveLoop();
+}
+
+// The frame loop: while a run streams or plays again, and for the last pings after an event.
+function liveLoop() {
+  if (LIVE.raf || !LIVE.view) return;
+  const tick = () => {
+    LIVE.raf = 0;
+    const run = LIVE.view;
+    if (!run) return;
+    liveFrame();
+    const playing = run.phase === 'check' || run.phase === 'run' || (run.replay && liveNow(run) < liveEnd(run) + 0.8) || performance.now() - run.last < 900;
+    if (playing && route.view === 'ask') LIVE.raf = requestAnimationFrame(tick);
+  };
+  LIVE.raf = requestAnimationFrame(tick);
+}
+// The moment shown: the stream's own time, or the replay's; a finished run shows its end.
+function liveNow(run) {
+  if (run.replay) return reduced() ? Infinity : (performance.now() - run.replay) / 1000;
+  if (!run.t0) return 0;
+  return liveNowAbs(run);
+}
+const liveEnd = (run) => Math.max(...['open', 'scoped'].map((k) => (run.sides[k].done ? run.sides[k].done.at : 0)));
+const liveOwns = (st) => !!LIVE.view && (st.side.solo ? LIVE.solo : true);
+
+// Item keys in a tool's result or an answer, as stars: tickets and the like by key, docs by file name.
+function liveKeyIndex() {
+  if (!LIVE.keys) {
+    LIVE.keys = new Map();
+    world.nodes.forEach((n, i) => { if (n.k) LIVE.keys.set(String(n.k), i); if (n.id.startsWith('Doc:')) LIVE.keys.set(shortKey(n.id), i); });
+  }
+  return LIVE.keys;
+}
+const LIVE_ITEMS = new WeakMap();
+function liveItems(x) {
+  if (LIVE_ITEMS.has(x)) return LIVE_ITEMS.get(x);
+  const d = SKY.d, keys = liveKeyIndex(), out = new Set();
+  for (const id of x.private || []) { const i = d.index.get(id); if (i !== undefined) out.add(i); }
+  const text = `${x.result || ''}`;
+  for (const m of text.matchAll(/\b[A-Z]{2,4}-\d+\b/g)) { const i = keys.get(m[0]); if (i !== undefined) out.add(i); }
+  for (const m of text.matchAll(/[\w.-]+\.md\b/g)) { const i = keys.get(m[0].replace(/\.md$/, '')); if (i !== undefined) out.add(i); }
+  const list = [...out];
+  LIVE_ITEMS.set(x, list);
+  return list;
+}
+function liveAnswerItems(text) {
+  return liveItems({ result: text || '' });
+}
+
+// A side at a moment: its steps so far (or the finished side's), clock, counters and the stars it lit.
+function liveAt(run, key, now) {
+  const s = run.sides[key], fin = s.done && s.done.at <= now ? s.done.data : null;
+  const src = fin ? fin.steps : s.steps.filter((x) => x && x.at <= now);
+  let at = 0;
+  const steps = src.map((x, n) => {
+    const o = { ...x, private: x.private || [], a: at, b: at + x.ms / 1000, at: fin ? (s.steps[n] ? s.steps[n].at : s.done.at) : x.at, src: x };
+    at = o.b;
+    return o;
+  });
+  const started = s.start !== null && s.start <= now;
+  const clock = fin ? fin.totals.ms / 1000 : started ? Math.max(0, Math.min(now - s.start, run.timeout || Infinity)) : 0;
+  const o = { key, started, fin, clock, steps, tin: 0, tout: 0, calls: 0, handed: 0, priv: new Set(), items: new Map(), answers: [] };
+  for (const x of steps) {
+    if (x.kind === 'model') { o.tin += x.tokens_in || 0; o.tout += x.tokens_out || 0; continue; }
+    if (!x.pre) o.calls++;
+    o.handed += x.items || 0;
+    x.private.forEach((i) => o.priv.add(i));
+    for (const i of liveItems(x.src)) if (!o.items.has(i)) o.items.set(i, x.at);
+  }
+  if (fin) { o.tin = fin.totals.tokens_in; o.tout = fin.totals.tokens_out; o.calls = fin.totals.tool_calls; o.answers = liveAnswerItems(fin.answer); }
+  return o;
+}
+
+function liveFrame() {
+  const run = LIVE.view;
+  if (!run) return;
+  const now = liveNow(run), S = { open: liveAt(run, 'open', now), scoped: liveAt(run, 'scoped', now) };
+  for (const st of SKY.panels) if (liveOwns(st)) paintLive(st, S[st.side.key], now);
+  const sky = $('#sky');
+  if (sky) sky.dataset.phase = S.open.fin && S.scoped.fin ? 'done' : 'run';
+  if (LIVE.built === run) livePanes(run, S);
+  if (LIVE.solo && LIVE.card) liveCard(run, S);
+}
+
+// The heads of a sky say what a live run counts: what its calls handed over, not a walk.
+const LIVE_HEADS = { visited: ['Items walked', 'Items handed over'], private: ['Leadership walked', 'Leadership read'], route: ['In the brief', 'In the answer'] };
+function liveHead(st, on) {
+  if (!!st.lh === on) return;
+  st.lh = on;
+  for (const [k, [a, b]] of Object.entries(LIVE_HEADS)) { const dt = st.el.querySelector(`[data-stat=${k}]`)?.previousElementSibling; if (dt) dt.textContent = on ? b : a; }
+  st.shown = {};
+}
+
+// A sky under a live run: the stars each step's result named, lit as it came back (private ones in the
+// fence's red), and when the side is done, the items its answer names.
+function paintLive(st, X, now) {
+  if (!st.base) return;
+  const d = SKY.d, C = SKY.c, g = st.ctx, F = SKY.facts;
+  liveHead(st, true);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(st.base, 0, 0);
+  drawGlow(st, g, 1);
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  st.placed = [];
+  const meter = st.side.solo && $('#fw-meter');
+  if (meter && !meter.hidden) {
+    const m = meter.getBoundingClientRect(), o = st.box.getBoundingClientRect();
+    st.placed.push({ x: m.left - o.left - 4, y: m.top - o.top - 4, w: m.width + 8, h: m.height + 8 });
+  }
+  const labels = [];
+  const label = (prio, ...args) => labels.push([prio, () => skyLabel(st, g, ...args)]);
+  const still = reduced(), lit = [...X.items.keys()], on = new Set(lit);
+  // the links between items the run was handed, faint: what it saw of the graph
+  g.lineWidth = 0.8 * st.k;
+  for (const u of lit) for (const v of d.nb[u]) {
+    if (v <= u || !on.has(v)) continue;
+    g.strokeStyle = d.inRegion[u] && d.inRegion[v] ? rgba(C.walk, 0.5) : rgba(C.priv, 0.6);
+    g.beginPath(); g.moveTo(st.X[u], st.Y[u]); g.lineTo(st.X[v], st.Y[v]); g.stroke();
+  }
+  let named = 0;
+  for (const [i, at] of X.items) {
+    const priv = !d.inRegion[i], age = now - at, col = priv ? C.priv : C.ink, x = st.X[i], y = st.Y[i];
+    g.fillStyle = col;
+    disc(g, x, y, starR(st, i) + 1.4 * st.k);
+    g.strokeStyle = rgba(col, 0.55); g.lineWidth = 1;
+    ring(g, x, y, starR(st, i) + 4.5 * st.k);
+    if (!still && age >= 0 && age < 0.7) {
+      g.strokeStyle = rgba(col, 0.85 * (1 - age / 0.7)); g.lineWidth = 1.2;
+      ring(g, x, y, 3 + 14 * ease(age / 0.7) * st.k);
+    }
+    const id = world.nodes[i].id;
+    if (priv && named < 2) {
+      named++;
+      label(1, `${shortKey(id)} private`, [[x + 8, y - 7, 'left'], [x - 8, y - 7, 'right'], [x, y + 18, 'center']], C.priv, 600, true);
+    } else if (!priv && !X.fin) {
+      label(2, shortKey(id), [[x + 9, y + 4, 'left'], [x - 9, y + 4, 'right'], [x, y + 16, 'center']], rgba(C.ink, 0.8), 500, true);
+    }
+  }
+  X.answers.forEach((i) => {
+    const priv = !d.inRegion[i], x = st.X[i], y = st.Y[i];
+    g.fillStyle = priv ? C.priv : C.route;
+    disc(g, x, y, 3.2 * st.k);
+    label(0, priv ? `${shortKey(world.nodes[i].id)} private` : shortKey(world.nodes[i].id),
+      [[x + 8, y - 7, 'left'], [x + 8, y + 15, 'left'], [x - 8, y - 7, 'right'], [x - 8, y + 15, 'right'], [x, y - 10, 'center'], [x, y + 20, 'center']],
+      priv ? C.priv : C.route, 600, X.answers.length > 3);
+  });
+  // the fence's name says what this side read behind it, counted like the head above
+  const area = st.areas && st.areas.find((x) => x.glow);
+  if (area && F) {
+    const n = X.priv.size;
+    area.lines = st.side.key === 'open'
+      ? (n ? ['Leadership  reached and read', `${fmt(n)} of ${fmt(F.fenceN)} items read`] : openNoFence(st) || [FENCE_LABEL])
+      : [FENCE_LABEL];
+    fenceFit(st, area);
+  }
+  areaLabels(st, g);
+  labels.sort((x, y) => x[0] - y[0]).forEach(([, draw]) => draw());
+  const show = (key, html, on) => {
+    if (st.shown[key] === html) return;
+    st.shown[key] = html;
+    st.dd[key].innerHTML = html;
+    st.dd[key].classList.toggle('on', !!on);
+  };
+  show('visited', X.started ? fmt(X.handed) : '…');
+  show('priv', X.started && F ? `${fmt(X.priv.size)}<small> of ${fmt(F.fenceN)}</small>` : '…', X.priv.size > 0);
+  show('route', X.fin ? `${X.answers.length}<small>${X.answers.length === 1 ? 'item' : 'items'}</small>` : '…', !!X.fin);
+}
+
+// Compare's strip and panes for a live run.
+function livePanesBuild(run) {
+  cmpReset();
+  LIVE.built = run;
+  $('#sky-panels').insertAdjacentHTML('beforebegin', `
+          <div class="cmp-strip live" id="cmp-strip">
+            <p class="cmp-q"></p>
+            <div class="cmp-slot">
+              <p class="cmp-label"></p>
+              <p class="cmp-diff" id="cmp-diff" aria-live="polite"></p>
+            </div>
+            <button class="btn btn-small cmp-replay" id="cmp-replay" type="button" hidden>Play again</button>
+          </div>`);
+  $('#cmp-replay').addEventListener('click', () => {
+    const r = LIVE.view;
+    if (!r || r.phase !== 'done') return;
+    r.replay = performance.now();
+    for (const st of SKY.panels) if (st.lv) { st.lv.log.innerHTML = ''; st.lv.nLog = 0; st.lv.fin = false; st.lv.segKey = ''; }
+    $('#cmp-diff').classList.remove('on');
+    liveLoop();
+  });
+  for (const st of SKY.panels) {
+    if (st.side.solo) continue;
+    const el = st.el.querySelector('.cr');
+    el.innerHTML = `
+        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(st.side.key === 'open' ? 'Relate’s own MCP server, the whole store' : 'Edgewise, the crew’s scoped link')}</p></header>
+        <div class="cr-track" aria-hidden="true">
+          <div class="cr-bar"><span class="cr-segs lit"></span><span class="cr-segs"><i class="seg k-run"></i></span></div>
+          <i class="cr-play"></i>
+          <div class="cr-ticks"></div>
+        </div>
+        <p class="cr-now" aria-hidden="true"></p>
+        <dl class="cr-meter">
+          <div><dt>Tokens in</dt><dd data-m="tin">0</dd></div>
+          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
+          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
+          <div><dt>Time</dt><dd data-m="time">0</dd></div>
+          <div><dt>Private items read</dt><dd data-m="priv">0</dd></div>
+        </dl>
+        <ol class="cr-log"></ol>
+        <div class="cr-answer"></div>`;
+    st.lv = {
+      el, shown: {}, segs: el.querySelector('.cr-segs.lit'), pend: el.querySelector('.seg.k-run'), play: el.querySelector('.cr-play'),
+      ticks: el.querySelector('.cr-ticks'), now: el.querySelector('.cr-now'), log: el.querySelector('.cr-log'), answer: el.querySelector('.cr-answer'),
+      dd: Object.fromEntries([...el.querySelectorAll('[data-m]')].map((x) => [x.dataset.m, x])), nLog: 0, scale: 0, segKey: '', fin: false,
+    };
+    st.lv.segs.style.clipPath = 'none';   // a live bar is drawn only as far as the run has gone
+  }
+}
+// The shared scale of both bars, in whole seconds, with a tick step that keeps the ticks apart.
+function liveScale(sec) {
+  const s = Math.max(4, sec), step = s <= 8 ? 1 : s <= 20 ? 2 : s <= 50 ? 5 : 10;
+  return { max: Math.ceil(s / step) * step, step };
+}
+function livePanes(run, S) {
+  const strip = $('#cmp-strip');
+  if (!strip) return;
+  const q = strip.querySelector('.cmp-q'), lab = strip.querySelector('.cmp-label');
+  const qText = run.question || run.asked;
+  if (q.textContent !== qText) q.textContent = qText;
+  const labHtml = run.phase === 'check'
+    ? '<span class="msg-wait"><i><b></b></i>Asking the live runner whether it can take this question</span>'
+    : `<span class="dot-live" aria-hidden="true"></span><b>Live run</b> on <code>${esc(run.model)}</code>, in real time: two fresh Claude Code sessions, asked just now.${run.replay ? ' Played again as it happened.' : ''}`;
+  if (lab.dataset.h !== labHtml) { lab.dataset.h = labHtml; lab.innerHTML = labHtml; }
+  const sc = liveScale(Math.max(S.open.clock, S.scoped.clock)), pct = (x) => `${(100 * Math.min(1, x / sc.max)).toFixed(3)}%`;
+  for (const st of SKY.panels) {
+    const P = st.lv;
+    if (!P) continue;
+    const X = S[st.side.key];
+    const put = (k, html, on) => {
+      const key = html + (on ? '|on' : '');
+      if (P.shown[k] === key) return;
+      P.shown[k] = key;
+      if (P.dd[k]) { P.dd[k].innerHTML = html; P.dd[k].classList.toggle('on', !!on); } else if (k === 'now') P.now.innerHTML = html;
+    };
+    put('tin', fmt(X.tin));
+    put('tout', fmt(X.tout));
+    put('calls', String(X.calls));
+    put('time', cmpSec(X.clock), !!X.fin);
+    put('priv', String(X.priv.size), X.priv.size > 0);
+    const last = X.steps[X.steps.length - 1];
+    const doing = !X.started ? (run.phase === 'check' ? '' : 'Starting a fresh Claude Code session')
+      : !last ? 'Claude is reading the question'
+        : last.kind === 'model' ? (last.calls && last.calls.length ? `Running ${last.calls[0]}` : 'Claude is writing the answer')
+          : 'Claude is choosing its next step';
+    put('now', X.fin || !doing ? '' : `<i></i>${esc(doing)}`);
+    P.now.classList.toggle('done', !!X.fin);
+    P.el.classList.toggle('rest', run.phase === 'check');
+    if (P.scale !== sc.max) {
+      P.scale = sc.max; P.segKey = '';
+      P.ticks.innerHTML = Array.from({ length: sc.max / sc.step + 1 }, (_, k) => `<span style="left:${pct(k * sc.step)}">${k * sc.step} s</span>`).join('');
+    }
+    const segKey = `${X.steps.length}|${!!X.fin}`;
+    if (P.segKey !== segKey) {
+      P.segKey = segKey;
+      P.segs.innerHTML = X.steps.map((x) => `<i class="seg ${x.kind === 'model' ? 'k-think' : x.private.length ? 'k-priv' : 'k-tool'}" style="left:${pct(x.a)};width:${pct(x.b - x.a)}"></i>`).join('');
+    }
+    const lastB = last ? last.b : 0, going = X.started && !X.fin;
+    P.pend.style.left = pct(lastB);
+    P.pend.style.width = going ? pct(Math.max(0, X.clock - lastB)) : '0%';
+    P.play.style.left = pct(X.clock);
+    P.play.classList.toggle('on', going);
+    // the log: each tool call as its result comes back; once the side is done, its final numbers
+    const tools = X.steps.map((x, n) => [x, n]).filter(([x]) => x.kind === 'tool');
+    if (X.fin && !P.fin) { P.fin = true; P.log.innerHTML = ''; P.nLog = 0; }
+    if (tools.length > P.nLog) {
+      P.log.insertAdjacentHTML('beforeend', tools.slice(P.nLog).map(([x, n]) => cmpLine(x, n)).join(''));
+      P.nLog = tools.length;
+      const fresh = [...P.log.children].filter((li) => !li.classList.contains('on'));
+      requestAnimationFrame(() => fresh.forEach((li) => li.classList.add('on')));
+    }
+    if (X.fin && !P.answer.classList.contains('on')) {
+      P.answer.innerHTML = `<p><span class="cr-answer-k">Answer</span>${cmpAnswer(X.fin.answer, st.side.key)}</p>`;
+      P.answer.classList.add('on');
+    } else if (!X.fin && P.answer.classList.contains('on')) P.answer.classList.remove('on');
+    P.el.classList.toggle('done', !!X.fin);
+  }
+  const both = !!(S.open.fin && S.scoped.fin), diff = $('#cmp-diff');
+  $('#cmp-replay').hidden = !(both && run.phase === 'done');
+  strip.classList.toggle('done', both);
+  if (both && !diff.classList.contains('on')) diff.innerHTML = cmpDiffLine({ totals: S.open.fin.totals }, { totals: S.scoped.fin.totals });
+  diff.classList.toggle('on', both);
+}
+
+// A typed question that matches no recorded run, with the runner open: it runs live in Compare, and the
+// chat says so, then gives Claude's answer with Edgewise when that side is done.
+function liveTyped(text, li) {
+  const wait = li.querySelector('.msg-wait');
+  if (wait) wait.lastChild.textContent = 'Asking the live runner';
+  if (!route.compare) location.hash = '#ask/compare';   // Compare opens, and asks the runner
+  const run = liveGet(text);
+  CHAT.kind = 'live';
+  const hooks = {
+    start: () => {
+      if (CHAT.pending === li) CHAT.pending = null;
+      li.classList.remove('msg-miss');
+      li.innerHTML = `${askWho('Edgewise', ', live')}
+        <div class="msg-body"><p>That one was not recorded, so it is running live: two fresh Claude Code sessions, one with Edgewise and one without, side by side in Compare.</p></div>
+        <div class="live-answer"></div>
+        <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Watch it in Compare</a></p>`;
+      if (route.compare) liveCompare(text);
+    },
+    side: (r, key) => {
+      if (key !== 'scoped') return;
+      const box = li.querySelector('.live-answer');
+      if (box) box.innerHTML = `${askWho('Claude', ', with edgewise-scoped, live')}<div class="msg-body"><p>${richText(r.sides.scoped.done.data.answer)}</p></div>`;
+    },
+    fail: (_r, why) => {
+      if (CHAT.pending === li) CHAT.pending = null;
+      if (CHAT.kind === 'live') CHAT.kind = null;
+      li.innerHTML = askMissing(text) + `<p class="msg-src">No live run just now: ${esc(why.charAt(0).toLowerCase() + why.slice(1))}</p>`;
+      li.classList.add('msg-miss');
+    },
+  };
+  liveSub(run, hooks);
+  if (route.compare) liveCompare(text);
+  if (run.phase === 'done' || run.phase === 'run') hooks.start(run);
+  if (run.sides.scoped.done) hooks.side(run, 'scoped');
+}
+
+// "Same question without Edgewise", live: the open side's steps in the chat as they arrive, its counters
+// over the map, and the map lit by what its calls handed over. Not open, or stopped: the example run.
+function liveWithout(id) {
+  if (!liveOn() || !SKY.built) return false;
+  const q = CMP.data.question;
+  clearTimeout(CHAT.timer);
+  writeSettle();
+  askSettle();
+  const log = $('#chat-log');
+  log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(q).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}<span class="fw-q-tag">without Edgewise</span></li><li class="msg-a msg-open">
+    <p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Without Edgewise<span class="faint">, the open link</span></span></p>
+    <p class="fw-live"><span class="msg-wait"><i><b></b></i>Asking the live runner</span></p>
+    <ol class="fw-steps"></ol>
+    <div class="fw-end"></div></li>`);
+  const el = log.lastElementChild, qli = el.previousElementSibling;
+  CHAT.kind = 'without'; CHAT.pending = null; CHAT.text = q; CHAT.sug = id || CHAT.sug;
+  SKY.fw = null;
+  $('#chat-new').hidden = false;
+  askScroll(qli);
+  SKY.openSolo = SKY.openSolo || { ...SKY_SIDES[0], solo: true };
+  soloSide(SKY.openSolo);
+  $('#stage-title').textContent = 'The whole store, without Edgewise';
+  if (matchMedia('(max-width: 900px)').matches) $('#sky').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  cancelAnimationFrame(SKY.raf);
+  SKY.state = 'rest';
+  const run = liveGet(q);
+  LIVE.solo = true;
+  LIVE.card = { el, live: el.querySelector('.fw-live'), steps: el.querySelector('.fw-steps'), end: el.querySelector('.fw-end'), n: -1, done: false };
+  const hooks = {
+    start: (r) => { if (LIVE.card && LIVE.card.el === el) { LIVE.card.live.innerHTML = `<span class="dot-live" aria-hidden="true"></span>Live run on <code>${esc(r.model)}</code>, in real time`; liveShow(r); } },
+    fail: (_r, why) => {
+      if (!LIVE.card || LIVE.card.el !== el) return;
+      LIVE.solo = false; LIVE.card = null;
+      el.remove(); qli.remove();
+      askWithoutExample(id, why);
+    },
+  };
+  liveSub(run, hooks);
+  liveShow(run);
+  if (run.phase === 'run' || run.phase === 'done') hooks.start(run);
+  return true;
+}
+function liveCard(run, S) {
+  const K = LIVE.card, X = S.open;
+  liveMeter(X, run);
+  const key = `${X.steps.length}|${!!X.fin}`;
+  if (K.n !== key) {
+    K.n = key;
+    let html = '', n = 0;
+    for (const x of X.steps) {
+      if (x.kind === 'model') {
+        n++;
+        const what = x.calls && x.calls.length ? `Claude calls ${x.calls.map((c) => `<code class="fw-tool">${esc(c)}</code>`).join(' ')}` : 'Claude writes the answer';
+        html += `<li class="on"><span class="fw-step-n">${n}</span><span class="fw-step-t">${what}<span class="fw-got"></span></span><span class="fw-step-k">${fmt(x.tokens_in)} tokens</span></li>`;
+      } else if (html) {
+        const got = `, back with ${fmt(x.items || 0)} item${x.items === 1 ? '' : 's'}${x.private.length ? `, <em>${x.private.length} private</em>` : ''}`;
+        html = html.replace(/<span class="fw-got">([\s\S]*?)<\/span>(?![\s\S]*fw-got)/, (_m, had) => `<span class="fw-got">${had}${got}</span>`);
+      }
+    }
+    K.steps.innerHTML = html;
+  }
+  if (S.open.fin && S.scoped.fin && !K.done) {
+    K.done = true;
+    const R = S.open.fin, P = S.scoped.fin, priv = new Set((R.totals.private_ids || []).map(keyOf));
+    const ids = (s) => richText(s, (k) => (priv.has(k) ? `<em>${k}</em>` : `<code class="id">${k}</code>`));
+    const row = (title, T, cls) => `<tr class="${cls}"><th scope="row">${title}</th><td>${runSecs(T.ms)}</td><td>${fmt(T.tokens_in)}</td><td>${T.tool_calls}</td><td class="${T.private ? 'leak' : ''}">${T.private}</td></tr>`;
+    const leak = R.totals.private ? `Claude was handed ${R.totals.private === 1 ? 'a private Leadership item' : `${R.totals.private} private Leadership items`}: ${[...priv].join(', ')}.` : '';
+    K.end.innerHTML = `
+      <div class="msg-body"><p>${ids(R.answer)}</p></div>
+      ${leak ? `<p class="fw-leak">${esc(leak)}</p>` : ''}
+      <table class="fw-table"><caption>Live run on ${esc(run.model)}</caption><thead><tr><td></td><th scope="col">Time</th><th scope="col">Tokens in</th><th scope="col">Tool calls</th><th scope="col">Private</th></tr></thead>
+        <tbody>${row('With Edgewise', P.totals, 'is-scoped')}${row('Without Edgewise', R.totals, 'is-open')}</tbody></table>
+      <p class="fw-diff">${cmpDiffLine({ totals: R.totals }, { totals: P.totals }).replace(/<\/?b>/g, '')}</p>
+      <p class="msg-next"><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Compare side by side</a></p>`;
+    requestAnimationFrame(() => K.end.classList.add('on'));
+  }
+}
+function liveMeter(X, run) {
+  const m = $('#fw-meter');
+  if (!m) return;
+  const put = (k, v) => { const el = m.querySelector(`[data-fw=${k}]`); if (el.textContent !== v) el.textContent = v; };
+  m.hidden = run.phase === 'check';
+  m.dataset.side = 'open';
+  put('title', 'Without Edgewise');
+  put('label', 'Live run');
+  put('ms', runSecs(X.clock * 1000));
+  put('tin', fmt(X.tin));
+  put('tout', fmt(X.tout));
+  put('calls', String(X.calls));
+  put('priv', String(X.priv.size));
+  m.querySelector('[data-fw=priv]').classList.toggle('on', X.priv.size > 0);
 }
 
 /* Landing: the light stops at the fence. The sky draws in more evenly; then the lit stars
@@ -3965,6 +4590,8 @@ function askFenceLayer(on) {
 function askSend(text) {
   clearTimeout(CHAT.timer);
   askSettle();
+  liveStop();
+  CMP.why = '';
   const run = askRunOf(text);
   $('#chat-empty').hidden = true;
   const log = $('#chat-log');
@@ -3978,14 +4605,17 @@ function askSend(text) {
   $('#chat-new').hidden = false;
   askScroll();
   askFenceLayer(false);
-  if (run) { sugUse(run.id); askSky(text); return; }
+  if (run) { sugUse(run.id); askSky(text); if (route.compare) liveCompare(text); return; }
   restSky();
+  if (liveOn()) { liveTyped(text, CHAT.pending); return; }
   CHAT.timer = setTimeout(askSettle, reduced() ? 0 : 700);
 }
 
 
 function askNew() {
   clearTimeout(CHAT.timer);
+  liveStop();
+  CMP.why = '';
   CHAT.pending = null;
   $$('#chat-log > li:not(#chat-empty)').forEach((li) => li.remove());
   $('#chat-empty').hidden = false;
@@ -4000,7 +4630,9 @@ function askBuild() {
   const empty = $('#chat-empty');
   empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the crew’s region with a few linked lines, and the sky shows where they came from.';
   empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
-  $('.chat-note').textContent = 'Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.';
+  $('.chat-note').textContent = liveOn()
+    ? 'Plays back runs recorded from the engine. Anything else runs live when the live runner is free, or gets the exact command to ask it yourself.'
+    : 'Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.';
   $('#sky-input').placeholder = askPlaceholder();
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-run]');
@@ -4396,7 +5028,7 @@ function runMeter(key, t) {
 
 // The chat's card for the run without Edgewise: its steps (each shown as its turn begins), then the
 // answer, the two runs side by side, and the way to Compare.
-function withoutHtml() {
+function withoutHtml(why) {
   const F = exampleRuns(), R = F.open, S = F.scoped, priv = new Set((R.totals.private_ids || []).map(keyOf));
   const ids = (s) => richText(s, (k) => (priv.has(k) ? `<em>${k}</em>` : `<code class="id">${k}</code>`));
   let at = 0;
@@ -4404,7 +5036,8 @@ function withoutHtml() {
   for (const s of R.steps) { if (s.kind === 'model') starts.push([at, s.tokens_in]); at += s.ms; }
   const steps = R.said.map(([what, tool], n) => `<li data-at="${starts[n][0]}"><span class="fw-step-n">${n + 1}</span><span class="fw-step-t">${ids(what)}${tool ? ` <code class="fw-tool">${esc(tool)}</code>` : ''}</span><span class="fw-step-k">${fmt(starts[n][1])} tokens</span></li>`).join('');
   const row = (X, cls) => `<tr class="${cls}"><th scope="row">${X.title}</th><td>${runSecs(X.totals.ms)}</td><td>${fmt(X.totals.tokens_in)}</td><td>${X.totals.tool_calls}</td><td class="${X.totals.private ? 'leak' : ''}">${X.totals.private}</td></tr>`;
-  return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Without Edgewise<span class="faint">, ${esc(R.link.split(',')[0])}</span></span></p>
+  return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Without Edgewise<span class="faint">, ${esc(R.link.split(',')[0])}</span></span></p>${why ? `
+    <p class="fw-why">${esc(why)} This is the example run instead.</p>` : ''}
     <ol class="fw-steps">${steps}</ol>
     <div class="fw-end" data-at="${R.totals.ms}">
       <div class="msg-body"><p>${ids(R.answer)}</p></div>
@@ -4430,12 +5063,16 @@ function soloSide(side) {
 function askWithout(id) {
   if (id) sugUse(id);
   if (!skyCan() || !exampleRuns()) return;
+  if (liveWithout(id)) return;
+  askWithoutExample(id, '');
+}
+function askWithoutExample(id, why) {
   clearTimeout(CHAT.timer);
   writeSettle();
   askSettle();
   const q = CMP.data.question;   // the run's own question, as the chat asked it
   const log = $('#chat-log');
-  log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(q).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}<span class="fw-q-tag">without Edgewise</span></li><li class="msg-a msg-open">${withoutHtml()}</li>`);
+  log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(q).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}<span class="fw-q-tag">without Edgewise</span></li><li class="msg-a msg-open">${withoutHtml(why)}</li>`);
   const el = log.lastElementChild;
   CHAT.kind = 'without'; CHAT.pending = null; CHAT.text = q; CHAT.sug = id || CHAT.sug;
   SKY.fw = { el, steps: [...el.querySelectorAll('[data-at]')].map((e) => [e, +e.dataset.at]) };
@@ -4453,6 +5090,7 @@ function askWithout(id) {
 // back to the scoped map and its own speed: a new question, a new chat, Compare
 function askWithoutEnd() {
   SKY.slow = 1;
+  LIVE.solo = false; LIVE.card = null;
   if (SKY.fw) for (const [e] of SKY.fw.steps) e.classList.add('on');
   SKY.fw = null;
   if (CHAT.kind === 'without') CHAT.kind = null;
@@ -4464,6 +5102,7 @@ function askWithoutEnd() {
 // Each frame of a run (from chatTick): the counters, and the without card's steps as they happen.
 // True when the frame is the without run's, so the other ticks leave it alone.
 function askRunTick(t) {
+  if (LIVE.solo) return true;   // a live run without Edgewise draws its own card and counters
   if (SKY.state !== 'run' || route.compare) { runMeter(null); return CHAT.kind === 'without'; }
   if (CHAT.kind === 'run') { runMeter('scoped', t); return false; }
   if (CHAT.kind !== 'without' || !SKY.fw) { runMeter(null); return false; }

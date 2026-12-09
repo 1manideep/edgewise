@@ -165,8 +165,9 @@ Anything other than a `result` event means the page plays the example run:
 - a network failure.
 
 The page says why in one quiet line and never calls the example run live. The site is built with the
-runner's address in a build setting (`RUNNER_URL` in `site/build.sh`); left empty, the page never makes a
-request to it and the Content-Security-Policy does not allow it.
+runner's address in a build setting (`RUNNER_URL` in `site/build.sh`). Left empty, live is off and the page
+never makes a request to a runner. The site sends no Content-Security-Policy; if one is added, its
+`connect-src` takes the runner's origin from the same setting.
 
 ## Settings
 
