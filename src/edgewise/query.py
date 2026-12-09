@@ -19,7 +19,7 @@ holds the region's members only, copied through the join (``region_rows``) and t
 depends on more than the node it scores (how rare each word is, how long documents run on average, which
 nodes fill a window before a filter), and there every one of those counts members only.
 
-Verified against relate-db 1.5.0 (see ``spike/search_check.py``, ``spike/region_check.py`` and
+Verified against relate-db 1.5.0 (see ``docs/spike/search_check.py``, ``docs/spike/region_check.py`` and
 ``docs/specs/regions-and-protocol-v2.md`` sections 7 and 13).
 """
 

@@ -23,7 +23,8 @@ from tests.conftest import ROOT, SCOPES
 V2_SCOPES = ROOT / "scopes" / "v2"
 CLIENTS = ("claude-code", "claude", "chatgpt", "gemini")
 DISPLAY = {"claude-code": "Claude Code", "claude": "Claude", "chatgpt": "ChatGPT", "gemini": "Gemini"}
-# Section 7.1, measured by spike/many_ais_regions.py with the engine's own region.compute (appendix A.10).
+# Section 7.1, measured by docs/spike/many_ais_regions.py with the engine's own region.compute
+# (appendix A.10).
 REGIONS = {
     "claude-code": ("claude-code@af1dd51c2eda", {"Commit": 350, "Project": 2, "Ticket": 480}),
     "chatgpt": ("chatgpt@5f7e86b2d480", {"Decision": 197, "Doc": 135, "Project": 3, "Ticket": 720}),
