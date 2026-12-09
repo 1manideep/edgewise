@@ -23,6 +23,9 @@ Events while it happens (``app``).
     run        both sides of one question, with the hard timeout and the cleanup
     prepare    the runner's own copies of the demo store, the crew region written into one of them
     app        the HTTP endpoints (SSE, plain JSON, status, health) and CORS
+    brief      the live service's comparison: edgewise compare held warm, with the Cypher each side ran
+    ledger     the live service's receipts: append-only, hash-chained, keyed hashes and no question text
+    live       the live service: /api/brief, its receipts, and the two public MCP links, with no model
 
 The front-end contract (endpoints, events, status codes, the fallback) is in docs/compare-runner.md.
 """
