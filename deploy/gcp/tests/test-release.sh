@@ -149,7 +149,9 @@ case "\$1" in
       for _ in 1 2 3 4 5 6; do kill -0 "\$pid" 2>/dev/null || break; sleep 1; done
       kill -9 "\$pid" 2>/dev/null || true
     fi
-    nohup "\$start" >>"\$log" 2>&1 &
+    # systemd starts a unit with none of the caller's open files; release.sh holds its lock on fd 9, so a
+    # service started from a release must not keep that lock open after the release ends.
+    nohup "\$start" 9>&- >>"\$log" 2>&1 &
     echo \$! >"\$pidfile" ;;
   stop)
     if [[ -f "\$pidfile" ]]; then kill "\$(cat "\$pidfile")" 2>/dev/null || true; rm -f "\$pidfile"; fi ;;
@@ -330,7 +332,6 @@ LB="http://127.0.0.1:$LIVE_PORT"
 if ! (cd "$WORK" && PYTHONPATH="$ROOT/current/app/src" "$PY" -m edgewise.runner live --help) >"$WORK/live-help.out" 2>&1; then
   echo "  skip  the live service's checks: 'python -m edgewise.runner live --help' fails on the released tree"
   echo "        (HEAD has no live service yet). Run this test again once that code is merged."
-  sed 's/^/        /' "$WORK/live-help.out" | tail -n 2
 else
   live_ready() { curl -fsS -m 5 -H "Host: $DOMAIN" "$LB/api/live/health" 2>/dev/null | grep -q '"ready": *true'; }
   touch "$WORK/live-enabled"

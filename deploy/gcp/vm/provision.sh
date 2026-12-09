@@ -248,8 +248,8 @@ fi
 # Its unit, enabled for boot. Like the public service it starts for real at the first ./update.sh, which
 # gives it code and a store, and a release restarts it and waits for it (vm/release.sh). Once a release
 # exists, a provision restarts it so a change to its unit goes live, and installs its route only when it
-# says it is ready: a release from before the live service existed must not take the public MCP links
-# away from the relay.
+# says it is ready. When it does not (a release from before the live service existed), the unit is turned
+# off again: the public MCP links stay on the relay, and the next release does not wait for it.
 live_ready() {
   curl -fsS -m 3 -H "Host: ${DOMAIN}" "http://127.0.0.1:${LIVE_PORT}/api/live/health" 2>/dev/null | grep -Eq '"ready": *true'
 }
@@ -273,9 +273,12 @@ if [[ "$LIVE" == on ]]; then
     chmod 0644 /etc/caddy/routes.d/10-live.caddy
     say "live service: route on; /api/brief*, /api/fence*, /api/live/* and /mcp/* go to it"
   else
+    # Not ready: no route, and the unit off, so a release of this code does not wait for it and roll back.
     rm -f /etc/caddy/routes.d/10-live.caddy
-    say "live service: NOT READY after ${LIVE_WAIT_SECONDS}s on $(readlink /opt/edgewise/current); its route stays off and /mcp/* stays on the relay."
-    say "  Ship code that has it (./update.sh), then run ./provision.sh again. Why it did not start: ./ops.sh logs live"
+    systemctl disable --now edgewise-live.service >/dev/null 2>&1 || true
+    say "live service: NOT READY after ${LIVE_WAIT_SECONDS}s on $(readlink /opt/edgewise/current), so it is off and"
+    say "  its route too; /mcp/* stays on the relay. Why: ./ops.sh logs live. Ship code that has it (./update.sh),"
+    say "  then run ./provision.sh again."
   fi
 else
   # Off: no route to it (the relay serves /mcp/* again), and nothing running. Its state folder stays.

@@ -80,6 +80,53 @@ case "$*" in
     grep -q "^$r serviceAccount:$m$" "$STATE/bindings" && echo "$r"; exit 0 ;;
 esac
 
+# Cloud Monitoring (./ops.sh uptime): channels, uptime checks and alert policies, one line each in a file
+# here ("name|display name|detail"); the last policy JSON sent is kept in mon-policy.json. An open alert of
+# the policy appears once a check named edgewise-uptime-test has existed for FAKE_ALERT_AFTER looks
+# (default 2), the way Google opens one a few minutes after a check starts failing.
+mon() { touch "$STATE/mon-$1"; echo "$STATE/mon-$1"; }
+mon_drop() { grep -v "^$2|" "$(mon "$1")" >"$STATE/mon.new" || true; mv "$STATE/mon.new" "$STATE/mon-$1"; }
+mon_named() {  # mon_named <kind>: the names whose display name the --filter asks for
+  local f n d e
+  f="$(flag --filter)"
+  while IFS='|' read -r n d e; do
+    [[ "$f" == *"displayName=\"$d\""* ]] || continue
+    [[ "$f" != *labels.email_address* || "$f" == *"labels.email_address=\"$e\""* ]] || continue
+    echo "$n"
+  done <"$(mon "$1")"
+}
+P="projects/${CLOUDSDK_CORE_PROJECT:-UNSET}"
+case "$*" in
+  "beta monitoring channels create"*)
+    e="$(flag --channel-labels)"
+    echo "$P/notificationChannels/$((1000 + $(wc -l <"$(mon channels)")))|$(flag --display-name)|${e#email_address=}" >>"$(mon channels)"
+    exit 0 ;;
+  "beta monitoring channels list"*) mon_named channels; exit 0 ;;
+  "beta monitoring channels delete "*) mon_drop channels "${words[4]}"; exit 0 ;;
+  "monitoring uptime create "*)
+    echo "$P/uptimeCheckConfigs/${words[3]}-$((1000 + $(wc -l <"$(mon checks)")))|${words[3]}|$(flag --path)" >>"$(mon checks)"
+    exit 0 ;;
+  "monitoring uptime list-configs"*) mon_named checks; exit 0 ;;
+  "monitoring uptime delete "*) mon_drop checks "${words[3]}"; exit 0 ;;
+  "monitoring policies create"*)
+    flag --policy >"$STATE/mon-policy.json"
+    echo "$P/alertPolicies/$((1000 + $(wc -l <"$(mon policies)")))|$(flag --display-name)|$(flag --notification-channels)" >>"$(mon policies)"
+    exit 0 ;;
+  "monitoring policies list"*) mon_named policies; exit 0 ;;
+  "monitoring policies update "*)
+    d="$(grep "^${words[3]}|" "$(mon policies)" | cut -d'|' -f2)"
+    mon_drop policies "${words[3]}"
+    echo "${words[3]}|$d|$(flag --set-notification-channels)" >>"$(mon policies)"
+    exit 0 ;;
+  "monitoring policies delete "*) mon_drop policies "${words[3]}"; exit 0 ;;
+  "monitoring alerts list"*)
+    if grep -q '|edgewise-uptime-test|' "$(mon checks)"; then
+      echo $(($(cat "$STATE/mon-looks" 2>/dev/null || echo 0) + 1)) >"$STATE/mon-looks"
+      if (($(cat "$STATE/mon-looks") >= ${FAKE_ALERT_AFTER:-2})); then echo "$P/alertPolicies/1000/alerts/test-incident"; fi
+    fi
+    exit 0 ;;
+esac
+
 case "$*" in
   "auth list"*) echo "tester@example.com"; exit 0 ;;
   "billing accounts list"*) printf 'AAAA-BBBB-CCCC\tMani account\n'; exit 0 ;;
