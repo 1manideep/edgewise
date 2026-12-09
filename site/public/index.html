@@ -4,7 +4,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Edgewise</title>
 <meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%2305060a%22/%3E%3Cpath d=%22M16 4l2.6 9.4L28 16l-9.4 2.6L16 28l-2.6-9.4L4 16l9.4-2.6z%22 fill=%22%23e8ecf4%22/%3E%3C/svg%3E">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -17,36 +19,38 @@
    LAYOUT home: title across the top, the plan full width beneath; app: left navigation, board; compare: question, two panes */
 
 /* ================================================================ tokens
-   Every colour and size lives here. light-dark() picks the first value in light, the second in dark. */
+   Every colour and size lives here. The site is dark only: color-scheme dark, whatever the visitor's
+   system is set to, so form controls and scrollbars take their dark look too. */
 :root {
-  --vw: 1vw;   /* viewport units, corrected for the page zoom on big screens (fitScreen) */
+  --vw: 1vw;                                  /* viewport units, corrected for the page zoom on big screens (fitScreen) */
   --vh: 1svh;
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  --frame: light-dark(#e4dfd3, #05060b);       /* the ink frame around the board */
-  --board: light-dark(#fbfaf6, #0b0e18);       /* the board everything sits on */
-  --raised: light-dark(#ffffff, #121627);      /* menus, cards that float, inputs */
-  --sunk: light-dark(#f1eee6, #080a14);        /* code blocks, wells */
-  --head: light-dark(#121319, #f5f1e8);        /* display type */
-  --text: light-dark(#1f2129, #ede9e0);        /* strong text */
-  --body: light-dark(#3b3d46, #c9c5bc);        /* reading text */
-  --muted: light-dark(#62646d, #a19d94);       /* secondary text */
-  --faint: light-dark(#7d7f88, #8a877f);       /* captions */
-  --line: light-dark(rgba(18,19,25,.08), rgba(237,233,224,.08));
-  --line-2: light-dark(rgba(18,19,25,.15), rgba(237,233,224,.15));
-  --line-3: light-dark(rgba(18,19,25,.3), rgba(237,233,224,.28));
+  --frame: #05060b;                           /* the ink frame around the board */
+  --board: #0b0e18;                           /* the board everything sits on */
+  --raised: #121627;                          /* menus, cards that float, inputs */
+  --sunk: #080a14;                            /* code blocks, wells */
+  --head: #f5f1e8;                            /* display type */
+  --text: #ede9e0;                            /* strong text */
+  --body: #c9c5bc;                            /* reading text */
+  --muted: #a19d94;                           /* secondary text */
+  --faint: #8a877f;                           /* captions */
+  --line: rgba(237,233,224,.08);
+  --line-2: rgba(237,233,224,.15);
+  --line-3: rgba(237,233,224,.28);
 
-  --accent: light-dark(#4a35e8, #5b47fb);      /* buttons, focus */
+  --brand: #7c8cff;                           /* the Edgewise mark, the same blue on every page */
+  --accent: #5b47fb;                          /* buttons, focus */
   --on-accent: #ffffff;
-  --scoped: light-dark(#4a35e8, #a7b2ff);      /* a region, the scoped agent */
-  --scoped-soft: light-dark(rgba(74,53,232,.09), rgba(167,178,255,.11));
-  --open: light-dark(#bf5418, #eb9a6e);        /* the open agent, the whole store */
-  --open-soft: light-dark(rgba(191,84,24,.09), rgba(235,154,110,.11));
-  --private: light-dark(#b42318, #f08a80);     /* private items, only ever with the word "private" */
-  --private-soft: light-dark(rgba(180,35,24,.08), rgba(240,138,128,.11));
-  --good: light-dark(#2c7a39, #8cc58c);
-  --warning: light-dark(#8a5d00, #e2b65c);
-  --node: light-dark(rgba(18,19,25,.2), rgba(237,233,224,.16)); /* an item on the plan, not lit */
+  --scoped: #a7b2ff;                          /* a region, the scoped agent */
+  --scoped-soft: rgba(167,178,255,.11);
+  --open: #eb9a6e;                            /* the open agent, the whole store */
+  --open-soft: rgba(235,154,110,.11);
+  --private: #f08a80;                         /* private items, only ever with the word "private" */
+  --private-soft: rgba(240,138,128,.11);
+  --good: #8cc58c;
+  --warning: #e2b65c;
+  --node: rgba(237,233,224,.16);              /* an item on the plan, not lit */
 
   --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -66,8 +70,6 @@
   --gutter: max(calc(5 * var(--vw)), 16px, env(safe-area-inset-left, 0px));
   --ease: cubic-bezier(.32, .72, 0, 1);
 }
-:root[data-theme=light] { color-scheme: light; }
-:root[data-theme=dark] { color-scheme: dark; }
 
 /* ================================================================ base */
 * { box-sizing: border-box; min-width: 0; }
@@ -106,7 +108,7 @@ html, body, * { scrollbar-width: none; }
 .lede { font-size: 17px; line-height: 1.55; color: var(--body); max-width: 62ch; }
 .label { font: 500 var(--fs-small)/1.3 var(--sans); color: var(--muted); }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: italic 400 28px/1 var(--serif); color: var(--head); text-decoration: none; }
-.brand-mark { width: 22px; height: 22px; flex: none; }
+.brand-mark { width: 22px; height: 22px; flex: none; color: var(--brand); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-3); font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background .2s, box-shadow .2s, transform .2s var(--ease); }
 .btn:hover { background: var(--scoped-soft); box-shadow: inset 0 0 0 1px var(--scoped); }
@@ -312,7 +314,7 @@ details.more > .code { margin-top: 8px; }
 }
 /* ================================================================ the sky (#ask, #ask/compare)
    Night skies, one per link. Each star is one item of world v2; the walk draws the links
-   it takes. The skies stay dark in both themes; only the chrome around them follows the theme. */
+   it takes. */
 :root {
   --sky: #04050b;              /* the night sky */
   --sky-rim: rgba(233,236,245,.07);
@@ -399,13 +401,12 @@ details.more > .code { margin-top: 8px; }
 .app-top .brand { font-size: 26px; }
 
 /* ================================================================ landing (#home)
-   The whole screen is the night sky, dark in both themes. The stars and their lines are drawn on the canvas;
+   The whole screen is the night sky. The stars and their lines are drawn on the canvas;
    the words sit on the sky in its own ink. */
-.land { position: relative; height: calc(100 * var(--vh)); min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); color-scheme: dark; }
+.land { position: relative; height: calc(100 * var(--vh)); min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); }
 .land-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .land-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px var(--gutter) 0; }
 .land .brand { color: var(--sky-ink); }
-.land .brand-mark { color: var(--sky-region); }
 .land .site-nav a { color: rgba(238,240,246,.66); }
 .land .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
 .land-foot { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); bottom: clamp(28px, calc(6 * var(--vh)), 64px); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; }
@@ -425,13 +426,12 @@ details.more > .code { margin-top: 8px; }
 .land :focus-visible { outline-color: var(--sky-region); }
 
 /* ================================================================ how it works (#how): the reading page
-   A long read on the same night sky as the landing, dark in both themes. The field stars are two seeded
+   A long read on the same night sky as the landing. The field stars are two seeded
    tiles of different sizes laid over each other (readSky), so the pattern never visibly repeats and the
    page stays one plain background however long it is. One column for reading; the video, the figure
    and the table step out to a wider measure. */
-.read { --read-w: 690px; --wide-w: 920px; --read-ink: rgba(238,240,246,.78); position: relative; min-height: calc(100 * var(--vh)); background-color: var(--sky); color: var(--read-ink); color-scheme: dark; }
+.read { --read-w: 690px; --wide-w: 920px; --read-ink: rgba(238,240,246,.78); position: relative; min-height: calc(100 * var(--vh)); background-color: var(--sky); color: var(--read-ink); }
 .read .brand { color: var(--sky-ink); }
-.read .brand-mark { color: var(--sky-region); }
 .read .site-nav a { color: rgba(238,240,246,.66); }
 .read .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
 .read .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
@@ -564,7 +564,7 @@ details.more > .code { margin-top: 8px; }
    fading toward its vanishing point; then the crawl fades out as the reading page fades in. Only
    transform and opacity animate. The times (s): opener 0.3 to 3.9; name 4.1 to 13.1; crawl from 5.0;
    the hand-over: the crawl leaves 29.0 to 30.3, the page arrives 29.6 to 31.0. Skip, Esc, a click, a tap or a scroll hand over at once. */
-.crawl { position: fixed; inset: 0; z-index: 40; overflow: hidden; color-scheme: dark; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.crawl { position: fixed; inset: 0; z-index: 40; overflow: hidden; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .read.crawling > :not(.crawl) { opacity: 0; }
 .crawl.on { animation: crawl-out 1.3s ease-in-out 29s both; }
 .read.playing > :not(.crawl) { animation: crawl-in 1.4s ease-out 29.6s both; }
@@ -581,7 +581,7 @@ details.more > .code { margin-top: 8px; }
 .crawl-title { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: calc(6 * var(--vh)); perspective: calc(70 * var(--vh)); }
 .crawl-name { display: grid; justify-items: center; gap: .16em; font: 400 min(calc(13 * var(--vw)), calc(23 * var(--vh)))/.86 var(--serif); letter-spacing: .14em; color: #f2f3f9; text-shadow: 0 0 .22em rgba(167,178,255,.32); opacity: 0; }
 .crawl-name span { margin-right: -.14em; }
-.crawl-name svg { width: .3em; height: .3em; color: #b9c1ff; filter: none; }
+.crawl-name svg { width: .3em; height: .3em; color: var(--brand); filter: none; }
 .crawl.on .crawl-name { animation: crawl-recede 9s linear 4.1s both; }
 @keyframes crawl-recede { 0% { opacity: 0; transform: translateZ(0); } 4% { opacity: 1; } 62% { opacity: 1; } 100% { opacity: 0; transform: translateZ(calc(-420 * var(--vh))); } }
 
@@ -649,11 +649,11 @@ details.more > .code { margin-top: 8px; }
 .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 18%, transparent); }
 .chat-log { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 18px 2px 18px; }
 .chat-empty { margin: auto 0; display: grid; gap: 14px; justify-items: start; padding: 0 6px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
-.chat-empty-mark { width: 28px; height: 28px; color: var(--scoped); }
+.chat-empty-mark { width: 28px; height: 28px; color: var(--brand); }
 .msg-q { align-self: flex-end; max-width: 86%; padding: 10px 15px; border-radius: 18px 18px 6px 18px; background: var(--accent); color: var(--on-accent); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; animation: rise .35s var(--ease) both; }
 .msg-a { display: grid; gap: 12px; animation: rise .35s var(--ease) both; }
 .msg-who { display: flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); color: var(--muted); }
-.msg-who svg { width: 16px; height: 16px; color: var(--scoped); }
+.msg-who svg { width: 16px; height: 16px; color: var(--brand); }
 .msg-body { display: grid; gap: 10px; color: var(--text); font-size: 15px; line-height: 1.55; }
 .msg-body ul { display: grid; gap: 6px; }
 .msg-body li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; }
@@ -696,7 +696,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .sky-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .how-toggle svg { width: 15px; height: 15px; }
 .how-toggle[aria-pressed=true] { background: var(--scoped-soft); box-shadow: inset 0 0 0 1px var(--scoped); color: var(--scoped); }
-.stage-map { position: relative; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); color-scheme: dark; }
+.stage-map { position: relative; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
 .stage-panel, .stage-panel .sky-panel { position: absolute; inset: 0; }
 .sky-panel.solo { display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .sky-panel.solo .sky-head, .sky-panel.solo .sky-stats, .sky-panel.solo .sky-brief { display: none; }
@@ -766,6 +766,10 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .proj li.is-private { color: var(--private); }
 .proj li.is-private .bar i { background: var(--private); }
 .proj li b { text-align: right; font: 500 13px var(--mono); color: var(--text); }
+/* Ledger: what the ledger holds, one kind a row, its count beside it (long link names never run into it) */
+.holds { display: grid; grid-template-columns: minmax(0, max-content) auto; align-content: start; gap: 8px 16px; font-size: 14px; }
+.holds dt { color: var(--muted); overflow-wrap: anywhere; }
+.holds dd { color: var(--text); text-align: right; }
 .grants td code { font-size: 12.5px; }
 .grants td:last-child { white-space: nowrap; }
 /* The table reaches 12px past the card's text column on each side and its outer cells take those 12px back, so
@@ -920,8 +924,8 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 /* Compare: only the difference is lit */
 .how-lede em { font-style: normal; color: var(--private); }
 
-/* Compare: Claude's run under each sky, each at its own speed. The panes stay on the night sky
-   in both themes, so the run uses the sky's own inks. The brief line under each sky gives way to the run. */
+/* Compare: Claude's run under each sky, each at its own speed. The panes stay on the night sky,
+   so the run uses the sky's own inks. The brief line under each sky gives way to the run. */
 #sky-panels .sky-brief { display: none; }
 @media (min-width: 1001px) { .stage-how .sky-canvas { aspect-ratio: auto; height: max(230px, min(calc(100 * var(--vh) - 640px), calc(30 * var(--vw)))); max-height: none; } }
 .stage-how .how-lede { max-width: 96ch; }
@@ -1025,7 +1029,6 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .runs-compact .run { min-height: 46px; font-size: 13.5px; }
 .msg-next { display: flex; flex-wrap: wrap; gap: 8px; }
 .msg-next .btn svg { width: 15px; height: 15px; }
-.msg-who-op svg { color: var(--muted); }
 .msg-who code { font-size: 11.5px; }
 .msg-op { display: grid; gap: 10px; padding: 14px 14px 12px; border-radius: 14px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 1.55; color: var(--body); }
 .cite-private { background: var(--private-soft); color: var(--private); white-space: normal; overflow-wrap: anywhere; }
@@ -1166,25 +1169,23 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
    star gold for the answer, the fence's red as the only other hue. The electric indigo, the cyan and the
    status green go. */
 :root {
-  --accent: light-dark(#17181f, #eceef6);          /* buttons, focus: ink by day, starlight by night */
-  --on-accent: light-dark(#ffffff, #05060b);
+  --accent: #eceef6;          /* buttons, focus: starlight */
+  --on-accent: #05060b;
 }
 .btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--scoped)); }
 /* That look stays on the landing only. On Ask (and Compare, which is part of Ask) the walk keeps its cyan
    and the answer its gold, the buttons keep the indigo, and the chat keeps its question bubble, live dot
    and counts. */
-.ask-view { --accent: light-dark(#4a35e8, #5b47fb); --on-accent: #ffffff; }
+.ask-view { --accent: #5b47fb; --on-accent: #ffffff; }
 
-/* Ask lives in the landing's night, in both themes, as How it works
-   does. The page is the sky with its field stars (the reading page's tiles, copied on by askNight);
-   the board goes clear, so the chat stands on the night and the map keeps its box and rim. color-scheme
-   dark makes every light-dark() token inside take its night value, so the light theme reads the same.
+/* Ask lives in the landing's night, as How it works does. The page is the sky with its field stars
+   (the reading page's tiles, copied on by askNight); the board goes clear, so the chat stands on the
+   night and the map keeps its box and rim.
    Scope: everything under .ask-view, which holds both #ask and #ask/compare; Compare's own drawing is
    not touched, only the page round it. */
-.ask-view { background-color: var(--sky); color-scheme: dark; }
+.ask-view { background-color: var(--sky); }
 .ask-view > .board { background: transparent; }
 .ask-view .brand { color: var(--sky-ink); }
-.ask-view .brand-mark { color: var(--sky-region); }
 .ask-view .site-nav a { color: rgba(238,240,246,.66); }
 .ask-view .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
 .ask-view .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
@@ -1304,11 +1305,10 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 
 /* phones: the How page's own header drops its link as the app pages do, so the nav keeps one row */
 @media (max-width: 640px) { .read .site-nav a[data-nav=how] { display: none; } }
-/* Connect (#settings): three steps on the night sky How it works uses, in both themes.
-   The view takes the dark scheme, so every light-dark() token resolves to its night value, and the ink
-   is the sky's cool starlight instead of the warm paper ink. The stars are readSky's two tiles. */
+/* Connect (#settings): three steps on the night sky How it works uses. The ink is the sky's cool
+   starlight instead of the board's warm ink. The stars are readSky's two tiles. */
 #view-settings {
-  color-scheme: dark; padding: 0; background-color: var(--sky);
+  padding: 0; background-color: var(--sky);
   --head: #eef0f6; --text: #e6e8f0; --body: rgba(238,240,246,.78); --muted: #9ca1b2; --faint: #8b90a0;
   --line: rgba(238,240,246,.08); --line-2: rgba(238,240,246,.13); --line-3: rgba(238,240,246,.24);
   --raised: #0c0e19; --sunk: rgba(1,2,6,.72); --accent: #eceef6; --on-accent: #05060b;
@@ -1363,20 +1363,29 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
   .crew-tab .ct-r { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* Connect: one card at a time. .cn-scroll is as tall as the scroll the cards own
-   (set from their heights); .cn-stage stays pinned to the window while it passes, and holds every card in
-   one place. Only the card in view is shown; the others wait above or below it, faded out. */
-.cn-scroll { position: relative; min-height: calc(100 * var(--vh)); --cn-pad: 24px; }
-.cn-stage { position: sticky; top: var(--cn-top, 0px); height: calc(100 * var(--vh) - var(--cn-top, 0px)); padding: var(--cn-pad) 0 24px; box-sizing: border-box; overflow-x: visible; overflow-y: clip; }
-.cn-stage.cn-pan { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px); mask-image: linear-gradient(to bottom, transparent, #000 22px); }
-#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); opacity: 0; transform: translateY(36px) scale(.985); pointer-events: none;
-  transition: opacity .38s ease, transform .6s var(--ease); }
-#cn-stage > .set-card[data-cn=prev] { transform: translateY(-36px) scale(.985); }
-#cn-stage > .set-card[data-cn=on] { opacity: 1; transform: none; pointer-events: auto; transition-delay: .1s; }
-.cn-pinhead .set-head { position: sticky; top: 24px; z-index: 2; }
-.cn-pinhead .cn-scroll { --cn-pad: 0px; }
-.cn-marks { position: absolute; top: 50%; right: -30px; display: grid; gap: 7px; transform: translateY(-50%); }
-.cn-pinhead .cn-marks { top: 34px; transform: none; }
+/* Connect: one card at a time on a page that stays still. The view is exactly one screen: the header, the
+   step menu and the title keep their place and the document never scrolls; .cn-deck takes the room left
+   under the title. Its stage reaches one --cn-pad past the deck at the top and the bottom and fades there,
+   so a card sliding through melts into the sky instead of being cut. A card taller than the deck scrolls
+   inside itself, faded on the side where more is hidden (.cn-up, .cn-down, set by cnFade). */
+html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: none; }
+#view-settings .board { height: calc(100 * var(--vh)); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#view-settings .settings { min-height: 0; grid-template-rows: minmax(0, 1fr); padding-bottom: clamp(20px, calc(3.2 * var(--vh)), 40px); }
+#view-settings .set-main { min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+#view-settings .set-head { margin-bottom: 0; }
+.cn-deck { --cn-pad: 24px; position: relative; min-height: 0; }
+.cn-stage { position: absolute; inset: calc(-1 * var(--cn-pad)) 0; overflow: clip;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent); }
+#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); max-height: calc(100% - 2 * var(--cn-pad)); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.2) transparent; scroll-margin-top: 0; }
+#cn-stage > .set-card[data-cn=off] { opacity: 0; pointer-events: none; }
+#cn-stage > .set-card[data-cn=out] { pointer-events: none; }
+#cn-stage > .set-card:focus { outline: none; }
+#cn-stage > .set-card.cn-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); }
+#cn-stage > .set-card.cn-up { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 44px), transparent); }
+#cn-stage > .set-card.cn-up.cn-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 64px), transparent); }
+.cn-marks { position: absolute; top: 34px; right: -30px; display: grid; gap: 7px; }
 .cn-marks i { display: block; width: 3px; height: 7px; border-radius: 3px; background: rgba(238,240,246,.22); transition: height .45s var(--ease), background .3s; }
 .cn-marks i[data-gap] { margin-top: 9px; }
 .cn-marks i.on { height: 22px; background: var(--sky-region); }
@@ -1386,14 +1395,32 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 .proj .proj-k { display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0; background: none; font: 500 12px/1 var(--mono); color: var(--faint); }
 .proj li.is-private .proj-k { color: inherit; opacity: .8; }
 @media (max-width: 1340px) { .cn-marks { right: -20px; } }
+/* one column: the step menu is one row that scrolls sideways, edge to edge, the current card's name kept
+   in view (cnShow), and the deck takes the rest of the screen */
+@media (max-width: 900px) {
+  #view-settings .settings { grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
+  #view-settings .set-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter)), transparent); }
+  #view-settings .set-nav::-webkit-scrollbar { display: none; }
+  #view-settings .set-nav a { flex: none; white-space: nowrap; }
+  #view-settings .set-main { gap: 18px; }
+}
 @media (max-width: 640px) {
-  .cn-scroll { --cn-pad: 16px; }
+  .cn-deck { --cn-pad: 16px; }
   .cn-marks { right: -13px; gap: 6px; }
   .cn-marks i { width: 2.5px; height: 6px; }
   .cn-marks i.on { height: 18px; }
+  #view-settings .set-head { gap: 8px; }
+  #view-settings .set-head .lede { font-size: 15px; }
+}
+/* short screens (a phone on its side): the title keeps its line and the deck the room */
+@media (max-height: 560px) {
+  #view-settings .set-head .lede, #view-settings .set-honest { display: none; }
+  #view-settings .settings { padding-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #cn-stage > .set-card, #cn-stage > .set-card[data-cn=on], .cn-marks i, .crew-more-btn svg { transition: none; }
+  .cn-marks i, .crew-more-btn svg { transition: none; }
 }
 </style>
 
@@ -1423,7 +1450,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 <div class="land" id="view-home" data-view="home">
   <canvas class="land-sky" id="land-sky" role="img" aria-label="A night sky: constellations of linked stars draw in across the screen, their brightest stars ringed; the Leadership stars sit apart, dark, behind the fence."></canvas>
   <header class="land-top">
-    <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
+    <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
       <a href="#ask">Ask</a>
       <a class="hide-s" href="#how">How it works</a>
@@ -1458,7 +1485,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
     <button class="crawl-skip" id="crawl-skip" type="button">Skip intro<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 7 5 5-5 5M13 7l5 5-5 5"/></svg></button>
   </section>
   <header class="land-top read-top">
-    <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
+    <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
       <a href="#ask" data-nav="ask">Ask</a>
       <a href="#how" data-nav="how">How it works</a>
@@ -1629,7 +1656,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 <div class="frame ask-view" id="view-ask" data-view="ask" hidden>
   <div class="board">
     <header class="site-top app-top">
-      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#how" data-nav="how">How it works</a>
@@ -1709,7 +1736,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 <div class="frame" id="view-settings" data-view="settings" hidden>
   <div class="board">
     <header class="site-top app-top">
-      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#how" data-nav="how">How it works</a>
@@ -1726,7 +1753,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
     <nav class="nav" aria-label="App" id="app-nav"></nav>
     <div class="board">
       <div class="phonebar">
-        <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+        <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
         <label class="sr" for="phone-screen">Screen</label>
         <select class="select" id="phone-screen"></select>
       </div>
@@ -1893,7 +1920,7 @@ const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const keyOf = (id) => String(id).split(':').slice(1).join(':');
 const labelOf = (id) => String(id).split(':')[0];
 
-// Resolve a CSS colour token (which may use light-dark()) to a colour a canvas can use.
+// Resolve a CSS colour token to a colour a canvas can use.
 const probe = document.createElement('span');
 probe.style.display = 'none';
 document.body.append(probe);
@@ -2170,7 +2197,7 @@ function pill(ctx, L, text, x, y, fg, bg, { align = 'left' } = {}) {
 }
 
 
-// A canvas that fills its box and redraws on resize and on a theme change.
+// A canvas that fills its box and redraws on resize, on a change to the page's zoom and once the fonts are in.
 function mountCanvas(box, draw) {
   const canvas = box.querySelector('canvas');
   const ctx = canvas.getContext('2d');
@@ -2190,16 +2217,15 @@ function mountCanvas(box, draw) {
   };
   const ro = new ResizeObserver(resize);
   ro.observe(box);
-  themeListeners.add(resize);
+  redrawListeners.add(resize);
   state.redraw = resize;
-  state.stop = () => { ro.disconnect(); themeListeners.delete(resize); };
+  state.stop = () => { ro.disconnect(); redrawListeners.delete(resize); };
   return state;
 }
-const themeListeners = new Set();
-const themeChanged = () => themeListeners.forEach((f) => f());
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
-new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
-if (document.fonts) document.fonts.ready.then(themeChanged);
+const redrawListeners = new Set();
+const redrawAll = () => redrawListeners.forEach((f) => f());
+new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+if (document.fonts) document.fonts.ready.then(redrawAll);
 
 /* ==================================================================================================
    5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "Compare"
@@ -3300,8 +3326,8 @@ const SCREENS = {
           <h2 class="h2" style="margin-top:28px">Refused by the gate</h2><p style="margin-top:10px"><strong>scout</strong>: 1 call to <code>walk</code>, outside its grant.</p></div>
         <div><h2 class="h2">What the ledger holds</h2>
           <div class="cols-2" style="margin-top:14px;gap:20px">
-            <dl class="facts">${LEDGER_NODES.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>
-            <dl class="facts">${LEDGER_LINKS.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
+            <dl class="holds">${LEDGER_NODES.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>
+            <dl class="holds">${LEDGER_LINKS.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
           </div>
           <p class="muted" style="margin-top:12px;font-size:14px">Org nodes and chain nodes never link: the ledger’s check fails if they do.</p></div>
       </div>
@@ -3476,7 +3502,7 @@ function findNode(text) {
 function renderNav(current) {
   const groups = {};
   for (const [id, s] of Object.entries(SCREENS)) (groups[s.group] = groups[s.group] || []).push([id, s]);
-  $('#app-nav').innerHTML = `<a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+  $('#app-nav').innerHTML = `<a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <p class="nav-store">world v2, <code>data/demo-v2.rl</code><br>${world.ready ? fmt(world.nodes.length) + ' items, 5 readers' : 'Loading the store'}</p>
     ${Object.entries(groups).map(([g, list]) => `<p class="nav-group">${g}</p>${list.map(([id, s]) => `<a class="nav-item" href="#app/${id}"${id === current ? ' aria-current="page"' : ''}>${icon(s.icon)}${esc(s.title)}</a>`).join('')}`).join('')}
     <div class="nav-foot"><a class="nav-item" href="#compare">${icon('compare')}Compare side by side</a><span class="nav-live"><i></i>Demo server answering on 7470</span></div>`;
@@ -3510,8 +3536,9 @@ function renderScreen(id) {
    small constellations fill the gaps, and the Leadership stars sit apart, dark, behind the fence's glow,
    with a keep-out zone round its label so no line or star crosses it. Labels go biggest first, only where
    they fit clear of each other, the scrims and the glow. The light spreads from the first constellation
-   along the links at the pace of the landing deployed before (LAND_PACE): each link grows in 0.55 s, the
-   last is in by 7.95 s, and a share of the links is drawn at each moment as it was there.
+   along the links at the pace of the landing deployed before (LAND_PACE): each link grows in 0.55 s, and
+   a share of the links is drawn at each moment as it was there, except that the first constellation keeps
+   the rate of the rest (lead in landGen), so the last link is in about a second sooner than 7.95 s.
    Speed: the still sky (field stars, the dim stars, the glow) is drawn once into a cache; the links that
    finish are added to that cache in one batched path a frame; a frame is then one image copy, one path for
    the links still growing, one for their bright heads, and a few labels.
@@ -3931,11 +3958,21 @@ function landGen(st, [L, T, R, B]) {
   // a link starts when the light reaches its nearer star; how far out that is, as a share of all the links,
   // gives the moment on the deployed landing's pace
   const out = Float64Array.from(ea, (a, e) => Math.min(far[a], far[eb[e]])).sort();
-  const when = (d) => {
+  const share = (d) => {
     let lo = 0, hi = out.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (out[m] < d) lo = m + 1; else hi = m; }
-    return landPace(out.length > 1 ? lo / (out.length - 1) : 0);
+    return out.length > 1 ? lo / (out.length - 1) : 0;
   };
+  // One pace from the first link to the last, as Mani asked: on that pace the first constellation, drawn
+  // alone, crawled at about half the rate of the sets after it (a wait after its hub's burst, then its
+  // leaves trickling in). Its share of the links now goes at the rate the rest of the sky keeps, in seconds
+  // per share of the links, and everything after it keeps its own rhythm, just as much earlier (lead).
+  const rootG = grp[root];
+  let f1 = 0;
+  for (let e = 0; e < ea.length; e++) { const a = ea[e], b = eb[e], near = far[a] <= far[b] ? a : b; if (grp[near] === rootG) f1 = Math.max(f1, share(far[near])); }
+  const p0 = landPace(0), p1 = landPace(f1), later = f1 < 1 ? (landPace(1) - p1) / (1 - f1) : 0;
+  const lead = f1 > 0 && later > 0 ? Math.max(0, p1 - p0 - f1 * later) : 0;
+  const when = (d) => { const f = share(d); return lead && f < f1 ? p0 + f * later : landPace(f) - lead; };
   const E = ea.map((a, e) => { const b = eb[e], near = far[a] <= far[b]; return [when(Math.min(far[a], far[b])), near ? a : b, near ? b : a]; }).sort((p, q) => p[0] - q[0]);
   const ne = E.length, Et = new Float32Array(ne), Ea = new Int32Array(ne), Eb = new Int32Array(ne);
   E.forEach(([t, a, b], q) => { Et[q] = t; Ea[q] = a; Eb[q] = b; });
@@ -3962,14 +3999,14 @@ function landGen(st, [L, T, R, B]) {
     return {
       gi: g.gi,
       text: `${nm[0]}  ${nm[1]}`,
-      t: Math.min(LAND.END - 0.55, when(far[g.hub]) + 0.25),
+      t: Math.min(LAND.END - lead - 0.55, when(far[g.hub]) + 0.25),
       cands: [[cx, top, 'center'], [cx, below, 'center'], [rx, my, 'left'], [lx2, my, 'right'], [rx, top, 'left'], [lx2, top, 'right'], [rx, below, 'left'], [lx2, below, 'right'],
         [rx, top2, 'left'], [lx2, top2, 'right'], [rx, bot2, 'left'], [lx2, bot2, 'right'], [cx, top - 14 * k, 'center'], [cx, below + 14 * k, 'center']],
     };
   });
 
   const F = fences.map((q, fi) => ({ ids: fenced[fi], at: q.at, label: q.label, col: q.col, glow: q.glow, gcx: q.gcx, gcy: q.gcy, gR: q.gR, zone: Z[fi * 2] }));
-  LAND_FENCE.gen = landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences: F });
+  LAND_FENCE.gen = landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences: F, lead });
   return { X: Float32Array.from(X), Y: Float32Array.from(Y), N, r, a, grp: Int8Array.from(grp), isHub, root, ldr: fenced[0], fences: F, E: { t: Et, a: Ea, b: Eb, n: ne }, heads: new Float32Array(ne * 2), tagSpec, fenceAt: F[0].at, glow: F[0].glow, n };
 }
 
@@ -4293,14 +4330,16 @@ const SETUP_LINES = [
 ];
 
 // Connect's one-card stage (connectStage, in the Connect part): declared here, before the first route.
-const CN = { segs: [], at: -1, top: 0, raf: 0, ro: null, bound: false, client: 'http' };
+const CN = { at: -1, anims: [], out: null, until: 0, t: null, g: { last: 0, dir: 0, acc: 0, used: '', recent: [], t: 0 }, ro: null, bound: false, client: 'http',
+  slack: 16, ease: 'cubic-bezier(.32, .72, 0, 1)' };   // slack: see cnRoom; ease: the page's --ease
 
 function copyField(text, label) {
   return `<div class="copy"><code title="${esc(text)}">${esc(label || text)}</code><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`;
 }
 
-function renderSettings() {
-  readSky();   // the night sky behind Connect
+function renderSettings(stay) {
+  readSky();
+  const keep = stay && cnLive() && cnCards()[CN.at] ? cnCards()[CN.at].id : '';   // a re-render keeps the card in view   // the night sky behind Connect
   const ready = world.ready;
   const size = (scope) => (ready && world.regions[scope] ? fmt(world.regions[scope].set.size) : '…');
   const counts = {};
@@ -4426,7 +4465,7 @@ function renderSettings() {
         <p class="muted" style="font-size:13.5px">Rebuild it with <code>edgewise demo generate --world v2</code>; it prints the same digest.</p>
       </section>
     </div>`;
-  connectStage();   // one card at a time
+  connectStage(keep);   // one card at a time
 }
 
 document.addEventListener('click', (e) => {
@@ -4489,7 +4528,7 @@ function readSky() {
   const v = $('#view-how').style;
   v.backgroundImage = `url(${tile(1031, 5600, 71)}), url(${tile(677, 9800, 113)})`;
   v.backgroundSize = '1031px 1031px, 677px 677px';
-  // Connect (#settings) sits on the same night sky, the same stars, in both themes
+  // Connect (#settings) sits on the same night sky, the same stars
   const set = $('#view-settings').style;
   set.backgroundImage = v.backgroundImage; set.backgroundSize = v.backgroundSize;
 }
@@ -4661,7 +4700,7 @@ const CREW_VIEW = `
 <div class="frame ask-view crew-view" id="view-crew" data-view="crew" hidden>
   <div class="board">
     <header class="site-top app-top">
-      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#crew" data-nav="crew">Crew</a>
@@ -5167,11 +5206,11 @@ function go() {
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
   }
-  if (route.view === 'settings') renderSettings();
+  if (route.view === 'settings') renderSettings(was === 'settings');
   if (route.view === 'app') { renderScreen(route.screen); $('#screen').focus({ preventScroll: true }); }
   crewRoute();
   if (was !== route.view || route.view !== 'settings') window.scrollTo(0, 0);
-  if (route.view === 'settings' && h.startsWith('settings/')) connectJump('set-' + h.slice(9));
+  if (route.view === 'settings' && h.startsWith('settings/')) connectJump('set-' + h.slice(9), true);
 }
 /* Compare: only the difference is lit. Also holds graphFacts and fenceName, which Ask's solo map uses. */
 // Facts drawn and counted from the data: what each walk reaches, the Leadership items the open walk takes
@@ -6089,8 +6128,8 @@ function liveMeter(X, run) {
    landTime and playLand (landEnd), paintLand (glow, reach, name). */
 const LAND_FENCE = { gen: null };
 function landEnd() { return LAND_FENCE.gen ? LAND_FENCE.gen.tail : LAND.END; }
-function landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences }) {
-  const probes = [], marks = [];
+function landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences, lead = 0 }) {
+  const probes = [], marks = [], END = LAND.END - lead;   // the sky's own end: the light's lead taken off
   fences.forEach((F, fi) => {
     const { gcx, gcy, gR } = F, Rf = gR * 1.75, near = [], mine = [], most = fi === 0 ? 3 : 2;
     for (let i = 0; i < N; i++) if (deg[i] && grp[i] > 0 && far[i] < Infinity) { const d = Math.hypot(X[i] - gcx, Y[i] - gcy); if (d > Rf + 60 * k) near.push([d, i]); }
@@ -6104,14 +6143,14 @@ function landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences }
       if (Z.some((z, zi) => (zi === fi * 2 || Math.floor(zi / 2) !== fi) && segHits(X[i], Y[i], gcx - ux * Rf, gcy - uy * Rf, z))) continue;
       mine.push({ i, ang, x0: X[i], y0: Y[i], ux, uy, len: d - Rf, lit: when(far[i]) + LAND.GROW, col: F.col, fi });
     }
-    // once the sky is mostly in (from 58% to 82% of the draw), as soon as its stars are lit; the secrets'
+    // once the sky is mostly in (from 58% to 82% of the paced draw), as soon as its stars are lit; the secrets'
     // fence is met a beat after Leadership's, so the eye takes them one at a time
-    const pStart = Math.min(LAND.END * 0.82, Math.max(LAND.END * 0.58, ...mine.map((p) => p.lit))) + fi * 0.32;
+    const pStart = Math.min(LAND.END * 0.82 - lead, Math.max(LAND.END * 0.58 - lead, ...mine.map((p) => p.lit))) + fi * 0.32;
     mine.forEach((p, q) => { p.t0 = pStart + q * 0.14; p.t1 = p.t0 + 0.62; });
     probes.push(...mine);
-    marks.push(mine.length ? mine[0].t1 : LAND.END * 0.76 + fi * 0.32);
+    marks.push(mine.length ? mine[0].t1 : LAND.END * 0.76 - lead + fi * 0.32);
   });
-  return { probes, fenceT: marks[0], marks, tail: Math.max(LAND.END, ...marks.map((m) => m + 1.25)) };
+  return { probes, fenceT: marks[0], marks, tail: Math.max(END, ...marks.map((m) => m + 1.25)) };
 }
 // each fence's glow, from nothing to its full strength over about 0.6 s, as the first link touches it
 function landFenceGlow(st, g, t) {
@@ -6537,114 +6576,199 @@ function connectBoot() {
   });
 }
 
-/* Connect shows one card at a time. The cards share one place: a stage pinned to
-   the window (position: sticky) inside a tall section, and the window's own scroll position picks the card,
-   so wheel, trackpad, touch, the scrollbar keys and the claude.ai frame all work alike and no wheel event is
-   taken over. Each card owns a stretch of the scroll: first, when it is taller than the window, the stretch
-   that slides it up until its foot shows (scrolled as a page would scroll it), then a calm stretch after
-   which the next card replaces it in the same place. Scrolling back brings the earlier card back. Tabbing
-   into a later card's control brings that card in; the page's own links jump to their card. The swap is a
-   short cross-fade with a small rise (CSS), instant under reduced motion. The left nav and a rail of marks
-   show which card is in view; a gap in the rail sets the numbered steps apart. */
-function connectStage() {
+/* Connect shows one card at a time on a page that stays still. The view is one screen tall: the site's
+   header, the step menu, the title and the sky never move, and only the card in the deck changes. The cards
+   share one place, the stage (#cn-stage), which clips them, so a change is a slide inside it: the card in
+   view rises out at the top while the next rises in one gap behind it, so their text never overlaps; going
+   back runs the other way. One gesture moves one card:
+   - wheel and trackpad (cnWheel): a gesture is a run of wheel events with no pause over 200 ms. It moves a
+     card once it has travelled 50 px and is then spent, so trackpad momentum and a fast spin of the wheel
+     move one card, never several. A fresh push while momentum fades starts a new gesture once the slide ends.
+   - touch (cnTouch*): the card follows the finger; a swipe of 48 px, or a quick flick, moves it.
+   - keys (cnKey): the arrows, Page Up and Down, Space and Shift+Space, Home and End.
+   - the step menu and #settings/<card> (connectJump), and Tab into a hidden card's control (focusin).
+   A card taller than the stage scrolls inside itself first, with a fade on the side where more is hidden. A
+   gesture that scrolled the card never also changes it, so the next card comes with the next gesture at the
+   card's foot. Past the first or the last card a gesture gives a small nudge that settles back. Under
+   reduced motion every change is instant. The left menu and a rail of marks show which card is in view. */
+function connectStage(keep) {
   const main = $('#settings .set-main'), cards = main ? $$(':scope > .set-card', main) : [];
   if (cards.length < 2) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'cn-scroll'; wrap.id = 'cn-scroll';
-  wrap.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
-    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && c.classList.contains('set-step') !== cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
-  cards[0].before(wrap);
-  const stage = wrap.querySelector('#cn-stage');
-  cards.forEach((c) => { stage.append(c); c.dataset.cn = 'next'; });
-  CN.at = -1;
+  const deck = document.createElement('div');
+  deck.className = 'cn-deck';
+  deck.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"></div><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
+    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && c.classList.contains('set-step') !== cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div>`;
+  cards[0].before(deck);
+  const stage = deck.querySelector('#cn-stage');
+  cards.forEach((c) => {
+    stage.append(c); c.dataset.cn = 'off'; c.tabIndex = -1;
+    c.addEventListener('scroll', () => cnFade(c), { passive: true });
+  });
+  CN.anims = []; CN.out = null; CN.until = 0; CN.at = -1; CN.t = null;
+  cnShow(Math.max(0, keep ? cards.findIndex((c) => c.id === keep) : 0), { instant: true });
   if (CN.ro) CN.ro.disconnect();
-  CN.ro = new ResizeObserver(() => cnMeasure());
-  CN.ro.observe(stage);
+  CN.ro = new ResizeObserver(() => cnCards().forEach(cnFade));
   cards.forEach((c) => CN.ro.observe(c));
   if (!CN.bound) {
     CN.bound = true;
-    addEventListener('scroll', cnQueue, { passive: true });
-    addEventListener('resize', cnQueue);
+    const view = $('#view-settings');
+    view.addEventListener('wheel', cnWheel, { passive: false });
+    view.addEventListener('touchstart', cnTouchStart, { passive: true });
+    view.addEventListener('touchmove', cnTouchMove, { passive: false });
+    view.addEventListener('touchend', cnTouchEnd);
+    view.addEventListener('touchcancel', cnTouchEnd);
+    document.addEventListener('keydown', cnKey);
     document.addEventListener('focusin', (e) => {
       const card = e.target.closest && e.target.closest('#cn-stage > .set-card');
-      if (card) requestAnimationFrame(() => cnReveal(card, e.target));
+      if (card && card.dataset.cn !== 'on' && cnLive()) cnShow(cnCards().indexOf(card), { keep: true });
     });
   }
-  cnMeasure();
 }
 function cnCards() { return $$('#cn-stage > .set-card'); }
 function cnLive() { const v = $('#view-settings'); return v && !v.hidden && $('#cn-stage'); }
-// The stretch of scroll each card owns: its overflow (how far it slides up when taller than the stage
-// leaves room for) and, for every card but the last, the calm stretch before the next one comes in.
-function cnMeasure() {
-  const stage = cnLive();
-  if (!stage) return;
-  // Where the page is wide and tall enough, the page's head stays pinned too, and the cards change under it,
-  // so the page reads as one head and one card; on phones only the card stage is pinned.
-  const main = $('#settings .set-main'), head = $('#settings .set-head'), VH = innerHeight;
-  const gap = parseFloat(getComputedStyle(main).rowGap) || 24;
-  const pin = innerWidth > 900 && head.offsetHeight + 48 <= VH * 0.34;
-  main.classList.toggle('cn-pinhead', pin);
-  CN.top = pin ? Math.round(24 + head.offsetHeight + gap) : 0;
-  main.style.setProperty('--cn-top', `${CN.top}px`);
-  const cs = getComputedStyle(stage), H = stage.clientHeight;
-  const room = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const D = Math.round(Math.min(520, Math.max(280, VH * 0.5)));
-  let at = 0;
-  CN.segs = cnCards().map((c, k, all) => {
-    const over = Math.max(0, Math.ceil(c.offsetHeight - room));
-    const seg = { start: at, over, len: over + (k < all.length - 1 ? D : 0) };
-    at += seg.len;
-    return seg;
-  });
-  $('#cn-scroll').style.height = `${H + at}px`;
-  CN.at = -1;
-  cnUpdate();
+// How far the card can still scroll toward dir (1 down, -1 up). Up to 16 px is only the card's own padding
+// (20 to 30 px), so a card that much taller than the deck counts as fitting: no fade, no extra gesture.
+function cnRoom(c, dir) { return !c ? 0 : dir > 0 ? c.scrollHeight - c.clientHeight - c.scrollTop : c.scrollTop; }
+function cnScrolls(c, dir) { return !!c && c.scrollHeight - c.clientHeight > CN.slack && cnRoom(c, dir) > 1; }
+function cnFade(c) {
+  const tall = c.scrollHeight - c.clientHeight > CN.slack;
+  c.classList.toggle('cn-up', tall && cnRoom(c, -1) > 2);
+  c.classList.toggle('cn-down', tall && cnRoom(c, 1) > 2);
 }
-function cnQueue() { if (!CN.raf) CN.raf = requestAnimationFrame(() => { CN.raf = 0; cnUpdate(); }); }
-// How far the scroll has gone into the stage's own stretch (0 when the stage pins).
-function cnPos() { return CN.top - $('#cn-scroll').getBoundingClientRect().top; }
-function cnUpdate() {
-  const stage = cnLive();
-  if (!stage || !CN.segs.length) return;
-  const s = cnPos() + 0.5, segs = CN.segs;
-  let i = 0;
-  while (i < segs.length - 1 && s >= segs[i + 1].start) i++;
-  const cards = cnCards(), pan = Math.max(0, Math.min(segs[i].over, s - 0.5 - segs[i].start));
-  cards[i].style.translate = `0 ${-Math.round(pan)}px`;
-  stage.classList.toggle('cn-pan', pan > 1);
-  if (i === CN.at) return;
-  CN.at = i;
-  cards.forEach((c, k) => { c.dataset.cn = k < i ? 'prev' : k > i ? 'next' : 'on'; });
-  // a card coming back from above returns at its foot, one coming up from below at its head
-  cards.forEach((c, k) => { if (k > i) c.style.translate = '0 0'; else if (k < i) c.style.translate = `0 ${-segs[k].over}px`; });
-  $$('.cn-marks i', stage).forEach((m, k) => m.classList.toggle('on', k === i));
-  $('#cn-now').textContent = `${cards[i].querySelector('h2').textContent}, card ${i + 1} of ${cards.length}`;
-  const id = cards[i].id;
-  $$('#settings .set-nav [data-jump]').forEach((x) => { if (x.dataset.jump === id) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+// End a slide or nudge still running, at its end.
+function cnSettle() {
+  CN.anims.forEach((a) => a.cancel());
+  if (CN.out && CN.out.dataset.cn === 'out') CN.out.dataset.cn = 'off';
+  CN.anims = []; CN.out = null; CN.until = 0;
 }
-// Scroll the window to where card k shows, slid by pan; instant, so passing cards never flash by.
-function cnGo(k, pan = 0) {
-  const seg = CN.segs[k];
-  if (!seg) return;
-  const to = scrollY + cnPos() * -1 + seg.start + Math.max(0, Math.min(seg.over, Math.round(pan)));
-  scrollTo({ top: Math.max(0, Math.ceil(to)), behavior: 'instant' });
-  cnUpdate();
+function cnPlay(anims, ms) { CN.anims = anims; CN.until = performance.now() + ms; }
+// Show card k. o.instant: no slide; o.keep: leave its scroll where it is (focus put it there);
+// o.off: where the card in view starts from (a finger may have moved it).
+function cnShow(k, o = {}) {
+  const cards = cnCards(), to = cards[k], i = CN.at, from = cards[i];
+  if (!to) return;
+  cnSettle();
+  if (k === i) return;
+  const dir = k > i ? 1 : -1, off = o.off || 0;
+  if (!o.keep) to.scrollTop = dir > 0 || !from ? 0 : to.scrollHeight;   // back from above: at its foot
+  CN.at = k;
+  cards.forEach((c, j) => { c.dataset.cn = j === k ? 'on' : 'off'; c.style.transform = ''; });
+  if (from && from.contains(document.activeElement)) to.focus({ preventScroll: true });
+  cnFade(to);
+  $$('.cn-marks i').forEach((m, j) => m.classList.toggle('on', j === k));
+  $('#cn-now').textContent = `${to.querySelector('h2').textContent}, card ${k + 1} of ${cards.length}`;
+  const nav = $('#settings .set-nav');
+  $$('[data-jump]', nav).forEach((x) => { if (x.dataset.jump === to.id) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+  const cur = $('[aria-current=true]', nav);   // phones: the menu is one row; keep the card's name in it
+  if (cur && nav.scrollWidth > nav.clientWidth + 1) nav.scrollTo({ left: cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2, behavior: o.instant || reduced() ? 'instant' : 'smooth' });
+  if (o.instant || !from || reduced()) return;
+  // one strip: the incoming card waits one gap past the outgoing one, and both travel the same way
+  from.dataset.cn = 'out'; CN.out = from;
+  const gap = parseFloat(getComputedStyle($('#settings .set-main')).rowGap) || 24;
+  const d = (dir > 0 ? from.offsetHeight : to.offsetHeight) + gap;
+  const ms = Math.round(Math.min(780, 460 + d * 0.3));
+  const a1 = from.animate([{ transform: `translateY(${off}px)` }, { transform: `translateY(${off - dir * d}px)` }], { duration: ms, easing: CN.ease, fill: 'forwards' });
+  const a2 = to.animate([{ transform: `translateY(${off + dir * d}px)` }, { transform: 'none' }], { duration: ms, easing: CN.ease });
+  cnPlay([a1, a2], ms);
+  a2.finished.then(() => { if (CN.out === from) cnSettle(); }, () => {});
 }
-// Focus moved into a card (Tab, or a link to it): bring that card in, slid so the control shows.
-function cnReveal(card, el) {
-  if (!cnLive()) return;
-  const k = cnCards().indexOf(card), seg = CN.segs[k];
-  if (k < 0 || !seg) return;
-  const r = el.getBoundingClientRect();
-  if (k === CN.at && r.top >= CN.top && r.bottom <= innerHeight) return;
-  const y = r.top - card.getBoundingClientRect().top;
-  cnGo(k, y - (innerHeight - CN.top) * 0.3);
+// One card on in dir; past either end, the card in view gives a little and settles (from off, for touch).
+function cnStep(dir, off = 0) {
+  const k = CN.at + dir;
+  if (k >= 0 && k < cnCards().length) { cnShow(k, { off }); return; }
+  const c = cnCards()[CN.at];
+  cnSettle();
+  if (!c) return;
+  c.style.transform = '';
+  if (reduced()) return;
+  const a = off ? c.animate([{ transform: `translateY(${off}px)` }, { transform: 'none' }], { duration: 420, easing: CN.ease })
+    : c.animate([{ transform: 'none', easing: 'cubic-bezier(.2, .7, .3, 1)' }, { transform: `translateY(${-dir * 14}px)`, offset: 0.3, easing: CN.ease }, { transform: 'none' }], { duration: 640 });
+  cnPlay([a], off ? 420 : 640);
 }
-function connectJump(id) {
+function cnWheel(e) {
+  if (!cnLive() || e.ctrlKey) return;   // ctrl: a pinch, the browser's zoom
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1, dy = e.deltaY * unit;
+  if (Math.abs(e.deltaX * unit) >= Math.abs(dy)) return;   // sideways: whatever is under the pointer scrolls
+  const g = CN.g, now = performance.now(), a = Math.abs(dy), dir = Math.sign(dy);
+  const fresh = now - g.last > 200 || dir !== g.dir
+    || (now >= CN.until && now - g.t > 350 && a >= 16 && g.recent.length && a > 2.5 * Math.max(...g.recent));
+  g.last = now; g.dir = dir;
+  if (fresh) { g.acc = 0; g.used = ''; g.recent = []; }
+  g.recent.push(a); if (g.recent.length > 3) g.recent.shift();
+  const card = cnCards()[CN.at];
+  if (g.used === 'move' || now < CN.until) { e.preventDefault(); if (now < CN.until) g.used = 'move'; return; }
+  if (cnScrolls(card, dir)) {   // a tall card scrolls first, under the pointer natively, from elsewhere here
+    g.used = 'card';
+    if (!card.contains(e.target)) { e.preventDefault(); card.scrollTop += dy; }
+    return;
+  }
+  e.preventDefault();
+  if (g.used) return;
+  g.acc += a;
+  if (g.acc < 50) return;
+  g.used = 'move'; g.t = now;
+  cnStep(dir);
+}
+function cnTouchStart(e) {
+  if (!cnLive() || e.touches.length !== 1) { CN.t = null; return; }
+  const p = e.touches[0];
+  CN.t = { x: p.clientX, y: p.clientY, t0: performance.now(), mode: '', dy: 0, ly: p.clientY };
+}
+function cnTouchMove(e) {
+  const s = CN.t;
+  if (!s || e.touches.length !== 1) return;
+  const p = e.touches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+  const card = cnCards()[CN.at];
+  if (!s.mode) {
+    if (!dx && !dy) return;
+    const dir = dy < 0 ? 1 : -1;   // the finger going up brings the next card
+    s.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : cnScrolls(card, dir) ? (card.contains(e.target) ? 'card' : 'proxy') : 'deck';
+    if (s.mode === 'deck') { cnSettle(); s.y = p.clientY; }
+  }
+  if (s.mode === 'x' || s.mode === 'card') return;   // the menu row, a code block or the card scrolls itself
+  e.preventDefault();
+  if (s.mode === 'proxy') { card.scrollTop -= p.clientY - s.ly; s.ly = p.clientY; return; }
+  s.dy = p.clientY - s.y;
+  const dir = s.dy < 0 ? 1 : -1, end = CN.at + dir < 0 || CN.at + dir >= cnCards().length;
+  const off = s.dy * (end ? 0.22 : 0.5);   // the card follows the finger, held back past either end
+  if (!reduced()) card.style.transform = `translateY(${off}px)`;
+  s.off = reduced() ? 0 : off;
+}
+function cnTouchEnd() {
+  const s = CN.t;
+  CN.t = null;
+  if (!s || s.mode !== 'deck' || !cnLive()) return;
+  const v = Math.abs(s.dy) / Math.max(1, performance.now() - s.t0), dir = s.dy < 0 ? 1 : -1;
+  if (Math.abs(s.dy) > 48 || (Math.abs(s.dy) > 16 && v > 0.35)) { cnStep(dir, s.off || 0); return; }
+  const c = cnCards()[CN.at];   // too small a swipe: the card settles back
+  if (!c || !s.off) return;
+  c.style.transform = '';
+  cnPlay([c.animate([{ transform: `translateY(${s.off}px)` }, { transform: 'none' }], { duration: 380, easing: CN.ease })], 380);
+}
+function cnKey(e) {
+  if (!cnLive() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+  const t = e.target, k = e.key, n = cnCards().length;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable]:not([contenteditable=false])')) return;
+  if (k === ' ' && t.closest && t.closest('button, summary, [role=button]')) return;
+  let dir = 0, page = false, to = -1;
+  if (k === 'ArrowDown') dir = 1; else if (k === 'ArrowUp') dir = -1;
+  else if (k === 'PageDown' || (k === ' ' && !e.shiftKey)) { dir = 1; page = true; }
+  else if (k === 'PageUp' || (k === ' ' && e.shiftKey)) { dir = -1; page = true; }
+  else if (k === 'Home') to = 0; else if (k === 'End') to = n - 1;
+  else return;
+  e.preventDefault();
+  if (to >= 0) { if (!e.repeat) cnShow(to); return; }
+  const card = cnCards()[CN.at];
+  if (cnScrolls(card, dir) && performance.now() >= CN.until) {   // a tall card scrolls first, as a page would
+    card.scrollBy({ top: dir * (page ? card.clientHeight * 0.85 : 72), behavior: reduced() ? 'instant' : 'smooth' });
+    return;
+  }
+  if (!e.repeat) cnStep(dir);
+}
+function connectJump(id, instant) {
   const k = cnCards().findIndex((c) => c.id === id);
   if (k < 0 || !cnLive()) return false;
-  cnGo(k);
+  cnShow(k, { instant });
   return true;
 }
 

@@ -14,36 +14,38 @@
    LAYOUT home: title across the top, the plan full width beneath; app: left navigation, board; compare: question, two panes */
 
 /* ================================================================ tokens
-   Every colour and size lives here. light-dark() picks the first value in light, the second in dark. */
+   Every colour and size lives here. The site is dark only: color-scheme dark, whatever the visitor's
+   system is set to, so form controls and scrollbars take their dark look too. */
 :root {
-  --vw: 1vw;   /* viewport units, corrected for the page zoom on big screens (fitScreen) */
+  --vw: 1vw;                                  /* viewport units, corrected for the page zoom on big screens (fitScreen) */
   --vh: 1svh;
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  --frame: light-dark(#e4dfd3, #05060b);       /* the ink frame around the board */
-  --board: light-dark(#fbfaf6, #0b0e18);       /* the board everything sits on */
-  --raised: light-dark(#ffffff, #121627);      /* menus, cards that float, inputs */
-  --sunk: light-dark(#f1eee6, #080a14);        /* code blocks, wells */
-  --head: light-dark(#121319, #f5f1e8);        /* display type */
-  --text: light-dark(#1f2129, #ede9e0);        /* strong text */
-  --body: light-dark(#3b3d46, #c9c5bc);        /* reading text */
-  --muted: light-dark(#62646d, #a19d94);       /* secondary text */
-  --faint: light-dark(#7d7f88, #8a877f);       /* captions */
-  --line: light-dark(rgba(18,19,25,.08), rgba(237,233,224,.08));
-  --line-2: light-dark(rgba(18,19,25,.15), rgba(237,233,224,.15));
-  --line-3: light-dark(rgba(18,19,25,.3), rgba(237,233,224,.28));
+  --frame: #05060b;                           /* the ink frame around the board */
+  --board: #0b0e18;                           /* the board everything sits on */
+  --raised: #121627;                          /* menus, cards that float, inputs */
+  --sunk: #080a14;                            /* code blocks, wells */
+  --head: #f5f1e8;                            /* display type */
+  --text: #ede9e0;                            /* strong text */
+  --body: #c9c5bc;                            /* reading text */
+  --muted: #a19d94;                           /* secondary text */
+  --faint: #8a877f;                           /* captions */
+  --line: rgba(237,233,224,.08);
+  --line-2: rgba(237,233,224,.15);
+  --line-3: rgba(237,233,224,.28);
 
-  --accent: light-dark(#4a35e8, #5b47fb);      /* buttons, focus */
+  --brand: #7c8cff;                           /* the Edgewise mark, the same blue on every page */
+  --accent: #5b47fb;                          /* buttons, focus */
   --on-accent: #ffffff;
-  --scoped: light-dark(#4a35e8, #a7b2ff);      /* a region, the scoped agent */
-  --scoped-soft: light-dark(rgba(74,53,232,.09), rgba(167,178,255,.11));
-  --open: light-dark(#bf5418, #eb9a6e);        /* the open agent, the whole store */
-  --open-soft: light-dark(rgba(191,84,24,.09), rgba(235,154,110,.11));
-  --private: light-dark(#b42318, #f08a80);     /* private items, only ever with the word "private" */
-  --private-soft: light-dark(rgba(180,35,24,.08), rgba(240,138,128,.11));
-  --good: light-dark(#2c7a39, #8cc58c);
-  --warning: light-dark(#8a5d00, #e2b65c);
-  --node: light-dark(rgba(18,19,25,.2), rgba(237,233,224,.16)); /* an item on the plan, not lit */
+  --scoped: #a7b2ff;                          /* a region, the scoped agent */
+  --scoped-soft: rgba(167,178,255,.11);
+  --open: #eb9a6e;                            /* the open agent, the whole store */
+  --open-soft: rgba(235,154,110,.11);
+  --private: #f08a80;                         /* private items, only ever with the word "private" */
+  --private-soft: rgba(240,138,128,.11);
+  --good: #8cc58c;
+  --warning: #e2b65c;
+  --node: rgba(237,233,224,.16);              /* an item on the plan, not lit */
 
   --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -63,8 +65,6 @@
   --gutter: max(calc(5 * var(--vw)), 16px, env(safe-area-inset-left, 0px));
   --ease: cubic-bezier(.32, .72, 0, 1);
 }
-:root[data-theme=light] { color-scheme: light; }
-:root[data-theme=dark] { color-scheme: dark; }
 
 /* ================================================================ base */
 * { box-sizing: border-box; min-width: 0; }
@@ -103,7 +103,7 @@ html, body, * { scrollbar-width: none; }
 .lede { font-size: 17px; line-height: 1.55; color: var(--body); max-width: 62ch; }
 .label { font: 500 var(--fs-small)/1.3 var(--sans); color: var(--muted); }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: italic 400 28px/1 var(--serif); color: var(--head); text-decoration: none; }
-.brand-mark { width: 22px; height: 22px; flex: none; }
+.brand-mark { width: 22px; height: 22px; flex: none; color: var(--brand); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-3); font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background .2s, box-shadow .2s, transform .2s var(--ease); }
 .btn:hover { background: var(--scoped-soft); box-shadow: inset 0 0 0 1px var(--scoped); }
@@ -309,7 +309,7 @@ details.more > .code { margin-top: 8px; }
 }
 /* ================================================================ the sky (#ask, #ask/compare)
    Night skies, one per link. Each star is one item of world v2; the walk draws the links
-   it takes. The skies stay dark in both themes; only the chrome around them follows the theme. */
+   it takes. */
 :root {
   --sky: #04050b;              /* the night sky */
   --sky-rim: rgba(233,236,245,.07);
@@ -396,13 +396,12 @@ details.more > .code { margin-top: 8px; }
 .app-top .brand { font-size: 26px; }
 
 /* ================================================================ landing (#home)
-   The whole screen is the night sky, dark in both themes. The stars and their lines are drawn on the canvas;
+   The whole screen is the night sky. The stars and their lines are drawn on the canvas;
    the words sit on the sky in its own ink. */
-.land { position: relative; height: calc(100 * var(--vh)); min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); color-scheme: dark; }
+.land { position: relative; height: calc(100 * var(--vh)); min-height: 540px; overflow: hidden; background: var(--sky); color: var(--sky-ink); }
 .land-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .land-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px var(--gutter) 0; }
 .land .brand { color: var(--sky-ink); }
-.land .brand-mark { color: var(--sky-region); }
 .land .site-nav a { color: rgba(238,240,246,.66); }
 .land .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
 .land-foot { position: absolute; z-index: 1; left: var(--gutter); right: var(--gutter); bottom: clamp(28px, calc(6 * var(--vh)), 64px); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; }
@@ -422,13 +421,12 @@ details.more > .code { margin-top: 8px; }
 .land :focus-visible { outline-color: var(--sky-region); }
 
 /* ================================================================ how it works (#how): the reading page
-   A long read on the same night sky as the landing, dark in both themes. The field stars are two seeded
+   A long read on the same night sky as the landing. The field stars are two seeded
    tiles of different sizes laid over each other (readSky), so the pattern never visibly repeats and the
    page stays one plain background however long it is. One column for reading; the video, the figure
    and the table step out to a wider measure. */
-.read { --read-w: 690px; --wide-w: 920px; --read-ink: rgba(238,240,246,.78); position: relative; min-height: calc(100 * var(--vh)); background-color: var(--sky); color: var(--read-ink); color-scheme: dark; }
+.read { --read-w: 690px; --wide-w: 920px; --read-ink: rgba(238,240,246,.78); position: relative; min-height: calc(100 * var(--vh)); background-color: var(--sky); color: var(--read-ink); }
 .read .brand { color: var(--sky-ink); }
-.read .brand-mark { color: var(--sky-region); }
 .read .site-nav a { color: rgba(238,240,246,.66); }
 .read .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
 .read .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
@@ -561,7 +559,7 @@ details.more > .code { margin-top: 8px; }
    fading toward its vanishing point; then the crawl fades out as the reading page fades in. Only
    transform and opacity animate. The times (s): opener 0.3 to 3.9; name 4.1 to 13.1; crawl from 5.0;
    the hand-over: the crawl leaves 29.0 to 30.3, the page arrives 29.6 to 31.0. Skip, Esc, a click, a tap or a scroll hand over at once. */
-.crawl { position: fixed; inset: 0; z-index: 40; overflow: hidden; color-scheme: dark; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.crawl { position: fixed; inset: 0; z-index: 40; overflow: hidden; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .read.crawling > :not(.crawl) { opacity: 0; }
 .crawl.on { animation: crawl-out 1.3s ease-in-out 29s both; }
 .read.playing > :not(.crawl) { animation: crawl-in 1.4s ease-out 29.6s both; }
@@ -578,7 +576,7 @@ details.more > .code { margin-top: 8px; }
 .crawl-title { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: calc(6 * var(--vh)); perspective: calc(70 * var(--vh)); }
 .crawl-name { display: grid; justify-items: center; gap: .16em; font: 400 min(calc(13 * var(--vw)), calc(23 * var(--vh)))/.86 var(--serif); letter-spacing: .14em; color: #f2f3f9; text-shadow: 0 0 .22em rgba(167,178,255,.32); opacity: 0; }
 .crawl-name span { margin-right: -.14em; }
-.crawl-name svg { width: .3em; height: .3em; color: #b9c1ff; filter: none; }
+.crawl-name svg { width: .3em; height: .3em; color: var(--brand); filter: none; }
 .crawl.on .crawl-name { animation: crawl-recede 9s linear 4.1s both; }
 @keyframes crawl-recede { 0% { opacity: 0; transform: translateZ(0); } 4% { opacity: 1; } 62% { opacity: 1; } 100% { opacity: 0; transform: translateZ(calc(-420 * var(--vh))); } }
 
@@ -646,11 +644,11 @@ details.more > .code { margin-top: 8px; }
 .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 18%, transparent); }
 .chat-log { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 18px 2px 18px; }
 .chat-empty { margin: auto 0; display: grid; gap: 14px; justify-items: start; padding: 0 6px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
-.chat-empty-mark { width: 28px; height: 28px; color: var(--scoped); }
+.chat-empty-mark { width: 28px; height: 28px; color: var(--brand); }
 .msg-q { align-self: flex-end; max-width: 86%; padding: 10px 15px; border-radius: 18px 18px 6px 18px; background: var(--accent); color: var(--on-accent); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; animation: rise .35s var(--ease) both; }
 .msg-a { display: grid; gap: 12px; animation: rise .35s var(--ease) both; }
 .msg-who { display: flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); color: var(--muted); }
-.msg-who svg { width: 16px; height: 16px; color: var(--scoped); }
+.msg-who svg { width: 16px; height: 16px; color: var(--brand); }
 .msg-body { display: grid; gap: 10px; color: var(--text); font-size: 15px; line-height: 1.55; }
 .msg-body ul { display: grid; gap: 6px; }
 .msg-body li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; }
@@ -693,7 +691,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .sky-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .how-toggle svg { width: 15px; height: 15px; }
 .how-toggle[aria-pressed=true] { background: var(--scoped-soft); box-shadow: inset 0 0 0 1px var(--scoped); color: var(--scoped); }
-.stage-map { position: relative; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); color-scheme: dark; }
+.stage-map { position: relative; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
 .stage-panel, .stage-panel .sky-panel { position: absolute; inset: 0; }
 .sky-panel.solo { display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .sky-panel.solo .sky-head, .sky-panel.solo .sky-stats, .sky-panel.solo .sky-brief { display: none; }
@@ -763,6 +761,10 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .proj li.is-private { color: var(--private); }
 .proj li.is-private .bar i { background: var(--private); }
 .proj li b { text-align: right; font: 500 13px var(--mono); color: var(--text); }
+/* Ledger: what the ledger holds, one kind a row, its count beside it (long link names never run into it) */
+.holds { display: grid; grid-template-columns: minmax(0, max-content) auto; align-content: start; gap: 8px 16px; font-size: 14px; }
+.holds dt { color: var(--muted); overflow-wrap: anywhere; }
+.holds dd { color: var(--text); text-align: right; }
 .grants td code { font-size: 12.5px; }
 .grants td:last-child { white-space: nowrap; }
 /* The table reaches 12px past the card's text column on each side and its outer cells take those 12px back, so
@@ -917,8 +919,8 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 /* Compare: only the difference is lit */
 .how-lede em { font-style: normal; color: var(--private); }
 
-/* Compare: Claude's run under each sky, each at its own speed. The panes stay on the night sky
-   in both themes, so the run uses the sky's own inks. The brief line under each sky gives way to the run. */
+/* Compare: Claude's run under each sky, each at its own speed. The panes stay on the night sky,
+   so the run uses the sky's own inks. The brief line under each sky gives way to the run. */
 #sky-panels .sky-brief { display: none; }
 @media (min-width: 1001px) { .stage-how .sky-canvas { aspect-ratio: auto; height: max(230px, min(calc(100 * var(--vh) - 640px), calc(30 * var(--vw)))); max-height: none; } }
 .stage-how .how-lede { max-width: 96ch; }
@@ -1022,7 +1024,6 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .runs-compact .run { min-height: 46px; font-size: 13.5px; }
 .msg-next { display: flex; flex-wrap: wrap; gap: 8px; }
 .msg-next .btn svg { width: 15px; height: 15px; }
-.msg-who-op svg { color: var(--muted); }
 .msg-who code { font-size: 11.5px; }
 .msg-op { display: grid; gap: 10px; padding: 14px 14px 12px; border-radius: 14px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 1.55; color: var(--body); }
 .cite-private { background: var(--private-soft); color: var(--private); white-space: normal; overflow-wrap: anywhere; }
@@ -1163,25 +1164,23 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
    star gold for the answer, the fence's red as the only other hue. The electric indigo, the cyan and the
    status green go. */
 :root {
-  --accent: light-dark(#17181f, #eceef6);          /* buttons, focus: ink by day, starlight by night */
-  --on-accent: light-dark(#ffffff, #05060b);
+  --accent: #eceef6;          /* buttons, focus: starlight */
+  --on-accent: #05060b;
 }
 .btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--scoped)); }
 /* That look stays on the landing only. On Ask (and Compare, which is part of Ask) the walk keeps its cyan
    and the answer its gold, the buttons keep the indigo, and the chat keeps its question bubble, live dot
    and counts. */
-.ask-view { --accent: light-dark(#4a35e8, #5b47fb); --on-accent: #ffffff; }
+.ask-view { --accent: #5b47fb; --on-accent: #ffffff; }
 
-/* Ask lives in the landing's night, in both themes, as How it works
-   does. The page is the sky with its field stars (the reading page's tiles, copied on by askNight);
-   the board goes clear, so the chat stands on the night and the map keeps its box and rim. color-scheme
-   dark makes every light-dark() token inside take its night value, so the light theme reads the same.
+/* Ask lives in the landing's night, as How it works does. The page is the sky with its field stars
+   (the reading page's tiles, copied on by askNight); the board goes clear, so the chat stands on the
+   night and the map keeps its box and rim.
    Scope: everything under .ask-view, which holds both #ask and #ask/compare; Compare's own drawing is
    not touched, only the page round it. */
-.ask-view { background-color: var(--sky); color-scheme: dark; }
+.ask-view { background-color: var(--sky); }
 .ask-view > .board { background: transparent; }
 .ask-view .brand { color: var(--sky-ink); }
-.ask-view .brand-mark { color: var(--sky-region); }
 .ask-view .site-nav a { color: rgba(238,240,246,.66); }
 .ask-view .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
 .ask-view .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
@@ -1301,11 +1300,10 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 
 /* phones: the How page's own header drops its link as the app pages do, so the nav keeps one row */
 @media (max-width: 640px) { .read .site-nav a[data-nav=how] { display: none; } }
-/* Connect (#settings): three steps on the night sky How it works uses, in both themes.
-   The view takes the dark scheme, so every light-dark() token resolves to its night value, and the ink
-   is the sky's cool starlight instead of the warm paper ink. The stars are readSky's two tiles. */
+/* Connect (#settings): three steps on the night sky How it works uses. The ink is the sky's cool
+   starlight instead of the board's warm ink. The stars are readSky's two tiles. */
 #view-settings {
-  color-scheme: dark; padding: 0; background-color: var(--sky);
+  padding: 0; background-color: var(--sky);
   --head: #eef0f6; --text: #e6e8f0; --body: rgba(238,240,246,.78); --muted: #9ca1b2; --faint: #8b90a0;
   --line: rgba(238,240,246,.08); --line-2: rgba(238,240,246,.13); --line-3: rgba(238,240,246,.24);
   --raised: #0c0e19; --sunk: rgba(1,2,6,.72); --accent: #eceef6; --on-accent: #05060b;
@@ -1360,20 +1358,29 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
   .crew-tab .ct-r { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* Connect: one card at a time. .cn-scroll is as tall as the scroll the cards own
-   (set from their heights); .cn-stage stays pinned to the window while it passes, and holds every card in
-   one place. Only the card in view is shown; the others wait above or below it, faded out. */
-.cn-scroll { position: relative; min-height: calc(100 * var(--vh)); --cn-pad: 24px; }
-.cn-stage { position: sticky; top: var(--cn-top, 0px); height: calc(100 * var(--vh) - var(--cn-top, 0px)); padding: var(--cn-pad) 0 24px; box-sizing: border-box; overflow-x: visible; overflow-y: clip; }
-.cn-stage.cn-pan { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px); mask-image: linear-gradient(to bottom, transparent, #000 22px); }
-#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); opacity: 0; transform: translateY(36px) scale(.985); pointer-events: none;
-  transition: opacity .38s ease, transform .6s var(--ease); }
-#cn-stage > .set-card[data-cn=prev] { transform: translateY(-36px) scale(.985); }
-#cn-stage > .set-card[data-cn=on] { opacity: 1; transform: none; pointer-events: auto; transition-delay: .1s; }
-.cn-pinhead .set-head { position: sticky; top: 24px; z-index: 2; }
-.cn-pinhead .cn-scroll { --cn-pad: 0px; }
-.cn-marks { position: absolute; top: 50%; right: -30px; display: grid; gap: 7px; transform: translateY(-50%); }
-.cn-pinhead .cn-marks { top: 34px; transform: none; }
+/* Connect: one card at a time on a page that stays still. The view is exactly one screen: the header, the
+   step menu and the title keep their place and the document never scrolls; .cn-deck takes the room left
+   under the title. Its stage reaches one --cn-pad past the deck at the top and the bottom and fades there,
+   so a card sliding through melts into the sky instead of being cut. A card taller than the deck scrolls
+   inside itself, faded on the side where more is hidden (.cn-up, .cn-down, set by cnFade). */
+html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: none; }
+#view-settings .board { height: calc(100 * var(--vh)); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#view-settings .settings { min-height: 0; grid-template-rows: minmax(0, 1fr); padding-bottom: clamp(20px, calc(3.2 * var(--vh)), 40px); }
+#view-settings .set-main { min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+#view-settings .set-head { margin-bottom: 0; }
+.cn-deck { --cn-pad: 24px; position: relative; min-height: 0; }
+.cn-stage { position: absolute; inset: calc(-1 * var(--cn-pad)) 0; overflow: clip;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent); }
+#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); max-height: calc(100% - 2 * var(--cn-pad)); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.2) transparent; scroll-margin-top: 0; }
+#cn-stage > .set-card[data-cn=off] { opacity: 0; pointer-events: none; }
+#cn-stage > .set-card[data-cn=out] { pointer-events: none; }
+#cn-stage > .set-card:focus { outline: none; }
+#cn-stage > .set-card.cn-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); }
+#cn-stage > .set-card.cn-up { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 44px), transparent); }
+#cn-stage > .set-card.cn-up.cn-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 64px), transparent); }
+.cn-marks { position: absolute; top: 34px; right: -30px; display: grid; gap: 7px; }
 .cn-marks i { display: block; width: 3px; height: 7px; border-radius: 3px; background: rgba(238,240,246,.22); transition: height .45s var(--ease), background .3s; }
 .cn-marks i[data-gap] { margin-top: 9px; }
 .cn-marks i.on { height: 22px; background: var(--sky-region); }
@@ -1383,14 +1390,32 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 .proj .proj-k { display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0; background: none; font: 500 12px/1 var(--mono); color: var(--faint); }
 .proj li.is-private .proj-k { color: inherit; opacity: .8; }
 @media (max-width: 1340px) { .cn-marks { right: -20px; } }
+/* one column: the step menu is one row that scrolls sideways, edge to edge, the current card's name kept
+   in view (cnShow), and the deck takes the rest of the screen */
+@media (max-width: 900px) {
+  #view-settings .settings { grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
+  #view-settings .set-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter)), transparent); }
+  #view-settings .set-nav::-webkit-scrollbar { display: none; }
+  #view-settings .set-nav a { flex: none; white-space: nowrap; }
+  #view-settings .set-main { gap: 18px; }
+}
 @media (max-width: 640px) {
-  .cn-scroll { --cn-pad: 16px; }
+  .cn-deck { --cn-pad: 16px; }
   .cn-marks { right: -13px; gap: 6px; }
   .cn-marks i { width: 2.5px; height: 6px; }
   .cn-marks i.on { height: 18px; }
+  #view-settings .set-head { gap: 8px; }
+  #view-settings .set-head .lede { font-size: 15px; }
+}
+/* short screens (a phone on its side): the title keeps its line and the deck the room */
+@media (max-height: 560px) {
+  #view-settings .set-head .lede, #view-settings .set-honest { display: none; }
+  #view-settings .settings { padding-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #cn-stage > .set-card, #cn-stage > .set-card[data-cn=on], .cn-marks i, .crew-more-btn svg { transition: none; }
+  .cn-marks i, .crew-more-btn svg { transition: none; }
 }
 </style>
 
@@ -1420,7 +1445,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 <div class="land" id="view-home" data-view="home">
   <canvas class="land-sky" id="land-sky" role="img" aria-label="A night sky: constellations of linked stars draw in across the screen, their brightest stars ringed; the Leadership stars sit apart, dark, behind the fence."></canvas>
   <header class="land-top">
-    <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
+    <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
       <a href="#ask">Ask</a>
       <a class="hide-s" href="#how">How it works</a>
@@ -1455,7 +1480,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
     <button class="crawl-skip" id="crawl-skip" type="button">Skip intro<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 7 5 5-5 5M13 7l5 5-5 5"/></svg></button>
   </section>
   <header class="land-top read-top">
-    <a class="brand" href="#home"><svg class="brand-mark"><use href="#i-mark"/></svg>Edgewise</a>
+    <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <nav class="site-nav" aria-label="Site">
       <a href="#ask" data-nav="ask">Ask</a>
       <a href="#how" data-nav="how">How it works</a>
@@ -1626,7 +1651,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 <div class="frame ask-view" id="view-ask" data-view="ask" hidden>
   <div class="board">
     <header class="site-top app-top">
-      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#how" data-nav="how">How it works</a>
@@ -1706,7 +1731,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 <div class="frame" id="view-settings" data-view="settings" hidden>
   <div class="board">
     <header class="site-top app-top">
-      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#how" data-nav="how">How it works</a>
@@ -1723,7 +1748,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
     <nav class="nav" aria-label="App" id="app-nav"></nav>
     <div class="board">
       <div class="phonebar">
-        <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+        <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
         <label class="sr" for="phone-screen">Screen</label>
         <select class="select" id="phone-screen"></select>
       </div>
