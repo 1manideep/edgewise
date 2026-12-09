@@ -2471,7 +2471,8 @@ function renderSettings() {
     ${c.steps ? `<ol class="steps-list">${c.steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>` : ''}
     <p class="set-after">${c.after}</p>
   </div>`;
-  const ask = 'claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"\nclaude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-open"';
+  const asked = askSuggested('brief').q.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
+  const ask = ['scoped', 'open'].map((k) => `claude -p "Using edgewise-${k}, ${asked}" --allowedTools "mcp__edgewise-${k}"`).join('\n');
   const run = SETUP_LINES.join('\n');
   $('#settings').innerHTML = `
     <nav class="set-nav" aria-label="On this page">
@@ -3402,13 +3403,29 @@ function fenceName(st, t) {
    One object, data/compare-runs.json (written by tools/export_compare.py), drives both panes: per side
    the model, the steps (a model turn with its tokens, or a tool call with a short result), how long each
    step took, the totals and the answer. The deployed app will hand back the same shape from a live run;
-   notes-compare.md documents it. Each sky's walk is laid over its own run (the walk while the side reads,
+   notes-compare.md documents it. cmpLoad(run) is the one way in: it checks the shape and returns false for
+   anything else, and it can be called again with a new run, which replaces the panes; so a live result can
+   be shown later by handing it to cmpLoad. Each sky's walk is laid over its own run (the walk while the side reads,
    the answer's route while Claude writes), so the faster side finishes first. Played CMP.F times slower
    than real time; every clock on the page shows real seconds. */
 const CMP = { data: null, F: 4, sides: {}, max: 0, ready: false, built: false };
 fetch('data/compare-runs.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) cmpLoad(d); }).catch(() => {});
 
+// A run in the shape Compare plays: edgewise-compare/1, with both sides' steps, totals and answer.
+function cmpValid(d) {
+  return !!d && d.format === 'edgewise-compare/1' && !!d.sides && ['open', 'scoped'].every((k) => {
+    const s = d.sides[k];
+    return !!s && Array.isArray(s.steps) && s.steps.length > 0 && s.steps.every((x) => x && Number.isFinite(x.ms))
+      && !!s.totals && s.totals.ms > 0 && typeof s.answer === 'string';
+  });
+}
 function cmpLoad(d) {
+  if (!cmpValid(d)) return false;
+  if (CMP.built) {   // a new run replaces the one shown: its strip and both panes are written again
+    $('#cmp-strip')?.remove();
+    for (const st of SKY.panels) delete st.cr;
+    CMP.built = false;
+  }
   CMP.data = d;
   for (const key of ['open', 'scoped']) {
     const s = d.sides[key];
@@ -3422,6 +3439,7 @@ function cmpLoad(d) {
   CMP.ready = true;
   cmpBuild();
   skyRepaint();
+  return true;
 }
 
 // Seconds of the real run played so far: -1 at rest, everything under reduced motion.
@@ -3768,16 +3786,25 @@ LANDED.then(loadWorld).then(() => {
    question that matches none of them is told so, and gets the command that asks it for real.
    Hooks: sendQuestion, chatTick, newChat (first line each) and buildChat (last line). No top-level
    consts here, so the block works wherever it sits in the file. */
+// Ask's suggestions: the one list that the empty state, the "not recorded" answer, the input's
+// placeholder and Connect's step 3 read (askRuns, askPlaceholder, askSuggested). Plain data, a pattern's
+// source in match, so a data/suggestions.json of the same fields can replace the list later; an id with no
+// recorded answer here (askSettle) gets the "not recorded" answer and its command. The brief's suggestion is
+// the question the example run (data/compare-runs.json) answers.
 function askRuns() {
   return [
-    { id: 'brief', q: 'Which tickets is QRY-49 blocked by?', tag: 'The brief', match: /qry[\s-]?49\b/i },
-    { id: 'fence', q: 'Can this agent read LDR-13?', tag: 'The fence', match: /ldr[\s-]?13\b|leadership/i },
-    { id: 'who', q: 'Which agents can see decision D-527?', tag: 'Who can see', match: /d[\s-]?527\b/i },
+    { id: 'brief', q: 'Which tickets is QRY-49 blocked by?', tag: 'The brief', match: 'qry[\\s-]?49\\b' },
+    { id: 'fence', q: 'Can this agent read LDR-13?', tag: 'The fence', match: 'ldr[\\s-]?13\\b|leadership' },
+    { id: 'who', q: 'Which agents can see decision D-527?', tag: 'Who can see', match: 'd[\\s-]?527\\b' },
   ];
 }
+function askSuggested(id) { return askRuns().find((r) => r.id === id) || askRuns()[0]; }
+function askPlaceholder() { return askRuns()[0].q; }
 function askWho() { return '<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Edgewise<span class="faint">, edgewise-scoped</span></span></p>'; }
 function askOp(cmd) { return `<p class="msg-who msg-who-op"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>For you, the operator<span class="faint">, from <code>${esc(cmd)}</code></span></span></p>`; }
-function askRunOf(text) { return askRuns().find((r) => r.match.test(text)) || null; }
+function askRunOf(text) {
+  return askRuns().find((r) => { try { return new RegExp(r.match, 'i').test(text); } catch { return false; } }) || null;
+}
 function askRunsHtml(compact) {
   return `<ul class="runs${compact ? ' runs-compact' : ''}">${askRuns().map((r) => `
   <li><button class="run" type="button" data-run="${r.id}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6.8v10.4L17.2 12z" fill="currentColor"/></svg><span class="run-q">${esc(r.q).replace(/([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</span><span class="run-tag">${esc(r.tag)}</span></button></li>`).join('')}</ul>`;
@@ -3897,9 +3924,10 @@ function askBuild() {
   empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the crew’s region with a few linked lines, and the sky shows where they came from.';
   empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
   $('.chat-note').textContent = 'Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.';
+  $('#sky-input').placeholder = askPlaceholder();
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-run]');
-    if (b) sendQuestion(askRuns().find((r) => r.id === b.dataset.run).q);
+    if (b) sendQuestion(askSuggested(b.dataset.run).q);
   });
 }
 
@@ -4330,7 +4358,7 @@ function askWithout() {
   clearTimeout(CHAT.timer);
   writeSettle();
   askSettle();
-  const q = 'Which tickets is QRY-49 blocked by?';
+  const q = CMP.data.question || askSuggested('brief').q;   // the example run's own question
   const log = $('#chat-log');
   log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(q).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}<span class="fw-q-tag">without Edgewise</span></li><li class="msg-a msg-open">${withoutHtml()}</li>`);
   const el = log.lastElementChild;
