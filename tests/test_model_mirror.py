@@ -120,6 +120,8 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     folder = tmp_path / "models"
     monkeypatch.setenv("EDGEWISE_MODEL_CACHE", str(folder))
     monkeypatch.delenv(MIRROR_ENV, raising=False)
+    for name in embed.OFFLINE_ENV:
+        monkeypatch.delenv(name, raising=False)
     return folder
 
 
@@ -299,6 +301,57 @@ def test_a_failed_fetch_keeps_a_folder_that_was_there(tmp_path: Path) -> None:
         fetch_pinned(_dead_url(), [FilePin("config.json", "0" * 64, 10)], folder / "inner")
     assert folder.is_dir()
     assert not (folder / "inner").exists()
+
+
+@pytest.mark.parametrize("name", embed.OFFLINE_ENV)
+def test_offline_set_asks_no_github_release(
+    name: str, cache: Path, hub_down: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the GitHub release was asked with the Hub client offline")
+
+    monkeypatch.setattr(embed, "fetch_pinned", refuse)
+    monkeypatch.setenv(name, "1")
+    with pytest.raises(EmbedderUnavailable) as caught:
+        FastEmbedder().embed_query("x")
+    message = str(caught.value)
+    assert f"{name} is set, so neither the Hugging Face Hub nor the GitHub release was asked" in message
+    assert f"unset {name}" in message
+    assert MIRROR_ENV in message  # a way out that keeps the switch on
+    assert not any(cache.glob("models--*"))
+
+
+def test_offline_set_still_uses_a_mirror_named_on_purpose(
+    cache: Path, hub_down: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    def fetch(base: str, pins: object, folder: Path) -> list[str]:
+        asked.append(base)
+        return []  # fetches nothing, so the load fails after it
+
+    monkeypatch.setattr(embed, "fetch_pinned", fetch)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv(MIRROR_ENV, "file:///srv/model")
+    with pytest.raises(EmbedderUnavailable):
+        FastEmbedder().embed_query("x")
+    assert asked == ["file:///srv/model"]
+
+
+def test_the_offline_switch_is_read_the_way_the_hub_client_reads_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in embed.OFFLINE_ENV:
+        monkeypatch.delenv(name, raising=False)
+    for value in ("", "0", "false", "no"):
+        monkeypatch.setenv("HF_HUB_OFFLINE", value)
+        assert embed.offline_switch() == ""
+    for value in ("1", "on", "Yes", "TRUE"):
+        monkeypatch.setenv("HF_HUB_OFFLINE", value)
+        assert embed.offline_switch() == "HF_HUB_OFFLINE"
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+    assert embed.offline_switch() == ""  # the Hub client reads only the first one that has a value
+    monkeypatch.delenv("HF_HUB_OFFLINE")
+    assert embed.offline_switch() == "TRANSFORMERS_OFFLINE"
 
 
 def test_both_routes_down_with_a_mirror_set_names_that_mirror(

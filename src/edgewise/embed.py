@@ -10,7 +10,8 @@ are on disk the model loads from that folder with no network call, and without s
 If the Hub fails (a firewall, say), the same pinned files come from a second route: a GitHub release that
 holds them unchanged, or the server or folder in ``EDGEWISE_MODEL_MIRROR`` (``model_mirror.py``). Each
 file is checked against its own pinned sha256 and size and lands in the same folder, so every later load
-finds it there.
+finds it there. With ``HF_HUB_OFFLINE`` set, the GitHub release is not asked either; only a mirror named in
+``EDGEWISE_MODEL_MIRROR`` is.
 
 ``HashEmbedder`` is deterministic feature hashing. It is not semantic; it exists so tests and
 property checks run fast and offline. A store records which embedder built it, and ``embedder_for``
@@ -240,6 +241,18 @@ def _reason(error: BaseException) -> str:
     return f"{type(error).__name__}: {first}"[:160] if first else type(error).__name__
 
 
+# The Hub client's offline switches. One that is set means no network for the model, so the GitHub release is
+# not asked either; a mirror in EDGEWISE_MODEL_MIRROR is still used, since it was named on purpose.
+OFFLINE_ENV = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
+
+
+def offline_switch() -> str:
+    """The offline switch that is on, or "". Read the way the Hub client reads it: the first one with a
+    value counts, and it is on for 1, ON, YES or TRUE."""
+    name = next((name for name in OFFLINE_ENV if os.environ.get(name)), "")
+    return name if name and os.environ[name].upper() in {"1", "ON", "YES", "TRUE"} else ""
+
+
 def _from_mirror(pin: ModelPin, cache_dir: Path, hub_error: Exception) -> Path:
     """Fetch ``pin``'s files from the second route after the Hub failed with ``hub_error``."""
     hub = _reason(hub_error)
@@ -252,6 +265,13 @@ def _from_mirror(pin: ModelPin, cache_dir: Path, hub_error: Exception) -> Path:
         ) from e
     if not base:
         raise hub_error
+    switch = "" if override else offline_switch()
+    if switch:
+        raise EmbedderUnavailable(
+            f"The local embedding model is not downloaded yet, and {switch} is set, so neither the Hugging "
+            f"Face Hub nor the GitHub release was asked. To download it once (about 64 MB), unset {switch}. "
+            f"Or {other_ways()}."
+        ) from hub_error
     if override:
         route = f"the mirror in {MIRROR_ENV} ({host_of(base)})"
     else:
