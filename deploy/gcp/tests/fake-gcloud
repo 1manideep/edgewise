@@ -26,6 +26,14 @@ fmt=""
 for a in "$@"; do case "$a" in --format=*) fmt="${a#--format=}" ;; esac; done
 
 # compute ssh / scp: record what was asked and answer the one question update.sh asks (the home folder).
+# scp also keeps a copy of each local file it was given (in $FAKE_STATE/scp/), so a test can open what
+# would have reached the VM.
+if [[ "${1:-} ${2:-}" == "compute scp" ]]; then
+  mkdir -p "$STATE/scp"
+  for a in "${@:3}"; do
+    if [[ "$a" != -* && -f "$a" ]]; then cp "$a" "$STATE/scp/"; fi
+  done
+fi
 if [[ "${1:-} ${2:-}" == "compute ssh" || "${1:-} ${2:-}" == "compute scp" ]]; then
   for a in "$@"; do
     if [[ "$a" == *'printf %s "$HOME"'* ]]; then printf '/home/tester'; fi

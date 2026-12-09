@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# edgewise-runner-ctl: the compare runner from a shell on the VM, run the way the service runs it (its user,
+# its settings, its sign-in token, its code). Root only; installed by vm/provision.sh, called by ./ops.sh runner.
+#
+#   edgewise-runner-ctl check              what is installed and ready; prints no secret
+#   edgewise-runner-ctl once "QUESTION"    one real run, steps printed as they come. It counts against the
+#                                          subscription like any run; the day's caps do not apply to it.
+#   edgewise-runner-ctl show               the settings in effect: runner.env, then the changes by hand
+#   edgewise-runner-ctl set NAME=VALUE     change one EDGEWISE_RUNNER_* setting, check it, restart the runner
+#   edgewise-runner-ctl unset NAME         back to the default, restart the runner
+#
+# The token goes from its file into this process's environment and from there to the runner's; it is never
+# on a command line or printed. Paths and commands can be redirected for tests (RUNNER_ETC, RUNNER_RUN,
+# RUNNER_STATE, EDGEWISE_CURRENT, SYSTEMCTL, AS_RUNNER, RUNNER_HEALTH_URL); on the VM none of them is set.
+
+set -Eeuo pipefail
+
+ETC="${RUNNER_ETC:-/etc/edgewise}"
+RUN="${RUNNER_RUN:-/run/edgewise-runner}"
+STATE="${RUNNER_STATE:-/var/lib/edgewise-runner}"
+APP="${EDGEWISE_CURRENT:-/opt/edgewise/current}"
+SYSTEMCTL="${SYSTEMCTL:-systemctl}"
+UNIT=edgewise-runner.service
+LOCAL="$ETC/runner.local.env"
+
+die() { printf 'edgewise-runner-ctl: %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# Read KEY=VALUE lines into the environment without running them as shell.
+load() {
+  local file="$1" line key
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    key="${line%%=*}"
+    [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ && "$line" == *=* ]] || continue
+    export "$key=${line#*=}"
+  done <"$file"
+}
+
+port() {
+  local p
+  p="$(grep -E '^EDGEWISE_RUNNER_PORT=' "$ETC/runner.env" 2>/dev/null | tail -n 1 | cut -d= -f2 || true)"
+  printf '%s' "${p:-8840}"
+}
+
+# The runner's own Python, as its user, in its folder, with its settings (and, for check and once, its token).
+as_runner() {
+  load "$ETC/runner.env"
+  load "$LOCAL"
+  export HOME="$STATE" PYTHONPATH="$APP/app/src" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LANG=C.UTF-8
+  cd "$STATE"
+  if [[ -n "${AS_RUNNER+x}" ]]; then
+    # shellcheck disable=SC2086
+    exec ${AS_RUNNER} "$APP/venv/bin/python" "$@"
+  fi
+  exec setpriv --reuid=edgewise-runner --regid=edgewise-runner --init-groups -- "$APP/venv/bin/python" "$@"
+}
+
+[[ "$(id -u)" == 0 || -n "${AS_RUNNER+x}" ]] || die "run it as root: sudo edgewise-runner-ctl ..."
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  check)
+    [[ $# == 0 ]] || usage
+    load "$RUN/secrets.env"
+    as_runner -m edgewise.runner check
+    ;;
+  once)
+    [[ $# == 1 && -n "$1" ]] || usage
+    [[ -f "$RUN/secrets.env" ]] ||
+      die "no sign-in token on this machine. Put one in with ./ops.sh claude-token (the runner fetches it when it starts)."
+    # While the service runs, it alone makes the store copies: wait until it says it is live.
+    if "$SYSTEMCTL" is-active --quiet "$UNIT" 2>/dev/null; then
+      health="$(curl -fsS -m 5 "${RUNNER_HEALTH_URL:-http://127.0.0.1:$(port)/api/compare/health}" 2>/dev/null || true)"
+      [[ "$health" == *'"live":true'* ]] ||
+        die "the runner is not live yet (${health:-no answer}). ./ops.sh runner check says why; try again in a minute."
+    fi
+    load "$RUN/secrets.env"
+    as_runner -m edgewise.runner once "$1"
+    ;;
+  show)
+    [[ $# == 0 ]] || usage
+    printf '# %s\n' "$ETC/runner.env"
+    grep -v '^#' "$ETC/runner.env" 2>/dev/null | grep . || true
+    printf '# %s (changes by hand)\n' "$LOCAL"
+    grep -v '^#' "$LOCAL" 2>/dev/null | grep . || printf '(none)\n'
+    ;;
+  set | unset)
+    [[ $# == 1 ]] || usage
+    if [[ "$cmd" == set ]]; then
+      [[ "$1" == *=* ]] || usage
+      name="${1%%=*}" value="${1#*=}"
+    else
+      name="$1" value=""
+    fi
+    [[ "$name" =~ ^EDGEWISE_RUNNER_[A-Z_]+$ ]] || die "$name is not an EDGEWISE_RUNNER_* setting"
+    case "$name" in
+      EDGEWISE_RUNNER_HOST | EDGEWISE_RUNNER_PORT | EDGEWISE_RUNNER_STATE_DIR)
+        die "$name is set by provision.sh (Caddy and the sandbox depend on it), not by hand" ;;
+    esac
+    [[ "$value" =~ ^[A-Za-z0-9._:/,@+-]*$ ]] || die "the value may hold letters, digits and . _ : / , @ + - only"
+    new="$(mktemp "$ETC/.runner.local.env.XXXXXX")"
+    trap 'rm -f "$new"' EXIT
+    { grep -v -E "^${name}=" "$LOCAL" 2>/dev/null || true; } >"$new"
+    if [[ "$cmd" == set ]]; then printf '%s=%s\n' "$name" "$value" >>"$new"; fi
+    # The runner reads it at start; a value it cannot use would stop it, so it is tried first.
+    if ! (
+      LOCAL="$new"
+      as_runner -c 'import os, sys
+from edgewise.runner.config import ConfigError, RunnerConfig
+try:
+    RunnerConfig.from_env(os.environ)
+except ConfigError as e:
+    sys.exit(f"bad setting: {e}")'
+    ); then
+      die "nothing was changed"
+    fi
+    chmod 0644 "$new"
+    mv -f "$new" "$LOCAL"
+    trap - EXIT
+    "$SYSTEMCTL" restart "$UNIT"
+    printf 'edgewise-runner-ctl: %s %s; the runner restarted\n' "$name" "$([[ "$cmd" == set ]] && echo "is $value" || echo "is back to its default")"
+    ;;
+  *) usage ;;
+esac

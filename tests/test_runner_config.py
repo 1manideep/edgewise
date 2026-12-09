@@ -10,13 +10,15 @@ import json
 import shutil
 import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from edgewise import Home, grant_for_store
 from edgewise.bench.score_v2 import PRIMARY_MODEL
 from edgewise.bench.v2 import BASE_PROMPT
-from edgewise.runner.__main__ import check, main
+from edgewise.runner import __main__ as runner_main
+from edgewise.runner.__main__ import build, check, main, once, ready
 from edgewise.runner.config import DEFAULT_MODEL, SITE_ORIGINS, ConfigError, RunnerConfig
 from edgewise.runner.launch import RunDirs, argv_for, env_for, prepare_launch, write_mcp_config
 from edgewise.runner.prepare import PrepareError, file_sha256, issue_grant, prepare
@@ -332,3 +334,25 @@ def test_a_bad_setting_stops_the_command(
     monkeypatch.setenv("EDGEWISE_RUNNER_PORT", "eighty")
     assert main(["check"]) == 2
     assert "bad setting" in capsys.readouterr().err
+
+
+def test_a_shell_run_leaves_the_services_runs_alone(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`once` may run beside the serving service (the VM-day smoke test): it must not take the folders of
+    a visitor's run in flight for a crash's leftovers. Only the service, at its start, clears those."""
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    prepared = SimpleNamespace(source=Path("demo-v2.rl"), digest="0" * 64)  # stands in for the copies
+    monkeypatch.setattr(runner_main, "prepare", lambda _cfg: prepared)
+    cfg = RunnerConfig(state_dir=tmp_path / "state")
+    in_flight = cfg.runs_dir / "a-visitors-run-open" / "home"
+    in_flight.mkdir(parents=True)
+    assert once(cfg, "Which tickets is QRY-49 blocked by?") == 1  # no token here: refused, not run
+    assert "refused: not_live" in capsys.readouterr().err
+    assert in_flight.is_dir()
+    runner, _admission = build(cfg)
+    ready(runner, clear=False)
+    assert in_flight.is_dir()
+    assert runner.prepared is prepared
+    ready(runner)  # the service starting: what is there now was left by a crash
+    assert not in_flight.parent.exists()

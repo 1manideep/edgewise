@@ -217,7 +217,7 @@ def test_the_stream_plays_a_whole_run(tmp_path: Path, catalog: Catalog) -> None:
     response = client.post("/api/compare/stream", json={"question": f"  {QUESTION} "}, headers=FROM_SITE)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "no-store, no-transform"  # Caddy must not gzip the frames
     assert response.headers["x-accel-buffering"] == "no"
     assert response.headers["access-control-allow-origin"] == SITE
     assert "X-Compare-Run" in response.headers["access-control-expose-headers"]

@@ -95,8 +95,11 @@ def build(cfg: RunnerConfig) -> tuple[Runner, Admission]:
     return runner, admission
 
 
-def ready(runner: Runner) -> None:
-    runner.clear_leftovers()
+def ready(runner: Runner, *, clear: bool = True) -> None:
+    """Make the store copies. ``clear``: also remove run folders a crash left behind, which only the
+    service may do when it starts; a shell run beside a serving service must leave its runs alone."""
+    if clear:
+        runner.clear_leftovers()
     runner.not_live_reason = "The demo store is being prepared."
     try:
         runner.prepared = prepare(runner.cfg)
@@ -121,7 +124,7 @@ def serve(cfg: RunnerConfig) -> int:
 
 def once(cfg: RunnerConfig, question: str) -> int:
     runner, _admission = build(cfg)
-    ready(runner)
+    ready(runner, clear=False)
 
     async def show(name: str, data: dict[str, Any]) -> None:
         if name == "step":

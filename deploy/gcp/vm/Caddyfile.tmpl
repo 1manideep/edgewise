@@ -36,8 +36,9 @@
 		}
 	}
 
-	# THE RACE SLOT. Routes for the race server go in /etc/caddy/routes.d/*.caddy (see
-	# vm/race.caddy.example); they are matched before the catch-all below. Empty until the race exists.
+	# Other services' routes, matched before the catch-all below: the compare runner's /api/compare/*
+	# (20-runner.caddy, from vm/runner.caddy, when RUNNER=on) and THE RACE SLOT (see vm/race.caddy.example;
+	# empty until the race exists).
 	import /etc/caddy/routes.d/*.caddy
 
 	handle {

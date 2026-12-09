@@ -25,7 +25,9 @@ REPO_ROOT="$(cd "$GCP_DIR/../.." && pwd)"
 # the Mac's /bin/bash is 3.2.)
 _settings="PROJECT_ID PROJECT_NAME REGION ZONE DOMAIN ACME_EMAIL BILLING_ACCOUNT BUDGET_USD MACHINE_TYPE
   DISK_GB DISK_TYPE IMAGE_FAMILY IMAGE_PROJECT VM_NAME ADDRESS_NAME NETWORK_NAME SUBNET_NAME SUBNET_RANGE
-  VM_SA_NAME SECRET_NAME SSH_MODE SSH_SOURCE_RANGES ORG_ID FOLDER_ID APP_PORT SWAP_MB"
+  VM_SA_NAME SECRET_NAME SSH_MODE SSH_SOURCE_RANGES ORG_ID FOLDER_ID APP_PORT SWAP_MB
+  RUNNER RUNNER_PORT RUNNER_SECRET_NAME RUNNER_ORIGINS IDLE_STOP_MIN CLAUDE_CODE_VERSION CLAUDE_CODE_METHOD
+  RELATE_VERSION"
 for _v in $_settings; do
   if [[ -n "${!_v+x}" ]]; then
     printf -v "_keep_$_v" '%s' "${!_v}"
@@ -49,16 +51,17 @@ unset _v _kept _keep _settings
 : "${PROJECT_ID:=edgewise-demo}"           # a new project; project ids are global, so a taken id needs a suffix
 : "${PROJECT_NAME:=Edgewise demo}"
 : "${REGION:=us-central1}"                  # Iowa
-: "${ZONE:=${REGION}-a}"
+: "${ZONE:=${REGION}-f}"
 : "${DOMAIN:=edgewise.manideep.info}"
 : "${ACME_EMAIL:=}"                         # optional: Let's Encrypt expiry notices go here
 : "${BILLING_ACCOUNT:=}"                    # Mani chooses it at create time; never guessed
 : "${BUDGET_USD:=30}"
-# ---- the machine ----------------------------------------------------------------------------------
-# e2-small is 2 GB and keeps the month under the cap; e2-medium is 4 GB and does not (see README, cost).
-: "${MACHINE_TYPE:=e2-small}"
-: "${DISK_GB:=20}"
-: "${DISK_TYPE:=pd-ssd}"
+# ---- the machine (Mani, Dec 9: "let's keep the small VM", on for the whole judging period) -----------
+# e2-standard-2 is 2 vCPU and 8 GB: the public service, plus the compare runner's two Claude Code sessions
+# and their two MCP servers at once. About $1.83 a day with its disk and IP (README, section 3).
+: "${MACHINE_TYPE:=e2-standard-2}"
+: "${DISK_GB:=30}"
+: "${DISK_TYPE:=pd-balanced}"
 : "${IMAGE_FAMILY:=debian-13}"              # Debian 13 ships Python 3.13
 : "${IMAGE_PROJECT:=debian-cloud}"
 : "${VM_NAME:=edgewise}"
@@ -74,10 +77,39 @@ unset _v _kept _keep _settings
 : "${FOLDER_ID:=}"
 : "${APP_PORT:=8820}"                       # the relay's own port, loopback only
 : "${SWAP_MB:=1024}"
+# ---- the compare runner (src/edgewise/runner): the site's Compare and "Same question without Edgewise" --
+: "${RUNNER:=on}"                           # on: install and run it beside the public service; off: neither
+: "${RUNNER_PORT:=8840}"                    # its own port, loopback only; Caddy sends /api/compare/* there
+: "${RUNNER_SECRET_NAME:=edgewise-claude-token}"   # Claude Code's sign-in token (claude setup-token)
+: "${RUNNER_ORIGINS:=}"                     # pages allowed besides https://edgewise-relate.web.app, comma list
+: "${IDLE_STOP_MIN:=0}"                     # 0: never stops by itself. N: the VM stops after N idle minutes
+: "${CLAUDE_CODE_VERSION:=2.1.340}"         # pinned: the version the runner's flags were checked against
+: "${CLAUDE_CODE_METHOD:=npm}"              # npm: Node from Debian + the npm package. native: Anthropic's installer
+: "${RELATE_VERSION:=v1.5.0}"               # the open side's server, as the bench ran it
 
 IAP_RANGE="35.235.240.0/20"                 # Google's IAP TCP forwarding range
 VM_SA_EMAIL="${VM_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 DRY_RUN="${DRY_RUN:-0}"
+
+# The runner settings travel to the VM on a command line and into files there: hold them to plain values.
+check_runner_settings() {
+  [[ "$RUNNER" == on || "$RUNNER" == off ]] || die "RUNNER is on or off, not $RUNNER"
+  [[ "$RUNNER_PORT" =~ ^[0-9]{4,5}$ && "$RUNNER_PORT" != "$APP_PORT" ]] ||
+    die "RUNNER_PORT must be a port number other than APP_PORT ($APP_PORT)"
+  [[ "$RUNNER_SECRET_NAME" =~ ^[A-Za-z0-9_-]{1,255}$ ]] || die "RUNNER_SECRET_NAME is not a secret name"
+  [[ "$IDLE_STOP_MIN" =~ ^[0-9]+$ ]] && { [[ "$IDLE_STOP_MIN" == 0 ]] || ((IDLE_STOP_MIN >= 5)); } ||
+    die "IDLE_STOP_MIN is 0 (off) or a number of minutes, at least 5"
+  [[ "$CLAUDE_CODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "CLAUDE_CODE_VERSION is a version like 2.1.340"
+  [[ "$CLAUDE_CODE_METHOD" == npm || "$CLAUDE_CODE_METHOD" == native ]] || die "CLAUDE_CODE_METHOD is npm or native"
+  [[ "$RELATE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RELATE_VERSION is a version like v1.5.0"
+  local origin rest="$RUNNER_ORIGINS"
+  while [[ -n "$rest" ]]; do
+    origin="${rest%%,*}"
+    [[ "$rest" == *,* ]] && rest="${rest#*,}" || rest=""
+    [[ "$origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] ||
+      die "RUNNER_ORIGINS is a comma list of https://host origins with no path, not '$origin'"
+  done
+}
 ASSUME_YES="${ASSUME_YES:-0}"
 
 export CLOUDSDK_CORE_PROJECT="$PROJECT_ID"

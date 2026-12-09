@@ -244,8 +244,10 @@ def create_app(service: Service, *, on_startup: Callable[[], None] | None = None
                     with contextlib.suppress(asyncio.CancelledError):
                         await task
 
+        # no-transform: a proxy must pass the frames as they come. Caddy's encode, for one, would otherwise
+        # gzip them and can hold the first small frames back until enough bytes have gathered.
         headers = {
-            "Cache-Control": "no-store",
+            "Cache-Control": "no-store, no-transform",
             "X-Accel-Buffering": "no",
             "X-Compare-Run": run_id,
             **_cors(request, service),

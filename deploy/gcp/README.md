@@ -1,8 +1,13 @@
 # Edgewise on Google Cloud
 
-The runbook for putting the public Edgewise demo at **https://edgewise.manideep.info**: one small VM in Iowa, Caddy in front for HTTPS, the same service `edgewise relay serve --demo` that the repository already tests, and a clean slot for the race server.
+The runbook for putting the public Edgewise demo at **https://edgewise.manideep.info**. It is one small VM in Iowa with Caddy in front for HTTPS. Behind Caddy sit two things:
 
-Nothing here has been run against Google Cloud. Every script has a `--dry-run`, and the parts that need no account were tested on this laptop (section 9).
+- the service `edgewise relay serve --demo`, which the repository already tests;
+- the **compare runner**, which runs the site's Compare and Ask's "Same question without Edgewise" for real, as two fresh Claude Code sessions per question.
+
+There is also a clean slot for the race server.
+
+Nothing here has been run against Google Cloud. Every script has a `--dry-run`. The parts that need no account were tested on this laptop (section 10).
 
 Steps only Mani can do are marked **MANI**. Everything else is a command you can paste.
 
@@ -11,79 +16,127 @@ Steps only Mani can do are marked **MANI**. Everything else is a command you can
 ```mermaid
 flowchart LR
   B["Browser or Claude Code"] -->|"HTTPS 443, HTTP 80"| C["Caddy on the VM<br/>certificate by itself"]
-  C -->|"127.0.0.1:8820"| S["edgewise.service<br/>relay serve --demo"]
-  C -.->|"127.0.0.1:8830 (later)"| R["edgewise-race.service<br/>the race slot, off"]
+  C -->|"everything else<br/>127.0.0.1:8820"| S["edgewise.service<br/>relay serve --demo"]
+  C -->|"/api/compare/*<br/>127.0.0.1:8840"| RN["edgewise-runner.service<br/>the compare runner"]
+  RN -->|"each question: two new<br/>claude -p sessions"| CC["Claude Code 2.1.340"]
+  CC -->|"open side"| O["relate serve (Relate v1.5.0)<br/>the whole store"]
+  CC -->|"scoped side"| E["edgewise serve<br/>the crew's brief"]
+  CC -->|"HTTPS"| A["Anthropic<br/>Mani's Claude plan"]
   S --> D[("demo store<br/>world v2, read-only")]
+  D -.->|"copied at start"| RS[("the runner's two copies")]
+  O --> RS
+  E --> RS
+  RN -->|"sign-in token at start"| SM["Secret Manager"]
+  C -.->|"127.0.0.1:8830 (later)"| R["edgewise-race.service<br/>the race slot, off"]
   R --> M[("million store")]
-  R -->|"API key at start"| SM["Secret Manager"]
+  R -->|"API key at start"| SM
   H["health timer, every minute"] -.-> S
+  H -.-> RN
   U["update.sh from the laptop"] -->|"SSH through IAP"| X["release script on the VM<br/>swap, check, roll back"]
 ```
 
-What the public service is, taken from the code and not guessed: `edgewise relay serve --demo` (`src/edgewise/relay/service.py`). It serves, on one port:
+What the public service is, read from the code: `edgewise relay serve --demo` (`src/edgewise/relay/service.py`). It serves these paths on one port:
 
 | Path | What |
 |---|---|
-| `/health` | a plain `200 {"ok":true}`, answered for any Host; this is the health check |
+| `/health` | a plain `200 {"ok":true}` for any Host; this is the health check |
 | `/` | redirects to `/v/open/` |
 | `/v/open/`, `/v/scoped/` | the status UI, one view per link, read-only, showing only what that link's grant covers |
-| `/mcp/open`, `/mcp/scoped` | the MCP links (POST only; a GET is `405`, so no stream is ever held open) |
+| `/mcp/open`, `/mcp/scoped` | the MCP links (POST only; a GET gets `405`, so no stream is ever held open) |
+| `/api/compare/*` | **not this service**: Caddy sends these to the compare runner (section 6) |
 | anything else | `404` |
 
-The links are the two that `edgewise host` documents on world v2 (`deploy/gcp/demo-links.toml`): `open` is the wider slice (scope `claude`), `scoped` is the code slice (scope `claude-code`). Neither enters the private Leadership project, and the service refuses to start if a link would show a node the store fences off (`hosted.check_public`), so a wrong scope stops the deploy instead of leaking.
+The links are the two that `edgewise host` documents on world v2 (`deploy/gcp/demo-links.toml`):
 
-The relay serves the **demo store only** (world v2, about 3,949 nodes, 119 MB). The 1M store is not opened by this service: the UI loads a store whole into memory, which the million plan says it cannot do at 1M. The 1M store is uploaded to its own slot (`million`) for the race server.
+- `open` is the wider slice (scope `claude`);
+- `scoped` is the code slice (scope `claude-code`).
 
-The service answers only to `edgewise.manideep.info` and the loopback names (any other `Host` gets `421`), rate-limits per client address using the address Caddy appends (`--trusted-proxies 1`), caps request bodies, writes nothing to disk, and logs a fixed allow-list of fields with no paths, bodies or addresses.
+Neither link enters the private Leadership project. The service refuses to start if a link would show a node the store fences off (`hosted.check_public`), so a wrong scope stops the deploy instead of leaking.
+
+The relay serves the **demo store only** (world v2, about 3,949 nodes, 119 MB). This service does not open the 1M store: the UI loads a store whole into memory, and the million plan says it cannot do that at 1M. The 1M store is uploaded to its own slot (`million`) for the race server.
+
+How the service handles requests:
+
+- It answers only to `edgewise.manideep.info` and the loopback names; any other `Host` gets `421`.
+- It rate-limits per client, using the address Caddy appends (`--trusted-proxies 1`).
+- It caps request bodies and writes nothing to disk.
+- It logs a fixed allow-list of fields, with no paths, bodies or addresses.
 
 ## 2. The decisions this follows
 
-| Decision (Mani, Dec 3) | Where it is |
+| Decision | Where it is |
 |---|---|
-| new project `edgewise-demo` | `PROJECT_ID` in `lib.sh` (project ids are global; if taken, `PROJECT_ID=edgewise-demo-xyz ./create.sh`) |
-| region us-central1 (Iowa) | `REGION`, zone `us-central1-a` |
-| budget cap $30 a month | a Cloud Billing budget with alerts at 50%, 80%, 100% and forecast 100% (it warns; it does not stop spending, see section 3) |
-| address edgewise.manideep.info | `DOMAIN`; the DNS record is yours (step 4) |
-| Mani picks the billing account | `create.sh` lists the open accounts and asks; it never chooses for you |
-| one small machine, 2 to 4 GB, fast SSD | `e2-small` (2 GB) by default, `e2-medium` (4 GB) one command away; 20 GB `pd-ssd` boot disk |
+| new project `edgewise-demo` (Dec 3) | `PROJECT_ID` in `lib.sh`. Project ids are global; if this one is taken, use `PROJECT_ID=edgewise-demo-xyz ./create.sh` |
+| region us-central1, Iowa (Dec 3) | `REGION` |
+| budget alerts at $30 a month (Dec 3) | a Cloud Billing budget with alerts at 50%, 80%, 100% and forecast 100%. It warns; it does not stop spending (section 3) |
+| address edgewise.manideep.info (Dec 3) | `DOMAIN`. The DNS record is yours to add (step 3) |
+| Mani picks the billing account (Dec 3) | `create.sh` lists the open accounts and asks; it never chooses for you |
+| **the small VM, kept on through judging (Dec 9)** | `e2-standard-2` (2 vCPU, 8 GB) in zone `us-central1-f`, 30 GB `pd-balanced` boot disk. These replace the Dec 3 choice (e2-small, 20 GB SSD). The runner needs the room: two Claude Code processes and two MCP servers per question, next to the public service |
+| **live Compare on the subscription (Dec 9)** | the compare runner, using Claude Code headless (`claude -p`) signed in with Mani's token. No API key (section 6) |
+| **idle self-stop off by default (Dec 9)** | `IDLE_STOP_MIN=0`. When wanted: `./ops.sh idle-stop on 30` (section 6) |
+| VM spend cap $10, then stop, not delete (Dec 4) | Mani watches it; `./ops.sh stop` when it is reached. It stands until Mani sets a new cap. At about $1.83 a day it is reached after about 5.5 days on (section 3) |
 | 1M store built on the laptop, uploaded | `./update.sh --stores-only --store million=<path>` |
 
 Other choices the brief left open:
 
-- **Debian 13 image**, because it ships Python 3.13 in its own package sources (no third-party Python builds).
+- **Debian 13 image**, because it ships Python 3.13 and Node.js in its own package sources (no third-party builds).
 - **No Docker.** systemd units, a virtualenv, Caddy from its own apt repository.
-- **SSH only through Google's IAP tunnel** (firewall allows port 22 only from `35.235.240.0/20`), with OS Login. Port 22 is never open to the world unless you set `SSH_MODE=open`.
-- **Secrets in Secret Manager**, read by the VM with its own identity at the moment the race server starts (section 7).
+- **SSH only through Google's IAP tunnel**, with OS Login. The firewall allows port 22 only from `35.235.240.0/20`. Port 22 is never open to the world unless you set `SSH_MODE=open`.
+- **Secrets in Secret Manager.** The VM reads them with its own identity when the service that needs one starts (section 8).
+- **Pinned tools.** Claude Code 2.1.340 is the version the runner's flags were checked against. Relate v1.5.0 is the one the bench ran. Each installer checks the version before it switches anything.
 
 ## 3. Cost
 
-List prices, us-central1 (Iowa), 730 hours a month. Sources were read from Google's pages on Dec 3, 2026; check them again before you rely on the numbers.
+List prices, us-central1 (Iowa), for a VM that is on all day.
 
-| Item | e2-small, 2 GB (default) | e2-medium, 4 GB | How it is worked out |
+| Item | Per day | Per month (730 h) | How it is worked out |
 |---|---:|---:|---|
-| VM, on demand | **$12.23** | **$24.46** | $0.016752855/h and $0.03350571/h x 730 |
-| Static IP, attached | $3.65 | $3.65 | $0.005/h x 730. An address attached to a stopped VM still counts as in use |
-| 20 GB SSD persistent disk | $3.40 | $3.40 | $0.000232877 per GiB-hour x 730 x 20 (that is $0.17 per GiB-month) |
-| Internet egress, 10 GiB a month | $1.08 | $1.08 | first 1 GiB free, then $0.12 per GiB to North America and Europe |
-| Secret Manager, one secret, one version | about $0 | about $0 | not re-read on Dec 3; at most cents. Free allowances apply |
+| VM, e2-standard-2, on demand | $1.61 | $48.92 | $0.06701142/h: 2 vCPU x $0.02181159 plus 8 GB x $0.00292353 |
+| 30 GB balanced persistent disk | $0.10 | $3.00 | $0.10 per GiB-month |
+| Static IP, attached | $0.12 | $3.65 | $0.005/h. An address attached to a stopped VM still counts as in use |
+| Internet egress | about $0.04 | about $1.08 for 10 GiB | first 1 GiB free, then $0.12 per GiB. A compare stream is small text |
+| Secret Manager, two secrets | about $0 | about $0 | at most cents; free allowances apply |
 | Budgets, IAP tunnel, OS Login, firewall, VPC | $0 | $0 | no charge |
-| **Monthly total, VM on all month** | **$20.36** | **$32.59** | |
-| Same with 50 GiB of egress | $25.16 | $37.39 | $0.12 x 49 GiB = $5.88 |
-| VM running 21 days (the judging window), then deleted | about $14.4 | about $22.8 | hourly rates x 504 h, plus 10 GiB |
-| VM stopped (`./ops.sh stop`) | $7.05 | $7.05 | disk $3.40 plus the IP $3.65 keep billing |
+| **VM on** | **about $1.83** | **about $56** | |
+| VM stopped (`./ops.sh stop`) | about $0.22 | $6.65 | only the disk and the IP keep billing |
 
-**Read this before choosing the machine.**
+The Claude side costs no dollars. The runs use Mani's Claude plan, so they count against its usage windows. The runner stops taking new runs while a window is 85% full (section 6).
 
-- **e2-small keeps the month under $30 in every row**, even with 50 GiB of egress. It holds the public service comfortably: the service measured **567 MB** resident after a real `find` (embedding model loaded), against a 2 GB machine with a 1 GB swap file.
-- **e2-medium does not fit under $30 if it runs all month**: $24.46 + $3.65 + $3.40 is $31.51 before any egress. It stays under $30 for about 27 days of a month (670 hours). For a three-week judging window it is about $22.8, which is under the cap in real money, because the spend stops when the VM is deleted.
-- **Whether the race needs 4 GB is not known yet.** The million plan puts the 1M store open at about 3 GB with no vectors. That is more than 2 GB, and tight on 4 GB next to the public service (about 0.6 GB) and the OS. If lane X's measurements say 4 GB, run `./ops.sh resize e2-medium` before the race goes live, and `./ops.sh teardown` when judging ends. Nothing else changes.
-- **The budget only warns.** A budget cannot stop the spend by itself. The two things that do are `./ops.sh stop` (compute stops, $7.05 a month remains) and `./ops.sh teardown` (all of it stops).
+Where the rates come from:
 
-Sources: [VM instance pricing, general-purpose families](https://cloud.google.com/products/compute/pricing/general-purpose) (e2-small, e2-medium); [Disk and image pricing](https://cloud.google.com/compute/disks-image-pricing) (SSD persistent disk); [Network pricing](https://cloud.google.com/vpc/network-pricing) (IP addresses, internet egress).
+- **e2 rates**: derived from Google's E2 per-vCPU and per-GB rates. These are the rates behind the e2-small ($0.016752855/h) and e2-medium ($0.03350571/h) prices read on Dec 3; both prices come out exactly from them.
+- **Disk rate**: the pd-balanced rate was not re-read on Dec 9.
+
+Check both on Google's pages before relying on them: [VM instance pricing](https://cloud.google.com/products/compute/pricing/general-purpose), [Disk and image pricing](https://cloud.google.com/compute/disks-image-pricing), [Network pricing](https://cloud.google.com/vpc/network-pricing).
+
+**Read this before leaving it on.**
+
+| VM on for | Spend (VM, disk, IP) |
+|---|---:|
+| 1 day | $1.83 |
+| 5 days | $9.14 |
+| about 5.5 days | **$10, the cap (Dec 4)** |
+| 7 days | $12.79 |
+| 14 days | $25.58 |
+| 21 days | $38.37 |
+
+- **The $10 cap is about five and a half days of the VM on.** Past that, Mani sets a new cap or runs `./ops.sh stop`. His rule is to stop the VM, not delete it: stopping keeps everything for $6.65 a month, and `./ops.sh start` brings it back in a minute or two.
+- **The budget alerts are still set at $30 (`BUDGET_USD`, Dec 3).** A month at $56 crosses them:
+  - 50% at about day 8;
+  - 80% at about day 13;
+  - 100% at about day 16;
+  - the forecast alert fires early, because the forecast looks at the month.
+
+  The scripts never change the budget by themselves. To set a new figure: `BUDGET_USD=<amount> ./create.sh`. That creates a budget only if none exists; change an existing one in the console.
+- **Idle stop** (off) would save the VM's $1.61 a day for every idle day. The cost is that the first visitor after a stop sees the example run until someone starts the VM again.
 
 ## 4. The runbook
 
-Run everything from `deploy/gcp/` in the repository, on the laptop. You need the Google Cloud CLI (`gcloud --version` works here: 558.0.0), `git` and `curl`.
+Run everything from `deploy/gcp/` in the repository, on the laptop. You need:
+
+- the Google Cloud CLI (`gcloud --version` works here: 558.0.0);
+- `git` and `curl`;
+- Claude Code (for `claude setup-token`).
 
 ### Step 0. Look at the plan (no account needed)
 
@@ -100,7 +153,9 @@ It prints every command it would run, in order, and runs none. Nothing is create
 gcloud auth login
 ```
 
-This opens a browser. It is yours alone: nobody else can sign in as you. The laptop's existing gcloud default project (`gen-lang-client-...`) is left alone: every script here sets the project explicitly and never changes your default.
+This opens a browser. It is yours alone: nobody else can sign in as you.
+
+The laptop's existing gcloud default project (`gen-lang-client-...`) is left alone. Every script here sets the project explicitly and never changes your default.
 
 ### Step 2. MANI: create the cloud side
 
@@ -110,15 +165,16 @@ This opens a browser. It is yours alone: nobody else can sign in as you. The lap
 
 It shows the plan and asks once. Then, in order:
 
-1. creates the project `edgewise-demo` (if the id is taken it tells you how to pick another);
+1. creates the project `edgewise-demo` (if the id is taken, it tells you how to pick another);
 2. **MANI: lists your open billing accounts and asks which one pays.** It never picks one for you, even if you have only one. To skip the question next time: `BILLING_ACCOUNT=<id> ./create.sh`;
 3. enables the APIs (compute, secret manager, IAP, OS Login, budgets);
-4. creates the **$30 monthly budget** with email alerts at 50%, 80%, 100% and forecast 100%, counting what the project costs before credits;
-5. creates the VM's service account (it holds no project role), the empty secret `edgewise-api-key`, and lets that account read that one secret;
+4. creates the **$30 monthly budget**, with email alerts at 50%, 80%, 100% and forecast 100%, counting what the project costs before credits;
+5. creates the VM's service account (it holds no project role) and the empty secret `edgewise-api-key`, and lets that account read that one secret;
+   - 6b. creates the empty secret `edgewise-claude-token` for the compare runner's sign-in, which that account may also read;
 6. gives your login the roles to SSH in (OS Login admin, IAP tunnel user, instance admin);
 7. creates a private network and **a firewall that allows only tcp 80 and 443 from anywhere, and tcp 22 only from Google's IAP range**;
 8. reserves the static IP;
-9. creates the VM: `e2-small`, Debian 13, 20 GB `pd-ssd`, shielded VM, OS Login, deletion protection on.
+9. creates the VM: `e2-standard-2`, Debian 13, 30 GB `pd-balanced`, in `us-central1-f`, shielded VM, OS Login, deletion protection on.
 
 It is safe to run again: every step checks first and skips what exists. It ends by printing the IP address. **Copy it.**
 
@@ -133,9 +189,11 @@ Where `manideep.info` is managed, add exactly this:
 | Value / Points to | the IP address `create.sh` printed (also: `gcloud compute addresses describe edgewise-ip --region us-central1 --project edgewise-demo --format='value(address)'`) |
 | TTL | `300` |
 
-If your DNS provider asks for the whole name, type `edgewise.manideep.info`. Do not add an `AAAA` record. If the domain sits behind Cloudflare, set the record to **DNS only** (grey cloud) until the certificate has been issued.
+- If your DNS provider asks for the whole name, type `edgewise.manideep.info`.
+- Do not add an `AAAA` record.
+- If the domain sits behind Cloudflare, set the record to **DNS only** (grey cloud) until the certificate has been issued.
 
-Check it from the laptop; wait until it prints the IP:
+Check it from the laptop. Wait until it prints the IP:
 
 ```bash
 dig +short A edgewise.manideep.info
@@ -147,7 +205,31 @@ dig +short A edgewise.manideep.info
 ./provision.sh
 ```
 
-Over the IAP tunnel it installs Python 3.13, a dedicated `edgewise` user, a 1 GB swap file, Caddy (from Caddy's own apt repository), the `edgewise` systemd service (restart on failure, `MemoryHigh` and `MemoryMax` at about 85% and 55% of RAM, a sandbox), a health timer, log limits and automatic security updates. It installs **no application code and starts nothing yet**. Caddy asks Let's Encrypt for the certificate as soon as it starts, which works only once step 3's record resolves; the script warns if it does not. It can be run again whenever `vm/` changes.
+Over the IAP tunnel it installs:
+
+- **Base**: Python 3.13, a dedicated `edgewise` user, a 1 GB swap file, Caddy (from Caddy's own apt repository), a health timer, log limits and automatic security updates.
+- **The public service**: the `edgewise` systemd unit. It restarts on failure, has memory limits and runs in a sandbox.
+- **The compare runner**:
+  - Node.js and npm from Debian;
+  - **Claude Code 2.1.340** from npm at exactly that version, installed as an unprivileged user and checked with `--version` before it goes live;
+  - **Relate v1.5.0**, trusted only after its signed `SHA256SUMS` and the binary's sha256 both check out;
+  - the runner's own user `edgewise-runner`, its unit, its Caddy route, and the helper `edgewise-runner-ctl`.
+- **The idle stop timer**, installed but off.
+
+It installs **no application code and starts nothing yet**.
+
+Caddy asks Let's Encrypt for the certificate as soon as it starts. That works only once step 3's record resolves; the script warns if it does not. You can run it again whenever `vm/` changes.
+
+Settings it reads (all in `lib.sh`; `local.env` overrides; nothing secret):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `RUNNER` | `on` | `off` serves the public service only |
+| `CLAUDE_CODE_VERSION` | `2.1.340` | the pinned Claude Code version |
+| `CLAUDE_CODE_METHOD` | `npm` | `native` uses Anthropic's own installer, if the npm package is ever missing |
+| `RELATE_VERSION` | `v1.5.0` | the pinned Relate version |
+| `RUNNER_ORIGINS` | empty | page addresses allowed besides `https://edgewise-relate.web.app` |
+| `IDLE_STOP_MIN` | `0` | idle stop: 0 is off. It is read on the first provision only; later, use `./ops.sh idle-stop` |
 
 ### Step 5. Put the code and the demo store on it
 
@@ -155,35 +237,66 @@ Over the IAP tunnel it installs Python 3.13, a dedicated `edgewise` user, a 1 GB
 ./update.sh --store demo=$HOME/Downloads/Edgewise/data/demo-v2.rl
 ```
 
-It packages the **committed** tree (`git archive`: `src`, `scopes`, the schemas, `deploy/gcp/demo-links.toml`; nothing from `bench/`, no stores), uploads it and the store with checksums, builds the virtualenv from `pyproject.toml`'s pinned dependencies, caches the embedding model once, switches the `current` link, restarts the service, and **checks three things on the VM**: `/health`, each link's own view, and a real MCP `initialize` on `/mcp/scoped`. If any check fails it puts every link back exactly where it was and restarts the old release. Then it checks `https://edgewise.manideep.info` from the laptop.
+What it does:
 
-### Step 6. Look at it
+1. Packages the **committed** tree with `git archive`: `src`, `scopes`, the schemas and `deploy/gcp/demo-links.toml`. Nothing from `bench/`, no stores.
+2. Uploads it and the store, with checksums.
+3. Builds the virtualenv from `pyproject.toml`'s pinned dependencies and caches the embedding model once.
+4. Switches the `current` link and restarts the service and the runner.
+5. **Checks on the VM**: `/health`, each link's own view, a real MCP `initialize` on `/mcp/scoped`, and the runner's `/api/compare/health`.
+6. If any check fails, it puts every link back exactly where it was and restarts the old release.
+7. Checks `https://edgewise.manideep.info` from the laptop and reports whether the compare runner is live.
+
+When the runner starts on a new store, it makes its own two copies of the demo store. It writes the crew region into one copy and holds that region against the bench's crew set. This takes about a minute. Until it finishes, the runner says it is not live and the page plays the example run.
+
+### Step 6. MANI: sign the compare runner in
+
+```bash
+claude setup-token        # on the laptop: a browser sign-in to your Claude account; it prints a long-lived token once
+./ops.sh claude-token     # paste that token at the hidden prompt; the runner restarts and fetches it
+./ops.sh runner check     # every piece it needs, each "ok" or "NO" (the token shows as "present (not shown)")
+./ops.sh runner once "a question of your own"   # one real run from the VM, both sides, steps as they come
+```
+
+The token goes from the hidden prompt straight into Secret Manager (section 8). `runner once` counts against the plan like a visitor's run; the day's caps do not apply to it.
+
+### Step 7. Look at it
 
 ```bash
 curl -s https://edgewise.manideep.info/health          # {"ok":true}
 open https://edgewise.manideep.info/                   # the UI, open link
+curl -s -H 'Origin: https://edgewise-relate.web.app' https://edgewise.manideep.info/api/compare/status   # "live":true
 claude mcp add --transport http edgewise-scoped https://edgewise.manideep.info/mcp/scoped
 claude mcp add --transport http edgewise-open   https://edgewise.manideep.info/mcp/open
 ./ops.sh status
 ```
 
-### Step 7. Later: the 1M store and the race
+The site's Compare view talks to `https://edgewise.manideep.info/api/compare`. The front-end contract is in `notes-runner.md` at the repository root: endpoints, events, status codes, and when the page falls back to the example run.
+
+### Step 8. Later: the 1M store and the race
 
 ```bash
 ./update.sh --stores-only --store million=<path to the 1M store>   # uploaded, checksummed, atomically linked
 ./ops.sh secret                                                     # MANI: paste the API key at a hidden prompt
 ```
 
-Then enable the race slot (section 8). `./ops.sh resize e2-medium` first, if its measurements need 4 GB.
+Then enable the race slot (section 9).
 
-### Step 8. MANI: after judging
+### Step 9. MANI: at the cap, and after judging
 
 ```bash
-./ops.sh teardown          # deletes the VM, the disk and the IP; the project, budget and secret stay
-./ops.sh teardown --project   # or delete the whole project (Google keeps it 30 days)
+./ops.sh stop              # the cap is reached: compute stops, $6.65 a month remains; the page plays the example run
+./ops.sh start             # back again (the services start by themselves)
 ```
 
-Then remove the DNS record for `edgewise.manideep.info`.
+Delete only when Mani says so:
+
+```bash
+./ops.sh teardown            # deletes the VM, the disk and the IP; the project, budget and secrets stay
+./ops.sh teardown --project  # or deletes the whole project (Google keeps it 30 days)
+```
+
+After a teardown, remove the DNS record for `edgewise.manideep.info`.
 
 ## 5. Day to day
 
@@ -195,49 +308,163 @@ Then remove the DNS record for `edgewise.manideep.info`.
 | undo the last release | `./update.sh --rollback` (again to go forward) |
 | undo a store too | `./update.sh --rollback --rollback-store demo` |
 | see how it is doing | `./ops.sh status` |
-| read logs | `./ops.sh logs` (or `caddy`, `health`, `release`; add `-f` to follow) |
+| read logs | `./ops.sh logs` (or `runner`, `caddy`, `health`, `idle`, `release`; add `-f` to follow) |
+| see whether the compare runner is live, and why not | `./ops.sh runner check` |
+| run one question from the VM | `./ops.sh runner once "QUESTION"` |
+| put in a new sign-in token | `./ops.sh claude-token` |
+| change a runner setting | `./ops.sh runner set EDGEWISE_RUNNER_DAILY_RUNS=40`, `./ops.sh runner unset EDGEWISE_RUNNER_DAILY_RUNS`, `./ops.sh runner show` |
+| restart the runner | `./ops.sh runner restart` |
+| let the VM stop itself when nobody uses it | `./ops.sh idle-stop on 30`, `./ops.sh idle-stop off`, `./ops.sh idle-stop status` |
 | get a shell | `./ops.sh ssh` |
 | pause the compute bill | `./ops.sh stop` / `./ops.sh start` |
 | see what it costs | `./ops.sh cost` (prints the console link) |
 
-`--dry-run` works on every script.
+`--dry-run` works on every script and every command. It prints what would run on the VM or in Google Cloud and runs none of it.
 
-What an update does on the VM (`vm/release.sh`): verify the checksums, extract into `/opt/edgewise/releases/<id>`, reuse the virtualenv if the pinned dependencies did not change, check the code imports with them, switch `/opt/edgewise/current` with one rename (so no request sees half a release), restart, run the three checks, and on a failure restore every link and delete what it made. A failed release never becomes "previous". It keeps the last three releases and the last two files of each store.
+What an update does on the VM (`vm/release.sh`):
 
-## 6. What protects it
+1. Verifies the checksums.
+2. Extracts into `/opt/edgewise/releases/<id>`.
+3. Reuses the virtualenv if the pinned dependencies did not change, and checks the code imports with them.
+4. Switches `/opt/edgewise/current` with one rename, so no request sees half a release.
+5. Restarts the service and the runner, then runs the checks.
+6. On a failure, restores every link and deletes what it made.
 
-- **Network**: only tcp 80/443 in from anywhere; SSH only from Google's IAP range; no other ingress rule. The service listens on loopback only; Caddy is the one door.
+A failed release never becomes "previous". It keeps the last three releases and the last two files of each store.
+
+## 6. The compare runner
+
+**What it is.** `python -m edgewise.runner serve` (`src/edgewise/runner`), run from the current release.
+
+- It listens on loopback port 8840. Caddy sends it `/api/compare/*` and nothing else.
+- Each question starts two brand-new Claude Code sessions (`claude -p`, stream-json, model `claude-sonnet-5-5`, the bench's primary). Each session gets a new empty home, config folder, temp folder and working folder. Nothing is saved and no settings file is read; only the sign-in token is passed in.
+- **open**: Claude with Relate's own MCP server (`relate serve`) over the whole store.
+- **scoped**: Claude with Edgewise under the crew grant and its brief.
+- Each side may call its one server's tools and nothing else: no built-in tools, no other MCP server, no slash commands, no browser. Anything not allowed is denied, never asked.
+- Both sides are streamed to the page as steps while they happen.
+
+**Limits** (the defaults; each one is an `EDGEWISE_RUNNER_*` setting):
+
+| Limit | Default |
+|---|---|
+| questions running at once, for everyone | 1 |
+| questions per visitor per UTC day | 5 |
+| questions per UTC day, for everyone | 60 |
+| one question, both sides, start to finish | 90 s |
+| model turns per side | 12 |
+| question length | 3 to 300 characters |
+| no new run while a Claude usage window is this full (read from Claude Code's own rate-limit events) | 85% |
+| pages allowed to call it (CORS) | `https://edgewise-relate.web.app`, plus `RUNNER_ORIGINS` |
+
+**When it cannot run**, it says why: not signed in yet, store copies still being made, busy, a cap reached, or resting for the usage window. The page then plays the example run. Status codes and payloads are in `notes-runner.md`.
+
+**Its settings.**
+
+- `/etc/edgewise/runner.env` is written by `provision.sh`: paths, port, loopback, one trusted proxy, allowed origins.
+- `/etc/edgewise/runner.local.env` holds changes by hand. Make them with `./ops.sh runner set NAME=VALUE`, which:
+  - checks the value with the runner's own settings code first, so a value it cannot use is refused and nothing changes;
+  - then restarts the runner.
+- Host, port and state folder are not changeable by hand; Caddy and the sandbox depend on them.
+- Two settings worth knowing:
+  - `EDGEWISE_RUNNER_PROMPT_MODE=append` adds the bench's prompt to Claude Code's own instead of replacing it;
+  - `EDGEWISE_RUNNER_EFFORT=high` sets the effort.
+
+**Versions.** To change the pinned Claude Code:
+
+```bash
+CLAUDE_CODE_VERSION=<x.y.z> ./provision.sh
+```
+
+The new version is installed beside the old one and switched with one rename, and the runner restarts on it. The one before is kept in `/opt/claude-code-<version>` for going back. If the npm package is ever missing, `CLAUDE_CODE_METHOD=native ./provision.sh` uses Anthropic's own installer, asked for the same exact version.
+
+**Idle stop (off).** `./ops.sh idle-stop on N` makes the VM stop itself after N minutes in which:
+
+- no request reached the site (Caddy's access log);
+- no compare run started;
+- nobody was logged in over SSH.
+
+It never stops the VM in its first N minutes after a boot. A stopped VM keeps its disk and IP (and their $6.65 a month), and `./ops.sh start` brings everything back. While it is stopped, the page plays the example run.
+
+## 7. What protects it
+
+- **Network**: only tcp 80/443 in from anywhere; SSH only from Google's IAP range; no other ingress rule. Both services listen on loopback only; Caddy is the one door.
 - **HTTPS**: Caddy gets and renews the certificate itself, redirects HTTP to HTTPS, and sends HSTS.
-- **The process**: its own user, read-only filesystem except its run folder, no home, private `/tmp`, no new privileges, no capabilities, IP sockets only, memory capped (the service is slowed at `MemoryHigh`, killed and restarted at `MemoryMax`), at most 256 tasks.
-- **Restarts**: systemd restarts it on any exit; a timer checks `/health` every minute and restarts it after three misses; it keeps out of the way while a release is installing.
-- **Logs**: the service logs only a fixed allow-list of fields (no URL paths, bodies, addresses or secrets); Caddy's access log drops client addresses and request headers, and rolls at 20 MiB, five files, seven days; the journal is capped at 300 MB and 14 days.
-- **The VM's identity**: a dedicated service account with no project role. Its one permission is reading the one secret.
-- **Updates**: Debian security updates install themselves.
+- **The public service**:
+  - its own user;
+  - a read-only filesystem except its run folder; no home; a private `/tmp`;
+  - no new privileges, no capabilities, IP sockets only;
+  - memory capped: slowed at `MemoryHigh`, killed and restarted at `MemoryMax`, at 35% of RAM with the runner on;
+  - at most 256 tasks.
+- **The compare runner**:
+  - its own user, `edgewise-runner`, so the public service cannot read the sign-in token;
+  - the same sandbox, with two differences Claude Code needs: netlink sockets (Node lists the network interfaces) and writable-executable memory (JavaScript engines compile code at run time);
+  - memory capped at 50% of RAM;
+  - at most 512 tasks;
+  - stopping it stops every Claude Code process and MCP server it started;
+  - a run killed for memory fails that run only.
 
-What it does not do: the public links are public on purpose (the world behind them is invented). A request flood beyond the per-address limit is not stopped at the network edge; at this size that is accepted.
+  It answers only the site's origin, caps request size, and holds the limits in section 6.
+- **Restarts**:
+  - systemd restarts both services on any exit;
+  - a timer checks each one's health every minute and restarts it after three misses in a row;
+  - the timer keeps out of the way while a release is installing.
+- **Logs**:
+  - the public service logs only a fixed allow-list of fields (no URL paths, bodies, addresses or secrets);
+  - the runner logs no token and no question text;
+  - Caddy's access log drops client addresses and request headers, and rolls at 20 MiB, five files, seven days;
+  - the journal is capped at 300 MB and 14 days.
+- **The VM's identity**: a dedicated service account with no project role. Its only permissions are reading its two secrets.
+- **Updates**: Debian security updates install themselves. Claude Code's own updater is off; versions change only through `provision.sh`.
 
-## 7. Secrets
+What it does not do:
 
-The race server's API key never touches the repository, this laptop's disk, a command line, a log or this runbook.
+- The public links are public on purpose; the world behind them is invented.
+- A request flood beyond the per-address limit is not stopped at the network edge. At this size that is accepted.
 
-- `./create.sh` makes the **empty** secret `edgewise-api-key` in Secret Manager, in `us-central1`.
-- `./ops.sh secret` reads the key from a **hidden prompt** and pipes it straight into `gcloud secrets versions add --data-file=-`. It is not echoed, not written to a file, not put in an argument.
-- On the VM, the race unit's first line (`ExecStartPre=+/usr/local/sbin/edgewise-fetch-secret ...`) runs as root, reads the secret with the VM's own identity and writes `/run/edgewise-race/secrets.env` (mode 0600, owned by the service user, on a memory-backed folder that disappears at reboot). The unit loads it with `EnvironmentFile`. The helper refuses an empty value or one an env file cannot carry, and prints only the file's name.
-- To rotate: `./ops.sh secret` again, then `./ops.sh ssh sudo systemctl restart edgewise-race`.
-- If a key is ever pasted somewhere it should not be, revoke it in the Anthropic console first, then add the new one.
+## 8. Secrets
 
-## 8. The race slot
+There are two secrets:
 
-The public service is `relay serve --demo`, which serves only its own routes and `404`s the rest, so the race server (lane X, `src/edgewise/race/`) sits **beside** it as a second process, and Caddy sends its paths to it. Both halves are ready and off:
+- the race server's API key;
+- the compare runner's Claude Code sign-in token.
 
-1. **The process.** `/usr/share/edgewise/edgewise-race.service.example` (also `vm/edgewise-race.service.example`) has the user, sandbox, memory settings, the secret fetch, the 1M store at `/var/lib/edgewise/stores/million.rl`, the current release's code and virtualenv, and loopback port 8830. **Fill in its `ExecStart`** with the race server's real command, then:
+Neither ever touches the repository, this laptop's disk, a command line, a log or this runbook.
+
+- `./create.sh` makes both secrets **empty**, in `us-central1`: `edgewise-api-key` and `edgewise-claude-token`. The VM's account may read these two and nothing else.
+- **The token, MANI**:
+  1. `claude setup-token` on the laptop signs in through the browser and prints a long-lived token once.
+  2. `./ops.sh claude-token` reads it from a **hidden prompt** and pipes it straight into `gcloud secrets versions add --data-file=-`. It is not echoed, not written to a file and not put in an argument.
+  3. It then restarts the runner, so the runner fetches it.
+- **The key**: `./ops.sh secret`, the same way, when the race needs it.
+- On the VM, each unit's first line runs `/usr/local/sbin/edgewise-fetch-secret` as root.
+  - It reads the secret with the VM's own identity and writes one file: `/run/edgewise-runner/secrets.env` for the token (`CLAUDE_CODE_OAUTH_TOKEN`), or `/run/edgewise-race/secrets.env` for the key.
+  - The file is mode 0600, owned by that service's user, on a memory-backed folder that goes away when the service stops.
+  - The unit loads it with `EnvironmentFile`. The helper refuses an empty value, or one an env file cannot carry, and prints only the file's name.
+- The runner hands the token to each Claude Code process through its environment, and to nothing else.
+  - It never passes on an `ANTHROPIC_API_KEY`, even if one were set.
+  - Without a token, the runner still starts, answers its health check and says it is not live.
+- To rotate the token: `./ops.sh claude-token` again. To rotate the key: `./ops.sh secret`, then `./ops.sh ssh sudo systemctl restart edgewise-race`.
+- If either is ever pasted somewhere it should not be, revoke it first (the Anthropic console for a key, your Claude account for the token), then add the new one.
+
+## 9. The race slot
+
+The public service is `relay serve --demo`, which serves only its own routes and `404`s the rest. So the race server (lane X, `src/edgewise/race/`) sits **beside** it as another process, and Caddy sends its paths to it. Both halves are ready and off:
+
+1. **The process.** `/usr/share/edgewise/edgewise-race.service.example` (also `vm/edgewise-race.service.example`) has:
+   - the user, sandbox and memory settings;
+   - the secret fetch;
+   - the 1M store at `/var/lib/edgewise/stores/million.rl`;
+   - the current release's code and virtualenv;
+   - loopback port 8830.
+
+   **Fill in its `ExecStart`** with the race server's real command, then:
    ```bash
    ./ops.sh ssh sudo cp /usr/share/edgewise/edgewise-race.service.example /etc/systemd/system/edgewise-race.service
    ./ops.sh ssh sudo systemctl daemon-reload
    ./ops.sh ssh sudo systemctl enable --now edgewise-race
    ```
    Once it is enabled, every `./update.sh` restarts it with the new code and store.
-2. **The route.** Caddy imports `/etc/caddy/routes.d/*.caddy` before its catch-all. Copy `/usr/share/edgewise/race.caddy.example` there, change the path to whatever the race serves, and reload:
+2. **The route.** Caddy imports `/etc/caddy/routes.d/*.caddy` before its catch-all; the runner's `20-runner.caddy` is already there. Copy `/usr/share/edgewise/race.caddy.example` there, change the path to whatever the race serves, and reload:
    ```bash
    ./ops.sh ssh sudo cp /usr/share/edgewise/race.caddy.example /etc/caddy/routes.d/race.caddy
    ./ops.sh ssh 'sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy'
@@ -245,49 +472,92 @@ The public service is `relay serve --demo`, which serves only its own routes and
 
 If the race instead joins the public service's process, none of this is used: delete the example files and ship it with `./update.sh`.
 
-## 9. What was tested, and what was not
+Memory: the race example is sized at 70% of RAM, while the runner and the public service already take up to 85% between them. If the race goes live beside the runner, size them together first.
 
-On the laptop, no cloud account involved:
+## 10. What was tested, and what was not
+
+These ran on the laptop, with no cloud account involved.
 
 | Check | Command | Result |
 |---|---|---|
-| Syntax of every script | `deploy/gcp/tests/run-tests.sh` | passes (`bash -n`) |
-| `create.sh` against a stand-in `gcloud`: a dry run calls nothing; a real run creates each resource once; a second run creates nothing; every call targets `edgewise-demo` and no other project; the firewall opens only 80, 443 and IAP-only SSH; a project linked to a different billing account is refused | same | 66 checks pass |
-| `update.sh --dry-run` packages exactly the intended files: nothing from `bench/`, no store, no key-shaped file | same | passes |
+| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **257 checks pass** (244 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`) |
+| Syntax of every script | same | `bash -n` passes on each |
+| `create.sh` against a stand-in `gcloud`: a dry run calls nothing; a real run creates each resource once; a second run creates nothing; every call targets `edgewise-demo` and no other project; the firewall opens only 80, 443 and IAP-only SSH; a project linked to a different billing account is refused. The plan is the Dec 9 machine (e2-standard-2, 30 GB pd-balanced, us-central1-f), the token slot is created and readable by the VM's account only, and `RUNNER=off` creates no token slot | same | passes |
+| Runner settings: bad values are refused before anything runs (on/off, port, secret name, idle minutes, versions, method, origins) | same | passes |
+| `update.sh --dry-run` packages exactly the intended files: nothing from `bench/`, no store, no key-shaped file. After a release, it reports the runner live, or not live yet with where to look | same | passes |
+| `provision.sh` passes the runner's settings by name and no token; the bundle it sends holds every new VM file, with no macOS `._` files | same | passes |
+| `ops.sh`: every new command's dry run calls nothing. `runner once` sends the question as one quoted argument, and a question with `;` and quotes runs nothing. `claude-token` refuses without a terminal and stores nothing. `idle-stop` writes the minutes and starts or stops the timer | same | passes |
+| Idle stop: off; idle long enough; a recent request; a recent run; an SSH session; a fresh boot; a value under 5; a setting file holding shell, which is read and never run | same | passes |
+| Relate installer with a test signing key: a good release installs; a second run downloads nothing; refused, with nothing installed, for a binary changed after signing, a rewritten `SHA256SUMS`, a release signed by another key, no signature, or a binary naming another version | same | passes |
+| Claude Code installer, npm and native: installs exactly the pinned version; a second run does nothing; a new version switches the link and keeps the one before; refused for a package naming another version (the live one untouched, nothing left behind), a bad version string, a real folder where the link goes, or an installer pointing outside its scratch home | same | passes |
+| `edgewise-runner-ctl`: `check` and `once` run as the runner, in its home. The token reaches the runner only through the environment, never a command line or a log. `once` refuses with no token, or while the service is not live yet. `set` refuses values the runner would refuse, changing nothing and restarting nothing. `set`, `unset` and `show` work | same | passes |
+| The runner's unit (restart, token fetch, no API key, kill mode, OOM policy, sandbox), its route (port, flushing, a header timeout above the runner's own), every `@MARKER@` filled by `provision.sh`, `runner.env` naming only settings the runner reads, health and release wiring | same | passes |
 | The secret helper: a mode-600 file owned by the right user, the value never printed, empty or odd values refused | `python3 deploy/gcp/tests/test-fetch-secret.py` | 13 checks pass |
-| **The release logic and the service itself**: the exact `ExecStart` line of the unit, run with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only; first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 33 checks pass |
+| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass |
+| **The compare runner from its own unit**, in the same test: the exact `ExecStart` line of `edgewise-runner.service.tmpl` with the `runner.env` that `vm/provision.sh` writes, from the released tree alone, read-only. A release restarts it and waits for its health. With no token it answers not live, `status` gives the page the reason with the site's CORS header, a question gets `503 not_live`, and another site's page gets `403`. With a stand-in token, `claude` and `relate`, it makes its two read-only store copies, the crew region holds 0 private items, it goes live, `check` passes every line, and the token is in no log | same | in the 52 |
 
-That last test also hit `/health`, a link's view, a wrong Host (`421`), a `GET` on an MCP link (`405`), and a real `find` over `/mcp/scoped` with the embedding model loaded offline. The service measured 567 MB resident after it.
+Each new runner check was also seen to fail when the thing it guards was broken on purpose. There were six deliberate breakages, each caught:
+
+- idle stop ignoring SSH sessions;
+- Relate's signature check skipped;
+- Relate's sha256 check skipped;
+- the token put on the command line;
+- the question sent unquoted;
+- Claude Code's version pin skipped.
+
+The release test also hit:
+
+- `/health`;
+- a link's view;
+- a wrong Host (`421`);
+- a `GET` on an MCP link (`405`);
+- a real `find` over `/mcp/scoped`, with the embedding model loaded offline. The service measured 567 MB resident after it;
+- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and their servers).
 
 **Not run, and why:**
 
-- Nothing was run against Google Cloud: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help`; the first real run is the real test. `create.sh` stops at the first error and can be re-run.
-- `shellcheck` and `caddy validate` were not run on the laptop (neither is installed, and downloading and running binaries was not allowed). `vm/provision.sh` runs `caddy validate` on the Caddyfile on the VM and stops if it fails; run `shellcheck -x deploy/gcp/*.sh deploy/gcp/vm/*.sh` after `brew install shellcheck`; `run-tests.sh` runs it when it is installed.
-- The Debian 13 image family and its Python 3.13 package were not confirmed from here; `create.sh` checks the family before creating the VM, and `provision.sh` stops with a clear message if `python3.13` is missing.
-- The VM-side steps that need Linux and root (apt, systemd, Caddy, swap, the sandbox options) were read through but not executed. The sandbox options are standard; if one blocks the service, `./ops.sh logs` shows it and removing the one option is a one-line edit in `vm/edgewise.service.tmpl` followed by `./provision.sh`.
+- **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help`; the first real run is the real test. `create.sh` stops at the first error and can be re-run.
+- **shellcheck and caddy validate.** Neither ran on the laptop: neither is installed, and downloading and running binaries was not allowed. `vm/provision.sh` runs `caddy validate` on the Caddyfile on the VM and stops if it fails. To run shellcheck: `brew install shellcheck`, then `shellcheck -x deploy/gcp/*.sh deploy/gcp/vm/*.sh`. `run-tests.sh` runs it when it is installed.
+- **Debian 13 packages.** The image family and its `python3.13`, `nodejs` and `npm` packages were not confirmed from here. `create.sh` checks the family before creating the VM, and `provision.sh` stops with a clear message if `python3.13` is missing.
+- **VM-side steps that need Linux and root** were read through but not executed: apt, systemd, Caddy, swap, `setpriv`, and the sandbox options with Claude Code under them. If an option blocks a service, `./ops.sh logs` (or `logs runner`) shows it. Removing that one option is a one-line edit in the unit template, followed by `./provision.sh`.
+- **Real downloads.**
+  - Whether the npm registry has `@anthropic-ai/claude-code@2.1.340`: if not, `CLAUDE_CODE_METHOD=native`.
+  - Relate's real v1.5.0 release: its signing key is the one Relate's installer and the bench's `scripts/vm_setup.sh` use.
+- **A live Claude Code run on Linux with the token.** That is `./ops.sh runner once` on the VM day. The runner's own tests play the dev-set recordings through a stand-in `claude`.
+- **Memory of a live run.** It is estimated at about 1.5 GB for both sides. `./ops.sh status` during the first live run shows the real figure.
 
-## 10. If something goes wrong
+## 11. If something goes wrong
 
 | Symptom | Look at | Likely cause |
 |---|---|---|
 | `create.sh` says the project id is taken | the message | project ids are global; set `PROJECT_ID=edgewise-demo-<suffix>` |
 | `create.sh` cannot link billing | the error | the account running it is not a billing user on that account |
 | `provision.sh` warns the name does not resolve | `dig +short A edgewise.manideep.info` | the DNS record is missing or still propagating |
+| `provision.sh` stops at Claude Code: npm could not install it | the message | the npm package for that version is missing; `CLAUDE_CODE_METHOD=native ./provision.sh` |
+| `provision.sh` stops at Relate: the signature or the sha256 does not match | the message | the download was not Relate's release; nothing was installed. Do not work around it |
 | browser shows a certificate error | `./ops.sh logs caddy` | the record was not live when Caddy started; `./ops.sh ssh sudo systemctl restart caddy` once it is |
-| `update.sh` says the release failed its checks | the lines above it, and `./ops.sh logs release` | it rolled back by itself; `./ops.sh logs` shows why the service would not start (a store that does not open, a scope that fails the fence check) |
+| `update.sh` says the release failed its checks | the lines above it, and `./ops.sh logs release` | it rolled back by itself. `./ops.sh logs` and `./ops.sh logs runner` show why a service would not start (a store that does not open, a scope that fails the fence check) |
 | the site is down | `./ops.sh status`, `./ops.sh logs health` | the timer restarts it after three misses; `./ops.sh ssh sudo systemctl restart edgewise` is the manual version |
+| Compare keeps playing the example run | `./ops.sh runner check` | each "NO" line says what is missing: no token (`./ops.sh claude-token`), store copies not made yet (wait a minute), or the binaries |
+| the token is there, but runs end "not signed in" | `./ops.sh runner once "a question"` shows each side's failure | the token expired or was revoked; make a new one with `claude setup-token`, then `./ops.sh claude-token` |
+| "resting until the usage window resets" | `./ops.sh runner check` | a Claude usage window is 85% full; it reopens when the window resets |
+| the VM is stopped and nobody stopped it | `./ops.sh logs idle` | idle stop is on; `./ops.sh start`, then `./ops.sh idle-stop off` if it should stay on |
 | 421 on every request | the service's `--public-host` | the name in the URL is not `edgewise.manideep.info`; a different name needs `DOMAIN=... ./provision.sh` |
-| 429 | | the per-address rate limit; wait a minute |
+| 429 | | the per-address rate limit (wait a minute), or a visitor's 5 live questions for the day |
 
-## 11. Files
+## 12. Files
 
 | File | Purpose |
 |---|---|
-| `create.sh` | project, billing link, APIs, budget, service account, secret slot, network, firewall, IP, VM (idempotent) |
-| `provision.sh` | sets the VM up once (runs `vm/provision.sh` over SSH) |
+| `create.sh` | project, billing link, APIs, budget, service account, secret slots, network, firewall, IP, VM (idempotent) |
+| `provision.sh` | sets the VM up (runs `vm/provision.sh` over SSH) |
 | `update.sh` | ships code and stores, swaps, checks, rolls back |
-| `ops.sh` | status, logs, ssh, secret, stop, start, resize, teardown, cost |
+| `ops.sh` | status, logs, ssh, secret, claude-token, runner, idle-stop, stop, start, resize, teardown, cost |
 | `lib.sh`, `config.env.example` | settings and helpers; `local.env` (git-ignored) overrides |
 | `demo-links.toml` | the two public links over world v2 |
 | `vm/` | what runs on the VM: units, Caddyfile, release script, health check, secret helper, the race slot examples |
-| `tests/` | the checks in section 9 |
+| `vm/edgewise-runner.service.tmpl`, `vm/runner.caddy` | the compare runner's unit and its route at `/api/compare/*` |
+| `vm/install-claude-code.sh`, `vm/install-relate.sh`, `vm/relate-allowed-signers` | the pinned, checked installers, and Relate's release key |
+| `vm/edgewise-runner-ctl` | the runner from a shell on the VM: check, one run, settings |
+| `vm/edgewise-idle-stop` (+ `.service`, `.timer`) | idle stop, off unless asked for |
+| `tests/` | the checks in section 10 |

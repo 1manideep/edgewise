@@ -2,8 +2,8 @@
 # create.sh: everything in Google Cloud that the Edgewise demo needs, made once and safe to run again.
 #
 #   project, billing link, APIs, $BUDGET_USD budget with alerts, service account (least privilege),
-#   the secret slot for the race's API key, a private network with a firewall that lets in only
-#   80/443 and SSH, one static IP, and one small VM with a fast SSD boot disk.
+#   the secret slots (the race's API key; the compare runner's Claude Code sign-in token), a private
+#   network with a firewall that lets in only 80/443 and SSH, one static IP, and one small VM.
 #
 # Every step first asks "does it exist?" and does nothing if so, so a second run changes nothing and a
 # run that stopped half way picks up where it stopped.
@@ -18,6 +18,7 @@
 set -Eeuo pipefail
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+check_runner_settings
 
 usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
@@ -38,6 +39,12 @@ info "machine       $MACHINE_TYPE, $DISK_GB GB $DISK_TYPE boot disk, image $IMAG
 info "address       $DOMAIN (a static IP is reserved here; the DNS record is added by hand)"
 info "budget        \$$BUDGET_USD a month, alerts at 50%, 80%, 100% and forecast 100%"
 info "ssh           $SSH_MODE"
+if [[ "$RUNNER" == on ]]; then
+  info "runner        on: Claude Code $CLAUDE_CODE_VERSION and Relate $RELATE_VERSION on the VM; token slot $RUNNER_SECRET_NAME"
+else
+  info "runner        off"
+fi
+if [[ "$IDLE_STOP_MIN" == 0 ]]; then info "idle stop     off (the VM stays on until ./ops.sh stop)"; else info "idle stop     after $IDLE_STOP_MIN idle minutes"; fi
 if [[ "$DRY_RUN" == 1 ]]; then info "DRY RUN: nothing below is executed"; fi
 
 if [[ "$DRY_RUN" != 1 ]]; then
@@ -148,7 +155,7 @@ else
     --display-name="Edgewise demo VM" --project "$PROJECT_ID"
   ok "created $VM_SA_EMAIL"
 fi
-info "It holds no project role at all. Its one permission is to read the one secret below."
+info "It holds no project role at all. Its only permissions are reading the secrets below, one by one."
 
 # ---------------------------------------------------------------------------------------------------
 step "6. Secret slot for the race's API key (the value is added later, by hand)"
@@ -164,8 +171,26 @@ fi
 run gcloud secrets add-iam-policy-binding "$SECRET_NAME" \
   --member="serviceAccount:$VM_SA_EMAIL" --role=roles/secretmanager.secretAccessor \
   --project "$PROJECT_ID" --condition=None >/dev/null
-ok "the VM's account may read $SECRET_NAME and nothing else"
+ok "the VM's account may read $SECRET_NAME"
 info "Put the key in with:  ./ops.sh secret   (hidden prompt; it is never shown or stored on the laptop)"
+
+if [[ "$RUNNER" == on ]]; then
+  step "6b. Secret slot for the compare runner's Claude Code sign-in (added later, by hand)"
+  if probe gcloud secrets describe "$RUNNER_SECRET_NAME" --project "$PROJECT_ID"; then
+    skip "secret $RUNNER_SECRET_NAME exists"
+  else
+    run gcloud secrets create "$RUNNER_SECRET_NAME" \
+      --replication-policy=user-managed --locations="$REGION" \
+      --labels=app=edgewise --project "$PROJECT_ID"
+    ok "created the empty secret $RUNNER_SECRET_NAME in $REGION"
+  fi
+  run gcloud secrets add-iam-policy-binding "$RUNNER_SECRET_NAME" \
+    --member="serviceAccount:$VM_SA_EMAIL" --role=roles/secretmanager.secretAccessor \
+    --project "$PROJECT_ID" --condition=None >/dev/null
+  ok "the VM's account may read $RUNNER_SECRET_NAME"
+  info "MANI: make the token with  claude setup-token  and put it in with  ./ops.sh claude-token  (hidden prompt)"
+fi
+info "The account may read these secrets and nothing else in the project."
 
 # ---------------------------------------------------------------------------------------------------
 step "7. Who may log in"
@@ -272,3 +297,11 @@ The cloud side is ready. What is left, in order (see README.md):
         ./ops.sh secret     only when the race needs its API key
 
 EOF
+if [[ "$RUNNER" == on ]]; then
+  cat >&2 <<'EOF'
+  MANI  claude setup-token      on the laptop: a browser sign-in, then it prints a long-lived token
+        ./ops.sh claude-token   paste that token at the hidden prompt; the compare runner goes live
+        ./ops.sh runner check   everything it needs, in one list
+
+EOF
+fi
