@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import shutil
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -20,9 +20,11 @@ from edgewise.audit import read_receipts
 from edgewise.bench.arm_attached import PreBriefedArm, attach
 from edgewise.bench.arm_edgewise_v2 import CREW_SCOPE
 from edgewise.bench.v2 import load_questions
-from edgewise.embed import PINNED
+from edgewise.embed import PINNED, Embedder, HashEmbedder
+from edgewise.runner import attach as attach_module
 from edgewise.runner.attach import (
     SETTINGS,
+    WARM_TEXT,
     Attached,
     BriefError,
     EngineBriefer,
@@ -39,6 +41,8 @@ from tests.conftest import ROOT
 
 DEV = ROOT / "bench" / "v2" / "questions-dev.toml"
 QUESTION = "Which tickets is QRY-49 blocked by?"
+# A question with no id in it, which the brief finds by meaning (the site's first suggestion).
+WORDS = "Which docs are referenced by the report template ticket that breaks on slow networks?"
 BGE = "BAAI/bge-small-en-v1.5"
 
 
@@ -148,6 +152,54 @@ def test_the_two_times_come_from_the_clock(
     cfg, prepared = runner_side
     attached = _brief(cfg, prepared, _run_home(tmp_path))  # clock reads 1.0, 1.5, 1.75
     assert (attached.open_ms, attached.brief_ms) == (500, 250)
+
+
+class Watched:
+    """The run's real embedder, noting how many clock reads came before each text it embeds."""
+
+    def __init__(self, inner: Embedder, clock: Ticks, seen: list[tuple[int, str]]) -> None:
+        self.inner, self.clock, self.seen = inner, clock, seen
+        self.model_name, self.dimensions = inner.model_name, inner.dimensions
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        return self.inner.embed_passages(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        self.seen.append((3 - len(self.clock.times), text))
+        return self.inner.embed_query(text)
+
+
+def test_the_model_loads_in_startup_and_only_the_question_is_on_the_clock(
+    runner_side: tuple[RunnerConfig, Prepared], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A model loads on its first text. The run's new model is given a fixed one before the clock's second
+    read (opened), so its load is startup, as arm P's was; the brief's own texts come after it."""
+    cfg, prepared = runner_side
+    clock = Ticks(1.0, 1.5, 1.75)
+    seen: list[tuple[int, str]] = []
+    real = attach_module.embedder
+    monkeypatch.setattr(attach_module, "embedder", lambda c, m, d: Watched(real(c, m, d), clock, seen))
+    home = _run_home(tmp_path)
+    grant = issue_grant(cfg, prepared.scoped_store, home)
+    attached = EngineBriefer()(cfg, prepared.scoped_store, grant, home, WORDS, clock)
+    assert seen[0] == (1, WARM_TEXT)  # after "started", before "opened"
+    assert len(seen) > 1  # the brief embedded texts of its own
+    assert all(reads == 2 for reads, _ in seen[1:])  # all of them on the clock
+    assert (attached.open_ms, attached.brief_ms) == (500, 250)
+
+
+def test_a_model_that_cannot_load_is_refused(
+    runner_side: tuple[RunnerConfig, Prepared], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, prepared = runner_side
+
+    class Broken(HashEmbedder):
+        def embed_query(self, text: str) -> list[float]:
+            raise OSError("the weights are unreadable")
+
+    monkeypatch.setattr(attach_module, "embedder", lambda c, m, d: Broken(d))
+    with pytest.raises(BriefError, match="could not be loaded"):
+        _brief(cfg, prepared, _run_home(tmp_path))
 
 
 def test_the_settings_are_the_scoped_server_s(

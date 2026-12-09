@@ -11,9 +11,10 @@ bench's prompt and no tool, so it answers in one turn. The runner does the same 
          opened on the scoped copy as ``edgewise serve`` opened it for this side before: the same store,
          grant, home and profile settings (path memory off; of the environment, only the model cache
          the server was given), following the sync. Its embedding model is a new instance for each run, read
-         offline from the runner's model cache. Not on the clock: arm P's arm was built before its clock
-         started, as the server opened its walker before Claude Code's session was ready. It is counted
-         in the side's ``startup_ms``.
+         offline from the runner's model cache and loaded here, so its load is not on the clock either.
+         Not on the clock: arm P's arm was built, its model loaded, before its clock started, as the server
+         opened its walker before Claude Code's session was ready. It is counted in the side's
+         ``startup_ms``.
   brief  ``brief`` for the question as a new question, rendered and attached. On the side's clock, as
          its first step (``pre``): arm P's clock covered exactly this.
   close  the walker is closed. Nothing of a run stays in the runner; the next run opens its own.
@@ -130,6 +131,16 @@ def embedder(cfg: RunnerConfig, model: str, dimensions: int) -> Embedder:
     return FastEmbedder(model, dimensions, cache_dir=cfg.model_cache)
 
 
+def loaded(cfg: RunnerConfig, model: str, dimensions: int) -> Embedder:
+    """``embedder`` with its model loaded now (a model loads on its first text, so a fixed one is given)."""
+    emb = embedder(cfg, model, dimensions)
+    try:
+        emb.embed_query(WARM_TEXT)
+    except Exception as e:
+        raise BriefError("The embedding model could not be loaded.") from e
+    return emb
+
+
 def _ms(seconds: float) -> int:
     return max(0, round(seconds * 1000))
 
@@ -159,7 +170,7 @@ class EngineBriefer:
         are imported once per process, and that import never lands on a visitor's clock; a model that
         cannot load keeps the runner from going live. Nothing is kept but the model's name."""
         model, dims = self.model_of(store)
-        embedder(cfg, model, dims).embed_query(WARM_TEXT)
+        loaded(cfg, model, dims)
 
     def __call__(
         self,
@@ -181,7 +192,7 @@ class EngineBriefer:
                 store,
                 grant=g,
                 home=h,
-                embedder=embedder(cfg, model, dims),
+                embedder=loaded(cfg, model, dims),  # loaded in startup, not on the side's clock
                 settings=settings,
                 follow_sync=True,
             )
