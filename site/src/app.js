@@ -2346,6 +2346,8 @@ const BRIEF = {
   items: 4, priv: 0, tokens: 86,
 };
 const CHAT = { pending: null };
+// Ask's question history (histRead and the rest, after the recorded runs): declared here, before the first route.
+const HIST = { KEY: 'edgewise-ask-history', MAX: 20, list: [] };
 
 function answerHtml() {
   const B = BRIEF;
@@ -2360,9 +2362,11 @@ function answerHtml() {
 }
 
 
-function sendQuestion(text) {
+// again: reopened from the history, so it keeps its place there
+function sendQuestion(text, again) {
   askWithoutEnd();
   writeSettle();
+  if (!again) histAdd(text);
   askSend(text);
 }
 
@@ -2373,10 +2377,12 @@ function chatTick(t) {
 }
 
 function newChat() {
+  histOpen(false);
   askWithoutEnd();
   WRITE.writing = null;
   askNew();
 }
+function askHasChat() { return !!$('#chat-log > li:not(#chat-empty)'); }
 
 function buildChat() {
   $('#sky-form').addEventListener('submit', (e) => {
@@ -2389,6 +2395,7 @@ function buildChat() {
   $('#how-toggle').addEventListener('click', () => { location.hash = route.compare ? '#ask' : '#ask/compare'; });
   askBuild();
   askRunBuild();
+  histBoot();
 }
 
 // "Compare": the map gives way to the two links side by side. With a question asked, the run
@@ -3275,6 +3282,9 @@ function go() {
   else { cancelAnimationFrame(LAND.raf); landed(); }
   if (route.view === 'how') { showRead(); if (was !== 'how' && !crawlSeen() && !reduced()) startCrawl(); }
   else stopCrawl();
+  if (route.view !== 'ask') histOpen(false);
+  // Ask opens on a new chat whenever it is entered from another page; Compare keeps what it shows
+  if (route.view === 'ask' && was !== 'ask' && !route.compare && askHasChat()) newChat();
   if (route.view === 'ask') {
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
@@ -3859,6 +3869,69 @@ function askBuild() {
     const b = e.target.closest('[data-run]');
     if (b) sendQuestion(askRuns().find((r) => r.id === b.dataset.run).q);
   });
+}
+
+/* Question history: the questions asked in this browser, newest first. They are kept in localStorage
+   only, and nothing is sent anywhere; every read and write is guarded, and with storage off the list
+   lasts as long as the page. Choosing one opens it again in a new chat, its answer and walk replayed.
+   The button sits beside the plus and shows once there is something to list. */
+function histRead() {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIST.KEY) || '[]');
+    if (Array.isArray(v)) HIST.list = v.filter((x) => x && typeof x.q === 'string' && x.q.trim() && Number.isFinite(x.at)).slice(0, HIST.MAX);
+  } catch { /* storage off or unreadable: the page's own list */ }
+  return HIST.list;
+}
+function histWrite(list) {
+  HIST.list = list;
+  try {
+    if (list.length) localStorage.setItem(HIST.KEY, JSON.stringify(list));
+    else localStorage.removeItem(HIST.KEY);
+  } catch { /* storage off or full: kept for this page only */ }
+  histSync();
+}
+function histAdd(text) {
+  const q = text.trim();
+  if (q) histWrite([{ q, at: Date.now() }, ...histRead().filter((x) => x.q !== q)].slice(0, HIST.MAX));
+}
+function histWhen(at) {
+  const s = (Date.now() - at) / 1000;
+  if (s < 60) return 'Just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+}
+function histOpen(open, focusFirst) {
+  const pop = $('#chat-hist-pop'), btn = $('#chat-hist');
+  if (!pop || pop.hidden === !open) return;
+  if (open) $('#chat-hist-list').innerHTML = histRead().map((x) => `<li><button type="button" data-q="${esc(x.q)}"><span class="hq">${esc(x.q)}</span><span class="ht">${histWhen(x.at)}</span></button></li>`).join('');
+  pop.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open && focusFirst) $('#chat-hist-list button').focus();
+}
+function histSync() {
+  const none = !histRead().length;
+  $('#chat-hist').hidden = none;
+  if (none) histOpen(false);
+}
+function histBoot() {
+  const btn = $('#chat-hist'), pop = $('#chat-hist-pop');
+  btn.addEventListener('click', () => histOpen(pop.hidden, false));
+  btn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); histOpen(true, true); } });
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (b) { const text = b.dataset.q; newChat(); sendQuestion(text, true); return; }
+    if (e.target.closest('#chat-hist-clear')) { histWrite([]); $('#sky-input').focus({ preventScroll: true }); }
+  });
+  pop.addEventListener('keydown', (e) => {
+    const items = $$('button', pop), k = items.indexOf(document.activeElement);
+    const to = { ArrowDown: k + 1, ArrowUp: k - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined && k >= 0) { e.preventDefault(); items[(to + items.length) % items.length].focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!pop.hidden && !e.target.closest('.chat-tools')) histOpen(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { histOpen(false); btn.focus(); } });
+  pop.addEventListener('focusout', (e) => { if (!pop.hidden && e.relatedTarget && !e.relatedTarget.closest('.chat-tools')) histOpen(false); });
+  histSync();
 }
 
 /* Connect (#settings): three steps and one agent dropdown =========================================

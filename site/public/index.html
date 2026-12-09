@@ -1120,14 +1120,30 @@ details.more > .code { margin-top: 8px; }
   .ask-view .chat-ask { background: rgb(16,19,34); }
   .ask-view .chat-ask::before { background: linear-gradient(to bottom, transparent, var(--sky) 30px); }
 }
-/* "New question": a plain plus, named for screen readers, with its name as a tooltip on
-   hover and on keyboard focus */
-.chat-new { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -2px -4px 0 0; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; transition: color .2s, background .2s, box-shadow .2s; }
-.chat-new svg { width: 20px; height: 20px; }
-.chat-new:hover { color: var(--text); background: var(--scoped-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scoped) 50%, transparent); }
-.chat-new::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 6; padding: 6px 9px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2), 0 10px 24px -12px rgba(0,0,0,.6); color: var(--text); font: 500 12px/1 var(--sans); white-space: nowrap; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity .16s, transform .16s; }
-.chat-new:hover::after, .chat-new:focus-visible::after { opacity: 1; transform: none; transition-delay: .25s; }
-.chat-new:focus-visible::after { transition-delay: 0s; }
+/* The chat's tools, "Question history" and "New question": plain icons, named for screen readers, with
+   the name as a tooltip on hover and on keyboard focus */
+.chat-tools { position: relative; flex: none; display: flex; gap: 2px; margin: -2px -4px 0 0; }
+.chat-tools:not(:has(> .chat-tool:not([hidden]))) { display: none; }   /* nothing to show: no room taken */
+.chat-tool { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; transition: color .2s, background .2s, box-shadow .2s; }
+.chat-tool svg { width: 20px; height: 20px; }
+.chat-tool:hover, .chat-tool[aria-expanded=true] { color: var(--text); background: var(--scoped-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scoped) 50%, transparent); }
+.chat-tool::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 6; padding: 6px 9px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2), 0 10px 24px -12px rgba(0,0,0,.6); color: var(--text); font: 500 12px/1 var(--sans); white-space: nowrap; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity .16s, transform .16s; }
+.chat-tool:hover::after, .chat-tool:focus-visible::after { opacity: 1; transform: none; transition-delay: .25s; }
+.chat-tool:focus-visible::after { transition-delay: 0s; }
+.chat-tool[aria-expanded=true]::after { display: none; }
+/* Question history: the questions asked in this browser, newest first, on the night like Crew's menu */
+.chat-head { position: relative; z-index: 3; }   /* the list lies over the chat below it */
+.chat-hist-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(340px, calc(100 * var(--vw) - 32px)); padding: 6px; border-radius: 16px; background: rgb(10,12,22); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12), 0 18px 44px rgba(0,0,0,.55); }
+.chat-hist-h { margin: 0; padding: 8px 12px 6px; font: 500 12.5px/1.3 var(--sans); color: rgba(156,161,178,.78); }
+.chat-hist-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: min(calc(52 * var(--vh)), 380px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.18) transparent; }
+.chat-hist-list button { display: grid; gap: 3px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--sky-ink); font: 500 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
+.chat-hist-list .hq { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-hist-list .ht { font-size: 12px; font-weight: 400; color: rgba(156,161,178,.78); }
+.chat-hist-list button:hover, .chat-hist-list button:focus-visible { background: rgba(167,178,255,.1); }
+.chat-hist-clear { display: block; width: 100%; margin-top: 6px; padding: 10px 12px 8px; border: 0; border-top: 1px solid rgba(238,240,246,.08); border-radius: 0 0 10px 10px; background: none; color: rgba(156,161,178,.9); font: 500 13px/1.3 var(--sans); text-align: left; cursor: pointer; transition: color .2s; }
+.chat-hist-clear:hover, .chat-hist-clear:focus-visible { color: var(--sky-ink); }
+.chat-hist-list button:focus-visible, .chat-hist-clear:focus-visible { outline: 2px solid var(--sky-region); outline-offset: -2px; }
+@media (pointer: coarse) { .chat-hist-list button, .chat-hist-clear { min-height: 44px; } }
 /* On the way from the landing, the sky folds aside into the map while the chat
    rises in on the left, as its own layer */
 @media (prefers-reduced-motion: no-preference) {
@@ -1549,7 +1565,15 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
             <h1 class="chat-title" id="chat-title">Ask your Edgewise</h1>
             <p class="chat-sub"><span class="dot-live"></span><span>edgewise-scoped</span><span class="faint">the crew’s region, never Leadership</span></p>
           </div>
-          <button class="chat-new" id="chat-new" type="button" aria-label="New question" data-tip="New question" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <div class="chat-tools">
+            <button class="chat-tool" id="chat-hist" type="button" aria-label="Question history" data-tip="Question history" aria-expanded="false" aria-controls="chat-hist-pop" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 1.8"/></svg></button>
+            <button class="chat-tool chat-new" id="chat-new" type="button" aria-label="New question" data-tip="New question" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div class="chat-hist-pop" id="chat-hist-pop" hidden>
+              <p class="chat-hist-h" id="chat-hist-h">Asked in this browser</p>
+              <ul class="chat-hist-list" id="chat-hist-list" aria-labelledby="chat-hist-h"></ul>
+              <button class="chat-hist-clear" id="chat-hist-clear" type="button">Clear history</button>
+            </div>
+          </div>
         </div>
         <ol class="chat-log" id="chat-log" aria-live="polite">
           <li class="chat-empty" id="chat-empty">
@@ -3982,6 +4006,8 @@ const BRIEF = {
   items: 4, priv: 0, tokens: 86,
 };
 const CHAT = { pending: null };
+// Ask's question history (histRead and the rest, after the recorded runs): declared here, before the first route.
+const HIST = { KEY: 'edgewise-ask-history', MAX: 20, list: [] };
 
 function answerHtml() {
   const B = BRIEF;
@@ -3996,9 +4022,11 @@ function answerHtml() {
 }
 
 
-function sendQuestion(text) {
+// again: reopened from the history, so it keeps its place there
+function sendQuestion(text, again) {
   askWithoutEnd();
   writeSettle();
+  if (!again) histAdd(text);
   askSend(text);
 }
 
@@ -4009,10 +4037,12 @@ function chatTick(t) {
 }
 
 function newChat() {
+  histOpen(false);
   askWithoutEnd();
   WRITE.writing = null;
   askNew();
 }
+function askHasChat() { return !!$('#chat-log > li:not(#chat-empty)'); }
 
 function buildChat() {
   $('#sky-form').addEventListener('submit', (e) => {
@@ -4025,6 +4055,7 @@ function buildChat() {
   $('#how-toggle').addEventListener('click', () => { location.hash = route.compare ? '#ask' : '#ask/compare'; });
   askBuild();
   askRunBuild();
+  histBoot();
 }
 
 // "Compare": the map gives way to the two links side by side. With a question asked, the run
@@ -4911,6 +4942,9 @@ function go() {
   else { cancelAnimationFrame(LAND.raf); landed(); }
   if (route.view === 'how') { showRead(); if (was !== 'how' && !crawlSeen() && !reduced()) startCrawl(); }
   else stopCrawl();
+  if (route.view !== 'ask') histOpen(false);
+  // Ask opens on a new chat whenever it is entered from another page; Compare keeps what it shows
+  if (route.view === 'ask' && was !== 'ask' && !route.compare && askHasChat()) newChat();
   if (route.view === 'ask') {
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
@@ -5495,6 +5529,69 @@ function askBuild() {
     const b = e.target.closest('[data-run]');
     if (b) sendQuestion(askRuns().find((r) => r.id === b.dataset.run).q);
   });
+}
+
+/* Question history: the questions asked in this browser, newest first. They are kept in localStorage
+   only, and nothing is sent anywhere; every read and write is guarded, and with storage off the list
+   lasts as long as the page. Choosing one opens it again in a new chat, its answer and walk replayed.
+   The button sits beside the plus and shows once there is something to list. */
+function histRead() {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIST.KEY) || '[]');
+    if (Array.isArray(v)) HIST.list = v.filter((x) => x && typeof x.q === 'string' && x.q.trim() && Number.isFinite(x.at)).slice(0, HIST.MAX);
+  } catch { /* storage off or unreadable: the page's own list */ }
+  return HIST.list;
+}
+function histWrite(list) {
+  HIST.list = list;
+  try {
+    if (list.length) localStorage.setItem(HIST.KEY, JSON.stringify(list));
+    else localStorage.removeItem(HIST.KEY);
+  } catch { /* storage off or full: kept for this page only */ }
+  histSync();
+}
+function histAdd(text) {
+  const q = text.trim();
+  if (q) histWrite([{ q, at: Date.now() }, ...histRead().filter((x) => x.q !== q)].slice(0, HIST.MAX));
+}
+function histWhen(at) {
+  const s = (Date.now() - at) / 1000;
+  if (s < 60) return 'Just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+}
+function histOpen(open, focusFirst) {
+  const pop = $('#chat-hist-pop'), btn = $('#chat-hist');
+  if (!pop || pop.hidden === !open) return;
+  if (open) $('#chat-hist-list').innerHTML = histRead().map((x) => `<li><button type="button" data-q="${esc(x.q)}"><span class="hq">${esc(x.q)}</span><span class="ht">${histWhen(x.at)}</span></button></li>`).join('');
+  pop.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open && focusFirst) $('#chat-hist-list button').focus();
+}
+function histSync() {
+  const none = !histRead().length;
+  $('#chat-hist').hidden = none;
+  if (none) histOpen(false);
+}
+function histBoot() {
+  const btn = $('#chat-hist'), pop = $('#chat-hist-pop');
+  btn.addEventListener('click', () => histOpen(pop.hidden, false));
+  btn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); histOpen(true, true); } });
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (b) { const text = b.dataset.q; newChat(); sendQuestion(text, true); return; }
+    if (e.target.closest('#chat-hist-clear')) { histWrite([]); $('#sky-input').focus({ preventScroll: true }); }
+  });
+  pop.addEventListener('keydown', (e) => {
+    const items = $$('button', pop), k = items.indexOf(document.activeElement);
+    const to = { ArrowDown: k + 1, ArrowUp: k - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined && k >= 0) { e.preventDefault(); items[(to + items.length) % items.length].focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!pop.hidden && !e.target.closest('.chat-tools')) histOpen(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { histOpen(false); btn.focus(); } });
+  pop.addEventListener('focusout', (e) => { if (!pop.hidden && e.relatedTarget && !e.relatedTarget.closest('.chat-tools')) histOpen(false); });
+  histSync();
 }
 
 /* Connect (#settings): three steps and one agent dropdown =========================================
