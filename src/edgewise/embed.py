@@ -66,9 +66,11 @@ def other_ways() -> str:
     )
 
 
-# Seconds the Hub may take to answer its first question (is the pinned commit there?) before the second
-# route is tried. On a network that accepts a connection and never answers, the Hub client's own calls
-# wait without limit; this one is bounded through the Hub's own per-call timeout argument.
+# Seconds each of the two first questions to the Hub may take (where are the weights? then, from the host
+# it names, their first byte) before the second route is tried. Measured without them: a Hub that accepts
+# a connection and never answers held the download past 400 s, and a storage host that refuses held it
+# 270 s, both past the first run's 180 s. These two calls are bounded through the Hub client's own
+# per-call timeout argument; nothing is set for the rest of the process.
 HUB_TIMEOUT_SECONDS = 10.0
 
 log = logging.getLogger(__name__)
@@ -157,6 +159,8 @@ def pinned_files(pin: ModelPin, cache_dir: Path) -> Path:
     folder = pin.folder(cache_dir)
     if not all((folder / name).is_file() for name in pin.files):
         try:
+            if pin.file_pins:
+                _ask_hub(pin)
             folder = _from_hub(pin, cache_dir)
         except ModelMismatch:
             raise
@@ -174,12 +178,35 @@ def pinned_files(pin: ModelPin, cache_dir: Path) -> Path:
     return folder
 
 
-def _from_hub(pin: ModelPin, cache_dir: Path) -> Path:
-    from huggingface_hub import HfApi, snapshot_download
+class StorageUnreachable(RuntimeError):
+    """huggingface.co answered, but the host it sends the weights' bytes to did not."""
 
-    if pin.file_pins:
-        # Ask first, with a limit, so a Hub that never answers costs seconds before the second route.
-        HfApi().model_info(pin.repo, revision=pin.revision, timeout=HUB_TIMEOUT_SECONDS)
+
+def _ask_hub(pin: ModelPin) -> None:
+    """Ask the Hub where the pinned weights are, then ask that host for their first byte, each with
+    ``HUB_TIMEOUT_SECONDS``. Raises if either does not answer. The Hub client's own download retries a
+    storage host that refuses or never answers for minutes, longer than the whole first run may take."""
+    from urllib.parse import urlsplit
+
+    from huggingface_hub import get_hf_file_metadata, get_session, hf_hub_url
+
+    url = hf_hub_url(pin.repo, pin.weights, revision=pin.revision)
+    meta = get_hf_file_metadata(url, timeout=HUB_TIMEOUT_SECONDS)
+    storage = urlsplit(meta.location).hostname
+    if not storage or storage == urlsplit(url).hostname:
+        return
+    try:
+        with get_session().stream(
+            "GET", meta.location, headers={"Range": "bytes=0-0"}, timeout=HUB_TIMEOUT_SECONDS
+        ) as answer:
+            answer.raise_for_status()
+    except Exception as e:  # the Hub client's HTTP library raises many kinds
+        raise StorageUnreachable(f"its storage host {storage} failed with {_reason(e)}") from e
+
+
+def _from_hub(pin: ModelPin, cache_dir: Path) -> Path:
+    from huggingface_hub import snapshot_download
+
     folder = Path(
         snapshot_download(
             repo_id=pin.repo, revision=pin.revision, cache_dir=str(cache_dir), allow_patterns=pin.files
@@ -206,6 +233,8 @@ def _reason(error: BaseException) -> str:
     """An error in a few words: its kind and its first line."""
     lines = str(error).strip().splitlines()
     first = lines[0].removeprefix("Got: ").rstrip(".") if lines else ""
+    if isinstance(error, StorageUnreachable):
+        return first
     return f"{type(error).__name__}: {first}"[:160] if first else type(error).__name__
 
 
@@ -234,6 +263,14 @@ def _from_mirror(pin: ModelPin, cache_dir: Path, hub_error: Exception) -> Path:
     try:
         fetch_pinned(base, pin.file_pins, folder)
     except MirrorError as e:
+        if isinstance(hub_error, StorageUnreachable):
+            # The probe tried one storage host; the Hub client may still reach the others it uses.
+            try:
+                return _from_hub(pin, cache_dir)
+            except ModelMismatch:
+                raise
+            except Exception as last:  # the Hub client raises many kinds when it cannot fetch
+                hub = f"{hub}, and its download then failed with {_reason(last)}"
         if override:
             second = (
                 f"The mirror in {MIRROR_ENV} ({base}) failed too: {e} To fix it, let this machine reach "

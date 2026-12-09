@@ -139,7 +139,7 @@ def hub_down(monkeypatch: pytest.MonkeyPatch) -> Hub:
     import huggingface_hub
 
     hub = Hub()
-    monkeypatch.setattr(huggingface_hub.HfApi, "model_info", hub.refuse)
+    monkeypatch.setattr(huggingface_hub, "get_hf_file_metadata", hub.refuse)
     monkeypatch.setattr(huggingface_hub, "snapshot_download", hub.refuse)
     return hub
 
@@ -317,19 +317,83 @@ def test_the_hub_is_asked_first_with_a_limit(cache: Path, monkeypatch: pytest.Mo
     """A Hub that accepts a connection and never answers costs ``HUB_TIMEOUT_SECONDS``, not the run."""
     import huggingface_hub
 
-    asked: list[dict[str, object]] = []
+    asked: list[tuple[str, object]] = []
 
-    def model_info(self: object, repo_id: str, **kwargs: object) -> None:
-        asked.append({"repo_id": repo_id, **kwargs})
+    def metadata(url: str, timeout: object) -> None:
+        asked.append((url, timeout))
         raise httpx.ReadTimeout("timed out")
 
-    monkeypatch.setattr(huggingface_hub.HfApi, "model_info", model_info)
+    monkeypatch.setattr(huggingface_hub, "get_hf_file_metadata", metadata)
     monkeypatch.setattr(huggingface_hub, "snapshot_download", pytest.fail)
     monkeypatch.setitem(PINNED, MODEL, dataclasses.replace(PIN, mirror=_dead_url()))
     with pytest.raises(EmbedderUnavailable, match="The Hugging Face Hub failed: ReadTimeout: timed out"):
         FastEmbedder().embed_query("x")
-    assert asked == [{"repo_id": PIN.repo, "revision": PIN.revision, "timeout": embed.HUB_TIMEOUT_SECONDS}]
+    url = f"https://huggingface.co/{PIN.repo}/resolve/{PIN.revision}/{PIN.weights}"
+    assert asked == [(url, embed.HUB_TIMEOUT_SECONDS)]
     assert embed.HUB_TIMEOUT_SECONDS <= 30
+
+
+class _Meta:
+    def __init__(self, location: str) -> None:
+        self.location = location
+
+
+@pytest.mark.model
+@pytest.mark.skipif(not _model_cached(), reason="the local embedding model is not downloaded yet")
+def test_a_hub_whose_storage_host_refuses_falls_back_at_once(
+    cache: Path, mirror: Mirror, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """huggingface.co answers, but the host it sends the bytes to does not. The Hub client would retry
+    that for minutes; the first byte, asked with a limit, shows it in one request."""
+    import huggingface_hub
+
+    storage = Mirror(Path("/nonexistent"))  # answers every request with 404
+    threading.Thread(target=storage.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+    try:
+        monkeypatch.setattr(
+            huggingface_hub, "get_hf_file_metadata", lambda url, timeout: _Meta(f"{storage.url}/weights")
+        )
+        monkeypatch.setattr(huggingface_hub, "snapshot_download", pytest.fail)
+        monkeypatch.setenv(MIRROR_ENV, mirror.url)
+        said: list[str] = []
+        assert firstrun.fetch_model(MODEL, 384, said.append, timeout=120)
+    finally:
+        storage.shutdown()
+        storage.server_close()
+    assert storage.asked == ["weights"]
+    assert said[1].startswith(
+        "The Hugging Face Hub did not answer (its storage host 127.0.0.1 failed with HTTPStatusError: "
+        "Client error '404 Not Found'"
+    )
+    assert firstrun.model_on_disk()
+
+
+def test_when_the_storage_probe_and_the_mirror_both_fail_the_hub_still_gets_its_try(
+    cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The probe tries one storage host; the Hub client may reach others. So with the mirror down too,
+    the Hub's own download still runs, and its failure is in the message."""
+    import huggingface_hub
+
+    def refused(url: str, timeout: object) -> _Meta:
+        return _Meta(_dead_url() + "/weights")
+
+    tried: list[str] = []
+
+    def snapshot(**kwargs: object) -> str:
+        tried.append(str(kwargs["repo_id"]))
+        raise OSError("storage refused")
+
+    monkeypatch.setattr(huggingface_hub, "get_hf_file_metadata", refused)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot)
+    monkeypatch.setitem(PINNED, MODEL, dataclasses.replace(PIN, mirror=_dead_url()))
+    with pytest.raises(EmbedderUnavailable) as caught:
+        FastEmbedder().embed_query("x")
+    assert tried == [PIN.repo]
+    message = str(caught.value)
+    assert "The Hugging Face Hub failed: its storage host 127.0.0.1 failed with ConnectError" in message
+    assert "and its download then failed with OSError: storage refused." in message
+    assert "The GitHub release failed too" in message
 
 
 # The fetch itself, on tiny files ---------------------------------------------------------------------------
