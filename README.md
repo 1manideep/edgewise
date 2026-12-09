@@ -431,7 +431,7 @@ G attaches A's search and top five reads before the only turn: P's control. Comp
 
 On one cloud machine, Edgewise served three stores of about a million items each (world v2 grown, a Stack Exchange dump, OpenAlex): a repeat keyword search in 67 ms (72 s before) and the 1.2-million-member Stack Exchange region written in 397 s. Relate computes and stores the region, and briefs read tiles, small Relate stores of up to 256 members; Edgewise's code maps members to tiles, plans the brief and scores keywords. Only world v2's accuracy was measured. [Every number, and what is still slow](docs/results.md#at-a-million-items).
 
-One Relate limit showed up on the way: one id past 65,536, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s. Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)), and the cause and a fix are filed upstream as [relate#1518](https://github.com/relatedb/relate/issues/1518).
+One Relate limit showed up on the way: one id past 65,536, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s. The cause and a fix were filed upstream as [relate#1518](https://github.com/relatedb/relate/issues/1518), and Relate merged a fix the same day in [relate#1525](https://github.com/relatedb/relate/pull/1525). Until a Relate release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
 
 ## Questions you may have
 

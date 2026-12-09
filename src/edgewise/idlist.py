@@ -7,7 +7,9 @@ took 3.2 s for the same rows, so 2,000 is the size to use, well under the cliff 
 the per-statement cost shows. The cause is in Relate's executor: ``membership_index.rs`` indexes an
 ``IN`` list only up to 65,536 elements and 1 MiB of string bytes, and scans it linearly past either
 cap, so longer ids hit the cliff sooner (52,429 ids of 20 bytes). Pieces of 2,000 stay far under
-both. Filed with a fix as https://github.com/relatedb/relate/issues/1518 (0.06 s to 8 s on 1.6.0).
+both. Filed with a fix as https://github.com/relatedb/relate/issues/1518 (0.06 s to 8 s on 1.6.0);
+fixed upstream in https://github.com/relatedb/relate/pull/1525 (merged Dec 9, 2026, after 1.6.0). Keep
+the pieces until a Relate release with that fix is the minimum Edgewise supports.
 
 Every statement in this package that puts a list of ids in ``IN $ids`` goes through ``run_chunked``
 (or loops over ``chunks``), unless its list is bounded by something small; ``tests/test_id_lists.py``
