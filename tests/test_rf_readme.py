@@ -317,8 +317,13 @@ def test_the_readme_follows_the_organisers_template_order() -> None:
     ]
     assert order == sorted(order)
     assert "#crew-org-chart-enforced" in FOR_JUDGES
-    for criterion in ("Relate and connected context (30)", "Functionality and completeness (25)",
-                      "Usefulness (20)", "Documentation and reproducibility (15)", "Creativity (10)"):
+    for criterion in (
+        "Relate and connected context (30)",
+        "Functionality and completeness (25)",
+        "Usefulness (20)",
+        "Documentation and reproducibility (15)",
+        "Creativity (10)",
+    ):
         assert f"| {criterion} | " in FOR_JUDGES
 
 

@@ -136,7 +136,7 @@ The first run downloads the local embedding model (64 MB, once), builds the demo
 
 ```text
   checking the graph against the digest the repository records...
-Built world v2 in 28s: data/demo-v2.rl, 47 MB. From now on it starts at once.
+Built world v2 in 26s: data/demo-v2.rl, 119 MB. From now on it starts at once.
 Two demo agents walked 6 questions in 8s (first run only).
 Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
 Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:7470  (Ctrl+C to stop)
@@ -145,7 +145,7 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
   MCP, scoped  http://127.0.0.1:7470/mcp/scoped
 ```
 
-From a fresh clone, the four lines took 1 min 08 s on an Apple M2 laptop; later starts take about 5 s ([every phase](docs/setup.md#how-long-the-first-run-takes)). `/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo`.
+If a Relate 1.5.0 CLI is on your PATH, the build first compacts the file to 47 MB with `relate clone` (`pip install` does not bring one). From a fresh clone, the four lines took 1 min 08 s on an Apple M2 laptop; later starts take about 5 s ([every phase](docs/setup.md#how-long-the-first-run-takes)). `/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo`.
 
 ### 2. No model: the two links, side by side
 
@@ -225,7 +225,7 @@ edgewise bench report-v2 bench/results/my-pilot
 
 | Path | What it holds | Size | Where it comes from |
 |---|---|---|---|
-| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | about 47 MB | Built by your first `edgewise demo`, refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
+| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | about 119 MB, or 47 MB when a Relate 1.5.0 CLI compacted it | Built by your first `edgewise demo`, refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
 | [`demo-v2.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) | The same store, prebuilt, for the site | 119,414,784 bytes, SHA-256 `0d7087f4cc5e50c58f0ef45bbd4b62df787a23250a0a400969d75dd2defb65ca` | The GitHub release `demo-data-v2` |
 | `data/demo-v2-graph/` | World v2 as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
 | `data/demo.rl` | World v1 (285 nodes), the first bench's store, with the regions of the committed scopes | 11.2 MB | In the repository; `data/demo-graph/` is its Markdown (286 files) |

@@ -123,7 +123,7 @@ Evidence from the team's graph for this question (A -TYPE-> B: A links to B):
 QRY-49 (Ticket: Report filter loses the column order) <-FIXES- 5c28098788 (Commit: Refactor report filter handling (QRY-181, QRY-49))
 ```
 
-The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). A grant lasts 8 hours unless you set `--ttl`, and the hook adds nothing once the grant has ended. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`. (`edgewise install claude-code` writes it to `.claude/settings.local.json` instead, which is yours alone and not checked in; Claude Code reads both.)
+The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). A grant lasts 8 hours unless you set `--ttl`, and the hook adds nothing once the grant has ended. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`. (`edgewise install claude-code` writes it to `.claude/settings.local.json` instead, Claude Code's file for your own settings in this project; Claude Code reads both.)
 
 ```json
 {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
