@@ -73,8 +73,8 @@ each says which run it is.
   `docs/specs/regions-and-protocol-v2.md`, `docs/specs/relay-and-hosted-demo.md`, `docs/DESIGN.md`,
   `docs/PLAN.md`.
 - **Engine docstrings**: `src/edgewise/ratchet.py`, `src/edgewise/settings.py`.
-- **Scripts and spikes**: `scripts/find_timing.py`, `scripts/regions_demo.py`, `spike/ledger_check.py`,
-  `spike/many_ais_regions.py` (now reads the shipped `scopes/v2` files), `spike/region_check.py`.
+- **Scripts and spikes**: `scripts/find_timing.py`, `scripts/regions_demo.py`, `docs/spike/ledger_check.py`,
+  `docs/spike/many_ais_regions.py` (now reads the shipped `scopes/v2` files), `docs/spike/region_check.py`.
 - **Tests** (Python): test_cli_life, test_clients, test_crew, test_crew_idlists, test_crew_props,
   test_export, test_firstrun_speed, test_forged_grants, test_grant_revoke, test_hosts, test_ledger,
   test_ledger_safety, test_lifecycle_core, test_lifecycle_precedence, test_pathmem, test_ratchet,
@@ -108,7 +108,7 @@ recorded runs) are unchanged and never held the old names.
 3. Screenshots of 17 routes at 1440 and 390, plus the Agents tabs and the narrowed state:
    `$S/names-shots/after/` (before: `$S/names-shots/before/`). No page error or console error.
 4. `ruff check` and `ruff format --check` on every changed Python file: no new findings
-   (`spike/many_ais_regions.py` keeps 8 older findings, down from 11; `spike/ledger_check.py` was never
+   (`docs/spike/many_ais_regions.py` keeps 8 older findings, down from 11; `docs/spike/ledger_check.py` was never
    formatted and is left as it was). Targeted pytest over every changed test file plus the tests that read
    the docs and README (44 files): 1,669 passed, 6 skipped. `node --test` on the UI tests: all pass.
 

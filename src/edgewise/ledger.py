@@ -16,7 +16,8 @@ created with ``line = p.line + 1`` of the entry whose hash is its ``prev_hash``;
 line is null and the node key refuses it. ``entry_hash`` and ``prev_hash`` are unique, so a repeated entry
 or a fork is refused too. A step's ``(walk, seq)`` is a node key, and ``seq`` is set only when the step
 before it in the same walk exists. ``STEP.ts`` is an integer (epoch milliseconds), required, the form the
-cookbook uses so steps sort in time. The forms are checked against relate-db by ``spike/ledger_check.py``.
+cookbook uses so steps sort in time. The forms are checked against relate-db
+by ``docs/spike/ledger_check.py``.
 
 ``Ref`` carries the node's label and project, worked out when the step is written, because a Cypher
 statement runs on one graph: the ledger cannot join the data store later. A node's project is its own key

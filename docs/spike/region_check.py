@@ -1,6 +1,6 @@
 """Regions check: the Cypher forms grants-as-regions rest on, run against relate-db 1.5.0.
 
-Run from the repo root: .venv/bin/python spike/region_check.py
+Run from the repo root: .venv/bin/python docs/spike/region_check.py
 Each line prints OK or ERR with the engine's message, then what the rows show. The graph is tiny and
 built so that every rule has a node that breaks it:
 
@@ -19,7 +19,7 @@ import shutil
 
 import relate
 
-PATH = "spike/region.rl"
+PATH = "docs/spike/region.rl"
 if os.path.exists(PATH):
     shutil.rmtree(PATH) if os.path.isdir(PATH) else os.remove(PATH)
 

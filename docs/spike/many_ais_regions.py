@@ -1,6 +1,6 @@
 """Many-AIs regions check: the four client regions of the one-memory demo, computed by the engine on world v2.
 
-Run from the repo root: .venv/bin/python spike/many_ais_regions.py
+Run from the repo root: .venv/bin/python docs/spike/many_ais_regions.py
 It rebuilds world v2 at seed 7 into a temporary store with the offline hashing embedder (regions never
 read vectors, and the graph digest skips them), checks the digest against the pinned one, then computes,
 with ``region.compute``, the regions of:

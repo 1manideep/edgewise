@@ -1,7 +1,7 @@
 import os, shutil, time, random
 import relate
 print("relate", getattr(relate, "__version__", "?"), [n for n in dir(relate) if not n.startswith("_")][:20])
-path = "spike/test.rl"
+path = "docs/spike/test.rl"
 if os.path.exists(path):
     shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
 db = relate.connect(path)
