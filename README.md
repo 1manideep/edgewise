@@ -115,7 +115,9 @@ MATCH (n:Ticket) SEARCH n IN (COMBINE (VECTOR INDEX vec_Ticket_title FOR $v LIMI
 
 A search over the whole store, joined to the region afterwards, would rank members among nodes the agent cannot see ([why, with the test](docs/relate.md#why-search-runs-on-the-region-index)).
 
-**One limit found and fixed upstream.** Past 65,536 ids, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s. The cause and a fix were filed as [relate#1518](https://github.com/relatedb/relate/issues/1518), and Relate merged a fix the same day in [relate#1525](https://github.com/relatedb/relate/pull/1525). Until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
+**One limit found and fixed upstream.** Past 65,536 ids, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s. The cause and a fix were filed as [relate#1518](https://github.com/relatedb/relate/issues/1518), and Relate merged a fix the same day in [relate#1525](https://github.com/relatedb/relate/pull/1525). It is not in Relate 1.6.0, so until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
+
+**Tested on Relate 1.6.0 on Dec 9.** Edgewise built two things around Relate 1.5.0, its own keyword postings and a level-by-level path search, and Relate 1.6.0 now does both natively. Credit to the Relate team. Under 1.6.0, all 120 briefs on world v2 are byte-identical to 1.5.0's. Three things differ, so Edgewise pins 1.5.0: the `hybrid-search` preview and `COMBINE` are gone, vector search is approximate by default, and a read-write open moves a store to a format 1.5.0 cannot read ([every check](docs/relate.md#tested-on-relate-160)).
 
 **Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but the server has one view for every client; a view per agent is an open request ([relate#860](https://github.com/relatedb/relate/issues/860)). Edgewise is that view, on the same file. Keyword scores, shortest paths and Neo4j's access controls: [docs/relate.md](docs/relate.md).
 
@@ -342,6 +344,7 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **Invented data.** Accuracy is measured on an invented graph; on real data (Relate's own repository) only the boundary was measured, with no model.
 - **Not measured:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The brief-in-prompt way's bars were checked by hand.
 - **A crew's other tools, model calls and spend are not metered.** Edgewise governs what each agent reads through its MCP tools: not a shell, a browser or a payment API, and it cannot stop an agent handed the `.rl` file itself. The crew example's walks are scripted calls, not model runs.
+- **Relate 1.5.0, not 1.6.0.** Under 1.6.0 the briefs are byte-identical, but the walker's `COMBINE` path does not run and 4 of the golden transcript's 72 `find` calls return one different item ([what differs](docs/relate.md#tested-on-relate-160)).
 - **The first search at a million items** builds and saves its index: about 4 minutes, once per region ([every number](docs/results.md#at-a-million-items)).
 - **The browser explorer** runs world v1 (285 nodes), has no meaning search, and its receipts are not signed.
 
