@@ -1,7 +1,7 @@
 """Checks the texts in docs/specs/one-memory-many-ais.md against the engine, so the spec cannot drift from
 what was measured.
 
-Run from the repo root: .venv/bin/python spike/many_ais_spec_check.py
+Run from the repo root: .venv/bin/python docs/spike/many_ais_spec_check.py
 It reads the spec itself and:
 
   1. compiles the four client scopes of appendix B exactly as written there, and checks each region's

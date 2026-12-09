@@ -1,6 +1,6 @@
 """Many-AIs check: the Relate facts the shared memory's write path rests on, run against relate-db 1.5.0.
 
-Run from the repo root: .venv/bin/python spike/many_ais_check.py
+Run from the repo root: .venv/bin/python docs/spike/many_ais_check.py
 Every store lives in a fresh temporary folder that is removed at the end. Each line prints OK or ERR,
 or a measured number. Timings are wall-clock on the machine that runs it.
 

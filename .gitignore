@@ -13,7 +13,7 @@ dist/
 .edgewise/
 
 # Relate stores made by experiments (data/demo.rl is committed on purpose)
-spike/*.rl
+docs/spike/*.rl
 *.rl
 !data/demo.rl
 

@@ -1,6 +1,6 @@
 """Ledger check: the Cypher forms the ledger mirror rests on, run against relate-db 1.5.0.
 
-Run from the repo root: .venv/bin/python spike/ledger_check.py
+Run from the repo root: .venv/bin/python docs/spike/ledger_check.py
 Each line prints OK or ERR with the engine's message, then what the rows show. The statements are the
 ones ``src/edgewise/ledger.py`` ships, imported from it, so this checks exactly what the mirror runs:
 
@@ -17,7 +17,7 @@ import relate
 
 from edgewise.ledger import _APPEND, _STEP, _WALK, CONSTRAINTS, GENESIS, TOUCHED_BY_PROJECT
 
-PATH = "spike/ledger.rl"
+PATH = "docs/spike/ledger.rl"
 if os.path.exists(PATH):
     shutil.rmtree(PATH) if os.path.isdir(PATH) else os.remove(PATH)
 

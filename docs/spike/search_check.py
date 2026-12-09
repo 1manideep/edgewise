@@ -1,6 +1,6 @@
 """Day 1 check: Relate full-text and hybrid (COMBINE) search syntax.
 
-Run from the repo root: .venv/bin/python spike/search_check.py
+Run from the repo root: .venv/bin/python docs/spike/search_check.py
 Each line prints OK or ERR with the engine's message, so a failed form is visible.
 """
 
@@ -9,7 +9,7 @@ import shutil
 
 import relate
 
-PATH = "spike/search.rl"
+PATH = "docs/spike/search.rl"
 if os.path.exists(PATH):
     shutil.rmtree(PATH) if os.path.isdir(PATH) else os.remove(PATH)
 
