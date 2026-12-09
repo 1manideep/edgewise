@@ -922,9 +922,8 @@ def make_set(
         _question(f"gen-{which}-{n:02d}", v, k, found[v.name][k], show, rng)
         for n, (v, k) in enumerate(picks, start=1)
     ]
-    want = size if size is not None else SET_SIZES.get(which)
-    if want is not None and len(questions) != want:
-        raise ValueError(f"{which}: {len(questions)} questions, expected {want}")
+    if size is not None and len(questions) != size:
+        raise ValueError(f"{which}: {len(questions)} questions, expected {size}")
     return questions
 
 
