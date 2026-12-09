@@ -2,7 +2,8 @@
 
 Each log is the console of one check, run on the Debian 13 machine in `../debian13/machine.txt` on
 2026-12-09. Paths under the home folder are shortened (`<checkout>`, `<python>`, `<uv folder>`); the
-check scripts (`proofs/...`) are not part of this repository. Nothing else is changed.
+check scripts (`proofs/...`) are not part of this repository. Lines from the machine's job queue ("waiting
+for a free slot") are removed. Nothing else is changed.
 
 | Log | What it checks |
 | --- | --- |
