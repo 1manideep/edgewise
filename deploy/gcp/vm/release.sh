@@ -248,10 +248,13 @@ PY
   "$venv/bin/python" -m compileall -q "$stage/app/src" >/dev/null || true
 
   # The embedding model (pinned, checksum-verified by the code) is cached once; the service runs offline.
+  # HF_HOME: the Hugging Face downloader keeps its own scratch files (xet logs and chunks) there; the
+  # service user cannot write its home folder, so they go beside the model, in a folder it owns.
   if [[ -z "${SKIP_MODEL_WARM:-}" ]]; then
     log "making sure the embedding model is cached"
     # shellcheck disable=SC2086
-    $RUN_AS env EDGEWISE_MODEL_CACHE="$DATA/models" PYTHONPATH="$stage/app/src" PYTHONDONTWRITEBYTECODE=1 \
+    $RUN_AS env EDGEWISE_MODEL_CACHE="$DATA/models" HF_HOME="$DATA/models/.hf-home" \
+      PYTHONPATH="$stage/app/src" PYTHONDONTWRITEBYTECODE=1 \
       "$venv/bin/python" -c "from edgewise.embed import FastEmbedder; FastEmbedder().embed_query('warm up')" \
       || die "the embedding model could not be loaded or downloaded"
   fi
