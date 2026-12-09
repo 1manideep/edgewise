@@ -34,7 +34,7 @@ the open link adds LDR-13, in every run. Each number is the wall clock of one ru
 every run's JSON (each console line with its second) and the build A/B are in
 [bench/results/install-timing-2026-12-05](../bench/results/install-timing-2026-12-05/command.txt).
 
-| Cold, `git clone` to both MCP links answering | Before (integ-dec4) | After (lane-in) |
+| Cold, `git clone` to both MCP links answering | Before | After |
 |---|---|---|
 | The README of Dec 4: pip, Python 3.13.2 on the `PATH` | 118.2 s | 74.6 s |
 | The README now: uv, stock Mac (uv downloads Python 3.13.18) | 81.6 s | 67.8 s (the README's lines word for word), 68.9 s, 62.4 s, 61.5 s |
@@ -64,10 +64,10 @@ second uv reported the packages installed (Python, environment and install insid
 | after-uv-stockmac-warm | `9eddc16` | 3.13.18 | 5.42 | 2.7 | 0.0 | 1.9 | 3.4 | 36.0 | 5.7 | 1.8 | 3.9 | **55.3** | |
 | after-readme-word-for-word-cold | `f156d9e` | 3.13.18 | 1.98 | 2.2 | 2.7 | 8.2 | 13.9 | 30.2 | 4.9 | 1.7 | 3.9 | **67.8** | 5.4 |
 
-integ-dec4 moved between the before runs (`307b79c` for pip, `75e92af` for uv) by documentation and scripts
+The code moved between the before runs (`307b79c` for pip, `75e92af` for uv) by documentation and scripts
 only; `src/edgewise/demo` is the same in both. `9eddc16` is the change below (`adbdc1c`) plus the timing script.
 
-**The README, word for word** (`after-readme-word-for-word-cold`): a fresh clone of lane-in at `f156d9e`, a new
+**The README, word for word** (`after-readme-word-for-word-cold`): a fresh clone at `f156d9e`, a new
 `HOME`, and the four lines of its "Try it" run as written by `scripts/time_first_run.py --installer readme`,
 each in a new bash that has sourced `.venv/bin/activate` once it exists, as a terminal would. Three deviations,
 all forced by the machine: the clone came from the local repository, `edgewise demo` got `--port` (a free
@@ -136,7 +136,7 @@ older than macOS 13 has an ONNX Runtime wheel.
 
 ## Dec 4: the README as it is now
 
-A fresh clone at commit `e0cb971` (branch `lane-jp`, from the local repository: the public one is older), a new
+A fresh clone at commit `e0cb971` (from the local repository: the public one is older), a new
 virtual environment and an empty `HOME`, so the pip cache, the embedding-model cache and the world were all
 empty. The README's commands ran in the README's order, with `edgewise demo` left running in the background as a
 judge leaves it in a first terminal. Machine: Apple M2, 16 GB, macOS 26.3, Python 3.13.2, on a home network,
