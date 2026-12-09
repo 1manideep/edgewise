@@ -155,7 +155,7 @@ const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const keyOf = (id) => String(id).split(':').slice(1).join(':');
 const labelOf = (id) => String(id).split(':')[0];
 
-// Resolve a CSS colour token (which may use light-dark()) to a colour a canvas can use.
+// Resolve a CSS colour token to a colour a canvas can use.
 const probe = document.createElement('span');
 probe.style.display = 'none';
 document.body.append(probe);
@@ -432,7 +432,7 @@ function pill(ctx, L, text, x, y, fg, bg, { align = 'left' } = {}) {
 }
 
 
-// A canvas that fills its box and redraws on resize and on a theme change.
+// A canvas that fills its box and redraws on resize, on a change to the page's zoom and once the fonts are in.
 function mountCanvas(box, draw) {
   const canvas = box.querySelector('canvas');
   const ctx = canvas.getContext('2d');
@@ -452,16 +452,15 @@ function mountCanvas(box, draw) {
   };
   const ro = new ResizeObserver(resize);
   ro.observe(box);
-  themeListeners.add(resize);
+  redrawListeners.add(resize);
   state.redraw = resize;
-  state.stop = () => { ro.disconnect(); themeListeners.delete(resize); };
+  state.stop = () => { ro.disconnect(); redrawListeners.delete(resize); };
   return state;
 }
-const themeListeners = new Set();
-const themeChanged = () => themeListeners.forEach((f) => f());
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
-new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
-if (document.fonts) document.fonts.ready.then(themeChanged);
+const redrawListeners = new Set();
+const redrawAll = () => redrawListeners.forEach((f) => f());
+new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+if (document.fonts) document.fonts.ready.then(redrawAll);
 
 /* ==================================================================================================
    5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "Compare"
@@ -1562,8 +1561,8 @@ const SCREENS = {
           <h2 class="h2" style="margin-top:28px">Refused by the gate</h2><p style="margin-top:10px"><strong>scout</strong>: 1 call to <code>walk</code>, outside its grant.</p></div>
         <div><h2 class="h2">What the ledger holds</h2>
           <div class="cols-2" style="margin-top:14px;gap:20px">
-            <dl class="facts">${LEDGER_NODES.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>
-            <dl class="facts">${LEDGER_LINKS.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
+            <dl class="holds">${LEDGER_NODES.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>
+            <dl class="holds">${LEDGER_LINKS.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
           </div>
           <p class="muted" style="margin-top:12px;font-size:14px">Org nodes and chain nodes never link: the ledger’s check fails if they do.</p></div>
       </div>
@@ -2764,7 +2763,7 @@ function readSky() {
   const v = $('#view-how').style;
   v.backgroundImage = `url(${tile(1031, 5600, 71)}), url(${tile(677, 9800, 113)})`;
   v.backgroundSize = '1031px 1031px, 677px 677px';
-  // Connect (#settings) sits on the same night sky, the same stars, in both themes
+  // Connect (#settings) sits on the same night sky, the same stars
   const set = $('#view-settings').style;
   set.backgroundImage = v.backgroundImage; set.backgroundSize = v.backgroundSize;
 }
