@@ -207,7 +207,7 @@ case "$cmd" in
     run gcloud compute instances describe "$VM_NAME" --zone "$ZONE" --project "$PROJECT_ID" \
       --format='table(name,status,machineType.basename(),networkInterfaces[0].accessConfigs[0].natIP:label=IP)'
     step "Services"
-    remote "systemctl is-active edgewise caddy edgewise-healthcheck.timer; echo; systemctl status edgewise --no-pager --lines 0 | sed -n '1,12p'; echo; free -m | sed -n '1,2p'; df -h / | tail -n 1; echo; readlink /opt/edgewise/current; ls -l /var/lib/edgewise/stores | tail -n +2; echo; curl -s -m 5 http://127.0.0.1:$APP_PORT/health; echo; if systemctl is-enabled --quiet edgewise-runner 2>/dev/null; then printf 'compare runner: %s ' \"\$(systemctl is-active edgewise-runner)\"; curl -s -m 5 http://127.0.0.1:$RUNNER_PORT/api/compare/health; echo; fi; printf 'idle stop: %s (%s)\n' \"\$(systemctl is-active edgewise-idle-stop.timer)\" \"\$(grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf 2>/dev/null)\"; if test -x /usr/local/sbin/edgewise-schedule; then sudo /usr/local/sbin/edgewise-schedule status; fi"
+    remote "systemctl is-active edgewise caddy edgewise-healthcheck.timer; echo; systemctl status edgewise --no-pager --lines 0 | sed -n '1,12p'; echo; free -m | sed -n '1,2p'; df -h / | tail -n 1; echo; readlink /opt/edgewise/current; ls -l /var/lib/edgewise/stores | tail -n +2; echo; curl -s -m 5 http://127.0.0.1:$APP_PORT/health; echo; if systemctl is-enabled --quiet edgewise-runner 2>/dev/null; then printf 'compare runner: %s ' \"\$(systemctl is-active edgewise-runner)\"; curl -s -m 5 http://127.0.0.1:$RUNNER_PORT/api/compare/health; echo; fi; printf 'idle stop: %s (%s)\n' \"\$(systemctl is-active edgewise-idle-stop.timer)\" \"\$(sudo grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf 2>/dev/null)\"; if test -x /usr/local/sbin/edgewise-schedule; then sudo /usr/local/sbin/edgewise-schedule status; fi"
     step "From here"
     if [[ "$DRY_RUN" == 1 ]]; then
       info "[dry-run] would ask https://$DOMAIN/health$([[ "$RUNNER" == on ]] && echo " and https://$DOMAIN/api/compare/status")"
@@ -315,7 +315,7 @@ case "$cmd" in
         ok "idle stop is off: the VM stays on until ./ops.sh stop"
         ;;
       status)
-        remote "printf 'timer %s, ' \"\$(systemctl is-active edgewise-idle-stop.timer)\"; grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf" ;;
+        remote "printf 'timer %s, ' \"\$(systemctl is-active edgewise-idle-stop.timer)\"; sudo grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf" ;;
       *) die "idle-stop: on MINUTES, off or status" ;;
     esac
     ;;
@@ -420,7 +420,7 @@ case "$cmd" in
         if [[ -n "$bound" ]]; then ok "$agent may start the VM ($START_ROLE_ID)"; else warn "$agent has no $START_ROLE_ID binding: Google's start would fail (./ops.sh schedule set --go-live ... grants it)"; fi
         step "On the VM (its copy, its timers, idle stop)"
         if [[ "$DRY_RUN" == 1 || "$state" == RUNNING ]]; then
-          remote "if test -x /usr/local/sbin/edgewise-schedule; then sudo /usr/local/sbin/edgewise-schedule status; else echo 'no schedule on the VM yet (./provision.sh installs it)'; printf 'idle     '; grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf; fi"
+          remote "if test -x /usr/local/sbin/edgewise-schedule; then sudo /usr/local/sbin/edgewise-schedule status; else echo 'no schedule on the VM yet (./provision.sh installs it)'; printf 'idle     '; sudo grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf; fi"
         else
           info "$VM_NAME is ${state:-not found}: stopped by idle stop, the stop-at, or by hand (./ops.sh logs idle after a start)."
         fi
