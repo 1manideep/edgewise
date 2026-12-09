@@ -568,14 +568,7 @@ tests/test_relay.py::test_the_deploy_manifest_matches_the_committed_demo_store  
 tests/test_relay.py::test_cli_pair_link_list_and_revoke  # 1.4 s
 tests/test_relay_e2e.py  # 11.0 s
 tests/test_report_v2.py  # 16.6 s
-tests/test_report_v2_readme.py::test_the_blocks_equal_the_golden_file  # 1.1 s
-tests/test_report_v2_readme.py::test_the_readme_holds_every_block_as_generated  # 0.6 s in the fast tier run
-tests/test_report_v2_readme.py::test_the_top_table_is_what_was_checked_by_hand  # 0.2 s in the fast tier run
-tests/test_report_v2_readme.py::test_each_block_names_its_set  # 0.4 s
-tests/test_report_v2_readme.py::test_running_it_twice_changes_nothing  # 0.6 s
-tests/test_report_v2_readme.py::test_it_replaces_old_text_and_keeps_the_rest  # 0.6 s
-tests/test_report_v2_readme.py::test_a_readme_without_markers_is_refused  # 0.3 s in the fast tier run
-tests/test_report_v2_readme.py::test_only_counted_sets_fill_the_tables  # 0.3 s
+tests/test_report_v2_readme.py  # 4.2 s: 8 of its 9 tests are slow, so the whole file is listed and a renamed test in it stays listed
 tests/test_review_attacks.py::test_a1_link_view_never_names_the_private_project  # 0.2 s in the fast tier run
 tests/test_review_attacks.py::test_a3_http_link_error_never_counts_fenced_items_or_names_the_store_path  # 1.5 s
 tests/test_review_attacks.py::test_a4_link_view_drops_a_withdrawn_note_as_the_walker_does  # 0.2 s in the fast tier run
