@@ -746,14 +746,20 @@ class Display:
 PLURALS = {"Commit": "commits", "PullRequest": "pull requests", "Issue": "issues"}
 
 
+def _sentence(text: str) -> str:
+    """Capitalise a reference answer that starts with a word, never a path, sha, tag or id."""
+    words = ("pull request ", "issue ", "the ")
+    return text[0].upper() + text[1:] if text.startswith(words) else text
+
+
 def _answer_text(v: Variant, e: Found, show: Display, anchor: str) -> str:
-    names = ", ".join(show.spoken(i) for i in e.answer)
+    names = _sentence(", ".join(show.spoken(i) for i in e.answer))
     x = show.spoken(anchor)
     if v.kind == "none":
         return {
             "none-fixed-by": f"No pull request fixed {x}; it has no fix.",
             "none-fix-author": f"No pull request fixed {x}, so there is no author.",
-            "none-merged-as": f"{x[0].upper()}{x[1:]} was never merged; it has no merge commit.",
+            "none-merged-as": f"{_sentence(x)} was never merged; it has no merge commit.",
             "none-release": f"No release includes commit {x}; it has not shipped.",
             "none-superseded-by": f"Nothing supersedes {x}; it has no successor.",
         }[v.name]
