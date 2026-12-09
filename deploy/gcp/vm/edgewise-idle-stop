@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs every minute from edgewise-idle-stop.timer, and only while idle stop is on (./ops.sh idle-stop on N).
+# OFF BY DEFAULT: the decision for judging is to keep the VM on (Mani, Dec 9).
+#
+# It stops the VM after IDLE_MIN minutes in which nobody used it: no request reached the site (Caddy's
+# access log), no compare run started (the runner's day file and usage readings), and nobody is logged in
+# over SSH. Stopping from inside is a shutdown: Google marks the VM TERMINATED, the disk and the IP are
+# kept (and still billed), the compute bill stops, and ./ops.sh start brings it all back. It never stops
+# the VM in its first IDLE_MIN minutes after a boot.
+#
+# Paths and commands can be redirected for tests (IDLE_CONF, IDLE_UPTIME_FILE, IDLE_ACTIVITY, IDLE_WHO,
+# IDLE_POWEROFF, IDLE_LOG); on the VM none of them is set.
+set -u
+CONF="${IDLE_CONF:-/etc/edgewise/idle-stop.conf}"
+UPTIME_FILE="${IDLE_UPTIME_FILE:-/proc/uptime}"
+ACTIVITY="${IDLE_ACTIVITY:-/var/log/caddy/access.log /var/lib/edgewise-runner/day.json /var/lib/edgewise-runner/usage.json}"
+WHO="${IDLE_WHO:-who}"
+POWEROFF="${IDLE_POWEROFF:-systemctl poweroff}"
+LOG="${IDLE_LOG:-logger -t edgewise-idle}"
+
+minutes=0
+if [[ -f "$CONF" ]]; then
+  minutes="$(grep -E '^IDLE_MIN=[0-9]+$' "$CONF" | tail -n 1 | cut -d= -f2)"
+fi
+[[ "$minutes" =~ ^[0-9]+$ ]] || minutes=0
+# Off (0), or a value too small to be meant: do nothing.
+((minutes >= 5)) || exit 0
+
+up="$(cut -d. -f1 "$UPTIME_FILE" 2>/dev/null || echo 0)"
+[[ "$up" =~ ^[0-9]+$ ]] || exit 0
+((up >= minutes * 60)) || exit 0
+
+# Someone is on the machine (an SSH session, which a release from the laptop also is).
+if [[ -n "$($WHO 2>/dev/null)" ]]; then exit 0; fi
+
+for f in $ACTIVITY; do
+  if [[ -e "$f" && -n "$(find "$f" -maxdepth 0 -mmin "-$minutes" 2>/dev/null)" ]]; then exit 0; fi
+done
+
+$LOG "nobody used the VM for $minutes minutes: stopping it (./ops.sh start brings it back)"
+$POWEROFF

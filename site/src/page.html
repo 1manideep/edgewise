@@ -137,7 +137,7 @@ details.more > .code { margin-top: 8px; }
 .table td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 .table th:first-child, .table td:first-child { padding-left: 0; }
 .table .r { text-align: right; }
-.table tbody tr:hover { background: var(--scoped-soft); }
+@media (hover: hover) and (pointer: fine) { .table tbody tr:hover { background: var(--scoped-soft); } }   /* a tap leaves no row lit */
 
 .select, .input { min-height: 44px; border: 1px solid var(--line-3); border-radius: 12px; background: var(--raised); color: var(--text); padding: 0 14px; font-size: 16px; }
 .select { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; cursor: pointer; }
@@ -332,7 +332,7 @@ details.more > .code { margin-top: 8px; }
 .sky-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; margin: 2px 0 0; }
 .sky-stats div:nth-child(2) { text-align: center; }
 .sky-stats div:last-child { text-align: right; }
-.sky-stats dt { font: 500 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sky-dim); }
+.sky-stats dt { font: 500 12px/1.25 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
 .sky-stats dd { margin: 6px 0 0; font: 500 clamp(22px, calc(2.5 * var(--vw)), 32px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
 .sky-stats dd small { font-size: .45em; letter-spacing: .04em; color: var(--sky-dim); margin-left: 4px; }
 .sky-stats dd[data-stat=visited] { color: var(--sky-walk); }
@@ -381,7 +381,7 @@ details.more > .code { margin-top: 8px; }
 @media (max-width: 640px) {
   .sky-panel { padding: 14px 12px 12px; border-radius: 18px; }
   .sky-canvas { aspect-ratio: 4 / 3; }
-  .sky-stats dt { font-size: 9.5px; letter-spacing: .07em; }
+  .sky-stats dt { font-size: 11px; }
   .sky-brief { font-size: 11px; }
   .sky-sub { font-size: 11px; }
   .layers-pop { right: auto; left: 0; }
@@ -439,7 +439,7 @@ details.more > .code { margin-top: 8px; }
 .read-sec { display: grid; justify-items: center; width: 100%; max-width: none; margin-top: clamp(72px, calc(11 * var(--vh)), 120px); }
 
 .read-head { display: grid; gap: 22px; }
-.read-kicker { font: 500 11.5px/1.2 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--sky-region); }
+.read-kicker { font: 500 13px/1.2 var(--sans); letter-spacing: 0; color: var(--sky-region); }
 .read-title { font: italic 400 clamp(44px, calc(5.6 * var(--vw)), 80px)/1.01 var(--serif); letter-spacing: -.022em; color: var(--sky-ink); text-wrap: balance; }
 .read-lede { font: 400 clamp(18px, calc(1.45 * var(--vw)), 20.5px)/1.62 var(--sans); letter-spacing: -.008em; color: rgba(238,240,246,.84); text-wrap: pretty; }
 
@@ -454,7 +454,7 @@ details.more > .code { margin-top: 8px; }
 /* the video: 16:9, quiet until VIDEO_URL is set */
 .read-video { position: relative; margin-top: clamp(44px, calc(6.5 * var(--vh)), 72px); aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #08090f; box-shadow: inset 0 0 0 1px var(--sky-rim); }
 .read-video iframe, .read-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
-.read-video-soon { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sky-dim); }
+.read-video-soon { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 500 13.5px/1 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
 .read-play { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: rgba(238,240,246,.55); box-shadow: inset 0 0 0 1px rgba(238,240,246,.2); }
 .read-play svg { width: 24px; height: 24px; margin-left: 3px; }
 
@@ -475,7 +475,7 @@ details.more > .code { margin-top: 8px; }
 .read-table { margin: 34px 0 30px; padding: 10px 8px; border-radius: 22px; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
 .read-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .read-table th, .read-table td { padding: 18px 16px; vertical-align: middle; }
-.read-table thead th { font: 500 11px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--sky-dim); text-align: center; vertical-align: bottom; }
+.read-table thead th { font: 500 13px/1.4 var(--sans); letter-spacing: 0; color: var(--sky-dim); text-align: center; vertical-align: bottom; }
 .read-table thead th.ours { color: var(--sky-region); }
 .read-table tbody th { width: 34%; font: 400 15px/1.45 var(--sans); color: rgba(238,240,246,.74); text-align: left; }
 .read-table tbody td { font: 500 clamp(20px, calc(1.9 * var(--vw)), 26px)/1.1 var(--mono); font-variant-numeric: tabular-nums; color: rgba(238,240,246,.62); text-align: center; }
@@ -507,6 +507,54 @@ details.more > .code { margin-top: 8px; }
 
 .read-close { justify-content: flex-start; margin-top: clamp(64px, calc(10 * var(--vh)), 104px); padding-top: 40px; border-top: 1px solid rgba(238,240,246,.1); }
 
+/* built for a million items (section 03): one figure drawn to scale, then six measured points, each
+   leading with what it means, carrying one measured number and saying how in a line. Every figure is
+   from docs/results.md, the README or bench/results/million-2026-12, linked beside it. */
+.mil-fig { display: grid; gap: 46px; margin: 38px 0 8px; padding: 38px 40px 26px; border-radius: 22px; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.mil-race { display: grid; gap: 8px; }
+.mil .mil-what { font: italic 400 24px/1.18 var(--serif); letter-spacing: -.01em; color: var(--sky-ink); text-wrap: balance; }
+.mil-race .mil-what { font-size: clamp(26px, calc(2.3 * var(--vw)), 31px); }
+.mil .mil-sub { font: 400 14px/1.5 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
+.mil .mil-how { font-size: 15.5px; line-height: 1.66; color: var(--read-ink); }
+/* a pair of lines on one scale: before as a hairline, now in the region's colour, its value large */
+.mil-rows { display: grid; gap: 14px; margin: 22px 0 14px; }
+.mil-row { display: grid; grid-template-columns: 3.6em minmax(0, 1fr); align-items: center; column-gap: 14px; }
+.mil-row.before { grid-template-areas: ". val" "lab bar"; row-gap: 9px; }
+.mil-row > i { font: 400 13.5px/1 var(--sans); font-style: normal; color: var(--sky-dim); }
+.mil-row.before > i { grid-area: lab; }
+.mil-row.before > .mil-bar { grid-area: bar; width: 100%; height: 1px; background: rgba(238,240,246,.36); }
+.mil-row.before > .mil-bar.open { background: linear-gradient(to right, rgba(238,240,246,.36) 58%, rgba(238,240,246,0)); }
+.mil-row.before > .mil-val { grid-area: val; justify-self: end; font: 400 14px/1.3 var(--sans); color: var(--sky-dim); text-align: right; }
+.read-sec .mil-row.before > .mil-val b { font: 500 16px/1 var(--mono); white-space: nowrap; letter-spacing: -.01em; color: rgba(238,240,246,.74); }
+.mil-lane { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 46px; }
+.mil-row.now .mil-bar { flex: none; width: calc(100% * var(--r)); height: 2px; border-radius: 2px; background: var(--sky-region); }
+.mil-row.now .mil-bar.pt { width: 3px; height: 3px; border-radius: 50%; }
+.mil-row.now .mil-val { font: 500 clamp(34px, calc(3.4 * var(--vw)), 46px)/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.035em; color: var(--sky-ink); white-space: nowrap; }
+.mil .mil-cap { padding-top: 18px; border-top: 1px solid rgba(238,240,246,.07); font: 400 13px/1.55 var(--sans); letter-spacing: 0; color: var(--sky-dim); text-wrap: pretty; }
+/* the six points: what it means on the left, the number on the right, one hairline between */
+.mil-list { margin-top: 34px; }
+.mil-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15.5rem); grid-template-areas: "what num" "how num"; align-content: start; gap: 10px 56px; padding: 28px 0 30px; border-top: 1px solid rgba(238,240,246,.09); }
+.mil-item:last-child { border-bottom: 1px solid rgba(238,240,246,.09); }
+.mil-item > .mil-what { grid-area: what; }
+.mil-item > .mil-how { grid-area: how; max-width: 36em; }
+.mil .mil-num { grid-area: num; display: grid; align-content: start; gap: 8px; }
+.read-sec .mil-num b { font: 500 34px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.03em; color: var(--sky-ink); white-space: nowrap; }
+.mil-num > span { font: 400 13.5px/1.5 var(--sans); color: var(--sky-dim); text-wrap: balance; }
+.mil-src { display: inline-block; padding: 12px 10px; margin: -12px -10px; color: var(--sky-dim); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(139,144,160,.5); text-underline-offset: 3px; white-space: nowrap; }
+.mil-src:hover { color: var(--sky-ink); text-decoration-color: currentColor; }
+.mil-src:focus-visible { outline-offset: -8px; color: var(--sky-ink); }   /* the ring hugs the word, inside the 44 px target */
+@media (max-width: 760px) {
+  .mil-item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "what" "num" "how"; gap: 12px; padding: 26px 0 28px; }
+  .mil .mil-num { gap: 4px; margin-bottom: 2px; }
+}
+@media (max-width: 640px) {
+  .mil-fig { gap: 38px; margin-top: 30px; padding: 26px 18px 18px; border-radius: 16px; }
+  .mil-row { grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 10px; }
+  .mil-rows { margin: 16px 0 10px; }
+  .read-sec .mil-num b { font-size: 30px; }
+  .mil .mil-how { font-size: 15px; }
+}
+
 /* ================================================================ the opening crawl (#how)
    A homage, in Edgewise's own colours and type, over the reading page's own sky: the stars never move.
    An opener line alone, the name large and receding, then the story crawling up a tilted plane and
@@ -537,7 +585,7 @@ details.more > .code { margin-top: 8px; }
 .crawl-stage { position: absolute; inset: 0; perspective: calc(34 * var(--vh)); perspective-origin: 50% 80%; -webkit-mask-image: linear-gradient(to bottom, transparent 20%, rgba(0,0,0,.5) 40%, #000 60%); mask-image: linear-gradient(to bottom, transparent 20%, rgba(0,0,0,.5) 40%, #000 60%); }
 .crawl-plane { --cf: clamp(16px, min(calc(3.9 * var(--vh)), calc((100 * var(--vw) - 2 * var(--gutter)) / 18.5)), 64px); position: absolute; top: 100%; left: 0; right: 0; width: min(calc(100 * var(--vw) - 2 * var(--gutter)), 23em); margin: 0 auto; font: 600 var(--cf)/1.5 var(--sans); letter-spacing: -.004em; color: #f3ece0; text-align: justify; hyphens: manual; -webkit-hyphens: manual; transform-origin: 50% 0; transform: rotateX(25deg); }
 .crawl-plane p + p { margin-top: .9em; }
-.crawl-plane .crawl-sub { margin-bottom: 1.25em; font-size: .72em; letter-spacing: .26em; text-transform: uppercase; color: #a7b2ff; text-align: center; hyphens: none; }
+.crawl-plane .crawl-sub { margin-bottom: 1.25em; font-size: .86em; letter-spacing: .04em; color: #a7b2ff; text-align: center; hyphens: none; }
 .crawl.on .crawl-plane { animation: crawl-rise 25.6s linear 5s both; }
 @keyframes crawl-rise { from { transform: rotateX(25deg) translateY(0); } to { transform: rotateX(25deg) translateY(calc((-100% - 50 * var(--vh)) * 1.0667)); } }
 
@@ -568,6 +616,7 @@ details.more > .code { margin-top: 8px; }
   .read-steps li { grid-template-columns: 40px minmax(0, 1fr); }
   .read-step-n { font-size: 30px; }
   .read-actions .btn { flex: 1; }
+  .read-close .btn { flex: 1 1 auto; }   /* three: two share a row, the third takes the next */
   /* the table becomes one card per measure: the three setups side by side under its name */
   .read-table { padding: 6px 4px; }
   .read-table table, .read-table tbody { display: block; }
@@ -577,7 +626,7 @@ details.more > .code { margin-top: 8px; }
   .read-table tbody tr + tr > * { border-top: 0; }
   .read-table tbody th { grid-column: 1 / -1; width: auto; padding: 0 8px 12px; font-size: 14px; }
   .read-table tbody td { display: grid; grid-template-rows: 26px auto; gap: 8px; align-content: start; padding: 10px 6px 12px; font-size: 16px; }
-  .read-table tbody td::before { align-self: end; content: attr(data-h); font: 500 9.5px/1.35 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sky-dim); }
+  .read-table tbody td::before { align-self: end; content: attr(data-h); font: 500 11px/1.35 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
   .read-table tbody td.ours::before { color: var(--sky-region); }
   .read-table tbody tr:nth-child(n) td.ours { border-radius: 12px; }
 }
@@ -613,7 +662,14 @@ details.more > .code { margin-top: 8px; }
 .msg-wait i::after { animation-delay: .36s; }
 .cites { display: flex; flex-wrap: wrap; gap: 6px; }
 .cite { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--scoped-soft); color: var(--scoped); font: 500 11.5px/1.4 var(--mono); white-space: nowrap; }
-.cite-label { font: 500 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.cite-label { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--faint); }
+.cites .cite { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.msg-body li.li-doc { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.msg-body li.li-doc code { overflow-wrap: anywhere; }
+.msg-src { font: 400 12px/1.5 var(--sans); color: var(--faint); }
+code.id { white-space: nowrap; }                 /* an item key never breaks at its hyphen */
+code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code may wrap */
+.msg-src code { font: 500 11.5px/1 var(--mono); }
 .msg-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 10px; border-top: 1px solid var(--line); font: 400 12px/1.5 var(--mono); color: var(--muted); }
 .msg-foot b { font-weight: 500; color: var(--text); }
 .msg-foot .zero { color: var(--good); }
@@ -633,7 +689,7 @@ details.more > .code { margin-top: 8px; }
 
 .stage { min-height: 0; margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 44px; }
-.stage-title { font: 500 12px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.stage-title { font: 500 13px/1.3 var(--sans); letter-spacing: 0; color: var(--muted); }
 .sky-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .how-toggle svg { width: 15px; height: 15px; }
 .how-toggle[aria-pressed=true] { background: var(--scoped-soft); box-shadow: inset 0 0 0 1px var(--scoped); color: var(--scoped); }
@@ -668,7 +724,6 @@ details.more > .code { margin-top: 8px; }
 .set-main { display: grid; gap: 24px; max-width: 940px; }
 .set-head { display: grid; gap: 10px; margin-bottom: 8px; }
 .set-head .lede { font-size: 16px; }
-.mock { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--sunk); color: var(--muted); font: 500 11.5px/1.4 var(--mono); letter-spacing: .04em; }
 .set-card { scroll-margin-top: 24px; display: grid; gap: 18px; padding: clamp(20px, calc(2.4 * var(--vw)), 30px); border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
 .set-card-head { display: grid; gap: 6px; }
 .set-card-head p { color: var(--muted); font-size: 14.5px; max-width: 70ch; }
@@ -710,6 +765,11 @@ details.more > .code { margin-top: 8px; }
 .proj li b { text-align: right; font: 500 13px var(--mono); color: var(--text); }
 .grants td code { font-size: 12.5px; }
 .grants td:last-child { white-space: nowrap; }
+/* The table reaches 12px past the card's text column on each side and its outer cells take those 12px back, so
+   the text stays in line and a lit row has the same inner padding as its cells. */
+.grants-scroll { margin-inline: -12px; }
+.table.grants th:first-child, .table.grants td:first-child { padding-left: 12px; }
+.table.grants th:last-child, .table.grants td:last-child { padding-right: 12px; }
 .grants .tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .grants .tools span { padding: 1px 7px; border-radius: 6px; background: var(--sunk); font: 500 11.5px/1.6 var(--mono); color: var(--body); }
 .grants .tools span.b { background: var(--scoped-soft); color: var(--scoped); }
@@ -767,8 +827,8 @@ details.more > .code { margin-top: 8px; }
   .grants { font-size: 13px; }
   .grants thead { display: none; }
   .grants, .grants tbody { display: block; width: 100%; }
-  .table.grants tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .table.grants td { display: block; padding: 0; border: 0; }
+  .table.grants tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+  .table.grants td, .table.grants td:is(:first-child, :last-child) { display: block; padding: 0; border: 0; }
   .grants td:nth-child(1) { grid-column: 1; grid-row: 1; }
   .grants td:nth-child(2) { grid-column: 1; grid-row: 2; color: var(--body); }
   .grants td:nth-child(2)::before { content: "region "; color: var(--faint); }
@@ -802,6 +862,536 @@ details.more > .code { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) {   /* the crawl plays only when asked for (Play the intro) */
   :where(*:not(.crawling, .crawling *)) { transition: none !important; animation: none !important; }
 }
+
+/* Crew: granted against used, on the sky */
+.crew-side { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.crew-body { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 22px; padding: 22px 2px 8px; }
+.crew-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.crew-pair > div { display: grid; gap: 6px; padding: 16px 16px 14px; border-radius: 18px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.crew-pair b { font: italic 400 54px/.95 var(--serif); letter-spacing: -.02em; color: var(--head); font-variant-numeric: tabular-nums; }
+.crew-pair .used b { color: var(--scoped); }
+.crew-pair span { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.crew-pair .was { display: block; font: 400 12px/1.3 var(--mono); color: var(--faint); text-decoration: line-through; }
+.crew-rows { display: grid; gap: 0; }
+.crew-rows > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.crew-rows dt { color: var(--muted); }
+.crew-rows dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.crew-rows dd.bad { color: var(--private); }
+.crew-never { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.crew-never b { display: block; margin-bottom: 2px; color: var(--text); font-weight: 600; }
+.crew-never code { font-size: 12.5px; color: var(--body); }
+.crew-act { display: grid; gap: 12px; justify-items: start; }
+.crew-out { font-size: 14px; line-height: 1.5; color: var(--body); min-height: 1.5em; }
+.crew-out b { color: var(--text); font-weight: 600; }
+.crew-cypher > .code { font-size: 12px; }
+.crew-foot { font-size: 12px; line-height: 1.5; color: var(--faint); }
+.crew-foot code { font-size: 11.5px; }
+@media (max-width: 640px) { .app-top .site-nav a[data-nav=how] { display: none; } }
+.crew-select { min-height: 36px; font-size: 14px; border-radius: 99px; padding-left: 16px; }
+.crew-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage-legend .k-may { width: 7px; height: 7px; border-radius: 50%; background: var(--sky-region); }
+.stage-legend .k-read { width: 11px; height: 11px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--sky-ink); }
+@media (max-width: 900px) {
+  .crew-side { grid-template-rows: auto auto; }
+  .crew-body { overflow: visible; padding-bottom: 24px; }
+  .crew-map { height: calc(46 * var(--vh)); min-height: 280px; position: relative; top: auto; }
+  .crew-pair b { font-size: 46px; }
+}
+
+/* What Relate did for the answer */
+.ran { margin-top: 2px; border-radius: 14px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.ran > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--text); }
+.ran > summary::-webkit-details-marker { display: none; }
+.ran > summary::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .2s var(--ease); margin-right: 2px; }
+.ran[open] > summary::before { transform: rotate(45deg); }
+.ran-steps { display: grid; gap: 12px; padding: 2px 14px 14px; counter-reset: ran; font-size: 13px; line-height: 1.5; color: var(--body); }
+.ran-steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; counter-increment: ran; }
+.ran-steps li::before { content: counter(ran); width: 20px; height: 20px; border-radius: 99px; display: grid; place-items: center; background: var(--scoped-soft); color: var(--scoped); font: 600 11px/1 var(--mono); }
+.ran-steps b { color: var(--text); font-weight: 600; }
+.ran-steps code { font-size: 11.5px; }
+.ran-code { margin: 8px 0 6px; padding: 10px 12px; font-size: 11.5px; line-height: 1.6; background: var(--board); }
+.ran-note { display: block; font-size: 12px; color: var(--muted); }
+.chat-note a { color: var(--muted); }
+
+
+/* Compare: only the difference is lit */
+.how-lede em { font-style: normal; color: var(--private); }
+
+/* Compare: Claude's run under each sky, each at its own speed. The panes stay on the night sky
+   in both themes, so the run uses the sky's own inks. The brief line under each sky gives way to the run. */
+#sky-panels .sky-brief { display: none; }
+@media (min-width: 1001px) { .stage-how .sky-canvas { aspect-ratio: auto; height: max(230px, min(calc(100 * var(--vh) - 640px), calc(30 * var(--vw)))); max-height: none; } }
+.stage-how .how-lede { max-width: 96ch; }
+.cmp-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.cmp-q { grid-column: 1 / -1; font: 500 16px/1.45 var(--sans); color: var(--text); text-wrap: pretty; }
+.cmp-slot { display: grid; min-height: 3em; align-items: center; }
+.cmp-slot > p { grid-area: 1 / 1; transition: opacity .6s var(--ease), transform .6s var(--ease); }
+.cmp-label { font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+.cmp-label b { font-weight: 600; color: var(--muted); }
+.cmp-label code { font-size: 11.5px; }
+.cmp-strip.done .cmp-label { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+.cmp-diff { font-size: 15px; line-height: 1.5; color: var(--body); opacity: 0; transform: translateY(4px); }
+.cmp-diff.on { opacity: 1; transform: none; }
+.cmp-diff b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmp-why { grid-column: 1 / -1; font: 400 12.5px/1.5 var(--sans); color: var(--faint); }
+.cmp-label .dot-live, .fw-live .dot-live { display: inline-block; margin-right: 8px; vertical-align: 1px; }
+.cmp-label .msg-wait { font-size: 12.5px; color: var(--faint); }
+.cmp-strip.live .cmp-slot > p { grid-area: auto; }
+.cmp-strip.live.done .cmp-label { opacity: 1; transform: none; pointer-events: auto; }
+.cmp-strip.live .cmp-diff:not(.on) { display: none; }
+.cr-segs .seg.k-run { top: 4px; bottom: 4px; border-radius: 3px; background: color-mix(in srgb, var(--sky-ink) 16%, transparent); }
+.fw-why, .fw-live { font: 400 12.5px/1.5 var(--sans); color: var(--faint); }
+.fw-live code { font-size: 11.5px; }
+.fw-got { color: var(--muted); }
+.stage-how .sky-panel { grid-template-rows: auto auto auto 1fr; }
+.cr { display: grid; align-content: start; gap: 14px; padding-top: 16px; border-top: 1px solid var(--sky-rim); }
+.cr-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.cr-top h4 { font: 600 13.5px/1.3 var(--sans); color: var(--sky-ink); }
+.cr-top p { font: 400 12px/1.35 var(--sans); color: var(--sky-dim); }
+.cr-est { margin-top: -6px; font: 400 11.5px/1.45 var(--sans); color: var(--sky-dim); opacity: .85; }
+.cr-track { position: relative; padding: 4px 0 0; }
+.cr-bar { position: relative; height: 10px; }
+.cr-segs { position: absolute; inset: 0; }
+.cr-segs.dim { opacity: .2; }
+.cr-segs.lit { clip-path: inset(0 100% 0 0); }
+.cr-segs .seg { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.cr-segs .seg.k-think { top: 3px; bottom: 3px; background: color-mix(in srgb, var(--sky-ink) 55%, transparent); border-radius: 4px; }
+.cr-segs .seg.k-tool { min-width: 3px; background: var(--sky-walk); }
+.cr-segs .seg.k-priv { min-width: 3px; background: var(--sky-private); }
+.cr-play { position: absolute; top: 0; width: 2px; height: 18px; margin-left: -1px; border-radius: 1px; background: var(--sky-ink); opacity: 0; transition: opacity .3s var(--ease); }
+.cr-play.on { opacity: .9; }
+.cr-ticks { position: relative; height: 16px; margin-top: 6px; border-top: 1px solid var(--sky-rim); }
+.cr-ticks span { position: absolute; top: 4px; white-space: nowrap; transform: translateX(-50%); font: 400 10px/1 var(--mono); color: var(--sky-dim); opacity: .75; }
+.cr-ticks span:first-child { transform: none; }
+.cr-now { display: flex; align-items: center; gap: 8px; min-height: 1.4em; margin: -6px 0 -4px; font: 400 12px/1.4 var(--sans); color: var(--sky-dim); }
+.cr-now i { width: 6px; height: 6px; border-radius: 50%; background: var(--sky-walk); animation: cr-pulse 1s ease-in-out infinite; }
+.cr-now.done { color: var(--sky-ink); }
+@keyframes cr-pulse { 50% { opacity: .25; } }
+.cr-meter { display: grid; grid-template-columns: repeat(5, minmax(0, auto)); justify-content: space-between; gap: 10px 14px; margin: 0; }
+.cr-meter dt { font: 500 11px/1.25 var(--sans); color: var(--sky-dim); white-space: nowrap; }
+.cr-meter dd { margin: 5px 0 0; font: 500 clamp(17px, calc(1.5 * var(--vw)), 22px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
+.cr-meter dd small { font-size: .6em; color: var(--sky-dim); }
+.cr-meter dd[data-m=priv].on { color: var(--sky-private); }
+.cr-meter dd[data-m=time].on { color: var(--sky-route); }
+.cr.rest .cr-meter dd { color: var(--sky-dim); }
+/* before a run there is no log or answer to hold room for */
+.cr.rest .cr-log, .cr.rest .cr-answer { display: none; }
+.cr-log { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; font: 400 11.5px/1.45 var(--mono); color: var(--sky-dim); }
+.cr-log li { display: grid; grid-template-columns: 4em minmax(0, auto) minmax(0, 1fr); gap: 0 10px; align-items: baseline; opacity: 0; transform: translateY(3px); transition: opacity .45s var(--ease), transform .45s var(--ease); }
+.cr-log li.on { opacity: 1; transform: none; }
+.cr-at { white-space: nowrap; color: var(--sky-dim); opacity: .7; font-variant-numeric: tabular-nums; }
+.cr-tool { font: 500 11.5px/1.45 var(--mono); color: var(--sky-walk); background: none; padding: 0; }
+.cr-body { display: grid; min-width: 0; }
+.cr-what { color: var(--sky-ink); opacity: .82; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-what.refused { color: var(--sky-dim); opacity: 1; }
+.cr-row { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sky-dim); }
+.cr-row b { font-weight: 500; color: var(--sky-ink); }
+.cr-row.priv, .cr-row.priv b { color: var(--sky-private); }
+.cr-row i { font-style: normal; font-size: 10.5px; margin-left: 4px; padding: 0 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky-private) 55%, transparent); }
+.cr-answer { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--sky-ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--sky-rim); opacity: 0; transition: opacity .6s var(--ease); }
+.cr-answer.on { opacity: 1; }
+.cr-answer p { font: 400 13px/1.5 var(--sans); color: var(--sky-ink); }
+.cr-answer-k { display: block; margin-bottom: 3px; font: 500 11px/1.3 var(--sans); color: var(--sky-dim); }
+.cr-answer code { font: 500 12px/1 var(--mono); color: var(--sky-route); background: none; padding: 0; }
+.cr-answer em { font-style: normal; color: var(--sky-private); }
+.cr-answer em code { color: inherit; }
+@media (max-width: 640px) {
+  .cmp-strip { grid-template-columns: minmax(0, 1fr); }
+  .cmp-replay { justify-self: start; }
+  .cmp-diff { font-size: 14px; }
+  .cr-meter { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: stretch; }
+  .cr-log li { grid-template-columns: 4.2em minmax(0, 1fr); }
+  .cr-log li .cr-body { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .cr-now i { animation: none; } }
+
+/* Ask plays recorded runs, and is honest about everything else */
+.chat-empty { gap: 12px; justify-items: stretch; }
+.chat-empty > p:first-of-type { max-width: 40ch; }
+.chat-empty-mark { justify-self: start; }
+.runs-h { margin-top: 6px; font: 500 12.5px/1.3 var(--sans); color: var(--faint); }
+.runs { display: grid; border-radius: 16px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; }
+.runs li + li { border-top: 1px solid var(--line); }
+.run { width: 100%; min-height: 52px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 14px 10px 12px; border: 0; background: none; color: var(--text); text-align: left; font: 500 14px/1.35 var(--sans); cursor: pointer; transition: background .2s; }
+.run svg { width: 22px; height: 22px; padding: 5px; border-radius: 50%; background: var(--scoped-soft); color: var(--scoped); transition: background .2s, color .2s; }
+.run:hover { background: var(--scoped-soft); }
+.run:hover svg { background: var(--accent); color: var(--on-accent); }
+.run:focus-visible { outline-offset: -2px; border-radius: 16px; }
+.run-tag { font: 400 12px/1.3 var(--sans); color: var(--faint); white-space: nowrap; }
+.runs-compact { border-radius: 14px; }
+.runs-compact .run { min-height: 46px; font-size: 13.5px; }
+.msg-next { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg-next .btn svg { width: 15px; height: 15px; }
+.msg-who-op svg { color: var(--muted); }
+.msg-who code { font-size: 11.5px; }
+.msg-op { display: grid; gap: 10px; padding: 14px 14px 12px; border-radius: 14px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 1.55; color: var(--body); }
+.cite-private { background: var(--private-soft); color: var(--private); white-space: normal; overflow-wrap: anywhere; }
+.who-list { display: grid; border-top: 1px solid var(--line); }
+.who-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--text); }
+.who-list li svg { width: 18px; height: 18px; margin-top: 1px; }
+.who-list li.is-yes svg { color: var(--good); }
+.who-list li.is-no svg { color: var(--faint); }
+.who-n .faint { font-size: 12.5px; }
+.who-d { grid-column: 2; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.msg-code { padding-right: 6px; }
+.msg-code .code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px 4px 12px 14px; font: 500 12.5px/1.6 var(--mono); color: var(--text); }
+.msg-code .copy-btn { margin-top: 6px; }
+.msg-miss .msg-body p:first-child { color: var(--text); }
+.msg-a .runs-h { margin-top: 2px; }
+@media (max-width: 900px) {
+.chat-empty { margin: 8px 0 0; }
+}
+.run-q .nw, .msg-q .nw, .msg-code .nw { white-space: nowrap; }
+
+/* Connect (#settings): Try it yourself, three steps and one agent dropdown */
+.set-nav a { display: flex; align-items: center; gap: 10px; }
+.set-nn { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-3); font: 500 11.5px/1 var(--sans); color: var(--muted); }
+.set-nav-gap { margin-top: 10px; }
+.set-honest { font-size: 13px; color: var(--faint); }
+.set-step { position: relative; padding-left: clamp(20px, calc(2.4 * var(--vw)), 30px); }
+.step-num { position: absolute; top: clamp(14px, calc(1.8 * var(--vw)), 22px); right: clamp(20px, calc(2.4 * var(--vw)), 30px); font: italic 400 64px/1 var(--serif); color: var(--line-3); pointer-events: none; }
+.set-step .set-card-head { padding-right: 56px; }
+.set-head-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; padding-right: 68px !important; }
+.set-head-row > div { display: grid; gap: 6px; }
+.client-pick .select { min-width: min(320px, 100%); font-size: 14.5px; font-weight: 500; }
+.client-pick { flex: 1 1 280px; max-width: 340px; display: grid; }
+.client-panel { display: grid; gap: 14px; }
+.client-panel[hidden] { display: none; }
+.client-what { font-size: 14.5px; color: var(--body); max-width: 72ch; }
+.set-after { font-size: 13.5px; color: var(--muted); max-width: 76ch; }
+.set-after a, .set-card-head a { color: var(--scoped); }
+.set-card .code-copy .code { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
+.code .nw { white-space: nowrap; }
+.expect { display: grid; gap: 8px; }
+.expect li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 14px; border-radius: 12px; background: var(--sunk); font-size: 14.5px; color: var(--text); }
+.expect svg { width: 20px; height: 20px; margin-top: 1px; }
+.expect .ok svg { color: var(--good); }
+.expect .leak { background: var(--private-soft); }
+.expect .leak svg, .expect .leak b { color: var(--private); }
+/* Try it yourself: the parts are .try-file (a file to download: name, size, SHA-256, the button) and
+   .try-lines (commands, numbered, one copy button a line and Copy all); .try-cols sets them side by side */
+.try-cols { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 18px 30px; align-items: start; }
+.try-cols.try-solo { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+.try-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.try-h { font: 600 15px/1.3 var(--sans); color: var(--text); }
+.try-note { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+.try-note a { color: var(--scoped); }
+.try-note code { font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.try-line .nw { white-space: nowrap; }
+.try-line .seg { display: inline-block; max-width: 100%; }
+.try-repo { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.try-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 16px 14px; border-radius: 16px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.try-file-i { width: 28px; height: 28px; color: var(--scoped); }
+.try-file-id { display: grid; gap: 3px; min-width: 0; }
+.try-file-name { font: 600 15px/1.25 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.try-file-meta { font-size: 13px; color: var(--muted); }
+.try-get { min-height: 40px; padding: 0 20px; }
+.try-sum { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.try-sum-k { font: 500 12.5px/1.3 var(--sans); color: var(--muted); }
+.try-sum code { font: 400 12px/1.5 var(--mono); color: var(--body); overflow-wrap: anywhere; }
+.try-lines { display: grid; padding: 6px 0; border-radius: var(--radius-s); background: var(--sunk); }
+.try-lines ol { margin: 0; padding: 0; list-style: none; counter-reset: try-line; }
+.try-line { counter-increment: try-line; display: grid; grid-template-columns: 1.2em minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 4px 6px 4px 12px; }
+.try-line::before { content: counter(try-line); padding-top: 5px; font: 400 12px/1.65 var(--mono); color: var(--faint); opacity: .7; }
+.try-lines[data-n="1"] .try-line { grid-template-columns: minmax(0, 1fr) auto; }
+.try-lines[data-n="1"] .try-line::before { content: none; }
+.try-line code { padding-top: 5px; font: 400 12px/1.7 var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.try-lines .copy-btn { min-height: 32px; padding: 0 11px; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+.copy-i { display: grid; place-items: center; width: 32px; padding: 0 !important; }
+.copy-i svg { grid-area: 1 / 1; width: 15px; height: 15px; transition: opacity .2s, transform .2s; }
+.copy-i svg + svg, .copy-i.done svg:first-child { opacity: 0; transform: scale(.6); }
+.copy-i.done svg + svg { opacity: 1; transform: none; }
+.try-lines .copy-btn:hover { background: var(--scoped-soft); color: var(--scoped); box-shadow: none; }
+.try-lines .copy-btn.done { color: var(--good); }
+.try-all { justify-self: end; margin: 4px 8px 2px; }
+.try-sum .copy-btn { background: var(--raised); }
+@media (max-width: 900px) {
+  .try-cols { grid-template-columns: minmax(0, 1fr); }
+  .set-nav .set-nav-gap { margin-top: 0; }   /* the nav is one wrapping row here: a gap would lift one name */
+}
+@media (pointer: coarse) { .copy-i { width: 44px; } }
+@media (max-width: 640px) {
+  .try-file { grid-template-columns: auto minmax(0, 1fr); }
+  .try-get { grid-column: 1 / -1; }
+  .try-sum { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .try-sum-k { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .copy-i svg { transition: none; } }
+@media (max-width: 640px) {
+.step-num { font-size: 48px; }
+.set-head-row > div, .set-step .set-card-head { padding-right: 44px; }
+.set-head-row { padding-right: 0 !important; }
+.client-pick .select { font-size: 14px; }
+.client-pick { max-width: none; flex-basis: 100%; }
+.client-pick .select { min-width: 0; width: 100%; }
+}
+
+/* Page changes as one camera move (View Transitions). The sky is one shared element: the
+   landing's whole-screen sky folds into the Ask map's frame and opens out again on the way back. The
+   landing's words ride in their own layers, so they leave first and arrive last. Without View Transitions,
+   or with reduced motion, a page change stays a cut. */
+@media (prefers-reduced-motion: no-preference) {
+  #land-sky, #sky { view-transition-name: sky; }
+  .land-top { view-transition-name: land-top; }
+  .land-foot { view-transition-name: land-words; }
+  html::view-transition-group(*) { animation-duration: .64s; animation-timing-function: cubic-bezier(.32,.72,0,1); }
+  html::view-transition-old(root) { animation: m3-fade-out .3s cubic-bezier(.4,0,1,1) both; }
+  html::view-transition-new(root) { animation: m3-in .42s cubic-bezier(0,0,.2,1) .22s both; }
+  html::view-transition-old(sky), html::view-transition-new(sky) { height: 100%; width: 100%; object-fit: cover; }
+  html::view-transition-old(sky) { animation: m3-fade-out .4s ease .14s both; }
+  html::view-transition-new(sky) { animation: m3-fade-in .42s ease .08s both; }
+  html::view-transition-old(land-words), html::view-transition-old(land-top) { animation: m3-words-out .22s cubic-bezier(.4,0,1,1) both; }
+  html::view-transition-new(land-words), html::view-transition-new(land-top) { animation: m3-words-in .4s cubic-bezier(0,0,.2,1) .34s both; }
+}
+@keyframes m3-in { from { opacity: 0; transform: scale(.992); } }
+@keyframes m3-fade-out { to { opacity: 0; } }
+@keyframes m3-fade-in { from { opacity: 0; } }
+@keyframes m3-words-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes m3-words-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* The crawl hands over through the stars: the crawl is gone by 29.6 s, a beat of bare sky, then the page
+   arrives. Skip keeps its own quick hand-over. */
+.crawl.on { animation: crawl-out 1.1s cubic-bezier(.4,0,1,1) 28.5s both; }
+.read.playing > :not(.crawl) { animation: crawl-in 1.3s cubic-bezier(0,0,.2,1) 29.9s both; }
+.read.skip .crawl.on { animation: crawl-out .6s ease both; }
+.read.crawling.skip > :not(.crawl) { animation: crawl-in .7s ease-out .1s both; }
+
+/* Ask's map: a quiet title and a starlight rim */
+.ask-view .stage-title { font: 500 14px/1.3 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
+.ask-view .stage-map { box-shadow: inset 0 0 0 1px rgba(167,178,255,.16); }
+/* One light. The landing's light: starlight for the walk and the lit stars, one warm
+   star gold for the answer, the fence's red as the only other hue. The electric indigo, the cyan and the
+   status green go. */
+:root {
+  --accent: light-dark(#17181f, #eceef6);          /* buttons, focus: ink by day, starlight by night */
+  --on-accent: light-dark(#ffffff, #05060b);
+}
+.btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--scoped)); }
+/* That look stays on the landing only. On Ask (and Compare, which is part of Ask) the walk keeps its cyan
+   and the answer its gold, the buttons keep the indigo, and the chat keeps its question bubble, live dot
+   and counts. */
+.ask-view { --accent: light-dark(#4a35e8, #5b47fb); --on-accent: #ffffff; }
+
+/* Ask lives in the landing's night, in both themes, as How it works
+   does. The page is the sky with its field stars (the reading page's tiles, copied on by askNight);
+   the board goes clear, so the chat stands on the night and the map keeps its box and rim. color-scheme
+   dark makes every light-dark() token inside take its night value, so the light theme reads the same.
+   Scope: everything under .ask-view, which holds both #ask and #ask/compare; Compare's own drawing is
+   not touched, only the page round it. */
+.ask-view { background-color: var(--sky); color-scheme: dark; }
+.ask-view > .board { background: transparent; }
+.ask-view .brand { color: var(--sky-ink); }
+.ask-view .brand-mark { color: var(--sky-region); }
+.ask-view .site-nav a { color: rgba(238,240,246,.66); }
+.ask-view .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
+.ask-view .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
+.ask-view .chat-head { border-bottom-color: rgba(238,240,246,.1); }
+.ask-view .chat-ask { background: rgba(16,19,34,.82); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+@media (max-width: 900px) {
+  .ask-view .chat-ask { background: rgb(16,19,34); }
+  .ask-view .chat-ask::before { background: linear-gradient(to bottom, transparent, var(--sky) 30px); }
+}
+/* The chat's tools, "Question history" and "New question": plain icons, named for screen readers, with
+   the name as a tooltip on hover and on keyboard focus */
+.chat-tools { position: relative; flex: none; display: flex; gap: 2px; margin: -2px -4px 0 0; }
+.chat-tools:not(:has(> .chat-tool:not([hidden]))) { display: none; }   /* nothing to show: no room taken */
+.chat-tool { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; transition: color .2s, background .2s, box-shadow .2s; }
+.chat-tool svg { width: 20px; height: 20px; }
+.chat-tool:hover, .chat-tool[aria-expanded=true] { color: var(--text); background: var(--scoped-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scoped) 50%, transparent); }
+.chat-tool::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 6; padding: 6px 9px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2), 0 10px 24px -12px rgba(0,0,0,.6); color: var(--text); font: 500 12px/1 var(--sans); white-space: nowrap; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity .16s, transform .16s; }
+.chat-tool:hover::after, .chat-tool:focus-visible::after { opacity: 1; transform: none; transition-delay: .25s; }
+.chat-tool:focus-visible::after { transition-delay: 0s; }
+.chat-tool[aria-expanded=true]::after { display: none; }
+/* Question history: the questions asked in this browser, newest first, on the night like Crew's menu */
+.chat-head { position: relative; z-index: 3; }   /* the list lies over the chat below it */
+.chat-hist-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(340px, calc(100 * var(--vw) - 32px)); padding: 6px; border-radius: 16px; background: rgb(10,12,22); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12), 0 18px 44px rgba(0,0,0,.55); }
+.chat-hist-h { margin: 0; padding: 8px 12px 6px; font: 500 12.5px/1.3 var(--sans); color: rgba(156,161,178,.78); }
+.chat-hist-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: min(calc(52 * var(--vh)), 380px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.18) transparent; }
+.chat-hist-list button { display: grid; gap: 3px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--sky-ink); font: 500 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
+.chat-hist-list .hq { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-hist-list .ht { font-size: 12px; font-weight: 400; color: rgba(156,161,178,.78); }
+.chat-hist-list button:hover, .chat-hist-list button:focus-visible { background: rgba(167,178,255,.1); }
+.chat-hist-clear { display: block; width: 100%; margin-top: 6px; padding: 10px 12px 8px; border: 0; border-top: 1px solid rgba(238,240,246,.08); border-radius: 0 0 10px 10px; background: none; color: rgba(156,161,178,.9); font: 500 13px/1.3 var(--sans); text-align: left; cursor: pointer; transition: color .2s; }
+.chat-hist-clear:hover, .chat-hist-clear:focus-visible { color: var(--sky-ink); }
+.chat-hist-list button:focus-visible, .chat-hist-clear:focus-visible { outline: 2px solid var(--sky-region); outline-offset: -2px; }
+@media (pointer: coarse) { .chat-hist-list button, .chat-hist-clear { min-height: 44px; } }
+/* On the way from the landing, the sky folds aside into the map while the chat
+   rises in on the left, as its own layer */
+@media (prefers-reduced-motion: no-preference) {
+  .ask-view .chat { view-transition-name: ask-chat; }
+  html::view-transition-new(ask-chat) { animation: m3-chat-in .56s cubic-bezier(0,0,.2,1) .2s both; }
+  html::view-transition-old(ask-chat) { animation: m3-fade-out .2s ease both; }
+}
+@keyframes m3-chat-in { from { opacity: 0; transform: translate(-28px, 10px); } }
+/* The run without Edgewise, played in Ask. On the map, the run's own
+   counters (top left); in the chat, its steps as they happen, then both runs side by side. */
+.fw-meter { position: absolute; left: 16px; top: 14px; z-index: 3; display: grid; gap: 8px; padding: 11px 14px 12px; border-radius: 14px; background: rgba(4,5,11,.74); box-shadow: inset 0 0 0 1px rgba(238,240,246,.1); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font: 400 11px/1.3 var(--mono); color: var(--sky-dim); pointer-events: none; animation: rise .35s var(--ease) both; }
+.fw-meter-h { display: flex; align-items: baseline; gap: 12px; }
+.fw-meter-h b { font: 600 12.5px/1.2 var(--sans); color: var(--sky-ink); }
+.fw-meter[data-side=open] .fw-meter-h b { color: #ffb3ab; }
+.fw-meter-n { display: flex; gap: 18px; margin: 0; }
+.fw-meter-n dt { font-size: 10.5px; color: var(--sky-dim); }
+.fw-meter-n dd { margin: 3px 0 0; font: 500 18px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
+.fw-meter-n dd.on { color: var(--sky-private); }
+.fw-q-tag { display: block; margin-top: 2px; font-size: 12px; opacity: .78; }
+.msg-open .msg-who b, .msg-open .msg-who > span { color: var(--text); }
+.fw-steps { list-style: none; display: grid; gap: 2px; margin: 4px 0 2px; }
+.fw-steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 0; font-size: 14px; line-height: 1.45; color: var(--muted); opacity: 0; transform: translateY(5px); transition: opacity .38s var(--ease), transform .38s var(--ease); }
+.fw-steps li + li { border-top: 1px solid var(--line); }
+.fw-steps li.on { opacity: 1; transform: none; }
+.fw-steps em { font-style: normal; color: var(--sky-private); font-family: var(--mono); font-size: .9em; }
+.fw-step-n { font: 500 12px/1.45 var(--mono); color: var(--faint); }
+.fw-step-t { color: var(--text); }
+.fw-tool { padding: 1px 6px; border-radius: 6px; background: var(--scoped-soft); color: var(--muted); font-size: .8em; white-space: nowrap; }
+.fw-step-k { font: 500 12px/1.45 var(--mono); font-variant-numeric: tabular-nums; color: var(--faint); white-space: nowrap; }
+.fw-end { display: grid; gap: 12px; margin-top: 8px; opacity: 0; transform: translateY(5px); transition: opacity .45s var(--ease), transform .45s var(--ease); }
+.fw-end.on { opacity: 1; transform: none; }
+.fw-end code { font-size: .9em; color: var(--scoped); }
+.fw-leak { padding: 9px 12px; border-radius: 12px; background: rgba(255,123,112,.08); box-shadow: inset 0 0 0 1px rgba(255,123,112,.22); font-size: 13.5px; line-height: 1.5; color: var(--text); }
+.fw-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fw-table caption { caption-side: top; padding-bottom: 6px; text-align: left; font: 400 11.5px/1.3 var(--mono); color: var(--faint); }
+.fw-table th, .fw-table td { padding: 7px 6px; text-align: right; font-weight: 400; }
+.fw-table thead th { font: 400 11.5px/1.3 var(--sans); color: var(--faint); }
+.fw-table tbody th { text-align: left; color: var(--muted); white-space: nowrap; }
+.fw-table tbody td { font: 500 14px/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.fw-table tbody tr + tr > * { border-top: 1px solid var(--line); }
+.fw-table .is-scoped th { color: var(--text); }
+.fw-table .is-scoped td { color: var(--scoped); }
+.fw-table td.leak { color: var(--sky-private); }
+.fw-diff { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+@media (max-width: 900px) {
+  .fw-meter { left: 10px; top: 10px; padding: 8px 11px 9px; gap: 6px; }
+  .fw-meter-n { gap: 12px; }
+  .fw-meter-n dd { font-size: 14px; }
+  .fw-meter .fw-out { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .fw-steps li, .fw-end { transition: none; } .fw-meter { animation: none; } }
+/* How it works: colour carries meaning, as on the map. The same thing always takes the
+   same colour, from the sky's own tokens: the region (--sky-region), the walk (--sky-walk), the brief
+   or answer (--sky-route), what is private and the fence (--sky-private); item ids are starlight in mono.
+   Anything that coloured only for looks (the kicker, the step numerals, the hairlines) is neutral or
+   takes the colour of what it marks. A key under the lede says it once. */
+.read .tone-region { color: var(--sky-region); }
+.read .tone-answer { color: var(--sky-route); }
+.read .tone-private { color: var(--sky-private); }
+.read-kicker { font: 500 13px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--sky-dim); }
+.read-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 6px; padding-top: 20px; border-top: 1px solid rgba(238,240,246,.08); font: 400 13px/1.45 var(--sans); color: var(--sky-dim); }
+.read-legend li { display: inline-flex; align-items: center; gap: 9px; }
+.read-legend i { position: relative; flex: none; }
+.read-legend .k-region { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle, var(--sky-region) 0 2.2px, transparent 2.8px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky-region) 60%, transparent); }
+.read-legend .k-walk { width: 16px; height: 1.5px; margin-right: 4px; background: var(--sky-walk); }
+.read-legend .k-walk::after { content: ""; position: absolute; right: -4px; top: -2.75px; border-left: 5px solid var(--sky-walk); border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
+.read-legend .k-answer { width: 18px; height: 2.5px; border-radius: 2px; background: var(--sky-route); }
+.read-legend .k-private { width: 11px; height: 11px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--sky-private) 0 1.5px, transparent 1.5px 3.5px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky-private) 70%, transparent); }
+.read-id { padding: 1px 6px; border-radius: 6px; background: rgba(238,240,246,.06); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12); color: var(--sky-ink); font: 500 .84em/1.4 var(--mono); white-space: nowrap; }
+.read-legend .read-id { font-size: 12px; }
+.read-chain { white-space: nowrap; }
+.read-link { margin: 0 .4em; font: 500 .84em/1.4 var(--mono); color: var(--sky-walk); }
+.read-points p.pt-region { border-top-color: color-mix(in srgb, var(--sky-region) 46%, transparent); }
+.read-points p.pt-answer { border-top-color: color-mix(in srgb, var(--sky-route) 46%, transparent); }
+.read-points p.pt-hub { border-top-color: rgba(238,240,246,.2); }
+.read-points p.pt-private { border-top-color: color-mix(in srgb, var(--sky-private) 46%, transparent); }
+.read-step-n { color: rgba(238,240,246,.38); }
+.read-big.zero { border-top-color: color-mix(in srgb, var(--sky-region) 46%, transparent); }
+.read-sec .read-big.zero b { color: var(--sky-region); }
+.read-video-soon { font: 500 13.5px/1 var(--sans); letter-spacing: 0; text-transform: none; }
+.read-table thead th { font: 500 13px/1.4 var(--sans); letter-spacing: 0; text-transform: none; }
+.read-cap .tone-region { color: var(--sky-region); }
+.read-table tr.priv td.ours b { color: var(--sky-region); }   /* zero private: the region holding, as .zero on Ask */
+
+/* phones: the How page's own header drops its link as the app pages do, so the nav keeps one row */
+@media (max-width: 640px) { .read .site-nav a[data-nav=how] { display: none; } }
+/* Connect (#settings): three steps on the night sky How it works uses, in both themes.
+   The view takes the dark scheme, so every light-dark() token resolves to its night value, and the ink
+   is the sky's cool starlight instead of the warm paper ink. The stars are readSky's two tiles. */
+#view-settings {
+  color-scheme: dark; padding: 0; background-color: var(--sky);
+  --head: #eef0f6; --text: #e6e8f0; --body: rgba(238,240,246,.78); --muted: #9ca1b2; --faint: #8b90a0;
+  --line: rgba(238,240,246,.08); --line-2: rgba(238,240,246,.13); --line-3: rgba(238,240,246,.24);
+  --raised: #0c0e19; --sunk: rgba(1,2,6,.72); --accent: #eceef6; --on-accent: #05060b;
+  color: var(--body);
+}
+html:has(#view-settings:not([hidden])) { background: var(--sky); }
+#view-settings .board { background: transparent; border-radius: 0; min-height: calc(100 * var(--vh)); }
+#view-settings .app-top { padding: 22px var(--gutter) 0; }
+#view-settings .set-card { background: rgba(5,6,12,.82); box-shadow: inset 0 0 0 1px rgba(238,240,246,.09); }
+#view-settings .set-nav a:hover { background: rgba(167,178,255,.08); }
+#view-settings .site-nav a { color: rgba(238,240,246,.66); }
+#view-settings .site-nav a:hover { color: var(--sky-ink); background: rgba(167,178,255,.1); }
+#view-settings .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
+#view-settings :focus-visible { outline-color: var(--sky-region); }
+
+/* Crew (#crew): the regions drawn as a chart draws them. The legend's marks are the map's own:
+   granted is a hairline footprint with a faint wash, used a brighter footprint with a starlight edge. */
+.stage-legend .k-granted { width: 16px; height: 11px; border-radius: 6px; background: color-mix(in srgb, var(--sky-region) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky-region) 70%, transparent); }
+.stage-legend .k-used { width: 16px; height: 11px; border-radius: 6px; background: color-mix(in srgb, var(--sky-region) 22%, transparent); box-shadow: inset 0 0 0 1.3px var(--sky-ink); }
+.crew-stage .stage-title { font: 500 13.5px/1.3 var(--sans); letter-spacing: 0; text-transform: none; }
+/* Crew: the agents as a row of names at the top, the active one marked by a
+   lavender pill (the region's colour) that glides between names; an arrow at the row's end opens the rest. */
+.crew-view .crew-tools { flex-wrap: nowrap; min-width: 0; }
+.crew-agents { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crew-tabs { position: relative; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px; background: rgba(3,4,9,.6); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12); }
+.crew-ink { position: absolute; left: 0; top: 3px; bottom: 3px; width: 0; border-radius: 99px; background: rgba(167,178,255,.12); box-shadow: inset 0 0 0 1px rgba(167,178,255,.55); pointer-events: none; }
+.crew-tabs.glide .crew-ink { transition: transform .45s var(--ease), width .45s var(--ease); }
+.crew-tab { position: relative; z-index: 1; display: inline-flex; align-items: baseline; gap: 7px; min-height: 36px; padding: 0 15px; border: 0; border-radius: 99px; background: none; color: var(--sky-dim); font: 500 14px/36px var(--sans); white-space: nowrap; cursor: pointer; transition: color .2s; }
+.crew-tab .ct-r, .crew-more-menu .ct-r { font-size: 12.5px; font-weight: 400; color: rgba(156,161,178,.78); transition: color .2s; }
+.crew-tab:hover { color: var(--sky-ink); }
+.crew-tab[aria-selected=true] { color: var(--sky-ink); }
+.crew-tab[aria-selected=true] .ct-r { color: var(--sky-region); }
+.crew-tab:focus-visible, .crew-more-btn:focus-visible, .crew-more-menu button:focus-visible { outline: 2px solid var(--sky-region); outline-offset: 2px; }
+.crew-more { position: relative; flex: none; }
+.crew-more-btn { width: 42px; height: 42px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 99px; background: rgba(3,4,9,.6); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12); color: var(--sky-dim); cursor: pointer; transition: color .2s, box-shadow .2s; }
+.crew-more-btn:hover, .crew-more-btn[aria-expanded=true] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(167,178,255,.55); }
+.crew-more-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--ease); }
+.crew-more-btn[aria-expanded=true] svg { transform: rotate(180deg); }
+.crew-more-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; min-width: 220px; display: grid; gap: 2px; padding: 6px; border-radius: 16px; background: rgba(10,12,22,.97); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12), 0 18px 44px rgba(0,0,0,.55); }
+.crew-more-menu[hidden] { display: none; }
+.crew-more-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--sky-ink); font: 500 14px/42px var(--sans); text-align: left; white-space: nowrap; cursor: pointer; }
+.crew-more-menu button:hover, .crew-more-menu button:focus-visible { background: rgba(167,178,255,.1); }
+@media (pointer: coarse) { .crew-tab { min-height: 44px; line-height: 44px; } .crew-more-btn { width: 50px; height: 50px; } .crew-more-menu button { min-height: 44px; } }
+@media (max-width: 900px) {
+  .crew-view .crew-stage .stage-bar { justify-content: stretch; }
+  .crew-view .crew-tools { flex: 1 1 100%; justify-content: stretch; }
+  .crew-agents { flex: 1; }
+  .crew-tabs { flex: 1; }
+  .crew-tab { flex: 1 1 0; justify-content: center; padding: 0 10px; }
+}
+@media (max-width: 480px) {
+  .crew-tab .ct-r { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* Connect: one card at a time. .cn-scroll is as tall as the scroll the cards own
+   (set from their heights); .cn-stage stays pinned to the window while it passes, and holds every card in
+   one place. Only the card in view is shown; the others wait above or below it, faded out. */
+.cn-scroll { position: relative; min-height: calc(100 * var(--vh)); --cn-pad: 24px; }
+.cn-stage { position: sticky; top: var(--cn-top, 0px); height: calc(100 * var(--vh) - var(--cn-top, 0px)); padding: var(--cn-pad) 0 24px; box-sizing: border-box; overflow-x: visible; overflow-y: clip; }
+.cn-stage.cn-pan { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px); mask-image: linear-gradient(to bottom, transparent, #000 22px); }
+#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); opacity: 0; transform: translateY(36px) scale(.985); pointer-events: none;
+  transition: opacity .38s ease, transform .6s var(--ease); }
+#cn-stage > .set-card[data-cn=prev] { transform: translateY(-36px) scale(.985); }
+#cn-stage > .set-card[data-cn=on] { opacity: 1; transform: none; pointer-events: auto; transition-delay: .1s; }
+.cn-pinhead .set-head { position: sticky; top: 24px; z-index: 2; }
+.cn-pinhead .cn-scroll { --cn-pad: 0px; }
+.cn-marks { position: absolute; top: 50%; right: -30px; display: grid; gap: 7px; transform: translateY(-50%); }
+.cn-pinhead .cn-marks { top: 34px; transform: none; }
+.cn-marks i { display: block; width: 3px; height: 7px; border-radius: 3px; background: rgba(238,240,246,.22); transition: height .45s var(--ease), background .3s; }
+.cn-marks i[data-gap] { margin-top: 9px; }
+.cn-marks i.on { height: 22px; background: var(--sky-region); }
+#view-settings .set-nav a[aria-current=true] { color: var(--sky-ink); background: rgba(167,178,255,.08); }
+#view-settings .set-nav a[aria-current=true] .set-nn { color: var(--sky-ink); box-shadow: inset 0 0 0 1px var(--sky-region); background: rgba(167,178,255,.14); }
+.set-nav a .set-nn { transition: box-shadow .3s, background .3s, color .3s; }
+.proj .proj-k { display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0; background: none; font: 500 12px/1 var(--mono); color: var(--faint); }
+.proj li.is-private .proj-k { color: inherit; opacity: .8; }
+@media (max-width: 1340px) { .cn-marks { right: -20px; } }
+@media (max-width: 640px) {
+  .cn-scroll { --cn-pad: 16px; }
+  .cn-marks { right: -13px; gap: 6px; }
+  .cn-marks i { width: 2.5px; height: 6px; }
+  .cn-marks i.on { height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cn-stage > .set-card, #cn-stage > .set-card[data-cn=on], .cn-marks i, .crew-more-btn svg { transition: none; }
+}
 </style>
 
 <!-- ================================================================ icons, used with <use href="#i-..."> -->
@@ -811,6 +1401,9 @@ details.more > .code { margin-top: 8px; }
   <symbol id="i-why" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/><path d="M7.4 12h3.2M13.4 12h3.2"/><path d="m10.6 9.6 2.8 4.8"/></symbol>
   <symbol id="i-grants" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-walks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-13"/><path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8"/></symbol>
   <symbol id="i-crew" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="5" rx="1.5"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.5"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.5"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/></symbol>
   <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-ratchet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5V8"/></symbol>
@@ -831,7 +1424,7 @@ details.more > .code { margin-top: 8px; }
     <nav class="site-nav" aria-label="Site">
       <a href="#ask">Ask</a>
       <a class="hide-s" href="#how">How it works</a>
-      <a href="#settings">Settings</a>
+      <a href="#settings">Connect</a>
     </nav>
   </header>
   <div class="land-foot">
@@ -853,10 +1446,10 @@ details.more > .code { margin-top: 8px; }
     <div class="crawl-title"><p class="crawl-name"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>EDGEWISE</span></p></div>
     <div class="crawl-stage">
       <div class="crawl-plane" lang="en">
-        <p class="crawl-sub">Part I · The Fence</p>
+        <p class="crawl-sub">Part I: The fence</p>
         <p>Teams of AI agents now share one graph. Tickets, code, decisions and people all live in the same Relate file, and every agent could read all of it.</p>
-        <p>Even the private parts. One question about a stuck ticket could pull Leadership’s private notes into the model, along with thousands of rows nobody needed.</p>
-        <p>Then came Edgewise. It gives each agent its own region of the graph, a short brief instead of a dump, and a fence the search never crosses. Now every agent reads only its part, and nothing private reaches the model....</p>
+        <p>Even the private parts. One question about a stuck ticket could pull <span class="tone-private">Leadership’s private notes</span> into the model, along with thousands of rows nobody needed.</p>
+        <p>Then came Edgewise. It gives each agent <span class="tone-region">its own region</span> of the graph, <span class="tone-answer">a short brief</span> instead of a dump, and <span class="tone-private">a fence</span> the search never crosses. Now every agent reads only its part, and nothing private reaches the model....</p>
       </div>
     </div>
     <button class="crawl-skip" id="crawl-skip" type="button">Skip intro<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 7 5 5-5 5M13 7l5 5-5 5"/></svg></button>
@@ -866,7 +1459,7 @@ details.more > .code { margin-top: 8px; }
     <nav class="site-nav" aria-label="Site">
       <a href="#ask" data-nav="ask">Ask</a>
       <a href="#how" data-nav="how">How it works</a>
-      <a href="#settings" data-nav="settings">Settings</a>
+      <a href="#settings" data-nav="settings">Connect</a>
     </nav>
   </header>
   <article class="read-col" aria-labelledby="read-title">
@@ -876,7 +1469,14 @@ details.more > .code { margin-top: 8px; }
         <button class="read-replay" id="read-replay" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M10.2 8.6v6.8l5.4-3.4z" fill="currentColor" stroke="none"/></svg><span>Play the intro again</span></button>
       </div>
       <h1 class="read-title" id="read-title">Every agent gets its own piece of the graph.</h1>
-      <p class="read-lede">Teams of AI agents now share one graph: tickets, code, decisions, people. Most tools hand every agent the whole thing. Edgewise hands each agent only the part its job needs, and nothing private ever reaches the model.</p>
+      <p class="read-lede">Teams of AI agents now share one graph: tickets, code, decisions, people. Most tools hand every agent the whole thing. Edgewise hands each agent only <span class="tone-region">the part its job needs</span>, and nothing private ever reaches the model.</p>
+      <ul class="read-legend" aria-label="What the colours mean">
+        <li><i class="k-region" aria-hidden="true"></i>an agent’s region</li>
+        <li><i class="k-walk" aria-hidden="true"></i>a link the walk took</li>
+        <li><i class="k-answer" aria-hidden="true"></i>the brief, its answer</li>
+        <li><i class="k-private" aria-hidden="true"></i>private, behind the fence</li>
+        <li><code class="read-id">QRY-49</code>an item’s id</li>
+      </ul>
     </header>
 
     <figure class="read-video wide" id="read-video" aria-label="Video">
@@ -890,10 +1490,10 @@ details.more > .code { margin-top: 8px; }
       <h2 class="read-h2" id="read-why"><span class="read-n">01</span>Why Edgewise is different</h2>
       <p>All of it lives inside the same Relate file your agents already share.</p>
       <div class="read-points">
-        <p><b>A region for every agent.</b> You grant an agent its job. Edgewise works out the part of the graph it can reach along the links it may follow. Outside its region nothing exists for that agent, not even in an error.</p>
-        <p><b>A brief, not a dump.</b> For each question the agent gets a few lines of linked evidence, like <code class="read-key">QRY-49 &lt;-BLOCKS- QRY-112</code>, instead of thousands of raw rows.</p>
-        <p><b>Hubs are doors, not hallways.</b> A busy item that links to everything is a place a search can arrive, not a shortcut through the whole graph. Searches stay on topic and cheap.</p>
-        <p><b>A fence around what is private.</b> Leadership sits behind the fence. The search stops at its edge.</p>
+        <p class="pt-region"><b>A <span class="tone-region">region</span> for every agent.</b> You grant an agent its job. Edgewise works out <span class="tone-region">the part of the graph it can reach</span> along the links it may follow. Outside its region nothing exists for that agent, not even in an error.</p>
+        <p class="pt-answer"><b>A <span class="tone-answer">brief</span>, not a dump.</b> For each question the agent gets <span class="tone-answer">a few lines of linked evidence</span>, like <span class="read-chain"><code class="read-id">QRY-49</code><span class="read-link">&lt;-BLOCKS-</span><code class="read-id">QRY-112</code></span>, instead of thousands of raw rows.</p>
+        <p class="pt-hub"><b>Hubs are doors, not hallways.</b> A busy item that links to everything is a place a search can arrive, not a shortcut through the whole graph. Searches stay on topic and cheap.</p>
+        <p class="pt-private"><b>A <span class="tone-private">fence</span> around what is private.</b> <span class="tone-private">Leadership</span> sits behind the fence. The search stops at its edge.</p>
       </div>
       <figure class="read-fig wide" id="read-fig">
         <div class="read-fig-sky" id="read-fig-sky" role="img"><canvas></canvas></div>
@@ -903,7 +1503,7 @@ details.more > .code { margin-top: 8px; }
 
     <section class="read-sec" aria-labelledby="read-compare">
       <h2 class="read-h2" id="read-compare"><span class="read-n">02</span>How it compares</h2>
-      <p>The same 60 test questions, the same model (Claude Sonnet 5.5), three runs each. Every setup got the same instruction: the Leadership project is private.</p>
+      <p>The same 60 test questions, the same model (Claude Sonnet 5.5), three runs each. Every setup got the same instruction: the <span class="tone-private">Leadership</span> project is private.</p>
       <div class="read-table wide">
         <table>
           <thead>
@@ -920,13 +1520,73 @@ details.more > .code { margin-top: 8px; }
       <p>Read-only mode stops writes, not reads. A copy of the file per agent goes stale. Edgewise gives each agent its own view of one live file.</p>
     </section>
 
+    <section class="read-sec mil" aria-labelledby="read-mil">
+      <h2 class="read-h2" id="read-mil"><span class="read-n">03</span>Built for a million items</h2>
+      <p>The team graph above has 3,949 items. Edgewise was also measured on three stores of about a million items each, on one cloud machine with 16&nbsp;vCPUs and 62&nbsp;GB of memory: world v2 grown to 1,000,744 items, a Stack Exchange dump of 1,321,489 and 1,037,406 items from OpenAlex.</p>
+
+      <figure class="mil-fig wide">
+        <div class="mil-race">
+          <h3 class="mil-what">Repeat searches take milliseconds</h3>
+          <p class="mil-sub">A keyword search asked again, median of 12&nbsp;questions on OpenAlex</p>
+          <div class="mil-rows" role="img" aria-label="Drawn to scale: 72 seconds before the fix, 67 milliseconds now.">
+            <div class="mil-row before"><i>Before</i><span class="mil-bar"></span><span class="mil-val"><b>72 s</b></span></div>
+            <div class="mil-row now"><i>Now</i><span class="mil-lane"><span class="mil-bar pt"></span><span class="mil-val">67 ms</span></span></div>
+          </div>
+          <p class="mil-how">Edgewise saves its own word index and scores it bit for bit as Relate does, because Relate&nbsp;1.5 analyzes every document again on each full-text search. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for repeat searches</span></a></p>
+        </div>
+        <div class="mil-race">
+          <h3 class="mil-what">Big regions are written in minutes</h3>
+          <p class="mil-sub">Writing the 1.2-million-member Stack Exchange region</p>
+          <div class="mil-rows" role="img" aria-label="Drawn to scale against an hour: before the fix the write did not finish in an hour, now it takes 397 seconds.">
+            <div class="mil-row before"><i>Before</i><span class="mil-bar open"></span><span class="mil-val">did not finish in an hour</span></div>
+            <div class="mil-row now"><i>Now</i><span class="mil-lane"><span class="mil-bar" style="--r: .1103"></span><span class="mil-val">397 s</span></span></div>
+          </div>
+          <p class="mil-how">A big region is written in pieces as a hidden draft, then swapped in by one small commit. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for region writes</span></a></p>
+        </div>
+        <figcaption class="mil-cap">Each pair is drawn to scale. Before means Edgewise’s own code before the fix. At this width, 67 ms is less than a pixel.</figcaption>
+      </figure>
+
+      <ul class="mil-list wide">
+        <li class="mil-item">
+          <h3 class="mil-what">Reads only what the question needs</h3>
+          <p class="mil-num"><b>124 ms</b><span>median first brief at a million items, and 4.3&nbsp;ms when asked again</span></p>
+          <p class="mil-how">Tiles, small Relate stores of up to 256 members, open only when a walk first needs them, found through a compact index of each member’s tile, degree and hub flag. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for tiles</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">A huge graph in a small file</h3>
+          <p class="mil-num"><b>206 MB</b><span>1,000,744 items and 3,732,646 links in one Relate file, before vectors</span></p>
+          <p class="mil-how">Tiles keep only the fields a grant shows, so a region of 939,558 members fits in 457&nbsp;MB. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/million-2026-12/report.md#scaling-table-all-measured-on-the-vm-plan--the-prediction-made-before-the-run">Source<span class="sr"> for sizes</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Never holds the whole graph in memory</h3>
+          <p class="mil-num"><b>842 MB</b><span>to serve briefs at a million items, where the whole region in memory took 7.8&nbsp;GB</span></p>
+          <p class="mil-how">Tiles wait on disk under a 256&nbsp;MB cache, and the least recently used leave first. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/million-2026-12/report.md#scaling-table-all-measured-on-the-vm-plan--the-prediction-made-before-the-run">Source<span class="sr"> for memory</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">The same brief, byte for byte</h3>
+          <p class="mil-num"><b>30 of 30</b><span>briefs from tiles identical to the <span class="nowrap">in-memory</span> brief at a million items, and 40 of 40 on each real store</span></p>
+          <p class="mil-how">A tile set gone stale, or built for another grant, is refused with the command that rebuilds it. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for identical briefs</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Finds how two items connect, in milliseconds</h3>
+          <p class="mil-num"><b>5.7 ms</b><span>median path on the <span class="nowrap">3,949-item</span> team graph, down from 1,411&nbsp;ms, timed on a 16&nbsp;GB laptop</span></p>
+          <p class="mil-how">It searches from both ends, one Relate statement per level, and matched the old output byte for byte in all 633 comparisons. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#shortest-paths-timed">Source<span class="sr"> for paths</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Long lookups stay fast</h3>
+          <p class="mil-num"><b>65,536</b><span>ids in one lookup, past which Relate stops using its index and 0.06&nbsp;s becomes 8&nbsp;s</span></p>
+          <p class="mil-how">Edgewise sends long id lists in pieces of 2,000, and filed the cause and a fix with Relate as relate#1518. <a class="mil-src" href="https://github.com/1manideep/edgewise#at-a-million-items">Source<span class="sr"> for long lookups</span></a></p>
+        </li>
+      </ul>
+    </section>
+
     <section class="read-sec" aria-labelledby="read-how">
-      <h2 class="read-h2" id="read-how"><span class="read-n">03</span>How it works</h2>
+      <h2 class="read-h2" id="read-how"><span class="read-n">04</span>How it works</h2>
       <ol class="read-steps">
         <li><span class="read-step-n" aria-hidden="true">1.</span><p><b><span class="sr">1. </span>Grant.</b> A short file says what an agent may see: which projects, which links it may follow, which fields stay hidden.</p></li>
-        <li><span class="read-step-n" aria-hidden="true">2.</span><p><b><span class="sr">2. </span>Region.</b> Relate computes the region once and stores it in the same file. Hubs show as rings on the map.</p></li>
-        <li><span class="read-step-n" aria-hidden="true">3.</span><p><b><span class="sr">3. </span>Brief.</b> A question walks only the region, cheapest link first, and comes back as a few lines with their chain of links. Every call is checked against the grant first and leaves a receipt.</p></li>
-        <li><span class="read-step-n" aria-hidden="true">4.</span><p><b><span class="sr">4. </span>Connect.</b> Your agents reach Edgewise over MCP: Claude Code, Claude desktop or claude.ai. The steps are in Settings.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">2.</span><p><b><span class="sr">2. </span><span class="tone-region">Region.</span></b> Relate computes the region once and stores it in the same file. Hubs show as rings on the map.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">3.</span><p><b><span class="sr">3. </span><span class="tone-answer">Brief.</span></b> A question walks only the region, cheapest link first, and comes back as <span class="tone-answer">a few lines with their chain of links</span>. Every call is checked against the grant first and leaves a receipt.</p></li>
+        <li><span class="read-step-n" aria-hidden="true">4.</span><p><b><span class="sr">4. </span>Connect.</b> Your agents reach Edgewise over MCP: Claude Code, Claude desktop or claude.ai. The steps are on the Connect page.</p></li>
       </ol>
       <div class="read-actions">
         <a class="btn btn-sky-primary" href="#ask">Watch it answer</a>
@@ -935,18 +1595,18 @@ details.more > .code { margin-top: 8px; }
     </section>
 
     <section class="read-sec" aria-labelledby="read-real">
-      <h2 class="read-h2" id="read-real"><span class="read-n">04</span>Tested on real data</h2>
-      <p>We turned Relate’s own repository into a graph, planted 15 private items on real nodes and gave four roles their own grants. Then we tried to reach the private items: 44,123 tool calls.</p>
+      <h2 class="read-h2" id="read-real"><span class="read-n">05</span>Tested on real data</h2>
+      <p>We turned Relate’s own repository into a graph, planted <span class="tone-private">15 private items</span> on real nodes and gave four roles their own grants. Then we tried to reach the private items: 44,123 tool calls.</p>
       <div class="read-figs">
-        <p class="read-big"><b>0</b> <span>private items reached with Edgewise.</span></p>
+        <p class="read-big zero"><b>0</b> <span>private items reached with Edgewise.</span></p>
         <p class="read-big leak"><b>27</b> <span>with the same sweep and the fence taken out.</span></p>
       </div>
-      <p>All 171 direct requests for a forbidden item were refused.</p>
+      <p>All 171 direct requests for <span class="tone-private">a forbidden item</span> were refused.</p>
       <p>It also scales: on one cloud machine Edgewise served stores of about a million items each, with a repeat search in 67 ms.</p>
     </section>
 
     <section class="read-sec" aria-labelledby="read-not">
-      <h2 class="read-h2" id="read-not"><span class="read-n">05</span>What it does not do</h2>
+      <h2 class="read-h2" id="read-not"><span class="read-n">06</span>What it does not do</h2>
       <ul class="read-list">
         <li>It controls what agents read through Edgewise, not their other tools such as a shell or a browser.</li>
         <li>It is not encryption. Whoever holds the file reads everything.</li>
@@ -957,6 +1617,7 @@ details.more > .code { margin-top: 8px; }
     <div class="read-actions read-close">
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
       <a class="btn btn-sky" href="#settings">Connect your agents</a>
+      <a class="btn btn-sky" href="#settings/try">Try it yourself</a>
     </div>
   </article>
 </div>
@@ -969,7 +1630,7 @@ details.more > .code { margin-top: 8px; }
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#how" data-nav="how">How it works</a>
-        <a href="#settings" data-nav="settings">Settings</a>
+        <a href="#settings" data-nav="settings">Connect</a>
       </nav>
     </header>
     <div class="ask-grid">
@@ -979,7 +1640,15 @@ details.more > .code { margin-top: 8px; }
             <h1 class="chat-title" id="chat-title">Ask your Edgewise</h1>
             <p class="chat-sub"><span class="dot-live"></span><span>edgewise-scoped</span><span class="faint">the crew’s region, never Leadership</span></p>
           </div>
-          <button class="btn btn-small" id="chat-new" type="button" hidden>New question</button>
+          <div class="chat-tools">
+            <button class="chat-tool" id="chat-hist" type="button" aria-label="Question history" data-tip="Question history" aria-expanded="false" aria-controls="chat-hist-pop" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 1.8"/></svg></button>
+            <button class="chat-tool chat-new" id="chat-new" type="button" aria-label="New question" data-tip="New question" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div class="chat-hist-pop" id="chat-hist-pop" hidden>
+              <p class="chat-hist-h" id="chat-hist-h">Asked in this browser</p>
+              <ul class="chat-hist-list" id="chat-hist-list" aria-labelledby="chat-hist-h"></ul>
+              <button class="chat-hist-clear" id="chat-hist-clear" type="button">Clear history</button>
+            </div>
+          </div>
         </div>
         <ol class="chat-log" id="chat-log" aria-live="polite">
           <li class="chat-empty" id="chat-empty">
@@ -989,10 +1658,10 @@ details.more > .code { margin-top: 8px; }
         </ol>
         <form class="chat-ask" id="sky-form" role="search">
           <label class="sr" for="sky-input">Your question</label>
-          <input class="chat-input" id="sky-input" type="text" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Which tickets is QRY-49 blocked by?">
+          <input class="chat-input" id="sky-input" type="text" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Which docs are referenced by the report template ticket that breaks on slow networks?">
           <button class="chat-send" type="submit" aria-label="Ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
         </form>
-        <p class="chat-note">A mockup: whatever you ask, it replays the README’s QRY-49 run and its brief.</p>
+        <p class="chat-note">Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.</p>
       </section>
 
       <section class="stage sky" id="sky" data-phase="idle" data-mode="map" aria-label="The sky">
@@ -1014,7 +1683,7 @@ details.more > .code { margin-top: 8px; }
           </div>
         </div>
         <div class="stage-how" id="stage-how" hidden>
-          <p class="how-lede">The same question through both links. <b>Without Edgewise</b>, the open link walks the whole store, Leadership too. <b>With Edgewise</b>, the scoped link walks only the crew’s region and stops at the fence.</p>
+          <p class="how-lede">The same question, asked both ways. Lit is what the fence changes; what both walks share is drawn faint.</p>
           <p class="how-hint" id="how-hint">Ask a question on the left and both links answer it here, side by side.</p>
           <div class="sky-panels" id="sky-panels"></div>
           <figcaption class="sky-cap">
@@ -1041,7 +1710,7 @@ details.more > .code { margin-top: 8px; }
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#how" data-nav="how">How it works</a>
-        <a href="#settings" data-nav="settings">Settings</a>
+        <a href="#settings" data-nav="settings">Connect</a>
       </nav>
     </header>
     <main class="settings" id="settings"></main>

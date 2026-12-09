@@ -3,14 +3,17 @@
 # the rollback work. The service is started by a stand-in for systemctl that runs the EXACT ExecStart line
 # of vm/edgewise.service.tmpl (same command, same environment, same arguments), with the unit's
 # /opt/edgewise and /var/lib/edgewise paths moved under a scratch folder.
+# The last part does the same for the compare runner: its unit's ExecStart, with the settings file
+# vm/provision.sh writes, from the released tree alone, through a release that restarts and checks it.
+# No Claude Code runs: stand-ins take the places of the claude and relate binaries and of the token.
 #
 #   EDGEWISE_PYTHON=<python 3.13 with the dependencies installed> \
 #   EDGEWISE_TEST_STORE=<a world v2 store, e.g. data/demo-v2.rl> \
 #   deploy/gcp/tests/test-release.sh
 #
 # It reads the store, copies it into the scratch folder, and starts and stops the service several times.
-# It installs nothing: the dependencies come from the interpreter you point it at. About 2 minutes,
-# 300 MB of memory, and it removes everything it made.
+# It installs nothing: the dependencies come from the interpreter you point it at. About 3 minutes,
+# under 1 GB of memory, and it removes everything it made. RUNNER_TEST_PORT moves the runner's port.
 
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,15 +24,21 @@ STORE_SRC="${EDGEWISE_TEST_STORE:?set EDGEWISE_TEST_STORE to a world v2 store}"
 VENV="$(cd "$(dirname "$PY")/.." && pwd)"
 MODEL_CACHE="${EDGEWISE_MODEL_CACHE:-$HOME/.cache/edgewise/fastembed}"
 PORT="${TEST_PORT:-8821}"
+RUNNER_PORT="${RUNNER_TEST_PORT:-8841}"
 DOMAIN=edgewise.manideep.info
+SITE_ORIGIN=https://edgewise-relate.web.app
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/edgewise-release-test.XXXXXX")"
 ROOT="$WORK/opt" DATA="$WORK/var" BIN="$WORK/bin"
 mkdir -p "$ROOT/releases" "$ROOT/venvs" "$DATA/stores" "$DATA/models" "$BIN" "$WORK/run"
 PIDFILE="$WORK/service.pid"
+RUNNER_PIDFILE="$WORK/runner.pid"
+RSTATE="$WORK/runner-state" RRUN="$WORK/runner-run"
+mkdir -p "$RSTATE" "$RRUN"
 
 cleanup() {
   if [[ -f "$PIDFILE" ]]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; fi
+  if [[ -f "$RUNNER_PIDFILE" ]]; then kill "$(cat "$RUNNER_PIDFILE")" 2>/dev/null || true; fi
   chmod -R u+w "$WORK" 2>/dev/null || true
   rm -rf "$WORK"
 }
@@ -57,20 +66,64 @@ chmod +x "$BIN/start-service"
 # The exact command line, for the record:
 echo "  unit command: $(printf '%s' "$EXEC" | sed "s|$ROOT|<root>|g; s|$DATA|<data>|g")"
 
+# ---- the compare runner's unit and settings, with the paths moved the same way -----------------------
+# Its settings file is the one vm/provision.sh writes (the heredoc, filled in as provision fills it). The
+# claude and relate binaries are stand-ins that only say their version.
+RUNIT="$WORK/edgewise-runner.service" RENV="$WORK/runner.env"
+move() {  # the unit's and the settings' VM paths, under the scratch folder
+  sed -e "s|/var/lib/edgewise-runner|$RSTATE|g" -e "s|/run/edgewise-runner|$RRUN|g" -e "s|/opt/edgewise|$ROOT|g" \
+    -e "s|/var/lib/edgewise|$DATA|g" -e "s|/opt/claude-code|$WORK/claude-code|g" -e "s|/opt/relate|$WORK/relate|g"
+}
+sed -e "s|@RUNNER_PORT@|$RUNNER_PORT|g" -e 's|@RUNNER_MEMORY_HIGH@|1G|g' -e 's|@RUNNER_MEMORY_MAX@|2G|g' \
+  -e 's|@RUNNER_SECRET_NAME@|edgewise-claude-token|g' "$GCP/vm/edgewise-runner.service.tmpl" | move >"$RUNIT"
+sed -n '/^ *cat >\/etc\/edgewise\/runner.env <<EOF$/,/^EOF$/p' "$GCP/vm/provision.sh" | sed -e '1d' -e '$d' |
+  sed -e "s|\${RUNNER_PORT}|$RUNNER_PORT|g" -e 's|\${RUNNER_ORIGINS}||g' | move >"$RENV"
+mkdir -p "$WORK/claude-code/bin" "$WORK/relate/bin"
+printf '#!/bin/sh\necho "2.1.340 (Claude Code)"\n' >"$WORK/claude-code/bin/claude"
+printf '#!/bin/sh\necho "Relate v1.5.0"\n' >"$WORK/relate/bin/relate"
+chmod +x "$WORK/claude-code/bin/claude" "$WORK/relate/bin/relate"
+RUNNER_EXEC="$(sed -n 's/^ExecStart=//p' "$RUNIT")"
+{
+  echo '#!/usr/bin/env bash'
+  # systemd gives a User= service its home; then the unit's Environment= lines, then its EnvironmentFile=s.
+  echo "export HOME=$RSTATE"
+  grep '^Environment=' "$RUNIT" | sed -e 's/^Environment=//' -e 's/^/export /'
+  echo "set -a"
+  echo ". $RENV"
+  echo "[[ -f $WORK/runner.local.env ]] && . $WORK/runner.local.env"
+  echo "[[ -f $RRUN/secrets.env ]] && . $RRUN/secrets.env"
+  echo "set +a"
+  echo "export EDGEWISE_RUNNER_MODEL_CACHE=$MODEL_CACHE"
+  echo "cd $(sed -n 's/^WorkingDirectory=//p' "$RUNIT")"
+  echo "exec $RUNNER_EXEC"
+} >"$BIN/start-runner"
+chmod +x "$BIN/start-runner"
+echo "  runner unit command: $(printf '%s' "$RUNNER_EXEC" | sed "s|$ROOT|<root>|g")"
+
 cat >"$BIN/systemctl" <<SC
 #!/usr/bin/env bash
+# A stand-in for systemctl that knows two units: edgewise.service and edgewise-runner.service.
+unit=edgewise.service
+for a in "\$@"; do case "\$a" in *.service) unit="\$a" ;; esac; done
+if [[ "\$unit" == edgewise-runner.service ]]; then
+  pidfile="$RUNNER_PIDFILE" start="$BIN/start-runner" log="$WORK/runner.log"
+else
+  pidfile="$PIDFILE" start="$BIN/start-service" log="$WORK/service.log"
+fi
 case "\$1" in
   restart | start)
-    if [[ -f "$PIDFILE" ]]; then
-      pid="\$(cat "$PIDFILE")"; kill "\$pid" 2>/dev/null || true
+    if [[ -f "\$pidfile" ]]; then
+      pid="\$(cat "\$pidfile")"; kill "\$pid" 2>/dev/null || true
       for _ in 1 2 3 4 5 6; do kill -0 "\$pid" 2>/dev/null || break; sleep 1; done
       kill -9 "\$pid" 2>/dev/null || true
     fi
-    nohup "$BIN/start-service" >>"$WORK/service.log" 2>&1 &
-    echo \$! >"$PIDFILE" ;;
+    nohup "\$start" >>"\$log" 2>&1 &
+    echo \$! >"\$pidfile" ;;
   stop)
-    if [[ -f "$PIDFILE" ]]; then kill "\$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; fi ;;
-  is-enabled) exit 1 ;;
+    if [[ -f "\$pidfile" ]]; then kill "\$(cat "\$pidfile")" 2>/dev/null || true; rm -f "\$pidfile"; fi ;;
+  is-enabled)
+    # The runner is enabled once the test says so; the service is not asked.
+    [[ "\$unit" == edgewise-runner.service && -e "$WORK/runner-enabled" ]]; exit \$? ;;
 esac
 exit 0
 SC
@@ -93,7 +146,7 @@ corrupt="$WORK/up-corrupt.rl"; head -c 8192 /dev/zero >"$corrupt"
 
 release() {  # release <args...>: run release.sh the way the VM would, with the scratch folder
   env EDGEWISE_ROOT="$ROOT" EDGEWISE_DATA="$DATA" EDGEWISE_LOG="$WORK/releases.log" EDGEWISE_LOCK="$WORK/lock" \
-    EDGEWISE_ENVFILE=/nonexistent DOMAIN="$DOMAIN" APP_PORT="$PORT" HEALTH_WAIT_SECONDS=45 \
+    EDGEWISE_ENVFILE=/nonexistent DOMAIN="$DOMAIN" APP_PORT="$PORT" RUNNER_PORT="$RUNNER_PORT" HEALTH_WAIT_SECONDS=45 \
     SYSTEMCTL="$BIN/systemctl" PYTHON="$PY" EDGEWISE_VENV_PREBUILT="$VENV" SKIP_MODEL_WARM=1 \
     bash "$GCP/vm/release.sh" "$@" 2>&1 | sed 's/^/        /'
   return "${PIPESTATUS[0]}"
@@ -179,6 +232,60 @@ if release --id r9 --tarball "$good" --tarball-sha deadbeef; then bad_rc=0; else
 check "wrong tarball checksum is refused" test "$bad_rc" -ne 0
 check "nothing changed" test "$(live)" = r1
 check "no r9 release was made" test ! -e "$ROOT/releases/r9"
+
+echo "== the compare runner: its unit's command, its settings file, the released tree alone"
+RB="http://127.0.0.1:$RUNNER_PORT/api/compare"
+runner_pid() { cat "$RUNNER_PIDFILE" 2>/dev/null || echo none; }
+runner_says() { curl -fsS -m 5 "$RB/health" 2>/dev/null; }
+check "the settings file (provision.sh's) has every line, with the scratch paths" test "$(grep -c '^EDGEWISE_RUNNER_' "$RENV")" -ge 9
+check "  it names the scratch store and state folder" bash -c "grep -q '^EDGEWISE_RUNNER_STORE=$DATA/stores/demo.rl$' '$RENV' && grep -q '^EDGEWISE_RUNNER_STATE_DIR=$RSTATE$' '$RENV'"
+touch "$WORK/runner-enabled"
+check "a release with the runner enabled succeeds (it restarts the runner and waits for its health)" \
+  release --id r10 --tarball "$good" --tarball-sha "$(sha "$good")"
+check "current is r10" test "$(live)" = r10
+check "the runner answers: up, not live (no sign-in token yet)" bash -c "[[ \"\$(curl -fsS -m 5 '$RB/health')\" == '{\"ok\":true,\"live\":false}' ]]"
+# From here the release tree and the store folder are read-only, as on the VM, and the runner starts again
+# on them: it may write in its own state folder and nowhere else.
+chmod -R a-w "$ROOT/releases/r10/app" "$DATA/stores"
+"$BIN/systemctl" restart edgewise-runner.service
+for _ in $(seq 1 60); do runner_says >/dev/null && break; sleep 1; done
+curl -s -m 5 -H "Origin: $SITE_ORIGIN" -D "$WORK/status.h" -o "$WORK/status.json" "$RB/status" || true
+check "status, from the site's page: not live, and why" bash -c "grep -q '\"live\":false' '$WORK/status.json' && grep -q 'not signed in' '$WORK/status.json'"
+check "status carries the site's CORS header" bash -c "tr -d '\r' <'$WORK/status.h' | grep -qi '^access-control-allow-origin: $SITE_ORIGIN$'"
+code="$(curl -s -m 10 -o "$WORK/run.json" -w '%{http_code}' -X POST -H "Origin: $SITE_ORIGIN" -H 'Content-Type: application/json' \
+  -d '{"question":"Who owns the launch checklist?"}' "$RB/run" || true)"
+check "a question now gets 503 not_live (the page plays the example run)" bash -c "[[ '$code' == 503 ]] && grep -q '\"not_live\"' '$WORK/run.json'"
+code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://elsewhere.example' -H 'Content-Type: application/json' \
+  -d '{"question":"Who owns the launch checklist?"}' "$RB/run" || true)"
+check "another site's page is refused (403)" test "$code" = 403
+# The token, as edgewise-fetch-secret leaves it (a stand-in: nothing here calls Claude), then a restart, as
+# ./ops.sh claude-token does.
+printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "stand-in-not-a-token" >"$RRUN/secrets.env"; chmod 600 "$RRUN/secrets.env"
+before_pid="$(runner_pid)"
+"$BIN/systemctl" restart edgewise-runner.service
+check "the restart is a new process" test "$(runner_pid)" != "$before_pid"
+for _ in $(seq 1 240); do [[ "$(runner_says)" == *'"live":true'* ]] && break; sleep 1; done
+check "with the token there and its store copies made, it goes live" bash -c "[[ \"\$(curl -fsS -m 5 '$RB/health')\" == *'\"live\":true'* ]]"
+ready="$(find "$RSTATE/stores" -name ready.json 2>/dev/null | head -n 1)"
+check "the copies are in its state folder, read-only" bash -c "[[ -n '$ready' ]] && d=\$(dirname '$ready') && [[ ! -w \"\$d/open.rl\" && ! -w \"\$d/scoped.rl\" ]]"
+check "the crew region holds no private item" bash -c "grep -q '\"private_inside\": 0' '$ready'"
+check "the store copies are exact: the open one is the published store" bash -c "[[ \$(shasum -a 256 \"\$(dirname '$ready')/open.rl\" | cut -d' ' -f1) == \$(shasum -a 256 '$DATA/stores/demo.rl' | cut -d' ' -f1) ]]"
+# The runner's own check, as edgewise-runner-ctl runs it: same code, same settings, same token.
+(
+  set -a; . "$RENV"; . "$RRUN/secrets.env"; set +a
+  export EDGEWISE_RUNNER_MODEL_CACHE="$MODEL_CACHE" HOME="$RSTATE" PYTHONPATH="$ROOT/current/app/src"
+  cd "$RSTATE" && "$ROOT/current/venv/bin/python" -m edgewise.runner check
+) >"$WORK/check.out" 2>&1 && check_rc=0 || check_rc=$?
+sed 's/^/        /' "$WORK/check.out"
+check "its check says a run could start now" test "$check_rc" -eq 0
+check "  claude and relate are the pinned versions" bash -c "grep -q '^ok  claude: 2.1.340 (Claude Code)$' '$WORK/check.out' && grep -q '^ok  relate: Relate v1.5.0$' '$WORK/check.out'"
+check "  the token is present and not shown" bash -c "grep -q '^ok  sign-in token: present (not shown)$' '$WORK/check.out' && ! grep -q stand-in-not-a-token '$WORK/check.out'"
+check "  the store copies are ready, with no private item in the crew region" grep -q '^ok  store copies: ready, crew region .* with 0 private items inside$' "$WORK/check.out"
+check "the token is in no log" bash -c "! grep -q stand-in-not-a-token '$WORK/runner.log' '$WORK/releases.log' '$WORK/service.log'"
+chmod -R u+w "$ROOT/releases/r10/app" "$DATA/stores"
+rss="$(ps -o rss= -p "$(runner_pid)" 2>/dev/null | tr -d ' ' || true)"
+echo "        runner resident memory, live and idle: $((${rss:-0} / 1024)) MB"
+echo "  the runner log: $(grep -c . "$WORK/runner.log" 2>/dev/null || echo 0) lines"
 
 echo
 printf '%d passed, %d failed\n' "$pass" "$fail"

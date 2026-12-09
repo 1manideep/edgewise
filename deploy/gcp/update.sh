@@ -15,7 +15,8 @@
 #
 # What is sent is the COMMITTED tree (git archive of --ref, default HEAD), never the working folder, so
 # what runs on the VM is exactly a commit. Stores are checksummed here and again there. Nothing secret is
-# in what is sent: the race's API key lives in Secret Manager (./ops.sh secret).
+# in what is sent: the race's API key and the compare runner's sign-in token live in Secret Manager
+# (./ops.sh secret, ./ops.sh claude-token). The compare runner runs the same release: it restarts with it.
 
 set -Eeuo pipefail
 # shellcheck source=lib.sh
@@ -155,4 +156,12 @@ if [[ "$CHECK_PUBLIC" == 1 ]]; then
   fi
   info "Claude Code:  claude mcp add --transport http edgewise-scoped https://$DOMAIN/mcp/scoped"
   info "              claude mcp add --transport http edgewise-open https://$DOMAIN/mcp/open"
+  if [[ "$RUNNER" == on ]]; then
+    health="$(curl -fsS -m 15 "https://$DOMAIN/api/compare/health" 2>/dev/null || true)"
+    case "$health" in
+      *'"live":true'*) ok "the compare runner is live: https://$DOMAIN/api/compare" ;;
+      *'"ok":true'*) warn "the compare runner answers but is not live yet; the page plays the example run until it is. ./ops.sh runner check says why" ;;
+      *) warn "the compare runner did not answer at https://$DOMAIN/api/compare/health; ./ops.sh logs runner" ;;
+    esac
+  fi
 fi
