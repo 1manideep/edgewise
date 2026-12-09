@@ -35,11 +35,13 @@ from .model_mirror import GITHUB_HOSTS, MIRROR_ENV, FilePin, MirrorError, fetch_
 HASH_PREFIX = "edgewise/hash-v1"
 
 # What the first download talks to: huggingface.co lists the model's files, and the bytes come from the
-# Hub's storage hosts (Xet and its CDN). A firewall that lets only huggingface.co through still fails.
+# Hub's storage hosts (Xet and its CDN; on 2026-12-09 the weights redirected to us.gcp.cdn.hf.co). A firewall
+# that lets only huggingface.co through still fails.
 MODEL_HOSTS = (
     "huggingface.co",
     "cdn-lfs.huggingface.co",
     "us.aws.cdn.hf.co",
+    "us.gcp.cdn.hf.co",
     "cas-server.xethub.hf.co",
     "cas-bridge.xethub.hf.co",
     "transfer.xethub.hf.co",

@@ -343,6 +343,7 @@ def test_the_timeout_and_the_unavailable_messages_name_every_model_host(
         "huggingface.co",
         "cdn-lfs.huggingface.co",
         "us.aws.cdn.hf.co",
+        "us.gcp.cdn.hf.co",
         "cas-server.xethub.hf.co",
         "cas-bridge.xethub.hf.co",
         "transfer.xethub.hf.co",
