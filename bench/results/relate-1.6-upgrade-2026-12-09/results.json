@@ -1,0 +1,286 @@
+{
+ "briefs": {
+  "1.6.0": {
+   "hashed": {
+    "crew": {
+     "compared": 30,
+     "different": [],
+     "identical": 30
+    },
+    "graph_digest_same": true,
+    "open": {
+     "compared": 30,
+     "different": [],
+     "identical": 30
+    }
+   },
+   "questions_sha_same": true,
+   "real": {
+    "crew": {
+     "compared": 30,
+     "different": [],
+     "identical": 30
+    },
+    "graph_digest_same": true,
+    "open": {
+     "compared": 30,
+     "different": [],
+     "identical": 30
+    }
+   },
+   "real_build_s": 34.5,
+   "relate": "1.6.0"
+  }
+ },
+ "calls": {
+  "crew/answer": {
+   "calls_15": 33,
+   "calls_16": 33,
+   "different": [],
+   "identical": 33,
+   "left_line_only": 0
+  },
+  "crew/find": {
+   "calls_15": 36,
+   "calls_16": 36,
+   "different": [
+    29,
+    34
+   ],
+   "find_differences": [
+    {
+     "call": 29,
+     "only_15": [
+      "Ticket:HLP-2"
+     ],
+     "only_16": [
+      "Doc:docs/platform/status-page-overview.md"
+     ],
+     "same_id_set": false,
+     "same_ids_in_order": false
+    },
+    {
+     "call": 34,
+     "only_15": [
+      "Ticket:HLP-2"
+     ],
+     "only_16": [
+      "Doc:docs/platform/status-page-overview.md"
+     ],
+     "same_id_set": false,
+     "same_ids_in_order": false
+    }
+   ],
+   "identical": 34,
+   "left_line_only": 0
+  },
+  "crew/path": {
+   "calls_15": 29,
+   "calls_16": 29,
+   "different": [
+    23
+   ],
+   "identical": 28,
+   "left_line_only": 1
+  },
+  "crew/walk": {
+   "calls_15": 64,
+   "calls_16": 64,
+   "different": [
+    59
+   ],
+   "identical": 63,
+   "left_line_only": 1
+  },
+  "crew/why": {
+   "calls_15": 31,
+   "calls_16": 31,
+   "different": [],
+   "identical": 31,
+   "left_line_only": 0
+  },
+  "open/answer": {
+   "calls_15": 33,
+   "calls_16": 33,
+   "different": [],
+   "identical": 33,
+   "left_line_only": 0
+  },
+  "open/find": {
+   "calls_15": 36,
+   "calls_16": 36,
+   "different": [
+    29,
+    34
+   ],
+   "find_differences": [
+    {
+     "call": 29,
+     "only_15": [
+      "Ticket:HLP-2"
+     ],
+     "only_16": [
+      "Doc:docs/platform/canary-deploy-debugging.md"
+     ],
+     "same_id_set": false,
+     "same_ids_in_order": false
+    },
+    {
+     "call": 34,
+     "only_15": [
+      "Ticket:HLP-2"
+     ],
+     "only_16": [
+      "Doc:docs/platform/canary-deploy-debugging.md"
+     ],
+     "same_id_set": false,
+     "same_ids_in_order": false
+    }
+   ],
+   "identical": 34,
+   "left_line_only": 0
+  },
+  "open/path": {
+   "calls_15": 29,
+   "calls_16": 29,
+   "different": [
+    23
+   ],
+   "identical": 28,
+   "left_line_only": 1
+  },
+  "open/walk": {
+   "calls_15": 63,
+   "calls_16": 63,
+   "different": [
+    59
+   ],
+   "identical": 62,
+   "left_line_only": 1
+  },
+  "open/why": {
+   "calls_15": 31,
+   "calls_16": 31,
+   "different": [],
+   "identical": 31,
+   "left_line_only": 0
+  }
+ },
+ "command": "PYTHONPATH=src ~/bin/heavy python scripts/check_relate_16.py --out bench/results/relate-1.6-upgrade-2026-12-09",
+ "date": "2026-12-09",
+ "hidden": {
+  "1.5.0": {
+   "crew_calls": 193,
+   "hidden_items": 200,
+   "identical": 193,
+   "receipts_same": true,
+   "relate": "1.5.0"
+  },
+  "1.6.0": {
+   "crew_calls": 193,
+   "hidden_items": 200,
+   "identical": 193,
+   "receipts_same": true,
+   "relate": "1.6.0"
+  }
+ },
+ "machine": {
+  "chip": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+  "cpus": 16,
+  "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+  "python": "3.13.5"
+ },
+ "open": {
+  "back15": {
+   "relate": "1.5.0",
+   "ro.rl": {
+    "nodes": 100,
+    "opened": true
+   },
+   "rw.rl": {
+    "error": "OperationalError: storage error: unsupported snapshot version 9",
+    "opened": false
+   }
+  },
+  "make15": {
+   "made": 2,
+   "relate": "1.5.0",
+   "ro_sha": "aca24759ccfdca51fbe8b86f2d686d6b3aac46560f28f1df2f0fbee1d22b3c33"
+  },
+  "read16": {
+   "relate": "1.6.0",
+   "ro.rl": {
+    "nodes": 100,
+    "opened": true
+   },
+   "ro_sha": "aca24759ccfdca51fbe8b86f2d686d6b3aac46560f28f1df2f0fbee1d22b3c33",
+   "rw.rl": {
+    "nodes": 100,
+    "opened": true
+   }
+  }
+ },
+ "preview": {
+  "1.5.0": {
+   "combine": {
+    "ran": true,
+    "rows": 4
+   },
+   "preview_open": {
+    "opened": true
+   },
+   "relate": "1.5.0"
+  },
+  "1.6.0": {
+   "combine": {
+    "error": "OperationalError: semantic error: SemanticError: the `COMBINE` search source is not supported",
+    "ran": false
+   },
+   "preview_open": {
+    "error": "OperationalError: semantic error: SemanticError: invalid preview value: unknown preview feature 'hybrid-search' (known features: local-callables, ontology, mixed-label-syntax, coll-zip, vortex-store)",
+    "opened": false
+   },
+   "relate": "1.6.0"
+  }
+ },
+ "vectors": {
+  "1.5.0": {
+   "as_declared": {
+    "dims": 64,
+    "identical_lists": 40,
+    "k": 10,
+    "queries": 40,
+    "recall": 1.0,
+    "vectors": 3000
+   },
+   "quantization_off": {
+    "dims": 64,
+    "identical_lists": 40,
+    "k": 10,
+    "queries": 40,
+    "recall": 1.0,
+    "vectors": 3000
+   },
+   "relate": "1.5.0"
+  },
+  "1.6.0": {
+   "as_declared": {
+    "dims": 64,
+    "identical_lists": 17,
+    "k": 10,
+    "queries": 40,
+    "recall": 0.925,
+    "vectors": 3000
+   },
+   "quantization_off": {
+    "dims": 64,
+    "identical_lists": 40,
+    "k": 10,
+    "queries": 40,
+    "recall": 1.0,
+    "vectors": 3000
+   },
+   "relate": "1.6.0"
+  }
+ }
+}

@@ -1,0 +1,1 @@
+PYTHONPATH=src ~/bin/heavy python scripts/check_relate_16.py --out bench/results/relate-1.6-upgrade-2026-12-09
