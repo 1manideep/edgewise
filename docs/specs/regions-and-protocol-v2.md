@@ -1,6 +1,6 @@
 # Regions, protocol v2, and the ledger as a graph
 
-Status: design for review, Dec 2 2026. Branch `engine-v2`. Every Cypher statement in this spec was run against `relate-db` 1.5.0: `spike/region_check.py` shows each form on a tiny graph built so that every rule has a node that breaks it, and section 13 has the timings at 1k, 10k and 100k nodes.
+Status: design for review, Dec 2 2026. Branch `engine-v2`. Every Cypher statement in this spec was run against `relate-db` 1.5.0: `docs/spike/region_check.py` shows each form on a tiny graph built so that every rule has a node that breaks it, and section 13 has the timings at 1k, 10k and 100k nodes.
 
 Three ideas from the Relate Ideas list (github.com/jexp/relate-ideas) meet here. "Keyhive's Share Menu": the access list lives inside the file it protects, and a scope is a subgraph. "The Graph-Walking Agent Cursor": the agent walks typed choices instead of writing queries. "Crew Org Chart": granted versus exercised policy, as a diff. These are ideas, not code.
 
@@ -571,7 +571,7 @@ flowchart LR
 ```
 
 - Every line of `audit.jsonl` becomes one `:Entry` (Ratchet's decisions too), linked by `NEXT` in chain order. Receipts of walker calls are also `:Step` and hang off their `:Walk`.
-- Constraints make Relate itself refuse a duplicate or a gap: `Entry.seq` and `Entry.hash` are unique, and an entry is created only by `MATCH (p:Entry {hash: $prev_hash}) CREATE (p)-[:NEXT]->(e:Entry ...)`, which creates nothing when the previous entry is missing. Verified forms: `spike/region_check.py` section 13.
+- Constraints make Relate itself refuse a duplicate or a gap: `Entry.seq` and `Entry.hash` are unique, and an entry is created only by `MATCH (p:Entry {hash: $prev_hash}) CREATE (p)-[:NEXT]->(e:Entry ...)`, which creates nothing when the previous entry is missing. Verified forms: `docs/spike/region_check.py` section 13.
 - `:Ref` holds a node id and its label, never content. The ledger lives in the home, not in the data store, because receipts are the owner's records and a second writer on the data store would block walkers.
 
 **Writing.** `edgewise ledger sync` appends the entries after the last synced hash, in one transaction. Walkers never write the ledger, so there is no writer lock in the hot path. The UI API and `edgewise ratchet` sync first.

@@ -2,7 +2,7 @@
 
 **Edgewise lets each AI agent on a shared [Relate](https://github.com/relatedb/relate) graph read only the part its job needs: on the same 60 questions it handed the model 0 private items, where Relate's own MCP server handed over 16 to 17 per run, at the same accuracy from about 26 times fewer tokens.**
 
-**[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup in four lines](#setup-and-run)** · Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
+**[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup in four lines](#setup-and-run)** · Python 3.11 to 3.14 · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 <!-- G1: the video link joins this line once it is public: · **[Video, 2 min](URL)** -->
 
 [![One question asked twice, side by side. With Edgewise: the brief comes with the question, 310 input tokens, no tool calls, 0 private items read. Without: Relate's own MCP server on the whole store, 14,953 input tokens, 4 tool calls, 2 private items read, and an answer that says a private Leadership item exists.](docs/images/compare.gif)](docs/images/compare.png)
@@ -145,7 +145,7 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
   MCP, scoped  http://127.0.0.1:7470/mcp/scoped
 ```
 
-From a fresh clone, the four lines took 1 min 08 s on an Apple M2 laptop; later starts take about 5 s ([every phase](docs/setup.md#how-long-the-first-run-takes)). `/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. With pip: Python 3.11 or newer, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo`.
+From a fresh clone, the four lines took 1 min 08 s on an Apple M2 laptop; later starts take about 5 s ([every phase](docs/setup.md#how-long-the-first-run-takes)). `/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo`.
 
 ### 2. No model: the two links, side by side
 
@@ -205,7 +205,9 @@ claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowed
 claude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-open"
 ```
 
-Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open link adds LDR-13. Each walk shows live on the demo's Walks screen (http://127.0.0.1:7470). Stdio, the hook that attaches the brief to the prompt, your own data and the browser explorer: [docs/setup.md](docs/setup.md).
+Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open link adds LDR-13. Each walk shows live on the demo's Walks screen (http://127.0.0.1:7470).
+
+Or in one command, from the same folder: `edgewise install claude-code` adds both links and the hook that hands Claude Code the brief with each prompt; `edgewise install claude-code --remove` takes them out. Stdio, the hook by hand, your own data and the browser explorer: [docs/setup.md](docs/setup.md).
 
 ### 4. The bench, with your own key
 
@@ -353,7 +355,7 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 
 ## More
 
-- [docs/setup.md](docs/setup.md): every way to run it, your own data, the explorer, the bench and the checks (there is no CI; every check runs locally).
+- [docs/setup.md](docs/setup.md): every way to run it, your own data, the explorer, the bench and the checks. There is no CI: before a push, run `bash scripts/check.sh` (ruff, strict mypy, the lock file and the fast tests; 125 s on a 16-core VM).
 - [docs/results.md](docs/results.md): every way in, every miss, the hops table, Haiku, the million-item numbers, granted against used on the counted runs.
 - [docs/faq.md](docs/faq.md): why not one file per agent, why not a per-project key, can an agent talk its way past the check, who wrote the questions.
 - [docs/glossary.md](docs/glossary.md): every other word Edgewise uses, one line each.

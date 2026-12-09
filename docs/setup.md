@@ -19,7 +19,7 @@ The README's [Setup and run](../README.md#setup-and-run) has the quick start. Th
 
 ## Prerequisites and the quick start
 
-git, and either [uv](https://docs.astral.sh/uv/getting-started/installation/) or Python 3.11 or newer.
+git, and either [uv](https://docs.astral.sh/uv/getting-started/installation/) or Python 3.11 to 3.14. Python 3.15 does not install yet: onnxruntime, numpy and py-rust-stemmers have no wheels for it (`uv.lock` lists every wheel).
 
 **With uv**, the faster path. Install uv with `brew install uv` on macOS, `pipx install uv` (or `pip install --user uv`) wherever there is a Python, or the installer on uv's page. `uv venv --python 3.13` uses a Python 3.13 it finds, or downloads one into uv's own folder (2 to 4 s here), so the `python3` that ships with macOS (3.9) does not matter and nothing is installed system-wide:
 
@@ -33,7 +33,7 @@ edgewise demo
 **With pip.** The `python3` that ships with macOS is 3.9, which is too old: install a newer one (for example `brew install python@3.13`) and use it below, for example `python3.13 -m venv .venv`. This line checks:
 
 ```bash
-python3 -c 'import sys; assert sys.version_info >= (3, 11), "Edgewise needs Python 3.11 or newer"'
+python3 -c 'import sys; assert (3, 11) <= sys.version_info[:2] <= (3, 14), "Edgewise needs Python 3.11 to 3.14"'
 ```
 
 Then:
@@ -73,11 +73,13 @@ On a slower network the downloads grow: about 64 MB of wheels and the 64 MB mode
 
 `edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region, with nothing of the owner's private Leadership project). On its first run it builds the world on your machine (3,949 nodes, every text embedded locally) and refuses it unless its graph digest matches the one the repository records, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), and walks a few questions with each so there is something to see.
 
-It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co and us.aws.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts.
+It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co, us.aws.cdn.hf.co and us.gcp.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). No keys, no accounts.
 
 `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
 
 ## Claude Code over HTTP
+
+One command does both links and the brief hook: `edgewise install claude-code`, run from the folder where `edgewise demo` ran. It issues the grant the hook needs, adds `edgewise-scoped` and `edgewise-open`, and writes the hook; run again, it updates them in place. `--dry-run` prints what it would do, and `--remove` takes the links and the hook out (the grant stays). The steps by hand follow.
 
 With `edgewise demo` running, add both demo links, each under its own name, so you can ask each the same question and compare:
 
@@ -121,7 +123,7 @@ Evidence from the team's graph for this question (A -TYPE-> B: A links to B):
 QRY-49 (Ticket: Report filter loses the column order) <-FIXES- 5c28098788 (Commit: Refactor report filter handling (QRY-181, QRY-49))
 ```
 
-The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). A grant lasts 8 hours unless you set `--ttl`, and the hook adds nothing once the grant has ended. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`:
+The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). A grant lasts 8 hours unless you set `--ttl`, and the hook adds nothing once the grant has ended. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`. (`edgewise install claude-code` writes it to `.claude/settings.local.json` instead, which is yours alone and not checked in; Claude Code reads both.)
 
 ```json
 {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
@@ -259,9 +261,21 @@ The key is read from that file and never committed or printed. The provider is A
 ## Develop
 
 ```bash
-pip install -e ".[dev]"
-ruff check src tests && mypy && pytest
+uv sync --extra dev && source .venv/bin/activate      # or: pip install -e ".[dev]"
+bash scripts/check.sh
 ```
+
+`uv sync` installs the exact versions in `uv.lock`; `--extra dev` adds the test and lint tools, and `--python 3.13` picks the Python. `scripts/check.sh` runs ruff, strict mypy, the lock check and the fast tests in one command. It took 125 s on a 16-core VM ([docs/notes/test-tiers.md](notes/test-tiers.md)).
+
+### Tests
+
+Two tiers. The fast tier leaves out the slow tests listed in `tests/slow_tests.txt`:
+
+```bash
+pytest -m "not slow"
+```
+
+It took 83 s on a 16-core VM in one process (3,161 passed, 11 skipped). Plain `pytest` runs every test. The full suite took about 85 minutes, summed over each test file run alone; run it before a release. [docs/notes/test-tiers.md](notes/test-tiers.md) has the times and how the list was made.
 
 The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. The first `pytest` downloads the embedding model before it collects the tests, from the same hosts as the demo; without the network, the tests that need the model skip, and each says why. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
 
