@@ -60,7 +60,7 @@ unset _v _kept _keep _settings
 : "${BUDGET_USD:=30}"
 # ---- the machine (Mani, Dec 9: "let's keep the small VM", on for the whole judging period) -----------
 # e2-standard-2 is 2 vCPU and 8 GB: the public service, plus the compare runner's two Claude Code sessions
-# and their two MCP servers at once. About $1.83 a day with its disk and IP (README, section 3).
+# and Relate's MCP server at once. About $1.83 a day with its disk and IP (README, section 3).
 : "${MACHINE_TYPE:=e2-standard-2}"
 : "${DISK_GB:=30}"
 : "${DISK_TYPE:=pd-balanced}"
