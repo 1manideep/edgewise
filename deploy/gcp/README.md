@@ -478,7 +478,7 @@ Nothing in the schedule deletes the VM, the disk or the IP: it only starts and s
 | query string | 2 KB | `414` |
 | MCP request body | 64 KB | `413` |
 | any request body, at Caddy | 1 MB | `413` |
-| a `Host` other than `edgewise-api.manideep.info` or loopback | | `421` |
+| a `Host` other than `edgewise-api.manideep.info` or loopback (`/api/live/health` answers any, like the relay's `/health`) | | `421` |
 | a page origin it does not know | | `403` |
 | one brief | 2 s | `504`; the work finishes and is cached, so asking again answers |
 | questions waiting at once | 8 | `503 busy` |
@@ -490,7 +490,7 @@ The address is the one Caddy appends to `X-Forwarded-For` (`--trusted-proxies 1`
 
 | Service | `MemoryMax` (killed and restarted above it) | `MemoryHigh` (slowed above it) | Measured or estimated |
 |---|---:|---:|---|
-| relay | 35%, about 2,782 MB | 85% of max, about 2,365 MB | 597 MB after a real find |
+| relay | 35%, about 2,782 MB | 85% of max, about 2,365 MB | 567 and 597 MB after a real find (two runs) |
 | compare runner | 50%, about 3,975 MB | 85% of max, about 3,379 MB | about 1.5 GB during a run (estimate) |
 | live service | 15%, about 1,192 MB | 85% of max, about 1,013 MB | 0.6 to 0.9 GB (estimate) |
 | **sum of the caps** | **100%** | | |

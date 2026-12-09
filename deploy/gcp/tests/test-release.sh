@@ -361,8 +361,8 @@ else
   check "  the open side holds LDR-13" bash -c "[[ '$open_keys' == *' LDR-13 '* ]]"
   # /api/live/health answers any Host, like the relay's /health (a health check needs no name); the
   # rest is held to --public-host.
-  check "a wrong Host gets 421" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$LB/api/fence")" = 421
-  check "  and the right one gets 200" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$LB/api/fence")" = 200
+  check "a wrong Host gets 421" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$LB/api/brief/runs/none")" = 421
+  check "  and the right one reaches the service (an unknown run: 404)" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$LB/api/brief/runs/none")" = 404
   head -c 71680 /dev/zero | tr '\0' 'a' >"$WORK/big.json"
   code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H "Host: $DOMAIN" -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' --data-binary "@$WORK/big.json" "$LB/mcp/scoped" || true)"
