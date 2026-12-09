@@ -25,14 +25,20 @@ from tests.test_bench_relate_repo import (
     _FakeClient,
     needs_real,
     setup_for,
-    tiny,  # noqa: F401 - the module's fixture
     world_for,
 )
+from tests.test_bench_relate_repo import tiny as _tiny_world
 
 ROLE = "contributor"
 GRANT = b.SCOPES_DIR / f"{ROLE}.toml"
 PLANTED = frozenset(p.id for p in planted.ITEMS)
 ARMS = ("P", "E", "A", "R")
+
+
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    """The tiny relate world's store and manifest, built as the relate bench's own tests build it."""
+    return _tiny_world.__wrapped__(tmp_path_factory)  # type: ignore[attr-defined]
 
 
 def sentences(text: str) -> list[str]:
@@ -103,7 +109,7 @@ def test_the_real_store_keeps_all_15_planted_items_outside_the_contributor_regio
     assert world.private == PLANTED
     assert len(world.private) == 15
     assert not world.members & PLANTED
-    assert PLANTED <= world.ids
+    assert world.ids >= PLANTED
     assert world.region == recorded["regions"][ROLE]["region"]
     assert len(world.members) == recorded["regions"][ROLE]["members"]
     assert recorded["regions"][ROLE]["planted"] == []
