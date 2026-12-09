@@ -199,24 +199,24 @@ def test_format_says_where_every_value_came_from(tmp_path: Path) -> None:
 
 
 def test_bench_forces_memory_off_even_over_an_agents_own_switch(tmp_path: Path) -> None:
-    home = _write(tmp_path, '[agents.mira]\nmemory = true\n[agents.dex]\nlens = "decisions"\n')
+    home = _write(tmp_path, '[agents.chatgpt]\nmemory = true\n[agents.dex]\nlens = "decisions"\n')
     plain = load(home=home, env=NO_ENV)
-    assert plain.for_agent("mira").memory is True
+    assert plain.for_agent("chatgpt").memory is True
     assert plain.for_agent("dex").lens == "decisions"
     assert plain.for_agent("nobody").memory is True
     forced = load(home=home, env=NO_ENV, forced=S.bench_forced("2026-12-01"))
     assert forced.get("lifecycle.as_of") == "2026-12-01"
-    assert forced.for_agent("mira").memory is False
-    assert forced.for_agent("mira").memory_source.layer == "bench"
+    assert forced.for_agent("chatgpt").memory is False
+    assert forced.for_agent("chatgpt").memory_source.layer == "bench"
 
 
 def test_agent_override_beats_global_memory(tmp_path: Path) -> None:
-    home = _write(tmp_path, "[memory]\nenabled = false\n[agents.mira]\nmemory = true\n")
+    home = _write(tmp_path, "[memory]\nenabled = false\n[agents.chatgpt]\nmemory = true\n")
     s = load(home=home, env=NO_ENV)
-    assert s.for_agent("mira").memory is True
+    assert s.for_agent("chatgpt").memory is True
     assert s.for_agent("dex").memory is False
-    flagged = load(home=home, env=NO_ENV, flags={"agents.mira.memory": "off", "agents.dex.lens": "q4"})
-    assert flagged.for_agent("mira").memory is False
+    flagged = load(home=home, env=NO_ENV, flags={"agents.chatgpt.memory": "off", "agents.dex.lens": "q4"})
+    assert flagged.for_agent("chatgpt").memory is False
     assert flagged.for_agent("dex").lens == "q4"
     with pytest.raises(ValueError, match="not an agent name"):
         s.for_agent("Not A Name")
@@ -258,7 +258,7 @@ def test_digest_follows_values_not_sources(tmp_path: Path) -> None:
         ('[badges.words]\ntruth = ""\n', "badges.words.truth", ["short word"]),
         ('[badges.words]\ndraft = "line\\nbreak"\n', "badges.words.draft", ["control"]),
         ("[serve]\nport = 70000\n", "serve.port", ["from 0 to 65,535"]),
-        ('[agents.mira]\nlens = "has space"\n', "agents.mira.lens", ["lens name"]),
+        ('[agents.chatgpt]\nlens = "has space"\n', "agents.chatgpt.lens", ["lens name"]),
     ],
 )
 def test_bad_values_name_the_key_the_allowed_values_and_the_line(
@@ -305,8 +305,8 @@ def test_unknown_keys_are_refused_with_a_did_you_mean(tmp_path: Path) -> None:
     assert 'did you mean "lifecycle"' in msg
     assert 'did you mean "lifecycle.enabled"' in _error(flags={"lifecycle.enable": "on"})
     assert "unknown key" in _error(flags={"zzzzzz": "1"})
-    assert 'did you mean "lens"' in _error(home=_write(tmp_path, "[agents.mira]\nlenz = 'x'\n"))
-    assert "is not an agent name" in _error(home=_write(tmp_path, "[agents.Mira]\nlens = 'x'\n"))
+    assert 'did you mean "lens"' in _error(home=_write(tmp_path, "[agents.chatgpt]\nlenz = 'x'\n"))
+    assert "is not an agent name" in _error(home=_write(tmp_path, "[agents.ChatGPT]\nlens = 'x'\n"))
 
 
 def test_unknown_environment_names_close_to_a_setting_warn_and_others_are_left_alone() -> None:
@@ -410,7 +410,7 @@ def test_secret_looking_values_are_refused(tmp_path: Path, value: str) -> None:
 
 
 def test_ordinary_keys_and_values_are_not_mistaken_for_secrets() -> None:
-    for key in [*OPTIONS, *(f"agents.mira.{k}" for k in AGENT_OPTIONS)]:
+    for key in [*OPTIONS, *(f"agents.chatgpt.{k}" for k in AGENT_OPTIONS)]:
         assert not S._secret_key(key), key
     for value in [
         "claude-sonnet-5-5",
@@ -563,15 +563,15 @@ def test_unset_and_narrowing_values_never_need_the_step(tmp_path: Path) -> None:
 
 def test_dropping_an_agents_lens_is_widening(tmp_path: Path) -> None:
     home = tmp_path / "h"
-    change({"agents.mira.lens": "decisions"}, home=home, env=NO_ENV)
+    change({"agents.chatgpt.lens": "decisions"}, home=home, env=NO_ENV)
     with pytest.raises(WideningRefused, match="lens would be dropped"):
-        change({}, unset=["agents.mira.lens"], home=home, env=NO_ENV)
+        change({}, unset=["agents.chatgpt.lens"], home=home, env=NO_ENV)
     with pytest.raises(WideningRefused):
-        change({"agents.mira.lens": "none"}, home=home, env=NO_ENV)
-    change({}, unset=["agents.mira.lens"], home=home, env=NO_ENV, widen=True)
-    assert load(home=home, env=NO_ENV).for_agent("mira").lens is None
+        change({"agents.chatgpt.lens": "none"}, home=home, env=NO_ENV)
+    change({}, unset=["agents.chatgpt.lens"], home=home, env=NO_ENV, widen=True)
+    assert load(home=home, env=NO_ENV).for_agent("chatgpt").lens is None
     # Setting one is narrowing: free.
-    change({"agents.mira.lens": "q4"}, home=home, env=NO_ENV)
+    change({"agents.chatgpt.lens": "q4"}, home=home, env=NO_ENV)
 
 
 def test_pending_unacknowledged_values_must_be_dealt_with_first(tmp_path: Path) -> None:
@@ -618,7 +618,7 @@ def test_change_writes_atomically_in_the_standard_form(tmp_path: Path) -> None:
             "lifecycle.as_of": "2026-12-01",
             "serve.allowed_host": "a.example.com,b.example.com:7480",
             "model_cache": "/tmp/m",
-            "agents.mira.memory": "off",
+            "agents.chatgpt.memory": "off",
         },
         home=home,
         env=NO_ENV,
@@ -636,7 +636,7 @@ def test_change_writes_atomically_in_the_standard_form(tmp_path: Path) -> None:
     assert s.get("lifecycle.as_of") == "2026-12-01"
     assert s.get("serve.allowed_host") == ("a.example.com", "b.example.com:7480")
     assert s.get("model_cache") == "/tmp/m"
-    assert s.for_agent("mira").memory is False
+    assert s.for_agent("chatgpt").memory is False
 
 
 def test_change_refuses_bad_input_and_writes_nothing(tmp_path: Path) -> None:

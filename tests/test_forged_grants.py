@@ -94,11 +94,11 @@ def forge(genuine: Path, parts: frozenset[str], signature: str, out: Path) -> Pa
 
 @pytest.fixture(scope="module")
 def home_and_grant(store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Home, Path]:
-    """A home with a narrow grant (no people) for scout, and an open one for another agent."""
+    """A home with a narrow grant (no people) for gemini, and an open one for another agent."""
     home = Home(tmp_path_factory.mktemp("forged") / "home")
-    grant_for_store(home, store_path, agent="scout", scope_path=SCOPES / "no-people.toml", ttl_seconds=3600)
+    grant_for_store(home, store_path, agent="gemini", scope_path=SCOPES / "no-people.toml", ttl_seconds=3600)
     grant_for_store(home, store_path, agent="owner-bot", scope_path=SCOPES / "open.toml", ttl_seconds=3600)
-    return home, grant_file(home, "scout", "no-people")
+    return home, grant_file(home, "gemini", "no-people")
 
 
 def test_the_genuine_grant_verifies(home_and_grant: tuple[Home, Path]) -> None:
@@ -188,7 +188,7 @@ def test_every_path_that_takes_a_grant_file_refuses_a_forged_one(
         _find_once(store_path, forged, home)
 
     # A file in the home's own grants folder: not listed, not a reader, not a demo grant to reuse.
-    planted = home.grant_path("scout", "open", grant.store_id)
+    planted = home.grant_path("gemini", "open", grant.store_id)
     planted.write_text(forged.read_text())
     try:
         assert grant not in list_grants(home)  # the genuine grant, with the same token id, still is
@@ -196,7 +196,7 @@ def test_every_path_that_takes_a_grant_file_refuses_a_forged_one(
         assert len(bad) == 1
         assert "does not verify" in bad[0].reason
         with Store.open(store_path, read_only=True) as st_:
-            assert OPEN.region_id not in reader_regions(home, st_, "scout")
+            assert OPEN.region_id not in reader_regions(home, st_, "gemini")
         listed = CliRunner().invoke(cli, ["grant", "list", "--home", str(home.root)])
         assert "invalid grant:" in listed.output
     finally:
@@ -214,7 +214,7 @@ def test_a_link_whose_file_is_swapped_for_a_forgery_is_closed(
         (own.root / name).mkdir(parents=True)
         for f in (home.root / name).iterdir():
             (own.root / name / f.name).write_bytes(f.read_bytes())
-    path = tmp_path / "scout.token"
+    path = tmp_path / "gemini.token"
     path.write_text(genuine.read_text())
     secret = Links(own).add(path)
     forge(genuine, RED_TEAM, ZERO, path)

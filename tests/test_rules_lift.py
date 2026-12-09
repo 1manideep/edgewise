@@ -302,10 +302,10 @@ def test_no_agent_can_cause_a_lift(world: Lifted) -> None:
     apply(world, BOTH)
     before = fences(world)
     path = world.scopes / "sees-all.toml"
-    mira = grant_for_store(
-        world.home, world.store, agent="mira", scope_path=path, ttl_seconds=3600, brief=True, propose=True
+    chatgpt = grant_for_store(
+        world.home, world.store, agent="chatgpt", scope_path=path, ttl_seconds=3600, brief=True, propose=True
     )
-    secret = Links(world.home).add(world.home.grant_path(mira.agent, mira.scope_id, mira.store_id))
+    secret = Links(world.home).add(world.home.grant_path(chatgpt.agent, chatgpt.scope_id, chatgpt.store_id))
     with TestClient(http_app(world.store, world.home), base_url=MCP_BASE) as client:
         rpc = Rpc(client, f"/mcp/{secret}")
         tools = {t["name"] for t in rpc("tools/list")["tools"]}

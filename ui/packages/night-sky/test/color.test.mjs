@@ -19,5 +19,5 @@ test("the generator and hash are stable", () => {
 });
 
 test("a region keeps its colour", () => {
-  assert.deepEqual(regionColor("quinn"), regionColor("quinn"));
+  assert.deepEqual(regionColor("claude-code"), regionColor("claude-code"));
 });

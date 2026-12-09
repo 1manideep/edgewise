@@ -241,7 +241,9 @@ def test_the_regions_are_the_ones_ensure_stored_one_by_one_fences_included(
     # A fence on a member of one region: both ways narrow that region, and only it, the same way.
     with Store.open(new, read_only=True) as st:
         member = next(
-            iter(region.members(st, compile_scope(Scope.load(V2_SCOPES / "mira.toml"), st.schema).region_id))
+            iter(
+                region.members(st, compile_scope(Scope.load(V2_SCOPES / "chatgpt.toml"), st.schema).region_id)
+            )
         )
     for path in (old, new):
         fence(path, "f-speed", [member])

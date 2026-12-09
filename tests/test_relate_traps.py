@@ -99,7 +99,7 @@ def trap_in(cypher: str) -> str | None:
     return None
 
 
-# The shapes verify-scout ran on 1.5.0, and look-alikes that are fine.
+# The shapes verify-gemini ran on 1.5.0, and look-alikes that are fine.
 TRAPS = [
     "MATCH (n:(A&B)&A) RETURN count(n)",
     "MATCH (n:A&B) RETURN n",

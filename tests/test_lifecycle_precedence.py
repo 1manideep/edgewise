@@ -34,7 +34,7 @@ A, B, C, D, E = (f"Ticket:T-{n}" for n in range(1, 6))
 HIDDEN = "Ticket:SECRET-9"
 MEMBERS = frozenset({A, B, C, D, E})
 NOW = "2026-12-01T12:00:00Z"
-ACTORS = {"owner": "owner", "rule": "d41d8cd98f00:3", "note": "notes/t1.md", "agent": "scout"}
+ACTORS = {"owner": "owner", "rule": "d41d8cd98f00:3", "note": "notes/t1.md", "agent": "gemini"}
 ORIGINS = {"rule": "home", "note": "notes/t1.md"}
 
 

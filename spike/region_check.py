@@ -93,7 +93,7 @@ q(
 
 print("\n-- 5. The region node, its constraint, and SEES edges written in one transaction")
 q("region constraint", "CREATE CONSTRAINT EwRegion_id IF NOT EXISTS FOR (g:EwRegion) REQUIRE g.id IS UNIQUE")
-q("region node", "CREATE (g:EwRegion {id: 'r1', scope: 'quinn', digest: 'abc', depth: 3})")
+q("region node", "CREATE (g:EwRegion {id: 'r1', scope: 'claude-code', digest: 'abc', depth: 3})")
 q("region node twice (expect ERR)", "CREATE (g:EwRegion {id: 'r1'})")
 q(
     "SEES by label group",
@@ -253,7 +253,7 @@ q("members by label", "MATCH (:EwRegion {id: $rid})-[:SEES]->(n) RETURN labels(n
 print("\n-- 13. The ledger as a graph: a walk, its chained steps, and the nodes each step returned")
 q("ledger constraints", "CREATE CONSTRAINT EwWalk_id IF NOT EXISTS FOR (w:EwWalk) REQUIRE w.id IS UNIQUE")
 q("ref constraint", "CREATE CONSTRAINT EwRef_id IF NOT EXISTS FOR (f:EwRef) REQUIRE f.id IS UNIQUE")
-q("walk", "CREATE (:EwWalk {id: 's1', agent: 'quinn', region: 'r1', question_hash: 'qh'})")
+q("walk", "CREATE (:EwWalk {id: 's1', agent: 'claude-code', region: 'r1', question_hash: 'qh'})")
 for seq, (tool, prev, h, ids) in enumerate([("find", "0" * 8, "h1", ["Ticket:T1", "Ticket:T2"]), ("walk", "h1", "h2", ["Ticket:T2", "Ticket:T3"])], start=1):
     q(
         f"step {seq}",
@@ -267,8 +267,8 @@ q(
     "RETURN st.seq AS seq, s.tool AS tool, s.prev_hash AS prev, s.entry_hash AS hash, collect(f.id) AS refs ORDER BY seq",
 )
 q(
-    "which nodes quinn actually used",
-    "MATCH (:EwWalk {agent: 'quinn'})-[:STEP]->(:EwStep)-[:RETURNED]->(f:EwRef) RETURN f.label AS label, count(DISTINCT f) AS n ORDER BY label",
+    "which nodes claude-code actually used",
+    "MATCH (:EwWalk {agent: 'claude-code'})-[:STEP]->(:EwStep)-[:RETURNED]->(f:EwRef) RETURN f.label AS label, count(DISTINCT f) AS n ORDER BY label",
 )
 
 print("\n-- 14. Revoking a region: DETACH DELETE removes the node and every SEES edge")

@@ -108,10 +108,9 @@ def test_chatgpt_needs_its_exclude(v2_store_path: Path) -> None:
     assert found & private == LEADERSHIP_DOCS
 
 
-def test_the_old_demo_scopes_stay_until_the_ui_moves(v2_store_path: Path) -> None:
-    """quinn, mira and scout are renamed in a later commit that the UI moves with."""
-    for name in ("quinn", "mira", "scout"):
-        assert (V2_SCOPES / f"{name}.toml").is_file()
+def test_the_v2_scopes_are_the_four_clients() -> None:
+    """The demo agents moved to the client scopes: scopes/v2 holds those four files and no others."""
+    assert sorted(p.stem for p in V2_SCOPES.glob("*.toml")) == ["chatgpt", "claude", "claude-code", "gemini"]
 
 
 def test_the_demo_clients_as_the_spec_sets_them_up(v2_store_path: Path, tmp_path: Path) -> None:

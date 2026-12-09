@@ -159,13 +159,13 @@ def test_export_prints_the_facts_it_carries(store: Path, home: Path, run: Run, t
         'id = "atl"\nlabels = ["Project", "Ticket"]\n[region]\nstart = ["Project:ATL"]\ndepth = 1\n'
         '[relationships]\nIN_PROJECT = "both"\n'
     )
-    grant_for_store(Home(home), store, agent="quinn", scope_path=scope, ttl_seconds=600)
+    grant_for_store(Home(home), store, agent="claude-code", scope_path=scope, ttl_seconds=600)
     out = tmp_path / "out.rl"
-    plain = run("export", "--grant", "quinn", str(out), home_opt=True)
+    plain = run("export", "--grant", "claude-code", str(out), home_opt=True)
     assert "  facts:" not in plain  # a store with no facts exports as it always did
     lifecycle.mark(Home(home), store_id(store), T1, "status", "outdated")
     out2 = tmp_path / "out2.rl"
-    text = run("export", "--grant", "quinn", str(out2), home_opt=True)
+    text = run("export", "--grant", "claude-code", str(out2), home_opt=True)
     line = next(line for line in text.splitlines() if line.startswith("  facts:"))
     assert line == "  facts: 1 (the region's lifecycle view, for its members)"
 
@@ -503,11 +503,11 @@ def test_lifecycle_verify_says_ok_empty_and_what_broke(run: Run, store: Path, ho
 
 def test_proposals_list_accept_and_reject(run: Run, store: Path, home: Path, atl: Any) -> None:
     sid = store_id(store)
-    lifecycle.propose(Home(home), sid, "mira", T1, "status", "outdated")
-    lifecycle.propose(Home(home), sid, "mira", T5, "tag", "stale")
+    lifecycle.propose(Home(home), sid, "chatgpt", T1, "status", "outdated")
+    lifecycle.propose(Home(home), sid, "chatgpt", T5, "tag", "stale")
     listed = run("proposals").splitlines()
-    assert listed[0].split()[:4] == ["1", "open", "mira", T1]
-    assert listed[1].split()[:4] == ["2", "open", "mira", T5]
+    assert listed[0].split()[:4] == ["1", "open", "chatgpt", T1]
+    assert listed[1].split()[:4] == ["2", "open", "chatgpt", T5]
     assert "accept N" in listed[-1]
     assert not atl(home).is_outdated(T1)  # inert until accepted
     assert run("proposals", "accept", "1") == f"accepted 1: {T1}: status outdated is now your word.\n"
@@ -529,17 +529,17 @@ def test_memory_show_and_clear_per_agent(run: Run, store: Path, home: Path, atl:
         members = frozenset(region.members(st, r.id))
     lifecycle.mark(h, sid, T1, "tag", "x", op="add")  # makes the store secret
     key = pathmem.derive_key(h.store_secret(sid))
-    for agent in ("mira", "dex"):
+    for agent in ("chatgpt", "dex"):
         m = pathmem.PathMemory.open(
             h.root, agent, r.id, key=key, members_digest=r.members_digest, live=members
         )
         m.record("q1", items=[T1, T2])
-    assert run("memory", "show", "mira") == f"{r.id}  2 items, 0 patterns, 0 tiles\n"
+    assert run("memory", "show", "chatgpt") == f"{r.id}  2 items, 0 patterns, 0 tiles\n"
     assert run("memory", "show", "nobody") == "nobody remembers nothing.\n"
-    assert run("memory", "clear", "mira", "--region", r.id, store_opt=False) == (
-        f"mira: 1 remembered region cleared in {r.id}.\n"
+    assert run("memory", "clear", "chatgpt", "--region", r.id, store_opt=False) == (
+        f"chatgpt: 1 remembered region cleared in {r.id}.\n"
     )
-    assert run("memory", "show", "mira") == "mira remembers nothing.\n"
+    assert run("memory", "show", "chatgpt") == "chatgpt remembers nothing.\n"
     assert run("memory", "show", "dex").startswith(r.id)  # another agent's memory is untouched
     assert run("memory", "clear", "dex", store_opt=False) == "dex: 1 remembered region cleared.\n"
 
@@ -577,7 +577,7 @@ def test_serve_passes_as_of_to_both_transports_and_refuses_a_bad_date(store: Pat
 def test_brief_hook_reads_the_lifecycle_as_of_a_date(store: Path, home: Path, tmp_path: Path) -> None:
     scope = tmp_path / "atl.toml"
     scope.write_text(ATL_SCOPE)
-    g = grant_for_store(Home(home), store, agent="quinn", scope_path=scope, ttl_seconds=600, brief=True)
+    g = grant_for_store(Home(home), store, agent="claude-code", scope_path=scope, ttl_seconds=600, brief=True)
     file = Home(home).grant_path(g.agent, g.scope_id, g.store_id)
     opened: list[Any] = []
     real = __import__("edgewise.walker", fromlist=["Edgewise"]).Edgewise.open
