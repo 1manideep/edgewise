@@ -17,28 +17,31 @@ Steps, in the shape tools/export_compare.py writes (notes-compare.md):
   tool   {kind, name, pre, input, result, items, private, ms}  one tool call and its result
 
 Time is measured here, on receipt, with a monotonic clock, from the moment the session reported itself
-ready (system/init: Claude Code has started and connected its MCP server). Starting the process and the
-server is reported apart, as ``startup_ms``, and is the same work on both sides. The steps partition the
-run: a step's ``ms`` runs from the end of the step before it to its own end (a model message ends at its
-message_stop, a tool call when its result arrives), so the steps add up to the side's total, which runs
-to the result event. Tokens in are everything the message read (input, cache writes and cache reads);
-tokens out are the final count from message_delta. A message whose final count never arrived carries
-``estimated: true``.
+ready (system/init: Claude Code has started, and on the side without Edgewise connected its MCP server).
+Starting the process and the server is reported apart, as ``startup_ms``, and is not the question's
+work on either side. The steps partition the run: a step's ``ms`` runs from the end of the step before it
+to its own end (a model message ends at its message_stop, a tool call when its result arrives), so the
+steps add up to the side's total, which runs to the result event. Tokens in are everything the message
+read (input, cache writes and cache reads); tokens out are the final count from message_delta. A message
+whose final count never arrived carries ``estimated: true``.
+
+The side with Edgewise starts with one step that is already done: its brief (``pre``), found and
+attached before Claude Code started (attach.py). Its ``ms`` comes first on the side's clock, so the
+side's total is the brief's time plus the session's; its items are the brief's. Opening Edgewise for
+the brief is startup, like starting a server, and is added to ``startup_ms``. It is not a tool call of
+Claude's, so ``tool_calls`` leaves it out, as the example runs do.
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Callable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from ..audit import Receipt
-from .catalog import READS_NOTHING, Catalog, short_input, short_result
+from .catalog import Catalog, short_input, short_result
 from .config import is_sonnet
 from .launch import LINK, SERVER, Side
 
-_KEYLIKE: Final = re.compile(r"\b[A-Z]{2,5}-\d+\b")
 AUTH_WORDS: Final = (
     "invalid api key",
     "oauth",
@@ -51,8 +54,6 @@ AUTH_WORDS: Final = (
 LIMIT_WORDS: Final = ("usage limit", "rate limit", "429", "limit reached")
 # A server Claude Code could not start. "pending" is not here: a server still connecting is not a failure.
 SERVER_DOWN: Final = frozenset({"failed", "needs-auth", "disabled", "missing"})
-
-ReceiptSource = Callable[[], list[Receipt]]
 
 
 class SideFailure(Exception):
@@ -114,19 +115,24 @@ class SideStream:
         catalog: Catalog,
         *,
         spawned_at: float,
-        receipts: ReceiptSource | None = None,
+        pre_steps: Iterable[dict[str, Any]] = (),
+        before_ms: int = 0,
         max_turns: int = 12,
     ) -> None:
         self.side = side
         self.server = SERVER[side]
         self.catalog = catalog
-        self.receipts = receipts
         self.max_turns = max_turns
         self.spawned_at = spawned_at
+        self.before_ms = before_ms  # startup done before the process was spawned (opening Edgewise)
         self.t0: float | None = None
         self.last_end = 0.0
-        self._done_ms = 0  # the steps so far, in whole ms from t0: each step is a difference of these
-        self.steps: list[dict[str, Any]] = []
+        # Steps done before Claude Code started (the attached brief): first on the side's clock.
+        self.pre_steps: list[dict[str, Any]] = [dict(s, pre=True) for s in pre_steps]
+        self._pre_ms = sum(int(s["ms"]) for s in self.pre_steps)
+        # The steps so far, in whole ms of the side's clock: each step is a difference of these.
+        self._done_ms = self._pre_ms
+        self.steps: list[dict[str, Any]] = list(self.pre_steps)
         self.model = ""
         self.tools: list[str] = []
         self.rate_limit: dict[str, Any] | None = None
@@ -136,9 +142,7 @@ class SideStream:
         self._turn: _Turn | None = None
         self._turns = 0
         self._tool_uses: dict[str, tuple[str, Any]] = {}
-        self._answer_tool: str | None = None
         self._last_text = ""
-        self._unused: list[Receipt] = []
 
     # Reading -----------------------------------------------------------------------------------------
 
@@ -148,7 +152,7 @@ class SideStream:
 
     @property
     def startup_ms(self) -> int | None:
-        return None if self.t0 is None else round((self.t0 - self.spawned_at) * 1000)
+        return None if self.t0 is None else self.before_ms + round((self.t0 - self.spawned_at) * 1000)
 
     def feed(self, event: dict[str, Any], now: float) -> list[dict[str, Any]]:
         kind = event.get("type")
@@ -186,6 +190,8 @@ class SideStream:
             for s in event.get("mcp_servers") or []
             if isinstance(s, dict)
         }
+        if self.server is None:  # the side with Edgewise has no server: its brief came with the question
+            return
         status = servers.get(self.server, "missing")
         if status in SERVER_DOWN:
             self.failure = SideFailure("tools_down", f"The {self.server} server did not start ({status}).")
@@ -245,7 +251,7 @@ class SideStream:
             turn.usage[k] = max(turn.usage.get(k, 0), v)
 
     def _short(self, name: str) -> str:
-        return name.removeprefix(f"mcp__{self.server}__")
+        return name.removeprefix(f"mcp__{self.server}__") if self.server else name
 
     def _close_turn(self) -> list[dict[str, Any]]:
         turn, self._turn = self._turn, None
@@ -272,7 +278,7 @@ class SideStream:
         # Rounded from t0, not step by step: the steps' ms then add up to the side's total exactly.
         end = max(end, self.last_end)
         base = self.t0 if self.t0 is not None else self.spawned_at
-        done = round((end - base) * 1000)
+        done = self._pre_ms + round((end - base) * 1000)
         ms, self._done_ms, self.last_end = done - self._done_ms, done, end
         return ms
 
@@ -284,7 +290,7 @@ class SideStream:
                 continue
             name, args = self._tool_uses.pop(str(block.get("tool_use_id", "")), ("unknown", None))
             text, is_error = _text_of(block.get("content")), bool(block.get("is_error"))
-            ids = self._items(name, text, is_error)
+            ids = self.catalog.read_items(name, text, is_error)
             step: dict[str, Any] = {
                 "kind": "tool",
                 "name": name,
@@ -297,28 +303,9 @@ class SideStream:
             }
             if is_error:
                 step["error"] = True
-            elif name == "answer" and isinstance(args, dict) and isinstance(args.get("text"), str):
-                self._answer_tool = args["text"]  # the answer the server accepted, not a refused draft
             self.steps.append(step)
             out.append(step)
         return out
-
-    def _items(self, name: str, text: str, is_error: bool) -> list[str]:
-        if self.side == "open":
-            return self.catalog.read_items(name, text, is_error)
-        if name in READS_NOTHING:
-            return []
-        # The scoped side: the node ids the Edgewise server wrote in its own receipt for this call.
-        if self.receipts is not None:
-            self._unused += self.receipts()
-            for i, r in enumerate(self._unused):
-                if r.tool == name and r.decision in ("RESULT", "DENY"):
-                    del self._unused[i]
-                    return list(dict.fromkeys(r.nodes))
-        if is_error:
-            return []
-        found = (self.catalog.identifiers.get(m.group(0).lower()) for m in _KEYLIKE.finditer(text))
-        return list(dict.fromkeys(n for n in found if n))
 
     def _rate_limit(self, event: dict[str, Any]) -> None:
         info = event.get("rate_limit_info")
@@ -345,8 +332,8 @@ class SideStream:
     # The side ---------------------------------------------------------------------------------------
 
     def answer(self) -> str:
-        if self._answer_tool:
-            return self._answer_tool.strip()
+        """The result event's text, or the last text the model wrote. (Neither side has an ``answer``
+        tool: the open side has Relate's tools, the side with Edgewise has none.)"""
         result = self.result.get("result") if self.result else None
         return result.strip() if isinstance(result, str) and result.strip() else self._last_text
 
@@ -354,7 +341,7 @@ class SideStream:
         """The side, in the example run's shape. Call once the process has ended."""
         self._close_turn()
         end = self.result_at if self.result_at is not None else now
-        total = round((end - self.t0) * 1000) if self.t0 is not None else 0
+        total = self._pre_ms + (round((end - self.t0) * 1000) if self.t0 is not None else 0)
         if self.steps:
             self.steps[-1]["ms"] += max(0, total - sum(s["ms"] for s in self.steps))
         private = sorted({p for s in self.steps if s["kind"] == "tool" for p in s["private"]})

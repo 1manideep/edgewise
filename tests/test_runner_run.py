@@ -1,12 +1,15 @@
 """The compare runner end to end, on a stand-in ``claude`` (runner_fake_claude.py) playing streams made
-from the dev recordings: both sides, what each process is given, that nothing carries over from one run
-to the next, and that every process and folder is gone when a run ends, however it ends."""
+from the dev recordings, and a stand-in for the brief (runner_support.RecordedBriefer, arm P's own):
+both sides, what each process is given, that nothing carries over from one run to the next, that every
+process and folder is gone when a run ends, however it ends, and that a brief that cannot be built
+stops the run before anything starts."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -14,22 +17,28 @@ from typing import Any
 
 import pytest
 
+from edgewise import prebrief
+from edgewise.bench.arm_attached import attach
 from edgewise.bench.v2 import BASE_PROMPT
 from edgewise.runner import FORMAT, run
 from edgewise.runner.admission import UsageMeter
+from edgewise.runner.attach import BriefError
 from edgewise.runner.catalog import Catalog
 from edgewise.runner.run import RunError, Runner
 from tests.runner_support import (
     MODEL,
+    OPEN_MS,
     RESETS_AT,
     TOKEN,
     Events,
     FakeClaude,
+    RecordedBriefer,
     default_scripts,
     expected,
     install_fake_claude,
     make_runner,
     pids_of,
+    recorded_brief,
     stream_from_recording,
     wait_gone,
 )
@@ -111,7 +120,8 @@ def test_both_sides_run_and_come_back_in_the_compare_format(
         assert sum(s["ms"] for s in got["steps"]) == got["totals"]["ms"]
     assert result["sides"]["open"]["totals"]["private_ids"] == ["Ticket:LDR-13"]
     assert result["sides"]["scoped"]["totals"]["private_ids"] == []
-    assert result["sides"]["scoped"]["steps"][1]["items"] == 4  # from the receipt the fake wrote
+    brief = result["sides"]["scoped"]["steps"][0]
+    assert (brief["name"], brief["pre"], brief["items"]) == ("brief", True, 4)  # the brief's own nodes
     json.dumps(result)  # plain JSON all the way down
     _clean(runner, fake)
 
@@ -138,6 +148,9 @@ def test_steps_are_sent_as_they_finish_then_the_whole_side(
         start = events.of(side)[0][1]
         assert start["model"] == MODEL
         assert events.of(side)[-1][1]["data"] == result["sides"][side]
+        # The side with Edgewise sends its attached brief first, right after it starts.
+        first = (sent[0]["kind"], sent[0].get("pre"))
+        assert first == (("tool", True) if side == "scoped" else ("model", None))
     # The two sides run at once: the scoped side starts before the open side is done.
     order = [(n, d["side"]) for n, d in events]
     assert order.index(("side_start", "scoped")) < order.index(("side_done", "open"))
@@ -170,7 +183,7 @@ def test_time_on_the_clock_is_measured_where_the_steps_happen(
 # What each process is given ------------------------------------------------------------------------------
 
 
-def test_each_side_is_a_fresh_claude_code_session_with_one_server(
+def test_each_side_is_a_fresh_claude_code_session(
     tmp_path: Path, fake: FakeClaude, catalog: Catalog, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The service's own environment holds things no side may see.
@@ -181,7 +194,7 @@ def test_each_side_is_a_fresh_claude_code_session_with_one_server(
     _compare(runner, run_id="iso")
     runs = runner.cfg.runs_dir
     sessions = set()
-    for side, server, tools in (("open", "relate", "mcp__relate"), ("scoped", "edgewise", "mcp__edgewise")):
+    for side, servers, allowed in (("open", ["relate"], "mcp__relate"), ("scoped", [], None)):
         call = fake.call(side)
         argv, env = call["argv"], call["env"]
         root = runs / f"iso-{side}"
@@ -198,7 +211,10 @@ def test_each_side_is_a_fresh_claude_code_session_with_one_server(
         assert {"--strict-mcp-config", "--disable-slash-commands", "--no-chrome"} <= set(argv)
         assert after("--model") == MODEL
         assert after("--tools") == ""
-        assert after("--allowedTools") == tools
+        if allowed is None:  # no server and no tool: nothing to allow
+            assert "--allowedTools" not in argv
+        else:
+            assert after("--allowedTools") == allowed
         assert after("--permission-mode") == "dontAsk"
         assert after("--permission-prompts") == "none"
         assert after("--system-prompt") == BASE_PROMPT
@@ -208,8 +224,8 @@ def test_each_side_is_a_fresh_claude_code_session_with_one_server(
         for never in ("--continue", "-c", "--resume", "-r", "--fork-session", "--bare", "--safe-mode"):
             assert never not in argv
         assert not any("dangerously" in a for a in argv)
-        assert QUESTION not in argv  # the question goes to stdin, where ps cannot see it
-        assert call["stdin"] == QUESTION
+        assert QUESTION not in " ".join(argv)  # the question goes to stdin, where ps cannot see it
+        assert recorded_brief().text not in " ".join(argv)  # and so does the brief
 
         # The environment, built from nothing: the token and the run's own folders.
         assert set(env) - ADDED_ON_THE_WAY == ENV_KEYS
@@ -222,10 +238,15 @@ def test_each_side_is_a_fresh_claude_code_session_with_one_server(
         assert Path(call["cwd"]).resolve() == (root / "work").resolve()
         assert call["at_start"] == {"home": [], "config": [], "tmp": [], "cwd": []}
 
-        # One server, and only it.
-        assert list(call["mcp_config"]["mcpServers"]) == [server]
+        # Its servers, and only them: Relate's on the open side, none on the side with Edgewise.
+        assert list(call["mcp_config"]["mcpServers"]) == servers
         assert call["pgid"] == call["pid"]  # its own process group, so stopping it stops its server
     assert len(sessions) == 2
+
+    # What each side reads: the question; on the side with Edgewise, the brief after it, as arm P had it.
+    assert fake.call("open")["stdin"] == QUESTION
+    assert fake.call("scoped")["stdin"] == attach(QUESTION, [prebrief.block(recorded_brief().text)])
+    assert fake.call("scoped")["stdin"] == recorded_brief().attached  # byte for byte arm P's message
 
     relate = fake.call("open")["mcp_config"]["mcpServers"]["relate"]
     assert relate["command"] == str(runner.cfg.relate)
@@ -238,20 +259,118 @@ def test_each_side_is_a_fresh_claude_code_session_with_one_server(
         "--read-only",
         "--safe",
     ]
-    assert relate["env"]["DO_NOT_TRACK"] == "1"
-    assert relate["env"]["HOME"] == str(runs / "iso-open" / "server-home")
-    edgewise = fake.call("scoped")["mcp_config"]["mcpServers"]["edgewise"]
-    args = edgewise["args"]
-    assert args[:3] == ["-m", "edgewise.cli", "serve"]
-    assert args[args.index("--store") + 1] == str(tmp_path / "stores" / "scoped.rl")
-    assert args[args.index("--grant") + 1] == str(
-        runs / "iso-scoped" / "edgewise-home" / "grants" / "crew.grant"
-    )
-    assert args[args.index("--home") + 1] == str(runs / "iso-scoped" / "edgewise-home")
-    assert args[args.index("--profile") + 1] == "brief"
-    assert args[args.index("--set") + 1] == "memory.enabled=off"
-    assert edgewise["env"]["HF_HUB_OFFLINE"] == "1"
-    assert "ANTHROPIC_API_KEY" not in edgewise["env"]
+    assert relate["env"] == {
+        "HOME": str(runs / "iso-open" / "server-home"),
+        "PATH": "/usr/bin:/bin",
+        "DO_NOT_TRACK": "1",
+    }
+
+    # The brief: built once, off the event loop, under this run's own grant, on the crew's copy.
+    briefer = runner.briefer
+    assert isinstance(briefer, RecordedBriefer)
+    (call,) = briefer.calls
+    assert call["store"] == tmp_path / "stores" / "scoped.rl"
+    assert call["home"] == runs / "iso-scoped" / "edgewise-home"
+    assert call["grant"] == runs / "iso-scoped" / "edgewise-home" / "grants" / "crew.grant"
+    assert call["grant_there"] is True
+    assert call["question"] == QUESTION
+    assert call["thread"] != threading.get_ident()
+    _clean(runner, fake)
+
+
+def test_the_open_side_is_launched_exactly_as_before(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    """The open side, held to the very command, environment, MCP config and stdin it had before the
+    brief was attached on the other side: nothing about it changed."""
+    runner = make_runner(tmp_path, fake, catalog)
+    _compare(runner, run_id="same")
+    call = fake.call("open")
+    root = runner.cfg.runs_dir / "same-open"
+    session = call["argv"][call["argv"].index("--session-id") + 1]
+    assert call["argv"] == [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--model",
+        MODEL,
+        "--session-id",
+        session,
+        "--no-session-persistence",
+        "--restricted",
+        "--mcp-config",
+        str(root / "mcp.json"),
+        "--strict-mcp-config",
+        "--tools",
+        "",
+        "--allowedTools",
+        "mcp__relate",
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+        "--disable-slash-commands",
+        "--no-chrome",
+        "--system-prompt",
+        BASE_PROMPT,
+    ]
+    env = {k: v for k, v in call["env"].items() if k not in ADDED_ON_THE_WAY}
+    assert env == {
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "HOME": str(root / "home"),
+        "CLAUDE_CONFIG_DIR": str(root / "claude-config"),
+        "TMPDIR": str(root / "tmp"),
+        "LANG": "C.UTF-8",
+        "DISABLE_AUTOUPDATER": "1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "DISABLE_ERROR_REPORTING": "1",
+        "MCP_TIMEOUT": "60000",
+        "ANTHROPIC_MODEL": MODEL,
+        "ANTHROPIC_DEFAULT_OPUS_MODEL": MODEL,
+        "CLAUDE_CODE_SUBAGENT_MODEL": MODEL,
+        "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
+    }
+    assert call["mcp_config"] == {
+        "mcpServers": {
+            "relate": {
+                "type": "stdio",
+                "command": str(runner.cfg.relate),
+                "args": [
+                    "serve",
+                    "--database",
+                    str(tmp_path / "stores" / "open.rl"),
+                    "--mcp",
+                    "stdio",
+                    "--read-only",
+                    "--safe",
+                ],
+                "env": {"HOME": str(root / "server-home"), "PATH": "/usr/bin:/bin", "DO_NOT_TRACK": "1"},
+            }
+        }
+    }
+    assert call["stdin"] == QUESTION
+    assert call["server_pid"] is not None  # its server started, as before
+    _clean(runner, fake)
+
+
+def test_the_scoped_clock_counts_the_brief(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    """The side's time is the brief's (170 ms in arm P's d27) and then the session's; opening Edgewise is
+    startup, beside starting Claude Code."""
+    default_scripts(fake, model_seconds=0.12)
+    runner = make_runner(tmp_path, fake, catalog)
+    result, events = _compare(runner)
+    scoped = result["sides"]["scoped"]
+    brief, turn = scoped["steps"]
+    assert brief["ms"] == recorded_brief().ms == 170
+    assert turn["ms"] >= 100
+    assert scoped["totals"]["ms"] == brief["ms"] + turn["ms"]
+    assert scoped["totals"]["tool_calls"] == 0
+    assert scoped["totals"]["tokens_in"] == 391  # the question and the brief, as the model read them
+    assert scoped["startup_ms"] >= OPEN_MS
+    start = next(d for n, d in events.of("scoped") if n == "side_start")
+    assert start["startup_ms"] == scoped["startup_ms"]
     _clean(runner, fake)
 
 
@@ -285,7 +404,16 @@ def test_nothing_carries_over_from_one_run_to_the_next(
         assert a["cwd"] != b["cwd"]
         session = "--session-id"
         assert a["argv"][a["argv"].index(session) + 1] != b["argv"][b["argv"].index(session) + 1]
-        assert b["stdin"] == "Which tickets block QRY-49?"
+    assert second["open"]["stdin"] == "Which tickets block QRY-49?"
+    assert second["scoped"]["stdin"] == attach(
+        "Which tickets block QRY-49?", [prebrief.block(recorded_brief().text)]
+    )  # the second question's own brief (the stand-in hands back the recorded one), nothing of the first
+    briefer = runner.briefer
+    assert isinstance(briefer, RecordedBriefer)
+    assert [c["home"] for c in briefer.calls] == [
+        runner.cfg.runs_dir / "first-scoped" / "edgewise-home",
+        runner.cfg.runs_dir / "second-scoped" / "edgewise-home",
+    ]
     _clean(runner, fake)
 
 
@@ -294,7 +422,9 @@ def test_every_process_stops_with_its_server_when_a_run_ends(
 ) -> None:
     runner = make_runner(tmp_path, fake, catalog)
     _compare(runner)
-    assert len(pids_of(fake)) == 4  # two sides, each with the child standing for its MCP server
+    # Two sides, and the child standing for the open side's MCP server (the side with Edgewise has none).
+    assert len(pids_of(fake)) == 3
+    assert fake.call("scoped")["server_pid"] is None
     _clean(runner, fake)
 
 
@@ -306,7 +436,7 @@ def test_the_log_never_holds_the_question_the_answer_or_the_token(
         result, _ = _compare(runner)
     text = caplog.text
     assert "ok: open" in text
-    for secret in (QUESTION, TOKEN, result["sides"]["open"]["answer"][:40]):
+    for secret in (QUESTION, TOKEN, result["sides"]["open"]["answer"][:40], recorded_brief().text[:40]):
         assert secret not in text
 
 
@@ -457,6 +587,91 @@ def test_a_run_cancelled_midway_stops_both_sides(tmp_path: Path, fake: FakeClaud
 
     asyncio.run(go())
     _clean(runner, fake)
+
+
+# A brief that cannot be built -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        BriefError("Edgewise could not find the brief."),
+        BriefError("The embedding model is not on the server."),
+        RuntimeError("anything else the engine raised"),
+    ],
+)
+def test_a_brief_that_cannot_be_built_stops_the_run_before_anything_starts(
+    tmp_path: Path,
+    fake: FakeClaude,
+    catalog: Catalog,
+    failure: BaseException,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    briefer = RecordedBriefer(fail=failure)
+    runner = make_runner(tmp_path, fake, catalog, briefer=briefer)
+    with caplog.at_level(logging.INFO, logger="edgewise.runner"):
+        error, events, _took = _fails(runner)
+    assert (error.code, error.status, error.spent) == ("not_live", 503, False)  # not counted for the day
+    assert error.message == "The Edgewise brief could not be built."
+    assert len(briefer.calls) == 1
+    assert fake.calls() == []  # neither side started: the open side spent nothing either
+    assert list(events) == []  # the page plays the example run, as for any run that is not live
+    assert list(runner.cfg.runs_dir.iterdir()) == []
+    assert type(failure).__name__ in caplog.text  # what failed, for the owner
+    assert str(failure) not in caplog.text  # never the engine's words, which may hold the question
+    assert QUESTION not in caplog.text
+
+    # The open side is untouched by it: the next run is the same run as ever.
+    briefer.fail = None
+    result, _events = _compare(runner)
+    want = expected("open")
+    got = result["sides"]["open"]
+    assert (got["totals"]["tokens_in"], got["totals"]["tool_calls"]) == (want.tokens_in, want.tool_calls)
+    assert got["answer"] == want.answer
+    assert fake.call("open")["stdin"] == QUESTION
+    _clean(runner, fake)
+
+
+def test_a_brief_past_the_timeout_stops_the_run_unspent(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog, timeout_seconds=0.3, briefer=RecordedBriefer(seconds=0.8))
+    error, _events, took = _fails(runner)
+    assert (error.code, error.status, error.spent) == ("timeout", 504, False)
+    assert took >= 0.7  # the run folder waited for the brief to let go of it
+    assert fake.calls() == []
+    assert list(runner.cfg.runs_dir.iterdir()) == []
+
+
+def test_a_run_cancelled_while_its_brief_is_built_leaves_nothing(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    briefer = RecordedBriefer(seconds=0.5)
+    runner = make_runner(tmp_path, fake, catalog, briefer=briefer)
+
+    async def go() -> None:
+        task = asyncio.create_task(runner.compare("gone", QUESTION, Events()))
+        while not briefer.calls:
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    assert fake.calls() == []
+    assert list(runner.cfg.runs_dir.iterdir()) == []
+
+
+def test_the_runner_warms_the_brief_on_the_crew_s_copy(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    briefer = RecordedBriefer()
+    runner = make_runner(tmp_path, fake, catalog, briefer=briefer)
+    runner.warm()
+    assert briefer.warmed == [tmp_path / "stores" / "scoped.rl"]
+    runner.prepared = None
+    runner.warm()  # nothing to warm before the copies exist
+    assert briefer.warmed == [tmp_path / "stores" / "scoped.rl"]
 
 
 # Not live --------------------------------------------------------------------------------------------

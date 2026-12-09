@@ -20,8 +20,9 @@ from edgewise.bench.v2 import BASE_PROMPT
 from edgewise.runner import __main__ as runner_main
 from edgewise.runner.__main__ import build, check, main, once, ready
 from edgewise.runner.config import DEFAULT_MODEL, SITE_ORIGINS, ConfigError, RunnerConfig, is_sonnet
-from edgewise.runner.launch import RunDirs, argv_for, env_for, prepare_launch, write_mcp_config
+from edgewise.runner.launch import RunDirs, Side, argv_for, env_for, prepare_launch, write_mcp_config
 from edgewise.runner.prepare import PrepareError, file_sha256, issue_grant, prepare
+from edgewise.runner.run import Runner
 from tests.conftest import ROOT
 
 # Settings ---------------------------------------------------------------------------------------------
@@ -219,32 +220,52 @@ def test_the_command_line(tmp_path: Path) -> None:
     ]
 
 
+def test_the_side_with_edgewise_has_the_same_command_line_less_the_tool_it_does_not_have(
+    tmp_path: Path,
+) -> None:
+    """The one difference between the two sides' flags: the open side may call its server's tools. The
+    side with Edgewise has no server and no tool (``--tools ""`` holds for both), so it allows nothing."""
+    cfg = RunnerConfig(claude=Path("/opt/claude-code/bin/claude"))
+    runs = tmp_path / "runs"
+    o, s = RunDirs.create(runs, "r1", "open"), RunDirs.create(runs, "r1", "scoped")
+    opened, scoped = argv_for(cfg, "open", o, "S"), argv_for(cfg, "scoped", s, "S")
+    assert opened[opened.index("--mcp-config") + 1] == str(o.mcp_config)
+    assert scoped[scoped.index("--mcp-config") + 1] == str(s.mcp_config)  # each side its own config
+    i = opened.index("--allowedTools")
+    assert opened[i : i + 2] == ["--allowedTools", "mcp__relate"]
+    same = [*opened[:i], *opened[i + 2 :]]
+    assert [a.replace(str(s.root), str(o.root)) for a in scoped] == same
+    assert env_for(o, "t", cfg.model).keys() == env_for(s, "t", cfg.model).keys()
+
+
 def test_the_mcp_config_is_written_once_and_privately(tmp_path: Path) -> None:
     cfg = RunnerConfig()
-    dirs = RunDirs.create(tmp_path / "runs", "r1", "scoped")
-    grant = dirs.edgewise_home / "g.grant"
-    write_mcp_config(cfg, "scoped", dirs, store=tmp_path / "scoped.rl", grant=grant)
-    assert stat.S_IMODE(dirs.mcp_config.stat().st_mode) == 0o600
-    config = json.loads(dirs.mcp_config.read_text())
-    assert list(config["mcpServers"]) == ["edgewise"]
-    with pytest.raises(FileExistsError):
-        write_mcp_config(cfg, "scoped", dirs, store=tmp_path / "scoped.rl", grant=grant)
-    with pytest.raises(ValueError, match="needs its grant"):
-        prepare_launch(
-            cfg, "scoped", RunDirs.create(tmp_path / "runs", "r2", "scoped"), "t", store=grant, grant=None
-        )
+    sides: list[tuple[Side, Path | None, list[str]]] = [
+        ("open", tmp_path / "open.rl", ["relate"]),
+        ("scoped", None, []),
+    ]
+    for side, store, servers in sides:
+        dirs = RunDirs.create(tmp_path / "runs", "r1", side)
+        write_mcp_config(cfg, side, dirs, store=store)
+        assert stat.S_IMODE(dirs.mcp_config.stat().st_mode) == 0o600
+        assert list(json.loads(dirs.mcp_config.read_text())["mcpServers"]) == servers
+        with pytest.raises(FileExistsError):
+            write_mcp_config(cfg, side, dirs, store=store)
+    with pytest.raises(ValueError, match="the open side needs its store"):
+        prepare_launch(cfg, "open", RunDirs.create(tmp_path / "runs", "r2", "open"), "t", store=None)
 
 
-def test_the_scoped_server_runs_this_edgewise(tmp_path: Path) -> None:
+def test_the_side_with_edgewise_starts_no_server(tmp_path: Path) -> None:
     cfg = RunnerConfig()
     dirs = RunDirs.create(tmp_path / "runs", "r1", "scoped")
-    launch = prepare_launch(cfg, "scoped", dirs, "t", store=tmp_path / "s.rl", grant=tmp_path / "g")
-    server = json.loads(dirs.mcp_config.read_text())["mcpServers"]["edgewise"]
-    src = Path(server["env"]["PYTHONPATH"])
-    assert (src / "edgewise" / "runner" / "launch.py").is_file()
-    assert server["env"]["EDGEWISE_MODEL_CACHE"] == str(cfg.model_cache)
+    launch = prepare_launch(cfg, "scoped", dirs, "t", store=None)
+    assert json.loads(dirs.mcp_config.read_text()) == {"mcpServers": {}}
+    assert "--allowedTools" not in launch.argv
+    assert launch.argv[launch.argv.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in launch.argv
     assert launch.cwd == dirs.work
     assert launch.argv[launch.argv.index("--session-id") + 1] == launch.session_id
+    assert launch.env == env_for(dirs, "t", cfg.model)
 
 
 # The store copies ---------------------------------------------------------------------------------------
@@ -375,6 +396,7 @@ def test_a_shell_run_leaves_the_services_runs_alone(
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     prepared = SimpleNamespace(source=Path("demo-v2.rl"), digest="0" * 64)  # stands in for the copies
     monkeypatch.setattr(runner_main, "prepare", lambda _cfg: prepared)
+    monkeypatch.setattr(Runner, "warm", lambda _self: None)  # no model to load for a stand-in
     cfg = RunnerConfig(state_dir=tmp_path / "state")
     in_flight = cfg.runs_dir / "a-visitors-run-open" / "home"
     in_flight.mkdir(parents=True)
@@ -387,3 +409,50 @@ def test_a_shell_run_leaves_the_services_runs_alone(
     assert runner.prepared is prepared
     ready(runner)  # the service starting: what is there now was left by a crash
     assert not in_flight.parent.exists()
+
+
+def test_the_brief_s_model_is_loaded_before_the_runner_goes_live(
+    tmp_path: Path, v2_built: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "demo-v2.rl"
+    shutil.copyfile(v2_built, source)
+    runner, _admission = build(_cfg(tmp_path, source))
+    warmed: list[Path] = []
+    monkeypatch.setattr(runner.briefer, "warm", lambda _cfg, store: warmed.append(store))
+    ready(runner, clear=False)
+    assert runner.prepared is not None
+    assert warmed == [runner.prepared.scoped_store]  # the copy with the crew region, the brief's own
+    assert runner.not_live_reason is None
+
+
+def test_a_brief_that_cannot_be_built_keeps_the_runner_from_going_live(
+    tmp_path: Path, v2_built: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = tmp_path / "demo-v2.rl"
+    shutil.copyfile(v2_built, source)
+    runner, _admission = build(_cfg(tmp_path, source))
+
+    def broken(_cfg: RunnerConfig, _store: Path) -> None:
+        raise OSError("model files missing")
+
+    monkeypatch.setattr(runner.briefer, "warm", broken)
+    ready(runner, clear=False)
+    assert runner.prepared is None
+    assert runner.why_not_live() in (
+        "Claude Code is not signed in on the server.",  # no token in the test's environment
+        "The Edgewise brief cannot be built on the server.",
+    )
+    assert runner.not_live_reason == "The Edgewise brief cannot be built on the server."
+    assert "did not load" in caplog.text
+
+
+def test_check_names_the_brief_s_embedding_model(
+    tmp_path: Path, v2_built: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = RunnerConfig(
+        claude=tmp_path / "no-claude", relate=tmp_path / "no-relate", store=v2_built, state_dir=tmp_path
+    )
+    check(cfg)
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if "embedding model" in x)
+    assert line.startswith("ok  embedding model: edgewise/hash-v1")  # world v2's hashed vectors

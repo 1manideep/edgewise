@@ -19,6 +19,7 @@ import sys
 from typing import Any
 
 from .admission import Admission, DayLedger, UsageMeter
+from .attach import model_problem
 from .config import TOKEN_ENV, ConfigError, RunnerConfig
 from .prepare import PrepareError, file_sha256, prepare
 from .run import RunError, Runner
@@ -71,6 +72,12 @@ def check(cfg: RunnerConfig) -> int:
     store_ok = cfg.store.exists()
     line("demo store", str(cfg.store.resolve()) if store_ok else f"missing at {cfg.store}", store_ok)
     if store_ok:
+        model = _store_model(cfg)
+        if model is None:
+            line("embedding model", "the demo store cannot be read", False)
+        else:
+            problem = model_problem(cfg, *model)
+            line("embedding model", problem or f"{model[0]} in {cfg.model_cache}", problem is None)
         digest = file_sha256(cfg.store.resolve())
         marker = cfg.stores_dir / digest[:16] / "ready.json"
         if marker.is_file():
@@ -88,6 +95,17 @@ def check(cfg: RunnerConfig) -> int:
     return 1 if problems else 0
 
 
+def _store_model(cfg: RunnerConfig) -> tuple[str, int] | None:
+    """The demo store's embedding model, which the side with Edgewise's brief loads offline."""
+    from ..store import Store
+
+    try:
+        with Store.open(cfg.store.resolve(), read_only=True) as s:
+            return s.meta.embedding_model, int(s.meta.embedding_dimensions)
+    except Exception:  # a check reports; it never stops on what it found
+        return None
+
+
 def build(cfg: RunnerConfig) -> tuple[Runner, Admission]:
     usage = UsageMeter(cfg.usage_path, cfg.usage_stop)
     runner = Runner(cfg, token=os.environ.get(TOKEN_ENV) or None, prepared=None, usage=usage)
@@ -96,16 +114,25 @@ def build(cfg: RunnerConfig) -> tuple[Runner, Admission]:
 
 
 def ready(runner: Runner, *, clear: bool = True) -> None:
-    """Make the store copies. ``clear``: also remove run folders a crash left behind, which only the
-    service may do when it starts; a shell run beside a serving service must leave its runs alone."""
+    """Make the store copies, then load the brief's embedding model once. ``clear``: also remove run
+    folders a crash left behind, which only the service may do when it starts; a shell run beside a
+    serving service must leave its runs alone."""
     if clear:
         runner.clear_leftovers()
     runner.not_live_reason = "The demo store is being prepared."
     try:
-        runner.prepared = prepare(runner.cfg)
+        prepared = prepare(runner.cfg)
     except (PrepareError, OSError) as e:
         runner.not_live_reason = "The demo store could not be prepared."
         log.error("not live: %s", e)
+        return
+    runner.prepared = prepared
+    try:
+        runner.warm()
+    except Exception as e:  # any reason at all: a brief that cannot be built must not go live
+        runner.prepared = None
+        runner.not_live_reason = "The Edgewise brief cannot be built on the server."
+        log.error("not live: the brief's embedding model did not load: %s", e)
         return
     runner.not_live_reason = None
     log.info("live on store %s (%s)", runner.prepared.source.name, runner.prepared.digest[:12])
@@ -132,7 +159,10 @@ def once(cfg: RunnerConfig, question: str) -> int:
             what = (
                 f"turn {s['turn']}: {s['tokens_in']} in, {s['tokens_out']} out"
                 if s["kind"] == "model"
-                else (f"{s['name']}: {s['items']} items, {len(s['private'])} private")
+                else (
+                    f"{s['name']}{' (attached before Claude started)' if s['pre'] else ''}: "
+                    f"{s['items']} items, {len(s['private'])} private"
+                )
             )
             print(f"  {data['side']:<6} {s['ms']:>6} ms  {what}", flush=True)
         elif name == "side_start":

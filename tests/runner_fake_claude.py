@@ -8,20 +8,19 @@ no PYTHONPATH, so this file must not import edgewise.
 What it does, in order:
 
 1. Records what it was given in ``<control>/calls/<side>-<pid>.json``: its arguments, its whole
-   environment, its working folder, the question on stdin, the MCP config, and what its HOME, config
-   folder, temp folder and working folder held when it started.
-2. Starts a child process standing for its MCP server. It shares the process group, as a real server
-   does, and outlives this process unless the runner stops the group. Its pid is in the record.
+   environment, its working folder, everything it read on stdin, the MCP config, and what its HOME,
+   config folder, temp folder and working folder held when it started.
+2. Starts a child process standing for each MCP server the config names (the open side has Relate's;
+   the scoped side has none). It shares the process group, as a real server does, and outlives this
+   process unless the runner stops the group. Its pid is in the record (``server_pid``, None when the
+   config names no server).
 3. Writes a file into HOME, CLAUDE_CONFIG_DIR, TMPDIR and the working folder, as Claude Code writes its
    own state, so a test can show that the next run starts without them.
 4. Plays ``<control>/<side>.jsonl``, where the side is ``open`` when the MCP config names the relate
-   server and ``scoped`` when it names edgewise. Each line is a stream-json event, written to stdout and
-   flushed, with its ``session_id`` set to the run's own, or one of these:
+   server and ``scoped`` otherwise. Each line is a stream-json event, written to stdout and flushed,
+   with its ``session_id`` set to the run's own, or one of these:
 
      {"_sleep": seconds}              wait
-     {"_receipt": {"tool", "decision", "nodes"}}
-                                      append one audit entry to the scoped server's home, in the form
-                                      the Edgewise server writes (edgewise.audit.read_receipts reads it)
      {"_stderr": "text"}              write a line to stderr
      {"_ignore_term": true}           ignore SIGTERM from here on: the runner has to send SIGKILL
      {"_exit": code}                  exit at once with this code
@@ -59,21 +58,20 @@ def main() -> int:
     servers = config.get("mcpServers", {})
     side = "open" if "relate" in servers else "scoped"
     session = _value(args, "--session-id") or "no-session"
-    scoped_home = None
-    if "edgewise" in servers:
-        scoped_home = _value(servers["edgewise"].get("args", []), "--home")
 
-    server = subprocess.Popen(  # stands for the MCP server: same process group, outlives us if left
-        [sys.executable, "-c", "import time; time.sleep(300)"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    server = None
+    if servers:  # stands for the MCP server: same process group, outlives us if left
+        server = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(300)"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     record = {
         "side": side,
         "pid": os.getpid(),
         "pgid": os.getpgid(0),
-        "server_pid": server.pid,
+        "server_pid": server.pid if server is not None else None,
         "argv": args,
         "env": dict(os.environ),
         "cwd": os.getcwd(),
@@ -107,8 +105,6 @@ def main() -> int:
         event = json.loads(line)
         if "_sleep" in event:
             time.sleep(float(event["_sleep"]))
-        elif "_receipt" in event:
-            _receipt(scoped_home, event["_receipt"], session)
         elif "_stderr" in event:
             print(event["_stderr"], file=sys.stderr, flush=True)
         elif "_ignore_term" in event:
@@ -122,25 +118,6 @@ def main() -> int:
             sys.stdout.write(json.dumps(event) + "\n")
             sys.stdout.flush()
     return 0
-
-
-def _receipt(home: str | None, receipt: dict[str, Any], session: str) -> None:
-    if home is None:
-        raise SystemExit("a receipt on a side with no Edgewise home")
-    nodes = list(receipt.get("nodes", []))
-    entry = {
-        "timestamp": time.time(),
-        "tool_name": receipt["tool"],
-        "decision": receipt.get("decision", "RESULT"),
-        "reason_code": receipt.get("reason", "OK"),
-        "token_id": "fake-token",
-        "delegation_chain": ["ratchet://crew/fake"],
-    }
-    if entry["decision"] == "RESULT":
-        entry["args_digest"] = json.dumps({"session_id": session, "nodes": nodes, "items": len(nodes)})
-    Path(home).mkdir(parents=True, exist_ok=True)
-    with Path(home, "audit.jsonl").open("a") as f:
-        f.write(json.dumps(entry) + "\n")
 
 
 if __name__ == "__main__":

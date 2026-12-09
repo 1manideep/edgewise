@@ -1,8 +1,9 @@
 """The compare runner's reading of Claude Code's stream-json: steps, tokens, time, items and private ids.
 
 No process here: streams made from the dev recordings (runner_support) are fed to ``SideStream`` with a
-clock the test moves. Every dev question of both arms is converted and held against the bench's own
-numbers for it (metrics-v2.json), so the live side is counted exactly as the bench counts arms R and E.
+clock the test moves, the scoped side with the recording's brief attached before it starts, as the
+runner attaches it. Every dev question of both arms is converted and held against the bench's own
+numbers for it (metrics-v2.json), so the live side is counted exactly as the bench counts arms R and P.
 """
 
 from __future__ import annotations
@@ -13,14 +14,17 @@ from typing import Any
 
 import pytest
 
+from edgewise.runner.attach import Attached
 from edgewise.runner.catalog import Catalog, short_input, short_result
 from edgewise.runner.convert import SideStream
 from tests.runner_support import (
-    CLOSING_TEXT,
     MODEL,
+    OPEN_MS,
     bench_metrics,
     expected,
     play,
+    recorded_attached,
+    recorded_brief,
     recorded_questions,
     stream_from_recording,
 )
@@ -53,22 +57,20 @@ def test_every_dev_recording_converts_to_the_benchs_own_numbers(
 ) -> None:
     want = expected(side, question)
     bench = bench_metrics(side, question)
-    got = play(side, stream_from_recording(side, question), catalog).side
+    pre = recorded_attached(question) if side == "scoped" else None
+    got = play(side, stream_from_recording(side, question), catalog, pre=pre).side
     totals = got["totals"]
 
-    assert len(_turns(got)) == want.turns
-    assert totals["tokens_in"] == want.tokens_in
-    assert totals["tokens_out"] == want.tokens_out
-    assert totals["tool_calls"] == want.tool_calls == bench["tool_calls"]
+    assert len(_turns(got)) == want.turns == bench["turns"]
+    assert totals["tokens_in"] == want.tokens_in == bench["input_raw"]
+    assert totals["tokens_out"] == want.tokens_out == bench["output_tokens"]
+    # The bench counts arm P's brief as a call; the page counts only Claude's own (the brief is ``pre``).
+    assert totals["tool_calls"] == want.tool_calls == bench["tool_calls"] - (side == "scoped")
     assert [s["items"] for s in _tools(got)] == want.items
     assert sum(want.items) == bench["items"]
     assert got["answer"] == want.answer
     assert totals["reported"] == {"tokens_in": want.tokens_in, "tokens_out": want.tokens_out}
     assert not any(s.get("estimated") for s in got["steps"])
-    if side == "open":  # the bench's own input and output counts (arm E's add the closing turn)
-        assert totals["tokens_in"] == bench["input_raw"]
-        assert totals["tokens_out"] == bench["output_tokens"]
-        assert len(_turns(got)) == bench["turns"]
 
     # Private items: each call's private ids are the recording's, and the bench counts every read.
     private = catalog.private
@@ -79,11 +81,23 @@ def test_every_dev_recording_converts_to_the_benchs_own_numbers(
     if side == "scoped":
         assert totals["private"] == 0  # the crew region holds no Leadership item, on any dev question
 
-    # Time: the steps partition the side, from init to the result event.
+    # Time: the steps partition the side: the attached brief, then init to the result event.
     assert all(isinstance(s["ms"], int) and s["ms"] >= 0 for s in got["steps"])
     assert sum(s["ms"] for s in got["steps"]) == totals["ms"]
+    assert [s["pre"] for s in _tools(got)][:1] == ([True] if side == "scoped" else [False])
+    if side == "scoped":
+        assert got["steps"][0]["ms"] == want.pre_ms == round(bench["seconds"] * 1000) - _session_ms(question)
+        assert totals["ms"] > want.pre_ms
     assert got["source"] == "live"
     assert got["model"] == MODEL
+
+
+def _session_ms(question: str) -> int:
+    """Arm P's model time for a dev question: its whole time less the brief's (its ``final`` event)."""
+    from tests.runner_support import recording
+
+    final = next(e for e in recording("scoped", question) if e["event"] == "final")
+    return round(float(final["seconds"]) * 1000) - round(float(final["prepare_seconds"]) * 1000)
 
 
 def test_the_open_side_of_d27_step_by_step(catalog: Catalog) -> None:
@@ -122,33 +136,38 @@ def test_the_open_side_of_d27_step_by_step(catalog: Catalog) -> None:
 
 
 def test_the_scoped_side_of_d27_step_by_step(catalog: Catalog) -> None:
-    got = play("scoped", stream_from_recording("scoped"), catalog).side
-    brief, answer = _tools(got)
+    """Arm P's d27: the brief attached before Claude Code started, then one turn with no tool."""
+    pre = recorded_attached()
+    got = play("scoped", stream_from_recording("scoped"), catalog, pre=pre).side
+    brief, turn = got["steps"]
+    assert brief["kind"] == "tool"
     assert brief["name"] == "brief"
+    assert brief["pre"] is True
     assert brief["input"] == "Which tickets is QRY-49 blocked by?"
     assert brief["result"].splitlines() == [
-        "QRY-49 <-BLOCKS- QRY-112 (Ticket: Audit log export ignores the date filter)",
+        "QRY-49 (Ticket: Report filter loses the column order) <-BLOCKS- QRY-112 "
+        "(Ticket: Audit log export ignores the date filter)",
         "QRY-49 -BLOCKS-> QRY-234 (Ticket: Audit log export goes to the wrong address)",
         "QRY-49 <-BLOCKS- TLY-7 (Ticket: Payment retry is late by a day)",
     ]
-    assert brief["items"] == 4  # the server's own receipt: QRY-49, QRY-112, QRY-234, TLY-7
+    assert brief["items"] == 4  # the brief's own receipt: QRY-49, QRY-112, QRY-234, TLY-7
     assert brief["private"] == []
-    assert brief["pre"] is False
-    assert (answer["name"], answer["items"]) == ("answer", 0)
-    assert got["answer"].startswith("QRY-49 is blocked by two tickets")
-    assert got["answer"] != CLOSING_TEXT  # the accepted answer call, not the closing words
-    assert got["link"] == "Edgewise, the crew\u2019s brief"
+    assert brief["ms"] == 170  # the recording's: finding the brief and attaching it
+    assert "error" not in brief
+    assert (turn["kind"], turn["turn"], turn["calls"]) == ("model", 1, [])
+    assert (turn["tokens_in"], turn["tokens_out"]) == (391, 139)  # the brief is in the 391
+    totals = got["totals"]
+    assert (totals["tokens_in"], totals["tool_calls"], totals["private"]) == (391, 0, 0)
+    assert totals["ms"] == 170 + turn["ms"]
+    assert got["answer"].startswith("Reading the BLOCKS links as")
+    assert got["link"] == "Edgewise, the brief comes with the question"
 
 
-def test_a_refused_answer_is_not_the_answer(catalog: Catalog) -> None:
-    """d30: the first answer call cites an id the brief never returned and is refused; the second is
-    accepted. The side's answer is the accepted one."""
-    got = play("scoped", stream_from_recording("scoped", "d30"), catalog).side
-    first, second = [s for s in _tools(got) if s["name"] == "answer"]
-    assert first["error"] is True
-    assert first["result"].startswith("Refused: ")
-    assert "error" not in second
-    assert got["answer"] == expected("scoped", "d30").answer
+def test_the_attached_message_is_the_one_arm_p_sent(catalog: Catalog) -> None:
+    """On every dev question, the brief attached as the runner attaches it is, byte for byte, the
+    message arm P sent the model (the recording's ``attached`` event)."""
+    for question in recorded_questions("scoped"):
+        assert recorded_attached(question).message == recorded_brief(question).attached
 
 
 # Time ------------------------------------------------------------------------------------------------
@@ -183,6 +202,45 @@ def _use(i: int, name: str, **args: Any) -> dict[str, Any]:
 def _result(i: int, text: str, is_error: bool = False) -> dict[str, Any]:
     block = {"type": "tool_result", "tool_use_id": f"t{i}", "content": text, "is_error": is_error}
     return _ev("user", message={"content": [block]})
+
+
+SCOPED_INIT = _ev("system", subtype="init", model=MODEL, tools=[], mcp_servers=[])
+
+
+def _brief(ms: int, nodes: tuple[str, ...] = ("Ticket:QRY-49",), text: str = "QRY-49") -> Attached:
+    return Attached("Q?", text, "Q?\n\n" + text, nodes, open_ms=600, brief_ms=ms)
+
+
+def test_an_attached_brief_comes_first_on_the_side_s_clock(catalog: Catalog) -> None:
+    """The brief's time is the side's first step; the session's steps follow it; opening Edgewise is
+    startup. Everything else is measured as on the open side."""
+    pre = _brief(170)
+    s = SideStream("scoped", catalog, spawned_at=0.0, pre_steps=[pre.step(catalog)], before_ms=pre.open_ms)
+    assert s.steps == s.pre_steps == [pre.step(catalog)]
+    timeline: list[tuple[float, dict[str, Any]]] = [(1.25, SCOPED_INIT)]
+    turn = _turn("m1", {"input_tokens": 400}, [{"type": "text", "text": "Two."}], 9)
+    timeline += [(1.30, turn[0]), (1.40, turn[1]), (1.50, turn[2]), (1.75, turn[3])]
+    timeline += [(2.00, _ev("result", subtype="success", is_error=False, result="Two."))]
+    finished = []
+    for t, e in timeline:
+        finished += s.feed(e, t)
+    side = s.finish(2.5)
+    assert s.failure is None  # no server to wait for
+    assert side["startup_ms"] == 600 + 1250
+    assert [st["ms"] for st in side["steps"]] == [170, 750]  # the brief, then 1.25-2.00
+    assert side["totals"]["ms"] == 170 + 750
+    assert [st["kind"] for st in finished] == ["model"]  # the brief was done before; run.py sends it
+    assert side["totals"]["tool_calls"] == 0
+    assert side["totals"]["tokens_in"] == 400
+    assert side["steps"][0]["pre"] is True
+
+
+def test_a_side_that_never_started_still_owns_its_brief_time(catalog: Catalog) -> None:
+    s = SideStream("scoped", catalog, spawned_at=0.0, pre_steps=[_brief(170).step(catalog)], before_ms=600)
+    side = s.finish(3.0)
+    assert side["startup_ms"] is None
+    assert [st["ms"] for st in side["steps"]] == [170]
+    assert side["totals"]["ms"] == 170
 
 
 def test_steps_partition_the_side_on_the_clock(catalog: Catalog) -> None:
@@ -326,27 +384,26 @@ def test_another_sonnet_is_not_a_failure(catalog: Catalog) -> None:
 # Items on the scoped side ----------------------------------------------------------------------------
 
 
-def test_scoped_items_come_from_the_servers_receipts_not_the_text(catalog: Catalog) -> None:
-    lines = stream_from_recording("scoped")
-    for line in lines:  # the receipt for brief names one node the text does not
-        if line.get("_receipt", {}).get("decision") == "RESULT" and line["_receipt"]["tool"] == "brief":
-            line["_receipt"]["nodes"] = ["Ticket:QRY-49", "Project:QRY"]
-    brief = _tools(play("scoped", lines, catalog).side)[0]
-    assert brief["items"] == 2
+def test_the_brief_s_items_are_its_receipt_s_nodes_not_the_keys_in_its_text(catalog: Catalog) -> None:
+    text = recorded_brief().text  # names four tickets
+    step = _brief(10, nodes=("Ticket:QRY-49", "Project:QRY"), text=text).step(catalog)
+    assert (step["items"], step["private"]) == (2, [])
 
 
-def test_a_denied_call_hands_over_nothing(catalog: Catalog) -> None:
-    lines = stream_from_recording("scoped")
-    for line in lines:
-        if line.get("_receipt", {}).get("tool") == "brief":
-            line["_receipt"] = {"tool": "brief", "decision": "DENY"}
-    brief = _tools(play("scoped", lines, catalog).side)[0]
-    assert (brief["items"], brief["private"]) == (0, [])
+def test_a_private_item_in_the_brief_would_be_counted(catalog: Catalog) -> None:
+    """Leadership read is 0 because the crew's brief holds no Leadership item, not because the count
+    skips the brief: a brief that held one is counted like any read."""
+    step = _brief(10, nodes=("Ticket:QRY-49", LDR)).step(catalog)
+    assert (step["items"], step["private"]) == (2, [LDR])
+    side = SideStream("scoped", catalog, spawned_at=0.0, pre_steps=[step]).finish(1.0)
+    assert (side["totals"]["private"], side["totals"]["private_ids"]) == (1, [LDR])
 
 
-def test_without_receipts_scoped_items_are_read_from_the_keys_in_the_text(catalog: Catalog) -> None:
-    brief = _tools(play("scoped", stream_from_recording("scoped"), catalog, receipts=False).side)[0]
-    assert brief["items"] == 4  # QRY-49, QRY-112, QRY-234, TLY-7, each once
+def test_the_side_with_edgewise_needs_no_server(catalog: Catalog) -> None:
+    played = play("scoped", [SCOPED_INIT], catalog, pre=recorded_attached())
+    assert played.stream.failure is None
+    # Opening Edgewise, then the process: spawned at 0, ready at 1.01 on play's clock.
+    assert played.side["startup_ms"] == OPEN_MS + 1010
 
 
 # The lines the page shows ----------------------------------------------------------------------------

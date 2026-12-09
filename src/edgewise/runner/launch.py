@@ -9,8 +9,10 @@ one reaches another:
     and ``--continue`` or ``--resume`` is never passed;
   * ``--restricted``: no user, project or local settings file is read, no plugin starts; the empty HOME
     and working folder mean there is no CLAUDE.md, no memory and no settings to find anyway;
-  * ``--strict-mcp-config`` with one server in ``--mcp-config``, ``--tools ""`` (no built-in tool at
-    all) and ``--allowedTools mcp__<server>``: the side can call its one server's tools and nothing else;
+  * ``--strict-mcp-config`` with the run's own ``--mcp-config`` and ``--tools ""`` (no built-in tool at
+    all). The side without Edgewise has one server there, Relate's, and ``--allowedTools mcp__relate``:
+    it can call that server's tools and nothing else. The side with Edgewise has an empty server list
+    and no tool at all, as bench arm P had none: its brief comes with the question (attach.py);
   * ``--permission-mode dontAsk --permission-prompts none``: anything not allowed is denied, never asked;
   * the environment is built from nothing: PATH, the run's own folders, LANG, three switches that stop
     update checks and other background traffic, and the sign-in token. No other variable of the service
@@ -20,7 +22,8 @@ The sign-in is the long-lived token ``claude setup-token`` prints for a subscrip
 ``CLAUDE_CODE_OAUTH_TOKEN``. Nothing is copied from a signed-in machine's config folder: a copied
 refresh token would be rotated by the first run and break the next.
 
-The question goes to stdin, never on the command line (where ``ps`` would show it).
+The question goes to stdin, never on the command line (where ``ps`` would show it); on the side with
+Edgewise, the brief rides after it there, as arm P attached it.
 """
 
 from __future__ import annotations
@@ -28,7 +31,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,10 +41,12 @@ from .config import TOKEN_ENV, RunnerConfig
 
 Side = Literal["open", "scoped"]
 SIDES: Final[tuple[Side, Side]] = ("open", "scoped")
-SERVER: Final[dict[Side, str]] = {"open": "relate", "scoped": "edgewise"}
+# Each side's MCP server. The side with Edgewise has none: its brief is attached to the question.
+SERVER: Final[dict[Side, str | None]] = {"open": "relate", "scoped": None}
+# What each side is linked to, as the page names it (the example runs' own words, site/tools).
 LINK: Final[dict[Side, str]] = {
     "open": "Relate\u2019s own MCP server, the whole store",
-    "scoped": "Edgewise, the crew\u2019s brief",
+    "scoped": "Edgewise, the brief comes with the question",
 }
 SYSTEM_PATH: Final = "/usr/local/bin:/usr/bin:/bin"
 
@@ -75,12 +79,12 @@ class RunDirs:
 
     @property
     def edgewise_home(self) -> Path:
-        """The scoped side's Edgewise home: its grant, its agent key, its audit log."""
+        """The scoped side's Edgewise home: its grant, its agent key, its audit log (the brief's receipt)."""
         return self.root / "edgewise-home"
 
     @property
     def server_home(self) -> Path:
-        """HOME for the MCP server process (Relate keeps its own files under HOME)."""
+        """HOME for the side's MCP server process (Relate keeps its own files under HOME)."""
         return self.root / "server-home"
 
     @classmethod
@@ -99,7 +103,7 @@ class RunDirs:
 
 @dataclass(frozen=True)
 class Launch:
-    """Everything needed to start one side: argv, env, cwd and the question for stdin."""
+    """Everything needed to start one side but what goes to stdin: argv, env and cwd."""
 
     side: Side
     argv: list[str]
@@ -108,57 +112,28 @@ class Launch:
     session_id: str
 
 
-def mcp_server(
-    cfg: RunnerConfig, side: Side, dirs: RunDirs, *, store: Path, grant: Path | None
-) -> dict[str, Any]:
-    """The one MCP server of a side, as Claude Code's --mcp-config reads it."""
-    if side == "open":
-        return {
-            "type": "stdio",
-            "command": str(cfg.relate),
-            "args": ["serve", "--database", str(store), "--mcp", "stdio", "--read-only", "--safe"],
-            # Relate's own telemetry off (its opt-out, relate-feedback opt_out.rs): no background traffic.
-            "env": {"HOME": str(dirs.server_home), "PATH": "/usr/bin:/bin", "DO_NOT_TRACK": "1"},
-        }
-    if grant is None:
-        raise ValueError("the scoped side needs its grant")
-    src = Path(__file__).resolve().parents[2]  # the folder that holds the edgewise package
+def mcp_server(cfg: RunnerConfig, dirs: RunDirs, *, store: Path) -> dict[str, Any]:
+    """Relate's own MCP server for the side without Edgewise, as Claude Code's --mcp-config reads it."""
     return {
         "type": "stdio",
-        "command": sys.executable,
-        "args": [
-            "-m",
-            "edgewise.cli",
-            "serve",
-            "--store",
-            str(store),
-            "--grant",
-            str(grant),
-            "--profile",
-            "brief",
-            "--home",
-            str(dirs.edgewise_home),
-            "--set",
-            "memory.enabled=off",  # path memory off, as the bench runs it (settings.bench_forced)
-        ],
-        "env": {
-            "HOME": str(dirs.server_home),
-            "PATH": "/usr/bin:/bin",
-            "PYTHONPATH": str(src),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "EDGEWISE_MODEL_CACHE": str(cfg.model_cache),
-            "HF_HUB_OFFLINE": "1",
-        },
+        "command": str(cfg.relate),
+        "args": ["serve", "--database", str(store), "--mcp", "stdio", "--read-only", "--safe"],
+        # Relate's own telemetry off (its opt-out, relate-feedback opt_out.rs): no background traffic.
+        "env": {"HOME": str(dirs.server_home), "PATH": "/usr/bin:/bin", "DO_NOT_TRACK": "1"},
     }
 
 
-def write_mcp_config(
-    cfg: RunnerConfig, side: Side, dirs: RunDirs, *, store: Path, grant: Path | None
-) -> None:
-    config = {"mcpServers": {SERVER[side]: mcp_server(cfg, side, dirs, store=store, grant=grant)}}
+def write_mcp_config(cfg: RunnerConfig, side: Side, dirs: RunDirs, *, store: Path | None) -> None:
+    """The side's own MCP config: Relate's server for the open side, no server at all for the scoped side."""
+    servers: dict[str, Any] = {}
+    name = SERVER[side]
+    if name is not None:
+        if store is None:
+            raise ValueError("the open side needs its store")
+        servers[name] = mcp_server(cfg, dirs, store=store)
     fd = os.open(dirs.mcp_config, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=1)
+        json.dump({"mcpServers": servers}, f, indent=1)
 
 
 def argv_for(cfg: RunnerConfig, side: Side, dirs: RunDirs, session_id: str) -> list[str]:
@@ -181,8 +156,10 @@ def argv_for(cfg: RunnerConfig, side: Side, dirs: RunDirs, session_id: str) -> l
         "--strict-mcp-config",
         "--tools",
         "",
-        "--allowedTools",
-        f"mcp__{server}",
+    ]
+    if server is not None:  # the side with Edgewise has no tool to allow
+        argv += ["--allowedTools", f"mcp__{server}"]
+    argv += [
         "--permission-mode",
         "dontAsk",
         "--permission-prompts",
@@ -207,7 +184,9 @@ def env_for(dirs: RunDirs, token: str, model: str) -> dict[str, str]:
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_ERROR_REPORTING": "1",
-        "MCP_TIMEOUT": "60000",  # the Edgewise server loads its embedding model before it answers
+        # How long Claude Code waits for an MCP server to start. Only the open side has one now; the value
+        # is kept so that side is launched exactly as before, and both sides keep one environment.
+        "MCP_TIMEOUT": "60000",
         # Sonnet only, also where Claude Code picks a model itself: the opus alias and any subagent
         # resolve to the run's own model (config.py refuses anything but Sonnet).
         "ANTHROPIC_MODEL": model,
@@ -217,10 +196,9 @@ def env_for(dirs: RunDirs, token: str, model: str) -> dict[str, str]:
     }
 
 
-def prepare_launch(
-    cfg: RunnerConfig, side: Side, dirs: RunDirs, token: str, *, store: Path, grant: Path | None
-) -> Launch:
-    write_mcp_config(cfg, side, dirs, store=store, grant=grant)
+def prepare_launch(cfg: RunnerConfig, side: Side, dirs: RunDirs, token: str, *, store: Path | None) -> Launch:
+    """``store`` is the open side's copy; the scoped side starts no server, so it has none."""
+    write_mcp_config(cfg, side, dirs, store=store)
     session_id = str(uuid.uuid4())
     return Launch(
         side, argv_for(cfg, side, dirs, session_id), env_for(dirs, token, cfg.model), dirs.work, session_id

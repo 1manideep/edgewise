@@ -234,7 +234,7 @@ def test_the_stream_plays_a_whole_run(tmp_path: Path, catalog: Catalog) -> None:
     assert accepted["timeout_seconds"] == 90
     assert accepted["sides"] == {
         "open": {"link": "Relate\u2019s own MCP server, the whole store"},
-        "scoped": {"link": "Edgewise, the crew\u2019s brief"},
+        "scoped": {"link": "Edgewise, the brief comes with the question"},
     }
     assert last == "result"
     assert result["format"] == FORMAT
@@ -442,7 +442,8 @@ def test_a_visitor_who_leaves_stops_both_sides(tmp_path: Path, catalog: Catalog)
                 if sum(1 for s in seen if s == "event: side_start") == 2 and ": still here" in seen:
                     break
         # The connection is closed: the run must stop, its processes and folders with it.
-        wait_for(lambda: len(pids_of(fake)) == 4, what="both sides to have started")
+        # Two sides, and the child standing for the open side's server (the other side has none).
+        wait_for(lambda: len(pids_of(fake)) == 3, what="both sides to have started")
         assert wait_gone(pids_of(fake), 10) == []
         wait_for(lambda: not service.admission.running, what="the run to be released")
         wait_for(lambda: not any(service.cfg.runs_dir.iterdir()), what="the run folders to go")

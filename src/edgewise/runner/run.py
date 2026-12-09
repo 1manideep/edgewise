@@ -1,17 +1,23 @@
 """Both sides of one question: start them, read them, time them, stop them, clean up after them.
 
-Each side is a ``claude -p`` process in its own session and process group (``start_new_session``), so
-stopping a side stops its MCP server too: the whole group gets SIGTERM, then SIGKILL two seconds later.
-A side is stopped as soon as it fails (its server did not start, a usage limit, more turns than the cap),
-and both are stopped when the question's hard timeout passes or the visitor goes away. Whatever happens,
-both run folders are deleted before ``compare`` returns.
+First the side with Edgewise gets its brief (attach.py): the run's own grant, the walker opened on it,
+``brief`` for the question, the brief attached after the question. That happens before either Claude
+Code process starts, so a brief that cannot be built stops the run before anything is spent, and the
+brief never shares the machine with either side's clock. It counts toward the run's hard timeout.
+
+Each side is then a ``claude -p`` process in its own session and process group (``start_new_session``),
+so stopping a side stops its MCP server too: the whole group gets SIGTERM, then SIGKILL two seconds
+later. Both start together. A side is stopped as soon as it fails (its server did not start, a usage
+limit, more turns than the cap), and both are stopped when the question's hard timeout passes or the
+visitor goes away. Whatever happens, both run folders are deleted before ``compare`` returns.
 
 Events go out through ``emit(name, data)`` while they happen:
 
-  side_start  {side, startup_ms, model}       the side's session is up (its server connected)
+  side_start  {side, startup_ms, model}       the side's session is up (its server connected, if any)
   step        {side, index, step}             one finished step, in the page's step shape (side_done
                                               has the final numbers: the last step's ms also counts the
-                                              moment until the result event)
+                                              moment until the result event). The side with Edgewise
+                                              sends its brief first, right after side_start (``pre``).
   side_done   {side, data}                    the whole side: steps, totals, answer
 
 ``compare`` returns the ``edgewise-compare/1`` object, or raises ``RunError``.
@@ -31,9 +37,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from ..audit import Receipt, read_receipts
 from . import FORMAT
 from .admission import UsageMeter
+from .attach import Attached, Briefer, EngineBriefer
 from .config import RunnerConfig
 from .convert import SideFailure, SideStream
 from .launch import SIDES, Launch, RunDirs, Side, prepare_launch
@@ -47,6 +53,9 @@ GrantIssuer = Callable[[RunnerConfig, Path, Path], Path]
 LINE_LIMIT: Final = 16 * 1024 * 1024  # one stream-json line; a tool result is one line
 STOP_GRACE: Final = 2.0
 STDERR_KEPT: Final = 4096
+# How long a brief still being built may hold its run folder after the run was stopped (a thread cannot be
+# stopped from outside; the folder is deleted when it lets go, or after this).
+BRIEF_GRACE: Final = 10.0
 # HTTP status per failure code. The page plays the example run for every one of them.
 STATUS: Final = {
     "not_live": 503,
@@ -90,6 +99,7 @@ class Runner:
         prepared: Prepared | None,
         usage: UsageMeter | None = None,
         grant_issuer: GrantIssuer = issue_grant,
+        briefer: Briefer | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.cfg = cfg
@@ -97,6 +107,7 @@ class Runner:
         self.prepared = prepared
         self.usage = usage
         self.grant_issuer = grant_issuer
+        self.briefer: Briefer = briefer if briefer is not None else EngineBriefer()
         self.clock = clock
         self.not_live_reason: str | None = None
 
@@ -112,6 +123,12 @@ class Runner:
         if not self.cfg.claude.is_file() or not self.cfg.relate.is_file():
             return "Claude Code or Relate is not installed on the server."
         return None
+
+    def warm(self) -> None:
+        """Load the brief's embedding model once before the first run (attach.py). Raises when it cannot
+        load, so the runner does not go live on a brief it could not build."""
+        if self.prepared is not None:
+            self.briefer.warm(self.cfg, self.prepared.scoped_store)
 
     def clear_leftovers(self) -> None:
         """Run folders a crash left behind (a run folder never outlives its run otherwise)."""
@@ -139,28 +156,38 @@ class Runner:
                 log.error("run %s: the crew grant could not be issued: %s", run_id, type(e).__name__)
                 raise RunError("not_live", "The Edgewise grant could not be issued.", spent=False) from e
             launches: dict[Side, Launch] = {
-                "open": prepare_launch(
-                    self.cfg, "open", dirs["open"], token, store=prepared.open_store, grant=None
-                ),
-                "scoped": prepare_launch(
-                    self.cfg, "scoped", dirs["scoped"], token, store=prepared.scoped_store, grant=grant
-                ),
+                "open": prepare_launch(self.cfg, "open", dirs["open"], token, store=prepared.open_store),
+                "scoped": prepare_launch(self.cfg, "scoped", dirs["scoped"], token, store=None),
             }
-            audit = dirs["scoped"].edgewise_home / "audit.jsonl"
+            deadline = asyncio.get_running_loop().time() + self.cfg.timeout_seconds
+            try:
+                async with asyncio.timeout_at(deadline):
+                    attached = await self._attach(
+                        run_id, prepared, grant, dirs["scoped"].edgewise_home, question
+                    )
+            except TimeoutError:
+                raise RunError(
+                    "timeout",
+                    f"The run took longer than {self.cfg.timeout_seconds:g} seconds.",
+                    spent=False,
+                ) from None
             streams = {
                 side: SideStream(
                     side,
                     prepared.catalog,
                     spawned_at=0.0,
-                    receipts=self._receipt_reader(audit) if side == "scoped" else None,
+                    pre_steps=[attached.step(prepared.catalog)] if side == "scoped" else (),
+                    before_ms=attached.open_ms if side == "scoped" else 0,
                     max_turns=self.cfg.max_turns,
                 )
                 for side in SIDES
             }
+            # What each side reads on stdin: the question, and on the side with Edgewise its brief after it.
+            inputs: dict[Side, str] = {"open": question, "scoped": attached.message}
             sides: dict[str, dict[str, Any]] = {}
             try:
-                async with asyncio.timeout(self.cfg.timeout_seconds):
-                    await self._both(launches, question, streams, emit, sides)
+                async with asyncio.timeout_at(deadline):
+                    await self._both(launches, inputs, streams, emit, sides)
             except TimeoutError:
                 raise RunError(
                     "timeout", f"The run took longer than {self.cfg.timeout_seconds:g} seconds."
@@ -207,10 +234,31 @@ class Runner:
             for d in dirs.values():
                 d.remove()
 
+    async def _attach(
+        self, run_id: str, prepared: Prepared, grant: Path, home: Path, question: str
+    ) -> Attached:
+        """The side with Edgewise's brief, built on a worker thread (the walker and its Relate connection
+        stay on that one thread). Any failure stops the run before a Claude Code process starts."""
+        work = asyncio.ensure_future(
+            asyncio.to_thread(
+                self.briefer, self.cfg, prepared.scoped_store, grant, home, question, self.clock
+            )
+        )
+        work.add_done_callback(lambda f: f.cancelled() or f.exception())  # never an unread failure
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            # The run is being stopped. The thread cannot be; the run folder goes once it lets go of it.
+            await asyncio.wait({work}, timeout=BRIEF_GRACE)
+            raise
+        except Exception as e:
+            log.error("run %s: the brief could not be built: %s", run_id, type(e).__name__)
+            raise RunError("not_live", "The Edgewise brief could not be built.", spent=False) from e
+
     async def _both(
         self,
         launches: dict[Side, Launch],
-        question: str,
+        inputs: dict[Side, str],
         streams: dict[Side, SideStream],
         emit: Emit,
         sides: dict[str, dict[str, Any]],
@@ -219,11 +267,11 @@ class Runner:
         comparison is void, and the other side would only spend the subscription for nothing."""
         if not self.cfg.parallel:
             for s in SIDES:
-                sides[s] = await self._side(launches[s], question, streams[s], emit)
+                sides[s] = await self._side(launches[s], inputs[s], streams[s], emit)
                 if streams[s].failure is not None:
                     return
             return
-        tasks = {asyncio.create_task(self._side(launches[s], question, streams[s], emit)): s for s in SIDES}
+        tasks = {asyncio.create_task(self._side(launches[s], inputs[s], streams[s], emit)): s for s in SIDES}
         try:
             pending = set(tasks)
             while pending:
@@ -238,23 +286,8 @@ class Runner:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    @staticmethod
-    def _receipt_reader(audit: Path) -> Callable[[], list[Receipt]]:
-        seen = 0
-
-        def new() -> list[Receipt]:
-            nonlocal seen
-            try:
-                fresh = read_receipts(audit, after=seen)
-            except (OSError, ValueError, KeyError):
-                return []
-            if fresh:
-                seen = fresh[-1].line
-            return fresh
-
-        return new
-
-    async def _side(self, launch: Launch, question: str, stream: SideStream, emit: Emit) -> dict[str, Any]:
+    async def _side(self, launch: Launch, text: str, stream: SideStream, emit: Emit) -> dict[str, Any]:
+        """One side's process: ``text`` is all it reads on stdin."""
         stream.spawned_at = self.clock()
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -285,7 +318,7 @@ class Runner:
         try:
             assert proc.stdin is not None
             assert proc.stdout is not None
-            proc.stdin.write(question.encode("utf-8"))
+            proc.stdin.write(text.encode("utf-8"))
             await proc.stdin.drain()
             proc.stdin.close()
             while True:
@@ -313,6 +346,7 @@ class Runner:
                         "side_start",
                         {"side": stream.side, "startup_ms": stream.startup_ms, "model": stream.model},
                     )
+                    steps = [*stream.pre_steps, *steps]  # the attached brief: the side's first step
                 for step in steps:  # a copy: the last step's time grows to the result event at the end
                     await emit("step", {"side": stream.side, "index": index, "step": dict(step)})
                     index += 1
