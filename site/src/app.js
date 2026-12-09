@@ -1738,7 +1738,7 @@ function findNode(text) {
 function renderNav(current) {
   const groups = {};
   for (const [id, s] of Object.entries(SCREENS)) (groups[s.group] = groups[s.group] || []).push([id, s]);
-  $('#app-nav').innerHTML = `<a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+  $('#app-nav').innerHTML = `<a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <p class="nav-store">world v2, <code>data/demo-v2.rl</code><br>${world.ready ? fmt(world.nodes.length) + ' items, 5 readers' : 'Loading the store'}</p>
     ${Object.entries(groups).map(([g, list]) => `<p class="nav-group">${g}</p>${list.map(([id, s]) => `<a class="nav-item" href="#app/${id}"${id === current ? ' aria-current="page"' : ''}>${icon(s.icon)}${esc(s.title)}</a>`).join('')}`).join('')}
     <div class="nav-foot"><a class="nav-item" href="#compare">${icon('compare')}Compare side by side</a><span class="nav-live"><i></i>Demo server answering on 7470</span></div>`;
@@ -2934,7 +2934,7 @@ const CREW_VIEW = `
 <div class="frame ask-view crew-view" id="view-crew" data-view="crew" hidden>
   <div class="board">
     <header class="site-top app-top">
-      <a class="brand" href="#home"><svg class="brand-mark" style="color:var(--scoped)"><use href="#i-mark"/></svg>Edgewise</a>
+      <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
         <a href="#crew" data-nav="crew">Crew</a>

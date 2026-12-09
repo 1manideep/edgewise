@@ -61,7 +61,11 @@ js = js.replace(mark, f"const RUNNER = /* __RUNNER_URL__ */ {json.dumps(runner)}
 head = (
     '<title>Edgewise</title>\n'
     '<meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">\n'
-    '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%2305060a%22/%3E%3Cpath d=%22M16 4l2.6 9.4L28 16l-9.4 2.6L16 28l-2.6-9.4L4 16l9.4-2.6z%22 fill=%22%23e8ecf4%22/%3E%3C/svg%3E">\n'
+    # the tab icon is the Edgewise mark in the brand blue; tools/make_icons.py makes these three files.
+    # sizes="32x32" on the .ico is what lets Chrome take the SVG over it; the .ico holds 16, 32 and 48
+    '<link rel="icon" href="favicon.ico" sizes="32x32">\n'
+    '<link rel="icon" href="icon.svg" type="image/svg+xml">\n'
+    '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n'
 )
 page = page.replace("<title>Edgewise app</title>\n", head, 1)
 page = page.replace('<meta name="claude:viewport-fit-sides" content="cover">\n', "", 1)
