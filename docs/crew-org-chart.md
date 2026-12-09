@@ -183,6 +183,10 @@ and the ledger's own tests in `tests/test_ledger.py`.
 - **CrewAI, JSON-first layout:** `crew.jsonc` and `agents/<name>.jsonc`, what `crewai create crew` writes
   as of CrewAI 1.15.50 (comments and trailing commas read as CrewAI reads them). The same crew in either
   layout draws the same chart (`test_crewais_json_first_layout_draws_the_same_chart`).
+- **AutoGen:** `team.json`, a team saved the way AutoGen 0.4 and later saves one:
+  `team.dump_component()`, written out as JSON. Its docs give the same format for teams loaded into
+  AutoGen Studio. Set `framework = "autogen"`, or let the import find `team.json`. The reader was checked
+  against autogen-agentchat 0.7.5, and five real dumps from it are the test fixtures.
 - **LangGraph:** a LangGraph graph has no team file to read, so `edgewise-crew.toml` names the agents
   itself (`framework = "langgraph"`, and per agent its `role`, `goal` and `llm`).
 
@@ -190,16 +194,22 @@ Beside it, one small file says what the framework's config cannot: per agent, th
 through, who it reports to, how long its grant lives and, when narrower than the read tools, which tools
 it may call. What an agent may read always comes from the scope, never from `agents.yaml`.
 
-| In the crew's files | On the org chart |
-|---|---|
-| an agent's key (`chatgpt`) | a `Role`, and an agent identity of its own (the key, unless `agent =` says otherwise) |
-| `role`, `goal` | `Role.role`, `Role.goal` |
-| a task's `agent` | `Role.tasks` |
-| `llm` | `USES_MODEL` to a `Model` |
-| `scope` (edgewise-crew.toml) | a grant pinned to the scope, and `MAY_READ_DATA` to its `Data` with its limits |
-| `tools` (edgewise-crew.toml) | the token's tool caveat, and `MAY_USE_TOOL` to each `Tool` |
-| `expires` (edgewise-crew.toml) | the token's expiry |
-| `reports_to` (edgewise-crew.toml) | `REPORTS_TO`, and `SUPERVISES` the other way |
+| In CrewAI's files | In an AutoGen `team.json` | On the org chart |
+|---|---|---|
+| an agent's key (`chatgpt`) | a participant's `config.name` | a `Role`, and an agent identity of its own (the key, unless `agent =` says otherwise; for AutoGen, `_` becomes `-`) |
+| `role`, `goal` | `config.description`, `config.system_message` | `Role.role`, `Role.goal` |
+| a task's `agent` | nothing: AutoGen has no tasks | `Role.tasks` |
+| `llm` | `config.model_client.config.model` | `USES_MODEL` to a `Model` |
+| (the layout) | the team's `provider`, such as `RoundRobinGroupChat` | the crew record's layout |
+| `scope` (edgewise-crew.toml) | the same | a grant pinned to the scope, and `MAY_READ_DATA` to its `Data` with its limits |
+| `tools` (edgewise-crew.toml) | the same | the token's tool caveat, and `MAY_USE_TOOL` to each `Tool` |
+| `expires` (edgewise-crew.toml) | the same | the token's expiry |
+| `reports_to` (edgewise-crew.toml) | the same | `REPORTS_TO`, and `SUPERVISES` the other way |
+| `budget`, `[models]` (edgewise-crew.toml) | the same | a budget pinned in the token, and its properties on `MAY_USE_TOOL` and `USES_MODEL` ([budgets](#budgets-per-tool-and-per-model)) |
+
+Nothing else in `team.json` is read. No `model_client` field other than the model's name is kept, so no
+key reaches the record or the chart (AutoGen masks the `api_key` it dumps anyway;
+`test_no_key_or_other_model_client_field_is_kept`).
 
 The first import issues the grants and draws the chart:
 
@@ -271,9 +281,54 @@ The scope contributor of the agent claude-code does not fit this store (scope co
 The tests hold every refusal to one sentence (`test_every_refusal_is_one_sentence_naming_the_fix`,
 `test_every_json_first_refusal_is_one_sentence`).
 
-**Config to paste.** Without `--config none`, the import prints each role's client config, for CrewAI and
-for LangGraph; `edgewise crew config <crew>` prints it again. It is config text only: Edgewise installs
-neither framework. Each block starts `edgewise serve` over stdio with the role's own grant. The CrewAI
+**The same crew as an AutoGen team.** In a copy of the folder, `config/` is replaced by `team.json`: the
+example's three agents in a `RoundRobinGroupChat`, dumped by autogen-agentchat 0.7.5
+(`tests/fixtures/autogen/team-roundrobin.json`). `edgewise-crew.toml` says `framework = "autogen"` and
+keys the second agent `claude_code`, the name AutoGen needs, since a participant's name must be a Python
+identifier:
+
+```text
+$ edgewise crew import my-team --store $WORK/demo-v2.rl --config none
+product-crew: an autogen crew (RoundRobinGroupChat) of 3 agents, on $WORK/demo-v2.rl
+
+  role         plan  why
+  chatgpt      add   new
+  claude_code  add   new
+  gemini       add   new
+
+Issued 3 grants, revoked 0. The crew's record: $WORK/home/crews/product-crew.json
+
+The org chart ($WORK/home/ledger.rl):
+
+  crew          role         agent        reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
+  product-crew  chatgpt      chatgpt      -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-08  gpt-4o
+  product-crew  claude_code  claude-code  chatgpt     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-08  gpt-4o-mini
+  product-crew  gemini       gemini       chatgpt     active  answer, find                   46     Doc, Project                    20     8,000   6     2026-12-16  gpt-4o-mini
+```
+
+It is the CrewAI chart, role for role, with the llm each participant names
+(`test_the_example_crew_as_an_autogen_team_draws_the_same_chart`). A `UserProxyAgent` is a person, not
+an agent: it gets no role and no grant, and the import says so. A participant that is a team, or wraps one
+(`SocietyOfMindAgent`), is refused, since one grant cannot stand for a team:
+
+```text
+$ edgewise crew import with-user --store $WORK/demo-v2.rl --config none
+product-crew: an autogen crew (SelectorGroupChat) of 3 agents, on $WORK/demo-v2.rl
+user is a UserProxyAgent, a person: it gets no role and no grant.
+...
+
+$ edgewise crew import with-nested --store $WORK/demo-v2.rl --config none
+The participant inner_team in team.json wraps a team (SocietyOfMindAgent): list the agents of that team as participants instead, and import again.
+```
+
+Tests: `test_a_user_proxy_is_a_person_with_no_role_and_no_grant`, `test_the_swarm_imports`,
+`test_a_nested_team_is_refused_naming_it_and_the_fix`, and, for AutoGen's own refusals,
+`test_every_refusal_is_one_sentence_naming_the_fix` in `tests/test_crew_autogen.py`.
+
+**Config to paste.** Without `--config none`, the import prints each role's client config: for CrewAI and
+for LangGraph, or, for an AutoGen crew, for AutoGen. `edgewise crew config <crew>` prints it again, and
+`--for crewai`, `langgraph` or `autogen` picks one. It is config text only: Edgewise installs no
+framework. Each block starts `edgewise serve` over stdio with the role's own grant. The CrewAI
 block for gemini is in [the example](../examples/crew-org-chart/README.md#use-it-from-crewai-or-langgraph);
 the LangGraph one for claude-code:
 
@@ -314,14 +369,73 @@ The blocks follow these sources, read for this work:
   [docs/v1.15.50/en/concepts/agents.mdx](https://github.com/crewAIInc/crewAI/blob/main/docs/v1.15.50/en/concepts/agents.mdx).
 - LangGraph's `MultiServerMCPClient` with a `"transport": "stdio"` connection:
   [langchain_mcp_adapters/client.py](https://github.com/langchain-ai/langchain-mcp-adapters/blob/main/langchain_mcp_adapters/client.py).
+- AutoGen's saved teams, `dump_component()`:
+  [Serializing Components](https://microsoft.github.io/autogen/stable/user-guide/agentchat-user-guide/serialize-components.html),
+  and the same JSON for AutoGen Studio:
+  [AutoGen Studio usage](https://microsoft.github.io/autogen/stable/user-guide/autogenstudio-user-guide/usage.html).
+- AutoGen's `McpWorkbench(server_params=StdioServerParams(command, args, read_timeout_seconds))`:
+  [autogen_ext.tools.mcp](https://microsoft.github.io/autogen/stable/reference/python/autogen_ext.tools.mcp.html).
 
 CrewAI also accepts MCP servers natively (`Agent(mcps=[MCPServerStdio(...)])`, in
 [docs/v1.15.50/en/mcp/overview.mdx](https://github.com/crewAIInc/crewAI/blob/main/docs/v1.15.50/en/mcp/overview.mdx));
 the same `edgewise serve` command and arguments go there unchanged.
 
-Neither framework is installed here, so a test runs each printed block as pasted, with stand-ins for
-CrewAI's and LangGraph's classes and the real MCP SDK and `agents.yaml`, and checks each framework is
-handed exactly the server the role's walks start (`test_the_printed_configs_run_as_pasted`).
+No framework is installed in Edgewise's environment, so a test runs each printed block as pasted, with
+stand-ins for CrewAI's and LangGraph's classes and the real MCP SDK and `agents.yaml`, and checks each
+framework is handed exactly the server the role's walks start (`test_the_printed_configs_run_as_pasted`;
+for AutoGen, `test_the_printed_autogen_block_runs_as_pasted`).
+
+The AutoGen block for gemini, from the AutoGen team above:
+
+```text
+$ edgewise crew config product-crew --role gemini --for autogen
+
+AutoGen, gemini (autogen_ext McpWorkbench over stdio):
+
+# gemini: Support for the Help center
+from autogen_agentchat.agents import AssistantAgent
+from autogen_ext.models.openai import OpenAIChatCompletionClient
+from autogen_ext.tools.mcp import McpWorkbench, StdioServerParams
+
+gemini_edgewise = StdioServerParams(
+    command="edgewise",
+    args=[
+        "serve",
+        "--store",
+        "$WORK/demo-v2.rl",
+        "--grant",
+        "$WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token",
+        "--home",
+        "$WORK/home",
+    ],
+    read_timeout_seconds=60,
+)
+async with McpWorkbench(server_params=gemini_edgewise) as gemini_workbench:
+    gemini = AssistantAgent(
+        "gemini",
+        model_client=OpenAIChatCompletionClient(model="gpt-4o-mini"),
+        workbench=gemini_workbench,
+        description="Support for the Help center",
+        system_message="Answer from the Help center's docs and nothing else.",
+    )
+```
+
+AutoGen's own classes were also run once against that server, outside the suite, in a throwaway venv
+with autogen-agentchat and autogen-ext 0.7.5 (and mcp 1.30.0, since autogen-ext's MCP code needs mcp
+below 2). `tests/live_autogen_check.py` opens the real `McpWorkbench` with the block's command and args,
+lists the tools and calls `find`:
+
+```text
+$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds"
+tools the role sees (5): find, walk, path, answer, why
+find('help center refunds') is_error=False
+session 0d3b6528. Budget: 6 hops, 20 nodes, 8000 characters. Region: 46 nodes; Project, Doc; links IN_PROJECT in.
+Doc:docs/help/contact-form-debugging.md | Debugging the contact form | body: How to find out why the contact form failed for one account. ...
+...
+```
+
+(Five docs came back; the lines are cut here.) The server lists all five read tools to every role, as it
+did before; the gate refuses a call outside the role's grant (see `crew can` below).
 
 ### 3. A policy check before dispatch
 
@@ -627,8 +741,9 @@ Said plainly, so nothing here reads as more than it is:
   walker also holds a role to two more rules: it may only name nodes that question has already returned,
   and the question's budget must have room. `can` says whether a role's grant can ever reach a node with
   a tool, not whether its next call in a given question will pass.
-- **AutoGen is not read.** CrewAI (both layouts) and LangGraph (by naming the agents in
-  `edgewise-crew.toml`) are.
+- **AutoGen is read from a saved team only.** The import reads `team.json` as AutoGen 0.4 and later dumps
+  it. Teams built in code and never dumped, and AutoGen 0.2's `ConversableAgent` scripts, are not read. A
+  team inside a team is refused rather than flattened.
 - **REPORTS_TO, SUPERVISES and USES_MODEL come from the crew's files**, and nothing enforces them. A
   supervisor's grant does not include what its reports can read.
 - **A fence added after an import stops the role until its region is refreshed.** The walker refuses to
