@@ -172,7 +172,7 @@ def test_import_gives_each_role_its_own_identity_and_grant(crewed: Crewed) -> No
     assert grant_of(crewed.home, "gemini").tools == ("find", "answer")  # the signed caveat, not the mapping
     assert grant_of(crewed.home, "claude-code").tools == TOOLS
     days = (grant_of(crewed.home, "gemini").expires_at - ratchet.now().timestamp()) / 86400
-    assert 6.9 < days <= 7.0
+    assert 27.9 < days <= 28.0
 
 
 def test_the_org_chart_says_what_the_grants_enforce(crewed: Crewed) -> None:
@@ -775,11 +775,11 @@ def test_a_revoked_grant_shows_at_once(fresh: Crewed) -> None:
 
 
 def test_an_expired_grant_shows_at_once(fresh: Crewed, monkeypatch: pytest.MonkeyPatch) -> None:
-    """gemini's grant lives 7 days. Eight days on (the clock moved for Ratchet and Edgewise alike), the gate
-    refuses it as expired, the chart says so with no import, and the 30-day grants still work."""
+    """gemini's grant lives 28 days. Twenty-nine days on (the clock moved for Ratchet and Edgewise alike), the
+    gate refuses it as expired, the chart says so with no import, and the 30-day grants still work."""
     import time
 
-    later = time.time() + 8 * 86400
+    later = time.time() + 29 * 86400
     monkeypatch.setattr(time, "time", lambda: later)
     with Store.open(fresh.store) as st:
         expired = crew.can(fresh.home, st, fresh.recs(st), "gemini", "find", "Project:HLP")

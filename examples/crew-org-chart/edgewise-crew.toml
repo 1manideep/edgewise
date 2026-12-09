@@ -15,5 +15,5 @@ reports_to = "chatgpt"
 [agents.gemini]
 scope = "../../scopes/v2/gemini.toml"
 reports_to = "chatgpt"
-expires = "7d"
+expires = "28d"
 tools = ["find", "answer"]
