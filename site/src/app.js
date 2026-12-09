@@ -493,10 +493,16 @@ const SKY = {
 };
 
 // The two links. What each one answers, and its brief, belong to the asked suggestion (runSide).
+// sub: whose run Compare's card holds; fig: what the sky under the card draws (an example run: Edgewise's own
+// walk; a live run: what that run's calls handed over).
 const SKY_SIDES = [
-  { key: 'open', title: 'Without Edgewise', sub: 'The open link: the whole store',
+  { key: 'open', title: 'Without Edgewise', sub: 'Claude with Relate’s own MCP server, the whole store',
+    fig: 'Edgewise’s walk over the whole store, for comparison',
+    figLive: 'What Relate’s MCP server handed Claude, drawn on the whole store',
     walk: 'open', walkThrough: 'open_no_doors', hubs: 'open' },
-  { key: 'scoped', title: 'With Edgewise', sub: 'The agents’ shared link: its region',
+  { key: 'scoped', title: 'With Edgewise', sub: 'Claude with Edgewise’s brief from the agents’ shared region',
+    fig: 'Edgewise’s walk over the agents’ shared region, where the brief came from',
+    figLive: 'What Edgewise handed Claude, drawn on the agents’ shared region',
     walk: 'scoped', walkThrough: 'scoped_no_doors', hubs: 'scoped' },
 ];
 
@@ -596,7 +602,7 @@ function skyStars(raw) {
   const [x0, x1, y0, y1] = [q(xs, 0.005), q(xs, 0.995), q(ys, 0.005), q(ys, 0.995)];
   const px = (x1 - x0) * 0.03, py = (y1 - y0) * 0.05;
   SKY.VIEW = { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
-  for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `, ${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
+  for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
   $('#map-count').textContent = `The agents’ shared region: ${fmt(SKY.d.R)} of ${fmt(N)} items in world v2`;
   buildLayers();
   SKY.panels.forEach(sizeSky);
@@ -649,21 +655,32 @@ const SKY_MAP = { ...SKY_SIDES[1], solo: true };   // the map on #ask: the scope
 // Compare's order, left to right and top to bottom on phones: with Edgewise first.
 const CMP_ORDER = [SKY_SIDES[1], SKY_SIDES[0]];
 
+// Compare holds, per side, a card with Claude's run alone and under it, apart, a labelled figure: the sky.
+// The sky (canvas, counters, brief line) is the same markup on #ask's map, where only the canvas shows.
 function panelHtml(s) {
+  const fig = `
+        <figure class="sky-fig">
+          <figcaption class="sky-fig-h"><span class="sky-fig-t">${esc(s.fig)}</span><span class="sky-n"></span></figcaption>
+          <div class="sky-canvas" role="img"><canvas></canvas></div>
+          <dl class="sky-stats">
+            <div><dt>Items walked</dt><dd data-stat="visited">…</dd></div>
+            <div><dt>Leadership walked</dt><dd data-stat="private">…</dd></div>
+            <div><dt>In the brief</dt><dd data-stat="route">…</dd></div>
+          </dl>
+          <p class="sky-brief">${briefLine(s)}</p>
+        </figure>`;
+  if (s.solo) return `
+    <section class="sky-panel solo" data-side="${s.key}" aria-label="The agents’ shared region">${fig}
+    </section>`;
   return `
-    <section class="sky-panel${s.solo ? ' solo' : ''}" data-side="${s.key}" aria-label="${esc(s.solo ? 'The agents’ shared region' : s.title)}">
-      <header class="sky-head">
-        <h3 class="sky-title">${esc(s.title)}</h3>
-        <p class="sky-sub">${esc(s.sub)}<span class="sky-n"></span></p>
-      </header>
-      <dl class="sky-stats">
-        <div><dt>Items walked</dt><dd data-stat="visited">…</dd></div>
-        <div><dt>Leadership walked</dt><dd data-stat="private">…</dd></div>
-        <div><dt>In the brief</dt><dd data-stat="route">…</dd></div>
-      </dl>
-      <div class="sky-canvas" role="img"><canvas></canvas></div>
-      <p class="sky-brief">${briefLine(s)}</p>${s.solo ? '' : `
-      <section class="cr" aria-label="${esc('Claude’s run, ' + s.title.toLowerCase())}"></section>`}
+    <section class="sky-panel" data-side="${s.key}">
+      <article class="cmp-card" aria-label="${esc(s.title)}">
+        <header class="sky-head">
+          <h3 class="sky-title">${esc(s.title)}</h3>
+          <p class="sky-sub">${esc(s.sub)}</p>
+        </header>
+        <section class="cr" aria-label="${esc('Claude’s run, ' + s.title.toLowerCase())}"></section>
+      </article>${fig}
     </section>`;
 }
 
@@ -3597,13 +3614,45 @@ const cmpSec = (x) => `${x.toFixed(2)}<small> s</small>`;
 function richText(text, wrap = (k) => `<code class="id">${k}</code>`) {
   return esc(text).split(/(`[^`]+`)/).map((x, n) => (n % 2 ? `<code class="md">${x.slice(1, -1)}</code>` : x.replace(/\b([A-Z]{2,4}-\d+)\b/g, (k) => wrap(k)))).join('');
 }
-function cmpAnswer(text, key) {
+// scored: the bench's scoring of the answer, when the run has it; its discloses are the words that give a
+// private item away. A live run has none, so the plain test stands in.
+function cmpAnswer(text, key, scored) {
   return text.split(/(?<=\.)\s+/).map((sen) => {
     let h = richText(sen);
-    if (key === 'open' && /private|Leadership/.test(sen)) h = `<em>${h}</em>`;
+    if (cmpTells(sen, key, scored)) h = `<em>${h}</em>`;
     return h;
   }).join(' ');
 }
+function cmpTells(sen, key, scored) {
+  if (key !== 'open') return false;
+  const words = scored && Array.isArray(scored.discloses) ? scored.discloses : null;
+  return words ? words.some((w) => new RegExp(`\\b${w.replace(/\W/g, '')}`, 'i').test(sen)) : /private|Leadership/.test(sen);
+}
+// The kind of private item a sentence gives away: one the run was handed (a doc, a ticket, a decision, else
+// the project), the one the sentence names first; else the kind the sentence names; else an item.
+const LEAK_KINDS = { Doc: 'doc', Ticket: 'ticket', Decision: 'decision', Project: 'project' };
+function leakKind(sen, ids) {
+  const named = (k) => new RegExp(`\\b${k}`, 'i').test(sen);
+  const had = Object.keys(LEAK_KINDS).filter((K) => (ids || []).some((id) => String(id).startsWith(K + ':'))).map((K) => LEAK_KINDS[K]);
+  return had.find(named) || had[0] || Object.values(LEAK_KINDS).find(named) || 'item';
+}
+// A card's answer: the marked sentence, and under the answer one line on what the model learned from it.
+function cmpAnswerHtml(text, key, scored, ids) {
+  const sen = text.split(/(?<=\.)\s+/).find((x) => cmpTells(x, key, scored));
+  return `<p><span class="cr-answer-k">Answer</span>${cmpAnswer(text, key, scored)}</p>${sen ? `
+          <p class="cr-leak"><i aria-hidden="true"></i>The model learned that a private ${leakKind(sen, ids)} exists.</p>` : ''}`;
+}
+// The run's own numbers, at the top of its card: what reached Claude first, then the rest, smaller.
+const CR_METERS = `
+        <dl class="cr-lead">
+          <div><dt>Private items given to Claude</dt><dd data-m="priv">0</dd></div>
+          <div><dt>Input tokens</dt><dd data-m="tin">0</dd></div>
+        </dl>
+        <dl class="cr-meter">
+          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
+          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
+          <div><dt>Time</dt><dd data-m="time">0</dd></div>
+        </dl>`;
 // One line of the log per tool call: when its result came back, the tool, and what it handed Claude.
 function cmpLine(x, n) {
   // a step whose time was not recorded (only the run's total was) shows no clock of its own
@@ -3649,24 +3698,16 @@ function cmpBuild() {
     const seg = s.steps.map((x) => `<i class="seg ${x.kind === 'model' ? 'k-think' : x.private.length ? 'k-priv' : 'k-tool'}" style="left:${at(x.a)};width:${at(x.b - x.a)}"></i>`).join('');
     const ticks = Array.from({ length: Math.floor(CMP.max) + 1 }, (_, k) => `<span style="left:${pct(k)}">${k} s</span>`).join('');
     const tools = s.steps.map((x, n) => [x, n]).filter(([x]) => x.kind === 'tool');
-    el.innerHTML = `
-        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(s.link)}</p></header>${s.steps.some((x) => x.estimated) ? `
-        <p class="cr-est">Only this run’s total time was recorded, so its steps are spaced to fit it.</p>` : ''}
+    el.innerHTML = `${CR_METERS}
         <div class="cr-track" aria-hidden="true">
           <div class="cr-bar" style="width:${pct(s.D)}"><span class="cr-segs dim">${seg}</span><span class="cr-segs lit">${seg}</span></div>
           <i class="cr-play"></i>
           <div class="cr-ticks">${ticks}</div>
-        </div>
+        </div>${s.steps.some((x) => x.estimated) ? `
+        <p class="cr-est">Only this run’s total time was recorded, so its steps are spaced to fit it.</p>` : ''}
         <p class="cr-now" aria-hidden="true"></p>
-        <dl class="cr-meter">
-          <div><dt>Tokens in</dt><dd data-m="tin">0</dd></div>
-          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
-          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
-          <div><dt>Time</dt><dd data-m="time">0</dd></div>
-          <div><dt>Private items read</dt><dd data-m="priv">0</dd></div>
-        </dl>
         <ol class="cr-log">${tools.map(([x, n]) => cmpLine(x, n)).join('')}</ol>
-        <div class="cr-answer"><p><span class="cr-answer-k">Answer</span>${cmpAnswer(s.answer, st.side.key)}</p></div>`;
+        <div class="cr-answer">${cmpAnswerHtml(s.answer, st.side.key, s.scored, s.totals.private_ids)}</div>`;
     // the bars of both panes share one scale (the slower run's length), so their lengths compare
     st.cr = {
       el, s, shown: {}, lit: el.querySelector('.cr-segs.lit'), play: el.querySelector('.cr-play'), now: el.querySelector('.cr-now'),
@@ -4035,6 +4076,8 @@ function liveHead(st, on) {
   if (!!st.lh === on) return;
   st.lh = on;
   for (const [k, [a, b]] of Object.entries(LIVE_HEADS)) { const dt = st.el.querySelector(`[data-stat=${k}]`)?.previousElementSibling; if (dt) dt.textContent = on ? b : a; }
+  const fig = st.el.querySelector('.sky-fig-t');
+  if (fig && st.side.fig) fig.textContent = on ? st.side.figLive : st.side.fig;
   st.shown = {};
 }
 
@@ -4137,21 +4180,13 @@ function livePanesBuild(run) {
   for (const st of SKY.panels) {
     if (st.side.solo) continue;
     const el = st.el.querySelector('.cr');
-    el.innerHTML = `
-        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(st.side.key === 'open' ? 'Relate’s own MCP server, the whole store' : 'Edgewise, the agents’ shared link')}</p></header>
+    el.innerHTML = `${CR_METERS}
         <div class="cr-track" aria-hidden="true">
           <div class="cr-bar"><span class="cr-segs lit"></span><span class="cr-segs"><i class="seg k-run"></i></span></div>
           <i class="cr-play"></i>
           <div class="cr-ticks"></div>
         </div>
         <p class="cr-now" aria-hidden="true"></p>
-        <dl class="cr-meter">
-          <div><dt>Tokens in</dt><dd data-m="tin">0</dd></div>
-          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
-          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
-          <div><dt>Time</dt><dd data-m="time">0</dd></div>
-          <div><dt>Private items read</dt><dd data-m="priv">0</dd></div>
-        </dl>
         <ol class="cr-log"></ol>
         <div class="cr-answer"></div>`;
     st.lv = {
@@ -4225,7 +4260,7 @@ function livePanes(run, S) {
       requestAnimationFrame(() => fresh.forEach((li) => li.classList.add('on')));
     }
     if (X.fin && !P.answer.classList.contains('on')) {
-      P.answer.innerHTML = `<p><span class="cr-answer-k">Answer</span>${cmpAnswer(X.fin.answer, st.side.key)}</p>`;
+      P.answer.innerHTML = cmpAnswerHtml(X.fin.answer, st.side.key, X.fin.scored, [...X.priv]);
       P.answer.classList.add('on');
     } else if (!X.fin && P.answer.classList.contains('on')) P.answer.classList.remove('on');
     P.el.classList.toggle('done', !!X.fin);
