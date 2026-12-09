@@ -326,15 +326,18 @@ details.more > .code { margin-top: 8px; }
 }
 .sky-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .sky-panel { display: grid; gap: 12px; padding: 18px 18px 14px; border-radius: 22px; background: var(--sky); color: var(--sky-ink); box-shadow: inset 0 0 0 1px var(--sky-rim); }
-.sky-head { text-align: center; }
 .sky-title { font: 500 15px/1.2 var(--mono); letter-spacing: .01em; color: var(--sky-ink); }
 .sky-sub { margin-top: 5px; font: 400 12px/1.35 var(--mono); color: var(--sky-dim); }
-.sky-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; margin: 2px 0 0; }
-.sky-stats div:nth-child(2) { text-align: center; }
-.sky-stats div:last-child { text-align: right; }
-.sky-stats dt { font: 500 12px/1.25 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
-.sky-stats dd { margin: 6px 0 0; font: 500 clamp(22px, calc(2.5 * var(--vw)), 32px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
-.sky-stats dd small { font-size: .45em; letter-spacing: .04em; color: var(--sky-dim); margin-left: 4px; }
+/* the sky as a figure of its own: a label over it, its walk's counts as a small caption under it */
+.sky-fig { display: grid; gap: 10px; min-width: 0; }
+.sky-fig-h { display: grid; align-content: end; gap: 3px; padding: 0 2px; font: 500 12.5px/1.4 var(--sans); color: var(--muted); text-wrap: balance; }
+.sky-fig-h .sky-n { font: 400 11.5px/1.4 var(--mono); color: var(--faint); }
+.sky-fig .sky-canvas { box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.sky-stats { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0 2px; }
+.sky-stats div { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.sky-stats dt { font: 400 12px/1.4 var(--sans); letter-spacing: 0; color: var(--faint); white-space: nowrap; }
+.sky-stats dd { margin: 0; font: 500 12px/1.4 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); white-space: nowrap; }
+.sky-stats dd small { font-size: 1em; font-weight: 400; color: var(--faint); margin-left: 4px; }
 .sky-stats dd[data-stat=visited] { color: var(--sky-walk); }
 .sky-stats dd[data-stat=private].on { color: var(--sky-private); }
 .sky-stats dd[data-stat=route].on { color: var(--sky-route); }
@@ -379,9 +382,8 @@ details.more > .code { margin-top: 8px; }
   .sky-cap { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .sky-panel { padding: 14px 12px 12px; border-radius: 18px; }
+  .sky-panel, .cmp-card { padding: 14px 12px 12px; border-radius: 18px; }
   .sky-canvas { aspect-ratio: 4 / 3; }
-  .sky-stats dt { font-size: 11px; }
   .sky-brief { font-size: 11px; }
   .sky-sub { font-size: 11px; }
   .layers-pop { right: auto; left: 0; }
@@ -694,7 +696,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .stage-map { position: relative; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
 .stage-panel, .stage-panel .sky-panel { position: absolute; inset: 0; }
 .sky-panel.solo { display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.sky-panel.solo .sky-head, .sky-panel.solo .sky-stats, .sky-panel.solo .sky-brief { display: none; }
+.sky-panel.solo .sky-fig-h, .sky-panel.solo .sky-stats, .sky-panel.solo .sky-brief { display: none; }
 .sky-panel.solo .sky-canvas { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
 .stage-cap { position: absolute; left: 20px; right: 20px; bottom: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 20px; font: 400 11.5px/1.4 var(--mono); color: var(--sky-dim); pointer-events: none; }
 .stage-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; }
@@ -705,8 +707,6 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .stage-legend .k-fence { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--sky-private) 55%, transparent), transparent); }
 .stage-how { min-height: 0; overflow-y: auto; padding-right: 2px; }
 .stage-how .sky-panels { gap: 12px; }
-.stage-how .sky-panel { padding: 16px 14px 12px; }
-.stage-how .sky-panel { grid-template-rows: auto auto auto 1fr; } .stage-how .sky-brief { align-self: end; }
 @media (min-width: 1001px) { .stage-how .sky-canvas { max-height: max(240px, calc(100 * var(--vh) - 560px)); } }
 .stage-how .sky-cap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 @media (max-width: 1180px) { .stage-how .sky-cap { grid-template-columns: minmax(0, 1fr); } }
@@ -922,7 +922,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 /* Compare: Claude's run under each sky, each at its own speed. The panes stay on the night sky,
    so the run uses the sky's own inks. The brief line under each sky gives way to the run. */
 #sky-panels .sky-brief { display: none; }
-@media (min-width: 1001px) { .stage-how .sky-canvas { aspect-ratio: auto; height: max(230px, min(calc(100 * var(--vh) - 640px), calc(30 * var(--vw)))); max-height: none; } }
+@media (min-width: 1001px) { .stage-how .sky-canvas { aspect-ratio: 16 / 10; max-height: none; } }
 .stage-how .how-lede { max-width: 96ch; }
 .cmp-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
 .cmp-q { grid-column: 1 / -1; font: 500 16px/1.45 var(--sans); color: var(--text); text-wrap: pretty; }
@@ -945,11 +945,23 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .fw-why, .fw-live { font: 400 12.5px/1.5 var(--sans); color: var(--faint); }
 .fw-live code { font-size: 11.5px; }
 .fw-got { color: var(--muted); }
-.stage-how .sky-panel { grid-template-rows: auto auto auto 1fr; }
-.cr { display: grid; align-content: start; gap: 14px; padding-top: 16px; border-top: 1px solid var(--sky-rim); }
-.cr-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
-.cr-top h4 { font: 600 13.5px/1.3 var(--sans); color: var(--sky-ink); }
-.cr-top p { font: 400 12px/1.35 var(--sans); color: var(--sky-dim); }
+/* Each side: a card that holds Claude's run alone, and under the two cards, apart, the side's sky as a
+   labelled figure. The side's section only groups them for the script; the grid places cards and figures. */
+#sky-panels { row-gap: 28px; }
+#sky-panels > .sky-panel { display: contents; }
+/* side by side, the two cards share their rows, and so do the two figures, so they line up whatever wraps */
+@media (min-width: 1001px) {
+  #sky-panels { grid-template-rows: auto 1fr auto auto auto; }
+  #sky-panels .cmp-card { grid-row: 1 / span 2; grid-template-rows: subgrid; row-gap: 16px; }
+  #sky-panels .sky-fig { grid-row: 3 / span 3; grid-template-rows: subgrid; row-gap: 10px; }
+}
+@media (max-width: 1000px) {   /* one column: each card with its figure under it, With Edgewise first */
+  #sky-panels { row-gap: 14px; }
+  #sky-panels > .sky-panel + .sky-panel > .cmp-card { margin-top: 18px; }
+}
+.cmp-card { display: grid; grid-template-rows: auto 1fr; gap: 16px; min-width: 0; padding: 20px 20px 18px; border-radius: 22px; background: var(--sky); color: var(--sky-ink); box-shadow: inset 0 0 0 1px var(--sky-rim); }
+.cmp-card .sky-sub { font: 400 12.5px/1.4 var(--sans); text-wrap: balance; }
+.cr { container-type: inline-size; display: grid; align-content: start; gap: 14px; padding-top: 16px; border-top: 1px solid var(--sky-rim); }
 .cr-est { margin-top: -6px; font: 400 11.5px/1.45 var(--sans); color: var(--sky-dim); opacity: .85; }
 .cr-track { position: relative; padding: 4px 0 0; }
 .cr-bar { position: relative; height: 10px; }
@@ -969,13 +981,17 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .cr-now i { width: 6px; height: 6px; border-radius: 50%; background: var(--sky-walk); animation: cr-pulse 1s ease-in-out infinite; }
 .cr-now.done { color: var(--sky-ink); }
 @keyframes cr-pulse { 50% { opacity: .25; } }
-.cr-meter { display: grid; grid-template-columns: repeat(5, minmax(0, auto)); justify-content: space-between; gap: 10px 14px; margin: 0; }
+/* the run's own numbers lead the card: what reached Claude, big; the rest of the run, smaller */
+.cr-lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px 20px; align-items: end; margin: 0; }
+.cr-lead dt { font: 500 12px/1.3 var(--sans); color: var(--sky-dim); text-wrap: balance; }
+.cr-lead dd { margin: 8px 0 0; font: 500 clamp(26px, 11cqi, 42px)/1 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--sky-ink); white-space: nowrap; }
+.cr-lead dd[data-m=priv].on { color: var(--sky-private); }
+.cr-meter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 20px; margin: 0; }
 .cr-meter dt { font: 500 11px/1.25 var(--sans); color: var(--sky-dim); white-space: nowrap; }
-.cr-meter dd { margin: 5px 0 0; font: 500 clamp(17px, calc(1.5 * var(--vw)), 22px)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); }
-.cr-meter dd small { font-size: .6em; color: var(--sky-dim); }
-.cr-meter dd[data-m=priv].on { color: var(--sky-private); }
+.cr-meter dd { margin: 5px 0 0; font: 500 16px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); white-space: nowrap; }
+.cr-meter dd small { font-size: .75em; color: var(--sky-dim); }
 .cr-meter dd[data-m=time].on { color: var(--sky-route); }
-.cr.rest .cr-meter dd { color: var(--sky-dim); }
+.cr.rest .cr-lead dd, .cr.rest .cr-meter dd { color: var(--sky-dim); }
 /* before a run there is no log or answer to hold room for */
 .cr.rest .cr-log, .cr.rest .cr-answer { display: none; }
 .cr-log { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; font: 400 11.5px/1.45 var(--mono); color: var(--sky-dim); }
@@ -995,13 +1011,16 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .cr-answer p { font: 400 13px/1.5 var(--sans); color: var(--sky-ink); }
 .cr-answer-k { display: block; margin-bottom: 3px; font: 500 11px/1.3 var(--sans); color: var(--sky-dim); }
 .cr-answer code { font: 500 12px/1 var(--mono); color: var(--sky-route); background: none; padding: 0; }
-.cr-answer em { font-style: normal; color: var(--sky-private); }
+/* the sentence that tells the reader a private item exists, marked, and one line on what that means */
+.cr-answer em { font-style: normal; color: var(--sky-private); padding: 1px 3px; margin: 0 -3px; border-radius: 4px; background: color-mix(in srgb, var(--sky-private) 12%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .cr-answer em code { color: inherit; }
+.cr-answer .cr-leak { display: flex; text-wrap: balance; align-items: baseline; gap: 10px; margin-top: 10px; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--sky-private) 20%, transparent); font: italic 400 15.5px/1.3 var(--serif); letter-spacing: .005em; color: var(--sky-ink); opacity: 0; transition: opacity .6s var(--ease) .5s; }
+.cr-answer.on .cr-leak { opacity: 1; }
+.cr-leak i { flex: none; align-self: center; width: 12px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--sky-private) 30%, transparent); box-shadow: inset 2px 0 0 var(--sky-private); }
 @media (max-width: 640px) {
   .cmp-strip { grid-template-columns: minmax(0, 1fr); }
   .cmp-replay { justify-self: start; }
   .cmp-diff { font-size: 14px; }
-  .cr-meter { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: stretch; }
   .cr-log li { grid-template-columns: 4.2em minmax(0, 1fr); }
   .cr-log li .cr-body { grid-column: 2; }
 }
@@ -1708,7 +1727,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
           </div>
         </div>
         <div class="stage-how" id="stage-how" hidden>
-          <p class="how-lede">The same question, asked both ways. Lit is what the fence changes; what both walks share is drawn faint.</p>
+          <p class="how-lede">The same question, asked both ways. Each card is one Claude run: what reached the model, and its answer. The maps under the cards are drawn for comparison: lit is what the fence changes, and what both share is drawn faint.</p>
           <p class="how-hint" id="how-hint">Ask a question on the left and both links answer it here, side by side.</p>
           <div class="sky-panels" id="sky-panels"></div>
           <figcaption class="sky-cap">
