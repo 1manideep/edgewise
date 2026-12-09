@@ -1,4 +1,9 @@
-"""Write site/public/data/compare-runs.json, the one run object the Compare view (and Ask) plays back.
+"""Write site/public/data/compare-runs.json: one run object in the edgewise-compare/1 shape.
+
+The site no longer plays this file: Ask and Compare play the suggestions' runs in data/suggestions.json
+(tools/export_suggestions.py), which have the same shape, and nothing on the site reads this file, so it is
+no longer kept in public/data. This tool stays as the reference for that shape and for how an arm R
+recording's total is split into steps.
 
 The values come from two bench recordings of the dev question d27 ("Which tickets is QRY-49 blocked by?"),
 read only, on world v2 (store digest fb42acb1):

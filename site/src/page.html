@@ -663,6 +663,13 @@ details.more > .code { margin-top: 8px; }
 .cites { display: flex; flex-wrap: wrap; gap: 6px; }
 .cite { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--scoped-soft); color: var(--scoped); font: 500 11.5px/1.4 var(--mono); white-space: nowrap; }
 .cite-label { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--faint); }
+.cites .cite { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.msg-body li.li-doc { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.msg-body li.li-doc code { overflow-wrap: anywhere; }
+.msg-src { font: 400 12px/1.5 var(--sans); color: var(--faint); }
+code.id { white-space: nowrap; }                 /* an item key never breaks at its hyphen */
+code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code may wrap */
+.msg-src code { font: 500 11.5px/1 var(--mono); }
 .msg-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 10px; border-top: 1px solid var(--line); font: 400 12px/1.5 var(--mono); color: var(--muted); }
 .msg-foot b { font-weight: 500; color: var(--text); }
 .msg-foot .zero { color: var(--good); }
@@ -916,6 +923,7 @@ details.more > .code { margin-top: 8px; }
 @media (min-width: 1001px) { .stage-how .sky-canvas { aspect-ratio: auto; height: max(230px, min(calc(100 * var(--vh) - 640px), calc(30 * var(--vw)))); max-height: none; } }
 .stage-how .how-lede { max-width: 96ch; }
 .cmp-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.cmp-q { grid-column: 1 / -1; font: 500 16px/1.45 var(--sans); color: var(--text); text-wrap: pretty; }
 .cmp-slot { display: grid; min-height: 3em; align-items: center; }
 .cmp-slot > p { grid-area: 1 / 1; transition: opacity .6s var(--ease), transform .6s var(--ease); }
 .cmp-label { font-size: 12.5px; line-height: 1.5; color: var(--faint); }
@@ -930,6 +938,7 @@ details.more > .code { margin-top: 8px; }
 .cr-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
 .cr-top h4 { font: 600 13.5px/1.3 var(--sans); color: var(--sky-ink); }
 .cr-top p { font: 400 12px/1.35 var(--sans); color: var(--sky-dim); }
+.cr-est { margin-top: -6px; font: 400 11.5px/1.45 var(--sans); color: var(--sky-dim); opacity: .85; }
 .cr-track { position: relative; padding: 4px 0 0; }
 .cr-bar { position: relative; height: 10px; }
 .cr-segs { position: absolute; inset: 0; }
@@ -1639,10 +1648,10 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
         </ol>
         <form class="chat-ask" id="sky-form" role="search">
           <label class="sr" for="sky-input">Your question</label>
-          <input class="chat-input" id="sky-input" type="text" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Which tickets is QRY-49 blocked by?">
+          <input class="chat-input" id="sky-input" type="text" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Which docs are referenced by the report template ticket that breaks on slow networks?">
           <button class="chat-send" type="submit" aria-label="Ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
         </form>
-        <p class="chat-note">A mockup: whatever you ask, it replays the README’s QRY-49 run and its brief.</p>
+        <p class="chat-note">Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.</p>
       </section>
 
       <section class="stage sky" id="sky" data-phase="idle" data-mode="map" aria-label="The sky">

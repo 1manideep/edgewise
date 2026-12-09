@@ -10,7 +10,7 @@ The dev set only: never the counted test set, the sealed set or their results.
 
 Tokens, tool calls, results, answers and each side's total seconds are the recordings' own. Arm P's
 recording times every step. Arm R's records only its total, so its split into steps is an estimate, made
-the way tools/export_compare.py makes it for today's example run: each tool round trip gets a small fixed
+the way tools/export_compare.py made it for the earlier example run: each tool round trip gets a small fixed
 time and the rest is shared over the model turns by their output tokens. Those steps carry
 "estimated": true. A private item is one of the 240 pages under data/demo-v2-graph/LDR/ (bench v2
 preregistration, 6.4), checked equal to what the crew scope's [region.exclude] keeps out.

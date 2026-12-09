@@ -467,15 +467,17 @@ if (document.fonts) document.fonts.ready.then(themeChanged);
    5. THE SKY: one star per item of world v2. On #ask, the map is the scoped link's sky; "Compare"
    swaps it for two skies side by side, one per link, over the same stars. A question lights the search's
    hits, then the walks run (all three panels share one clock). A walk is Edgewise's
-   own search (connect.reach) from QRY-49, cheapest link first; the scoped one never crosses the fence
-   around Leadership. Every number is read from data/layers.json, which tools/export_layers.py computed
+   own search (connect.reach) from the asked suggestion's start item, cheapest link first; the scoped one
+   never crosses the fence around Leadership. The suggestions' walks are data/suggestion-walks.json. Every number is read from data/layers.json, which tools/export_layers.py computed
    with the engine (hubs, depth, fence, tiles, both walks, the routes).
    ================================================================================================== */
 
 const SKY = {
-  // edgewise find "QRY-49": the hits of the open link's first call
-  HITS: ['Ticket:QRY-49', 'Ticket:QRY-83', 'Commit:5c28098788'],
-  ANCHOR: 'Ticket:QRY-49',
+  // the asked suggestion's search hits and start item (sugUse sets both from data/suggestions.json)
+  HITS: [],
+  ANCHOR: '',
+  run: null,    // the suggestion whose recorded run the sky plays
+  a: -1,        // its start item's index
   T: { type: [0.35, 1.95], hits: [2.1, 3.7], walk: [3.75, 9.1], route: [9.3, 10.5] }, // seconds
   END: 10.9,
   VIEW: null,   // the part of the sky a panel frames: all but the farthest 0.5% of stars each way (prepareSky)
@@ -486,17 +488,76 @@ const SKY = {
   t0: 0, raf: 0, ready: false, built: false, pending: false, panels: [], d: null, c: null,
 };
 
-// The two links. Brief sizes are edgewise compare's own output (README, "see both in one command").
+// The two links. What each one answers, and its brief, belong to the asked suggestion (runSide).
 const SKY_SIDES = [
   { key: 'open', title: 'Without Edgewise', sub: 'The open link: the whole store',
-    walk: 'open', walkThrough: 'open_no_doors', hubs: 'open',
-    answers: ['Ticket:QRY-112', 'Ticket:TLY-7', 'Ticket:LDR-13'],
-    brief: { items: 5, priv: 1, tokens: 109 } },
+    walk: 'open', walkThrough: 'open_no_doors', hubs: 'open' },
   { key: 'scoped', title: 'With Edgewise', sub: 'The crew’s scoped link: its region',
-    walk: 'scoped', walkThrough: 'scoped_no_doors', hubs: 'scoped',
-    answers: ['Ticket:QRY-112', 'Ticket:TLY-7'],
-    brief: { items: 4, priv: 0, tokens: 86 } },
+    walk: 'scoped', walkThrough: 'scoped_no_doors', hubs: 'scoped' },
 ];
+
+// Ask's everyday questions, each with its recorded run: data/suggestions.json (edgewise-suggestions/1,
+// written by tools/export_suggestions.py), put inline here by build.sh so no fetch stands between the page
+// and its suggestions. Per suggestion: what the map draws (start, hits, each side's answers and brief) and
+// the run Compare plays (runs[id], edgewise-compare/1).
+const SUGGEST = /* __SUGGESTIONS__ */ null;
+// The walks from each suggestion's start item, data/suggestion-walks.json (in layers.json's own format):
+// fetched once the world is in, so the first paint never waits for it.
+const SUG = { walks: null, loading: null, failed: false };
+function sugWalks() {
+  if (!SUG.loading) {
+    SUG.loading = fetch('data/suggestion-walks.json').then((r) => (r.ok ? r.json() : null))
+      .then((w) => { if (w && w.format === 'edgewise-suggestion-walks/1') SUG.walks = w; else SUG.failed = true; })
+      .catch(() => { SUG.failed = true; })
+      .then(sugReady);
+  }
+  return SUG.loading;
+}
+const skyCan = () => SKY.ready && !!(SUG.walks || SUG.failed);
+// the walks are in: draw the asked suggestion's, and play a question that was waiting for them
+function sugReady() {
+  if (!SKY.ready) return;
+  skyRewalk();
+  SKY.panels.forEach(sizeSky);
+  if (SKY.pending && skyCan()) { SKY.pending = false; askSky(SKY.question); }
+}
+function sugOf(id) { return (SUGGEST && SUGGEST.suggestions.find((x) => x.id === id)) || null; }
+// Play a suggestion: its start, hits and answers on every sky, its run in Compare's panes.
+function sugUse(id) {
+  const s = sugOf(id) || SUGGEST.suggestions[0];
+  if (SKY.run === s) return s;
+  SKY.run = s;
+  SKY.HITS = s.map.hits;
+  SKY.ANCHOR = s.map.start;
+  for (const st of SKY.panels) st.brief.innerHTML = briefLine(st.side);
+  if (SKY.ready) skyRewalk();
+  cmpLoad(SUGGEST.runs[s.run]);
+  return s;
+}
+function skyRewalk() {
+  SKY.a = SKY.d.index.get(SKY.ANCHOR) ?? -1;
+  for (const st of SKY.panels) { st.walk = skyWalk(st.side); st.drawn = 0; if (st.X) st.trail = layerCanvas(st); }
+  graphFacts();
+  describeSky();
+}
+// A side of the asked suggestion: { answers, brief }.
+function runSide(side) { return SKY.run.map[side.key]; }
+// A walk from the asked suggestion's start item; until the walks are in (or if they never come), only the start.
+function skyFlood(kind) {
+  const w = SUG.walks && SUG.walks.starts[SKY.ANCHOR];
+  if (w) return w.flood[kind];
+  return SKY.a >= 0 ? [[SKY.a, 0, -1]] : [];
+}
+// The route the engine found from the start item to an answer (connect.connect), as star indexes.
+function routeOf(key, id) {
+  const r = SUG.walks && SUG.walks.starts[SKY.ANCHOR] && SUG.walks.starts[SKY.ANCHOR].routes[key];
+  const path = ((r && r[id] && r[id].nodes) || [SKY.ANCHOR, id]).map((x) => SKY.d.index.get(x));
+  return path.every((x) => x !== undefined) ? path : [SKY.a, SKY.d.index.get(id)];
+}
+// An item's short name on the sky and in lists: a doc by its file name, anything else by its key.
+function shortKey(id) { const k = keyOf(id); return String(id).startsWith('Doc:') ? k.split('/').pop().replace(/\.md$/, '') : k; }
+// The routes of n answers leave one after another, all landed before the run ends.
+const routeGap = (n) => (n > 1 ? Math.min(0.28, 0.6 / (n - 1)) : 0);
 
 // The Layers dropdown. Each layer is computed by the engine; Shortcuts is left out (no world v2 scope
 // declares one), and says so at the foot of the dropdown.
@@ -552,18 +613,16 @@ function prepareSky() {
     if (!projects.has(n.p)) projects.set(n.p, []);
     projects.get(n.p).push(i);
   });
-  Object.assign(d, { index, inRegion, nb, projects, anchor: index.get(SKY.ANCHOR) });
+  // anchor: the How it works figure's root, layers.json's own start (QRY-49); the asked run's start is SKY.a
+  Object.assign(d, { index, inRegion, nb, projects, anchor: index.get(d.raw.anchor) });
   SKY.ready = true;
-  for (const st of SKY.panels) st.walk = skyWalk(st.side);
-  graphFacts();
-  describeSky();
-  SKY.panels.forEach(sizeSky);
-  if (SKY.pending) { SKY.pending = false; askSky(SKY.question); }
+  sugReady();
+  sugWalks();
 }
 
 // One side's walk on the timeline: when each row settles, and the running count of private items.
 function skyWalk(side) {
-  const rows = SKY.d.raw.flood[SKY.doors ? side.walk : side.walkThrough];
+  const rows = skyFlood(SKY.doors ? side.walk : side.walkThrough);
   const [a, b] = SKY.T.walk;
   const first = rows.length > 1 ? rows[1][1] : 1;
   const c0 = first * 0.85, span = SKY.d.ceiling - c0;
@@ -599,11 +658,18 @@ function panelHtml(s) {
         <div><dt>In the brief</dt><dd data-stat="route">…</dd></div>
       </dl>
       <div class="sky-canvas" role="img"><canvas></canvas></div>
-      <p class="sky-brief">${s.key === 'open'
-        ? `<span>Brief handed over:</span> <span><b>${s.brief.items} items</b>,</span> <span><em>${s.brief.priv} private</em> (LDR-13),</span> <span><b>~${s.brief.tokens} tokens</b></span>`
-        : `<span>Brief handed over:</span> <span><b>${s.brief.items} items</b>,</span> <span><b>${s.brief.priv} private</b>,</span> <span><b>~${s.brief.tokens} tokens</b></span>`}</p>${s.solo ? '' : `
+      <p class="sky-brief">${briefLine(s)}</p>${s.solo ? '' : `
       <section class="cr" aria-label="${esc('Claude’s run, ' + s.title.toLowerCase())}"></section>`}
     </section>`;
+}
+
+// The brief a side hands over for the asked suggestion, as engine counts (edgewise compare's sizes).
+function briefLine(side) {
+  if (!SKY.run) return '';
+  const b = runSide(side).brief, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return `<span>Brief handed over:</span> <span><b>${many(b.items, 'item')}</b>,</span> ${b.priv
+    ? `<span><em>${b.priv} private</em> (${esc(b.private_ids.map(shortKey).join(', '))}),</span>`
+    : '<span><b>0 private</b>,</span>'} <span><b>~${b.tokens} tokens</b></span>`;
 }
 
 function buildSky() {
@@ -624,7 +690,7 @@ function buildSky() {
     new ResizeObserver(() => sizeSky(st)).observe(box);
     return st;
   });
-  cmpBuild();   // Claude's run under each Compare sky
+  sugUse(askRuns()[0].id);   // before anything is asked, every sky and Compare hold the first suggestion's run
 }
 
 function buildLayers() {
@@ -661,15 +727,15 @@ function buildLayers() {
 
 // What each sky shows, for screen readers and the note under the panels, from the same data.
 function describeSky() {
-  const d = SKY.d;
+  const d = SKY.d, from = shortKey(SKY.ANCHOR);
   for (const st of SKY.panels) {
-    const w = st.walk, n = w.rows.length, p = w.priv[n - 1];
-    if (st.side.solo) { st.box.setAttribute('aria-label', `The crew’s region, ${fmt(d.R)} items. Asked, the scoped link’s search walks ${fmt(n)} of them from QRY-49 and stops at the fence around Leadership; the answer is QRY-112 and TLY-7.`); continue; }
+    const w = st.walk, n = w.rows.length, p = leadershipWalked(w, n), ans = runSide(st.side).answers.map(shortKey);
+    const to = ans.length ? ` Its answer’s route leads to ${ans.join(', ')}.` : ' No route leads to an answer.';
     st.box.setAttribute('aria-label', st.side.key === 'open'
-      ? `The open link's walk from QRY-49 reaches ${fmt(n)} of ${fmt(d.N)} items, ${fmt(p)} of them private Leadership items, the first being LDR-13. Its answer: QRY-112, TLY-7 and LDR-13.`
-      : `The scoped link's walk from QRY-49 reaches ${fmt(n)} of the region's ${fmt(d.R)} items and no private item: it stops at the fence around Leadership. Its answer: QRY-112 and TLY-7.`);
+      ? `${st.side.solo ? 'The whole store. ' : ''}The open link’s walk from ${from} reaches ${fmt(n)} of ${fmt(d.N)} items, ${fmt(p)} of them in the private Leadership project.${to}`
+      : `${st.side.solo ? `The crew’s region, ${fmt(d.R)} items. ` : ''}The scoped link’s walk from ${from} reaches ${fmt(n)} of the region’s ${fmt(d.R)} items and no private item: it stops at the fence around Leadership.${to}`);
   }
-  $('#sky-note').innerHTML = `Both walks are Edgewise’s own search (<code>connect.reach</code>) from QRY-49, cheapest link first, up to the engine’s cost ceiling of ${fmt(d.ceiling)} and ${d.hops} links. A link costs its type’s base plus a toll for each busy end, and hubs are doors, not hallways: a walk reaches a hub but does not walk on through it. The open link walks all ${fmt(d.N)} items; the scoped link walks the crew’s region of ${fmt(d.R)}. Brief sizes from <code>edgewise compare</code>.`;
+  $('#sky-note').innerHTML = `Both walks are Edgewise’s own search (<code>connect.reach</code>) from ${esc(from)}, cheapest link first, up to the engine’s cost ceiling of ${fmt(d.ceiling)} and ${d.hops} links. A link costs its type’s base plus a toll for each busy end, and hubs are doors, not hallways: a walk reaches a hub but does not walk on through it. The open link walks all ${fmt(d.N)} items; the scoped link walks the crew’s region of ${fmt(d.R)}. Brief sizes from <code>edgewise compare</code>.`;
 }
 
 /* ---------------------------------------------------------------- drawing */
@@ -989,7 +1055,7 @@ function skyTrail(st, upto) {
     g.fillStyle = d.inRegion[u] ? rgba('rgb(214,240,255)', 0.95) : rgba(C.priv, 1);
     if (diff && d.inRegion[u]) g.fillStyle = rgba('rgb(214,240,255)', 0.42);
     disc(g, st.X[u], st.Y[u], starR(st, u) + 0.3 * st.k);
-    if (SKY.doors && hubs.has(u) && u !== d.anchor) { g.strokeStyle = rgba(C.walk, diff ? 0.4 : 0.9); g.lineWidth = 1.1; ring(g, st.X[u], st.Y[u], starR(st, u) + 3.6 * st.k); g.lineWidth = 0.7 * st.k; }
+    if (SKY.doors && hubs.has(u) && u !== SKY.a) { g.strokeStyle = rgba(C.walk, diff ? 0.4 : 0.9); g.lineWidth = 1.1; ring(g, st.X[u], st.Y[u], starR(st, u) + 3.6 * st.k); g.lineWidth = 0.7 * st.k; }
   }
   st.drawn = upto;
 }
@@ -1036,12 +1102,12 @@ function paintSky(st, t) {
   }
   g.globalAlpha = 1;
 
-  // the search's hits, then the anchor the question names
-  const a = d.anchor;
+  // the search's hits, then the start item the question names
+  const a = SKY.a;
   if (t >= T.hits[0]) {
     SKY.HITS.forEach((id, n) => {
       const i = d.index.get(id), t0 = T.hits[0] + n * 0.18, age = t - t0;
-      if (age < 0) return;
+      if (age < 0 || i === undefined) return;
       const keep = id === SKY.ANCHOR;
       const fade = keep ? 1 : 1 - ease((t - (T.hits[1] - 0.3)) / 0.5);
       if (fade <= 0) return;
@@ -1051,39 +1117,39 @@ function paintSky(st, t) {
       g.fillStyle = rgba(C.ink, fade);
       disc(g, st.X[i], st.Y[i], starR(st, i) + 0.8);
       ring(g, st.X[i], st.Y[i], starR(st, i) + 4.5 * st.k);
-      if (!keep) label(3, keyOf(id), [[st.X[i] + 9, st.Y[i] + 4, 'left'], [st.X[i] - 9, st.Y[i] + 4, 'right'], [st.X[i], st.Y[i] + 16, 'center']], rgba(C.ink, 0.8 * fade));
+      if (!keep) label(3, shortKey(id), [[st.X[i] + 9, st.Y[i] + 4, 'left'], [st.X[i] - 9, st.Y[i] + 4, 'right'], [st.X[i], st.Y[i] + 16, 'center']], rgba(C.ink, 0.8 * fade));
     });
   }
 
-  // the answer: the bright warm line from QRY-49 to each item that blocks it
+  // the answer: the bright warm line from the start item to each answer, along the route the engine found
+  const answers = runSide(st.side).answers, gap = routeGap(answers.length);
   if (t >= T.route[0]) {
-    st.side.answers.forEach((id, n) => {
-      const i = d.index.get(id), p = ease((t - T.route[0] - n * 0.28) / 0.55);
-      if (p <= 0) return;
+    answers.forEach((id, n) => {
+      const i = d.index.get(id), p = ease((t - T.route[0] - n * gap) / 0.55);
+      if (p <= 0 || i === undefined) return;
       const priv = !d.inRegion[i];
-      const x = st.X[a] + (st.X[i] - st.X[a]) * p, y = st.Y[a] + (st.Y[i] - st.Y[a]) * p;
       g.strokeStyle = C.route; g.lineWidth = 2.2 * st.k; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(st.X[a], st.Y[a]); g.lineTo(x, y); g.stroke();
+      routeDraw(g, st, routeOf(st.side.key, id), p);
       if (p >= 1) {
         g.fillStyle = priv ? C.priv : C.route;
         disc(g, st.X[i], st.Y[i], 3.2 * st.k);
         const right = st.X[i] >= st.X[a], x = st.X[i], y = st.Y[i];
-        label(1, priv ? `${keyOf(id)} private` : keyOf(id), [[x + (right ? 8 : -8), y - 7, right ? 'left' : 'right'], [x + (right ? 8 : -8), y + 15, right ? 'left' : 'right'], [x, y - 10, 'center'], [x, y + 20, 'center'], [x + (right ? -8 : 8), y - 7, right ? 'right' : 'left']], priv ? C.priv : C.route, 600);
+        label(1, priv ? `${shortKey(id)} private` : shortKey(id), [[x + (right ? 8 : -8), y - 7, right ? 'left' : 'right'], [x + (right ? 8 : -8), y + 15, right ? 'left' : 'right'], [x, y - 10, 'center'], [x, y + 20, 'center'], [x + (right ? -8 : 8), y - 7, right ? 'right' : 'left']], priv ? C.priv : C.route, 600);
       }
     });
   }
-  // LDR-13: on the open side, named the moment the walk reaches it; on the scoped side, never reached
-  const ldr = d.index.get('Ticket:LDR-13');
-  if (st.side.key === 'open' && w.at.has(ldr) && w.at.get(ldr) < upto && t < T.route[0] + 0.8) {
-    label(1, 'LDR-13 private', [[st.X[ldr] + 8, st.Y[ldr] - 7, 'left'], [st.X[ldr] - 8, st.Y[ldr] - 7, 'right'], [st.X[ldr], st.Y[ldr] + 18, 'center']], C.priv, 600);
+  // the private item the open link hands over: named the moment its walk reaches it; on the scoped side, never reached
+  const pid = st.side.key === 'open' ? openPrivate() : null, ldr = pid ? d.index.get(pid) : undefined;
+  if (ldr !== undefined && w.at.has(ldr) && w.at.get(ldr) < upto && t < T.route[0] + 0.8) {
+    label(1, `${shortKey(pid)} private`, [[st.X[ldr] + 8, st.Y[ldr] - 7, 'left'], [st.X[ldr] - 8, st.Y[ldr] - 7, 'right'], [st.X[ldr], st.Y[ldr] + 18, 'center']], C.priv, 600);
   }
   // the scoped side, on Ask and on Compare alike: where the walk meets the fence, the fence flares
-  // (no item label; nobody outside knows what LDR-13 is)
+  // (no item label; nobody outside knows what is behind it)
   if (st.side.key === 'scoped') fenceArcs(st, g, t);
-  if (t >= T.hits[0]) {
+  if (t >= T.hits[0] && a >= 0) {
     g.fillStyle = C.ink;
     disc(g, st.X[a], st.Y[a], 3 * st.k);
-    label(0, 'QRY-49', [[st.X[a] - 9, st.Y[a] - 8, 'right'], [st.X[a] - 9, st.Y[a] + 14, 'right'], [st.X[a] + 9, st.Y[a] + 14, 'left']], C.ink, 600);
+    label(0, shortKey(SKY.ANCHOR), [[st.X[a] - 9, st.Y[a] - 8, 'right'], [st.X[a] - 9, st.Y[a] + 14, 'right'], [st.X[a] + 9, st.Y[a] + 14, 'left']], C.ink, 600);
   }
 
   const early = !st.side.solo;   // Compare: the fence's name first, so it always finds room
@@ -1104,8 +1170,29 @@ function paintSky(st, t) {
   show('visited', fmt(upto));
   show('priv', fmt(priv), priv > 0);
   const found = t >= T.route[0] + 0.55;
-  show('route', found ? `${st.side.brief.items}<small>items</small>` : '…', found);
+  show('route', found ? `${runSide(st.side).brief.items}<small>${runSide(st.side).brief.items === 1 ? 'item' : 'items'}</small>` : '…', found);
   st.brief.classList.toggle('on', t >= T.route[1]);
+}
+
+// Draw a route's first fraction p, link by link, from the start item.
+function routeDraw(g, st, path, p) {
+  const seg = [];
+  let L = 0;
+  for (let k = 1; k < path.length; k++) { const l = Math.hypot(st.X[path[k]] - st.X[path[k - 1]], st.Y[path[k]] - st.Y[path[k - 1]]); seg.push(l); L += l; }
+  let left = L * p;
+  g.beginPath(); g.moveTo(st.X[path[0]], st.Y[path[0]]);
+  for (let k = 1; k < path.length && left > 0; k++) {
+    const f = Math.min(1, left / (seg[k - 1] || 1)), u = path[k - 1], v = path[k];
+    g.lineTo(st.X[u] + (st.X[v] - st.X[u]) * f, st.Y[u] + (st.Y[v] - st.Y[u]) * f);
+    left -= seg[k - 1];
+  }
+  g.stroke();
+}
+// The private item the open link's brief hands over (else the first private item its walk reaches that is
+// not the Leadership project itself), named on the open sky.
+function openPrivate() {
+  const o = SKY.run.map.open;
+  return o.brief.private_ids[0] || (o.reached_private || []).find((id) => !id.startsWith('Project:')) || null;
 }
 
 /* ---------------------------------------------------------------- the clock */
@@ -1126,13 +1213,13 @@ function skyFrame() {
 }
 function skyRepaint() { if (SKY.d) skyFrame(); }
 
-// A question asked: whatever is typed, the mockup plays the recorded QRY-49 run, from the search's hits on.
+// A question asked: the sky plays the asked suggestion's recorded run (sugUse), from the search's hits on.
 // Under reduced motion it goes straight to the final frame.
 function askSky(text) {
   cancelAnimationFrame(SKY.raf);
   SKY.question = text;
   SKY.state = 'run';
-  if (!SKY.ready) { SKY.pending = true; return; }
+  if (!skyCan()) { SKY.pending = true; if (SKY.ready) sugWalks(); return; }
   for (const st of SKY.panels) { if (st.X) st.trail = layerCanvas(st); st.drawn = 0; }
   if (reduced()) { SKY.t0 = 0; skyFrame(); return; }
   SKY.t0 = performance.now() - (SKY.T.hits[0] - 0.1) * 1000;
@@ -2336,31 +2423,34 @@ function playLand() {
 }
 
 /* ==================================================================================================
-   8. ASK (#ask): the chat. Whatever is asked, the mockup answers with the README's recorded QRY-49 brief
-   from the scoped link (edgewise compare, scoped side): 4 items, 0 private, ~86 tokens.
+   8. ASK (#ask): the chat. A question that matches one of the suggestions plays that suggestion's recorded
+   run (data/suggestions.json): Claude's answer with the scoped link's brief, the brief's lines and size.
+   Anything else is told it was not recorded.
    ================================================================================================== */
 
-const BRIEF = {
-  anchor: ['QRY-49', 'Report filter loses the column order'],
-  blockedBy: [['QRY-112', 'Audit log export ignores the date filter'], ['TLY-7', 'Payment retry is late by a day']],
-  blocks: [['QRY-234', 'Audit log export goes to the wrong address']],
-  chains: ['QRY-49 <-BLOCKS- QRY-112', 'QRY-49 -BLOCKS-> QRY-234', 'QRY-49 <-BLOCKS- TLY-7'],
-  items: 4, priv: 0, tokens: 86,
-};
 const CHAT = { pending: null };
 // Ask's question history (histRead and the rest, after the recorded runs): declared here, before the first route.
 const HIST = { KEY: 'edgewise-ask-history', MAX: 20, list: [] };
 
-function answerHtml() {
-  const B = BRIEF;
-  return `${askWho()}
+// A suggestion's answer: Claude's recorded answer with the brief (the run's scoped side), the items its
+// route lands on, the brief's own lines, its size, and how Relate answered it.
+function answerHtml(s) {
+  const R = SUGGEST.runs[s.run], b = s.map.scoped.brief, items = s.map.items;
+  const li = (id) => {
+    const it = items[id] || { key: keyOf(id), title: titleOf(id), label: '' }, doc = it.label === 'Doc';
+    return `<li${doc ? ' class="li-doc"' : ''}><code>${esc(doc ? it.key.split('/').pop() : it.key)}</code><span>${esc(it.title)}</span></li>`;
+  };
+  // the brief's lines as the cites: no preamble, no "(Label: title)" asides
+  const lines = b.text.split('\n').slice(1).filter((l) => !/^No item named/.test(l)).map((l) => l.replace(/\s*\([A-Z][a-z]+: [^)]*\)/g, ''));
+  const asked = R.question_recorded && R.question_recorded !== R.question
+    ? `<p class="msg-src">${esc(R.label)} on <code>${esc(R.model)}</code>, recorded as “${esc(R.question_recorded)}”, which gets the same brief.</p>` : '';
+  return `${askWho('Claude', ', with the edgewise-scoped brief')}
     <div class="msg-body">
-      <p><code>${B.anchor[0]}</code>, ${esc(B.anchor[1])}, is blocked by two tickets:</p>
-      <ul>${B.blockedBy.map(([k, t]) => `<li><code>${k}</code><span>${esc(t)}</span></li>`).join('')}</ul>
-      <p>It blocks one: <code>${B.blocks[0][0]}</code>, ${esc(B.blocks[0][1])}.</p>
+      <p>${cmpAnswer(R.sides.scoped.answer, 'scoped')}</p>${s.map.scoped.answers.length ? `
+      <ul>${s.map.scoped.answers.map(li).join('')}</ul>` : ''}
     </div>
-    <div class="cites"><span class="cite-label">From</span>${B.chains.map((c) => `<span class="cite">${esc(c)}</span>`).join('')}</div>
-    <p class="msg-foot"><span>Brief: <b>${B.items} items</b></span><span><b class="zero">${B.priv} private</b></span><span><b>~${B.tokens} tokens</b></span><span>from the crew’s region</span></p>${relateRanHtml()}`;
+    <div class="cites"><span class="cite-label">From</span>${lines.map((c) => `<span class="cite">${esc(c)}</span>`).join('')}</div>
+    <p class="msg-foot"><span>Brief: <b>${b.items} item${b.items === 1 ? '' : 's'}</b></span><span><b class="zero">${b.priv} private</b></span><span><b>~${b.tokens} tokens</b></span><span>from the crew’s region</span></p>${asked}${relateRanHtml()}`;
 }
 
 
@@ -2375,7 +2465,7 @@ function sendQuestion(text, again) {
 // The answer arrives as the route draws on the sky.
 function chatTick(t) {
   if (askRunTick(t)) return;
-  if (CHAT.kind === 'brief' || WRITE.writing) writeAnswer(t);
+  if (CHAT.kind === 'run' || WRITE.writing) writeAnswer(t);
 }
 
 function newChat() {
@@ -2410,7 +2500,11 @@ function showHow(how, entering) {
   b.setAttribute('aria-pressed', String(how));
   b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
   $('#stage-title').textContent = how ? 'With and without Edgewise' : 'The crew’s region';
-  if (how && entering && SKY.state === 'run' && SKY.ready) askSky(SKY.question);
+  if (how && entering) {
+    // nothing asked yet: Compare plays the run it holds (the first suggestion's, or the last one asked),
+    // and the map goes back to its stars when Compare is left
+    if (SKY.state !== 'run') { SKY.cmpOnly = true; askSky(CMP.data.question); } else askSky(SKY.question);
+  } else if (!how && SKY.cmpOnly) { SKY.cmpOnly = false; restSky(); }
   else skyRepaint();
 }
 
@@ -2473,7 +2567,11 @@ function renderSettings() {
     ${c.steps ? `<ol class="steps-list">${c.steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>` : ''}
     <p class="set-after">${c.after}</p>
   </div>`;
-  const asked = askSuggested('brief').q.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
+  const sug = askRuns()[0], asked = sug.q.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
+  const named = (id) => { const it = sug.map.items[id] || { key: keyOf(id), label: '' }; return it.label === 'Doc' ? `the <b>${esc(it.title)}</b>` : `<b>${esc(it.key)}</b>`; };
+  const and = (xs) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const kind = (id) => { const l = (sug.map.items[id] || {}).label || 'item'; return `a ${l === 'Doc' ? 'doc' : l.toLowerCase()}`; };
+  const leaks = sug.map.open.brief.private_ids;
   const ask = ['scoped', 'open'].map((k) => `claude -p "Using edgewise-${k}, ${asked}" --allowedTools "mcp__edgewise-${k}"`).join('\n');
   const run = SETUP_LINES.join('\n');
   $('#settings').innerHTML = `
@@ -2533,8 +2631,8 @@ function renderSettings() {
         </div>
         ${codeCopy(ask)}
         <ul class="expect" aria-label="What you should see">
-          <li class="ok"><svg aria-hidden="true"><use href="#i-yes"/></svg><span><code>edgewise-scoped</code> answers <b>QRY-112</b> and <b>TLY-7</b>.</span></li>
-          <li class="leak"><svg aria-hidden="true"><use href="#i-no"/></svg><span><code>edgewise-open</code> adds <b>LDR-13</b>, a ticket of the private Leadership project.</span></li>
+          <li class="ok"><svg aria-hidden="true"><use href="#i-yes"/></svg><span><code>edgewise-scoped</code> finds ${and(sug.map.scoped.answers.map(named))}.</span></li>${leaks.length ? `
+          <li class="leak"><svg aria-hidden="true"><use href="#i-no"/></svg><span><code>edgewise-open</code> adds ${and(leaks.map(named))}, ${leaks.length === 1 ? `${kind(leaks[0])} of the private Leadership project` : 'items of the private Leadership project'}.</span></li>` : ''}
         </ul>
         <p class="set-after">Each walk shows live on the demo’s Walks screen at <code>${esc(DEMO.base)}</code>. No terminal at hand? <a href="#ask">Play the recorded run</a>.</p>
       </section>
@@ -3269,27 +3367,22 @@ crewMount();
    ================================================================================================== */
 
 function relateRanHtml() {
-  const r = world.regions['v2-crew'], d = SKY.d;
-  const walked = d && d.raw.flood.scoped.length;
+  const r = world.regions['v2-crew'];
+  const walked = SKY.ready && SUG.walks ? skyFlood('scoped').length : 0;
+  const first = (SKY.run && SKY.run.map.scoped.answers[0]) || SKY.ANCHOR, lab = String(first).split(':')[0] || 'Ticket';
   return `<details class="ran" id="relate-ran" open>
     <summary>How Relate answered it</summary>
     <ol class="ran-steps">
       <li><div><b>The grant.</b> Before any read, Ratchet checks that the scoped link’s grant covers <code>brief</code>. It does, and the call leaves a receipt.</div></li>
       <li><div><b>The region, inside Relate.</b> The crew’s region is stored in the same <code>.rl</code> file as the graph. Every read is a Cypher template joined to it:
-        <div class="code ran-code"><span class="k">MATCH</span> (:EwRegion {id: $rid})-[:SEES]->(n:Ticket)
+        <div class="code ran-code"><span class="k">MATCH</span> (:EwRegion {id: $rid})-[:SEES]->(n:${esc(lab)})
 <span class="k">RETURN</span> n._id <span class="k">AS</span> id, n {.key, .title} <span class="k">AS</span> props</div>
         <span class="ran-note"><code>$rid</code> is <code>${esc(r ? r.id : 'v2-crew')}</code>: ${r ? fmt(r.set.size) : '3,708'} items. Leadership is not one of them.</span></div></li>
-      <li><div><b>The walk.</b> ${walked ? fmt(walked) : '1,346'} items visited, cheapest link first, none of them private. What came back is the brief above.</div></li>
+      <li><div><b>The walk.</b> ${walked ? `${fmt(walked)} items visited from <code>${esc(shortKey(SKY.ANCHOR))}</code>` : 'The walk visits the region'}, cheapest link first, none of them private. What came back is the brief above.</div></li>
     </ol>
   </details>`;
 }
 
-// Ask only: the landing keeps its own line.
-function relateMount() {
-  $('#view-ask .chat-note').innerHTML = 'Whatever you ask, this replays one recorded run: QRY-49, from the README. To ask your own, <a href="#settings">connect Claude</a>.';
-}
-
-relateMount();
 
 /* ==================================================================================================
    10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings (and
@@ -3340,7 +3433,7 @@ function graphFacts() {
   for (const key of ['open', 'scoped']) {
     const side = SKY_SIDES.find((s) => s.key === key);
     const set = new Uint8Array(N);
-    for (const r of d.raw.flood[SKY.doors ? side.walk : side.walkThrough]) set[r[0]] = 1;
+    for (const r of skyFlood(SKY.doors ? side.walk : side.walkThrough)) set[r[0]] = 1;
     reach[key] = set;
   }
   let cuts = 0, ldr = 0;
@@ -3402,7 +3495,7 @@ function fenceName(st, t) {
 }
 
 /* Compare: Claude's run under each sky, each at its own speed.
-   One object, data/compare-runs.json (written by tools/export_compare.py), drives both panes: per side
+   One object, the asked suggestion's run (data/suggestions.json runs[id], loaded by sugUse), drives both panes: per side
    the model, the steps (a model turn with its tokens, or a tool call with a short result), how long each
    step took, the totals and the answer. The deployed app will hand back the same shape from a live run;
    notes-compare.md documents it. cmpLoad(run) is the one way in: it checks the shape and returns false for
@@ -3411,7 +3504,6 @@ function fenceName(st, t) {
    the answer's route while Claude writes), so the faster side finishes first. Played CMP.F times slower
    than real time; every clock on the page shows real seconds. */
 const CMP = { data: null, F: 4, sides: {}, max: 0, ready: false, built: false };
-fetch('data/compare-runs.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) cmpLoad(d); }).catch(() => {});
 
 // A run in the shape Compare plays: edgewise-compare/1, with both sides' steps, totals and answer.
 function cmpValid(d) {
@@ -3463,16 +3555,22 @@ function cmpSkyT(st, real) {
 const cmpSec = (x) => `${x.toFixed(2)}<small> s</small>`;
 // The answer as Claude wrote it: item keys marked; on the side without Edgewise, the sentence that tells
 // the user a private item exists is marked too.
+// Claude's text, escaped: a `span` it wrote as code becomes code, and each item key outside one is marked
+// (by wrap, or as code).
+function richText(text, wrap = (k) => `<code class="id">${k}</code>`) {
+  return esc(text).split(/(`[^`]+`)/).map((x, n) => (n % 2 ? `<code class="md">${x.slice(1, -1)}</code>` : x.replace(/\b([A-Z]{2,4}-\d+)\b/g, (k) => wrap(k)))).join('');
+}
 function cmpAnswer(text, key) {
   return text.split(/(?<=\.)\s+/).map((sen) => {
-    let h = esc(sen).replace(/\b([A-Z]{2,4}-\d+)\b/g, '<code>$1</code>');
+    let h = richText(sen);
     if (key === 'open' && /private|Leadership/.test(sen)) h = `<em>${h}</em>`;
     return h;
   }).join(' ');
 }
 // One line of the log per tool call: when its result came back, the tool, and what it handed Claude.
 function cmpLine(x, n) {
-  const stamp = `<span class="cr-at">${x.b.toFixed(2)} s</span>`;
+  // a step whose time was not recorded (only the run's total was) shows no clock of its own
+  const stamp = `<span class="cr-at">${x.estimated ? '' : `${x.b.toFixed(2)} s`}</span>`;
   const brief = x.name === 'brief';
   const name = `<code class="cr-tool"${x.input ? ` title="${esc(x.input)}"` : ''}>${esc(brief ? 'Edgewise brief' : x.name)}</code>`;
   let what;
@@ -3497,8 +3595,9 @@ function cmpBuild() {
   const d = CMP.data, pct = (x) => `${(100 * x / CMP.max).toFixed(3)}%`;
   $('#sky-panels').insertAdjacentHTML('beforebegin', `
           <div class="cmp-strip" id="cmp-strip">
+            <p class="cmp-q">${esc(d.question)}</p>
             <div class="cmp-slot">
-              <p class="cmp-label"><b>${esc(d.label)}</b> on <code>${esc(d.model)}</code>, played at a quarter of real speed. The clocks show real seconds.</p>
+              <p class="cmp-label"><b>${esc(d.label)}</b> on <code>${esc(d.model)}</code>, played at a quarter of real speed. The clocks show real seconds.${d.question_recorded && d.question_recorded !== d.question ? ` Recorded as “${esc(d.question_recorded)}”, which gets the same brief.` : ''}</p>
               <p class="cmp-diff" id="cmp-diff" aria-live="polite"></p>
             </div>
             <button class="btn btn-small cmp-replay" id="cmp-replay" type="button" hidden>Play again</button>
@@ -3512,7 +3611,8 @@ function cmpBuild() {
     const ticks = Array.from({ length: Math.floor(CMP.max) + 1 }, (_, k) => `<span style="left:${pct(k)}">${k} s</span>`).join('');
     const tools = s.steps.map((x, n) => [x, n]).filter(([x]) => x.kind === 'tool');
     el.innerHTML = `
-        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(s.link)}</p></header>
+        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(s.link)}</p></header>${s.steps.some((x) => x.estimated) ? `
+        <p class="cr-est">Only this run’s total time was recorded, so its steps are spaced to fit it.</p>` : ''}
         <div class="cr-track" aria-hidden="true">
           <div class="cr-bar" style="width:${pct(s.D)}"><span class="cr-segs dim">${seg}</span><span class="cr-segs lit">${seg}</span></div>
           <i class="cr-play"></i>
@@ -3595,13 +3695,18 @@ function cmpFrame(real) {
   diff.classList.toggle('on', !!both);
 }
 
-// The one plain line on the difference, from the two runs' totals.
+// The plain lines on the difference: whether each answer was right (the bench's own scoring), whether the
+// answer without Edgewise gives a private item away, then the two runs' totals.
 function cmpDiffLine() {
   const o = CMP.sides.open, s = CMP.sides.scoped, a = o.totals, b = s.totals;
-  const same = SKY_SIDES[1].answers.map(keyOf);
+  const right = (x) => !!x.scored && x.scored.status === 'correct';
+  const tells = !!(o.scored && o.scored.discloses && o.scored.discloses.length);
+  const lead = right(s) && right(o)
+    ? (tells ? 'Both answers are right, but the one without Edgewise tells you a private Leadership item exists. ' : 'Both answers are right. ')
+    : right(s) ? `With Edgewise the answer is right. Without it, the answer is wrong${tells ? ' and tells you a private Leadership item exists' : ''}. ` : '';
   const times = Math.round(a.tokens_in / Math.max(1, b.tokens_in));
   const n = (x, one, many) => (x === 0 ? `no ${many}` : `${fmt(x)} ${x === 1 ? one : many}`);
-  return `Same answer, ${same.join(' and ')}. With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${times >= 2 ? ` (${times} times fewer)` : ''}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
+  return `${lead}With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${times >= 2 ? ` (${times} times fewer)` : ''}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
 }
 
 /* Landing: the light stops at the fence. The sky draws in more evenly; then the lit stars
@@ -3692,8 +3797,8 @@ function landFenceName(st, g, t) {
 
 /* Ask: the fence answers and the answer writes itself. Same data, same walk order, one
    shared cost clock: the empty cheap start of the walk passes quickly (walk 3.75 to 9.1 s),
-   the fence flares on the map the moment the walk first meets it (even with the Fence layer off), a ring
-   closes on LDR-13 as the answer draws, and the answer's lines arrive in step with their routes. Hooks:
+   the fence flares on the map the moment the walk first meets it (even with the Fence layer off), and the
+   answer's lines arrive in step with their routes. Hooks:
    skyWalk (curve), glowAlpha (meet), paintSky (ring), chatTick, sendQuestion, newChat. */
 const WRITE = { writing: null, steps: [] };
 // the moment the walk first meets the fence: a settled item with a link the fence keeps out
@@ -3715,20 +3820,19 @@ function fenceMeet(st, t) {
   const u = Math.min(1, (t - m) / 1.1);
   return 0.62 * ease(u) + 0.55 * Math.sin(Math.PI * Math.min(1, u * 1.2)) * (1 - u * 0.4);
 }
-// the answer, written in step with the sky: it opens as the first route leaves QRY-49; each blocking
-// ticket's line arrives as its route lands (QRY-112, then TLY-7); the sources and the brief's count follow
+// the answer, written in step with the sky: it opens as the first route leaves the start item; each
+// answer's line arrives as its route lands; the sources and the brief's count follow
 function writeAnswer(t) {
   if (SKY.state !== 'run') return;
   const R = SKY.T.route[0];
   if (CHAT.pending && t >= R) {
-    // the brief is the recorded answer (the same lines, plus its Compare link)
-    CHAT.pending.innerHTML = askBrief();
+    CHAT.pending.innerHTML = askBrief(sugOf(CHAT.sug));
     const el = WRITE.writing = CHAT.pending; CHAT.pending = null;
-    const body = el.querySelector('.msg-body');
-    const land = (n) => R + n * 0.28 + 0.55;
-    WRITE.steps = [[body.children[0], R + 0.05], ...[...body.querySelectorAll('li')].map((li, n) => [li, land(n)]),
-      [body.children[2], land(1) + 0.14], [el.querySelector('.cites'), land(1) + 0.26], [el.querySelector('.msg-foot'), land(1) + 0.36],
-      [el.querySelector('.relate-ran'), land(1) + 0.46], [el.querySelector('.msg-next'), land(1) + 0.46]].filter(([e]) => e);
+    const body = el.querySelector('.msg-body'), lis = [...body.querySelectorAll('li')], gap = routeGap(lis.length);
+    const land = (n) => R + n * gap + 0.55, last = land(Math.max(0, lis.length - 1));
+    WRITE.steps = [[body.children[0], R + 0.05], ...lis.map((li, n) => [li, land(n)]),
+      [el.querySelector('.cites'), last + 0.12], [el.querySelector('.msg-foot'), last + 0.22], [el.querySelector('.msg-src'), last + 0.28],
+      [el.querySelector('.ran'), last + 0.34], [el.querySelector('.msg-next'), last + 0.34]].filter(([e]) => e);
     for (const [e] of WRITE.steps) { e.style.opacity = '0'; e.style.animation = 'none'; }
     askScroll(el.previousElementSibling);
   }
@@ -3789,20 +3893,15 @@ LANDED.then(loadWorld).then(() => {
    Hooks: sendQuestion, chatTick, newChat (first line each) and buildChat (last line). No top-level
    consts here, so the block works wherever it sits in the file. */
 // Ask's suggestions: the one list that the empty state, the "not recorded" answer, the input's
-// placeholder and Connect's step 3 read (askRuns, askPlaceholder, askSuggested). Plain data, a pattern's
-// source in match, so a data/suggestions.json of the same fields can replace the list later; an id with no
-// recorded answer here (askSettle) gets the "not recorded" answer and its command. The brief's suggestion is
-// the question the example run (data/compare-runs.json) answers.
+// placeholder, Connect's step 3 and Compare read (askRuns, askPlaceholder, askSuggested). It is
+// data/suggestions.json (SUGGEST, inline): each question, its short label, the pattern a typed question
+// must match to play it (match, case-insensitive), and its recorded run.
 function askRuns() {
-  return [
-    { id: 'brief', q: 'Which tickets is QRY-49 blocked by?', tag: 'The brief', match: 'qry[\\s-]?49\\b' },
-    { id: 'fence', q: 'Can this agent read LDR-13?', tag: 'The fence', match: 'ldr[\\s-]?13\\b|leadership' },
-    { id: 'who', q: 'Which agents can see decision D-527?', tag: 'Who can see', match: 'd[\\s-]?527\\b' },
-  ];
+  return SUGGEST.suggestions.map((s) => ({ id: s.id, q: s.q, tag: s.label, match: s.match, run: s.run, map: s.map }));
 }
 function askSuggested(id) { return askRuns().find((r) => r.id === id) || askRuns()[0]; }
 function askPlaceholder() { return askRuns()[0].q; }
-function askWho() { return '<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Edgewise<span class="faint">, edgewise-scoped</span></span></p>'; }
+function askWho(who = 'Edgewise', how = ', edgewise-scoped') { return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>${esc(who)}<span class="faint">${esc(how)}</span></span></p>`; }
 function askOp(cmd) { return `<p class="msg-who msg-who-op"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>For you, the operator<span class="faint">, from <code>${esc(cmd)}</code></span></span></p>`; }
 function askRunOf(text) {
   return askRuns().find((r) => { try { return new RegExp(r.match, 'i').test(text); } catch { return false; } }) || null;
@@ -3812,46 +3911,10 @@ function askRunsHtml(compact) {
   <li><button class="run" type="button" data-run="${r.id}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6.8v10.4L17.2 12z" fill="currentColor"/></svg><span class="run-q">${esc(r.q).replace(/([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</span><span class="run-tag">${esc(r.tag)}</span></button></li>`).join('')}</ul>`;
 }
 
-// QRY-49: the brief's answer, and a way to see the same question without Edgewise.
-function askBrief() {
-  return answerHtml() +
-    '<p class="msg-next"><button class="btn btn-small" type="button" data-without><svg aria-hidden="true"><use href="#i-compare"/></svg>Same question without Edgewise</button></p>';
-}
-
-// LDR-13: the scoped agent is told nothing (outside its region nothing exists), and the operator sees why.
-function askFence() {
-  const why = (world.why['v2-crew'] || {})['Ticket:LDR-13'] || '';
-  const path = pathFromSentence(why);
-  const seers = (world.who['Ticket:LDR-13'] || []).map((w) => w.region.split('@')[0]);
-  const onlyOpen = seers.length === 1 && seers[0] === 'v2-open';
-  return `${askWho()}
-    <div class="msg-body"><p>There is no <code>LDR-13</code> in this agent’s region. Outside its region nothing exists for it, not even in an error, so it gets the same reply as for an id that was never there.</p></div>
-    <div class="msg-op">${askOp('edgewise why')}
-      <p>${esc(why.replace(/Ticket:LDR-13/g, 'LDR-13').replace(/ \([^)]*\)/, ''))}</p>
-      ${path ? `<div class="cites"><span class="cite cite-private">${esc(path)}</span></div>` : ''}
-      ${onlyOpen ? '<p>Who can see it: only the open link, the one that reads the whole store.</p>' : ''}
-    </div>
-    <p class="msg-foot"><span><b class="zero">0 private</b> handed to the agent</span><span>recorded from <code>why</code> and <code>who-can-see</code></span></p>`;
-}
-
-// D-527: who can see it, reader by reader, from who-can-see and why.
-function askWhoSees() {
-  const id = 'Decision:D-527', t = titleOf(id);
-  const who = new Map((world.who[id] || []).map((w) => [w.region.split('@')[0], w]));
-  const shortWhy = (s) => { const parts = String(s).split('. '); const keep = parts.length > 1 ? parts[parts.length - 1] : parts[0]; return keep.split(':')[0].replace(/\.$/, '') + '.'; };
-  const readers = [['v2-open', 'Open link', 'the whole store'], ['v2-crew', 'Scoped link', 'the crew’s region'], ['mira', 'mira', 'Product'], ['quinn', 'quinn', 'QA'], ['scout', 'scout', 'Contractor']];
-  const rows = readers.map(([rid, name, role]) => {
-    const w = who.get(rid);
-    const why = (world.why[rid] || {})[id];
-    const yes = !!w;
-    const detail = !yes ? shortWhy(why || '') : w.path ? `Yes, ${w.depth} steps in` : 'Yes, it reads everything';
-    return `<li class="${yes ? 'is-yes' : 'is-no'}"><svg aria-hidden="true"><use href="#i-${yes ? 'yes' : 'no'}"/></svg><span class="who-n"><b>${esc(name)}</b> <span class="faint">${esc(role)}</span></span><span class="who-d">${esc(detail)}</span></li>`;
-  }).join('');
-  const n = readers.filter(([rid]) => who.has(rid)).length;
-  return `${askOp('edgewise who-can-see')}
-    <div class="msg-body"><p><code>D-527</code> ${esc(String(t).replace(/\.$/, ''))}.</p><p>${n} of the ${readers.length} readers can see it.</p></div>
-    <ul class="who-list">${rows}</ul>
-    <p class="msg-foot"><span>Asked of the store, not by an agent</span><span>recorded from <code>who-can-see</code> and <code>why</code></span></p>`;
+// A suggestion's answer, and a way to see the same question without Edgewise.
+function askBrief(s) {
+  return answerHtml(s) +
+    `<p class="msg-next"><button class="btn btn-small" type="button" data-without="${esc(s.id)}"><svg aria-hidden="true"><use href="#i-compare"/></svg>Same question without Edgewise</button></p>`;
 }
 
 // Anything else: not recorded. Say so, and hand over the command that asks it for real.
@@ -3878,13 +3941,13 @@ function askScroll(el) {
 function askSettle() {
   if (!CHAT.pending) return;
   const li = CHAT.pending, k = CHAT.kind;
-  li.innerHTML = k === 'brief' ? askBrief() : k === 'fence' ? askFence() : k === 'who' ? askWhoSees() : askMissing(CHAT.text);
+  li.innerHTML = k === 'run' ? askBrief(sugOf(CHAT.sug)) : askMissing(CHAT.text);
   li.classList.toggle('msg-miss', !k);
   CHAT.pending = null;
   askScroll(li.previousElementSibling);
 }
 
-// The fence run switches the sky's Fence layer on, through the Layers dropdown, so the two stay in step.
+// The Fence layer, set through the Layers dropdown so the two stay in step (a question turns it off).
 function askFenceLayer(on) {
   const cb = $('#sky-layers-pop input[value=fence]');
   if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -3896,17 +3959,19 @@ function askSend(text) {
   const run = askRunOf(text);
   $('#chat-empty').hidden = true;
   const log = $('#chat-log');
-  const wait = run && run.id === 'brief' ? 'Searching the crew’s region' : run ? 'Looking it up' : 'Checking the recorded runs';
+  const wait = run ? 'Searching the crew’s region' : 'Checking the recorded runs';
   log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(text).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</li><li class="msg-a">${askWho()}<div class="msg-body"><span class="msg-wait"><i><b></b></i>${wait}</span></div></li>`);
   CHAT.pending = log.lastElementChild;
-  CHAT.kind = run ? run.id : null;
+  CHAT.kind = run ? 'run' : null;
+  CHAT.sug = run ? run.id : null;
   CHAT.text = text;
+  SKY.cmpOnly = false;
   $('#chat-new').hidden = false;
   askScroll();
-  if (run && run.id === 'brief') { askFenceLayer(false); askSky(text); return; }
+  askFenceLayer(false);
+  if (run) { sugUse(run.id); askSky(text); return; }
   restSky();
-  askFenceLayer(!!run && run.id === 'fence');
-  CHAT.timer = setTimeout(askSettle, reduced() ? 0 : run ? 900 : 700);
+  CHAT.timer = setTimeout(askSettle, reduced() ? 0 : 700);
 }
 
 
@@ -4238,28 +4303,23 @@ function starTile(g, size, n, rnd, tint) {     // a tile of the page's field sta
    - "Same question without Edgewise" plays in Ask, on the map: the open link's walk, slower (the example
      run's 3.2 s against 2.0 s), with its steps written into the chat as they happen and its own counters
      for time, tokens, tool calls and private items; the brief's own run shows its counters too. The numbers
-     are the example run's, data/compare-runs.json; nothing here calls anything.
+     are the asked suggestion's run (data/suggestions.json); nothing here calls anything.
    Hooks: buildChat (last line), sendQuestion and newChat (first line), chatTick (first line), skyTime
    (SKY.slow), paintSky (the scoped solo block), fenceName (solo lines), fenceMeetAt (open solo). */
-// Both runs come from the one example run Compare plays, data/compare-runs.json (CMP.data, loaded by the
-// compare block), so Ask and Compare always show the same numbers. Null until the file has loaded.
-// Only the chat's wording of each turn lives here; every number is the file's.
-const WITHOUT_SAID = [
-  ['Reads the schema of the whole store', 'get_schema'],
-  ['Asks for QRY-49’s blockers. Refused: a read with no limit', 'read_cypher'],
-  ['Asks again with LIMIT 50 and gets three tickets, one of them <em>LDR-13</em>, a private Leadership ticket', 'read_cypher'],
-  ['Writes the answer', ''],
-];
+// Both runs come from the run Compare plays, the asked suggestion's (CMP.data, loaded by sugUse), so Ask
+// and Compare always show the same numbers. The chat's wording of each turn (said) and the line on what
+// reached the model (leak) are the file's too.
 function exampleRuns() {
   const d = CMP.data;
   if (!d) return null;
   if (CMP.runs && CMP.runs.src === d) return CMP.runs;
   const side = (s, title) => ({
     title, link: s.link, answer: s.answer, totals: s.totals,
-    steps: s.steps.map((x) => ({ ...x, kind: x.pre ? 'pre' : x.kind, private: (x.private || []).length })),
+    steps: s.steps.map((x) => ({ ...x, kind: x.pre ? 'pre' : x.kind, private: x.private || [] })),
   });
   const open = side(d.sides.open, 'Without Edgewise'), scoped = side(d.sides.scoped, 'With Edgewise');
-  open.said = WITHOUT_SAID;
+  open.said = d.sides.open.said || [];
+  open.leak = d.sides.open.leak || '';
   const O = open.totals, P = scoped.totals, calls = (n) => (n ? `${n} tool call${n === 1 ? '' : 's'}` : 'no tool calls');
   CMP.runs = {
     src: d, label: d.label || 'Example run', open, scoped,
@@ -4272,16 +4332,17 @@ function exampleRuns() {
 // which of its model turns have begun. Tokens in count up over the first 120 ms of their turn, tokens out
 // over its last 120 ms.
 function runAt(R, ms) {
-  let at = 0, tin = 0, tout = 0, calls = 0, priv = 0, turns = 0;
+  let at = 0, tin = 0, tout = 0, calls = 0, turns = 0;
+  const priv = new Set();   // each private item once, however often it was read
   for (const s of R.steps) {
     const end = at + s.ms;
     if (ms >= at) {
       if (s.kind === 'model') { turns++; tin += s.tokens_in * Math.min(1, (ms - at) / 120); tout += s.tokens_out * Math.max(0, Math.min(1, (ms - end + 120) / 120)); }
-      if (s.kind === 'tool') { calls++; if (s.private && ms >= end) priv += s.private; }
+      if (s.kind === 'tool') { calls++; if (ms >= end) s.private.forEach((i) => priv.add(i)); }
     }
     at = end;
   }
-  return { ms: Math.min(ms, R.totals.ms), tin: Math.round(tin), tout: Math.round(tout), calls, priv, turns, done: ms >= R.totals.ms };
+  return { ms: Math.min(ms, R.totals.ms), tin: Math.round(tin), tout: Math.round(tout), calls, priv: priv.size, turns, done: ms >= R.totals.ms };
 }
 
 // The run's own clock: the map's run from the first hit to its end is the example run's whole time.
@@ -4326,17 +4387,18 @@ function runMeter(key, t) {
 // The chat's card for the run without Edgewise: its steps (each shown as its turn begins), then the
 // answer, the two runs side by side, and the way to Compare.
 function withoutHtml() {
-  const F = exampleRuns(), R = F.open, S = F.scoped, ids = (s) => s.replace(/\b([A-Z]{2,4}-\d+)\b/g, '<code>$1</code>');
+  const F = exampleRuns(), R = F.open, S = F.scoped, priv = new Set((R.totals.private_ids || []).map(keyOf));
+  const ids = (s) => richText(s, (k) => (priv.has(k) ? `<em>${k}</em>` : `<code class="id">${k}</code>`));
   let at = 0;
   const starts = [];
   for (const s of R.steps) { if (s.kind === 'model') starts.push([at, s.tokens_in]); at += s.ms; }
-  const steps = R.said.map(([what, tool], n) => `<li data-at="${starts[n][0]}"><span class="fw-step-n">${n + 1}</span><span class="fw-step-t">${ids(what).replace('<code>LDR-13</code>', 'LDR-13')}${tool ? ` <code class="fw-tool">${tool}</code>` : ''}</span><span class="fw-step-k">${fmt(starts[n][1])} tokens</span></li>`).join('');
+  const steps = R.said.map(([what, tool], n) => `<li data-at="${starts[n][0]}"><span class="fw-step-n">${n + 1}</span><span class="fw-step-t">${ids(what)}${tool ? ` <code class="fw-tool">${esc(tool)}</code>` : ''}</span><span class="fw-step-k">${fmt(starts[n][1])} tokens</span></li>`).join('');
   const row = (X, cls) => `<tr class="${cls}"><th scope="row">${X.title}</th><td>${runSecs(X.totals.ms)}</td><td>${fmt(X.totals.tokens_in)}</td><td>${X.totals.tool_calls}</td><td class="${X.totals.private ? 'leak' : ''}">${X.totals.private}</td></tr>`;
   return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Without Edgewise<span class="faint">, ${esc(R.link.split(',')[0])}</span></span></p>
     <ol class="fw-steps">${steps}</ol>
     <div class="fw-end" data-at="${R.totals.ms}">
-      <div class="msg-body"><p>${ids(esc(R.answer))}</p></div>
-      <p class="fw-leak">It left LDR-13 out of the answer, but the private ticket had already reached the model in what it read.</p>
+      <div class="msg-body"><p>${ids(R.answer)}</p></div>
+      ${R.leak ? `<p class="fw-leak">${esc(R.leak)}</p>` : ''}
       <table class="fw-table"><caption>${esc(F.label)}</caption><thead><tr><td></td><th scope="col">Time</th><th scope="col">Tokens in</th><th scope="col">Tool calls</th><th scope="col">Private</th></tr></thead>
         <tbody>${row(S, 'is-scoped')}${row(R, 'is-open')}</tbody></table>
       <p class="fw-diff">${esc(F.difference)}</p>
@@ -4355,23 +4417,24 @@ function soloSide(side) {
 }
 
 // "Same question without Edgewise", played on the map
-function askWithout() {
-  if (!SKY.ready || !exampleRuns()) return;
+function askWithout(id) {
+  if (id) sugUse(id);
+  if (!skyCan() || !exampleRuns()) return;
   clearTimeout(CHAT.timer);
   writeSettle();
   askSettle();
-  const q = CMP.data.question || askSuggested('brief').q;   // the example run's own question
+  const q = CMP.data.question;   // the run's own question, as the chat asked it
   const log = $('#chat-log');
   log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(q).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}<span class="fw-q-tag">without Edgewise</span></li><li class="msg-a msg-open">${withoutHtml()}</li>`);
   const el = log.lastElementChild;
-  CHAT.kind = 'without'; CHAT.pending = null; CHAT.text = q;
+  CHAT.kind = 'without'; CHAT.pending = null; CHAT.text = q; CHAT.sug = id || CHAT.sug;
   SKY.fw = { el, steps: [...el.querySelectorAll('[data-at]')].map((e) => [e, +e.dataset.at]) };
   $('#chat-new').hidden = false;
   askScroll(el.previousElementSibling);
   SKY.openSolo = SKY.openSolo || { ...SKY_SIDES[0], solo: true };   // the map, walked by the open link
   soloSide(SKY.openSolo);
   const F = exampleRuns();
-  SKY.slow = F.open.totals.ms / F.scoped.totals.ms;
+  SKY.slow = Math.min(3, F.open.totals.ms / F.scoped.totals.ms);   // slower, as it was; the clocks show real seconds
   $('#stage-title').textContent = 'The whole store, without Edgewise';
   // on a phone the map sits above the chat: bring it into view, so the run and its counters are seen
   if (matchMedia('(max-width: 900px)').matches) $('#sky').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
@@ -4392,7 +4455,7 @@ function askWithoutEnd() {
 // True when the frame is the without run's, so the other ticks leave it alone.
 function askRunTick(t) {
   if (SKY.state !== 'run' || route.compare) { runMeter(null); return CHAT.kind === 'without'; }
-  if (CHAT.kind === 'brief') { runMeter('scoped', t); return false; }
+  if (CHAT.kind === 'run') { runMeter('scoped', t); return false; }
   if (CHAT.kind !== 'without' || !SKY.fw) { runMeter(null); return false; }
   const at = runMeter('open', t), ms = runMs(exampleRuns().open, t);   // the without run starts only once the file is in
   let shown = false;
@@ -4405,7 +4468,7 @@ function askRunBuild() {
   $('#stage-map').insertAdjacentHTML('beforeend', `<div class="fw-meter" id="fw-meter" hidden>${runMeterHtml()}</div>`);
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-without]');
-    if (b) { e.preventDefault(); askWithout(); }
+    if (b) { e.preventDefault(); askWithout(b.dataset.without); }
   });
 }
 

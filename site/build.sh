@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the public site (public/index.html) from the page markup (src/page.html) and its script (src/app.js).
-# The data the page fetches lives in public/data and is made by tools/export_world.py and tools/export_layers.py.
+# The data the page fetches lives in public/data and is made by tools/export_world.py, tools/export_layers.py and
+# tools/export_suggestions.py. Ask's suggestions (public/data/suggestions.json) are put inline, so they show at once.
 # Deploy: cd site && firebase deploy --only hosting --project edgewise-relate
 #
 # The demo's data (DEMO_FILE in src/app.js) is a release asset on GitHub, never a file of this site. The build
@@ -24,6 +25,7 @@ fi
 echo "demo data download $( [ $DEMO_FILE_OK = true ] && echo shown || echo left out ): $why"
 export DEMO_FILE_OK
 python3 - <<'PY'
+import json
 import os
 
 page = open("src/page.html").read()
@@ -32,6 +34,12 @@ assert "/* __SCRIPT__ */" in page, "page.html has no script marker"
 flag = "ok: /* __DEMO_FILE_OK__ */ false"
 assert js.count(flag) == 1, "DEMO_FILE has no build flag"
 js = js.replace(flag, f"ok: /* __DEMO_FILE_OK__ */ {os.environ['DEMO_FILE_OK']}", 1)
+sug = json.load(open("public/data/suggestions.json"))
+assert sug["format"] == "edgewise-suggestions/1", "suggestions.json is not edgewise-suggestions/1"
+mark = "const SUGGEST = /* __SUGGESTIONS__ */ null;"
+assert js.count(mark) == 1, "app.js has no suggestions marker"
+blob = json.dumps(sug, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+js = js.replace(mark, f"const SUGGEST = /* __SUGGESTIONS__ */ {blob};", 1)
 head = (
     '<title>Edgewise</title>\n'
     '<meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">\n'
