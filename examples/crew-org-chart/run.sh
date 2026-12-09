@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The crew org chart example, end to end: import a CrewAI crew of three onto world v2, let each role work
+# The crew org chart example, end to end: import a CrewAI crew of three agents onto world v2, let each role work
 # (scripted MCP calls through `edgewise serve`, no llm), then ask the three questions.
 #
 # It runs on a copy of data/demo-v2.rl in a scratch folder, with a home of its own: your store, your
@@ -39,12 +39,12 @@ step edgewise crew who-can-read LDR
 edgewise crew who-can-read LDR
 
 # 2. Is this call allowed? (exit 0: allowed, 1: refused, 2: the org chart disagrees with the gate)
-step edgewise crew can mira walk Decision:D-527
-edgewise crew can mira walk Decision:D-527 || true
-step edgewise crew can scout walk Project:HLP
-edgewise crew can scout walk Project:HLP || true
-step edgewise crew can quinn walk Ticket:LDR-13
-edgewise crew can quinn walk Ticket:LDR-13 || true
+step edgewise crew can chatgpt walk Decision:D-527
+edgewise crew can chatgpt walk Decision:D-527 || true
+step edgewise crew can gemini walk Project:HLP
+edgewise crew can gemini walk Project:HLP || true
+step edgewise crew can claude-code walk Ticket:LDR-13
+edgewise crew can claude-code walk Ticket:LDR-13 || true
 
 # 3. Granted against exercised
 step edgewise crew drift

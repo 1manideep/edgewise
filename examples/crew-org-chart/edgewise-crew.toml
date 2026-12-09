@@ -5,15 +5,15 @@ crew = "product-crew"
 framework = "crewai"
 expires = "30d"
 
-[agents.mira]
-scope = "../../scopes/v2/mira.toml"
+[agents.chatgpt]
+scope = "../../scopes/v2/chatgpt.toml"
 
-[agents.quinn]
-scope = "../../scopes/v2/quinn.toml"
-reports_to = "mira"
+[agents.claude-code]
+scope = "../../scopes/v2/claude-code.toml"
+reports_to = "chatgpt"
 
-[agents.scout]
-scope = "../../scopes/v2/scout.toml"
-reports_to = "mira"
+[agents.gemini]
+scope = "../../scopes/v2/gemini.toml"
+reports_to = "chatgpt"
 expires = "7d"
 tools = ["find", "answer"]

@@ -1,7 +1,7 @@
 """Export world v2 for the Edgewise app mockup, with the real engine.
 
-Reads the crew example's store copy (regions for mira, quinn and scout already stored there) and writes
-one trimmed JSON file the page fetches: nodes, typed links, each region's members, who-can-see and
+Reads the crew example's store copy (regions for chatgpt, claude-code and gemini already stored there) and
+writes one trimmed JSON file the page fetches: nodes, typed links, each region's members, who-can-see and
 why-not for a handful of items, and the receipts of the crew example's scripted walks.
 
     PYTHONPATH=~/Downloads/Edgewise-integ/src python export_world.py STORE HOME OUT
@@ -22,9 +22,9 @@ from edgewise.store import Store
 
 INTEG = Path(__file__).resolve().parents[2]
 SCOPES = {
-    "mira": INTEG / "scopes/v2/mira.toml",
-    "quinn": INTEG / "scopes/v2/quinn.toml",
-    "scout": INTEG / "scopes/v2/scout.toml",
+    "chatgpt": INTEG / "scopes/v2/chatgpt.toml",
+    "claude-code": INTEG / "scopes/v2/claude-code.toml",
+    "gemini": INTEG / "scopes/v2/gemini.toml",
     "v2-crew": INTEG / "bench/v2/scope-crew.toml",
 }
 TITLE = {
@@ -43,6 +43,8 @@ KEY = {
     "Doc": "path",
     "Commit": "sha",
 }
+# The crew example's three agents (examples/crew-org-chart), as their regions are named in the store.
+AGENTS = ("chatgpt", "claude-code", "gemini")
 PICKS = [
     "Ticket:QRY-49",
     "Ticket:LDR-13",
@@ -101,7 +103,7 @@ def main(store_path: str, home_path: str, out: str) -> None:
                     f"MATCH (:{REGION_LABEL} {{id: $id}})-[:SEES]->(n) RETURN n._id AS id", {"id": rid}
                 )
             ]
-            if rid.split("@")[0] in ("v2-crew", "mira", "quinn", "scout"):
+            if rid.split("@")[0] in ("v2-crew", *AGENTS):
                 regions[rid] = members
         compiled = {name: load_scope(path, schema) for name, path in SCOPES.items()}
         by_region = {}

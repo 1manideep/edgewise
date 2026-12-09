@@ -23,7 +23,7 @@ const SRC = {
 
 // At a million items (README section of that name, and docs/results.md)
 const MILLION_STORES = [
-  { n: '1,000,744', what: 'items in world v2 grown, 939,558 in the crew’s region' },
+  { n: '1,000,744', what: 'items in world v2 grown, 939,558 in the agents’ shared region' },
   { n: '1,321,489', what: 'items in a Stack Exchange dump, 1,195,010 in one region' },
   { n: '1,037,406', what: 'OpenAlex items' },
 ];
@@ -45,49 +45,54 @@ const PROJECTS = {
 };
 
 // The agents. `scope` names a scope in world.json; the open link has none and reads everything.
-// Tools and expiry are from the crew example's import (edgewise crew import, Dec 5 run).
+// The scoped link, the open link, and the three agents of the org chart example (examples/crew-org-chart).
+// Tools and expiry are from that example's import (edgewise crew import, Dec 9 run).
 const AGENTS = [
   { id: 'open', name: 'Open link', role: 'The whole world', scope: null, link: '/mcp/open', tools: ['find', 'walk', 'path', 'answer', 'why'],
     note: 'Reads every item, like Relate’s own MCP server.' },
-  { id: 'crew', name: 'Scoped link', role: 'The crew’s region', scope: 'v2-crew', link: '/mcp/scoped', tools: ['find', 'walk', 'path', 'answer', 'why', 'brief'],
-    note: 'The seven crew projects, every link, never Leadership.' },
-  { id: 'mira', name: 'mira', role: 'Product', scope: 'mira', reports: null, tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-05' },
-  { id: 'quinn', name: 'quinn', role: 'QA', scope: 'quinn', reports: 'mira', tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-05' },
-  { id: 'scout', name: 'scout', role: 'Contractor', scope: 'scout', reports: 'mira', tools: ['answer', 'find'], expires: '2026-12-13' },
+  { id: 'crew', name: 'Scoped link', role: 'The agents’ shared region', scope: 'v2-crew', link: '/mcp/scoped', tools: ['find', 'walk', 'path', 'answer', 'why', 'brief'],
+    note: 'Seven projects, every link, never Leadership.',
+    // Shown on the Grants card in place of the bench scope's own description,
+    // which is pinned by hash and so keeps its older wording.
+    about: 'The agents’ shared region: the seven projects, every kind, every link in both directions, every field, and nothing whose home is the owner’s private Leadership project.' },
+  { id: 'chatgpt', name: 'ChatGPT', role: 'Product', scope: 'chatgpt', reports: null, tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
+  { id: 'claude-code', name: 'Claude Code', role: 'Engineering', scope: 'claude-code', reports: 'chatgpt', tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
+  { id: 'gemini', name: 'Gemini', role: 'Support', scope: 'gemini', reports: 'chatgpt', tools: ['answer', 'find'], expires: '2026-12-16' },
 ];
 
-// The crew example's own output (examples/crew-org-chart/run.sh, run on a copy of data/demo-v2.rl, Dec 5)
+// The org chart example's own output (examples/crew-org-chart/run.sh, run on a copy of data/demo-v2.rl, Dec 9).
+// `ask` is the command as typed (agent ids); the sentences name the agents.
 const CAN = [
-  { ask: 'crew can mira walk Decision:D-527', verdict: 'mira may call walk on Decision:D-527.', ok: true,
-    gate: ['ALLOW', true], node: ['in mira’s region, 2 steps from a start node', true], chart: ['allowed', true] },
-  { ask: 'crew can scout walk Project:HLP', verdict: 'scout may not call walk on Project:HLP.', ok: false,
-    gate: ['DENY: this grant does not cover that call', false], node: ['in scout’s region, 0 steps from a start node', true], chart: ['refused', false] },
-  { ask: 'crew can quinn walk Ticket:LDR-13', verdict: 'quinn may not call walk on Ticket:LDR-13.', ok: false,
-    gate: ['ALLOW', true], node: ['outside quinn’s region', false], chart: ['refused', false] },
+  { ask: 'crew can chatgpt walk Decision:D-527', verdict: 'ChatGPT may call walk on Decision:D-527.', ok: true,
+    gate: ['ALLOW', true], node: ['in ChatGPT’s region, 2 steps from a start node', true], chart: ['allowed', true] },
+  { ask: 'crew can gemini walk Project:HLP', verdict: 'Gemini may not call walk on Project:HLP.', ok: false,
+    gate: ['DENY: this grant does not cover that call', false], node: ['in Gemini’s region, 0 steps from a start node', true], chart: ['refused', false] },
+  { ask: 'crew can claude-code walk Ticket:LDR-13', verdict: 'Claude Code may not call walk on Ticket:LDR-13.', ok: false,
+    gate: ['ALLOW', true], node: ['outside Claude Code’s region', false], chart: ['refused', false] },
 ];
 const DRIFT = [
-  { role: 'mira', questions: 1, calls: 4, denied: 0, seen: 6, region: 1055, tools: [3, 5], labels: [2, 4], links: [1, 4],
+  { role: 'chatgpt', questions: 1, calls: 4, denied: 0, seen: 6, region: 1055, tools: [3, 5], labels: [2, 4], links: [1, 4],
     never: 'tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES' },
-  { role: 'quinn', questions: 1, calls: 4, denied: 0, seen: 6, region: 958, tools: [3, 5], labels: [2, 4], links: [1, 4],
-    never: 'tools path, why; labels Decision, Project; links DECIDED_IN, DUPLICATES, IN_PROJECT' },
-  { role: 'scout', questions: 1, calls: 2, denied: 1, seen: 5, region: 46, tools: [2, 2], labels: [1, 2], links: [0, 1],
+  { role: 'claude-code', questions: 1, calls: 4, denied: 0, seen: 6, region: 832, tools: [3, 5], labels: [2, 3], links: [1, 3],
+    never: 'tools path, why; labels Project; links DUPLICATES, IN_PROJECT' },
+  { role: 'gemini', questions: 1, calls: 2, denied: 1, seen: 5, region: 46, tools: [2, 2], labels: [1, 2], links: [0, 1],
     never: 'labels Project; links IN_PROJECT' },
 ];
 const RATCHET = [
-  { role: 'mira', now: 1055, next: 347, changes: [['drop', 'Stop following SUPERSEDES, in and out'], ['keep', 'Start only from Project:TLY'], ['drop', 'Depth 3 to 2']] },
-  { role: 'quinn', now: 958, next: 416, changes: [['drop', 'Drop the label Decision'], ['drop', 'Stop following DECIDED_IN (in), DUPLICATES (in and out)'], ['keep', 'Start only from Project:QRY']] },
-  { role: 'scout', now: 46, next: 46, changes: [['keep', 'The grant already matches what it used. Nothing to narrow.']] },
+  { role: 'chatgpt', now: 1055, next: 347, changes: [['drop', 'Stop following SUPERSEDES, in and out'], ['keep', 'Start only from Project:TLY'], ['drop', 'Depth 3 to 2']] },
+  { role: 'claude-code', now: 832, next: 416, changes: [['drop', 'Stop following DUPLICATES, in and out'], ['keep', 'Start only from Project:QRY']] },
+  { role: 'gemini', now: 46, next: 46, changes: [['keep', 'The grant already matches what it used. Nothing to narrow.']] },
 ];
 const LEDGER_NODES = [['Crew', 1], ['Role', 3], ['Data', 3], ['Tool', 5]];
 const LEDGER_LINKS = [['IN_CREW', 3], ['MAY_READ_DATA', 3], ['MAY_USE_TOOL', 12], ['REPORTS_TO', 2], ['SUPERVISES', 2]];
 const GOVERNANCE = [
-  { q: 'Which roles may read tickets, and how big is each region?', a: 'mira 1,055 nodes, quinn 958 nodes',
+  { q: 'Which roles may read tickets, and how big is each region?', a: 'ChatGPT 1,055 nodes, Claude Code 832 nodes',
     cypher: "MATCH (r:Role)-[:MAY_READ_DATA]->(d:Data) WHERE 'Ticket' IN d.labels\nRETURN r.name AS role, d.members AS nodes ORDER BY role" },
-  { q: 'Which tools was a role granted and never called?', a: 'mira: why, path. quinn: why, path.',
+  { q: 'Which tools was a role granted and never called?', a: 'ChatGPT: why, path. Claude Code: why, path.',
     cypher: "MATCH (r:Role)-[:MAY_USE_TOOL]->(t:Tool)\nWHERE NOT EXISTS { MATCH (w:Walk {agent: r.agent})-[:STEP]->(:Step {tool: t.name}) WHERE w.grant IN r.tokens }\nRETURN r.name AS role, collect(t.name) AS granted_never_called ORDER BY role" },
-  { q: 'Which supervisor’s reports were refused by the gate, and for what?', a: 'mira supervises scout: 1 refused call to walk.',
+  { q: 'Which supervisor’s reports were refused by the gate, and for what?', a: 'ChatGPT supervises Gemini: 1 refused call to walk.',
     cypher: "MATCH (r:Role)<-[:SUPERVISES]-(boss:Role), (x:Entry {decision: 'DENY'})\nWHERE x.agent = r.agent AND x.grant IN r.tokens\nRETURN boss.name AS supervisor, r.name AS role, x.tool AS refused_tool, count(x) AS calls" },
-  { q: 'Who can reach walk, on their own or through someone they supervise?', a: 'mira through quinn and herself; quinn on its own. scout cannot.',
+  { q: 'Who can reach walk, on their own or through someone they supervise?', a: 'ChatGPT through Claude Code and itself; Claude Code on its own. Gemini cannot.',
     cypher: "MATCH (boss:Role)-[:SUPERVISES*0..]->(r:Role)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'})\nRETURN boss.name AS role, collect(r.name) AS reaches_walk_through ORDER BY role" },
 ];
 
@@ -194,7 +199,7 @@ async function loadWorld() {
     world.into.get(b).push([rel, a]);
   }
   world.edgeCount = d.edges.length;
-  // regions: scope id -> { id: 'quinn@60eed1e0901d', set: Set of member ids }
+  // regions: scope id -> { id: 'claude-code@af1dd51c2eda', set: Set of member ids }
   for (const [rid, members] of Object.entries(d.regions)) world.regions[rid.split('@')[0]] = { id: rid, set: new Set(members) };
   world.scopes = d.scopes;
   world.who = d.who;
@@ -491,7 +496,7 @@ const SKY = {
 const SKY_SIDES = [
   { key: 'open', title: 'Without Edgewise', sub: 'The open link: the whole store',
     walk: 'open', walkThrough: 'open_no_doors', hubs: 'open' },
-  { key: 'scoped', title: 'With Edgewise', sub: 'The crew’s scoped link: its region',
+  { key: 'scoped', title: 'With Edgewise', sub: 'The agents’ shared link: its region',
     walk: 'scoped', walkThrough: 'scoped_no_doors', hubs: 'scoped' },
 ];
 
@@ -567,10 +572,10 @@ function skyLayerList() {
   const hubTiles = r.tiles.kind.filter((k) => k === 'hub').length;
   return [
     { id: 'store', name: 'Store', text: `All ${fmt(d.N)} items of world v2, one star each, brighter with more links.` },
-    { id: 'region', name: 'Region', text: `The crew’s region, ${fmt(d.R)} items, each project drawn as the footprint of its stars, as on Crew.` },
-    { id: 'fence', name: 'Fence', text: `What the crew’s scope keeps out: ${fmt(r.fence.ids.length)} items, reached from Project:LDR in ${r.fence.depth} steps along IN_PROJECT, DECIDED_IN and FIXES.` },
+    { id: 'region', name: 'Region', text: `The agents’ shared region, ${fmt(d.R)} items, each project drawn as the footprint of its stars, as on Agents.` },
+    { id: 'fence', name: 'Fence', text: `What the shared region’s scope keeps out: ${fmt(r.fence.ids.length)} items, reached from Project:LDR in ${r.fence.depth} steps along IN_PROJECT, DECIDED_IN and FIXES.` },
     { id: 'hubs', name: 'Hubs', text: `Items with more links than the hub cap, the 0.995 quantile of degrees: ${r.hubs.scoped.cap} in the region (${r.hubs.scoped.hubs.length} hubs), ${r.hubs.open.cap} in the store (${r.hubs.open.hubs.length}).` },
-    { id: 'depth', name: 'Depth', text: `Steps out from the seven crew projects the region starts at: the start, one step, two steps.` },
+    { id: 'depth', name: 'Depth', text: `Steps out from the seven projects the region starts at: the start, one step, two steps.` },
     { id: 'tiles', name: 'Tiles', text: `The region packed into ${r.tiles.count} tiles of up to ${r.tiles.items_per_tile} items: ${full} full${part.length ? `, ${part.length === 1 ? 'one' : part.length} of ${part.join(', ')}` : ''}, and one tile for each of the ${hubTiles} hubs. Each star is ringed in its tile’s colour.` },
   ];
 }
@@ -592,7 +597,7 @@ function skyStars(raw) {
   const px = (x1 - x0) * 0.03, py = (y1 - y0) * 0.05;
   SKY.VIEW = { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
   for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `, ${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
-  $('#map-count').textContent = `The crew’s region: ${fmt(SKY.d.R)} of ${fmt(N)} items in world v2`;
+  $('#map-count').textContent = `The agents’ shared region: ${fmt(SKY.d.R)} of ${fmt(N)} items in world v2`;
   buildLayers();
   SKY.panels.forEach(sizeSky);
 }
@@ -646,7 +651,7 @@ const CMP_ORDER = [SKY_SIDES[1], SKY_SIDES[0]];
 
 function panelHtml(s) {
   return `
-    <section class="sky-panel${s.solo ? ' solo' : ''}" data-side="${s.key}" aria-label="${esc(s.solo ? 'The crew’s region' : s.title)}">
+    <section class="sky-panel${s.solo ? ' solo' : ''}" data-side="${s.key}" aria-label="${esc(s.solo ? 'The agents’ shared region' : s.title)}">
       <header class="sky-head">
         <h3 class="sky-title">${esc(s.title)}</h3>
         <p class="sky-sub">${esc(s.sub)}<span class="sky-n"></span></p>
@@ -732,9 +737,9 @@ function describeSky() {
     const to = ans.length ? ` Its answer’s route leads to ${ans.join(', ')}.` : ' No route leads to an answer.';
     st.box.setAttribute('aria-label', st.side.key === 'open'
       ? `${st.side.solo ? 'The whole store. ' : ''}The open link’s walk from ${from} reaches ${fmt(n)} of ${fmt(d.N)} items, ${fmt(p)} of them in the private Leadership project.${to}`
-      : `${st.side.solo ? `The crew’s region, ${fmt(d.R)} items. ` : ''}The scoped link’s walk from ${from} reaches ${fmt(n)} of the region’s ${fmt(d.R)} items and no private item: it stops at the fence around Leadership.${to}`);
+      : `${st.side.solo ? `The agents’ shared region, ${fmt(d.R)} items. ` : ''}The scoped link’s walk from ${from} reaches ${fmt(n)} of the region’s ${fmt(d.R)} items and no private item: it stops at the fence around Leadership.${to}`);
   }
-  $('#sky-note').innerHTML = `Both walks are Edgewise’s own search (<code>connect.reach</code>) from ${esc(from)}, cheapest link first, up to the engine’s cost ceiling of ${fmt(d.ceiling)} and ${d.hops} links. A link costs its type’s base plus a toll for each busy end, and hubs are doors, not hallways: a walk reaches a hub but does not walk on through it. The open link walks all ${fmt(d.N)} items; the scoped link walks the crew’s region of ${fmt(d.R)}. Brief sizes from <code>edgewise compare</code>.`;
+  $('#sky-note').innerHTML = `Both walks are Edgewise’s own search (<code>connect.reach</code>) from ${esc(from)}, cheapest link first, up to the engine’s cost ceiling of ${fmt(d.ceiling)} and ${d.hops} links. A link costs its type’s base plus a toll for each busy end, and hubs are doors, not hallways: a walk reaches a hub but does not walk on through it. The open link walks all ${fmt(d.N)} items; the scoped link walks the agents’ shared region of ${fmt(d.R)}. Brief sizes from <code>edgewise compare</code>.`;
 }
 
 /* ---------------------------------------------------------------- drawing */
@@ -798,7 +803,7 @@ function skyBase(st) {
   const g = st.base.getContext('2d');
   g.fillStyle = C.sky;
   g.fillRect(0, 0, st.w, st.h);
-  if (L.has('region') && d.projects) regionFootprints(st, g);   // footprints, as on Crew
+  if (L.has('region') && d.projects) regionFootprints(st, g);   // footprints, as on Agents
   if (d.projects) { fenceGlow(st); st.areas.push({ lines: openNoFence(st) || [FENCE_LABEL], ...st.glowBox, glow: true }); }
   const tiles = L.has('tiles'), depth = L.has('depth');
   for (let i = 0; i < d.N; i++) {
@@ -836,7 +841,7 @@ function reticle(g, x, y, r, t, col) {
   g.stroke();
 }
 
-// The fence, as Mani asked for it: a faint glow on the sky behind Leadership's own stars, no edge.
+// The fence: a faint glow on the sky behind Leadership's own stars, no edge.
 // Built once per size and cached: a density map of the fenced stars on a coarse grid (a Gaussian per
 // star, plus a wider, weaker one for the halo), so it is brighter where the stars are denser and fades
 // out at the rim; mapped to a faint tint and drawn scaled up with smoothing. Shown with globalAlpha only.
@@ -927,9 +932,9 @@ function fadeFence(on) {
   FENCE.raf = requestAnimationFrame(tick);
 }
 
-// Ask draws a region the way Crew does, as a star chart marks a field. Each crew
+// Ask draws a region the way Agents does, as a star chart marks a field. Each shared
 // project's part of the region becomes a footprint: an isophote of its own stars' density (crewField,
-// crewContour, the Crew helpers), one solid hairline over a faint wash, named above its line as Crew names
+// crewContour, the Agents helpers), one solid hairline over a faint wash, named above its line as Agents names
 // its projects. Traced once per panel size and kept on the panel; every frame after that only draws the
 // cached paths (skyBase builds the still sky once, the animation copies it).
 // Every project's field is laid on the same grid and scaled to its own level; a project keeps a cell only where its field also clears its neighbours' by a margin, so two footprints
@@ -1253,7 +1258,7 @@ function restSky() {
    6. APP SCREENS. Each screen is { title, group, icon, render(main) }. Add one here and it joins the nav.
    ================================================================================================== */
 
-const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'quinn', whyAgent: 'quinn', whyItem: 'Ticket:LDR-13', walk: 'scout',
+const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'claude-code', whyAgent: 'claude-code', whyItem: 'Ticket:LDR-13', walk: 'gemini',
   rcAgent: 'all', rcDecision: 'all', overviewAgent: 'crew', exAgent: 'crew', exNode: 'Ticket:QRY-49', ratchetIssued: {} };
 let screenCanvas = null;   // the current screen's plan, stopped when the screen changes
 
@@ -1308,7 +1313,7 @@ const SCREENS = {
       </div>
       <div class="section">
         <h2 class="h2">What each reader can see, by project</h2>
-        <p class="muted">Counted from the regions stored in the file. Leadership is the owner’s private project: no crew reader has a single item of it.</p>
+        <p class="muted">Counted from the regions stored in the file. Leadership is the owner’s private project: only the open link reads any of it.</p>
         <div class="scroll"><table class="table matrix">
           <thead><tr><th>Project</th>${ids.map((id) => `<th class="r">${esc(agentName(id))}</th>`).join('')}</tr></thead>
           <tbody>${rows.map((key) => {
@@ -1402,7 +1407,7 @@ const SCREENS = {
     const n = world.byId.get(ui.whyItem);
     const rule = world.scopes[ag.scope].rule;
     main.innerHTML = head('Why not', 'Why a reader cannot see an item: the first rule of its scope that keeps the item out, the path that shows it, and the statement that checks it.',
-      `<label class="field"><span>Reader</span><select class="select" id="why-agent">${agentOptions(['crew', 'mira', 'quinn', 'scout'], ag.id)}</select></label>
+      `<label class="field"><span>Reader</span><select class="select" id="why-agent">${agentOptions(['crew', 'chatgpt', 'claude-code', 'gemini'], ag.id)}</select></label>
        <label class="field"><span>Item</span><select class="select" id="why-item">${PICKS.map((p) => `<option${p === ui.whyItem ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`) + `
       <div class="cols-side">
         <div class="card">
@@ -1431,7 +1436,7 @@ const SCREENS = {
       const r = sc.rule, reg = r.region || {}, ex = reg.exclude, lim = r.limits || {};
       return `<article class="card">
         <div class="grant-head"><h2 class="h2">${esc(a.name)}</h2><span class="chip chip-scoped">${fmt(regionSize(a.id))} items</span></div>
-        <p>${esc(r.description || a.note || '')}</p>
+        <p>${esc(a.about || r.description || a.note || '')}</p>
         <dl class="facts">
           <dt>Starts at</dt><dd>${(reg.start || []).map((s) => `<span class="chip">${esc(s)}</span>`).join(' ')}</dd>
           <dt>Goes</dt><dd>${reg.depth} link${reg.depth === 1 ? '' : 's'} deep</dd>
@@ -1465,16 +1470,16 @@ const SCREENS = {
       const cs = calls(ag);
       const seen = new Set(cs.flatMap((c) => (c.args && c.args.nodes) || []));
       const denied = cs.filter((c) => c.decision === 'DENY').length;
-      return `<button class="walk-pick" type="button" data-walk="${esc(ag)}" aria-pressed="${ag === ui.walk}"><b>${esc(ag)}</b><span class="num">${cs.length} calls</span><span>${seen.size} items shown${denied ? `, <span style="color:var(--private)">${denied} refused</span>` : ''}</span><span class="hash">${esc(cs[0]?.args?.session_id || '')}</span></button>`;
+      return `<button class="walk-pick" type="button" data-walk="${esc(ag)}" aria-pressed="${ag === ui.walk}"><b>${esc(agentName(ag))}</b><span class="num">${cs.length} calls</span><span>${seen.size} items shown${denied ? `, <span style="color:var(--private)">${denied} refused</span>` : ''}</span><span class="hash">${esc(cs[0]?.args?.session_id || '')}</span></button>`;
     };
     const steps = calls(ui.walk);
     const t = (s) => new Date(s * 1000).toISOString().slice(11, 19);
     const filtered = rc.filter((r) => (ui.rcAgent === 'all' || r.agent === ui.rcAgent) && (ui.rcDecision === 'all' || r.decision === ui.rcDecision));
-    main.innerHTML = head('Walks and receipts', 'What each agent asked and what it was shown, from the hash-chained audit log. These are the crew example’s scripted calls: real calls through the real gate, chosen in advance, no model.') + `
+    main.innerHTML = head('Walks and receipts', 'What each agent asked and what it was shown, from the hash-chained audit log. These are the org chart example’s scripted calls: real calls through the real gate, chosen in advance, no model.') + `
       <div class="cols-side cols-walk">
         <div class="walk-list">${agents.map(walkCard).join('')}</div>
         <div class="card card-flat">
-          <h2 class="h2">${esc(ui.walk)}’s walk</h2>
+          <h2 class="h2">${esc(agentName(ui.walk))}’s walk</h2>
           <div class="trace">${steps.map((c, i) => {
             const a = c.args || {};
             const denied = c.decision === 'DENY';
@@ -1490,14 +1495,14 @@ const SCREENS = {
       <div class="section">
         <div class="screen-head" style="margin-bottom:14px"><div><h2 class="h2">The audit log</h2><p class="muted" style="margin-top:6px">One receipt per decision. Each names the hash of the one before it.</p></div>
           <div class="screen-tools">
-            <label class="field"><span>Agent</span><select class="select" id="rc-agent"><option value="all">All agents</option>${agents.map((a) => `<option${a === ui.rcAgent ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
+            <label class="field"><span>Agent</span><select class="select" id="rc-agent"><option value="all">All agents</option>${agents.map((a) => `<option value="${esc(a)}"${a === ui.rcAgent ? ' selected' : ''}>${esc(agentName(a))}</option>`).join('')}</select></label>
             <label class="field"><span>Decision</span><select class="select" id="rc-dec">${['all', 'ALLOW', 'RESULT', 'DENY'].map((d) => `<option value="${d}"${d === ui.rcDecision ? ' selected' : ''}>${d === 'all' ? 'All decisions' : d}</option>`).join('')}</select></label>
             <button class="btn" id="rc-verify" type="button">Check the chain</button>
           </div></div>
         <p class="verify-out" id="rc-out" aria-live="polite"></p>
         <div class="scroll"><table class="table">
           <thead><tr><th>#</th><th>Time, UTC</th><th>Agent</th><th>Tool</th><th>Decision</th><th class="r">Items</th><th>Hash</th><th>Before it</th></tr></thead>
-          <tbody>${filtered.map((r) => `<tr${r.decision === 'DENY' ? ' style="background:var(--private-soft)"' : ''}><td class="num">${rc.indexOf(r) + 1}</td><td class="num">${t(r.timestamp)}</td><td>${esc(r.agent)}</td><td><code>${esc(r.tool_name)}</code></td>
+          <tbody>${filtered.map((r) => `<tr${r.decision === 'DENY' ? ' style="background:var(--private-soft)"' : ''}><td class="num">${rc.indexOf(r) + 1}</td><td class="num">${t(r.timestamp)}</td><td>${esc(agentName(r.agent))}</td><td><code>${esc(r.tool_name)}</code></td>
             <td>${r.decision === 'DENY' ? '<span class="tag-private">DENY</span>' : esc(r.decision)}</td><td class="r">${r.args && typeof r.args === 'object' ? fmt(r.args.items || 0) : ''}</td>
             <td class="hash">${esc(r.entry_hash.slice(0, 10))}</td><td class="hash">${esc(r.prev_hash.slice(0, 10))}</td></tr>`).join('')}</tbody>
         </table></div>
@@ -1514,26 +1519,26 @@ const SCREENS = {
     });
   } },
 
-  crew: { title: 'Crew Org Chart', group: 'Crew', icon: 'crew', render(main) {
+  org: { title: 'Org chart', group: 'Agents', icon: 'crew', render(main) {
     const role = (id) => {
       const a = AGENTS.find((x) => x.id === id);
       return `<div class="card" style="max-width:300px;width:100%">
         <div class="grant-head"><h3 class="h2" style="font-size:28px">${esc(a.name)}</h3><span class="chip chip-scoped">${fmt(regionSize(id))} items</span></div>
-        <p class="muted" style="font-size:14px">${esc(a.role)}${a.reports ? ', reports to ' + esc(a.reports) : ''}</p>
+        <p class="muted" style="font-size:14px">${esc(a.role)}${a.reports ? ', reports to ' + esc(agentName(a.reports)) : ''}</p>
         <div class="links-list">${a.tools.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
         <p class="faint" style="font-size:13px">Grant active, expires ${esc(a.expires)}</p></div>`;
     };
     const check = (k, [text, ok]) => `<div class="check"><span class="muted">${k}</span><b class="${ok ? 'allow' : 'deny'}">${esc(text)}</b></div>`;
-    main.innerHTML = head('Crew Org Chart', 'A crew of three, imported from its CrewAI files onto world v2. Every permission on the chart is read from what is enforced, never from the crew’s own config. The org chart describes; the gate enforces.') + `
+    main.innerHTML = head('Org chart', 'Three agents, ChatGPT, Claude Code and Gemini, imported from their CrewAI files onto world v2. Every permission on the chart is read from what is enforced, never from the agents’ own config. The org chart describes; the gate enforces.') + `
       <div class="card card-flat" style="justify-items:center;gap:0;padding:26px 16px">
-        ${role('mira')}
+        ${role('chatgpt')}
         <svg width="100%" height="44" viewBox="0 0 400 44" preserveAspectRatio="none" aria-hidden="true" style="max-width:640px"><path d="M200 0V20M100 44V20H300V44" fill="none" stroke="var(--line-3)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-        <div class="cols-2" style="width:100%;max-width:640px;justify-items:center;gap:16px">${role('quinn')}${role('scout')}</div>
-        <p class="faint" style="font-size:13px;margin-top:16px">REPORTS_TO and SUPERVISES describe the crew. MAY_USE_TOOL and MAY_READ_DATA come from each grant.</p>
+        <div class="cols-2" style="width:100%;max-width:640px;justify-items:center;gap:16px">${role('claude-code')}${role('gemini')}</div>
+        <p class="faint" style="font-size:13px;margin-top:16px">REPORTS_TO and SUPERVISES describe the team. MAY_USE_TOOL and MAY_READ_DATA come from each grant.</p>
       </div>
       <div class="section q-list">
         <div class="q"><span class="q-num">1. Who can read it?</span>
-          <p><code>edgewise crew who-can-read Decision:D-527</code>: <strong>1 of 3 roles can read it.</strong> Cannot read it: quinn, scout.</p>
+          <p><code>edgewise crew who-can-read Decision:D-527</code>: <strong>1 of 3 roles can read it.</strong> Cannot read it: Claude Code, Gemini.</p>
           ${pathHtml('Project:TLY <-IN_PROJECT- Ticket:TLY-155 <-DECIDED_IN- Decision:D-527', { target: 'Decision:D-527' })}
           <p class="muted">And the private project: <code>crew who-can-read LDR</code> answers that of its 240 items, no role reads any.</p>
         </div>
@@ -1548,20 +1553,20 @@ const SCREENS = {
       </div>`;
   } },
 
-  ledger: { title: 'Ledger', group: 'Crew', icon: 'ledger', render(main) {
+  ledger: { title: 'Ledger', group: 'Agents', icon: 'ledger', render(main) {
     main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. What each role used, set against what it was allowed, the last 30 days.') + `
       <div class="scroll"><table class="table">
         <thead><tr><th>Role</th><th class="r">Questions</th><th class="r">Calls</th><th class="r">Refused</th><th style="min-width:200px">Items seen, of its region</th><th class="r">Tools</th><th class="r">Kinds</th><th class="r">Links</th></tr></thead>
-        <tbody>${DRIFT.map((d) => `<tr><td><strong>${d.role}</strong></td><td class="r">${d.questions}</td><td class="r">${d.calls}</td><td class="r"${d.denied ? ' style="color:var(--private)"' : ''}>${d.denied}</td>
+        <tbody>${DRIFT.map((d) => `<tr><td><strong>${esc(agentName(d.role))}</strong></td><td class="r">${d.questions}</td><td class="r">${d.calls}</td><td class="r"${d.denied ? ' style="color:var(--private)"' : ''}>${d.denied}</td>
           <td><div style="display:grid;gap:5px"><span class="num">${d.seen} of ${fmt(d.region)}</span><div class="bar"><i style="width:${Math.max(1.5, pct(d.seen, d.region))}%"></i></div></div></td>
           <td class="r">${d.tools[0]} of ${d.tools[1]}</td><td class="r">${d.labels[0]} of ${d.labels[1]}</td><td class="r">${d.links[0]} of ${d.links[1]}</td></tr>`).join('')}</tbody>
       </table></div>
       <div class="section cols-2">
-        <div><h2 class="h2">Granted, never used</h2><ul style="display:grid;gap:10px;margin-top:14px">${DRIFT.map((d) => `<li><strong>${d.role}</strong>: <span class="muted">${esc(d.never)}</span></li>`).join('')}</ul>
-          <h2 class="h2" style="margin-top:28px">Refused by the gate</h2><p style="margin-top:10px"><strong>scout</strong>: 1 call to <code>walk</code>, outside its grant.</p></div>
+        <div><h2 class="h2">Granted, never used</h2><ul style="display:grid;gap:10px;margin-top:14px">${DRIFT.map((d) => `<li><strong>${esc(agentName(d.role))}</strong>: <span class="muted">${esc(d.never)}</span></li>`).join('')}</ul>
+          <h2 class="h2" style="margin-top:28px">Refused by the gate</h2><p style="margin-top:10px"><strong>Gemini</strong>: 1 call to <code>walk</code>, outside its grant.</p></div>
         <div><h2 class="h2">What the ledger holds</h2>
           <div class="cols-2" style="margin-top:14px;gap:20px">
-            <dl class="holds">${LEDGER_NODES.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>
+            <dl class="holds">${LEDGER_NODES.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
             <dl class="holds">${LEDGER_LINKS.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
           </div>
           <p class="muted" style="margin-top:12px;font-size:14px">Org nodes and chain nodes never link: the ledger’s check fails if they do.</p></div>
@@ -1571,19 +1576,19 @@ const SCREENS = {
       </div>`;
   } },
 
-  ratchet: { title: 'Ratchet', group: 'Crew', icon: 'ratchet', render(main) {
+  ratchet: { title: 'Ratchet', group: 'Agents', icon: 'ratchet', render(main) {
     main.innerHTML = head('Ratchet', 'Narrow a grant to what the agent used. The ratchet reads the receipts, keeps every link and start point the agent needed, and offers the narrower grant. Grants only ever narrow.') + `
       <div class="cols-3">${RATCHET.map((r) => {
         const issued = ui.ratchetIssued[r.role];
         const same = r.now === r.next;
         return `<article class="card rat" data-role="${r.role}">
-          <div class="grant-head"><h2 class="h2">${r.role}</h2><span class="muted" style="font-size:13.5px">${esc(AGENTS.find((a) => a.id === r.role).role)}</span></div>
+          <div class="grant-head"><h2 class="h2">${esc(agentName(r.role))}</h2><span class="muted" style="font-size:13.5px">${esc(AGENTS.find((a) => a.id === r.role).role)}</span></div>
           <div class="rat-bars">
             <div class="rat-bar"><span class="muted">Now</span><div class="bar is-open"><i style="width:${pct(r.now, 1055)}%"></i></div><span class="r">${fmt(r.now)}</span></div>
             <div class="rat-bar"><span class="muted">Narrower</span><div class="bar"><i style="width:${pct(r.next, 1055)}%"></i></div><span class="r">${fmt(r.next)}</span></div>
           </div>
           <ul>${r.changes.map(([k, t]) => `<li><em class="${k}">${k}</em><span>${esc(t)}</span></li>`).join('')}</ul>
-          ${same ? '' : issued === 'ask' ? `<div class="confirm"><p>Issue this narrower grant to ${r.role}? The current one stops working.</p><div class="hero-actions"><button class="btn btn-primary btn-small" data-act="yes">Issue it</button><button class="btn btn-small" data-act="no">Cancel</button></div></div>`
+          ${same ? '' : issued === 'ask' ? `<div class="confirm"><p>Issue this narrower grant to ${esc(agentName(r.role))}? The current one stops working.</p><div class="hero-actions"><button class="btn btn-primary btn-small" data-act="yes">Issue it</button><button class="btn btn-small" data-act="no">Cancel</button></div></div>`
             : issued === 'yes' ? `<p class="verify-out ok">${icon('yes').replace('<svg', '<svg width="18" height="18"')} Issued as a Ratchet attenuation. The old grant is refused from now on.</p>`
             : `<button class="btn btn-small" data-act="ask" type="button">Issue the narrower grant</button>`}
         </article>`;
@@ -1598,7 +1603,7 @@ const SCREENS = {
           </div></div>
         <div class="card card-flat"><h3 class="h3">Weaker than it looks</h3><p style="font-size:14.5px">Learned from 30 and replayed on the other 30, 24 come back the same, 4 to 5 calls are refused and 6 lose a needed item. <a href="${SRC.ratchet}">Source</a></p></div>
       </div>
-      <p class="faint" style="margin-top:28px;font-size:13px">Figures above the bench are from the crew example’s receipts (edgewise ratchet --since 30d). Issuing here is a design state: nothing is sent.</p>`;
+      <p class="faint" style="margin-top:28px;font-size:13px">Figures above the bench are from the org chart example’s receipts (edgewise ratchet --since 30d). Issuing here is a design state: nothing is sent.</p>`;
     $$('.rat', main).forEach((card) => card.addEventListener('click', (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
@@ -1700,7 +1705,7 @@ const SCREENS = {
 
   settings: { title: 'Settings and connections', group: 'Setup', icon: 'settings', render(main) {
     const links = [
-      { name: 'edgewise-scoped', url: 'http://127.0.0.1:7470/mcp/scoped', what: 'The crew’s region: 3,708 items, never Leadership.', cls: 'chip-scoped' },
+      { name: 'edgewise-scoped', url: 'http://127.0.0.1:7470/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership.', cls: 'chip-scoped' },
       { name: 'edgewise-open', url: 'http://127.0.0.1:7470/mcp/open', what: 'The whole world: 3,949 items, Leadership included.', cls: 'chip-open' },
     ];
     main.innerHTML = head('Settings and connections', 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
@@ -2198,7 +2203,7 @@ function landGen(st, [L, T, R, B]) {
     while (lo < hi) { const m = (lo + hi) >> 1; if (out[m] < d) lo = m + 1; else hi = m; }
     return out.length > 1 ? lo / (out.length - 1) : 0;
   };
-  // One pace from the first link to the last, as Mani asked: on that pace the first constellation, drawn
+  // One pace from the first link to the last: on that pace the first constellation, drawn
   // alone, crawled at about half the rate of the sets after it (a wait after its hub's burst, then its
   // leaves trickling in). Its share of the links now goes at the rate the rest of the sky keeps, in seconds
   // per share of the links, and everything after it keeps its own rhythm, just as much earlier (lead).
@@ -2470,7 +2475,7 @@ function answerHtml(s) {
       <ul>${s.map.scoped.answers.map(li).join('')}</ul>` : ''}
     </div>
     <div class="cites"><span class="cite-label">From</span>${lines.map((c) => `<span class="cite">${esc(c)}</span>`).join('')}</div>
-    <p class="msg-foot"><span>Brief: <b>${b.items} item${b.items === 1 ? '' : 's'}</b></span><span><b class="zero">${b.priv} private</b></span><span><b>~${b.tokens} tokens</b></span><span>from the crew’s region</span></p>${asked}${relateRanHtml()}`;
+    <p class="msg-foot"><span>Brief: <b>${b.items} item${b.items === 1 ? '' : 's'}</b></span><span><b class="zero">${b.priv} private</b></span><span><b>~${b.tokens} tokens</b></span><span>from the shared region</span></p>${asked}${relateRanHtml()}`;
 }
 
 
@@ -2519,7 +2524,7 @@ function showHow(how, entering) {
   const b = $('#how-toggle');
   b.setAttribute('aria-pressed', String(how));
   b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
-  $('#stage-title').textContent = how ? 'With and without Edgewise' : 'The crew’s region';
+  $('#stage-title').textContent = how ? 'With and without Edgewise' : 'The agents’ shared region';
   if (how && entering) {
     // nothing asked yet: Compare plays the run it holds (the first suggestion's, or the last one asked),
     // and the map goes back to its stars when Compare is left
@@ -2627,7 +2632,7 @@ function renderSettings(stay) {
         <div class="links">
           <div class="link-card is-scoped">
             <h3>edgewise-scoped <span class="chip chip-scoped">give this to agents</span></h3>
-            <p>The crew’s region, ${size('v2-crew')} items. Never Leadership.</p>
+            <p>The agents’ shared region, ${size('v2-crew')} items. Never Leadership.</p>
             ${copyField(DEMO.base + '/mcp/scoped')}
           </div>
           <div class="link-card">
@@ -2671,10 +2676,10 @@ function renderSettings(stay) {
           <tbody>
             <tr><td><strong>demo-scoped</strong><div class="muted">the scoped link</div></td><td><code>v2-crew</code></td><td class="r">${size('v2-crew')}</td><td>${tools(AGENTS[1].tools)}</td><td><code>/mcp/scoped</code></td></tr>
             <tr><td><strong>demo</strong><div class="muted">the open link</div></td><td><code>v2-open</code>, the whole world</td><td class="r">${ready ? fmt(world.nodes.length) : '…'}</td><td>${tools(AGENTS[0].tools)}</td><td><code>/mcp/open</code></td></tr>
-            ${people.map((a) => `<tr><td><strong>${esc(a.name)}</strong><div class="muted">${esc(a.role)}${a.reports ? `, reports to ${esc(a.reports)}` : ''}</div></td><td><code>${esc(a.scope)}</code></td><td class="r">${size(a.scope)}</td><td>${tools(a.tools)}</td><td>expires ${esc(a.expires)}</td></tr>`).join('')}
+            ${people.map((a) => `<tr><td><strong>${esc(a.name)}</strong><div class="muted">${esc(a.role)}${a.reports ? `, reports to ${esc(agentName(a.reports))}` : ''}</div></td><td><code>${esc(a.scope)}</code></td><td class="r">${size(a.scope)}</td><td>${tools(a.tools)}</td><td>expires ${esc(a.expires)}</td></tr>`).join('')}
           </tbody>
         </table></div>
-        <p class="muted" style="font-size:13.5px">The crew’s three agents come from the crew example’s import (<code>examples/crew-org-chart</code>).</p>
+        <p class="muted" style="font-size:13.5px">ChatGPT, Claude Code and Gemini are the agents of the org chart example (<code>examples/crew-org-chart</code>), each on its own grant. All three regions sit inside the scoped link’s.</p>
       </section>
 
       <section class="set-card" id="set-store" aria-labelledby="set-store-h">
@@ -2720,7 +2725,7 @@ document.addEventListener('click', (e) => {
 
 /* ==================================================================================================
    9b. HOW IT WORKS (#how): the reading page. The words are in the markup. Here: the field stars, the
-   video (VIDEO_URL, at the top of this file), and the figure of the crew's region.
+   video (VIDEO_URL, at the top of this file), and the figure of the agents' shared region.
    ================================================================================================== */
 
 // The video: a YouTube or Loom link becomes their player, a video file a <video>; anything else, or
@@ -2840,8 +2845,8 @@ function readFig() {
   const under = (q) => { let n = 0; for (let i = 0; i < d.N; i++) if (d.inRegion[i] && st.X[i] >= q.x && st.X[i] <= q.x + q.w && st.Y[i] >= q.y && st.Y[i] <= q.y + q.h) n++; return n; };
   const spot = cands.find((c) => { const q = skyLabel(st, g, READ_FENCE, [c], '', 500, true, true); return q && under(q) <= 2; });
   if (spot) skyLabel(st, g, READ_FENCE, [spot], rgba(C.priv, 0.72), 500, true);
-  box.setAttribute('aria-label', `World v2 as a night sky: the crew’s region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
-  $('#read-cap').innerHTML = `World v2. Lit, <span class="tone-region">the crew’s region</span>: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
+  box.setAttribute('aria-label', `World v2 as a night sky: the agents’ shared region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
+  $('#read-cap').innerHTML = `World v2. Lit, <span class="tone-region">the agents’ shared region</span>: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
 }
 
 function buildRead() {
@@ -2911,25 +2916,25 @@ function buildCrawl() {
   btn.addEventListener('click', () => { startCrawl(); label(); });
 }
 
-/* Crew ==========================================================================================
-   Crew (#crew): granted against used, on the sky. Everything is read from data/world.json: each
-   agent's region (stored), the receipts of the crew example (what each agent was shown), and the
-   narrower region, worked out here from the narrower scope the ratchet proposes (README, "Granted
-   against used": quinn 958 to 416, mira 1,055 to 347). The page checks its own count against those
+/* Agents ========================================================================================
+   Agents (#agents; #crew, the old address, still lands here): granted against used, on the sky.
+   Everything is read from data/world.json: each agent's region (stored), the receipts of the org chart
+   example (what each agent was shown), and the narrower region, worked out here from the narrower scope
+   the ratchet proposes (README, "Granted against used": Claude Code 832 to 416, ChatGPT 1,055 to 347). The page checks its own count against those
    numbers before it shows one.
    ================================================================================================== */
 
 // The ratchet's narrower scopes (README: edgewise ratchet --since 30d), as region rules.
 const NARROWER = {
-  quinn: { starts: ['Project:QRY'], depth: 2, rels: { IN_PROJECT: 'in', FIXES: 'in' }, labels: ['Project', 'Ticket', 'Commit'], expect: 416,
-    changes: 'Drop the label Decision, stop following DECIDED_IN and DUPLICATES, start only from Exports and reports.' },
-  mira: { starts: ['Project:TLY'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', CITES: 'out' }, labels: ['Project', 'Ticket', 'Decision', 'Doc'], expect: 347,
+  'claude-code': { starts: ['Project:QRY'], depth: 2, rels: { IN_PROJECT: 'in', FIXES: 'in' }, labels: ['Project', 'Ticket', 'Commit'], expect: 416,
+    changes: 'Stop following DUPLICATES and start only from Exports and reports.' },
+  chatgpt: { starts: ['Project:TLY'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', CITES: 'out' }, labels: ['Project', 'Ticket', 'Decision', 'Doc'], expect: 347,
     changes: 'Stop following SUPERSEDES, start only from Billing, depth 3 to 2.' },
 };
 const EXCLUDE = { starts: ['Project:LDR'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', FIXES: 'in' } };
 const DRIFT_CYPHER = "MATCH (r:Role)-[:MAY_USE_TOOL]->(t:Tool)\nWHERE NOT EXISTS {\n  MATCH (w:Walk {agent: r.agent})-[:STEP]->(:Step {tool: t.name})\n  WHERE w.grant IN r.tokens }\nRETURN r.name AS role, collect(t.name) AS granted_never_called";
 
-const CREW = { agent: 'quinn', p: 0, from: 0, to: 0, t0: 0, raf: 0, st: null, built: false, cache: {} };
+const CREW = { agent: 'claude-code', p: 0, from: 0, to: 0, t0: 0, raf: 0, st: null, built: false, cache: {} };
 
 const CREW_VIEW = `
 <div class="frame ask-view crew-view" id="view-crew" data-view="crew" hidden>
@@ -2938,7 +2943,7 @@ const CREW_VIEW = `
       <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
       <nav class="site-nav" aria-label="Site">
         <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#crew" data-nav="crew">Crew</a>
+        <a href="#agents" data-nav="crew">Agents</a>
         <a href="#how" data-nav="how">How it works</a>
         <a href="#settings" data-nav="settings">Connect</a>
       </nav>
@@ -2955,7 +2960,7 @@ const CREW_VIEW = `
       </section>
       <section class="stage sky crew-stage" aria-label="The agent's region on the sky">
         <div class="stage-bar">
-          <h2 class="stage-title" id="crew-stage-title">quinn’s region</h2>
+          <h2 class="stage-title" id="crew-stage-title">Claude Code’s region</h2>
           <div class="sky-tools crew-tools"><div class="crew-agents" id="crew-agents"></div></div>
         </div>
         <div class="stage-map crew-map">
@@ -2970,10 +2975,10 @@ const CREW_VIEW = `
   </div>
 </div>`;
 
-// Put the Crew link after Ask in every site nav, and the view before Settings.
+// Put the Agents link after Ask in every site nav, and the view before Settings.
 function crewMount() {
   for (const a of $$('nav.site-nav a[href="#ask"]')) {
-    a.insertAdjacentHTML('afterend', a.dataset.nav ? '<a href="#crew" data-nav="crew">Crew</a>' : '<a class="hide-s" href="#crew">Crew</a>');
+    a.insertAdjacentHTML('afterend', a.dataset.nav ? '<a href="#agents" data-nav="crew">Agents</a>' : '<a class="hide-s" href="#agents">Agents</a>');
   }
   $('#view-settings').insertAdjacentHTML('beforebegin', CREW_VIEW.trim());
 }
@@ -3053,7 +3058,7 @@ function crewHtml(agent) {
         : 'The grant already matches what it used.'}</p>
     </div>
     <details class="more crew-cypher"><summary>One Cypher statement on the ledger</summary><div class="code">${esc(DRIFT_CYPHER)}</div></details>
-    <p class="crew-foot">From the crew example’s receipts: real calls through the real gate, scripted, no model. The narrower region is worked out here from the ratchet’s narrower scope and matches <code>edgewise ratchet</code>. Nothing is issued from this page.</p>`;
+    <p class="crew-foot">From the org chart example’s receipts: real calls through the real gate, scripted, no model. The narrower region is worked out here from the ratchet’s narrower scope and matches <code>edgewise ratchet</code>. Nothing is issued from this page.</p>`;
 }
 
 function crewSize() {
@@ -3122,7 +3127,7 @@ function crewPaint() {
   labels.sort((a, b) => a[0] - b[0]).forEach(([, t, x, y, col]) => skyLabel(st, g, t, [[x + 10, y + 4, 'left'], [x - 10, y + 4, 'right'], [x, y - 11, 'center'], [x, y + 19, 'center']], col, 600, true));
   areaLabels(st, g);
   const size = c.narrow ? Math.round(c.region.size - (c.region.size - c.narrow.size) * p) : c.region.size;
-  $('#crew-count').textContent = `${CREW.agent}’s region, ${fmt(size)} of ${fmt(d.N)} items`;
+  $('#crew-count').textContent = `${agentName(CREW.agent)}’s region, ${fmt(size)} of ${fmt(d.N)} items`;
   const big = $('[data-crew=granted]');
   if (big && CREW.t0) big.textContent = fmt(size);
 }
@@ -3276,14 +3281,14 @@ function renderCrewSide() {
   if (back) back.addEventListener('click', () => { back.disabled = true; CREW.to = 0; renderCrewSide(); crewAnimate(0); });
 }
 
-/* The agents as a row of names at the top of Crew, three in view, click to
+/* The agents as a row of names at the top of Agents, three in view, click to
    switch. With more agents than that, an arrow at the row's end opens a menu of the rest; the one picked
    becomes active and takes the row's last place. The row is a tablist (arrow keys, Home and End move and
    pick), the arrow a menu button (arrow keys, Escape). Names and roles are AGENTS', in the old dropdown's
    order. */
 const CREW_ROW = { max: 3, row: null };
 function crewAgentList() {
-  return ['quinn', 'mira', 'scout'].map((id) => AGENTS.find((a) => a.id === id)).filter(Boolean);
+  return ['claude-code', 'chatgpt', 'gemini'].map((id) => AGENTS.find((a) => a.id === id)).filter(Boolean);
 }
 function crewRowBoot() {
   CREW_ROW.row = crewAgentList().slice(0, CREW_ROW.max).map((a) => a.id);
@@ -3360,7 +3365,7 @@ function crewPick(id, focus) {
   if (id !== CREW.agent) {
     cancelAnimationFrame(CREW.raf);
     CREW.agent = id; CREW.p = 0; CREW.to = 0; CREW.t0 = 0;
-    $('#crew-stage-title').textContent = `${CREW.agent}’s region`;
+    $('#crew-stage-title').textContent = `${agentName(CREW.agent)}’s region`;
     renderCrewSide(); crewPaint();
   }
   if (fresh) crewRowBuild(); else { crewRowSync(); crewInk(true); }
@@ -3398,7 +3403,7 @@ function relateRanHtml() {
     <summary>How Relate answered it</summary>
     <ol class="ran-steps">
       <li><div><b>The grant.</b> Before any read, Ratchet checks that the scoped link’s grant covers <code>brief</code>. It does, and the call leaves a receipt.</div></li>
-      <li><div><b>The region, inside Relate.</b> The crew’s region is stored in the same <code>.rl</code> file as the graph. Every read is a Cypher template joined to it:
+      <li><div><b>The region, inside Relate.</b> The agents’ shared region is stored in the same <code>.rl</code> file as the graph. Every read is a Cypher template joined to it:
         <div class="code ran-code"><span class="k">MATCH</span> (:EwRegion {id: $rid})-[:SEES]->(n:${esc(lab)})
 <span class="k">RETURN</span> n._id <span class="k">AS</span> id, n {.key, .title} <span class="k">AS</span> props</div>
         <span class="ran-note"><code>$rid</code> is <code>${esc(r ? r.id : 'v2-crew')}</code>: ${r ? fmt(r.set.size) : '3,708'} items. Leadership is not one of them.</span></div></li>
@@ -3410,8 +3415,9 @@ function relateRanHtml() {
 
 /* ==================================================================================================
    10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings (and
-   #settings/<card>, which opens Connect on that card: #settings/try is Try it yourself), #app/<screen>
-   (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
+   #settings/<card>, which opens Connect on that card: #settings/try is Try it yourself), #agents, #app/<screen>
+   (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare;
+   #crew opens #agents and #app/crew opens #app/org.
    ================================================================================================== */
 
 const route = { view: 'home', screen: 'overview', compare: false };
@@ -3419,10 +3425,12 @@ function go() {
   if (moveGo()) return;
   let h = location.hash.replace(/^#/, '');
   if (h === 'compare' || h === 'ask/how') { history.replaceState(null, '', '#ask/compare'); h = 'ask/compare'; }
+  const moved = new Map([['crew', 'agents'], ['app/crew', 'app/org'], ['app-crew', 'app/org']]).get(h);
+  if (moved) { history.replaceState(null, '', '#' + moved); h = moved; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
   const was = route.view, wasCompare = route.compare;
   route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home';
-  if (h === 'crew') route.view = 'crew';
+  if (h === 'agents') route.view = 'crew';
   route.compare = h === 'ask/compare';
   if (route.view !== 'ask') liveStop();
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
@@ -4127,7 +4135,7 @@ function livePanesBuild(run) {
     if (st.side.solo) continue;
     const el = st.el.querySelector('.cr');
     el.innerHTML = `
-        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(st.side.key === 'open' ? 'Relate’s own MCP server, the whole store' : 'Edgewise, the crew’s scoped link')}</p></header>
+        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(st.side.key === 'open' ? 'Relate’s own MCP server, the whole store' : 'Edgewise, the agents’ shared link')}</p></header>
         <div class="cr-track" aria-hidden="true">
           <div class="cr-bar"><span class="cr-segs lit"></span><span class="cr-segs"><i class="seg k-run"></i></span></div>
           <i class="cr-play"></i>
@@ -4164,7 +4172,7 @@ function livePanes(run, S) {
   if (q.textContent !== qText) q.textContent = qText;
   const labHtml = run.phase === 'check'
     ? '<span class="msg-wait"><i><b></b></i>Asking the live runner whether it can take this question</span>'
-    : `<span class="dot-live" aria-hidden="true"></span><b>Live run</b> on <code>${esc(run.model)}</code>, in real time: two fresh Claude Code sessions, asked just now.${run.replay ? ' Played again as it happened.' : ''}`;
+    : `<span class="dot-live" aria-hidden="true"></span><b>Live run</b> on <code>${esc(run.model)}</code>, in real time: two fresh Claude Code sessions, asked just now: one on Relate’s own MCP server, one on the agents’ shared link.${run.replay ? ' Played again as it happened.' : ''}`;
   if (lab.dataset.h !== labHtml) { lab.dataset.h = labHtml; lab.innerHTML = labHtml; }
   const sc = liveScale(Math.max(S.open.clock, S.scoped.clock)), pct = (x) => `${(100 * Math.min(1, x / sc.max)).toFixed(3)}%`;
   for (const st of SKY.panels) {
@@ -4239,7 +4247,7 @@ function liveTyped(text, li) {
       if (CHAT.pending === li) CHAT.pending = null;
       li.classList.remove('msg-miss');
       li.innerHTML = `${askWho('Edgewise', ', live')}
-        <div class="msg-body"><p>That one was not recorded, so it is running live: two fresh Claude Code sessions, one with Edgewise and one without, side by side in Compare.</p></div>
+        <div class="msg-body"><p>That one was not recorded, so it is running live: two fresh Claude Code sessions, one with Edgewise on the agents’ shared link and one without, side by side in Compare.</p></div>
         <div class="live-answer"></div>
         <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Watch it in Compare</a></p>`;
       if (route.compare) liveCompare(text);
@@ -4502,7 +4510,7 @@ function writeSettle() {
    as a shared element. A plain swap where View Transitions are missing or
    motion is reduced, and never on the first paint. Hook: the first line of go(). */
 const MOVE = { routed: false, inside: false };
-const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home'; };
+const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'agents' || h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home'; };
 function moveGo() {
   if (MOVE.inside) return false;
   const first = !MOVE.routed;
@@ -4607,7 +4615,7 @@ function askSend(text) {
   const run = askRunOf(text);
   $('#chat-empty').hidden = true;
   const log = $('#chat-log');
-  const wait = run ? 'Searching the crew’s region' : 'Checking the recorded runs';
+  const wait = run ? 'Searching the shared region' : 'Checking the recorded runs';
   log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(text).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</li><li class="msg-a">${askWho()}<div class="msg-body"><span class="msg-wait"><i><b></b></i>${wait}</span></div></li>`);
   CHAT.pending = log.lastElementChild;
   CHAT.kind = run ? 'run' : null;
@@ -4640,7 +4648,7 @@ function askNew() {
 
 function askBuild() {
   const empty = $('#chat-empty');
-  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the crew’s region with a few linked lines, and the sky shows where they came from.';
+  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the sky shows where they came from.';
   empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
   $('.chat-note').textContent = liveOn()
     ? 'Plays back runs recorded from the engine. Anything else runs live when the live runner is free, or gets the exact command to ask it yourself.'
@@ -5017,7 +5025,7 @@ function askNight() {
 }
 
 /* One light. Field stars get their colour temperature (mostly white, some blue-white, a few
-   warm, a rare orange), and at rest the crew's region is drawn as constellations, as How it works draws it. */
+   warm, a rare orange), and at rest the agents' shared region is drawn as constellations, as How it works draws it. */
 function starTint(u) {
   return ['rgb(232,235,244)', 'rgb(188,206,255)', 'rgb(255,226,190)', 'rgb(255,186,132)'][u < 0.6 ? 0 : u < 0.84 ? 1 : u < 0.96 ? 2 : 3];
 }
@@ -5193,7 +5201,7 @@ function askWithoutEnd() {
   if (CHAT.kind === 'without') CHAT.kind = null;
   soloSide(SKY_MAP);
   runMeter(null);
-  if (!route.compare) $('#stage-title').textContent = 'The crew’s region';
+  if (!route.compare) $('#stage-title').textContent = 'The agents’ shared region';
 }
 
 // Each frame of a run (from chatTick): the counters, and the without card's steps as they happen.
