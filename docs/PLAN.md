@@ -8,7 +8,7 @@ Built for the Relate by Neo4j Hackathon. Deadline: Fri Dec 11, 2026, 6:00 PM PST
 
 An agent that needs one fact about a project usually gets a search tool and a "read" tool, so it lists and reads far more than it needs: every ticket that matches a word, whole documents, things it should never see. More context is not better context. It costs tokens, invites mistakes, and leaks.
 
-**The claim we test:** an agent that walks typed relationships under a grant answers the same questions as well or better, while reading a small fraction of the items, and never touching an item outside its grant. We measure this on a real multi-agent crew (Mira, Dex and Quinn on Pawl) and on a public made-up workspace that judges can rerun.
+**The claim we test:** an agent that walks typed relationships under a grant answers the same questions as well or better, while reading a small fraction of the items, and never touching an item outside its grant. We measure this on a real multi-agent crew (three agents on Pawl, Dex among them) and on a public made-up workspace that judges can rerun.
 
 Edgewise completes a set: **Ratchet** decides what an agent may do, **Sieve** decides what data leaves, **Edgewise** decides which relationships an agent may follow.
 

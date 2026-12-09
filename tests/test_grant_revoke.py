@@ -28,7 +28,7 @@ def _revoke(home: Home, token_id: str) -> tuple[int, str]:
 
 
 def test_an_unknown_token_id_fails_and_revokes_nothing(store_path: Path, home: Home) -> None:
-    grant = grant_for_store(home, store_path, agent="scout", scope_path=NO_PEOPLE, ttl_seconds=3600)
+    grant = grant_for_store(home, store_path, agent="gemini", scope_path=NO_PEOPLE, ttl_seconds=3600)
     for bad in ("not-a-real-id", "0" * 32, grant.token_id[:8], grant.token_id.upper(), f" {grant.token_id}"):
         code, output = _revoke(home, bad)
         assert code == 1, (bad, output)
@@ -39,7 +39,7 @@ def test_an_unknown_token_id_fails_and_revokes_nothing(store_path: Path, home: H
 
 
 def test_a_known_token_is_revoked_once_and_says_so(store_path: Path, home: Home) -> None:
-    grant = grant_for_store(home, store_path, agent="scout", scope_path=NO_PEOPLE, ttl_seconds=3600)
+    grant = grant_for_store(home, store_path, agent="gemini", scope_path=NO_PEOPLE, ttl_seconds=3600)
     assert _revoke(home, grant.token_id) == (0, f"revoked {grant.token_id}\n")
     assert grant_status(home, grant) == "revoked"
     assert _revoke(home, grant.token_id) == (0, f"{grant.token_id} was already revoked\n")
@@ -50,11 +50,11 @@ def test_tokens_known_from_links_chains_and_the_audit_log_can_be_revoked(
     store_path: Path, home: Home, tmp_path: Path
 ) -> None:
     # A narrowed grant kept outside the grants folder and opened by a link; its parent is in its chain.
-    parent = grant_for_store(home, store_path, agent="scout", scope_path=NO_PEOPLE, ttl_seconds=3600)
+    parent = grant_for_store(home, store_path, agent="gemini", scope_path=NO_PEOPLE, ttl_seconds=3600)
     narrowed = attenuate_grant(home, parent, ttl_seconds=600)
     elsewhere = narrowed.save(tmp_path / "narrowed.token")
     Links(home).add(elsewhere)
-    (grant_file(home, "scout", "no-people")).unlink()  # the parent's own file is gone
+    (grant_file(home, "gemini", "no-people")).unlink()  # the parent's own file is gone
     # A grant handed out with no file kept: only the audit log has seen its token.
     unsaved = grant_for_store(
         home, store_path, agent="courier", scope_path=SCOPES / "open.toml", ttl_seconds=3600, save=False

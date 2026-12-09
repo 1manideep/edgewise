@@ -56,7 +56,7 @@ UI_SAMPLES = {
     "/api/lifecycle/{node_id:path}": "/api/lifecycle/Ticket:ATL-1",
     "/api/rules": "/api/rules",
     "/api/proposals": "/api/proposals",
-    "/api/memory/{agent}": "/api/memory/mira",
+    "/api/memory/{agent}": "/api/memory/chatgpt",
     "/api/receipts": "/api/receipts",
     "/api/audit/verify": "/api/audit/verify",
     "/api/bench/latest": "/api/bench/latest",

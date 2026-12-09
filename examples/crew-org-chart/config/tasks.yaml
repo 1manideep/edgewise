@@ -1,21 +1,21 @@
-# The crew's tasks, as CrewAI keeps them. Edgewise reads only which agent each task names.
+# The agents' tasks, as CrewAI keeps them. Edgewise reads only which agent each task names.
 review_decisions:
   description: >
     List the decisions made in Billing this quarter and the docs each one cites.
   expected_output: >
     One line per decision with its ticket and its cited docs.
-  agent: mira
+  agent: chatgpt
 
 verify_fixes:
   description: >
     For each open Exports ticket with a duplicate, say whether a commit fixes it.
   expected_output: >
     A table of ticket, duplicate and fixing commit.
-  agent: quinn
+  agent: claude-code
 
 draft_help_answer:
   description: >
     Draft a customer answer from the Help center docs.
   expected_output: >
     A short answer that names the docs it used.
-  agent: scout
+  agent: gemini

@@ -9,7 +9,7 @@
 /* VOICE work: a product people trust with private data, calm and exact
    IDEA one Relate file drawn as a city plan: each project a district, each agent's region the lit part
    PICTURE the world v2 plan, 3,949 real items in nine districts, two agents walking it
-   COLOUR Mani's ink frame and board; violet for the region and the scoped agent, warm for the open agent, red only for private
+   COLOUR an ink frame and board; violet for the region and the scoped agent, warm for the open agent, red only for private
    TYPE Instrument Serif italic for display, Inter for reading, JetBrains Mono for ids and code
    LAYOUT home: title across the top, the plan full width beneath; app: left navigation, board; compare: question, two panes */
 
@@ -265,7 +265,7 @@ details.more > .code { margin-top: 8px; }
 .verify-out.ok { color: var(--good); }
 .hash { font: 400 12px var(--mono); color: var(--muted); }
 
-/* Crew Org Chart */
+/* Org chart (#app/org) */
 .org { height: 330px; border-radius: 20px; background: var(--sunk); }
 .org svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .org .plan-label { font: 600 14px var(--sans); fill: var(--text); }
@@ -319,7 +319,7 @@ details.more > .code { margin-top: 8px; }
   --sky-walk: #5cc8ff;         /* a link the walk took */
   --sky-route: #ffcf5a;        /* the answer's route */
   --sky-private: #ff7b70;      /* a private item, the fence */
-  --sky-region: #a7b2ff;       /* the crew's region */
+  --sky-region: #a7b2ff;       /* the agents' shared region */
   --sky-step-1: #9cc0ff;       /* depth: one step from a start point */
   --sky-step-2: #5f72c0;       /* depth: two steps */
   --sky-tile-1: #8fd3ff; --sky-tile-2: #c6a7ff; --sky-tile-3: #9be7c4; --sky-tile-4: #ffd59e; --sky-tile-5: #ff9ec7;
@@ -461,7 +461,7 @@ details.more > .code { margin-top: 8px; }
 .read-points p { padding-top: 18px; border-top: 1px solid rgba(167,178,255,.28); font-size: 16px; line-height: 1.68; }
 .read-points b { display: block; margin-bottom: 6px; font: italic 400 24px/1.15 var(--serif); letter-spacing: -.01em; color: var(--sky-ink); }
 
-/* the figure: the crew's region from world.json, its hubs ringed, Leadership behind the fence */
+/* the figure: the agents' shared region from world.json, its hubs ringed, Leadership behind the fence */
 .read-fig { margin-top: 52px; display: grid; gap: 14px; }
 .read-fig-sky { position: relative; aspect-ratio: 16 / 10; }
 .read-fig-sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -865,7 +865,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
   :where(*:not(.crawling, .crawling *)) { transition: none !important; animation: none !important; }
 }
 
-/* Crew: granted against used, on the sky */
+/* Agents: granted against used, on the sky */
 .crew-side { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .crew-body { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 22px; padding: 22px 2px 8px; }
 .crew-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -1201,7 +1201,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .chat-tool:hover::after, .chat-tool:focus-visible::after { opacity: 1; transform: none; transition-delay: .25s; }
 .chat-tool:focus-visible::after { transition-delay: 0s; }
 .chat-tool[aria-expanded=true]::after { display: none; }
-/* Question history: the questions asked in this browser, newest first, on the night like Crew's menu */
+/* Question history: the questions asked in this browser, newest first, on the night like the Agents menu */
 .chat-head { position: relative; z-index: 3; }   /* the list lies over the chat below it */
 .chat-hist-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(340px, calc(100 * var(--vw) - 32px)); padding: 6px; border-radius: 16px; background: rgb(10,12,22); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12), 0 18px 44px rgba(0,0,0,.55); }
 .chat-hist-h { margin: 0; padding: 8px 12px 6px; font: 500 12.5px/1.3 var(--sans); color: rgba(156,161,178,.78); }
@@ -1319,12 +1319,12 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 #view-settings .site-nav a[aria-current=page] { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
 #view-settings :focus-visible { outline-color: var(--sky-region); }
 
-/* Crew (#crew): the regions drawn as a chart draws them. The legend's marks are the map's own:
+/* Agents (#agents): the regions drawn as a chart draws them. The legend's marks are the map's own:
    granted is a hairline footprint with a faint wash, used a brighter footprint with a starlight edge. */
 .stage-legend .k-granted { width: 16px; height: 11px; border-radius: 6px; background: color-mix(in srgb, var(--sky-region) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky-region) 70%, transparent); }
 .stage-legend .k-used { width: 16px; height: 11px; border-radius: 6px; background: color-mix(in srgb, var(--sky-region) 22%, transparent); box-shadow: inset 0 0 0 1.3px var(--sky-ink); }
 .crew-stage .stage-title { font: 500 13.5px/1.3 var(--sans); letter-spacing: 0; text-transform: none; }
-/* Crew: the agents as a row of names at the top, the active one marked by a
+/* Agents: the agents as a row of names at the top, the active one marked by a
    lavender pill (the region's colour) that glides between names; an arrow at the row's end opens the rest. */
 .crew-view .crew-tools { flex-wrap: nowrap; min-width: 0; }
 .crew-agents { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1663,7 +1663,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <div class="chat-head">
           <div>
             <h1 class="chat-title" id="chat-title">Ask your Edgewise</h1>
-            <p class="chat-sub"><span class="dot-live"></span><span>edgewise-scoped</span><span class="faint">the crew’s region, never Leadership</span></p>
+            <p class="chat-sub"><span class="dot-live"></span><span>edgewise-scoped</span><span class="faint">the agents’ shared region, never Leadership</span></p>
           </div>
           <div class="chat-tools">
             <button class="chat-tool" id="chat-hist" type="button" aria-label="Question history" data-tip="Question history" aria-expanded="false" aria-controls="chat-hist-pop" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 1.8"/></svg></button>
@@ -1678,7 +1678,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <ol class="chat-log" id="chat-log" aria-live="polite">
           <li class="chat-empty" id="chat-empty">
             <svg class="chat-empty-mark" aria-hidden="true"><use href="#i-mark"/></svg>
-            <p>Ask about the team’s tickets, docs and decisions. Edgewise hands your agent a few linked lines from the crew’s region, and the sky on the right shows where they came from.</p>
+            <p>Ask about the team’s tickets, docs and decisions. Edgewise hands your agent a few linked lines from the agents’ shared region, and the sky on the right shows where they came from.</p>
           </li>
         </ol>
         <form class="chat-ask" id="sky-form" role="search">
@@ -1691,7 +1691,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
 
       <section class="stage sky" id="sky" data-phase="idle" data-mode="map" aria-label="The sky">
         <div class="stage-bar">
-          <h2 class="stage-title" id="stage-title">The crew’s region</h2>
+          <h2 class="stage-title" id="stage-title">The agents’ shared region</h2>
           <div class="sky-tools">
             <details class="layers" id="sky-layers">
               <summary class="btn btn-small" aria-label="Layers">Layers <span class="layers-n" id="sky-layers-n">1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>

@@ -26,7 +26,7 @@ from edgewise.store import Store
 from edgewise.walker import Edgewise, EdgewiseError
 from tests.test_crew import SCOPES, crew_folder, do_import, mapping_text, scripted_walks
 
-ROLES = ("ivy", "mira", "quinn", "scout")
+ROLES = ("ivy", "chatgpt", "claude-code", "gemini")
 MISSING = ("Ticket:QRY-99999", "Doc:docs/none.md", "Decision:D-9999", "Project:ZZZ", "Commit:ffffffffff")
 
 
@@ -50,17 +50,21 @@ def world(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Worl
     home = Home(where / "home")
     agents = (crew_folder(where / "base") / "config" / "agents.yaml").read_text()
     agents += "\nivy:\n  role: Former contractor\n  goal: Read the Help center\n"
-    mapping = mapping_text(ivy=f'scope = "{SCOPES}/scout.toml"\nreports_to = "mira"')
+    mapping = mapping_text(ivy=f'scope = "{SCOPES}/gemini.toml"\nreports_to = "chatgpt"')
     do_import(home, store, crew_folder(where, mapping=mapping, agents=agents))
     rec = crew.load_record(home, "product-crew")
     assert rec is not None
     revoke(home, Grant.load(rec["roles"]["ivy"]["grant_file"]).token_id)
     with Store.open(store) as s:
         states = {x.key: x for x in crew.states(home, s, rec)}
-        fenced = sorted({n for k in ("mira", "quinn", "scout") for n in sorted(states[k].served)[5:8]})
+        fenced = sorted(
+            {n for k in ("chatgpt", "claude-code", "gemini") for n in sorted(states[k].served)[5:8]}
+        )
     with Store.open(store, read_only=False) as s:
         s.add_fences([{"id": "f-props", "selector": "props", "origin": "test", "items": fenced}])
-    region.add(store, [SCOPES / f"{k}.toml" for k in ("mira", "quinn", "scout")], refresh=True, home=home)
+    region.add(
+        store, [SCOPES / f"{k}.toml" for k in ("chatgpt", "claude-code", "gemini")], refresh=True, home=home
+    )
     members = {}
     for key in ROLES:
         with Edgewise.open(store, grant=Grant.load(rec["roles"][key]["grant_file"]), home=home) as ew:
@@ -176,7 +180,9 @@ QUESTIONS = ("export fails", "billing decision", "help article", "search index",
 @settings(max_examples=6, deadline=None, suppress_health_check=list(HealthCheck))
 @given(
     walks=st.lists(
-        st.tuples(st.sampled_from(("mira", "quinn", "scout")), st.sampled_from(QUESTIONS), st.booleans()),
+        st.tuples(
+            st.sampled_from(("chatgpt", "claude-code", "gemini")), st.sampled_from(QUESTIONS), st.booleans()
+        ),
         min_size=1,
         max_size=4,
     )
@@ -196,7 +202,7 @@ def test_drift_counts_what_the_ratchet_counts(
             s = ew.start()
             hit = ew.find(text, session=s)
             if go_on and hit.nodes:
-                with contextlib.suppress(EdgewiseError):  # scout may not walk: the gate refuses it
+                with contextlib.suppress(EdgewiseError):  # gemini may not walk: the gate refuses it
                     ew.walk(hit.nodes[0].id, session=s)
     with Store.open(store) as s:
         found = crew.drift(home, s, store, crew.crews_on(home, s))
@@ -216,9 +222,9 @@ def test_drift_counts_what_the_ratchet_counts(
             assert set(d.row["labels_seen"]) == set(used.labels)
             assert d.proposal is not None
             assert d.proposal.used == used
-    denied = sum(1 for role, _, go_on in walks if role == "scout" and go_on)
-    scout = next(d for d in found.roles if d.role == "scout")
-    assert scout.row["denied"] <= denied  # a walk is tried only when find returned something
+    denied = sum(1 for role, _, go_on in walks if role == "gemini" and go_on)
+    gemini = next(d for d in found.roles if d.role == "gemini")
+    assert gemini.row["denied"] <= denied  # a walk is tried only when find returned something
     assert ledger.check(home).ok
 
 
@@ -228,7 +234,7 @@ def test_drift_counts_what_the_ratchet_counts(
 @settings(max_examples=40, deadline=None, suppress_health_check=list(HealthCheck))
 @given(data=st.data())
 def test_hidden_and_missing_look_the_same(world: World, data: st.DataObject) -> None:
-    role = data.draw(st.sampled_from(("mira", "quinn")))
+    role = data.draw(st.sampled_from(("chatgpt", "claude-code")))
     hidden = data.draw(st.sampled_from(world.hidden + world.fenced))
     missing = data.draw(st.sampled_from(MISSING))
     if hidden in world.members[role]:

@@ -433,14 +433,14 @@ except = ['folder "Work/Clients/**"']
 ```rules
 private folder "Leadership/**"
 agent claude sees label Doc
-agent mira sees private folder "Leadership/**"
+agent chatgpt sees private folder "Leadership/**"
 ```
 
-Here `claude` sees no note under `Leadership/`, and `mira` sees exactly those notes.
+Here `claude` sees no note under `Leadership/`, and `chatgpt` sees exactly those notes.
 
 **What `sees` cannot say.** A selector picks items by what they are, not by what they link to. A hand-written
 scope that starts at projects and walks `FIXES` to commits, or `CITES` to docs, has no `sees` equivalent. On
-the demo store, `gemini` and `scout` (a project and its docs) compile to identical members. For `claude-code`
+the demo store, `gemini` (a project and its docs) compiles to identical members. For `claude-code`
 and the other walking scopes, the rules file matches the projects and their `IN_PROJECT` items exactly, and the
 items reached through other links stay with the hand-written scope. Keep those scopes as files; they keep
 working.
@@ -465,7 +465,7 @@ flowchart LR
 rules 3f9a1c2b7d40: 2 lines added, 0 removed
   claude-code@af1dd51c2eda: 63 newly outdated, 0 back to live, 0 badge changes, 0 decision changes
   widens: home line 3: this line lets `reviewer` see more than before
-  line 1 does nothing in region quinn@3f9a1c2b7d40: it uses Ticket.body, which this region hides.
+  line 1 does nothing in region claude-code@af1dd51c2eda: it uses Ticket.body, which this region hides.
 ```
 
 - **Apply** records the text through the lifecycle log as one owner `RULES` entry. Its receipt carries the counts

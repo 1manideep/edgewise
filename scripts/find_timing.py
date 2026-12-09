@@ -1,6 +1,6 @@
 """Measure the find timing channel: does ``find`` take longer when nodes outside the region match?
 
-Copies world v2 (``data/demo-v2.rl``) to a temporary folder, issues one grant (quinn's by default), and
+Copies world v2 (``data/demo-v2.rl``) to a temporary folder, issues one grant (claude-code's by default), and
 counts, for every word in the store's commit messages, the commits inside the region and outside it that
 the keyword indexes match. It picks words spread over the hidden counts, plus one word in no commit, and
 times them interleaved: the whole ``find`` call through the walker and the gate, and the region's keyword
@@ -56,8 +56,8 @@ def main() -> None:
     )
     parser.add_argument("--repeat", type=int, default=300, help="timed calls per word")
     parser.add_argument("--store", type=Path, default=ROOT / "data/demo-v2.rl")
-    parser.add_argument("--scope", type=Path, default=ROOT / "scopes/v2/quinn.toml")
-    parser.add_argument("--agent", default="quinn")
+    parser.add_argument("--scope", type=Path, default=ROOT / "scopes/v2/claude-code.toml")
+    parser.add_argument("--agent", default="claude-code")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="find-timing-") as tmp:

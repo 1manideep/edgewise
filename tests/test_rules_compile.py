@@ -90,12 +90,12 @@ def test_compiled_scope_file_bytes() -> None:
         'agent claude sees folder "Work/**" except folder "Work/Clients/**"',
         'agent claude sees label Ticket and project ATL except folder "Work/Clients/**"',
         "agent claude limits hops 6 chars 9000",
-        "agent quinn sees label Ticket and not project LDR",
-        "agent quinn sees private label Person",
+        "agent claude-code sees label Ticket and not project LDR",
+        "agent claude-code sees private label Person",
         "private label Person",
     )
     compiled = C.compile_scopes(files, SCHEMA)
-    assert sorted(compiled) == ["claude", "quinn"]
+    assert sorted(compiled) == ["claude", "claude-code"]
     assert compiled["claude"].text == text(
         'id = "claude"',
         'description = "Compiled from rules lines 1 to 3. Do not edit; edit the rules file."',
@@ -117,10 +117,10 @@ def test_compiled_scope_file_bytes() -> None:
         """any = ['folder "Work/**"', 'label Ticket and project ATL']""",
         """except = ['folder "Work/Clients/**"']""",
     )
-    quinn = compiled["quinn"]
-    assert quinn.labels == ("Ticket", "Person")
-    assert quinn.select.any == ("label Ticket and not project LDR", "label Person")
-    assert quinn.select.private == ("label Person",)
+    claude_code = compiled["claude-code"]
+    assert claude_code.labels == ("Ticket", "Person")
+    assert claude_code.select.any == ("label Ticket and not project LDR", "label Person")
+    assert claude_code.select.private == ("label Person",)
     # The ordinary part loads as a scope today; [region.select] reads back to the same spec.
     for c in compiled.values():
         plain, spec = C.load_compiled(c.text)
@@ -130,8 +130,8 @@ def test_compiled_scope_file_bytes() -> None:
         assert sc.start is None  # every member is chosen by [region.select]
     # Same text, same bytes; a comment or a blank line changes nothing but the line numbers.
     again = C.compile_scopes({"home": "# who sees what\n\n" + files["home"]}, SCHEMA)
-    assert again["quinn"].select == quinn.select
-    assert again["quinn"].text.replace("lines 6 to 7", "lines 4 to 5") == quinn.text
+    assert again["claude-code"].select == claude_code.select
+    assert again["claude-code"].text.replace("lines 6 to 7", "lines 4 to 5") == claude_code.text
 
 
 def test_relationships_are_the_types_between_allowed_labels() -> None:
@@ -285,9 +285,6 @@ V2_STARTS = {
     "claude-code": ("QRY", "LNT"),
     "claude": ("QRY", "LNT", "TLY", "SRH", "IDN", "OPS", "HLP"),
     "gemini": ("HLP",),
-    "mira": ("TLY", "SRH", "IDN"),
-    "quinn": ("QRY", "LNT"),
-    "scout": ("HLP",),
 }
 
 
@@ -342,7 +339,7 @@ def test_v2_scopes_said_in_rules_select_the_same_members() -> None:
             if not beyond:
                 exact.append(agent)
                 assert RG.members_digest(got) == RG.members_digest(hand)
-        assert sorted(exact) == ["gemini", "scout"]
+        assert exact == ["gemini"]
     finally:
         store.close()
     after = DEMO.stat()

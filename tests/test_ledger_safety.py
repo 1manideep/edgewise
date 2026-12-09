@@ -35,7 +35,7 @@ from tests.conftest import DIMS, ROOT, v2_schema
 
 RECIPES = ROOT / "docs" / "relate-recipes-ledger.md"
 OPEN_SCOPE = ROOT / "bench" / "v2" / "scope-open.toml"
-CREW = ("mira", "dex", "quinn")
+CREW = ("chatgpt", "dex", "claude-code")
 
 # A crew grant: from each crew project in to its tickets and docs, then in to the decisions made in those
 # tickets and the commits that fix them. No people, and no link a Leadership node sits on the far end of.
@@ -96,7 +96,7 @@ def crew_walks(w: World, home: Home) -> None:
         grant = grant_for_store(home, w.store, agent=agent, scope_path=w.crew_scope, ttl_seconds=3600)
         with Edgewise.open(w.store, grant=grant, home=home) as ew:
             s = ew.start()
-            if agent == "mira":  # the projects, then the tickets and docs of one
+            if agent == "chatgpt":  # the projects, then the tickets and docs of one
                 projects = ew.find("project", labels=["Project"], k=8, session=s)
                 ew.walk("Project:HLP", session=s)
                 ew.answer("The help desk project.", [projects.nodes[0].id], session=s)
@@ -197,7 +197,7 @@ def test_the_zero_is_the_grant_not_luck(crew: Home, world: World) -> None:
         "MATCH (w:Walk)-[s:STEP]->(e:Step) WHERE e.error IS NOT NULL "
         "RETURN w.agent AS agent, e.tool AS tool, e.error AS error ORDER BY agent",
     )
-    assert [(r["agent"], r["tool"]) for r in refused] == [("dex", "walk"), ("quinn", "walk")]
+    assert [(r["agent"], r["tool"]) for r in refused] == [("claude-code", "walk"), ("dex", "walk")]
 
 
 def test_the_recipe_sees_a_leak_when_there_is_one(intruder: Home, world: World) -> None:
@@ -224,7 +224,7 @@ def test_the_page_runs_what_the_code_runs(crew: Home) -> None:
     who = results["Who was shown a node"]
     assert {r["agent"] for r in who} == {"dex"}
     used = results["The links each agent followed"]
-    assert {(r["agent"], r["type"]) for r in used} >= {("mira", "IN_PROJECT"), ("dex", "DECIDED_IN")}
+    assert {(r["agent"], r["type"]) for r in used} >= {("chatgpt", "IN_PROJECT"), ("dex", "DECIDED_IN")}
     names = {r["name"] for r in results["What Relate refuses"]}
     assert names == set(ledger.CONSTRAINTS)
 

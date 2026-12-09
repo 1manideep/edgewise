@@ -36,7 +36,7 @@ def q(label, cypher, params=None):
 
 def entry(line, h, prev, tool="find", decision="ALLOW"):
     return {"line": line, "entry_hash": h, "prev_hash": prev, "ts": 1764700000000 + line, "tool": tool,
-            "decision": decision, "reason": "OK", "agent": "quinn", "grant": "t1", "store": "st"}
+            "decision": decision, "reason": "OK", "agent": "claude-code", "grant": "t1", "store": "st"}
 
 
 def step(line, h, prev, seq, refs, ts=None):
@@ -61,7 +61,8 @@ q("a fork off genesis (refused)", _APPEND, {"props": entry(1, "h1b", GENESIS)})
 q("a wrong line number (refused)", _APPEND, {"props": entry(7, "h2", "h1")})
 
 print("\n-- 3. A walk and its steps: a step is an Entry and a Step, numbered within its walk")
-q("walk", _WALK, {"props": {"id": "s1-2", "session": "s1", "agent": "quinn", "grant": "t1", "steps": 0}})
+_s1 = {"id": "s1-2", "session": "s1", "agent": "claude-code", "grant": "t1", "steps": 0}
+q("walk", _WALK, {"props": _s1})
 q("walk again (merge keeps one)", _WALK, {"props": {"id": "s1-2", "agent": "someone-else"}})
 t1 = {"id": "Ticket:T1", "label": "Ticket", "project": "P1"}
 p1 = {"id": "Project:P1", "label": "Project", "project": "P1"}

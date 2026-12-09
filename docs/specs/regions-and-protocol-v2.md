@@ -54,7 +54,7 @@ A grant used to be a list of labels. Now it is a region of the graph: the nodes 
 | Question | Decision | Why, in one line |
 |---|---|---|
 | Where do regions live? | In the data store, as `EwRegion` nodes with `SEES` links. Not one node per grant, and not a sidecar file. | Enforcement must be a join inside the query, and Relate cannot join across files. Section 4. |
-| What is a region's identity? | The scope id plus a digest of its rule: `quinn@3f9a1c2b7d40`. Grants of the same rule share it. | Issuing a second grant for the same rule needs no write, so it works while a server holds the file. |
+| What is a region's identity? | The scope id plus a digest of its rule: `claude-code@3f9a1c2b7d40`. Grants of the same rule share it. | Issuing a second grant for the same rule needs no write, so it works while a server holds the file. |
 | How is a region computed? | Breadth first in Cypher, one statement per depth level, grouped by label so every lookup uses the `_id` index. | Linear in the links it touches: 158 ms for a 7k node region in a 100k node store. A single quantified path pattern enumerates trails and was 9 times slower on a dense rule. Section 6. |
 | How is it enforced? | Layer 1: every template joins `(:EwRegion {id: $rid})-[:SEES]->(n)` for every node it reads. Layer 2: the walker loads the member set at open and checks every returned node, link and property in Python. | Two independent checks, each tested alone. Section 7. |
 | Old label-only scopes? | They compile to a region with no start: every node of the allowed labels. Also stored as `SEES` links. | One code path. Nothing breaks. |
@@ -74,7 +74,7 @@ A region is written in the scope TOML. The new part is the `[region]` table.
 
 ```toml
 # A QA agent: tickets in two projects, what blocks them, the commits that fix them. No people.
-id = "quinn"
+id = "claude-code"
 description = "QA for Orbit and Kite: tickets, what blocks them and the commits that fix them. No people, no ticket bodies."
 
 labels = ["Project", "Ticket", "Commit", "Decision"]
@@ -175,7 +175,7 @@ flowchart LR
 | Property | Type | Meaning |
 |---|---|---|
 | `id` | string | `<scope id>@<rule_digest[:12]>`, unique |
-| `scope` | string | the scope id, for queries like `MATCH (r:EwRegion {scope: 'quinn'})` |
+| `scope` | string | the scope id, for queries like `MATCH (r:EwRegion {scope: 'claude-code'})` |
 | `rule` | string | the canonical rule JSON (section 3) |
 | `rule_digest` | string | SHA-256 hex of `rule` |
 | `start` | list of strings, or null | start node ids; null for a start-less region |
@@ -316,16 +316,16 @@ Of several shortest paths the owner sees the one whose node ids sort first, so t
 Example output:
 ```
 Ticket:ORB-7 is seen by 2 regions.
-quinn@3f9a1c2b7d40 (grants: quinn, active until Dec 9), depth 2:
+claude-code@3f9a1c2b7d40 (grants: claude-code, active until Dec 9), depth 2:
   Project:ORB <-IN_PROJECT- Ticket:ORB-3 -BLOCKS-> Ticket:ORB-7
 open@91c04e7a2b11 (grants: none active), every Ticket.
 ```
 
-**`edgewise why-not --agent quinn Ticket:AVY-3`** names the first rule that stops the node, checking in this order and stopping at the first that fails:
+**`edgewise why-not --agent claude-code Ticket:AVY-3`** names the first rule that stops the node, checking in this order and stopping at the first that fails:
 
 ```mermaid
 flowchart TD
-    A{"quinn holds an active grant<br/>for this store?"} -- no --> A1["No active grant: expired, revoked, or none."]
+    A{"claude-code holds an active grant<br/>for this store?"} -- no --> A1["No active grant: expired, revoked, or none."]
     A -- yes --> B{"node exists?"}
     B -- no --> B1["No such node."]
     B -- yes --> C{"its label is allowed?"}
@@ -361,7 +361,7 @@ Ticket:ATL-1 is 3 steps away and the depth is 2: Project:BCN <-IN_PROJECT- Ticke
 - `edgewise region list`: id, scope, start, depth, members by label, grants that use it.
 - `edgewise region remove <id>`: delete a region no active grant uses.
 
-**`edgewise export --grant quinn quinn.rl`**: one grant's region as its own `.rl` file, a physical least-privilege copy for a sandboxed or offline agent (`src/edgewise/export.py`). `--grant` takes a grant file, or an agent that holds one active grant on the store; `edgewise export json` still dumps the whole graph. The export holds the region and nothing else:
+**`edgewise export --grant claude-code claude-code.rl`**: one grant's region as its own `.rl` file, a physical least-privilege copy for a sandboxed or offline agent (`src/edgewise/export.py`). `--grant` takes a grant file, or an agent that holds one active grant on the store; `edgewise export json` still dumps the whole graph. The export holds the region and nothing else:
 - the members, read from the stored region (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(n:L)`), so the export is exactly the region the engine computed, whatever rules made it (start, depth, directions, the exclude), and holds no node the exclude reaches, its start nodes included;
 - each member's visible properties only, and the vectors the scope may rank it by, copied as stored and never recomputed (the vector over all of a label's embed properties only when all of them are visible);
 - the links of allowed types between two members (`MATCH (g:EwRegion {id: $rid})-[:SEES]->(a)-[:T]->(b) WHERE (g)-[:SEES]->(b)`, one statement per allowed type);
@@ -409,7 +409,7 @@ It keeps the store's id, so the grant the agent already holds opens the export u
 What the red team tried and found holding: hidden, missing and unseen ids get byte-identical MCP errors (G4); fifteen kinds of tampered grant are refused by the gate; a revoke reaches a running server on its next call; an attenuated grant cannot widen (G7).
 
 **What a region does not guarantee.**
-- **Timing.** Response time depends on graph size, node degree and index size, outside the region too. The red team measured `find` (Dec 2, `scripts/find_timing.py`: world v2 under quinn's grant, 15 words with 0 to 239 matching commits outside the region, 300 interleaved calls each, on this laptop). A find took about 6.1 ms, with a standard deviation of 1.2 ms per call, and each matching commit outside the region added about 4 us, 3 us of it in the keyword search, whose index holds every node of the label. A word that 40 hidden commits contain (`ldr`, the private project's key, which its commit messages cite) added 0.27 ms; one that 239 contain, about 1 ms.
+- **Timing.** Response time depends on graph size, node degree and index size, outside the region too. The red team measured `find` (Dec 2, `scripts/find_timing.py`: world v2 under claude-code's grant, 15 words with 0 to 239 matching commits outside the region, 300 interleaved calls each, on this laptop). A find took about 6.1 ms, with a standard deviation of 1.2 ms per call, and each matching commit outside the region added about 4 us, 3 us of it in the keyword search, whose index holds every node of the label. A word that 40 hidden commits contain (`ldr`, the private project's key, which its commit messages cite) added 0.27 ms; one that 239 contain, about 1 ms.
   - *What an agent learns:* roughly how many nodes outside its region, of a label it may search, contain a word. Never which nodes, their ids or their text.
   - *How fast,* at the measured spread (two-sided test, 95% confidence, 80% power): about 24 calls per word to tell 240 hidden matches from none, 900 for 40, 14,000 for 10, and 1.4 million for one. A relay link allows 60 calls a minute and `edgewise host` 120 per address, so 40 hidden matches take about 15 minutes there. A local server has no limit, and network jitter only widens the spread. Budgets do not bound it, because an agent may end a question and start another at any time.
   - *Options, none built:* per-region keyword indexes, so the time depends on the region alone (one index per region and searchable property, rebuilt with the region); answering `find` on public links no earlier than a fixed floor after the call arrives (about 20 ms; a search slower than the floor still shows); or serving the region's export (section 8), whose indexes hold the region only, which closes the channel today. `neighbors`, `next_hop` and `path` depend on degree outside the region in the same way and were not measured.
@@ -581,7 +581,7 @@ flowchart LR
 **Recipes** (run with the `relate` CLI on the ledger, read only):
 ```cypher
 // every node a crew agent touched, by label
-MATCH (:Agent {name: 'quinn'})-[:HOLDS]->(:Grant)-[:RAN]->(:Walk)-[:STEP]->(:Step)-[:RETURNED]->(f:Ref)
+MATCH (:Agent {name: 'claude-code'})-[:HOLDS]->(:Grant)-[:RAN]->(:Walk)-[:STEP]->(:Step)-[:RETURNED]->(f:Ref)
 RETURN f.label AS label, count(DISTINCT f) AS nodes ORDER BY label
 
 // one question, in order
@@ -595,7 +595,7 @@ RETURN s.seq AS seq, e.tool AS tool, collect(f.id) AS returned ORDER BY seq
 
 ```mermaid
 flowchart TD
-    L["ledger: quinn's walks since a date"] --> U["used nodes: cited in an answer,<br/>walked from, or a path end"]
+    L["ledger: claude-code's walks since a date"] --> U["used nodes: cited in an answer,<br/>walked from, or a path end"]
     U --> K["keep, per rule part:<br/>labels of used nodes and of the links walked,<br/>link types and directions walked,<br/>plus those on each used node's path from a start,<br/>start nodes that reach a used node,<br/>depth = deepest used node"]
     K --> C{"new rule inside the old one,<br/>new region inside the old one,<br/>every used node still inside?"}
     C -- no --> X["keep the old part<br/>(never widen, never lose a used node)"] --> C
@@ -618,13 +618,13 @@ flowchart TD
 
 **Output**, for the owner:
 ```
-quinn: grant quinn@3f9a1c2b7d40 sees 412 nodes. Since Nov 25: 18 questions used 41 nodes.
+claude-code: grant claude-code@3f9a1c2b7d40 sees 412 nodes. Since Nov 25: 18 questions used 41 nodes.
 Labels   keep Project, Ticket, Commit        drop Decision
 Links    keep IN_PROJECT in, BLOCKS out      drop BLOCKS in, FIXES in, DECIDED_IN in
 Start    keep Project:ORB                    drop Project:KTE
 Depth    3 to 2
 Region   412 to 96 nodes: 316 leave, all 41 used nodes stay.
-Issue this narrower grant to quinn? [y/N]
+Issue this narrower grant to claude-code? [y/N]
 ```
 
 ---
@@ -742,7 +742,7 @@ Each cell times 24 queries drawn mechanically from the store's own text (12 fiel
 
 ## 17. Open questions for Mani
 
-1. **Demo roles.** The plan's `quinn` (QA), `mira` (product) and `scout` (contractor) need the bench world's projects. I will write their scope files once world v2 lands, unless you want different roles. Recommendation: keep the three.
+1. **Demo roles.** The plan's three demo roles, QA, product and contractor, need the bench world's projects. I will write their scope files once world v2 lands, unless you want different roles. Recommendation: keep the three.
 2. **The keyword statistics channel.** Resolved Dec 2: Mani chose region-only ranking (section 9, G8), with Relate's own full-text and vector search on the region index (section 14), and its change to what bench arm E reads from `find` goes in by a dated pre-registration amendment before the counted run.
 3. **Sharing a link.** Clients on one link share a question unless they pass `session`. Recommendation: keep; the hosted demo gives each judge's client the session in every result, and the instructions say to pass it back.
 

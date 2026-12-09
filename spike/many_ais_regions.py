@@ -6,7 +6,7 @@ read vectors, and the graph digest skips them), checks the digest against the pi
 with ``region.compute``, the regions of:
 
   * the four client scopes proposed in docs/specs/one-memory-many-ais.md section 7 (written below),
-  * the three v2 demo scopes they replace (read from the ui-regions branch with git, when it exists),
+  * the same four as shipped in scopes/v2, to check the files match the proposal,
   * the bench's crew scope (bench/v2/scope-crew.toml), which must not move.
 
 For each it prints the member count, the count per label, and how many members are private (home
@@ -191,16 +191,14 @@ with tempfile.TemporaryDirectory(prefix="edgewise-many-ais-") as tmp:
         leaked = sorted(frozenset(region.compute(store, bare)) & private)
         print(f"chatgpt without its [region.exclude]: {len(leaked)} private members  {', '.join(leaked)}")
 
-        print("\n== the v2 demo scopes they replace (ui-regions branch)")
-        for old in ("quinn", "mira", "scout"):
-            found = subprocess.run(
-                ["git", "show", f"ui-regions:scopes/v2/{old}.toml"], capture_output=True, text=True, check=False
-            )
-            if found.returncode != 0:
-                print(f"{old:<20} not found on ui-regions")
+        print("\n== the shipped scope files (scopes/v2), for comparison")
+        for name in CLIENTS:
+            shipped = Path("scopes/v2") / f"{name}.toml"
+            if not shipped.exists():
+                print(f"{name:<20} no scopes/v2/{name}.toml")
                 continue
-            scope = load_scope(Scope.from_toml(found.stdout), store.schema)
-            show(old, frozenset(region.compute(store, scope)), private)
+            scope = load_scope(Scope.load(shipped), store.schema)
+            show(name, frozenset(region.compute(store, scope)), private)
 
         print("\n== the bench's crew region (must not move)")
         crew_scope = load_scope(Scope.load("bench/v2/scope-crew.toml"), store.schema)

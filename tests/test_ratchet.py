@@ -2,8 +2,8 @@
 reads, and the attenuation issued on the owner's yes. The property test is in test_ratchet_property.py.
 
 World v2 at seed 7 with the crew grant of test_ledger_safety.py: Dex looked at one ops ticket, its
-decision and its commits; Mira listed the projects and walked the help desk's docs; Quinn searched for
-Leadership's words.
+decision and its commits; ChatGPT listed the projects and walked the help desk's docs; Claude Code
+searched for Leadership's words.
 """
 
 from __future__ import annotations
@@ -175,7 +175,7 @@ def test_calls_come_from_this_grant_and_time(v2: World, walked: Home) -> None:
     week = ratchet.calls(path, dex, datetime.now(UTC) - timedelta(days=7))
     assert [c.tool for c in week] == ["find", "walk", "walk", "answer"]
     assert [c.error for c in week] == [False, False, True, False]
-    assert ratchet.calls(path, _grant(walked, "mira"), datetime.now(UTC) - timedelta(days=7)) != week
+    assert ratchet.calls(path, _grant(walked, "chatgpt"), datetime.now(UTC) - timedelta(days=7)) != week
     assert ratchet.calls(path, dex, datetime.now(UTC) + timedelta(minutes=1)) == []
     with Store.open(v2.store, read_only=True) as st:
         nothing = ratchet.propose(st, dex.scope(), [])
@@ -213,8 +213,8 @@ def test_dex_keeps_one_project_and_the_links_he_followed(v2: World, walked: Home
     assert narrowing_problem(p.old, p.new) is None
 
 
-def test_mira_keeps_every_project_one_step_out(v2: World, walked: Home) -> None:
-    p = _propose(v2, walked, "mira")
+def test_chatgpt_keeps_every_project_one_step_out(v2: World, walked: Home) -> None:
+    p = _propose(v2, walked, "chatgpt")
     assert p.new is not None
     assert p.new.labels == ("Project", "Doc")
     assert p.new.relationships == {"IN_PROJECT": "in"}
@@ -225,8 +225,8 @@ def test_mira_keeps_every_project_one_step_out(v2: World, walked: Home) -> None:
     assert p.needed == frozenset()
 
 
-def test_quinn_keeps_the_route_to_what_a_search_showed_her(v2: World, walked: Home) -> None:
-    p = _propose(v2, walked, "quinn")
+def test_claude_code_keeps_the_route_to_what_a_search_showed_it(v2: World, walked: Home) -> None:
+    p = _propose(v2, walked, "claude-code")
     assert p.new is not None
     assert p.new.region is not None
     assert p.old.region is not None
@@ -390,11 +390,11 @@ def test_yes_issues_a_narrower_grant_and_the_old_one_stops_working(
 
 @pytest.mark.parametrize("given", ["n\n", "\n", None])
 def test_anything_but_yes_issues_nothing(v2: World, fresh: Home, given: str | None) -> None:
-    path = grant_file(fresh, "mira", "crew")
+    path = grant_file(fresh, "chatgpt", "crew")
     before = path.read_bytes()
-    code, out = _ratchet(v2, fresh, "mira", given=given)
+    code, out = _ratchet(v2, fresh, "chatgpt", given=given)
     assert code == 0, out
-    assert "Issue this narrower grant to mira? The current one stops working. [y/N]" in out
+    assert "Issue this narrower grant to chatgpt? The current one stops working. [y/N]" in out
     assert out.splitlines()[-1].endswith("Nothing was issued.")
     assert path.read_bytes() == before
     assert grant_status(fresh, Grant.load(path)) == "active"
@@ -716,7 +716,7 @@ def _link_lines(text: str) -> list[str]:
 def test_a_same_kind_link_never_followed_reads_once() -> None:
     """Both directions of DUPLICATES and of SUPERSEDES say the same, so each link is one line."""
     new = _scope('IN_PROJECT = "in"', labels='"Project", "Ticket"')
-    assert _link_lines(ratchet.render(_same_kind(new, {}), "quinn", "30d")) == [
+    assert _link_lines(ratchet.render(_same_kind(new, {}), "claude-code", "30d")) == [
         "drop Ticket to Ticket (DUPLICATES) never followed",
         "keep Project to Ticket (IN_PROJECT) never followed, but needed to reach what it was shown",
         "drop Decision to Decision (SUPERSEDES) never followed",
@@ -727,7 +727,7 @@ def test_a_same_kind_link_says_which_way_when_the_two_differ() -> None:
     """DUPLICATES followed out only and kept out only: its two lines say out and in. SUPERSEDES, never
     followed either way, stays one line."""
     new = _scope('IN_PROJECT = "in"\nDUPLICATES = "out"', labels='"Project", "Ticket"')
-    text = ratchet.render(_same_kind(new, {("DUPLICATES", "out"): 2}), "quinn", "30d")
+    text = ratchet.render(_same_kind(new, {("DUPLICATES", "out"): 2}), "claude-code", "30d")
     assert _link_lines(text) == [
         "drop Ticket to Ticket (DUPLICATES, in) never followed",
         "keep Ticket to Ticket (DUPLICATES, out) followed 2 times",
