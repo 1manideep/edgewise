@@ -41,7 +41,9 @@ set -Eeuo pipefail
 [[ "$RUNNER" == on || "$RUNNER" == off ]] || { echo "RUNNER is on or off" >&2; exit 1; }
 [[ "$LIVE" == on || "$LIVE" == off ]] || { echo "LIVE is on or off" >&2; exit 1; }
 [[ "$LIVE_PORT" =~ ^[0-9]{4,5}$ ]] || { echo "LIVE_PORT is a port number" >&2; exit 1; }
-# The extra origins go into the live service's command line as --origin flags: plain https origins only.
+# The extra origins go into the live service's command line as --origin flags, and into deploy.env, which
+# idle stop reads: plain https origins and commas, nothing else (no spaces, no shell).
+[[ "$LIVE_ORIGINS" =~ ^[A-Za-z0-9.:/,-]*$ ]] || { echo "LIVE_ORIGINS is a comma list of https://host origins" >&2; exit 1; }
 live_origin_args=""
 for origin in ${LIVE_ORIGINS//,/ }; do
   [[ "$origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "LIVE_ORIGINS: '$origin' is not an https://host origin" >&2; exit 1; }
@@ -111,13 +113,15 @@ if [[ "$RUNNER" == on ]]; then
 fi
 [[ -e /var/log/caddy/access.log ]] || install -m 0640 -o caddy -g caddy /dev/null /var/log/caddy/access.log
 
-# What the release script needs to know about this machine.
+# What the release script needs to know about this machine, and the live service's extra origins, which
+# idle stop reads (as data, never run) to count a visitor's Ask box.
 cat >/etc/edgewise/deploy.env <<EOF
 DOMAIN=${DOMAIN}
 APP_PORT=${APP_PORT}
 SECRET_NAME=${SECRET_NAME}
 RUNNER_PORT=${RUNNER_PORT}
 LIVE_PORT=${LIVE_PORT}
+LIVE_ORIGINS=${LIVE_ORIGINS}
 EOF
 chmod 0644 /etc/edgewise/deploy.env
 

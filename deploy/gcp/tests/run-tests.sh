@@ -8,8 +8,9 @@
 #   - ops.sh and provision.sh --dry-run run to the end without a login
 #   - the compare runner's VM side, on this computer with stand-ins: idle stop, the Relate and Claude Code
 #     installers (signature, checksum, version pins, the switch), edgewise-runner-ctl, the unit and the route
-#   - idle stop counts only real use (SSH, a compare run, the site's browsers on /api/compare/*), never
-#     scanners or health checks, and never stops from 30 minutes before go-live on
+#   - idle stop counts only real use (SSH, a compare run, the site's browsers on /api/compare/* and on the
+#     Ask box's routes), never scanners, health checks or /mcp/*, and never stops from 30 minutes before
+#     go-live on
 #   - the schedule: vm/edgewise-schedule before, at and after go-live and stop-at, at boot, with the
 #     metadata cleared, moved or unreachable; ./ops.sh schedule set, status and clear against the fake gcloud
 # The release logic on the VM side (swap, health check, rollback) is tested by test-release.sh.
@@ -257,7 +258,7 @@ idle() {  # idle: run the check on this folder's files; then  stopped  says whet
   rm -f "$I/stopped"
   PATH="$WORK/datebin:$PATH" IDLE_CONF="$I/conf" IDLE_SCHEDULE="$I/schedule.conf" IDLE_UPTIME_FILE="$I/uptime" \
     IDLE_ACCESS_LOGS="$I/access.log $I/access-*.log" IDLE_RUN_FILES="$I/day.json $I/usage.json" \
-    IDLE_RUNNER_ENV="$I/runner.env $I/runner.local.env" IDLE_WHO="cat $I/who" IDLE_SSH_SESSIONS="cat $I/sessions" \
+    IDLE_RUNNER_ENV="$I/runner.env $I/runner.local.env" IDLE_DEPLOY_ENV="$I/deploy.env" IDLE_WHO="cat $I/who" IDLE_SSH_SESSIONS="cat $I/sessions" \
     IDLE_PYTHON="${IDLE_PY:-python3}" IDLE_POWEROFF="touch $I/stopped" IDLE_LOG="$I/log.sh" \
     EDGEWISE_CLOCK_LIB="${CLOCK_LIB:-$GCP/vm/edgewise-clock.sh}" bash "$GCP/vm/edgewise-idle-stop"
 }
@@ -268,13 +269,14 @@ idle_scene() {  # the VM up 2 hours, nobody on it, the last log line and run 30 
   printf 'IDLE_MIN=%s\n' "$1" >"$I/conf"; echo "7200.12 300.40" >"$I/uptime"; : >"$I/who"; : >"$I/sessions"
   rm -f "$I"/access-*.log "$I/schedule.conf" "$I/runner.local.env" "$I/journal"
   printf 'EDGEWISE_RUNNER_HOST=127.0.0.1\nEDGEWISE_RUNNER_ALLOWED_ORIGINS=\n' >"$I/runner.env"
+  printf 'DOMAIN=edgewise-api.manideep.info\nAPP_PORT=8820\nLIVE_PORT=8850\nLIVE_ORIGINS=\n' >"$I/deploy.env"
   : >"$I/access.log"; : >"$I/day.json"; : >"$I/usage.json"
   logline 30 GET /api/compare/status https://edgewise-relate.web.app >>"$I/access.log"
   age "$I/access.log" 30; age "$I/day.json" 30; age "$I/usage.json" 30
   unset FAKE_NOW IDLE_PY CLOCK_LIB
 }
 # logline <minutes ago> <method> <uri> <origin or -> [status]: one line as Caddy's access log writes it
-# (Caddyfile.tmpl's filter: JSON, no address, no headers; runner.caddy adds the origin on /api/compare/*).
+# (Caddyfile.tmpl's filter: JSON, no address, no headers, no q; runner.caddy and live.caddy add the origin).
 logline() {
   python3 -c '
 import json, sys, time
@@ -328,6 +330,71 @@ idle_scene 20; printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=https://late.example\n' >
 logline 1 GET /api/compare/status https://late.example >>"$I/access.log"; idle; check "  or with ./ops.sh runner set (runner.local.env): stays on" kept
 idle_scene 20; printf "EDGEWISE_RUNNER_ALLOWED_ORIGINS=\$(touch %s/ran)\n" "$I" >"$I/runner.local.env"; idle
 check "  the runner's settings files are read, never run" bash -c "test ! -e '$I/ran' && test -e '$I/stopped'"
+# The Ask box: the live service's routes (live.caddy logs the origin there too).
+ASK=https://edgewise.manideep.info
+idle_scene 20; logline 1 GET "/api/brief?lang=en" "$ASK" >>"$I/access.log"; idle
+check "an Ask from the site a minute ago (GET /api/brief, the question already dropped by Caddy): stays on" kept
+idle_scene 20; logline 1 GET /api/brief "$SITE" >>"$I/access.log"; idle; check "  the same from the site's other name" kept
+idle_scene 20; logline 1 OPTIONS /api/brief https://edgewise-relate.firebaseapp.com 204 >>"$I/access.log"; idle
+check "  its CORS preflight, from the third name: stays on" kept
+idle_scene 20; logline 2 GET /api/brief "$ASK" 429 >>"$I/access.log"; idle; check "  even an Ask the service refused (429: that visitor's cap)" kept
+idle_scene 20; logline 3 GET /api/fence "$ASK" >>"$I/access.log"; idle; check "the fence counts from the site (GET /api/fence): stays on" kept
+idle_scene 20; logline 3 GET "/api/fence/receipts?after=12" "$ASK" >>"$I/access.log"; idle; check "  the receipts feed (/api/fence/receipts): stays on" kept
+idle_scene 20; logline 3 GET /api/brief/runs/r-Ab_cD-012345 "$ASK" >>"$I/access.log"; idle; check "  a run's receipt (/api/brief/runs/<id>): stays on" kept
+idle_scene 20; logline 25 GET /api/brief "$ASK" >>"$I/access.log"; logline 0 GET /api/live/health - >>"$I/access.log"; idle
+check "an Ask 25 minutes ago, only health checks since: stops" stopped
+idle_scene 20
+{ for o in https://evil.example https://edgewise.manideep.info.evil.example http://edgewise.manideep.info null "" -; do
+    logline 1 GET "/api/brief?lang=en" "$o"; logline 1 OPTIONS /api/brief "$o" 204; logline 1 GET /api/fence "$o"
+    logline 1 GET /api/brief/runs/r-Ab_cD-012345 "$o" 404; done
+} >>"$I/access.log"
+idle; check "Asks, fence calls and receipts from a foreign origin, or with none: stops" stopped
+idle_scene 20; for o in "$ASK" "$SITE" -; do logline 0 GET /api/live/health "$o" >>"$I/access.log"; done; idle
+check "/api/live/health, even from the site (the health checks): stops" stopped
+idle_scene 20
+{ for o in - "$ASK" https://evil.example; do for l in scoped open; do
+    logline 0 POST "/mcp/$l" "$o"; logline 0 GET "/mcp/$l" "$o" 405; logline 0 OPTIONS "/mcp/$l" "$o" 204; logline 0 POST "/mcp/$l" "$o" 429; done; done
+} >>"$I/access.log"
+idle; check "/mcp/scoped and /mcp/open from anywhere, the site's origin too (a scanner could send it): stops" stopped
+idle_scene 20
+{ for u in /api/brief/ /api/briefs /api/brief/runs /api/brief/runs/ /api/brief/runs/r-1/x /api/brief/runs/../../etc/passwd \
+    /api/brief/runs/r%2F1 /api/fence/ /api/fencex /api/fence/receipts/1 /api/live/ /api/brief/../fence /API/BRIEF; do
+    logline 0 GET "$u" "$ASK" 404; done
+  logline 0 POST "/api/brief?lang=en" "$ASK" 405; logline 0 DELETE /api/fence "$ASK" 405; logline 0 PUT /api/brief/runs/r-1 "$ASK" 405
+} >>"$I/access.log"
+idle; check "paths and methods near the Ask box's (a trailing slash, another segment, POST): stops" stopped
+idle_scene 20; { logline 0 GET /api/compare/status "$ASK"; logline 0 POST /api/compare/stream "$ASK"; } >>"$I/access.log"; idle
+check "each service's origins for its own routes only: the runner's routes from a live-only origin stop" stopped
+idle_scene 20; printf 'LIVE_ORIGINS=https://edgewise.example,https://b.example:8443\n' >>"$I/deploy.env"
+logline 1 GET /api/brief https://b.example:8443 >>"$I/access.log"; idle; check "an Ask from an origin added with LIVE_ORIGINS (deploy.env): stays on" kept
+idle_scene 20; printf 'LIVE_ORIGINS=https://b.example:8443\n' >>"$I/deploy.env"
+logline 1 GET /api/compare/status https://b.example:8443 >>"$I/access.log"; idle; check "  and that origin does not count on the runner's routes" stopped
+idle_scene 20; printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=https://r.example\n' >"$I/runner.local.env"
+logline 1 GET /api/brief https://r.example >>"$I/access.log"; idle; check "  nor a runner-only origin on the Ask box's" stopped
+idle_scene 20; printf "LIVE_ORIGINS=\$(touch %s/ran)\n" "$I" >>"$I/deploy.env"; logline 1 GET /api/brief "$ASK" >>"$I/access.log"; idle
+check "  deploy.env is read, never run (a line holding shell runs nothing, and the site still counts)" bash -c "test ! -e '$I/ran' && test ! -e '$I/stopped'"
+idle_scene 20; rm -f "$I/deploy.env"; logline 1 GET /api/brief "$ASK" >>"$I/access.log"; idle
+check "  no deploy.env at all: the live service's own three still count" kept
+idle_scene 20; printf 'LIVE_ORIGINS=https://localhost,http://localhost:5173,http://127.0.0.1:8000,https://[::1]:8443,https://dev.localhost\n' >>"$I/deploy.env"
+printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:8000\n' >"$I/runner.local.env"
+{ for o in https://localhost http://localhost:5173 http://127.0.0.1:8000 'https://[::1]:8443' https://dev.localhost; do
+    logline 1 GET /api/brief "$o"; logline 1 GET /api/fence "$o"; logline 1 GET /api/compare/status "$o"; done
+} >>"$I/access.log"
+idle; check "a page on localhost or 127.0.0.1 never counts, even when listed in either service's origins: stops" stopped
+idle_scene 20; python3 -c '
+import json, sys, time
+now = time.time()
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    for uri in ("/api/brief?", "/api/brief??", "/api/brief?&&==&", "/api/brief?lang=%ZZ%", "/api/brief?x= \u0000퟿",
+                "/api/brief?" + "a=b&" * 20000, "/api/brief#frag?x", "/api/brief?q", "?", "", "/api/fence?x=1?y=2"):
+        f.write(json.dumps({"ts": now, "request": {"method": "GET", "uri": uri}, "origin": "https://evil.example"}) + "\n")' "$I/access.log"
+idle; check "URIs with odd queries (empty, doubled, bad escapes, control signs, 80 KB): parsed, a foreign origin stops" stopped
+check "  and it did not complain about the log" bash -c "! grep -q 'could not read' '$I/journal' 2>/dev/null"
+python3 -c '
+import json, sys, time
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"ts": time.time() - 60, "request": {"method": "GET", "uri": "/api/brief??&=%ZZ &lang=en"}, "origin": "https://edgewise.manideep.info"}) + "\n")' "$I/access.log"
+idle; check "  the same odd query from the site counts: stays on" kept
 idle_scene 20; logline 1 GET /api/compare/status "$SITE" >"$I/access-2026-12-09T10-00-00.000.log"; logline 0 GET /.env - >>"$I/access.log"; idle
 check "a visitor's line in the file Caddy just rolled: stays on" kept
 idle_scene 20; logline 4 POST /api/compare/stream "$SITE" >>"$I/access.log"
@@ -402,6 +469,34 @@ check "the idle check counts the runner's endpoints only, and its default origin
   grep -qF 'SITE_ORIGIN=\"https://edgewise-relate.web.app\"' '$GCP/vm/edgewise-idle-stop' &&
   grep -qF 'SITE_ORIGINS: Final = (\"https://edgewise-relate.web.app\",)' '$REPO/src/edgewise/runner/config.py' &&
   for r in status stream run; do grep -qF \"Route(\\\"/api/compare/\$r\\\"\" '$REPO/src/edgewise/runner/app.py' || exit 1; done"
+check "live.caddy logs the calling page's origin on its routes, and nothing else" bash -c "
+  sed -n '/^handle @edgewise_live {/,/^}/p' '$GCP/vm/live.caddy' | grep -qxF \$'\\tlog_append origin {http.request.header.Origin}' &&
+  [[ \$(grep -v '^#' '$GCP/vm/live.caddy' | grep -c log_append) == 1 ]]"
+check "the idle check counts the live service's page routes, with its own three origins" bash -c "
+  grep -qF 'LIVE_SITE_ORIGINS=\"https://edgewise.manideep.info,https://edgewise-relate.web.app,https://edgewise-relate.firebaseapp.com\"' '$GCP/vm/edgewise-idle-stop' &&
+  grep -qF '(\"/api/brief\", \"/api/fence\", \"/api/fence/receipts\")' '$GCP/vm/edgewise-idle-stop' &&
+  ! grep -E '\"/(mcp|api/live)' '$GCP/vm/edgewise-idle-stop'"
+# deploy.env as provision writes it, read by idle stop: provision's own lines, run with stand-in paths.
+PD="$WORK/prov-deploy-env"; mkdir -p "$PD"
+sed -n '/^cat >\/etc\/edgewise\/deploy.env <<EOF$/,/^EOF$/p' "$GCP/vm/provision.sh" | sed "s|/etc/edgewise/deploy.env|$PD/deploy.env|" >"$PD/write.sh"
+sed -n '/^# The extra origins go into/,/^done$/p' "$GCP/vm/provision.sh" >"$PD/check.sh"
+prov_origins() {  # prov_origins <LIVE_ORIGINS>: provision's check of the value, then its deploy.env
+  rm -f "$PD/deploy.env"
+  env DOMAIN=edgewise-api.manideep.info APP_PORT=8820 SECRET_NAME=edgewise-api-key RUNNER_PORT=8840 LIVE_PORT=8850 \
+    LIVE_ORIGINS="$1" bash -c ". '$PD/check.sh' && . '$PD/write.sh'" >"$PD/out" 2>&1 || true
+}
+prov_origins https://x.example:8443
+check "provision writes LIVE_ORIGINS into deploy.env, beside what release.sh reads" bash -c "
+  [[ -s '$PD/write.sh' && -s '$PD/check.sh' ]] && grep -qx 'LIVE_ORIGINS=https://x.example:8443' '$PD/deploy.env' &&
+  grep -qx 'LIVE_PORT=8850' '$PD/deploy.env'"
+idle_scene 20; cp "$PD/deploy.env" "$I/deploy.env"; logline 1 GET /api/brief https://x.example:8443 >>"$I/access.log"; idle
+check "  and idle stop counts an Ask from that origin: stays on" kept
+for bad in 'https://a.example https://b.example' 'https://a.example,https://b.example;touch x' "https://a.example\$(touch $PD/ran)" 'http://a.example'; do
+  prov_origins "$bad"
+  check "  provision refuses LIVE_ORIGINS='${bad//$PD/...}' before writing anything" bash -c "test ! -e '$PD/deploy.env' && test ! -e '$PD/ran'"
+done
+prov_origins 'https://a.example,'
+check "  and accepts what the laptop accepts (a trailing comma)" grep -qx 'LIVE_ORIGINS=https://a.example,' "$PD/deploy.env"
 
 echo "== the schedule on the VM (vm/edgewise-schedule; stand-ins for date, systemctl, curl to the metadata server, poweroff)"
 V="$WORK/sched"; mkdir -p "$V/bin" "$V/units" "$V/meta" "$V/enabled"
@@ -902,6 +997,9 @@ PY
     '/mcp/scoped?q=SECRETQ5' '/v/open/?q=SECRETQ6'; do
     curl -s -o /dev/null -H 'X-Note: SECRETH1' "http://127.0.0.1:$CP$path" || true
   done
+  # A page on the site asking, and a health check with the site's origin: what idle stop reads.
+  curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/brief?q=SECRETQ7&mark=ask" || true
+  curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/live/health?mark=health" || true
   sleep 1; kill "$caddy_pid" 2>/dev/null || true; wait "$caddy_pid" 2>/dev/null || true
   check "  five requests are in the access log" test "$(grep -c '"uri"' "$C/access.log" 2>/dev/null || echo 0)" -ge 5
   check "  the rest of the URI stays (/api/brief?lang=en)" hasf '"uri":"/api/brief?lang=en"' "$C/access.log"
@@ -909,6 +1007,16 @@ PY
   check "  Caddy's own log wrote the failed requests" test "$(grep -c 'error' "$C/stderr.log" 2>/dev/null || echo 0)" -ge 5
   check "  no question and no header there either" lacks "SECRET" "$C/stderr.log"
   check "  /api/brief and /mcp/* went to the live service's port, /v/* to the relay's" bash -c "grep -q '127.0.0.1:$DEAD_LIVE' '$C/stderr.log' && grep -q '127.0.0.1:$DEAD_APP' '$C/stderr.log'"
+  check "  the Ask's line carries the page's origin (live.caddy), and no other line has a header" python3 -c '
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+ask = [e for e in lines if e["request"]["uri"] == "/api/brief?mark=ask"]
+assert len(ask) == 1 and ask[0].get("origin") == "https://edgewise.manideep.info", ask
+assert all("headers" not in e["request"] for e in lines)' "$C/access.log"
+  idle_scene 20; cp "$C/access.log" "$I/access.log"; idle
+  check "  idle stop reads Caddy's own lines: the Ask counts, stays on" kept
+  idle_scene 20; grep -v 'mark=ask' "$C/access.log" >"$I/access.log"; idle
+  check "  without the Ask, the same log (health with the site's origin, no-origin requests): stops" stopped
 else
   echo "  skip  caddy validate and the log run: caddy is not installed (brew install caddy); the static checks above ran"
 fi

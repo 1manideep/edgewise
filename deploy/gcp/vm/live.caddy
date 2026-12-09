@@ -15,8 +15,15 @@
 #
 # The question is in the query string (?q=...). The access log drops it (Caddyfile.tmpl, request>uri query
 # delete q), and so does Caddy's own log in the journal (the global "log default" there).
+#
+# The access log keeps no request headers (Caddyfile.tmpl). For these routes only, it gains one field:
+# "origin", the page that called (empty for curl, MCP clients and most scanners). Idle stop counts an Ask,
+# a receipt or a fence call as a visitor only when it comes from one of the live service's origins
+# (vm/edgewise-idle-stop); it never counts /api/live/* or /mcp/*. An origin names the site, not the person.
+# (log_append: Caddy 2.8 and later; provision.sh validates the Caddyfile.)
 @edgewise_live path /api/brief* /api/fence* /api/live/* /mcp/*
 handle @edgewise_live {
+	log_append origin {http.request.header.Origin}
 	reverse_proxy 127.0.0.1:@LIVE_PORT@ {
 		flush_interval -1
 		transport http {

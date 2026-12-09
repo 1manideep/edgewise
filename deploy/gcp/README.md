@@ -244,7 +244,7 @@ Settings it reads (all in `lib.sh`; `local.env` overrides; nothing secret):
 | `RUNNER_ORIGINS` | empty | page addresses allowed besides `https://edgewise-relate.web.app` |
 | `LIVE` | `on` | the live service and its route; `off` sends `/mcp/*` back to the relay and serves no `/api/brief` |
 | `LIVE_PORT` | `8850` | its loopback port; it must differ from the relay's (8820) and the runner's (8840) |
-| `LIVE_ORIGINS` | empty | page addresses allowed besides the three the service knows already (`https://edgewise.manideep.info`, `https://edgewise-relate.web.app`, `https://edgewise-relate.firebaseapp.com`). A comma list of `https://` addresses, checked like `RUNNER_ORIGINS` |
+| `LIVE_ORIGINS` | empty | page addresses allowed besides the three the service knows already (`https://edgewise.manideep.info`, `https://edgewise-relate.web.app`, `https://edgewise-relate.firebaseapp.com`). A comma list of `https://` addresses, checked like `RUNNER_ORIGINS`. Idle stop counts a visitor from them too |
 | `ALERT_EMAIL` | empty | where `./ops.sh uptime set` sends the alert when no `--email` is given |
 | `IDLE_STOP_MIN` | `0` | idle stop: 0 is off. It is read on the first provision only; later, use `./ops.sh idle-stop` |
 | `GO_LIVE_AT` | empty | UTC, e.g. `2026-12-12T02:00:00Z`. Read by `./ops.sh schedule set` when no `--go-live` is given; the VM's metadata holds the time in force |
@@ -421,13 +421,18 @@ CLAUDE_CODE_VERSION=<x.y.z> ./provision.sh
 
 The new version is installed beside the old one and switched with one rename, and the runner restarts on it. The one before is kept in `/opt/claude-code-<version>` for going back. If the npm package is ever missing, `CLAUDE_CODE_METHOD=native ./provision.sh` uses Anthropic's own installer, asked for the same exact version.
 
-**Idle stop.** `./ops.sh idle-stop on N` (N is 5 at least; 10 until the submission) makes the VM stop itself after N minutes with no real use. Only three things are real use:
+**Idle stop.** `./ops.sh idle-stop on N` (N is 5 at least; 10 until the submission) makes the VM stop itself after N minutes with no real use. Only four things are real use:
 
 - **an SSH session**: a login (`who`), or any sshd session process. A release or an `./ops.sh` command from the laptop is one too; those run without a terminal, which `who` alone would miss;
 - **a compare run**: the runner writes its day file when it admits a run, and its usage file when Claude reports a usage window, and at no other time;
-- **a browser on the site calling the runner**: a line in Caddy's access log for `GET /api/compare/status`, or `POST /api/compare/stream` or `/api/compare/run` (or their CORS preflights), whose `Origin` is one the runner allows (`https://edgewise-relate.web.app`, plus `RUNNER_ORIGINS`). `vm/runner.caddy` writes the origin into each line (`log_append`, Caddy 2.8 and later; provision's `caddy validate` checks it).
+- **a browser on the site calling the runner**: a line in Caddy's access log for `GET /api/compare/status`, or `POST /api/compare/stream` or `/api/compare/run` (or their CORS preflights), whose `Origin` is one the runner allows (`https://edgewise-relate.web.app`, plus `RUNNER_ORIGINS`). `vm/runner.caddy` writes the origin into each line (`log_append`, Caddy 2.8 and later; provision's `caddy validate` checks it);
+- **a browser on the site calling the live service**: a line for `GET /api/brief` (the Ask box, any query), `/api/brief/runs/<id>` (a receipt), `/api/fence` or `/api/fence/receipts` (or their CORS preflights), whose `Origin` is one the live service allows (`https://edgewise.manideep.info`, `https://edgewise-relate.web.app`, `https://edgewise-relate.firebaseapp.com`, plus `LIVE_ORIGINS`). `vm/live.caddy` writes the origin the same way. Provision writes `LIVE_ORIGINS` into `/etc/edgewise/deploy.env`, and idle stop reads it from there as data; it never runs the file.
 
-Not use: scanners and crawlers (any other path, or no site origin), `/api/compare/health` (the health checks; the VM's own health timer calls the runner on loopback and never reaches Caddy), and `./ops.sh status`, which marks its request with `?probe=ops`.
+A request the service refused with `429` still counts: someone on the site sent it. Each service's origins count only on its own routes.
+
+Not use: scanners and crawlers (any other path, or no site origin), `/api/compare/health` and `/api/live/health` (the health checks; the VM's own health timer calls the services on loopback and never reaches Caddy), `/mcp/*` (MCP clients send no origin, so anyone could keep the VM on there), a page on `localhost` or `127.0.0.1` (never the site, even if listed), and `./ops.sh status`, which marks its request with `?probe=ops`.
+
+Idle stop reads only the path and the origin of an Ask, never its query. The question is not in the log anyway: Caddy drops `q` first (section 7).
 
 It never stops the VM in its first N minutes after a boot, nor from 30 minutes before `GO_LIVE_AT` onward. When it cannot tell, it keeps the VM on and says why in `./ops.sh logs idle`: a schedule it cannot read, or an access log it cannot read. A malformed log line is skipped, never fatal. A stopped VM keeps its disk and IP (and their $6.65 a month), and `./ops.sh start` brings everything back. While it is stopped, the page plays the example run.
 
@@ -577,7 +582,7 @@ Uptime checks do not count as real use for idle stop: it ignores `/health`, `/ap
   - the runner logs no token and no question text;
   - the live service logs the route name, the status, the time taken and whether the answer came from its cache: no question, no path, no address. Its receipts hold no question text;
   - the Ask box's question travels in the URL (`/api/brief?q=...`). Caddy drops the `q` parameter from the URL before it writes a line, both in the access log and in its own log in the journal (which records the request when a service fails, a 502 for example). The health checks and the release script call only URLs with no question in them;
-  - Caddy's access log drops client addresses, request headers and response headers, and rolls at 20 MiB, five files, seven days. Its own log in the journal drops addresses and headers too;
+  - Caddy's access log drops client addresses, request headers and response headers, and rolls at 20 MiB, five files, seven days. On the runner's and the live service's routes it keeps one field more, the calling page's origin, for idle stop. An origin names the site, not the person. Its own log in the journal drops addresses and headers too;
   - the journal is capped at 300 MB and 14 days.
 - **The VM's identity**: a dedicated service account with no project role. Its only permissions are reading its two secrets.
 - **Updates**: Debian security updates install themselves. Claude Code's own updater is off; versions change only through `provision.sh`.
@@ -655,6 +660,7 @@ These ran on the laptop, with no cloud account involved. The live service's chec
 | `provision.sh` passes the runner's settings by name and no token; the bundle it sends holds every new VM file, with no macOS `._` files | same | passes |
 | `ops.sh`: every new command's dry run calls nothing. `runner once` sends the question as one quoted argument, and a question with `;` and quotes runs nothing. `claude-token` refuses without a terminal and stores nothing. `idle-stop` writes the minutes and starts or stops the timer | same | passes |
 | Idle stop counts real use only. Kept on by: a browser's status, stream or run request and its preflight (even one refused with 429), from the site or an allowed origin (from either settings file, last wins); a recent run file; a login; a terminal-less SSH session. Stops through: scanner and crawler traffic, `/api/compare/health` from anywhere, `?probe=ops`, other origins, 3,000 newer scanner lines in front of an old visit, a rotated log, malformed lines (not JSON, binary, wrong shapes, nested 100,000 deep). An ISO timestamp counts. A python that fails or a missing log reader keeps it on. Also: off; a value under 5; a fresh boot; settings files holding shell, read and never run | same | passes |
+| Idle stop and the Ask box. Kept on by: an Ask from each of the site's three names, its preflight, one refused with 429, `/api/fence`, `/api/fence/receipts`, a run's receipt, an origin from `LIVE_ORIGINS`, and the service's own three with no `deploy.env` at all. Stops through: an Ask, fence call or receipt from a foreign origin, `null`, an empty origin or none; `/api/live/health` even from the site; `/mcp/scoped` and `/mcp/open` from anywhere; near paths and other methods (a trailing slash, an extra segment, `..`, upper case, `POST`); the runner's routes from a live-only origin, and the Ask box from a runner-only one; `localhost`, `127.0.0.1` and `::1` pages, even when listed; an Ask 25 minutes old. Odd queries (empty, doubled, bad escapes, control signs, 80 KB) parse, and count only from the site. `deploy.env` holding shell is read and never run. `live.caddy` logs the origin, and nothing else. Provision's own lines write `LIVE_ORIGINS` into `deploy.env`, which idle stop then counts, and refuse a value with a space, `;` or `$(...)` before writing anything | same | passes |
 | The go-live gate in idle stop: before, at and after the 30-minute hold and go-live; a boot after go-live; an unparseable `GO_LIVE_AT` and a missing clock library both keep it on | same | passes |
 | `vm/edgewise-schedule`: sync, boot, go-live and stop-at before, at and after each instant; a boot after each; the metadata cleared, moved later or earlier, unreachable (the copy stands), or holding a bad time; timers written once, removed when cleared, persistent and in UTC; `schedule.conf` holding shell, read and never run; `status` | same | passes |
 | `ops.sh schedule`: the plan in UTC, PST and CST; the cost against the cap (within it, over it, where it is reached); the metadata; the custom role with exactly start and stop; the grant to the service agent; Google's start 15 minutes early, once, in UTC; attached to the VM; old go-live schedules detached and deleted. Refused: past times, now itself, stop-at at or before go-live (given or already set), a go-live under 20 minutes away, times that are not UTC or do not exist, unknown flags. `status`, `clear` (both, one, nothing set), a stopped VM, the settings as a fallback, and every dry run calling nothing | same | passes |
@@ -665,6 +671,7 @@ These ran on the laptop, with no cloud account involved. The live service's chec
 | The runner's unit (restart, token fetch, no API key, kill mode, OOM policy, sandbox), its route (port, flushing, a header timeout above the runner's own), every `@MARKER@` filled by `provision.sh`, `runner.env` naming only settings the runner reads, health and release wiring | same | passes |
 | The live service's unit and route: every `@MARKER@` filled by `provision.sh` (`LIVE_ORIGINS` passed as `--origin` flags), the relay's sandbox lines, `StateDirectory` at 0700, `Restart=always`, the memory caps and `TasksMax`, `--trusted-proxies 1` and `--public-host`; the route's four paths and its port, installed before the runner's route and the catch-all | same | passes |
 | The question never lands in a log. Both of Caddy's logs drop `q`. `caddy validate` (Caddy 2.11.2) passes on the rendered Caddyfile with both routes. Then a real Caddy, with the services down, got requests holding a marker question: the marker was in neither the access log nor Caddy's own log, the rest of the URI was kept, and each path went to its own port | same | passes |
+| The same real Caddy, for idle stop: an Ask with the site's `Origin` is logged with its origin and no question. Idle stop, reading that log, keeps the VM on; without the Ask's line (a health check with the site's origin, requests with none), it stops | same | not run yet: added on Dec 9 where Caddy is not installed. The checks run wherever `caddy` is on the path |
 | `vm/provision.sh`'s live section with stand-ins: `LIVE=on` with no release yet (unit and route on), with a release that says ready (restarted, route on), with one that never says ready (unit and route off, and it says why), and `LIVE=off` (route removed, unit off). The laptop's `provision.sh` passes `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS`; bad values are refused before anything runs | same | passes |
 | `release.sh` restarts the live service when its unit is on, waits at least 90 s for `"ready": true`, rolls back when it does not come, and stops it on a rollback | same | passes |
 | The health check on the live service: two misses do not restart it; the third does, and the count starts again; `"ready": false` 60 s after a start is not a miss; 400 s after a start it is | same | passes |
@@ -698,6 +705,19 @@ Each new live service check was seen to fail the same way. There were eleven bre
 - `uptime set` making the checks again on a second run (2);
 - `logs live` taken out of `ops.sh` (1).
 
+Each new idle stop check for the Ask box was seen to fail the same way. There were ten breakages, each caught:
+
+- idle stop as it was before (14 checks failed);
+- the `localhost` filter taken out (1);
+- `log_append` taken out of `vm/live.caddy` (1);
+- provision not writing `LIVE_ORIGINS` into `deploy.env` (3);
+- provision's whole-value check on `LIVE_ORIGINS` taken out (1);
+- `/mcp/*` and `/api/live/health` counted (3);
+- a receipt path matched as a prefix (1);
+- the runner's origins counted on the Ask box (1);
+- `POST` counted on the Ask box (1);
+- `deploy.env` sourced instead of read (1).
+
 The release test also hit:
 
 - `/health`;
@@ -710,7 +730,7 @@ The release test also hit:
 **Not run, and why:**
 
 - **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help` (the uptime alert's against 593.0.0's); the first real run is the real test. `create.sh` stops at the first error and can be re-run.
-- **Caddy on the VM.** `caddy validate` and a real Caddy ran on the Debian machine (2.11.2), not on the laptop. `vm/provision.sh` runs `caddy validate` on the VM too and stops if it fails; `log_append` in `vm/runner.caddy` and the `query` log filter need Caddy 2.8 or later.
+- **Caddy on the VM.** `caddy validate` and a real Caddy ran on the Debian machine (2.11.2), not on the laptop. `vm/provision.sh` runs `caddy validate` on the VM too and stops if it fails; `log_append` in `vm/runner.caddy` and `vm/live.caddy` and the `query` log filter need Caddy 2.8 or later. The origin on the live service's lines has not been seen in a real Caddy log yet: the real Caddy run above has the checks for it, but Caddy was not installed when they were added.
 - **The uptime alert at Google.** The commands ran against the stand-in `gcloud` only. The real test is `./ops.sh uptime test` once the alert is set.
 - **systemd and Google's instance schedule.** The timers were checked as files, and their firing was played by calling each action at, before and after its instant, and at a boot after it. The real test is the first `./ops.sh schedule set` and `./ops.sh schedule status`.
 - **Debian 13 packages.** The image family and its `python3.13`, `nodejs` and `npm` packages were not confirmed from here. `create.sh` checks the family before creating the VM, and `provision.sh` stops with a clear message if `python3.13` is missing.
