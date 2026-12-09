@@ -1,6 +1,6 @@
 # Setup and run, in full
 
-The README's [Try it](../README.md#try-it) has the quick start. This page has every other way in.
+The README's [Setup and run](../README.md#setup-and-run) has the quick start. This page has every other way in.
 
 - [Prerequisites and the quick start](#prerequisites-and-the-quick-start)
 - [What `edgewise demo` does](#what-edgewise-demo-does)
