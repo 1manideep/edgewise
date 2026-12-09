@@ -40,6 +40,12 @@ tool that writes (a note in the shared memory, see memory.py), and a grant issue
 grant has is read from its signed token, never from a field of the grant file, and narrowing can drop
 ``remember`` or ``propose`` but nothing can add them: Ratchet ANDs a new tool caveat with the old one, so a
 read grant stays a read grant.
+
+A grant can also carry a budget (budgets.py): calls per tool in a sliding window, UTC hours, and a model
+pool's calls and characters. The token pins it like the scope, as one more argument constraint,
+``budget``, equal to its digest, and the gate adds the digest to every call from the grant. A file whose
+budget was edited, added or taken away does not verify. Narrowing keeps the budget. A grant without one
+has no such constraint and no such field, so its token and file are what they always were.
 """
 
 from __future__ import annotations
@@ -90,6 +96,7 @@ from ratchet_core import (
 from . import audit, durable, provenance
 from .agent_text import QUESTION_LABEL, TEXT_LABEL, derive, question_hash, text_digest
 from .audit import SharedAuditSink
+from .budgets import Budget
 from .scope import CompiledScope, Scope, narrowing_problem
 
 TOOLS = ("find", "walk", "path", "answer", "why")
@@ -104,6 +111,7 @@ AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 STORE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 GRANT_VERSION = 2
 NARROWING = "narrowing_"
+BUDGET = "budget"  # the argument constraint that pins a grant's budget, and its field in a grant file
 
 log = logging.getLogger("edgewise.grants")
 
@@ -345,6 +353,8 @@ class Grant:
     issued_at: str
     # The scopes this grant was narrowed from, the issued one first. Empty for a grant never narrowed.
     narrowed_from: tuple[Binding, ...] = ()
+    # What the grant may spend beyond its scope's limits (budgets.py), pinned by its digest. None for most.
+    budget: Budget | None = None
 
     @property
     def token_id(self) -> str:
@@ -367,6 +377,8 @@ class Grant:
         args = {"scope": root.scope_id, "scope_digest": root.scope_digest, "region": root.region_id}
         for n, step in enumerate(chain[1:], start=1):
             args[f"{NARROWING}{n}"] = step.scope_digest
+        if self.budget is not None:
+            args[BUDGET] = self.budget.digest
         return args
 
     def check_narrowings(self) -> None:
@@ -417,6 +429,7 @@ class Grant:
 
     def to_json(self) -> str:
         narrowed = {"narrowed_from": [b.to_dict() for b in self.narrowed_from]} if self.narrowed_from else {}
+        budget = {BUDGET: json.loads(self.budget.canonical())} if self.budget is not None else {}
         return json.dumps(
             {
                 "version": GRANT_VERSION,
@@ -432,6 +445,7 @@ class Grant:
                 "scope": self.scope_toml,
                 "token": serialize_token(self.token),
                 **narrowed,
+                **budget,
             },
             indent=2,
         )
@@ -463,6 +477,7 @@ class Grant:
                 token=deserialize_token(str(body["token"])),
                 issued_at=str(body["issued_at"]),
                 narrowed_from=tuple(Binding.from_dict(b) for b in body.get("narrowed_from", [])),
+                budget=Budget.model_validate(body[BUDGET]) if BUDGET in body else None,
             )
             if grant.narrowed_from or _pins(grant.token):
                 grant.check_narrowings()
@@ -497,6 +512,15 @@ def _pins(token: Token) -> dict[str, Any]:
     }
 
 
+def _budget_pins(token: Token) -> list[Any]:
+    """The budget digests a token pins: none, or one."""
+    return [
+        c.params.get("equals")
+        for c in token.caveats
+        if c.kind is CaveatKind.ARG_CONSTRAINT and c.params.get("key") == BUDGET
+    ]
+
+
 def _resource(store_id: str) -> str:
     return f"edgewise://{store_id}"
 
@@ -527,10 +551,12 @@ def issue_grant(
     write: bool = False,
     brief: bool = False,
     propose: bool = False,
+    budget: Budget | None = None,
 ) -> Grant:
     """Mint a grant. The scope must already have been compiled against the store's schema. A write grant
     may also leave notes (``remember``); a ``propose`` grant may also suggest marks (``propose``); a read
-    grant is exactly the five read tools."""
+    grant is exactly the five read tools. A ``budget`` (budgets.py) is pinned by its digest; without one
+    the token is exactly what it always was."""
     if ttl_seconds <= 0:
         raise GrantError("The time to live must be positive.")
     if Scope.from_toml(scope_toml) != scope:
@@ -547,6 +573,7 @@ def issue_grant(
             arg_constraint_caveat("scope", equals=scope.id),
             arg_constraint_caveat("scope_digest", equals=digest),
             arg_constraint_caveat("region", equals=scope.region_id),
+            *([arg_constraint_caveat(BUDGET, equals=budget.digest)] if budget is not None else []),
             max_depth_caveat(0),
         ],
         ttl_seconds=ttl_seconds,
@@ -561,6 +588,7 @@ def issue_grant(
         scope_toml=scope_toml,
         token=token,
         issued_at=datetime.now(UTC).replace(microsecond=0).isoformat(),
+        budget=budget,
     )
 
 
@@ -746,6 +774,13 @@ def _unverified(home: Home, grant: Grant) -> str | None:
         grant.check_narrowings()
     except ValueError:
         return "the narrowings it records are not the ones its token pins"
+    pins = _budget_pins(grant.token)
+    if grant.budget is not None and not pins:
+        return "its budget is not pinned by its token"
+    if grant.budget is None and pins:
+        return "its token pins a budget the file does not hold"
+    if grant.budget is not None and pins != [grant.budget.digest]:
+        return "its budget is not the one its token was signed for"
     tools = grant.tools
     if not tools:
         return "its token allows no Edgewise tool"
@@ -866,14 +901,18 @@ def grant_for_store(
     write: bool = False,
     brief: bool = False,
     propose: bool = False,
+    budget: Budget | None = None,
 ) -> Grant:
     """Issue a grant on a store from a scope file: checks the scope against the store's own schema,
     writes the scope's region into the store if it is not there yet, creates the agent if it does not
     exist yet, and saves the grant under the home (save_grant: the grant it replaces is revoked).
-    ``write`` adds ``remember``; ``brief`` adds ``brief``; ``propose`` adds ``propose``. The region is
+    ``write`` adds ``remember``; ``brief`` adds ``brief``; ``propose`` adds ``propose``; ``budget`` pins a
+    budget (budgets.py). The region is
     computed with ``home``, whose marks and rules a ``[region.select]`` reading tags, badges or ``ids
     from`` files needs (without them ``region.compute`` refuses such a selection)."""
-    wanted = GrantRequest(agent, scope_path, ttl_seconds, human, write=write, brief=brief, propose=propose)
+    wanted = GrantRequest(
+        agent, scope_path, ttl_seconds, human, write=write, brief=brief, propose=propose, budget=budget
+    )
     return grants_for_store(home, store_path, [wanted], save=save)[0]
 
 
@@ -888,6 +927,7 @@ class GrantRequest:
     write: bool = False
     brief: bool = False
     propose: bool = False
+    budget: Budget | None = None
 
 
 def grants_for_store(
@@ -934,6 +974,7 @@ def grants_for_store(
             write=w.write,
             brief=w.brief,
             propose=w.propose,
+            budget=w.budget,
         )
         if save:
             save_grant(home, grant)

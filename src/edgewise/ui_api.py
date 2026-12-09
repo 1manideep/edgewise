@@ -614,6 +614,9 @@ def _graph(request: Request) -> Graph:
 
 
 NOT_FOUND = {"error": "Not found."}
+# A link whose grant has a budget (budgets.py): its view would show the region with no call counted, so
+# it is never served; the link's tools are, and count every call.
+METERED_VIEW = "This link's grant has a budget, so its view is not served; use the link's tools instead."
 
 
 def _bad_input() -> tuple[type[Exception], ...]:
@@ -656,7 +659,8 @@ class _LinkViews:
     as an unknown link: nothing outside a link's view is answered.
 
     The viewer is set here and nowhere else, so no header or query parameter can choose one. A secret
-    that is unknown, revoked, expired or for another store gets the same plain 404.
+    that is unknown, revoked, expired or for another store gets the same plain 404. A link whose grant has
+    a budget (budgets.py) gets a 403 and one sentence: its view would serve the region with no call counted.
 
     So is the store's snapshot (``LiveGraph.current``): taken once per request, before the link is
     resolved, so the grant is checked and every answer is worked out against the store as it is now."""
@@ -664,7 +668,7 @@ class _LinkViews:
     def __init__(
         self,
         app: ASGIApp,
-        resolve: Callable[[str, Graph], Viewer | None],
+        resolve: Callable[[str, Graph], Viewer | str | None],
         live: LiveGraph,
         *,
         owner: bool = True,
@@ -704,6 +708,9 @@ class _LinkViews:
             return
         seen = await run_in_threadpool(self.live.current)
         viewer = self.resolve(match[1], seen)
+        if isinstance(viewer, str):
+            await JSONResponse({"error": viewer}, status_code=403)(scope, receive, send)
+            return
         if viewer is None:
             await JSONResponse(NOT_FOUND, status_code=404)(scope, receive, send)
             return
@@ -897,7 +904,7 @@ def build_app(
     live = LiveGraph(store_path, home)
     links = Links(home)
 
-    def link_viewer(secret: str, graph: Graph) -> Viewer | None:
+    def link_viewer(secret: str, graph: Graph) -> Viewer | str | None:
         found = links.grant_for(secret)
         if found is None:
             return None
@@ -910,6 +917,8 @@ def build_app(
             return None
         if grant.store_id != graph.store_id or grant_status(home, grant) != "active":
             return None
+        if grant.budget is not None:
+            return METERED_VIEW
         return Viewer(agent=grant.agent, scope=scope, token_id=grant.token_id)
 
     def receipts_for(graph: Graph, viewer: Viewer, after: int = 0) -> list[audit.Receipt]:
@@ -1318,7 +1327,7 @@ def build_app(
             if v.scope is None:
                 return graph
             again = link_viewer(secret, graph) if isinstance(secret, str) else None
-            if again is None or again.token_id != v.token_id or again.scope is None:
+            if not isinstance(again, Viewer) or again.token_id != v.token_id or again.scope is None:
                 return None
             if (again.scope.region_id, again.scope.rule_digest) != (v.scope.region_id, v.scope.rule_digest):
                 return None
