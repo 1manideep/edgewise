@@ -4,6 +4,11 @@ Every call goes through the gate (Ratchet authorizes it against the agent's gran
 compiled scope (labels, relationship types and directions, properties) and the grant's region, then is
 charged to its question's budget, and leaves a receipt.
 
+A grant with a budget (budgets.py: calls per tool, UTC hours, a model pool's calls and characters) is checked
+once more after the question is found and before the work runs (``_spend``). A refusal is one sentence and a
+receipt with reason ``OVER_BUDGET``; a call it lets through returns no more characters than the model pool
+has left (``Session.cap``), while every receipt keeps the question's own budget.
+
 The region is enforced twice, by checks that share no code. Every query template that reads the store
 joins against the region's ``SEES`` links (``query.py``), and every id a query returns is checked again
 here against the member set loaded at open (``_member``). A drop by the second check means the first one
@@ -86,6 +91,7 @@ from . import brief as briefing
 from . import connect, provenance, query, shortest
 from . import trace as tracing
 from .agent_text import derive, text_digest
+from .budgets import OVER_BUDGET, BudgetGuard, OverBudget
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .idlist import run_chunked
@@ -182,6 +188,14 @@ class EdgewiseUnavailable(EdgewiseError):
         super().__init__(message)
 
 
+class EdgewiseOverBudget(EdgewiseError):
+    """The grant's budget (budgets.py) refuses the call. ``kind`` names which budget is used up."""
+
+    def __init__(self, message: str, kind: str) -> None:
+        self.kind = kind
+        super().__init__(message)
+
+
 class EdgewiseDenied(EdgewiseError):
     """Ratchet refused the call."""
 
@@ -226,6 +240,10 @@ class Session:
     # The question's keyed hash (agent_text.py), in every receipt: from the text ``start`` was given,
     # or else from the goal of the question's first call when that is a find, as the protocol asks.
     question_hash: str | None = None
+    # For one call, the characters the grant's model pool has left (budgets.py), counted from
+    # ``cap_from``: ``chars_left`` honours it, ``budget`` (the question's own, in every receipt) does not.
+    cap: int | None = None
+    cap_from: int = 0
 
     @property
     def hops_left(self) -> int:
@@ -237,11 +255,15 @@ class Session:
 
     @property
     def chars_left(self) -> int:
-        return max(0, self.limits.max_chars_per_session - self.chars_used)
+        left = max(0, self.limits.max_chars_per_session - self.chars_used)
+        if self.cap is not None:
+            left = min(left, max(0, self.cap - (self.chars_used - self.cap_from)))
+        return left
 
     @property
     def budget(self) -> Budget:
-        return Budget(hops_left=self.hops_left, items_left=self.items_left, chars_left=self.chars_left)
+        own = max(0, self.limits.max_chars_per_session - self.chars_used)
+        return Budget(hops_left=self.hops_left, items_left=self.items_left, chars_left=own)
 
 
 # Ranking ---------------------------------------------------------------------------------------------
@@ -412,9 +434,16 @@ class Edgewise:
         self._index: RegionIndex | None = None
         self._live_index: RegionIndex | None = None
         self._history_index: RegionIndex | None = None
-        self._attach(store)
-        self._sync_check(initial=True)
-        self._life_check()
+        # The grant's budget, checked before every call (budgets.py); None for a grant without one.
+        self.budget_guard = BudgetGuard(gate.home, gate.grant) if gate.grant.budget is not None else None
+        try:
+            self._attach(store)
+            self._sync_check(initial=True)
+            self._life_check()
+        except BaseException:
+            if self.budget_guard is not None:
+                self.budget_guard.close()
+            raise
 
     @classmethod
     def open(
@@ -454,6 +483,8 @@ class Edgewise:
         try:
             self._close_indexes()
         finally:
+            if self.budget_guard is not None:
+                self.budget_guard.close()
             self.store.close()
 
     # What the walker serves from -------------------------------------------------------------------
@@ -723,7 +754,24 @@ class Edgewise:
         if not decision.allowed:
             raise EdgewiseDenied(decision.reason_code)
 
-    def _receipt(self, tool: str, session: Session | None, step: Step | None, error: str | None) -> None:
+    def _spend(self, tool: str) -> int | None:
+        """The grant's budget check before a call: the characters its model pool has left (None for no
+        limit), or a refusal the call's receipt records as ``OVER_BUDGET``."""
+        if self.budget_guard is None:
+            return None
+        try:
+            return self.budget_guard.check(tool).chars_left
+        except OverBudget as e:
+            raise EdgewiseOverBudget(str(e), e.kind) from None
+
+    def _receipt(
+        self,
+        tool: str,
+        session: Session | None,
+        step: Step | None,
+        error: str | None,
+        refused: str = "REFUSED",
+    ) -> None:
         body: dict[str, Any] = {"session_id": session.id if session else None}
         if session is not None and session.question_hash is not None:
             body["question_hash"] = session.question_hash
@@ -752,7 +800,7 @@ class Edgewise:
         if slow:
             body["keyword_fallback"] = slow
         self._alarm(body)
-        reason = "REFUSED" if error else "BUDGET_EXHAUSTED" if step and step.budget_exhausted else "OK"
+        reason = refused if error else "BUDGET_EXHAUSTED" if step and step.budget_exhausted else "OK"
         self.gate.receipt(tool, body, reason)
 
     def _indexes(self) -> list[RegionIndex]:
@@ -810,6 +858,9 @@ class Edgewise:
         try:
             self._refresh()
             s = self._resolve(session, client)
+            cap = self._spend(tool)
+            if cap is not None:
+                s.cap, s.cap_from = cap, s.chars_used
             if self._lv is not None and tool != "answer":
                 self._call_life = _CallLife()
             if self.tracer.enabled:
@@ -818,10 +869,14 @@ class Edgewise:
             result = work(s)
         except EdgewiseError as e:
             self._rec = tracing.OFF
-            self._receipt(tool, s, None, str(e))
+            self._receipt(
+                tool, s, None, str(e), OVER_BUDGET if isinstance(e, EdgewiseOverBudget) else "REFUSED"
+            )
             raise
         finally:
             self._rec = tracing.OFF
+            if s is not None:
+                s.cap = None
         if not s.announced and not s.ended:
             result.opening = self.opening
             s.announced = True
@@ -1744,6 +1799,21 @@ class Edgewise:
         )
         rec.stage("fields")
         mark = self._mark(s)
+        if s.cap is not None and len(b.text) > s.chars_left:
+            # The grant's model pool has less room than this brief (budgets.py): none of it is returned.
+            return BriefResult(
+                session_id=s.id,
+                text="",
+                shape="none",
+                budget=s.budget,
+                spent=self._record(s, "brief", [], [], mark, True),
+                budget_exhausted=True,
+                message=(
+                    f"Budget reached: this brief is {count(len(b.text), 'character')} and this role's model "
+                    f"budget has {count(s.chars_left, 'character')} left. "
+                    "Answer with what you have and say what is missing."
+                ),
+            )
         views = self._views(b.nodes, full=False) if b.nodes else {}
         nodes = [views[n] for n in b.nodes if n in views]
         s.hops_used += 1
@@ -2037,6 +2107,11 @@ class Edgewise:
             self._refresh()
         except EdgewiseError as e:
             self.gate.receipt("why", {"session_id": None, "error": str(e)}, "REFUSED")
+            raise
+        try:
+            self._spend("why")
+        except EdgewiseOverBudget as e:
+            self.gate.receipt("why", {"session_id": None, "error": str(e)}, OVER_BUDGET)
             raise
         try:
             record = provenance.load(self._answers, answer_id)
