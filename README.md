@@ -5,7 +5,9 @@
 **[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup in four lines](#setup-and-run)** · Python 3.11+ · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 <!-- G1: the video link joins this line once it is public: · **[Video, 2 min](URL)** -->
 
-<!-- G1 GIF: ![...](docs/images/compare.gif) -->
+[![One question asked twice, side by side. With Edgewise: the brief comes with the question, 310 input tokens, no tool calls, 0 private items read. Without: Relate's own MCP server on the whole store, 14,953 input tokens, 4 tool calls, 2 private items read, and an answer that says a private Leadership item exists.](docs/images/compare.gif)](docs/images/compare.png)
+
+*One recorded run from the [live site](https://edgewise.manideep.info/#ask/compare), sped up. Both answers are right; the one without Edgewise read 2 private items and tells you a private item exists. Click for the still.*
 
 **Try it in your own agent in 30 seconds.** In [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), nothing to install:
 
@@ -69,6 +71,10 @@ Three words carry the rest of this README ([every other word](docs/glossary.md))
 - **Region:** the part of the graph an agent may read: every node it reaches along the links its grant allows, stored in the same Relate file.
 - **Brief:** what Edgewise hands an agent for one question: a few lines of linked evidence from its region, such as `QRY-49 <-FIXES- 5c28098788`.
 - **Grant:** a signed token that lets one agent read one region with named tools. It expires, can be revoked, and can only narrow.
+
+![The demo's explorer with one agent's region picked: its two projects lit, the private Leadership project hatched in red outside it, and the picked ticket's one link into Leadership drawn in red.](docs/images/region.png)
+
+*One agent's region in the demo's explorer: two projects lit, the owner's private project outside it.*
 
 **Who benefits.** The engineer: who can read what is one query, and every call is checked and logged. The agents: about 400 tokens of brief instead of 10,000 of raw rows, at the same accuracy. When the boundary is a whole project, a per-project key does as well; Edgewise is for the boundary inside one. It enforces [Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) for reads ([how](#crew-org-chart-enforced)).
 
@@ -298,7 +304,9 @@ v2-crew@acab39e6a02f      31
 v2-open@b76e7a643162      32
 ```
 
-For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out.
+For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out. The demo's Who can see screen shows the same for a private ticket: 1 of 5 readers has it.
+
+![The demo's Who can see screen for Ticket:LDR-13, a private Leadership ticket: only the open link can see it; the scoped link and each demo agent show 'Outside its region. Why not'.](docs/images/who-can-see.png)
 
 **2. A check before every call.** [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token before the tool runs: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Then every tool runs a template that joins the region inside Relate, and the walker checks every returned id against the region again. Each decision goes to a hash-chained log, and `edgewise ledger sync` mirrors it into a Relate graph, where every refusal is one query:
 
