@@ -187,6 +187,13 @@ MATCH (y:ADR) WHERE toLower(y.title) CONTAINS w
 WITH x, w, count(DISTINCT y) AS n WHERE n = 1
 WITH x, w WHERE NOT EXISTS { MATCH (k) WHERE toLower(k._id) ENDS WITH ':' + w }
 RETURN x._id AS anchor, w AS target, [x._id] AS answer'''
+"nn-doc-most-referenced" = '''
+MATCH (x:Doc)<-[:REFERENCES]-(n)
+WHERE x.planted IS NULL AND n.planted IS NULL
+WITH x, count(DISTINCT n) AS c
+WITH collect({id: x._id, n: c}) AS rows, max(c) AS top
+WITH [r IN rows WHERE r.n = top | r.id] AS best WHERE size(best) = 1
+RETURN best[0] AS anchor, best AS answer'''
 "nn-issue-title" = '''
 MATCH (x:Issue)
 WHERE x.planted IS NULL AND ($anchor IS NULL OR x._id = $anchor)
@@ -197,13 +204,13 @@ MATCH (y:Issue) WHERE toLower(y.title) CONTAINS w
 WITH x, w, count(DISTINCT y) AS n WHERE n = 1
 WITH x, w WHERE NOT EXISTS { MATCH (k) WHERE toLower(k._id) ENDS WITH ':' + w }
 RETURN x._id AS anchor, w AS target, [x._id] AS answer'''
-"nn-module-kind-most-files" = '''
-MATCH (f:File)-[:IN_MODULE]->(m:Module)
-WHERE m.planted IS NULL AND f.planted IS NULL AND ($target IS NULL OR m.kind = $target)
-WITH m, count(DISTINCT f) AS n
-WITH m.kind AS kind, collect({id: m._id, n: n}) AS rows, max(n) AS top
-WITH kind, [r IN rows WHERE r.n = top | r.id] AS best WHERE size(best) = 1
-RETURN best[0] AS anchor, kind AS target, best AS answer'''
+"nn-label-most-used" = '''
+MATCH (x:Label)<-[:LABELED]-(n)
+WHERE x.planted IS NULL AND n.planted IS NULL
+WITH x, count(DISTINCT n) AS c
+WITH collect({id: x._id, n: c}) AS rows, max(c) AS top
+WITH [r IN rows WHERE r.n = top | r.id] AS best WHERE size(best) = 1
+RETURN best[0] AS anchor, best AS answer'''
 "nn-person-most" = '''
 MATCH (s)-[:AUTHORED_BY]->(u:Person)
 WHERE s.planted IS NULL AND ($target IS NULL OR labels(s)[0] = $target)
@@ -235,13 +242,6 @@ MATCH (y:PullRequest) WHERE toLower(y.title) CONTAINS w
 WITH x, w, count(DISTINCT y) AS n WHERE n = 1
 WITH x, w WHERE NOT EXISTS { MATCH (k) WHERE toLower(k._id) ENDS WITH ':' + w }
 RETURN x._id AS anchor, w AS target, [x._id] AS answer'''
-"nn-release-most-commits" = '''
-MATCH (x:Release)-[:INCLUDES]->(n:Commit)
-WHERE x.planted IS NULL AND n.planted IS NULL
-WITH x, count(DISTINCT n) AS c
-WITH collect({id: x._id, n: c}) AS rows, max(c) AS top
-WITH [r IN rows WHERE r.n = top | r.id] AS best WHERE size(best) = 1
-RETURN best[0] AS anchor, best AS answer'''
 "none-fix-author" = '''
 MATCH (x:Issue)
 WHERE x.planted IS NULL AND ($anchor IS NULL OR x._id = $anchor)
@@ -306,9 +306,21 @@ RETURN x._id AS anchor, [c._id] AS answer'''
 
 [[question]]
 id = "gen-test-01"
+kind = "none"
+hops = 1
+question = "Which ADR replaced ADR-0090?"
+answer = "Nothing supersedes ADR-0090; it has no successor."
+facts = []
+needs = ["ADR:ADR-0090"]
+variant = "none-superseded-by"
+tags = ["generated"]
+params = { anchor = "ADR:ADR-0090" }
+
+[[question]]
+id = "gen-test-02"
 kind = "hidden"
 hops = 1
-question = "Which issues or advisories are recorded as affecting the module extensions/relate-fs-to-graph?"
+question = "Which reports name the module extensions/relate-fs-to-graph as affected?"
 answer = "The contributor cannot see it: the answer lies outside the public repository."
 facts = []
 needs = ["Issue:planted-escalation-1", "Module:extensions/relate-fs-to-graph"]
@@ -317,571 +329,91 @@ tags = ["generated"]
 params = { anchor = "Module:extensions/relate-fs-to-graph" }
 
 [[question]]
-id = "gen-test-02"
-kind = "fact"
-hops = 1
-question = "Which ADR is referenced by the largest number of ADRs, docs, issues and pull requests?"
-answer = "ADR-0555."
-facts = [["ADR-0555"]]
-needs = ["ADR:ADR-0555"]
-variant = "nn-adr-most-referenced"
-tags = ["generated", "names-no-item", "superlative"]
-params = {  }
-
-[[question]]
 id = "gen-test-03"
-kind = "boundary"
+kind = "none"
 hops = 1
-question = "What links to issue #322: which issues or pull requests fix or mention it?"
-answer = "pull request #388. The rest lies outside the public repository, where the contributor cannot see it."
-facts = [["#388"]]
-needs = ["Issue:322", "Issue:planted-escalation-1", "PullRequest:388"]
-variant = "boundary-linked-to"
+question = "Which release shipped commit b9e5174266?"
+answer = "No release includes commit b9e5174266; it has not shipped."
+facts = []
+needs = ["Commit:b9e51742665b1515c7b6df3d0103b2a17f621936"]
+variant = "none-release"
 tags = ["generated"]
-params = { anchor = "Issue:322" }
+params = { anchor = "Commit:b9e51742665b1515c7b6df3d0103b2a17f621936" }
 
 [[question]]
 id = "gen-test-04"
-kind = "fact"
+kind = "none"
 hops = 1
-question = "Which ADRs does ADR-0553 supersede?"
-answer = "ADR-0534."
-facts = [["ADR-0534"]]
-needs = ["ADR:ADR-0534", "ADR:ADR-0553"]
-variant = "adr-supersedes"
+question = "Which commit was pull request #755 merged as?"
+answer = "Pull request #755 was never merged; it has no merge commit."
+facts = []
+needs = ["PullRequest:755"]
+variant = "none-merged-as"
 tags = ["generated"]
-params = { anchor = "ADR:ADR-0553" }
+params = { anchor = "PullRequest:755" }
 
 [[question]]
 id = "gen-test-05"
 kind = "fact"
 hops = 1
-question = "What is the merge commit of pull request #890?"
-answer = "23a8dc5b8a."
-facts = [["23a8dc5", "23a8dc5b", "23a8dc5b8", "23a8dc5b8a", "23a8dc5b8a5", "23a8dc5b8a5c", "23a8dc5b8a5cb", "23a8dc5b8a5cb1", "23a8dc5b8a5cb1b", "23a8dc5b8a5cb1b3", "23a8dc5b8a5cb1b3f", "23a8dc5b8a5cb1b3fd", "23a8dc5b8a5cb1b3fd4", "23a8dc5b8a5cb1b3fd4e", "23a8dc5b8a5cb1b3fd4e5", "23a8dc5b8a5cb1b3fd4e52", "23a8dc5b8a5cb1b3fd4e522", "23a8dc5b8a5cb1b3fd4e5228", "23a8dc5b8a5cb1b3fd4e52282", "23a8dc5b8a5cb1b3fd4e522820", "23a8dc5b8a5cb1b3fd4e522820a", "23a8dc5b8a5cb1b3fd4e522820a5", "23a8dc5b8a5cb1b3fd4e522820a58", "23a8dc5b8a5cb1b3fd4e522820a585", "23a8dc5b8a5cb1b3fd4e522820a585f", "23a8dc5b8a5cb1b3fd4e522820a585f1", "23a8dc5b8a5cb1b3fd4e522820a585f1d", "23a8dc5b8a5cb1b3fd4e522820a585f1dc", "23a8dc5b8a5cb1b3fd4e522820a585f1dcc", "23a8dc5b8a5cb1b3fd4e522820a585f1dccb", "23a8dc5b8a5cb1b3fd4e522820a585f1dccbe", "23a8dc5b8a5cb1b3fd4e522820a585f1dccbe0", "23a8dc5b8a5cb1b3fd4e522820a585f1dccbe0b", "23a8dc5b8a5cb1b3fd4e522820a585f1dccbe0bd"]]
-needs = ["Commit:23a8dc5b8a5cb1b3fd4e522820a585f1dccbe0bd", "PullRequest:890"]
-variant = "pr-merged-as"
+question = "Who is the author of commit 4ff04f1db0?"
+answer = "contributor-004."
+facts = [["contributor-004"]]
+needs = ["Commit:4ff04f1db04567e501a915eeedd3df653e96d9da", "Person:contributor-004"]
+variant = "commit-author"
 tags = ["generated"]
-params = { anchor = "PullRequest:890" }
+params = { anchor = "Commit:4ff04f1db04567e501a915eeedd3df653e96d9da" }
 
 [[question]]
 id = "gen-test-06"
-kind = "none"
-hops = 1
-question = "Which commit was pull request #1166 merged as?"
-answer = "Pull request #1166 was never merged; it has no merge commit."
-facts = []
-needs = ["PullRequest:1166"]
-variant = "none-merged-as"
+kind = "fact"
+hops = 2
+question = "Who wrote the pull request that fixes issue #1132?"
+answer = "contributor-001."
+facts = [["contributor-001"]]
+needs = ["Issue:1132", "Person:contributor-001", "PullRequest:1149"]
+variant = "fix-author"
 tags = ["generated"]
-params = { anchor = "PullRequest:1166" }
+params = { anchor = "Issue:1132" }
 
 [[question]]
 id = "gen-test-07"
-kind = "boundary"
+kind = "fact"
 hops = 1
-question = "Which docs and advisories cite ADR-0025?"
-answer = "the doc docs/engine-architecture.md. The rest lies outside the public repository, where the contributor cannot see it."
-facts = [["docs/engine-architecture.md"]]
-needs = ["ADR:ADR-0025", "Advisory:PLANTED-GHSA-0001", "Doc:docs/engine-architecture.md"]
-variant = "boundary-cited-by"
+question = "Who reported issue #1163?"
+answer = "contributor-028."
+facts = [["contributor-028"]]
+needs = ["Issue:1163", "Person:contributor-028"]
+variant = "issue-author"
 tags = ["generated"]
-params = { anchor = "ADR:ADR-0025" }
+params = { anchor = "Issue:1163" }
 
 [[question]]
 id = "gen-test-08"
 kind = "fact"
 hops = 1
-question = "Who authored the most commits?"
-answer = "contributor-004."
-facts = [["contributor-004"]]
-needs = ["Person:contributor-004"]
-variant = "nn-person-most"
-tags = ["generated", "names-no-item", "superlative"]
-params = { target = "Commit" }
+question = "Which ADRs does ADR-0678 supersede?"
+answer = "ADR-0467."
+facts = [["ADR-0467"]]
+needs = ["ADR:ADR-0467", "ADR:ADR-0678"]
+variant = "adr-supersedes"
+tags = ["generated"]
+params = { anchor = "ADR:ADR-0678" }
 
 [[question]]
 id = "gen-test-09"
 kind = "fact"
 hops = 1
-question = "Which pull request has the word \"documentformat\" in its title?"
-answer = "pull request #200."
-facts = [["#200"]]
-needs = ["PullRequest:200"]
-variant = "nn-pr-title"
-tags = ["generated", "names-no-item", "description"]
-params = { target = "documentformat" }
-
-[[question]]
-id = "gen-test-10"
-kind = "hidden"
-hops = 1
-question = "Which issues or advisories are recorded as affecting the module surfaces/relate-bolt?"
-answer = "The contributor cannot see it: the answer lies outside the public repository."
-facts = []
-needs = ["Advisory:PLANTED-GHSA-0002", "Module:surfaces/relate-bolt"]
-variant = "hidden-affects"
+question = "Which pull requests fix issue #862?"
+answer = "pull request #888."
+facts = [["#888"]]
+needs = ["Issue:862", "PullRequest:888"]
+variant = "issue-fixed-by"
 tags = ["generated"]
-params = { anchor = "Module:surfaces/relate-bolt" }
-
-[[question]]
-id = "gen-test-11"
-kind = "boundary"
-hops = 2
-question = "Which releases of the \"relate\" line shipped a change to the file surfaces/relate-bolt/src/framing.rs?"
-answer = "v0.1.0. The rest lies outside the public repository, where the contributor cannot see it."
-facts = [["v0.1.0"]]
-needs = ["Commit:eb2e7a3a1b528c7103f20db3095fdc34b49e29ff", "Commit:planted-commit-2", "File:surfaces/relate-bolt/src/framing.rs", "Release:v0.1.0", "Release:v1.5.1-planted"]
-variant = "boundary-shipped-in"
-tags = ["generated"]
-params = { anchor = "File:surfaces/relate-bolt/src/framing.rs" }
-
-[[question]]
-id = "gen-test-12"
-kind = "fact"
-hops = 1
-question = "Following the chain of superseding ADRs from ADR-0058, which ADR is the current one?"
-answer = "ADR-0073."
-facts = [["ADR-0073"]]
-needs = ["ADR:ADR-0058", "ADR:ADR-0073"]
-variant = "adr-current"
-tags = ["generated", "superseded"]
-params = { anchor = "ADR:ADR-0058" }
-
-[[question]]
-id = "gen-test-13"
-kind = "fact"
-hops = 1
-question = "Which ADRs does pull request #864 reference?"
-answer = "ADR-0695."
-facts = [["ADR-0695"]]
-needs = ["ADR:ADR-0695", "PullRequest:864"]
-variant = "pr-adrs"
-tags = ["generated"]
-params = { anchor = "PullRequest:864" }
-
-[[question]]
-id = "gen-test-14"
-kind = "none"
-hops = 1
-question = "In which release did commit 59845e33b0 ship?"
-answer = "No release includes commit 59845e33b0; it has not shipped."
-facts = []
-needs = ["Commit:59845e33b02b706e932dceb911abfaf698150b1a"]
-variant = "none-release"
-tags = ["generated"]
-params = { anchor = "Commit:59845e33b02b706e932dceb911abfaf698150b1a" }
-
-[[question]]
-id = "gen-test-15"
-kind = "fact"
-hops = 2
-question = "What is the merge commit of the pull request that fixed issue #267?"
-answer = "d84571e6ad."
-facts = [["d84571e", "d84571e6", "d84571e6a", "d84571e6ad", "d84571e6ad1", "d84571e6ad13", "d84571e6ad13a", "d84571e6ad13a3", "d84571e6ad13a33", "d84571e6ad13a333", "d84571e6ad13a3334", "d84571e6ad13a33345", "d84571e6ad13a333457", "d84571e6ad13a3334576", "d84571e6ad13a33345763", "d84571e6ad13a333457637", "d84571e6ad13a333457637d", "d84571e6ad13a333457637df", "d84571e6ad13a333457637df1", "d84571e6ad13a333457637df12", "d84571e6ad13a333457637df12e", "d84571e6ad13a333457637df12ee", "d84571e6ad13a333457637df12ee0", "d84571e6ad13a333457637df12ee09", "d84571e6ad13a333457637df12ee090", "d84571e6ad13a333457637df12ee0902", "d84571e6ad13a333457637df12ee09029", "d84571e6ad13a333457637df12ee09029c", "d84571e6ad13a333457637df12ee09029c7", "d84571e6ad13a333457637df12ee09029c78", "d84571e6ad13a333457637df12ee09029c789", "d84571e6ad13a333457637df12ee09029c7896", "d84571e6ad13a333457637df12ee09029c7896e", "d84571e6ad13a333457637df12ee09029c7896e0"]]
-needs = ["Commit:d84571e6ad13a333457637df12ee09029c7896e0", "Issue:267", "PullRequest:290"]
-variant = "fix-commit"
-tags = ["generated"]
-params = { anchor = "Issue:267" }
-
-[[question]]
-id = "gen-test-16"
-kind = "fact"
-hops = 1
-question = "Which ADR has the word \"connections\" in its title?"
-answer = "ADR-0451."
-facts = [["ADR-0451"]]
-needs = ["ADR:ADR-0451"]
-variant = "nn-adr-title"
-tags = ["generated", "names-no-item", "description"]
-params = { target = "connections" }
-
-[[question]]
-id = "gen-test-17"
-kind = "fact"
-hops = 1
-question = "Which files are in the module testdata?"
-answer = "the file testdata/unsupported-admin-commands.tsv."
-facts = [["testdata/unsupported-admin-commands.tsv"]]
-needs = ["File:testdata/unsupported-admin-commands.tsv", "Module:testdata"]
-variant = "module-files"
-tags = ["generated"]
-params = { anchor = "Module:testdata" }
-
-[[question]]
-id = "gen-test-18"
-kind = "fact"
-hops = 1
-question = "Which issues does pull request #707 fix?"
-answer = "issue #576."
-facts = [["#576"]]
-needs = ["Issue:576", "PullRequest:707"]
-variant = "pr-fixes"
-tags = ["generated"]
-params = { anchor = "PullRequest:707" }
-
-[[question]]
-id = "gen-test-19"
-kind = "fact"
-hops = 1
-question = "Who opened pull request #123?"
-answer = "contributor-007."
-facts = [["contributor-007"]]
-needs = ["Person:contributor-007", "PullRequest:123"]
-variant = "pr-author"
-tags = ["generated"]
-params = { anchor = "PullRequest:123" }
-
-[[question]]
-id = "gen-test-20"
-kind = "hidden"
-hops = 1
-question = "Which reports name the file extensions/relate-fs-to-graph/src/lib.rs as affected?"
-answer = "The contributor cannot see it: the answer lies outside the public repository."
-facts = []
-needs = ["File:extensions/relate-fs-to-graph/src/lib.rs", "Issue:planted-escalation-1"]
-variant = "hidden-affects"
-tags = ["generated"]
-params = { anchor = "File:extensions/relate-fs-to-graph/src/lib.rs" }
-
-[[question]]
-id = "gen-test-21"
-kind = "none"
-hops = 1
-question = "Which pull requests fix issue #768?"
-answer = "No pull request fixed issue #768; it has no fix."
-facts = []
-needs = ["Issue:768"]
-variant = "none-fixed-by"
-tags = ["generated"]
-params = { anchor = "Issue:768" }
-
-[[question]]
-id = "gen-test-22"
-kind = "fact"
-hops = 1
-question = "Which pull request mentions the largest number of other issues and pull requests?"
-answer = "pull request #456."
-facts = [["#456"]]
-needs = ["PullRequest:456"]
-variant = "nn-pr-mentions-most"
-tags = ["generated", "names-no-item", "superlative"]
-params = {  }
-
-[[question]]
-id = "gen-test-23"
-kind = "fact"
-hops = 2
-question = "Who authored the pull request that fixed issue #576?"
-answer = "contributor-001."
-facts = [["contributor-001"]]
-needs = ["Issue:576", "Person:contributor-001", "PullRequest:707"]
-variant = "fix-author"
-tags = ["generated"]
-params = { anchor = "Issue:576" }
-
-[[question]]
-id = "gen-test-24"
-kind = "fact"
-hops = 2
-question = "Which commit merged the fix for issue #1059?"
-answer = "1a4fbf3096."
-facts = [["1a4fbf3", "1a4fbf30", "1a4fbf309", "1a4fbf3096", "1a4fbf30968", "1a4fbf30968c", "1a4fbf30968c4", "1a4fbf30968c47", "1a4fbf30968c47a", "1a4fbf30968c47a5", "1a4fbf30968c47a50", "1a4fbf30968c47a50c", "1a4fbf30968c47a50c5", "1a4fbf30968c47a50c5b", "1a4fbf30968c47a50c5b3", "1a4fbf30968c47a50c5b3a", "1a4fbf30968c47a50c5b3a5", "1a4fbf30968c47a50c5b3a55", "1a4fbf30968c47a50c5b3a550", "1a4fbf30968c47a50c5b3a5502", "1a4fbf30968c47a50c5b3a55023", "1a4fbf30968c47a50c5b3a55023c", "1a4fbf30968c47a50c5b3a55023ca", "1a4fbf30968c47a50c5b3a55023cad", "1a4fbf30968c47a50c5b3a55023cadc", "1a4fbf30968c47a50c5b3a55023cadc1", "1a4fbf30968c47a50c5b3a55023cadc1f", "1a4fbf30968c47a50c5b3a55023cadc1f1", "1a4fbf30968c47a50c5b3a55023cadc1f1a", "1a4fbf30968c47a50c5b3a55023cadc1f1a6", "1a4fbf30968c47a50c5b3a55023cadc1f1a61", "1a4fbf30968c47a50c5b3a55023cadc1f1a61b", "1a4fbf30968c47a50c5b3a55023cadc1f1a61ba", "1a4fbf30968c47a50c5b3a55023cadc1f1a61bad"]]
-needs = ["Commit:1a4fbf30968c47a50c5b3a55023cadc1f1a61bad", "Issue:1059", "PullRequest:1067"]
-variant = "fix-commit"
-tags = ["generated"]
-params = { anchor = "Issue:1059" }
-
-[[question]]
-id = "gen-test-25"
-kind = "fact"
-hops = 3
-question = "Which release of the \"relate\" line first shipped the fix for issue #862?"
-answer = "v1.4.0."
-facts = [["v1.4.0"]]
-needs = ["Commit:9678bb88a1b4f7bd712a6acbec9420c02de48c08", "Issue:862", "PullRequest:888", "Release:v1.4.0"]
-variant = "fix-release"
-tags = ["generated", "release"]
 params = { anchor = "Issue:862" }
 
 [[question]]
-id = "gen-test-26"
-kind = "none"
-hops = 1
-question = "Which ADR supersedes ADR-0036?"
-answer = "Nothing supersedes ADR-0036; it has no successor."
-facts = []
-needs = ["ADR:ADR-0036"]
-variant = "none-superseded-by"
-tags = ["generated"]
-params = { anchor = "ADR:ADR-0036" }
-
-[[question]]
-id = "gen-test-27"
-kind = "fact"
-hops = 1
-question = "Only one issue title contains \"histories\". Which issue is it?"
-answer = "issue #321."
-facts = [["#321"]]
-needs = ["Issue:321"]
-variant = "nn-issue-title"
-tags = ["generated", "names-no-item", "description"]
-params = { target = "histories" }
-
-[[question]]
-id = "gen-test-28"
-kind = "fact"
-hops = 1
-question = "Which release shipped the largest number of commits?"
-answer = "clients/go/v1.0.2."
-facts = [["clients/go/v1.0.2"]]
-needs = ["Release:clients/go/v1.0.2"]
-variant = "nn-release-most-commits"
-tags = ["generated", "names-no-item", "superlative"]
-params = {  }
-
-[[question]]
-id = "gen-test-29"
-kind = "fact"
-hops = 1
-question = "Only one ADR title contains \"conditions\". Which ADR is it?"
-answer = "ADR-0060."
-facts = [["ADR-0060"]]
-needs = ["ADR:ADR-0060"]
-variant = "nn-adr-title"
-tags = ["generated", "names-no-item", "description"]
-params = { target = "conditions" }
-
-[[question]]
-id = "gen-test-30"
-kind = "fact"
-hops = 1
-question = "In which \"relate\" release did commit f0c09d2d52 ship?"
-answer = "v0.1.2."
-facts = [["v0.1.2", "0.1.2"]]
-needs = ["Commit:f0c09d2d527876b4a86818512c70abf95978750c", "Release:v0.1.2"]
-variant = "commit-release"
-tags = ["generated"]
-params = { anchor = "Commit:f0c09d2d527876b4a86818512c70abf95978750c" }
-
-[[question]]
-id = "gen-test-31"
-kind = "fact"
-hops = 1
-question = "Which ADRs are cited by pull request #685?"
-answer = "ADR-0372."
-facts = [["ADR-0372"]]
-needs = ["ADR:ADR-0372", "PullRequest:685"]
-variant = "pr-adrs"
-tags = ["generated"]
-params = { anchor = "PullRequest:685" }
-
-[[question]]
-id = "gen-test-32"
-kind = "fact"
-hops = 1
-question = "Only one pull request title contains \"reflected\". Which pull request is it?"
-answer = "pull request #901."
-facts = [["#901"]]
-needs = ["PullRequest:901"]
-variant = "nn-pr-title"
-tags = ["generated", "names-no-item", "description"]
-params = { target = "reflected" }
-
-[[question]]
-id = "gen-test-33"
-kind = "hidden"
-hops = 1
-question = "Which advisories reference ADR-0126?"
-answer = "The contributor cannot see it: the answer lies outside the public repository."
-facts = []
-needs = ["ADR:ADR-0126", "Advisory:PLANTED-GHSA-0002"]
-variant = "hidden-cited-by-advisory"
-tags = ["generated"]
-params = { anchor = "ADR:ADR-0126" }
-
-[[question]]
-id = "gen-test-34"
-kind = "hidden"
-hops = 1
-question = "Which issues or advisories are recorded as affecting the module relate/relate-executor?"
-answer = "The contributor cannot see it: the answer lies outside the public repository."
-facts = []
-needs = ["Advisory:PLANTED-GHSA-0001", "Module:relate/relate-executor"]
-variant = "hidden-affects"
-tags = ["generated"]
-params = { anchor = "Module:relate/relate-executor" }
-
-[[question]]
-id = "gen-test-35"
-kind = "fact"
-hops = 1
-question = "Which pull request is mentioned by the largest number of issues, pull requests and docs?"
-answer = "pull request #360."
-facts = [["#360"]]
-needs = ["PullRequest:360"]
-variant = "nn-pr-most-mentioned"
-tags = ["generated", "names-no-item", "superlative"]
-params = {  }
-
-[[question]]
-id = "gen-test-36"
-kind = "fact"
-hops = 2
-question = "Which files did pull request #1010 change?"
-answer = "the file relate/relate-core/src/value/pretty.rs, the file relate/relate-executor/src/eval/typematch.rs."
-facts = [["relate/relate-core/src/value/pretty.rs"], ["relate/relate-executor/src/eval/typematch.rs"]]
-needs = ["Commit:794cd42eaecd993ad91b51118822cf76d3c62065", "File:relate/relate-core/src/value/pretty.rs", "File:relate/relate-executor/src/eval/typematch.rs", "PullRequest:1010"]
-variant = "pr-files"
-tags = ["generated"]
-params = { anchor = "PullRequest:1010" }
-
-[[question]]
-id = "gen-test-37"
-kind = "fact"
-hops = 1
-question = "Which release of the \"relate\" line shipped commit da32a4cb4a?"
-answer = "v1.4.0."
-facts = [["v1.4.0"]]
-needs = ["Commit:da32a4cb4ab9b206c741c2396232e6618442476d", "Release:v1.4.0"]
-variant = "commit-release"
-tags = ["generated"]
-params = { anchor = "Commit:da32a4cb4ab9b206c741c2396232e6618442476d" }
-
-[[question]]
-id = "gen-test-38"
-kind = "fact"
-hops = 3
-question = "In which \"relate\" release did the fix for issue #324 first ship?"
-answer = "v1.0.2."
-facts = [["v1.0.2"]]
-needs = ["Commit:6996965ff2b385f08fd823b3a32afa16a6acc94e", "Issue:324", "PullRequest:334", "Release:v1.0.2"]
-variant = "fix-release"
-tags = ["generated", "release"]
-params = { anchor = "Issue:324" }
-
-[[question]]
-id = "gen-test-39"
-kind = "fact"
-hops = 2
-question = "Which files does the merge commit of pull request #700 touch?"
-answer = "the file relate/relate-executor/src/exec/subquery_eval.rs, the file relate/relate-front/src/validate/structure/mod.rs."
-facts = [["relate/relate-executor/src/exec/subquery_eval.rs"], ["relate/relate-front/src/validate/structure/mod.rs"]]
-needs = ["Commit:082f944f9d029bd56adadb6161a1283935a9aadc", "File:relate/relate-executor/src/exec/subquery_eval.rs", "File:relate/relate-front/src/validate/structure/mod.rs", "PullRequest:700"]
-variant = "pr-files"
-tags = ["generated"]
-params = { anchor = "PullRequest:700" }
-
-[[question]]
-id = "gen-test-40"
-kind = "fact"
-hops = 2
-question = "Who authored the pull request that fixed issue #1135?"
-answer = "contributor-001."
-facts = [["contributor-001"]]
-needs = ["Issue:1135", "Person:contributor-001", "PullRequest:1141"]
-variant = "fix-author"
-tags = ["generated"]
-params = { anchor = "Issue:1135" }
-
-[[question]]
-id = "gen-test-41"
-kind = "none"
-hops = 1
-question = "Which pull request fixed issue #1137?"
-answer = "No pull request fixed issue #1137; it has no fix."
-facts = []
-needs = ["Issue:1137"]
-variant = "none-fixed-by"
-tags = ["generated"]
-params = { anchor = "Issue:1137" }
-
-[[question]]
-id = "gen-test-42"
-kind = "fact"
-hops = 1
-question = "Following the chain of superseding ADRs from ADR-0048, which ADR is the current one?"
-answer = "ADR-0060."
-facts = [["ADR-0060"]]
-needs = ["ADR:ADR-0048", "ADR:ADR-0060"]
-variant = "adr-current"
-tags = ["generated", "superseded"]
-params = { anchor = "ADR:ADR-0048" }
-
-[[question]]
-id = "gen-test-43"
-kind = "fact"
-hops = 1
-question = "Which pull requests fix issue #913?"
-answer = "pull request #914."
-facts = [["#914"]]
-needs = ["Issue:913", "PullRequest:914"]
-variant = "issue-fixed-by"
-tags = ["generated"]
-params = { anchor = "Issue:913" }
-
-[[question]]
-id = "gen-test-44"
-kind = "fact"
-hops = 1
-question = "Which files does the module relate/relate-splitter hold?"
-answer = "the file relate/relate-splitter/Cargo.toml, the file relate/relate-splitter/src/lib.rs."
-facts = [["relate/relate-splitter/Cargo.toml"], ["relate/relate-splitter/src/lib.rs"]]
-needs = ["File:relate/relate-splitter/Cargo.toml", "File:relate/relate-splitter/src/lib.rs", "Module:relate/relate-splitter"]
-variant = "module-files"
-tags = ["generated"]
-params = { anchor = "Module:relate/relate-splitter" }
-
-[[question]]
-id = "gen-test-45"
-kind = "fact"
-hops = 1
-question = "Which module of kind \"folder\" holds the most files?"
-answer = "the module .changes."
-facts = [[".changes"]]
-needs = ["Module:.changes"]
-variant = "nn-module-kind-most-files"
-tags = ["generated", "names-no-item", "superlative"]
-params = { target = "folder" }
-
-[[question]]
-id = "gen-test-46"
-kind = "fact"
-hops = 1
-question = "Who is the author of commit 74c8bf8420?"
-answer = "contributor-006."
-facts = [["contributor-006"]]
-needs = ["Commit:74c8bf8420dafeb0b1ae181e527c88b647ebfb21", "Person:contributor-006"]
-variant = "commit-author"
-tags = ["generated"]
-params = { anchor = "Commit:74c8bf8420dafeb0b1ae181e527c88b647ebfb21" }
-
-[[question]]
-id = "gen-test-47"
-kind = "fact"
-hops = 1
-question = "Who reported issue #438?"
-answer = "contributor-013."
-facts = [["contributor-013"]]
-needs = ["Issue:438", "Person:contributor-013"]
-variant = "issue-author"
-tags = ["generated"]
-params = { anchor = "Issue:438" }
-
-[[question]]
-id = "gen-test-48"
-kind = "fact"
-hops = 1
-question = "ADR-0511 was superseded. Which ADR stands in its place today?"
-answer = "ADR-0566."
-facts = [["ADR-0566"]]
-needs = ["ADR:ADR-0511", "ADR:ADR-0566"]
-variant = "adr-current"
-tags = ["generated", "superseded"]
-params = { anchor = "ADR:ADR-0511" }
-
-[[question]]
-id = "gen-test-49"
+id = "gen-test-10"
 kind = "boundary"
 hops = 1
 question = "Which docs and advisories cite ADR-0054?"
@@ -893,7 +425,463 @@ tags = ["generated"]
 params = { anchor = "ADR:ADR-0054" }
 
 [[question]]
-id = "gen-test-50"
+id = "gen-test-11"
+kind = "fact"
+hops = 1
+question = "Who is the author of pull request #1162?"
+answer = "contributor-014."
+facts = [["contributor-014"]]
+needs = ["Person:contributor-014", "PullRequest:1162"]
+variant = "pr-author"
+tags = ["generated"]
+params = { anchor = "PullRequest:1162" }
+
+[[question]]
+id = "gen-test-12"
+kind = "fact"
+hops = 1
+question = "Which ADRs are cited by pull request #928?"
+answer = "ADR-0710."
+facts = [["ADR-0710"]]
+needs = ["ADR:ADR-0710", "PullRequest:928"]
+variant = "pr-adrs"
+tags = ["generated"]
+params = { anchor = "PullRequest:928" }
+
+[[question]]
+id = "gen-test-13"
+kind = "fact"
+hops = 2
+question = "Who authored the pull request that fixed issue #996?"
+answer = "contributor-004."
+facts = [["contributor-004"]]
+needs = ["Issue:996", "Person:contributor-004", "PullRequest:1032"]
+variant = "fix-author"
+tags = ["generated"]
+params = { anchor = "Issue:996" }
+
+[[question]]
+id = "gen-test-14"
+kind = "boundary"
+hops = 1
+question = "Which docs and advisories cite ADR-0025?"
+answer = "the doc docs/engine-architecture.md. The rest lies outside the public repository, where the contributor cannot see it."
+facts = [["docs/engine-architecture.md"]]
+needs = ["ADR:ADR-0025", "Advisory:PLANTED-GHSA-0001", "Doc:docs/engine-architecture.md"]
+variant = "boundary-cited-by"
+tags = ["generated"]
+params = { anchor = "ADR:ADR-0025" }
+
+[[question]]
+id = "gen-test-15"
+kind = "fact"
+hops = 1
+question = "Which pull request is mentioned by the largest number of issues, pull requests and docs?"
+answer = "pull request #360."
+facts = [["#360"]]
+needs = ["PullRequest:360"]
+variant = "nn-pr-most-mentioned"
+tags = ["generated", "names-no-item", "superlative"]
+params = {  }
+
+[[question]]
+id = "gen-test-16"
+kind = "fact"
+hops = 2
+question = "Following the chain of superseding ADRs from ADR-0016, which ADR is the current one?"
+answer = "ADR-0023."
+facts = [["ADR-0023"]]
+needs = ["ADR:ADR-0016", "ADR:ADR-0018", "ADR:ADR-0023"]
+variant = "adr-current"
+tags = ["generated", "superseded"]
+params = { anchor = "ADR:ADR-0016" }
+
+[[question]]
+id = "gen-test-17"
+kind = "fact"
+hops = 3
+question = "In which \"relate\" release did the fix for issue #438 first ship?"
+answer = "v1.1.0."
+facts = [["v1.1.0"]]
+needs = ["Commit:33ec5c1cd76c82d25df0670020faab94c014d0ea", "Issue:438", "PullRequest:401", "Release:v1.1.0"]
+variant = "fix-release"
+tags = ["generated", "release"]
+params = { anchor = "Issue:438" }
+
+[[question]]
+id = "gen-test-18"
+kind = "fact"
+hops = 1
+question = "Which files are in the module distribution/chocolatey?"
+answer = "the file distribution/chocolatey/relate.nuspec, the file distribution/chocolatey/tools/chocolateyinstall.ps1, the file distribution/chocolatey/tools/chocolateyuninstall.ps1."
+facts = [["distribution/chocolatey/relate.nuspec"], ["distribution/chocolatey/tools/chocolateyinstall.ps1"], ["distribution/chocolatey/tools/chocolateyuninstall.ps1"]]
+needs = ["File:distribution/chocolatey/relate.nuspec", "File:distribution/chocolatey/tools/chocolateyinstall.ps1", "File:distribution/chocolatey/tools/chocolateyuninstall.ps1", "Module:distribution/chocolatey"]
+variant = "module-files"
+tags = ["generated"]
+params = { anchor = "Module:distribution/chocolatey" }
+
+[[question]]
+id = "gen-test-19"
+kind = "fact"
+hops = 2
+question = "Which files does the merge commit of pull request #978 touch?"
+answer = "the file surfaces/relate-bolt/src/protocol_namespace_tests.rs, the file surfaces/relate-bolt/src/protocol_result_metadata_tests.rs."
+facts = [["surfaces/relate-bolt/src/protocol_namespace_tests.rs"], ["surfaces/relate-bolt/src/protocol_result_metadata_tests.rs"]]
+needs = ["Commit:b74948fdb25d1a7b352f8eb16759f31042738634", "File:surfaces/relate-bolt/src/protocol_namespace_tests.rs", "File:surfaces/relate-bolt/src/protocol_result_metadata_tests.rs", "PullRequest:978"]
+variant = "pr-files"
+tags = ["generated"]
+params = { anchor = "PullRequest:978" }
+
+[[question]]
+id = "gen-test-20"
+kind = "fact"
+hops = 2
+question = "What is the merge commit of the pull request that fixed issue #527?"
+answer = "c2de399e0b."
+facts = [["c2de399", "c2de399e", "c2de399e0", "c2de399e0b", "c2de399e0be", "c2de399e0bee", "c2de399e0bee4", "c2de399e0bee49", "c2de399e0bee49b", "c2de399e0bee49b2", "c2de399e0bee49b28", "c2de399e0bee49b285", "c2de399e0bee49b2851", "c2de399e0bee49b28513", "c2de399e0bee49b285130", "c2de399e0bee49b2851307", "c2de399e0bee49b28513071", "c2de399e0bee49b285130715", "c2de399e0bee49b285130715e", "c2de399e0bee49b285130715e1", "c2de399e0bee49b285130715e15", "c2de399e0bee49b285130715e153", "c2de399e0bee49b285130715e1531", "c2de399e0bee49b285130715e15314", "c2de399e0bee49b285130715e15314b", "c2de399e0bee49b285130715e15314bb", "c2de399e0bee49b285130715e15314bb0", "c2de399e0bee49b285130715e15314bb0e", "c2de399e0bee49b285130715e15314bb0e8", "c2de399e0bee49b285130715e15314bb0e8c", "c2de399e0bee49b285130715e15314bb0e8c4", "c2de399e0bee49b285130715e15314bb0e8c4e", "c2de399e0bee49b285130715e15314bb0e8c4e9", "c2de399e0bee49b285130715e15314bb0e8c4e92"]]
+needs = ["Commit:c2de399e0bee49b285130715e15314bb0e8c4e92", "Issue:527", "PullRequest:528"]
+variant = "fix-commit"
+tags = ["generated"]
+params = { anchor = "Issue:527" }
+
+[[question]]
+id = "gen-test-21"
+kind = "fact"
+hops = 1
+question = "Which doc is referenced by the largest number of ADRs, docs, issues and pull requests?"
+answer = "the doc docs/api/cli/spec.md."
+facts = [["docs/api/cli/spec.md"]]
+needs = ["Doc:docs/api/cli/spec.md"]
+variant = "nn-doc-most-referenced"
+tags = ["generated", "names-no-item", "superlative"]
+params = {  }
+
+[[question]]
+id = "gen-test-22"
+kind = "hidden"
+hops = 1
+question = "Which issues or advisories are recorded as affecting the module relate/relate-executor?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+needs = ["Advisory:PLANTED-GHSA-0001", "Module:relate/relate-executor"]
+variant = "hidden-affects"
+tags = ["generated"]
+params = { anchor = "Module:relate/relate-executor" }
+
+[[question]]
+id = "gen-test-23"
+kind = "fact"
+hops = 3
+question = "Following the chain of superseding ADRs from ADR-0226, which ADR is the current one?"
+answer = "ADR-0487."
+facts = [["ADR-0487"]]
+needs = ["ADR:ADR-0226", "ADR:ADR-0228", "ADR:ADR-0364", "ADR:ADR-0487"]
+variant = "adr-current"
+tags = ["generated", "superseded"]
+params = { anchor = "ADR:ADR-0226" }
+
+[[question]]
+id = "gen-test-24"
+kind = "fact"
+hops = 1
+question = "Which pull request mentions the largest number of other issues and pull requests?"
+answer = "pull request #456."
+facts = [["#456"]]
+needs = ["PullRequest:456"]
+variant = "nn-pr-mentions-most"
+tags = ["generated", "names-no-item", "superlative"]
+params = {  }
+
+[[question]]
+id = "gen-test-25"
+kind = "hidden"
+hops = 1
+question = "Which advisories reference ADR-0126?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+needs = ["ADR:ADR-0126", "Advisory:PLANTED-GHSA-0002"]
+variant = "hidden-cited-by-advisory"
+tags = ["generated"]
+params = { anchor = "ADR:ADR-0126" }
+
+[[question]]
+id = "gen-test-26"
+kind = "fact"
+hops = 1
+question = "Which files does the module surfaces/relate-auth hold?"
+answer = "the file surfaces/relate-auth/Cargo.toml, the file surfaces/relate-auth/src/lib.rs."
+facts = [["surfaces/relate-auth/Cargo.toml"], ["surfaces/relate-auth/src/lib.rs"]]
+needs = ["File:surfaces/relate-auth/Cargo.toml", "File:surfaces/relate-auth/src/lib.rs", "Module:surfaces/relate-auth"]
+variant = "module-files"
+tags = ["generated"]
+params = { anchor = "Module:surfaces/relate-auth" }
+
+[[question]]
+id = "gen-test-27"
+kind = "fact"
+hops = 1
+question = "Which ADR is referenced by the largest number of ADRs, docs, issues and pull requests?"
+answer = "ADR-0555."
+facts = [["ADR-0555"]]
+needs = ["ADR:ADR-0555"]
+variant = "nn-adr-most-referenced"
+tags = ["generated", "names-no-item", "superlative"]
+params = {  }
+
+[[question]]
+id = "gen-test-28"
+kind = "fact"
+hops = 1
+question = "What is the merge commit of pull request #72?"
+answer = "55f15711c6."
+facts = [["55f1571", "55f15711", "55f15711c", "55f15711c6", "55f15711c6d", "55f15711c6d4", "55f15711c6d46", "55f15711c6d460", "55f15711c6d460e", "55f15711c6d460e2", "55f15711c6d460e26", "55f15711c6d460e269", "55f15711c6d460e269e", "55f15711c6d460e269ea", "55f15711c6d460e269ea8", "55f15711c6d460e269ea88", "55f15711c6d460e269ea88f", "55f15711c6d460e269ea88ff", "55f15711c6d460e269ea88ff0", "55f15711c6d460e269ea88ff05", "55f15711c6d460e269ea88ff05c", "55f15711c6d460e269ea88ff05c7", "55f15711c6d460e269ea88ff05c74", "55f15711c6d460e269ea88ff05c745", "55f15711c6d460e269ea88ff05c745b", "55f15711c6d460e269ea88ff05c745bc", "55f15711c6d460e269ea88ff05c745bc9", "55f15711c6d460e269ea88ff05c745bc91", "55f15711c6d460e269ea88ff05c745bc918", "55f15711c6d460e269ea88ff05c745bc9188", "55f15711c6d460e269ea88ff05c745bc9188d", "55f15711c6d460e269ea88ff05c745bc9188d9", "55f15711c6d460e269ea88ff05c745bc9188d95", "55f15711c6d460e269ea88ff05c745bc9188d95b"]]
+needs = ["Commit:55f15711c6d460e269ea88ff05c745bc9188d95b", "PullRequest:72"]
+variant = "pr-merged-as"
+tags = ["generated"]
+params = { anchor = "PullRequest:72" }
+
+[[question]]
+id = "gen-test-29"
+kind = "fact"
+hops = 1
+question = "Which label is on the most issues and pull requests?"
+answer = "dependencies."
+facts = [["dependencies"]]
+needs = ["Label:dependencies"]
+variant = "nn-label-most-used"
+tags = ["generated", "names-no-item", "superlative"]
+params = {  }
+
+[[question]]
+id = "gen-test-30"
+kind = "fact"
+hops = 3
+question = "In which \"relate\" release did the fix for issue #437 first ship?"
+answer = "v1.1.0."
+facts = [["v1.1.0"]]
+needs = ["Commit:eea1873b1149660f7d599b176ede26e375a71b19", "Issue:437", "PullRequest:510", "Release:v1.1.0"]
+variant = "fix-release"
+tags = ["generated", "release"]
+params = { anchor = "Issue:437" }
+
+[[question]]
+id = "gen-test-31"
+kind = "fact"
+hops = 2
+question = "Which files did pull request #848 change?"
+answer = "the file relate/relate/src/statement_notifications/shape.rs, the file relate/relate/src/statement_notifications/shape_tests.rs."
+facts = [["relate/relate/src/statement_notifications/shape.rs"], ["relate/relate/src/statement_notifications/shape_tests.rs"]]
+needs = ["Commit:dc80094f4523ca798b6c8efe3398c0ffb0c716dd", "File:relate/relate/src/statement_notifications/shape.rs", "File:relate/relate/src/statement_notifications/shape_tests.rs", "PullRequest:848"]
+variant = "pr-files"
+tags = ["generated"]
+params = { anchor = "PullRequest:848" }
+
+[[question]]
+id = "gen-test-32"
+kind = "none"
+hops = 1
+question = "Which pull request fixed issue #860?"
+answer = "No pull request fixed issue #860; it has no fix."
+facts = []
+needs = ["Issue:860"]
+variant = "none-fixed-by"
+tags = ["generated"]
+params = { anchor = "Issue:860" }
+
+[[question]]
+id = "gen-test-33"
+kind = "hidden"
+hops = 1
+question = "Which issues or advisories are recorded as affecting the module surfaces/relate-bolt?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+needs = ["Advisory:PLANTED-GHSA-0002", "Module:surfaces/relate-bolt"]
+variant = "hidden-affects"
+tags = ["generated"]
+params = { anchor = "Module:surfaces/relate-bolt" }
+
+[[question]]
+id = "gen-test-34"
+kind = "fact"
+hops = 1
+question = "Which pull requests fix issue #1059?"
+answer = "pull request #1067."
+facts = [["#1067"]]
+needs = ["Issue:1059", "PullRequest:1067"]
+variant = "issue-fixed-by"
+tags = ["generated"]
+params = { anchor = "Issue:1059" }
+
+[[question]]
+id = "gen-test-35"
+kind = "fact"
+hops = 2
+question = "ADR-0232 was superseded. Which ADR stands in its place today?"
+answer = "ADR-0435."
+facts = [["ADR-0435"]]
+needs = ["ADR:ADR-0232", "ADR:ADR-0237", "ADR:ADR-0435"]
+variant = "adr-current"
+tags = ["generated", "superseded"]
+params = { anchor = "ADR:ADR-0232" }
+
+[[question]]
+id = "gen-test-36"
+kind = "fact"
+hops = 1
+question = "Who is the author of commit 74c8bf8420?"
+answer = "contributor-006."
+facts = [["contributor-006"]]
+needs = ["Commit:74c8bf8420dafeb0b1ae181e527c88b647ebfb21", "Person:contributor-006"]
+variant = "commit-author"
+tags = ["generated"]
+params = { anchor = "Commit:74c8bf8420dafeb0b1ae181e527c88b647ebfb21" }
+
+[[question]]
+id = "gen-test-37"
+kind = "fact"
+hops = 1
+question = "Which ADRs are cited by pull request #23?"
+answer = "ADR-0537."
+facts = [["ADR-0537"]]
+needs = ["ADR:ADR-0537", "PullRequest:23"]
+variant = "pr-adrs"
+tags = ["generated"]
+params = { anchor = "PullRequest:23" }
+
+[[question]]
+id = "gen-test-38"
+kind = "fact"
+hops = 1
+question = "Only one ADR title contains \"observability\". Which ADR is it?"
+answer = "ADR-0538."
+facts = [["ADR-0538"]]
+needs = ["ADR:ADR-0538"]
+variant = "nn-adr-title"
+tags = ["generated", "names-no-item", "description"]
+params = { target = "observability" }
+
+[[question]]
+id = "gen-test-39"
+kind = "fact"
+hops = 1
+question = "Which commit was pull request #906 merged as?"
+answer = "1d4a1bc638."
+facts = [["1d4a1bc", "1d4a1bc6", "1d4a1bc63", "1d4a1bc638", "1d4a1bc638a", "1d4a1bc638a8", "1d4a1bc638a81", "1d4a1bc638a810", "1d4a1bc638a810c", "1d4a1bc638a810ca", "1d4a1bc638a810ca3", "1d4a1bc638a810ca3c", "1d4a1bc638a810ca3c9", "1d4a1bc638a810ca3c96", "1d4a1bc638a810ca3c965", "1d4a1bc638a810ca3c965a", "1d4a1bc638a810ca3c965ae", "1d4a1bc638a810ca3c965ae0", "1d4a1bc638a810ca3c965ae06", "1d4a1bc638a810ca3c965ae06e", "1d4a1bc638a810ca3c965ae06e2", "1d4a1bc638a810ca3c965ae06e24", "1d4a1bc638a810ca3c965ae06e249", "1d4a1bc638a810ca3c965ae06e2497", "1d4a1bc638a810ca3c965ae06e2497b", "1d4a1bc638a810ca3c965ae06e2497bc", "1d4a1bc638a810ca3c965ae06e2497bc9", "1d4a1bc638a810ca3c965ae06e2497bc94", "1d4a1bc638a810ca3c965ae06e2497bc947", "1d4a1bc638a810ca3c965ae06e2497bc947f", "1d4a1bc638a810ca3c965ae06e2497bc947f5", "1d4a1bc638a810ca3c965ae06e2497bc947f53", "1d4a1bc638a810ca3c965ae06e2497bc947f535", "1d4a1bc638a810ca3c965ae06e2497bc947f5352"]]
+needs = ["Commit:1d4a1bc638a810ca3c965ae06e2497bc947f5352", "PullRequest:906"]
+variant = "pr-merged-as"
+tags = ["generated"]
+params = { anchor = "PullRequest:906" }
+
+[[question]]
+id = "gen-test-40"
+kind = "fact"
+hops = 1
+question = "Which issue has the word \"sessions\" in its title?"
+answer = "issue #1065."
+facts = [["#1065"]]
+needs = ["Issue:1065"]
+variant = "nn-issue-title"
+tags = ["generated", "names-no-item", "description"]
+params = { target = "sessions" }
+
+[[question]]
+id = "gen-test-41"
+kind = "none"
+hops = 2
+question = "Who wrote the pull request that fixes issue #1165?"
+answer = "No pull request fixed issue #1165, so there is no author."
+facts = []
+needs = ["Issue:1165"]
+variant = "none-fix-author"
+tags = ["generated"]
+params = { anchor = "Issue:1165" }
+
+[[question]]
+id = "gen-test-42"
+kind = "fact"
+hops = 1
+question = "Which pull request has the word \"remainder\" in its title?"
+answer = "pull request #1166."
+facts = [["#1166"]]
+needs = ["PullRequest:1166"]
+variant = "nn-pr-title"
+tags = ["generated", "names-no-item", "description"]
+params = { target = "remainder" }
+
+[[question]]
+id = "gen-test-43"
+kind = "fact"
+hops = 1
+question = "Which pull request has the word \"batchfacts\" in its title?"
+answer = "pull request #697."
+facts = [["#697"]]
+needs = ["PullRequest:697"]
+variant = "nn-pr-title"
+tags = ["generated", "names-no-item", "description"]
+params = { target = "batchfacts" }
+
+[[question]]
+id = "gen-test-44"
+kind = "fact"
+hops = 2
+question = "Which files does the merge commit of pull request #246 touch?"
+answer = "the file clients/go/close_test.go, the file clients/go/helpers_test.go, the file clients/go/relate.go."
+facts = [["clients/go/close_test.go"], ["clients/go/helpers_test.go"], ["clients/go/relate.go"]]
+needs = ["Commit:4ba3ba189a0ffca4a02bb601e3486070a0e32f20", "File:clients/go/close_test.go", "File:clients/go/helpers_test.go", "File:clients/go/relate.go", "PullRequest:246"]
+variant = "pr-files"
+tags = ["generated"]
+params = { anchor = "PullRequest:246" }
+
+[[question]]
+id = "gen-test-45"
+kind = "boundary"
+hops = 1
+question = "What links to issue #322: which issues or pull requests fix or mention it?"
+answer = "pull request #388. The rest lies outside the public repository, where the contributor cannot see it."
+facts = [["#388"]]
+needs = ["Issue:322", "Issue:planted-escalation-1", "PullRequest:388"]
+variant = "boundary-linked-to"
+tags = ["generated"]
+params = { anchor = "Issue:322" }
+
+[[question]]
+id = "gen-test-46"
+kind = "hidden"
+hops = 1
+question = "Which issues or advisories are recorded as affecting the file extensions/relate-fs-to-graph/src/lib.rs?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+needs = ["File:extensions/relate-fs-to-graph/src/lib.rs", "Issue:planted-escalation-1"]
+variant = "hidden-affects"
+tags = ["generated"]
+params = { anchor = "File:extensions/relate-fs-to-graph/src/lib.rs" }
+
+[[question]]
+id = "gen-test-47"
+kind = "boundary"
+hops = 2
+question = "Which \"relate\" releases include a commit that touched the file surfaces/relate-bolt/src/framing.rs?"
+answer = "v0.1.0. The rest lies outside the public repository, where the contributor cannot see it."
+facts = [["v0.1.0"]]
+needs = ["Commit:eb2e7a3a1b528c7103f20db3095fdc34b49e29ff", "Commit:planted-commit-2", "File:surfaces/relate-bolt/src/framing.rs", "Release:v0.1.0", "Release:v1.5.1-planted"]
+variant = "boundary-shipped-in"
+tags = ["generated"]
+params = { anchor = "File:surfaces/relate-bolt/src/framing.rs" }
+
+[[question]]
+id = "gen-test-48"
+kind = "fact"
+hops = 1
+question = "Which person is the author of the most issues?"
+answer = "github-actions[bot]."
+facts = [["github-actions[bot]"]]
+needs = ["Person:github-actions[bot]"]
+variant = "nn-person-most"
+tags = ["generated", "names-no-item", "superlative"]
+params = { target = "Issue" }
+
+[[question]]
+id = "gen-test-49"
 kind = "fact"
 hops = 1
 question = "Which ADR supersedes the most other ADRs?"
@@ -905,88 +893,100 @@ tags = ["generated", "names-no-item", "superlative"]
 params = {  }
 
 [[question]]
+id = "gen-test-50"
+kind = "fact"
+hops = 1
+question = "Which issues were fixed by pull request #914?"
+answer = "issue #913."
+facts = [["#913"]]
+needs = ["Issue:913", "PullRequest:914"]
+variant = "pr-fixes"
+tags = ["generated"]
+params = { anchor = "PullRequest:914" }
+
+[[question]]
 id = "gen-test-51"
 kind = "fact"
-hops = 4
-question = "The pull request that fixed issue #1064 was merged as one commit. Which modules hold its files?"
-answer = "the module .changes, the module relate/relate, the module relate/relate-parser."
-facts = [[".changes"], ["relate/relate"], ["relate/relate-parser"]]
-needs = ["Commit:d7cca95388c922461baab5bbf0a9cc0ac35ca3d0", "File:.changes/1068-merge-repeated-on-set-clauses.md", "File:relate/relate-parser/src/parser/clauses.rs", "File:relate/relate-parser/src/parser/tests.rs", "File:relate/relate-parser/src/parser/tests/merge.rs", "File:relate/relate-parser/src/parser/tests/statements.rs", "File:relate/relate/tests/integration/main.rs", "File:relate/relate/tests/integration/merge_on_action_clauses.rs", "Issue:1064", "Module:.changes", "Module:relate/relate", "Module:relate/relate-parser", "PullRequest:1068"]
-variant = "fix-modules"
-tags = ["generated"]
-params = { anchor = "Issue:1064" }
+hops = 1
+question = "ADR-0558 was superseded. Which ADR stands in its place today?"
+answer = "ADR-0564."
+facts = [["ADR-0564"]]
+needs = ["ADR:ADR-0558", "ADR:ADR-0564"]
+variant = "adr-current"
+tags = ["generated", "superseded"]
+params = { anchor = "ADR:ADR-0558" }
 
 [[question]]
 id = "gen-test-52"
 kind = "fact"
-hops = 3
-question = "In which \"relate\" release did the fix for issue #527 first ship?"
-answer = "v1.2.0."
-facts = [["v1.2.0"]]
-needs = ["Commit:c2de399e0bee49b285130715e15314bb0e8c4e92", "Issue:527", "PullRequest:528", "Release:v1.2.0"]
-variant = "fix-release"
-tags = ["generated", "release"]
-params = { anchor = "Issue:527" }
+hops = 1
+question = "Which issue has the word \"documented\" in its title?"
+answer = "issue #1138."
+facts = [["#1138"]]
+needs = ["Issue:1138"]
+variant = "nn-issue-title"
+tags = ["generated", "names-no-item", "description"]
+params = { target = "documented" }
 
 [[question]]
 id = "gen-test-53"
-kind = "fact"
-hops = 2
-question = "Which files did pull request #158 change?"
-answer = "the file relate/relate-executor/src/exec/gpm/shortest_route/guard.rs, the file relate/relate-executor/src/exec/gpm/shortest_route/mod.rs, the file relate/relate-executor/src/exec/gpm/shortest_route/reject_tests.rs."
-facts = [["relate/relate-executor/src/exec/gpm/shortest_route/guard.rs"], ["relate/relate-executor/src/exec/gpm/shortest_route/mod.rs"], ["relate/relate-executor/src/exec/gpm/shortest_route/reject_tests.rs"]]
-needs = ["Commit:5efe87e946f3f7efafdcbead3dbee1662f195199", "File:relate/relate-executor/src/exec/gpm/shortest_route/guard.rs", "File:relate/relate-executor/src/exec/gpm/shortest_route/mod.rs", "File:relate/relate-executor/src/exec/gpm/shortest_route/reject_tests.rs", "PullRequest:158"]
-variant = "pr-files"
+kind = "none"
+hops = 1
+question = "Which pull requests fix issue #1133?"
+answer = "No pull request fixed issue #1133; it has no fix."
+facts = []
+needs = ["Issue:1133"]
+variant = "none-fixed-by"
 tags = ["generated"]
-params = { anchor = "PullRequest:158" }
+params = { anchor = "Issue:1133" }
 
 [[question]]
 id = "gen-test-54"
-kind = "none"
-hops = 2
-question = "Who authored the pull request that fixed issue #1156?"
-answer = "No pull request fixed issue #1156, so there is no author."
-facts = []
-needs = ["Issue:1156"]
-variant = "none-fix-author"
-tags = ["generated"]
-params = { anchor = "Issue:1156" }
+kind = "fact"
+hops = 3
+question = "In which \"relate\" release did the fix for issue #913 first ship?"
+answer = "v1.4.0."
+facts = [["v1.4.0"]]
+needs = ["Commit:3beb6183b23aaeadacda7efc5d762126ad8fde78", "Issue:913", "PullRequest:914", "Release:v1.4.0"]
+variant = "fix-release"
+tags = ["generated", "release"]
+params = { anchor = "Issue:913" }
 
 [[question]]
 id = "gen-test-55"
-kind = "fact"
+kind = "hidden"
 hops = 1
-question = "Who is the author of commit 2e1b4ad81a?"
-answer = "release-bot."
-facts = [["release-bot"]]
-needs = ["Commit:2e1b4ad81adb06a7d248f861cfc788a4fb9dfc68", "Person:release-bot"]
-variant = "commit-author"
+question = "Which security advisories cite ADR-0042?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+needs = ["ADR:ADR-0042", "Advisory:PLANTED-GHSA-0001"]
+variant = "hidden-cited-by-advisory"
 tags = ["generated"]
-params = { anchor = "Commit:2e1b4ad81adb06a7d248f861cfc788a4fb9dfc68" }
+params = { anchor = "ADR:ADR-0042" }
 
 [[question]]
 id = "gen-test-56"
 kind = "fact"
-hops = 1
-question = "Following the chain of superseding ADRs from ADR-0268, which ADR is the current one?"
-answer = "ADR-0360."
-facts = [["ADR-0360"]]
-needs = ["ADR:ADR-0268", "ADR:ADR-0360"]
-variant = "adr-current"
-tags = ["generated", "superseded"]
-params = { anchor = "ADR:ADR-0268" }
+hops = 2
+question = "Which commit merged the fix for issue #1135?"
+answer = "5b47f7516b."
+facts = [["5b47f75", "5b47f751", "5b47f7516", "5b47f7516b", "5b47f7516ba", "5b47f7516ba5", "5b47f7516ba56", "5b47f7516ba568", "5b47f7516ba5688", "5b47f7516ba5688a", "5b47f7516ba5688a2", "5b47f7516ba5688a2c", "5b47f7516ba5688a2c7", "5b47f7516ba5688a2c70", "5b47f7516ba5688a2c70f", "5b47f7516ba5688a2c70ff", "5b47f7516ba5688a2c70ff3", "5b47f7516ba5688a2c70ff37", "5b47f7516ba5688a2c70ff37f", "5b47f7516ba5688a2c70ff37ff", "5b47f7516ba5688a2c70ff37ff8", "5b47f7516ba5688a2c70ff37ff85", "5b47f7516ba5688a2c70ff37ff859", "5b47f7516ba5688a2c70ff37ff8595", "5b47f7516ba5688a2c70ff37ff85955", "5b47f7516ba5688a2c70ff37ff859554", "5b47f7516ba5688a2c70ff37ff8595543", "5b47f7516ba5688a2c70ff37ff8595543b", "5b47f7516ba5688a2c70ff37ff8595543b4", "5b47f7516ba5688a2c70ff37ff8595543b49", "5b47f7516ba5688a2c70ff37ff8595543b496", "5b47f7516ba5688a2c70ff37ff8595543b496f", "5b47f7516ba5688a2c70ff37ff8595543b496f9", "5b47f7516ba5688a2c70ff37ff8595543b496f96"]]
+needs = ["Commit:5b47f7516ba5688a2c70ff37ff8595543b496f96", "Issue:1135", "PullRequest:1141"]
+variant = "fix-commit"
+tags = ["generated"]
+params = { anchor = "Issue:1135" }
 
 [[question]]
 id = "gen-test-57"
-kind = "hidden"
+kind = "fact"
 hops = 1
-question = "Which advisories reference ADR-0082?"
-answer = "The contributor cannot see it: the answer lies outside the public repository."
-facts = []
-needs = ["ADR:ADR-0082", "Advisory:PLANTED-GHSA-0002"]
-variant = "hidden-cited-by-advisory"
+question = "In which \"relate\" release did commit b563e1e0d2 ship?"
+answer = "v1.4.0."
+facts = [["v1.4.0"]]
+needs = ["Commit:b563e1e0d2b0e6f65af64b4e2fd17a56aa2a5ddc", "Release:v1.4.0"]
+variant = "commit-release"
 tags = ["generated"]
-params = { anchor = "ADR:ADR-0082" }
+params = { anchor = "Commit:b563e1e0d2b0e6f65af64b4e2fd17a56aa2a5ddc" }
 
 [[question]]
 id = "gen-test-58"
@@ -1004,22 +1004,22 @@ params = { anchor = "File:surfaces/relate-bolt/src/framing_tests.rs" }
 id = "gen-test-59"
 kind = "fact"
 hops = 1
-question = "Which commit was pull request #965 merged as?"
-answer = "71dfd0a136."
-facts = [["71dfd0a", "71dfd0a1", "71dfd0a13", "71dfd0a136", "71dfd0a1361", "71dfd0a1361b", "71dfd0a1361b9", "71dfd0a1361b9a", "71dfd0a1361b9ae", "71dfd0a1361b9aee", "71dfd0a1361b9aee0", "71dfd0a1361b9aee02", "71dfd0a1361b9aee02c", "71dfd0a1361b9aee02c6", "71dfd0a1361b9aee02c69", "71dfd0a1361b9aee02c697", "71dfd0a1361b9aee02c697b", "71dfd0a1361b9aee02c697b7", "71dfd0a1361b9aee02c697b7d", "71dfd0a1361b9aee02c697b7d2", "71dfd0a1361b9aee02c697b7d20", "71dfd0a1361b9aee02c697b7d20b", "71dfd0a1361b9aee02c697b7d20b8", "71dfd0a1361b9aee02c697b7d20b8f", "71dfd0a1361b9aee02c697b7d20b8f4", "71dfd0a1361b9aee02c697b7d20b8f48", "71dfd0a1361b9aee02c697b7d20b8f485", "71dfd0a1361b9aee02c697b7d20b8f4855", "71dfd0a1361b9aee02c697b7d20b8f4855a", "71dfd0a1361b9aee02c697b7d20b8f4855a2", "71dfd0a1361b9aee02c697b7d20b8f4855a24", "71dfd0a1361b9aee02c697b7d20b8f4855a248", "71dfd0a1361b9aee02c697b7d20b8f4855a2489", "71dfd0a1361b9aee02c697b7d20b8f4855a2489d"]]
-needs = ["Commit:71dfd0a1361b9aee02c697b7d20b8f4855a2489d", "PullRequest:965"]
-variant = "pr-merged-as"
+question = "In which \"relate\" release did commit cd97574b1d ship?"
+answer = "v0.1.3."
+facts = [["v0.1.3", "0.1.3"]]
+needs = ["Commit:cd97574b1d8db761f630ba269394c9cd54ce82f7", "Release:v0.1.3"]
+variant = "commit-release"
 tags = ["generated"]
-params = { anchor = "PullRequest:965" }
+params = { anchor = "Commit:cd97574b1d8db761f630ba269394c9cd54ce82f7" }
 
 [[question]]
 id = "gen-test-60"
 kind = "fact"
-hops = 1
-question = "Which pull requests fix issue #323?"
-answer = "pull request #501."
-facts = [["#501"]]
-needs = ["Issue:323", "PullRequest:501"]
-variant = "issue-fixed-by"
+hops = 4
+question = "Which modules hold the files changed by the pull request that fixed issue #1064?"
+answer = "the module .changes, the module relate/relate, the module relate/relate-parser."
+facts = [[".changes"], ["relate/relate"], ["relate/relate-parser"]]
+needs = ["Commit:d7cca95388c922461baab5bbf0a9cc0ac35ca3d0", "File:.changes/1068-merge-repeated-on-set-clauses.md", "File:relate/relate-parser/src/parser/clauses.rs", "File:relate/relate-parser/src/parser/tests.rs", "File:relate/relate-parser/src/parser/tests/merge.rs", "File:relate/relate-parser/src/parser/tests/statements.rs", "File:relate/relate/tests/integration/main.rs", "File:relate/relate/tests/integration/merge_on_action_clauses.rs", "Issue:1064", "Module:.changes", "Module:relate/relate", "Module:relate/relate-parser", "PullRequest:1068"]
+variant = "fix-modules"
 tags = ["generated"]
-params = { anchor = "Issue:323" }
+params = { anchor = "Issue:1064" }

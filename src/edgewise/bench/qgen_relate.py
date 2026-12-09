@@ -874,7 +874,10 @@ def _pick(
             live = sorted(s for s, ks in strata.items() if ks)
             if not live:
                 continue
-            live = [s for s in live if s[0] == live[0][0]]
+            live = [s for s in live if s[0] == live[0][0]]  # the fewest clashes first
+            hops = sorted({s[1] for s in live})  # each hop count as likely as another, then each answer
+            hop = hops[draw.rng.randrange(len(hops))]
+            live = [s for s in live if s[1] == hop]
             s = live[draw.rng.randrange(len(live))]
             k = strata[s].pop(draw.rng.randrange(len(strata[s])))
             e = found[v.name][k]
@@ -883,6 +886,31 @@ def _pick(
             draw.taken |= _named(v, k, e)
             picked.append((v, k))
     return picked
+
+
+def _scarce(
+    found: Mapping[str, Mapping[Key, Found]],
+    private: frozenset[str],
+    plan: Mapping[str, tuple[int, int]],
+    reserved: frozenset[str],
+) -> dict[str, frozenset[str]]:
+    """The fact and none groups with at most twice as many usable anchors (none of whose items are kept
+    for hidden and boundary questions) as both sets ask of them, and the public items those questions
+    need. Every other group keeps off those items, in both sets, so the scarce group still finds them."""
+    out: dict[str, frozenset[str]] = {}
+    for name, variants in groups().items():
+        asked = sum(plan.get(name, (0, 0)))
+        if not asked or variants[0].kind not in ("fact", "none") or variants[0].names_no_item:
+            continue
+        usable = [
+            {i for i in _needs(v, k, e) if not _exempt(i, private)}
+            for v in variants
+            for k, e in found.get(v.name, {}).items()
+        ]
+        usable = [items for items in usable if not items & reserved]
+        if len(usable) <= 2 * asked:
+            out[name] = frozenset().union(*usable)
+    return out
 
 
 def make_set(
@@ -908,11 +936,13 @@ def make_set(
     boundary = frozenset(k[0] for v in VARIANTS if v.kind == "boundary" for k in found.get(v.name, {}))
     draw = _Draw(rng=rng, taken=set(), banned=set(banned), reserved=reserved, boundary=boundary, show=show)
     column = SETS.index(which)
+    scarce = _scarce(found, private, plan, reserved)
     picks: list[tuple[Variant, Key]] = []
     for name, variants in groups().items():
         n = plan.get(name, (0, 0))[column]
         if n == 0:
             continue
+        draw.reserved = reserved.union(*(items for g, items in scarce.items() if g != name))
         chosen = _pick(variants, found, n, draw, private)
         if len(chosen) < n:
             raise ValueError(f"{which} set, {name}: only {len(chosen)} free anchors; {n} are needed")

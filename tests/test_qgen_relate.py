@@ -34,10 +34,11 @@ PLAN: dict[str, tuple[int, int]] = {
     "hidden": (1, 2),
     "nn-superlative": (1, 1),
     "nn-title": (1, 1),
-    "adr-current": (1, 0),
-    "pr-author": (0, 1),
-    "none-superseded-by": (1, 1),
     "commit-author": (1, 1),
+    "pr-author": (1, 0),
+    "issue-author": (1, 0),
+    "adr-current": (1, 0),
+    "none-superseded-by": (1, 0),
 }
 SIZES: dict[str, int | None] = {"dev": None, "test": None}
 
