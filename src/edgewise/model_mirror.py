@@ -93,15 +93,40 @@ def fetch_pinned(
 ) -> list[str]:
     """Put every pinned file in ``folder``, fetching from ``base`` each one that is missing or does not
     match its pin. Returns the names fetched. Raises ``MirrorError`` at the first file that fails; the
-    files already checked stay, and nothing unchecked is left behind."""
+    files already checked stay, and nothing unchecked is left behind. A folder this call made and left
+    empty is removed again, so a failed fetch never leaves what looks like a model folder."""
+    made = _missing(folder)
     folder.mkdir(parents=True, exist_ok=True)
     fetched = []
-    for pin in sorted(pins, key=lambda p: p.size):  # the small files first: a broken mirror shows at once
-        if matches(folder / pin.name, pin):
-            continue
-        fetch_one(f"{base}/{urllib.parse.quote(pin.name)}", pin, folder / pin.name, timeout)
-        fetched.append(pin.name)
+    try:
+        for pin in sorted(pins, key=lambda p: p.size):  # the small files first: a broken mirror shows at once
+            if matches(folder / pin.name, pin):
+                continue
+            fetch_one(f"{base}/{urllib.parse.quote(pin.name)}", pin, folder / pin.name, timeout)
+            fetched.append(pin.name)
+    except BaseException:
+        _remove_if_empty(made)
+        raise
     return fetched
+
+
+def _missing(folder: Path) -> list[Path]:
+    """``folder`` and each of its parents that does not exist yet, innermost first."""
+    missing = []
+    while not folder.exists() and folder.parent != folder:
+        missing.append(folder)
+        folder = folder.parent
+    return missing
+
+
+def _remove_if_empty(folders: list[Path]) -> None:
+    """Remove these folders, innermost first, until one is not empty (another process may be fetching
+    into it): that one and its parents stay."""
+    for folder in folders:
+        try:
+            folder.rmdir()
+        except OSError:
+            return
 
 
 def _short(error: BaseException) -> str:

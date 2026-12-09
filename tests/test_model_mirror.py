@@ -282,6 +282,25 @@ def test_both_routes_down_names_both_and_every_way_out(
     assert _leftovers(PIN.folder(cache)) == []
 
 
+def test_both_routes_down_leave_no_empty_model_folder(
+    cache: Path, hub_down: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty model folder would look like a download to anything that checks for the folder."""
+    monkeypatch.setenv(MIRROR_ENV, _dead_url())
+    with pytest.raises(EmbedderUnavailable):
+        FastEmbedder().embed_query("x")
+    assert not any(cache.glob("models--*")), sorted(str(p) for p in cache.rglob("*"))
+
+
+def test_a_failed_fetch_keeps_a_folder_that_was_there(tmp_path: Path) -> None:
+    folder = tmp_path / "models--x" / "snapshots" / "abc"
+    folder.mkdir(parents=True)
+    with pytest.raises(MirrorError):
+        fetch_pinned(_dead_url(), [FilePin("config.json", "0" * 64, 10)], folder / "inner")
+    assert folder.is_dir()
+    assert not (folder / "inner").exists()
+
+
 def test_both_routes_down_with_a_mirror_set_names_that_mirror(
     cache: Path, hub_down: Hub, monkeypatch: pytest.MonkeyPatch
 ) -> None:

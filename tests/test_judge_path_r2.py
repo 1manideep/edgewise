@@ -315,6 +315,7 @@ def test_offline_the_model_tests_skip_with_a_reason_that_names_the_network(tmp_p
         **os.environ,
         "EDGEWISE_MODEL_CACHE": str(tmp_path / "empty-cache"),
         "HF_ENDPOINT": "http://127.0.0.1:9",  # nothing listens there: a network that reaches no host
+        "EDGEWISE_MODEL_MIRROR": "http://127.0.0.1:9",  # and the second route, the GitHub release, too
         "PYTHONPATH": str(ROOT / "src"),
     }
     done = subprocess.run(
