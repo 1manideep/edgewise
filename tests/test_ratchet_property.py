@@ -232,6 +232,32 @@ def test_the_ratchet_only_narrows_and_keeps_every_walk(
         assert (rel, direction, there) in allowed_edges(here, nodes, edges, new_c, members), step
 
 
+Graph = tuple[dict[str, Node], set[Edge]]
+
+
+def never_empty(graph: Graph, label: str) -> Graph:
+    """``graph`` as drawn, or, when it has no node at all, a world of one ``label`` node with only its key,
+    named as ``graphs()`` names its first node of that label."""
+    nodes, edges = graph
+    if nodes:
+        return graph
+    key = SCHEMA.labels[label].key
+    value = f"{label[:2].lower()}0"
+    return {f"{label}:{value}": (label, {key: value})}, edges
+
+
+def worlds_to_route_in() -> st.SearchStrategy[tuple[Graph, str]]:
+    """A graph and a scope over it, as the other property tests draw them, except that the graph is never
+    empty: a route needs a node to route to. ``graphs()`` draws 0 to 5 nodes of each label, so now and then
+    none of any label, and the route test then failed on drawing its targets ("Cannot sample from a
+    length-zero sequence"). That draw becomes a world of one node, so no example is thrown away."""
+    return (
+        st.tuples(graphs(), st.sampled_from(LABELS))
+        .map(lambda drawn: never_empty(*drawn))
+        .flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0])))
+    )
+
+
 def first_shortest_oracle(
     nodes: dict[str, Node], edges: set[Edge], scope: CompiledScope, target: str
 ) -> tuple[list[str], list[Edge]] | None:
@@ -266,10 +292,8 @@ def first_shortest_oracle(
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
 )
-@given(world=graphs().flatmap(lambda g: st.tuples(st.just(g), scope_texts(g[0]))), data=st.data())
-def test_a_route_is_the_first_of_all_shortest_paths(
-    world: tuple[tuple[dict[str, Node], set[Edge]], str], data: st.DataObject
-) -> None:
+@given(world=worlds_to_route_in(), data=st.data())
+def test_a_route_is_the_first_of_all_shortest_paths(world: tuple[Graph, str], data: st.DataObject) -> None:
     """``region.route``, the path the ratchet adds when a search showed a node its links do not reach,
     against every shortest path listed in Python: the same nodes and links, never a step onto an
     excluded node, and None for a node outside the region."""
@@ -298,6 +322,30 @@ def test_a_route_is_the_first_of_all_shortest_paths(
             assert got is not None, target
             assert (got.nodes, got.edges) == want, target
             assert not set(got.nodes) & excluded_oracle(edges, scope)
+
+
+@pytest.mark.parametrize("label", LABELS)
+def test_an_empty_draw_becomes_one_node_that_routes_to_itself(label: str) -> None:
+    """The draw that failed, by hand: ``graphs()`` drew no node at all. The route test gets a world of one
+    node instead, which a store accepts, and a scope that starts there routes to it in no steps, as the
+    oracle says. A graph with nodes passes through as drawn."""
+    nodes, edges = never_empty(({}, set()), label)
+    (only,) = nodes
+    assert nodes[only][0] == label
+    assert edges == set()
+    scope = compile_scope(
+        Scope.from_toml(f'id = "random"\nlabels = ["{label}"]\n\n[region]\nstart = ["{only}"]\ndepth = 2\n'),
+        SCHEMA,
+    )
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        Store.open(_store(Path(tmp), nodes, edges), read_only=True) as st_,
+    ):
+        got = region.route(st_, scope, only)
+    assert got is not None
+    assert (got.nodes, got.edges) == first_shortest_oracle(nodes, edges, scope, only) == ([only], [])
+    drawn: Graph = ({only: nodes[only]}, set())
+    assert never_empty(drawn, LABELS[0]) is drawn
 
 
 def test_the_strategies_reach_every_kind_of_call() -> None:
