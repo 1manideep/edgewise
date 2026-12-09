@@ -2,13 +2,36 @@
 # Build the public site (public/index.html) from the page markup (src/page.html) and its script (src/app.js).
 # The data the page fetches lives in public/data and is made by tools/export_world.py and tools/export_layers.py.
 # Deploy: cd site && firebase deploy --only hosting --project edgewise-relate
+#
+# The demo's data (DEMO_FILE in src/app.js) is a release asset on GitHub, never a file of this site. The build
+# sends one HEAD request to its URL, following the redirects, and Try it yourself offers the download only
+# when the last answer is 200 with the size DEMO_FILE records; otherwise the card shows the setup alone.
+# DEMO_FILE_CHECK=off sh build.sh builds without the download and without asking the network.
 set -e
 cd "$(dirname "$0")"
 node --check src/app.js
+demo=$(awk '/^const DEMO_FILE = \{$/{f=1} f&&/^\};$/{exit} f' src/app.js)
+url=$(printf '%s\n' "$demo" | sed -n "s/^  url: '\(https:\/\/[^']*\)',\$/\1/p")
+bytes=$(printf '%s\n' "$demo" | sed -n 's/^  bytes: \([0-9][0-9]*\),$/\1/p')
+[ -n "$url" ] && [ -n "$bytes" ] || { echo "src/app.js: DEMO_FILE has no url or bytes" >&2; exit 1; }
+DEMO_FILE_OK=false
+if [ "$DEMO_FILE_CHECK" = off ]; then
+  why="not checked (DEMO_FILE_CHECK=off)"
+else
+  got=$(curl -sSIL --max-time 25 --retry 2 -o /dev/null -w '%{http_code} %header{content-length}' "$url" 2>&1) || true
+  if [ "$got" = "200 $bytes" ]; then DEMO_FILE_OK=true; why="200, $bytes bytes"; else why="the answer was: $got"; fi
+fi
+echo "demo data download $( [ $DEMO_FILE_OK = true ] && echo shown || echo left out ): $why"
+export DEMO_FILE_OK
 python3 - <<'PY'
+import os
+
 page = open("src/page.html").read()
 js = open("src/app.js").read()
 assert "/* __SCRIPT__ */" in page, "page.html has no script marker"
+flag = "ok: /* __DEMO_FILE_OK__ */ false"
+assert js.count(flag) == 1, "DEMO_FILE has no build flag"
+js = js.replace(flag, f"ok: /* __DEMO_FILE_OK__ */ {os.environ['DEMO_FILE_OK']}", 1)
 head = (
     '<title>Edgewise</title>\n'
     '<meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">\n'

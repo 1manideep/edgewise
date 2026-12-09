@@ -616,6 +616,7 @@ details.more > .code { margin-top: 8px; }
   .read-steps li { grid-template-columns: 40px minmax(0, 1fr); }
   .read-step-n { font-size: 30px; }
   .read-actions .btn { flex: 1; }
+  .read-close .btn { flex: 1 1 auto; }   /* three: two share a row, the third takes the next */
   /* the table becomes one card per measure: the three setups side by side under its name */
   .read-table { padding: 6px 4px; }
   .read-table table, .read-table tbody { display: block; }
@@ -1018,7 +1019,7 @@ details.more > .code { margin-top: 8px; }
 }
 .run-q .nw, .msg-q .nw, .msg-code .nw { white-space: nowrap; }
 
-/* Connect (#settings): three steps and one agent dropdown */
+/* Connect (#settings): Try it yourself, three steps and one agent dropdown */
 .set-nav a { display: flex; align-items: center; gap: 10px; }
 .set-nn { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-3); font: 500 11.5px/1 var(--sans); color: var(--muted); }
 .set-nav-gap { margin-top: 10px; }
@@ -1043,6 +1044,55 @@ details.more > .code { margin-top: 8px; }
 .expect .ok svg { color: var(--good); }
 .expect .leak { background: var(--private-soft); }
 .expect .leak svg, .expect .leak b { color: var(--private); }
+/* Try it yourself: the parts are .try-file (a file to download: name, size, SHA-256, the button) and
+   .try-lines (commands, numbered, one copy button a line and Copy all); .try-cols sets them side by side */
+.try-cols { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 18px 30px; align-items: start; }
+.try-cols.try-solo { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+.try-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.try-h { font: 600 15px/1.3 var(--sans); color: var(--text); }
+.try-note { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+.try-note a { color: var(--scoped); }
+.try-note code { font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.try-line .nw { white-space: nowrap; }
+.try-line .seg { display: inline-block; max-width: 100%; }
+.try-repo { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.try-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 16px 14px; border-radius: 16px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.try-file-i { width: 28px; height: 28px; color: var(--scoped); }
+.try-file-id { display: grid; gap: 3px; min-width: 0; }
+.try-file-name { font: 600 15px/1.25 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.try-file-meta { font-size: 13px; color: var(--muted); }
+.try-get { min-height: 40px; padding: 0 20px; }
+.try-sum { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.try-sum-k { font: 500 12.5px/1.3 var(--sans); color: var(--muted); }
+.try-sum code { font: 400 12px/1.5 var(--mono); color: var(--body); overflow-wrap: anywhere; }
+.try-lines { display: grid; padding: 6px 0; border-radius: var(--radius-s); background: var(--sunk); }
+.try-lines ol { margin: 0; padding: 0; list-style: none; counter-reset: try-line; }
+.try-line { counter-increment: try-line; display: grid; grid-template-columns: 1.2em minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 4px 6px 4px 12px; }
+.try-line::before { content: counter(try-line); padding-top: 5px; font: 400 12px/1.65 var(--mono); color: var(--faint); opacity: .7; }
+.try-lines[data-n="1"] .try-line { grid-template-columns: minmax(0, 1fr) auto; }
+.try-lines[data-n="1"] .try-line::before { content: none; }
+.try-line code { padding-top: 5px; font: 400 12px/1.7 var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.try-lines .copy-btn { min-height: 32px; padding: 0 11px; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+.copy-i { display: grid; place-items: center; width: 32px; padding: 0 !important; }
+.copy-i svg { grid-area: 1 / 1; width: 15px; height: 15px; transition: opacity .2s, transform .2s; }
+.copy-i svg + svg, .copy-i.done svg:first-child { opacity: 0; transform: scale(.6); }
+.copy-i.done svg + svg { opacity: 1; transform: none; }
+.try-lines .copy-btn:hover { background: var(--scoped-soft); color: var(--scoped); box-shadow: none; }
+.try-lines .copy-btn.done { color: var(--good); }
+.try-all { justify-self: end; margin: 4px 8px 2px; }
+.try-sum .copy-btn { background: var(--raised); }
+@media (max-width: 900px) {
+  .try-cols { grid-template-columns: minmax(0, 1fr); }
+  .set-nav .set-nav-gap { margin-top: 0; }   /* the nav is one wrapping row here: a gap would lift one name */
+}
+@media (pointer: coarse) { .copy-i { width: 44px; } }
+@media (max-width: 640px) {
+  .try-file { grid-template-columns: auto minmax(0, 1fr); }
+  .try-get { grid-column: 1 / -1; }
+  .try-sum { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .try-sum-k { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .copy-i svg { transition: none; } }
 @media (max-width: 640px) {
 .step-num { font-size: 48px; }
 .set-head-row > div, .set-step .set-card-head { padding-right: 44px; }
@@ -1327,6 +1377,9 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
   <symbol id="i-why" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/><path d="M7.4 12h3.2M13.4 12h3.2"/><path d="m10.6 9.6 2.8 4.8"/></symbol>
   <symbol id="i-grants" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-walks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-13"/><path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8"/></symbol>
   <symbol id="i-crew" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="5" rx="1.5"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.5"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.5"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/></symbol>
   <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-ratchet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5V8"/></symbol>
@@ -1540,6 +1593,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
     <div class="read-actions read-close">
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
       <a class="btn btn-sky" href="#settings">Connect your agents</a>
+      <a class="btn btn-sky" href="#settings/try">Try it yourself</a>
     </div>
   </article>
 </div>

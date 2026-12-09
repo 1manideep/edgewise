@@ -2424,6 +2424,28 @@ const DEMO = {
   digest: 'sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e',   // data/demo-v2-graph/README.md
 };
 
+// The demo's data, for Try it yourself: the Relate file the demo runs on, one asset of the repository's
+// demo-data-v2 release on GitHub, and never copied into this site. Its size and SHA-256 are the release's
+// own; items and links are world v2's. ok stays false here: build.sh sets it only when a HEAD request to
+// url, following its redirects, answers 200 with this size, so the page never offers a download that fails.
+const DEMO_FILE = {
+  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2/demo-v2.rl',
+  name: 'demo-v2.rl',
+  bytes: 119414784,
+  sha256: '0d7087f4cc5e50c58f0ef45bbd4b62df787a23250a0a400969d75dd2defb65ca',
+  items: 3949,
+  links: 14618,
+  ok: /* __DEMO_FILE_OK__ */ false,
+};
+const REPO = 'https://github.com/1manideep/edgewise';
+// The README's four setup lines (Try it), shown by Try it yourself and by Run Edgewise
+const SETUP_LINES = [
+  `git clone ${REPO} && cd edgewise`,
+  'uv venv --python 3.13 && source .venv/bin/activate',
+  'uv pip install -e .',
+  'edgewise demo',
+];
+
 // Connect's one-card stage (connectStage, in the Connect part): declared here, before the first route.
 const CN = { segs: [], at: -1, top: 0, raf: 0, ro: null, bound: false, client: 'http' };
 
@@ -2450,10 +2472,11 @@ function renderSettings() {
     <p class="set-after">${c.after}</p>
   </div>`;
   const ask = 'claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"\nclaude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-open"';
-  const run = 'git clone https://github.com/1manideep/edgewise && cd edgewise\nuv venv --python 3.13 && source .venv/bin/activate\nuv pip install -e .\nedgewise demo';
+  const run = SETUP_LINES.join('\n');
   $('#settings').innerHTML = `
     <nav class="set-nav" aria-label="On this page">
-      <a href="#settings" data-jump="set-run"><span class="set-nn">1</span>Run Edgewise</a>
+      <a href="#settings/try" data-jump="set-try">Try it yourself</a>
+      <a href="#settings" data-jump="set-run" class="set-nav-gap"><span class="set-nn">1</span>Run Edgewise</a>
       <a href="#settings" data-jump="set-add"><span class="set-nn">2</span>Add it to your agent</a>
       <a href="#settings" data-jump="set-ask"><span class="set-nn">3</span>Ask, and check the fence</a>
       <a href="#settings" data-jump="set-agents" class="set-nav-gap">Agents and grants</a>
@@ -2465,6 +2488,8 @@ function renderSettings() {
         <p class="lede">Edgewise runs on your machine, next to your Relate file, and your agents reach it over MCP. Three steps, about a minute.</p>
         <p class="set-honest">This page saves nothing. Every command runs on your machine.</p>
       </header>
+
+      ${tryCard()}
 
       <section class="set-card set-step" id="set-run" aria-labelledby="set-run-h">
         <span class="step-num" aria-hidden="true">1</span>
@@ -2556,7 +2581,12 @@ function renderSettings() {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-copy]');
   if (b) {
-    const done = () => { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1400); };
+    const icon = b.classList.contains('copy-i'), label = b.dataset.label || (b.dataset.label = b.textContent);
+    const done = () => {
+      if (!icon) b.textContent = 'Copied';
+      b.classList.add('done');
+      setTimeout(() => { if (!icon) b.textContent = label; b.classList.remove('done'); }, 1400);
+    };
     try { navigator.clipboard.writeText(b.dataset.copy).then(done, () => {}); } catch { /* no clipboard: nothing to do */ }
   }
   const j = e.target.closest('[data-jump]');
@@ -3259,7 +3289,8 @@ function relateMount() {
 relateMount();
 
 /* ==================================================================================================
-   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings, #app/<screen>
+   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings (and
+   #settings/<card>, which opens Connect on that card: #settings/try is Try it yourself), #app/<screen>
    (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
    ================================================================================================== */
 
@@ -3270,7 +3301,7 @@ function go() {
   if (h === 'compare' || h === 'ask/how') { history.replaceState(null, '', '#ask/compare'); h = 'ask/compare'; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
   const was = route.view, wasCompare = route.compare;
-  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home';
+  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home';
   if (h === 'crew') route.view = 'crew';
   route.compare = h === 'ask/compare';
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
@@ -3293,6 +3324,7 @@ function go() {
   if (route.view === 'app') { renderScreen(route.screen); $('#screen').focus({ preventScroll: true }); }
   crewRoute();
   if (was !== route.view || route.view !== 'settings') window.scrollTo(0, 0);
+  if (route.view === 'settings' && h.startsWith('settings/')) connectJump('set-' + h.slice(9));
 }
 /* Compare: only the difference is lit. Also holds graphFacts and fenceName, which Ask's solo map uses. */
 // Facts drawn and counted from the data: what each walk reaches, the Leadership items the open walk takes
@@ -3700,7 +3732,7 @@ function writeSettle() {
    as a shared element. A plain swap where View Transitions are missing or
    motion is reduced, and never on the first paint. Hook: the first line of go(). */
 const MOVE = { routed: false, inside: false };
-const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home'; };
+const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home'; };
 function moveGo() {
   if (MOVE.inside) return false;
   const first = !MOVE.routed;
@@ -3934,11 +3966,10 @@ function histBoot() {
   histSync();
 }
 
-/* Connect (#settings): three steps and one agent dropdown =========================================
-   #settings keeps the store section and the agents table;
-   its nav, header and "Connect to Claude" section give way to three numbered steps: run Edgewise, add it
-   to your agent (one dropdown: the README's and docs/setup.md's lines for each way), ask and check.
-   Hooks: renderSettings (last line) and the boot (connectBoot, once). */
+/* Connect (#settings): Try it yourself, three numbered steps (run Edgewise, add it to your agent with one
+   dropdown of the README's and docs/setup.md's lines for each way, ask and check), then the agents table
+   and the store. renderSettings writes the cards; connectStage shows them one at a time; connectBoot (once,
+   at boot) wires the dropdown. */
 function connectClients() {
   const base = DEMO.base;
   return [
@@ -3960,7 +3991,68 @@ function connectClients() {
       after: '<code>edgewise host --store &lt;store&gt;</code> serves a store read only the way the demo does, with a rate limit per address.' },
   ];
 }
-function codeCopy(text) { return `<div class="code-copy"><div class="code">${esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
+// A command, escaped, with each flag kept on one line when the command wraps
+function codeHtml(text) { return esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>'); }
+function codeCopy(text) { return `<div class="code-copy"><div class="code">${codeHtml(text)}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
+
+/* Try it yourself (#set-try), Connect's first card: the demo's data to download and open in Relate, and the
+   README's four setup lines. Three parts that know nothing of Connect, styled by their own .try-* rules:
+   - tryFile(f): a file to download, with its size, its SHA-256 (copyable) and the download button;
+   - tryLines(lines, label): commands, a copy icon a line (named for screen readers), and Copy all when
+     there is more than one, each command laid out by tryCode;
+   - tryCard(): the card, from DEMO_FILE, SETUP_LINES and REPO.
+   Without the download (DEMO_FILE.ok false, see build.sh) the card is the setup alone, with no button. */
+function tryFile(f) {
+  const mb = `${(f.bytes / 1e6).toFixed(1)} MB`;
+  return `<div class="try-file">
+    <svg class="try-file-i" aria-hidden="true"><use href="#i-store"/></svg>
+    <div class="try-file-id"><b class="try-file-name">${esc(f.name)}</b><span class="try-file-meta">${mb}, one Relate file</span></div>
+    <a class="btn btn-sky-primary try-get" href="${esc(f.url)}" download="${esc(f.name)}" aria-label="Download ${esc(f.name)}, ${mb}">Download</a>
+    <div class="try-sum"><span class="try-sum-k">SHA-256</span><code>${esc(f.sha256)}</code><button class="copy-btn" type="button" data-copy="${esc(f.sha256)}" aria-label="Copy the SHA-256">Copy</button></div>
+  </div>`;
+}
+// a command for a line: its flags never break, a link breaks only after a slash, and each "&& ..." keeps
+// to one line when it can, so a long line breaks before its "&&"
+function tryCode(line) {
+  const [first, ...rest] = codeHtml(line).replace(/https?:\/\/[^\s<]+/g, (u) => u.replace(/\//g, '/<wbr>')).split(' &amp;&amp; ');
+  return [first, ...rest.map((x) => `<span class="seg">&amp;&amp; ${x}</span>`)].join(' ');
+}
+function tryLines(lines, label) {
+  const n = lines.length;
+  return `<div class="try-lines" role="group" aria-label="${esc(label)}" data-n="${n}">
+    <ol>${lines.map((l, k) => `<li class="try-line"><code>${tryCode(l)}</code><button class="copy-btn copy-i" type="button" data-copy="${esc(l)}" aria-label="${n > 1 ? `Copy line ${k + 1}` : 'Copy'}"><svg aria-hidden="true"><use href="#i-copy"/></svg><svg aria-hidden="true"><use href="#i-check"/></svg></button></li>`).join('')}</ol>
+    ${n > 1 ? `<button class="copy-btn try-all" type="button" data-copy="${esc(lines.join('\n'))}" aria-label="Copy all ${n} lines">Copy all</button>` : ''}
+  </div>`;
+}
+function tryCard() {
+  const f = DEMO_FILE, ok = f.ok, graph = `an invented company’s work graph, ${fmt(f.items)} items and ${fmt(f.links)} links`;
+  const data = `<div class="try-col">
+        <h3 class="try-h">The data</h3>
+        ${tryFile(f)}
+        <p class="try-note">Open it read only with Relate 1.5.0:</p>
+        ${tryLines([`relate serve -d ${f.name} --read-only`], 'Open it in Relate')}
+        <p class="try-note">To check the download, <code>shasum -a 256 ${esc(f.name)}</code> prints the SHA-256 above.</p>
+      </div>`;
+  return `<section class="set-card try" id="set-try" aria-labelledby="set-try-h">
+      <div class="set-card-head">
+        <h2 class="h2" id="set-try-h">Try it yourself</h2>
+        <p>${ok ? `Everything the demo runs on is one Relate file: ${graph}. Nothing in it is real. Download it, open it in Relate, or set up Edgewise and let it read the file the way your agents will.`
+          : `Set up Edgewise from the repository. The demo builds ${graph}, on your machine; nothing in it is real.`}</p>
+      </div>
+      <div class="try-cols${ok ? '' : ' try-solo'}">
+      ${ok ? data : ''}
+      <div class="try-col">
+        <h3 class="try-h">Edgewise</h3>
+        <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
+        ${tryLines(SETUP_LINES, 'Set up Edgewise')}
+        <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the demo builds the same world in about 30 s and checks it against the recorded digest.`
+          : 'It builds the world in about 30 s and checks it against the recorded digest.'}</p>
+        <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
+      </div>
+      </div>
+    </section>`;
+}
+
 
 function connectBoot() {
   document.addEventListener('change', (e) => {
@@ -3978,14 +4070,14 @@ function connectBoot() {
    which the next card replaces it in the same place. Scrolling back brings the earlier card back. Tabbing
    into a later card's control brings that card in; the page's own links jump to their card. The swap is a
    short cross-fade with a small rise (CSS), instant under reduced motion. The left nav and a rail of marks
-   show which card is in view. */
+   show which card is in view; a gap in the rail sets the numbered steps apart. */
 function connectStage() {
   const main = $('#settings .set-main'), cards = main ? $$(':scope > .set-card', main) : [];
   if (cards.length < 2) return;
   const wrap = document.createElement('div');
   wrap.className = 'cn-scroll'; wrap.id = 'cn-scroll';
   wrap.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
-    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && !c.classList.contains('set-step') && cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
+    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && c.classList.contains('set-step') !== cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
   cards[0].before(wrap);
   const stage = wrap.querySelector('#cn-stage');
   cards.forEach((c) => { stage.append(c); c.dataset.cn = 'next'; });

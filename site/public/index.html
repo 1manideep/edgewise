@@ -619,6 +619,7 @@ details.more > .code { margin-top: 8px; }
   .read-steps li { grid-template-columns: 40px minmax(0, 1fr); }
   .read-step-n { font-size: 30px; }
   .read-actions .btn { flex: 1; }
+  .read-close .btn { flex: 1 1 auto; }   /* three: two share a row, the third takes the next */
   /* the table becomes one card per measure: the three setups side by side under its name */
   .read-table { padding: 6px 4px; }
   .read-table table, .read-table tbody { display: block; }
@@ -1021,7 +1022,7 @@ details.more > .code { margin-top: 8px; }
 }
 .run-q .nw, .msg-q .nw, .msg-code .nw { white-space: nowrap; }
 
-/* Connect (#settings): three steps and one agent dropdown */
+/* Connect (#settings): Try it yourself, three steps and one agent dropdown */
 .set-nav a { display: flex; align-items: center; gap: 10px; }
 .set-nn { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-3); font: 500 11.5px/1 var(--sans); color: var(--muted); }
 .set-nav-gap { margin-top: 10px; }
@@ -1046,6 +1047,55 @@ details.more > .code { margin-top: 8px; }
 .expect .ok svg { color: var(--good); }
 .expect .leak { background: var(--private-soft); }
 .expect .leak svg, .expect .leak b { color: var(--private); }
+/* Try it yourself: the parts are .try-file (a file to download: name, size, SHA-256, the button) and
+   .try-lines (commands, numbered, one copy button a line and Copy all); .try-cols sets them side by side */
+.try-cols { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 18px 30px; align-items: start; }
+.try-cols.try-solo { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+.try-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.try-h { font: 600 15px/1.3 var(--sans); color: var(--text); }
+.try-note { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+.try-note a { color: var(--scoped); }
+.try-note code { font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.try-line .nw { white-space: nowrap; }
+.try-line .seg { display: inline-block; max-width: 100%; }
+.try-repo { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.try-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 16px 14px; border-radius: 16px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.try-file-i { width: 28px; height: 28px; color: var(--scoped); }
+.try-file-id { display: grid; gap: 3px; min-width: 0; }
+.try-file-name { font: 600 15px/1.25 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.try-file-meta { font-size: 13px; color: var(--muted); }
+.try-get { min-height: 40px; padding: 0 20px; }
+.try-sum { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.try-sum-k { font: 500 12.5px/1.3 var(--sans); color: var(--muted); }
+.try-sum code { font: 400 12px/1.5 var(--mono); color: var(--body); overflow-wrap: anywhere; }
+.try-lines { display: grid; padding: 6px 0; border-radius: var(--radius-s); background: var(--sunk); }
+.try-lines ol { margin: 0; padding: 0; list-style: none; counter-reset: try-line; }
+.try-line { counter-increment: try-line; display: grid; grid-template-columns: 1.2em minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 4px 6px 4px 12px; }
+.try-line::before { content: counter(try-line); padding-top: 5px; font: 400 12px/1.65 var(--mono); color: var(--faint); opacity: .7; }
+.try-lines[data-n="1"] .try-line { grid-template-columns: minmax(0, 1fr) auto; }
+.try-lines[data-n="1"] .try-line::before { content: none; }
+.try-line code { padding-top: 5px; font: 400 12px/1.7 var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.try-lines .copy-btn { min-height: 32px; padding: 0 11px; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+.copy-i { display: grid; place-items: center; width: 32px; padding: 0 !important; }
+.copy-i svg { grid-area: 1 / 1; width: 15px; height: 15px; transition: opacity .2s, transform .2s; }
+.copy-i svg + svg, .copy-i.done svg:first-child { opacity: 0; transform: scale(.6); }
+.copy-i.done svg + svg { opacity: 1; transform: none; }
+.try-lines .copy-btn:hover { background: var(--scoped-soft); color: var(--scoped); box-shadow: none; }
+.try-lines .copy-btn.done { color: var(--good); }
+.try-all { justify-self: end; margin: 4px 8px 2px; }
+.try-sum .copy-btn { background: var(--raised); }
+@media (max-width: 900px) {
+  .try-cols { grid-template-columns: minmax(0, 1fr); }
+  .set-nav .set-nav-gap { margin-top: 0; }   /* the nav is one wrapping row here: a gap would lift one name */
+}
+@media (pointer: coarse) { .copy-i { width: 44px; } }
+@media (max-width: 640px) {
+  .try-file { grid-template-columns: auto minmax(0, 1fr); }
+  .try-get { grid-column: 1 / -1; }
+  .try-sum { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .try-sum-k { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .copy-i svg { transition: none; } }
 @media (max-width: 640px) {
 .step-num { font-size: 48px; }
 .set-head-row > div, .set-step .set-card-head { padding-right: 44px; }
@@ -1330,6 +1380,9 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
   <symbol id="i-why" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/><path d="M7.4 12h3.2M13.4 12h3.2"/><path d="m10.6 9.6 2.8 4.8"/></symbol>
   <symbol id="i-grants" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-walks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-13"/><path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8"/></symbol>
   <symbol id="i-crew" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="5" rx="1.5"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.5"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.5"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/></symbol>
   <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-ratchet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5V8"/></symbol>
@@ -1543,6 +1596,7 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
     <div class="read-actions read-close">
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
       <a class="btn btn-sky" href="#settings">Connect your agents</a>
+      <a class="btn btn-sky" href="#settings/try">Try it yourself</a>
     </div>
   </article>
 </div>
@@ -4084,6 +4138,28 @@ const DEMO = {
   digest: 'sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e',   // data/demo-v2-graph/README.md
 };
 
+// The demo's data, for Try it yourself: the Relate file the demo runs on, one asset of the repository's
+// demo-data-v2 release on GitHub, and never copied into this site. Its size and SHA-256 are the release's
+// own; items and links are world v2's. ok stays false here: build.sh sets it only when a HEAD request to
+// url, following its redirects, answers 200 with this size, so the page never offers a download that fails.
+const DEMO_FILE = {
+  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2/demo-v2.rl',
+  name: 'demo-v2.rl',
+  bytes: 119414784,
+  sha256: '0d7087f4cc5e50c58f0ef45bbd4b62df787a23250a0a400969d75dd2defb65ca',
+  items: 3949,
+  links: 14618,
+  ok: /* __DEMO_FILE_OK__ */ true,
+};
+const REPO = 'https://github.com/1manideep/edgewise';
+// The README's four setup lines (Try it), shown by Try it yourself and by Run Edgewise
+const SETUP_LINES = [
+  `git clone ${REPO} && cd edgewise`,
+  'uv venv --python 3.13 && source .venv/bin/activate',
+  'uv pip install -e .',
+  'edgewise demo',
+];
+
 // Connect's one-card stage (connectStage, in the Connect part): declared here, before the first route.
 const CN = { segs: [], at: -1, top: 0, raf: 0, ro: null, bound: false, client: 'http' };
 
@@ -4110,10 +4186,11 @@ function renderSettings() {
     <p class="set-after">${c.after}</p>
   </div>`;
   const ask = 'claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"\nclaude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-open"';
-  const run = 'git clone https://github.com/1manideep/edgewise && cd edgewise\nuv venv --python 3.13 && source .venv/bin/activate\nuv pip install -e .\nedgewise demo';
+  const run = SETUP_LINES.join('\n');
   $('#settings').innerHTML = `
     <nav class="set-nav" aria-label="On this page">
-      <a href="#settings" data-jump="set-run"><span class="set-nn">1</span>Run Edgewise</a>
+      <a href="#settings/try" data-jump="set-try">Try it yourself</a>
+      <a href="#settings" data-jump="set-run" class="set-nav-gap"><span class="set-nn">1</span>Run Edgewise</a>
       <a href="#settings" data-jump="set-add"><span class="set-nn">2</span>Add it to your agent</a>
       <a href="#settings" data-jump="set-ask"><span class="set-nn">3</span>Ask, and check the fence</a>
       <a href="#settings" data-jump="set-agents" class="set-nav-gap">Agents and grants</a>
@@ -4125,6 +4202,8 @@ function renderSettings() {
         <p class="lede">Edgewise runs on your machine, next to your Relate file, and your agents reach it over MCP. Three steps, about a minute.</p>
         <p class="set-honest">This page saves nothing. Every command runs on your machine.</p>
       </header>
+
+      ${tryCard()}
 
       <section class="set-card set-step" id="set-run" aria-labelledby="set-run-h">
         <span class="step-num" aria-hidden="true">1</span>
@@ -4216,7 +4295,12 @@ function renderSettings() {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-copy]');
   if (b) {
-    const done = () => { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1400); };
+    const icon = b.classList.contains('copy-i'), label = b.dataset.label || (b.dataset.label = b.textContent);
+    const done = () => {
+      if (!icon) b.textContent = 'Copied';
+      b.classList.add('done');
+      setTimeout(() => { if (!icon) b.textContent = label; b.classList.remove('done'); }, 1400);
+    };
     try { navigator.clipboard.writeText(b.dataset.copy).then(done, () => {}); } catch { /* no clipboard: nothing to do */ }
   }
   const j = e.target.closest('[data-jump]');
@@ -4919,7 +5003,8 @@ function relateMount() {
 relateMount();
 
 /* ==================================================================================================
-   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings, #app/<screen>
+   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings (and
+   #settings/<card>, which opens Connect on that card: #settings/try is Try it yourself), #app/<screen>
    (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare.
    ================================================================================================== */
 
@@ -4930,7 +5015,7 @@ function go() {
   if (h === 'compare' || h === 'ask/how') { history.replaceState(null, '', '#ask/compare'); h = 'ask/compare'; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
   const was = route.view, wasCompare = route.compare;
-  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home';
+  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home';
   if (h === 'crew') route.view = 'crew';
   route.compare = h === 'ask/compare';
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
@@ -4953,6 +5038,7 @@ function go() {
   if (route.view === 'app') { renderScreen(route.screen); $('#screen').focus({ preventScroll: true }); }
   crewRoute();
   if (was !== route.view || route.view !== 'settings') window.scrollTo(0, 0);
+  if (route.view === 'settings' && h.startsWith('settings/')) connectJump('set-' + h.slice(9));
 }
 /* Compare: only the difference is lit. Also holds graphFacts and fenceName, which Ask's solo map uses. */
 // Facts drawn and counted from the data: what each walk reaches, the Leadership items the open walk takes
@@ -5360,7 +5446,7 @@ function writeSettle() {
    as a shared element. A plain swap where View Transitions are missing or
    motion is reduced, and never on the first paint. Hook: the first line of go(). */
 const MOVE = { routed: false, inside: false };
-const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' ? 'settings' : 'home'; };
+const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home'; };
 function moveGo() {
   if (MOVE.inside) return false;
   const first = !MOVE.routed;
@@ -5594,11 +5680,10 @@ function histBoot() {
   histSync();
 }
 
-/* Connect (#settings): three steps and one agent dropdown =========================================
-   #settings keeps the store section and the agents table;
-   its nav, header and "Connect to Claude" section give way to three numbered steps: run Edgewise, add it
-   to your agent (one dropdown: the README's and docs/setup.md's lines for each way), ask and check.
-   Hooks: renderSettings (last line) and the boot (connectBoot, once). */
+/* Connect (#settings): Try it yourself, three numbered steps (run Edgewise, add it to your agent with one
+   dropdown of the README's and docs/setup.md's lines for each way, ask and check), then the agents table
+   and the store. renderSettings writes the cards; connectStage shows them one at a time; connectBoot (once,
+   at boot) wires the dropdown. */
 function connectClients() {
   const base = DEMO.base;
   return [
@@ -5620,7 +5705,68 @@ function connectClients() {
       after: '<code>edgewise host --store &lt;store&gt;</code> serves a store read only the way the demo does, with a rate limit per address.' },
   ];
 }
-function codeCopy(text) { return `<div class="code-copy"><div class="code">${esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
+// A command, escaped, with each flag kept on one line when the command wraps
+function codeHtml(text) { return esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>'); }
+function codeCopy(text) { return `<div class="code-copy"><div class="code">${codeHtml(text)}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
+
+/* Try it yourself (#set-try), Connect's first card: the demo's data to download and open in Relate, and the
+   README's four setup lines. Three parts that know nothing of Connect, styled by their own .try-* rules:
+   - tryFile(f): a file to download, with its size, its SHA-256 (copyable) and the download button;
+   - tryLines(lines, label): commands, a copy icon a line (named for screen readers), and Copy all when
+     there is more than one, each command laid out by tryCode;
+   - tryCard(): the card, from DEMO_FILE, SETUP_LINES and REPO.
+   Without the download (DEMO_FILE.ok false, see build.sh) the card is the setup alone, with no button. */
+function tryFile(f) {
+  const mb = `${(f.bytes / 1e6).toFixed(1)} MB`;
+  return `<div class="try-file">
+    <svg class="try-file-i" aria-hidden="true"><use href="#i-store"/></svg>
+    <div class="try-file-id"><b class="try-file-name">${esc(f.name)}</b><span class="try-file-meta">${mb}, one Relate file</span></div>
+    <a class="btn btn-sky-primary try-get" href="${esc(f.url)}" download="${esc(f.name)}" aria-label="Download ${esc(f.name)}, ${mb}">Download</a>
+    <div class="try-sum"><span class="try-sum-k">SHA-256</span><code>${esc(f.sha256)}</code><button class="copy-btn" type="button" data-copy="${esc(f.sha256)}" aria-label="Copy the SHA-256">Copy</button></div>
+  </div>`;
+}
+// a command for a line: its flags never break, a link breaks only after a slash, and each "&& ..." keeps
+// to one line when it can, so a long line breaks before its "&&"
+function tryCode(line) {
+  const [first, ...rest] = codeHtml(line).replace(/https?:\/\/[^\s<]+/g, (u) => u.replace(/\//g, '/<wbr>')).split(' &amp;&amp; ');
+  return [first, ...rest.map((x) => `<span class="seg">&amp;&amp; ${x}</span>`)].join(' ');
+}
+function tryLines(lines, label) {
+  const n = lines.length;
+  return `<div class="try-lines" role="group" aria-label="${esc(label)}" data-n="${n}">
+    <ol>${lines.map((l, k) => `<li class="try-line"><code>${tryCode(l)}</code><button class="copy-btn copy-i" type="button" data-copy="${esc(l)}" aria-label="${n > 1 ? `Copy line ${k + 1}` : 'Copy'}"><svg aria-hidden="true"><use href="#i-copy"/></svg><svg aria-hidden="true"><use href="#i-check"/></svg></button></li>`).join('')}</ol>
+    ${n > 1 ? `<button class="copy-btn try-all" type="button" data-copy="${esc(lines.join('\n'))}" aria-label="Copy all ${n} lines">Copy all</button>` : ''}
+  </div>`;
+}
+function tryCard() {
+  const f = DEMO_FILE, ok = f.ok, graph = `an invented company’s work graph, ${fmt(f.items)} items and ${fmt(f.links)} links`;
+  const data = `<div class="try-col">
+        <h3 class="try-h">The data</h3>
+        ${tryFile(f)}
+        <p class="try-note">Open it read only with Relate 1.5.0:</p>
+        ${tryLines([`relate serve -d ${f.name} --read-only`], 'Open it in Relate')}
+        <p class="try-note">To check the download, <code>shasum -a 256 ${esc(f.name)}</code> prints the SHA-256 above.</p>
+      </div>`;
+  return `<section class="set-card try" id="set-try" aria-labelledby="set-try-h">
+      <div class="set-card-head">
+        <h2 class="h2" id="set-try-h">Try it yourself</h2>
+        <p>${ok ? `Everything the demo runs on is one Relate file: ${graph}. Nothing in it is real. Download it, open it in Relate, or set up Edgewise and let it read the file the way your agents will.`
+          : `Set up Edgewise from the repository. The demo builds ${graph}, on your machine; nothing in it is real.`}</p>
+      </div>
+      <div class="try-cols${ok ? '' : ' try-solo'}">
+      ${ok ? data : ''}
+      <div class="try-col">
+        <h3 class="try-h">Edgewise</h3>
+        <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
+        ${tryLines(SETUP_LINES, 'Set up Edgewise')}
+        <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the demo builds the same world in about 30 s and checks it against the recorded digest.`
+          : 'It builds the world in about 30 s and checks it against the recorded digest.'}</p>
+        <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
+      </div>
+      </div>
+    </section>`;
+}
+
 
 function connectBoot() {
   document.addEventListener('change', (e) => {
@@ -5638,14 +5784,14 @@ function connectBoot() {
    which the next card replaces it in the same place. Scrolling back brings the earlier card back. Tabbing
    into a later card's control brings that card in; the page's own links jump to their card. The swap is a
    short cross-fade with a small rise (CSS), instant under reduced motion. The left nav and a rail of marks
-   show which card is in view. */
+   show which card is in view; a gap in the rail sets the numbered steps apart. */
 function connectStage() {
   const main = $('#settings .set-main'), cards = main ? $$(':scope > .set-card', main) : [];
   if (cards.length < 2) return;
   const wrap = document.createElement('div');
   wrap.className = 'cn-scroll'; wrap.id = 'cn-scroll';
   wrap.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
-    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && !c.classList.contains('set-step') && cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
+    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && c.classList.contains('set-step') !== cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
   cards[0].before(wrap);
   const stage = wrap.querySelector('#cn-stage');
   cards.forEach((c) => { stage.append(c); c.dataset.cn = 'next'; });
