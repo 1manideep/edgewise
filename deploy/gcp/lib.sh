@@ -29,7 +29,8 @@ _settings="PROJECT_ID PROJECT_NAME REGION ZONE DOMAIN ACME_EMAIL BILLING_ACCOUNT
   DISK_GB DISK_TYPE IMAGE_FAMILY IMAGE_PROJECT VM_NAME ADDRESS_NAME NETWORK_NAME SUBNET_NAME SUBNET_RANGE
   VM_SA_NAME SECRET_NAME SSH_MODE SSH_SOURCE_RANGES ORG_ID FOLDER_ID APP_PORT SWAP_MB
   RUNNER RUNNER_PORT RUNNER_SECRET_NAME RUNNER_ORIGINS IDLE_STOP_MIN CLAUDE_CODE_VERSION CLAUDE_CODE_METHOD
-  RELATE_VERSION GO_LIVE_AT STOP_AT VM_DAY_USD VM_STOPPED_DAY_USD SPEND_CAP_USD"
+  RELATE_VERSION GO_LIVE_AT STOP_AT VM_DAY_USD VM_STOPPED_DAY_USD SPEND_CAP_USD LIVE LIVE_PORT LIVE_ORIGINS
+  ALERT_EMAIL"
 for _v in $_settings; do
   if [[ -n "${!_v+x}" ]]; then
     printf -v "_keep_$_v" '%s' "${!_v}"
@@ -54,7 +55,7 @@ unset _v _kept _keep _settings
 : "${PROJECT_NAME:=Edgewise demo}"
 : "${REGION:=us-central1}"                  # Iowa
 : "${ZONE:=${REGION}-f}"
-: "${DOMAIN:=edgewise.manideep.info}"
+: "${DOMAIN:=edgewise-api.manideep.info}"   # the VM's name. The site itself is on Firebase, at edgewise.manideep.info
 : "${ACME_EMAIL:=}"                         # optional: Let's Encrypt expiry notices go here
 : "${BILLING_ACCOUNT:=}"                    # Mani chooses it at create time; never guessed
 : "${BUDGET_USD:=30}"
@@ -88,6 +89,11 @@ unset _v _kept _keep _settings
 : "${CLAUDE_CODE_VERSION:=2.1.340}"         # pinned: the version the runner's flags were checked against
 : "${CLAUDE_CODE_METHOD:=npm}"              # npm: Node from Debian + the npm package. native: Anthropic's installer
 : "${RELATE_VERSION:=v1.5.0}"               # the open side's server, as the bench ran it
+# ---- the live service (python -m edgewise.runner live): the Ask box's briefs, the fence counts, the MCP links -
+: "${LIVE:=on}"                             # on: install and run it; Caddy sends it /api/brief*, /api/fence*, /mcp/*
+: "${LIVE_PORT:=8850}"                      # its own port, loopback only
+: "${LIVE_ORIGINS:=}"                       # pages allowed besides the ones the service knows already, comma list
+: "${ALERT_EMAIL:=}"                        # ./ops.sh uptime set: where the alert email goes when --email is not given
 # ---- the schedule (Mani, Dec 9): idle stop until submission, then 24/7, then a stop at the budget ---------
 # Both are UTC, ISO 8601 (2026-12-12T02:00:00Z). They are what ./ops.sh schedule set takes when it is given
 # no flag; the VM keeps the ones set (in its metadata and /etc/edgewise/schedule.conf), not these.
@@ -126,13 +132,29 @@ check_runner_settings() {
   for t in VM_DAY_USD VM_STOPPED_DAY_USD SPEND_CAP_USD; do
     [[ "${!t}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "$t is an amount in dollars like 1.83, not '${!t}'"
   done
-  local origin rest="$RUNNER_ORIGINS"
+  [[ "$LIVE" == on || "$LIVE" == off ]] || die "LIVE is on or off, not $LIVE"
+  [[ "$LIVE_PORT" =~ ^[0-9]{4,5}$ && "$LIVE_PORT" != "$APP_PORT" && "$LIVE_PORT" != "$RUNNER_PORT" ]] ||
+    die "LIVE_PORT must be a port number other than APP_PORT ($APP_PORT) and RUNNER_PORT ($RUNNER_PORT)"
+  [[ -z "$ALERT_EMAIL" ]] || check_email ALERT_EMAIL "$ALERT_EMAIL"
+  check_origins RUNNER_ORIGINS
+  check_origins LIVE_ORIGINS
+}
+
+# check_origins <NAME>: the setting is empty or a comma list of https://host[:port] origins with no path.
+check_origins() {
+  local origin rest="${!1}"
   while [[ -n "$rest" ]]; do
     origin="${rest%%,*}"
     [[ "$rest" == *,* ]] && rest="${rest#*,}" || rest=""
     [[ "$origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] ||
-      die "RUNNER_ORIGINS is a comma list of https://host origins with no path, not '$origin'"
+      die "$1 is a comma list of https://host origins with no path, not '$origin'"
   done
+}
+
+# check_email <what> <address>: one plain address. It goes into a gcloud flag, so no commas, spaces or quotes.
+check_email() {
+  [[ "$2" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$ ]] ||
+    die "$1 is one email address like you@example.com, not '$2'"
 }
 ASSUME_YES="${ASSUME_YES:-0}"
 

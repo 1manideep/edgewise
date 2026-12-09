@@ -2,12 +2,15 @@
 # Runs ON THE VM, as root, once (and again whenever this folder changes: every step is idempotent).
 # Started from the laptop by deploy/gcp/provision.sh, which copies this folder over first.
 #
-#   DOMAIN=edgewise.manideep.info ACME_EMAIL= APP_PORT=8820 SECRET_NAME=edgewise-api-key \
+#   DOMAIN=edgewise-api.manideep.info ACME_EMAIL= APP_PORT=8820 SECRET_NAME=edgewise-api-key \
 #     bash provision.sh
 #
 # What it sets up: Python 3.13, a dedicated user, the folder layout, a small swap file, the systemd
 # service (restart, memory limits, sandbox), Caddy with automatic HTTPS, a health timer, log limits,
 # automatic security updates, and the (disabled) slot for the race server.
+# With LIVE=on, also the live service (briefs, fence counts, the public MCP links): its unit (restart,
+# memory limits, sandbox, its own state folder) and its Caddy route at /api/brief*, /api/fence*,
+# /api/live/* and /mcp/*.
 # With RUNNER=on, also the compare runner: Claude Code and Relate (pinned, checked), its own user, its
 # service (restart, memory limits, sandbox, the sign-in token from Secret Manager at start), its Caddy
 # route at /api/compare/*, and a helper to check it and run one question from a shell.
@@ -31,7 +34,19 @@ set -Eeuo pipefail
 : "${CLAUDE_CODE_VERSION:=2.1.340}"
 : "${CLAUDE_CODE_METHOD:=npm}"
 : "${RELATE_VERSION:=v1.5.0}"
+: "${LIVE:=on}"
+: "${LIVE_PORT:=8850}"
+: "${LIVE_ORIGINS:=}"
+: "${LIVE_WAIT_SECONDS:=90}"
 [[ "$RUNNER" == on || "$RUNNER" == off ]] || { echo "RUNNER is on or off" >&2; exit 1; }
+[[ "$LIVE" == on || "$LIVE" == off ]] || { echo "LIVE is on or off" >&2; exit 1; }
+[[ "$LIVE_PORT" =~ ^[0-9]{4,5}$ ]] || { echo "LIVE_PORT is a port number" >&2; exit 1; }
+# The extra origins go into the live service's command line as --origin flags: plain https origins only.
+live_origin_args=""
+for origin in ${LIVE_ORIGINS//,/ }; do
+  [[ "$origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "LIVE_ORIGINS: '$origin' is not an https://host origin" >&2; exit 1; }
+  live_origin_args+=" --origin $origin"
+done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ "$(id -u)" == 0 ]] || { echo "run as root (sudo)" >&2; exit 1; }
@@ -102,6 +117,7 @@ DOMAIN=${DOMAIN}
 APP_PORT=${APP_PORT}
 SECRET_NAME=${SECRET_NAME}
 RUNNER_PORT=${RUNNER_PORT}
+LIVE_PORT=${LIVE_PORT}
 EOF
 chmod 0644 /etc/edgewise/deploy.env
 
@@ -121,7 +137,8 @@ fi
 # OS, Caddy, SSH or the other service with it. The public service measured 567 MB after a real find; one
 # compare run is two Claude Code processes, Relate's MCP server and the brief's embedding model in the
 # runner, about 1.5 GB by estimate (not yet measured on the VM: ./ops.sh status during the first live run
-# shows it).
+# shows it). The live service is estimated at 0.6 to 0.9 GB resident (the store and the embedding model);
+# its cap is 15% of RAM, so the three caps together come to 100% with the runner on (35 + 50 + 15).
 total_mb="$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)"
 if [[ "$RUNNER" == on ]]; then
   mem_max=$((total_mb * 35 / 100))
@@ -130,12 +147,15 @@ else
   mem_max=$((total_mb * 55 / 100))
   runner_max=0
 fi
+if [[ "$LIVE" == on ]]; then live_max=$((total_mb * 15 / 100)); else live_max=0; fi
 mem_high=$((mem_max * 85 / 100))
 runner_high=$((runner_max * 85 / 100))
+live_high=$((live_max * 85 / 100))
 race_max=$((total_mb * 70 / 100))
 race_high=$((race_max * 90 / 100))
 say "memory: ${total_mb} MB total; service high ${mem_high} MB, max ${mem_max} MB"
 if [[ "$RUNNER" == on ]]; then say "memory: compare runner high ${runner_high} MB, max ${runner_max} MB"; fi
+if [[ "$LIVE" == on ]]; then say "memory: live service high ${live_high} MB, max ${live_max} MB"; fi
 
 # ---- the service --------------------------------------------------------------------------------------
 say "systemd units"
@@ -152,6 +172,10 @@ render() {
     -e "s|@RUNNER_MEMORY_HIGH@|${runner_high}M|g" \
     -e "s|@RUNNER_MEMORY_MAX@|${runner_max}M|g" \
     -e "s|@RUNNER_SECRET_NAME@|${RUNNER_SECRET_NAME}|g" \
+    -e "s|@LIVE_PORT@|${LIVE_PORT}|g" \
+    -e "s|@LIVE_MEMORY_HIGH@|${live_high}M|g" \
+    -e "s|@LIVE_MEMORY_MAX@|${live_max}M|g" \
+    -e "s|@LIVE_ORIGIN_ARGS@|${live_origin_args}|g" \
     "$1"
 }
 render "$HERE/edgewise.service.tmpl" >/etc/systemd/system/edgewise.service
@@ -217,6 +241,47 @@ else
   rm -f /etc/caddy/routes.d/20-runner.caddy
   if [[ -f /etc/systemd/system/edgewise-runner.service ]]; then
     systemctl disable --now edgewise-runner.service >/dev/null 2>&1 || true
+  fi
+fi
+
+# ---- the live service -------------------------------------------------------------------------------------
+# Its unit, enabled for boot. Like the public service it starts for real at the first ./update.sh, which
+# gives it code and a store, and a release restarts it and waits for it (vm/release.sh). Once a release
+# exists, a provision restarts it so a change to its unit goes live, and installs its route only when it
+# says it is ready: a release from before the live service existed must not take the public MCP links
+# away from the relay.
+live_ready() {
+  curl -fsS -m 3 -H "Host: ${DOMAIN}" "http://127.0.0.1:${LIVE_PORT}/api/live/health" 2>/dev/null | grep -Eq '"ready": *true'
+}
+if [[ "$LIVE" == on ]]; then
+  say "live service: port ${LIVE_PORT}, state in /var/lib/edgewise-live"
+  render "$HERE/edgewise-live.service.tmpl" >/etc/systemd/system/edgewise-live.service
+  chmod 0644 /etc/systemd/system/edgewise-live.service
+  systemctl daemon-reload
+  systemctl enable edgewise-live.service >/dev/null 2>&1
+  live_route=1
+  if [[ -e /opt/edgewise/current ]]; then
+    systemctl restart edgewise-live.service || true
+    live_route=0
+    for _ in $(seq 1 "$LIVE_WAIT_SECONDS"); do
+      if live_ready; then live_route=1; break; fi
+      sleep 1
+    done
+  fi
+  if [[ "$live_route" == 1 ]]; then
+    render "$HERE/live.caddy" >/etc/caddy/routes.d/10-live.caddy
+    chmod 0644 /etc/caddy/routes.d/10-live.caddy
+    say "live service: route on; /api/brief*, /api/fence*, /api/live/* and /mcp/* go to it"
+  else
+    rm -f /etc/caddy/routes.d/10-live.caddy
+    say "live service: NOT READY after ${LIVE_WAIT_SECONDS}s on $(readlink /opt/edgewise/current); its route stays off and /mcp/* stays on the relay."
+    say "  Ship code that has it (./update.sh), then run ./provision.sh again. Why it did not start: ./ops.sh logs live"
+  fi
+else
+  # Off: no route to it (the relay serves /mcp/* again), and nothing running. Its state folder stays.
+  rm -f /etc/caddy/routes.d/10-live.caddy
+  if [[ -f /etc/systemd/system/edgewise-live.service ]]; then
+    systemctl disable --now edgewise-live.service >/dev/null 2>&1 || true
   fi
 fi
 
@@ -296,5 +361,6 @@ cat <<EOF
 
 The machine is ready: Python $(python3.13 --version | cut -d' ' -f2), Caddy $(caddy version | cut -d' ' -f1), the service enabled, nothing running yet.
 Compare runner: ${RUNNER}$([[ "$RUNNER" == on ]] && printf ' (Claude Code %s, Relate %s, port %s); it goes live once it has code, a store and the sign-in token' "$CLAUDE_CODE_VERSION" "$RELATE_VERSION" "$RUNNER_PORT").
+Live service: ${LIVE}$([[ "$LIVE" == on ]] && printf ' (port %s, route %s)' "$LIVE_PORT" "$([[ -e /etc/caddy/routes.d/10-live.caddy ]] && echo on || echo 'off until it is ready')").
 Next, from the laptop:  ./update.sh --store demo=<path to the demo store>
 EOF

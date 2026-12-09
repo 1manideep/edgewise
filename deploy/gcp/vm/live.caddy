@@ -1,0 +1,27 @@
+# The live service's route. Rendered by vm/provision.sh into /etc/caddy/routes.d/10-live.caddy when LIVE=on
+# (and removed when it is off). It sits inside the site block, before the catch-all that sends everything
+# else to the relay.
+#
+#   /api/brief?q=...      the Ask box: one brief per side, computed for the request (plain JSON, a second or two)
+#   /api/brief/runs/<id>  the receipt of the run that computed an answer
+#   /api/fence            the fence counts, and /api/fence/receipts, the receipts feed
+#   /api/live/health      {"ok": true, "ready": ..., "world": "v2"}
+#   /mcp/scoped, /mcp/open  the public MCP links. They moved here from the relay: this service counts and
+#                         limits MCP calls per visitor, which needs the visitor's address (the relay drops it
+#                         before its MCP app). An MCP reply can be a stream, so each frame passes as it comes.
+#
+# The relay keeps /health and the views at /v/*. CORS, the request size cap and the per-address limits are
+# the service's own; Caddy adds the visitor's address to X-Forwarded-For, which it reads (--trusted-proxies 1).
+#
+# The question is in the query string (?q=...). The access log drops it (Caddyfile.tmpl, request>uri query
+# delete q), and so does Caddy's own log in the journal (the global "log default" there).
+@edgewise_live path /api/brief* /api/fence* /api/live/* /mcp/*
+handle @edgewise_live {
+	reverse_proxy 127.0.0.1:@LIVE_PORT@ {
+		flush_interval -1
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 60s
+		}
+	}
+}

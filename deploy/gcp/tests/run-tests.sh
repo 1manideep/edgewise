@@ -165,7 +165,7 @@ check "rollback asks the VM to roll back" has "edgewise-release --rollback" "$FA
 check "store rollback names the store" has "rollback-store demo" "$FAKE_STATE/calls.log"
 "$GCP/provision.sh" >"$WORK/prov.out" 2>&1 || cat "$WORK/prov.out"
 check "provision.sh runs through" has "the VM is provisioned" "$WORK/prov.out"
-check "provision passes the domain and nothing secret" has "DOMAIN='edgewise.manideep.info'" "$FAKE_STATE/calls.log"
+check "provision passes the domain and nothing secret" has "DOMAIN='edgewise-api.manideep.info'" "$FAKE_STATE/calls.log"
 check "provision passes the runner's settings by name" hasf "RUNNER='on' RUNNER_PORT='8840' RUNNER_SECRET_NAME='edgewise-claude-token' RUNNER_ORIGINS='' IDLE_STOP_MIN='0' CLAUDE_CODE_VERSION='2.1.340' CLAUDE_CODE_METHOD='npm' RELATE_VERSION='v1.5.0'" "$FAKE_STATE/calls.log"
 check "no secret value ever appears in a gcloud call" bash -c "! grep -E 'sk-ant|api[_-]?key=|OAUTH_TOKEN=' '$FAKE_STATE/calls.log'"
 tar -tzf "$FAKE_STATE/scp/vm.tar.gz" >"$WORK/vm.list" 2>/dev/null || : >"$WORK/vm.list"
@@ -191,7 +191,7 @@ EOF
 chmod +x "$WORK/curlbin/curl"
 printf '{"ok":true,"live":true}' >"$WORK/compare-health"
 PATH="$WORK/curlbin:$PATH" "$GCP/update.sh" --store "demo=$store" >"$WORK/upd-live.out" 2>&1 || cat "$WORK/upd-live.out"
-check "after a release: says the runner is live, with the page's base URL" hasf "the compare runner is live: https://edgewise.manideep.info/api/compare" "$WORK/upd-live.out"
+check "after a release: says the runner is live, with the page's base URL" hasf "the compare runner is live: https://edgewise-api.manideep.info/api/compare" "$WORK/upd-live.out"
 printf '{"ok":true,"live":false}' >"$WORK/compare-health"
 PATH="$WORK/curlbin:$PATH" "$GCP/update.sh" --store "demo=$store" >"$WORK/upd-wait.out" 2>&1 || cat "$WORK/upd-wait.out"
 check "after a release: a runner that is not live yet is a warning, with where to look" has "answers but is not live yet.*runner check" "$WORK/upd-wait.out"
@@ -274,7 +274,7 @@ logline() {
 import json, sys, time
 m, method, uri, origin = sys.argv[1:5]
 e = {"level": "info", "ts": time.time() - float(m) * 60, "logger": "http.log.access.log0", "msg": "handled request",
-     "request": {"proto": "HTTP/2.0", "method": method, "host": "edgewise.manideep.info", "uri": uri,
+     "request": {"proto": "HTTP/2.0", "method": method, "host": "edgewise-api.manideep.info", "uri": uri,
                  "tls": {"resumed": False, "version": 772}},
      "bytes_read": 0, "user_id": "", "duration": 0.004, "size": 120, "status": int(sys.argv[5]) if len(sys.argv) > 5 else 200}
 if origin != "-":
@@ -711,7 +711,7 @@ check "npm: installs 2.1.340" cc root 2.1.340
 check "the link names it, and it answers as 2.1.340" bash -c "$(declare -f says points); C='$C'; points root 2.1.340 && says root 2.1.340"
 check "npm was asked for exactly that version" hasf "install --global --prefix" "$C/npm.log"
 check "  @anthropic-ai/claude-code@2.1.340" hasf "@anthropic-ai/claude-code@2.1.340" "$C/npm.log"
-check "nobody but its owner may change it" bash -c "! find '$C/root/claude-code-2.1.340' -perm -g+w -o -perm -o+w | grep -q ."
+check "nobody but its owner may change it" bash -c "! find '$C/root/claude-code-2.1.340' ! -type l \( -perm -g+w -o -perm -o+w \) | grep -q ."
 n="$(lines "$C/npm.log")"
 check "a second run finds it live" cc root 2.1.340
 check "and installs nothing" test "$(lines "$C/npm.log")" -eq "$n"

@@ -25,7 +25,7 @@ VENV="$(cd "$(dirname "$PY")/.." && pwd)"
 MODEL_CACHE="${EDGEWISE_MODEL_CACHE:-$HOME/.cache/edgewise/fastembed}"
 PORT="${TEST_PORT:-8821}"
 RUNNER_PORT="${RUNNER_TEST_PORT:-8841}"
-DOMAIN=edgewise.manideep.info
+DOMAIN=edgewise-api.manideep.info
 SITE_ORIGIN=https://edgewise-relate.web.app
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/edgewise-release-test.XXXXXX")"
@@ -136,7 +136,7 @@ git -C "$REPO" archive --format=tar.gz -o "$good" HEAD -- "${PATHS[@]}"
 mkdir "$WORK/bad-tree"
 tar -xzf "$good" -C "$WORK/bad-tree"
 # A release whose manifest names a scope that does not exist: the service must refuse to start.
-sed -i.bak 's|claude-code.toml|no-such-scope.toml|' "$WORK/bad-tree/deploy/gcp/demo-links.toml"
+sed -i.bak 's|scope-crew.toml|no-such-scope.toml|' "$WORK/bad-tree/deploy/gcp/demo-links.toml"
 rm -f "$WORK/bad-tree/deploy/gcp/demo-links.toml.bak"
 tar -czf "$WORK/bad.tar.gz" -C "$WORK/bad-tree" .
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }

@@ -1,27 +1,60 @@
 #!/usr/bin/env bash
 # Runs every minute from edgewise-healthcheck.timer. The services restart themselves when they crash
 # (systemd Restart=always); this catches the other failure, a process that is up but not answering.
-# Three misses in a row restart it. It watches the public service, and the compare runner when it is
-# enabled, each with its own count. It stays out of the way while a release is being installed.
+# Three misses in a row restart it. It watches the public service, and the compare runner and the live
+# service when they are enabled, each with its own count. It stays out of the way while a release is
+# being installed. The health URLs it logs carry no query string.
+#
+# For tests, the state folder, the lock and the release path can be redirected (EDGEWISE_HEALTH_STATE,
+# EDGEWISE_LOCK, EDGEWISE_ROOT, LIVE_WARM_SECONDS, PROC_UPTIME); on the VM none of them is set.
 set -u
+DOMAIN="${DOMAIN:-@DOMAIN@}"
 PORT="${APP_PORT:-@APP_PORT@}"
 RUNNER_PORT="${RUNNER_PORT:-@RUNNER_PORT@}"
-LOCK=/run/edgewise-release.lock
+LIVE_PORT="${LIVE_PORT:-@LIVE_PORT@}"
+STATE_DIR="${EDGEWISE_HEALTH_STATE:-/run}"
+LOCK="${EDGEWISE_LOCK:-/run/edgewise-release.lock}"
+ROOT="${EDGEWISE_ROOT:-/opt/edgewise}"
+PROC_UPTIME="${PROC_UPTIME:-/proc/uptime}"
+# The live service loads the store and the embedding model before it says ready. For this long after
+# it starts, "ready": false is a warm-up, not a miss.
+LIVE_WARM_SECONDS="${LIVE_WARM_SECONDS:-300}"
 
 # Nothing to watch before the first release, and nothing to do while one is being installed (release.sh
 # holds this lock for its whole run).
-[[ -e /opt/edgewise/current ]] || exit 0
+[[ -e "$ROOT/current" ]] || exit 0
 { exec 9>"$LOCK"; } 2>/dev/null || exit 0
 flock -n 9 || exit 0
 
-# check_unit <unit> <health url>: count a miss when the unit is down or the URL does not answer; restart at three.
+# seconds_since_start <unit>: how long the unit has been active, from systemd's monotonic start stamp and
+# the kernel's uptime (both count from boot). Prints a large number when either is unknown.
+seconds_since_start() {
+  local started up
+  started="$(systemctl show -p ActiveEnterTimestampMonotonic --value "$1" 2>/dev/null)"
+  up="$(cut -d' ' -f1 "$PROC_UPTIME" 2>/dev/null)"
+  up="${up%%.*}"
+  if [[ "$started" =~ ^[0-9]+$ && "$started" != 0 && "$up" =~ ^[0-9]+$ ]]; then
+    echo $((up - started / 1000000))
+  else
+    echo 999999
+  fi
+}
+
+# check_unit <unit> <health url> [ready]: count a miss when the unit is down or the URL does not answer;
+# restart at three. With "ready", the answer must also say "ready": true, except while the unit warms up.
 check_unit() {
-  local unit="$1" url="$2" state="/run/edgewise-health.${1%.service}.misses" why="" n=0
+  local unit="$1" url="$2" mode="${3:-}" why="" n=0 body
+  local state="$STATE_DIR/edgewise-health.${1%.service}.misses"
   if ! systemctl is-active --quiet "$unit"; then
     systemctl reset-failed "$unit" 2>/dev/null
     why="$unit is not active"
-  elif ! curl -fsS -m 5 -o /dev/null "$url"; then
+  elif [[ "$mode" != ready ]]; then
+    curl -fsS -m 5 -o /dev/null "$url" || why="no answer from $url"
+  elif ! body="$(curl -fsS -m 5 -H "Host: $DOMAIN" "$url")"; then
     why="no answer from $url"
+  elif ! [[ "$body" =~ \"ready\":\ *true ]]; then
+    if (($(seconds_since_start "$unit") < LIVE_WARM_SECONDS)); then return 0; fi
+    why="$url still says it is not ready"
   fi
   if [[ -z "$why" ]]; then
     echo 0 >"$state"
@@ -50,5 +83,9 @@ if systemctl is-enabled --quiet edgewise-runner.service 2>/dev/null; then
   # The runner answers its health check whether or not it is live (signed in, store ready): this is about
   # the process, not about Claude.
   check_unit edgewise-runner.service "http://127.0.0.1:${RUNNER_PORT}/api/compare/health"
+fi
+if systemctl is-enabled --quiet edgewise-live.service 2>/dev/null; then
+  # The live service must also be ready: a process that answers but never loaded its store serves nothing.
+  check_unit edgewise-live.service "http://127.0.0.1:${LIVE_PORT}/api/live/health" ready
 fi
 exit 0

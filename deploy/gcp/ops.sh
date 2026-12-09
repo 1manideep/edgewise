@@ -2,7 +2,7 @@
 # ops.sh: day-to-day control of the Edgewise VM.
 #
 #   ./ops.sh status                 the VM, its address, and what the services say
-#   ./ops.sh logs [edgewise|runner|caddy|health|idle|schedule|release] [-f]   recent logs (default: edgewise)
+#   ./ops.sh logs [edgewise|runner|live|caddy|health|idle|schedule|release] [-f]   recent logs (default: edgewise)
 #   ./ops.sh ssh [command...]       a shell on the VM (through IAP unless SSH_MODE=open)
 #   ./ops.sh secret                 set the race's API key in Secret Manager (hidden prompt)
 #   ./ops.sh claude-token           set the compare runner's Claude Code token (from claude setup-token;
@@ -19,6 +19,11 @@
 #   ./ops.sh resize MACHINE_TYPE    change the machine size (stops the VM for about two minutes)
 #   ./ops.sh teardown [--project]   delete the VM, disk and IP (and with --project, the whole project)
 #   ./ops.sh cost                   the link to this project's cost report in the Google console
+#   ./ops.sh uptime set [--email ADDRESS]   Google uptime checks on /api/live/health and /health every
+#                                   5 minutes, and an email when one fails (ALERT_EMAIL is the default)
+#   ./ops.sh uptime status | clear  what is set at Google; remove it all
+#   ./ops.sh uptime test            prove the email comes: a check that always fails, kept until the alert
+#                                   opens (about 3 to 10 minutes), then removed
 #
 # Add --dry-run anywhere to see what would run without running it.
 
@@ -35,7 +40,7 @@ set -- ${args[@]+"${args[@]}"}
 cmd="${1:-}"; shift || true
 
 if [[ -z "$cmd" || "$cmd" == -h || "$cmd" == --help || "$cmd" == help ]]; then
-  sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 check_runner_settings
@@ -50,6 +55,81 @@ remote() {
   vm_ssh "$@"
 }
 need_runner() { [[ "$RUNNER" == on ]] || die "the compare runner is off (RUNNER=off): turn it on and run ./provision.sh"; }
+
+# ---- the uptime alert (./ops.sh uptime) ---------------------------------------------------------------
+# Google Cloud Monitoring, from outside the VM: two HTTPS uptime checks every 5 minutes from every
+# checker region Google has (six today), and one alert policy that emails ALERT_EMAIL when a check fails
+# from two regions or more. The policy matches every uptime check on DOMAIN, so the test check of
+# ./ops.sh uptime test goes through the same policy and the same channel as a real failure.
+# Every command and flag below is as the installed Google Cloud CLI's own --help gives it (gcloud 593):
+# notification channels are in the beta component (gcloud beta monitoring channels); the rest is GA.
+UPTIME_CHANNEL_NAME="Edgewise alerts"
+UPTIME_POLICY_NAME="edgewise uptime"
+UPTIME_LIVE_CHECK=edgewise-live-health
+UPTIME_RELAY_CHECK=edgewise-relay-health
+UPTIME_TEST_CHECK=edgewise-uptime-test
+: "${UPTIME_POLL_SECONDS:=30}"   # how often ./ops.sh uptime test looks for the alert
+: "${UPTIME_TEST_MINUTES:=20}"   # and for how long
+
+uptime_channels() {  # uptime_channels [email]: the names of this tool's email channels (for one address)
+  local filter="displayName=\"$UPTIME_CHANNEL_NAME\""
+  [[ -z "${1:-}" ]] || filter+=" AND labels.email_address=\"$1\""
+  capture gcloud beta monitoring channels list --project "$PROJECT_ID" --type=email --filter="$filter" --format='value(name)'
+}
+uptime_check_ids() {  # uptime_check_ids <display name>: the checks of that name
+  capture gcloud monitoring uptime list-configs --project "$PROJECT_ID" --filter="displayName=\"$1\"" --format='value(name)'
+}
+uptime_policy_ids() {
+  capture gcloud monitoring policies list --project "$PROJECT_ID" --filter="displayName=\"$UPTIME_POLICY_NAME\"" --format='value(name)'
+}
+uptime_open_alerts() {
+  capture gcloud monitoring alerts list --project "$PROJECT_ID" \
+    --filter="state=OPEN AND policy.display_name=\"$UPTIME_POLICY_NAME\"" --format='value(name)'
+}
+
+# uptime_create_check <display name> <path> <regex the body must match> [period in minutes] [labels]
+uptime_create_check() {
+  run gcloud monitoring uptime create "$1" --project "$PROJECT_ID" \
+    --resource-type=uptime-url --resource-labels="host=$DOMAIN,project_id=$PROJECT_ID" \
+    --protocol=https --path="$2" --validate-ssl=true --status-classes=2xx \
+    --matcher-content="$3" --matcher-type=matches-regex \
+    --period="${4:-5}" --timeout=10 --user-labels="${5:-app=edgewise}"
+}
+
+# The policy. check_passed is true or false for each check and checker region. For each check
+# (check_id), it takes the newest point of each region in the last 20 minutes and counts the false ones;
+# more than one false for a minute opens an incident. An incident closes when the check passes again,
+# or by itself 30 minutes after its check stops reporting (a deleted test check).
+uptime_policy_json() {
+  cat <<JSON
+{"displayName": "$UPTIME_POLICY_NAME", "combiner": "OR",
+ "documentation": {"mimeType": "text/markdown",
+  "content": "An uptime check on https://$DOMAIN fails from two regions or more. From the laptop: ./ops.sh status, then ./ops.sh logs live (or edgewise, caddy, health). deploy/gcp/README.md section 11 lists the symptoms."},
+ "conditions": [{"displayName": "uptime check failed on $DOMAIN",
+  "conditionThreshold": {
+   "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND resource.label.host=\"$DOMAIN\"",
+   "aggregations": [{"alignmentPeriod": "1200s", "perSeriesAligner": "ALIGN_NEXT_OLDER",
+     "crossSeriesReducer": "REDUCE_COUNT_FALSE", "groupByFields": ["metric.label.check_id"]}],
+   "comparison": "COMPARISON_GT", "thresholdValue": 1, "duration": "60s", "trigger": {"count": 1}}}],
+ "alertStrategy": {"autoClose": "1800s"},
+ "userLabels": {"app": "edgewise"}}
+JSON
+}
+
+uptime_need_beta() {
+  [[ "$DRY_RUN" == 1 ]] && return 0
+  probe gcloud beta monitoring channels list --help ||
+    die "the notification channel commands are in gcloud's beta component: gcloud components install beta"
+}
+
+uptime_delete_checks() {  # uptime_delete_checks <display name>: every check of that name
+  local id
+  if [[ "$DRY_RUN" == 1 ]]; then info "[dry-run] would delete each uptime check named $1"; return 0; fi
+  for id in $(uptime_check_ids "$1"); do
+    run gcloud monitoring uptime delete "$id" --project "$PROJECT_ID" --quiet
+    ok "uptime check $1 deleted"
+  done
+}
 
 # ---- the schedule (./ops.sh schedule) -----------------------------------------------------------------
 # The times live in the VM's metadata, which can be changed while the VM is stopped (that is how a
@@ -207,13 +287,16 @@ case "$cmd" in
     run gcloud compute instances describe "$VM_NAME" --zone "$ZONE" --project "$PROJECT_ID" \
       --format='table(name,status,machineType.basename(),networkInterfaces[0].accessConfigs[0].natIP:label=IP)'
     step "Services"
-    remote "systemctl is-active edgewise caddy edgewise-healthcheck.timer; echo; systemctl status edgewise --no-pager --lines 0 | sed -n '1,12p'; echo; free -m | sed -n '1,2p'; df -h / | tail -n 1; echo; readlink /opt/edgewise/current; ls -l /var/lib/edgewise/stores | tail -n +2; echo; curl -s -m 5 http://127.0.0.1:$APP_PORT/health; echo; if systemctl is-enabled --quiet edgewise-runner 2>/dev/null; then printf 'compare runner: %s ' \"\$(systemctl is-active edgewise-runner)\"; curl -s -m 5 http://127.0.0.1:$RUNNER_PORT/api/compare/health; echo; fi; printf 'idle stop: %s (%s)\n' \"\$(systemctl is-active edgewise-idle-stop.timer)\" \"\$(sudo grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf 2>/dev/null)\"; if test -x /usr/local/sbin/edgewise-schedule; then sudo /usr/local/sbin/edgewise-schedule status; fi"
+    remote "systemctl is-active edgewise caddy edgewise-healthcheck.timer; echo; systemctl status edgewise --no-pager --lines 0 | sed -n '1,12p'; echo; free -m | sed -n '1,2p'; df -h / | tail -n 1; echo; readlink /opt/edgewise/current; ls -l /var/lib/edgewise/stores | tail -n +2; echo; curl -s -m 5 http://127.0.0.1:$APP_PORT/health; echo; if systemctl is-enabled --quiet edgewise-runner 2>/dev/null; then printf 'compare runner: %s ' \"\$(systemctl is-active edgewise-runner)\"; curl -s -m 5 http://127.0.0.1:$RUNNER_PORT/api/compare/health; echo; fi; if systemctl is-enabled --quiet edgewise-live 2>/dev/null; then printf 'live service: %s, memory %s MB, ' \"\$(systemctl is-active edgewise-live)\" \"\$(systemctl show -p MemoryCurrent --value edgewise-live | awk '{ print (\$1 ~ /^[0-9]+\$/) ? int(\$1 / 1048576) : \$1 }')\"; curl -s -m 5 -H 'Host: $DOMAIN' http://127.0.0.1:$LIVE_PORT/api/live/health; echo; if test -e /etc/caddy/routes.d/10-live.caddy; then echo 'live route: on (/api/brief, /api/fence, /api/live, /mcp)'; else echo 'live route: OFF (/mcp/* is on the relay)'; fi; fi; printf 'idle stop: %s (%s)\n' \"\$(systemctl is-active edgewise-idle-stop.timer)\" \"\$(sudo grep '^IDLE_MIN=' /etc/edgewise/idle-stop.conf 2>/dev/null)\"; if test -x /usr/local/sbin/edgewise-schedule; then sudo /usr/local/sbin/edgewise-schedule status; fi"
     step "From here"
     if [[ "$DRY_RUN" == 1 ]]; then
-      info "[dry-run] would ask https://$DOMAIN/health$([[ "$RUNNER" == on ]] && echo " and https://$DOMAIN/api/compare/status")"
+      info "[dry-run] would ask https://$DOMAIN/health$([[ "$LIVE" == on ]] && echo ", https://$DOMAIN/api/live/health")$([[ "$RUNNER" == on ]] && echo " and https://$DOMAIN/api/compare/status")"
       exit 0
     fi
     curl -s -m 10 -o /dev/null -w "https://$DOMAIN/health -> %{http_code}\n" "https://$DOMAIN/health" || true
+    if [[ "$LIVE" == on ]]; then
+      curl -s -m 10 -w " <- https://$DOMAIN/api/live/health\n" "https://$DOMAIN/api/live/health" || true
+    fi
     if [[ "$RUNNER" == on ]]; then
       curl -s -m 10 -w " <- https://$DOMAIN/api/compare/status\n" -H "Origin: https://edgewise-relate.web.app" \
         "https://$DOMAIN/api/compare/status?probe=ops" || true
@@ -226,12 +309,13 @@ case "$cmd" in
     case "$which" in
       edgewise) remote "sudo journalctl -u edgewise -n 200 --no-pager ${follow[*]-}" ;;
       runner) remote "sudo journalctl -u edgewise-runner -n 200 --no-pager ${follow[*]-}" ;;
+      live) remote "sudo journalctl -u edgewise-live -n 200 --no-pager ${follow[*]-}" ;;
       caddy) remote "sudo journalctl -u caddy -n 200 --no-pager ${follow[*]-}" ;;
       health) remote "sudo journalctl -t edgewise-health -n 100 --no-pager" ;;
       idle) remote "sudo journalctl -t edgewise-idle -n 50 --no-pager" ;;
       schedule) remote "sudo journalctl -t edgewise-schedule -n 50 --no-pager" ;;
       release) remote "sudo tail -n 100 /var/log/edgewise/releases.log" ;;
-      *) die "logs: edgewise, runner, caddy, health, idle, schedule or release" ;;
+      *) die "logs: edgewise, runner, live, caddy, health, idle, schedule or release" ;;
     esac
     ;;
   ssh)
@@ -468,6 +552,116 @@ case "$cmd" in
       run gcloud compute addresses delete "$ADDRESS_NAME" --region "$REGION" --project "$PROJECT_ID" --quiet
     fi
     info "Remember the DNS record for $DOMAIN: it now points nowhere. Remove it."
+    ;;
+  uptime)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      set)
+        email="$ALERT_EMAIL"
+        while [[ $# -gt 0 ]]; do
+          case "$1" in
+            --email) email="${2:-}"; shift; shift || true ;;
+            --email=*) email="${1#--email=}"; shift ;;
+            *) die "uptime set takes --email ADDRESS, not $1" ;;
+          esac
+        done
+        [[ -n "$email" ]] || die "uptime set needs an address: --email you@example.com (or ALERT_EMAIL in local.env)"
+        check_email --email "$email"
+        uptime_need_beta
+        step "The uptime alert for https://$DOMAIN"
+        run gcloud services enable monitoring.googleapis.com --project "$PROJECT_ID"
+        channel="$(uptime_channels "$email" | head -n 1)"
+        if [[ -n "$channel" ]]; then
+          ok "the email channel for $email is there"
+        else
+          run gcloud beta monitoring channels create --project "$PROJECT_ID" --type=email \
+            --display-name="$UPTIME_CHANNEL_NAME" --description="Edgewise uptime alerts" \
+            --channel-labels="email_address=$email"
+          channel="$(uptime_channels "$email" | head -n 1)"
+          if [[ "$DRY_RUN" == 1 ]]; then channel="NEW_CHANNEL"; fi
+          [[ -n "$channel" ]] || die "the email channel was made but cannot be found; run ./ops.sh uptime set again"
+          ok "email channel made for $email"
+        fi
+        for spec in "$UPTIME_LIVE_CHECK|/api/live/health|\"ready\": *true" "$UPTIME_RELAY_CHECK|/health|\"ok\": *true"; do
+          IFS='|' read -r check_name check_path check_match <<<"$spec"
+          if [[ -n "$(uptime_check_ids "$check_name")" ]]; then
+            ok "uptime check $check_name is there (https://$DOMAIN$check_path)"
+          else
+            uptime_create_check "$check_name" "$check_path" "$check_match"
+            ok "uptime check $check_name: https://$DOMAIN$check_path every 5 minutes; the body must match $check_match"
+          fi
+        done
+        policy="$(uptime_policy_ids | head -n 1)"
+        if [[ -n "$policy" ]]; then
+          run gcloud monitoring policies update "$policy" --project "$PROJECT_ID" --set-notification-channels="$channel"
+          ok "alert policy \"$UPTIME_POLICY_NAME\" is there; it emails $email"
+        else
+          run gcloud monitoring policies create --project "$PROJECT_ID" --policy="$(uptime_policy_json)" \
+            --display-name="$UPTIME_POLICY_NAME" --notification-channels="$channel"
+          ok "alert policy \"$UPTIME_POLICY_NAME\": an email when a check fails from 2 regions or more"
+        fi
+        info "Google may send $email a message to confirm the address. Then: ./ops.sh uptime test"
+        ;;
+      status)
+        step "The uptime alert for https://$DOMAIN"
+        run gcloud monitoring uptime list-configs --project "$PROJECT_ID" --filter="userLabels.app=edgewise" \
+          --format='table(displayName,httpCheck.path,period,name.basename():label=ID)'
+        run gcloud monitoring policies list --project "$PROJECT_ID" --filter="displayName=\"$UPTIME_POLICY_NAME\"" \
+          --format='table(displayName,enabled,notificationChannels.len():label=CHANNELS,name.basename():label=ID)'
+        run gcloud beta monitoring channels list --project "$PROJECT_ID" --type=email \
+          --filter="displayName=\"$UPTIME_CHANNEL_NAME\"" --format='table(displayName,labels.email_address,verificationStatus)'
+        run gcloud monitoring alerts list --project "$PROJECT_ID" \
+          --filter="state=OPEN AND policy.display_name=\"$UPTIME_POLICY_NAME\"" --format='table(openTime,state,name.basename():label=ID)'
+        ;;
+      clear)
+        uptime_need_beta
+        step "Removing the uptime alert"
+        # The policy first: a channel a policy still uses cannot be deleted without --force.
+        [[ "$DRY_RUN" != 1 ]] || info "[dry-run] would delete each alert policy named \"$UPTIME_POLICY_NAME\""
+        for policy in $(uptime_policy_ids); do
+          run gcloud monitoring policies delete "$policy" --project "$PROJECT_ID" --quiet
+          ok "alert policy deleted"
+        done
+        for check_name in "$UPTIME_LIVE_CHECK" "$UPTIME_RELAY_CHECK" "$UPTIME_TEST_CHECK"; do uptime_delete_checks "$check_name"; done
+        [[ "$DRY_RUN" != 1 ]] || info "[dry-run] would delete each email channel named \"$UPTIME_CHANNEL_NAME\""
+        for channel in $(uptime_channels); do
+          run gcloud beta monitoring channels delete "$channel" --project "$PROJECT_ID" --force --quiet
+          ok "email channel deleted"
+        done
+        ok "no uptime check or alert is left for $DOMAIN"
+        ;;
+      test)
+        step "Testing the uptime alert with a check on https://$DOMAIN/health that always fails"
+        if [[ "$DRY_RUN" != 1 && -z "$(uptime_policy_ids)" ]]; then die "there is no alert policy yet: ./ops.sh uptime set --email ADDRESS"; fi
+        before="$(uptime_open_alerts)"
+        uptime_delete_checks "$UPTIME_TEST_CHECK"
+        # The body of /health is {"ok":true}. It never holds this text, so the check fails every minute
+        # from every region, the way it would in a real outage. The check goes when this command ends,
+        # however it ends.
+        trap 'uptime_delete_checks "$UPTIME_TEST_CHECK"' EXIT
+        uptime_create_check "$UPTIME_TEST_CHECK" /health "edgewise-uptime-test-never-in-the-body" 1 "app=edgewise,purpose=test"
+        if [[ "$DRY_RUN" == 1 ]]; then
+          info "[dry-run] would look every $UPTIME_POLL_SECONDS s, for up to $UPTIME_TEST_MINUTES minutes, for a new open alert of \"$UPTIME_POLICY_NAME\""
+          exit 0
+        fi
+        info "A new check starts within a few minutes; the alert should open about 3 to 10 minutes from now."
+        started=$SECONDS
+        opened=""
+        while ((SECONDS - started < UPTIME_TEST_MINUTES * 60)); do
+          sleep "$UPTIME_POLL_SECONDS"
+          for alert in $(uptime_open_alerts); do
+            grep -qxF "$alert" <<<"$before" || opened="$alert"
+          done
+          [[ -z "$opened" ]] || break
+          info "$(((SECONDS - started) / 60)) min: no alert yet"
+        done
+        [[ -n "$opened" ]] || die "no alert opened in $UPTIME_TEST_MINUTES minutes (the test check is removed). Look: ./ops.sh uptime status"
+        ok "the alert opened after $(((SECONDS - started) / 60)) min: $opened"
+        info "An email is on its way to the policy's channel. The test check is removed now. The alert closes"
+        info "by itself about 30 minutes after the check stops reporting."
+        ;;
+      *) die "uptime: set [--email ADDRESS], status, clear or test" ;;
+    esac
     ;;
   cost)
     printf 'https://console.cloud.google.com/billing/%s/reports?project=%s\n' "${BILLING_ACCOUNT:-<billing-account>}" "$PROJECT_ID"
