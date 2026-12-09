@@ -12,6 +12,8 @@
 # service (restart, memory limits, sandbox, the sign-in token from Secret Manager at start), its Caddy
 # route at /api/compare/*, and a helper to check it and run one question from a shell.
 # Idle stop is installed but off unless IDLE_STOP_MIN is set (first provision) or ./ops.sh idle-stop says so.
+# The schedule (go-live, stop-at) is installed and takes the times already in the VM's metadata; a
+# re-provision never clears a schedule that is set (./ops.sh schedule).
 # It installs no application code: ./update.sh does that, so this step never needs a store.
 
 set -Eeuo pipefail
@@ -174,7 +176,16 @@ if [[ ! -f /etc/edgewise/idle-stop.conf ]]; then
     "$IDLE_STOP_MIN" >/etc/edgewise/idle-stop.conf
   chmod 0644 /etc/edgewise/idle-stop.conf
 fi
-idle_min="$(grep -E '^IDLE_MIN=[0-9]+$' /etc/edgewise/idle-stop.conf | tail -n 1 | cut -d= -f2 || true)"
+
+# The schedule (./ops.sh schedule): the clock both scripts use, the script, the go-live and stop-at
+# services, and the boot unit. The timers and /etc/edgewise/schedule.conf are written by edgewise-schedule
+# from the VM's metadata, never here, so a re-provision keeps whatever is set.
+install -d -m 0755 /usr/local/lib/edgewise
+install -m 0644 "$HERE/edgewise-clock.sh" /usr/local/lib/edgewise/clock.sh
+install -m 0755 "$HERE/edgewise-schedule" /usr/local/sbin/edgewise-schedule
+for unit in edgewise-go-live.service edgewise-stop-at.service edgewise-schedule-boot.service; do
+  install -m 0644 "$HERE/$unit" "/etc/systemd/system/$unit"
+done
 
 # ---- the compare runner -----------------------------------------------------------------------------------
 if [[ "$RUNNER" == on ]]; then
@@ -263,6 +274,14 @@ if [[ "$RUNNER" == on ]]; then
   systemctl enable edgewise-runner.service >/dev/null 2>&1
   if [[ -e /opt/edgewise/current ]]; then systemctl restart edgewise-runner.service; fi
 fi
+# The schedule first: past a go-live it sets IDLE_MIN=0, which the idle stop step below then reads.
+systemctl enable edgewise-schedule-boot.service >/dev/null 2>&1
+if /usr/local/sbin/edgewise-schedule sync; then
+  say "schedule: $(grep -E '^(GO_LIVE_AT|STOP_AT)=' /etc/edgewise/schedule.conf 2>/dev/null | tr '\n' ' ')"
+else
+  say "schedule: could not be read now; the VM takes it at its next boot (./ops.sh schedule status)"
+fi
+idle_min="$(grep -E '^IDLE_MIN=[0-9]+$' /etc/edgewise/idle-stop.conf | tail -n 1 | cut -d= -f2 || true)"
 if [[ "${idle_min:-0}" =~ ^[0-9]+$ ]] && ((${idle_min:-0} >= 5)); then
   systemctl enable --now edgewise-idle-stop.timer >/dev/null 2>&1
   say "idle stop: ON, the VM stops after ${idle_min} minutes with no visitor"

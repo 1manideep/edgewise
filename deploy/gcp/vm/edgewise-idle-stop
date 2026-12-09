@@ -1,22 +1,47 @@
 #!/usr/bin/env bash
 # Runs every minute from edgewise-idle-stop.timer, and only while idle stop is on (./ops.sh idle-stop on N).
-# OFF BY DEFAULT: the decision for judging is to keep the VM on (Mani, Dec 9).
 #
-# It stops the VM after IDLE_MIN minutes in which nobody used it: no request reached the site (Caddy's
-# access log), no compare run started (the runner's day file and usage readings), and nobody is logged in
-# over SSH. Stopping from inside is a shutdown: Google marks the VM TERMINATED, the disk and the IP are
-# kept (and still billed), the compute bill stops, and ./ops.sh start brings it all back. It never stops
-# the VM in its first IDLE_MIN minutes after a boot.
+# It stops the VM after IDLE_MIN minutes with no REAL use. Real use is only:
+#   - an SSH session: a login (who), or any sshd session process, which a release or an ./ops.sh command
+#     from the laptop also is (those run without a terminal, so who alone would miss them);
+#   - a compare run: the runner writes its day file when a run is admitted and its usage file when Claude
+#     reports a usage window, and at no other time (src/edgewise/runner/admission.py);
+#   - a browser on the site calling the runner: a line in Caddy's access log for GET /api/compare/status or
+#     POST /api/compare/stream or /api/compare/run (or their CORS preflights), whose origin (logged by
+#     runner.caddy) is one of the runner's allowed origins.
+# Not use: scanners and crawlers (any other path, or no site origin), /api/compare/health (the health
+# checks; the VM's own timer calls the runner on loopback and never reaches Caddy at all), and
+# ./ops.sh status, which marks its request with ?probe=ops.
 #
-# Paths and commands can be redirected for tests (IDLE_CONF, IDLE_UPTIME_FILE, IDLE_ACTIVITY, IDLE_WHO,
-# IDLE_POWEROFF, IDLE_LOG); on the VM none of them is set.
+# Stopping from inside is a shutdown: Google marks the VM TERMINATED, the disk and the IP are kept (and
+# still billed), the compute bill stops, and ./ops.sh start brings it all back.
+#
+# It never stops the VM:
+#   - in its first IDLE_MIN minutes after a boot;
+#   - from 30 minutes before GO_LIVE_AT (/etc/edgewise/schedule.conf, ./ops.sh schedule) and at any time
+#     after it: from go-live the VM stays on. The 30 minutes cover Google's start, which is asked for 15
+#     minutes early because Google may begin it up to 15 minutes late;
+#   - when it cannot tell: a schedule it cannot read, or an access log it cannot parse, keeps the VM on
+#     (and says so in the journal: ./ops.sh logs idle).
+# A malformed log line (not JSON, not UTF-8, the wrong shape, nested a thousand deep) is skipped, never
+# fatal.
+#
+# Paths and commands can be redirected for tests (IDLE_CONF, IDLE_SCHEDULE, IDLE_UPTIME_FILE,
+# IDLE_ACCESS_LOGS, IDLE_RUN_FILES, IDLE_RUNNER_ENV, IDLE_WHO, IDLE_SSH_SESSIONS, IDLE_PYTHON,
+# IDLE_POWEROFF, IDLE_LOG, EDGEWISE_CLOCK_LIB); on the VM none of them is set.
 set -u
 CONF="${IDLE_CONF:-/etc/edgewise/idle-stop.conf}"
+SCHEDULE="${IDLE_SCHEDULE:-/etc/edgewise/schedule.conf}"
 UPTIME_FILE="${IDLE_UPTIME_FILE:-/proc/uptime}"
-ACTIVITY="${IDLE_ACTIVITY:-/var/log/caddy/access.log /var/lib/edgewise-runner/day.json /var/lib/edgewise-runner/usage.json}"
+ACCESS_LOGS="${IDLE_ACCESS_LOGS:-/var/log/caddy/access.log /var/log/caddy/access-*.log}"
+RUN_FILES="${IDLE_RUN_FILES:-/var/lib/edgewise-runner/day.json /var/lib/edgewise-runner/usage.json}"
+RUNNER_ENV="${IDLE_RUNNER_ENV:-/etc/edgewise/runner.env /etc/edgewise/runner.local.env}"
 WHO="${IDLE_WHO:-who}"
+SSH_SESSIONS="${IDLE_SSH_SESSIONS:-}"
 POWEROFF="${IDLE_POWEROFF:-systemctl poweroff}"
 LOG="${IDLE_LOG:-logger -t edgewise-idle}"
+SITE_ORIGIN="https://edgewise-relate.web.app"   # the runner's own default (src/edgewise/runner/config.py)
+HOLD_BEFORE_GO_LIVE=$((30 * 60))
 
 minutes=0
 if [[ -f "$CONF" ]]; then
@@ -26,16 +51,154 @@ fi
 # Off (0), or a value too small to be meant: do nothing.
 ((minutes >= 5)) || exit 0
 
+# ---- the schedule: from 30 minutes before go-live on, never ----------------------------------------
+go_live="$(grep -E '^GO_LIVE_AT=' "$SCHEDULE" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
+if [[ -n "$go_live" ]]; then
+  # shellcheck source-path=SCRIPTDIR
+  # shellcheck source=edgewise-clock.sh
+  if ! source "${EDGEWISE_CLOCK_LIB:-/usr/local/lib/edgewise/clock.sh}" 2>/dev/null; then
+    $LOG "GO_LIVE_AT is set but the clock library is missing: staying on"
+    exit 0
+  fi
+  if ! go_epoch="$(clock_parse "$go_live")"; then
+    $LOG "GO_LIVE_AT in $SCHEDULE is not a UTC time ('$go_live'): staying on"
+    exit 0
+  fi
+  if (($(clock_now) >= go_epoch - HOLD_BEFORE_GO_LIVE)); then exit 0; fi
+fi
+
+# ---- the first IDLE_MIN minutes after a boot -------------------------------------------------------
 up="$(cut -d. -f1 "$UPTIME_FILE" 2>/dev/null || echo 0)"
 [[ "$up" =~ ^[0-9]+$ ]] || exit 0
 ((up >= minutes * 60)) || exit 0
 
-# Someone is on the machine (an SSH session, which a release from the laptop also is).
+# ---- someone on the machine ------------------------------------------------------------------------
 if [[ -n "$($WHO 2>/dev/null)" ]]; then exit 0; fi
+# sshd names each session's process "sshd: user@pts/0" or "sshd: user@notty" (OpenSSH 9.8 and later:
+# "sshd-session: ..."); the listener and the privileged half have no "@".
+if [[ -n "$SSH_SESSIONS" ]]; then sessions="$($SSH_SESSIONS 2>/dev/null)"; else
+  sessions="$(pgrep -f '^sshd(-session)?: [^[:space:]]+@' 2>/dev/null)"
+fi
+if [[ -n "$sessions" ]]; then exit 0; fi
 
-for f in $ACTIVITY; do
+# ---- a compare run ---------------------------------------------------------------------------------
+for f in $RUN_FILES; do
   if [[ -e "$f" && -n "$(find "$f" -maxdepth 0 -mmin "-$minutes" 2>/dev/null)" ]]; then exit 0; fi
 done
 
-$LOG "nobody used the VM for $minutes minutes: stopping it (./ops.sh start brings it back)"
+# ---- a browser on the site calling the runner ------------------------------------------------------
+# The allowed origins, as the runner reads them: its default plus EDGEWISE_RUNNER_ALLOWED_ORIGINS (the
+# last file that sets it wins). The files are read, never run.
+origins="$SITE_ORIGIN"
+extra=""
+for f in $RUNNER_ENV; do
+  v="$(grep -E '^EDGEWISE_RUNNER_ALLOWED_ORIGINS=' "$f" 2>/dev/null | tail -n 1)"
+  [[ -n "$v" ]] && extra="${v#*=}"
+done
+[[ -n "$extra" ]] && origins="$origins,$extra"
+
+py="${IDLE_PYTHON:-}"
+if [[ -z "$py" ]]; then py="$(command -v python3.13 || command -v python3 || true)"; fi
+if [[ -z "$py" ]]; then
+  $LOG "no python to read the access log with: staying on"
+  exit 0
+fi
+cutoff=$(($(date -u +%s) - minutes * 60))
+# shellcheck disable=SC2086 # ACCESS_LOGS is a list of paths and globs, split and expanded on purpose
+"$py" -I -c '
+import json, os, sys
+from datetime import datetime
+
+cutoff = float(sys.argv[1])
+origins = {o.strip().rstrip("/") for o in sys.argv[2].split(",") if o.strip()}
+COUNTED = {
+    ("GET", "/api/compare/status"), ("OPTIONS", "/api/compare/status"),
+    ("POST", "/api/compare/stream"), ("OPTIONS", "/api/compare/stream"),
+    ("POST", "/api/compare/run"), ("OPTIONS", "/api/compare/run"),
+}
+OLDER_IN_A_ROW = 500  # lines are written as requests finish, so a few older ones can sit among newer ones
+
+def backwards(path, block=1 << 16):
+    """The file'"'"'s lines, last first, reading only as far back as asked."""
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        pos, rest = f.tell(), b""
+        while pos > 0:
+            n = min(block, pos)
+            pos -= n
+            f.seek(pos)
+            parts = (f.read(n) + rest).split(b"\n")
+            rest = parts[0]
+            yield from reversed(parts[1:])
+        if rest:
+            yield rest
+
+def when(entry):
+    ts = entry.get("ts")
+    if isinstance(ts, bool):
+        return None
+    if isinstance(ts, (int, float)):
+        return float(ts)
+    if isinstance(ts, str):
+        try:
+            return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+def counts(entry):
+    req = entry.get("request")
+    if not isinstance(req, dict):
+        return False
+    method, uri = req.get("method"), req.get("uri")
+    if not isinstance(method, str) or not isinstance(uri, str):
+        return False
+    path, _, query = uri.partition("?")
+    if (method.upper(), path) not in COUNTED:
+        return False
+    if "probe=ops" in query.split("&"):
+        return False
+    origin = entry.get("origin")
+    return isinstance(origin, str) and origin.rstrip("/") in origins
+
+def found():
+    for path in sys.argv[3:]:
+        try:
+            if os.stat(path).st_mtime < cutoff:
+                continue
+            older = 0
+            for raw in backwards(path):
+                try:
+                    entry = json.loads(raw)
+                except (ValueError, RecursionError):  # not JSON, not UTF-8, or nested past the limit of the parser
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                t = when(entry)
+                if t is None:
+                    continue
+                if t < cutoff:
+                    older += 1
+                    if older >= OLDER_IN_A_ROW:
+                        break
+                    continue
+                older = 0
+                if counts(entry):
+                    return True
+        except OSError:
+            continue
+    return False
+
+try:
+    sys.exit(0 if found() else 10)
+except Exception:
+    sys.exit(3)  # anything unexpected: the caller keeps the VM on
+' "$cutoff" "$origins" $ACCESS_LOGS 2>/dev/null
+case $? in
+  0) exit 0 ;;
+  10) ;;
+  *) $LOG "could not read the access log: staying on"; exit 0 ;;
+esac
+
+$LOG "no SSH session, compare run or visitor on the site's Compare for $minutes minutes: stopping the VM (./ops.sh start brings it back)"
 $POWEROFF

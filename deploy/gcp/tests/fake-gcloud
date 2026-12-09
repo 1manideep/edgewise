@@ -36,10 +36,49 @@ if [[ "${1:-} ${2:-}" == "compute scp" ]]; then
 fi
 if [[ "${1:-} ${2:-}" == "compute ssh" || "${1:-} ${2:-}" == "compute scp" ]]; then
   for a in "$@"; do
-    if [[ "$a" == *'printf %s "$HOME"'* ]]; then printf '/home/tester'; fi
+    if [[ "$a" == *"printf %s \"\$HOME\""* ]]; then printf '/home/tester'; fi
   done
   exit 0
 fi
+
+# The schedule (ops.sh schedule): the VM's metadata, its attached resource policies and the project's
+# role bindings live in files here. FAKE_VM_STATUS stands in for a stopped VM.
+flag() {  # flag <--name>: the value of --name=VALUE among the arguments
+  local a
+  for a in "${words[@]}"; do [[ "$a" == "$1="* ]] && { echo "${a#*=}"; return 0; }; done
+  return 1
+}
+touch "$STATE/metadata" "$STATE/attached" "$STATE/bindings"
+case "$*" in
+  "compute instances add-metadata"*)
+    IFS=, read -r -a kvs <<<"$(flag --metadata)"
+    for kv in "${kvs[@]}"; do
+      grep -v "^${kv%%=*}," "$STATE/metadata" >"$STATE/metadata.new" || true
+      printf '%s,%s\n' "${kv%%=*}" "${kv#*=}" >>"$STATE/metadata.new"
+      mv "$STATE/metadata.new" "$STATE/metadata"
+    done
+    exit 0 ;;
+  "compute instances remove-metadata"*)
+    IFS=, read -r -a ks <<<"$(flag --keys)"
+    for k in "${ks[@]}"; do grep -v "^$k," "$STATE/metadata" >"$STATE/metadata.new" || true; mv "$STATE/metadata.new" "$STATE/metadata"; done
+    exit 0 ;;
+  "compute instances add-resource-policies"*) flag --resource-policies >>"$STATE/attached"; exit 0 ;;
+  "compute instances remove-resource-policies"*)
+    grep -vx "$(flag --resource-policies)" "$STATE/attached" >"$STATE/attached.new" || true; mv "$STATE/attached.new" "$STATE/attached"; exit 0 ;;
+  "compute instances describe"*metadata.items*) [[ -f "$STATE/res-compute_instances:$name" ]] && cat "$STATE/metadata"; exit 0 ;;
+  "compute instances describe"*resourcePolicies*) [[ -f "$STATE/res-compute_instances:$name" ]] && cat "$STATE/attached"; exit 0 ;;
+  "compute instances describe"*"value(status)"*)
+    if [[ -f "$STATE/res-compute_instances:$name" ]]; then echo "${FAKE_VM_STATUS:-RUNNING}"; exit 0; fi
+    echo "ERROR: (fake) not found" >&2; exit 1 ;;
+  "compute resource-policies create instance-schedule "*) touch "$STATE/res-compute_resource-policies:${words[4]}"; exit 0 ;;
+  "compute resource-policies delete "*) rm -f "$STATE/res-compute_resource-policies:${words[3]}"; exit 0 ;;
+  "compute resource-policies describe "*--format*)
+    [[ -f "$STATE/res-compute_resource-policies:${words[3]}" ]] && echo "fake-schedule | UTC | fake-expiry | READY"; exit 0 ;;
+  "projects add-iam-policy-binding"*) printf '%s %s\n' "$(flag --role)" "$(flag --member)" >>"$STATE/bindings"; exit 0 ;;
+  "projects get-iam-policy"*)
+    f="$(flag --filter)"; r="${f#bindings.role:}"; r="${r%% AND *}"; m="${f##*bindings.members:}"
+    grep -q "^$r serviceAccount:$m$" "$STATE/bindings" && echo "$r"; exit 0 ;;
+esac
 
 case "$*" in
   "auth list"*) echo "tester@example.com"; exit 0 ;;

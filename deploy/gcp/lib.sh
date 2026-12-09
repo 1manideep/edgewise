@@ -18,6 +18,8 @@ if [[ -n "${EDGEWISE_LIB_LOADED:-}" ]]; then return 0; fi
 EDGEWISE_LIB_LOADED=1
 
 GCP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Exported: the scripts that source this file use them.
+export REPO_ROOT
 REPO_ROOT="$(cd "$GCP_DIR/../.." && pwd)"
 
 # Values given in the environment win over local.env, which wins over the defaults. Remember the
@@ -27,7 +29,7 @@ _settings="PROJECT_ID PROJECT_NAME REGION ZONE DOMAIN ACME_EMAIL BILLING_ACCOUNT
   DISK_GB DISK_TYPE IMAGE_FAMILY IMAGE_PROJECT VM_NAME ADDRESS_NAME NETWORK_NAME SUBNET_NAME SUBNET_RANGE
   VM_SA_NAME SECRET_NAME SSH_MODE SSH_SOURCE_RANGES ORG_ID FOLDER_ID APP_PORT SWAP_MB
   RUNNER RUNNER_PORT RUNNER_SECRET_NAME RUNNER_ORIGINS IDLE_STOP_MIN CLAUDE_CODE_VERSION CLAUDE_CODE_METHOD
-  RELATE_VERSION"
+  RELATE_VERSION GO_LIVE_AT STOP_AT VM_DAY_USD VM_STOPPED_DAY_USD SPEND_CAP_USD"
 for _v in $_settings; do
   if [[ -n "${!_v+x}" ]]; then
     printf -v "_keep_$_v" '%s' "${!_v}"
@@ -86,9 +88,23 @@ unset _v _kept _keep _settings
 : "${CLAUDE_CODE_VERSION:=2.1.340}"         # pinned: the version the runner's flags were checked against
 : "${CLAUDE_CODE_METHOD:=npm}"              # npm: Node from Debian + the npm package. native: Anthropic's installer
 : "${RELATE_VERSION:=v1.5.0}"               # the open side's server, as the bench ran it
+# ---- the schedule (Mani, Dec 9): idle stop until submission, then 24/7, then a stop at the budget ---------
+# Both are UTC, ISO 8601 (2026-12-12T02:00:00Z). They are what ./ops.sh schedule set takes when it is given
+# no flag; the VM keeps the ones set (in its metadata and /etc/edgewise/schedule.conf), not these.
+: "${GO_LIVE_AT:=}"                         # from then on idle stop is off for good: the VM stays on 24/7
+: "${STOP_AT:=}"                            # then the VM powers off: disk and IP kept, compute billing stops
+# The README's figures (section 3), for the cost line of ./ops.sh schedule. Not read from Google.
+: "${VM_DAY_USD:=1.83}"                     # a day on: e2-standard-2, its 30 GB disk and the IP
+: "${VM_STOPPED_DAY_USD:=0.22}"             # a day stopped: the disk and the IP only ($6.65 a month)
+: "${SPEND_CAP_USD:=10}"                    # Mani's cap for the VM (Dec 4, kept Dec 9)
 
-IAP_RANGE="35.235.240.0/20"                 # Google's IAP TCP forwarding range
-VM_SA_EMAIL="${VM_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+# UTC times, the same code the VM runs (vm/edgewise-clock.sh): clock_parse, clock_iso, clock_in, clock_now.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=vm/edgewise-clock.sh
+source "$GCP_DIR/vm/edgewise-clock.sh"
+
+export IAP_RANGE="35.235.240.0/20"          # Google's IAP TCP forwarding range
+export VM_SA_EMAIL="${VM_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 DRY_RUN="${DRY_RUN:-0}"
 
 # The runner settings travel to the VM on a command line and into files there: hold them to plain values.
@@ -97,11 +113,19 @@ check_runner_settings() {
   [[ "$RUNNER_PORT" =~ ^[0-9]{4,5}$ && "$RUNNER_PORT" != "$APP_PORT" ]] ||
     die "RUNNER_PORT must be a port number other than APP_PORT ($APP_PORT)"
   [[ "$RUNNER_SECRET_NAME" =~ ^[A-Za-z0-9_-]{1,255}$ ]] || die "RUNNER_SECRET_NAME is not a secret name"
-  [[ "$IDLE_STOP_MIN" =~ ^[0-9]+$ ]] && { [[ "$IDLE_STOP_MIN" == 0 ]] || ((IDLE_STOP_MIN >= 5)); } ||
+  if ! [[ "$IDLE_STOP_MIN" =~ ^[0-9]+$ ]] || { [[ "$IDLE_STOP_MIN" != 0 ]] && ((IDLE_STOP_MIN < 5)); }; then
     die "IDLE_STOP_MIN is 0 (off) or a number of minutes, at least 5"
+  fi
   [[ "$CLAUDE_CODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "CLAUDE_CODE_VERSION is a version like 2.1.340"
   [[ "$CLAUDE_CODE_METHOD" == npm || "$CLAUDE_CODE_METHOD" == native ]] || die "CLAUDE_CODE_METHOD is npm or native"
   [[ "$RELATE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RELATE_VERSION is a version like v1.5.0"
+  local t
+  for t in GO_LIVE_AT STOP_AT; do
+    [[ -z "${!t}" ]] || clock_parse "${!t}" >/dev/null || die "$t is a UTC time like 2026-12-12T02:00:00Z, not '${!t}'"
+  done
+  for t in VM_DAY_USD VM_STOPPED_DAY_USD SPEND_CAP_USD; do
+    [[ "${!t}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "$t is an amount in dollars like 1.83, not '${!t}'"
+  done
   local origin rest="$RUNNER_ORIGINS"
   while [[ -n "$rest" ]]; do
     origin="${rest%%,*}"

@@ -8,6 +8,10 @@
 #   - ops.sh and provision.sh --dry-run run to the end without a login
 #   - the compare runner's VM side, on this computer with stand-ins: idle stop, the Relate and Claude Code
 #     installers (signature, checksum, version pins, the switch), edgewise-runner-ctl, the unit and the route
+#   - idle stop counts only real use (SSH, a compare run, the site's browsers on /api/compare/*), never
+#     scanners or health checks, and never stops from 30 minutes before go-live on
+#   - the schedule: vm/edgewise-schedule before, at and after go-live and stop-at, at boot, with the
+#     metadata cleared, moved or unreachable; ./ops.sh schedule set, status and clear against the fake gcloud
 # The release logic on the VM side (swap, health check, rollback) is tested by test-release.sh.
 #
 #   deploy/gcp/tests/run-tests.sh
@@ -32,7 +36,8 @@ lacks() { ! grep -qE -- "$1" "$2"; }
 lines() { wc -l <"$1" | tr -d ' '; }
 # age <file> <minutes>: set a file's modification time that many minutes back
 age() { python3 -c 'import os, sys, time; t = time.time() - int(sys.argv[2]) * 60; os.utime(sys.argv[1], (t, t))' "$1" "$2"; }
-VM_SCRIPTS=("$GCP"/vm/*.sh "$GCP"/vm/edgewise-healthcheck "$GCP"/vm/edgewise-idle-stop "$GCP"/vm/edgewise-runner-ctl)
+VM_SCRIPTS=("$GCP"/vm/*.sh "$GCP"/vm/edgewise-healthcheck "$GCP"/vm/edgewise-idle-stop "$GCP"/vm/edgewise-runner-ctl
+  "$GCP"/vm/edgewise-schedule)
 
 echo "== syntax"
 for f in "$GCP"/*.sh "${VM_SCRIPTS[@]}" "$HERE"/*.sh "$HERE/fake-gcloud"; do
@@ -166,7 +171,8 @@ check "no secret value ever appears in a gcloud call" bash -c "! grep -E 'sk-ant
 tar -tzf "$FAKE_STATE/scp/vm.tar.gz" >"$WORK/vm.list" 2>/dev/null || : >"$WORK/vm.list"
 for f in provision.sh install-relate.sh relate-allowed-signers install-claude-code.sh edgewise-runner.service.tmpl \
   runner.caddy edgewise-runner-ctl edgewise-idle-stop edgewise-idle-stop.service edgewise-idle-stop.timer \
-  edgewise-healthcheck release.sh edgewise-fetch-secret Caddyfile.tmpl; do
+  edgewise-healthcheck release.sh edgewise-fetch-secret Caddyfile.tmpl edgewise-clock.sh edgewise-schedule \
+  edgewise-go-live.service edgewise-stop-at.service edgewise-schedule-boot.service; do
   check "the bundle sent to the VM holds vm/$f" has "^vm/$f\$" "$WORK/vm.list"
 done
 check "the bundle has no macOS ._ files" lacks "/\\._" "$WORK/vm.list"
@@ -226,30 +232,388 @@ check "idle-stop off writes 0 and stops the timer" has "IDLE_MIN=0.*disable --no
 check "claude-token asks at a hidden prompt: with no terminal it refuses" bash -c "! '$GCP/ops.sh' claude-token </dev/null"
 check "and stores nothing" lacks "secrets versions add" "$FAKE_STATE/calls.log"
 
-echo "== idle stop (vm/edgewise-idle-stop), with a stand-in for poweroff"
+# A stand-in for date: "now" is FAKE_NOW when it is set; every other use goes to the real date.
+mkdir -p "$WORK/datebin"
+cat >"$WORK/datebin/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ -n "${FAKE_NOW:-}" && ( "$*" == "-u +%s" || "$*" == "+%s" ) ]]; then echo "$FAKE_NOW"; exit 0; fi
+exec /bin/date "$@"
+EOF
+chmod +x "$WORK/datebin/date"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../vm/edgewise-clock.sh
+source "$GCP/vm/edgewise-clock.sh"
+REAL_NOW="$(/bin/date -u +%s)"
+
+echo "== idle stop (vm/edgewise-idle-stop): only real use keeps the VM on (stand-ins for date, who, sshd, poweroff)"
 I="$WORK/idle"; mkdir -p "$I"
 idle() {  # idle: run the check on this folder's files; then  stopped  says whether it powered off
   rm -f "$I/stopped"
-  IDLE_CONF="$I/conf" IDLE_UPTIME_FILE="$I/uptime" IDLE_ACTIVITY="$I/access.log $I/day.json" IDLE_WHO="cat $I/who" \
-    IDLE_POWEROFF="touch $I/stopped" IDLE_LOG=true bash "$GCP/vm/edgewise-idle-stop"
+  PATH="$WORK/datebin:$PATH" IDLE_CONF="$I/conf" IDLE_SCHEDULE="$I/schedule.conf" IDLE_UPTIME_FILE="$I/uptime" \
+    IDLE_ACCESS_LOGS="$I/access.log $I/access-*.log" IDLE_RUN_FILES="$I/day.json $I/usage.json" \
+    IDLE_RUNNER_ENV="$I/runner.env $I/runner.local.env" IDLE_WHO="cat $I/who" IDLE_SSH_SESSIONS="cat $I/sessions" \
+    IDLE_PYTHON="${IDLE_PY:-python3}" IDLE_POWEROFF="touch $I/stopped" IDLE_LOG="$I/log.sh" \
+    EDGEWISE_CLOCK_LIB="${CLOCK_LIB:-$GCP/vm/edgewise-clock.sh}" bash "$GCP/vm/edgewise-idle-stop"
 }
+printf '#!/bin/sh\necho "$*" >>"%s/journal"\n' "$I" >"$I/log.sh"; chmod +x "$I/log.sh"
 stopped() { test -e "$I/stopped"; }
 kept() { test ! -e "$I/stopped"; }
-idle_scene() {  # the VM up 2 hours, nobody on it, the last request and run 30 minutes ago; IDLE_MIN as given
-  printf 'IDLE_MIN=%s\n' "$1" >"$I/conf"; echo "7200.12 300.40" >"$I/uptime"; : >"$I/who"
-  : >"$I/access.log"; : >"$I/day.json"; age "$I/access.log" 30; age "$I/day.json" 30
+idle_scene() {  # the VM up 2 hours, nobody on it, the last log line and run 30 minutes ago; IDLE_MIN as given
+  printf 'IDLE_MIN=%s\n' "$1" >"$I/conf"; echo "7200.12 300.40" >"$I/uptime"; : >"$I/who"; : >"$I/sessions"
+  rm -f "$I"/access-*.log "$I/schedule.conf" "$I/runner.local.env" "$I/journal"
+  printf 'EDGEWISE_RUNNER_HOST=127.0.0.1\nEDGEWISE_RUNNER_ALLOWED_ORIGINS=\n' >"$I/runner.env"
+  : >"$I/access.log"; : >"$I/day.json"; : >"$I/usage.json"
+  logline 30 GET /api/compare/status https://edgewise-relate.web.app >>"$I/access.log"
+  age "$I/access.log" 30; age "$I/day.json" 30; age "$I/usage.json" 30
+  unset FAKE_NOW IDLE_PY CLOCK_LIB
 }
+# logline <minutes ago> <method> <uri> <origin or -> [status]: one line as Caddy's access log writes it
+# (Caddyfile.tmpl's filter: JSON, no address, no headers; runner.caddy adds the origin on /api/compare/*).
+logline() {
+  python3 -c '
+import json, sys, time
+m, method, uri, origin = sys.argv[1:5]
+e = {"level": "info", "ts": time.time() - float(m) * 60, "logger": "http.log.access.log0", "msg": "handled request",
+     "request": {"proto": "HTTP/2.0", "method": method, "host": "edgewise.manideep.info", "uri": uri,
+                 "tls": {"resumed": False, "version": 772}},
+     "bytes_read": 0, "user_id": "", "duration": 0.004, "size": 120, "status": int(sys.argv[5]) if len(sys.argv) > 5 else 200}
+if origin != "-":
+    e["origin"] = origin
+print(json.dumps(e))' "$@"
+}
+SITE=https://edgewise-relate.web.app
 idle_scene 0; idle; check "off (0): never stops" kept
 idle_scene 20; idle; check "20 minutes, nobody for 30: stops" stopped
-idle_scene 20; : >"$I/access.log"; idle; check "a request a moment ago: stays on" kept
-idle_scene 20; : >"$I/day.json"; idle; check "a compare run a moment ago: stays on" kept
-idle_scene 20; echo "mani pts/0 2026-12-09 10:00" >"$I/who"; idle; check "someone logged in over SSH: stays on" kept
-idle_scene 20; echo "600.00 10.00" >"$I/uptime"; idle; check "booted 10 minutes ago: stays on" kept
 idle_scene 3; idle; check "a value under 5 minutes is ignored" kept
-idle_scene 20; printf 'IDLE_MIN=$(touch %s/ran)\n' "$I" >"$I/conf"; idle; check "the setting file is read, never run" bash -c "test ! -e '$I/ran' && test ! -e '$I/stopped'"
-idle_scene 20; rm -f "$I/access.log" "$I/day.json"; idle; check "no activity files at all, idle long enough: stops" stopped
+idle_scene 20; printf "IDLE_MIN=\$(touch %s/ran)\n" "$I" >"$I/conf"; idle; check "the setting file is read, never run" bash -c "test ! -e '$I/ran' && test ! -e '$I/stopped'"
+idle_scene 20; rm -f "$I/access.log" "$I/day.json" "$I/usage.json"; idle; check "no activity files at all, idle long enough: stops" stopped
+idle_scene 20; echo "600.00 10.00" >"$I/uptime"; idle; check "booted 10 minutes ago: stays on (first-boot grace)" kept
+idle_scene 20; echo "1300.00 10.00" >"$I/uptime"; idle; check "booted 21 minutes ago, nobody since: stops" stopped
+
+# Scanners and crawlers: every line a moment ago, none of it a visitor.
+idle_scene 20
+{ logline 1 GET /.env -; logline 1 GET /wp-login.php - 404; logline 1 POST /xmlrpc.php - 404; logline 1 GET / -
+  logline 1 GET /api/compare/status -; logline 1 POST /api/compare/stream - 403; logline 1 POST /api/compare/run - 403
+  logline 1 GET /api/compare/status ""; logline 1 GET /api/compare/status https://evil.example
+  logline 1 POST /api/compare/stream https://edgewise-relate.web.app.evil.example 403
+  logline 1 GET /api/compare/../../etc/passwd "$SITE" 404; logline 1 GET /api/compare/.git/config "$SITE" 404
+  logline 1 GET /api/compare/stream "$SITE" 405; logline 1 GET "/v/open/" "$SITE"; logline 1 GET /api/compareX/status "$SITE" 404
+} >>"$I/access.log"
+idle; check "scanner-only traffic a moment ago (any path, no or a foreign origin): stops" stopped
+idle_scene 20
+for _ in 1 2 3; do { logline 0 GET /api/compare/health -; logline 0 GET /api/compare/health "$SITE"; logline 0 GET /health -; } >>"$I/access.log"; done
+idle; check "health checks only (ours, through Caddy, with or without an origin): stops" stopped
+idle_scene 20; logline 0 GET "/api/compare/status?probe=ops" "$SITE" >>"$I/access.log"; idle
+check "./ops.sh status's own probe (?probe=ops): stops" stopped
+check "ops.sh status marks its probe so" hasf '/api/compare/status?probe=ops' "$GCP/ops.sh"
+
+# Real use.
+idle_scene 20; logline 1 GET /api/compare/status "$SITE" >>"$I/access.log"; idle; check "a browser on the site asked status a minute ago: stays on" kept
+idle_scene 20; logline 2 POST /api/compare/stream "$SITE" >>"$I/access.log"; idle; check "a browser's compare stream two minutes ago: stays on" kept
+idle_scene 20; logline 2 POST /api/compare/stream "$SITE" 429 >>"$I/access.log"; idle; check "  even one the runner refused (429: that visitor's cap)" kept
+idle_scene 20; logline 3 POST /api/compare/run "$SITE" >>"$I/access.log"; idle; check "a browser's plain compare run: stays on" kept
+idle_scene 20; logline 1 OPTIONS /api/compare/stream "$SITE" 204 >>"$I/access.log"; idle; check "a browser's CORS preflight from the site: stays on" kept
+idle_scene 20; logline 1 GET /api/compare/status "$SITE/" >>"$I/access.log"; idle; check "  the origin with a trailing slash is the same origin" kept
+idle_scene 20; logline 25 POST /api/compare/stream "$SITE" >>"$I/access.log"; logline 0 GET /.env - >>"$I/access.log"; idle
+check "a visitor 25 minutes ago, scanners since: stops" stopped
+idle_scene 20; printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=https://edgewise.example,https://b.example:8443\n' >>"$I/runner.env"
+logline 1 POST /api/compare/stream https://b.example:8443 >>"$I/access.log"; idle; check "a browser on an origin added with RUNNER_ORIGINS: stays on" kept
+idle_scene 20; printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=https://late.example\n' >"$I/runner.local.env"
+logline 1 GET /api/compare/status https://late.example >>"$I/access.log"; idle; check "  or with ./ops.sh runner set (runner.local.env): stays on" kept
+idle_scene 20; printf "EDGEWISE_RUNNER_ALLOWED_ORIGINS=\$(touch %s/ran)\n" "$I" >"$I/runner.local.env"; idle
+check "  the runner's settings files are read, never run" bash -c "test ! -e '$I/ran' && test -e '$I/stopped'"
+idle_scene 20; logline 1 GET /api/compare/status "$SITE" >"$I/access-2026-12-09T10-00-00.000.log"; logline 0 GET /.env - >>"$I/access.log"; idle
+check "a visitor's line in the file Caddy just rolled: stays on" kept
+idle_scene 20; logline 4 POST /api/compare/stream "$SITE" >>"$I/access.log"
+python3 -c '
+import json, sys, time
+with open(sys.argv[1], "a") as f:
+    for i in range(3000):
+        f.write(json.dumps({"ts": time.time() - 60, "request": {"method": "GET", "uri": "/wp-admin/%d" % i}, "status": 404}) + "\n")' "$I/access.log"
+idle; check "a visitor 4 minutes ago under 3,000 newer scanner lines: stays on" kept
+idle_scene 20; python3 -c '
+import json, sys, time
+now = time.time()
+with open(sys.argv[1], "ab") as f:
+    f.write(b"not json at all\n{\"ts\": \n\x00\xff\xfe binary\n[1, 2, 3]\n\"a string\"\n{}\n")
+    f.write(json.dumps({"ts": "yesterday", "request": {"method": "GET", "uri": "/api/compare/status"}, "origin": "https://edgewise-relate.web.app"}).encode() + b"\n")
+    f.write(json.dumps({"ts": True, "request": {"method": "GET", "uri": "/api/compare/status"}, "origin": "https://edgewise-relate.web.app"}).encode() + b"\n")
+    f.write(json.dumps({"ts": now, "request": "GET /api/compare/status", "origin": "https://edgewise-relate.web.app"}).encode() + b"\n")
+    f.write(json.dumps({"ts": now, "request": {"method": 7, "uri": None}, "origin": 9}).encode() + b"\n")
+    f.write(json.dumps({"ts": now, "request": {"method": "GET", "uri": "/api/compare/status"}, "origin": ["x"]}).encode() + b"\n")
+    f.write(b"{" * 100000 + b"\n")
+    f.write(b"{\"ts\": 1e400, \"request\": {}}\n")' "$I/access.log"
+idle; check "malformed lines only (garbage, binary, wrong types, a huge line): no crash, stops" stopped
+check "  and it did not complain about the log" bash -c "! grep -q 'could not read' '$I/journal' 2>/dev/null"
+logline 2 GET /api/compare/status "$SITE" >>"$I/access.log"
+python3 -c 'import sys; open(sys.argv[1], "ab").write(b"\xff garbage after the visitor\n{ broken\n")' "$I/access.log"
+idle; check "  a visitor's line among malformed ones still counts: stays on" kept
+idle_scene 20; python3 -c '
+import json, sys
+from datetime import datetime, timedelta, timezone
+t = (datetime.now(timezone.utc) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+print(json.dumps({"ts": t, "request": {"method": "POST", "uri": "/api/compare/stream"}, "origin": "https://edgewise-relate.web.app"}))' >>"$I/access.log"
+idle; check "a visitor's line with an ISO 8601 time (another time_format): stays on" kept
+idle_scene 20; logline 1 GET /api/compare/status "$SITE" >>"$I/access.log"; IDLE_PY=false idle
+check "a log reader that fails: stays on, and says so" bash -c "test ! -e '$I/stopped' && grep -q 'could not read the access log: staying on' '$I/journal'"
+idle_scene 20; IDLE_PY=/nonexistent/python idle; check "no python at all: stays on" kept
+
+idle_scene 20; : >"$I/day.json"; idle; check "a compare run admitted a moment ago (day file): stays on" kept
+idle_scene 20; : >"$I/usage.json"; idle; check "a compare run reporting usage a moment ago (usage file): stays on" kept
+idle_scene 20; echo "mani pts/0 2026-12-09 10:00" >"$I/who"; idle; check "someone logged in over SSH (who): stays on" kept
+idle_scene 20; echo "4242" >"$I/sessions"; idle; check "an SSH session with no terminal (a release, an ops.sh command): stays on" kept
+sessions_re="$(sed -n "s/.*pgrep -f '\\([^']*\\)'.*/\\1/p" "$GCP/vm/edgewise-idle-stop")"
+check "the session pattern: sshd and sshd-session user sessions, with or without a terminal" bash -c "
+  for l in 'sshd: mani@pts/0' 'sshd: mani_example_com@notty' 'sshd-session: mani@notty' 'sshd-session: mani@pts/1'; do
+    printf '%s\n' \"\$l\" | grep -qE '$sessions_re' || exit 1; done"
+check "  and not the listener or the privileged half" bash -c "
+  for l in 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups' 'sshd-session: mani [priv]' 'sshd: mani [priv]' '/usr/sbin/sshd -D'; do
+    printf '%s\n' \"\$l\" | grep -qE '$sessions_re' && exit 1; done; exit 0"
+
+# The schedule: from 30 minutes before go-live on, idle stop never stops the VM.
+go_scene() {  # go_scene <go-live epoch> <now epoch>: idle for 30 minutes, the schedule as given
+  idle_scene 10; printf 'GO_LIVE_AT=%s\nSTOP_AT=\n' "$(clock_iso "$1")" >"$I/schedule.conf"; export FAKE_NOW="$2"
+}
+G=$((REAL_NOW + 2 * 3600))
+go_scene "$G" "$REAL_NOW"; idle; check "go-live in 2 hours, idle: stops (idle stop works until then)" stopped
+go_scene "$G" $((G - 31 * 60)); idle; check "31 minutes before go-live: stops" stopped
+go_scene "$G" $((G - 29 * 60)); idle; check "29 minutes before go-live (Google's early start): stays on" kept
+go_scene "$G" $((G - 1)); idle; check "1 second before go-live: stays on" kept
+go_scene "$G" "$G"; idle; check "at go-live: stays on" kept
+go_scene "$G" $((G + 3 * 86400)); idle; check "3 days after go-live, idle all along: stays on" kept
+go_scene "$G" $((G + 60)); printf 'IDLE_MIN=5\n' >"$I/conf"; echo "400.00 1.00" >"$I/uptime"; idle
+check "a boot after go-live, idle stop still on by mistake: stays on" kept
+idle_scene 10; printf 'GO_LIVE_AT=next friday\n' >"$I/schedule.conf"; idle
+check "a GO_LIVE_AT it cannot read: stays on, and says so" bash -c "test ! -e '$I/stopped' && grep -q 'not a UTC time' '$I/journal'"
+go_scene "$G" "$REAL_NOW"; CLOCK_LIB=/nonexistent idle
+check "go-live set but the clock library missing: stays on" kept
+idle_scene 10; printf 'GO_LIVE_AT=\nSTOP_AT=2030-01-01T00:00:00Z\n' >"$I/schedule.conf"; idle
+check "a schedule with only a stop-at: idle stop works as before" stopped
 check "the timer looks every minute, from 5 minutes after boot" bash -c "grep -q '^OnUnitActiveSec=1min$' '$GCP/vm/edgewise-idle-stop.timer' && grep -q '^OnBootSec=5min$' '$GCP/vm/edgewise-idle-stop.timer'"
 check "provision writes the idle setting only once, and turns the timer on only at 5 minutes or more" bash -c "grep -qF 'if [[ ! -f /etc/edgewise/idle-stop.conf ]]; then' '$GCP/vm/provision.sh' && grep -qF '((\${idle_min:-0} >= 5))' '$GCP/vm/provision.sh'"
+check "runner.caddy logs the calling page's origin on /api/compare/* (and Caddy keeps no headers)" bash -c "grep -qF 'log_append origin {http.request.header.Origin}' '$GCP/vm/runner.caddy' && grep -qF 'request>headers delete' '$GCP/vm/Caddyfile.tmpl'"
+check "the idle check counts the runner's endpoints only, and its default origin is the runner's" bash -c "
+  grep -qF 'SITE_ORIGIN=\"https://edgewise-relate.web.app\"' '$GCP/vm/edgewise-idle-stop' &&
+  grep -qF 'SITE_ORIGINS: Final = (\"https://edgewise-relate.web.app\",)' '$REPO/src/edgewise/runner/config.py' &&
+  for r in status stream run; do grep -qF \"Route(\\\"/api/compare/\$r\\\"\" '$REPO/src/edgewise/runner/app.py' || exit 1; done"
+
+echo "== the schedule on the VM (vm/edgewise-schedule; stand-ins for date, systemctl, curl to the metadata server, poweroff)"
+V="$WORK/sched"; mkdir -p "$V/bin" "$V/units" "$V/meta" "$V/enabled"
+cat >"$V/bin/systemctl" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$V/systemctl.log"
+case "\$1" in
+  is-enabled) [[ "\$2" == --quiet ]] && shift; test -e "$V/enabled/\$2" && { echo enabled; exit 0; }; echo disabled; exit 1 ;;
+  is-active) test -e "$V/enabled/\$2" && { echo active; exit 0; }; echo inactive; exit 3 ;;
+  enable) [[ "\$2" == --now ]] && shift; touch "$V/enabled/\$2" ;;
+  disable) [[ "\$2" == --now ]] && shift; rm -f "$V/enabled/\$2" ;;
+esac
+exit 0
+EOF
+# The metadata server: a file in meta/ is a set key; meta-down makes it unreachable.
+cat >"$V/bin/curl" <<EOF
+#!/usr/bin/env bash
+out="" url=""
+while [[ \$# -gt 0 ]]; do case "\$1" in -o) out="\$2"; shift 2 ;; -w|-m|-H) shift 2 ;; http*) url="\$1"; shift ;; *) shift ;; esac; done
+echo "\$url" >>"$V/curl.log"
+if [[ -e "$V/meta-down" ]]; then printf 000; exit 7; fi
+key="\${url##*/}"
+if [[ -f "$V/meta/\$key" ]]; then cp "$V/meta/\$key" "\$out"; printf 200; else printf 404; fi
+EOF
+printf '#!/bin/sh\necho "$*" >>"%s/journal"\n' "$V" >"$V/bin/log"
+chmod +x "$V/bin/systemctl" "$V/bin/curl" "$V/bin/log"
+sched() {
+  rm -f "$V/off"
+  PATH="$WORK/datebin:$PATH" SCHEDULE_CONF="$V/schedule.conf" IDLE_CONF="$V/idle-stop.conf" SCHEDULE_UNIT_DIR="$V/units" \
+    SYSTEMCTL="$V/bin/systemctl" POWEROFF="touch $V/off" LOG="$V/bin/log" METADATA_URL="http://metadata.test/attrs" \
+    CURL="$V/bin/curl" EDGEWISE_CLOCK_LIB="$GCP/vm/edgewise-clock.sh" SCHEDULE_RETRIES=1 \
+    bash "$GCP/vm/edgewise-schedule" "$@" >"$V/out" 2>&1
+}
+off() { test -e "$V/off"; }
+on() { test ! -e "$V/off"; }
+v_scene() {  # v_scene <go-live or -> <stop-at or ->: the metadata as given, nothing on the VM yet, idle stop on at 10
+  rm -rf "$V/meta" "$V/units" "$V/enabled" "$V/schedule.conf" "$V/meta-down" "$V/journal" "$V/systemctl.log"
+  mkdir -p "$V/meta" "$V/units" "$V/enabled"
+  [[ "$1" != - ]] && printf '%s' "$1" >"$V/meta/edgewise-go-live-at"
+  [[ "$2" != - ]] && printf '%s' "$2" >"$V/meta/edgewise-stop-at"
+  printf 'IDLE_MIN=10\n' >"$V/idle-stop.conf"; touch "$V/enabled/edgewise-idle-stop.timer"
+}
+GO=2026-12-12T02:00:00Z STOP=2026-12-17T08:00:00Z
+GOE="$(clock_parse "$GO")" STOPE="$(clock_parse "$STOP")"
+export FAKE_NOW=$((GOE - 2 * 86400))
+v_scene "$GO" "$STOP"; sched sync
+check "sync: the times come from the metadata into schedule.conf" bash -c "grep -qx 'GO_LIVE_AT=$GO' '$V/schedule.conf' && grep -qx 'STOP_AT=$STOP' '$V/schedule.conf'"
+check "  a go-live timer at that instant, in UTC" has '^OnCalendar=2026-12-12 02:00:00 UTC$' "$V/units/edgewise-go-live.timer"
+check "  a stop-at timer at that instant, in UTC" has '^OnCalendar=2026-12-17 08:00:00 UTC$' "$V/units/edgewise-stop-at.timer"
+persistent_timers() {  # both timers: persistent, to the second, running their own service, enabled with timers
+  local t f
+  for t in go-live stop-at; do
+    f="$V/units/edgewise-$t.timer"
+    grep -qx 'Persistent=true' "$f" && grep -qx 'AccuracySec=1s' "$f" && grep -qx "Unit=edgewise-$t.service" "$f" &&
+      grep -qx 'WantedBy=timers.target' "$f" || return 1
+  done
+}
+check "  both persistent (a boot after the instant fires them), to the second" persistent_timers
+check "  both enabled, after a daemon-reload" bash -c "test -e '$V/enabled/edgewise-go-live.timer' && test -e '$V/enabled/edgewise-stop-at.timer' && grep -qx daemon-reload '$V/systemctl.log'"
+check "  idle stop untouched before go-live" bash -c "grep -qx IDLE_MIN=10 '$V/idle-stop.conf' && test -e '$V/enabled/edgewise-idle-stop.timer'"
+check "  the metadata server asked with its header, at the instance attributes" bash -c "grep -qx 'http://metadata.test/attrs/edgewise-go-live-at' '$V/curl.log'"
+: >"$V/systemctl.log"; sched sync
+check "sync again, nothing changed: no daemon-reload" lacks daemon-reload "$V/systemctl.log"
+sched go-live
+check "before go-live, the go-live timer firing (a moved time): nothing done" bash -c "grep -qx IDLE_MIN=10 '$V/idle-stop.conf' && test -e '$V/enabled/edgewise-idle-stop.timer' && grep -q 'has not come: nothing done' '$V/journal'"
+FAKE_NOW="$GOE" sched go-live
+check "at go-live: IDLE_MIN=0 and the idle timer disabled, for good" bash -c "grep -qx IDLE_MIN=0 '$V/idle-stop.conf' && test ! -e '$V/enabled/edgewise-idle-stop.timer' && grep -q 'disable --now edgewise-idle-stop.timer' '$V/systemctl.log'"
+check "  and it says so in the journal" has "go-live $GO has come: idle stop is off for good" "$V/journal"
+n="$(grep -c 'has come' "$V/journal")"; FAKE_NOW=$((GOE + 60)) sched go-live
+check "  a second time: nothing more (quiet)" test "$(grep -c 'has come' "$V/journal")" -eq "$n"
+v_scene "$GO" "$STOP"; FAKE_NOW=$((GOE + 3600)) sched boot
+check "a boot after go-live (the VM was stopped at the instant): idle stop off" bash -c "grep -qx IDLE_MIN=0 '$V/idle-stop.conf' && test ! -e '$V/enabled/edgewise-idle-stop.timer'"
+check "  and stays on (stop-at not yet)" on
+v_scene "$GO" "$STOP"; FAKE_NOW=$((GOE - 600)) sched boot
+check "a boot 10 minutes before go-live (Google's early start): idle stop as it was, VM on" bash -c "grep -qx IDLE_MIN=10 '$V/idle-stop.conf' && test ! -e '$V/off'"
+v_scene "$GO" "$STOP"; sched sync; FAKE_NOW=$((STOPE - 1)) sched stop-at
+check "1 second before stop-at, the stop-at timer firing: no power off" on
+FAKE_NOW="$STOPE" sched stop-at
+check "at stop-at: powers off" off
+check "  and says how to run again" has "stop-at $STOP has come: powering off.*schedule clear --stop-at" "$V/journal"
+v_scene "$GO" "$STOP"; sched sync; FAKE_NOW=$((STOPE + 86400)) sched boot
+check "a boot after stop-at: powers off again" off
+check "  (and go-live, long past, leaves idle stop off)" bash -c "grep -qx IDLE_MIN=0 '$V/idle-stop.conf'"
+v_scene "$GO" "$STOP"; sched sync; rm -f "$V/meta/edgewise-stop-at"; FAKE_NOW=$((STOPE + 86400)) sched boot
+check "a boot after stop-at, with stop-at cleared (./ops.sh schedule clear --stop-at while stopped): stays on" on
+check "  the copy and the timer are gone" bash -c "grep -qx 'STOP_AT=' '$V/schedule.conf' && test ! -e '$V/units/edgewise-stop-at.timer' && test ! -e '$V/enabled/edgewise-stop-at.timer'"
+v_scene "$GO" "$STOP"; sched sync; printf '2026-12-20T08:00:00Z' >"$V/meta/edgewise-stop-at"; FAKE_NOW=$((STOPE + 60)) sched boot
+check "a boot after stop-at, with stop-at moved later: stays on" on
+check "  the timer moves with it" has '^OnCalendar=2026-12-20 08:00:00 UTC$' "$V/units/edgewise-stop-at.timer"
+FAKE_NOW="$(clock_parse 2026-12-20T08:00:00Z)" sched stop-at
+check "  and powers off at the new time" off
+v_scene "$GO" "$STOP"; sched sync; touch "$V/meta-down"; rm -f "$V/meta/edgewise-stop-at"; FAKE_NOW=$((STOPE + 60)) sched boot
+check "a boot after stop-at with the metadata server unreachable: the copy stands, powers off" off
+check "  and it says it kept the copy" has "did not answer for edgewise-stop-at: keeping $STOP" "$V/journal"
+v_scene "$GO" "$STOP"; sched sync; printf 'friday' >"$V/meta/edgewise-go-live-at"; sched sync
+check "a metadata value that is not a UTC time: the copy stands, and it says so" bash -c "grep -qx 'GO_LIVE_AT=$GO' '$V/schedule.conf' && grep -q 'is not a UTC time' '$V/journal'"
+v_scene - -; printf "GO_LIVE_AT=\$(touch %s/ran)\nSTOP_AT=\`touch %s/ran\`\n" "$V" "$V" >"$V/schedule.conf"; touch "$V/meta-down"; sched boot
+check "schedule.conf is read, never run (and a bad value in it is no time)" bash -c "test ! -e '$V/ran' && test ! -e '$V/off' && test ! -e '$V/units/edgewise-go-live.timer'"
+v_scene - -; sched sync
+check "nothing in the metadata: no timers, nothing enabled" bash -c "test -z \"\$(ls -A '$V/units')\" && test ! -e '$V/enabled/edgewise-go-live.timer'"
+v_scene "$GO" -; sched sync; rm -f "$V/meta/edgewise-go-live-at"; sched sync
+check "go-live cleared: its timer disabled and removed" bash -c "test ! -e '$V/units/edgewise-go-live.timer' && test ! -e '$V/enabled/edgewise-go-live.timer' && grep -qx 'GO_LIVE_AT=' '$V/schedule.conf'"
+v_scene - -; sched bogus || true
+check "an unknown command is refused" has "usage: edgewise-schedule" "$V/out"
+unset FAKE_NOW
+B="$GCP/vm/edgewise-schedule-boot.service"
+check "boot unit: at every boot, after the network (the metadata server), before idle stop looks" bash -c "grep -qx 'ExecStart=/usr/local/sbin/edgewise-schedule boot' '$B' && grep -qx 'After=network-online.target' '$B' && grep -qx 'Before=edgewise-idle-stop.timer' '$B' && grep -qx 'WantedBy=multi-user.target' '$B'"
+check "go-live and stop-at services run the script's checks, not a bare poweroff" bash -c "grep -qx 'ExecStart=/usr/local/sbin/edgewise-schedule go-live' '$GCP/vm/edgewise-go-live.service' && grep -qx 'ExecStart=/usr/local/sbin/edgewise-schedule stop-at' '$GCP/vm/edgewise-stop-at.service'"
+check "provision installs the schedule and enables the boot unit" bash -c "grep -qF 'install -m 0755 \"\$HERE/edgewise-schedule\" /usr/local/sbin/edgewise-schedule' '$GCP/vm/provision.sh' && grep -qF 'install -m 0644 \"\$HERE/edgewise-clock.sh\" /usr/local/lib/edgewise/clock.sh' '$GCP/vm/provision.sh' && grep -qF 'systemctl enable edgewise-schedule-boot.service' '$GCP/vm/provision.sh'"
+check "a re-provision never wipes a schedule: it writes no schedule.conf and no timer, it syncs" bash -c "! grep -E '>[[:space:]]*/etc/edgewise/schedule.conf|edgewise-(go-live|stop-at)\\.timer' '$GCP/vm/provision.sh' && grep -qF '/usr/local/sbin/edgewise-schedule sync' '$GCP/vm/provision.sh'"
+check "  and it syncs before it decides idle stop (a past go-live wins)" bash -c "[[ \$(grep -n 'edgewise-schedule sync' '$GCP/vm/provision.sh' | cut -d: -f1) -lt \$(grep -n '^idle_min=' '$GCP/vm/provision.sh' | cut -d: -f1) ]]"
+check "nothing in the schedule ever deletes the VM, a disk or an IP" bash -c "! grep -nE 'instances delete|disks delete|addresses delete' '$GCP/vm/edgewise-schedule' '$GCP/vm/edgewise-idle-stop'"
+
+echo "== ops.sh schedule (fake gcloud; a stand-in date, now = 2026-12-10T00:00:00Z)"
+export FAKE_NOW; FAKE_NOW="$(clock_parse 2026-12-10T00:00:00Z)"
+OPS=(env PATH="$WORK/datebin:$PATH" "$GCP/ops.sh")
+s_scene() {  # the project and the VM exist, nothing scheduled
+  rm -rf "$FAKE_STATE"; mkdir -p "$FAKE_STATE"
+  touch "$FAKE_STATE/res-compute_instances:edgewise" "$FAKE_STATE/res-projects:edgewise-demo"
+}
+s_scene
+"${OPS[@]}" schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T08:00:00Z --dry-run >"$WORK/sd.out" 2>&1 || cat "$WORK/sd.out"
+check "set --dry-run runs through" has "The VM's side" "$WORK/sd.out"
+check "  and calls gcloud never" test ! -e "$FAKE_STATE/calls.log"
+check "  plan: go-live in UTC, Pacific and Central" hasf "2026-12-12T02:00:00Z   Fri Dec 11 18:00 PST   Fri Dec 11 20:00 CST" "$WORK/sd.out"
+check "  plan: stop-at in UTC, Pacific and Central" hasf "2026-12-17T08:00:00Z   Thu Dec 17 00:00 PST   Thu Dec 17 02:00 CST" "$WORK/sd.out"
+check "  plan: 5.25 days x \$1.83 = \$9.61, within the \$10 cap" hasf "on 24/7    5.25 days x \$1.83 a day = \$9.61   (cap \$10: within it)" "$WORK/sd.out"
+check "  plan: where the cap would be reached" hasf "cap at    2026-12-17T13:08:51Z" "$WORK/sd.out"
+check "  plan: a stopped VM still bills disk and IP" hasf "still bills its disk and IP, about \$0.22 a day" "$WORK/sd.out"
+check "  plan: the metadata" hasf "add-metadata edgewise --zone us-central1-f --project edgewise-demo --metadata=edgewise-go-live-at=2026-12-12T02:00:00Z\\,edgewise-stop-at=2026-12-17T08:00:00Z" "$WORK/sd.out"
+check "  plan: a custom role with exactly start and stop" hasf "iam roles create edgewiseScheduleStartStop --project edgewise-demo --stage=GA" "$WORK/sd.out"
+check "  (the permissions)" hasf "--permissions=compute.instances.start\\,compute.instances.stop" "$WORK/sd.out"
+check "  plan: granted to the Compute Engine Service Agent" has "add-iam-policy-binding edgewise-demo --member=serviceAccount:service-PROJECT_NUMBER@compute-system.iam.gserviceaccount.com --role=projects/edgewise-demo/roles/edgewiseScheduleStartStop --condition=None" "$WORK/sd.out"
+check "  plan: Google starts it 15 minutes early, once, in UTC" hasf "resource-policies create instance-schedule edgewise-go-live-20261212-0200 --region us-central1 --project edgewise-demo" "$WORK/sd.out"
+check "  (cron 01:45 on Dec 12, UTC, ending an hour after go-live)" hasf '--vm-start-schedule=45\ 1\ 12\ 12\ \* --timezone=UTC --end-date=2026-12-12T03:00:00Z' "$WORK/sd.out"
+check "  plan: attached to the VM" hasf "add-resource-policies edgewise --resource-policies=edgewise-go-live-20261212-0200 --zone us-central1-f" "$WORK/sd.out"
+check "  plan: the VM takes it" has "\\[dry-run\\] on edgewise: .*sudo /usr/local/sbin/edgewise-schedule sync" "$WORK/sd.out"
+check "  never the broad role" lacks "compute.instanceAdmin" "$WORK/sd.out"
+
+s_scene
+"${OPS[@]}" schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T08:00:00Z >"$WORK/s1.out" 2>&1 || cat "$WORK/s1.out"
+check "set: the metadata holds both times" bash -c "grep -qx 'edgewise-go-live-at,2026-12-12T02:00:00Z' '$FAKE_STATE/metadata' && grep -qx 'edgewise-stop-at,2026-12-17T08:00:00Z' '$FAKE_STATE/metadata'"
+check "  the role exists" test -f "$FAKE_STATE/res-iam_roles:edgewiseScheduleStartStop"
+check "  bound to the project's Compute Engine Service Agent, that role only" bash -c "[[ \$(cat '$FAKE_STATE/bindings') == 'projects/edgewise-demo/roles/edgewiseScheduleStartStop serviceAccount:service-123456789012@compute-system.iam.gserviceaccount.com' ]]"
+check "  the instance schedule exists and is the one attached" bash -c "test -f '$FAKE_STATE/res-compute_resource-policies:edgewise-go-live-20261212-0200' && [[ \$(cat '$FAKE_STATE/attached') == edgewise-go-live-20261212-0200 ]]"
+check "  the IAM API is enabled for the role (a no-op when it is)" has "services enable iam.googleapis.com" "$FAKE_STATE/calls.log"
+check "  the VM synced, through IAP" has "compute ssh edgewise .*--tunnel-through-iap.*edgewise-schedule sync" "$FAKE_STATE/calls.log"
+check "  every call targeted edgewise-demo" lacks "^project=(UNSET|[^e])" "$FAKE_STATE/calls.log"
+: >"$FAKE_STATE/calls.log"
+"${OPS[@]}" schedule set --go-live 2026-12-12T02:00:00Z >"$WORK/s2.out" 2>&1 || cat "$WORK/s2.out"
+check "set the same go-live again: creates nothing, attaches nothing" bash -c "! grep -qE 'roles create|resource-policies create|add-resource-policies' '$FAKE_STATE/calls.log'"
+"${OPS[@]}" schedule set --go-live 2026-12-12T03:30Z >"$WORK/s3.out" 2>&1 || cat "$WORK/s3.out"
+check "a new go-live: the old schedule detached and deleted, the new one the only one attached" bash -c "[[ \$(cat '$FAKE_STATE/attached') == edgewise-go-live-20261212-0330 ]] && test ! -f '$FAKE_STATE/res-compute_resource-policies:edgewise-go-live-20261212-0200' && grep -q 'remove-resource-policies edgewise --resource-policies=edgewise-go-live-20261212-0200' '$FAKE_STATE/calls.log'"
+check "  the stop-at already set is kept" grep -qx 'edgewise-stop-at,2026-12-17T08:00:00Z' "$FAKE_STATE/metadata"
+check "  the plan says which is new and which is kept" bash -c "grep -q '2026-12-12T03:30:00Z.*(new)' '$WORK/s3.out' && grep -q '2026-12-17T08:00:00Z.*(kept)' '$WORK/s3.out'"
+: >"$FAKE_STATE/calls.log"
+"${OPS[@]}" schedule set --stop-at 2026-12-16T08:00:00Z >"$WORK/s4.out" 2>&1 || cat "$WORK/s4.out"
+check "set --stop-at alone: only the stop-at changes, Google's start is not touched" bash -c "grep -qx 'edgewise-stop-at,2026-12-16T08:00:00Z' '$FAKE_STATE/metadata' && grep -qx 'edgewise-go-live-at,2026-12-12T03:30:00Z' '$FAKE_STATE/metadata' && ! grep -q 'resource-polic' '$FAKE_STATE/calls.log'"
+ops_refused() {  # ops_refused <args...>: ops.sh stops before writing anything
+  : >"$FAKE_STATE/calls.log"
+  if "${OPS[@]}" schedule "$@" >"$WORK/ref.out" 2>&1; then return 1; fi
+  ! grep -qE 'add-metadata|remove-metadata|resource-policies|roles create|add-iam' "$FAKE_STATE/calls.log"
+}
+check "refused: a go-live in the past" ops_refused set --go-live 2026-12-09T23:59:00Z
+check "  and it says so" has "not in the future" "$WORK/ref.out"
+check "refused: a stop-at in the past" ops_refused set --stop-at 2026-12-01T00:00:00Z
+check "refused: now itself" ops_refused set --stop-at 2026-12-10T00:00:00Z
+check "refused: a stop-at before go-live (both given)" ops_refused set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-12T01:00:00Z
+check "refused: a stop-at equal to go-live" ops_refused set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-12T02:00:00Z
+check "refused: a stop-at before the go-live already set" ops_refused set --stop-at 2026-12-12T03:00:00Z
+check "  and it names the one already set" has "the go-live already set" "$WORK/ref.out"
+check "refused: a go-live after the stop-at already set" ops_refused set --go-live 2026-12-18T00:00:00Z
+check "refused: a go-live less than 20 minutes away (Google starts 15 minutes early)" ops_refused set --go-live 2026-12-10T00:19:00Z
+for bad in "2026-12-12 02:00:00" "2026-12-12T02:00:00-08:00" "2026-12-12T02:00:00+01:00" "2026-02-30T00:00:00Z" "2026-12-12T25:00Z" "tomorrow" "1797040800" ""; do
+  check "refused: --go-live '$bad'" ops_refused set --go-live "$bad"
+done
+check "refused: an unknown flag" ops_refused set --when 2026-12-12T02:00:00Z
+check "refused: no time at all" ops_refused set
+check "refused: clear with an unknown flag" ops_refused clear --both
+bad_setting() { if GO_LIVE_AT=friday "$GCP/ops.sh" schedule status --dry-run >"$WORK/rs.out" 2>&1; then return 1; fi; grep -q "GO_LIVE_AT is a UTC time" "$WORK/rs.out"; }
+check "refused: a GO_LIVE_AT setting that is not a UTC time" bad_setting
+check "accepted: the minute form, and +00:00" bash -c "PATH='$WORK/datebin:$PATH' '$GCP/ops.sh' schedule set --go-live 2026-12-12T02:00Z --stop-at 2026-12-13T02:00:00+00:00 --dry-run"
+s_scene
+PATH="$WORK/datebin:$PATH" GO_LIVE_AT=2026-12-12T02:00:00Z STOP_AT=2026-12-15T00:00:00Z "$GCP/ops.sh" schedule set >"$WORK/s5.out" 2>&1 || cat "$WORK/s5.out"
+check "set with no flag takes GO_LIVE_AT and STOP_AT from the settings" bash -c "grep -qx 'edgewise-go-live-at,2026-12-12T02:00:00Z' '$FAKE_STATE/metadata' && grep -qx 'edgewise-stop-at,2026-12-15T00:00:00Z' '$FAKE_STATE/metadata'"
+s_scene
+FAKE_VM_STATUS=TERMINATED "${OPS[@]}" schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T08:00:00Z >"$WORK/s6.out" 2>&1 || cat "$WORK/s6.out"
+check "set while the VM is stopped (idle stop): metadata and Google's start, no SSH" bash -c "grep -q edgewise-go-live-at '$FAKE_STATE/metadata' && test -s '$FAKE_STATE/attached' && ! grep -q 'compute ssh' '$FAKE_STATE/calls.log'"
+check "  it says the VM takes it at its next boot" has "takes the schedule from its metadata at its next boot" "$WORK/s6.out"
+"${OPS[@]}" schedule set --go-live 2026-12-20T02:00:00Z --stop-at 2026-12-27T02:00:00Z >"$WORK/s7.out" 2>&1 || cat "$WORK/s7.out"
+check "cost: a stop-at past the cap says OVER IT, by how much" hasf "on 24/7    7.00 days x \$1.83 a day = \$12.81   (cap \$10: OVER IT by \$2.81)" "$WORK/s7.out"
+"${OPS[@]}" schedule status >"$WORK/st.out" 2>&1 || cat "$WORK/st.out"
+check "status: both times, in UTC, Pacific and Central" bash -c "grep -qF '2026-12-20T02:00:00Z   Sat Dec 19 18:00 PST   Sat Dec 19 20:00 CST' '$WORK/st.out' && grep -qF '2026-12-27T02:00:00Z' '$WORK/st.out'"
+check "  Google's start, attached" hasf "edgewise-go-live-20261220-0200: fake-schedule | UTC | fake-expiry | READY" "$WORK/st.out"
+check "  the service agent's binding" hasf "service-123456789012@compute-system.iam.gserviceaccount.com may start the VM" "$WORK/st.out"
+check "  the VM's own copy and idle stop" has "edgewise-schedule status" "$FAKE_STATE/calls.log"
+check "  the cost line" hasf "7.00 days x \$1.83 a day = \$12.81" "$WORK/st.out"
+FAKE_VM_STATUS=TERMINATED "${OPS[@]}" schedule status >"$WORK/st2.out" 2>&1 || cat "$WORK/st2.out"
+check "status with the VM stopped: says so, no SSH attempt needed" has "edgewise is TERMINATED: stopped by idle stop, the stop-at, or by hand" "$WORK/st2.out"
+: >"$FAKE_STATE/calls.log"
+"${OPS[@]}" schedule clear --stop-at >"$WORK/c1.out" 2>&1 || cat "$WORK/c1.out"
+check "clear --stop-at: only the stop-at goes; go-live and Google's start stay" bash -c "! grep -q edgewise-stop-at '$FAKE_STATE/metadata' && grep -q edgewise-go-live-at '$FAKE_STATE/metadata' && test -s '$FAKE_STATE/attached'"
+check "  the VM synced" has "edgewise-schedule sync" "$FAKE_STATE/calls.log"
+FAKE_VM_STATUS=TERMINATED "${OPS[@]}" schedule clear --go-live >"$WORK/c2.out" 2>&1 || cat "$WORK/c2.out"
+check "clear --go-live (VM stopped): metadata gone, Google's start detached and deleted" bash -c "! grep -q edgewise-go-live-at '$FAKE_STATE/metadata' && test ! -s '$FAKE_STATE/attached' && test ! -f '$FAKE_STATE/res-compute_resource-policies:edgewise-go-live-20261220-0200'"
+"${OPS[@]}" schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T08:00:00Z >/dev/null 2>&1 || true
+"${OPS[@]}" schedule clear >"$WORK/c3.out" 2>&1 || cat "$WORK/c3.out"
+check "clear: both go, and Google's start" bash -c "! grep -qE 'edgewise-(go-live|stop)' '$FAKE_STATE/metadata' && test ! -s '$FAKE_STATE/attached'"
+check "the schedule never deletes the VM, a disk or an IP" lacks "instances delete|disks delete|addresses delete|projects delete" "$FAKE_STATE/calls.log"
+s_scene
+for args in "set --go-live 2026-12-12T02:00:00Z" "set --stop-at 2026-12-17T08:00:00Z" "status" "clear" "clear --go-live" "clear --stop-at"; do
+  # shellcheck disable=SC2086 # the arguments are split on purpose
+  check "ops schedule $args --dry-run" "${OPS[@]}" schedule $args --dry-run
+done
+check "those dry runs changed nothing and called gcloud never" bash -c "test ! -e '$FAKE_STATE/calls.log' && test ! -e '$FAKE_STATE/metadata' && test ! -e '$FAKE_STATE/attached'"
+check "idle-stop on 10 still works: writes the minutes, starts the timer" bash -c "'$GCP/ops.sh' idle-stop on 10 >/dev/null 2>&1; grep -q 'IDLE_MIN=10.*enable --now edgewise-idle-stop.timer' '$FAKE_STATE/calls.log'"
+check "idle-stop refuses 4 minutes" bash -c "! '$GCP/ops.sh' idle-stop on 4 --dry-run"
+unset FAKE_NOW
 
 echo "== install-relate.sh: a signed SHA256SUMS, the binary's sha256, the version (stand-ins for curl and uname)"
 R="$WORK/relate"; mkdir -p "$R/bin" "$R/dl/v1.5.0" "$R/kit"
@@ -267,7 +631,10 @@ src="$R/dl/\${url#https://github.com/relatedb/relate/releases/download/}"
 [[ -f "\$src" ]] || exit 22
 cp "\$src" "\$out"
 EOF
-printf '#!/bin/sh\ncase "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac\n' >"$R/bin/uname"
+cat >"$R/bin/uname" <<'EOF'
+#!/bin/sh
+case "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac
+EOF
 chmod +x "$R/bin/curl" "$R/bin/uname"
 release() {  # release <version the binary says> <signing key>: the files a release would have
   local d="$R/dl/v1.5.0"
@@ -363,7 +730,10 @@ mkdir -p "$C/real/claude-code"
 check "a real folder where the link goes is left alone" bash -c "! PATH='$C/bin:$PATH' CLAUDE_ROOT='$C/real' bash '$GCP/vm/install-claude-code.sh'"
 check "native: Anthropic's installer, exactly that version" cc nat 2.1.340 native
 check "  the one binary copied out, answering as 2.1.340" bash -c "$(declare -f says points); C='$C'; points nat 2.1.340 && says nat 2.1.340 && test -f '$C/nat/claude-code-2.1.340/bin/claude' && test ! -L '$C/nat/claude-code-2.1.340/bin/claude'"
-printf '#!/bin/bash\nmkdir -p "$HOME/.local/bin"; ln -sf /bin/echo "$HOME/.local/bin/claude"\n' >"$C/install.sh"
+cat >"$C/install.sh" <<'EOF'
+#!/bin/bash
+mkdir -p "$HOME/.local/bin"; ln -sf /bin/echo "$HOME/.local/bin/claude"
+EOF
 check "native: a claude that points outside the installer's scratch home is refused" bash -c "! PATH='$C/bin:$PATH' CLAUDE_ROOT='$C/nat2' CLAUDE_CODE_METHOD=native bash '$GCP/vm/install-claude-code.sh'"
 
 echo "== edgewise-runner-ctl (stand-ins for the runner's python and systemctl)"
@@ -387,7 +757,7 @@ chmod +x "$X/app/venv/bin/python" "$X/bin/systemctl"
 : >"$X/py.log"; : >"$X/systemctl.log"
 ctl() {
   RUNNER_ETC="$X/etc" RUNNER_RUN="$X/run" RUNNER_STATE="$X/state" EDGEWISE_CURRENT="$X/app" SYSTEMCTL="$X/bin/systemctl" \
-    AS_RUNNER= RUNNER_HEALTH_URL="file://$X/health.json" bash "$GCP/vm/edgewise-runner-ctl" "$@" >"$X/out" 2>&1
+    AS_RUNNER='' RUNNER_HEALTH_URL="file://$X/health.json" bash "$GCP/vm/edgewise-runner-ctl" "$@" >"$X/out" 2>&1
 }
 token="test-token-$RANDOM$RANDOM-not-real"
 check "check runs the runner's own check" ctl check
@@ -449,9 +819,9 @@ check "unit: sandboxed" bash -c "grep -q '^NoNewPrivileges=true$' '$U' && grep -
 check "the fetch helper takes the four arguments the unit gives it" hasf "<secret name> <output file> <ENV_NAME> <owner user>" "$GCP/vm/edgewise-fetch-secret"
 for tmpl in edgewise-runner.service.tmpl runner.caddy edgewise-healthcheck; do
   missing=""
-  for marker in $(grep -v '^#' "$GCP/vm/$tmpl" | grep -oE '@[A-Z_]+@' | sort -u); do
+  while IFS= read -r marker; do
     grep -qF "s|$marker|" "$GCP/vm/provision.sh" || missing+=" $marker"
-  done
+  done < <(grep -v '^#' "$GCP/vm/$tmpl" | grep -oE '@[A-Z_]+@' | sort -u)
   check "every @MARKER@ in $tmpl is filled by provision.sh${missing:+ (missing:$missing)}" test -z "$missing"
 done
 check "runner.env names only settings the runner reads" bash -c "
@@ -469,9 +839,9 @@ check "route: Caddy waits for a plain /run (${rht:-?} s) longer than the runner'
 check "the stream tells proxies not to compress or hold it (Caddy's encode)" hasf '"Cache-Control": "no-store, no-transform"' "$REPO/src/edgewise/runner/app.py"
 check "the Caddyfile imports the routes before its catch-all" bash -c "[[ \$(grep -n 'import /etc/caddy/routes.d' '$GCP/vm/Caddyfile.tmpl' | cut -d: -f1) -lt \$(grep -n '^	handle {' '$GCP/vm/Caddyfile.tmpl' | cut -d: -f1) ]]"
 check "provision drops the route and stops the runner when RUNNER=off" bash -c "grep -qF 'rm -f /etc/caddy/routes.d/20-runner.caddy' '$GCP/vm/provision.sh' && grep -qF 'systemctl disable --now edgewise-runner.service' '$GCP/vm/provision.sh'"
-check "health: the runner gets its own three-miss count when enabled" hasf 'check_unit edgewise-runner.service "http://127.0.0.1:${RUNNER_PORT}/api/compare/health"' "$GCP/vm/edgewise-healthcheck"
-check "release: the runner restarts with the service" hasf 'if runner_enabled; then "$SYSTEMCTL" restart edgewise-runner.service' "$GCP/vm/release.sh"
-check "release: and must answer its health check" hasf '"$RUNNER_BASE/api/compare/health"' "$GCP/vm/release.sh"
+check "health: the runner gets its own three-miss count when enabled" hasf "check_unit edgewise-runner.service \"http://127.0.0.1:\${RUNNER_PORT}/api/compare/health\"" "$GCP/vm/edgewise-healthcheck"
+check "release: the runner restarts with the service" hasf "if runner_enabled; then \"\$SYSTEMCTL\" restart edgewise-runner.service" "$GCP/vm/release.sh"
+check "release: and must answer its health check" hasf "\"\$RUNNER_BASE/api/compare/health\"" "$GCP/vm/release.sh"
 
 echo "== nothing secret in the tree"
 check "no key-shaped strings in deploy/gcp" bash -c "! grep -rEI 'sk-ant-[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{20,}|BEGIN (RSA |EC )?PRIVATE KEY' '$GCP' --include='*' -l"

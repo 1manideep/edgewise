@@ -73,8 +73,8 @@ How the service handles requests:
 | Mani picks the billing account (Dec 3) | `create.sh` lists the open accounts and asks; it never chooses for you |
 | **the small VM, kept on through judging (Dec 9)** | `e2-standard-2` (2 vCPU, 8 GB) in zone `us-central1-f`, 30 GB `pd-balanced` boot disk. These replace the Dec 3 choice (e2-small, 20 GB SSD). The runner needs the room: two Claude Code processes and two MCP servers per question, next to the public service |
 | **live Compare on the subscription (Dec 9)** | the compare runner, using Claude Code headless (`claude -p`) signed in with Mani's token. No API key (section 6) |
-| **idle self-stop off by default (Dec 9)** | `IDLE_STOP_MIN=0`. When wanted: `./ops.sh idle-stop on 30` (section 6) |
-| VM spend cap $10, then stop, not delete (Dec 4) | Mani watches it; `./ops.sh stop` when it is reached. It stands until Mani sets a new cap. At about $1.83 a day it is reached after about 5.5 days on (section 3) |
+| **idle stop until submission, then 24/7, then a budget stop (Dec 9)** | now: `./ops.sh idle-stop on 10`, so the VM stops after 10 minutes with no real use. From the submission (`GO_LIVE_AT`, 2026-12-12T02:00:00Z) it stays on 24/7; at `STOP_AT` it powers itself off. Both with `./ops.sh schedule set` (section 6, "The schedule") |
+| VM spend cap $10, then stop, not delete (Dec 4, kept Dec 9) | `STOP_AT` is picked so the days on after go-live stay within $10; `./ops.sh schedule set` prints the sum and the instant the cap would be reached. Stop, never delete: no script in the schedule deletes the VM, the disk or the IP. At about $1.83 a day, $10 is about 5.5 days on (section 3) |
 | 1M store built on the laptop, uploaded | `./update.sh --stores-only --store million=<path>` |
 
 Other choices the brief left open:
@@ -120,7 +120,7 @@ Check both on Google's pages before relying on them: [VM instance pricing](https
 | 14 days | $25.58 |
 | 21 days | $38.37 |
 
-- **The $10 cap is about five and a half days of the VM on.** Past that, Mani sets a new cap or runs `./ops.sh stop`. His rule is to stop the VM, not delete it: stopping keeps everything for $6.65 a month, and `./ops.sh start` brings it back in a minute or two.
+- **The $10 cap is about five and a half days of the VM on.** `./ops.sh schedule set` works it out before it changes anything: the days between go-live and stop-at, times `VM_DAY_USD` ($1.83), against `SPEND_CAP_USD` ($10), with the instant the cap would be reached. Go-live 2026-12-12T02:00:00Z and stop-at 2026-12-17T13:00:00Z come to 5.46 days, $9.99; the cap would be reached at 13:08:51Z. The days before go-live are not in that sum; idle stop keeps them to the minutes someone uses the VM. His rule is to stop the VM, not delete it: stopping keeps everything for $6.65 a month (the disk and the IP still bill, about $0.22 a day), and `./ops.sh start` brings it back in a minute or two.
 - **The budget alerts are still set at $30 (`BUDGET_USD`, Dec 3).** A month at $56 crosses them:
   - 50% at about day 8;
   - 80% at about day 13;
@@ -128,7 +128,7 @@ Check both on Google's pages before relying on them: [VM instance pricing](https
   - the forecast alert fires early, because the forecast looks at the month.
 
   The scripts never change the budget by themselves. To set a new figure: `BUDGET_USD=<amount> ./create.sh`. That creates a budget only if none exists; change an existing one in the console.
-- **Idle stop** (off) would save the VM's $1.61 a day for every idle day. The cost is that the first visitor after a stop sees the example run until someone starts the VM again.
+- **Idle stop** (on at 10 minutes until the submission) saves the VM's $1.61 a day for every idle day. The cost is that the first visitor after a stop sees the example run until someone starts the VM again. From go-live it is off for good.
 
 ## 4. The runbook
 
@@ -214,7 +214,8 @@ Over the IAP tunnel it installs:
   - **Claude Code 2.1.340** from npm at exactly that version, installed as an unprivileged user and checked with `--version` before it goes live;
   - **Relate v1.5.0**, trusted only after its signed `SHA256SUMS` and the binary's sha256 both check out;
   - the runner's own user `edgewise-runner`, its unit, its Caddy route, and the helper `edgewise-runner-ctl`.
-- **The idle stop timer**, installed but off.
+- **The idle stop timer**, installed, and on only when `IDLE_STOP_MIN` (first provision) or `./ops.sh idle-stop on` asks for it.
+- **The schedule's VM side**: `edgewise-schedule`, its boot unit and the go-live and stop-at services. Provision installs the program and runs `edgewise-schedule sync`, which takes the times from the VM's metadata. It never writes `schedule.conf` or the two timers itself, so a re-provision keeps the schedule.
 
 It installs **no application code and starts nothing yet**.
 
@@ -230,6 +231,9 @@ Settings it reads (all in `lib.sh`; `local.env` overrides; nothing secret):
 | `RELATE_VERSION` | `v1.5.0` | the pinned Relate version |
 | `RUNNER_ORIGINS` | empty | page addresses allowed besides `https://edgewise-relate.web.app` |
 | `IDLE_STOP_MIN` | `0` | idle stop: 0 is off. It is read on the first provision only; later, use `./ops.sh idle-stop` |
+| `GO_LIVE_AT` | empty | UTC, e.g. `2026-12-12T02:00:00Z`. Read by `./ops.sh schedule set` when no `--go-live` is given; the VM's metadata holds the time in force |
+| `STOP_AT` | empty | UTC. Read by `./ops.sh schedule set` when no `--stop-at` is given |
+| `VM_DAY_USD`, `VM_STOPPED_DAY_USD`, `SPEND_CAP_USD` | `1.83`, `0.22`, `10` | the cost line of `./ops.sh schedule` (section 3) |
 
 ### Step 5. Put the code and the demo store on it
 
@@ -282,12 +286,17 @@ The site's Compare view talks to `https://edgewise.manideep.info/api/compare`. T
 
 Then enable the race slot (section 9).
 
-### Step 9. MANI: at the cap, and after judging
+### Step 9. MANI: the schedule, the cap, and after judging
 
 ```bash
-./ops.sh stop              # the cap is reached: compute stops, $6.65 a month remains; the page plays the example run
+./ops.sh idle-stop on 10   # now: stops after 10 minutes with no real use
+./ops.sh schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T13:00:00Z   # 24/7 from submission, off at $9.99
+./ops.sh schedule status   # what is set, at Google and on the VM, and the cost
+./ops.sh stop              # by hand, any time: compute stops, $6.65 a month remains; the page plays the example run
 ./ops.sh start             # back again (the services start by themselves)
 ```
+
+At `STOP_AT` the VM powers itself off, and it powers off again at any later boot until the stop-at is cleared or moved: `./ops.sh schedule clear --stop-at` (or `schedule set --stop-at <later>`), then `./ops.sh start`. Both work while the VM is stopped.
 
 Delete only when Mani says so:
 
@@ -308,13 +317,16 @@ After a teardown, remove the DNS record for `edgewise.manideep.info`.
 | undo the last release | `./update.sh --rollback` (again to go forward) |
 | undo a store too | `./update.sh --rollback --rollback-store demo` |
 | see how it is doing | `./ops.sh status` |
-| read logs | `./ops.sh logs` (or `runner`, `caddy`, `health`, `idle`, `release`; add `-f` to follow) |
+| read logs | `./ops.sh logs` (or `runner`, `caddy`, `health`, `idle`, `schedule`, `release`; add `-f` to follow) |
 | see whether the compare runner is live, and why not | `./ops.sh runner check` |
 | run one question from the VM | `./ops.sh runner once "QUESTION"` |
 | put in a new sign-in token | `./ops.sh claude-token` |
 | change a runner setting | `./ops.sh runner set EDGEWISE_RUNNER_DAILY_RUNS=40`, `./ops.sh runner unset EDGEWISE_RUNNER_DAILY_RUNS`, `./ops.sh runner show` |
 | restart the runner | `./ops.sh runner restart` |
-| let the VM stop itself when nobody uses it | `./ops.sh idle-stop on 30`, `./ops.sh idle-stop off`, `./ops.sh idle-stop status` |
+| let the VM stop itself when nobody uses it | `./ops.sh idle-stop on 10` (5 at least), `./ops.sh idle-stop off`, `./ops.sh idle-stop status` |
+| keep it on 24/7 from an instant, and power it off at another | `./ops.sh schedule set --go-live <UTC> --stop-at <UTC>` (either alone) |
+| see the schedule and what it costs | `./ops.sh schedule status` |
+| take a time back | `./ops.sh schedule clear` (both), `--go-live` or `--stop-at` |
 | get a shell | `./ops.sh ssh` |
 | pause the compute bill | `./ops.sh stop` / `./ops.sh start` |
 | see what it costs | `./ops.sh cost` (prints the console link) |
@@ -377,13 +389,50 @@ CLAUDE_CODE_VERSION=<x.y.z> ./provision.sh
 
 The new version is installed beside the old one and switched with one rename, and the runner restarts on it. The one before is kept in `/opt/claude-code-<version>` for going back. If the npm package is ever missing, `CLAUDE_CODE_METHOD=native ./provision.sh` uses Anthropic's own installer, asked for the same exact version.
 
-**Idle stop (off).** `./ops.sh idle-stop on N` makes the VM stop itself after N minutes in which:
+**Idle stop.** `./ops.sh idle-stop on N` (N is 5 at least; 10 until the submission) makes the VM stop itself after N minutes with no real use. Only three things are real use:
 
-- no request reached the site (Caddy's access log);
-- no compare run started;
-- nobody was logged in over SSH.
+- **an SSH session**: a login (`who`), or any sshd session process. A release or an `./ops.sh` command from the laptop is one too; those run without a terminal, which `who` alone would miss;
+- **a compare run**: the runner writes its day file when it admits a run, and its usage file when Claude reports a usage window, and at no other time;
+- **a browser on the site calling the runner**: a line in Caddy's access log for `GET /api/compare/status`, or `POST /api/compare/stream` or `/api/compare/run` (or their CORS preflights), whose `Origin` is one the runner allows (`https://edgewise-relate.web.app`, plus `RUNNER_ORIGINS`). `vm/runner.caddy` writes the origin into each line (`log_append`, Caddy 2.8 and later; provision's `caddy validate` checks it).
 
-It never stops the VM in its first N minutes after a boot. A stopped VM keeps its disk and IP (and their $6.65 a month), and `./ops.sh start` brings everything back. While it is stopped, the page plays the example run.
+Not use: scanners and crawlers (any other path, or no site origin), `/api/compare/health` (the health checks; the VM's own health timer calls the runner on loopback and never reaches Caddy), and `./ops.sh status`, which marks its request with `?probe=ops`.
+
+It never stops the VM in its first N minutes after a boot, nor from 30 minutes before `GO_LIVE_AT` onward. When it cannot tell, it keeps the VM on and says why in `./ops.sh logs idle`: a schedule it cannot read, or an access log it cannot read. A malformed log line is skipped, never fatal. A stopped VM keeps its disk and IP (and their $6.65 a month), and `./ops.sh start` brings everything back. While it is stopped, the page plays the example run.
+
+### The schedule: idle stop now, 24/7 from submission, off at the budget
+
+```mermaid
+flowchart LR
+  A["now<br/>idle stop, 10 min"] -->|"GO_LIVE_AT<br/>2026-12-12T02:00:00Z<br/>Fri 18:00 PST"| B["on 24/7<br/>idle stop off for good"]
+  B -->|"STOP_AT<br/>e.g. 2026-12-17T13:00:00Z<br/>$9.99 of the $10"| C["powered off<br/>disk and IP kept"]
+  C -->|"schedule clear --stop-at,<br/>then ops.sh start"| B
+```
+
+| When | What happens | Who does it |
+|---|---|---|
+| now until 30 minutes before go-live | the VM stops itself after 10 minutes with no real use | `edgewise-idle-stop` (`./ops.sh idle-stop on 10`) |
+| 15 minutes before go-live | Google starts the VM if it is stopped. Google may begin a start up to 15 minutes late, so it is asked for 15 minutes early; idle stop holds from 30 minutes before | the instance schedule `edgewise-go-live-YYYYMMDD-HHMM`, one start, expiring an hour after go-live |
+| go-live | idle stop off for good: `IDLE_MIN=0` and its timer disabled. The VM stays on 24/7 | the persistent `edgewise-go-live.timer`; also any boot after it (`edgewise-schedule-boot.service`) |
+| stop-at | the VM powers itself off; Google marks it TERMINATED, the disk and the IP are kept | the persistent `edgewise-stop-at.timer`; also any boot after it, until the stop-at is cleared or moved later |
+
+```bash
+./ops.sh schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T13:00:00Z [--dry-run]
+./ops.sh schedule set --stop-at 2026-12-17T08:00:00Z     # either one alone; the other stays as it is
+./ops.sh schedule status                                 # the times, Google's schedule and grant, the VM's timers, the cost
+./ops.sh schedule clear [--go-live|--stop-at]            # both, or one
+```
+
+`schedule set` prints the plan first, in UTC, Pacific and Central, with the cost line. It refuses a time that is not UTC (`2026-12-12T02:00:00Z`, `...T02:00Z` or `...+00:00`), a time in the past, a go-live less than 20 minutes away, and a stop-at at or before the go-live (the one given or the one already set). With no flags it takes `GO_LIVE_AT` and `STOP_AT` from the settings.
+
+Where the times live: in the VM's metadata (`edgewise-go-live-at`, `edgewise-stop-at`), which can be changed while the VM is stopped. On the VM, `edgewise-schedule sync` copies them into `/etc/edgewise/schedule.conf` and writes the two timers (`OnCalendar` at the instant, in UTC, `Persistent=true`). At every boot it syncs again before it decides anything, so a cleared or moved stop-at is seen before the VM would power off. When the metadata server cannot be reached, the last copy stands. Each action checks its instant again, so a timer firing for a time since moved later does nothing. The date arithmetic is plain bash (`vm/edgewise-clock.sh`), the same on the laptop's BSD and the VM's GNU tools.
+
+**What Google needs** ([Schedule a VM to start and stop](https://cloud.google.com/compute/docs/instances/schedule-instance-start-stop), "Required roles"):
+
+- The **Compute Engine Service Agent**, `service-PROJECT_NUMBER@compute-system.iam.gserviceaccount.com`, must hold `compute.instances.start` and `compute.instances.stop`. It exists once the Compute Engine API is enabled (`create.sh` enables it). The page names `roles/compute.instanceAdmin.v1` and allows a custom role with those permissions. `schedule set` uses the custom role `edgewiseScheduleStartStop`, which holds exactly those two and no more. It creates the role, grants it to the agent and enables `iam.googleapis.com` for it. The person running it needs to be allowed to create roles and set the project's IAM policy (an owner is).
+- A VM follows **one** instance schedule, in the same region; `schedule set` warns when another is attached. A schedule must be detached before it is deleted, which `schedule clear` does in that order.
+- Starts can begin **up to 15 minutes late**, hence the 15 minutes early.
+
+Nothing in the schedule deletes the VM, the disk or the IP: it only starts and stops.
 
 ## 7. What protects it
 
@@ -480,14 +529,19 @@ These ran on the laptop, with no cloud account involved.
 
 | Check | Command | Result |
 |---|---|---|
-| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **257 checks pass** (244 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`) |
+| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **416 checks pass** (403 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`) |
+| shellcheck 0.12.0 on every script, from this folder and from `/` | same (it runs when shellcheck is installed) | clean, with no check disabled to get there |
 | Syntax of every script | same | `bash -n` passes on each |
 | `create.sh` against a stand-in `gcloud`: a dry run calls nothing; a real run creates each resource once; a second run creates nothing; every call targets `edgewise-demo` and no other project; the firewall opens only 80, 443 and IAP-only SSH; a project linked to a different billing account is refused. The plan is the Dec 9 machine (e2-standard-2, 30 GB pd-balanced, us-central1-f), the token slot is created and readable by the VM's account only, and `RUNNER=off` creates no token slot | same | passes |
 | Runner settings: bad values are refused before anything runs (on/off, port, secret name, idle minutes, versions, method, origins) | same | passes |
 | `update.sh --dry-run` packages exactly the intended files: nothing from `bench/`, no store, no key-shaped file. After a release, it reports the runner live, or not live yet with where to look | same | passes |
 | `provision.sh` passes the runner's settings by name and no token; the bundle it sends holds every new VM file, with no macOS `._` files | same | passes |
 | `ops.sh`: every new command's dry run calls nothing. `runner once` sends the question as one quoted argument, and a question with `;` and quotes runs nothing. `claude-token` refuses without a terminal and stores nothing. `idle-stop` writes the minutes and starts or stops the timer | same | passes |
-| Idle stop: off; idle long enough; a recent request; a recent run; an SSH session; a fresh boot; a value under 5; a setting file holding shell, which is read and never run | same | passes |
+| Idle stop counts real use only. Kept on by: a browser's status, stream or run request and its preflight (even one refused with 429), from the site or an allowed origin (from either settings file, last wins); a recent run file; a login; a terminal-less SSH session. Stops through: scanner and crawler traffic, `/api/compare/health` from anywhere, `?probe=ops`, other origins, 3,000 newer scanner lines in front of an old visit, a rotated log, malformed lines (not JSON, binary, wrong shapes, nested 100,000 deep). An ISO timestamp counts. A python that fails or a missing log reader keeps it on. Also: off; a value under 5; a fresh boot; settings files holding shell, read and never run | same | passes |
+| The go-live gate in idle stop: before, at and after the 30-minute hold and go-live; a boot after go-live; an unparseable `GO_LIVE_AT` and a missing clock library both keep it on | same | passes |
+| `vm/edgewise-schedule`: sync, boot, go-live and stop-at before, at and after each instant; a boot after each; the metadata cleared, moved later or earlier, unreachable (the copy stands), or holding a bad time; timers written once, removed when cleared, persistent and in UTC; `schedule.conf` holding shell, read and never run; `status` | same | passes |
+| `ops.sh schedule`: the plan in UTC, PST and CST; the cost against the cap (within it, over it, where it is reached); the metadata; the custom role with exactly start and stop; the grant to the service agent; Google's start 15 minutes early, once, in UTC; attached to the VM; old go-live schedules detached and deleted. Refused: past times, now itself, stop-at at or before go-live (given or already set), a go-live under 20 minutes away, times that are not UTC or do not exist, unknown flags. `status`, `clear` (both, one, nothing set), a stopped VM, the settings as a fallback, and every dry run calling nothing | same | passes |
+| The date arithmetic (`vm/edgewise-clock.sh`) against Python's, over random instants from 1970 to 2400 | by hand | 0 differences |
 | Relate installer with a test signing key: a good release installs; a second run downloads nothing; refused, with nothing installed, for a binary changed after signing, a rewritten `SHA256SUMS`, a release signed by another key, no signature, or a binary naming another version | same | passes |
 | Claude Code installer, npm and native: installs exactly the pinned version; a second run does nothing; a new version switches the link and keeps the one before; refused for a package naming another version (the live one untouched, nothing left behind), a bad version string, a real folder where the link goes, or an installer pointing outside its scratch home | same | passes |
 | `edgewise-runner-ctl`: `check` and `once` run as the runner, in its home. The token reaches the runner only through the environment, never a command line or a log. `once` refuses with no token, or while the service is not live yet. `set` refuses values the runner would refuse, changing nothing and restarting nothing. `set`, `unset` and `show` work | same | passes |
@@ -517,7 +571,8 @@ The release test also hit:
 **Not run, and why:**
 
 - **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help`; the first real run is the real test. `create.sh` stops at the first error and can be re-run.
-- **shellcheck and caddy validate.** Neither ran on the laptop: neither is installed, and downloading and running binaries was not allowed. `vm/provision.sh` runs `caddy validate` on the Caddyfile on the VM and stops if it fails. To run shellcheck: `brew install shellcheck`, then `shellcheck -x deploy/gcp/*.sh deploy/gcp/vm/*.sh`. `run-tests.sh` runs it when it is installed.
+- **caddy validate.** Caddy is not installed on the laptop. `vm/provision.sh` runs `caddy validate` on the Caddyfile on the VM and stops if it fails; that includes the `log_append` in `vm/runner.caddy`, which needs Caddy 2.8 or later.
+- **systemd and Google's instance schedule.** The timers were checked as files, and their firing was played by calling each action at, before and after its instant, and at a boot after it. The real test is the first `./ops.sh schedule set` and `./ops.sh schedule status`.
 - **Debian 13 packages.** The image family and its `python3.13`, `nodejs` and `npm` packages were not confirmed from here. `create.sh` checks the family before creating the VM, and `provision.sh` stops with a clear message if `python3.13` is missing.
 - **VM-side steps that need Linux and root** were read through but not executed: apt, systemd, Caddy, swap, `setpriv`, and the sandbox options with Claude Code under them. If an option blocks a service, `./ops.sh logs` (or `logs runner`) shows it. Removing that one option is a one-line edit in the unit template, followed by `./provision.sh`.
 - **Real downloads.**
@@ -541,7 +596,9 @@ The release test also hit:
 | Compare keeps playing the example run | `./ops.sh runner check` | each "NO" line says what is missing: no token (`./ops.sh claude-token`), store copies not made yet (wait a minute), or the binaries |
 | the token is there, but runs end "not signed in" | `./ops.sh runner once "a question"` shows each side's failure | the token expired or was revoked; make a new one with `claude setup-token`, then `./ops.sh claude-token` |
 | "resting until the usage window resets" | `./ops.sh runner check` | a Claude usage window is 85% full; it reopens when the window resets |
-| the VM is stopped and nobody stopped it | `./ops.sh logs idle` | idle stop is on; `./ops.sh start`, then `./ops.sh idle-stop off` if it should stay on |
+| the VM is stopped and nobody stopped it | `./ops.sh logs idle`, `./ops.sh logs schedule` | idle stop is on (`./ops.sh start`, then `./ops.sh idle-stop off` if it should stay on), or the stop-at came |
+| the VM powers off again right after every start | `./ops.sh schedule status` | the stop-at has passed. `./ops.sh schedule clear --stop-at` or `schedule set --stop-at <later>`, then `./ops.sh start` |
+| the VM was stopped at go-live and did not start | `./ops.sh schedule status` (Google's schedule and the grant) | the service agent lacks the role, or another schedule is attached. `./ops.sh start` by hand; from then on the go-live timer keeps it on |
 | 421 on every request | the service's `--public-host` | the name in the URL is not `edgewise.manideep.info`; a different name needs `DOMAIN=... ./provision.sh` |
 | 429 | | the per-address rate limit (wait a minute), or a visitor's 5 live questions for the day |
 
@@ -552,12 +609,14 @@ The release test also hit:
 | `create.sh` | project, billing link, APIs, budget, service account, secret slots, network, firewall, IP, VM (idempotent) |
 | `provision.sh` | sets the VM up (runs `vm/provision.sh` over SSH) |
 | `update.sh` | ships code and stores, swaps, checks, rolls back |
-| `ops.sh` | status, logs, ssh, secret, claude-token, runner, idle-stop, stop, start, resize, teardown, cost |
+| `ops.sh` | status, logs, ssh, secret, claude-token, runner, idle-stop, schedule, stop, start, resize, teardown, cost |
 | `lib.sh`, `config.env.example` | settings and helpers; `local.env` (git-ignored) overrides |
 | `demo-links.toml` | the two public links over world v2 |
 | `vm/` | what runs on the VM: units, Caddyfile, release script, health check, secret helper, the race slot examples |
 | `vm/edgewise-runner.service.tmpl`, `vm/runner.caddy` | the compare runner's unit and its route at `/api/compare/*` |
 | `vm/install-claude-code.sh`, `vm/install-relate.sh`, `vm/relate-allowed-signers` | the pinned, checked installers, and Relate's release key |
 | `vm/edgewise-runner-ctl` | the runner from a shell on the VM: check, one run, settings |
-| `vm/edgewise-idle-stop` (+ `.service`, `.timer`) | idle stop, off unless asked for |
+| `vm/edgewise-idle-stop` (+ `.service`, `.timer`) | idle stop, counting real use only; off unless asked for, never from go-live |
+| `vm/edgewise-schedule`, `vm/edgewise-go-live.service`, `vm/edgewise-stop-at.service`, `vm/edgewise-schedule-boot.service` | the schedule's VM side: go-live and stop-at |
+| `vm/edgewise-clock.sh` | UTC date arithmetic in plain bash, for the laptop and the VM alike |
 | `tests/` | the checks in section 10 |
