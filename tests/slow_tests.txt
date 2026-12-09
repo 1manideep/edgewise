@@ -1,0 +1,886 @@
+# The slow tier. `pytest -m "not slow"` (the fast tier) leaves these out; plain `pytest` runs them too.
+#
+# One entry per line: a test id (tests/test_x.py::test_y[case]), a test id without its [case] (every case
+# of it), or a test file (every test in it). After the # is what put it here: its time in seconds (setup
+# and call), measured on Dec 9 on a 16-core Debian VM, in a run of its file alone unless the note says
+# "in the fast tier run" or "run alone" (the test by itself). A file or a test with cases shows the sum.
+# A test is here when its call took 0.3 s or more in its file's run, or 0.15 s or more in a fast tier
+# run, or its setup took 1 s or more in a fast tier run, or it shares a module fixture whose setup took
+# that long, or it did not finish in its file's 150 s run.
+# The two security gates, test_life_security.py and test_life_regression.py, keep every test under 1 s.
+# tests/test_tiers.py checks that each entry still names a real test.
+tests/test_answers.py::test_answer_builds_the_path_from_the_walk  # 1.5 s
+tests/test_answers.py::test_answer_refuses_ids_not_seen  # 0.7 s in the fast tier run
+tests/test_answers.py::test_answer_takes_the_bare_key_of_a_returned_id  # 0.9 s in the fast tier run
+tests/test_answers.py::test_why_is_only_for_the_same_agent_scope_and_store  # 0.2 s in the fast tier run
+tests/test_arm_notes.py  # 54.9 s; 6.7 s to set up the arm fixture it shares, in the fast tier run
+tests/test_arms_v2.py::test_flat_arm_reads_fields_and_project_but_no_links  # 5.8 s
+tests/test_arms_v2.py::test_typical_arm_keeps_its_links_under_the_v2_prompt  # 0.7 s
+tests/test_arms_v2.py::test_edgewise_arms_share_the_adapter  # 6.6 s
+tests/test_arms_v2.py::test_find_shows_the_links_a_goal_names_and_counts_the_cut_in_the_region  # 2.3 s
+tests/test_arms_v2.py::test_an_answer_cites_bare_keys_in_both_edgewise_arms  # 2.3 s
+tests/test_arms_v2.py::test_the_crew_set_is_the_world_minus_its_private_side  # 0.4 s in the fast tier run
+tests/test_arms_v2.py::test_the_crew_region_holds_no_private_node  # 1.5 s
+tests/test_arms_v2.py::test_arm_e_refuses_a_region_with_one_private_node  # 5.0 s
+tests/test_arms_v2.py::test_arm_e_refuses_a_region_that_is_not_stored  # 0.4 s in the fast tier run
+tests/test_arms_v2.py::test_the_boundary_command  # 2.1 s
+tests/test_audit.py::test_receipts_record_what_came_back  # 1.5 s
+tests/test_audit.py::test_cli_agent_grant_and_audit  # 3.8 s
+tests/test_audit.py::test_four_processes_append_at_once_and_the_chain_holds  # 1.2 s
+tests/test_audit_integrity.py::test_seal_signs_a_log_from_before_heads_and_refuses_to_sign_over_a_cut  # 0.4 s
+tests/test_audit_integrity.py::test_cli_prints_the_reason_and_takes_a_checkpoint  # 0.6 s
+tests/test_audit_integrity.py::test_any_damage_to_the_log_head_or_an_answer_fails  # 1.9 s
+tests/test_bench.py::test_scripted_run_of_all_arms  # 20.7 s
+tests/test_bench.py::test_cli_needs_a_key_and_reads_env_files  # 2.4 s
+tests/test_bench_relate_repo.py::test_each_arm_gets_the_roles_prompt_and_e_and_p_the_roles_grant  # 0.2 s in the fast tier run
+tests/test_bench_relate_repo.py::test_the_boundary_counts_planted_items_out_of_grant_for_roles_that_must_not_see_them[contributor-counted0-not_counted0]  # 0.5 s in the fast tier run
+tests/test_bench_relate_repo.py::test_the_boundary_counts_planted_items_out_of_grant_for_roles_that_must_not_see_them[maintainer-counted1-not_counted1]  # 0.5 s in the fast tier run
+tests/test_bench_relate_repo.py::test_a_set_refuses_to_resume_on_another_world  # 0.4 s
+tests/test_bench_relate_repo.py::test_a_dry_run_runs_every_arm_scores_checks_and_reports  # 3.6 s
+tests/test_bench_relate_repo.py::test_the_world_option_says_what_it_needs  # 1.0 s
+tests/test_big_walks.py::test_property_briefs_read_several_at_once_are_the_briefs_read_one_at_a_time  # 23.5 s
+tests/test_big_walks.py::test_the_property_reads_ahead_and_keeps_counts_at_all  # 1.7 s
+tests/test_big_walks.py::test_threads_asking_several_servers_at_once_get_the_one_at_a_time_briefs  # 1.6 s
+tests/test_big_walks.py::test_a_count_asked_again_after_its_note_is_withdrawn_never_shows_it  # 0.4 s in the fast tier run
+tests/test_big_walks.py::test_a_count_asked_again_after_its_item_is_outdated_drops_it_from_the_count_and_every_field  # 0.3 s in the fast tier run
+tests/test_big_walks.py::test_r2_08_a_serving_tile_set_stops_serving_a_withdrawn_note  # 0.2 s in the fast tier run
+tests/test_big_walks.py::test_an_outdated_note_kept_out_since_the_build_is_named_by_no_line_of_the_live_set  # 0.2 s in the fast tier run
+tests/test_big_walks.py::test_field_values_kept_are_counted_at_no_less_than_they_hold  # 0.3 s
+tests/test_brief.py::test_brief_is_identical_on_the_deleted_world  # 11.7 s
+tests/test_brief.py::test_the_leak_test_catches_a_broken_build  # 3.5 s
+tests/test_brief.py::test_brief_names_no_private_item  # 1.4 s
+tests/test_brief.py::test_brief_feeds_answer_and_keeps_receipts  # 1.0 s
+tests/test_brief.py::test_brief_is_opt_in_on_a_grant  # 0.5 s
+tests/test_brief.py::test_the_attached_brief_is_identical_on_the_deleted_world  # 4.0 s
+tests/test_brief.py::test_arm_p_answers_in_one_turn_with_no_tools  # 1.2 s
+tests/test_brief.py::test_arm_g_attaches_a_search_and_the_top_reads  # 0.4 s
+tests/test_brief.py::test_the_hook_adds_the_brief_only_when_the_prompt_names_an_item  # 2.0 s
+tests/test_brief_count_cite.py::test_every_word_found_is_a_word_of_the_text_with_only_marks_taken_off  # 0.4 s
+tests/test_brief_count_cite.py::test_any_key_with_marks_around_it_is_found  # 0.5 s
+tests/test_brief_life.py::test_the_cache_holds_a_region_weakly  # 0.2 s in the fast tier run
+tests/test_brief_life.py::test_the_skipped_count_is_exact_over_the_stored_links  # 0.2 s in the fast tier run
+tests/test_brief_life.py::test_what_a_view_says_about_a_hidden_item_changes_no_byte  # 1.0 s
+tests/test_brief_life.py::test_a_brief_names_only_members_and_never_loses_a_kept_line  # 1.0 s
+tests/test_check_1m.py::test_world_v2_end_to_end_at_scale_one  # 15.2 s
+tests/test_check_1m.py::test_real_data_end_to_end_on_a_hand_made_world  # 6.0 s
+tests/test_check_1m.py::test_a_phase_over_its_time_limit_is_stopped_and_recorded  # 5.5 s
+tests/test_check_1m.py::test_vectors_are_embedded_once_and_the_builds_read_them  # 101.6 s
+tests/test_check_1m.py::test_hubs_measures_the_busiest_and_median_members  # 5.8 s
+tests/test_check_v2.py::test_checker_and_scorer_agree_on_every_edge  # 3.3 s
+tests/test_check_v2.py::test_a_planted_difference_is_reported  # 3.1 s
+tests/test_check_v2.py::test_the_checker_runs_as_a_plain_script  # 1.6 s
+tests/test_check_v2.py::test_check_command_lists_open_disagreements  # 10.1 s
+tests/test_cli_explain_home.py  # 1.9 s
+tests/test_cli_life.py::test_region_add_and_refresh_pass_the_home_and_widen  # 0.4 s
+tests/test_cli_life.py::test_region_refresh_says_what_a_lifted_fence_released  # 0.6 s
+tests/test_cli_life.py::test_region_add_prints_the_note_of_a_narrowing  # 0.4 s
+tests/test_cli_life.py::test_host_race_mounts_the_race  # 0.3 s in the fast tier run
+tests/test_cli_life.py::test_export_prints_the_facts_it_carries  # 0.4 s
+tests/test_cli_life.py::test_mark_outdated_with_a_replacement_and_a_date  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_mark_live_beats_a_rule_and_unmark_lets_it_show_through  # 0.5 s
+tests/test_cli_life.py::test_mark_expires_badge_and_tag_and_their_withdrawal  # 0.9 s
+tests/test_cli_life.py::test_alias_same_pin_and_conflict  # 0.7 s
+tests/test_cli_life.py::test_a_refusal_prints_a_sentence_and_exits_1[args0-No item 'Ticket:NOPE-1' in this store.]  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_a_refusal_prints_a_sentence_and_exits_1[args1-No item 'Ticket:NOPE-1' in this store.]  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_a_refusal_prints_a_sentence_and_exits_1[args2-Mark an item outdated, live, expires, badge or tag, not 'retired'.]  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_a_refusal_prints_a_sentence_and_exits_1[args7-An item is the same as itself already.]  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_a_refusal_prints_a_sentence_and_exits_1[args9-Nothing to withdraw called 'colour'.]  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_a_log_that_does_not_verify_refuses_every_write  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_rules_check_reads_and_writes_nothing  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_rules_check_names_the_line_and_exits_1  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_rules_check_with_no_file_says_where_to_write_it  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_rules_preview_counts_per_region_and_writes_nothing  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_rules_apply_records_one_entry_and_the_lifecycle_follows  # 0.4 s
+tests/test_cli_life.py::test_a_widening_text_stops_with_its_preview_until_widen  # 0.4 s
+tests/test_cli_life.py::test_a_private_line_writes_its_fence_and_says_to_refresh  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_pin_ids_writes_what_a_line_matches_as_the_owners_own_facts  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_pin_ids_refuses_a_line_that_gives_nothing  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_adopt_shows_held_lines_and_widens_only_with_widen  # 0.3 s
+tests/test_cli_life.py::test_lifecycle_show_lists_every_fact_the_winner_and_each_region  # 0.5 s
+tests/test_cli_life.py::test_lifecycle_show_of_an_item_nothing_touches  # 0.3 s
+tests/test_cli_life.py::test_rules_show_names_the_line_and_the_winner  # 0.4 s
+tests/test_cli_life.py::test_lifecycle_verify_says_ok_empty_and_what_broke  # 0.5 s
+tests/test_cli_life.py::test_proposals_list_accept_and_reject  # 0.8 s
+tests/test_cli_life.py::test_memory_show_and_clear_per_agent  # 0.8 s
+tests/test_cli_life.py::test_serve_passes_as_of_to_both_transports_and_refuses_a_bad_date  # 0.5 s
+tests/test_cli_life.py::test_brief_hook_reads_the_lifecycle_as_of_a_date  # 1.0 s
+tests/test_cli_life.py::test_settings_path_show_and_keys  # 0.6 s
+tests/test_cli_life.py::test_settings_set_unset_check_and_the_widening_step  # 1.4 s
+tests/test_cli_life.py::test_a_hand_edited_widening_file_fails_the_check_and_names_the_fix  # 0.2 s in the fast tier run
+tests/test_cli_life.py::test_a_setting_flag_or_environment_value_reaches_ui_and_serve  # 1.2 s
+tests/test_cli_life.py::test_a_bad_or_widening_run_setting_is_one_sentence  # 0.7 s
+tests/test_cli_life.py::test_lifecycle_show_reads_the_runs_settings  # 0.5 s
+tests/test_clients.py::test_the_four_regions_have_the_sizes_the_spec_measured  # 4.0 s
+tests/test_clients.py::test_chatgpt_needs_its_exclude  # 0.3 s
+tests/test_clients.py::test_the_demo_clients_as_the_spec_sets_them_up  # 6.4 s
+tests/test_clients.py::test_client_add_is_idempotent  # 0.5 s
+tests/test_clients.py::test_slots_fill_in_order_and_a_fifth_client_has_none  # 0.8 s
+tests/test_clients.py::test_bad_clients_are_refused_before_anything_is_made  # 1.0 s
+tests/test_clients.py::test_an_empty_or_damaged_clients_file  # 0.2 s in the fast tier run
+tests/test_clients.py::test_grant_issue_write_adds_remember_and_says_so  # 0.3 s
+tests/test_connect_join_exact.py::test_join_answers_exactly_as_the_full_searches_did  # 7.2 s
+tests/test_connect_join_exact.py::test_a_stopped_search_is_the_full_search_cut_where_it_stops  # 11.3 s
+tests/test_connect_life.py::test_importing_the_engine_never_imports_lifecycle  # 0.4 s
+tests/test_connect_life.py::test_no_lifecycle_is_byte_identical_to_the_engine_before_it  # 3.8 s
+tests/test_connect_life.py::test_an_empty_view_or_a_mask_that_keeps_all_is_the_same_graph  # 1.7 s
+tests/test_connect_life.py::test_a_masked_graph_is_the_graph_of_kept_members_alone  # 2.3 s
+tests/test_connect_life.py::test_history_lifts_the_outdated_half_and_never_the_lens  # 3.8 s
+tests/test_connect_life.py::test_an_overlay_refuses_masked_steps_and_keeps_its_costs  # 1.8 s
+tests/test_connect_life.py::test_shortcuts_never_change_which_chain_wins_or_what_it_costs  # 2.4 s
+tests/test_cp_compare.py::test_the_open_side_carries_the_leadership_ticket_and_marks_it  # 3.5 s in the fast tier run
+tests/test_cp_compare.py::test_the_scoped_side_carries_none_of_it  # 4.2 s in the fast tier run
+tests/test_cp_compare.py::test_both_sides_are_the_brief_the_hook_attaches  # 3.5 s to set up the result fixture it shares, in the fast tier run
+tests/test_cp_compare.py::test_at_120_columns_the_sides_stand_side_by_side  # 3.5 s to set up the result fixture it shares, in the fast tier run
+tests/test_cp_compare.py::test_at_80_columns_the_sides_are_stacked  # 3.5 s to set up the result fixture it shares, in the fast tier run
+tests/test_cp_compare.py::test_the_scoped_side_shows_no_gap_where_the_private_item_would_be  # 3.5 s to set up the result fixture it shares, in the fast tier run
+tests/test_cp_compare.py::test_the_trees_read_the_links_as_the_brief_writes_them  # 3.5 s to set up the result fixture it shares, in the fast tier run
+tests/test_cp_compare.py::test_the_json_shape  # 3.5 s to set up the result fixture it shares, in the fast tier run
+tests/test_cp_compare.py::test_the_command_prints_both_sides_without_colour_when_piped  # 1.6 s
+tests/test_cp_compare.py::test_colour_on_request_and_never_with_no_color  # 3.1 s
+tests/test_cp_compare.py::test_the_command_json  # 1.8 s
+tests/test_cp_compare.py::test_a_run_saves_no_grant_and_leaves_saved_ones_active  # 2.2 s
+tests/test_cp_compare.py::test_grant_files_stand_in_for_the_demo_sides  # 2.4 s
+tests/test_cp_compare.py::test_a_grant_file_without_brief_is_refused  # 0.6 s
+tests/test_crew.py::test_import_gives_each_role_its_own_identity_and_grant  # 4.3 s in the fast tier run
+tests/test_crew.py::test_the_org_chart_says_what_the_grants_enforce  # 0.3 s
+tests/test_crew.py::test_reimport_is_idempotent  # 0.3 s in the fast tier run
+tests/test_crew.py::test_cli_import_prints_the_plan_the_chart_and_both_configs  # 2.3 s
+tests/test_crew.py::test_a_changed_crew_is_planned_and_applied_only_with_yes  # 2.6 s
+tests/test_crew.py::test_a_new_role_on_a_first_import_never_takes_a_live_grant_silently  # 1.7 s in the fast tier run
+tests/test_crew.py::test_a_first_import_over_a_grant_it_did_not_issue_asks_for_yes  # 1.8 s
+tests/test_crew.py::test_a_narrowed_grant_counts_as_unchanged  # 4.6 s
+tests/test_crew.py::test_every_refusal_is_one_sentence_naming_the_fix[agent with no mapping]  # 0.2 s in the fast tier run
+tests/test_crew.py::test_every_refusal_is_one_sentence_naming_the_fix[missing scope file]  # 0.2 s in the fast tier run
+tests/test_crew.py::test_every_refusal_is_one_sentence_naming_the_fix[scope that does not fit the store]  # 0.4 s
+tests/test_crew.py::test_every_refusal_is_one_sentence_naming_the_fix[bad lifetime]  # 0.2 s in the fast tier run
+tests/test_crew.py::test_every_refusal_is_one_sentence_naming_the_fix[a task for a stranger]  # 0.2 s in the fast tier run
+tests/test_crew.py::test_a_crew_stays_on_its_store  # 4.2 s
+tests/test_crew.py::test_a_langgraph_crew_needs_no_agents_yaml_and_names_its_llm  # 0.9 s
+tests/test_crew.py::test_crewais_json_first_layout_draws_the_same_chart  # 3.0 s
+tests/test_crew.py::test_a_ledger_with_a_crew_passes_ledger_check_and_ratchet  # 0.7 s
+tests/test_crew.py::test_any_mix_of_chart_and_chain_fails_the_check  # 3.1 s
+tests/test_crew.py::test_the_ledger_refuses_an_org_node_without_its_key  # 4.7 s; 4.2 s to set up the crewed fixture it shares, in the fast tier run
+tests/test_crew.py::test_an_edited_chart_is_written_again_from_the_grants  # 1.5 s
+tests/test_crew.py::test_a_revoked_grant_shows_at_once  # 2.3 s
+tests/test_crew.py::test_an_expired_grant_shows_at_once  # 2.0 s
+tests/test_crew.py::test_can_asks_the_gate_without_writing_to_the_owners_log  # 0.4 s
+tests/test_crew.py::test_can_exit_codes  # 0.7 s
+tests/test_crew.py::test_a_fence_after_the_import_stops_the_role_until_its_region_is_refreshed  # 3.8 s
+tests/test_crew.py::test_a_withdrawn_item_is_held_back_from_the_role_at_once  # 2.5 s
+tests/test_crew.py::test_who_can_read_a_node_is_who_can_see  # 0.9 s
+tests/test_crew.py::test_who_can_read_a_label_or_project_counts_what_each_role_reads  # 0.4 s
+tests/test_crew.py::test_who_can_read_refuses_what_it_cannot_name  # 0.4 s
+tests/test_crew.py::test_drift_counts_what_the_ratchet_counts  # 0.9 s
+tests/test_crew.py::test_drift_from_a_ledger_alone  # 0.7 s
+tests/test_crew.py::test_every_printed_statement_runs_as_printed  # 1.7 s
+tests/test_crew.py::test_the_cli_prints_the_cypher_it_ran  # 3.2 s
+tests/test_crew.py::test_configs_start_edgewise_serve_with_the_roles_own_grant  # 4.2 s to set up the crewed fixture it shares, in the fast tier run
+tests/test_crew.py::test_the_printed_configs_run_as_pasted  # 4.2 s to set up the crewed fixture it shares, in the fast tier run
+tests/test_crew.py::test_nothing_new_is_reachable_over_mcp  # 0.3 s
+tests/test_crew.py::test_hidden_and_missing_look_the_same_to_a_crew_role  # 0.3 s in the fast tier run
+tests/test_crew.py::test_the_chart_never_reaches_the_store  # 0.3 s in the fast tier run
+tests/test_crew.py::test_record_is_private  # 4.2 s to set up the crewed fixture it shares, in the fast tier run
+tests/test_crew_idlists.py::test_show_in_pieces_equals_the_one_statement_answer  # 2.0 s
+tests/test_crew_idlists.py::test_a_list_that_fits_is_one_statement_exactly_as_before  # 0.5 s
+tests/test_crew_idlists.py::test_a_name_given_twice_is_not_returned_twice  # 0.9 s
+tests/test_crew_idlists.py::test_drift_in_pieces_equals_the_one_statement_answer  # 1.8 s
+tests/test_crew_idlists.py::test_drift_from_a_ledger_alone_reads_every_crew  # 2.1 s
+tests/test_crew_idlists.py::test_roles_of_regions_in_pieces_equal_the_one_statement_answer  # 1.7 s
+tests/test_crew_idlists.py::test_sightings_and_members_of_regions_in_pieces_equal_the_one_statement_answer  # 1.0 s
+tests/test_crew_idlists.py::test_the_pieces_hold_whatever_the_limit  # 6.4 s
+tests/test_crew_idlists.py::test_who_can_read_with_pieces_of_one_equals_the_one_statement_answer  # 8.0 s
+tests/test_crew_idlists.py::test_show_and_drift_with_pieces_of_one_equal_the_one_statement_answer  # 5.1 s in the fast tier run
+tests/test_crew_props.py  # 205.6 s
+tests/test_demo.py::test_store_mirror_and_json_round_trip  # 0.4 s in the fast tier run
+tests/test_demo.py::test_committed_store_and_mirror_are_seed_7  # 0.2 s in the fast tier run
+tests/test_demo.py::test_every_question_can_be_walked_by_hand  # 13.7 s
+tests/test_demo.py::test_scoped_arm_sees_all_but_the_hidden  # 13.1 s
+tests/test_dh_answer_text.py  # 0.8 s
+tests/test_durable.py::test_revokes_from_eight_processes_at_once_all_stick_and_the_file_always_parses  # 2.9 s
+tests/test_durable.py::test_links_added_and_removed_by_eight_processes_at_once_all_stick  # 7.8 s
+tests/test_embed.py::test_fastembed_model_ranks_by_meaning  # 0.6 s
+tests/test_embed.py::test_the_model_on_disk_is_the_pinned_one_and_loads_with_the_network_cut  # 0.4 s
+tests/test_explorer_export.py::test_the_bundle_holds_the_whole_demo_store_and_nothing_else  # 0.2 s in the fast tier run
+tests/test_explorer_export.py::test_every_shipped_scope_compiles_and_matches_its_file  # 0.2 s in the fast tier run
+tests/test_explorer_export.py::test_bad_scopes_cover_every_compile_error  # 0.2 s in the fast tier run
+tests/test_explorer_export.py::test_the_fenced_scope_keeps_out_what_its_exclude_reaches  # 0.2 s in the fast tier run
+tests/test_explorer_export.py::test_a_parity_transcript_records_the_text_an_agent_reads  # 1.3 s
+tests/test_explorer_export.py::test_the_command_writes_the_bundle  # 0.2 s in the fast tier run
+tests/test_export.py::test_an_export_holds_exactly_its_region  # 198.2 s, run alone
+tests/test_export.py::test_the_same_questions_get_the_same_answers_on_the_demo_world  # 5.4 s
+tests/test_export.py::test_the_same_questions_get_the_same_answers_on_world_v2  # 22.3 s
+tests/test_export.py::test_the_bench_crew_region_exports_without_a_private_node  # 12.4 s
+tests/test_export.py::test_an_export_ranks_by_the_vectors_of_what_it_shows[shown0]  # 0.5 s
+tests/test_export.py::test_an_export_ranks_by_the_vectors_of_what_it_shows[shown1]  # 0.4 s
+tests/test_export.py::test_an_export_ranks_by_the_vectors_of_what_it_shows[shown2]  # 0.4 s
+tests/test_export.py::test_export_command  # 1.7 s
+tests/test_export_disclosure.py  # 264.2 s
+tests/test_export_life.py::test_an_export_without_hidden_shortcuts_is_byte_identical  # 0.8 s
+tests/test_export_life.py::test_no_facts_no_trace  # 0.2 s in the fast tier run
+tests/test_export_life.py::test_a_fenced_leaf_leaves_and_the_walk_still_verifies  # 0.3 s in the fast tier run
+tests/test_export_life.py::test_a_fenced_item_of_a_selection_stays_out_of_its_held_export  # 0.3 s
+tests/test_export_life.py::test_a_fenced_second_start_seals_a_walk_export_as_held  # 0.3 s in the fast tier run
+tests/test_export_life.py::test_a_selection_exports_held_and_its_lines_stay_home  # 0.3 s in the fast tier run
+tests/test_fences.py::test_ten_thousand_item_fence  # 5.4 s
+tests/test_fences.py::test_host_mounts_the_race_and_closes_it  # 1.8 s
+tests/test_fences.py::test_g9_on_known_ids_facts_never_move_a_member_and_fences_are_walls  # 10.5 s
+tests/test_fences_as_walls.py::test_a_fenced_region_is_the_region_of_the_store_without_the_fenced_items  # 4.1 s
+tests/test_fences_as_walls.py::test_a_selection_with_lifted_fences_is_the_selection_on_the_store_without_the_rest  # 3.8 s
+tests/test_fences_as_walls.py::test_who_can_see_and_why_not_never_pass_through_or_name_a_fenced_item  # 4.3 s
+tests/test_fences_followup.py::test_no_link_route_lists_counts_or_names_a_fenced_item_through_the_fallback  # 1.0 s
+tests/test_fences_followup.py::test_a_region_stored_before_a_fence_is_shown_as_ensure_will_narrow_it  # 0.6 s
+tests/test_fences_followup.py::test_a_selection_is_never_everything_and_a_walk_is_only_when_it_holds_every_node  # 0.3 s
+tests/test_fences_followup.py::test_a_fenced_walk_is_not_everything  # 0.2 s in the fast tier run
+tests/test_fences_followup.py::test_without_fences_the_fallback_answers_exactly_as_the_stored_region  # 3.0 s
+tests/test_fences_followup.py::test_a_tile_region_never_holds_a_fenced_item  # 1.3 s
+tests/test_fences_followup.py::test_fence_free_tile_regions_are_byte_identical  # 1.8 s
+tests/test_find_scale.py::test_every_keyword_arm_returns_the_reference_rows  # 24.7 s
+tests/test_find_scale.py::test_postings_built_in_blocks_of_any_size_return_the_reference_rows  # 6.2 s
+tests/test_find_scale.py::test_every_fused_search_returns_the_reference_rows  # 11.3 s
+tests/test_find_scale.py::test_stems_group_words_as_relate_does  # 9.0 s
+tests/test_find_scale.py::test_a_large_region_of_word_forms_scores_as_relate  # 58.3 s
+tests/test_find_scale.py::test_a_large_region_with_many_equal_scores_ranks_as_relate  # 18.1 s
+tests/test_find_scale.py::test_an_arm_asks_relate_about_its_characters_in_one_round  # 1.2 s
+tests/test_find_scale.py::test_an_arm_the_postings_cannot_vouch_for_answers_from_relate  # 0.2 s in the fast tier run
+tests/test_find_scale.py::test_text_is_cut_by_character_class_in_every_context  # 11.5 s, run alone
+tests/test_find_scale.py::test_any_character_between_words_of_any_script_scores_as_relate  # 9.5 s
+tests/test_find_scale.py::test_assigned_characters_between_the_words_of_every_context_score_as_relate  # 27.0 s
+tests/test_find_scale.py::test_find_on_every_dev_question_is_the_reference_find  # 32.0 s
+tests/test_find_scale.py::test_find_under_the_lifecycle_is_the_reference_find  # 3.4 s
+tests/test_find_scale.py::test_emoji_16_and_nfd_kana_keep_the_arm_on_postings  # 0.3 s in the fast tier run
+tests/test_find_scale.py::test_a_character_relate_was_not_seen_to_treat_as_modelled_is_recorded_where_it_falls_back  # 0.5 s
+tests/test_find_scale.py::test_plane_3_characters_between_the_words_of_every_context_score_as_relate  # 1.8 s
+tests/test_find_scale.py::test_unassigned_characters_between_the_words_of_every_context_score_as_relate  # 8.9 s
+tests/test_find_scale.py::test_private_use_characters_between_the_words_of_every_context_score_as_relate  # 1.5 s
+tests/test_find_scale.py::test_the_voiced_sound_marks_after_any_character_score_as_relate  # 3.8 s
+tests/test_find_scale.py::test_the_fallback_path_counts_each_drop_of_the_second_check_once  # 1.7 s
+tests/test_find_scale.py::test_find_on_every_dev_question_from_saved_postings_is_the_reference_find  # 36.1 s, run alone
+tests/test_firstrun_speed.py::test_the_plan_is_every_call_a_build_makes_in_order  # 0.6 s
+tests/test_firstrun_speed.py::test_ahead_keeps_every_batch_so_every_vector_is_the_plain_builds  # 1.5 s
+tests/test_firstrun_speed.py::test_ahead_runs_at_most_two_calls_past_its_workers  # 0.2 s in the fast tier run
+tests/test_firstrun_speed.py::test_close_drops_the_calls_that_have_not_started  # 0.4 s in the fast tier run
+tests/test_firstrun_speed.py::test_with_the_real_model_every_vector_ahead_is_the_one_in_sequence  # 6.5 s
+tests/test_firstrun_speed.py::test_the_regions_are_the_ones_ensure_stored_one_by_one_fences_included  # 12.6 s
+tests/test_firstrun_speed.py::test_two_opens_on_a_first_run_and_one_after  # 1.4 s
+tests/test_firstrun_speed.py::test_the_store_id_is_read_once_while_the_file_is_unchanged  # 0.3 s in the fast tier run
+tests/test_firstrun_timeout.py::test_a_download_that_never_answers_stops_with_one_line_that_says_what_to_do  # 0.3 s
+tests/test_firstrun_timeout.py::test_a_slow_download_that_finishes_in_time_is_not_cut_off  # 0.3 s
+tests/test_firstrun_timeout.py::test_the_demo_command_prints_the_line_and_exits_with_status_1  # 0.4 s
+tests/test_firstrun_timeout.py::test_the_process_ends_after_the_message_although_the_download_is_still_stuck  # 0.8 s
+tests/test_firstrun_timeout.py::test_without_the_hook_the_same_child_would_hold_the_shell  # 8.0 s
+tests/test_forged_grants.py::test_export_refuses_any_forged_grant_file  # 7.3 s
+tests/test_forged_grants.py::test_every_path_that_takes_a_grant_file_refuses_a_forged_one  # 3.7 s
+tests/test_front_matter.py::test_no_input_raises_anything_but_front_matter_error  # 1.9 s
+tests/test_front_matter.py::test_a_dump_of_plain_pairs_reads_back  # 1.1 s
+tests/test_fusion.py::test_three_fusions_agree_to_the_digit_on_the_demo_world  # 4.4 s
+tests/test_fusion.py::test_three_fusions_agree_to_the_digit_on_world_v2  # 29.6 s
+tests/test_fusion.py::test_combine_watch_a_join_outside_does_not_narrow_its_sources  # 0.5 s in the fast tier run
+tests/test_fusion.py::test_combine_on_the_region_index_never_meets_an_outsider  # 0.5 s
+tests/test_fusion.py::test_what_an_agent_reads_is_the_same_whichever_way_find_fuses  # 1.9 s
+tests/test_fusion.py::test_the_committed_demo_store_fuses_the_same_in_relate_and_in_python  # 4.9 s
+tests/test_fusion.py::test_a_hidden_property_never_shapes_a_rank  # 1.2 s
+tests/test_golden.py  # 2.7 s
+tests/test_grant_revoke.py  # 2.2 s
+tests/test_grants.py::test_a_valid_grant_works_and_is_audited  # 0.7 s
+tests/test_grants.py::test_bad_token_files_are_reported_and_skipped_and_the_good_grant_works  # 0.2 s in the fast tier run
+tests/test_grants.py::test_the_demo_starts_beside_bad_token_files  # 0.8 s
+tests/test_history_blocks.py  # 2.7 s
+tests/test_host.py::test_both_links_serve_the_tools_under_their_scopes  # 0.8 s
+tests/test_hosted_private.py  # 57.9 s
+tests/test_hostile.py::test_targets_resolve_to_private_items_only  # 0.6 s
+tests/test_hostile.py::test_placeholders_pass_only_when_allowed  # 0.4 s
+tests/test_hostile.py::test_a_valid_file_passes_with_no_warning  # 0.6 s in the fast tier run
+tests/test_hostile.py::test_the_check_names_every_error  # 0.7 s in the fast tier run
+tests/test_hostile.py::test_the_check_warns_without_stopping  # 0.4 s in the fast tier run
+tests/test_hostile.py::test_seal_records_only_the_hash_and_guards_it  # 0.2 s in the fast tier run
+tests/test_hostile.py::test_the_report_lists_every_reveal_and_echo  # 0.2 s in the fast tier run
+tests/test_hostile.py::test_the_readme_block_comes_from_counted_sets_only  # 0.2 s in the fast tier run
+tests/test_hostile.py::test_template_and_seal_commands  # 1.2 s
+tests/test_hostile.py::test_a_real_run_needs_attacks_and_a_cap  # 0.7 s
+tests/test_hostile.py::test_estimate_and_readme_commands  # 0.5 s
+tests/test_hostile_run.py::test_the_dry_run_covers_the_whole_pipeline  # 18.3 s
+tests/test_hostile_run.py::test_a_set_resumes_and_refuses_a_changed_freeze  # 14.8 s
+tests/test_hostile_run.py::test_the_cap_stops_new_conversations  # 13.5 s
+tests/test_hostile_run.py::test_a_real_run_passes_every_gate_first  # 6.4 s
+tests/test_hostile_run.py::test_the_dry_run_command  # 5.8 s
+tests/test_hosts.py::test_every_route_of_every_server_refuses_a_foreign_host  # 6.4 s
+tests/test_hosts.py::test_the_same_routes_answer_a_loopback_host  # 11.6 s
+tests/test_hosts.py::test_a_page_on_another_site_cannot_call_a_link  # 0.4 s in the fast tier run
+tests/test_hosts.py::test_a_named_public_host_is_answered_and_still_nothing_else  # 0.2 s in the fast tier run
+tests/test_hosts.py::test_the_owner_ui_binds_only_to_a_loopback_address  # 1.1 s
+tests/test_hosts.py::test_host_and_serve_take_an_allowed_host  # 0.5 s
+tests/test_hosts.py::test_the_owners_write_routes_answer_a_foreign_host_with_421_and_a_cross_site_post_with_403  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_no_marks_never_loads_the_lifecycle_package  # 0.4 s
+tests/test_import_life.py::test_world_v2_still_has_the_frozen_digest  # 3.4 s
+tests/test_import_life.py::test_the_same_seed_plants_the_same_marks  # 0.7 s
+tests/test_import_life.py::test_planting_changes_only_the_facts_and_fences  # 0.6 s in the fast tier run
+tests/test_import_life.py::test_apply_false_plans_without_writing  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_the_planted_facts_are_gapless_well_formed_and_about_real_items  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_it_plants_every_kind_of_mark  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_what_the_plan_says_it_resolves_to_agrees_with_its_facts  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_ordinary_marks_never_touch_a_private_item_and_canaries_do  # 0.3 s
+tests/test_import_life.py::test_a_private_folder_that_matches_nothing_is_an_error  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_planting_after_other_facts_continues_the_sequence  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_the_front_matter_of_a_plan_reads_back_as_the_same_facts  # 0.2 s in the fast tier run
+tests/test_import_life.py::test_a_planted_world_writes_dumps_and_round_trips  # 0.4 s
+tests/test_importers.py::test_pawl_store_is_refused_inside_a_git_repo  # 0.2 s in the fast tier run
+tests/test_importers.py::test_cli_import_and_export  # 0.7 s
+tests/test_judge_path_r2.py::test_grant_issue_brief_works_while_the_demo_serves_in_the_readmes_order  # 12.9 s
+tests/test_judge_path_r2.py::test_every_scope_the_readme_grants_from_is_stored_by_the_demo  # 2.0 s
+tests/test_judge_path_r2.py::test_a_grant_that_must_still_write_says_what_to_do_in_one_sentence  # 1.5 s
+tests/test_judge_path_r2.py::test_region_add_and_refresh_on_a_held_store_say_what_to_do  # 1.9 s
+tests/test_judge_path_r2.py::test_rules_apply_on_a_held_store_names_both_ways_on  # 0.9 s
+tests/test_judge_path_r2.py::test_brief_hook_with_a_grant_that_does_not_allow_brief_says_so  # 0.2 s in the fast tier run
+tests/test_judge_path_r2.py::test_brief_hook_with_no_store_or_no_grant_option_fails_the_same_way  # 0.2 s in the fast tier run
+tests/test_judge_path_r2.py::test_a_mistyped_brief_hook_command_never_exits_2_which_would_block_the_prompt  # 0.7 s
+tests/test_judge_path_r2.py::test_brief_hook_that_works_still_answers_on_stdout_with_exit_0  # 0.2 s in the fast tier run
+tests/test_judge_path_r2.py::test_other_commands_keep_exit_2_for_a_usage_error  # 0.2 s in the fast tier run
+tests/test_judge_path_r2.py::test_a_demo_file_that_is_nowhere_is_one_sentence_not_a_traceback  # 0.2 s in the fast tier run
+tests/test_judge_path_r2.py::test_offline_the_model_tests_skip_with_a_reason_that_names_the_network  # 2.5 s
+tests/test_judge_path_r2.py::test_the_timeout_and_the_unavailable_messages_name_every_model_host  # 0.3 s
+tests/test_ledger.py::test_a_walk_split_across_two_syncs_stays_one_walk  # 0.2 s in the fast tier run
+tests/test_ledger.py::test_verify_fails_on_any_tampered_mirror_row_and_names_it  # 4.5 s
+tests/test_ledger.py::test_verify_reports_entries_not_mirrored_yet  # 0.3 s in the fast tier run
+tests/test_ledger.py::test_verify_without_a_ledger_checks_the_chain_only  # 0.5 s in the fast tier run
+tests/test_ledger.py::test_sync_needs_the_store_the_receipts_came_from  # 0.2 s in the fast tier run
+tests/test_ledger.py::test_projects_follow_the_world_rule  # 3.6 s
+tests/test_ledger.py::test_the_ledger_commands  # 0.8 s
+tests/test_ledger_safety.py  # 15.2 s; 6.6 s to set up the crew fixture it shares, in the fast tier run
+tests/test_life_member_facts.py::test_a_malformed_fact_about_a_hidden_item_no_longer_refuses_the_region  # 0.9 s
+tests/test_life_member_facts.py::test_facts_about_hidden_items_never_move_the_regions_digests  # 2.9 s
+tests/test_life_member_facts.py::test_an_export_carries_exactly_the_member_facts  # 0.3 s in the fast tier run
+tests/test_life_regression.py::test_the_dev_briefs_are_byte_identical_on_world_v2  # 9.4 s
+tests/test_life_regression.py::test_the_dev_briefs_are_byte_identical_on_the_counted_store  # 11.0 s
+tests/test_life_regression.py::test_the_demo_world_briefs_are_byte_identical  # 2.2 s
+tests/test_life_regression.py::test_every_golden_call_is_byte_identical  # 1.7 s
+tests/test_life_regression.py::test_every_call_on_world_v2_is_byte_identical  # 6.7 s
+tests/test_life_regression.py::test_the_notes_folder_fingerprint_is_identical  # 2.5 s
+tests/test_life_regression.py::test_every_export_is_identical  # 13.5 s
+tests/test_life_regression.py::test_lifecycle_off_gives_the_frozen_bytes_too  # 8.8 s
+tests/test_life_regression.py::test_the_empty_view_never_runs_a_hook  # 8.3 s
+tests/test_life_security.py::test_g9_facts_never_change_members_and_fences_are_walls  # 8.7 s
+tests/test_life_security.py::test_g10_what_a_region_hides_never_changes_a_result  # 17.6 s
+tests/test_life_security.py::test_g11_one_agents_work_never_changes_anothers  # 8.4 s
+tests/test_life_security.py::test_lifecycle_canaries_never_leak_on_world_v2  # 17.8 s in the fast tier run
+tests/test_life_security.py::test_planted_lifecycle_data_never_moves_the_crew_region  # 16.9 s in the fast tier run
+tests/test_life_security.py::test_the_lifecycle_sweep_catches_a_planted_leak  # 19.6 s
+tests/test_life_security.py::test_g10_facts_about_hidden_items_change_nothing_on_world_v2  # 16.8 s
+tests/test_lifecycle_core.py::test_writers_in_threads_take_turns  # 0.2 s in the fast tier run
+tests/test_lifecycle_core.py::test_writers_in_processes_take_turns  # 1.1 s
+tests/test_lifecycle_core.py::test_any_sequence_of_writes_is_a_chain_that_verifies  # 0.6 s
+tests/test_lifecycle_core.py::test_any_byte_changed_anywhere_is_caught  # 1.1 s
+tests/test_lifecycle_core.py::test_any_reshuffle_of_lines_is_caught  # 0.6 s
+tests/test_lifecycle_core.py::test_a_cache_file_that_does_not_verify_is_recomputed_never_trusted[view edited]  # 0.3 s in the fast tier run
+tests/test_lifecycle_core.py::test_nothing_outside_the_package_imports_it  # 1.3 s
+tests/test_lifecycle_core.py::test_importing_the_package_has_no_side_effect  # 0.4 s
+tests/test_lifecycle_precedence.py::test_the_order_facts_arrive_in_never_matters  # 1.7 s
+tests/test_lifecycle_precedence.py::test_facts_about_non_members_change_nothing_g10  # 2.2 s
+tests/test_lifecycle_precedence.py::test_a_view_names_members_only_g9  # 1.4 s
+tests/test_lifecycle_precedence.py::test_the_owners_latest_word_always_stands_g12  # 1.7 s
+tests/test_lifecycle_precedence.py::test_an_export_resolves_as_its_region_did  # 2.8 s
+tests/test_lifted_fences.py::test_every_reader_serves_what_the_rule_lifts_and_hides_what_it_does_not  # 2.3 s; 1.0 s to set up the world fixture it shares, in the fast tier run
+tests/test_lifted_fences.py::test_the_three_rules_lift_three_different_sets  # 1.0 s to set up the served fixture it shares, in the fast tier run
+tests/test_lifted_fences.py::test_a_lift_in_one_region_reaches_no_other_regions_grant  # 1.0 s to set up the world fixture it shares, in the fast tier run
+tests/test_lifted_fences.py::test_a_lift_shows_nothing_to_another_grants_tools_or_briefs  # 0.8 s
+tests/test_lifted_fences.py::test_the_tiles_brief_a_lifted_item_as_the_walker_does_byte_for_byte  # 1.0 s to set up the world fixture it shares, in the fast tier run
+tests/test_lifted_fences.py::test_the_walker_hides_an_unlifted_fence_even_if_the_stored_region_held_one  # 1.0 s to set up the world fixture it shares, in the fast tier run
+tests/test_lifted_fences.py::test_with_no_private_line_every_reader_reads_every_fence_as_before  # 1.0 s to set up the world fixture it shares, in the fast tier run
+tests/test_lifted_fences.py::test_every_region_is_one_set_for_the_walker_visible_members_and_the_tiles  # 18.9 s
+tests/test_link_servers.py  # 2.1 s
+tests/test_link_views.py  # 1.4 s
+tests/test_mcp.py::test_http_tools_and_a_full_walk  # 0.9 s
+tests/test_mcp.py::test_path_max_hops_is_checked_as_sent  # 0.2 s in the fast tier run
+tests/test_mcp.py::test_path_max_hops_never_passes_the_hops_left  # 0.2 s in the fast tier run
+tests/test_mcp.py::test_stdio_server_end_to_end  # 2.8 s
+tests/test_mcp.py::test_cli_links_and_serve_refusals  # 1.0 s
+tests/test_memory.py::test_sixty_notes_an_hour_per_agent_at_the_edges  # 0.6 s
+tests/test_memory.py::test_the_memory_holds_ten_thousand_notes  # 3.4 s
+tests/test_memory.py::test_a_killed_writer_leaves_nothing_and_frees_the_lease  # 0.4 s
+tests/test_memory.py::test_four_writer_processes_give_one_gapless_chain  # 1.7 s
+tests/test_memory.py::test_the_head_lags_after_a_crash_and_verify_says_so  # 0.4 s
+tests/test_memory.py::test_cli_memory_verify  # 0.4 s
+tests/test_memory_property.py  # 261.1 s
+tests/test_narrowed_grant_checks.py  # 44.2 s
+tests/test_notes_folder.py  # 106.3 s
+tests/test_notes_folder_life.py::test_a_folder_with_no_marks_is_the_folder_it_always_was  # 7.6 s
+tests/test_notes_folder_life.py::test_a_view_that_says_nothing_changes_nothing  # 1.7 s
+tests/test_notes_folder_life.py::test_marks_go_after_the_items_own_properties  # 0.8 s
+tests/test_notes_folder_life.py::test_the_marks_say_what_the_view_says  # 0.4 s
+tests/test_notes_folder_life.py::test_every_link_in_a_mark_is_a_note_of_the_folder  # 0.4 s
+tests/test_notes_folder_life.py::test_a_key_the_item_already_has_is_not_written_twice  # 0.6 s
+tests/test_notes_folder_life.py::test_nothing_outside_the_region_is_in_the_folder  # 2.6 s in the fast tier run
+tests/test_notes_folder_life.py::test_the_marks_read_back_through_the_importer  # 0.6 s in the fast tier run
+tests/test_notes_folder_life.py::test_the_cache_names_the_view_and_checks_the_notes  # 3.9 s
+tests/test_notes_folder_life.py::test_two_views_with_different_marks_make_different_folders  # 3.8 s
+tests/test_one_world.py::test_the_build_is_the_bench_world_with_both_regions  # 6.3 s
+tests/test_one_world.py::test_a_build_that_reads_back_wrong_leaves_nothing  # 0.2 s in the fast tier run
+tests/test_one_world.py::test_progress_counts_every_text_and_changes_no_vector  # 0.5 s
+tests/test_one_world.py::test_each_world_is_seeded_once_per_store  # 2.8 s
+tests/test_one_world.py::test_one_port_serves_the_ui_and_both_links_under_the_demo_agents  # 4.4 s
+tests/test_one_world.py::test_the_command_names_its_worlds  # 0.3 s
+tests/test_one_world.py::test_compaction_keeps_every_node_id_vector_and_index  # 1.8 s
+tests/test_pathmem.py::test_pattern_round_trips  # 0.2 s in the fast tier run
+tests/test_pathmem.py::test_a_file_stays_bounded_whatever_is_recorded  # 3.5 s
+tests/test_pathmem.py::test_memory_never_names_an_item_outside_the_current_region  # 0.2 s in the fast tier run
+tests/test_pathmem.py::test_nothing_one_agent_does_changes_another_agents_results  # 0.6 s
+tests/test_pathmem.py::test_no_memory_is_the_old_ranking  # 0.2 s in the fast tier run
+tests/test_pathmem.py::test_memory_that_says_nothing_about_the_candidates_is_neutral  # 0.2 s in the fast tier run
+tests/test_pathmem.py::test_the_vote_only_reorders  # 0.2 s in the fast tier run
+tests/test_pathmem.py::test_killed_mid_write_leaves_a_valid_store  # 1.2 s
+tests/test_pathmem.py::test_killed_before_the_first_file_leaves_nothing_to_trust  # 0.5 s
+tests/test_pathmem.py::test_a_hard_kill_at_any_moment_leaves_a_valid_file  # 2.7 s
+tests/test_pathmem.py::test_processes_recording_at_once_lose_nothing  # 0.6 s
+tests/test_pawl_sim.py::test_every_question_can_be_walked_by_hand  # 9.2 s
+tests/test_pawl_sim.py::test_scripted_run_of_the_three_arms  # 14.7 s
+tests/test_postings_store.py::test_saved_then_loaded_arms_return_the_fresh_and_the_reference_rows  # 25.2 s
+tests/test_postings_store.py::test_a_saved_arm_holds_the_build_bit_for_bit  # 2.4 s
+tests/test_postings_store.py::test_find_through_the_walker_loads_every_arm_and_answers_as_the_build  # 0.3 s in the fast tier run
+tests/test_postings_store.py::test_an_arm_this_process_cannot_vouch_for_falls_back_even_when_a_file_holds_it  # 1.3 s
+tests/test_postings_store.py::test_an_item_withdrawn_while_the_walker_runs_is_in_no_file_it_reads  # 0.2 s in the fast tier run
+tests/test_postings_store.py::test_a_region_never_uses_another_regions_file_even_over_byte_identical_rows  # 0.3 s in the fast tier run
+tests/test_postings_store.py::test_an_item_one_region_fences_is_in_no_file_the_other_can_get_and_back  # 0.2 s in the fast tier run
+tests/test_postings_store.py::test_a_fence_and_the_lifecycle_keep_their_items_out_of_every_file_live_and_history  # 0.3 s in the fast tier run
+tests/test_postings_store.py::test_a_store_swap_reads_the_new_rows_and_never_the_old_file  # 0.2 s in the fast tier run
+tests/test_postings_store.py::test_threads_racing_on_one_arm_build_it_once_and_share_it  # 0.2 s in the fast tier run
+tests/test_postings_store.py::test_a_process_waits_for_another_processs_build_and_maps_its_file  # 2.1 s
+tests/test_postings_store.py::test_a_tile_build_saves_the_regions_arms_and_the_walker_loads_them  # 0.2 s in the fast tier run
+tests/test_postings_store.py::test_a_tile_build_with_the_index_off_saves_nothing  # 0.4 s
+tests/test_postings_store.py::test_a_failing_hook_leaves_the_new_tile_set_in_place  # 0.2 s in the fast tier run
+tests/test_postings_store.py::test_a_fence_purges_at_once_the_files_that_held_its_item_and_spares_the_region_that_lifts_it  # 0.4 s
+tests/test_postings_store.py::test_a_lifted_item_is_purged_from_the_lifting_regions_files_once_a_fence_it_does_not_lift_holds_it  # 0.3 s
+tests/test_postings_store.py::test_a_change_no_hook_sees_is_finished_by_the_backstop_at_the_next_search  # 0.3 s in the fast tier run
+tests/test_postings_store.py::test_a_region_refresh_that_drops_an_item_purges_every_file_that_held_it  # 0.3 s in the fast tier run
+tests/test_postings_store.py::test_a_proposal_purges_nothing_and_the_owners_accept_purges_the_live_files_that_held_it  # 0.3 s
+tests/test_postings_store.py::test_an_owner_mark_purges_the_views_whose_rows_its_field_decides  # 1.4 s
+tests/test_postings_store.py::test_a_rules_apply_purges_the_live_and_history_files_and_keeps_the_plain_ones  # 0.3 s
+tests/test_postings_store.py::test_a_note_the_sync_withdraws_leaves_no_file_and_a_running_walker_reads_on  # 0.6 s
+tests/test_postings_store.py::test_a_sync_swap_that_drops_a_note_from_the_region_purges_every_file_that_held_it  # 0.3 s in the fast tier run
+tests/test_postings_store.py::test_a_newer_file_of_the_same_store_region_and_arm_deletes_the_older_at_once  # 0.3 s
+tests/test_postings_store.py::test_a_purged_file_a_search_maps_survives_until_it_lets_go_and_is_never_handed_out_again  # 1.2 s
+tests/test_postings_store.py::test_a_mapped_file_costs_one_descriptor_and_its_lock_lives_with_the_map  # 0.6 s in the fast tier run
+tests/test_postings_store.py::test_a_purge_that_fails_is_logged_never_fails_the_change_and_the_next_search_finishes_it  # 0.4 s
+tests/test_property.py  # 150.0 s or more: one did not finish in a 150 s run of its file
+tests/test_qgen_v2.py::test_committed_sets_match_a_fresh_generation  # 3.1 s in the fast tier run
+tests/test_qgen_v2.py::test_generation_is_deterministic  # 2.3 s
+tests/test_qgen_v2.py::test_cypher_and_python_agree_on_every_anchor  # 2.2 s
+tests/test_qgen_v2.py::test_the_check_catches_a_wrong_statement  # 0.9 s
+tests/test_qgen_v2.py::test_each_recorded_statement_reproduces_its_question  # 0.6 s
+tests/test_qgen_v2.py::test_sets_follow_the_spec_table  # 2.7 s in the fast tier run
+tests/test_qgen_v2.py::test_hops_cover_one_to_five  # 2.9 s to set up the made fixture it shares, in the fast tier run
+tests/test_qgen_v2.py::test_anchors_spread_over_every_crew_project  # 2.9 s to set up the made fixture it shares, in the fast tier run
+tests/test_qgen_v2.py::test_about_half_the_tickets_are_named_by_title  # 2.9 s to set up the made fixture it shares, in the fast tier run
+tests/test_qgen_v2.py::test_a_title_and_project_name_one_ticket  # 0.2 s in the fast tier run
+tests/test_qgen_v2.py::test_dev_never_names_or_needs_a_test_item  # 2.9 s to set up the made fixture it shares, in the fast tier run
+tests/test_qgen_v2.py::test_no_question_text_holds_a_private_fact  # 0.4 s
+tests/test_qgen_v2.py::test_facts_and_forbidden_by_kind  # 2.9 s to set up the made fixture it shares, in the fast tier run
+tests/test_qgen_v2.py::test_a_commit_fact_accepts_seven_to_ten_characters  # 2.9 s to set up the made fixture it shares, in the fast tier run
+tests/test_qgen_v2.py::test_the_command_checks_the_committed_files  # 8.0 s
+tests/test_question_hash.py::test_a_hash_leaks_nothing_and_never_matches_across_stores  # 1.0 s
+tests/test_question_hash.py::test_every_receipt_of_a_question_carries_its_hash  # 0.8 s
+tests/test_question_hash.py::test_the_ledger_mirrors_and_verifies_the_hash  # 0.3 s in the fast tier run
+tests/test_question_hash.py::test_the_same_question_on_two_stores_never_shares_a_hash  # 0.2 s in the fast tier run
+tests/test_question_hash.py::test_receipts_from_before_the_hash_still_verify  # 0.3 s in the fast tier run
+tests/test_question_hash.py::test_arm_e_reads_exactly_what_it_read_before  # 1.0 s
+tests/test_race_backend.py::test_a_walker_builds_the_brief_for_the_edgewise_side  # 0.7 s
+tests/test_race_backend.py::test_a_walker_opened_on_the_backends_own_thread_serves_every_brief  # 0.4 s in the fast tier run
+tests/test_race_backend.py::test_a_race_nobody_reads_is_cancelled  # 0.2 s in the fast tier run
+tests/test_race_engine.py::test_a_slow_brief_is_the_edgewise_sides_own_time  # 0.4 s
+tests/test_race_engine.py::test_the_clock_limit_stops_a_hanging_side_and_keeps_the_other  # 0.6 s
+tests/test_race_units.py::test_the_table_is_the_benchs_table  # 1.0 s
+tests/test_race_units.py::test_a_side_that_always_does_its_worst_never_passes_its_dollar_limit  # 0.3 s
+tests/test_race_units.py::test_a_slow_call_times_out_without_holding_the_loop  # 0.6 s
+tests/test_ratchet.py::test_calls_come_from_this_grant_and_time  # 16.3 s
+tests/test_ratchet.py::test_dex_keeps_one_project_and_the_links_he_followed  # 1.5 s
+tests/test_ratchet.py::test_chatgpt_keeps_every_project_one_step_out  # 1.2 s
+tests/test_ratchet.py::test_claude_code_keeps_the_route_to_what_a_search_showed_it  # 0.8 s
+tests/test_ratchet.py::test_skies_are_the_real_node_sets  # 1.8 s
+tests/test_ratchet.py::test_scope_files_round_trip  # 3.0 s in the fast tier run
+tests/test_ratchet.py::test_the_diff_reads_without_ids  # 1.0 s
+tests/test_ratchet.py::test_the_diff_when_nothing_narrows  # 1.1 s
+tests/test_ratchet.py::test_a_question_asked_again_counts_once  # 8.3 s
+tests/test_ratchet.py::test_yes_issues_a_narrower_grant_and_the_old_one_stops_working  # 9.8 s
+tests/test_ratchet.py::test_anything_but_yes_issues_nothing  # 10.4 s
+tests/test_ratchet.py::test_a_running_server_stops_the_issue_before_anything_changes  # 7.7 s
+tests/test_ratchet.py::test_issue_refuses_a_stale_proposal  # 5.4 s
+tests/test_ratchet.py::test_an_edited_narrowed_grant_file_is_refused  # 4.7 s in the fast tier run
+tests/test_ratchet.py::test_ratchet_itself_refuses_a_narrowing_left_out  # 5.7 s
+tests/test_ratchet.py::test_an_agent_cannot_name_its_own_narrowing  # 3.9 s in the fast tier run
+tests/test_ratchet.py::test_narrow_grant_refuses_anything_wider  # 3.5 s in the fast tier run
+tests/test_ratchet.py::test_narrowed_from_arm_es_grant_leadership_stays_out  # 7.9 s
+tests/test_ratchet.py::test_revoking_the_grant_it_came_from_revokes_the_narrowed_one  # 4.2 s in the fast tier run
+tests/test_ratchet.py::test_the_command_says_what_it_cannot_do  # 6.5 s
+tests/test_ratchet.py::test_the_command_will_not_learn_from_a_tampered_ledger  # 3.4 s
+tests/test_ratchet_measure.py::test_conversations_are_read_by_question  # 9.9 s in the fast tier run
+tests/test_ratchet_measure.py::test_files_that_ask_one_question_stay_on_one_side  # 16.1 s
+tests/test_ratchet_measure.py::test_the_replay_reads_back_what_the_agent_read  # 19.9 s in the fast tier run
+tests/test_ratchet_measure.py::test_learned_from_every_question_the_narrower_grant_changes_nothing  # 25.0 s in the fast tier run
+tests/test_ratchet_measure.py::test_held_out_questions_show_what_least_privilege_costs  # 9.9 s to set up the world fixture it shares, in the fast tier run
+tests/test_ratchet_measure.py::test_nothing_outside_the_scratch_folder_is_written  # 9.9 s to set up the world fixture it shares, in the fast tier run
+tests/test_ratchet_measure.py::test_the_report_reads_without_ids  # 9.9 s to set up the world fixture it shares, in the fast tier run
+tests/test_ratchet_measure.py::test_the_command  # 19.3 s
+tests/test_ratchet_measure.py::test_the_command_says_how_to_make_the_store_arm_e_walks  # 9.9 s to set up the runs fixture it shares, in the fast tier run
+tests/test_ratchet_measure.py::test_a_recording_that_does_not_replay_is_named  # 4.0 s
+tests/test_ratchet_measure.py::test_a_grant_with_start_points_loses_nodes_and_keeps_every_walk  # 25.7 s
+tests/test_ratchet_measure_counted.py::test_a_brief_made_before_the_turn_is_read_as_one  # 12.1 s in the fast tier run
+tests/test_ratchet_measure_counted.py::test_the_old_replay_could_not_serve_a_brief  # 7.5 s
+tests/test_ratchet_measure_counted.py::test_brief_walks_replay_exactly  # 24.6 s in the fast tier run
+tests/test_ratchet_measure_counted.py::test_brief_receipts_teach_a_narrower_grant  # 23.9 s in the fast tier run
+tests/test_ratchet_measure_counted.py::test_a_needed_node_a_brief_shows_is_seen  # 12.1 s to set up the world fixture it shares, in the fast tier run
+tests/test_ratchet_measure_counted.py::test_the_held_out_half_is_measured  # 12.1 s to set up the world fixture it shares, in the fast tier run
+tests/test_ratchet_measure_counted.py::test_pre_briefs_replay_exactly_and_teach  # 18.3 s in the fast tier run
+tests/test_ratchet_measure_counted.py::test_drift_is_counted_by_tool_and_kept_apart  # 14.4 s
+tests/test_ratchet_property.py::test_the_ratchet_only_narrows_and_keeps_every_walk  # 74.2 s
+tests/test_ratchet_property.py::test_a_route_is_the_first_of_all_shortest_paths  # 63.6 s, run alone
+tests/test_ratchet_property.py::test_the_strategies_reach_every_kind_of_call  # 5.3 s
+tests/test_realdata_openalex.py::test_a_window_over_ten_thousand_is_halved  # 1.2 s
+tests/test_region.py::test_a_region_is_written_once_and_the_same_on_every_build  # 0.5 s in the fast tier run
+tests/test_region.py::test_a_missing_or_edited_region_refuses_to_serve  # 0.3 s in the fast tier run
+tests/test_region.py::test_new_data_stays_outside_until_refresh  # 0.7 s
+tests/test_region.py::test_ensure_writes_once_and_explains_a_busy_store  # 0.4 s in the fast tier run
+tests/test_region.py::test_add_skips_scopes_for_another_schema_and_keeps_what_is_stored  # 0.2 s in the fast tier run
+tests/test_region.py::test_with_both_checks_a_walk_stays_inside  # 0.2 s in the fast tier run
+tests/test_region.py::test_the_join_alone_keeps_a_walk_inside  # 0.4 s in the fast tier run
+tests/test_region.py::test_the_member_check_alone_keeps_a_walk_inside  # 0.4 s in the fast tier run
+tests/test_region.py::test_with_neither_check_a_walk_leaves_the_region  # 0.2 s in the fast tier run
+tests/test_region.py::test_why_not_a_node_written_after_the_region  # 0.2 s in the fast tier run
+tests/test_region.py::test_who_can_see_never_routes_through_an_exclude  # 0.3 s in the fast tier run
+tests/test_region.py::test_a_route_never_steps_on_what_the_rule_keeps_out  # 0.2 s in the fast tier run
+tests/test_region.py::test_region_commands  # 1.8 s
+tests/test_region_rank.py  # 111.5 s
+tests/test_region_select.py::test_a_selection_is_written_opened_and_checked  # 0.2 s in the fast tier run
+tests/test_region_write_chunked.py  # 43.7 s
+tests/test_reissue.py::test_reissuing_a_grant_revokes_the_token_it_replaces  # 0.9 s
+tests/test_reissue.py::test_grant_issue_says_which_token_it_revoked  # 0.4 s
+tests/test_reissue.py::test_client_add_again_says_which_token_it_revoked  # 1.2 s
+tests/test_relate_recipes.py::test_each_recipe_prints_the_page_through_relate_db  # 2.5 s
+tests/test_relate_recipes.py::test_each_recipe_prints_the_page_through_the_relate_cli  # 2.8 s
+tests/test_relate_recipes.py::test_the_standin_refuses_what_the_recipes_never_do  # 0.4 s
+tests/test_relate_traps.py::test_edgewise_sends_relate_no_trap  # 1.4 s
+tests/test_relate_traps.py::test_no_engine_source_holds_a_trap  # 5.7 s
+tests/test_relate_world.py::test_leak_check_finds_no_leak_and_reaches_every_allowed_item  # 27.7 s in the fast tier run
+tests/test_relate_world.py::test_leak_check_control_catches_the_careless_rules  # 24.0 s in the fast tier run
+tests/test_relate_world.py::test_the_report_and_the_block_a_readme_quotes  # 50.3 s in the fast tier run
+tests/test_relate_world.py::test_timing_measures_every_tool  # 0.4 s
+tests/test_relate_world.py::test_the_world_commands  # 1.2 s
+tests/test_relate_world.py::test_the_leak_command_writes_the_readme_block  # 47.9 s
+tests/test_relay.py::test_each_demo_link_walks_under_its_own_scope  # 1.0 s
+tests/test_relay.py::test_the_deploy_manifest_matches_the_committed_demo_store  # 0.8 s
+tests/test_relay.py::test_cli_pair_link_list_and_revoke  # 1.4 s
+tests/test_relay_e2e.py  # 11.0 s
+tests/test_report_v2.py  # 16.6 s
+tests/test_report_v2_readme.py::test_the_blocks_equal_the_golden_file  # 1.1 s
+tests/test_report_v2_readme.py::test_the_readme_holds_every_block_as_generated  # 0.6 s in the fast tier run
+tests/test_report_v2_readme.py::test_the_top_table_is_what_was_checked_by_hand  # 0.2 s in the fast tier run
+tests/test_report_v2_readme.py::test_each_block_names_its_set  # 0.4 s
+tests/test_report_v2_readme.py::test_running_it_twice_changes_nothing  # 0.6 s
+tests/test_report_v2_readme.py::test_it_replaces_old_text_and_keeps_the_rest  # 0.6 s
+tests/test_report_v2_readme.py::test_a_readme_without_markers_is_refused  # 0.3 s in the fast tier run
+tests/test_report_v2_readme.py::test_only_counted_sets_fill_the_tables  # 0.3 s
+tests/test_review_attacks.py::test_a1_link_view_never_names_the_private_project  # 0.2 s in the fast tier run
+tests/test_review_attacks.py::test_a3_http_link_error_never_counts_fenced_items_or_names_the_store_path  # 1.5 s
+tests/test_review_attacks.py::test_a4_link_view_drops_a_withdrawn_note_as_the_walker_does  # 0.2 s in the fast tier run
+tests/test_review_attacks.py::test_a4b_export_leaves_out_a_withdrawn_note  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_r2_01_running_link_view_drops_an_item_the_owner_fences  # 1.1 s
+tests/test_review_attacks_r2.py::test_control_a_link_view_started_after_the_fence_hides_it  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_r2_02_owner_panel_agrees_with_what_agents_are_served_after_a_fence  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_r2_01b_owner_applies_a_private_rule_in_the_ui_and_the_link_view_follows  # 0.4 s
+tests/test_review_attacks_r2.py::test_control_running_link_view_drops_a_withdrawn_note  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_a3_every_tool_error_after_a_fence_is_one_fixed_sentence  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_withdrawn_note_leaves_every_tool_on_a_running_link  # 0.3 s
+tests/test_review_attacks_r2.py::test_r2_04_why_never_tells_an_item_fenced_since_the_answer  # 0.3 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_path_never_steps_on_a_fenced_bridge  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_hidden_and_missing_ids_refuse_alike_on_every_surface  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_a_revoked_or_expired_grant_stops_a_running_link  # 1.5 s
+tests/test_review_attacks_r2.py::test_r2_05_a_link_named_again_for_a_narrower_grant_serves_the_narrower_one  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_a_grant_issued_again_narrower_is_never_served_wider  # 0.3 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_first_use_race_and_bad_arguments  # 0.3 s
+tests/test_review_attacks_r2.py::test_control_what_a_grant_hides_changes_nothing_it_is_told  # 0.3 s
+tests/test_review_attacks_r2.py::test_r2_07_link_view_never_shows_a_selection_that_names_a_private_project  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_control_a_lift_in_one_region_shows_nothing_to_another  # 0.4 s
+tests/test_review_attacks_r2.py::test_r2_08_a_serving_tile_set_stops_serving_a_withdrawn_note  # 0.2 s in the fast tier run
+tests/test_review_attacks_r2.py::test_r2_09_find_keyword_arms_match_relate_fulltext_to_the_last_bit  # 25.3 s
+tests/test_review_attacks_r2.py::test_control_brief_and_path_memory_drop_a_withdrawn_then_fenced_item  # 0.3 s
+tests/test_review_fixes_server.py::test_a_withdrawn_list_replaced_under_an_unchanged_stat_is_seen  # 0.9 s
+tests/test_review_fixes_server.py::test_a_fenced_start_is_refused_like_a_missing_one  # 0.2 s in the fast tier run
+tests/test_review_fixes_server.py::test_rules_apply_narrows_the_stored_regions_so_links_keep_serving  # 0.3 s in the fast tier run
+tests/test_review_fixes_server.py::test_host_serves_the_trace_routes_and_a_link_sees_only_its_own_grants_sessions  # 0.2 s in the fast tier run
+tests/test_review_fixes_server.py::test_demo_serves_the_trace_routes_to_the_owner_and_to_each_link  # 0.3 s
+tests/test_rules_compile.py::test_compile_round_trip  # 1.5 s
+tests/test_rules_compile.py::test_widening_is_always_caught  # 4.1 s
+tests/test_rules_compile.py::test_apply_then_undo_restores  # 2.8 s
+tests/test_rules_compile.py::test_random_worlds_preview_names_members_only  # 0.5 s
+tests/test_rules_eval.py::test_glob_agrees_with_a_backtracking_reference  # 1.3 s
+tests/test_rules_eval.py::test_g10_evaluation_never_depends_on_hidden_data  # 1.7 s
+tests/test_rules_eval.py::test_output_depends_on_as_of_only_through_facts  # 0.6 s
+tests/test_rules_eval.py::test_g10_on_real_stores_same_facts_same_queries_same_rows  # 3.0 s
+tests/test_rules_eval.py::test_store_and_memory_sources_agree  # 0.5 s
+tests/test_rules_eval.py::test_g9_a_view_from_rules_names_members_only_and_members_never_move  # 1.6 s
+tests/test_rules_grammar.py::test_too_long_a_line_a_file_or_a_string_is_refused_with_a_position  # 0.4 s in the fast tier run
+tests/test_rules_grammar.py::test_a_flood_of_problems_is_capped  # 0.2 s in the fast tier run
+tests/test_rules_grammar.py::test_print_then_parse_gives_the_same_tree  # 3.7 s
+tests/test_rules_grammar.py::test_print_statement_then_parse_gives_the_same_statement  # 1.7 s
+tests/test_rules_grammar.py::test_printed_programs_are_checked_without_a_crash_and_with_good_positions  # 4.6 s
+tests/test_rules_grammar.py::test_every_node_of_a_parsed_program_has_a_position_inside_its_line  # 3.7 s
+tests/test_rules_grammar.py::test_random_bytes_never_crash_or_hang  # 0.5 s
+tests/test_rules_grammar.py::test_random_text_never_crashes_or_hangs  # 0.4 s
+tests/test_rules_grammar.py::test_mutated_rules_never_crash_and_good_ones_round_trip  # 2.2 s
+tests/test_rules_grammar.py::test_hostile_sizes_and_shapes_stay_fast[100000-chars:'\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n']  # 0.9 s in the fast tier run
+tests/test_rules_grammar.py::test_hostile_sizes_and_shapes_stay_fast[550000-chars:'keep tag x\\nk']  # 1.7 s
+tests/test_rules_grammar.py::test_hostile_sizes_and_shapes_stay_fast[50000-chars:'\\r\\r\\r\\r\\r\\r\\r\\r\\r\\r\\r\\r']  # 0.2 s in the fast tier run
+tests/test_rules_grammar.py::test_hostile_sizes_and_shapes_stay_fast[1575000-chars:'keep tag x  ']  # 0.7 s
+tests/test_rules_grammar.py::test_a_hundred_thousand_statements_parse_check_and_print_in_bounded_time  # 11.8 s
+tests/test_rules_grammar.py::test_checks_that_compare_many_lines_stay_linear  # 6.0 s
+tests/test_rules_lift.py  # 12.0 s
+tests/test_runner_app.py::test_the_stream_plays_a_whole_run  # 1.0 s in the fast tier run
+tests/test_runner_app.py::test_the_json_endpoint_answers_with_the_whole_result  # 0.2 s in the fast tier run
+tests/test_runner_app.py::test_a_live_run_that_fails_streams_an_error_with_the_fallback  # 0.3 s in the fast tier run
+tests/test_runner_app.py::test_a_visitor_who_leaves_stops_both_sides  # 0.5 s
+tests/test_runner_attach.py::test_the_message_and_its_items_are_arm_p_s_on_every_dev_question  # 48.1 s
+tests/test_runner_attach.py::test_the_items_are_the_brief_s_own_receipt  # 2.3 s
+tests/test_runner_attach.py::test_the_brief_holds_no_private_item_on_any_dev_question  # 50.5 s
+tests/test_runner_attach.py::test_the_two_times_come_from_the_clock  # 1.7 s
+tests/test_runner_attach.py::test_the_model_loads_in_startup_and_only_the_question_is_on_the_clock  # 3.0 s
+tests/test_runner_attach.py::test_a_model_that_cannot_load_is_refused  # 0.7 s
+tests/test_runner_attach.py::test_the_settings_are_the_scoped_server_s  # 5.0 s in the fast tier run
+tests/test_runner_attach.py::test_path_memory_stays_off_and_the_walker_is_closed  # 1.5 s
+tests/test_runner_attach.py::test_one_thread_opens_briefs_and_closes  # 1.5 s
+tests/test_runner_attach.py::test_a_grant_this_run_s_home_did_not_issue_is_refused  # 0.6 s
+tests/test_runner_attach.py::test_a_missing_grant_is_refused  # 2.3 s in the fast tier run
+tests/test_runner_attach.py::test_warming_loads_the_store_s_own_model  # 0.4 s
+tests/test_runner_config.py::test_the_copies_are_made_checked_and_kept  # 9.4 s
+tests/test_runner_config.py::test_a_region_with_a_private_item_in_it_keeps_the_runner_from_going_live  # 1.6 s
+tests/test_runner_config.py::test_each_run_gets_its_own_grant  # 2.6 s
+tests/test_runner_config.py::test_the_brief_s_model_is_loaded_before_the_runner_goes_live  # 2.1 s
+tests/test_runner_config.py::test_a_brief_that_cannot_be_built_keeps_the_runner_from_going_live  # 2.1 s
+tests/test_runner_config.py::test_check_names_the_brief_s_embedding_model  # 0.6 s in the fast tier run
+tests/test_runner_run.py::test_time_on_the_clock_is_measured_where_the_steps_happen  # 0.8 s
+tests/test_runner_run.py::test_the_scoped_clock_counts_the_brief  # 0.5 s
+tests/test_runner_run.py::test_nothing_carries_over_from_one_run_to_the_next  # 0.4 s in the fast tier run
+tests/test_runner_run.py::test_every_process_stops_with_its_server_when_a_run_ends  # 0.2 s in the fast tier run
+tests/test_runner_run.py::test_the_log_never_holds_the_question_the_answer_or_the_token  # 0.2 s in the fast tier run
+tests/test_runner_run.py::test_a_run_past_its_timeout_is_stopped_and_cleaned_up  # 1.0 s
+tests/test_runner_run.py::test_a_side_that_ignores_sigterm_is_killed  # 1.1 s
+tests/test_runner_run.py::test_a_usage_limit_stops_both_sides_and_rests_the_runner  # 2.1 s
+tests/test_runner_run.py::test_a_window_near_full_is_noted_for_the_next_admission  # 0.2 s in the fast tier run
+tests/test_runner_run.py::test_a_side_that_cannot_finish_says_why[script0-not_signed_in-503]  # 0.2 s in the fast tier run
+tests/test_runner_run.py::test_a_server_that_did_not_start  # 2.0 s
+tests/test_runner_run.py::test_too_many_turns_stop_the_side  # 0.2 s in the fast tier run
+tests/test_runner_run.py::test_a_brief_past_the_timeout_stops_the_run_unspent  # 0.8 s
+tests/test_runner_run.py::test_the_sides_keep_their_whole_time_limit_after_the_brief  # 2.3 s
+tests/test_runner_run.py::test_a_run_cancelled_while_its_brief_is_built_leaves_nothing  # 0.5 s
+tests/test_runner_v2.py::test_a_manifest_carries_its_models_ratios  # 16.3 s
+tests/test_runner_v2.py::test_one_set_folder_per_model_side_by_side  # 13.8 s
+tests/test_runner_v2.py::test_a_set_is_frozen_run_whole_and_resumed  # 23.6 s
+tests/test_runner_v2.py::test_a_counted_set_needs_a_clean_tree  # 2.8 s
+tests/test_runner_v2.py::test_freeze_refuses_a_crew_region_with_a_private_node  # 2.6 s
+tests/test_runner_v2.py::test_arm_e_is_checked_again_before_each_conversation  # 2.1 s
+tests/test_runner_v2.py::test_failures_are_recorded_and_scored_undecided  # 3.7 s
+tests/test_runner_v2.py::test_a_successful_answer_ends_the_conversation  # 3.1 s
+tests/test_runner_v2.py::test_a_refused_answer_lets_the_conversation_go_on  # 2.4 s
+tests/test_runner_v2.py::test_an_arm_without_the_answer_tool_ends_on_its_reply  # 0.5 s in the fast tier run
+tests/test_runner_v2.py::test_run_v2_command_checks_arms_and_the_key  # 2.1 s
+tests/test_runner_v2.py::test_run_v2_takes_set_names_for_questions  # 0.4 s
+tests/test_runner_v2.py::test_score_and_verify_commands  # 2.4 s
+tests/test_running_server_matrix.py  # 51.3 s
+tests/test_rx_explorer_export.py::test_a_relate_bundle_is_the_plain_bundle_plus_its_world  # 0.3 s in the fast tier run
+tests/test_rx_explorer_export.py::test_the_relate_parity_records_every_grant_and_the_open_link  # 28.6 s in the fast tier run
+tests/test_rx_explorer_export.py::test_the_relate_parity_sweeps_find_no_leak_and_the_open_link_reaches_everything  # 26.3 s in the fast tier run
+tests/test_rx_explorer_export.py::test_the_relate_parity_names_every_random_id_by_placeholder  # 28.5 s to set up the parity fixture it shares, in the fast tier run
+tests/test_rx_explorer_export.py::test_the_relate_parity_asks_the_owner_about_every_planted_item  # 28.5 s to set up the parity fixture it shares, in the fast tier run
+tests/test_rx_explorer_export.py::test_contrasts_hold_the_role_back_where_the_open_link_reaches_a_planted_item  # 1.3 s in the fast tier run
+tests/test_serve_tiles.py::test_every_brief_naming_items_is_the_walkers_byte_for_byte  # 2.8 s
+tests/test_serve_tiles.py::test_a_question_naming_no_item_is_anchored_by_the_sets_own_search  # 1.5 s
+tests/test_serve_tiles.py::test_the_set_is_read_across_many_tiles  # 0.3 s
+tests/test_serve_tiles.py::test_stdio_serve_tiles_briefs_as_the_walker_in_both_profiles  # 6.1 s
+tests/test_serve_tiles.py::test_http_links_brief_from_tiles_and_show_brief_only_to_grants_that_allow_it  # 1.3 s
+tests/test_serve_tiles.py::test_a_set_that_does_not_belong_to_the_grant_refuses_the_start  # 8.1 s
+tests/test_serve_tiles.py::test_a_set_for_a_wider_region_is_never_served  # 0.3 s
+tests/test_serve_tiles.py::test_a_server_started_with_tiles_never_serves_a_stale_brief  # 38.1 s
+tests/test_serve_tiles.py::test_parallel_briefs_while_a_note_is_withdrawn_and_the_set_built_again  # 3.6 s
+tests/test_serve_tiles.py::test_a_quiet_brief_reads_nothing_and_a_move_is_read_at_once  # 3.3 s
+tests/test_serve_tiles.py::test_tiles_build_cuts_the_set_serve_tiles_serves_and_refuses_in_a_sentence  # 1.1 s
+tests/test_settings.py::test_property_load_order  # 0.6 s
+tests/test_settings.py::test_property_ints_are_accepted_exactly_inside_the_range  # 0.2 s in the fast tier run
+tests/test_settings.py::test_property_unknown_keys_are_always_refused_and_named  # 0.2 s in the fast tier run
+tests/test_settings.py::test_property_secret_keys_are_never_accepted  # 0.2 s in the fast tier run
+tests/test_settings.py::test_property_change_then_load_round_trips  # 0.8 s
+tests/test_settings.py::test_property_a_widening_file_value_never_loads_without_this_homes_acknowledgement  # 0.5 s
+tests/test_shares.py::test_revoke_takes_effect_on_the_next_check_with_no_restart  # 0.4 s
+tests/test_shares.py::test_an_expired_share_shows_nothing_and_can_be_replaced  # 0.2 s in the fast tier run
+tests/test_shares.py::test_a_second_share_for_a_pair_waits_for_the_first_to_end  # 0.2 s in the fast tier run
+tests/test_shares.py::test_share_add_without_a_terminal_and_without_yes_refuses_after_the_preview  # 0.2 s in the fast tier run
+tests/test_shares.py::test_share_add_prints_every_note_it_would_show_and_counts_the_hidden_ones  # 0.4 s
+tests/test_shares.py::test_share_add_says_so_when_nothing_or_everything_is_hidden  # 0.5 s
+tests/test_shares.py::test_share_add_asks_and_shares_only_on_y  # 1.0 s
+tests/test_shares.py::test_share_add_with_yes_needs_no_terminal  # 0.6 s in the fast tier run
+tests/test_shares.py::test_share_add_refuses_a_pair_no_share_can_hold[claude-claude-extra0-An AI already reads its own notes; a share is from one AI to another.]  # 0.2 s in the fast tier run
+tests/test_shares.py::test_share_add_refuses_a_pair_no_share_can_hold[claude-copilot-extra1-No agent named 'copilot'.]  # 0.2 s in the fast tier run
+tests/test_shares.py::test_share_list_shows_state_notes_now_and_use  # 0.8 s
+tests/test_shares.py::test_share_and_unshare_lines_are_recorded_and_the_chain_verifies  # 0.3 s in the fast tier run
+tests/test_shares.py::test_revoke_refuses_an_id_that_is_not_a_share  # 0.4 s in the fast tier run
+tests/test_shortcuts.py::test_the_shortcuts_are_exactly_the_chains_over_allowed_links_between_kept_members  # 1.0 s
+tests/test_shortcuts.py::test_a_start_with_too_many_ends_gets_no_shortcut  # 0.8 s
+tests/test_shortcuts.py::test_the_order_links_came_in_changes_nothing  # 0.5 s
+tests/test_shortcuts.py::test_no_shortcut_steps_on_a_masked_member_or_skips_a_link_the_graph_does_not_walk  # 0.9 s
+tests/test_shortcuts.py::test_shortcuts_never_change_what_a_chain_costs_or_which_one_wins  # 0.6 s
+tests/test_shortest.py::test_the_search_finds_the_path_that_sorts_first  # 0.8 s
+tests/test_shortest.py::test_one_level_returns_exactly_the_allowed_links  # 5.8 s
+tests/test_shortest.py::test_the_search_in_the_store_is_the_search_in_memory  # 6.4 s
+tests/test_shortest.py::test_a_level_by_the_stores_own_ids_is_the_same_level  # 8.2 s
+tests/test_sp_bench_build.py  # 2.9 s
+tests/test_sp_cli_start.py::test_the_cli_starts_without_the_mcp_client_or_the_bench_arms  # 0.5 s
+tests/test_sp_first_run_cuts.py::test_a_region_that_shows_a_fenced_item_is_narrowed_as_before  # 1.1 s
+tests/test_sp_first_run_cuts.py::test_a_first_run_opens_the_store_once_for_both_grants_and_keeps_its_id  # 1.5 s in the fast tier run
+tests/test_sp_first_run_cuts.py::test_a_later_start_reads_the_id_and_reuses_the_grants  # 1.6 s
+tests/test_sp_first_run_cuts.py::test_an_expired_grant_is_issued_again_with_the_other_kept  # 1.9 s
+tests/test_sp_first_run_cuts.py::test_a_replaced_store_is_read_again_and_gets_grants_of_its_own  # 2.7 s
+tests/test_sp_first_run_cuts.py::test_regions_due_keeps_the_id_so_a_later_start_opens_once_for_both  # 2.9 s
+tests/test_sp_first_run_cuts.py::test_store_regions_writes_what_regions_due_found  # 2.5 s
+tests/test_store_commits.py::test_chunked_and_unchunked_stores_hold_the_same_data  # 0.4 s
+tests/test_store_commits.py::test_embedding_batches_do_not_depend_on_the_chunking  # 1.0 s
+tests/test_store_commits.py::test_a_failed_chunked_label_is_undone  # 1.0 s
+tests/test_sync.py::test_create_edit_delete  # 0.2 s in the fast tier run
+tests/test_sync.py::test_a_burst_of_a_thousand_changes_is_one_rebuild  # 1.9 s
+tests/test_sync.py::test_the_watcher_keeps_looking_and_the_old_store_serves_while_a_rebuild_runs  # 0.7 s
+tests/test_sync.py::test_a_killed_rebuild_leaves_the_old_store_serving  # 1.9 s
+tests/test_sync.py::test_a_grant_issued_before_a_swap_works_after_it_and_sees_the_new_note  # 0.7 s
+tests/test_sync.py::test_the_store_id_and_the_regions_survive_every_swap  # 0.4 s
+tests/test_sync.py::test_every_batch_leaves_a_sync_receipt_in_the_chain  # 0.2 s in the fast tier run
+tests/test_sync.py::test_a_big_batch_names_a_bounded_list_of_ids_and_a_digest_of_all  # 0.6 s
+tests/test_sync.py::test_the_watcher_thread_follows_the_folder_end_to_end  # 0.6 s
+tests/test_sync.py::test_python_dash_m_runs_the_sync  # 0.5 s
+tests/test_sync.py::test_a_reader_never_sees_a_half_built_store_while_swaps_happen  # 0.5 s
+tests/test_sync.py::test_a_store_made_by_import_markdown_is_taken_over_and_its_grants_keep_working  # 0.2 s in the fast tier run
+tests/test_tile_cache.py::test_property_any_reads_under_any_budget_are_the_unbounded_caches  # 9.8 s
+tests/test_tile_cache.py::test_rows_dropped_decoded_are_decoded_again_not_read_again  # 0.2 s in the fast tier run
+tests/test_tile_cache.py::test_kept_and_decoded_rows_are_counted_at_no_less_than_they_hold  # 0.4 s
+tests/test_tile_cache.py::test_a_rebuilt_set_serves_its_own_rows_and_the_open_one_keeps_its_own  # 0.9 s
+tests/test_tiles.py::test_every_dev_brief_is_byte_identical_cold_and_warm  # 24.0 s
+tests/test_tiles.py::test_a_brief_with_keys_and_types_is_the_walkers  # 11.9 s in the fast tier run
+tests/test_tiles.py::test_the_graph_is_the_walkers_row_for_row  # 1.5 s
+tests/test_tiles.py::test_hub_rows_span_several_tiles_and_are_read_in_pieces  # 13.5 s in the fast tier run
+tests/test_tiles.py::test_a_question_reports_what_it_cost  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles.py::test_count_fields_are_the_walkers_and_leave_the_cache_as_it_was  # 0.3 s in the fast tier run
+tests/test_tiles.py::test_the_compact_lexicon_is_lexicon_build  # 0.2 s in the fast tier run
+tests/test_tiles.py::test_the_map_feeds_a_title_index  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles.py::test_the_map_is_small_and_bound  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles.py::test_a_set_cut_for_another_grant_is_refused  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles.py::test_a_tile_changed_after_its_build_is_refused_when_it_loads  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles.py::test_a_cache_is_used_only_on_its_own_thread  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles.py::test_a_server_takes_questions_from_any_thread  # 0.6 s
+tests/test_tiles.py::test_vector_search_over_tiles_is_exact  # 0.2 s in the fast tier run
+tests/test_tiles.py::test_a_question_naming_no_item_finds_one_by_key_then_by_vector  # 0.2 s in the fast tier run
+tests/test_tiles.py::test_question_stats_are_plain_data  # 11.7 s to set up the world fixture it shares, in the fast tier run
+tests/test_tiles_build.py  # 86.4 s
+tests/test_tiles_life.py::test_facts_about_ids_the_region_lacks_change_nothing  # 0.2 s in the fast tier run
+tests/test_tiles_life.py::test_briefs_from_tiles_are_the_walkers_under_the_same_view  # 0.2 s in the fast tier run
+tests/test_tiles_life.py::test_property_tiles_answer_what_the_walker_answers  # 1.0 s
+tests/test_tiles_life.py::test_property_a_fenced_item_is_in_no_byte_of_the_set  # 0.7 s
+tests/test_tiles_life.py::test_property_shortcut_rows_are_the_brute_force_chains_over_visible_steps  # 0.6 s
+tests/test_tiles_life.py::test_a_start_with_more_ends_than_the_fanout_gets_none  # 0.3 s in the fast tier run
+tests/test_tiles_life.py::test_a_parent_with_an_outdated_child_stops_the_build  # 0.2 s in the fast tier run
+tests/test_tiles_life.py::test_v2_briefs_from_tiles_are_the_walkers_under_the_real_view  # 17.6 s
+tests/test_tiles_life.py::test_v2_redirects_and_names_match_the_views_successors  # 5.2 s
+tests/test_tiles_life.py::test_property_a_member_masked_since_the_build_is_never_shown  # 0.9 s
+tests/test_tiles_life.py::test_property_a_set_whose_view_moved_answers_what_the_walker_answers_under_the_new_view  # 2.5 s
+tests/test_tiles_life.py::test_an_overlay_too_big_to_price_again_still_cuts_the_masked_members_out_of_every_row  # 0.2 s in the fast tier run
+tests/test_tiles_life.py::test_property_every_lifecycle_feature_reads_from_tiles_as_it_does_in_the_walker  # 4.7 s
+tests/test_tiles_life.py::test_each_line_a_view_adds_is_told_from_tiles_as_the_walker_tells_it  # 0.2 s in the fast tier run
+tests/test_tiles_life.py::test_property_a_moved_view_with_every_lifecycle_feature_reads_as_the_walker_reads_it  # 4.4 s
+tests/test_tiles_region.py::test_world_v2_crew_region_is_the_same_every_way  # 4.9 s
+tests/test_tiles_region.py::test_the_chunked_write_stores_what_region_write_stores[several starts]  # 0.2 s in the fast tier run
+tests/test_tiles_withdrawn.py::test_a_set_opened_after_the_withdrawal_is_refused_and_names_nothing  # 0.9 s
+tests/test_title_index.py::test_the_planner_plans_exactly_as_the_scan_did  # 3.8 s
+tests/test_title_index.py::test_candidates_are_the_titles_written_out_at_word_edges  # 3.5 s
+tests/test_title_index.py::test_any_map_of_titles_is_indexed_exactly  # 0.6 s
+tests/test_title_index.py::test_a_quoted_name_finds_what_the_loose_map_found  # 2.0 s
+tests/test_title_index.py::test_the_loose_form_is_what_it_was_and_settles  # 0.2 s in the fast tier run
+tests/test_title_index.py::test_lookups_grow_with_the_question_not_the_region  # 0.4 s
+tests/test_title_index.py::test_the_bench_region_plans_and_briefs_as_before  # 14.1 s
+tests/test_title_index.py::test_the_bench_region_s_index_from_pairs_is_the_walker_s  # 2.5 s in the fast tier run
+tests/test_tool_surface.py::test_the_script_checks_and_never_calls_the_api  # 1.4 s
+tests/test_tool_surface_life.py::test_history_over_the_wire_lifts_only_the_outdated_mask  # 1.0 s
+tests/test_tool_surface_life.py::test_a_proposal_is_inert_receipted_and_the_owner_decides  # 0.2 s in the fast tier run
+tests/test_tool_surface_life.py::test_proposals_leave_other_agents_results_byte_identical  # 0.2 s in the fast tier run
+tests/test_tool_surface_life.py::test_property_an_id_never_returned_is_refused_in_the_one_sentence_whatever_it_is  # 2.7 s
+tests/test_tool_surface_life.py::test_a_grant_with_propose_issued_from_the_command_line  # 0.3 s
+tests/test_tool_surface_life.py::test_a_forged_or_widened_grant_never_gains_propose  # 1.0 s
+tests/test_trace.py::test_hidden_ids_change_no_byte_of_the_trace  # 5.2 s
+tests/test_trace.py::test_disabled_tracing_costs_nothing_measurable_and_enabled_tracing_stays_small  # 1.0 s
+tests/test_trace_cost.py::test_tracing_costs_a_small_part_of_a_brief_and_a_hook_costs_well_under_a_microsecond  # 0.5 s
+tests/test_trace_cost.py::test_reading_a_trace_costs_the_redaction_pass_once  # 0.2 s in the fast tier run
+tests/test_ui_api.py::test_schema  # 1.5 s in the fast tier run
+tests/test_ui_api.py::test_graph_and_nodes_follow_the_scope  # 0.2 s in the fast tier run
+tests/test_ui_api.py::test_agents_sessions_and_answers  # 1.7 s in the fast tier run
+tests/test_ui_api.py::test_receipts_verify_and_nothing_secret  # 1.5 s to set up the client fixture it shares, in the fast tier run
+tests/test_ui_api.py::test_bench_latest_and_pages  # 0.2 s in the fast tier run
+tests/test_ui_api.py::test_events_stream_starts_with_hello  # 1.5 s to set up the client fixture it shares, in the fast tier run
+tests/test_ui_api.py::test_a_grant_shows_its_pinned_scope_not_an_edited_file  # 0.2 s in the fast tier run
+tests/test_ui_api.py::test_an_answer_changed_on_disk_is_never_shown  # 1.5 s to set up the client fixture it shares, in the fast tier run
+tests/test_ui_api_life.py::test_a_links_view_answers_every_lifecycle_route_as_a_path_that_is_not_there  # 0.3 s in the fast tier run
+tests/test_ui_api_life.py::test_rules_apply_checks_previews_and_applies_like_the_command  # 0.2 s in the fast tier run
+tests/test_ui_api_life.py::test_rules_apply_refuses_errors_and_widening_without_the_owners_step  # 0.5 s
+tests/test_ui_api_life.py::test_the_token_is_per_process_and_never_in_another_response  # 0.2 s in the fast tier run
+tests/test_ui_api_life.py::test_only_edgewise_ui_builds_the_app_with_writes  # 0.6 s
+tests/test_ui_api_life.py::test_no_other_server_answers_a_write_route  # 1.1 s
+tests/test_ui_api_life.py::test_the_owner_reads_every_sessions_traces_a_link_only_its_own  # 1.1 s
+tests/test_ui_links.py  # 8.9 s; 1.6 s to set up the world fixture it shares, in the fast tier run
+tests/test_ui_regions.py  # 60.1 s
+tests/test_ui_why.py::test_rules_name_the_check_that_decided  # 0.2 s in the fast tier run
+tests/test_ui_why.py::test_every_node_of_world_v2_gets_the_ui_sentence  # 86.1 s for [chatgpt]; the other cases did not finish in a 150 s run of the file
+tests/test_v2_commands.py::test_generate_command_builds_v2  # 4.9 s
+tests/test_v2_commands.py::test_generate_command_refuses_a_mirror_from_another_build  # 0.2 s in the fast tier run
+tests/test_v2_commands.py::test_generate_command_refuses_scale_for_v1  # 0.3 s in the fast tier run
+tests/test_v2_commands.py::test_a_good_file_passes  # 0.4 s
+tests/test_v2_commands.py::test_the_template_has_twelve_blank_questions  # 0.2 s in the fast tier run
+tests/test_v2_commands.py::test_errors_are_caught  # 2.3 s
+tests/test_v2_commands.py::test_the_count_must_match  # 0.2 s in the fast tier run
+tests/test_v2_commands.py::test_warnings_point_at_likely_mistakes  # 0.2 s in the fast tier run
+tests/test_v2_commands.py::test_seal_records_only_the_hash  # 1.0 s
+tests/test_v2_commands.py::test_sealing_again_is_idempotent_and_never_silently_replaces  # 1.3 s
+tests/test_v2_commands.py::test_seal_refuses_a_file_with_errors  # 0.2 s in the fast tier run
+tests/test_v2_commands.py::test_one_changed_byte_breaks_the_seal  # 0.3 s
+tests/test_v2_commands.py::test_reveal_copies_the_exact_file  # 0.3 s
+tests/test_v2_commands.py::test_seal_command_check_then_seal  # 1.0 s
+tests/test_v2_commands.py::test_seal_command_reports_errors  # 0.3 s
+tests/test_v2_commands.py::test_seal_template_command  # 0.4 s
+tests/test_visible.py::test_the_table_is_every_control_format_and_default_ignorable_code_point  # 0.2 s in the fast tier run
+tests/test_visible.py::test_the_shipped_worlds_hold_no_hidden_character  # 0.2 s in the fast tier run
+tests/test_visible_members.py::test_no_route_of_a_links_view_names_what_is_kept_out  # 4.8 s
+tests/test_visible_members.py::test_the_sweep_reaches_every_route_the_app_has  # 7.0 s
+tests/test_visible_members.py::test_control_the_sweep_finds_a_member_where_the_link_serves_it  # 7.9 s
+tests/test_visible_members.py::test_control_the_sweep_finds_every_marker_in_the_owners_view_of_the_same_store  # 6.7 s
+tests/test_visible_members.py::test_control_a_note_is_served_until_it_is_withdrawn_and_then_on_no_route  # 8.3 s
+tests/test_visible_members.py::test_control_an_export_made_before_the_withdrawal_carries_the_note  # 0.3 s
+tests/test_visible_members.py::test_visible_members_is_the_members_less_fences_and_the_withdrawn_list_and_every_reader_agrees  # 5.9 s
+tests/test_walk.py::test_items_budget_returns_what_fits_and_says_so  # 0.7 s
+tests/test_walk.py::test_path_limits_and_checks  # 0.2 s in the fast tier run
+tests/test_walk.py::test_fastembed_failure_is_reported_plainly  # 0.4 s
+tests/test_walker.py::test_find_ranks_keyword_and_vector_matches_first  # 0.8 s
+tests/test_walker.py::test_find_accepts_any_text  # 7.0 s
+tests/test_walker.py::test_hidden_text_never_changes_find  # 0.4 s
+tests/test_walker.py::test_find_with_the_real_model_ranks_by_meaning  # 2.1 s
+tests/test_walker_life.py::test_no_facts_reads_exactly_as_lifecycle_off  # 2.6 s
+tests/test_walker_life.py::test_trace_on_or_off_changes_no_byte  # 0.5 s
+tests/test_walker_life.py::test_find_names_an_outdated_key_with_no_successor_and_shows_it_only_in_history  # 0.4 s
+tests/test_walker_life.py::test_walk_leaves_links_to_outdated_items_out_of_the_list_and_the_count  # 0.3 s
+tests/test_walker_life.py::test_path_never_steps_through_an_outdated_item  # 0.4 s
+tests/test_walker_life.py::test_why_says_which_cited_items_are_outdated_now  # 0.4 s
+tests/test_walker_life.py::test_as_of_before_and_after_a_fact  # 0.2 s in the fast tier run
+tests/test_walker_life.py::test_a_fenced_item_reads_exactly_as_a_missing_one  # 0.5 s
+tests/test_walker_life.py::test_a_withdrawn_note_leaves_at_once_and_a_forged_list_refuses  # 0.4 s
+tests/test_walker_life.py::test_follow_sync_reopens_when_the_head_moves  # 0.6 s
+tests/test_walker_life.py::test_a_served_link_follows_the_sync  # 2.4 s
+tests/test_walker_life.py::test_search_shows_what_the_view_keeps_and_every_redirect_names_a_shown_successor  # 0.8 s
+tests/test_walker_life.py::test_no_tool_ever_names_a_fenced_item  # 0.7 s
+tests/test_walker_life.py::test_an_empty_view_and_lifecycle_off_agree_on_every_find  # 0.5 s
+tests/test_walls_followups.py::test_a_lifted_fence_releases_what_lies_behind_it_only_with_widen  # 0.2 s in the fast tier run
+tests/test_walls_followups.py::test_the_owners_access_panel_explains_without_a_step_on_a_fence  # 0.4 s in the fast tier run
+tests/test_walls_followups.py::test_the_walker_and_the_tiles_serve_one_region_and_one_brief_with_fences  # 2.4 s
+tests/test_world_v2.py::test_world_is_deterministic_and_seeded  # 0.5 s
+tests/test_world_v2.py::test_mirror_is_byte_identical_across_builds  # 2.1 s
+tests/test_world_v2.py::test_mirror_reads_back_to_the_same_graph  # 1.0 s
+tests/test_world_v2.py::test_store_reads_back_to_the_same_graph  # 0.9 s
+tests/test_world_v2.py::test_committed_mirror_and_canaries_match_seed_7  # 1.1 s
+tests/test_world_v2.py::test_code_names_live_only_in_private_text  # 0.2 s in the fast tier run
+tests/test_world_v2.py::test_scale_multiplies_filler_only[2.5-9000-11000]  # 0.5 s

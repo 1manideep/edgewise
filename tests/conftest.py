@@ -110,14 +110,46 @@ def pytest_configure(config: pytest.Config) -> None:
     _fetch_model(config)
 
 
-def pytest_report_header(config: pytest.Config) -> str:
+# The two tiers -----------------------------------------------------------------------------------------
+#
+# ``pytest`` runs everything. ``pytest -m "not slow"`` is the fast tier: everything except the tests that
+# tests/slow_tests.txt lists, each with its measured time. The list is the one place the slow tier is
+# chosen, by measurement, so no test file changes when a test joins or leaves it; test_tiers.py checks
+# that every entry still names a real test.
+
+SLOW_TESTS = Path(__file__).with_name("slow_tests.txt")
+
+
+def slow_entries(path: Path = SLOW_TESTS) -> list[str]:
+    """The entries of the slow list, in order: a test id (``tests/test_x.py::test_y[case]``), a test id
+    without its parameters (every case of it), or a test file (every test in it). Comments are left out."""
+    lines = (line.split("#", 1)[0].strip() for line in path.read_text().splitlines())
+    return [line for line in lines if line]
+
+
+def is_slow(nodeid: str, entries: set[str]) -> bool:
+    """Whether the slow list names the test ``nodeid``: itself, all of its cases, or its whole file."""
+    return nodeid in entries or nodeid.split("[", 1)[0] in entries or nodeid.split("::", 1)[0] in entries
+
+
+def pytest_report_header(config: pytest.Config) -> list[str]:
     state = MODEL_FETCH.get("state", "not checked")
     took = f" in {MODEL_FETCH['took']}" if "took" in MODEL_FETCH else ""
-    return f"embedding model: {state}{took}" + (f": {MODEL_FETCH['why']}" if "why" in MODEL_FETCH else "")
+    model = f"embedding model: {state}{took}" + (f": {MODEL_FETCH['why']}" if "why" in MODEL_FETCH else "")
+    tier = f"slow tier: the {len(slow_entries())} entries in tests/slow_tests.txt"
+    return [
+        model,
+        tier + (", left out by -m 'not slow'" if "not slow" in (config.option.markexpr or "") else ""),
+    ]
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """When the model could not be fetched, each test that skips for want of it says so."""
+    """Marks the slow tier. When the model could not be fetched, each test that skips for want of it
+    says so."""
+    entries = set(slow_entries())
+    for item in items:
+        if is_slow(item.nodeid, entries):
+            item.add_marker(pytest.mark.slow)
     if MODEL_FETCH.get("state") != "missing":
         return
     reason = f"{MODEL_FETCH['why']}. This test needs it."

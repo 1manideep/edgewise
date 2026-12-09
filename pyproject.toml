@@ -69,6 +69,7 @@ packages = ["src/edgewise"]
 testpaths = ["tests"]
 markers = [
   "model: uses the real local embedding model (downloaded on first use)",
+  "slow: listed in tests/slow_tests.txt; `pytest -m \"not slow\"` is the fast tier without them",
 ]
 
 [tool.ruff]
