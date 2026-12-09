@@ -4002,7 +4002,10 @@ function liveAt(run, key, now) {
     return o;
   });
   const started = s.start !== null && s.start <= now;
-  const clock = fin ? fin.totals.ms / 1000 : started ? Math.max(0, Math.min(now - s.start, run.timeout || Infinity)) : 0;
+  // the scoped side's brief step arrives just after its side_start with its ms already spent (the brief is
+  // built before the session is up), so the side's clock starts that far along (docs/compare-runner.md)
+  const lead = steps.reduce((t, x) => t + (x.pre ? x.ms / 1000 : 0), 0);
+  const clock = fin ? fin.totals.ms / 1000 : started ? Math.max(0, Math.min(now - s.start + lead, run.timeout || Infinity)) : 0;
   const o = { key, started, fin, clock, steps, tin: 0, tout: 0, calls: 0, handed: 0, priv: new Set(), items: new Map(), answers: [] };
   for (const x of steps) {
     if (x.kind === 'model') { o.tin += x.tokens_in || 0; o.tout += x.tokens_out || 0; continue; }
