@@ -38,7 +38,8 @@
 	}
 
 	# Access log: a rolling file, seven days or 100 MB, no client addresses and no request headers. The
-	# compare runner's route adds one field, the calling page's origin (runner.caddy), for idle stop.
+	# compare runner's route and the live service's add one field, the calling page's origin (runner.caddy,
+	# live.caddy), for idle stop.
 	# The query parameter q (the Ask box's question, /api/brief?q=...) is dropped from the logged URI;
 	# the rest of the URI stays (Caddy's "query" log filter).
 	log {

@@ -476,6 +476,13 @@ check "the idle check counts the live service's page routes, with its own three 
   grep -qF 'LIVE_SITE_ORIGINS=\"https://edgewise.manideep.info,https://edgewise-relate.web.app,https://edgewise-relate.firebaseapp.com\"' '$GCP/vm/edgewise-idle-stop' &&
   grep -qF '(\"/api/brief\", \"/api/fence\", \"/api/fence/receipts\")' '$GCP/vm/edgewise-idle-stop' &&
   ! grep -E '\"/(mcp|api/live)' '$GCP/vm/edgewise-idle-stop'"
+check "  and those three are the live service's own (SITE_ORIGINS in runner/live.py)" python3 -c "
+import re
+idle = re.search(r'^LIVE_SITE_ORIGINS=\"([^\"]*)\"', open('$GCP/vm/edgewise-idle-stop').read(), re.M).group(1).split(',')
+src = open('$REPO/src/edgewise/runner/live.py').read()
+block = re.search(r'SITE_ORIGINS: Final = \((.*?)\)', src, re.S).group(1)
+assert idle == re.findall(r'\"([^\"]+)\"', block), (idle, block)
+"
 # deploy.env as provision writes it, read by idle stop: provision's own lines, run with stand-in paths.
 PD="$WORK/prov-deploy-env"; mkdir -p "$PD"
 sed -n '/^cat >\/etc\/edgewise\/deploy.env <<EOF$/,/^EOF$/p' "$GCP/vm/provision.sh" | sed "s|/etc/edgewise/deploy.env|$PD/deploy.env|" >"$PD/write.sh"
