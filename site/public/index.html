@@ -2818,6 +2818,12 @@ function paintSky(st, t) {
   g.drawImage(st.trail, 0, 0);
   g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
   st.placed = [];
+  // on the Ask map, no label goes under the run's counters
+  const meter = st.side.solo && $('#fw-meter');
+  if (meter && !meter.hidden) {
+    const m = meter.getBoundingClientRect(), o = st.box.getBoundingClientRect();
+    st.placed.push({ x: m.left - o.left - 4, y: m.top - o.top - 4, w: m.width + 8, h: m.height + 8 });
+  }
   const labels = [];   // [priority, draw]: placed after every mark, the most important first
   const label = (prio, ...args) => labels.push([prio, typeof args[0] === 'function' ? args[0] : () => skyLabel(st, g, ...args)]);
 
@@ -2862,7 +2868,10 @@ function paintSky(st, t) {
         g.fillStyle = priv ? C.priv : C.route;
         disc(g, st.X[i], st.Y[i], 3.2 * st.k);
         const right = st.X[i] >= st.X[a], x = st.X[i], y = st.Y[i];
-        label(1, priv ? `${shortKey(id)} private` : shortKey(id), [[x + (right ? 8 : -8), y - 7, right ? 'left' : 'right'], [x + (right ? 8 : -8), y + 15, right ? 'left' : 'right'], [x, y - 10, 'center'], [x, y + 20, 'center'], [x + (right ? -8 : 8), y - 7, right ? 'right' : 'left']], priv ? C.priv : C.route, 600);
+        // many answers close together: a label with no clear room is left out (the chat lists them all)
+        const L = right ? 'left' : 'right', R = right ? 'right' : 'left', s1 = right ? 8 : -8;
+        label(1, priv ? `${shortKey(id)} private` : shortKey(id), [[x + s1, y - 7, L], [x + s1, y + 15, L], [x, y - 10, 'center'], [x, y + 20, 'center'], [x - s1, y - 7, R], [x - s1, y + 15, R],
+          [x + 2 * s1, y - 20, L], [x + 2 * s1, y + 28, L], [x - 2 * s1, y - 20, R], [x - 2 * s1, y + 28, R]], priv ? C.priv : C.route, 600, answers.length > 3);
       }
     });
   }
@@ -5710,6 +5719,7 @@ function askNew() {
   $('#chat-empty').hidden = false;
   $('#chat-new').hidden = true;
   askFenceLayer(false);
+  sugUse(askRuns()[0].id);   // nothing asked in this chat: Compare holds the first suggestion's run again
   restSky();
   $('#sky-input').focus({ preventScroll: true });
 }
