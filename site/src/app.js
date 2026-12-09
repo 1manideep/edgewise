@@ -1675,13 +1675,24 @@ function renderScreen(id) {
    small constellations fill the gaps, and the Leadership stars sit apart, dark, behind the fence's glow,
    with a keep-out zone round its label so no line or star crosses it. Labels go biggest first, only where
    they fit clear of each other, the scrims and the glow. The light spreads from the first constellation
-   along the links in about 2.5 s: quick at first, easing out at the end.
+   along the links at the pace of the landing deployed before (LAND_PACE): each link grows in 0.55 s, the
+   last is in by 7.95 s, and a share of the links is drawn at each moment as it was there.
    Speed: the still sky (field stars, the dim stars, the glow) is drawn once into a cache; the links that
    finish are added to that cache in one batched path a frame; a frame is then one image copy, one path for
    the links still growing, one for their bright heads, and a few labels.
    ================================================================================================== */
 
-const LAND = { st: null, gen: null, t0: 0, raf: 0, GROW: 0.3, END: 2.5 };
+const LAND = { st: null, gen: null, t0: 0, raf: 0, GROW: 0.55, END: 8.2 };
+// The deployed landing's pace, measured from it: LAND_PACE[q] is the moment (in s) by which q fortieths of
+// its links had started. The light keeps that pace here, so the sky fills at the same speed even though its
+// links are not the same: the link that is the nth share of the way out from the first constellation starts
+// when the nth share did there. Between two entries, the moment is read off a straight line.
+const LAND_PACE = [0.37, 1.05, 1.17, 1.29, 1.42, 1.74, 2.27, 2.56, 2.62, 2.65, 2.69, 2.72, 2.75, 2.78, 2.83, 2.88, 2.93, 2.98, 3.02, 3.06,
+  3.09, 3.13, 3.17, 3.21, 3.26, 3.33, 3.44, 3.54, 3.73, 4.26, 4.51, 4.58, 4.69, 4.87, 5.24, 6.11, 6.23, 6.33, 6.43, 6.63, 7.4];
+function landPace(f) {
+  const n = LAND_PACE.length - 1, x = Math.max(0, Math.min(1, f)) * n, i = Math.min(n - 1, Math.floor(x));
+  return LAND_PACE[i] + (LAND_PACE[i + 1] - LAND_PACE[i]) * (x - i);
+}
 // The store is fetched and parsed once the sky has drawn, or as soon as the visitor leaves the landing
 // (and at the latest after 4 s), so that work never stalls the draw.
 let landed;
@@ -2080,10 +2091,14 @@ function landGen(st, [L, T, R, B]) {
     if (pick < 0) break;
     reach(pick, pd * 1.05);
   }
-  let maxFar = 0;
-  for (let i = 0; i < N; i++) if (deg[i] && far[i] > maxFar) maxFar = far[i];
-  const T0 = 0.05, D = LAND.END - 0.1 - LAND.GROW - T0;
-  const when = (d) => T0 + D * (1 - Math.pow(1 - Math.min(1, d / maxFar), 1 / 1.55));
+  // a link starts when the light reaches its nearer star; how far out that is, as a share of all the links,
+  // gives the moment on the deployed landing's pace
+  const out = Float64Array.from(ea, (a, e) => Math.min(far[a], far[eb[e]])).sort();
+  const when = (d) => {
+    let lo = 0, hi = out.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (out[m] < d) lo = m + 1; else hi = m; }
+    return landPace(out.length > 1 ? lo / (out.length - 1) : 0);
+  };
   const E = ea.map((a, e) => { const b = eb[e], near = far[a] <= far[b]; return [when(Math.min(far[a], far[b])), near ? a : b, near ? b : a]; }).sort((p, q) => p[0] - q[0]);
   const ne = E.length, Et = new Float32Array(ne), Ea = new Int32Array(ne), Eb = new Int32Array(ne);
   E.forEach(([t, a, b], q) => { Et[q] = t; Ea[q] = a; Eb[q] = b; });
@@ -3530,7 +3545,7 @@ function cmpDiffLine() {
 /* Landing: the light stops at the fence. The sky draws in more evenly; then the lit stars
    nearest Leadership each send one link toward it. It grows, turns to the fence's red dashes, and halts at
    the fence's edge with a small ping and a bar. The fence's glow and its name arrive only as the first link
-   touches it: the one glow, introduced as an event. About 3.2 s in all, then the sky is still. With reduced
+   touches it: the one glow, introduced as an event. About 8.5 s in all, then the sky is still. With reduced
    motion the landing shows the final frame. Hooks: landGen (when, probes), landBase (glow not baked),
    landTime and playLand (landEnd), paintLand (glow, reach, name). */
 const LAND_FENCE = { gen: null };
@@ -3550,11 +3565,12 @@ function landFenceProbes({ N, deg, grp, far, X, Y, k, Z, when, segHits, fences }
       if (Z.some((z, zi) => (zi === fi * 2 || Math.floor(zi / 2) !== fi) && segHits(X[i], Y[i], gcx - ux * Rf, gcy - uy * Rf, z))) continue;
       mine.push({ i, ang, x0: X[i], y0: Y[i], ux, uy, len: d - Rf, lit: when(far[i]) + LAND.GROW, col: F.col, fi });
     }
-    // the secrets' fence is met a beat after Leadership's, so the eye takes them one at a time
-    const pStart = Math.min(2.05, Math.max(1.45, ...mine.map((p) => p.lit))) + fi * 0.32;
+    // once the sky is mostly in (from 58% to 82% of the draw), as soon as its stars are lit; the secrets'
+    // fence is met a beat after Leadership's, so the eye takes them one at a time
+    const pStart = Math.min(LAND.END * 0.82, Math.max(LAND.END * 0.58, ...mine.map((p) => p.lit))) + fi * 0.32;
     mine.forEach((p, q) => { p.t0 = pStart + q * 0.14; p.t1 = p.t0 + 0.62; });
     probes.push(...mine);
-    marks.push(mine.length ? mine[0].t1 : 1.9 + fi * 0.32);
+    marks.push(mine.length ? mine[0].t1 : LAND.END * 0.76 + fi * 0.32);
   });
   return { probes, fenceT: marks[0], marks, tail: Math.max(LAND.END, ...marks.map((m) => m + 1.25)) };
 }
