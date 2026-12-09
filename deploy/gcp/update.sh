@@ -19,6 +19,7 @@
 # (./ops.sh secret, ./ops.sh claude-token). The compare runner runs the same release: it restarts with it.
 
 set -Eeuo pipefail
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -112,7 +113,7 @@ if [[ "$DRY_RUN" == 1 ]]; then
   exit 0
 fi
 
-home_dir="$(vm_ssh 'printf %s "$HOME"' | tail -n 1)"
+home_dir="$(vm_ssh "printf %s \"\$HOME\"" | tail -n 1)"
 [[ "$home_dir" == /* ]] || die "could not find the login user's home on the VM (got '$home_dir')"
 remote_dir="$home_dir/$remote_rel"
 vm_ssh "umask 077; mkdir -p '$remote_dir'"

@@ -16,6 +16,7 @@
 # Steps that only Mani can do are marked MANI in README.md (login, choosing the billing account, DNS).
 
 set -Eeuo pipefail
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 check_runner_settings
@@ -93,7 +94,7 @@ if [[ -z "$BILLING_ACCOUNT" ]]; then
     i=1
     for line in "${accounts[@]}"; do printf '  %d) %s\n' "$i" "${line//$'\t'/  }" >&2; i=$((i + 1)); done
     read -r -p "Which one pays for $PROJECT_ID? (number) " pick
-    [[ "$pick" =~ ^[0-9]+$ ]] && ((pick >= 1 && pick <= ${#accounts[@]})) || die "Not a choice."
+    if ! [[ "$pick" =~ ^[0-9]+$ ]] || ((pick < 1 || pick > ${#accounts[@]})); then die "Not a choice."; fi
     BILLING_ACCOUNT="${accounts[$((pick - 1))]%%$'\t'*}"
   fi
 fi

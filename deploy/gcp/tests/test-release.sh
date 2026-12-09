@@ -77,7 +77,7 @@ move() {  # the unit's and the settings' VM paths, under the scratch folder
 sed -e "s|@RUNNER_PORT@|$RUNNER_PORT|g" -e 's|@RUNNER_MEMORY_HIGH@|1G|g' -e 's|@RUNNER_MEMORY_MAX@|2G|g' \
   -e 's|@RUNNER_SECRET_NAME@|edgewise-claude-token|g' "$GCP/vm/edgewise-runner.service.tmpl" | move >"$RUNIT"
 sed -n '/^ *cat >\/etc\/edgewise\/runner.env <<EOF$/,/^EOF$/p' "$GCP/vm/provision.sh" | sed -e '1d' -e '$d' |
-  sed -e "s|\${RUNNER_PORT}|$RUNNER_PORT|g" -e 's|\${RUNNER_ORIGINS}||g' | move >"$RENV"
+  sed -e "s|[$][{]RUNNER_PORT[}]|$RUNNER_PORT|g" -e 's|[$][{]RUNNER_ORIGINS[}]||g' | move >"$RENV"
 mkdir -p "$WORK/claude-code/bin" "$WORK/relate/bin"
 printf '#!/bin/sh\necho "2.1.340 (Claude Code)"\n' >"$WORK/claude-code/bin/claude"
 printf '#!/bin/sh\necho "Relate v1.5.0"\n' >"$WORK/relate/bin/relate"
@@ -218,7 +218,7 @@ if release --stores-only --store "demo=$corrupt:$(sha "$corrupt")"; then bad_rc=
 check "the corrupt store is refused" test "$bad_rc" -ne 0
 check "the demo store link is back on the good file" test "$(readlink "$DATA/stores/demo.rl")" = "$before"
 check "the code links did not move" test "$(live)" = r2
-check "the corrupt store file was removed" test "$(ls "$DATA/stores" | grep -c "^demo-.*\.rl$")" = 1
+check "the corrupt store file was removed" test "$(find "$DATA/stores" -maxdepth 1 -name 'demo-*.rl' | wc -l | tr -d ' ')" = 1
 check "the service is healthy" healthy
 
 echo "== manual rollback"
@@ -272,7 +272,12 @@ check "the crew region holds no private item" bash -c "grep -q '\"private_inside
 check "the store copies are exact: the open one is the published store" bash -c "[[ \$(shasum -a 256 \"\$(dirname '$ready')/open.rl\" | cut -d' ' -f1) == \$(shasum -a 256 '$DATA/stores/demo.rl' | cut -d' ' -f1) ]]"
 # The runner's own check, as edgewise-runner-ctl runs it: same code, same settings, same token.
 (
-  set -a; . "$RENV"; . "$RRUN/secrets.env"; set +a
+  set -a
+  # shellcheck source=/dev/null # written by this test: the runner.env provision.sh would write
+  . "$RENV"
+  # shellcheck source=/dev/null # written by the stand-in token fetch above
+  . "$RRUN/secrets.env"
+  set +a
   export EDGEWISE_RUNNER_MODEL_CACHE="$MODEL_CACHE" HOME="$RSTATE" PYTHONPATH="$ROOT/current/app/src"
   cd "$RSTATE" && "$ROOT/current/venv/bin/python" -m edgewise.runner check
 ) >"$WORK/check.out" 2>&1 && check_rc=0 || check_rc=$?

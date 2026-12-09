@@ -28,7 +28,7 @@ for tool in curl ssh-keygen; do command -v "$tool" >/dev/null 2>&1 || die "$tool
 
 sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
-if [[ -x "$BIN" ]] && "$BIN" --version 2>/dev/null | head -n 1 | grep -qx "Relate ${RELATE_VERSION}"; then
+if [[ -x "$BIN" ]] && [[ "$("$BIN" --version 2>/dev/null | head -n 1)" == "Relate ${RELATE_VERSION}" ]]; then
   say "relate ${RELATE_VERSION} is already at $BIN"
   exit 0
 fi

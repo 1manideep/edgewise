@@ -321,7 +321,7 @@ fi
 # ---- 5. tidy ------------------------------------------------------------------------------------------
 keep_newest() {  # keep_newest <glob dir> <count> <protected paths...>: remove all but the newest N
   local dir="$1" n="$2"; shift 2
-  local item count=0 protected p skip
+  local item count=0 p skip
   while IFS= read -r item; do
     skip=0
     for p in "$@"; do [[ -n "$p" && "$item" == "$p" ]] && skip=1; done
