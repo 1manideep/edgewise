@@ -8,3 +8,4 @@ These are working notes from the build, kept for the record. They are not needed
 - [notes-port.md](notes-port.md): porting the final site UI to plain code, by commit and by file.
 - [notes-questions.md](notes-questions.md): the three suggested questions and the demo data file.
 - [mypy-strict.md](mypy-strict.md): strict mypy on Dec 9. `src/` is clean; the errors left in tests and scripts, by code and by file.
+- [test-tiers.md](test-tiers.md): the fast and full test tiers, how the slow list was measured, and the times.
