@@ -1,0 +1,22 @@
+# The compare runner's route. Rendered by vm/provision.sh into /etc/caddy/routes.d/20-runner.caddy when
+# RUNNER=on (and removed when it is off). It sits inside the site block, before the catch-all that sends
+# everything else to the public service.
+#
+#   /api/compare/stream   server-sent events: each frame passes as it comes (flush_interval -1; the runner
+#                         also marks the stream Cache-Control no-transform, so the site's encode leaves it
+#                         uncompressed and never holds a frame back)
+#   /api/compare/run      plain JSON, sent only when both sides are done: up to the runner's own timeout
+#                         (90 s by default) plus its cleanup, well inside the header timeout below
+#   /api/compare/status   and /api/compare/health: small JSON
+#
+# CORS, the request size cap and the per-visitor limits are the runner's own; Caddy adds the visitor's
+# address to X-Forwarded-For, which the runner reads (EDGEWISE_RUNNER_TRUSTED_PROXIES=1).
+handle /api/compare/* {
+	reverse_proxy 127.0.0.1:@RUNNER_PORT@ {
+		flush_interval -1
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 180s
+		}
+	}
+}

@@ -1,0 +1,79 @@
+# The compare runner: the site's Compare and "Same question without Edgewise", run live. Each question
+# starts two fresh Claude Code sessions (Relate's own MCP server over the whole store; Edgewise with the
+# crew's brief) and streams their steps to the page (src/edgewise/runner). Behind Caddy at /api/compare/*.
+# Rendered by vm/provision.sh (the @NAME@ markers are filled in); do not edit the installed copy by hand.
+[Unit]
+Description=Edgewise compare runner (both sides of a question as fresh Claude Code sessions)
+After=network-online.target edgewise.service
+Wants=network-online.target
+# A crash loop stops after 10 tries in 5 minutes; the health timer then starts it again.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+# Its own user, so the public service cannot read the sign-in token. The edgewise group lets it read the
+# demo store and the embedding model, nothing more.
+User=edgewise-runner
+Group=edgewise-runner
+SupplementaryGroups=edgewise
+WorkingDirectory=/var/lib/edgewise-runner
+Environment=PYTHONPATH=/opt/edgewise/current/app/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+# The runner's settings (EDGEWISE_RUNNER_*; nothing secret). runner.local.env is for changes by hand
+# (./ops.sh runner set NAME=VALUE) and is never overwritten by provision.sh.
+EnvironmentFile=/etc/edgewise/runner.env
+EnvironmentFile=-/etc/edgewise/runner.local.env
+# The sign-in token: "+" runs this one line as root, which reads the secret with the VM's own identity and
+# writes it to a 0600 file owned by the runner, in a memory-backed folder that goes away when the service
+# stops. "-": with no token yet the runner still starts, answers health and status, and tells the page it
+# is not live, so the page plays the example run.
+ExecStartPre=-+/usr/local/sbin/edgewise-fetch-secret @RUNNER_SECRET_NAME@ /run/edgewise-runner/secrets.env CLAUDE_CODE_OAUTH_TOKEN edgewise-runner
+EnvironmentFile=-/run/edgewise-runner/secrets.env
+ExecStart=/opt/edgewise/current/venv/bin/python -m edgewise.runner serve
+Restart=always
+RestartSec=3
+# The first start makes the two store copies and checks the crew's region (a minute or so).
+TimeoutStartSec=180
+TimeoutStopSec=30
+# Stopping the service stops every Claude Code process and MCP server it started, whatever they do.
+KillMode=control-group
+RuntimeDirectory=edgewise-runner
+RuntimeDirectoryMode=0750
+# /var/lib/edgewise-runner: the store copies, the day's counts, the usage readings, the per-run folders.
+StateDirectory=edgewise-runner
+StateDirectoryMode=0700
+
+# Memory: slowed at MemoryHigh, killed and restarted at MemoryMax. One run that blows up (a child killed by
+# the kernel) fails that run only: the runner reports it and keeps serving.
+MemoryHigh=@RUNNER_MEMORY_HIGH@
+MemoryMax=@RUNNER_MEMORY_MAX@
+OOMPolicy=continue
+TasksMax=512
+LimitNOFILE=8192
+
+# Sandbox, as the public service's, with two differences Claude Code needs: AF_NETLINK (Node and Bun list
+# the network interfaces) and no MemoryDenyWriteExecute (their JavaScript engines compile code at run time).
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

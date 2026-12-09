@@ -1,0 +1,6 @@
+[Unit]
+Description=Edgewise idle stop (stops the VM after the set idle minutes; off unless ./ops.sh idle-stop on N)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/edgewise-idle-stop

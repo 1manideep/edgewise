@@ -1,0 +1,508 @@
+"""The compare runner end to end, on a stand-in ``claude`` (runner_fake_claude.py) playing streams made
+from the dev recordings: both sides, what each process is given, that nothing carries over from one run
+to the next, and that every process and folder is gone when a run ends, however it ends."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from edgewise.bench.v2 import BASE_PROMPT
+from edgewise.runner import FORMAT, run
+from edgewise.runner.admission import UsageMeter
+from edgewise.runner.catalog import Catalog
+from edgewise.runner.run import RunError, Runner
+from tests.runner_support import (
+    MODEL,
+    RESETS_AT,
+    TOKEN,
+    Events,
+    FakeClaude,
+    default_scripts,
+    expected,
+    install_fake_claude,
+    make_runner,
+    pids_of,
+    stream_from_recording,
+    wait_gone,
+)
+
+QUESTION = "Which tickets is QRY-49 blocked by?"
+ENV_KEYS = {
+    "PATH",
+    "HOME",
+    "CLAUDE_CONFIG_DIR",
+    "TMPDIR",
+    "LANG",
+    "DISABLE_AUTOUPDATER",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+    "DISABLE_ERROR_REPORTING",
+    "MCP_TIMEOUT",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+}
+# Set by the wrapper's /bin/sh, the OS (macOS) or Python's locale coercion in the fake, not by the runner.
+# test_runner_config.py holds env_for's own dict to exactly ENV_KEYS.
+ADDED_ON_THE_WAY = {"SHLVL", "PWD", "OLDPWD", "_", "__CF_USER_TEXT_ENCODING", "LC_CTYPE"}
+
+
+@pytest.fixture(scope="module")
+def catalog(v2_built: Path) -> Catalog:
+    return Catalog.for_store(v2_built)
+
+
+@pytest.fixture
+def fake(tmp_path: Path) -> FakeClaude:
+    fake = install_fake_claude(tmp_path / "fake")
+    default_scripts(fake)
+    return fake
+
+
+def _compare(runner: Runner, question: str = QUESTION, run_id: str | None = None) -> tuple[dict, Events]:
+    events = Events()
+    result = asyncio.run(runner.compare(run_id or uuid.uuid4().hex[:12], question, events))
+    return result, events
+
+
+def _fails(runner: Runner, question: str = QUESTION) -> tuple[RunError, Events, float]:
+    events = Events()
+    began = time.monotonic()
+    with pytest.raises(RunError) as caught:
+        asyncio.run(runner.compare("failing", question, events))
+    return caught.value, events, time.monotonic() - began
+
+
+def _clean(runner: Runner, fake: FakeClaude) -> None:
+    """No process of the run is left, and no run folder."""
+    assert wait_gone(pids_of(fake)) == []
+    assert list(runner.cfg.runs_dir.iterdir()) == []
+
+
+# Both sides --------------------------------------------------------------------------------------------
+
+
+def test_both_sides_run_and_come_back_in_the_compare_format(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    result, _events = _compare(runner, run_id="run-1")
+    assert result["format"] == FORMAT == "edgewise-compare/1"
+    assert (result["label"], result["live"], result["run_id"]) == ("Live run", True, "run-1")
+    assert result["question"] == QUESTION
+    assert result["model"] == MODEL
+    assert set(result["sides"]) == {"open", "scoped"}
+    for side in ("open", "scoped"):
+        got, want = result["sides"][side], expected(side)
+        assert got["totals"]["tokens_in"] == want.tokens_in
+        assert got["totals"]["tokens_out"] == want.tokens_out
+        assert got["totals"]["tool_calls"] == want.tool_calls
+        assert got["answer"] == want.answer
+        assert isinstance(got["startup_ms"], int)
+        assert got["startup_ms"] >= 0
+        assert sum(s["ms"] for s in got["steps"]) == got["totals"]["ms"]
+    assert result["sides"]["open"]["totals"]["private_ids"] == ["Ticket:LDR-13"]
+    assert result["sides"]["scoped"]["totals"]["private_ids"] == []
+    assert result["sides"]["scoped"]["steps"][1]["items"] == 4  # from the receipt the fake wrote
+    json.dumps(result)  # plain JSON all the way down
+    _clean(runner, fake)
+
+
+def test_steps_are_sent_as_they_finish_then_the_whole_side(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    result, events = _compare(runner)
+    for side in ("open", "scoped"):
+        names = events.names(side)
+        assert names[0] == "side_start"
+        assert names[-1] == "side_done"
+        assert set(names[1:-1]) == {"step"}
+        steps = [d for n, d in events.of(side) if n == "step"]
+        assert [d["index"] for d in steps] == list(range(len(steps)))
+        sent = [d["step"] for d in steps]
+        final = result["sides"][side]["steps"]
+        assert sent[:-1] == final[: len(sent) - 1]
+        assert {k: v for k, v in sent[-1].items() if k != "ms"} == {
+            k: v for k, v in final[len(sent) - 1].items() if k != "ms"
+        }
+        assert sent[-1]["ms"] <= final[len(sent) - 1]["ms"]
+        start = events.of(side)[0][1]
+        assert start["model"] == MODEL
+        assert events.of(side)[-1][1]["data"] == result["sides"][side]
+    # The two sides run at once: the scoped side starts before the open side is done.
+    order = [(n, d["side"]) for n, d in events]
+    assert order.index(("side_start", "scoped")) < order.index(("side_done", "open"))
+
+
+def test_a_side_waits_for_the_other_when_parallel_is_off(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog, parallel=False)
+    _result, events = _compare(runner)
+    order = [(n, d["side"]) for n, d in events]
+    assert order.index(("side_done", "open")) < order.index(("side_start", "scoped"))
+    _clean(runner, fake)
+
+
+def test_time_on_the_clock_is_measured_where_the_steps_happen(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    default_scripts(fake, model_seconds=0.12, tool_seconds=0.08)
+    runner = make_runner(tmp_path, fake, catalog)
+    result, _ = _compare(runner)
+    open_side = result["sides"]["open"]
+    turns = [s for s in open_side["steps"] if s["kind"] == "model"]
+    tools = [s for s in open_side["steps"] if s["kind"] == "tool"]
+    assert all(s["ms"] >= 100 for s in turns)
+    assert all(s["ms"] >= 60 for s in tools)
+    assert open_side["totals"]["ms"] >= 4 * 120 + 3 * 80
+
+
+# What each process is given ------------------------------------------------------------------------------
+
+
+def test_each_side_is_a_fresh_claude_code_session_with_one_server(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The service's own environment holds things no side may see.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "an-api-key-that-must-not-travel")
+    monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "1")
+    monkeypatch.setenv("EDGEWISE_RUNNER_PARALLEL", "on")
+    runner = make_runner(tmp_path, fake, catalog)
+    _compare(runner, run_id="iso")
+    runs = runner.cfg.runs_dir
+    sessions = set()
+    for side, server, tools in (("open", "relate", "mcp__relate"), ("scoped", "edgewise", "mcp__edgewise")):
+        call = fake.call(side)
+        argv, env = call["argv"], call["env"]
+        root = runs / f"iso-{side}"
+
+        # The flags, exactly.
+        def after(flag: str, argv: list[str] = argv) -> str:
+            return argv[argv.index(flag) + 1]
+
+        assert argv[0] == "-p"
+        assert after("--output-format") == "stream-json"
+        assert {"--verbose", "--include-partial-messages", "--no-session-persistence", "--restricted"} <= set(
+            argv
+        )
+        assert {"--strict-mcp-config", "--disable-slash-commands", "--no-chrome"} <= set(argv)
+        assert after("--model") == MODEL
+        assert after("--tools") == ""
+        assert after("--allowedTools") == tools
+        assert after("--permission-mode") == "dontAsk"
+        assert after("--permission-prompts") == "none"
+        assert after("--system-prompt") == BASE_PROMPT
+        assert after("--mcp-config") == str(root / "mcp.json")
+        assert str(uuid.UUID(after("--session-id"))) == after("--session-id")
+        sessions.add(after("--session-id"))
+        for never in ("--continue", "-c", "--resume", "-r", "--fork-session", "--bare", "--safe-mode"):
+            assert never not in argv
+        assert not any("dangerously" in a for a in argv)
+        assert QUESTION not in argv  # the question goes to stdin, where ps cannot see it
+        assert call["stdin"] == QUESTION
+
+        # The environment, built from nothing: the token and the run's own folders.
+        assert set(env) - ADDED_ON_THE_WAY == ENV_KEYS
+        assert env["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN
+        assert env["HOME"] == str(root / "home")
+        assert env["CLAUDE_CONFIG_DIR"] == str(root / "claude-config")
+        assert env["TMPDIR"] == str(root / "tmp")
+        assert Path(call["cwd"]).resolve() == (root / "work").resolve()
+        assert call["at_start"] == {"home": [], "config": [], "tmp": [], "cwd": []}
+
+        # One server, and only it.
+        assert list(call["mcp_config"]["mcpServers"]) == [server]
+        assert call["pgid"] == call["pid"]  # its own process group, so stopping it stops its server
+    assert len(sessions) == 2
+
+    relate = fake.call("open")["mcp_config"]["mcpServers"]["relate"]
+    assert relate["command"] == str(runner.cfg.relate)
+    assert relate["args"] == [
+        "serve",
+        "--database",
+        str(tmp_path / "stores" / "open.rl"),
+        "--mcp",
+        "stdio",
+        "--read-only",
+        "--safe",
+    ]
+    assert relate["env"]["DO_NOT_TRACK"] == "1"
+    assert relate["env"]["HOME"] == str(runs / "iso-open" / "server-home")
+    edgewise = fake.call("scoped")["mcp_config"]["mcpServers"]["edgewise"]
+    args = edgewise["args"]
+    assert args[:3] == ["-m", "edgewise.cli", "serve"]
+    assert args[args.index("--store") + 1] == str(tmp_path / "stores" / "scoped.rl")
+    assert args[args.index("--grant") + 1] == str(
+        runs / "iso-scoped" / "edgewise-home" / "grants" / "crew.grant"
+    )
+    assert args[args.index("--home") + 1] == str(runs / "iso-scoped" / "edgewise-home")
+    assert args[args.index("--profile") + 1] == "brief"
+    assert args[args.index("--set") + 1] == "memory.enabled=off"
+    assert edgewise["env"]["HF_HUB_OFFLINE"] == "1"
+    assert "ANTHROPIC_API_KEY" not in edgewise["env"]
+    _clean(runner, fake)
+
+
+def test_append_mode_and_an_effort_are_passed_when_set(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog, prompt_mode="append", effort="high")
+    _compare(runner)
+    for side in ("open", "scoped"):
+        argv = fake.call(side)["argv"]
+        assert "--system-prompt" not in argv
+        assert argv[argv.index("--append-system-prompt") + 1] == BASE_PROMPT
+        assert argv[argv.index("--effort") + 1] == "high"
+
+
+def test_nothing_carries_over_from_one_run_to_the_next(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    _compare(runner, run_id="first")
+    first = {c["side"]: c for c in fake.calls()}
+    assert not (runner.cfg.runs_dir / "first-open").exists()
+    fake.clear_calls()
+    _compare(runner, "Which tickets block QRY-49?", run_id="second")
+    second = {c["side"]: c for c in fake.calls()}
+    for side in ("open", "scoped"):
+        a, b = first[side], second[side]
+        # The fake wrote state into HOME, the config folder, TMPDIR and cwd during the first run.
+        assert b["at_start"] == {"home": [], "config": [], "tmp": [], "cwd": []}
+        assert a["env"]["HOME"] != b["env"]["HOME"]
+        assert a["cwd"] != b["cwd"]
+        session = "--session-id"
+        assert a["argv"][a["argv"].index(session) + 1] != b["argv"][b["argv"].index(session) + 1]
+        assert b["stdin"] == "Which tickets block QRY-49?"
+    _clean(runner, fake)
+
+
+def test_every_process_stops_with_its_server_when_a_run_ends(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    _compare(runner)
+    assert len(pids_of(fake)) == 4  # two sides, each with the child standing for its MCP server
+    _clean(runner, fake)
+
+
+def test_the_log_never_holds_the_question_the_answer_or_the_token(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog, caplog: pytest.LogCaptureFixture
+) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    with caplog.at_level(logging.DEBUG, logger="edgewise.runner"):
+        result, _ = _compare(runner)
+    text = caplog.text
+    assert "ok: open" in text
+    for secret in (QUESTION, TOKEN, result["sides"]["open"]["answer"][:40]):
+        assert secret not in text
+
+
+# However it ends ---------------------------------------------------------------------------------------
+
+
+def _slow(side: str) -> list[dict[str, Any]]:
+    return [*stream_from_recording(side)[:2], {"_sleep": 30}]
+
+
+def test_a_run_past_its_timeout_is_stopped_and_cleaned_up(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    fake.script("open", _slow("open"))
+    runner = make_runner(tmp_path, fake, catalog, timeout_seconds=1.0)
+    error, events, took = _fails(runner)
+    assert (error.code, error.status) == ("timeout", 504)
+    assert error.spent is True
+    assert took < 6
+    assert "side_done" in events.names("scoped")  # the quick side finished before the cut
+    _clean(runner, fake)
+
+
+def test_a_side_that_ignores_sigterm_is_killed(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "STOP_GRACE", 0.3)
+    fake.script("open", [stream_from_recording("open")[0], {"_ignore_term": True}, {"_sleep": 30}])
+    runner = make_runner(tmp_path, fake, catalog, timeout_seconds=0.8)
+    error, _events, took = _fails(runner)
+    assert error.code == "timeout"
+    assert took < 6
+    _clean(runner, fake)
+
+
+def test_a_usage_limit_stops_both_sides_and_rests_the_runner(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    rejected = {
+        "type": "rate_limit_event",
+        "rate_limit_info": {"status": "rejected", "rateLimitType": "five_hour", "resetsAt": RESETS_AT},
+        "session_id": "",
+    }
+    fake.script("scoped", [stream_from_recording("scoped")[0], rejected, {"_sleep": 30}])
+    fake.script("open", _slow("open"))
+    usage = UsageMeter(tmp_path / "usage.json", 0.85)
+    runner = make_runner(tmp_path, fake, catalog, usage=usage)
+    error, _events, took = _fails(runner)
+    assert (error.code, error.status) == ("usage_limit", 503)
+    assert error.retry_after is not None
+    assert error.retry_after > 0
+    assert usage.blocked_for() > 0
+    assert took < 6  # the open side was stopped, not waited for
+    _clean(runner, fake)
+
+
+def test_a_window_near_full_is_noted_for_the_next_admission(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    lines = stream_from_recording("open")
+    lines[1]["rate_limit_info"]["unifiedWindows"]["five_hour"]["utilization"] = 0.9
+    fake.script("open", lines)
+    usage = UsageMeter(tmp_path / "usage.json", 0.85)
+    runner = make_runner(tmp_path, fake, catalog, usage=usage)
+    _compare(runner)  # this run finishes: the guard stops the next one
+    assert usage.blocked_for() > 0
+
+
+@pytest.mark.parametrize(
+    ("script", "code", "status"),
+    [
+        (
+            [
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "is_error": True,
+                    "result": "Invalid API key · Please run /login",
+                }
+            ],
+            "not_signed_in",
+            503,
+        ),
+        (
+            [{"_stderr": "Error: OAuth token has expired. Please run /login"}, {"_exit": 1}],
+            "not_signed_in",
+            503,
+        ),
+        ([{"_exit": 3}], "run_failed", 502),
+        ([{"_stderr": "Segmentation fault"}, {"_exit": 139}], "run_failed", 502),
+    ],
+)
+def test_a_side_that_cannot_finish_says_why(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog, script: list[dict[str, Any]], code: str, status: int
+) -> None:
+    fake.script("scoped", [stream_from_recording("scoped")[0], *script])
+    runner = make_runner(tmp_path, fake, catalog)
+    error, _events, _took = _fails(runner)
+    assert (error.code, error.status) == (code, status)
+    _clean(runner, fake)
+
+
+def test_a_server_that_did_not_start(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    init = stream_from_recording("open")[0]
+    init["mcp_servers"] = [{"name": "relate", "status": "failed"}]
+    fake.script("open", [init, {"_sleep": 30}])
+    runner = make_runner(tmp_path, fake, catalog)
+    error, events, took = _fails(runner)
+    assert (error.code, error.status) == ("tools_down", 503)
+    assert took < 6
+    assert events.names("open")[-1] == "side_done"
+    _clean(runner, fake)
+
+
+def test_too_many_turns_stop_the_side(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    runner = make_runner(tmp_path, fake, catalog, max_turns=2)  # d27's open side takes four
+    error, _events, _took = _fails(runner)
+    assert (error.code, error.status) == ("step_cap", 502)
+    _clean(runner, fake)
+
+
+def test_one_after_the_other_a_failed_open_side_ends_the_run_before_scoped_starts(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    fake.script("open", [stream_from_recording("open")[0], {"_exit": 3}])
+    runner = make_runner(tmp_path, fake, catalog, parallel=False)
+    error, _events, _took = _fails(runner)
+    assert error.code == "run_failed"
+    assert [c["side"] for c in fake.calls()] == ["open"]
+    _clean(runner, fake)
+
+
+def test_a_run_cancelled_midway_stops_both_sides(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    for side in ("open", "scoped"):
+        fake.script(side, _slow(side))
+    runner = make_runner(tmp_path, fake, catalog)
+
+    async def go() -> None:
+        events = Events()
+        task = asyncio.create_task(runner.compare("cancelled", QUESTION, events))
+        for _ in range(200):
+            if {d.get("side") for n, d in events if n == "side_start"} == {"open", "scoped"}:
+                break
+            await asyncio.sleep(0.02)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    _clean(runner, fake)
+
+
+# Not live --------------------------------------------------------------------------------------------
+
+
+def test_without_a_token_nothing_starts(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    runner = make_runner(tmp_path, fake, catalog, token=None)
+    assert runner.why_not_live() == "Claude Code is not signed in on the server."
+    error, _events, _took = _fails(runner)
+    assert (error.code, error.status, error.spent) == ("not_live", 503, False)
+    assert fake.calls() == []
+
+
+def test_without_the_store_copies_nothing_starts(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    runner.prepared, runner.not_live_reason = None, "The demo store is being prepared."
+    assert runner.why_not_live() == "The demo store is being prepared."
+    assert _fails(runner)[0].spent is False
+
+
+def test_a_missing_binary_is_not_live(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    fake.binary.unlink()
+    assert runner.why_not_live() == "Claude Code or Relate is not installed on the server."
+
+
+def test_a_binary_that_cannot_start_is_not_live(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    fake.binary.chmod(0o644)  # there, but not executable
+    error, _events, _took = _fails(runner)
+    assert error.code == "not_live"
+    assert list(runner.cfg.runs_dir.iterdir()) == []
+
+
+def test_a_grant_that_cannot_be_issued_is_not_live_and_not_counted(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    def broken(*_args: Any) -> Path:
+        raise OSError("disk full")
+
+    runner = make_runner(tmp_path, fake, catalog, grant_issuer=broken)
+    error, _events, _took = _fails(runner)
+    assert (error.code, error.spent) == ("not_live", False)
+    assert fake.calls() == []
+    assert list(runner.cfg.runs_dir.iterdir()) == []
+
+
+def test_folders_a_crash_left_behind_are_cleared(tmp_path: Path, fake: FakeClaude, catalog: Catalog) -> None:
+    runner = make_runner(tmp_path, fake, catalog)
+    left = runner.cfg.runs_dir / "old-open" / "home"
+    left.mkdir(parents=True)
+    (left / ".claude.json").write_text("{}")
+    runner.clear_leftovers()
+    assert list(runner.cfg.runs_dir.iterdir()) == []

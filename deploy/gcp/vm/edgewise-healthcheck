@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Runs every minute from edgewise-healthcheck.timer. The service restarts itself when it crashes
+# Runs every minute from edgewise-healthcheck.timer. The services restart themselves when they crash
 # (systemd Restart=always); this catches the other failure, a process that is up but not answering.
-# Three misses in a row restart it. It stays out of the way while a release is being installed.
+# Three misses in a row restart it. It watches the public service, and the compare runner when it is
+# enabled, each with its own count. It stays out of the way while a release is being installed.
 set -u
 PORT="${APP_PORT:-@APP_PORT@}"
-STATE=/run/edgewise-health.misses
+RUNNER_PORT="${RUNNER_PORT:-@RUNNER_PORT@}"
 LOCK=/run/edgewise-release.lock
 
 # Nothing to watch before the first release, and nothing to do while one is being installed (release.sh
@@ -13,19 +14,30 @@ LOCK=/run/edgewise-release.lock
 { exec 9>"$LOCK"; } 2>/dev/null || exit 0
 flock -n 9 || exit 0
 
-miss() {
-  local n=0
-  [[ -f "$STATE" ]] && n="$(cat "$STATE" 2>/dev/null || echo 0)"
-  n=$((n + 1))
-  echo "$n" >"$STATE"
-  logger -t edgewise-health "$1 (miss $n of 3)"
-  if ((n >= 3)); then
-    logger -t edgewise-health "restarting edgewise"
-    systemctl reset-failed edgewise.service 2>/dev/null
-    systemctl restart edgewise.service
-    echo 0 >"$STATE"
+# check_unit <unit> <health url>: count a miss when the unit is down or the URL does not answer; restart at three.
+check_unit() {
+  local unit="$1" url="$2" state="/run/edgewise-health.${1%.service}.misses" why="" n=0
+  if ! systemctl is-active --quiet "$unit"; then
+    systemctl reset-failed "$unit" 2>/dev/null
+    why="$unit is not active"
+  elif ! curl -fsS -m 5 -o /dev/null "$url"; then
+    why="no answer from $url"
   fi
-  exit 0
+  if [[ -z "$why" ]]; then
+    echo 0 >"$state"
+    return 0
+  fi
+  [[ -f "$state" ]] && n="$(cat "$state" 2>/dev/null || echo 0)"
+  [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  n=$((n + 1))
+  echo "$n" >"$state"
+  logger -t edgewise-health "$why (miss $n of 3)"
+  if ((n >= 3)); then
+    logger -t edgewise-health "restarting $unit"
+    systemctl reset-failed "$unit" 2>/dev/null
+    systemctl restart "$unit"
+    echo 0 >"$state"
+  fi
 }
 
 if ! systemctl is-active --quiet caddy.service; then
@@ -33,13 +45,10 @@ if ! systemctl is-active --quiet caddy.service; then
   systemctl start caddy.service
 fi
 
-if ! systemctl is-active --quiet edgewise.service; then
-  systemctl reset-failed edgewise.service 2>/dev/null
-  miss "edgewise.service is not active"
+check_unit edgewise.service "http://127.0.0.1:${PORT}/health"
+if systemctl is-enabled --quiet edgewise-runner.service 2>/dev/null; then
+  # The runner answers its health check whether or not it is live (signed in, store ready): this is about
+  # the process, not about Claude.
+  check_unit edgewise-runner.service "http://127.0.0.1:${RUNNER_PORT}/api/compare/health"
 fi
-
-if curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${PORT}/health"; then
-  echo 0 >"$STATE"
-else
-  miss "no answer from /health"
-fi
+exit 0

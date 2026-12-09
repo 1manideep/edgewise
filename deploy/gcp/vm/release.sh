@@ -15,7 +15,9 @@
 #
 # The swap is a rename of a symlink, so a request never sees half a release. The service restarts onto it,
 # is checked three ways (liveness, a link's own view, a real MCP call), and on any failure the symlinks go
-# back and the service restarts on what it was running before.
+# back and the service restarts on what it was running before. The compare runner, when it is enabled,
+# runs the same code: it restarts with the service, must answer its own health check too, and goes back
+# with it.
 #
 # Paths and commands can be redirected for tests (EDGEWISE_ROOT, EDGEWISE_DATA, SYSTEMCTL, RUN_AS,
 # EDGEWISE_VENV_PREBUILT, SKIP_MODEL_WARM); on the VM none of them is set.
@@ -40,7 +42,9 @@ if [[ -f "$ENVFILE" ]]; then
 fi
 : "${DOMAIN:?DOMAIN is not set (provision.sh writes $ENVFILE)}"
 : "${APP_PORT:=8820}"
+: "${RUNNER_PORT:=8840}"
 BASE="http://127.0.0.1:${APP_PORT}"
+RUNNER_BASE="http://127.0.0.1:${RUNNER_PORT}"
 
 log() {
   local line
@@ -103,10 +107,22 @@ wait_healthy() {
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release-check","version":"0"}}}' \
     "$BASE/mcp/scoped" || true)"
   [[ "$body" == *'"result"'* ]] || { log "the scoped MCP link did not answer initialize"; return 1; }
+  # The compare runner: its process answers (whether it is live, signed in and with its store copies made,
+  # is its own business: the page plays the example run until it is).
+  if runner_enabled; then
+    until curl -fsS -m 3 -o /dev/null "$RUNNER_BASE/api/compare/health" 2>/dev/null; do
+      if ((SECONDS >= deadline)); then log "no answer from the compare runner's /api/compare/health"; return 1; fi
+      sleep 1
+    done
+  fi
   return 0
 }
 
-restart_service() { "$SYSTEMCTL" restart edgewise.service; }
+runner_enabled() { "$SYSTEMCTL" is-enabled --quiet edgewise-runner.service 2>/dev/null; }
+restart_service() {
+  "$SYSTEMCTL" restart edgewise.service || return 1
+  if runner_enabled; then "$SYSTEMCTL" restart edgewise-runner.service || return 1; fi
+}
 
 link_swap() {  # link_swap <target> <link>: point <link> at <target> with one atomic rename
   local target="$1" link="$2"
@@ -166,6 +182,7 @@ auto_rollback() {
   if [[ ! -L "$ROOT/current" || ! -L "$DATA/stores/demo.rl" ]]; then
     log "this was the first release, so there is nothing to go back to; the service is stopped"
     "$SYSTEMCTL" stop edgewise.service || true
+    if runner_enabled; then "$SYSTEMCTL" stop edgewise-runner.service || true; fi
     return 1
   fi
   restart_service || true

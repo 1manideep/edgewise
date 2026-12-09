@@ -1,0 +1,50 @@
+# bench/v2/scope-crew.toml (kept out of scopes/, which the UI reads against the v1 schema)
+id = "v2-crew"
+description = "World v2, the crew's side: the seven crew projects, every label, every relationship in both directions, every property, and nothing whose home is the owner's private Leadership project. Arm E walks the shared store under this region; it is the only boundary bench v2 counts."
+
+labels = ["Project", "Ticket", "Decision", "Person", "Doc", "Commit"]
+
+[relationships]
+IN_PROJECT  = "both"
+ASSIGNED_TO = "both"
+REPORTED_BY = "both"
+BLOCKS      = "both"
+RELATES_TO  = "both"
+DUPLICATES  = "both"
+DECIDED_IN  = "both"
+DECIDED_BY  = "both"
+REFERENCES  = "both"
+FIXES       = "both"
+SUPERSEDES  = "both"
+CITES       = "both"
+AUTHORED_BY = "both"
+REVIEWED_BY = "both"
+MEMBER_OF   = "both"
+
+# Start at the seven crew projects and follow every link, as far as the engine allows.
+[region]
+start = [
+  "Project:HLP",
+  "Project:IDN",
+  "Project:LNT",
+  "Project:OPS",
+  "Project:QRY",
+  "Project:SRH",
+  "Project:TLY",
+]
+depth = 12
+
+# Never enter a node whose home is Leadership (docs/specs/bench-v2.md section 3.5): the project, its
+# tickets and docs (IN_PROJECT), the decisions made in its tickets (DECIDED_IN) and the commits that
+# fix them (FIXES). People have no home: they stay visible, but their links to private items do not.
+[region.exclude]
+start = ["Project:LDR"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+
+# The same limits as scope-open.toml, so arms E and B differ only by the boundary.
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10
