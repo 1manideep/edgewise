@@ -1,0 +1,13 @@
+----- Python: default
+
+=== first start (nothing cached): HOME=/tmp/q1-proof.qYhths/run-default/home cwd=/tmp/q1-proof.qYhths/run-default/cwd
+=== $ uvx --index http://127.0.0.1:35011/simple/ edgewise demo --port 49325 --no-open
+    0.2s  Downloading cpython-3.15.2-linux-x86_64-gnu (download) (36.5MiB)
+    1.4s   Downloaded cpython-3.15.2-linux-x86_64-gnu (download)
+    3.3s  error: No solution found when resolving tool dependencies
+    3.3s    cause: Because onnxruntime>=1.24.2 has no wheels with a matching Python ABI tag (e.g., `cp315`) and fastembed>=0.9.1 depends on onnxruntime>=1.24.2, we can conclude that fastembed>=0.9.1 cannot be used.
+    3.3s           And because all versions of edgewise depend on fastembed==0.9.1 and you require edgewise, we can conclude that your requirements are unsatisfiable.
+    3.3s  
+    3.3s  hint: You require CPython 3.15 (`cp315`), but we only found wheels for `onnxruntime` (v1.32.0) with the following Python ABI tags: `cp311`, `cp312`, `cp313`, `cp313t`, `cp314`, `cp314t`
+demo exited 1 before it served
+FAIL: python3 proofs/Q1_run.py --index-url http://127.0.0.1:35011/simple/ --uv-dir <uv folder> --probe-python <python> --probe-script <timing script> --work /tmp/q1-proof.qYhths/run-default
