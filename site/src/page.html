@@ -1357,20 +1357,29 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
   .crew-tab .ct-r { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* Connect: one card at a time. .cn-scroll is as tall as the scroll the cards own
-   (set from their heights); .cn-stage stays pinned to the window while it passes, and holds every card in
-   one place. Only the card in view is shown; the others wait above or below it, faded out. */
-.cn-scroll { position: relative; min-height: calc(100 * var(--vh)); --cn-pad: 24px; }
-.cn-stage { position: sticky; top: var(--cn-top, 0px); height: calc(100 * var(--vh) - var(--cn-top, 0px)); padding: var(--cn-pad) 0 24px; box-sizing: border-box; overflow-x: visible; overflow-y: clip; }
-.cn-stage.cn-pan { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px); mask-image: linear-gradient(to bottom, transparent, #000 22px); }
-#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); opacity: 0; transform: translateY(36px) scale(.985); pointer-events: none;
-  transition: opacity .38s ease, transform .6s var(--ease); }
-#cn-stage > .set-card[data-cn=prev] { transform: translateY(-36px) scale(.985); }
-#cn-stage > .set-card[data-cn=on] { opacity: 1; transform: none; pointer-events: auto; transition-delay: .1s; }
-.cn-pinhead .set-head { position: sticky; top: 24px; z-index: 2; }
-.cn-pinhead .cn-scroll { --cn-pad: 0px; }
-.cn-marks { position: absolute; top: 50%; right: -30px; display: grid; gap: 7px; transform: translateY(-50%); }
-.cn-pinhead .cn-marks { top: 34px; transform: none; }
+/* Connect: one card at a time on a page that stays still. The view is exactly one screen: the header, the
+   step menu and the title keep their place and the document never scrolls; .cn-deck takes the room left
+   under the title. Its stage reaches one --cn-pad past the deck at the top and the bottom and fades there,
+   so a card sliding through melts into the sky instead of being cut. A card taller than the deck scrolls
+   inside itself, faded on the side where more is hidden (.cn-up, .cn-down, set by cnFade). */
+html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: none; }
+#view-settings .board { height: calc(100 * var(--vh)); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#view-settings .settings { min-height: 0; grid-template-rows: minmax(0, 1fr); padding-bottom: clamp(20px, calc(3.2 * var(--vh)), 40px); }
+#view-settings .set-main { min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+#view-settings .set-head { margin-bottom: 0; }
+.cn-deck { --cn-pad: 24px; position: relative; min-height: 0; }
+.cn-stage { position: absolute; inset: calc(-1 * var(--cn-pad)) 0; overflow: clip;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent); }
+#cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); max-height: calc(100% - 2 * var(--cn-pad)); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.2) transparent; scroll-margin-top: 0; }
+#cn-stage > .set-card[data-cn=off] { opacity: 0; pointer-events: none; }
+#cn-stage > .set-card[data-cn=out] { pointer-events: none; }
+#cn-stage > .set-card:focus { outline: none; }
+#cn-stage > .set-card.cn-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); }
+#cn-stage > .set-card.cn-up { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 44px), transparent); }
+#cn-stage > .set-card.cn-up.cn-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 64px), transparent); }
+.cn-marks { position: absolute; top: 34px; right: -30px; display: grid; gap: 7px; }
 .cn-marks i { display: block; width: 3px; height: 7px; border-radius: 3px; background: rgba(238,240,246,.22); transition: height .45s var(--ease), background .3s; }
 .cn-marks i[data-gap] { margin-top: 9px; }
 .cn-marks i.on { height: 22px; background: var(--sky-region); }
@@ -1380,14 +1389,32 @@ html:has(#view-settings:not([hidden])) { background: var(--sky); }
 .proj .proj-k { display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0; background: none; font: 500 12px/1 var(--mono); color: var(--faint); }
 .proj li.is-private .proj-k { color: inherit; opacity: .8; }
 @media (max-width: 1340px) { .cn-marks { right: -20px; } }
+/* one column: the step menu is one row that scrolls sideways, edge to edge, the current card's name kept
+   in view (cnShow), and the deck takes the rest of the screen */
+@media (max-width: 900px) {
+  #view-settings .settings { grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
+  #view-settings .set-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter)), transparent); }
+  #view-settings .set-nav::-webkit-scrollbar { display: none; }
+  #view-settings .set-nav a { flex: none; white-space: nowrap; }
+  #view-settings .set-main { gap: 18px; }
+}
 @media (max-width: 640px) {
-  .cn-scroll { --cn-pad: 16px; }
+  .cn-deck { --cn-pad: 16px; }
   .cn-marks { right: -13px; gap: 6px; }
   .cn-marks i { width: 2.5px; height: 6px; }
   .cn-marks i.on { height: 18px; }
+  #view-settings .set-head { gap: 8px; }
+  #view-settings .set-head .lede { font-size: 15px; }
+}
+/* short screens (a phone on its side): the title keeps its line and the deck the room */
+@media (max-height: 560px) {
+  #view-settings .set-head .lede, #view-settings .set-honest { display: none; }
+  #view-settings .settings { padding-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #cn-stage > .set-card, #cn-stage > .set-card[data-cn=on], .cn-marks i, .crew-more-btn svg { transition: none; }
+  .cn-marks i, .crew-more-btn svg { transition: none; }
 }
 </style>
 

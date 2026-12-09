@@ -2566,14 +2566,16 @@ const SETUP_LINES = [
 ];
 
 // Connect's one-card stage (connectStage, in the Connect part): declared here, before the first route.
-const CN = { segs: [], at: -1, top: 0, raf: 0, ro: null, bound: false, client: 'http' };
+const CN = { at: -1, anims: [], out: null, until: 0, t: null, g: { last: 0, dir: 0, acc: 0, used: '', recent: [], t: 0 }, ro: null, bound: false, client: 'http',
+  slack: 16, ease: 'cubic-bezier(.32, .72, 0, 1)' };   // slack: see cnRoom; ease: the page's --ease
 
 function copyField(text, label) {
   return `<div class="copy"><code title="${esc(text)}">${esc(label || text)}</code><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`;
 }
 
-function renderSettings() {
-  readSky();   // the night sky behind Connect
+function renderSettings(stay) {
+  readSky();
+  const keep = stay && cnLive() && cnCards()[CN.at] ? cnCards()[CN.at].id : '';   // a re-render keeps the card in view   // the night sky behind Connect
   const ready = world.ready;
   const size = (scope) => (ready && world.regions[scope] ? fmt(world.regions[scope].set.size) : '…');
   const counts = {};
@@ -2699,7 +2701,7 @@ function renderSettings() {
         <p class="muted" style="font-size:13.5px">Rebuild it with <code>edgewise demo generate --world v2</code>; it prints the same digest.</p>
       </section>
     </div>`;
-  connectStage();   // one card at a time
+  connectStage(keep);   // one card at a time
 }
 
 document.addEventListener('click', (e) => {
@@ -3440,11 +3442,11 @@ function go() {
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
   }
-  if (route.view === 'settings') renderSettings();
+  if (route.view === 'settings') renderSettings(was === 'settings');
   if (route.view === 'app') { renderScreen(route.screen); $('#screen').focus({ preventScroll: true }); }
   crewRoute();
   if (was !== route.view || route.view !== 'settings') window.scrollTo(0, 0);
-  if (route.view === 'settings' && h.startsWith('settings/')) connectJump('set-' + h.slice(9));
+  if (route.view === 'settings' && h.startsWith('settings/')) connectJump('set-' + h.slice(9), true);
 }
 /* Compare: only the difference is lit. Also holds graphFacts and fenceName, which Ask's solo map uses. */
 // Facts drawn and counted from the data: what each walk reaches, the Leadership items the open walk takes
@@ -4810,114 +4812,199 @@ function connectBoot() {
   });
 }
 
-/* Connect shows one card at a time. The cards share one place: a stage pinned to
-   the window (position: sticky) inside a tall section, and the window's own scroll position picks the card,
-   so wheel, trackpad, touch, the scrollbar keys and the claude.ai frame all work alike and no wheel event is
-   taken over. Each card owns a stretch of the scroll: first, when it is taller than the window, the stretch
-   that slides it up until its foot shows (scrolled as a page would scroll it), then a calm stretch after
-   which the next card replaces it in the same place. Scrolling back brings the earlier card back. Tabbing
-   into a later card's control brings that card in; the page's own links jump to their card. The swap is a
-   short cross-fade with a small rise (CSS), instant under reduced motion. The left nav and a rail of marks
-   show which card is in view; a gap in the rail sets the numbered steps apart. */
-function connectStage() {
+/* Connect shows one card at a time on a page that stays still. The view is one screen tall: the site's
+   header, the step menu, the title and the sky never move, and only the card in the deck changes. The cards
+   share one place, the stage (#cn-stage), which clips them, so a change is a slide inside it: the card in
+   view rises out at the top while the next rises in one gap behind it, so their text never overlaps; going
+   back runs the other way. One gesture moves one card:
+   - wheel and trackpad (cnWheel): a gesture is a run of wheel events with no pause over 200 ms. It moves a
+     card once it has travelled 50 px and is then spent, so trackpad momentum and a fast spin of the wheel
+     move one card, never several. A fresh push while momentum fades starts a new gesture once the slide ends.
+   - touch (cnTouch*): the card follows the finger; a swipe of 48 px, or a quick flick, moves it.
+   - keys (cnKey): the arrows, Page Up and Down, Space and Shift+Space, Home and End.
+   - the step menu and #settings/<card> (connectJump), and Tab into a hidden card's control (focusin).
+   A card taller than the stage scrolls inside itself first, with a fade on the side where more is hidden. A
+   gesture that scrolled the card never also changes it, so the next card comes with the next gesture at the
+   card's foot. Past the first or the last card a gesture gives a small nudge that settles back. Under
+   reduced motion every change is instant. The left menu and a rail of marks show which card is in view. */
+function connectStage(keep) {
   const main = $('#settings .set-main'), cards = main ? $$(':scope > .set-card', main) : [];
   if (cards.length < 2) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'cn-scroll'; wrap.id = 'cn-scroll';
-  wrap.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
-    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && c.classList.contains('set-step') !== cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div></div>`;
-  cards[0].before(wrap);
-  const stage = wrap.querySelector('#cn-stage');
-  cards.forEach((c) => { stage.append(c); c.dataset.cn = 'next'; });
-  CN.at = -1;
+  const deck = document.createElement('div');
+  deck.className = 'cn-deck';
+  deck.innerHTML = `<p class="sr" id="cn-now" aria-live="polite"></p><div class="cn-stage" id="cn-stage"></div><div class="cn-marks" aria-hidden="true">${cards.map((c, k) =>
+    `<i${c.classList.contains('set-step') ? '' : ' class="cn-aside"'}${k && c.classList.contains('set-step') !== cards[k - 1].classList.contains('set-step') ? ' data-gap' : ''}></i>`).join('')}</div>`;
+  cards[0].before(deck);
+  const stage = deck.querySelector('#cn-stage');
+  cards.forEach((c) => {
+    stage.append(c); c.dataset.cn = 'off'; c.tabIndex = -1;
+    c.addEventListener('scroll', () => cnFade(c), { passive: true });
+  });
+  CN.anims = []; CN.out = null; CN.until = 0; CN.at = -1; CN.t = null;
+  cnShow(Math.max(0, keep ? cards.findIndex((c) => c.id === keep) : 0), { instant: true });
   if (CN.ro) CN.ro.disconnect();
-  CN.ro = new ResizeObserver(() => cnMeasure());
-  CN.ro.observe(stage);
+  CN.ro = new ResizeObserver(() => cnCards().forEach(cnFade));
   cards.forEach((c) => CN.ro.observe(c));
   if (!CN.bound) {
     CN.bound = true;
-    addEventListener('scroll', cnQueue, { passive: true });
-    addEventListener('resize', cnQueue);
+    const view = $('#view-settings');
+    view.addEventListener('wheel', cnWheel, { passive: false });
+    view.addEventListener('touchstart', cnTouchStart, { passive: true });
+    view.addEventListener('touchmove', cnTouchMove, { passive: false });
+    view.addEventListener('touchend', cnTouchEnd);
+    view.addEventListener('touchcancel', cnTouchEnd);
+    document.addEventListener('keydown', cnKey);
     document.addEventListener('focusin', (e) => {
       const card = e.target.closest && e.target.closest('#cn-stage > .set-card');
-      if (card) requestAnimationFrame(() => cnReveal(card, e.target));
+      if (card && card.dataset.cn !== 'on' && cnLive()) cnShow(cnCards().indexOf(card), { keep: true });
     });
   }
-  cnMeasure();
 }
 function cnCards() { return $$('#cn-stage > .set-card'); }
 function cnLive() { const v = $('#view-settings'); return v && !v.hidden && $('#cn-stage'); }
-// The stretch of scroll each card owns: its overflow (how far it slides up when taller than the stage
-// leaves room for) and, for every card but the last, the calm stretch before the next one comes in.
-function cnMeasure() {
-  const stage = cnLive();
-  if (!stage) return;
-  // Where the page is wide and tall enough, the page's head stays pinned too, and the cards change under it,
-  // so the page reads as one head and one card; on phones only the card stage is pinned.
-  const main = $('#settings .set-main'), head = $('#settings .set-head'), VH = innerHeight;
-  const gap = parseFloat(getComputedStyle(main).rowGap) || 24;
-  const pin = innerWidth > 900 && head.offsetHeight + 48 <= VH * 0.34;
-  main.classList.toggle('cn-pinhead', pin);
-  CN.top = pin ? Math.round(24 + head.offsetHeight + gap) : 0;
-  main.style.setProperty('--cn-top', `${CN.top}px`);
-  const cs = getComputedStyle(stage), H = stage.clientHeight;
-  const room = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const D = Math.round(Math.min(520, Math.max(280, VH * 0.5)));
-  let at = 0;
-  CN.segs = cnCards().map((c, k, all) => {
-    const over = Math.max(0, Math.ceil(c.offsetHeight - room));
-    const seg = { start: at, over, len: over + (k < all.length - 1 ? D : 0) };
-    at += seg.len;
-    return seg;
-  });
-  $('#cn-scroll').style.height = `${H + at}px`;
-  CN.at = -1;
-  cnUpdate();
+// How far the card can still scroll toward dir (1 down, -1 up). Up to 16 px is only the card's own padding
+// (20 to 30 px), so a card that much taller than the deck counts as fitting: no fade, no extra gesture.
+function cnRoom(c, dir) { return !c ? 0 : dir > 0 ? c.scrollHeight - c.clientHeight - c.scrollTop : c.scrollTop; }
+function cnScrolls(c, dir) { return !!c && c.scrollHeight - c.clientHeight > CN.slack && cnRoom(c, dir) > 1; }
+function cnFade(c) {
+  const tall = c.scrollHeight - c.clientHeight > CN.slack;
+  c.classList.toggle('cn-up', tall && cnRoom(c, -1) > 2);
+  c.classList.toggle('cn-down', tall && cnRoom(c, 1) > 2);
 }
-function cnQueue() { if (!CN.raf) CN.raf = requestAnimationFrame(() => { CN.raf = 0; cnUpdate(); }); }
-// How far the scroll has gone into the stage's own stretch (0 when the stage pins).
-function cnPos() { return CN.top - $('#cn-scroll').getBoundingClientRect().top; }
-function cnUpdate() {
-  const stage = cnLive();
-  if (!stage || !CN.segs.length) return;
-  const s = cnPos() + 0.5, segs = CN.segs;
-  let i = 0;
-  while (i < segs.length - 1 && s >= segs[i + 1].start) i++;
-  const cards = cnCards(), pan = Math.max(0, Math.min(segs[i].over, s - 0.5 - segs[i].start));
-  cards[i].style.translate = `0 ${-Math.round(pan)}px`;
-  stage.classList.toggle('cn-pan', pan > 1);
-  if (i === CN.at) return;
-  CN.at = i;
-  cards.forEach((c, k) => { c.dataset.cn = k < i ? 'prev' : k > i ? 'next' : 'on'; });
-  // a card coming back from above returns at its foot, one coming up from below at its head
-  cards.forEach((c, k) => { if (k > i) c.style.translate = '0 0'; else if (k < i) c.style.translate = `0 ${-segs[k].over}px`; });
-  $$('.cn-marks i', stage).forEach((m, k) => m.classList.toggle('on', k === i));
-  $('#cn-now').textContent = `${cards[i].querySelector('h2').textContent}, card ${i + 1} of ${cards.length}`;
-  const id = cards[i].id;
-  $$('#settings .set-nav [data-jump]').forEach((x) => { if (x.dataset.jump === id) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+// End a slide or nudge still running, at its end.
+function cnSettle() {
+  CN.anims.forEach((a) => a.cancel());
+  if (CN.out && CN.out.dataset.cn === 'out') CN.out.dataset.cn = 'off';
+  CN.anims = []; CN.out = null; CN.until = 0;
 }
-// Scroll the window to where card k shows, slid by pan; instant, so passing cards never flash by.
-function cnGo(k, pan = 0) {
-  const seg = CN.segs[k];
-  if (!seg) return;
-  const to = scrollY + cnPos() * -1 + seg.start + Math.max(0, Math.min(seg.over, Math.round(pan)));
-  scrollTo({ top: Math.max(0, Math.ceil(to)), behavior: 'instant' });
-  cnUpdate();
+function cnPlay(anims, ms) { CN.anims = anims; CN.until = performance.now() + ms; }
+// Show card k. o.instant: no slide; o.keep: leave its scroll where it is (focus put it there);
+// o.off: where the card in view starts from (a finger may have moved it).
+function cnShow(k, o = {}) {
+  const cards = cnCards(), to = cards[k], i = CN.at, from = cards[i];
+  if (!to) return;
+  cnSettle();
+  if (k === i) return;
+  const dir = k > i ? 1 : -1, off = o.off || 0;
+  if (!o.keep) to.scrollTop = dir > 0 || !from ? 0 : to.scrollHeight;   // back from above: at its foot
+  CN.at = k;
+  cards.forEach((c, j) => { c.dataset.cn = j === k ? 'on' : 'off'; c.style.transform = ''; });
+  if (from && from.contains(document.activeElement)) to.focus({ preventScroll: true });
+  cnFade(to);
+  $$('.cn-marks i').forEach((m, j) => m.classList.toggle('on', j === k));
+  $('#cn-now').textContent = `${to.querySelector('h2').textContent}, card ${k + 1} of ${cards.length}`;
+  const nav = $('#settings .set-nav');
+  $$('[data-jump]', nav).forEach((x) => { if (x.dataset.jump === to.id) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+  const cur = $('[aria-current=true]', nav);   // phones: the menu is one row; keep the card's name in it
+  if (cur && nav.scrollWidth > nav.clientWidth + 1) nav.scrollTo({ left: cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2, behavior: o.instant || reduced() ? 'instant' : 'smooth' });
+  if (o.instant || !from || reduced()) return;
+  // one strip: the incoming card waits one gap past the outgoing one, and both travel the same way
+  from.dataset.cn = 'out'; CN.out = from;
+  const gap = parseFloat(getComputedStyle($('#settings .set-main')).rowGap) || 24;
+  const d = (dir > 0 ? from.offsetHeight : to.offsetHeight) + gap;
+  const ms = Math.round(Math.min(780, 460 + d * 0.3));
+  const a1 = from.animate([{ transform: `translateY(${off}px)` }, { transform: `translateY(${off - dir * d}px)` }], { duration: ms, easing: CN.ease, fill: 'forwards' });
+  const a2 = to.animate([{ transform: `translateY(${off + dir * d}px)` }, { transform: 'none' }], { duration: ms, easing: CN.ease });
+  cnPlay([a1, a2], ms);
+  a2.finished.then(() => { if (CN.out === from) cnSettle(); }, () => {});
 }
-// Focus moved into a card (Tab, or a link to it): bring that card in, slid so the control shows.
-function cnReveal(card, el) {
-  if (!cnLive()) return;
-  const k = cnCards().indexOf(card), seg = CN.segs[k];
-  if (k < 0 || !seg) return;
-  const r = el.getBoundingClientRect();
-  if (k === CN.at && r.top >= CN.top && r.bottom <= innerHeight) return;
-  const y = r.top - card.getBoundingClientRect().top;
-  cnGo(k, y - (innerHeight - CN.top) * 0.3);
+// One card on in dir; past either end, the card in view gives a little and settles (from off, for touch).
+function cnStep(dir, off = 0) {
+  const k = CN.at + dir;
+  if (k >= 0 && k < cnCards().length) { cnShow(k, { off }); return; }
+  const c = cnCards()[CN.at];
+  cnSettle();
+  if (!c) return;
+  c.style.transform = '';
+  if (reduced()) return;
+  const a = off ? c.animate([{ transform: `translateY(${off}px)` }, { transform: 'none' }], { duration: 420, easing: CN.ease })
+    : c.animate([{ transform: 'none', easing: 'cubic-bezier(.2, .7, .3, 1)' }, { transform: `translateY(${-dir * 14}px)`, offset: 0.3, easing: CN.ease }, { transform: 'none' }], { duration: 640 });
+  cnPlay([a], off ? 420 : 640);
 }
-function connectJump(id) {
+function cnWheel(e) {
+  if (!cnLive() || e.ctrlKey) return;   // ctrl: a pinch, the browser's zoom
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1, dy = e.deltaY * unit;
+  if (Math.abs(e.deltaX * unit) >= Math.abs(dy)) return;   // sideways: whatever is under the pointer scrolls
+  const g = CN.g, now = performance.now(), a = Math.abs(dy), dir = Math.sign(dy);
+  const fresh = now - g.last > 200 || dir !== g.dir
+    || (now >= CN.until && now - g.t > 350 && a >= 16 && g.recent.length && a > 2.5 * Math.max(...g.recent));
+  g.last = now; g.dir = dir;
+  if (fresh) { g.acc = 0; g.used = ''; g.recent = []; }
+  g.recent.push(a); if (g.recent.length > 3) g.recent.shift();
+  const card = cnCards()[CN.at];
+  if (g.used === 'move' || now < CN.until) { e.preventDefault(); if (now < CN.until) g.used = 'move'; return; }
+  if (cnScrolls(card, dir)) {   // a tall card scrolls first, under the pointer natively, from elsewhere here
+    g.used = 'card';
+    if (!card.contains(e.target)) { e.preventDefault(); card.scrollTop += dy; }
+    return;
+  }
+  e.preventDefault();
+  if (g.used) return;
+  g.acc += a;
+  if (g.acc < 50) return;
+  g.used = 'move'; g.t = now;
+  cnStep(dir);
+}
+function cnTouchStart(e) {
+  if (!cnLive() || e.touches.length !== 1) { CN.t = null; return; }
+  const p = e.touches[0];
+  CN.t = { x: p.clientX, y: p.clientY, t0: performance.now(), mode: '', dy: 0, ly: p.clientY };
+}
+function cnTouchMove(e) {
+  const s = CN.t;
+  if (!s || e.touches.length !== 1) return;
+  const p = e.touches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+  const card = cnCards()[CN.at];
+  if (!s.mode) {
+    if (!dx && !dy) return;
+    const dir = dy < 0 ? 1 : -1;   // the finger going up brings the next card
+    s.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : cnScrolls(card, dir) ? (card.contains(e.target) ? 'card' : 'proxy') : 'deck';
+    if (s.mode === 'deck') { cnSettle(); s.y = p.clientY; }
+  }
+  if (s.mode === 'x' || s.mode === 'card') return;   // the menu row, a code block or the card scrolls itself
+  e.preventDefault();
+  if (s.mode === 'proxy') { card.scrollTop -= p.clientY - s.ly; s.ly = p.clientY; return; }
+  s.dy = p.clientY - s.y;
+  const dir = s.dy < 0 ? 1 : -1, end = CN.at + dir < 0 || CN.at + dir >= cnCards().length;
+  const off = s.dy * (end ? 0.22 : 0.5);   // the card follows the finger, held back past either end
+  if (!reduced()) card.style.transform = `translateY(${off}px)`;
+  s.off = reduced() ? 0 : off;
+}
+function cnTouchEnd() {
+  const s = CN.t;
+  CN.t = null;
+  if (!s || s.mode !== 'deck' || !cnLive()) return;
+  const v = Math.abs(s.dy) / Math.max(1, performance.now() - s.t0), dir = s.dy < 0 ? 1 : -1;
+  if (Math.abs(s.dy) > 48 || (Math.abs(s.dy) > 16 && v > 0.35)) { cnStep(dir, s.off || 0); return; }
+  const c = cnCards()[CN.at];   // too small a swipe: the card settles back
+  if (!c || !s.off) return;
+  c.style.transform = '';
+  cnPlay([c.animate([{ transform: `translateY(${s.off}px)` }, { transform: 'none' }], { duration: 380, easing: CN.ease })], 380);
+}
+function cnKey(e) {
+  if (!cnLive() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+  const t = e.target, k = e.key, n = cnCards().length;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable]:not([contenteditable=false])')) return;
+  if (k === ' ' && t.closest && t.closest('button, summary, [role=button]')) return;
+  let dir = 0, page = false, to = -1;
+  if (k === 'ArrowDown') dir = 1; else if (k === 'ArrowUp') dir = -1;
+  else if (k === 'PageDown' || (k === ' ' && !e.shiftKey)) { dir = 1; page = true; }
+  else if (k === 'PageUp' || (k === ' ' && e.shiftKey)) { dir = -1; page = true; }
+  else if (k === 'Home') to = 0; else if (k === 'End') to = n - 1;
+  else return;
+  e.preventDefault();
+  if (to >= 0) { if (!e.repeat) cnShow(to); return; }
+  const card = cnCards()[CN.at];
+  if (cnScrolls(card, dir) && performance.now() >= CN.until) {   // a tall card scrolls first, as a page would
+    card.scrollBy({ top: dir * (page ? card.clientHeight * 0.85 : 72), behavior: reduced() ? 'instant' : 'smooth' });
+    return;
+  }
+  if (!e.repeat) cnStep(dir);
+}
+function connectJump(id, instant) {
   const k = cnCards().findIndex((c) => c.id === id);
   if (k < 0 || !cnLive()) return false;
-  cnGo(k);
+  cnShow(k, { instant });
   return true;
 }
 
