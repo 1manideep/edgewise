@@ -1,9 +1,12 @@
 # Edgewise on Google Cloud
 
-The runbook for putting the public Edgewise demo at **https://edgewise.manideep.info**. It is one small VM in Iowa with Caddy in front for HTTPS. Behind Caddy sit two things:
+The runbook for the server behind the public Edgewise demo, at **https://edgewise-api.manideep.info**. The site itself is on Firebase at https://edgewise.manideep.info and calls this server. It is one small VM in Iowa with Caddy in front for HTTPS. Behind Caddy sit three things:
 
-- the service `edgewise relay serve --demo`, which the repository already tests;
+- the relay, `edgewise relay serve --demo`: the health check and the read-only views at `/v/*`;
+- the **live service**, `python -m edgewise.runner live`: the Ask box's briefs (`/api/brief`), the fence counts and receipts (`/api/fence`), and the public MCP links (`/mcp/scoped`, `/mcp/open`). It needs no secret and no network (section 6a);
 - the **compare runner**, which runs the site's Compare and Ask's "Same question without Edgewise" for real, as two fresh Claude Code sessions per question.
+
+The name changed on Dec 9: the VM was `edgewise.manideep.info` until the site moved to Firebase, and is now `edgewise-api.manideep.info` (`DOMAIN` in `lib.sh`).
 
 There is also a clean slot for the race server.
 
@@ -17,6 +20,9 @@ Steps only Mani can do are marked **MANI**. Everything else is a command you can
 flowchart LR
   B["Browser or Claude Code"] -->|"HTTPS 443, HTTP 80"| C["Caddy on the VM<br/>certificate by itself"]
   C -->|"everything else<br/>127.0.0.1:8820"| S["edgewise.service<br/>relay serve --demo"]
+  C -->|"/api/brief*, /api/fence*,<br/>/api/live/*, /mcp/*<br/>127.0.0.1:8850"| L["edgewise-live.service<br/>the live service"]
+  L --> D
+  L -->|"receipts, keyed hash"| LS[("/var/lib/edgewise-live")]
   C -->|"/api/compare/*<br/>127.0.0.1:8840"| RN["edgewise-runner.service<br/>the compare runner"]
   RN -->|"scoped side, first:<br/>the crew's brief"| E["Edgewise in the runner<br/>crew grant, path memory off"]
   RN -->|"each question: two new<br/>claude -p sessions"| CC["Claude Code 2.1.340"]
@@ -32,32 +38,36 @@ flowchart LR
   R -->|"API key at start"| SM
   H["health timer, every minute"] -.-> S
   H -.-> RN
+  H -.-> L
   U["update.sh from the laptop"] -->|"SSH through IAP"| X["release script on the VM<br/>swap, check, roll back"]
 ```
 
-What the public service is, read from the code: `edgewise relay serve --demo` (`src/edgewise/relay/service.py`). It serves these paths on one port:
+Which process answers which path (Caddy decides; `vm/Caddyfile.tmpl`, `vm/live.caddy`, `vm/runner.caddy`):
 
-| Path | What |
-|---|---|
-| `/health` | a plain `200 {"ok":true}` for any Host; this is the health check |
-| `/` | redirects to `/v/open/` |
-| `/v/open/`, `/v/scoped/` | the status UI, one view per link, read-only, showing only what that link's grant covers |
-| `/mcp/open`, `/mcp/scoped` | the MCP links (POST only; a GET gets `405`, so no stream is ever held open) |
-| `/api/compare/*` | **not this service**: Caddy sends these to the compare runner (section 6) |
-| anything else | `404` |
+| Path | Served by | What |
+|---|---|---|
+| `/health` | relay, 8820 | a plain `200 {"ok":true}` for any Host; this is the health check |
+| `/` | relay | redirects to `/v/open/` |
+| `/v/open/`, `/v/scoped/` | relay | the status UI, one view per link, read-only, showing only what that link's grant covers |
+| `/api/brief?q=...`, `/api/brief/runs/<id>` | live service, 8850 | the Ask box: both sides' briefs for one question, computed by Relate, no model. The contract is in the HOSTED-to-SITE handoff |
+| `/api/fence`, `/api/fence/receipts` | live service | the fence counts and the receipts feed |
+| `/api/live/health` | live service | `{"ok": true, "ready": ..., "world": "v2"}`; `ready` is false while it loads the store and the model |
+| `/mcp/scoped`, `/mcp/open` | live service (K1, Dec 9) | the public MCP links (POST only; a GET gets `405`). They moved here from the relay because the live service limits and counts MCP calls per visitor, and the relay drops the client's address before its MCP app. With `LIVE=off` they go back to the relay |
+| `/api/compare/*` | compare runner, 8840 | section 6 |
+| anything else | relay | `404` |
 
-The links are the two that `edgewise host` documents on world v2 (`deploy/gcp/demo-links.toml`):
+The links are on world v2 (`deploy/gcp/demo-links.toml`, the relay's views; the live service holds the same two grants):
 
-- `open` is the wider slice (scope `claude`);
-- `scoped` is the code slice (scope `claude-code`).
+- `scoped` is the crew region (`src/edgewise/runner/scope-crew.toml`): 3,708 of the 3,949 items, from the seven crew projects, never Leadership. It is the same grant as the Ask box and the local `/mcp/scoped` of `edgewise demo`;
+- `open` is the wider public slice (scope `claude`, 3,677 items).
 
 Neither link enters the private Leadership project. The service refuses to start if a link would show a node the store fences off (`hosted.check_public`), so a wrong scope stops the deploy instead of leaking.
 
 The relay serves the **demo store only** (world v2, about 3,949 nodes, 119 MB). This service does not open the 1M store: the UI loads a store whole into memory, and the million plan says it cannot do that at 1M. The 1M store is uploaded to its own slot (`million`) for the race server.
 
-How the service handles requests:
+How the relay handles requests (the live service does the same, with its own limits in section 6a):
 
-- It answers only to `edgewise.manideep.info` and the loopback names; any other `Host` gets `421`.
+- It answers only to `edgewise-api.manideep.info` and the loopback names; any other `Host` gets `421`.
 - It rate-limits per client, using the address Caddy appends (`--trusted-proxies 1`).
 - It caps request bodies and writes nothing to disk.
 - It logs a fixed allow-list of fields, with no paths, bodies or addresses.
@@ -69,7 +79,7 @@ How the service handles requests:
 | new project `edgewise-demo` (Dec 3) | `PROJECT_ID` in `lib.sh`. Project ids are global; if this one is taken, use `PROJECT_ID=edgewise-demo-xyz ./create.sh` |
 | region us-central1, Iowa (Dec 3) | `REGION` |
 | budget alerts at $30 a month (Dec 3) | a Cloud Billing budget with alerts at 50%, 80%, 100% and forecast 100%. It warns; it does not stop spending (section 3) |
-| address edgewise.manideep.info (Dec 3) | `DOMAIN`. The DNS record is yours to add (step 3) |
+| address edgewise-api.manideep.info (Dec 3) | `DOMAIN`. The DNS record is yours to add (step 3) |
 | Mani picks the billing account (Dec 3) | `create.sh` lists the open accounts and asks; it never chooses for you |
 | **the small VM, kept on through judging (Dec 9)** | `e2-standard-2` (2 vCPU, 8 GB) in zone `us-central1-f`, 30 GB `pd-balanced` boot disk. These replace the Dec 3 choice (e2-small, 20 GB SSD). The runner needs the room: two Claude Code processes and Relate's MCP server per question, next to the public service |
 | **live Compare on the subscription (Dec 9)** | the compare runner, using Claude Code headless (`claude -p`) signed in with Mani's token. No API key (section 6) |
@@ -185,18 +195,18 @@ Where `manideep.info` is managed, add exactly this:
 | Field | Value |
 |---|---|
 | Type | `A` |
-| Name / Host | `edgewise` (the full name becomes `edgewise.manideep.info`) |
+| Name / Host | `edgewise-api` (the full name becomes `edgewise-api.manideep.info`) |
 | Value / Points to | the IP address `create.sh` printed (also: `gcloud compute addresses describe edgewise-ip --region us-central1 --project edgewise-demo --format='value(address)'`) |
 | TTL | `300` |
 
-- If your DNS provider asks for the whole name, type `edgewise.manideep.info`.
+- If your DNS provider asks for the whole name, type `edgewise-api.manideep.info`.
 - Do not add an `AAAA` record.
 - If the domain sits behind Cloudflare, set the record to **DNS only** (grey cloud) until the certificate has been issued.
 
 Check it from the laptop. Wait until it prints the IP:
 
 ```bash
-dig +short A edgewise.manideep.info
+dig +short A edgewise-api.manideep.info
 ```
 
 ### Step 4. Install the machine
@@ -209,6 +219,7 @@ Over the IAP tunnel it installs:
 
 - **Base**: Python 3.13, a dedicated `edgewise` user, a 1 GB swap file, Caddy (from Caddy's own apt repository), a health timer, log limits and automatic security updates.
 - **The public service**: the `edgewise` systemd unit. It restarts on failure, has memory limits and runs in a sandbox.
+- **The live service** (`LIVE=on`, the default): the `edgewise-live` unit and its Caddy route `/etc/caddy/routes.d/10-live.caddy` (section 6a). systemd makes its state folder `/var/lib/edgewise-live` (mode 0700). If a release is already on the VM, provision starts the service and waits up to 90 s for `"ready": true` before it adds the route. If that release has no live service code yet, provision turns the unit off again and says so: run `./update.sh`, then `./provision.sh` again. `LIVE=off` removes the route and turns the unit off, and `/mcp/*` goes back to the relay.
 - **The compare runner**:
   - Node.js and npm from Debian;
   - **Claude Code 2.1.340** from npm at exactly that version, installed as an unprivileged user and checked with `--version` before it goes live;
@@ -217,7 +228,7 @@ Over the IAP tunnel it installs:
 - **The idle stop timer**, installed, and on only when `IDLE_STOP_MIN` (first provision) or `./ops.sh idle-stop on` asks for it.
 - **The schedule's VM side**: `edgewise-schedule`, its boot unit and the go-live and stop-at services. Provision installs the program and runs `edgewise-schedule sync`, which takes the times from the VM's metadata. It never writes `schedule.conf` or the two timers itself, so a re-provision keeps the schedule.
 
-It installs **no application code and starts nothing yet**.
+On a fresh VM it installs **no application code and starts nothing yet**.
 
 Caddy asks Let's Encrypt for the certificate as soon as it starts. That works only once step 3's record resolves; the script warns if it does not. You can run it again whenever `vm/` changes.
 
@@ -230,6 +241,10 @@ Settings it reads (all in `lib.sh`; `local.env` overrides; nothing secret):
 | `CLAUDE_CODE_METHOD` | `npm` | `native` uses Anthropic's own installer, if the npm package is ever missing |
 | `RELATE_VERSION` | `v1.5.0` | the pinned Relate version |
 | `RUNNER_ORIGINS` | empty | page addresses allowed besides `https://edgewise-relate.web.app` |
+| `LIVE` | `on` | the live service and its route; `off` sends `/mcp/*` back to the relay and serves no `/api/brief` |
+| `LIVE_PORT` | `8850` | its loopback port; it must differ from the relay's (8820) and the runner's (8840) |
+| `LIVE_ORIGINS` | empty | page addresses allowed besides the three the service knows already (`https://edgewise.manideep.info`, `https://edgewise-relate.web.app`, `https://edgewise-relate.firebaseapp.com`). A comma list of `https://` addresses, checked like `RUNNER_ORIGINS` |
+| `ALERT_EMAIL` | empty | where `./ops.sh uptime set` sends the alert when no `--email` is given |
 | `IDLE_STOP_MIN` | `0` | idle stop: 0 is off. It is read on the first provision only; later, use `./ops.sh idle-stop` |
 | `GO_LIVE_AT` | empty | UTC, e.g. `2026-12-12T02:00:00Z`. Read by `./ops.sh schedule set` when no `--go-live` is given; the VM's metadata holds the time in force |
 | `STOP_AT` | empty | UTC. Read by `./ops.sh schedule set` when no `--stop-at` is given |
@@ -246,12 +261,20 @@ What it does:
 1. Packages the **committed** tree with `git archive`: `src`, `scopes`, the schemas and `deploy/gcp/demo-links.toml`. Nothing from `bench/`, no stores.
 2. Uploads it and the store, with checksums.
 3. Builds the virtualenv from `pyproject.toml`'s pinned dependencies and caches the embedding model once.
-4. Switches the `current` link and restarts the service and the runner.
-5. **Checks on the VM**: `/health`, each link's own view, a real MCP `initialize` on `/mcp/scoped`, and the runner's `/api/compare/health`.
+4. Switches the `current` link and restarts the service, the runner and the live service (when its unit is on).
+5. **Checks on the VM**: `/health`, each link's own view, a real MCP `initialize` on the relay's `/mcp/scoped`, the runner's `/api/compare/health`, and the live service's `/api/live/health` until it says `"ready": true`. The live service loads the store and the embedding model first, so it gets at least 90 s.
 6. If any check fails, it puts every link back exactly where it was and restarts the old release.
-7. Checks `https://edgewise.manideep.info` from the laptop and reports whether the compare runner is live.
+7. Checks `https://edgewise-api.manideep.info` from the laptop. It reports whether the compare runner is live and whether the live service is ready.
 
 When the runner starts on a new store, it makes its own two copies of the demo store. It writes the crew region into one copy and holds that region against the bench's crew set. This takes about a minute. Until it finishes, the runner says it is not live and the page plays the example run.
+
+**Adding the live service to a VM that already runs** (Dec 9). The order matters, because provision only turns the live service on when the release on the VM has its code:
+
+```bash
+./update.sh --store demo=<path to demo-v2.rl>   # ships the code; the live unit is not on yet, so nothing waits for it
+./provision.sh                                  # turns it on, waits for ready, adds the route: /mcp/* moves to it
+./ops.sh status                                 # "live service: active", its memory, "ready": true, "live route: on"
+```
 
 ### Step 6. MANI: sign the compare runner in
 
@@ -267,15 +290,19 @@ The token goes from the hidden prompt straight into Secret Manager (section 8). 
 ### Step 7. Look at it
 
 ```bash
-curl -s https://edgewise.manideep.info/health          # {"ok":true}
-open https://edgewise.manideep.info/                   # the UI, open link
-curl -s -H 'Origin: https://edgewise-relate.web.app' https://edgewise.manideep.info/api/compare/status   # "live":true
-claude mcp add --transport http edgewise-scoped https://edgewise.manideep.info/mcp/scoped
-claude mcp add --transport http edgewise-open   https://edgewise.manideep.info/mcp/open
+curl -s https://edgewise-api.manideep.info/health          # {"ok":true}
+open https://edgewise-api.manideep.info/                   # the UI, open link
+curl -s -H 'Origin: https://edgewise-relate.web.app' https://edgewise-api.manideep.info/api/compare/status   # "live":true
+curl -s https://edgewise-api.manideep.info/api/live/health                     # {"ok": true, "ready": true, "world": "v2"}
+curl -s 'https://edgewise-api.manideep.info/api/brief?q=which%20tickets%20is%20QRY-49%20blocked%20by%3F'   # QRY-112 and TLY-7 on the scoped side
+claude mcp add --transport http edgewise-scoped https://edgewise-api.manideep.info/mcp/scoped
+claude mcp add --transport http edgewise-open   https://edgewise-api.manideep.info/mcp/open
 ./ops.sh status
 ```
 
-The site's Compare view talks to `https://edgewise.manideep.info/api/compare`. The front-end contract is in `docs/compare-runner.md`: endpoints, events, status codes, and when the page falls back to the example run.
+The two `claude mcp add` lines reach the live service (K1). On the scoped link, "which tickets is QRY-49 blocked by?" returns QRY-112 and TLY-7.
+
+The site's Compare view talks to `https://edgewise-api.manideep.info/api/compare`. The front-end contract is in `docs/compare-runner.md`: endpoints, events, status codes, and when the page falls back to the example run.
 
 ### Step 8. Later: the 1M store and the race
 
@@ -305,7 +332,7 @@ Delete only when Mani says so:
 ./ops.sh teardown --project  # or deletes the whole project (Google keeps it 30 days)
 ```
 
-After a teardown, remove the DNS record for `edgewise.manideep.info`.
+After a teardown, remove the DNS record for `edgewise-api.manideep.info`.
 
 ## 5. Day to day
 
@@ -317,7 +344,7 @@ After a teardown, remove the DNS record for `edgewise.manideep.info`.
 | undo the last release | `./update.sh --rollback` (again to go forward) |
 | undo a store too | `./update.sh --rollback --rollback-store demo` |
 | see how it is doing | `./ops.sh status` |
-| read logs | `./ops.sh logs` (or `runner`, `caddy`, `health`, `idle`, `schedule`, `release`; add `-f` to follow) |
+| read logs | `./ops.sh logs` (or `runner`, `live`, `caddy`, `health`, `idle`, `schedule`, `release`; add `-f` to follow) |
 | see whether the compare runner is live, and why not | `./ops.sh runner check` |
 | run one question from the VM | `./ops.sh runner once "QUESTION"` |
 | put in a new sign-in token | `./ops.sh claude-token` |
@@ -327,6 +354,8 @@ After a teardown, remove the DNS record for `edgewise.manideep.info`.
 | keep it on 24/7 from an instant, and power it off at another | `./ops.sh schedule set --go-live <UTC> --stop-at <UTC>` (either alone) |
 | see the schedule and what it costs | `./ops.sh schedule status` |
 | take a time back | `./ops.sh schedule clear` (both), `--go-live` or `--stop-at` |
+| get an email when the site is down | `./ops.sh uptime set --email ADDRESS`, then `./ops.sh uptime test` (section 6a) |
+| see or remove the uptime alert | `./ops.sh uptime status`, `./ops.sh uptime clear` |
 | get a shell | `./ops.sh ssh` |
 | pause the compute bill | `./ops.sh stop` / `./ops.sh start` |
 | see what it costs | `./ops.sh cost` (prints the console link) |
@@ -339,7 +368,7 @@ What an update does on the VM (`vm/release.sh`):
 2. Extracts into `/opt/edgewise/releases/<id>`.
 3. Reuses the virtualenv if the pinned dependencies did not change, and checks the code imports with them.
 4. Switches `/opt/edgewise/current` with one rename, so no request sees half a release.
-5. Restarts the service and the runner, then runs the checks.
+5. Restarts the service, the runner and the live service, then runs the checks (the live service must say ready).
 6. On a failure, restores every link and deletes what it made.
 
 A failed release never becomes "previous". It keeps the last three releases and the last two files of each store.
@@ -436,9 +465,82 @@ Where the times live: in the VM's metadata (`edgewise-go-live-at`, `edgewise-sto
 
 Nothing in the schedule deletes the VM, the disk or the IP: it only starts and stops.
 
+## 6a. The live service
+
+**What it is.** `python -m edgewise.runner live` (`src/edgewise/runner/live.py`), run from the current release as the unit `edgewise-live` (`vm/edgewise-live.service.tmpl`).
+
+- It listens on loopback port 8850. Caddy sends it `/api/brief*`, `/api/fence*`, `/api/live/*` and `/mcp/*` (`vm/live.caddy`, installed as `/etc/caddy/routes.d/10-live.caddy`).
+- It answers the Ask box. For one question it computes two briefs with Relate: the scoped side under the crew grant, and the open side over the whole world. No model is called.
+- It serves the two public MCP links. On the VM they moved here from the relay (K1), so each call is limited and counted per visitor.
+- It needs no secret, no key and no network. It reads the demo store `/var/lib/edgewise/stores/demo.rl` read-only (the relay has the same file open read-only) and the embedding model from the offline cache.
+- It writes only `/var/lib/edgewise-live` (mode 0700, owned by `edgewise`): a keyed-hash secret it makes itself, the hash-chained receipts file, and its grants home. Visitors are counted by a keyed hash of their address, never the address.
+
+**Limits.** The two rates are set in the unit (`--brief-per-minute 20 --mcp-per-minute 60`). The rest are fixed in the service's code, except the 1 MB body cap, which is Caddy's.
+
+| Limit | Value | Answer |
+|---|---|---|
+| Ask questions (`/api/brief`, cached answers too) per address | 20 a minute | `429`, with `Retry-After` |
+| MCP requests (`/mcp/*`) per address | 60 a minute | `429` |
+| other `/api/*` requests per address (not `/api/live/health`) | 120 a minute | `429` |
+| question length | 3 to 300 characters | `400` |
+| query string | 2 KB | `414` |
+| MCP request body | 64 KB | `413` |
+| any request body, at Caddy | 1 MB | `413` |
+| a `Host` other than `edgewise-api.manideep.info` or loopback (`/api/live/health` answers any, like the relay's `/health`) | | `421` |
+| a page origin it does not know | | `403` |
+| one brief | 2 s | `504`; the work finishes and is cached, so asking again answers |
+| questions waiting at once | 8 | `503 busy` |
+| the first seconds after a start | | `503 warming`, with `Retry-After: 5` |
+
+The address is the one Caddy appends to `X-Forwarded-For` (`--trusted-proxies 1`). A visitor cannot choose it.
+
+**Memory.** The VM has about 7,950 MB; provision prints the exact figure. Each service's cap is a share of it, and the three shares come to 100% with the runner on:
+
+| Service | `MemoryMax` (killed and restarted above it) | `MemoryHigh` (slowed above it) | Measured or estimated |
+|---|---:|---:|---|
+| relay | 35%, about 2,782 MB | 85% of max, about 2,365 MB | 567 to 599 MB after a real find (three runs) |
+| compare runner | 50%, about 3,975 MB | 85% of max, about 3,379 MB | 470 MB idle; about 1.5 GB during a run (estimate) |
+| live service | 15%, about 1,192 MB | 85% of max, about 1,013 MB | 726 to 749 MB after the release test (two runs) |
+| **sum of the caps** | **100%** | | |
+
+The caps are ceilings, not reservations. The three together are expected to use about 3 GB; the rest is for the OS and the page cache. Caddy, sshd and the OS sit outside the caps, and the 1 GB swap file takes a short spike. With `RUNNER=off` the relay gets 55% and the live service keeps 15%. The relay's and the runner's caps did not change.
+
+**Settings.** `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS` (step 4's table), applied by `./provision.sh`.
+
+### The uptime alert (K4)
+
+Google Cloud Monitoring checks the server from outside, so an email comes even when the VM cannot send one.
+
+```bash
+./ops.sh uptime set --email ADDRESS    # once; safe to run again: it makes only what is missing
+./ops.sh uptime test                   # proves the email comes, then removes its test check
+./ops.sh uptime status                 # the checks, the policy, the channel, open alerts
+./ops.sh uptime clear                  # removes all of it
+```
+
+`uptime set` enables `monitoring.googleapis.com` and makes each of these only if it is missing:
+
+- the email channel `Edgewise alerts`. Google may send the address a message to confirm it;
+- two HTTPS uptime checks, every 5 minutes, from Google's checker regions, with the certificate checked and a 10 s timeout:
+  - `edgewise-live-health`: `https://edgewise-api.manideep.info/api/live/health`, a 2xx whose body matches `"ready": *true`;
+  - `edgewise-relay-health`: `https://edgewise-api.manideep.info/health`, a 2xx whose body matches `"ok": *true`;
+- the alert policy `edgewise uptime`. It opens an incident when a check fails from 2 regions or more, so one region's network trouble is not an outage. It emails the channel. An incident closes when the check passes again.
+
+Run again with another `--email`, it points the existing policy at that address.
+
+**The timing.** A check runs every 5 minutes, so an outage is seen 5 to 10 minutes after it starts, and the email follows within a few minutes.
+
+**`uptime test`** makes a third check, `edgewise-uptime-test`, on `/health` every minute. Its body must hold a text that is never there, so it fails from every region, as in a real outage, and goes through the real policy and channel. The command looks for a new open alert every 30 s, for up to 20 minutes. Expect one after about 3 to 10 minutes. Then, or on a failure or Ctrl-C, it deletes the test check. The incident closes by itself about 30 minutes after the test check is gone. The email it sends is the proof.
+
+**Cost.** 2 checks, 6 checker regions, 12 runs an hour, 730 hours: about 105,120 runs a month. Google's pricing page lists 1 million uptime check runs a month free per project; email channels and alert policies cost nothing. These terms were not re-read on Dec 9: see [Cloud Monitoring pricing](https://cloud.google.com/stackdriver/pricing).
+
+**Before go-live,** idle stop may stop the VM, and every stop is an outage to the checks, so it sends an email. Set the alert after go-live, when idle stop is off for good, or `./ops.sh uptime clear` while idle stop is on. A stop-at stop sends one too.
+
+Uptime checks do not count as real use for idle stop: it ignores `/health` and `/api/live/*`.
+
 ## 7. What protects it
 
-- **Network**: only tcp 80/443 in from anywhere; SSH only from Google's IAP range; no other ingress rule. Both services listen on loopback only; Caddy is the one door.
+- **Network**: only tcp 80/443 in from anywhere; SSH only from Google's IAP range; no other ingress rule. Every service listens on loopback only; Caddy is the one door.
 - **HTTPS**: Caddy gets and renews the certificate itself, redirects HTTP to HTTPS, and sends HSTS.
 - **The public service**:
   - its own user;
@@ -455,14 +557,24 @@ Nothing in the schedule deletes the VM, the disk or the IP: it only starts and s
   - a run killed for memory fails that run only.
 
   It answers only the site's origin, caps request size, and holds the limits in section 6.
+- **The live service**:
+  - the public service's user `edgewise`, so it can read the store, and the same sandbox: a read-only filesystem except its state folder, no home, a private `/tmp`, no new privileges, no capabilities, IP sockets only;
+  - its state folder `/var/lib/edgewise-live` is mode 0700;
+  - no secret and no network: it needs neither;
+  - memory capped at 15% of RAM (section 6a), at most 256 tasks;
+  - the per-address limits, size caps, and Host and origin checks in section 6a.
 - **Restarts**:
-  - systemd restarts both services on any exit;
-  - a timer checks each one's health every minute and restarts it after three misses in a row;
-  - the timer keeps out of the way while a release is installing.
+  - systemd restarts every service on any exit;
+  - a timer checks each one's health every minute (the live service at `/api/live/health`) and restarts it after three misses in a row;
+  - a live service still loading (`"ready": false`) is not a miss in its first 5 minutes after a start; after that it is;
+  - the timer keeps out of the way while a release is installing;
+  - from outside, Google's uptime checks email when the site is down (section 6a).
 - **Logs**:
   - the public service logs only a fixed allow-list of fields (no URL paths, bodies, addresses or secrets);
   - the runner logs no token and no question text;
-  - Caddy's access log drops client addresses and request headers, and rolls at 20 MiB, five files, seven days;
+  - the live service logs the route name, the status, the time taken and whether the answer came from its cache: no question, no path, no address. Its receipts hold no question text;
+  - the Ask box's question travels in the URL (`/api/brief?q=...`). Caddy drops the `q` parameter from the URL before it writes a line, both in the access log and in its own log in the journal (which records the request when a service fails, a 502 for example). The health checks and the release script call only URLs with no question in them;
+  - Caddy's access log drops client addresses, request headers and response headers, and rolls at 20 MiB, five files, seven days. Its own log in the journal drops addresses and headers too;
   - the journal is capped at 300 MB and 14 days.
 - **The VM's identity**: a dedicated service account with no project role. Its only permissions are reading its two secrets.
 - **Updates**: Debian security updates install themselves. Claude Code's own updater is off; versions change only through `provision.sh`.
@@ -523,16 +635,16 @@ The public service is `relay serve --demo`, which serves only its own routes and
 
 If the race instead joins the public service's process, none of this is used: delete the example files and ship it with `./update.sh`.
 
-Memory: the race example is sized at 70% of RAM, while the runner and the public service already take up to 85% between them. If the race goes live beside the runner, size them together first.
+Memory: the race example is sized at 70% of RAM, while the relay, the runner and the live service already take up to 100% between them (section 6a). If the race goes live beside them, size them together first.
 
 ## 10. What was tested, and what was not
 
-These ran on the laptop, with no cloud account involved.
+These ran on the laptop, with no cloud account involved. The live service's checks (Dec 9) ran on a Debian 13 machine, also with no cloud account.
 
 | Check | Command | Result |
 |---|---|---|
-| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **416 checks pass** (403 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`) |
-| shellcheck 0.12.0 on every script, from this folder and from `/` | same (it runs when shellcheck is installed) | clean, with no check disabled to get there |
+| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **502 checks pass** (488 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`). There were 416 before the live service |
+| shellcheck on every script, from this folder and from `/` (0.12.0 on the laptop, 0.10.0 on the Debian machine) | same (it runs when shellcheck is installed) | clean, with no check disabled to get there |
 | Syntax of every script | same | `bash -n` passes on each |
 | `create.sh` against a stand-in `gcloud`: a dry run calls nothing; a real run creates each resource once; a second run creates nothing; every call targets `edgewise-demo` and no other project; the firewall opens only 80, 443 and IAP-only SSH; a project linked to a different billing account is refused. The plan is the Dec 9 machine (e2-standard-2, 30 GB pd-balanced, us-central1-f), the token slot is created and readable by the VM's account only, and `RUNNER=off` creates no token slot | same | passes |
 | Runner settings: bad values are refused before anything runs (on/off, port, secret name, idle minutes, versions, method, origins) | same | passes |
@@ -548,8 +660,16 @@ These ran on the laptop, with no cloud account involved.
 | Claude Code installer, npm and native: installs exactly the pinned version; a second run does nothing; a new version switches the link and keeps the one before; refused for a package naming another version (the live one untouched, nothing left behind), a bad version string, a real folder where the link goes, or an installer pointing outside its scratch home | same | passes |
 | `edgewise-runner-ctl`: `check` and `once` run as the runner, in its home. The token reaches the runner only through the environment, never a command line or a log. `once` refuses with no token, or while the service is not live yet. `set` refuses values the runner would refuse, changing nothing and restarting nothing. `set`, `unset` and `show` work | same | passes |
 | The runner's unit (restart, token fetch, no API key, kill mode, OOM policy, sandbox), its route (port, flushing, a header timeout above the runner's own), every `@MARKER@` filled by `provision.sh`, `runner.env` naming only settings the runner reads, health and release wiring | same | passes |
+| The live service's unit and route: every `@MARKER@` filled by `provision.sh` (`LIVE_ORIGINS` passed as `--origin` flags), the relay's sandbox lines, `StateDirectory` at 0700, `Restart=always`, the memory caps and `TasksMax`, `--trusted-proxies 1` and `--public-host`; the route's four paths and its port, installed before the runner's route and the catch-all | same | passes |
+| The question never lands in a log. Both of Caddy's logs drop `q`. `caddy validate` (Caddy 2.11.2) passes on the rendered Caddyfile with both routes. Then a real Caddy, with the services down, got requests holding a marker question: the marker was in neither the access log nor Caddy's own log, the rest of the URI was kept, and each path went to its own port | same | passes |
+| `vm/provision.sh`'s live section with stand-ins: `LIVE=on` with no release yet (unit and route on), with a release that says ready (restarted, route on), with one that never says ready (unit and route off, and it says why), and `LIVE=off` (route removed, unit off). The laptop's `provision.sh` passes `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS`; bad values are refused before anything runs | same | passes |
+| `release.sh` restarts the live service when its unit is on, waits at least 90 s for `"ready": true`, rolls back when it does not come, and stops it on a rollback | same | passes |
+| The health check on the live service: two misses do not restart it; the third does, and the count starts again; `"ready": false` 60 s after a start is not a miss; 400 s after a start it is | same | passes |
+| `ops.sh`: `status` shows the live service (active, memory, ready, route); `logs live`; every `uptime` dry run calls nothing; a real `uptime set` against the stand-in `gcloud` makes the channel, the two checks and the policy once each, with the flags in section 6a, and a second run makes nothing; `uptime test` makes its check, sees the alert open and removes the check; `uptime clear` removes all of it; a bad address is refused. Every `gcloud monitoring` flag was checked against the installed `gcloud` 593.0.0's `--help` | same | passes |
+| `update.sh` after a release: the live service ready, still loading, its route off, or failing, each with its own message | same | passes |
 | The secret helper: a mode-600 file owned by the right user, the value never printed, empty or odd values refused | `python3 deploy/gcp/tests/test-fetch-secret.py` | 13 checks pass |
-| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass |
+| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass without the live service, 67 with it |
+| **The live service from its own unit**, in the same test, run with the live service's branch merged in a scratch copy: the exact `ExecStart` line of `edgewise-live.service.tmpl`, a copy of the world v2 store, the code tree read-only. A release restarts it and waits for ready; its state folder is 0700. "which tickets is QRY-49 blocked by?" gives QRY-112 and TLY-7 on the scoped side with no Leadership item, and LDR-13 on the open side. A wrong Host gets `421`, a 70 KB MCP POST `413`, and of 21 quick questions from one address the last two get `429` (the done-when question before them was the first of the minute's 20). After all that, its output and its state folder hold the question's text 0 times. It measured 726 to 749 MB resident | same | 67 checks pass in all. Without the live service's code, the live part prints `skip` and why |
 | **The compare runner from its own unit**, in the same test: the exact `ExecStart` line of `edgewise-runner.service.tmpl` with the `runner.env` that `vm/provision.sh` writes, from the released tree alone, read-only. A release restarts it and waits for its health. With no token it answers not live, `status` gives the page the reason with the site's CORS header, a question gets `503 not_live`, and another site's page gets `403`. With a stand-in token, `claude` and `relate`, it makes its two read-only store copies, the crew region holds 0 private items, it goes live, `check` passes every line, and the token is in no log | same | in the 52 |
 
 Each new runner check was also seen to fail when the thing it guards was broken on purpose. There were six deliberate breakages, each caught:
@@ -561,19 +681,34 @@ Each new runner check was also seen to fail when the thing it guards was broken 
 - the question sent unquoted;
 - Claude Code's version pin skipped.
 
+Each new live service check was seen to fail the same way. There were eleven breakages, each in a fresh copy, each caught by at least one check:
+
+- `provision.sh` not filling `@LIVE_PORT@` (3 checks failed);
+- `ProtectSystem=strict` taken out of the live unit (1);
+- the access log keeping `q` (3, including the real Caddy run);
+- Caddy's own log keeping `q` (2, including the real Caddy run);
+- a warming live service counted as a miss (2);
+- `/mcp/*` taken out of the live route (1);
+- `LIVE=off` leaving the route in place (1);
+- a release not restarting the live service (2);
+- the health check waiting for four misses instead of three (4);
+- `uptime set` making the checks again on a second run (2);
+- `logs live` taken out of `ops.sh` (1).
+
 The release test also hit:
 
 - `/health`;
 - a link's view;
 - a wrong Host (`421`);
 - a `GET` on an MCP link (`405`);
-- a real `find` over `/mcp/scoped`, with the embedding model loaded offline. The service measured 567 MB resident after it;
-- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and Relate's server). That was before the brief moved into the runner: it now also loads the embedding model at start and once per run, so its idle figure is higher and not yet measured.
+- a real `find` over `/mcp/scoped`, with the embedding model loaded offline. The service measured 567 to 599 MB resident after it, over three runs;
+- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and Relate's server). That was before the brief moved into the runner: it now also loads the embedding model at start and once per run, so its idle figure is higher: 470 MB resident on Dec 9, with the embedding model loaded.
 
 **Not run, and why:**
 
-- **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help`; the first real run is the real test. `create.sh` stops at the first error and can be re-run.
-- **caddy validate.** Caddy is not installed on the laptop. `vm/provision.sh` runs `caddy validate` on the Caddyfile on the VM and stops if it fails; that includes the `log_append` in `vm/runner.caddy`, which needs Caddy 2.8 or later.
+- **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help` (the uptime alert's against 593.0.0's); the first real run is the real test. `create.sh` stops at the first error and can be re-run.
+- **Caddy on the VM.** `caddy validate` and a real Caddy ran on the Debian machine (2.11.2), not on the laptop. `vm/provision.sh` runs `caddy validate` on the VM too and stops if it fails; `log_append` in `vm/runner.caddy` and the `query` log filter need Caddy 2.8 or later.
+- **The uptime alert at Google.** The commands ran against the stand-in `gcloud` only. The real test is `./ops.sh uptime test` once the alert is set.
 - **systemd and Google's instance schedule.** The timers were checked as files, and their firing was played by calling each action at, before and after its instant, and at a boot after it. The real test is the first `./ops.sh schedule set` and `./ops.sh schedule status`.
 - **Debian 13 packages.** The image family and its `python3.13`, `nodejs` and `npm` packages were not confirmed from here. `create.sh` checks the family before creating the VM, and `provision.sh` stops with a clear message if `python3.13` is missing.
 - **VM-side steps that need Linux and root** were read through but not executed: apt, systemd, Caddy, swap, `setpriv`, and the sandbox options with Claude Code under them. If an option blocks a service, `./ops.sh logs` (or `logs runner`) shows it. Removing that one option is a one-line edit in the unit template, followed by `./provision.sh`.
@@ -582,6 +717,7 @@ The release test also hit:
   - Relate's real v1.5.0 release: its signing key is the one Relate's installer and the bench's `scripts/vm_setup.sh` use.
 - **A live Claude Code run on Linux with the token.** That is `./ops.sh runner once` on the VM day. The runner's own tests play the dev-set recordings through a stand-in `claude`.
 - **Memory of a live run.** It is estimated at about 1.5 GB for both sides. `./ops.sh status` during the first live run shows the real figure.
+- **The live service's memory on the VM.** It measured 726 to 749 MB resident on the Debian machine after the checks above. `./ops.sh status` shows it on the VM.
 
 ## 11. If something goes wrong
 
@@ -589,7 +725,7 @@ The release test also hit:
 |---|---|---|
 | `create.sh` says the project id is taken | the message | project ids are global; set `PROJECT_ID=edgewise-demo-<suffix>` |
 | `create.sh` cannot link billing | the error | the account running it is not a billing user on that account |
-| `provision.sh` warns the name does not resolve | `dig +short A edgewise.manideep.info` | the DNS record is missing or still propagating |
+| `provision.sh` warns the name does not resolve | `dig +short A edgewise-api.manideep.info` | the DNS record is missing or still propagating |
 | `provision.sh` stops at Claude Code: npm could not install it | the message | the npm package for that version is missing; `CLAUDE_CODE_METHOD=native ./provision.sh` |
 | `provision.sh` stops at Relate: the signature or the sha256 does not match | the message | the download was not Relate's release; nothing was installed. Do not work around it |
 | browser shows a certificate error | `./ops.sh logs caddy` | the record was not live when Caddy started; `./ops.sh ssh sudo systemctl restart caddy` once it is |
@@ -601,8 +737,13 @@ The release test also hit:
 | the VM is stopped and nobody stopped it | `./ops.sh logs idle`, `./ops.sh logs schedule` | idle stop is on (`./ops.sh start`, then `./ops.sh idle-stop off` if it should stay on), or the stop-at came |
 | the VM powers off again right after every start | `./ops.sh schedule status` | the stop-at has passed. `./ops.sh schedule clear --stop-at` or `schedule set --stop-at <later>`, then `./ops.sh start` |
 | the VM was stopped at go-live and did not start | `./ops.sh schedule status` (Google's schedule and the grant) | the service agent lacks the role, or another schedule is attached. `./ops.sh start` by hand; from then on the go-live timer keeps it on |
-| 421 on every request | the service's `--public-host` | the name in the URL is not `edgewise.manideep.info`; a different name needs `DOMAIN=... ./provision.sh` |
-| 429 | | the per-address rate limit (wait a minute), or a visitor's 5 live questions for the day |
+| 421 on every request | the service's `--public-host` | the name in the URL is not `edgewise-api.manideep.info`; a different name needs `DOMAIN=... ./provision.sh` |
+| 429 | | the per-address rate limit (wait a minute; section 6a for the live service), or a visitor's 5 live questions for the day |
+| the Ask box shows the recorded runs, and `/api/live/health` says `"ready": false` | `./ops.sh status`, `./ops.sh logs live` | it is still loading the store and the model (a minute or two after a start). After 5 minutes the health timer counts it as a miss, and restarts it after three |
+| `/api/brief` or `/mcp/*` gets `404` from the relay | `./ops.sh status` (the live route line) | the route is off: `LIVE=off`, or provision found no live service code and turned it off. `./update.sh`, then `./provision.sh` |
+| `/api/brief` gets `502` | `./ops.sh logs live`, `./ops.sh logs caddy` | the live service is down or restarting; systemd starts it again, and the health timer does after three misses |
+| an `edgewise uptime` email | `./ops.sh status`, then the logs it points to | a check failed from 2 regions or more. If the VM was stopped on purpose (idle stop, `ops.sh stop`, stop-at), that is the cause |
+| `uptime set` says the beta commands are missing | the message | `gcloud components install beta` |
 
 ## 12. Files
 
@@ -611,11 +752,12 @@ The release test also hit:
 | `create.sh` | project, billing link, APIs, budget, service account, secret slots, network, firewall, IP, VM (idempotent) |
 | `provision.sh` | sets the VM up (runs `vm/provision.sh` over SSH) |
 | `update.sh` | ships code and stores, swaps, checks, rolls back |
-| `ops.sh` | status, logs, ssh, secret, claude-token, runner, idle-stop, schedule, stop, start, resize, teardown, cost |
+| `ops.sh` | status, logs, ssh, secret, claude-token, runner, idle-stop, schedule, uptime, stop, start, resize, teardown, cost |
 | `lib.sh`, `config.env.example` | settings and helpers; `local.env` (git-ignored) overrides |
-| `demo-links.toml` | the two public links over world v2 |
+| `demo-links.toml` | the relay's two views over world v2: scoped is the crew region, open is scope `claude` |
 | `vm/` | what runs on the VM: units, Caddyfile, release script, health check, secret helper, the race slot examples |
 | `vm/edgewise-runner.service.tmpl`, `vm/runner.caddy` | the compare runner's unit and its route at `/api/compare/*` |
+| `vm/edgewise-live.service.tmpl`, `vm/live.caddy` | the live service's unit and its route at `/api/brief*`, `/api/fence*`, `/api/live/*` and `/mcp/*` |
 | `vm/install-claude-code.sh`, `vm/install-relate.sh`, `vm/relate-allowed-signers` | the pinned, checked installers, and Relate's release key |
 | `vm/edgewise-runner-ctl` | the runner from a shell on the VM: check, one run, settings |
 | `vm/edgewise-idle-stop` (+ `.service`, `.timer`) | idle stop, counting real use only; off unless asked for, never from go-live |

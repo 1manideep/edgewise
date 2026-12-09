@@ -1,8 +1,9 @@
 # The public links the hosted site serves, one per demo agent: https://<name>/mcp/<link>, with each
-# link's own view of the UI at https://<name>/v/<link>/. The names match `edgewise host` on world v2
-# (README quick start): open is the wider slice, scoped is the code slice, and neither enters
-# the owner's private Leadership project. A link that would show a node the store fences off is refused
-# before the server starts (hosted.check_public), so a wrong scope stops the deploy instead of leaking.
+# link's own view of the UI at https://<name>/v/<link>/. Since the live service went in, Caddy sends
+# /mcp/* to it (vm/live.caddy), and the relay keeps the views. Both read the same grants: open is the
+# wider slice, scoped is the crew region, and neither enters the owner's private Leadership project.
+# A link that would show a node the store fences off is refused before the server starts
+# (hosted.check_public), so a wrong scope stops the deploy instead of leaking.
 # Scope paths are relative to this file, which sits in deploy/gcp/ of the release tree.
 
 [links.open]
@@ -10,5 +11,5 @@ scope = "../../scopes/v2/claude.toml"
 note = "The wider slice: tickets, decisions, docs and commits across the seven crew projects."
 
 [links.scoped]
-scope = "../../scopes/v2/claude-code.toml"
-note = "Code: the tickets in Exports and Mobile, their duplicates and the commits that fix them."
+scope = "../../src/edgewise/runner/scope-crew.toml"
+note = "The crew region: 3,708 of world v2's 3,949 items, from the seven crew projects, and never Leadership. The same grant as the Ask box and the local /mcp/scoped of edgewise demo."

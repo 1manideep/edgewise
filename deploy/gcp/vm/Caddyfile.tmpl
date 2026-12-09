@@ -1,7 +1,26 @@
 # Rendered by vm/provision.sh. Caddy gets and renews the certificate for the name by itself (Let's Encrypt,
-# HTTP-01 on port 80), redirects HTTP to HTTPS, and passes everything to the one service on loopback.
+# HTTP-01 on port 80), redirects HTTP to HTTPS, and passes each request to a service on loopback.
 {
-@ACME_EMAIL_LINE@	# Nothing else global: no admin surface is reachable from outside (the admin API is loopback only).
+@ACME_EMAIL_LINE@	# No admin surface is reachable from outside (the admin API is loopback only).
+	#
+	# Caddy's own log (stderr, so the journal). When a request fails here (a 502 while a service restarts,
+	# a timeout), Caddy logs the request with it: its full URI, its headers and the client's address. The
+	# Ask box's question is in the URI (/api/brief?q=...), so the same filter as the access log's applies:
+	# the q parameter, the headers and the addresses are dropped before the line is written.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>headers delete
+				request>uri query {
+					delete q
+				}
+			}
+		}
+	}
 }
 
 @DOMAIN@ {
@@ -20,6 +39,8 @@
 
 	# Access log: a rolling file, seven days or 100 MB, no client addresses and no request headers. The
 	# compare runner's route adds one field, the calling page's origin (runner.caddy), for idle stop.
+	# The query parameter q (the Ask box's question, /api/brief?q=...) is dropped from the logged URI;
+	# the rest of the URI stays (Caddy's "query" log filter).
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 20MiB
@@ -32,16 +53,21 @@
 				request>remote_ip delete
 				request>client_ip delete
 				request>headers delete
+				request>uri query {
+					delete q
+				}
 				resp_headers delete
 			}
 		}
 	}
 
-	# Other services' routes, matched before the catch-all below: the compare runner's /api/compare/*
-	# (20-runner.caddy, from vm/runner.caddy, when RUNNER=on) and THE RACE SLOT (see vm/race.caddy.example;
-	# empty until the race exists).
+	# Other services' routes, matched before the catch-all below: the live service's /api/brief*,
+	# /api/fence*, /api/live/* and /mcp/* (10-live.caddy, from vm/live.caddy, when LIVE=on), the compare
+	# runner's /api/compare/* (20-runner.caddy, from vm/runner.caddy, when RUNNER=on) and THE RACE SLOT
+	# (see vm/race.caddy.example; empty until the race exists).
 	import /etc/caddy/routes.d/*.caddy
 
+	# The relay: /health, the views at /v/*, and /mcp/* when the live service is off.
 	handle {
 		reverse_proxy 127.0.0.1:@APP_PORT@ {
 			# the status UI streams events; do not hold bytes back
