@@ -268,6 +268,14 @@ What it does:
 
 When the runner starts on a new store, it makes its own two copies of the demo store. It writes the crew region into one copy and holds that region against the bench's crew set. This takes about a minute. Until it finishes, the runner says it is not live and the page plays the example run.
 
+**Adding the live service to a VM that already runs** (Dec 9). The order matters, because provision only turns the live service on when the release on the VM has its code:
+
+```bash
+./update.sh --store demo=<path to demo-v2.rl>   # ships the code; the live unit is not on yet, so nothing waits for it
+./provision.sh                                  # turns it on, waits for ready, adds the route: /mcp/* moves to it
+./ops.sh status                                 # "live service: active", its memory, "ready": true, "live route: on"
+```
+
 ### Step 6. MANI: sign the compare runner in
 
 ```bash
@@ -490,9 +498,9 @@ The address is the one Caddy appends to `X-Forwarded-For` (`--trusted-proxies 1`
 
 | Service | `MemoryMax` (killed and restarted above it) | `MemoryHigh` (slowed above it) | Measured or estimated |
 |---|---:|---:|---|
-| relay | 35%, about 2,782 MB | 85% of max, about 2,365 MB | 567 and 597 MB after a real find (two runs) |
-| compare runner | 50%, about 3,975 MB | 85% of max, about 3,379 MB | about 1.5 GB during a run (estimate) |
-| live service | 15%, about 1,192 MB | 85% of max, about 1,013 MB | 0.6 to 0.9 GB (estimate) |
+| relay | 35%, about 2,782 MB | 85% of max, about 2,365 MB | 567 to 599 MB after a real find (three runs) |
+| compare runner | 50%, about 3,975 MB | 85% of max, about 3,379 MB | 470 MB idle; about 1.5 GB during a run (estimate) |
+| live service | 15%, about 1,192 MB | 85% of max, about 1,013 MB | 726 to 749 MB after the release test (two runs) |
 | **sum of the caps** | **100%** | | |
 
 The caps are ceilings, not reservations. The three together are expected to use about 3 GB; the rest is for the OS and the page cache. Caddy, sshd and the OS sit outside the caps, and the 1 GB swap file takes a short spike. With `RUNNER=off` the relay gets 55% and the live service keeps 15%. The relay's and the runner's caps did not change.
@@ -631,12 +639,12 @@ Memory: the race example is sized at 70% of RAM, while the relay, the runner and
 
 ## 10. What was tested, and what was not
 
-These ran on the laptop, with no cloud account involved.
+These ran on the laptop, with no cloud account involved. The live service's checks (Dec 9) ran on a Debian 13 machine, also with no cloud account.
 
 | Check | Command | Result |
 |---|---|---|
-| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **416 checks pass** (403 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`) |
-| shellcheck 0.12.0 on every script, from this folder and from `/` | same (it runs when shellcheck is installed) | clean, with no check disabled to get there |
+| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **502 checks pass** (488 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`). There were 416 before the live service |
+| shellcheck on every script, from this folder and from `/` (0.12.0 on the laptop, 0.10.0 on the Debian machine) | same (it runs when shellcheck is installed) | clean, with no check disabled to get there |
 | Syntax of every script | same | `bash -n` passes on each |
 | `create.sh` against a stand-in `gcloud`: a dry run calls nothing; a real run creates each resource once; a second run creates nothing; every call targets `edgewise-demo` and no other project; the firewall opens only 80, 443 and IAP-only SSH; a project linked to a different billing account is refused. The plan is the Dec 9 machine (e2-standard-2, 30 GB pd-balanced, us-central1-f), the token slot is created and readable by the VM's account only, and `RUNNER=off` creates no token slot | same | passes |
 | Runner settings: bad values are refused before anything runs (on/off, port, secret name, idle minutes, versions, method, origins) | same | passes |
@@ -652,8 +660,16 @@ These ran on the laptop, with no cloud account involved.
 | Claude Code installer, npm and native: installs exactly the pinned version; a second run does nothing; a new version switches the link and keeps the one before; refused for a package naming another version (the live one untouched, nothing left behind), a bad version string, a real folder where the link goes, or an installer pointing outside its scratch home | same | passes |
 | `edgewise-runner-ctl`: `check` and `once` run as the runner, in its home. The token reaches the runner only through the environment, never a command line or a log. `once` refuses with no token, or while the service is not live yet. `set` refuses values the runner would refuse, changing nothing and restarting nothing. `set`, `unset` and `show` work | same | passes |
 | The runner's unit (restart, token fetch, no API key, kill mode, OOM policy, sandbox), its route (port, flushing, a header timeout above the runner's own), every `@MARKER@` filled by `provision.sh`, `runner.env` naming only settings the runner reads, health and release wiring | same | passes |
+| The live service's unit and route: every `@MARKER@` filled by `provision.sh` (`LIVE_ORIGINS` passed as `--origin` flags), the relay's sandbox lines, `StateDirectory` at 0700, `Restart=always`, the memory caps and `TasksMax`, `--trusted-proxies 1` and `--public-host`; the route's four paths and its port, installed before the runner's route and the catch-all | same | passes |
+| The question never lands in a log. Both of Caddy's logs drop `q`. `caddy validate` (Caddy 2.11.2) passes on the rendered Caddyfile with both routes. Then a real Caddy, with the services down, got requests holding a marker question: the marker was in neither the access log nor Caddy's own log, the rest of the URI was kept, and each path went to its own port | same | passes |
+| `vm/provision.sh`'s live section with stand-ins: `LIVE=on` with no release yet (unit and route on), with a release that says ready (restarted, route on), with one that never says ready (unit and route off, and it says why), and `LIVE=off` (route removed, unit off). The laptop's `provision.sh` passes `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS`; bad values are refused before anything runs | same | passes |
+| `release.sh` restarts the live service when its unit is on, waits at least 90 s for `"ready": true`, rolls back when it does not come, and stops it on a rollback | same | passes |
+| The health check on the live service: two misses do not restart it; the third does, and the count starts again; `"ready": false` 60 s after a start is not a miss; 400 s after a start it is | same | passes |
+| `ops.sh`: `status` shows the live service (active, memory, ready, route); `logs live`; every `uptime` dry run calls nothing; a real `uptime set` against the stand-in `gcloud` makes the channel, the two checks and the policy once each, with the flags in section 6a, and a second run makes nothing; `uptime test` makes its check, sees the alert open and removes the check; `uptime clear` removes all of it; a bad address is refused. Every `gcloud monitoring` flag was checked against the installed `gcloud` 593.0.0's `--help` | same | passes |
+| `update.sh` after a release: the live service ready, still loading, its route off, or failing, each with its own message | same | passes |
 | The secret helper: a mode-600 file owned by the right user, the value never printed, empty or odd values refused | `python3 deploy/gcp/tests/test-fetch-secret.py` | 13 checks pass |
-| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass |
+| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass without the live service, 67 with it |
+| **The live service from its own unit**, in the same test, run with the live service's branch merged in a scratch copy: the exact `ExecStart` line of `edgewise-live.service.tmpl`, a copy of the world v2 store, the code tree read-only. A release restarts it and waits for ready; its state folder is 0700. "which tickets is QRY-49 blocked by?" gives QRY-112 and TLY-7 on the scoped side with no Leadership item, and LDR-13 on the open side. A wrong Host gets `421`, a 70 KB MCP POST `413`, and of 21 quick questions from one address the last two get `429` (the done-when question before them was the first of the minute's 20). After all that, its output and its state folder hold the question's text 0 times. It measured 726 to 749 MB resident | same | 67 checks pass in all. Without the live service's code, the live part prints `skip` and why |
 | **The compare runner from its own unit**, in the same test: the exact `ExecStart` line of `edgewise-runner.service.tmpl` with the `runner.env` that `vm/provision.sh` writes, from the released tree alone, read-only. A release restarts it and waits for its health. With no token it answers not live, `status` gives the page the reason with the site's CORS header, a question gets `503 not_live`, and another site's page gets `403`. With a stand-in token, `claude` and `relate`, it makes its two read-only store copies, the crew region holds 0 private items, it goes live, `check` passes every line, and the token is in no log | same | in the 52 |
 
 Each new runner check was also seen to fail when the thing it guards was broken on purpose. There were six deliberate breakages, each caught:
@@ -665,19 +681,34 @@ Each new runner check was also seen to fail when the thing it guards was broken 
 - the question sent unquoted;
 - Claude Code's version pin skipped.
 
+Each new live service check was seen to fail the same way. There were eleven breakages, each in a fresh copy, each caught by at least one check:
+
+- `provision.sh` not filling `@LIVE_PORT@` (3 checks failed);
+- `ProtectSystem=strict` taken out of the live unit (1);
+- the access log keeping `q` (3, including the real Caddy run);
+- Caddy's own log keeping `q` (2, including the real Caddy run);
+- a warming live service counted as a miss (2);
+- `/mcp/*` taken out of the live route (1);
+- `LIVE=off` leaving the route in place (1);
+- a release not restarting the live service (2);
+- the health check waiting for four misses instead of three (4);
+- `uptime set` making the checks again on a second run (2);
+- `logs live` taken out of `ops.sh` (1).
+
 The release test also hit:
 
 - `/health`;
 - a link's view;
 - a wrong Host (`421`);
 - a `GET` on an MCP link (`405`);
-- a real `find` over `/mcp/scoped`, with the embedding model loaded offline. The service measured 567 MB resident after it;
-- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and Relate's server). That was before the brief moved into the runner: it now also loads the embedding model at start and once per run, so its idle figure is higher and not yet measured.
+- a real `find` over `/mcp/scoped`, with the embedding model loaded offline. The service measured 567 to 599 MB resident after it, over three runs;
+- the runner, live and idle, at 148 MB resident (a run adds the two Claude Code sessions and Relate's server). That was before the brief moved into the runner: it now also loads the embedding model at start and once per run, so its idle figure is higher: 470 MB resident on Dec 9, with the embedding model loaded.
 
 **Not run, and why:**
 
-- **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help`; the first real run is the real test. `create.sh` stops at the first error and can be re-run.
-- **caddy validate.** Caddy is not installed on the laptop. `vm/provision.sh` runs `caddy validate` on the Caddyfile on the VM and stops if it fails; that includes the `log_append` in `vm/runner.caddy`, which needs Caddy 2.8 or later.
+- **Google Cloud.** Nothing was run against it: no project, VM, budget, secret or firewall exists. Flags were checked against the installed `gcloud` 558.0.0's `--help` (the uptime alert's against 593.0.0's); the first real run is the real test. `create.sh` stops at the first error and can be re-run.
+- **Caddy on the VM.** `caddy validate` and a real Caddy ran on the Debian machine (2.11.2), not on the laptop. `vm/provision.sh` runs `caddy validate` on the VM too and stops if it fails; `log_append` in `vm/runner.caddy` and the `query` log filter need Caddy 2.8 or later.
+- **The uptime alert at Google.** The commands ran against the stand-in `gcloud` only. The real test is `./ops.sh uptime test` once the alert is set.
 - **systemd and Google's instance schedule.** The timers were checked as files, and their firing was played by calling each action at, before and after its instant, and at a boot after it. The real test is the first `./ops.sh schedule set` and `./ops.sh schedule status`.
 - **Debian 13 packages.** The image family and its `python3.13`, `nodejs` and `npm` packages were not confirmed from here. `create.sh` checks the family before creating the VM, and `provision.sh` stops with a clear message if `python3.13` is missing.
 - **VM-side steps that need Linux and root** were read through but not executed: apt, systemd, Caddy, swap, `setpriv`, and the sandbox options with Claude Code under them. If an option blocks a service, `./ops.sh logs` (or `logs runner`) shows it. Removing that one option is a one-line edit in the unit template, followed by `./provision.sh`.
@@ -686,6 +717,7 @@ The release test also hit:
   - Relate's real v1.5.0 release: its signing key is the one Relate's installer and the bench's `scripts/vm_setup.sh` use.
 - **A live Claude Code run on Linux with the token.** That is `./ops.sh runner once` on the VM day. The runner's own tests play the dev-set recordings through a stand-in `claude`.
 - **Memory of a live run.** It is estimated at about 1.5 GB for both sides. `./ops.sh status` during the first live run shows the real figure.
+- **The live service's memory on the VM.** It measured 726 to 749 MB resident on the Debian machine after the checks above. `./ops.sh status` shows it on the VM.
 
 ## 11. If something goes wrong
 
