@@ -359,7 +359,10 @@ else
   check "  the scoped side holds QRY-112 and TLY-7" bash -c "[[ '$scoped_keys' == *' QRY-112 '* && '$scoped_keys' == *' TLY-7 '* ]]"
   check "  and no Leadership item" bash -c "[[ '$scoped_keys' == *' QRY-49 '* && '$scoped_keys' != *' LDR-'* ]]"
   check "  the open side holds LDR-13" bash -c "[[ '$open_keys' == *' LDR-13 '* ]]"
-  check "a wrong Host gets 421" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$LB/api/live/health")" = 421
+  # /api/live/health answers any Host, like the relay's /health (a health check needs no name); the
+  # rest is held to --public-host.
+  check "a wrong Host gets 421" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$LB/api/fence")" = 421
+  check "  and the right one gets 200" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$LB/api/fence")" = 200
   head -c 71680 /dev/zero | tr '\0' 'a' >"$WORK/big.json"
   code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H "Host: $DOMAIN" -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' --data-binary "@$WORK/big.json" "$LB/mcp/scoped" || true)"
@@ -374,11 +377,12 @@ else
   echo "        live service resident memory after these: $((${rss:-0} / 1024)) MB"
   "$BIN/systemctl" stop edgewise-live.service; sleep 1
   # The journal on the VM is this log: everything the service wrote to stdout and stderr.
-  hits="$(grep -rlaF -e "$q" -e 'QRY-49 blocked' -e 'QRY-49%20blocked' -e 'QRY-49+blocked' "$WORK/live.log" "$LSTATE" "$WORK/releases.log" 2>/dev/null | wc -l | tr -d ' ')"
+  hits="$(grep -rlaF -e "$q" -e 'QRY-49 blocked' -e 'QRY-49%20blocked' -e 'QRY-49+blocked' "$WORK/live.log" "$LSTATE" "$WORK/releases.log" 2>/dev/null || true)"
+  hits="$(printf '%s' "$hits" | grep -c . || true)"
   check "the question's text is in no log and nowhere in the state folder (0 files: $hits)" test "$hits" = 0
   check "  the state folder was written (the receipts are there to search)" bash -c "[[ -n \"\$(find '$LSTATE' -type f -size +0 | head -n 1)\" ]]"
   chmod -R u+w "$ROOT/releases/r11/app" "$DATA/stores"
-  echo "  the live service log: $(grep -c . "$WORK/live.log" 2>/dev/null || echo 0) lines"
+  echo "  the live service log: $(grep -c . "$WORK/live.log" 2>/dev/null || true) lines"
 fi
 
 echo
