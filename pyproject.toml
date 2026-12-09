@@ -67,6 +67,7 @@ fragments = [{ path = "README.md" }]
 substitutions = [
   # images first, so the link rule below finds them already absolute
   { pattern = '(!\[[^\]]*\]\()(?!https?://|#|mailto:)([^)\s]+)', replacement = '\1https://raw.githubusercontent.com/1manideep/edgewise/main/\2' },
+  { pattern = '(<img\s[^>]*?src=")(?!https?://)([^"]+)', replacement = '\1https://raw.githubusercontent.com/1manideep/edgewise/main/\2' },
   { pattern = '(\]\()#', replacement = '\1https://github.com/1manideep/edgewise#' },
   { pattern = '(\]\()(?!https?://|mailto:)([^)\s]+)', replacement = '\1https://github.com/1manideep/edgewise/blob/main/\2' },
 ]
