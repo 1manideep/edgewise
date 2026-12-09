@@ -68,14 +68,14 @@ a test parses this table and checks it (`test_every_requirement_has_a_row_with_i
 | 5 | "who can read customer data" is "a policy query" | Met, for a node, a label or a project. | `edgewise crew who-can-read` | printed by the command: `MATCH (g:EwRegion)-[s:SEES]->(n ...)` on the store, then the roles on the ledger ([section 3](#3-a-policy-check-before-dispatch)) | `test_who_can_read_is_who_can_see_for_every_node_and_every_role` |
 | 6 | "which agents share an over-budget tool" "joins usage edges to budget edges" | Met. A model pool is the shared budget here: the statement joins the roles on one pool (`USES_MODEL`) to the calls their receipts record. | `edgewise crew budgets` | TBD-W1B-SHARED | TBD-W1B-SHARED-TEST |
 | 7 | "The same graph is documentation, enforcement source, and audit target" | Met, differently. The chart (documentation) and the receipts (audit target) are one graph, `ledger.rl`. The enforcement source is the signed grant: the chart is drawn from it and redrawn when it changes, and the budget check runs on a graph built from the same grant. A chart edited by hand cannot widen what a role may do. | `edgewise crew show`, `edgewise crew drift` | the join of chart and receipts in `crew drift`: `MATCH (r:Role)-[:MAY_READ_DATA]->(d:Data) ... MATCH (w:Walk {agent: r.agent})-[:STEP]->(e:Step) WHERE w.grant IN r.tokens` | `test_an_edited_chart_is_written_again_from_the_grants`, `test_a_revoked_grant_shows_at_once` |
-| 8 | "a runtime policy check is `MATCH` before dispatch" | Met. Before every call of a role with a budget, `edgewise serve` runs one Cypher statement on the role's in-memory Relate graph, and a refusal is a receipt. Ratchet's gate and the walker's region are checked too. | `edgewise serve` (on every call); `edgewise crew can` asks the same checks | the guard's statement, `MATCH (r:Role) OPTIONAL MATCH (r)-[u:MAY_USE_TOOL]->(:Tool {name: $tool}) ...` ([section 3](#3-a-policy-check-before-dispatch)) | `test_n_calls_pass_the_next_is_refused_and_the_window_slides`, `test_every_decision_matches_a_model_of_the_log` |
+| 8 | "a runtime policy check is `MATCH` before dispatch" | Met. Before every call of a role with a budget, `edgewise serve` runs one Cypher statement on the role's in-memory Relate graph, and a refusal is a receipt. Ratchet's gate and the walker's region are checked too. | `edgewise serve` (on every call); `edgewise crew can` asks the gate and the region without a call | the guard's statement, `MATCH (r:Role) OPTIONAL MATCH (r)-[u:MAY_USE_TOOL]->(:Tool {name: $tool}) ...` ([section 3](#3-a-policy-check-before-dispatch)) | `test_n_calls_pass_the_next_is_refused_and_the_window_slides`, `test_every_decision_matches_a_model_of_the_log` |
 | 9 | "every actual call is an edge appended to the WAL" | Met, differently. Every call, allowed, refused or over budget, appends a line to the home's hash chain (`audit.jsonl`) as it happens. `ledger sync` mirrors each line as an `Entry` with a `NEXT` edge from the one before, and each walker call as a `STEP` edge from its `Walk`. The chain, not Relate's own write-ahead log, is the record, because it is hash-linked and checkable without Relate. | `edgewise ledger sync`, `edgewise audit verify` | `MATCH (p:Entry)-[:NEXT]->(e:Entry) WHERE e.decision IS NOT NULL RETURN e.line AS line, e.agent AS agent, e.tool AS tool, e.decision AS decision ORDER BY line` | `test_a_ledger_with_a_crew_passes_ledger_check_and_ratchet`, `test_refusals_reach_the_ledger_and_every_check_still_passes` |
 | 10 | "*granted* policy vs. *exercised* policy is a diff query" | Met. One statement over the chart and the receipts. | `edgewise crew drift` | printed by the command ([section 4](#4-call-logging-the-diff-and-budgets)) | `test_drift_counts_what_the_ratchet_counts`, `test_drift_from_a_ledger_alone` |
 | 11 | "The policy engine is just Cypher", "evaluated at in-memory speed so a pre-dispatch check costs effectively nothing" | Met, and measured. The budget check is one statement on an in-memory graph. Its time grows with the calls in the window: a median of 1.46 ms with none, 2.61 ms with 100, 13.93 ms with 1,000 and 170.29 ms with 10,000 (one run on a shared machine). | `PYTHONPATH=src python tests/bench_budget_check.py` | the guard's statement, as in row 8 | timing only, not a pass or fail test: `tests/bench_budget_check.py` |
 | 12 | "Embedded in the crew orchestrator process", "not an external OPA server" | Met, differently. Relate runs inside `edgewise serve`, the process the crew's own MCP client starts over stdio, one per role. No policy server runs. It is not inside the crew's own Python process. The grant that server checks is signed, so the crew's code cannot widen it. | `edgewise crew config` | none: this is where the check runs, not a query | `test_configs_start_edgewise_serve_with_the_roles_own_grant`, `test_the_printed_configs_run_as_pasted` |
 | 13 | "WAL history makes every grant and every actual call durable and ordered", "the audit trail *is* the write-ahead log" | Met, differently. Every call is durable and ordered in `audit.jsonl`, each line holding the hash of the one before. `edgewise audit verify` checks the chain, then that the ledger equals it line by line. Grants are not lines in the chain: each is a signed file, and every receipt carries the id of the token it ran under. | `edgewise audit verify` | `MATCH (e:Entry) WHERE NOT EXISTS { MATCH (e)-[:NEXT]->() } RETURN e.line AS last_line, e.entry_hash AS head` | `test_any_mix_of_chart_and_chain_fails_the_check` |
 | 14 | "A `:memory:` clone of the org chart serves each crew as its private view" | Met, differently. Each role's server holds its own `relate.connect(":memory:")` graph in the chart's shape, built from its own verified grant rather than copied from `ledger.rl`, so an edited chart cannot reach it. It is one view per role, not per crew; roles that share a model pool see each other's calls through the home's one audit chain. | `edgewise serve` | the view: `(:Role)-[:MAY_USE_TOOL]->(:Tool)`, `(:Role)-[:USES_MODEL]->(:Model)`, `(:Call)-[:UNDER]->(:Token)` | `test_a_model_pool_is_shared_across_grants_and_servers`, `test_a_budget_edited_removed_or_added_fails_verification` |
-| 15 | "the C ABI / Python binding plus MCP stdio make the policy store reachable from any framework without rewiring them" | Met for the Python binding and MCP over stdio, the only two Edgewise uses. Each framework gets a block to paste; none is rewired. The C ABI is not used. | `edgewise crew config --for autogen` (or `crewai`, `langgraph`) | none: config text | `test_the_printed_configs_run_as_pasted`, `test_the_printed_autogen_block_runs_as_pasted` |
+| 15 | "the C ABI / Python binding plus MCP stdio make the policy store reachable from any framework without rewiring them" | Met for the Python binding and MCP over stdio, the only two Edgewise uses. Each framework gets a block to paste; none is rewired. The C ABI is not used. | `edgewise crew config --for autogen` (or `crewai`, `langgraph`) | none: config text | `test_the_printed_configs_run_as_pasted`, `test_the_printed_autogen_block_runs_as_pasted`; run once against the real frameworks: `tests/live_crewai_check.py`, `tests/live_langgraph_check.py`, `tests/live_autogen_check.py` |
 | 16 | "A crew schema: Role/Tool/Model/Data nodes; MAY_USE/REPORTS_TO/SUPERVISES/MAY_READ edges with budget and constraint properties" | Met: rows 1, 2 and 3. | `edgewise crew import` | as in rows 1 to 3 | `test_the_org_chart_says_what_the_grants_enforce`, TBD-W1B-CHART |
 | 17 | "Framework adapters: translate CrewAI/AutoGen/LangGraph team configs into the graph on load (CrewAI's config-to-graph mapping is the first target)" | Met for all three: CrewAI in both its layouts, AutoGen's saved team, and LangGraph through `edgewise-crew.toml`. | `edgewise crew import` | printed by the command: `MATCH (c:Crew)<-[:IN_CREW]-(r:Role) ...` ([section 2](#2-framework-adapters)) | `test_crewais_json_first_layout_draws_the_same_chart`, `test_the_example_crew_as_an_autogen_team_draws_the_same_chart`, `test_a_langgraph_crew_needs_no_agents_yaml_and_names_its_llm` |
 | 18 | "A policy-check hook: MATCH-before-dispatch enforcement in at least one runtime" | Met: row 8, in `edgewise serve`. | `edgewise serve` | as in row 8 | `test_n_calls_pass_the_next_is_refused_and_the_window_slides`, `test_why_is_checked_like_every_other_tool` |
@@ -472,6 +472,50 @@ Doc:docs/help/contact-form-debugging.md | Debugging the contact form | body: How
 
 (Five docs came back; the lines are cut here.) The server lists all five read tools to every role, as it
 did before; the gate refuses a call outside the role's grant (see `crew can` below).
+
+CrewAI's and LangGraph's own classes were run the same way, in two more throwaway venvs: crewai and
+crewai-tools 1.15.51, and langchain-mcp-adapters 0.3.2 with langchain-core 1.9.3 (both on mcp 1.30.0 and
+Python 3.13.5). `tests/live_crewai_check.py` opens the real `MCPServerAdapter` over
+`StdioServerParameters`, and `tests/live_langgraph_check.py` the real `MultiServerMCPClient` with a
+`"transport": "stdio"` connection, each with the command and args of a printed block. Neither needs a
+model or a key. `--call` calls one more tool, to show what the framework hands its agent when the gate
+refuses:
+
+```text
+$ /tmp/crewai-probe/venv/bin/python -I tests/live_crewai_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token --home $WORK/home
+tools the role sees (5): find, walk, path, answer, why
+find({"text": "pricing decision for invoices"})
+session d927192a. Budget: 8 hops, 25 nodes, 12000 characters. Region: 832 nodes; Project, Ticket, Commit; links IN_PROJECT in, DUPLICATES both, FIXES in.
+Ticket:QRY-157 | PDF report is slow for large accounts | status: done | priority: medium | updated: 2026-11-18T13:37:00Z
+Ticket:LNT-189 | Share sheet is slow for large accounts | status: backlog | priority: low | updated: 2026-03-30T02:38:00Z
+Ticket:LNT-74 | Note editor is slow for large accounts | status: open | priority: high | updated: 2026-08-26T15:00:00Z
+Ticket:QRY-240 | Report scheduler is slow for large accounts | status: backlog | priority: highest | updated: 2026-10-04T23:04:00Z
+Ticket:QRY-83 | Report filter is slow for large accounts | status: done | priority: high | updated: 2026-08-13T14:35:00Z
+
+$ /tmp/crewai-probe/venv/bin/python -I tests/live_crewai_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds" --call walk '{"node": "Doc:docs/help/help-widget-limits.md"}'
+tools the role sees (5): find, walk, path, answer, why
+find({"text": "help center refunds"})
+session c209945a. Budget: 6 hops, 20 nodes, 8000 characters. Region: 46 nodes; Project, Doc; links IN_PROJECT in.
+Doc:docs/help/contact-form-debugging.md | Debugging the contact form | body: How to find out why the contact form failed for one account. ...
+Doc:docs/help/help-widget-overview.md | How the help widget works | body: How the help widget works and which parts it depends on. ...
+Doc:docs/help/help-widget-limits.md | Help widget limits | body: The limits of the help widget and why each one is set where it is. ...
+Doc:docs/help/contact-form-faq.md | Contact form questions | body: Questions people ask about the contact form, with short answers. ...
+Doc:docs/help/help-article-overview.md | How the help article works | body: How the help article works and which parts it depends on. ...
+walk({"node": "Doc:docs/help/help-widget-limits.md"})
+Error executing tool walk: Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.
+
+$ /tmp/langgraph-probe/venv/bin/python -I tests/live_langgraph_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds" --call walk '{"node": "Doc:docs/help/help-widget-limits.md"}'
+tools the role sees (5): find, walk, path, answer, why
+find({"text": "help center refunds"})
+[{'type': 'text', 'text': 'session e2733fa6. Budget: 6 hops, 20 nodes, 8000 characters. Region: 46 nodes; Project, Doc; links IN_PROJECT in.\nDoc:docs/help/contact-form-debugging.md | ...
+walk({"node": "Doc:docs/help/help-widget-limits.md"})
+[{'type': 'text', 'text': 'Error executing tool walk: Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.', 'id': 'lc_53363a84-e31d-4873-b840-8a0b709d6070'}]
+```
+
+(The docs' bodies are cut here.) Both frameworks list all five tools to gemini, whose grant has two, and
+the gate refuses the walk, though the node is in gemini's own region. Neither framework raises: CrewAI
+hands its agent the refusal as the tool's result, LangGraph as a content block, so the agent reads why
+and goes on. The LangGraph run for claude-code returned the same five tickets as the CrewAI one.
 
 ### 3. A policy check before dispatch
 
