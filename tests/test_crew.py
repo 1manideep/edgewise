@@ -465,8 +465,8 @@ REFUSALS: list[tuple[str, dict[str, Any], str]] = [
     ),
     (
         "bad framework",
-        {"mapping": mapping_text().replace('framework = "crewai"', 'framework = "autogen"')},
-        r"framework in edgewise-crew\.toml must be crewai or langgraph, not 'autogen'",
+        {"mapping": mapping_text().replace('framework = "crewai"', 'framework = "dspy"')},
+        r"framework in edgewise-crew\.toml must be crewai, langgraph or autogen, not 'dspy'",
     ),
 ]
 

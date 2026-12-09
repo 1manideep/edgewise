@@ -3153,6 +3153,13 @@ def _show_chart(h: Home, store: Path, names: list[str], ledger_file: Path | None
 
 
 def _configs(h: Home, rec: dict[str, Any], which: str, role: str | None = None) -> None:
+    autogen = rec.get("framework") == "autogen"
+    if which == "autogen" or (which == "both" and autogen):
+        for key, text in crew.autogen_configs(h, rec):
+            if role is None or key == role:
+                typer.echo(f"\nAutoGen, {key} (autogen_ext McpWorkbench over stdio):\n")
+                typer.echo(text.rstrip())
+        return
     for key, crewai_text, langgraph_text in crew.configs(h, rec):
         if role is not None and key != role:
             continue
@@ -3166,7 +3173,11 @@ def _configs(h: Home, rec: dict[str, Any], which: str, role: str | None = None) 
 
 ConfigOpt = Annotated[
     str,
-    typer.Option("--config", help="Print each role's MCP client config: crewai, langgraph, both or none."),
+    typer.Option(
+        "--config",
+        help="Print each role's MCP client config: crewai, langgraph, autogen, both (crewai and langgraph; "
+        "autogen for an AutoGen crew) or none.",
+    ),
 ]
 
 
@@ -3175,7 +3186,8 @@ def crew_import(
     folder: Annotated[
         Path,
         typer.Argument(
-            help="The crew folder: CrewAI's crew.jsonc or config/agents.yaml, and edgewise-crew.toml."
+            help="The crew folder: CrewAI's crew.jsonc or config/agents.yaml, or AutoGen's team.json, "
+            "and edgewise-crew.toml."
         ),
     ],
     store: StoreOpt = Path("data/demo-v2.rl"),
@@ -3187,11 +3199,11 @@ def crew_import(
     home: HomeOpt = None,
     ledger_file: LedgerOpt = None,
 ) -> None:
-    """Give every agent of a CrewAI (or LangGraph) crew its own identity and grant on the store, and draw
-    the crew into the ledger as an org chart. Run it again after editing the crew: it shows what would be
-    added, changed and removed, and changes nothing without --yes."""
-    if config not in ("crewai", "langgraph", "both", "none"):
-        _fail("--config takes crewai, langgraph, both or none.")
+    """Give every agent of a CrewAI, AutoGen (or LangGraph) crew its own identity and grant on the store,
+    and draw the crew into the ledger as an org chart. Run it again after editing the crew: it shows what
+    would be added, changed and removed, and changes nothing without --yes."""
+    if config not in ("crewai", "langgraph", "autogen", "both", "none"):
+        _fail("--config takes crewai, langgraph, autogen, both or none.")
     h = Home(home)
     path = shipped(store)
     try:
@@ -3201,9 +3213,13 @@ def crew_import(
     except _crew_errors() as e:
         _fail(str(e))
     agents = len(spec.roles)
+    kind = f" ({spec.layout})" if spec.framework == "autogen" else ""
     typer.echo(
-        f"{spec.name}: a {spec.framework} crew of {agents} agent{'s' if agents != 1 else ''}, on {path}"
+        f"{spec.name}: {'an' if spec.framework == 'autogen' else 'a'} {spec.framework} crew{kind} of "
+        f"{agents} agent{'s' if agents != 1 else ''}, on {path}"
     )
+    for person in spec.people:
+        typer.echo(f"{person} is a UserProxyAgent, a person: it gets no role and no grant.")
     typer.echo("")
     _crew_table(
         [
@@ -3276,14 +3292,16 @@ def crew_show(
 def crew_config(
     name: Annotated[str, typer.Argument(help="The crew.")],
     role: Annotated[str | None, typer.Option("--role", help="Only this role.")] = None,
-    for_: Annotated[str, typer.Option("--for", help="crewai, langgraph or both.")] = "both",
+    for_: Annotated[
+        str, typer.Option("--for", help="crewai, langgraph, autogen or both (autogen for an AutoGen crew).")
+    ] = "both",
     home: HomeOpt = None,
 ) -> None:
-    """Each role's MCP client config: `edgewise serve` with that role's grant, for CrewAI or LangGraph.
-    Config text only: nothing is installed."""
+    """Each role's MCP client config: `edgewise serve` with that role's grant, for CrewAI, LangGraph or
+    AutoGen. Config text only: nothing is installed."""
     h = Home(home)
-    if for_ not in ("crewai", "langgraph", "both"):
-        _fail("--for takes crewai, langgraph or both.")
+    if for_ not in ("crewai", "langgraph", "autogen", "both"):
+        _fail("--for takes crewai, langgraph, autogen or both.")
     try:
         rec = crew.load_record(h, name)
     except crew.CrewError as e:
