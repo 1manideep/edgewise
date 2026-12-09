@@ -132,7 +132,9 @@ is not touched: it gets the question alone, and the same command, environment an
 
 The brief is built before either Claude Code process starts. If it cannot be built, the run stops
 with `not_live` before anything is spent, and the page plays the example run. The open side does not
-start either, so the comparison is never one-sided.
+start either, so the comparison is never one-sided (the page ends the whole live run on any error, so a
+run with one side could not be shown anyway). The brief has a time limit of its own, the same 90 s; past
+it the run stops with `timeout`, unspent. Both sides keep their whole limit from their launch, as before.
 
 How the brief is counted, as in the example runs:
 
@@ -156,7 +158,7 @@ should start the scoped side's clock at that step's `ms`; `side_done` always has
 | questions running at once, for everyone | 1 |
 | questions per visitor per UTC day | 5 |
 | questions per UTC day, for everyone | 60 |
-| one question, both sides, start to finish | 90 s |
+| one question, both sides, from their launch to the result (the brief before them has its own 90 s) | 90 s |
 | model turns per side | 12 |
 | question length | 3 to 300 characters |
 | no new run while the Claude usage window is this full | 85% |

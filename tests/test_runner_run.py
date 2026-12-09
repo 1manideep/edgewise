@@ -643,6 +643,23 @@ def test_a_brief_past_the_timeout_stops_the_run_unspent(
     assert list(runner.cfg.runs_dir.iterdir()) == []
 
 
+def test_the_sides_keep_their_whole_time_limit_after_the_brief(
+    tmp_path: Path, fake: FakeClaude, catalog: Catalog
+) -> None:
+    """The open side's limit is what it was: the whole timeout from its launch, whatever the brief took.
+    Brief 1.2 s and a side of 1 s or more would pass a 2 s limit shared with the brief; they fit this one."""
+    for side in ("open", "scoped"):
+        first, *rest = stream_from_recording(side)
+        fake.script(side, [first, {"_sleep": 1.0}, *rest])
+    runner = make_runner(tmp_path, fake, catalog, timeout_seconds=2.0, briefer=RecordedBriefer(seconds=1.2))
+    began = time.monotonic()
+    result, _events = _compare(runner)
+    assert time.monotonic() - began > 2.0  # longer than one shared limit would have allowed
+    assert result["sides"]["open"]["answer"] == expected("open").answer
+    assert result["sides"]["scoped"]["answer"] == expected("scoped").answer
+    _clean(runner, fake)
+
+
 def test_a_run_cancelled_while_its_brief_is_built_leaves_nothing(
     tmp_path: Path, fake: FakeClaude, catalog: Catalog
 ) -> None:

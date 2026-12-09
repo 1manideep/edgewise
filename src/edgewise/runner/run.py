@@ -3,7 +3,9 @@
 First the side with Edgewise gets its brief (attach.py): the run's own grant, the walker opened on it,
 ``brief`` for the question, the brief attached after the question. That happens before either Claude
 Code process starts, so a brief that cannot be built stops the run before anything is spent, and the
-brief never shares the machine with either side's clock. It counts toward the run's hard timeout.
+brief never shares the machine with either side's clock. It has a time limit of its own (the run's
+timeout, past which the run stops unspent), so both sides keep their whole limit from their launch, as
+before.
 
 Each side is then a ``claude -p`` process in its own session and process group (``start_new_session``),
 so stopping a side stops its MCP server too: the whole group gets SIGTERM, then SIGKILL two seconds
@@ -159,9 +161,10 @@ class Runner:
                 "open": prepare_launch(self.cfg, "open", dirs["open"], token, store=prepared.open_store),
                 "scoped": prepare_launch(self.cfg, "scoped", dirs["scoped"], token, store=None),
             }
-            deadline = asyncio.get_running_loop().time() + self.cfg.timeout_seconds
+            # The brief has a time limit of its own, so the sides keep theirs exactly as before: the whole
+            # limit, counted from their launch.
             try:
-                async with asyncio.timeout_at(deadline):
+                async with asyncio.timeout(self.cfg.timeout_seconds):
                     attached = await self._attach(
                         run_id, prepared, grant, dirs["scoped"].edgewise_home, question
                     )
@@ -186,7 +189,7 @@ class Runner:
             inputs: dict[Side, str] = {"open": question, "scoped": attached.message}
             sides: dict[str, dict[str, Any]] = {}
             try:
-                async with asyncio.timeout_at(deadline):
+                async with asyncio.timeout(self.cfg.timeout_seconds):
                     await self._both(launches, inputs, streams, emit, sides)
             except TimeoutError:
                 raise RunError(
