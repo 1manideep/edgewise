@@ -30,7 +30,7 @@ _settings="PROJECT_ID PROJECT_NAME REGION ZONE DOMAIN ACME_EMAIL BILLING_ACCOUNT
   VM_SA_NAME SECRET_NAME SSH_MODE SSH_SOURCE_RANGES ORG_ID FOLDER_ID APP_PORT SWAP_MB
   RUNNER RUNNER_PORT RUNNER_SECRET_NAME RUNNER_ORIGINS IDLE_STOP_MIN CLAUDE_CODE_VERSION CLAUDE_CODE_METHOD
   RELATE_VERSION GO_LIVE_AT STOP_AT VM_DAY_USD VM_STOPPED_DAY_USD SPEND_CAP_USD LIVE LIVE_PORT LIVE_ORIGINS
-  ALERT_EMAIL"
+  ALERT_EMAIL SITE_DOMAIN"
 for _v in $_settings; do
   if [[ -n "${!_v+x}" ]]; then
     printf -v "_keep_$_v" '%s' "${!_v}"
@@ -94,6 +94,7 @@ unset _v _kept _keep _settings
 : "${LIVE_PORT:=8850}"                      # its own port, loopback only
 : "${LIVE_ORIGINS:=}"                       # pages allowed besides the ones the service knows already, comma list
 : "${ALERT_EMAIL:=}"                        # ./ops.sh uptime set: where the alert email goes when --email is not given
+: "${SITE_DOMAIN:=edgewise.manideep.info}"  # the site on Firebase: ./ops.sh uptime set checks its page too
 # ---- the schedule (Mani, Dec 9): idle stop until submission, then 24/7, then a stop at the budget ---------
 # Both are UTC, ISO 8601 (2026-12-12T02:00:00Z). They are what ./ops.sh schedule set takes when it is given
 # no flag; the VM keeps the ones set (in its metadata and /etc/edgewise/schedule.conf), not these.
@@ -136,6 +137,7 @@ check_runner_settings() {
   [[ "$LIVE_PORT" =~ ^[0-9]{4,5}$ && "$LIVE_PORT" != "$APP_PORT" && "$LIVE_PORT" != "$RUNNER_PORT" ]] ||
     die "LIVE_PORT must be a port number other than APP_PORT ($APP_PORT) and RUNNER_PORT ($RUNNER_PORT)"
   [[ -z "$ALERT_EMAIL" ]] || check_email ALERT_EMAIL "$ALERT_EMAIL"
+  [[ "$SITE_DOMAIN" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || die "SITE_DOMAIN is a host name like edgewise.example.com, not '$SITE_DOMAIN'"
   check_origins RUNNER_ORIGINS
   check_origins LIVE_ORIGINS
 }

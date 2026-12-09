@@ -19,8 +19,9 @@
 #   ./ops.sh resize MACHINE_TYPE    change the machine size (stops the VM for about two minutes)
 #   ./ops.sh teardown [--project]   delete the VM, disk and IP (and with --project, the whole project)
 #   ./ops.sh cost                   the link to this project's cost report in the Google console
-#   ./ops.sh uptime set [--email ADDRESS]   Google uptime checks on /api/live/health and /health every
-#                                   5 minutes, and an email when one fails (ALERT_EMAIL is the default)
+#   ./ops.sh uptime set [--email ADDRESS]   Google uptime checks every 5 minutes on the site (SITE_DOMAIN),
+#                                   the brief API (/api/live/health), the relay (/health) and the runner
+#                                   (/api/compare/health), and an email when one fails (ALERT_EMAIL is the default)
 #   ./ops.sh uptime status | clear  what is set at Google; remove it all
 #   ./ops.sh uptime test            prove the email comes: a check that always fails, kept until the alert
 #                                   opens (about 3 to 10 minutes), then removed
@@ -57,16 +58,23 @@ remote() {
 need_runner() { [[ "$RUNNER" == on ]] || die "the compare runner is off (RUNNER=off): turn it on and run ./provision.sh"; }
 
 # ---- the uptime alert (./ops.sh uptime) ---------------------------------------------------------------
-# Google Cloud Monitoring, from outside the VM: two HTTPS uptime checks every 5 minutes from every
-# checker region Google has (six today), and one alert policy that emails ALERT_EMAIL when a check fails
-# from two regions or more. The policy matches every uptime check on DOMAIN, so the test check of
-# ./ops.sh uptime test goes through the same policy and the same channel as a real failure.
+# Google Cloud Monitoring, from outside the VM: HTTPS uptime checks every 5 minutes from every checker
+# region Google has (six today), and one alert policy that emails ALERT_EMAIL when a check fails from two
+# regions or more. The checks: the site on Firebase (SITE_DOMAIN, its page must name Edgewise); on DOMAIN,
+# the live service that answers /api/brief (/api/live/health, which says ready only once the store and the
+# walkers are warm), the relay (/health) and, with RUNNER=on, the compare runner (/api/compare/health).
+# The live check reads health, not /api/brief itself: a question from Google every 5 minutes would leave a
+# receipt each time and count as a visitor on the fence page. The policy matches every uptime check on
+# DOMAIN and SITE_DOMAIN, so the test check of ./ops.sh uptime test goes through the same policy and the
+# same channel as a real failure.
 # Every command and flag below is as the installed Google Cloud CLI's own --help gives it (gcloud 593):
 # notification channels are in the beta component (gcloud beta monitoring channels); the rest is GA.
 UPTIME_CHANNEL_NAME="Edgewise alerts"
 UPTIME_POLICY_NAME="edgewise uptime"
 UPTIME_LIVE_CHECK=edgewise-live-health
 UPTIME_RELAY_CHECK=edgewise-relay-health
+UPTIME_RUNNER_CHECK=edgewise-runner-health
+UPTIME_SITE_CHECK=edgewise-site
 UPTIME_TEST_CHECK=edgewise-uptime-test
 : "${UPTIME_POLL_SECONDS:=30}"   # how often ./ops.sh uptime test looks for the alert
 : "${UPTIME_TEST_MINUTES:=20}"   # and for how long
@@ -87,13 +95,13 @@ uptime_open_alerts() {
     --filter="state=OPEN AND policy.display_name=\"$UPTIME_POLICY_NAME\"" --format='value(name)'
 }
 
-# uptime_create_check <display name> <path> <regex the body must match> [period in minutes] [labels]
+# uptime_create_check <display name> <host> <path> <regex the body must match> [period in minutes] [labels]
 uptime_create_check() {
   run gcloud monitoring uptime create "$1" --project "$PROJECT_ID" \
-    --resource-type=uptime-url --resource-labels="host=$DOMAIN,project_id=$PROJECT_ID" \
-    --protocol=https --path="$2" --validate-ssl=true --status-classes=2xx \
-    --matcher-content="$3" --matcher-type=matches-regex \
-    --period="${4:-5}" --timeout=10 --user-labels="${5:-app=edgewise}"
+    --resource-type=uptime-url --resource-labels="host=$2,project_id=$PROJECT_ID" \
+    --protocol=https --path="$3" --validate-ssl=true --status-classes=2xx \
+    --matcher-content="$4" --matcher-type=matches-regex \
+    --period="${5:-5}" --timeout=10 --user-labels="${6:-app=edgewise}"
 }
 
 # The policy. check_passed is true or false for each check and checker region. For each check
@@ -104,10 +112,10 @@ uptime_policy_json() {
   cat <<JSON
 {"displayName": "$UPTIME_POLICY_NAME", "combiner": "OR",
  "documentation": {"mimeType": "text/markdown",
-  "content": "An uptime check on https://$DOMAIN fails from two regions or more. From the laptop: ./ops.sh status, then ./ops.sh logs live (or edgewise, caddy, health). deploy/gcp/README.md section 11 lists the symptoms."},
+  "content": "An uptime check on https://$DOMAIN or https://$SITE_DOMAIN fails from two regions or more. From the laptop: ./ops.sh status, then ./ops.sh logs live (or edgewise, caddy, health). deploy/gcp/README.md section 11 lists the symptoms."},
  "conditions": [{"displayName": "uptime check failed on $DOMAIN",
   "conditionThreshold": {
-   "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND resource.label.host=\"$DOMAIN\"",
+   "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND (resource.label.host=\"$DOMAIN\" OR resource.label.host=\"$SITE_DOMAIN\")",
    "aggregations": [{"alignmentPeriod": "1200s", "perSeriesAligner": "ALIGN_NEXT_OLDER",
      "crossSeriesReducer": "REDUCE_COUNT_FALSE", "groupByFields": ["metric.label.check_id"]}],
    "comparison": "COMPARISON_GT", "thresholdValue": 1, "duration": "60s", "trigger": {"count": 1}}}],
@@ -582,13 +590,16 @@ case "$cmd" in
           [[ -n "$channel" ]] || die "the email channel was made but cannot be found; run ./ops.sh uptime set again"
           ok "email channel made for $email"
         fi
-        for spec in "$UPTIME_LIVE_CHECK|/api/live/health|\"ready\": *true" "$UPTIME_RELAY_CHECK|/health|\"ok\": *true"; do
-          IFS='|' read -r check_name check_path check_match <<<"$spec"
+        specs=("$UPTIME_SITE_CHECK|$SITE_DOMAIN|/|<title>Edgewise" "$UPTIME_LIVE_CHECK|$DOMAIN|/api/live/health|\"ready\": *true"
+          "$UPTIME_RELAY_CHECK|$DOMAIN|/health|\"ok\": *true")
+        [[ "$RUNNER" != on ]] || specs+=("$UPTIME_RUNNER_CHECK|$DOMAIN|/api/compare/health|\"ok\": *true")
+        for spec in "${specs[@]}"; do
+          IFS='|' read -r check_name check_host check_path check_match <<<"$spec"
           if [[ -n "$(uptime_check_ids "$check_name")" ]]; then
-            ok "uptime check $check_name is there (https://$DOMAIN$check_path)"
+            ok "uptime check $check_name is there (https://$check_host$check_path)"
           else
-            uptime_create_check "$check_name" "$check_path" "$check_match"
-            ok "uptime check $check_name: https://$DOMAIN$check_path every 5 minutes; the body must match $check_match"
+            uptime_create_check "$check_name" "$check_host" "$check_path" "$check_match"
+            ok "uptime check $check_name: https://$check_host$check_path every 5 minutes; the body must match $check_match"
           fi
         done
         policy="$(uptime_policy_ids | head -n 1)"
@@ -622,7 +633,9 @@ case "$cmd" in
           run gcloud monitoring policies delete "$policy" --project "$PROJECT_ID" --quiet
           ok "alert policy deleted"
         done
-        for check_name in "$UPTIME_LIVE_CHECK" "$UPTIME_RELAY_CHECK" "$UPTIME_TEST_CHECK"; do uptime_delete_checks "$check_name"; done
+        for check_name in "$UPTIME_SITE_CHECK" "$UPTIME_LIVE_CHECK" "$UPTIME_RELAY_CHECK" "$UPTIME_RUNNER_CHECK" "$UPTIME_TEST_CHECK"; do
+          uptime_delete_checks "$check_name"
+        done
         [[ "$DRY_RUN" != 1 ]] || info "[dry-run] would delete each email channel named \"$UPTIME_CHANNEL_NAME\""
         for channel in $(uptime_channels); do
           run gcloud beta monitoring channels delete "$channel" --project "$PROJECT_ID" --force --quiet
@@ -639,7 +652,7 @@ case "$cmd" in
         # from every region, the way it would in a real outage. The check goes when this command ends,
         # however it ends.
         trap 'uptime_delete_checks "$UPTIME_TEST_CHECK"' EXIT
-        uptime_create_check "$UPTIME_TEST_CHECK" /health "edgewise-uptime-test-never-in-the-body" 1 "app=edgewise,purpose=test"
+        uptime_create_check "$UPTIME_TEST_CHECK" "$DOMAIN" /health "edgewise-uptime-test-never-in-the-body" 1 "app=edgewise,purpose=test"
         if [[ "$DRY_RUN" == 1 ]]; then
           info "[dry-run] would look every $UPTIME_POLL_SECONDS s, for up to $UPTIME_TEST_MINUTES minutes, for a new open alert of \"$UPTIME_POLICY_NAME\""
           exit 0
