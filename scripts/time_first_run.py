@@ -57,13 +57,22 @@ def load() -> str:
     return found.group(1) if found else out
 
 
+# The README's heading for the four lines: "Setup and run" since Dec 9, "Try it" before.
+HEADINGS = ("Setup and run", "Try it")
+
+
 def try_it(readme: Path) -> list[str]:
-    """The commands of the README's "Try it": the lines of the first bash block under that heading."""
+    """The commands of the README's "Setup and run" (earlier "Try it"): the lines of the first bash block
+    under that heading."""
     text = readme.read_text(encoding="utf-8")
-    _, found, section = text.partition("\n## Try it\n")
+    found, section = "", ""
+    for heading in HEADINGS:
+        _, found, section = text.partition(f"\n## {heading}\n")
+        if found:
+            break
     block = re.search(r"```bash\n(.*?)```", section, re.DOTALL) if found else None
     if block is None:
-        raise SystemExit(f"{readme} has no bash block under ## Try it")
+        raise SystemExit(f"{readme} has no bash block under ## {' or ## '.join(HEADINGS)}")
     lines = [line.strip() for line in block.group(1).splitlines() if line.strip()]
     if not re.fullmatch(r"git clone \S+ && cd edgewise", lines[0]) or lines[-1] != "edgewise demo":
         raise SystemExit(f"{readme}'s Try it no longer starts with git clone and ends with edgewise demo")
