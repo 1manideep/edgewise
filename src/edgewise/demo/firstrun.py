@@ -19,11 +19,20 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from ..embed import HASH_PREFIX, EmbedderUnavailable, default_cache_dir, embedder_for, hosts_to_allow
+from .. import embed
+from ..embed import (
+    HASH_PREFIX,
+    EmbedderUnavailable,
+    default_cache_dir,
+    embedder_for,
+    github_hosts,
+    hosts_to_allow,
+    other_ways,
+)
 from ..resources import shipped
 from ..schema import Schema
 from ..store import Store
@@ -32,6 +41,9 @@ from .worlds import clock
 # The Hub sends this as a response header (X-HF-Warning) and huggingface_hub logs it, once, here.
 HUB_LOGGER = "huggingface_hub.utils._http"
 HUB_NUDGE = "unauthenticated requests to the hf hub"
+
+# The embedder logs one line here when the Hub fails and the model comes from the second route.
+EMBED_LOGGER = embed.log.name
 
 # The model is about 64 MB. This many seconds is room for a 3 Mbit/s line (a measured download on a fast
 # line took 5 s), and short enough that a first run on a network that blocks the Hub hears within three
@@ -89,10 +101,38 @@ def model_timeout() -> float:
 def _timeout_message(seconds: float) -> str:
     return (
         f"The embedding model did not finish downloading in {clock(seconds)}, so the download was cancelled. "
-        f"If your network cannot reach {hosts_to_allow()}, allow them, or copy the model folder from "
-        "another machine (its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it (see "
-        f"docs/setup.md); on a slow line, set {TIMEOUT_ENV} to more seconds."
+        f"If your network cannot reach {hosts_to_allow()}, allow them, or allow {github_hosts()} for the "
+        f"copy on the GitHub release. Or {other_ways()} (see docs/setup.md). On a slow line, set "
+        f"{TIMEOUT_ENV} to more seconds."
     )
+
+
+class _Say(logging.Handler):
+    """Hands the embedder's own lines (the switch to the second route) to the demo's console."""
+
+    def __init__(self, say: Callable[[str], None]) -> None:
+        super().__init__(logging.INFO)
+        self._say = say
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self._say(record.getMessage())
+        except Exception:  # a console that cannot print must not stop the download
+            self.handleError(record)
+
+
+@contextlib.contextmanager
+def _said_on_console(say: Callable[[str], None]) -> Iterator[None]:
+    """While the model downloads, what ``embed`` logs goes to ``say``, and only there."""
+    log = logging.getLogger(EMBED_LOGGER)
+    handler, before = _Say(say), log.propagate
+    log.addHandler(handler)
+    log.propagate = False
+    try:
+        yield
+    finally:
+        log.removeHandler(handler)
+        log.propagate = before
 
 
 def _exit_without_waiting_for_stuck_threads() -> None:
@@ -153,7 +193,8 @@ def fetch_model(
         f"{_home_relative(default_cache_dir())}. This happens once; later runs use the copy on disk."
     )
     started = time.monotonic()
-    _within(seconds, lambda: embedder_for(model_name, dimensions).embed_query("edgewise"))
+    with _said_on_console(say):
+        _within(seconds, lambda: embedder_for(model_name, dimensions).embed_query("edgewise"))
     say(f"  model ready in {clock(time.monotonic() - started)}")
     return True
 

@@ -7,6 +7,11 @@ download, so a new upload to that repo never changes the vectors a store was bui
 are on disk the model loads from that folder with no network call, and without setting ``HF_HUB_OFFLINE``
 (or anything else) for the rest of the process or the processes it starts.
 
+If the Hub fails (a firewall, say), the same pinned files come from a second route: a GitHub release that
+holds them unchanged, or the server or folder in ``EDGEWISE_MODEL_MIRROR`` (``model_mirror.py``). Each
+file is checked against its own pinned sha256 and size and lands in the same folder, so every later load
+finds it there.
+
 ``HashEmbedder`` is deterministic feature hashing. It is not semantic; it exists so tests and
 property checks run fast and offline. A store records which embedder built it, and ``embedder_for``
 returns the same kind when the store is opened, so the two are never mixed.
@@ -15,6 +20,7 @@ returns the same kind when the store is opened, so the two are never mixed.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import os
 import re
@@ -23,6 +29,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+
+from .model_mirror import GITHUB_HOSTS, MIRROR_ENV, FilePin, MirrorError, fetch_pinned, host_of, mirror_base
 
 HASH_PREFIX = "edgewise/hash-v1"
 
@@ -42,6 +50,28 @@ def hosts_to_allow() -> str:
     """The hosts a firewall must allow for the first download, as one phrase."""
     first, *rest = MODEL_HOSTS
     return f"{first} and the hosts that serve the model's bytes ({', '.join(rest)})"
+
+
+def github_hosts() -> str:
+    """The hosts a firewall must allow for the GitHub release, as one phrase."""
+    first, *rest = GITHUB_HOSTS
+    return f"{first} and {', '.join(rest)} (where GitHub sends release downloads)"
+
+
+def other_ways() -> str:
+    """The ways to get the model through neither route, as the end of a sentence."""
+    return (
+        f"set {MIRROR_ENV} to a server or a file:// folder that holds the same files, or copy the model "
+        "folder from another machine (its ~/.cache/edgewise/fastembed) and set EDGEWISE_MODEL_CACHE to it"
+    )
+
+
+# Seconds the Hub may take to answer its first question (is the pinned commit there?) before the second
+# route is tried. On a network that accepts a connection and never answers, the Hub client's own calls
+# wait without limit; this one is bounded through the Hub's own per-call timeout argument.
+HUB_TIMEOUT_SECONDS = 10.0
+
+log = logging.getLogger(__name__)
 
 
 _WORD = re.compile(r"\w+")
@@ -64,6 +94,10 @@ class ModelPin:
     weights: str
     sha256: str  # of the weights, checked when they download
     size: int  # of the weights, checked on every load: a cut-off file never loads
+    # Every file fastembed reads, each with its own sha256 and size. A pin that has them can use the
+    # second route (``mirror``, or EDGEWISE_MODEL_MIRROR) when the Hub fails; one without uses the Hub only.
+    file_pins: tuple[FilePin, ...] = ()
+    mirror: str = ""  # the second route: an address under which each file is served by its own name
 
     def folder(self, cache_dir: Path) -> Path:
         """Where the Hugging Face cache keeps this commit's files."""
@@ -81,6 +115,29 @@ PINNED: dict[str, ModelPin] = {
         weights="model_optimized.onnx",
         sha256="51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
         size=66_465_124,
+        # Each file as the Hub serves it at this commit.
+        file_pins=(
+            FilePin(
+                "model_optimized.onnx",
+                "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+                66_465_124,
+            ),
+            FilePin("config.json", "13582bcf2effc85b7bf3d3f5532e686bc1c9ce86bb009d10f0ec33cbe92299dd", 706),
+            FilePin(
+                "tokenizer.json", "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66", 711_396
+            ),
+            FilePin(
+                "tokenizer_config.json",
+                "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53",
+                1242,
+            ),
+            FilePin(
+                "special_tokens_map.json",
+                "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+                695,
+            ),
+        ),
+        mirror="https://github.com/1manideep/edgewise/releases/download/model-bge-small-en-v1.5-aa8f8b06",
     ),
 }
 
@@ -95,22 +152,18 @@ def _sha256(path: Path) -> str:
 
 
 def pinned_files(pin: ModelPin, cache_dir: Path) -> Path:
-    """The folder holding ``pin``'s files, downloading that commit first if any file is missing."""
+    """The folder holding ``pin``'s files, downloading that commit first if any file is missing: from the
+    Hub, or, when the Hub fails and the pin has file pins, from the second route (``model_mirror``)."""
     folder = pin.folder(cache_dir)
     if not all((folder / name).is_file() for name in pin.files):
-        from huggingface_hub import snapshot_download
-
-        folder = Path(
-            snapshot_download(
-                repo_id=pin.repo, revision=pin.revision, cache_dir=str(cache_dir), allow_patterns=pin.files
-            )
-        )
-        weights = folder / pin.weights
-        if _sha256(weights) != pin.sha256:
-            raise ModelMismatch(
-                f"The weights downloaded for {pin.repo} at {pin.revision[:12]} ({weights}) do not have "
-                f"the pinned sha256 {pin.sha256[:12]}, so they are not loaded. Delete {folder} and try again."
-            )
+        try:
+            folder = _from_hub(pin, cache_dir)
+        except ModelMismatch:
+            raise
+        except Exception as hub_error:  # the Hub client raises many kinds when it cannot fetch
+            if not pin.file_pins:
+                raise
+            folder = _from_mirror(pin, cache_dir, hub_error)
     weights = folder / pin.weights
     size = weights.stat().st_size
     if size != pin.size:
@@ -118,6 +171,84 @@ def pinned_files(pin: ModelPin, cache_dir: Path) -> Path:
             f"{weights} holds {size} bytes, but the pinned weights hold {pin.size}: the download was cut "
             f"off or the file was replaced, so it is not loaded. Delete {folder} and try again."
         )
+    return folder
+
+
+def _from_hub(pin: ModelPin, cache_dir: Path) -> Path:
+    from huggingface_hub import HfApi, snapshot_download
+
+    if pin.file_pins:
+        # Ask first, with a limit, so a Hub that never answers costs seconds before the second route.
+        HfApi().model_info(pin.repo, revision=pin.revision, timeout=HUB_TIMEOUT_SECONDS)
+    folder = Path(
+        snapshot_download(
+            repo_id=pin.repo, revision=pin.revision, cache_dir=str(cache_dir), allow_patterns=pin.files
+        )
+    )
+    weights = folder / pin.weights
+    if _sha256(weights) != pin.sha256:
+        raise ModelMismatch(
+            f"The weights downloaded for {pin.repo} at {pin.revision[:12]} ({weights}) do not have "
+            f"the pinned sha256 {pin.sha256[:12]}, so they are not loaded. Delete {folder} and try again."
+        )
+    for file in pin.file_pins:
+        path = folder / file.name
+        if file.name != pin.weights and (path.stat().st_size != file.size or _sha256(path) != file.sha256):
+            raise ModelMismatch(
+                f"{path}, downloaded for {pin.repo} at {pin.revision[:12]}, does not have the pinned "
+                f"sha256 {file.sha256[:12]} and size {file.size}, so it is not loaded. Delete {folder} and "
+                "try again."
+            )
+    return folder
+
+
+def _reason(error: BaseException) -> str:
+    """An error in a few words: its kind and its first line."""
+    lines = str(error).strip().splitlines()
+    first = lines[0].removeprefix("Got: ").rstrip(".") if lines else ""
+    return f"{type(error).__name__}: {first}"[:160] if first else type(error).__name__
+
+
+def _from_mirror(pin: ModelPin, cache_dir: Path, hub_error: Exception) -> Path:
+    """Fetch ``pin``'s files from the second route after the Hub failed with ``hub_error``."""
+    hub = _reason(hub_error)
+    override = bool(os.environ.get(MIRROR_ENV, "").strip())
+    try:
+        base = mirror_base(pin.mirror)
+    except MirrorError as e:
+        raise EmbedderUnavailable(
+            f"The local embedding model could not be downloaded. The Hugging Face Hub failed: {hub}. {e}"
+        ) from e
+    if not base:
+        raise hub_error
+    if override:
+        route = f"the mirror in {MIRROR_ENV} ({host_of(base)})"
+    else:
+        route = f"the GitHub release ({GITHUB_HOSTS[0]})"
+    log.warning(
+        "The Hugging Face Hub did not answer (%s). Fetching the same pinned files from %s instead.",
+        hub,
+        route,
+    )
+    folder = pin.folder(cache_dir)
+    try:
+        fetch_pinned(base, pin.file_pins, folder)
+    except MirrorError as e:
+        if override:
+            second = (
+                f"The mirror in {MIRROR_ENV} ({base}) failed too: {e} To fix it, let this machine reach "
+                f"{hosts_to_allow()}, or fix the mirror, or unset {MIRROR_ENV} to use the GitHub release "
+                f"({github_hosts()})."
+            )
+        else:
+            second = (
+                f"The GitHub release failed too: {e} To fix it, let this machine reach {hosts_to_allow()}, "
+                f"or {github_hosts()}."
+            )
+        raise EmbedderUnavailable(
+            f"The local embedding model could not be downloaded by either route. The Hugging Face Hub "
+            f"failed: {hub}. {second} Or {other_ways()}."
+        ) from e
     return folder
 
 
@@ -194,13 +325,14 @@ class FastEmbedder:
                     self._model = TextEmbedding(
                         self._name, cache_dir=cache, specific_model_path=str(folder), local_files_only=True
                     )
-            except ModelMismatch:
+            except EmbedderUnavailable:  # not the pinned files, or both routes failed: it says so itself
                 raise
             except Exception as e:  # fastembed and the hub raise many kinds when they cannot fetch or load
+                second = f", or else {github_hosts()}" if pin is not None and pin.file_pins else ""
                 raise EmbedderUnavailable(
                     f"The local embedding model {self._name} is not available. It downloads once "
                     f"(about 64 MB) into {self._cache_dir} on first use; this needs a network the first "
-                    f"time, one that reaches {hosts_to_allow()}."
+                    f"time, one that reaches {hosts_to_allow()}{second}. Without one, {other_ways()}."
                 ) from e
         return self._model
 
