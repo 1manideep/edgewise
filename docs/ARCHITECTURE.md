@@ -33,6 +33,10 @@ Around the core, three modules turn it into commands:
 - [compare.py](../src/edgewise/compare.py) runs one question through a scoped link and an open one, side by side.
 - [ratchet.py](../src/edgewise/ratchet.py) proposes a narrower grant from what an agent used. It is a feature on top of the ledger, so it is not in the core. It is not the Ratchet library.
 
+## How to check it
+
+`bash scripts/check.sh` runs ruff, strict mypy on `src/`, the lock file check and the fast tests, `pytest -m "not slow"`. It took 125 s on a 16-core VM. Plain `pytest` runs every test. [tests/slow_tests.txt](../tests/slow_tests.txt) names the slow ones, and [notes/test-tiers.md](notes/test-tiers.md) has the times.
+
 ## The rest, labelled
 
 You can skip all of this on a first read.
