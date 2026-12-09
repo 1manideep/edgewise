@@ -102,7 +102,7 @@ unset _v _kept _keep _settings
 # The README's figures (section 3), for the cost line of ./ops.sh schedule. Not read from Google.
 : "${VM_DAY_USD:=1.83}"                     # a day on: e2-standard-2, its 30 GB disk and the IP
 : "${VM_STOPPED_DAY_USD:=0.22}"             # a day stopped: the disk and the IP only ($6.65 a month)
-: "${SPEND_CAP_USD:=10}"                    # Mani's cap for the VM (Dec 4, kept Dec 9)
+: "${SPEND_CAP_USD:=13}"                    # Mani's cap for the VM: $10 (Dec 4), about $13 to stay on through Dec 17 (Dec 9)
 
 # UTC times, the same code the VM runs (vm/edgewise-clock.sh): clock_parse, clock_iso, clock_in, clock_now.
 # shellcheck source-path=SCRIPTDIR

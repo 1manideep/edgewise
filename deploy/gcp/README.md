@@ -84,7 +84,7 @@ How the relay handles requests (the live service does the same, with its own lim
 | **the small VM, kept on through judging (Dec 9)** | `e2-standard-2` (2 vCPU, 8 GB) in zone `us-central1-f`, 30 GB `pd-balanced` boot disk. These replace the Dec 3 choice (e2-small, 20 GB SSD). The runner needs the room: two Claude Code processes and Relate's MCP server per question, next to the public service |
 | **live Compare on the subscription (Dec 9)** | the compare runner, using Claude Code headless (`claude -p`) signed in with Mani's token. No API key (section 6) |
 | **idle stop until submission, then 24/7, then a budget stop (Dec 9)** | now: `./ops.sh idle-stop on 10`, so the VM stops after 10 minutes with no real use. From the submission (`GO_LIVE_AT`, 2026-12-12T02:00:00Z) it stays on 24/7; at `STOP_AT` it powers itself off. Both with `./ops.sh schedule set` (section 6, "The schedule") |
-| VM spend cap $10, then stop, not delete (Dec 4, kept Dec 9) | `STOP_AT` is picked so the days on after go-live stay within $10; `./ops.sh schedule set` prints the sum and the instant the cap would be reached. Stop, never delete: no script in the schedule deletes the VM, the disk or the IP. At about $1.83 a day, $10 is about 5.5 days on (section 3) |
+| VM spend cap about $13, then stop, not delete (Dec 4: $10; Dec 9: on through Dec 17, about $13) | `STOP_AT` is picked so the days on after go-live stay within the cap; `./ops.sh schedule set` prints the sum and the instant the cap would be reached. Stop, never delete: no script in the schedule deletes the VM, the disk or the IP. At about $1.83 a day, $13 is about 7.1 days on (section 3) |
 | 1M store built on the laptop, uploaded | `./update.sh --stores-only --store million=<path>` |
 
 Other choices the brief left open:
@@ -125,12 +125,13 @@ Check both on Google's pages before relying on them: [VM instance pricing](https
 |---|---:|
 | 1 day | $1.83 |
 | 5 days | $9.14 |
-| about 5.5 days | **$10, the cap (Dec 4)** |
+| 6.25 days (go-live to the end of Dec 17, Pacific) | $11.44 |
 | 7 days | $12.79 |
+| about 7.1 days | **$13, the cap (Dec 9)** |
 | 14 days | $25.58 |
 | 21 days | $38.37 |
 
-- **The $10 cap is about five and a half days of the VM on.** `./ops.sh schedule set` works it out before it changes anything: the days between go-live and stop-at, times `VM_DAY_USD` ($1.83), against `SPEND_CAP_USD` ($10), with the instant the cap would be reached. Go-live 2026-12-12T02:00:00Z and stop-at 2026-12-17T13:00:00Z come to 5.46 days, $9.99; the cap would be reached at 13:08:51Z. The days before go-live are not in that sum; idle stop keeps them to the minutes someone uses the VM. His rule is to stop the VM, not delete it: stopping keeps everything for $6.65 a month (the disk and the IP still bill, about $0.22 a day), and `./ops.sh start` brings it back in a minute or two.
+- **The $13 cap is about seven days of the VM on.** It was $10 (Dec 4); on Dec 9 Mani chose to keep the VM on through Dec 17, when the winners are announced, for about $13. `./ops.sh schedule set` works it out before it changes anything: the days between go-live and stop-at, times `VM_DAY_USD` ($1.83), against `SPEND_CAP_USD` ($13), with the instant the cap would be reached. Go-live 2026-12-12T02:00:00Z and stop-at 2026-12-18T08:00:00Z (midnight at the end of Dec 17, Pacific time) come to 6.25 days, $11.44; the cap would be reached at 2026-12-19T04:29:30Z. The days before go-live are not in that sum; idle stop keeps them to the minutes someone uses the VM. His rule is to stop the VM, not delete it: stopping keeps everything for $6.65 a month (the disk and the IP still bill, about $0.22 a day), and `./ops.sh start` brings it back in a minute or two.
 - **The budget alerts are still set at $30 (`BUDGET_USD`, Dec 3).** A month at $56 crosses them:
   - 50% at about day 8;
   - 80% at about day 13;
@@ -248,7 +249,7 @@ Settings it reads (all in `lib.sh`; `local.env` overrides; nothing secret):
 | `IDLE_STOP_MIN` | `0` | idle stop: 0 is off. It is read on the first provision only; later, use `./ops.sh idle-stop` |
 | `GO_LIVE_AT` | empty | UTC, e.g. `2026-12-12T02:00:00Z`. Read by `./ops.sh schedule set` when no `--go-live` is given; the VM's metadata holds the time in force |
 | `STOP_AT` | empty | UTC. Read by `./ops.sh schedule set` when no `--stop-at` is given |
-| `VM_DAY_USD`, `VM_STOPPED_DAY_USD`, `SPEND_CAP_USD` | `1.83`, `0.22`, `10` | the cost line of `./ops.sh schedule` (section 3) |
+| `VM_DAY_USD`, `VM_STOPPED_DAY_USD`, `SPEND_CAP_USD` | `1.83`, `0.22`, `13` | the cost line of `./ops.sh schedule` (section 3) |
 
 ### Step 5. Put the code and the demo store on it
 
@@ -317,7 +318,7 @@ Then enable the race slot (section 9).
 
 ```bash
 ./ops.sh idle-stop on 10   # now: stops after 10 minutes with no real use
-./ops.sh schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T13:00:00Z   # 24/7 from submission, off at $9.99
+./ops.sh schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-18T08:00:00Z   # 24/7 from submission, off after Dec 17 at $11.44
 ./ops.sh schedule status   # what is set, at Google and on the VM, and the cost
 ./ops.sh stop              # by hand, any time: compute stops, $6.65 a month remains; the page plays the example run
 ./ops.sh start             # back again (the services start by themselves)
@@ -435,7 +436,7 @@ It never stops the VM in its first N minutes after a boot, nor from 30 minutes b
 ```mermaid
 flowchart LR
   A["now<br/>idle stop, 10 min"] -->|"GO_LIVE_AT<br/>2026-12-12T02:00:00Z<br/>Fri 18:00 PST"| B["on 24/7<br/>idle stop off for good"]
-  B -->|"STOP_AT<br/>e.g. 2026-12-17T13:00:00Z<br/>$9.99 of the $10"| C["powered off<br/>disk and IP kept"]
+  B -->|"STOP_AT<br/>e.g. 2026-12-18T08:00:00Z<br/>$11.44 of the $13"| C["powered off<br/>disk and IP kept"]
   C -->|"schedule clear --stop-at,<br/>then ops.sh start"| B
 ```
 
@@ -447,7 +448,7 @@ flowchart LR
 | stop-at | the VM powers itself off; Google marks it TERMINATED, the disk and the IP are kept | the persistent `edgewise-stop-at.timer`; also any boot after it, until the stop-at is cleared or moved later |
 
 ```bash
-./ops.sh schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T13:00:00Z [--dry-run]
+./ops.sh schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-18T08:00:00Z [--dry-run]
 ./ops.sh schedule set --stop-at 2026-12-17T08:00:00Z     # either one alone; the other stays as it is
 ./ops.sh schedule status                                 # the times, Google's schedule and grant, the VM's timers, the cost
 ./ops.sh schedule clear [--go-live|--stop-at]            # both, or one
