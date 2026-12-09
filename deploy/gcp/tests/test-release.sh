@@ -6,6 +6,10 @@
 # The last part does the same for the compare runner: its unit's ExecStart, with the settings file
 # vm/provision.sh writes, from the released tree alone, through a release that restarts and checks it.
 # No Claude Code runs: stand-ins take the places of the claude and relate binaries and of the token.
+# Then the live service: its unit's EXACT ExecStart against the released store (a copy), through a release
+# that restarts it and waits for it to say ready, then the done-when question, its limits, and a search of
+# its log and state folder for the question's text. These skip, saying so, while the release tree has no
+# live service yet (python -m edgewise.runner live --help fails).
 #
 #   EDGEWISE_PYTHON=<python 3.13 with the dependencies installed> \
 #   EDGEWISE_TEST_STORE=<a world v2 store, e.g. data/demo-v2.rl> \
@@ -13,7 +17,8 @@
 #
 # It reads the store, copies it into the scratch folder, and starts and stops the service several times.
 # It installs nothing: the dependencies come from the interpreter you point it at. About 3 minutes,
-# under 1 GB of memory, and it removes everything it made. RUNNER_TEST_PORT moves the runner's port.
+# under 2 GB of memory, and it removes everything it made. RUNNER_TEST_PORT and LIVE_TEST_PORT move the
+# runner's and the live service's ports.
 
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,6 +30,7 @@ VENV="$(cd "$(dirname "$PY")/.." && pwd)"
 MODEL_CACHE="${EDGEWISE_MODEL_CACHE:-$HOME/.cache/edgewise/fastembed}"
 PORT="${TEST_PORT:-8821}"
 RUNNER_PORT="${RUNNER_TEST_PORT:-8841}"
+LIVE_PORT="${LIVE_TEST_PORT:-8851}"
 DOMAIN=edgewise-api.manideep.info
 SITE_ORIGIN=https://edgewise-relate.web.app
 
@@ -34,11 +40,13 @@ mkdir -p "$ROOT/releases" "$ROOT/venvs" "$DATA/stores" "$DATA/models" "$BIN" "$W
 PIDFILE="$WORK/service.pid"
 RUNNER_PIDFILE="$WORK/runner.pid"
 RSTATE="$WORK/runner-state" RRUN="$WORK/runner-run"
+LIVE_PIDFILE="$WORK/live.pid" LSTATE="$WORK/live-state"
 mkdir -p "$RSTATE" "$RRUN"
 
 cleanup() {
   if [[ -f "$PIDFILE" ]]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; fi
   if [[ -f "$RUNNER_PIDFILE" ]]; then kill "$(cat "$RUNNER_PIDFILE")" 2>/dev/null || true; fi
+  if [[ -f "$LIVE_PIDFILE" ]]; then kill "$(cat "$LIVE_PIDFILE")" 2>/dev/null || true; fi
   chmod -R u+w "$WORK" 2>/dev/null || true
   rm -rf "$WORK"
 }
@@ -100,13 +108,37 @@ RUNNER_EXEC="$(sed -n 's/^ExecStart=//p' "$RUNIT")"
 chmod +x "$BIN/start-runner"
 echo "  runner unit command: $(printf '%s' "$RUNNER_EXEC" | sed "s|$ROOT|<root>|g")"
 
+# ---- the live service's unit, with the paths moved the same way ---------------------------------------
+# Its own state folder first (it sits under /var/lib/edgewise-live, beside /var/lib/edgewise).
+LUNIT="$WORK/edgewise-live.service"
+sed -e "s|@LIVE_PORT@|$LIVE_PORT|g" -e "s|@DOMAIN@|$DOMAIN|g" -e 's|@LIVE_MEMORY_HIGH@|1G|g' -e 's|@LIVE_MEMORY_MAX@|2G|g' \
+  -e 's|@LIVE_ORIGIN_ARGS@||g' "$GCP/vm/edgewise-live.service.tmpl" |
+  sed -e "s|/var/lib/edgewise-live|$LSTATE|g" -e "s|/opt/edgewise|$ROOT|g" -e "s|/var/lib/edgewise|$DATA|g" >"$LUNIT"
+LIVE_EXEC="$(awk '/^ExecStart=/ {sub(/^ExecStart=/, ""); line=$0; while (line ~ /\\$/) {sub(/\\$/, "", line); getline nxt; line = line nxt} print line}' "$LUNIT")"
+{
+  echo '#!/usr/bin/env bash'
+  # systemd gives a User= service its home (the edgewise user's is /var/lib/edgewise), makes the
+  # StateDirectory= with its mode, then applies the unit's Environment= lines.
+  echo "export HOME=$DATA"
+  echo "mkdir -p -m 0700 $LSTATE"
+  grep '^Environment=' "$LUNIT" | sed -e 's/^Environment=//' -e 's/^/export /' |
+    sed -e "s|^export EDGEWISE_MODEL_CACHE=.*|export EDGEWISE_MODEL_CACHE=$MODEL_CACHE|"
+  echo "cd $(sed -n 's/^WorkingDirectory=//p' "$LUNIT")"
+  echo "exec $LIVE_EXEC"
+} >"$BIN/start-live"
+chmod +x "$BIN/start-live"
+echo "  live unit command: $(printf '%s' "$LIVE_EXEC" | sed "s|$ROOT|<root>|g; s|$LSTATE|<state>|g; s|$DATA|<data>|g")"
+
 cat >"$BIN/systemctl" <<SC
 #!/usr/bin/env bash
-# A stand-in for systemctl that knows two units: edgewise.service and edgewise-runner.service.
+# A stand-in for systemctl that knows three units: edgewise.service, edgewise-runner.service and
+# edgewise-live.service.
 unit=edgewise.service
 for a in "\$@"; do case "\$a" in *.service) unit="\$a" ;; esac; done
 if [[ "\$unit" == edgewise-runner.service ]]; then
   pidfile="$RUNNER_PIDFILE" start="$BIN/start-runner" log="$WORK/runner.log"
+elif [[ "\$unit" == edgewise-live.service ]]; then
+  pidfile="$LIVE_PIDFILE" start="$BIN/start-live" log="$WORK/live.log"
 else
   pidfile="$PIDFILE" start="$BIN/start-service" log="$WORK/service.log"
 fi
@@ -122,8 +154,9 @@ case "\$1" in
   stop)
     if [[ -f "\$pidfile" ]]; then kill "\$(cat "\$pidfile")" 2>/dev/null || true; rm -f "\$pidfile"; fi ;;
   is-enabled)
-    # The runner is enabled once the test says so; the service is not asked.
-    [[ "\$unit" == edgewise-runner.service && -e "$WORK/runner-enabled" ]]; exit \$? ;;
+    # The runner and the live service are enabled once the test says so; the service is not asked.
+    [[ ( "\$unit" == edgewise-runner.service && -e "$WORK/runner-enabled" ) ||
+       ( "\$unit" == edgewise-live.service && -e "$WORK/live-enabled" ) ]]; exit \$? ;;
 esac
 exit 0
 SC
@@ -146,7 +179,7 @@ corrupt="$WORK/up-corrupt.rl"; head -c 8192 /dev/zero >"$corrupt"
 
 release() {  # release <args...>: run release.sh the way the VM would, with the scratch folder
   env EDGEWISE_ROOT="$ROOT" EDGEWISE_DATA="$DATA" EDGEWISE_LOG="$WORK/releases.log" EDGEWISE_LOCK="$WORK/lock" \
-    EDGEWISE_ENVFILE=/nonexistent DOMAIN="$DOMAIN" APP_PORT="$PORT" RUNNER_PORT="$RUNNER_PORT" HEALTH_WAIT_SECONDS=45 \
+    EDGEWISE_ENVFILE=/nonexistent DOMAIN="$DOMAIN" APP_PORT="$PORT" RUNNER_PORT="$RUNNER_PORT" LIVE_PORT="$LIVE_PORT" HEALTH_WAIT_SECONDS=45 \
     SYSTEMCTL="$BIN/systemctl" PYTHON="$PY" EDGEWISE_VENV_PREBUILT="$VENV" SKIP_MODEL_WARM=1 \
     bash "$GCP/vm/release.sh" "$@" 2>&1 | sed 's/^/        /'
   return "${PIPESTATUS[0]}"
@@ -291,6 +324,61 @@ chmod -R u+w "$ROOT/releases/r10/app" "$DATA/stores"
 rss="$(ps -o rss= -p "$(runner_pid)" 2>/dev/null | tr -d ' ' || true)"
 echo "        runner resident memory, live and idle: $((${rss:-0} / 1024)) MB"
 echo "  the runner log: $(grep -c . "$WORK/runner.log" 2>/dev/null || echo 0) lines"
+
+echo "== the live service: its unit's command, the released store (a copy), through a release"
+LB="http://127.0.0.1:$LIVE_PORT"
+if ! (cd "$WORK" && PYTHONPATH="$ROOT/current/app/src" "$PY" -m edgewise.runner live --help) >"$WORK/live-help.out" 2>&1; then
+  echo "  skip  the live service's checks: 'python -m edgewise.runner live --help' fails on the released tree"
+  echo "        (HEAD has no live service yet). Run this test again once that code is merged."
+  sed 's/^/        /' "$WORK/live-help.out" | tail -n 2
+else
+  live_ready() { curl -fsS -m 5 -H "Host: $DOMAIN" "$LB/api/live/health" 2>/dev/null | grep -q '"ready": *true'; }
+  touch "$WORK/live-enabled"
+  check "a release with the live service enabled succeeds (it restarts it and waits for ready)" \
+    release --id r11 --tarball "$good" --tarball-sha "$(sha "$good")"
+  check "current is r11" test "$(live)" = r11
+  check "the live service says ready" live_ready
+  # From here the release tree and the store folder are read-only, as on the VM; the live service starts
+  # again on them and may write only in its state folder.
+  chmod -R a-w "$ROOT/releases/r11/app" "$DATA/stores"
+  "$BIN/systemctl" restart edgewise-live.service
+  for _ in $(seq 1 120); do live_ready && break; sleep 1; done
+  check "ready again with nothing writable but its state folder" live_ready
+  check "its state folder is the owner's alone (0700)" bash -c "[[ \$(stat -c %a '$LSTATE' 2>/dev/null || stat -f %Lp '$LSTATE') == 700 ]]"
+  q='which tickets is QRY-49 blocked by?'
+  code="$(curl -s -m 30 -G --data-urlencode "q=$q" -H "Host: $DOMAIN" -o "$WORK/brief.json" -w '%{http_code}' "$LB/api/brief" || true)"
+  check "the done-when question answers 200" test "$code" = 200
+  sides() {  # sides <side>: the item keys of that side of the brief, one per line
+    "$PY" -c 'import json, sys; print("\n".join(i.get("key", "") for i in json.load(open(sys.argv[1]))["sides"][sys.argv[2]]["items"]))' "$WORK/brief.json" "$1"
+  }
+  scoped_keys=" $(sides scoped 2>/dev/null | tr '\n' ' ')"
+  open_keys=" $(sides open 2>/dev/null | tr '\n' ' ')"
+  echo "        scoped:$scoped_keys"
+  echo "        open:  $open_keys"
+  check "  the scoped side holds QRY-112 and TLY-7" bash -c "[[ '$scoped_keys' == *' QRY-112 '* && '$scoped_keys' == *' TLY-7 '* ]]"
+  check "  and no Leadership item" bash -c "[[ '$scoped_keys' == *' QRY-49 '* && '$scoped_keys' != *' LDR-'* ]]"
+  check "  the open side holds LDR-13" bash -c "[[ '$open_keys' == *' LDR-13 '* ]]"
+  check "a wrong Host gets 421" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$LB/api/live/health")" = 421
+  head -c 71680 /dev/zero | tr '\0' 'a' >"$WORK/big.json"
+  code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H "Host: $DOMAIN" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' --data-binary "@$WORK/big.json" "$LB/mcp/scoped" || true)"
+  check "an MCP POST of 70 KB gets 413 ($code)" test "$code" = 413
+  codes=""
+  for _ in $(seq 1 21); do
+    codes+=" $(curl -s -m 30 -G --data-urlencode "q=$q" -H "Host: $DOMAIN" -o /dev/null -w '%{http_code}' "$LB/api/brief" || true)"
+  done
+  check "21 quick questions from one address: the last ones get 429" bash -c "[[ '$codes' == *' 429'* && '${codes##* }' == 429 ]]"
+  echo "        status codes:$codes"
+  rss="$(ps -o rss= -p "$(cat "$LIVE_PIDFILE")" 2>/dev/null | tr -d ' ' || true)"
+  echo "        live service resident memory after these: $((${rss:-0} / 1024)) MB"
+  "$BIN/systemctl" stop edgewise-live.service; sleep 1
+  # The journal on the VM is this log: everything the service wrote to stdout and stderr.
+  hits="$(grep -rlaF -e "$q" -e 'QRY-49 blocked' -e 'QRY-49%20blocked' -e 'QRY-49+blocked' "$WORK/live.log" "$LSTATE" "$WORK/releases.log" 2>/dev/null | wc -l | tr -d ' ')"
+  check "the question's text is in no log and nowhere in the state folder (0 files: $hits)" test "$hits" = 0
+  check "  the state folder was written (the receipts are there to search)" bash -c "[[ -n \"\$(find '$LSTATE' -type f -size +0 | head -n 1)\" ]]"
+  chmod -R u+w "$ROOT/releases/r11/app" "$DATA/stores"
+  echo "  the live service log: $(grep -c . "$WORK/live.log" 2>/dev/null || echo 0) lines"
+fi
 
 echo
 printf '%d passed, %d failed\n' "$pass" "$fail"
