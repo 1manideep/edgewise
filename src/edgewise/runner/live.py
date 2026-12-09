@@ -2,6 +2,8 @@
 
     GET  /api/brief?q=<question>   both links' briefs for the question (brief.LiveBrief), computed now
     GET  /api/brief/runs/<run>     the receipt of the request that computed a run (ledger.Ledger)
+    GET  /api/fence                the fence counts: attempts on the scoped side, visitors, reached (fence)
+    GET  /api/fence/receipts       the receipts, newest after ``after``, oldest first (the Walks feed)
     GET  /api/live/health          {"ok": true, "ready": ..., "world": "v2"}, 200 even while warming
     POST /mcp/scoped               the crew grant (scope-crew.toml) with every read tool and brief
     POST /mcp/open                 world v2's public slice (scopes/v2/claude.toml), read tools only
@@ -23,8 +25,12 @@ model loaded, 503 ``warming``. Answers are cached by the question with case, spa
 ``?``, ``.`` or ``!`` folded (1,024 of them).
 
 Every ``/api/brief`` request that passes the origin and the limits leaves one receipt, with keyed hashes
-of the visitor's address and of the question and never the text. A 429 or a 403 is only counted
-(``app.state.refused``). Logs hold the route, the status, the time and whether the answer was cached:
+of the visitor's address and of the question and never the text. So does every tool call on a public MCP
+link (``fence.McpRecorder``): its tool, the kinds of its arguments, and on ``/mcp/scoped`` the item keys it
+returned, read from the home's audit log (``fence.AuditWatch``), with how many fall outside the stored crew
+region. A 429, a 403, a 413 or a 414 is only counted (``app.state.refused`` and the fence's ``refused``).
+``fence.FenceStats`` folds every receipt into the counts of ``/api/fence``, the ones kept before a restart
+too. Logs hold the route, the status, the time and whether the answer was cached:
 never a question, never an address, and an exception only by its type.
 
 Every store open here is read-only, so the service runs beside another process that holds the same store
@@ -58,6 +64,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from ..hosted import PublicLinkError
 from ..hosts import HostGuard, Hosts
 from ..relay.limits import SlidingWindow, client_address
+from . import fence
 from .brief import GRANT_TTL_SECONDS, SCOPE_FILES, WORLD, LiveBrief, LiveError, check_stored, check_world_v2
 from .ledger import Ledger, Receipt, digest
 
@@ -74,6 +81,13 @@ SITE_ORIGINS: Final = (
 _LOOPBACK_ORIGIN = re.compile(r"http://(127\.0\.0\.1|localhost)(:\d{1,5})?")
 HEALTH: Final = "/api/live/health"
 BRIEF_PATH: Final = "/api/brief"
+FENCE_PATH: Final = "/api/fence"
+FENCE_RECEIPTS: Final = "/api/fence/receipts"
+RECEIPTS_DEFAULT: Final = 50
+RECEIPTS_MAX: Final = 200
+# An MCP receipt lists at most this many item keys of the scoped link's answer; ``more`` says how many
+# were left out. The counts (``reached``) always cover every id.
+MCP_ITEMS_MAX: Final = 50
 RUNS_PREFIX: Final = "/api/brief/runs/"
 MCP_LINKS: Final = ("scoped", "open")
 OPEN_LINK_SCOPE: Final = Path("scopes/v2/claude.toml")
@@ -136,8 +150,12 @@ def names_leadership(text: str) -> bool:
     return _LEADERSHIP.search(text) is not None
 
 
-def allowed_origin(origin: str, extra: Collection[str]) -> bool:
-    return origin in SITE_ORIGINS or origin in extra or _LOOPBACK_ORIGIN.fullmatch(origin) is not None
+def allowed_origin(origin: str, extra: Collection[str], *, loopback: bool = True) -> bool:
+    """The site's origins, the extra ones given, and, only when ``loopback`` (a local run, with no public
+    name), an http page on a loopback name."""
+    if origin in SITE_ORIGINS or origin in extra:
+        return True
+    return loopback and _LOOPBACK_ORIGIN.fullmatch(origin) is not None
 
 
 # Responses ---------------------------------------------------------------------------------------------
@@ -220,15 +238,22 @@ class _Live:
     brief_limit: SlidingWindow
     mcp_limit: SlidingWindow
     api_limit: SlidingWindow
+    loopback_origins: bool = True
     links_ready: threading.Event = field(default_factory=threading.Event)
     cache: _Cache = field(default_factory=_Cache)
     inflight: dict[str, asyncio.Future[dict[str, Any]]] = field(default_factory=dict)
     refused: Counter[str] = field(default_factory=Counter)
+    stats: fence.FenceStats = field(default_factory=fence.FenceStats)
     tasks: set[asyncio.Task[Any]] = field(default_factory=set)
 
     @property
     def ready(self) -> bool:
         return self.brief.ready and self.links_ready.is_set()
+
+    def refuse(self, code: str) -> None:
+        """Count a request refused before it left a receipt, here and on the fence page."""
+        self.refused[code] += 1
+        self.stats.refuse(code)
 
 
 # The ask receipt ---------------------------------------------------------------------------------------
@@ -353,11 +378,37 @@ def _handlers(live: _Live) -> list[BaseRoute]:
     async def health(_request: Request) -> Response:
         return Json({"ok": True, "ready": live.ready, "world": WORLD}, headers={"Cache-Control": "no-store"})
 
+    async def fence_counts(_request: Request) -> Response:
+        return Json(live.stats.to_json(FENCE_RECEIPTS), headers={"Cache-Control": "no-store"})
+
+    async def fence_receipts(request: Request) -> Response:
+        after = _whole(request.query_params.get("after"), default=0, low=0, high=None)
+        limit = _whole(request.query_params.get("limit"), default=RECEIPTS_DEFAULT, low=1, high=RECEIPTS_MAX)
+        if after is None or limit is None:
+            return error(400, "bad_request", f"after is a receipt number, limit 1 to {RECEIPTS_MAX}.")
+        body = {"receipts": live.ledger.after(after, limit), "last": live.ledger.last_seq,
+                "chain": live.ledger.chain}  # fmt: skip
+        return Json(body, headers={"Cache-Control": "no-store"})
+
     return [
         Route(BRIEF_PATH, ask, methods=["GET"]),
         Route(RUNS_PREFIX + "{run}", run, methods=["GET"]),
         Route(HEALTH, health, methods=["GET"]),
+        Route(FENCE_PATH, fence_counts, methods=["GET"]),
+        Route(FENCE_RECEIPTS, fence_receipts, methods=["GET"]),
     ]
+
+
+def _whole(raw: str | None, *, default: int, low: int, high: int | None) -> int | None:
+    """``raw`` as a whole number from ``low`` to ``high``, ``default`` when absent, None when it is not."""
+    if raw is None or raw == "":
+        return default
+    if not raw.isascii() or not raw.isdigit() or len(raw) > 12:
+        return None
+    n = int(raw)
+    if n < low or (high is not None and n > high):
+        return None
+    return n
 
 
 def _start(live: _Live, key: str, question: str) -> asyncio.Future[dict[str, Any]]:
@@ -405,7 +456,7 @@ def _route_name(path: str) -> str:
     """A fixed name for the log: never the run id, never anything a visitor typed."""
     if path.startswith(RUNS_PREFIX):
         return RUNS_PREFIX + "{run}"
-    if path in (BRIEF_PATH, HEALTH) or path in (f"/mcp/{n}" for n in MCP_LINKS):
+    if path in (BRIEF_PATH, HEALTH, FENCE_PATH, FENCE_RECEIPTS) or path in (f"/mcp/{n}" for n in MCP_LINKS):
         return path
     return "/api/other" if path.startswith("/api") else "other"
 
@@ -458,11 +509,11 @@ class _Front:
         live = self.live
         origin = _header(scope, b"origin")
         if len(scope.get("query_string", b"")) > MAX_QUERY_BYTES:
-            live.refused["too_large"] += 1
+            live.refuse("too_large")
             await error(414, "too_large", "The request is too large.")(scope, receive, send)
             return
-        if origin is not None and not allowed_origin(origin, live.origins):
-            live.refused["origin_refused"] += 1
+        if origin is not None and not allowed_origin(origin, live.origins, loopback=live.loopback_origins):
+            live.refuse("origin_refused")
             await error(403, "origin_refused", "This service answers the Edgewise site only.")(
                 scope, receive, send
             )
@@ -481,7 +532,7 @@ class _Front:
             window = live.brief_limit if path == BRIEF_PATH else live.api_limit
             wait = window.take(client_address(scope, live.trusted_proxies))
             if wait:
-                live.refused["rate_limited"] += 1
+                live.refuse("rate_limited")
                 response = error(
                     429, "rate_limited", "Too many requests. Try again shortly.", retry_after=wait
                 )
@@ -511,7 +562,7 @@ class _Front:
             return
         wait = live.mcp_limit.take(client_address(scope, live.trusted_proxies))
         if wait:
-            live.refused["rate_limited"] += 1
+            live.refuse("rate_limited")
             await error(429, "rate_limited", "Too many requests. Try again shortly.", retry_after=wait)(
                 scope, receive, send
             )
@@ -522,7 +573,7 @@ class _Front:
             return
         body = await _read_body(scope, receive, MAX_MCP_BODY)
         if body is None:
-            live.refused["too_large"] += 1
+            live.refuse("too_large")
             await error(413, "too_large", "The request is too large.")(scope, receive, send)
             return
         replayed = False
@@ -687,6 +738,47 @@ def mcp_links_app(store: Path, home: Home, allowed_hosts: Iterable[str]) -> ASGI
     return HostGuard(_LinkGate(app, links, held.close_all), names)
 
 
+# The MCP receipts --------------------------------------------------------------------------------------
+
+
+def mcp_recording(live: _Live, home: Home) -> Callable[[ASGIApp], ASGIApp]:
+    """Wrap the MCP app in ``fence.McpRecorder``: one receipt per tool call, kept in the ledger. A call on
+    ``/mcp/scoped`` also carries what the scoped link returned, read from the audit log the walkers write
+    (``fence.AuditWatch``, from where the log ends when the service starts): the item keys and how many of
+    the ids fall outside the stored crew region. Calls that run at once may swap their items between their
+    receipts; the total of ``reached`` is exact. An open-link receipt counts its items and lists none."""
+    watch = fence.AuditWatch(home, {agent: link for link, agent in MCP_AGENTS.items()})
+
+    def on_call(receipt: dict[str, Any]) -> None:
+        returned: dict[str, list[str]] = {"scoped": [], "open": []}
+        for link, ids in watch.new():
+            returned.setdefault(link, []).extend(ids)
+        if receipt.get("link") == "scoped" and receipt.get("status") == 200:
+            ids = list(dict.fromkeys(returned["scoped"]))
+            keys = [i.split(":", 1)[1] if ":" in i else i for i in ids]
+            scoped: dict[str, Any] = {"region": live.brief.regions.get("scoped", ""),
+                                      "items": keys[:MCP_ITEMS_MAX]}  # fmt: skip
+            if len(keys) > MCP_ITEMS_MAX:
+                scoped["more"] = len(keys) - MCP_ITEMS_MAX
+            scoped["reached"] = live.brief.reached(ids) if ids else 0
+            receipt["scoped"] = scoped
+        elif receipt.get("link") == "open" and receipt.get("status") == 200:
+            receipt["open"] = {"items": len(set(returned["open"]))}
+        live.ledger.append(receipt)
+
+    def wrap(app: ASGIApp) -> ASGIApp:
+        return fence.McpRecorder(
+            app,
+            on_call=on_call,
+            visitor=lambda scope: client_address(scope, live.trusted_proxies),
+            keyed=live.ledger.keyed,
+            max_body=MAX_MCP_BODY,
+            on_refused=lambda code, _link: live.refuse(code),
+        )
+
+    return wrap
+
+
 # The app -----------------------------------------------------------------------------------------------
 
 
@@ -734,8 +826,10 @@ def create_app(
     answers at once and says ``ready`` once both the comparison and the links are.
 
     ``brief`` stands in for the comparison (tests); ``mcp_wrap`` wraps the MCP app inside the limits and
-    the body cap (the fence's receipts); ``extra_routes`` are more ``/api`` routes, under the same origin
-    check, limits and CORS. ``links=False`` serves no MCP link (tests of the API alone)."""
+    the body cap, in place of the fence's recorder (``mcp_recording``, the default); ``extra_routes`` are
+    more ``/api`` routes, under the same origin check, limits and CORS. ``links=False`` serves no MCP
+    link (tests of the API alone). Loopback pages are allowed origins only when ``public_hosts`` is
+    empty (a local run)."""
     from ..grants import Home
 
     names = Hosts(public_hosts)  # a bad name fails here, before anything starts
@@ -751,7 +845,9 @@ def create_app(
         brief_limit=SlidingWindow(brief_per_minute, clock=clock),
         mcp_limit=SlidingWindow(mcp_per_minute, clock=clock),
         api_limit=SlidingWindow(api_per_minute, clock=clock),
+        loopback_origins=not public_hosts,
     )
+    ledger.subscribe(live.stats.add)  # the receipts kept before this start count too
 
     async def not_found(_request: Request, exc: Exception) -> Response:
         status = exc.status_code if isinstance(exc, HTTPException) else 500
@@ -768,7 +864,9 @@ def create_app(
     mcp = mcp_links_app(store, home, public_hosts) if links else _NoLinks()
     if not links:
         live.links_ready.set()  # nothing to wait for
-    if mcp_wrap is not None:
+    if links:
+        mcp = (mcp_wrap or mcp_recording(live, home))(mcp)
+    elif mcp_wrap is not None:
         mcp = mcp_wrap(mcp)
 
     def start() -> None:

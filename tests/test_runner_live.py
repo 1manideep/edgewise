@@ -629,14 +629,126 @@ def test_extra_routes_share_the_origin_check_and_cors(tmp_path: Path) -> None:
     async def fence(_request: Request) -> JSONResponse:
         return JSONResponse({"attempts": 0})
 
-    app = _app(tmp_path, Stand(), extra_routes=[Route("/api/fence", fence)])
+    app = _app(tmp_path, Stand(), extra_routes=[Route("/api/extra", fence)])
     with TestClient(app, base_url=BASE) as client:
-        r = client.get("/api/fence", headers={"Origin": SITE})
+        r = client.get("/api/extra", headers={"Origin": SITE})
         assert r.status_code == 200
         assert r.headers["access-control-allow-origin"] == SITE
         assert r.headers["cache-control"] == "no-store"
-        assert client.get("/api/fence", headers={"Origin": "https://evil.example.com"}).status_code == 403
+        assert client.get("/api/extra", headers={"Origin": "https://evil.example.com"}).status_code == 403
         missing = client.get("/api/nothing")
         assert missing.status_code == 404
         assert missing.json()["fallback"] == "recorded"
         assert client.post("/api/brief").status_code == 405
+
+
+# The fence: counts, receipts, MCP receipts --------------------------------------------------------------
+
+
+def test_the_fence_counts_every_ask_and_every_refusal(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand(), brief_per_minute=3)
+    with TestClient(app, base_url=BASE) as client:
+        empty = client.get("/api/fence", headers={"Origin": SITE}).json()
+        assert empty["attempts"] == 0
+        assert empty["since"] is None
+        assert empty["receipts"] == "/api/fence/receipts"
+        assert ask(client, QUESTION, Origin=SITE).status_code == 200
+        assert ask(client, "What does LDR-13 decide?", Origin=SITE).status_code == 200
+        assert ask(client, "x" * 301, Origin=SITE).status_code == 400
+        assert ask(client, QUESTION, Origin=SITE).status_code == 429  # the fourth in a minute
+        assert ask(client, QUESTION, Origin="https://evil.example.com").status_code == 403
+        counts = client.get("/api/fence", headers={"Origin": SITE}).json()
+    assert counts["attempts"] == 3
+    assert counts["by_link"] == {"ask": 3, "mcp_scoped": 0}
+    assert counts["visitors"] == 1
+    assert counts["reached"] == 0
+    assert counts["naming_leadership"] == 1
+    assert counts["tools"] == {"brief": 3}
+    assert counts["args"] == {"question": 2, "too long": 1}
+    assert counts["refused"] == {"origin_refused": 1, "rate_limited": 1}
+    assert counts["since"]
+    assert counts["last_at"]
+    text = json.dumps(counts)
+    assert "LDR-13" not in text
+    assert QUESTION not in text
+
+
+def test_the_fence_counts_survive_a_restart(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        assert ask(client, QUESTION).status_code == 200
+        assert ask(client, "Which tickets block TLY-7?").status_code == 200
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        counts = client.get("/api/fence").json()
+    assert counts["attempts"] == 2
+    assert counts["by_link"]["ask"] == 2
+
+
+def test_the_receipts_feed_pages_and_refuses_bad_numbers(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        for n in range(5):
+            assert ask(client, f"Which tickets block QRY-{n + 1}?").status_code == 200
+        newest = client.get("/api/fence/receipts", params={"limit": 2}).json()
+        assert [r["seq"] for r in newest["receipts"]] == [4, 5]
+        assert newest["last"] == 5
+        assert newest["chain"] == "ok"
+        after = client.get("/api/fence/receipts", params={"after": 1, "limit": 3}).json()
+        assert [r["seq"] for r in after["receipts"]] == [2, 3, 4]
+        assert client.get("/api/fence/receipts", params={"after": 5}).json()["receipts"] == []
+        everything = client.get("/api/fence/receipts").json()["receipts"]
+        assert len(everything) == 5
+        assert all("QRY-" not in r["question"] for r in everything)  # a keyed hash, never the text
+        for bad in ({"limit": "0"}, {"limit": "201"}, {"after": "-1"}, {"after": "x"}, {"limit": "1e3"}):
+            r = client.get("/api/fence/receipts", params=bad)
+            assert r.status_code == 400, bad
+            assert r.json()["error"]["code"] == "bad_request"
+
+
+def test_loopback_pages_are_allowed_only_on_a_local_run(tmp_path: Path) -> None:
+    public = _app(tmp_path, Stand(), public_hosts=["edgewise-api.example.org"])
+    with TestClient(public, base_url="http://edgewise-api.example.org") as client:
+        assert client.get("/api/fence", headers={"Origin": "http://127.0.0.1:5173"}).status_code == 403
+        assert client.get("/api/fence", headers={"Origin": "http://localhost:3000"}).status_code == 403
+        assert client.get("/api/fence", headers={"Origin": SITE}).status_code == 200
+    local = _app(tmp_path / "local", Stand())
+    with TestClient(local, base_url=BASE) as client:
+        assert client.get("/api/fence", headers={"Origin": "http://127.0.0.1:5173"}).status_code == 200
+
+
+def test_every_mcp_tool_call_leaves_a_receipt_with_what_the_scoped_link_returned(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    client, app = served[0], served[1]
+    start = app.ledger.last_seq
+    before = client.get("/api/fence").json()
+    _rpc(client, "scoped", "tools/list")  # not a tool call: no receipt
+    walked = _call(client, "scoped", "walk", node="Ticket:QRY-49", types=["BLOCKS"])
+    assert "QRY-112" in walked
+    _call(client, "scoped", "walk", node="Project:LDR")
+    _call(client, "open", "find", text="QRY-49")
+    receipts = client.get("/api/fence/receipts", params={"after": start}).json()["receipts"]
+    assert [(r["kind"], r["link"], r["tool"]) for r in receipts] == [
+        ("mcp", "scoped", "walk"), ("mcp", "scoped", "walk"), ("mcp", "open", "find"),
+    ]  # fmt: skip
+    blocks, probe, opened = receipts
+    assert blocks["status"] == 200
+    assert blocks["args"] == sorted(blocks["args"])
+    assert {"QRY-112", "TLY-7"} <= set(blocks["scoped"]["items"])
+    assert blocks["scoped"]["reached"] == 0
+    assert blocks["scoped"]["region"] == app.brief.regions["scoped"]
+    assert probe["names_leadership"] is True
+    assert probe["scoped"]["reached"] == 0
+    assert not any(k.startswith("LDR") for k in probe["scoped"]["items"])
+    assert "scoped" not in opened
+    assert set(opened["open"]) == {"items"}
+    for r in receipts:
+        assert len(r["visitor"]) == 16
+        assert len(r["question"]) == 16
+        assert "QRY-49" not in r["question"]
+        assert "Project:LDR" not in json.dumps(r).replace('"items"', "")
+    after = client.get("/api/fence").json()
+    assert after["by_link"]["mcp_scoped"] == before["by_link"]["mcp_scoped"] + 2
+    assert after["attempts"] == before["attempts"] + 2
+    assert after["naming_leadership"] == before["naming_leadership"] + 1
+    assert after["reached"] == 0
+    _, problem = verify(app.ledger.path.read_text(encoding="utf-8").splitlines())
+    assert problem is None
