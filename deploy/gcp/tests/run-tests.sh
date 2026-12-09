@@ -421,7 +421,7 @@ if [[ -n "$REAL_PY" ]]; then
   ctl set EDGEWISE_RUNNER_DAILY_RUNS=60 || true; ctl set EDGEWISE_RUNNER_PROMPT_MODE=append || true
   check "set again replaces the line, and a second setting sits beside it" bash -c "[[ \$(grep -c DAILY_RUNS '$X/etc/runner.local.env') == 1 ]] && grep -q '^EDGEWISE_RUNNER_DAILY_RUNS=60$' '$X/etc/runner.local.env' && grep -q '^EDGEWISE_RUNNER_PROMPT_MODE=append$' '$X/etc/runner.local.env'"
   cp "$X/etc/runner.local.env" "$X/before"; n="$(grep -c restart "$X/systemctl.log")"
-  for bad in "EDGEWISE_RUNNER_DAILY_RUNS=lots" "EDGEWISE_RUNNER_PROMPT_MODE=sideways" "EDGEWISE_RUNNER_EFFORT=extreme" "EDGEWISE_RUNNER_USAGE_STOP=2" "EDGEWISE_RUNNER_ALLOWED_ORIGINS=http://x.example"; do
+  for bad in "EDGEWISE_RUNNER_DAILY_RUNS=lots" "EDGEWISE_RUNNER_PROMPT_MODE=sideways" "EDGEWISE_RUNNER_EFFORT=extreme" "EDGEWISE_RUNNER_MODEL=claude-opus-5-5" "EDGEWISE_RUNNER_USAGE_STOP=2" "EDGEWISE_RUNNER_ALLOWED_ORIGINS=http://x.example"; do
     ctl set "$bad" || true
     check "set refuses what the runner would refuse: $bad" bash -c "grep -q 'bad setting' '$X/out' && grep -q 'nothing was changed' '$X/out'"
   done

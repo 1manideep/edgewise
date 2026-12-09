@@ -196,7 +196,7 @@ def argv_for(cfg: RunnerConfig, side: Side, dirs: RunDirs, session_id: str) -> l
     return argv
 
 
-def env_for(dirs: RunDirs, token: str) -> dict[str, str]:
+def env_for(dirs: RunDirs, token: str, model: str) -> dict[str, str]:
     """The whole environment of one side, built from nothing."""
     return {
         "PATH": SYSTEM_PATH,
@@ -208,6 +208,11 @@ def env_for(dirs: RunDirs, token: str) -> dict[str, str]:
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_ERROR_REPORTING": "1",
         "MCP_TIMEOUT": "60000",  # the Edgewise server loads its embedding model before it answers
+        # Sonnet only, also where Claude Code picks a model itself: the opus alias and any subagent
+        # resolve to the run's own model (config.py refuses anything but Sonnet).
+        "ANTHROPIC_MODEL": model,
+        "ANTHROPIC_DEFAULT_OPUS_MODEL": model,
+        "CLAUDE_CODE_SUBAGENT_MODEL": model,
         TOKEN_ENV: token,
     }
 
@@ -217,4 +222,6 @@ def prepare_launch(
 ) -> Launch:
     write_mcp_config(cfg, side, dirs, store=store, grant=grant)
     session_id = str(uuid.uuid4())
-    return Launch(side, argv_for(cfg, side, dirs, session_id), env_for(dirs, token), dirs.work, session_id)
+    return Launch(
+        side, argv_for(cfg, side, dirs, session_id), env_for(dirs, token, cfg.model), dirs.work, session_id
+    )

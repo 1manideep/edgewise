@@ -45,6 +45,9 @@ ENV_KEYS = {
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
     "DISABLE_ERROR_REPORTING",
     "MCP_TIMEOUT",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
     "CLAUDE_CODE_OAUTH_TOKEN",
 }
 # Set by the wrapper's /bin/sh, the OS (macOS) or Python's locale coercion in the fake, not by the runner.
@@ -211,6 +214,8 @@ def test_each_side_is_a_fresh_claude_code_session_with_one_server(
         # The environment, built from nothing: the token and the run's own folders.
         assert set(env) - ADDED_ON_THE_WAY == ENV_KEYS
         assert env["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN
+        assert env["ANTHROPIC_MODEL"] == env["ANTHROPIC_DEFAULT_OPUS_MODEL"] == MODEL  # Sonnet, even for opus
+        assert env["CLAUDE_CODE_SUBAGENT_MODEL"] == MODEL
         assert env["HOME"] == str(root / "home")
         assert env["CLAUDE_CONFIG_DIR"] == str(root / "claude-config")
         assert env["TMPDIR"] == str(root / "tmp")

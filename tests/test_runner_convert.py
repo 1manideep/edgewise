@@ -302,6 +302,27 @@ def test_one_turn_past_the_cap_stops_the_side(catalog: Catalog) -> None:
     assert failure.code == "step_cap"
 
 
+@pytest.mark.parametrize("where", ["init", "messages"])
+def test_a_model_that_is_not_sonnet_stops_the_side(catalog: Catalog, where: str) -> None:
+    lines = stream_from_recording("open")
+    assert play("open", lines, catalog).stream.failure is None
+    if where == "init":
+        lines = [{**lines[0], "model": "claude-opus-5-5"}, *lines[1:]]
+    else:  # the init line says Sonnet, the messages say otherwise
+        lines = [lines[0], *json.loads(json.dumps(lines[1:]).replace(f'"{MODEL}"', '"claude-opus-5-5"'))]
+    failure = play("open", lines, catalog).stream.failure
+    assert failure is not None
+    assert failure.code == "run_failed"
+    assert failure.message == "Claude Code ran claude-opus-5-5; the runner runs Sonnet only."
+
+
+def test_another_sonnet_is_not_a_failure(catalog: Catalog) -> None:
+    lines = json.loads(json.dumps(stream_from_recording("open")).replace(f'"{MODEL}"', '"claude-sonnet-5"'))
+    played = play("open", lines, catalog)
+    assert played.stream.failure is None
+    assert played.side["model"] == "claude-sonnet-5"
+
+
 # Items on the scoped side ----------------------------------------------------------------------------
 
 

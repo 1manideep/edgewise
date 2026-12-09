@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Final
 
 DEFAULT_MODEL: Final = "claude-sonnet-5-5"  # bench.score_v2.PRIMARY_MODEL; a test keeps them equal
-EFFORTS: Final = ("low", "medium", "high", "xhigh", "max")
+# The runner runs Sonnet and nothing else, so a visitor's question never spends Opus usage: a setting
+# naming another model is refused here, and a side whose stream reports one is stopped (convert.py).
+MODEL_FAMILY: Final = "claude-sonnet-"
+EFFORTS: Final = ("low", "medium", "high")  # the two highest settings spend far more per question
 PROMPT_MODES: Final = ("replace", "append")
 # The site's own origin. A custom domain is added with EDGEWISE_RUNNER_ALLOWED_ORIGINS.
 SITE_ORIGINS: Final = ("https://edgewise-relate.web.app",)
@@ -22,6 +25,12 @@ TOKEN_ENV: Final = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105 - the variable's name
 
 class ConfigError(ValueError):
     """A setting that cannot be used."""
+
+
+def is_sonnet(model: str) -> bool:
+    """A full Sonnet model id such as claude-sonnet-5-5: no alias, no other family, nothing else."""
+    rest = model.removeprefix(MODEL_FAMILY)
+    return rest != model and rest[:1].isalnum() and rest.replace("-", "").replace(".", "").isalnum()
 
 
 @dataclass(frozen=True)
@@ -62,8 +71,8 @@ class RunnerConfig:
             raise ConfigError(f"effort is one of {', '.join(EFFORTS)}")
         if self.prompt_mode not in PROMPT_MODES:
             raise ConfigError(f"prompt mode is one of {', '.join(PROMPT_MODES)}")
-        if not self.model.replace("-", "").replace(".", "").isalnum():
-            raise ConfigError("the model is a name like claude-sonnet-5-5")
+        if not is_sonnet(self.model):
+            raise ConfigError(f"the runner runs Sonnet only: a model id like {DEFAULT_MODEL}")
         if self.timeout_seconds <= 0 or self.keepalive_seconds <= 0:
             raise ConfigError("the timeout and the keepalive must be above zero")
         if min(self.max_turns, self.max_concurrent, self.per_visitor_per_day, self.daily_runs) < 1:

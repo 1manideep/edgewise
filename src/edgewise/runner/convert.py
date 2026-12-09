@@ -35,6 +35,7 @@ from typing import Any, Final
 
 from ..audit import Receipt
 from .catalog import READS_NOTHING, Catalog, short_input, short_result
+from .config import is_sonnet
 from .launch import LINK, SERVER, Side
 
 _KEYLIKE: Final = re.compile(r"\b[A-Z]{2,5}-\d+\b")
@@ -178,7 +179,7 @@ class SideStream:
 
     def _init(self, event: dict[str, Any], now: float) -> None:
         self.t0 = self.last_end = now
-        self.model = str(event.get("model") or "")
+        self._saw_model(event.get("model"))
         self.tools = [str(t) for t in event.get("tools") or [] if isinstance(t, str)]
         servers = {
             str(s.get("name")): str(s.get("status"))
@@ -188,6 +189,16 @@ class SideStream:
         status = servers.get(self.server, "missing")
         if status in SERVER_DOWN:
             self.failure = SideFailure("tools_down", f"The {self.server} server did not start ({status}).")
+
+    def _saw_model(self, name: Any) -> None:
+        """Each model the stream names; anything but Sonnet stops the side before it spends more."""
+        if not isinstance(name, str) or not name:
+            return
+        self.model = self.model or name
+        if not is_sonnet(name) and self.failure is None:
+            self.failure = SideFailure(
+                "run_failed", f"Claude Code ran {name[:60]}; the runner runs Sonnet only."
+            )
 
     def _ensure_turn(self, message_id: str) -> _Turn:
         if self._turn is None or self._turn.id != message_id:
@@ -203,7 +214,7 @@ class SideStream:
             message = _obj(inner.get("message"))
             turn = self._ensure_turn(str(message.get("id", "")))
             self._merge(turn, _usage(message.get("usage")))
-            self.model = self.model or str(message.get("model") or "")
+            self._saw_model(message.get("model"))
         elif self._turn is not None and kind == "message_delta":
             usage = _usage(inner.get("usage"))
             self._merge(self._turn, usage)
@@ -214,6 +225,7 @@ class SideStream:
 
     def _assistant(self, message: dict[str, Any], now: float) -> None:
         turn = self._ensure_turn(str(message.get("id", "")))
+        self._saw_model(message.get("model"))
         self._merge(turn, _usage(message.get("usage")))
         for block in message.get("content") or []:
             if not isinstance(block, dict):

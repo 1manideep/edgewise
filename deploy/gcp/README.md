@@ -367,7 +367,8 @@ A failed release never becomes "previous". It keeps the last three releases and 
 - Host, port and state folder are not changeable by hand; Caddy and the sandbox depend on them.
 - Two settings worth knowing:
   - `EDGEWISE_RUNNER_PROMPT_MODE=append` adds the bench's prompt to Claude Code's own instead of replacing it;
-  - `EDGEWISE_RUNNER_EFFORT=high` sets the effort.
+  - `EDGEWISE_RUNNER_EFFORT=high` sets the effort (`low`, `medium` or `high`).
+- The model is Sonnet only. `EDGEWISE_RUNNER_MODEL` takes another Sonnet id, and anything else (Opus, Haiku, an alias) is refused.
 
 **Versions.** To change the pinned Claude Code:
 

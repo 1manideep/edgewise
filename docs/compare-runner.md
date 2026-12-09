@@ -120,6 +120,12 @@ The two sides run at the same time, so their events interleave. Each side's step
 | model turns per side | 12 |
 | question length | 3 to 300 characters |
 | no new run while the Claude usage window is this full | 85% |
+| model | Sonnet only |
+
+Sonnet only is held in three places. A setting that names any other model (Opus, Haiku, an alias such
+as `opus`) is refused when the runner starts and by `./ops.sh runner set`. Each side's environment points
+the `opus` alias and any subagent at the run's own model. And a side whose stream reports a model that
+is not Sonnet is stopped at once and plays the example run. Effort goes up to `high`.
 
 A visitor is counted under a salted hash of their address, never the address itself.
 
@@ -175,14 +181,14 @@ Defaults are in `src/edgewise/runner/config.py`; each is an `EDGEWISE_RUNNER_*` 
 
 | Setting | Default | |
 |---|---|---|
-| `EDGEWISE_RUNNER_MODEL` | `claude-sonnet-5-5` | the model both sides use |
+| `EDGEWISE_RUNNER_MODEL` | `claude-sonnet-5-5` | the model both sides use; Sonnet only, any other model is refused |
 | `EDGEWISE_RUNNER_TIMEOUT_SECONDS` | 90 | the hard limit for one question |
 | `EDGEWISE_RUNNER_MAX_TURNS` | 12 | per side |
 | `EDGEWISE_RUNNER_PER_VISITOR_PER_DAY` | 5 | questions per visitor a day |
 | `EDGEWISE_RUNNER_DAILY_RUNS` | 60 | questions in all a day |
 | `EDGEWISE_RUNNER_USAGE_STOP` | 0.85 | stop taking runs at this share of a usage window |
 | `EDGEWISE_RUNNER_PROMPT_MODE` | `replace` | `append` keeps Claude Code's own system prompt and adds the bench's |
-| `EDGEWISE_RUNNER_EFFORT` | unset | `low` to `max` |
+| `EDGEWISE_RUNNER_EFFORT` | unset | `low`, `medium` or `high` |
 | `EDGEWISE_RUNNER_ALLOWED_ORIGINS` | empty | page addresses besides the site's |
 
 ## Tests

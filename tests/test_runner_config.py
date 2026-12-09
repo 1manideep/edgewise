@@ -19,7 +19,7 @@ from edgewise.bench.score_v2 import PRIMARY_MODEL
 from edgewise.bench.v2 import BASE_PROMPT
 from edgewise.runner import __main__ as runner_main
 from edgewise.runner.__main__ import build, check, main, once, ready
-from edgewise.runner.config import DEFAULT_MODEL, SITE_ORIGINS, ConfigError, RunnerConfig
+from edgewise.runner.config import DEFAULT_MODEL, SITE_ORIGINS, ConfigError, RunnerConfig, is_sonnet
 from edgewise.runner.launch import RunDirs, argv_for, env_for, prepare_launch, write_mcp_config
 from edgewise.runner.prepare import PrepareError, file_sha256, issue_grant, prepare
 from tests.conftest import ROOT
@@ -49,7 +49,7 @@ def test_the_packaged_crew_scope_is_the_benchs_byte_for_byte() -> None:
 def test_settings_from_the_environment() -> None:
     env = {
         "EDGEWISE_RUNNER_CLAUDE": "/usr/local/bin/claude",
-        "EDGEWISE_RUNNER_MODEL": "claude-haiku-4-5",
+        "EDGEWISE_RUNNER_MODEL": "claude-sonnet-5",
         "EDGEWISE_RUNNER_EFFORT": "high",
         "EDGEWISE_RUNNER_PROMPT_MODE": "append",
         "EDGEWISE_RUNNER_RELATE": "/usr/local/bin/relate",
@@ -73,7 +73,7 @@ def test_settings_from_the_environment() -> None:
     }
     cfg = RunnerConfig.from_env(env)
     assert cfg.claude == Path("/usr/local/bin/claude")
-    assert (cfg.model, cfg.effort, cfg.prompt_mode) == ("claude-haiku-4-5", "high", "append")
+    assert (cfg.model, cfg.effort, cfg.prompt_mode) == ("claude-sonnet-5", "high", "append")
     assert (cfg.relate, cfg.store, cfg.scope_path) == (
         Path("/usr/local/bin/relate"),
         Path("/srv/demo.rl"),
@@ -106,12 +106,22 @@ def test_settings_from_the_environment() -> None:
         ("MAX_TURNS", "1.5"),
         ("PARALLEL", "maybe"),
         ("EFFORT", "extreme"),
+        ("EFFORT", "xhigh"),
+        ("EFFORT", "max"),
         ("PROMPT_MODE", "merge"),
         ("USAGE_STOP", "1.2"),
         ("USAGE_STOP", "0"),
         ("MAX_QUESTION_CHARS", "2001"),
         ("MAX_QUESTION_CHARS", "2"),
         ("MODEL", "claude sonnet; rm -rf /"),
+        ("MODEL", "claude-opus-5-5"),
+        ("MODEL", "claude-haiku-4-5"),
+        ("MODEL", "claude-fable-5-2"),
+        ("MODEL", "opus"),
+        ("MODEL", "sonnet"),
+        ("MODEL", "claude-sonnet-"),
+        ("MODEL", "claude-sonnet--x"),
+        ("MODEL", "claude-sonnet-5-5[1m]"),
         ("ALLOWED_ORIGINS", "http://edgewise.example.org"),
         ("ALLOWED_ORIGINS", "https://edgewise.example.org/path"),
         ("ALLOWED_ORIGINS", "*"),
@@ -121,6 +131,24 @@ def test_settings_from_the_environment() -> None:
 def test_a_setting_that_cannot_be_used_is_refused(name: str, value: str) -> None:
     with pytest.raises(ConfigError):
         RunnerConfig.from_env({f"EDGEWISE_RUNNER_{name}": value})
+
+
+def test_the_runner_runs_sonnet_and_nothing_else() -> None:
+    for model in ("claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5-20250929"):
+        assert is_sonnet(model)
+        assert RunnerConfig(model=model).model == model
+    for model in (
+        "claude-opus-5-5",
+        "claude-opus-4-8",
+        "claude-haiku-4-5",
+        "opus",
+        "opusplan",
+        "default",
+        "",
+    ):
+        assert not is_sonnet(model)
+        with pytest.raises(ConfigError, match="Sonnet only"):
+            RunnerConfig(model=model)
 
 
 # Launching a side -------------------------------------------------------------------------------------
@@ -140,7 +168,7 @@ def test_a_sides_folders_are_its_own(tmp_path: Path) -> None:
 def test_the_environment_is_built_from_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-travel")
     dirs = RunDirs.create(tmp_path / "runs", "r1", "scoped")
-    assert env_for(dirs, "the-token") == {
+    assert env_for(dirs, "the-token", "claude-sonnet-5-5") == {
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "HOME": str(dirs.home),
         "CLAUDE_CONFIG_DIR": str(dirs.config),
@@ -150,6 +178,9 @@ def test_the_environment_is_built_from_nothing(tmp_path: Path, monkeypatch: pyte
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_ERROR_REPORTING": "1",
         "MCP_TIMEOUT": "60000",
+        "ANTHROPIC_MODEL": "claude-sonnet-5-5",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-sonnet-5-5",
+        "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5",
         "CLAUDE_CODE_OAUTH_TOKEN": "the-token",
     }
 
