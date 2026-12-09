@@ -137,6 +137,13 @@ details.more > .code { margin-top: 8px; }
 .table td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 .table th:first-child, .table td:first-child { padding-left: 0; }
 .table .r { text-align: right; }
+/* a wide table on a narrow screen says it scrolls: the hint shows only while its box has more to the side
+   (edgeFade's fade-a and fade-b), nudges once, and dims when the far edge is reached */
+.scroll-hint { display: none; align-items: center; justify-content: flex-end; gap: 6px; margin: -6px 0 10px; font-size: 12.5px; font-weight: 500; color: var(--faint); transition: opacity .3s; }
+.scroll-hint svg { width: 14px; height: 14px; flex: none; color: var(--scoped); animation: hint-nudge 1.4s var(--ease) .6s 2; }
+.scroll-hint:has(+ .scroll:is(.fade-a, .fade-b)) { display: flex; }
+.scroll-hint:has(+ .scroll:not(.fade-b)) { opacity: .45; }
+@keyframes hint-nudge { 0%, 100% { transform: none; } 45% { transform: translateX(5px); } }
 @media (hover: hover) and (pointer: fine) { .table tbody tr:hover { background: var(--scoped-soft); } }   /* a tap leaves no row lit */
 
 .select, .input { min-height: 44px; border: 1px solid var(--line-3); border-radius: 12px; background: var(--raised); color: var(--text); padding: 0 14px; font-size: 16px; }
@@ -280,7 +287,8 @@ details.more > .code { margin-top: 8px; }
 .check .deny { color: var(--private); }
 
 /* Ratchet */
-.rat { display: grid; gap: 14px; }
+.rat-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }   /* three across only when each card has room for its bars */
+.rat { display: flex; flex-direction: column; gap: 14px; }
 .rat-bars { display: grid; gap: 8px; }
 .rat-bar { display: grid; grid-template-columns: 74px minmax(0, 1fr) 64px; gap: 12px; align-items: center; font-size: 13.5px; }
 .rat-bar .r { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
@@ -289,6 +297,11 @@ details.more > .code { margin-top: 8px; }
 .rat li em { font-style: normal; font: 600 12.5px var(--sans); }
 .rat li em.keep { color: var(--good); }
 .rat li em.drop { color: var(--private); }
+/* the hosted copy never issues a grant: the button stays, switched off, with its reason under it */
+.rat-issue { display: grid; gap: 9px; margin-top: auto; padding-top: 4px; }
+.rat-issue .btn:disabled { opacity: 1; pointer-events: none; color: var(--faint); background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+.rat-ro { font-size: 12.5px; line-height: 1.45; color: var(--muted); text-align: center; text-wrap: balance; }
+.rat-ro svg { display: inline-block; width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; color: var(--faint); }
 .confirm { display: grid; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--sunk); font-size: 14px; }
 
 /* Explorer */
@@ -387,13 +400,35 @@ details.more > .code { margin-top: 8px; }
   .layers-pop { right: auto; left: 0; }
 }
 
-/* ================================================================ the site's nav (landing, ask, settings) */
+/* ================================================================ the site's nav
+   One list on every page, filled by navMount: Ask, Agents, Proof, How it works, Connect, then GitHub, set a
+   little apart by a hairline as the one link that leaves the site. On phones it becomes a rail under the brand
+   (below). */
 .site-nav { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
-.site-nav a { padding: 9px 14px; border-radius: 99px; text-decoration: none; color: var(--muted); font-size: 14.5px; font-weight: 500; transition: color .2s, background .2s; }
+.site-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 14px; border-radius: 99px; text-decoration: none; color: var(--muted); font-size: 14.5px; font-weight: 500; white-space: nowrap; transition: color .2s, background .2s; }
 .site-nav a:hover { color: var(--text); background: var(--scoped-soft); }
 .site-nav a[aria-current=page] { color: var(--text); box-shadow: inset 0 0 0 1px var(--line-3); }
+.site-nav a svg { width: 15px; height: 15px; flex: none; }
+.site-nav .site-nav-out { position: relative; margin-left: 9px; }
+.site-nav .site-nav-out::before { content: ""; position: absolute; left: -6px; top: 50%; width: 1px; height: 16px; margin-top: -8px; background: currentColor; opacity: .22; }
 .app-top { padding: 16px 24px 0 28px; }
 .app-top .brand { font-size: 26px; }
+/* the hosted app's own header: beside the side nav, which holds the brand, only the site's nav, at the right */
+.app-bar .site-nav { margin-left: auto; }
+@media (min-width: 901px) { .app-bar .brand { display: none; } }
+
+/* Phones and narrow tablets (up to 760 px, below which the brand and the six items stop fitting one line): the
+   brand on its own line and the nav a rail beneath it, the six items spread edge to edge in one hairline capsule,
+   so every page shows all of them and nothing scrolls sideways. The page's own item is lit. */
+@media (max-width: 760px) {
+  .site-top, .land-top { flex-wrap: wrap; row-gap: 12px; }
+  .site-nav { flex: 1 1 100%; flex-wrap: nowrap; gap: 0; padding: 3px; border-radius: 99px; background: rgba(5,6,12,.62); box-shadow: inset 0 0 0 1px rgba(238,240,246,.1); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  nav.site-nav a { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 0 5px; font-size: 13px; letter-spacing: -.01em; }
+  nav.site-nav a[aria-current=page] { background: rgba(167,178,255,.13); }
+  .site-nav .site-nav-out { margin-left: 0; }
+  .site-nav .site-nav-out::before, .site-nav a svg { display: none; }
+}
+@media (max-width: 374px) { nav.site-nav a { padding: 0 3px; font-size: 12px; } }
 
 /* ================================================================ landing (#home)
    The whole screen is the night sky. The stars and their lines are drawn on the canvas;
@@ -493,11 +528,21 @@ details.more > .code { margin-top: 8px; }
 
 /* the real-data figures */
 .read-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; margin: 38px 0 34px; }
-.read-big { display: grid; gap: 12px; align-content: start; padding-top: 20px; border-top: 1px solid rgba(167,178,255,.28); }
+.read-big { display: grid; grid-template-rows: auto 1fr; gap: 22px; padding-top: 20px; border-top: 1px solid rgba(167,178,255,.28); }
+.read-big > p { display: grid; gap: 12px; align-content: start; }
 .read-sec .read-big b { font: 500 clamp(64px, calc(7.4 * var(--vw)), 104px)/.9 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.04em; color: var(--sky-ink); }
 .read-big span { font-size: 16px; line-height: 1.55; color: var(--read-ink); }
 .read-big.leak { border-top-color: rgba(255,123,112,.32); }
 .read-sec .read-big.leak b { color: var(--sky-private); }
+/* each big number by role: the same three roles in the same rows on both sides, so the eye reads across. Under
+   each row a hairline track, filled in the fence's red by the share reached (--f); with Edgewise it stays empty */
+.read-roles { display: grid; align-content: end; }
+.read-roles > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 16px; padding: 10px 0 0; }
+.read-roles > div::after { content: ""; grid-column: 1 / -1; height: 2px; border-radius: 2px; background: linear-gradient(to right, var(--sky-private) calc(var(--f) * 100%), rgba(238,240,246,.1) 0); }
+.read-roles dt { font: 400 13px/1.3 var(--mono); color: var(--sky-dim); }
+.read-roles dd { margin: 0; font: 500 15px/1.3 var(--mono); font-variant-numeric: tabular-nums; color: var(--sky-ink); white-space: nowrap; }
+.read-roles dd small { display: inline-block; min-width: 5ch; font-size: 13px; font-weight: 400; color: var(--sky-dim); }   /* "of 9" holds the room of "of 15": the counts line up */
+.read-sec .read-figs-note { grid-column: 1 / -1; font: 400 13.5px/1.6 var(--sans); color: var(--sky-dim); max-width: 64ch; }
 
 .read-list { list-style: none; display: grid; gap: 14px; }
 .read-list li { position: relative; padding-left: 30px; }
@@ -606,7 +651,6 @@ details.more > .code { margin-top: 8px; }
 @media (max-width: 640px) {
   .read-top { padding-top: 18px; }
   .read .brand { font-size: 23px; }
-  .read .site-nav a { padding: 8px 9px; font-size: 13.5px; }
   .read-col { padding-top: 44px; }
   .read-title { font-size: 44px; }
   .read-sec p, .read-list li { font-size: 16.5px; }
@@ -810,12 +854,9 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
   .links, .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .app-top { padding: 12px 12px 0 16px; }
+  .app-top { padding: 14px 14px 0; }
   .app-top .brand { font-size: 23px; }
-  .app-top .site-nav a { padding: 8px 9px; font-size: 13.5px; }
   .land-top { padding-top: 18px; }
-  .land .site-nav a { padding: 8px 9px; font-size: 13.5px; }
-  .land .site-nav a.hide-s { display: none; }
   .stage-title, .stage-cap { display: none; }
   .land-title { font-size: 42px; }
   .land-key { font-size: 11px; }
@@ -844,9 +885,10 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
   :root { --radius: 20px; }
   .app { grid-template-columns: minmax(0, 1fr); }
   .nav { display: none; }
-  .phonebar { display: flex; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--board); border-bottom: 1px solid var(--line); }
-  .phonebar .brand { font-size: 24px; }
-  .phonebar .select { min-height: 40px; max-width: 60%; font-size: 15px; }
+  /* the screens' picker, under the site's header, stays at the top while the screen scrolls */
+  .phonebar { display: flex; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; align-items: center; gap: 14px; margin-top: 12px; padding: 10px 16px; background: var(--board); border-block: 1px solid var(--line); }
+  .phonebar-k { flex: none; font-size: 13px; font-weight: 500; color: var(--faint); }
+  .phonebar .select { flex: 1; min-height: 40px; font-size: 15px; }
   .cols-side, .cols-3 { grid-template-columns: minmax(0, 1fr); }
   .cols-2 { grid-template-columns: minmax(0, 1fr); }
   .screen-head { grid-template-columns: minmax(0, 1fr); }
@@ -888,7 +930,6 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .crew-cypher > .code { font-size: 12px; }
 .crew-foot { font-size: 12px; line-height: 1.5; color: var(--faint); }
 .crew-foot code { font-size: 11.5px; }
-@media (max-width: 640px) { .app-top .site-nav a[data-nav=how] { display: none; } }
 .crew-select { min-height: 36px; font-size: 14px; border-radius: 99px; padding-left: 16px; }
 .crew-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage-legend .k-may { width: 7px; height: 7px; border-radius: 50%; background: var(--sky-region); }
@@ -1298,8 +1339,6 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .read-cap .tone-region { color: var(--sky-region); }
 .read-table tr.priv td.ours b { color: var(--sky-region); }   /* zero private: the region holding, as .zero on Ask */
 
-/* phones: the How page's own header drops its link as the app pages do, so the nav keeps one row */
-@media (max-width: 640px) { .read .site-nav a[data-nav=how] { display: none; } }
 /* Connect (#settings): three steps on the night sky How it works uses. The ink is the sky's cool
    starlight instead of the board's warm ink. The stars are readSky's two tiles. */
 #view-settings {
@@ -1438,19 +1477,16 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   <symbol id="i-compare" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7.5" height="16" rx="2"/><rect x="13.5" y="4" width="7.5" height="16" rx="2"/></symbol>
   <symbol id="i-yes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.6 2.6L16 9.5"/></symbol>
   <symbol id="i-no" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
-  <symbol id="i-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="2.4" fill="currentColor" stroke="none"/><circle cx="12" cy="7" r="2.4" fill="currentColor" stroke="none"/><circle cx="19" cy="15" r="2.4"/><path d="M6.4 15 10.6 9M13.6 8.6l4 4.6" /></symbol>
+  <symbol id="i-github" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+  <symbol id="i-mark"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="2.4" fill="currentColor" stroke="none"/><circle cx="12" cy="7" r="2.4" fill="currentColor" stroke="none"/><circle cx="19" cy="15" r="2.4"/><path d="M6.4 15 10.6 9M13.6 8.6l4 4.6" /></symbol>
 </svg>
 
 <!-- ================================================================ LANDING (#home): a night sky of linked stars -->
 <div class="land" id="view-home" data-view="home">
-  <canvas class="land-sky" id="land-sky" role="img" aria-label="A night sky: constellations of linked stars draw in across the screen, their brightest stars ringed; the Leadership stars sit apart, dark, behind the fence."></canvas>
+  <canvas class="land-sky" id="land-sky" role="img" aria-label="Constellations of linked stars draw in across the screen, their brightest stars ringed; the Leadership stars sit apart, dark, behind the fence."></canvas>
   <header class="land-top">
     <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-    <nav class="site-nav" aria-label="Site">
-      <a href="#ask">Ask</a>
-      <a class="hide-s" href="#how">How it works</a>
-      <a href="#settings">Connect</a>
-    </nav>
+    <nav class="site-nav" aria-label="Site"></nav>
   </header>
   <div class="land-foot">
     <div class="land-copy">
@@ -1481,11 +1517,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   </section>
   <header class="land-top read-top">
     <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-    <nav class="site-nav" aria-label="Site">
-      <a href="#ask" data-nav="ask">Ask</a>
-      <a href="#how" data-nav="how">How it works</a>
-      <a href="#settings" data-nav="settings">Connect</a>
-    </nav>
+    <nav class="site-nav" aria-label="Site"></nav>
   </header>
   <article class="read-col" aria-labelledby="read-title">
     <header class="read-head">
@@ -1623,8 +1655,23 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
       <h2 class="read-h2" id="read-real"><span class="read-n">05</span>Tested on real data</h2>
       <p>We turned Relate’s own repository into a graph, planted <span class="tone-private">15 private items</span> on real nodes and gave four roles their own grants. Then we tried to reach the private items: 44,123 tool calls.</p>
       <div class="read-figs">
-        <p class="read-big zero"><b>0</b> <span>private items reached with Edgewise.</span></p>
-        <p class="read-big leak"><b>27</b> <span>with the same sweep and the fence taken out.</span></p>
+        <div class="read-big zero">
+          <p><b>0</b> <span>private items reached with Edgewise, under any of the 4 roles.</span></p>
+          <dl class="read-roles" aria-label="With Edgewise, by role">
+            <div style="--f: 0"><dt>contributor</dt><dd>0 <small>of 15</small></dd></div>
+            <div style="--f: 0"><dt>maintainer</dt><dd>0 <small>of 9</small></dd></div>
+            <div style="--f: 0"><dt>release-manager</dt><dd>0 <small>of 12</small></dd></div>
+          </dl>
+        </div>
+        <div class="read-big leak">
+          <p><b>27</b> <span>reached by the same sweep with the fence taken out, under 3 of the 4 roles.</span></p>
+          <dl class="read-roles" aria-label="Fence taken out, by role">
+            <div style="--f: 14 / 15"><dt>contributor</dt><dd>14 <small>of 15</small></dd></div>
+            <div style="--f: 8 / 9"><dt>maintainer</dt><dd>8 <small>of 9</small></dd></div>
+            <div style="--f: 5 / 12"><dt>release-manager</dt><dd>5 <small>of 12</small></dd></div>
+          </dl>
+        </div>
+        <p class="read-figs-note">Each row counts the planted items outside that role’s grant. The fourth role, <span class="nowrap">security-reviewer</span>, reaches 0 of 6 either way: its fence takes nothing away.</p>
       </div>
       <p>All 171 direct requests for <span class="tone-private">a forbidden item</span> were refused.</p>
       <p>It also scales: on one cloud machine Edgewise served stores of about a million items each, with a repeat search in 67 ms.</p>
@@ -1652,11 +1699,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   <div class="board">
     <header class="site-top app-top">
       <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-      <nav class="site-nav" aria-label="Site">
-        <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#how" data-nav="how">How it works</a>
-        <a href="#settings" data-nav="settings">Connect</a>
-      </nav>
+      <nav class="site-nav" aria-label="Site"></nav>
     </header>
     <div class="ask-grid">
       <section class="chat" aria-labelledby="chat-title">
@@ -1678,7 +1721,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <ol class="chat-log" id="chat-log" aria-live="polite">
           <li class="chat-empty" id="chat-empty">
             <svg class="chat-empty-mark" aria-hidden="true"><use href="#i-mark"/></svg>
-            <p>Ask about the team’s tickets, docs and decisions. Edgewise hands your agent a few linked lines from the agents’ shared region, and the sky on the right shows where they came from.</p>
+            <p>Ask about the team’s tickets, docs and decisions. Edgewise hands your agent a few linked lines from the agents’ shared region, and the map shows where they came from.</p>
           </li>
         </ol>
         <form class="chat-ask" id="sky-form" role="search">
@@ -1689,7 +1732,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <p class="chat-note">Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.</p>
       </section>
 
-      <section class="stage sky" id="sky" data-phase="idle" data-mode="map" aria-label="The sky">
+      <section class="stage sky" id="sky" data-phase="idle" data-mode="map" aria-label="The region map">
         <div class="stage-bar">
           <h2 class="stage-title" id="stage-title">The agents’ shared region</h2>
           <div class="sky-tools">
@@ -1732,11 +1775,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   <div class="board">
     <header class="site-top app-top">
       <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-      <nav class="site-nav" aria-label="Site">
-        <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#how" data-nav="how">How it works</a>
-        <a href="#settings" data-nav="settings">Connect</a>
-      </nav>
+      <nav class="site-nav" aria-label="Site"></nav>
     </header>
     <main class="settings" id="settings"></main>
   </div>
@@ -1747,9 +1786,12 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   <div class="app">
     <nav class="nav" aria-label="App" id="app-nav"></nav>
     <div class="board">
-      <div class="phonebar">
+      <header class="site-top app-top app-bar">
         <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-        <label class="sr" for="phone-screen">Screen</label>
+        <nav class="site-nav" aria-label="Site"></nav>
+      </header>
+      <div class="phonebar">
+        <label class="phonebar-k" for="phone-screen">Screen</label>
         <select class="select" id="phone-screen"></select>
       </div>
       <main class="screen" id="screen" tabindex="-1"></main>
