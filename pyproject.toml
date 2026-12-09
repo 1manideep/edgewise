@@ -1,24 +1,29 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=24.1.0"]
 build-backend = "hatchling.build"
 
 [project]
 name = "edgewise"
 version = "0.1.0.dev0"
 description = "Least-privilege context for AI agents, on Relate: walk typed relationships under a grant, with a path behind every answer."
-readme = "README.md"
+dynamic = ["readme"]
 license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [{ name = "Manideep Pendyala" }]
 keywords = ["relate", "graph", "agents", "mcp", "least-privilege"]
 classifiers = [
   "Development Status :: 3 - Alpha",
+  "Environment :: Console",
   "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Database",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
   "relate-db==1.5.0",
@@ -32,6 +37,12 @@ dependencies = [
   "numpy==2.5.5; python_version >= '3.12'",
   "numpy==2.4.6; python_version < '3.12'",
 ]
+
+[project.urls]
+Homepage = "https://edgewise.manideep.info"
+Repository = "https://github.com/1manideep/edgewise"
+Documentation = "https://github.com/1manideep/edgewise/blob/main/docs/setup.md"
+Issues = "https://github.com/1manideep/edgewise/issues"
 
 [project.scripts]
 edgewise = "edgewise.cli:app"
@@ -47,6 +58,36 @@ dev = [
   "hypothesis==6.170.27",
   "ruff==0.17.6",
   "mypy==2.4.1",
+]
+
+# The PyPI page shows README.md, whose relative links would break there: point them at the repository.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+substitutions = [
+  # images first, so the link rule below finds them already absolute
+  { pattern = '(!\[[^\]]*\]\()(?!https?://|#|mailto:)([^)\s]+)', replacement = '\1https://raw.githubusercontent.com/1manideep/edgewise/main/\2' },
+  { pattern = '(\]\()#', replacement = '\1https://github.com/1manideep/edgewise#' },
+  { pattern = '(\]\()(?!https?://|mailto:)([^)\s]+)', replacement = '\1https://github.com/1manideep/edgewise/blob/main/\2' },
+]
+
+# The sdist holds what rebuilds the same wheel (the source, the files the wheel force-includes below, the
+# README and LICENSE) and the tests, not the site, the UI sources, the deploy files or the other data.
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/tests",
+  "/README.md",
+  "/LICENSE",
+  "/data/demo.rl",
+  "/data/demo-v2-graph/README.md",
+  "/scopes",
+  "/bench/results",
+  "/bench/v2/scope-open.toml",
+  "/bench/v2/scope-crew.toml",
+  "/edgewise.schema.toml",
+  "/pawl.schema.toml",
+  "/world-v2.schema.toml",
 ]
 
 [tool.hatch.build.targets.wheel]
