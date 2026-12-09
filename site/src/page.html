@@ -1608,7 +1608,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
             <div class="mil-row before"><i>Before</i><span class="mil-bar"></span><span class="mil-val"><b>72 s</b></span></div>
             <div class="mil-row now"><i>Now</i><span class="mil-lane"><span class="mil-bar pt"></span><span class="mil-val">67 ms</span></span></div>
           </div>
-          <p class="mil-how">Edgewise saves its own word index and scores it bit for bit as Relate does, because Relate&nbsp;1.5 analyzes every document again on each full-text search. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for repeat searches</span></a></p>
+          <p class="mil-how">Edgewise saves its own word index and scores it bit for bit as Relate does, because Relate&nbsp;1.5 analyzes every document again on each full-text search. Relate&nbsp;1.6.0 now keeps posting lists itself and returns the same ranks, in 720 of 720 searches. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for repeat searches</span></a> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/relate-1.6-fulltext-2026-12-09/summary.md">1.6.0 check<span class="sr"> for full-text ranks</span></a></p>
         </div>
         <div class="mil-race">
           <h3 class="mil-what">Big regions are written in minutes</h3>
@@ -1646,12 +1646,12 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <li class="mil-item">
           <h3 class="mil-what">Finds how two items connect, in milliseconds</h3>
           <p class="mil-num"><b>5.7 ms</b><span>median path on the <span class="nowrap">3,949-item</span> team graph, down from 1,411&nbsp;ms, timed on a 16&nbsp;GB laptop</span></p>
-          <p class="mil-how">It searches from both ends, one Relate statement per level, and matched the old output byte for byte in all 633 comparisons. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#shortest-paths-timed">Source<span class="sr"> for paths</span></a></p>
+          <p class="mil-how">It searches from both ends, one Relate statement per level, and matched the old output byte for byte in all 633 comparisons. Relate&nbsp;1.6.0’s own shortest-path search now gives the same output in all 633 too. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#shortest-paths-timed">Source<span class="sr"> for paths</span></a> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/relate-1.6-shortest-2026-12-09/summary.md">1.6.0 check<span class="sr"> for paths</span></a></p>
         </li>
         <li class="mil-item">
           <h3 class="mil-what">Long lookups stay fast</h3>
           <p class="mil-num"><b>65,536</b><span>ids in one lookup, past which Relate stops using its index and 0.06&nbsp;s becomes 8&nbsp;s</span></p>
-          <p class="mil-how">Edgewise sends long id lists in pieces of 2,000, and filed the cause and a fix with Relate as relate#1518. <a class="mil-src" href="https://github.com/1manideep/edgewise#at-a-million-items">Source<span class="sr"> for long lookups</span></a></p>
+          <p class="mil-how">Edgewise sends long id lists in pieces of 2,000, and filed the cause and a fix with Relate as relate#1518. Relate merged the fix, and it is not in a release yet. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for long lookups</span></a></p>
         </li>
       </ul>
     </section>

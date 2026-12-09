@@ -14,11 +14,11 @@ const VIDEO_URL = '';
 
 const SRC = {
   readme: 'https://github.com/1manideep/edgewise',
-  measured: 'https://github.com/1manideep/edgewise#what-it-measured',
-  relateRepo: 'https://github.com/1manideep/edgewise#on-relates-own-repository',
+  measured: 'https://github.com/1manideep/edgewise#results',
+  relateRepo: 'https://github.com/1manideep/edgewise#relates-own-repository-the-leak-sweep',
   million: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items',
   crewDoc: 'https://github.com/1manideep/edgewise/blob/main/docs/crew-org-chart.md',
-  ratchet: 'https://github.com/1manideep/edgewise#3-granted-against-used-after-a-run',
+  ratchet: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#granted-against-used-on-the-counted-runs',
 };
 
 // At a million items (README section of that name, and docs/results.md)
@@ -57,7 +57,7 @@ const AGENTS = [
     about: 'The agents’ shared region: the seven projects, every kind, every link in both directions, every field, and nothing whose home is the owner’s private Leadership project.' },
   { id: 'chatgpt', name: 'ChatGPT', role: 'Product', scope: 'chatgpt', reports: null, tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
   { id: 'claude-code', name: 'Claude Code', role: 'Engineering', scope: 'claude-code', reports: 'chatgpt', tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
-  { id: 'gemini', name: 'Gemini', role: 'Support', scope: 'gemini', reports: 'chatgpt', tools: ['answer', 'find'], expires: '2026-12-16' },
+  { id: 'gemini', name: 'Gemini', role: 'Support', scope: 'gemini', reports: 'chatgpt', tools: ['answer', 'find'], expires: '2027-01-06' },
 ];
 
 // The org chart example's own output (examples/crew-org-chart/run.sh, run on a copy of data/demo-v2.rl, Dec 9).
