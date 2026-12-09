@@ -1,0 +1,54 @@
+Wrote 8 assets to /tmp/i2-proof-un9zd88f/mirror, every model file checked against its pin.
+To publish them (needs the repository owner's yes), run:
+(printed, not run) gh release create model-bge-small-en-v1.5-aa8f8b06 --repo 1manideep/edgewise --title 'Embedding model BAAI/bge-small-en-v1.5 (Qdrant ONNX port, commit aa8f8b06)' --notes-file /tmp/i2-proof-un9zd88f/mirror/README.md /tmp/i2-proof-un9zd88f/mirror/model_optimized.onnx /tmp/i2-proof-un9zd88f/mirror/config.json /tmp/i2-proof-un9zd88f/mirror/tokenizer.json /tmp/i2-proof-un9zd88f/mirror/tokenizer_config.json /tmp/i2-proof-un9zd88f/mirror/special_tokens_map.json /tmp/i2-proof-un9zd88f/mirror/LICENSE /tmp/i2-proof-un9zd88f/mirror/README.md /tmp/i2-proof-un9zd88f/mirror/SHA256SUMS
+repo <checkout>
+work /tmp/i2-proof-un9zd88f
+proxy http://127.0.0.1:41457 mode=blackhole
+mirror http://127.0.0.1:36041
+demo http://127.0.0.1:47769
+
+-- demo console (seconds since start)
+    2.4  Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into /tmp/i2-proof-un9zd88f/model-cache. This happens once; later runs use the copy on disk.
+   15.8  The Hugging Face Hub did not answer (ReadTimeout: timed out). Fetching the same pinned files from the mirror in EDGEWISE_MODEL_MIRROR (127.0.0.1:36041) instead.
+   16.3    model ready in 14s
+   27.2  Two demo agents walked 6 questions in 9s (first run only).
+   29.7  Stored the regions of 2 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+   33.7  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:47769  (Ctrl+C to stop)
+   33.7    UI           http://127.0.0.1:47769/
+   33.7    MCP, open    http://127.0.0.1:47769/mcp/open
+   33.7    MCP, scoped  http://127.0.0.1:47769/mcp/scoped
+   33.7    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:47769/mcp/scoped
+   33.7                 claude mcp add --transport http edgewise-open http://127.0.0.1:47769/mcp/open
+   33.7    Other worlds: edgewise demo --world v1
+   33.7  [12/09/26 23:19:33] INFO     StreamableHTTP       streamable_http_manager.py:162
+   33.7                               session manager                                    
+   33.7                               started                                            
+   40.4  [12/09/26 23:19:39] INFO     StreamableHTTP       streamable_http_manager.py:166
+   40.4                               session manager                                    
+   40.4                               shutting down                                      
+
+-- proxy log
+23:18:58 LISTENING 127.0.0.1:41457 mode=blackhole
+23:19:02 BLACKHOLED CONNECT huggingface.co:443
+23:19:05 BLACKHOLED CONNECT huggingface.co:443
+23:19:11 TUNNEL CONNECT mobile.events.data.microsoft.com:443
+
+-- mirror requests: /special_tokens_map.json, /config.json, /tokenizer_config.json, /tokenizer.json, /model_optimized.onnx
+
+-- results
+fallback line: The Hugging Face Hub did not answer (ReadTimeout: timed out). Fetching the same pinned files from the mirror in EDGEWISE_MODEL_MIRROR (127.0.0.1:36041) instead.
+time to fallback line: 15.8 s
+time to model ready: 16.3 s
+time to UI: 33.8 s
+time to both MCP links answering: 40.3 s
+scoped: ['QRY-112', 'TLY-7']  open: ['LDR-13', 'QRY-112', 'TLY-7']
+PASS: console shows the fallback line
+PASS: proxy blocked the Hub
+PASS: scoped link answers QRY-112 and TLY-7
+PASS: open link adds LDR-13
+PASS: the mirror served the five files
+
+real	0m44.088s
+user	0m54.167s
+sys	0m2.279s
+exit=0

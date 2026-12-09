@@ -1,0 +1,55 @@
+Wed Dec  9 23:16:03 UTC 2026
+Wrote 8 assets to /tmp/i2-proof-gsuzki93/mirror, every model file checked against its pin.
+To publish them (needs the repository owner's yes), run:
+(printed, not run) gh release create model-bge-small-en-v1.5-aa8f8b06 --repo 1manideep/edgewise --title 'Embedding model BAAI/bge-small-en-v1.5 (Qdrant ONNX port, commit aa8f8b06)' --notes-file /tmp/i2-proof-gsuzki93/mirror/README.md /tmp/i2-proof-gsuzki93/mirror/model_optimized.onnx /tmp/i2-proof-gsuzki93/mirror/config.json /tmp/i2-proof-gsuzki93/mirror/tokenizer.json /tmp/i2-proof-gsuzki93/mirror/tokenizer_config.json /tmp/i2-proof-gsuzki93/mirror/special_tokens_map.json /tmp/i2-proof-gsuzki93/mirror/LICENSE /tmp/i2-proof-gsuzki93/mirror/README.md /tmp/i2-proof-gsuzki93/mirror/SHA256SUMS
+repo <checkout>
+work /tmp/i2-proof-gsuzki93
+proxy http://127.0.0.1:44595 mode=refuse
+mirror http://127.0.0.1:40155
+demo http://127.0.0.1:44785
+
+-- demo console (seconds since start)
+    2.1  Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into /tmp/i2-proof-gsuzki93/model-cache. This happens once; later runs use the copy on disk.
+    2.5  The Hugging Face Hub did not answer (ProxyError: 403 Forbidden). Fetching the same pinned files from the mirror in EDGEWISE_MODEL_MIRROR (127.0.0.1:40155) instead.
+    3.0    model ready in 1s
+   13.4  Two demo agents walked 6 questions in 9s (first run only).
+   15.9  Stored the regions of 2 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+   18.8  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:44785  (Ctrl+C to stop)
+   18.8    UI           http://127.0.0.1:44785/
+   18.8    MCP, open    http://127.0.0.1:44785/mcp/open
+   18.8    MCP, scoped  http://127.0.0.1:44785/mcp/scoped
+   18.8    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:44785/mcp/scoped
+   18.8                 claude mcp add --transport http edgewise-open http://127.0.0.1:44785/mcp/open
+   18.8    Other worlds: edgewise demo --world v1
+   18.8  [12/09/26 23:18:50] INFO     StreamableHTTP       streamable_http_manager.py:162
+   18.8                               session manager                                    
+   18.8                               started                                            
+   24.8  [12/09/26 23:18:56] INFO     StreamableHTTP       streamable_http_manager.py:166
+   24.8                               session manager                                    
+   24.8                               shutting down                                      
+
+-- proxy log
+23:18:30 LISTENING 127.0.0.1:44595 mode=refuse
+23:18:33 REFUSED CONNECT huggingface.co:443 (403)
+23:18:33 REFUSED CONNECT huggingface.co:443 (403)
+23:18:42 TUNNEL CONNECT mobile.events.data.microsoft.com:443
+
+-- mirror requests: /special_tokens_map.json, /config.json, /tokenizer_config.json, /tokenizer.json, /model_optimized.onnx
+
+-- results
+fallback line: The Hugging Face Hub did not answer (ProxyError: 403 Forbidden). Fetching the same pinned files from the mirror in EDGEWISE_MODEL_MIRROR (127.0.0.1:40155) instead.
+time to fallback line: 2.5 s
+time to model ready: 3.0 s
+time to UI: 18.9 s
+time to both MCP links answering: 24.6 s
+scoped: ['QRY-112', 'TLY-7']  open: ['LDR-13', 'QRY-112', 'TLY-7']
+PASS: console shows the fallback line
+PASS: proxy blocked the Hub
+PASS: scoped link answers QRY-112 and TLY-7
+PASS: open link adds LDR-13
+PASS: the mirror served the five files
+
+real	2m54.288s
+user	0m50.164s
+sys	0m2.340s
+exit=0

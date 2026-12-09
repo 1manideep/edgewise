@@ -1,0 +1,71 @@
+##### 1. devcontainer.json
+image: mcr.microsoft.com/devcontainers/python:2-3.13-trixie
+PASS: an image, no Dockerfile
+PASS: onCreateCommand runs setup.sh
+PASS: postAttachCommand runs serve.sh
+PASS: forwards 7490 and opens its preview
+##### 2. setup.sh in a fresh clone, new HOME
+7fe9a36 Timing script: find the four lines under ## Setup and run as well as ## Try it
+  checking the graph against the digest the repository records...
+Built world v2 in 41s: data/demo-v2.rl, 47 MB. From now on it starts at once.
+Two demo agents walked 6 questions in 21s (first run only).
+Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:49671  (Ctrl+C to stop)
+  UI           http://127.0.0.1:49671/
+  MCP, open    http://127.0.0.1:49671/mcp/open
+  MCP, scoped  http://127.0.0.1:49671/mcp/scoped
+  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:49671/mcp/scoped
+               claude mcp add --transport http edgewise-open http://127.0.0.1:49671/mcp/open
+  Other worlds: edgewise demo --world v1
+                             started                                            
+                             shutting down                                      
+Ready. In the terminal: edgewise demo, or edgewise compare "which tickets is QRY-49 blocked by?"
+PASS: setup.sh in 113.2 s: data/demo-v2.rl built, the public demo's copy made
+PASS: the world was checked against the recorded digest
+PASS: no tracked file changed
+PASS: nothing new outside ignored folders
+world v2, data/demo-v2.rl · the brief each link hands an agent · no model, no key · 3.3 s
+
+SCOPED  /mcp/scoped
+demo-scoped · v2-crew · 3,708 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+QRY-49  Report filter loses the column order
+PASS: edgewise compare answers in 4.2 s, right after setup
+##### 3. serve.sh as a Codespace runs it
+serving after 12.9 s
+The public demo: https://k5-proof-codespace-56379.app.github.dev/ (also in the Ports tab).
+In a new terminal: edgewise compare "which tickets is QRY-49 blocked by?" (no model, no key),
+or edgewise demo for your own view and both links on 127.0.0.1:7470.
+Edgewise demo on http://127.0.0.1:56379  (Ctrl+C to stop)
+  UI, open     http://127.0.0.1:56379/v/open/
+  UI, scoped   http://127.0.0.1:56379/v/scoped/
+  MCP, open    http://127.0.0.1:56379/mcp/open
+  MCP, scoped  http://127.0.0.1:56379/mcp/scoped
+  Scopes       open: claude, scoped: claude-code (in scopes/v2)
+  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:56379/mcp/scoped
+               claude mcp add --transport http edgewise-open http://127.0.0.1:56379/mcp/open
+  Answers to:  127.0.0.1, localhost, ::1, k5-proof-codespace-56379.app.github.dev (add a public name with --allowed-host)
+  Your own view of everything, on this computer only: edgewise ui --home .edgewise/host --store .edgewise/codespace/demo-v2.rl
+                             started                                            
+PASS: GET /v/scoped/ as k5-proof-codespace-56379.app.github.dev: 200
+PASS: GET /v/scoped/ as evil.example: 421
+PASS: GET /v/scoped/ as another Codespace's name: 421
+PASS: MCP initialize as k5-proof-codespace-56379.app.github.dev: 200
+PASS: MCP initialize, Origin https://k5-proof-codespace-56379.app.github.dev: 200
+PASS: MCP initialize, Origin https://evil.example: 403
+PASS: public scoped link: QRY-49 is fixed by Commit:5c28098788
+PASS: public scoped link: a search for LDR-13's title finds nothing in LDR
+PASS: public open link: QRY-49 is fixed by Commit:5c28098788
+PASS: public open link: a search for LDR-13's title finds nothing in LDR
+PASS: a second attach: The Edgewise public demo is already serving on port 56379.
+##### 4. edgewise demo in the terminal, while the public demo serves
+edgewise demo serving after 7.7 s
+{"scoped": ["QRY-112", "TLY-7"], "open": ["LDR-13", "QRY-112", "TLY-7"]}
+PASS: edgewise demo's links answer the README question (scoped QRY-112 TLY-7, open adds LDR-13)
+PASS: the public demo still serves beside it: 200
+K5: PASS
+
+real	2m37.033s
+user	6m30.332s
+sys	0m9.473s
+exit=0
