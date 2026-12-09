@@ -13,6 +13,10 @@
 # RUNNER_URL=https://edgewise.manideep.info/api/compare sh build.sh. Empty (the default), live is off: the page
 # never makes a request to a runner and plays its example runs. The site sends no Content-Security-Policy
 # (firebase.json, page.html); if one is ever added, its connect-src takes the runner's origin from this setting.
+#
+# The live service: LIVE_URL is its base address with no path (the HOSTED contract: /api/brief for the Ask box,
+# /api/fence and /api/fence/receipts for the fence count and the Walks feed). Unset, it is RUNNER_URL's origin
+# (the same VM); LIVE_URL=off builds without it, and then the page never asks it.
 set -e
 cd "$(dirname "$0")"
 node --check src/app.js
@@ -36,6 +40,15 @@ case "$RUNNER_URL" in
   *) echo "RUNNER_URL must be https://, or http:// on 127.0.0.1 or localhost for a local test" >&2; exit 1 ;;
 esac
 export RUNNER_URL
+LIVE_URL=${LIVE_URL%/}
+if [ -z "$LIVE_URL" ] && [ -n "$RUNNER_URL" ]; then LIVE_URL=$(printf '%s\n' "$RUNNER_URL" | sed -E 's#^(https?://[^/]+).*#\1#'); fi
+[ "$LIVE_URL" = off ] && LIVE_URL=
+case "$LIVE_URL" in
+  '') echo "live service: off" ;;
+  https://*|http://127.0.0.1:*|http://localhost:*) echo "live service: $LIVE_URL" ;;
+  *) echo "LIVE_URL must be https://, or http:// on 127.0.0.1 or localhost for a local test" >&2; exit 1 ;;
+esac
+export LIVE_URL
 python3 - <<'PY'
 import json
 import os
@@ -58,6 +71,11 @@ assert re.fullmatch(r"(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)
 mark = "const RUNNER = /* __RUNNER_URL__ */ '';"
 assert js.count(mark) == 1, "app.js has no runner marker"
 js = js.replace(mark, f"const RUNNER = /* __RUNNER_URL__ */ {json.dumps(runner)};", 1)
+live = os.environ.get("LIVE_URL", "")
+assert re.fullmatch(r"(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?", live), "LIVE_URL is not a plain origin"
+mark = "const LIVE_API = /* __LIVE_URL__ */ '';"
+assert js.count(mark) == 1, "app.js has no live service marker"
+js = js.replace(mark, f"const LIVE_API = /* __LIVE_URL__ */ {json.dumps(live)};", 1)
 head = (
     '<title>Edgewise</title>\n'
     '<meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">\n'

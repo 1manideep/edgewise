@@ -3805,6 +3805,9 @@ function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
    cmpRunning, showHow (liveCompare), askSend (liveStop, liveTyped), askNew and go (liveStop), askWithout
    (liveWithout), askWithoutEnd and askRunTick (LIVE.solo), paintSky (liveHead). */
 const RUNNER = /* __RUNNER_URL__ */ '';
+/* The live service (~/status/handoff/HOSTED-to-SITE.md): always on while the VM is, no model, no key. LIVE_API
+   is the build's LIVE_URL, an origin with no path; empty, the page never asks it. */
+const LIVE_API = /* __LIVE_URL__ */ '';
 const LIVE = { cur: null, view: null, solo: false, card: null, built: null, runs: new Map(), raf: 0, keys: null };
 const liveOn = () => !!RUNNER;
 const liveKey = (q) => String(q).replace(/\s+/g, ' ').trim().toLowerCase();
