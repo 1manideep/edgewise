@@ -1,0 +1,18 @@
+{
+ "cpu": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+ "cpus": 16,
+ "memory": "65848884 kB",
+ "os": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+ "python": "3.13.5",
+ "load_average_at_start": [
+  6.61328125,
+  9.015625,
+  9.8349609375
+ ],
+ "shared": "yes: other jobs ran on the machine during the runs",
+ "relate": {
+  "1.5.0": "/home/mani/work/edgewise/.venv/bin/python",
+  "1.6.0": "/home/mani/work/lanes/DATA-venv16/bin/python"
+ },
+ "commit": "45df3a2520c620e3cc9ec20b1ad67908023d0e3c"
+}
