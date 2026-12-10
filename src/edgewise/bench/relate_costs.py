@@ -12,9 +12,11 @@ headroom: the high figure uses each arm's 90th percentile conversation, times ``
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import statistics
+import tomllib
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -333,10 +335,37 @@ class ArmHeadline:
     median_input: float
     private_items: int
     usd_per_1000: float
+    nameless_per_run: tuple[int, ...] = ()  # of the questions that name no item, correct in each run
+    nameless_total: int = 0  # questions per run that name no item
 
     @property
     def correct(self) -> float:
         return float(statistics.median(self.per_run)) if self.per_run else 0.0
+
+
+NAMELESS_TAG: Final = "names-no-item"
+
+
+def nameless_ids(set_dir: Path, repo: Path = Path()) -> frozenset[str] | None:
+    """The ids of a set's questions that name no item, read from the question files the set ran.
+
+    The set's own copy of a question file keeps no tags, so the tags come from the source file its
+    manifest names, and only when that file still has the SHA-256 the manifest recorded. None when a
+    source is missing or changed: then nothing is claimed about these questions.
+    """
+    manifest = json.loads((set_dir / "manifest.json").read_text(encoding="utf-8"))
+    ids: set[str] = set()
+    for entry in manifest.get("questions", []):
+        source, want = entry.get("source"), entry.get("source_sha256")
+        path = repo / str(source) if source else None
+        if path is None or not want or not path.is_file():
+            return None
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != want:
+            return None
+        raw = tomllib.loads(data.decode("utf-8"))
+        ids.update(str(q["id"]) for q in raw.get("question", []) if NAMELESS_TAG in q.get("tags", []))
+    return frozenset(ids)
 
 
 def headline_rows(set_dir: Path) -> list[ArmHeadline]:
@@ -347,6 +376,7 @@ def headline_rows(set_dir: Path) -> list[ArmHeadline]:
     private: dict[str, int] = defaultdict(int)
     for c in region_counts(set_dir):
         private[c.arm] += c.private_items
+    nameless = nameless_ids(set_dir) or frozenset()
     out = []
     for arm in cost:
         rows = [r for r in metrics if r["arm"] == arm]
@@ -362,9 +392,31 @@ def headline_rows(set_dir: Path) -> list[ArmHeadline]:
                 median_input=float(statistics.median(float(r["input_raw"]) for r in rows)),
                 private_items=private[arm],
                 usd_per_1000=cost[arm].usd_per_1000,
+                nameless_per_run=tuple(
+                    sum(1 for r in rs if r["id"] in nameless and r["status"] == "correct") for rs in ordered
+                )
+                if nameless
+                else (),
+                nameless_total=max((sum(1 for r in rs if r["id"] in nameless) for rs in ordered), default=0),
             )
         )
     return out
+
+
+def nameless_line(rows: Sequence[ArmHeadline]) -> str:
+    """Accuracy on the questions that name no item, per arm in plain words; empty when there are none."""
+    shown = [r for r in rows if r.nameless_total]
+    if not shown:
+        return ""
+    parts = []
+    for r in shown:
+        if len(r.nameless_per_run) > 1:
+            runs = ", ".join(str(c) for c in r.nameless_per_run)
+            median = statistics.median(r.nameless_per_run)
+            parts.append(f"{arm_name(r.arm)} {runs} of {r.nameless_total} (median {median:g})")
+        else:
+            parts.append(f"{arm_name(r.arm)} {r.nameless_per_run[0]} of {r.nameless_total}")
+    return f"Of the {shown[0].nameless_total} questions that name no item, correct: {', '.join(parts)}."
 
 
 def winner_line(rows: Sequence[ArmHeadline]) -> str:
@@ -411,6 +463,9 @@ def headline(set_dir: Path) -> str:
             f"| {arm_name(r.arm)} | {correct} | {r.median_input:,.0f} "
             f"| {r.private_items} | ${r.usd_per_1000:,.2f} |"
         )
+    nameless = nameless_line(rows)
+    if nameless:
+        lines += ["", nameless]
     lines += [
         "",
         "Questions correct is the scorer's count, one figure per run"

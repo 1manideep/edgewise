@@ -7,6 +7,7 @@ stub Python, and the key in these tests is a made-up string."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -256,6 +257,54 @@ def test_the_headline_table_has_the_four_figures_and_names_the_winner(finished: 
     assert "| Setup | Questions correct |" in text
     assert "| Edgewise brief in the prompt | 3, 3 of 4 (median 3) | 10,000 | 0 | $6.30 |" in text
     assert "| Edgewise brief tool | 2, 3 of 4 (median 2.5) | 3,000 | 0 | $8.00 |" in text
+
+
+def _tag_nameless(set_dir: Path, tmp_path: Path, nameless: set[str]) -> Path:
+    """Point the set's manifest at a source file whose tags mark ``nameless``, with its true SHA-256."""
+    lines = ['set = "test"', ""]
+    for qid in ("ph-1", "ph-2", "ph-3", "ph-4"):
+        tags = '["generated", "names-no-item"]' if qid in nameless else '["generated"]'
+        lines += ["[[question]]", f'id = "{qid}"', f"tags = {tags}", ""]
+    source = tmp_path / "tagged.toml"
+    source.write_text("\n".join(lines), encoding="utf-8")
+    manifest = json.loads((set_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest["questions"][0]["source"] = str(source)
+    manifest["questions"][0]["source_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+    (set_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return source
+
+
+def test_the_headline_counts_the_questions_that_name_no_item_per_arm(finished: Path, tmp_path: Path) -> None:
+    # Untagged sources: no line, and nothing claimed.
+    assert rc.nameless_ids(finished) == frozenset()
+    assert "name no item" not in rc.headline(finished)
+    # ph-3 names no item. P has ph-1..3 right in both runs; E has ph-1..2 in run 1 and ph-1..3 in run 2.
+    source = _tag_nameless(finished, tmp_path, {"ph-3"})
+    assert rc.nameless_ids(finished) == frozenset({"ph-3"})
+    rows = {r.arm: r for r in rc.headline_rows(finished)}
+    assert (rows["P"].nameless_per_run, rows["P"].nameless_total) == ((1, 1), 1)
+    assert (rows["E"].nameless_per_run, rows["E"].nameless_total) == ((0, 1), 1)
+    assert (
+        "Of the 1 questions that name no item, correct: Edgewise brief in the prompt 1, 1 of 1 (median 1), "
+        "Edgewise brief tool 0, 1 of 1 (median 0.5)." in rc.headline(finished)
+    )
+    # A source changed since the run is not trusted: the line goes, the rest of the headline stays.
+    source.write_text(source.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    assert rc.nameless_ids(finished) is None
+    assert "name no item" not in rc.headline(finished)
+    assert "| Edgewise brief in the prompt | 3, 3 of 4 (median 3) |" in rc.headline(finished)
+
+
+def test_the_nameless_line_for_one_run() -> None:
+    one = [
+        rc.ArmHeadline("P", (50,), 60, 1.0, 0, 1.0, (9,), 12),
+        rc.ArmHeadline("R", (51,), 60, 1.0, 0, 1.0, (10,), 12),
+    ]
+    assert rc.nameless_line(one) == (
+        "Of the 12 questions that name no item, correct: Edgewise brief in the prompt 9 of 12, "
+        "Relate's own MCP server 10 of 12."
+    )
+    assert rc.nameless_line([head("P", (40,))]) == ""
 
 
 def head(arm: str, per_run: tuple[int, ...]) -> rc.ArmHeadline:
