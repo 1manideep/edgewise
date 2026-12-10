@@ -8,7 +8,7 @@ The counted results are in the [README](../README.md#results) and in [docs/resul
 
 ## From protocol v1 to v2
 
-Version 1 had eight tools and a `begin` and `end` turn on every question. Protocol v2 keeps every v1 safety rule, has five tools (`find`, `walk`, `path`, `answer`, `why`), and cuts the tool list and its instructions from 2,185 to 986 tokens (guarded by `tests/golden/tool_tokens.json`). The `brief` tool and the attached brief came after the Dec 2 trial run below; the arms that use them were added to the pre-registration as amendments 8 and 9 ([bench/PREREGISTRATION-v2.md](../bench/PREREGISTRATION-v2.md)), before any counted run.
+Version 1 had eight tools and a `begin` and `end` turn on every question. Protocol v2 keeps every v1 safety rule, has five tools (`find`, `walk`, `path`, `answer`, `why`), and cuts the tool list and its instructions from 2,185 to 994 tokens (v2.0.10 as published, both counted with the token counting endpoint: [spec section 10.2](specs/regions-and-protocol-v2.md#102-token-budget-measured)). The `brief` tool and the attached brief came after the Dec 2 trial run below; the arms that use them were added to the pre-registration as amendments 8 and 9 ([bench/PREREGISTRATION-v2.md](../bench/PREREGISTRATION-v2.md)), before any counted run.
 
 ## Bench v2 trial run before the brief, Dec 2 (dev questions, not judged)
 

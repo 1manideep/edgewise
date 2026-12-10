@@ -49,7 +49,7 @@ expose `Retry-After` and `X-Compare-Run` (the run id) to the page.
   "live": true,
   "format": "edgewise-compare/1",
   "model": "claude-sonnet-5-5",
-  "timeout_seconds": 90,
+  "timeout_seconds": 90.0,
   "question_chars": [3, 300],
   "running": 0,
   "max_concurrent": 1,
@@ -64,7 +64,8 @@ expose `Retry-After` and `X-Compare-Run` (the run id) to the page.
 - `open` is the one to read: true when a POST now would be admitted.
 - `why` is present only when `live` is false, as one plain sentence ("The demo store is being prepared.").
 - `resting_for` is the seconds until the usage guard lets runs through again.
-- Nothing in it is about other visitors.
+- Two counts cover every visitor: `running` and `runs_left_today`. Nothing in it names or counts any one other
+  visitor.
 
 ### Request
 
@@ -98,11 +99,18 @@ Frames are standard SSE: `id`, `event`, one line of JSON in `data`, then a blank
 
 The two sides run at the same time, so their events interleave. Each side's step `index` counts from 0.
 
+Two steps of the open side, from the example run for "Which docs does QRY-134 reference?" in
+`site/public/data/suggestions.json`. The tokens, calls and results are a dev-set recording's own. That
+recording kept only its total time, so each step's `ms` is an estimate, marked `"estimated": true`
+(`site/tools/export_suggestions.py`):
+
 ```json
-{"kind": "model", "turn": 1, "tokens_in": 9120, "tokens_out": 212, "calls": ["search"], "ms": 3410}
-{"kind": "tool", "name": "search", "pre": false, "input": "...", "result": "...", "items": 7,
- "private": ["<node id>"], "ms": 640}
+{"kind": "model", "turn": 3, "tokens_in": 2750, "tokens_out": 122, "calls": ["read_cypher"], "ms": 1041, "estimated": true}
+{"kind": "tool", "name": "read_cypher", "pre": false, "input": "MATCH (t:Ticket {key:'QRY-134'}) OPTIONAL MATCH (t)-[:REFERENCES]->(d:Doc) RETURN t.key, d.path LIMIT 50", "result": "QRY-134  docs/leadership/plan-perimore-budget.md\nQRY-134  docs/exports/report-template-runbook.md", "items": 3, "private": ["Doc:docs/leadership/plan-perimore-budget.md"], "ms": 14, "estimated": true}
 ```
+
+- On the open side a tool step is `get_schema` or `read_cypher`, Relate's two tools. On the scoped side the
+  only tool step is `brief`.
 
 - `side_done` is final. A side's last step can still grow until Claude Code reports its result.
 - The scoped side's first step is its brief, `"pre": true`, sent right after its `side_start` (see the
@@ -238,8 +246,8 @@ Defaults are in `src/edgewise/runner/config.py`; each is an `EDGEWISE_RUNNER_*` 
 
 ## Tests
 
-`tests/test_runner_*.py` run the real runner against a stand-in `claude`
+`tests/test_runner_run.py` and `tests/test_runner_app.py` run the real runner against a stand-in `claude`
 (`tests/runner_fake_claude.py`) that plays recorded dev-set sessions (arm R for the open side, arm P for
-the scoped side), so no test makes a live call. `tests/runner_support.py` shows how to start it on
-loopback. `tests/test_runner_attach.py` builds the brief with the real engine on world v2 and holds it to
+the scoped side), so no test makes a live call. `tests/test_runner_convert.py` holds the converted steps to the
+same recordings. `tests/runner_support.py` shows how to start it on loopback. `tests/test_runner_attach.py` builds the brief with the real engine on world v2 and holds it to
 arm P's own message, byte for byte, on every dev question.

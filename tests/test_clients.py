@@ -1,5 +1,6 @@
 """The four AI clients of the one-memory demo (docs/specs/one-memory-many-ais.md sections 1 and 7.1): their
-scopes on world v2, ``clients.json``, and ``edgewise client add`` and ``client list``."""
+scopes on world v2, ``clients.json``, and ``edgewise client add`` and ``client list``. Then the three real
+clients of examples/three-clients/: the scopes they ran on, held against what that run recorded."""
 
 from __future__ import annotations
 
@@ -23,17 +24,35 @@ from tests.conftest import ROOT, SCOPES
 V2_SCOPES = ROOT / "scopes" / "v2"
 CLIENTS = ("claude-code", "claude", "chatgpt", "gemini")
 DISPLAY = {"claude-code": "Claude Code", "claude": "Claude", "chatgpt": "ChatGPT", "gemini": "Gemini"}
+# The scope file each client's grant is issued on (section 1.2). The chatgpt and gemini clients had files
+# of their own until Dec 10, with the rules of the product and contractor agents' scopes. A region id's
+# digest leaves the scope's id out, so the digests are the ones section 7.1 measured; only the id before
+# the @ is the file's.
+SCOPE_FILE = {"claude-code": "claude-code", "claude": "claude", "chatgpt": "product", "gemini": "contractor"}
 # Section 7.1, measured by docs/spike/many_ais_regions.py with the engine's own region.compute
 # (appendix A.10).
 REGIONS = {
     "claude-code": ("claude-code@af1dd51c2eda", {"Commit": 350, "Project": 2, "Ticket": 480}),
-    "chatgpt": ("chatgpt@5f7e86b2d480", {"Decision": 197, "Doc": 135, "Project": 3, "Ticket": 720}),
-    "gemini": ("gemini@69a2cf697008", {"Doc": 45, "Project": 1}),
+    "chatgpt": ("product@5f7e86b2d480", {"Decision": 197, "Doc": 135, "Project": 3, "Ticket": 720}),
+    "gemini": ("contractor@69a2cf697008", {"Doc": 45, "Project": 1}),
     "claude": (
         "claude@7a1b4d3bd36e",
         {"Commit": 1225, "Decision": 450, "Doc": 315, "Project": 7, "Ticket": 1680},
     ),
 }
+# examples/three-clients/: each real client's agent, the scope file its grant was issued on, and the scope
+# id the run recorded for it. Two of the files were renamed for what they see when they were committed,
+# with the same rules, so the digest after the @ is the one the run recorded.
+RUN_RECORD = ROOT / "examples" / "three-clients"
+THREE_CLIENTS = {
+    "claude-code": (
+        ROOT / "bench" / "v2" / "scope-crew.toml",
+        "v2-crew",
+    ),
+    "codex": (V2_SCOPES / "exports-mobile.toml", "codex-code"),
+    "gemini-cli": (V2_SCOPES / "billing.toml", "gemini-billing"),
+}
+TRANSCRIPT = {"claude-code": "claude", "codex": "codex", "gemini-cli": "gemini"}
 LEADERSHIP_DOCS = {
     "Doc:docs/leadership/board-xanthelle.md",
     "Doc:docs/leadership/contract-corvantis.md",
@@ -43,6 +62,10 @@ LEADERSHIP_DOCS = {
 }
 READ_CAVEAT = "(find|walk|path|answer|why)"
 WRITE_CAVEAT = "(find|walk|path|answer|why|remember)"
+
+
+def scope_file(client: str) -> Path:
+    return V2_SCOPES / f"{SCOPE_FILE[client]}.toml"
 
 
 def run(*args: str, code: int = 0) -> str:
@@ -57,7 +80,7 @@ def regions_v2(v2_store_path: Path) -> dict[str, frozenset[str]]:
     with Store.open(v2_store_path) as st:
         return {
             name: frozenset(
-                region.compute(st, compile_scope(Scope.load(V2_SCOPES / f"{name}.toml"), st.schema))
+                region.compute(st, compile_scope(Scope.load(scope_file(name)), st.schema))
             )
             for name in CLIENTS
         }
@@ -68,7 +91,7 @@ def test_the_four_regions_have_the_sizes_the_spec_measured(
 ) -> None:
     with Store.open(v2_store_path) as st:
         for name, (region_id, by_label) in REGIONS.items():
-            scope = compile_scope(Scope.load(V2_SCOPES / f"{name}.toml"), st.schema)
+            scope = compile_scope(Scope.load(scope_file(name)), st.schema)
             assert scope.region_id == region_id
             assert dict(sorted(Counter(m.split(":", 1)[0] for m in regions_v2[name]).items())) == by_label
     assert {name: len(ids) for name, ids in regions_v2.items()} == {
@@ -99,7 +122,7 @@ def test_three_slices_apart_and_claude_holds_them_all(regions_v2: dict[str, froz
 
 def test_chatgpt_needs_its_exclude(v2_store_path: Path) -> None:
     """Without the exclude, ChatGPT's decisions carry five Leadership docs into its region (section 7.1)."""
-    text = (V2_SCOPES / "chatgpt.toml").read_text()
+    text = scope_file("chatgpt").read_text()
     loose = text.split("[region.exclude]")[0] + "[limits]" + text.split("[limits]")[1]
     assert Scope.from_toml(loose).region is not None
     assert Scope.from_toml(loose).region.exclude is None  # type: ignore[union-attr]
@@ -109,17 +132,99 @@ def test_chatgpt_needs_its_exclude(v2_store_path: Path) -> None:
     assert found & private == LEADERSHIP_DOCS
 
 
-def test_the_v2_scopes_are_the_four_clients_and_the_three_agents() -> None:
-    """scopes/v2 holds the four client scopes and the three demo agents' scopes, and no others."""
+def test_the_v2_scopes_are_the_clients_the_agents_and_the_three_client_run() -> None:
+    """scopes/v2 holds the scopes of two clients of their own (claude and claude-code),
+    the three demo agents' scopes, the two scopes Codex CLI and Gemini CLI ran on in
+    examples/three-clients/, and no others."""
     assert sorted(p.stem for p in V2_SCOPES.glob("*.toml")) == [
-        "chatgpt",
+        "billing",
         "claude",
         "claude-code",
         "contractor",
-        "gemini",
+        "exports-mobile",
         "product",
         "qa",
     ]
+
+
+@pytest.fixture(scope="module")
+def run_regions(v2_store_path: Path) -> dict[str, tuple[str, frozenset[str]]]:
+    """Each real client's region on world v2 at seed 7, from the scope file the repo keeps for it."""
+    with Store.open(v2_store_path) as st:
+        out = {}
+        for agent, (path, _) in THREE_CLIENTS.items():
+            scope = compile_scope(Scope.load(path), st.schema)
+            out[agent] = (scope.region_id, frozenset(region.compute(st, scope)))
+    return out
+
+
+def test_the_three_client_scopes_compute_the_regions_the_run_recorded(
+    run_regions: dict[str, tuple[str, frozenset[str]]],
+) -> None:
+    """Each scope gives the region digest its grant recorded and the size the server told the client."""
+    grants = (RUN_RECORD / "setup" / "02-grant-issue-brief.txt").read_text()
+    recorded = dict(re.findall(r"^region (\S+)@([0-9a-f]{12})$", grants, flags=re.M))
+    assert sorted(recorded) == sorted(old_id for _, old_id in THREE_CLIENTS.values())
+    for agent, (path, old_id) in THREE_CLIENTS.items():
+        region_id, members = run_regions[agent]
+        assert region_id == f"{Scope.load(path).id}@{recorded[old_id]}", agent
+        transcript = (RUN_RECORD / "transcripts" / f"{TRANSCRIPT[agent]}-q1.jsonl").read_text()
+        assert set(re.findall(r"Region: (\d+) nodes", transcript)) == {str(len(members))}, agent
+    assert {agent: len(members) for agent, (_, members) in run_regions.items()} == {
+        "claude-code": 3708,
+        "codex": 832,
+        "gemini-cli": 254,
+    }
+
+
+def test_who_sees_the_blockers_of_qry_49_is_what_the_run_recorded(
+    run_regions: dict[str, tuple[str, frozenset[str]]],
+) -> None:
+    """setup/05-who-can-see-before.txt, from the computed regions: QRY-49 in all three, QRY-112 on the
+    Exports side only, TLY-7 on the Billing side only, and LDR-13, the owner's, in none."""
+    text = (RUN_RECORD / "setup" / "05-who-can-see-before.txt").read_text()
+    seen = {
+        node: set(re.findall(r"^(\S+)@[0-9a-f]{12} \(grants: (?!none)", block, flags=re.M))
+        for node, block in re.findall(r"^=== (\S+)\n(.*?)(?=^=== |\Z)", text, flags=re.M | re.S)
+    }
+    computed = {
+        node: {
+            old_id for agent, (_, old_id) in THREE_CLIENTS.items() if node in run_regions[agent][1]
+        }
+        for node in seen
+    }
+    assert computed == seen
+    assert computed == {
+        "Ticket:QRY-49": {"v2-crew", "codex-code", "gemini-billing"},
+        "Ticket:QRY-112": {"v2-crew", "codex-code"},
+        "Ticket:TLY-7": {"v2-crew", "gemini-billing"},
+        "Ticket:LDR-13": set(),
+    }
+
+
+def test_the_three_client_regions_overlap_only_where_a_blocks_link_crosses(
+    regions_v2: dict[str, frozenset[str]], run_regions: dict[str, tuple[str, frozenset[str]]]
+) -> None:
+    """Exports and Mobile with BLOCKS adds no member to the claude-code region, because its exclude fences
+    the other crew projects off. Billing and Exports and Mobile share only the six Exports and Mobile
+    tickets that a Billing ticket blocks or is blocked by. None holds a private node."""
+    crew, private = crew_set(7)
+    exports = run_regions["codex"][1]
+    billing = run_regions["gemini-cli"][1]
+    assert exports == regions_v2["claude-code"]
+    assert run_regions["codex"][0] != REGIONS["claude-code"][0]
+    assert exports & billing == {
+        "Ticket:LNT-30",
+        "Ticket:QRY-215",
+        "Ticket:QRY-239",
+        "Ticket:QRY-49",
+        "Ticket:QRY-59",
+        "Ticket:QRY-9",
+    }
+    assert exports | billing <= regions_v2["claude"] <= run_regions["claude-code"][1]
+    for _, members in run_regions.values():
+        assert not members & private
+        assert members <= crew
 
 
 def test_the_demo_clients_as_the_spec_sets_them_up(v2_store_path: Path, tmp_path: Path) -> None:
@@ -131,7 +236,7 @@ def test_the_demo_clients_as_the_spec_sets_them_up(v2_store_path: Path, tmp_path
     links = []
     for name in CLIENTS:
         out = run(
-            "client", "add", name, "--display", DISPLAY[name], "--scope", str(V2_SCOPES / f"{name}.toml"),
+            "client", "add", name, "--display", DISPLAY[name], "--scope", str(scope_file(name)),
             "--store", str(store), "--write", "--link", "--home", str(home),
         )  # fmt: skip
         assert f"region {REGIONS[name][0]}" in out

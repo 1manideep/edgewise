@@ -1,0 +1,4 @@
+client       tool  refused
+claude-code  walk  Unknown node id 'Ticket:LDR-13'. Use an id returned earlier in this session.
+codex        walk  Unknown node id 'Ticket:LDR-13'. Use an id returned earlier in this session.
+gemini-cli   walk  Unknown node id 'Ticket:LDR-13'. Use an id returned earlier in this session.

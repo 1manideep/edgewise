@@ -1,0 +1,1 @@
+ledger: 12 new entries (6 walker steps in 2 walks), 36 in all (<run>/vendor-run/home/ledger.rl)

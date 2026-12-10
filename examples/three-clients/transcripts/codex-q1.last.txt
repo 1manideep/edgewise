@@ -1,0 +1,3 @@
+QRY-112 — Audit log export ignores the date filter
+
+Tools called: Edgewise brief, Edgewise find, Edgewise answer.

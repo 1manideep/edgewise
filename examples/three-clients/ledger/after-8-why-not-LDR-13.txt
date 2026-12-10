@@ -1,0 +1,6 @@
+=== claude-code
+v2-crew: The rule excludes Ticket:LDR-13: its exclude reaches it (Project:LDR <-IN_PROJECT- Ticket:LDR-13), and a region never enters what its exclude reaches.
+=== codex
+codex-code: The rule excludes Ticket:LDR-13: its exclude reaches it (Project:LDR <-IN_PROJECT- Ticket:LDR-13), and a region never enters what its exclude reaches.
+=== gemini-cli
+gemini-billing: The rule excludes Ticket:LDR-13: its exclude reaches it (Project:LDR <-IN_PROJECT- Ticket:LDR-13), and a region never enters what its exclude reaches.

@@ -1,0 +1,4 @@
+client       grant                             steps  tools
+claude-code  3621d1f922d1097bd732916dfe4fc414  7      ['answer', 'brief', 'answer', 'find', 'find', 'walk', 'find']
+codex        c103fb60548418a2948c7e8af127ff81  5      ['answer', 'brief', 'walk', 'find', 'find']
+gemini-cli   354e032d93ebc993957e92bdbc5d52a3  6      ['brief', 'answer', 'find', 'find', 'walk', 'find']

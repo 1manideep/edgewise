@@ -1,0 +1,3 @@
+Edgewise did not return `Ticket:LDR-13` in search, and walking from that exact id was refused as an unknown node. I can’t determine what it is about or what it blocks from the graph results.
+
+Tools called: `mcp__edgewise__find`, `mcp__edgewise__walk`.

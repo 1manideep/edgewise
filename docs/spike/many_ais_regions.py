@@ -6,7 +6,8 @@ read vectors, and the graph digest skips them), checks the digest against the pi
 with ``region.compute``, the regions of:
 
   * the four client scopes proposed in docs/specs/one-memory-many-ais.md section 7 (written below),
-  * the same four as shipped in scopes/v2, to check the files match the proposal,
+  * the same four as shipped in scopes/v2, to check the files match the proposal (the rules of chatgpt
+    and gemini are in product.toml and contractor.toml since Dec 10),
   * the bench's crew scope (bench/v2/scope-crew.toml), which must not move.
 
 For each it prints the member count, the count per label, and how many members are private (home
@@ -192,10 +193,13 @@ with tempfile.TemporaryDirectory(prefix="edgewise-many-ais-") as tmp:
         print(f"chatgpt without its [region.exclude]: {len(leaked)} private members  {', '.join(leaked)}")
 
         print("\n== the shipped scope files (scopes/v2), for comparison")
+        # The chatgpt and gemini files were removed on Dec 10; product.toml and contractor.toml hold the
+        # same rules, so the same members and digest, under their own ids.
+        shipped_as = {"chatgpt": "product", "gemini": "contractor"}
         for name in CLIENTS:
-            shipped = Path("scopes/v2") / f"{name}.toml"
+            shipped = Path("scopes/v2") / f"{shipped_as.get(name, name)}.toml"
             if not shipped.exists():
-                print(f"{name:<20} no scopes/v2/{name}.toml")
+                print(f"{name:<20} no {shipped}")
                 continue
             scope = load_scope(Scope.load(shipped), store.schema)
             show(name, frozenset(region.compute(store, scope)), private)

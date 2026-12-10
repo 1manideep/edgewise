@@ -1,0 +1,24 @@
+grant  <run>/vendor-run/home/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token
+token  3621d1f922d1097bd732916dfe4fc414
+scope  v2-crew  expires 2026-12-12T03:54:17+00:00
+region v2-crew@acab39e6a02f
+tools  find, walk, path, answer, why, brief
+revoked 115fc1392a871d92012a58d987fc31ae  (the token this grant replaces)
+grant  <run>/vendor-run/home/grants/codex.codex-code.world-v2-seed-7-scale-1.token
+token  c103fb60548418a2948c7e8af127ff81
+scope  codex-code  expires 2026-12-12T03:54:18+00:00
+region codex-code@1b31331bc019
+tools  find, walk, path, answer, why, brief
+revoked 345d06ade9726c71eb5afb57a3ef2343  (the token this grant replaces)
+grant  <run>/vendor-run/home/grants/gemini-cli.gemini-billing.world-v2-seed-7-scale-1.token
+token  354e032d93ebc993957e92bdbc5d52a3
+scope  gemini-billing  expires 2026-12-12T03:54:19+00:00
+region gemini-billing@bf76c6924cec
+tools  find, walk, path, answer, why, brief
+revoked 589637f22d3e27ccf59e4a032041853b  (the token this grant replaces)
+0  claude-code  Claude Code  fb883314
+   v2-crew  v2-crew@acab39e6a02f  find, walk, path, answer, why, brief  active until 2026-12-12 03:54 UTC
+1  codex  Codex CLI  bd28799d
+   codex-code  codex-code@1b31331bc019  find, walk, path, answer, why, brief  active until 2026-12-12 03:54 UTC
+2  gemini-cli  Gemini CLI  e05219f3
+   gemini-billing  gemini-billing@bf76c6924cec  find, walk, path, answer, why, brief  active until 2026-12-12 03:54 UTC

@@ -20,7 +20,7 @@ What Edgewise hands an agent for one question: a few lines from its region, each
 
 ### control
 
-A run built to fail if the check is broken: on Relate's own repository, the same sweep with each fence taken out must reach planted items.
+A run built to fail if the check is broken: on Relate's own repository, a lighter sweep (no single-word probes, no seed walks) with each role's fence taken out must reach planted items.
 
 ### counted set
 
@@ -104,7 +104,7 @@ A small TOML file that defines a region: the kinds of node, the links and their 
 
 ### scoped link and open link
 
-The demo's two MCP endpoints: `/mcp/scoped` reads the crew's region, `/mcp/open` the whole world, so you can ask both the same question.
+The local demo's two MCP endpoints: `/mcp/scoped` reads the crew's region, `/mcp/open` the whole world, so you can ask both the same question. On the hosted site, `/mcp/open` is a wider slice (`scopes/v2/claude.toml`) that never enters Leadership.
 
 ### sky
 

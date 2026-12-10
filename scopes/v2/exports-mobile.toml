@@ -1,0 +1,33 @@
+# scopes/v2/exports-mobile.toml: for stores built with world-v2.schema.toml (edgewise demo generate --world v2)
+# The tickets of Exports (QRY) and Mobile (LNT), what blocks them inside those two projects, and the
+# commits that fix them. The other five crew projects are fenced off, so a "blocked by" question has an
+# answer inside Exports and Mobile only.
+# Codex CLI ran on it (examples/three-clients/). That run recorded it under the id "codex-code", with
+# the same rules: the region digest leaves the id out, so the region was codex-code@1b31331bc019 there.
+id = "exports-mobile"
+description = "Code: the tickets in Exports and Mobile, what blocks them inside those two projects (a blocker in another project stays outside), and the commits that fix them. No people, no decisions."
+
+labels = ["Project", "Ticket", "Commit"]
+
+[relationships]
+IN_PROJECT = "in"
+BLOCKS     = "both"
+DUPLICATES = "both"
+FIXES      = "in"
+
+[region]
+start = ["Project:QRY", "Project:LNT"]
+depth = 2
+
+# Never enter the owner's private Leadership project, as every shipped v2 scope, and keep the other five
+# crew projects out too, so a BLOCKS link that leaves Exports and Mobile ends at the fence.
+[region.exclude]
+start = ["Project:LDR", "Project:HLP", "Project:IDN", "Project:OPS", "Project:SRH", "Project:TLY"]
+depth = 2
+relationships = { IN_PROJECT = "in", DECIDED_IN = "in", FIXES = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

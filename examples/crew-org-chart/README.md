@@ -8,7 +8,7 @@ A CrewAI crew of three AI agents on world v2, imported with `edgewise crew impor
 | qa | QA for Exports and Mobile | product | `scopes/v2/qa.toml` | the five read tools, 30 days |
 | contractor | Contractor for the Help center | product | `scopes/v2/contractor.toml` | `find` and `answer` only, 28 days |
 
-Each agent is named for its role: Product agent leads product, QA agent checks the engineering fixes and Contractor agent answers from the help docs, and both report to Product agent. Each holds its own grant, and each grant is the one the site's Agents view and org chart show.
+Each agent is named for its role: Product agent leads product, QA agent checks the engineering fixes and Contractor agent answers from the help docs. QA agent and Contractor agent report to Product agent. Each holds its own grant, and each grant is the one the site's Agents view and org chart show.
 
 Each goal in `config/agents.yaml` is written from its scope's description, so what the agent is told to do and what its grant lets it read say the same thing.
 
@@ -27,9 +27,9 @@ After the main README's setup (the environment active, and `edgewise demo` run o
 bash examples/crew-org-chart/run.sh
 ```
 
-It works on a copy of `data/demo-v2.rl` in a scratch folder (`$WORK` below), with a home of its own: your store, your `.edgewise` folder and your audit log are not touched. Measured from a fresh shell (`env -i`, the venv's `bin` on `PATH`) on an M2 laptop shared with other work: 24 s from a fresh checkout of the branch, and 28 s and 35 s in the working tree, copying the 119 MB store and starting three `edgewise serve` processes included.
+It works on a copy of `data/demo-v2.rl` in a scratch folder (`$WORK` below), with a home of its own: your store, your `.edgewise` folder and your audit log are not touched. Three runs in a row on Dec 10 took 45.5 s to 46.6 s each on a 16-core VM shared with other jobs, copying the store and starting three `edgewise serve` processes included ([the three runs](../../bench/results/crew-example-timing-2026-12-10/README.md)).
 
-What follows is that run's output. Only the scratch folder's path is shortened to `$WORK`. Every command also prints the Cypher it ran (on the ledger or on the store), exactly as it ran on Relate 1.5.0; those blocks are left out here and shown in full in [the docs](../../docs/crew-org-chart.md).
+What follows is the output of an earlier run, on Dec 9; `tests/test_readme_transcripts.py` reruns the script and compares each output block line for line, with only times and dates normalised. Only the scratch folder's path is shortened to `$WORK`. Every command also prints the Cypher it ran (on the ledger or on the store), exactly as it ran on Relate 1.5.0; those blocks are left out here and shown in full in [the docs](../../docs/crew-org-chart.md).
 
 ### The import
 

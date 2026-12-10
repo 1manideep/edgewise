@@ -80,7 +80,7 @@ ORDER BY project = '(none)', project, label
 ```
 
 On world v2 (seed 7), three crew agents walked under a grant whose region starts at the seven crew projects.
-Product agent listed the projects and walked the help desk. Dex found an ops ticket that blocks a Leadership
+Product agent listed the projects and walked the help desk. The agent `dex` found an ops ticket that blocks a Leadership
 ticket, walked to its decisions and commits, then asked to follow `BLOCKS` out of it. QA agent searched for
 Leadership's own words, then asked to walk the Leadership project by id. Both asks were refused and are in the
 ledger as steps with an error. This is what `edgewise ledger touched` printed:

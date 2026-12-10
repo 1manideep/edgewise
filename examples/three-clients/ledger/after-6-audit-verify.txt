@@ -1,0 +1,3 @@
+ok: 36 entries, chain intact (<run>/vendor-run/home/audit.jsonl)
+checkpoint 36:2bc2b7f78c96cf7b94194a9482acaf181cb0067048914e00cb3efd16bdcc78fc (keep it outside this home; verify --checkpoint checks it)
+ok: the ledger agrees with the chain, 36 of 36 entries (<run>/vendor-run/home/ledger.rl)

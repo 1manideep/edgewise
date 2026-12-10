@@ -138,4 +138,4 @@ relate --read-only --database data/demo.rl --param id=Person:bram --markdown \
 | "open@c01172340644" | "open" | <null> |
 ```
 
-`edgewise who-can-see Person:bram` adds the grants that use each region and the path from a start node, and `edgewise why-not --agent demo-scoped Person:bram` names the first rule that keeps the node out (spec section 8).
+`edgewise who-can-see Person:bram` adds the grants that use each region and the path from a start node, and `edgewise why-not --agent demo-scoped Person:bram` names the first rule that keeps the node out ([spec section 8](specs/regions-and-protocol-v2.md#8-owner-commands-who-can-see-why-not-region-upkeep-export)).

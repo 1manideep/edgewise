@@ -24,7 +24,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -134,9 +134,16 @@ def _short(error: BaseException) -> str:
     return f"{type(error).__name__}: {text[0]}"[:200] if text else type(error).__name__
 
 
-def fetch_one(url: str, pin: FilePin, dest: Path, timeout: float = REQUEST_TIMEOUT_SECONDS) -> None:
+def fetch_one(
+    url: str,
+    pin: FilePin,
+    dest: Path,
+    timeout: float = REQUEST_TIMEOUT_SECONDS,
+    on_bytes: Callable[[int], None] | None = None,
+) -> None:
     """Fetch ``url`` into ``dest`` if it has ``pin``'s size and sha256; otherwise raise ``MirrorError``
-    and leave ``dest`` as it was."""
+    and leave ``dest`` as it was. ``on_bytes``, if given, is called with the bytes fetched so far after
+    each chunk."""
     fd, part = tempfile.mkstemp(dir=dest.parent, prefix=f".{pin.name}.", suffix=".part")
     got = 0
     try:
@@ -161,6 +168,8 @@ def fetch_one(url: str, pin: FilePin, dest: Path, timeout: float = REQUEST_TIMEO
                         )
                     digest.update(chunk)
                     out.write(chunk)
+                    if on_bytes is not None:
+                        on_bytes(got)
             if got != pin.size:
                 raise MirrorError(_cut_off(pin, url, got))
             if digest.hexdigest() != pin.sha256:

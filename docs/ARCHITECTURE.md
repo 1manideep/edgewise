@@ -1,6 +1,6 @@
 # Architecture: start here
 
-Edgewise lets each AI agent that shares one Relate graph read only the part its job needs, and keeps a receipt of every call. Ten modules carry the product. Read those first.
+Edgewise lets each AI agent that shares one Relate graph read only the part its job needs, and keeps a receipt of every call. Nine modules carry the product, and one of them, grants.py, also holds the gate. Read those first.
 
 One flow runs through them. A **grant** names a **scope**. The **region** is the set of nodes that scope reaches in the Relate store. Every call passes the **gate**, where Ratchet (the `ratchet-authz-core` library) answers ALLOW or DENY. The **walker** and the **brief** return only items inside the region. Each call leaves a **receipt** in a hash-chained log. The **MCP server** is how an agent connects.
 

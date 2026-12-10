@@ -19,7 +19,7 @@ The README's [Setup and run](../README.md#setup-and-run) has the quick start. Th
 
 ## Prerequisites and the quick start
 
-git, and either [uv](https://docs.astral.sh/uv/getting-started/installation/) or Python 3.11 to 3.14. Python 3.15 does not install yet: onnxruntime, numpy and py-rust-stemmers have no wheels for it (`uv.lock` lists every wheel).
+git, and either [uv](https://docs.astral.sh/uv/getting-started/installation/) or Python 3.11 to 3.14. Python 3.15 does not install yet: onnxruntime 1.32.0 has no wheel for it and no source to build from (`uv.lock` lists every wheel).
 
 **With uv**, the faster path. Install uv with `brew install uv` on macOS, `pipx install uv` (or `pip install --user uv`) wherever there is a Python, or the installer on uv's page. `uv venv --python 3.13` uses a Python 3.13 it finds, or downloads one into uv's own folder (2 to 4 s here), so the `python3` that ships with macOS (3.9) does not matter and nothing is installed system-wide:
 
@@ -45,41 +45,46 @@ pip install -e .
 edgewise demo
 ```
 
-**Linux** takes the same lines. Run once, word for word, on a Debian 13 x86_64 virtual machine (16 vCPU, a datacenter network, commit `7a7ea66`, before the Dec 5 store-open cuts): 54.9 s and 54.3 s from a fresh clone to both MCP links answering with uv fetching Python, 52.9 s with the system's Python 3.13, 71.7 s with pip, and a second start in 11.0 s, with no warning ([linux/](../bench/results/install-timing-2026-12-05/linux/report.md)). Every dependency has wheels for x86_64 and aarch64 Linux, so nothing compiles; ONNX Runtime's need glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later), and there are none for Alpine (musl). With no browser to open, use the address the demo prints. **Windows:** run the Linux lines in WSL 2; WSL forwards `localhost` to Windows by default, so a Windows browser should reach the demo at the same address. Native Windows does not work: `edgewise` imports `fcntl`, a Unix-only module, when it starts. **Macs:** with Python 3.13, ONNX Runtime needs macOS 13 or newer; Intel Macs and macOS 13 get version 1.23.2, where Apple silicon on macOS 14 or newer gets 1.32.0 (the world's graph digest leaves out vectors, so the build is checked the same way). Apart from that Linux run, none of these was run: the dependencies were resolved for each platform with `uv pip compile --python-platform`, and their wheels looked up on PyPI.
+**Linux** takes the same lines. Run with the README's lines of that day (the clone came from a local copy) on a Debian 13 x86_64 virtual machine (16 vCPU, a datacenter network, commit `7a7ea66`, before the Dec 5 store-open cuts): 54.9 s and 54.3 s from a fresh clone to both MCP links answering with uv fetching Python, 52.9 s with the system's Python 3.13, 71.7 s with pip, and a second start in 11.0 s, with no warning ([linux/](../bench/results/install-timing-2026-12-05/linux/report.md)). Every dependency has wheels for x86_64 and aarch64 Linux, so nothing compiles; ONNX Runtime's need glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later), and there are none for Alpine (musl). With no browser to open, use the address the demo prints. **Windows:** run the Linux lines in WSL 2; WSL forwards `localhost` to Windows by default, so a Windows browser should reach the demo at the same address. Native Windows does not work: `edgewise` imports `fcntl`, a Unix-only module, when it starts. **Macs:** with Python 3.13, ONNX Runtime needs macOS 13 or newer; Intel Macs and macOS 13 get version 1.23.2, where Apple silicon on macOS 14 or newer gets 1.32.0 (the world's graph digest leaves out vectors, so the build is checked the same way). Debian 13 on x86_64 and Apple silicon on macOS 26 were run (the table below); for aarch64 Linux, WSL, Intel Macs and macOS 13 nothing was run: the dependencies were resolved for each platform with `uv pip compile --python-platform`, and their wheels looked up on PyPI.
 
 ### How long the first run takes
 
-From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, no world; for uv, no Python 3.13 on the `PATH`), to both MCP links answering the README's question. Apple M2, 16 GB, macOS 26.3, home network, a laptop shared with other jobs (load average 2 to 6). One run each, timed by `scripts/time_first_run.py`; the uv column is the lines above run word for word; every run, phase by phase, is in [the judge path](judge-path.md#dec-5-install-and-first-run-phase-by-phase).
+From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, no world; for uv, no Python 3.13 on the `PATH`), to both MCP links answering the README's question. Apple M2, 16 GB, macOS 26.3, home network, a laptop shared with other jobs (load average 2 to 6). One run each, timed by `scripts/time_first_run.py`; the clone came from a local copy over `file://`, so its time is a floor; the uv column is the README's lines of that day at `f156d9e`, plus `--port` and `--no-open`, and the pip column ran at `9eddc16`; every run, phase by phase, is in [the judge path](judge-path.md#dec-5-install-and-first-run-phase-by-phase).
 
 | Step | uv | pip |
 |---|---|---|
 | `git clone` | 2.2 s | 2.4 s |
 | virtual environment (uv: Python 3.13 downloaded) | 2.7 s | 1.3 s |
 | install | 8.2 s | 20.7 s |
-| `edgewise demo`: start, then the embedding model (64 MB, once) | 13.9 s | 10.0 s |
+| `edgewise demo`: start, then the embedding model (64 MiB, once) | 13.9 s | 10.0 s |
 | world v2 built (6,968 texts embedded on this machine) and its digest checked | 30.2 s | 29.7 s |
 | two demo agents seeded, the regions of the 7 scopes in `scopes/v2` stored | 6.6 s | 6.9 s |
 | served, both MCP links answered | 3.9 s | 3.7 s |
 | **total** | **67.8 s** | **74.6 s** |
 | a later `edgewise demo`, to both links answering | 5.4 s | 5.4 s |
 
+With `edgewise demo --download` in place of `edgewise demo`, three fresh-clone runs on a 16-core Debian 13 VM (load average 1.95 to 4.78) reached the demo's banner 21.5 s, 21.6 s and 22.4 s after the clone ([the runs](../bench/results/install-timing-2026-12-10/download/README.md)). They leave out the clone, the 47 MB file's trip over the internet (it was served from the same machine) and a Python download (the VM had Python 3.13). They end at the banner and ran on another machine; the table above ends when both links have answered, so the two are not directly comparable.
+
 Later on Dec 5, fewer store opens took the seeding and regions step from 6.8 s to 5.1 s and a later start from 5.4 s to 4.7 s (medians of 6 and 3 fresh-clone runs with uv, interleaved with the code the table measured; [store-open-cuts](../bench/results/install-timing-2026-12-05/store-open-cuts/report.md)). The total moves by less than the network does: in those runs the install alone took 3.3 s to 430 s.
 
 uv's first `edgewise demo` takes about 3 s longer to reach the download than pip's: pip compiles Python's bytecode inside its install, uv leaves it to the first run. `uv pip install --compile-bytecode -e .` moved about 1 s of it into a 1 s longer install, so the total did not change (two pairs of runs).
 
-On a slower network the downloads grow: about 64 MB of wheels and the 64 MB model, plus, for uv, a 24 MiB Python when none is found. At 10 Mbit/s the wheels and the model alone take about 1 min 45 s (estimated from their sizes), against about 10 s here. The model download stops after 3 minutes and says so; below about 3 Mbit/s, set `EDGEWISE_MODEL_TIMEOUT` to more seconds (for example `EDGEWISE_MODEL_TIMEOUT=900 edgewise demo`).
+On a slower network the downloads grow: about 64 MB of wheels and the 64 MiB model, plus, for uv, a 24 MiB Python when none is found. At 10 Mbit/s the wheels and the model alone take about 1 min 45 s (estimated from their sizes), against about 10 s here. The model download stops after 3 minutes and says so; below about 3 Mbit/s, set `EDGEWISE_MODEL_TIMEOUT` to more seconds (for example `EDGEWISE_MODEL_TIMEOUT=900 edgewise demo`).
 
 ## What `edgewise demo` does
 
 `edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region, with nothing of the owner's private Leadership project). On its first run it builds the world on your machine (3,949 nodes, every text embedded locally) and refuses it unless its graph digest matches the one the repository records, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), and walks a few questions with each so there is something to see.
 
-It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, about 64 MB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co, us.aws.cdn.hf.co and us.gcp.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). If the Hub is blocked, set `EDGEWISE_MODEL_MIRROR` to a `file://` folder that holds the model's five files, or to an `https://` server that serves them: Edgewise checks each file against the sha256 and size pinned in `src/edgewise/embed.py` before it loads it. With `HF_HUB_OFFLINE=1` set, Edgewise does not ask the Hub, and still uses a mirror named in `EDGEWISE_MODEL_MIRROR`. No keys, no accounts.
+It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, 64 MiB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co, us.aws.cdn.hf.co and us.gcp.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). If the Hub does not answer, Edgewise fetches the same five files from the GitHub release [`model-bge-small-en-v1.5-aa8f8b06`](https://github.com/1manideep/edgewise/releases/tag/model-bge-small-en-v1.5-aa8f8b06) (hosts github.com and release-assets.githubusercontent.com), or from `EDGEWISE_MODEL_MIRROR`: a `file://` folder that holds them, or an `https://` server that serves them. Edgewise checks each file against the sha256 and size pinned in `src/edgewise/embed.py` before it loads it. With `HF_HUB_OFFLINE=1` set, neither the Hub nor the release is asked; a mirror named in `EDGEWISE_MODEL_MIRROR` still is. No keys, no accounts.
+
+**`--download`** fetches world v2 prebuilt instead of building it: `demo-v2-compact.rl` from the GitHub release [`demo-data-v2`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2), the world the build makes, compacted with `relate clone` (47 MB). It uses the file only if both checks pass: the bytes have the size and SHA-256 pinned in `src/edgewise/demo/download.py` (46,772,224 bytes), and, opened read only, the graph inside has the digest the repository records, the check a build makes. The verified file is kept in `~/.cache/edgewise/downloads/demo-v2-e6b39e211cbd.rl` (with `EDGEWISE_WORLDS` set, in `downloads/` next to that folder). The demo writes regions into its store, so it serves a copy: `data/demo-v2.rl` in a checkout, which git ignores, so `git status` stays clean (outside a checkout, `demo-v2.rl` in the worlds folder). Delete the copy and run `--download` again, and the kept file is copied once more, with no network. `EDGEWISE_DEMO_V2_URL` fetches the file from another copy instead: an `https://`, `http://` or `file://` address of the file itself. On any failure it prints one line, `Could not download world v2: <why>. Building it on this machine instead.`, and builds the world as it would without `--download`. With a store already in place, `--download` changes nothing. With `--world v1` it prints `Downloading applies to world v2 only; world v1 ships with the package.` and serves world v1.
 
 `--port` moves it, `--no-open` keeps the browser closed, and `--world v1` serves the 285-node world of the first bench.
 
 ## Claude Code over HTTP
 
-One command does both links and the brief hook: `edgewise install claude-code`, run from the folder where `edgewise demo` ran. It issues the grant the hook needs, adds `edgewise-scoped` and `edgewise-open`, and writes the hook; run again, it updates them in place. `--dry-run` prints what it would do, and `--remove` takes the links and the hook out (the grant stays). The steps by hand follow.
+One command does both links and the brief hook: `edgewise install claude-code`, run from the folder where `edgewise demo` ran. It issues the grant the hook needs, adds `edgewise-scoped` and `edgewise-open`, and writes the hook; run again, it updates them in place. `--dry-run` prints what it would do, and `--remove` takes the links and the hook out (the grant stays). The installer issues its grant from `scopes/v2/claude-code.toml` (`--grant-scope` changes it).
+The steps by hand follow; they use the crew region, `bench/v2/scope-crew.toml`, as arm P of the bench does.
 
 With `edgewise demo` running, add both demo links, each under its own name, so you can ask each the same question and compare:
 
@@ -112,8 +117,8 @@ claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.ed
 The fewest tokens: a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and, when the prompt names an item of the region, adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. This is arm P of the bench. With `edgewise demo` running, or after it has run once so that `data/demo-v2.rl` exists, issue a grant that allows `brief`, and try the hook by hand, from the same folder in a second terminal:
 
 ```bash
-edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d
-echo '{"prompt": "What fixes QRY-49?"}' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token
+edgewise grant issue --agent claude-code --scope bench/v2/scope-crew.toml --store data/demo-v2.rl --brief --ttl 30d
+echo '{"prompt": "What fixes QRY-49?"}' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token
 ```
 
 The second command prints one line of JSON. Its `additionalContext` is the evidence the model gets:
@@ -127,10 +132,10 @@ The hook adds nothing unless the prompt names an item of the region, by its key 
 
 ```json
 {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
-  "command": "/abs/path/to/edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token"}]}]}}
+  "command": "/abs/path/to/edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token"}]}]}}
 ```
 
-The brief obeys the grant's region like every tool, and each prompt leaves its own receipt. A failure never blocks the prompt: the hook then exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
+The brief obeys the grant's region like every tool, and each prompt it answers leaves its own receipt. A prompt that names nothing in the region is let through at once, with nothing added and no receipt. In [the hook latency run](../bench/results/hook-latency-2026-12-10/README.md), on a 16-core machine shared with other jobs and 15 prompts of each kind, the hook took 0.065 s at p50 (0.075 s at p95) for a prompt that names nothing, and 0.095 s (0.123 s) for one that names an item with `edgewise demo` running. A failure never blocks the prompt: the hook then exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
 
 ## Both links side by side: `edgewise compare`
 
@@ -140,7 +145,7 @@ The brief obeys the grant's region like every tool, and each prompt leaves its o
 edgewise compare "which tickets is QRY-49 blocked by?"
 ```
 
-Each side is the brief's items as a tree, in the brief's order, with each link written as the brief writes it (`<-BLOCKS-`: the item links to the one above it). An item of the open side that the scoped grant's region does not hold is marked `PRIVATE`, and the first two get one line each on the rule that keeps them out, as `edgewise why-not` gives it. The scoped side is printed as its walker returned it: nothing stands where the private items would be, because nothing is missing from its agent's point of view. The last line counts both sides: items, private items and tokens. The tokens are an estimate, the characters of the brief as the hook attaches it divided by 4 (`brief.BUDGET_CHARS`); no tokenizer runs.
+Each side is the brief's items as a tree, in the brief's order, with each link written as the brief writes it (`<-BLOCKS-`: the item links to the one above it). An item of the open side that the scoped grant's region does not hold is marked `PRIVATE`, and the first two each get the sentence `edgewise why-not` gives for the rule that keeps them out, in at most three lines. The scoped side is printed as its walker returned it: nothing stands where the private items would be, because nothing is missing from its agent's point of view. The last line counts both sides: items, private items and tokens. The tokens are an estimate, the characters of the brief as the hook attaches it divided by 4 (`brief.BUDGET_CHARS`); no tokenizer runs.
 
 From 120 columns the sides stand side by side, as long as every title keeps 20 columns; below that, or when a key is long, they are stacked. Titles are cut with `…`, never wrapped. Colour (red for private items, green for none) is used only on a terminal: never when the output is piped or `NO_COLOR` is set, and always with `FORCE_COLOR=1` (to record a terminal).
 
@@ -189,11 +194,11 @@ Protocol v2, as the MCP server publishes it:
 | `answer` | Your answer and the ids it rests on. |
 | `why` | An earlier answer and its evidence, checked again. |
 
-A grant issued with `--brief` also allows `brief`, which does the graph work for a question in one call; `edgewise serve --profile brief` publishes only `brief` and `answer`, the two tools bench arm E has. `answer` refuses any id the session was not shown, so every answer rests on a path the agent actually walked inside its region. The tool list and instructions take 986 tokens (guarded by `tests/golden/tool_tokens.json`).
+A grant issued with `--brief` also allows `brief`, which does the graph work for a question in one call; `edgewise serve --profile brief` publishes only `brief` and `answer`, the two tools bench arm E has. `answer` refuses any id the session was not shown, so every answer rests on a path the agent actually walked inside its region. The five tools' list and instructions take 994 tokens, as published in v2.0.10 and counted with the token counting endpoint ([spec section 10.2](specs/regions-and-protocol-v2.md#102-token-budget-measured)); `tests/golden/tool_tokens.json` pins the exact text of the five tools' list, and `tests/test_brief.py` checks the two-tool profile's names and instructions.
 
 ## Owner commands
 
-All read-only except `region add`, `refresh` and `remove`:
+None writes to the store except `region add`, `refresh` and `remove`; `export region` writes a new file, and `ledger sync` writes the ledger's graph in the home:
 
 | Command | What it answers |
 |---|---|
@@ -208,15 +213,15 @@ The same questions as plain Cypher, to run with Relate's own CLI, are in [docs/r
 
 ## World v2
 
-World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`qa`, `product` and `contractor` for the demo agents, `claude` for the open link), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
+World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/`: `qa`, `product` and `contractor` for the README's crew example, and `claude` for the hosted site's open link. The local demo's two links use `bench/v2/scope-open.toml` and `bench/v2/scope-crew.toml`; the crew region holds 3,708 nodes.
 
-`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves about 119 MB; when the optional Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
+`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves 119 to 127 MB; when the optional Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
 
 ## The browser explorer
 
 `explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server and no key. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
 
-Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads about 2.8 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](specs/browser-explorer.md#9-browser-measurements)).
+Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads 2.87 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](specs/browser-explorer.md#9-browser-measurements)).
 
 There is no hosted copy yet. Run it locally (Node 22.12 or newer):
 
@@ -246,7 +251,7 @@ Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MA
 
 ## Run the bench with your own key
 
-It spends model credit. Bench v2, every arm on world v2:
+It spends model credit. The command below runs bench v2's default arms (F, A, R, E and B) once each on world v2's 30 dev questions; `--arms P,E,A,R` runs the four in the README's results.
 
 ```bash
 pip install -e ".[bench]"
@@ -265,7 +270,7 @@ uv sync --extra dev && source .venv/bin/activate      # or: pip install -e ".[de
 bash scripts/check.sh
 ```
 
-`uv sync` installs the exact versions in `uv.lock`; `--extra dev` adds the test and lint tools, and `--python 3.13` picks the Python. `scripts/check.sh` runs ruff, strict mypy, the lock check and the fast tests in one command. It took 125 s on a 16-core VM ([docs/notes/test-tiers.md](notes/test-tiers.md)).
+`uv sync` installs the exact versions in `uv.lock`; `--extra dev` adds the test and lint tools, and `--python 3.13` picks the Python. The lock's ONNX Runtime has macOS wheels for Apple silicon on macOS 14 or newer only, so on an Intel Mac or macOS 13 use `pip install -e ".[dev]"` instead. `scripts/check.sh` runs ruff, strict mypy, the lock check and the fast tests in one command. It took 125 s on a 16-core VM ([docs/notes/test-tiers.md](notes/test-tiers.md)).
 
 ### Tests
 
@@ -277,6 +282,6 @@ pytest -m "not slow"
 
 It took 83 s on a 16-core VM in one process (3,161 passed, 11 skipped). Plain `pytest` runs every test. The full suite took about 85 minutes, summed over each test file run alone; run it before a release. [docs/notes/test-tiers.md](notes/test-tiers.md) has the times and how the list was made.
 
-The property test runs 1,000 random graphs, scopes and walks (about a minute); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. The first `pytest` downloads the embedding model before it collects the tests, from the same hosts as the demo; without the network, the tests that need the model skip, and each says why. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
+The property test runs 1,000 random graphs, scopes and walks (154 s on the 16-core Debian VM, `tests/slow_tests.txt`); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. The first `pytest` downloads the embedding model before it collects the tests, from the same hosts as the demo; without the network, the tests that need the model skip, and each says why. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools and brief over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
 
 There is no CI: GitHub Actions is not used on this repository. Every check above runs on your own machine.

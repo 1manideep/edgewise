@@ -37,16 +37,22 @@ flowchart LR
 bash examples/crew-org-chart/run.sh
 ```
 
+It needs the main README's setup first: the environment active, and `edgewise demo` run once so that
+`data/demo-v2.rl` exists. run.sh names its scratch folder on its last line (set `WORK=<folder>` before it
+to choose one). The commands below that take no `--home` run on the home it leaves behind once you
+`export EDGEWISE_HOME=$WORK/home`.
+
 The worked example ([examples/crew-org-chart](../examples/crew-org-chart/README.md)) imports a CrewAI
 crew of three onto world v2 (`data/demo-v2.rl`), puts each role to work through `edgewise serve` and
-asks the three questions. It works on a copy of the store, with a home of its own. From a fresh shell it
-took 24 s on a fresh checkout of the branch, and 28 s and 35 s in the working tree (measured).
+asks the three questions. It works on a copy of the store, with a home of its own. Three runs in a row on
+Dec 10 took 45.5 s to 46.6 s each on a 16-core VM shared with other jobs
+([the three runs](../bench/results/crew-example-timing-2026-12-10/README.md)).
 
 **The example's walks are scripted, not model runs.** Each role makes MCP calls chosen in advance, through
 the same server its printed config starts. No llm runs. The receipts they leave are real, because every
 call goes through the gate.
 
-Every output on this page is real: from that run (its scratch folder shortened to `$WORK`), from commands
+Every output on this page is real: from a run of the example on Dec 9 (its scratch folder shortened to `$WORK`), from commands
 run on the home it left behind, or, for the live framework checks, AutoGen and budgets per tool and per
 model, from the same crew imported in a scratch folder of its own (also shortened to `$WORK`). Every
 command prints the Cypher it ran, on the ledger or on the store, exactly as Relate 1.5.0 ran it: its
@@ -65,15 +71,15 @@ a test parses this table and checks it (`test_every_requirement_has_a_row_with_i
 |---|---|---|---|---|---|
 | 1 | "Role, Tool, Model, and Data nodes" | Met. Drawn into the ledger from the grants on import, under a `Crew` node. A `Model` is drawn when the crew's config names an llm. | `edgewise crew import`, `edgewise crew show` | `MATCH (n) WHERE n:Role OR n:Tool OR n:Data OR n:Model RETURN labels(n)[0] AS label, count(*) AS nodes` | `test_the_org_chart_says_what_the_grants_enforce` |
 | 2 | "edges for `:MAY_USE_TOOL`, `:REPORTS_TO`, `:MAY_READ_DATA`, `:SUPERVISES`" | Met, with `IN_CREW` and `USES_MODEL` beside them. | `edgewise crew show` | `MATCH (:Role)-[x]->() RETURN type(x) AS link, count(*) AS links ORDER BY link` | `test_the_org_chart_says_what_the_grants_enforce` |
-| 3 | "each carrying constraints (budget, rate limits, time windows) as properties" | Met. `MAY_USE_TOOL` carries a tool's calls per sliding window (`max_calls`, `per`) and its UTC hours (`hours`); `USES_MODEL` carries the model pool's `max_calls`, `max_chars` and `per`; `MAY_READ_DATA` carries the read limits per question; both carry `expires`. Each is read from the signed grant, never from the crew's files. | `edgewise crew import`, `edgewise crew budgets` | `MATCH (r:Role)-[u:MAY_USE_TOOL]->(t:Tool) WHERE u.max_calls IS NOT NULL OR u.hours IS NOT NULL RETURN r.name AS role, t.name AS tool, u.max_calls AS calls, u.per AS per, u.hours AS hours ORDER BY role, tool` | `test_the_chart_reads_the_budgets_from_the_grants`, `test_the_org_chart_says_what_the_grants_enforce` |
+| 3 | "each carrying constraints (budget, rate limits, time windows) as properties" | Met. `MAY_USE_TOOL` carries a tool's calls per sliding window (`max_calls`, `per`) and its UTC hours (`hours`); `USES_MODEL` carries the model pool's `max_calls`, `max_chars` and `per`; `MAY_READ_DATA` carries the read limits per question; `MAY_USE_TOOL` and `MAY_READ_DATA` also carry `expires`. Each is read from the signed grant, never from the crew's files. | `edgewise crew import`, `edgewise crew budgets` | `MATCH (r:Role)-[u:MAY_USE_TOOL]->(t:Tool) WHERE u.max_calls IS NOT NULL OR u.hours IS NOT NULL RETURN r.name AS role, t.name AS tool, u.max_calls AS calls, u.per AS per, u.hours AS hours ORDER BY role, tool` | `test_the_chart_reads_the_budgets_from_the_grants`, `test_the_org_chart_says_what_the_grants_enforce` |
 | 4 | "which roles can reach the payment tool?" is "a traversal through supervision chains" | Met. The example has no payment tool, so `walk` stands in. | `edgewise ledger query` | `MATCH (boss:Role)-[:SUPERVISES*0..]->(r:Role)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) RETURN boss.name AS role, collect(r.name) AS reaches_walk_through ORDER BY role` | `test_the_governance_queries_answer_as_printed` |
 | 5 | "who can read customer data" is "a policy query" | Met, for a node, a label or a project. | `edgewise crew who-can-read` | printed by the command: `MATCH (g:EwRegion)-[s:SEES]->(n ...)` on the store, then the roles on the ledger ([section 3](#3-a-policy-check-before-dispatch)) | `test_who_can_read_is_who_can_see_for_every_node_and_every_role` |
 | 6 | "which agents share an over-budget tool" "joins usage edges to budget edges" | Met. A tool's budget is per role, so a role is over budget on a tool when it has used up the tool's calls in the window. The statement joins each role's receipts to its budget on `MAY_USE_TOOL`, and the used-up tool to every other role granted it. A model pool is a budget that roles share outright: `crew budgets` shows its calls and characters against all of them. | `edgewise crew budgets` | printed by the command: `MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[u:MAY_USE_TOOL]->(t:Tool) ... WITH c, r, u, t, used WHERE used >= u.max_calls OPTIONAL MATCH (other:Role)-[:MAY_USE_TOOL]->(t) ...` ([budgets](#budgets-per-tool-and-per-model)) | `test_crew_budgets_reports_what_the_guard_counts`, `test_every_budget_statement_runs_as_printed` |
-| 7 | "The same graph is documentation, enforcement source, and audit target" | Met, differently. The chart (documentation) and the receipts (audit target) are one graph, `ledger.rl`. The enforcement source is the signed grant: the chart is drawn from it and redrawn when it changes, and the budget check runs on a graph built from the same grant. A chart edited by hand cannot widen what a role may do. | `edgewise crew show`, `edgewise crew drift` | the join of chart and receipts in `crew drift`: `MATCH (r:Role)-[:MAY_READ_DATA]->(d:Data) ... MATCH (w:Walk {agent: r.agent})-[:STEP]->(e:Step) WHERE w.grant IN r.tokens` | `test_an_edited_chart_is_written_again_from_the_grants`, `test_a_revoked_grant_shows_at_once` |
+| 7 | "The same graph is documentation, enforcement source, and audit target" | Met, differently. The chart (documentation) and the receipts (audit target) are one graph, `ledger.rl`. The enforcement source is the signed grant: the chart is drawn from it and redrawn when it changes, and the budget check runs on a graph built from the same grant. A chart edited by hand cannot widen what a role may do. | `edgewise crew show`, `edgewise crew drift` | the join of chart and receipts in `crew drift`: `MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[g:MAY_READ_DATA]->(d:Data) ... OPTIONAL MATCH (w:Walk {agent: r.agent, store: d.store})-[s:STEP]->(e:Step) WHERE w.grant IN r.tokens ...` | `test_an_edited_chart_is_written_again_from_the_grants`, `test_a_revoked_grant_shows_at_once` |
 | 8 | "a runtime policy check is `MATCH` before dispatch" | Met. Before every call of a role with a budget, `edgewise serve` runs one Cypher statement on the role's in-memory Relate graph, and a refusal is a receipt. Ratchet's gate and the walker's region are checked too. | `edgewise serve` (on every call); `edgewise crew can` asks the gate and the region without a call | the guard's statement, `MATCH (r:Role) OPTIONAL MATCH (r)-[u:MAY_USE_TOOL]->(:Tool {name: $tool}) ...` ([section 3](#3-a-policy-check-before-dispatch)) | `test_n_calls_pass_the_next_is_refused_and_the_window_slides`, `test_every_decision_matches_a_model_of_the_log` |
 | 9 | "every actual call is an edge appended to the WAL" | Met, differently. Every call, allowed, refused or over budget, appends a line to the home's hash chain (`audit.jsonl`) as it happens. `ledger sync` mirrors each line as an `Entry` with a `NEXT` edge from the one before, and each walker call as a `STEP` edge from its `Walk`. The chain, not Relate's own write-ahead log, is the record, because it is hash-linked and checkable without Relate. | `edgewise ledger sync`, `edgewise audit verify` | `MATCH (p:Entry)-[:NEXT]->(e:Entry) WHERE e.decision IS NOT NULL RETURN e.line AS line, e.agent AS agent, e.tool AS tool, e.decision AS decision ORDER BY line` | `test_a_ledger_with_a_crew_passes_ledger_check_and_ratchet`, `test_refusals_reach_the_ledger_and_every_check_still_passes` |
 | 10 | "*granted* policy vs. *exercised* policy is a diff query" | Met. One statement over the chart and the receipts. | `edgewise crew drift` | printed by the command ([section 4](#4-call-logging-the-diff-and-budgets)) | `test_drift_counts_what_the_ratchet_counts`, `test_drift_from_a_ledger_alone` |
-| 11 | "The policy engine is just Cypher", "evaluated at in-memory speed so a pre-dispatch check costs effectively nothing" | Met, and measured. The budget check is one statement on an in-memory graph. Its time grows with the calls in the window: a median of 1.46 ms with none, 2.61 ms with 100, 13.93 ms with 1,000 and 170.29 ms with 10,000 (one run on a shared machine). | `PYTHONPATH=src python tests/bench_budget_check.py` | the guard's statement, as in row 8 | timing only, not a pass or fail test: `tests/bench_budget_check.py` |
+| 11 | "The policy engine is just Cypher", "evaluated at in-memory speed so a pre-dispatch check costs effectively nothing" | Met, and measured. The budget check is one statement on an in-memory graph. Its time grows with the calls in the window: a median of 1.92 ms with none, 3.48 ms with 100, 17.60 ms with 1,000 and 204.26 ms with 10,000 (one run on Dec 10, on a 16-core VM shared with other jobs). | `PYTHONPATH=src python tests/bench_budget_check.py` | the guard's statement, as in row 8 | timing only, not a pass or fail test: `tests/bench_budget_check.py` |
 | 12 | "Embedded in the crew orchestrator process", "not an external OPA server" | Met, differently. Relate runs inside `edgewise serve`, the process the crew's own MCP client starts over stdio, one per role. No policy server runs. It is not inside the crew's own Python process. The grant that server checks is signed, so the crew's code cannot widen it. | `edgewise crew config` | none: this is where the check runs, not a query | `test_configs_start_edgewise_serve_with_the_roles_own_grant`, `test_the_printed_configs_run_as_pasted` |
 | 13 | "WAL history makes every grant and every actual call durable and ordered", "the audit trail *is* the write-ahead log" | Met, differently. Every call is durable and ordered in `audit.jsonl`, each line holding the hash of the one before. `edgewise audit verify` checks the chain, then that the ledger equals it line by line. Grants are not lines in the chain: each is a signed file, and every receipt carries the id of the token it ran under. | `edgewise audit verify` | `MATCH (e:Entry) WHERE NOT EXISTS { MATCH (e)-[:NEXT]->() } RETURN e.line AS last_line, e.entry_hash AS head` | `test_any_mix_of_chart_and_chain_fails_the_check` |
 | 14 | "A `:memory:` clone of the org chart serves each crew as its private view" | Met, differently. Each role's server holds its own `relate.connect(":memory:")` graph in the chart's shape, built from its own verified grant rather than copied from `ledger.rl`, so an edited chart cannot reach it. It is one view per role, not per crew; roles that share a model pool see each other's calls through the home's one audit chain. | `edgewise serve` | the view: `(:Role)-[:MAY_USE_TOOL]->(:Tool)`, `(:Role)-[:USES_MODEL]->(:Model)`, `(:Call)-[:UNDER]->(:Token)` | `test_a_model_pool_is_shared_across_grants_and_servers`, `test_a_budget_edited_removed_or_added_fails_verification` |
@@ -106,8 +112,8 @@ flowchart LR
     R -- IN_CREW --> C
     R -- REPORTS_TO --> B
     B -- SUPERVISES --> R
-    R -- "MAY_USE_TOOL<br/>{grant, expires,<br/>max_calls, per, per_ms, hours}" --> T
-    R -- "MAY_READ_DATA<br/>{grant, scope, scope_digest, expires, depth,<br/>max_items_per_session, max_chars_per_session,<br/>max_hops_per_session, max_items_per_call}" --> D
+    R -- "MAY_USE_TOOL<br/>{grant, expires, expires_ms,<br/>max_calls, per, per_ms, hours}" --> T
+    R -- "MAY_READ_DATA<br/>{grant, scope, scope_digest, expires, expires_ms, depth,<br/>max_items_per_session, max_chars_per_session,<br/>max_hops_per_session, max_items_per_call}" --> D
     R -.->|"USES_MODEL {pool, max_calls, max_chars, per, per_ms}<br/>only when the config names an llm"| M
 ```
 
@@ -122,8 +128,8 @@ which llm each role names. Nothing enforces those.
 | `max_items_per_session`, `max_chars_per_session`, `max_hops_per_session`, `max_items_per_call`, `depth` | the `[limits]` and `[region]` of the scope text the token pins by digest | the walker, per question and per call |
 | `max_calls`, `per` (and `per_ms`, the window in milliseconds), `hours` on `MAY_USE_TOOL` | the budget the token pins by digest: calls per sliding window, and UTC hours | the budget check before dispatch, on every call |
 | `pool`, `max_calls`, `max_chars`, `per` and `per_ms` on `USES_MODEL` | the same budget: the model pool every role on that llm shares | the same check, which also caps what a call may return |
-| `expires` on both | the token's expiry | the gate |
-| `Role.status` | the grant's state: active, expired, revoked | the gate |
+| `expires` and `expires_ms` on `MAY_USE_TOOL` and `MAY_READ_DATA` | the token's expiry | the gate |
+| `Role.status` | the grant's state: active, expired, revoked, invalid or missing | the gate |
 | `Role.tokens` | the grant's token chain: the ids its receipts carry | nothing: it is the join key for the diff |
 | `REPORTS_TO`, `SUPERVISES` | `reports_to` in `edgewise-crew.toml` | nothing: it describes the crew |
 | `USES_MODEL` to `Model` | the agent's `llm` in its config | nothing: Edgewise never sees the crew's llm (only the budget on the edge is enforced) |
@@ -203,8 +209,8 @@ id  name         type                             entityType    labelsOrTypes  p
 
 **The chart never mixes into the chain.** The receipts in the same file are evidence, so the ledger's
 check (`ledger.check`, which `edgewise audit verify`, `edgewise ratchet` and `crew drift` run before they
-read the ledger) fails on any link between an org node and a chain node (`Entry`, `Step`, `Walk`, `Ref`,
-`Project`), and on any node that carries labels of both. A ledger with a crew imported, walked and synced
+read the ledger) fails on any link between an org node and a chain node (`Ledger`, `Entry`, `Step`, `Walk`,
+`Ref`, `Project`), and on any node that carries labels of both. A ledger with a crew imported, walked and synced
 passes that check and `ratchet` unchanged.
 Tests: `test_any_mix_of_chart_and_chain_fails_the_check`, `test_a_ledger_with_a_crew_passes_ledger_check_and_ratchet`,
 and the ledger's own tests in `tests/test_ledger.py`.
@@ -234,7 +240,7 @@ it may call. What an agent may read always comes from the scope, never from `age
 
 | In CrewAI's files | In an AutoGen `team.json` | On the org chart |
 |---|---|---|
-| an agent's key (`product`) | a participant's `config.name` | a `Role`, and an agent identity of its own (the key, unless `agent =` says otherwise; for AutoGen, `_` becomes `-`) |
+| an agent's key (`product`) | a participant's `config.name` | a `Role`, and an agent identity of its own (the key in lower case, with `_` as `-`, unless `agent =` says otherwise) |
 | `role`, `goal` | `config.description`, `config.system_message` | `Role.role`, `Role.goal` |
 | a task's `agent` | nothing: AutoGen has no tasks | `Role.tasks` |
 | `llm` | `config.model_client.config.model` | `USES_MODEL` to a `Model` |
@@ -282,15 +288,15 @@ Cypher (ledger):
   ORDER BY crew, role
 ```
 
-**A re-import is idempotent, and shows its plan first.** With contractor given `walk` and a 3-day grant, in a
-copy of the folder:
+**A re-import is idempotent, and shows its plan first.** With contractor given `walk` and a 60-day grant, in a
+copy of the folder (`my-crew`):
 
 ```text
 $ edgewise crew import my-crew --store $WORK/demo-v2.rl --config none
 product-crew: a crewai crew of 3 agents, on $WORK/demo-v2.rl
 
   role        plan    why
-  contractor  change  its tools changed to find, walk, answer; its lifetime changed to 3d
+  contractor  change  its tools changed to find, walk, answer; its lifetime changed to 60d
   product     keep    -
   qa          keep    -
 
@@ -514,10 +520,13 @@ walk({"node": "Doc:docs/help/help-widget-limits.md"})
 [{'type': 'text', 'text': 'Error executing tool walk: Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.', 'id': 'lc_53363a84-e31d-4873-b840-8a0b709d6070'}]
 ```
 
+In qa's list, the last two tickets (QRY-240 and QRY-83) are close; on another build of world v2 they can swap.
+
 (The docs' bodies are cut here.) Both frameworks list all five tools to contractor, whose grant has two, and
 the gate refuses the walk, though the node is in contractor's own region. Neither framework raises: CrewAI
 hands its agent the refusal as the tool's result, LangGraph as a content block, so the agent reads why
-and goes on. The LangGraph run for qa returned the same five tickets as the CrewAI one.
+and goes on. The AutoGen, CrewAI and LangGraph runs were each made once, in throwaway venvs, before this
+section was written on Dec 9; the transcripts on this page are their only record.
 
 ### 3. A policy check before dispatch
 
@@ -591,17 +600,18 @@ RETURN u IS NOT NULL AS budgeted, u.calls AS calls, u.per AS per, u.start AS sta
 
 The check is one statement on a small in-memory graph, so it is cheap, but it is not free: its time grows
 with the calls in the window. Measured with `tests/bench_budget_check.py`, which times 200 checks of a role
-with a tool budget and a model pool, one run on a shared machine:
+with a tool budget and a model pool. One run on Dec 10, on a 16-core Debian VM shared with other jobs (load 3 to 6
+during the run):
 
 ```text
 $ PYTHONPATH=src python tests/bench_budget_check.py
 one guard, a tool budget and a model pool; 200 checks per row
  calls in the window  median ms   p95 ms
-                   0       1.46     1.61
-                  10       1.62     1.69
-                 100       2.61     3.91
-               1,000      13.93    19.54
-              10,000     170.29   325.16
+                   0       1.92     2.86
+                  10       1.79     2.01
+                 100       3.48     5.16
+               1,000      17.60    26.91
+              10,000     204.26   259.20
 ```
 
 That is the enforcement. The org chart in the ledger is not what is checked: the checks read the grant,
@@ -652,7 +662,7 @@ The org chart agrees with the gate and the walker.
 refused; 2: the chart disagrees with the gate, which then decides, and the command says to import the
 crew again. A property test draws 150 random (role, tool, node) triples: nodes in the role's region,
 fenced, in no region, missing from the store, or anywhere in world v2; the five read tools, `brief`,
-`remember` and made-up tool names; and a fourth role whose grant was revoked. Each time `crew can` gives
+`remember`, `propose` and made-up tool names; and a fourth role whose grant was revoked. Each time `crew can` gives
 the walker's own answer (its gate on the same call, and its member set) and the chart agrees
 (`test_can_agrees_with_the_gate_on_random_triples`).
 

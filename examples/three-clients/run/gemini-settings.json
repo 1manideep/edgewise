@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "edgewise": {
+      "httpUrl": "http://127.0.0.1:7481/mcp/${EW_GEMINI_SECRET}",
+      "description": "Edgewise, full profile: find, walk, path, answer, why. Grant: gemini-cli on scopes/v2/billing.toml",
+      "trust": true,
+      "timeout": 60000
+    },
+    "edgewise-brief": {
+      "httpUrl": "http://127.0.0.1:7482/mcp/${EW_GEMINI_SECRET}",
+      "description": "Edgewise, brief profile: brief, answer. Same grant and link.",
+      "trust": true,
+      "timeout": 60000
+    }
+  },
+  "security": {
+    "auth": {
+      "selectedType": "gemini-api-key"
+    }
+  }
+}

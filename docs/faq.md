@@ -4,11 +4,11 @@ Short answers, each with where to check it. The words region, brief and grant ar
 
 ### Why not one store file per agent?
 
-For a crew on shared data, copies go stale, a file cut by project cannot hide part of a project (one demo agent may read tickets but not their bodies), nothing answers "who sees what" across files, and there are no shared receipts. When a file per agent is right (a sandboxed or offline agent), cut it from the grant: `edgewise export region --grant qa qa.rl` wrote that agent's 832-node region without its hidden fields.
+For a crew on shared data, copies go stale, a file cut by project cannot hide part of a project (the crew example's QA agent may read tickets but not their bodies), nothing answers "who sees what" across files, and there are no shared receipts. When a file per agent is right (a sandboxed or offline agent), cut it from the grant: `edgewise export region --store <store> --grant <grant file or agent> <out.rl>` writes that grant's region without the fields its scope hides. In the crew example, the QA agent's region holds 832 nodes ([examples/crew-org-chart](../examples/crew-org-chart/README.md)).
 
 ### Why not Relate's own MCP server with `--read-only`?
 
-Read-only mode stops writes, and safe mode refuses a `MATCH` read with no `LIMIT` and no aggregate ([what it refuses](relate-read-views-proposal.md)), but the server has one view for every client. A view per agent is an open request, [relate#860](https://github.com/relatedb/relate/issues/860). Edgewise is that per-agent view, built from Relate's own parts: each agent's region is computed in Cypher and kept in the same `.rl` file, every read is joined to it, and the agent gets a brief instead of raw rows. The bench gives Relate's server the same instructions as every other way in ([how it was set up](results.md#bench-v2-counted-on-the-test-set-dec-3)).
+Read-only mode stops writes, and safe mode refuses a `MATCH` read with no `LIMIT` and no aggregate ([what it refuses](relate-read-views-proposal.md)), but the server has one view for every client. Per-agent access control is an open request, [relate#860](https://github.com/relatedb/relate/issues/860). Edgewise is that per-agent view, built from Relate's own parts: each agent's region is computed in Cypher and kept in the same `.rl` file, every read is joined to it, and the agent gets a brief instead of raw rows. The bench gives Relate's server the same instructions as every other way in ([how it was set up](results.md#bench-v2-counted-on-the-test-set-dec-3)).
 
 ### Is a per-project key enough?
 

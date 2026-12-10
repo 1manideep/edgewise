@@ -297,8 +297,19 @@ def test_the_setup_section_starts_with_the_four_line_quick_start() -> None:
         "git clone https://github.com/1manideep/edgewise && cd edgewise",
         "uv venv --python 3.13 && source .venv/bin/activate",
         "uv pip install -e .",
-        "edgewise demo",
+        "edgewise demo --download",
     ]
+
+
+def test_the_first_screen_gives_the_hosted_link_then_the_same_four_lines() -> None:
+    blocks = re.findall(r"```bash\n(.*?)```", FIRST_SCREEN, re.S)
+    setup = re.search(r"```bash\n(.*?)```", SETUP, re.S)
+    assert len(blocks) == 2 and setup is not None
+    hosted, four = blocks
+    assert "https://edgewise-api.manideep.info/mcp/scoped" in hosted
+    assert four == setup.group(1)  # the quick start, word for word as Setup and run gives it
+    waking = "If it does not answer in 60 s, the service is waking: run the four lines below instead."
+    assert FIRST_SCREEN.index(hosted) < FIRST_SCREEN.index(waking) < FIRST_SCREEN.index(four)
 
 
 def test_every_readme_anchor_another_doc_links_to_exists() -> None:

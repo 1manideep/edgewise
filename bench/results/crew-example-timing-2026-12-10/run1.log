@@ -1,0 +1,200 @@
+
+$ edgewise crew import examples/crew-org-chart --store /tmp/edgewise-crew.99A2yH/demo-v2.rl --config none
+product-crew: a crewai crew of 3 agents, on /tmp/edgewise-crew.99A2yH/demo-v2.rl
+
+  role        plan  why
+  contractor  add   new
+  product     add   new
+  qa          add   new
+
+Issued 3 grants, revoked 0. The crew's record: /tmp/edgewise-crew.99A2yH/home/crews/product-crew.json
+
+The org chart (/tmp/edgewise-crew.99A2yH/home/ledger.rl):
+
+  crew          role        agent       reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
+  product-crew  contractor  contractor  product     active  answer, find                   46     Doc, Project                    20     8,000   6     2027-01-07  -
+  product-crew  product     product     -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-09  -
+  product-crew  qa          qa          product     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-09  -
+
+Cypher (ledger):
+  MATCH (c:Crew)<-[:IN_CREW]-(r:Role) WHERE c.name IN ['product-crew']
+  OPTIONAL MATCH (r)-[:REPORTS_TO]->(boss:Role)
+  OPTIONAL MATCH (r)-[g:MAY_READ_DATA]->(d:Data)
+  OPTIONAL MATCH (r)-[:USES_MODEL]->(m:Model)
+  RETURN c.name AS crew, r.name AS role, r.agent AS agent, boss.name AS reports_to, r.status AS grant,
+         COLLECT { MATCH (r)-[:MAY_USE_TOOL]->(t:Tool) RETURN t.name ORDER BY t.name } AS tools,
+         d.members AS nodes, d.labels AS labels, g.max_items_per_session AS items,
+         g.max_chars_per_session AS chars, g.max_hops_per_session AS hops,
+         substring(g.expires, 0, 10) AS expires, m.name AS llm
+  ORDER BY crew, role
+
+$ python examples/crew-org-chart/walks.py # each role at work: scripted MCP calls, no llm
+  contractor find    ok: Doc:docs/help/contact-form-debugging.md, Doc:docs/help/help-article-debugging.md, Doc:docs/help/support-inbox-debugging.md
+  contractor walk    refused: Error executing tool walk: Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.
+  contractor answer  ok: Doc:docs/help/contact-form-debugging.md
+  product    find    ok: Decision:D-531, Decision:D-527, Decision:D-376
+  product    walk    ok: Decision:D-531, Doc:docs/billing/invoice-pdf-faq.md
+  product    walk    ok: Decision:D-531
+  product    answer  ok: Decision:D-531, Decision:D-527
+  qa         find    ok: Ticket:QRY-90, Ticket:QRY-197, Ticket:QRY-12
+  qa         walk    ok: Ticket:QRY-90
+  qa         walk    ok: Ticket:QRY-90, Commit:16620c6db7
+  qa         answer  ok: Ticket:QRY-90
+
+$ edgewise crew who-can-read Decision:D-527
+Decision:D-527: 1 of 3 roles can read it.
+
+  role     agent    grant   region                depth  path from a start node
+  product  product  active  product@5f7e86b2d480  2      Project:TLY <-IN_PROJECT- Ticket:TLY-155 <-DECIDED_IN- Decision:D-527
+
+Cannot read it: contractor, qa.
+
+Cypher (store):
+  MATCH (g:EwRegion)-[s:SEES]->(n:Decision {_id: 'Decision:D-527'}) WHERE g.id IN ['contractor@69a2cf697008', 'product@5f7e86b2d480', 'qa@af1dd51c2eda']
+  RETURN g.id AS region, s.depth AS depth ORDER BY region
+
+Cypher (ledger):
+  MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  WHERE c.name IN ['product-crew'] AND d.region IN ['product@5f7e86b2d480']
+  RETURN c.name AS crew, r.name AS role, r.agent AS agent, r.status AS grant, d.region AS region
+  ORDER BY crew, role
+
+$ edgewise crew who-can-read LDR
+Project:LDR (project, 240 nodes): no role reads any of them.
+
+Read none of them: contractor, product, qa.
+
+Cypher (store):
+  MATCH (g:EwRegion)-[:SEES]->(n) WHERE g.id IN ['contractor@69a2cf697008', 'product@5f7e86b2d480', 'qa@af1dd51c2eda']
+  OPTIONAL MATCH (n)-[:IN_PROJECT]->(p:Project)
+  OPTIONAL MATCH (n)-[:DECIDED_IN|FIXES|COMMENT_ON]->(:Ticket)-[:IN_PROJECT]->(q:Project)
+  WITH g, n, coalesce(p._id, q._id) AS home WHERE n._id = 'Project:LDR' OR home = 'Project:LDR'
+  RETURN g.id AS region, collect(DISTINCT n._id) AS ids ORDER BY region
+
+Cypher (store):
+  MATCH (n) OPTIONAL MATCH (n)-[:IN_PROJECT]->(p:Project)
+  OPTIONAL MATCH (n)-[:DECIDED_IN|FIXES|COMMENT_ON]->(:Ticket)-[:IN_PROJECT]->(q:Project)
+  WITH n, coalesce(p._id, q._id) AS home WHERE n._id = 'Project:LDR' OR home = 'Project:LDR'
+  RETURN count(DISTINCT n) AS nodes
+
+$ edgewise crew can product walk Decision:D-527
+product may call walk on Decision:D-527.
+
+  gate (Ratchet, product's grant):  ALLOW
+  node (the walker's members):      in product's region, 2 steps from a start node
+  org chart (Cypher below):         allowed
+
+The org chart agrees with the gate and the walker.
+
+Cypher (ledger):
+  MATCH (r:Role {crew: 'product-crew', name: 'product'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  RETURN r.status = 'active' AND EXISTS { MATCH (r)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) } AS may_call,
+         d.region AS region
+
+Cypher (store):
+  MATCH (:EwRegion {id: 'product@5f7e86b2d480'})-[s:SEES]->(n:Decision {_id: 'Decision:D-527'})
+  RETURN s.depth AS depth
+
+$ edgewise crew can contractor walk Project:HLP
+contractor may not call walk on Project:HLP.
+
+  gate (Ratchet, contractor's grant):  DENY (CAVEAT_NOT_SATISFIED: this grant does not cover that call)
+  node (the walker's members):         in contractor's region, 0 steps from a start node
+  org chart (Cypher below):            refused
+
+The org chart agrees with the gate and the walker.
+
+Cypher (ledger):
+  MATCH (r:Role {crew: 'product-crew', name: 'contractor'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  RETURN r.status = 'active' AND EXISTS { MATCH (r)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) } AS may_call,
+         d.region AS region
+
+Cypher (store):
+  MATCH (:EwRegion {id: 'contractor@69a2cf697008'})-[s:SEES]->(n:Project {_id: 'Project:HLP'})
+  RETURN s.depth AS depth
+
+$ edgewise crew can qa walk Ticket:LDR-13
+qa may not call walk on Ticket:LDR-13.
+
+  gate (Ratchet, qa's grant):   ALLOW
+  node (the walker's members):  outside qa's region
+  org chart (Cypher below):     refused
+
+The org chart agrees with the gate and the walker.
+
+Cypher (ledger):
+  MATCH (r:Role {crew: 'product-crew', name: 'qa'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  RETURN r.status = 'active' AND EXISTS { MATCH (r)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) } AS may_call,
+         d.region AS region
+
+Cypher (store):
+  MATCH (:EwRegion {id: 'qa@af1dd51c2eda'})-[s:SEES]->(n:Ticket {_id: 'Ticket:LDR-13'})
+  RETURN s.depth AS depth
+
+$ edgewise crew drift
+Granted against exercised, the last 30 days (since 2026-11-10):
+
+  role        questions  calls  denied  nodes seen  tools used  labels seen  links followed
+  contractor  1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
+  product     1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
+  qa          1          4      0       6 of 832    3 of 5      2 of 3       1 of 3
+
+Granted, never used:
+  contractor: labels Project; links IN_PROJECT
+  product: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
+  qa: tools path, why; labels Project; links DUPLICATES, IN_PROJECT
+
+Refused by the gate (calls outside the grant):
+  contractor: 1 call to walk
+
+The ratchet's narrower grant, from the same receipts (edgewise ratchet --since 30d):
+  contractor: The grant already matches what it used. Nothing to narrow.
+  product: 347 of 1,055 nodes; stop following SUPERSEDES (in), SUPERSEDES (out); start only from Project:TLY; depth 3 to 2
+  qa: 416 of 832 nodes; stop following DUPLICATES (in), DUPLICATES (out); start only from Project:QRY
+  Issue one with: edgewise ratchet --agent <agent> --store <store> --since 30d
+
+Cypher (ledger):
+  MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[g:MAY_READ_DATA]->(d:Data)
+  WHERE c.name IN ['product-crew']
+  CALL (r) {
+    OPTIONAL MATCH (r)-[:MAY_USE_TOOL]->(t:Tool)
+    RETURN collect(t.name) AS tools_granted
+  }
+  CALL (r, d) {
+    OPTIONAL MATCH (w:Walk {agent: r.agent, store: d.store})-[s:STEP]->(e:Step)
+    WHERE w.grant IN r.tokens AND s.ts >= 1794292547290
+    RETURN count(DISTINCT w) AS questions, count(e) AS calls, count(e.error) AS refused,
+           collect(DISTINCT e.tool) AS tools_called
+  }
+  CALL (r, d) {
+    OPTIONAL MATCH (w:Walk {agent: r.agent, store: d.store})-[s:STEP]->(e:Step)
+    WHERE w.grant IN r.tokens AND s.ts >= 1794292547290
+    UNWIND coalesce(e.nodes, []) + coalesce(e.edge_from, []) + coalesce(e.edge_to, []) AS seen
+    RETURN count(DISTINCT seen) AS nodes_seen, collect(DISTINCT split(seen, ':')[0]) AS labels_seen
+  }
+  CALL (r, d) {
+    OPTIONAL MATCH (w:Walk {agent: r.agent, store: d.store})-[s:STEP]->(e:Step)
+    WHERE w.grant IN r.tokens AND s.ts >= 1794292547290
+    UNWIND coalesce(e.edge_type, []) AS link
+    RETURN collect(DISTINCT link) AS links_followed
+  }
+  CALL (r) {
+    OPTIONAL MATCH (x:Entry {decision: 'DENY', agent: r.agent})
+    WHERE x.grant IN r.tokens AND x.ts >= 1794292547290
+    RETURN count(x) AS denied, collect(DISTINCT x.tool) AS tools_denied
+  }
+  RETURN c.name AS crew, r.name AS role, r.agent AS agent, d.members AS region, nodes_seen,
+         d.labels AS labels_granted, labels_seen,
+         [l IN d.labels WHERE NOT l IN labels_seen] AS labels_unused,
+         [l IN d.links | substring(l, 0, size(l) - 1)] AS links_granted, links_followed,
+         tools_granted, tools_called, [t IN tools_granted WHERE NOT t IN tools_called] AS tools_unused,
+         questions, calls, refused, denied, tools_denied
+  ORDER BY crew, role
+
+$ edgewise ledger query "MATCH (boss:Role)-[:SUPERVISES*0..]->(r:Role)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'})
+RETURN boss.name AS role, collect(r.name) AS reaches_walk_through ORDER BY role"
+role     reaches_walk_through
+product  ['qa', 'product']
+qa       ['qa']
+
+The scratch store, home and ledger are in /tmp/edgewise-crew.99A2yH (delete it when done).

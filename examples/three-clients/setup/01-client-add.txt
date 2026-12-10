@@ -1,0 +1,12 @@
+client claude-code  Claude Code  slot 0  fb883314
+grant  <run>/vendor-run/home/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token
+region v2-crew@acab39e6a02f
+tools  find, walk, path, answer, why  until 2026-12-12 03:54 UTC
+client codex  Codex CLI  slot 1  bd28799d
+grant  <run>/vendor-run/home/grants/codex.codex-code.world-v2-seed-7-scale-1.token
+region codex-code@1b31331bc019
+tools  find, walk, path, answer, why  until 2026-12-12 03:54 UTC
+client gemini-cli  Gemini CLI  slot 2  e05219f3
+grant  <run>/vendor-run/home/grants/gemini-cli.gemini-billing.world-v2-seed-7-scale-1.token
+region gemini-billing@bf76c6924cec
+tools  find, walk, path, answer, why  until 2026-12-12 03:54 UTC

@@ -102,7 +102,7 @@ Use it with Edgewise
   mkdir -p data && mv ~/Downloads/demo-v2.rl data/demo-v2.rl
   edgewise demo
 
-With the file in data/, edgewise demo starts at once instead of building the world first. The first run still downloads the small search model (about 64 MB). Then open http://127.0.0.1:7470 and connect Claude Code to both links:
+With the file in data/, edgewise demo starts at once instead of building the world first. The first run still downloads the small search model (64 MiB). Then open http://127.0.0.1:7470 and connect Claude Code to both links:
   claude mcp add --transport http edgewise-scoped http://127.0.0.1:7470/mcp/scoped
   claude mcp add --transport http edgewise-open http://127.0.0.1:7470/mcp/open
 

@@ -84,9 +84,11 @@ For the demo:
 ```
 edgewise client add claude-code --display "Claude Code" --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --write --link
 edgewise client add claude      --display "Claude"      --scope scopes/v2/claude.toml      --store data/demo-v2.rl --write --link
-edgewise client add chatgpt     --display "ChatGPT"     --scope scopes/v2/chatgpt.toml     --store data/demo-v2.rl --write --link
-edgewise client add gemini      --display "Gemini"      --scope scopes/v2/gemini.toml      --store data/demo-v2.rl --write --link
+edgewise client add chatgpt     --display "ChatGPT"     --scope scopes/v2/product.toml     --store data/demo-v2.rl --write --link
+edgewise client add gemini      --display "Gemini"      --scope scopes/v2/contractor.toml  --store data/demo-v2.rl --write --link
 ```
+
+Until Dec 10 the ChatGPT and Gemini lines named scope files of their own, with the ids `chatgpt` and `gemini`. Those two files were removed: `scopes/v2/product.toml` and `scopes/v2/contractor.toml` hold the same rules (appendix B). A region id's digest leaves the scope's id out, so the digests in section 7.1 still hold; only the id before the @ is now `product` or `contractor`. The scopes two real clients, Codex CLI and Gemini CLI, ran on are `scopes/v2/exports-mobile.toml` and `scopes/v2/billing.toml` ([examples/three-clients/](../../examples/three-clients/)).
 
 Each AI gets its own link. On the client side, the forms the repo already uses:
 
@@ -109,7 +111,7 @@ None of these commands is run on Mani's own client configuration while building 
 
 | Place | What it shows | Source |
 |---|---|---|
-| Receipts (`audit.jsonl`) | `agent` from the identity URI `ratchet://claude-code/<fp>`, as today. New optional `client` field: the key the server already computes for question lanes (`client_of`: the declared client name and version, or else the User-Agent, at most 200 characters), only when it is not empty. | `Gate.receipt`, `client_of` |
+| Receipts (`audit.jsonl`) | `agent` from the identity URI `ratchet://claude-code/<fp>`, as today. New optional `client` field: the key the server already computes for question lanes (`client_of`: a digest of the client's `Mcp-Session-Id`, or else its declared name and version, or else its User-Agent, with a start mark after each initialize or discover, at most 200 characters), only when it is not empty. | `Gate.receipt`, `client_of` |
 | Note lines (protocol) | `by chatgpt`, plus ` (you)` for the reader's own notes and ` (shared)` for notes seen through a share | the note's `author`, stamped from the grant |
 | Ledger (`ledger.rl`) | `(:Walk {agent: "claude"})`, and for notes `(:Ref {label: "Note", author: "chatgpt"})` | section 3.5 |
 | UI | the display name and slot from `clients.json`; the agent name under it | `/api/clients` |
@@ -1224,7 +1226,7 @@ max_items_per_call    = 10
 ```
 
 ```toml
-# scopes/v2/chatgpt.toml
+# scopes/v2/product.toml holds these rules under the id "product" (this client's own file was removed on Dec 10)
 id = "chatgpt"
 description = "Decisions: the decisions made on tickets in Billing, Search and Accounts, the docs they cite and the decisions they replace. No people, no commits."
 
@@ -1255,7 +1257,7 @@ max_items_per_call    = 10
 ```
 
 ```toml
-# scopes/v2/gemini.toml
+# scopes/v2/contractor.toml holds these rules under the id "contractor" (this client's own file was removed on Dec 10)
 id = "gemini"
 description = "Help: the Help center's docs and nothing else."
 

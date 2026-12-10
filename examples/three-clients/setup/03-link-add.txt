@@ -1,0 +1,3 @@
+CLAUDE  http://127.0.0.1:7481/mcp/<secret>
+CODEX  http://127.0.0.1:7481/mcp/<secret>
+GEMINI  http://127.0.0.1:7481/mcp/<secret>

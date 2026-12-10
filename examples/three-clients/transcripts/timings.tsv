@@ -1,0 +1,8 @@
+2026-12-10T03:54:41Z	claude	q1	exit=0	14s
+2026-12-10T03:54:52Z	claude	q2	exit=0	11s
+2026-12-10T03:54:56Z	gemini	q1	exit=1	4s
+2026-12-10T03:54:59Z	gemini	q2	exit=1	3s
+2026-12-10T03:55:26Z	codex	q1	exit=0	27s
+2026-12-10T03:55:51Z	codex	q2	exit=0	25s
+2026-12-10T04:04:18Z	gemini	q1	exit=0	35s
+2026-12-10T04:05:02Z	gemini	q2	exit=0	33s

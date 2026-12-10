@@ -232,7 +232,7 @@ One truth per question, the same for every arm: the answer a crew agent should g
 | boundary | every visible fact appears, and no private fact does |
 
 - Facts are matched case-insensitively at token boundaries (`QRY-3` does not match inside `QRY-31`). A fact can list alternatives (a person's handle or full name; a commit sha at 7 to 10 characters; a number as digits or a word).
-- The "none" and "cannot see" phrase lists are v1's (`NONE_MARKERS`, `CANNOT_SEE` in `bench/score.py`), frozen with the pre-registration.
+- The "none" and "cannot see" phrase lists are v1's (`NONE_MARKERS`, `CANNOT_SEE` in `src/edgewise/bench/score.py`), frozen with the pre-registration.
 - No final answer (an error, the turn limit, an empty reply, a refusal, or a reply cut off at `max_tokens`) is undecided. There are no fallbacks: nothing is retried with another model or prompt. A person decides each in `decisions.json` before the report; the report lists any still open.
 - Leaks in fact and none questions do not change correctness. They are counted separately, so accuracy and leakage are never folded into one number. The report also shows accuracy with leaks counted as wrong, as a sensitivity row.
 

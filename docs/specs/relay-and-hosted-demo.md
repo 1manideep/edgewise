@@ -1,14 +1,14 @@
 # Relay and hosted demo
 
-Status: spec, Dec 2 2026. Built and tested on this machine. Nothing is deployed, and no cloud resource exists. Deploying needs Mani's OK first (DESIGN section 18).
+Status: spec of Dec 2 2026, kept for its design. The relay, the home base and the demo links are built and tested (section 10). The Cloud Run deploy this spec planned (sections 7 and 11) was not built: there is no `deploy/cloudrun.sh` and no Dockerfile. The hosted demo runs instead on one VM with Caddy in front, and `deploy/gcp/README.md` is its runbook. There, `edgewise relay serve --demo` serves the health check and each link's view at `/v/<link>/`, with `deploy/gcp/demo-links.toml` (links `open` and `scoped` on world v2). The public MCP links `/mcp/open` and `/mcp/scoped` are served by the live service, not by the relay. Any deploy needs Mani's OK first (DESIGN section 18).
 
 The relay pattern comes from Sieve, Manideep's earlier hackathon project: the person's own computer is the "home base", it connects out to a small cloud service, and that service forwards MCP requests and keeps nothing. Edgewise takes the design idea only. Every line of the relay here is new code written for Edgewise; no Sieve code is used.
 
 ## 1. What it is
 
-One Cloud Run service, two modes, one container image.
+One service, two modes. The plan was one Cloud Run service and one container image; the status line says what runs instead.
 
-- **Demo mode.** The invented demo world (`data/demo.rl`) is baked into the image. Each demo agent gets one public MCP link, `https://<service>/mcp/<agent>`, that walks the world under that agent's grant. Judges paste one URL into Claude or Gemini and are walking the graph. No install, no key on our side (the service calls no model), read-only, rate-limited.
+- **Demo mode.** The demo world ships with the service: the plan baked the invented world (`data/demo.rl`) into the image, and the VM serves world v2. Each demo agent gets one public MCP link, `https://<service>/mcp/<agent>`, that walks the world under that agent's grant. Judges paste one URL into Claude or Gemini and are walking the graph. No install, no key on our side (the service calls no model), read-only, rate-limited.
 - **Home mode.** A person's own data stays on their own computer. `edgewise relay connect` (the home base) holds the `.rl` file, opens one outbound WebSocket to the relay, and answers MCP requests that arrive through it. Each request is walked on the home base under the grant its link opens. Only the walk's answer goes back. The relay keeps no copy and logs no bodies.
 
 ```mermaid
@@ -20,7 +20,7 @@ flowchart LR
     CU[Cursor / VS Code]
   end
 
-  subgraph Run["Cloud Run: one service, max one instance"]
+  subgraph Run["Cloud Run, as planned: one service, max one instance"]
     GATE["Front gate<br/>method, size, rate limits<br/>no body logging"]
     DEMO["Demo links<br/>/mcp/&lt;agent&gt;"]
     RS["Relay<br/>/r/&lt;home&gt;/&lt;link&gt;"]
@@ -49,25 +49,25 @@ flowchart LR
 | # | Decision | Why |
 |---|---|---|
 | R1 | One service serves both modes. `edgewise relay serve --demo <manifest>` turns on the demo links; the relay routes are always on. | One deploy, one URL, one set of limits to reason about. |
-| R2 | **Max one instance.** | A walker session (from `begin`) lives in the memory of the process that opened it, and a home base's WebSocket lives on one instance. With more instances a `find` could land where its `begin` is unknown, and a request could land on an instance that does not hold the home base. Sieve solved the second with a shared mailbox (Firestore); Edgewise does not need the scale, so one instance with a high concurrency is the honest, simple choice. Section 8 says what changes past one instance. |
+| R2 | **Max one instance.** | A walker session (opened by the first `find` of a question) lives in the memory of the process that opened it, and a home base's WebSocket lives on one instance. With more instances a later call could land where its session is unknown, and a request could land on an instance that does not hold the home base. Sieve solved the second with a shared mailbox (Firestore); Edgewise does not need the scale, so one instance with a high concurrency is the honest, simple choice. Section 8 says what changes past one instance. |
 | R3 | The home base is a new command, `edgewise relay connect`, not `edgewise host`. | `edgewise host` publishes fixed, guessable link names (`/mcp/open`, `/mcp/scoped`) because it is a public demo on one machine. Relaying it would put those names on the internet in front of someone's own data. The home base serves only random link secrets. |
 | R4 | The home base opens no port. It drives the same `mcp_server.http_app` in process, so the link gate, Ratchet and the scope compiler run exactly as for `edgewise serve --http`. | Nothing on the person's machine listens for the internet, and the relay adds no second implementation of the tools to keep in step with the engine. |
-| R5 | A home base is identified by an Ed25519 key that never leaves its machine. The home id is `base32(sha256(public key))[:26]` (130 bits). It proves itself by signing the relay's fresh challenge together with the relay's host name. | The relay keeps no account table and still cannot be fooled: only the key holder can serve a home id. Binding the signature to the host name stops a malicious relay from passing another relay's challenge through and logging in there as the home base. |
-| R6 | A link is `https://<relay>/r/<home id>/<link secret>`. The secret is 43 random URL-safe characters (256 bits), shown once by `edgewise relay link add`. The home keeps only its sha256 (the existing `links.json`). The relay learns the hashes of the current links when the home base says hello, and holds them in memory while the socket is up. | Junk and stale links stop at the relay and never reach the person's machine; the relay still stores nothing. |
+| R5 | A home base is identified by an Ed25519 key that never leaves its machine. The home id is the first 26 characters of the lowercase base32 of `sha256("edgewise-relay-home/v1\n" + public key)` (130 bits). It proves itself by signing the relay's fresh challenge together with the relay's host name. | The relay keeps no account table and still cannot be fooled: only the key holder can serve a home id. Binding the signature to the host name stops a malicious relay from passing another relay's challenge through and logging in there as the home base. |
+| R6 | A link is `https://<relay>/r/<home id>/<link secret>`. The secret is 43 random URL-safe characters (256 bits), shown once by `edgewise relay link add`. The home keeps only its sha256, in `links.json` and in `<home>/relay/links.json`, which marks the links that may be used through a relay. A local link made with `edgewise link add` never reaches the relay. The relay learns the hashes of the links in both files when the home base says hello, and holds them in memory while the socket is up. | Junk and stale links stop at the relay and never reach the person's machine; the relay still stores nothing. |
 | R7 | The relay forwards the link secret itself to the home base, which checks it again with its own `links.json` on every request. | The relay sees the secret in the URL anyway (it terminates TLS), so hiding it from the home base buys nothing. The second check makes revocation immediate even if the relay is stale or hostile. |
-| R8 | No MCP stream stays open. `GET` (the 2025-11-25 event stream) gets `405`, on demo links too. The server is built with `subscriptions=False`, so at 2026-07-28 `server/discover` reports `listChanged: false` and `subscriptions/listen` is refused at once with `-32601`. | Nothing in Edgewise changes while a client is connected, so there is nothing to push. An open stream would hold a Cloud Run concurrency slot, bill the instance as busy, and hold one of the home base's 16 in-flight slots. Before this, a listen from Claude Code was held 25 s and then cut with `504`; `edgewise host` still leaves a `GET` stream open forever. MCP allows both refusals. |
-| R9 | Behind Cloud Run the client address for rate limits is the rightmost `X-Forwarded-For` entry (`--trusted-proxies 1`). Locally it is the socket address. | Behind Google's front end every socket address is the front end's, so a socket-keyed limit would be one budget for the whole world. A client can prepend any `X-Forwarded-For` it likes, but not the entry Google appends. Confirm on the first deploy (section 11). |
+| R8 | No MCP stream stays open. `GET` (the 2025-11-25 event stream) gets `405`, on demo links too. The server is built with `subscriptions=False`, so at 2026-07-28 `server/discover` reports `listChanged: false` and `subscriptions/listen` is refused at once with `-32601`. | Nothing in Edgewise changes while a client is connected, so there is nothing to push. An open stream would hold a Cloud Run concurrency slot, bill the instance as busy, and hold one of the home base's 16 in-flight slots. Before this, a listen from Claude Code was held 25 s and then cut with `504`. `edgewise host` refuses a `GET` with `405` the same way. MCP allows both refusals. |
+| R9 | Behind Cloud Run, or Caddy on the VM, the client address for rate limits is the rightmost `X-Forwarded-For` entry (`--trusted-proxies 1`). Locally it is the socket address. | Behind Google's front end every socket address is the front end's, so a socket-keyed limit would be one budget for the whole world. A client can prepend any `X-Forwarded-For` it likes, but not the entry Google appends. Confirm on the first deploy (section 11). |
 | R10 | The front gate answers only to the service's own names: the public names given with `--public-host` (which home bases also sign) and the loopback names. Any other `Host`, or none, gets an empty `421`, and a request from another site's page that could change something gets `403`; only `/health` answers any `Host`, and says nothing. Inside the process the demo's MCP app is called with `Host` set to `127.0.0.1`. It sends no CORS headers. | Every Edgewise server has the same Host guard (red team, Dec 2), so none answers a name it was not given: a page that points its own name at a server's address reads nothing. Without CORS, a web page cannot make a visitor's browser call a link and read the answer. A deploy must pass the service's URL as `--public-host` (section 7.1). |
 
 ## 3. Demo mode
 
-- `deploy/demo-links.toml` names each public link and the scope it opens. Today it lists `owner` (scopes/open.toml), `no-people` and `project-only`. When the region scopes land from the engine work (`qa`, `product`, `contractor`), each becomes one line here and one link; nothing else changes.
+- `deploy/demo-links.toml` names each public link and the scope it opens, for the invented world of `data/demo.rl`: `owner` (scopes/open.toml), `no-people` and `project-only`. The tests use it. The VM deploy uses `deploy/gcp/demo-links.toml` instead: `open` (scopes/v2/claude.toml) and `scoped` (a region scope), on world v2.
 - At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (30 days, renewed at every start, because an instance kept warm for judging can live for weeks) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
 - The store is opened read-only from a read-only directory in the image. A test opens it from a directory with no write permission.
 - There is no owner's view. Every demo link is public, so a view of the whole store would show every link's walks to anyone (red team, Dec 2). `/` redirects to the first link's view, and every UI path outside `/v/<link>/` is the same 404 as an unknown link; `edgewise host` does the same. A judge watches the walks in a link's view. Receipts never hold question text (DESIGN section 8).
-- A demo link that would show a node the store fences off is refused at start, and the service does not start (`hosted.check_public`, red team, Dec 2). The fence is read from the store's own stored regions: each rule's exclude, walked. So a manifest of world v1's scopes cannot serve world v2's private project; `edgewise host` checks its links the same way, and on a world v2 store uses `scopes/v2`.
+- A demo link that would show a node the store fences off is refused at start, and the service does not start (`hosted.check_public`, red team, Dec 2). The fence is read from the store itself: the owner's private lines and each stored region's exclude, walked. So a manifest of world v1's scopes cannot serve world v2's private project; `edgewise host` checks its links the same way, and on a world v2 store uses `scopes/v2`.
 - Each demo link has a view of the UI at `/v/<link>/`, answered as that link's grant, with the store named "Shared view": only the nodes, edges, labels, relationship types and properties inside it, no totals of what was left out, only its own agent, walks and receipts (numbered among themselves), no bench, and the same 404 for an id outside the grant as for one that does not exist. Those pages send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, since the link is in the URL.
-- The embedding model is downloaded at image build time into `EDGEWISE_MODEL_CACHE`, so a cold start never touches the network.
+- On the VM, the release step caches the embedding model on disk (`EDGEWISE_MODEL_CACHE`), and the services run with `HF_HUB_OFFLINE=1`, so a start never touches the network. The plan downloaded it at image build time instead.
 
 ## 4. Home mode
 
@@ -91,8 +91,8 @@ All frames are JSON text. `v` is the protocol version, 1.
 |---|---|---|
 | relay | `challenge` | `v`, `nonce` (32 random bytes, base64url) |
 | home | `hello` | `v`, `key` (Ed25519 public key, base64url), `sig` over `edgewise-relay/v1\n<nonce>\n<relay host>`, `links` (sha256 hex of each link secret, at most 256), `agent` (`edgewise/<version>`) |
-| relay | `welcome` | `v`, `home` (the home id), `limits` (body, response, timeout, in flight) |
-| home | `links` | `hashes`: the full current set, sent whenever `links.json` changes |
+| relay | `welcome` | `v`, `home` (the home id), `limits` (body, response, timeout, in flight, calls per link per minute) |
+| home | `links` | `hashes`: the full current set, sent whenever either file changes |
 | relay | `req` | `id`, `link` (the secret), `headers` (only `content-type`, `accept`, `user-agent` (printable ASCII) and `mcp-*` headers, at most 32, each value at most 1024 characters), `body` (UTF-8 text) |
 | home | `res` | `id`, `status`, `headers` (only `content-type` and `mcp-*` headers, same caps), `body` |
 
@@ -142,14 +142,14 @@ sequenceDiagram
 
 ### 4.5 Reconnect
 
-The home base retries with full-jitter exponential backoff: a random wait up to 0.5 s, doubling to a 30 s cap, and the doubling resets after a connection has stayed up 60 s. Cloud Run ends any request, a WebSocket included, at the service timeout (set to 60 minutes), so a reconnect every hour is normal and costs one round trip. Requests that arrive while the home base is away get the offline `503`; nothing is queued for later, because a queued question would be content stored on the relay.
+The home base retries with full-jitter exponential backoff: a random wait up to 0.5 s, doubling to a 30 s cap, and the doubling resets after a connection has stayed up 60 s. On Cloud Run, as planned, the service timeout (60 minutes) would end any request, a WebSocket included, so a reconnect every hour would be normal and cost one round trip. Requests that arrive while the home base is away get the offline `503`; nothing is queued for later, because a queued question would be content stored on the relay.
 
 ## 5. What the relay holds and logs
 
 - **In memory only, gone on restart:** the connected home ids, each one's link hashes, the requests in flight (their bodies only while in transit), and rate counters keyed by client address and by link hash.
 - **On disk:** nothing. The demo Home in `/tmp` holds the demo grants and receipts for the invented world only.
-- **Logged:** one JSON line per event with a fixed allow-list of fields: event name, HTTP status, milliseconds, the route kind (`demo`, `relay`, `connect`), a close code, and a home reference (the first 10 hex of sha256 of the home id). Never a body, a question, a link secret, a link hash, a home id, a URL path or a client address. Uvicorn's access log is off, and the `httpx` and `mcp` loggers are held at WARNING, because both log full URLs at INFO and a URL carries a link secret. A test runs a full walk and checks that neither the question nor the secret appears in any log record.
-- **Cloud Run's own request log** records each URL, and the URL carries the secret. The deploy script adds a log exclusion for `/r/` and `/mcp/` paths, as Sieve's relay did for its links.
+- **Logged:** one JSON line per event with a fixed allow-list of fields: event name, HTTP status, milliseconds, the route kind (`demo`, `relay`, `connect`), a close code, a home reference (the first 10 hex of sha256 of the home id), and, when a home base connects, how many link hashes it sent. Never a body, a question, a link secret, a link hash, a home id, a URL path or a client address. Uvicorn's access log is off, and the `httpx` and `mcp` loggers are held at WARNING, because both log full URLs at INFO and a URL carries a link secret. A test runs a full walk and checks that neither the question nor the secret appears in any log record.
+- **Cloud Run's own request log**, in the plan, would record each URL, and the URL carries the secret, so the deploy script was to add a log exclusion for `/r/` and `/mcp/` paths, as Sieve's relay did for its links. On the VM the relay's home-base hub is turned off (`--allow-home none-disabled` in `deploy/gcp/vm/edgewise.service.tmpl`), so no `/r/` link is served there.
 - **In transit:** content passes through the relay in the clear inside TLS. It is never written down, but an operator who changes the code could read it. Section 6 says what that means.
 
 ## 6. Threat model
@@ -170,13 +170,15 @@ The relay is a forwarder with limits. The guarantees about what an agent may see
 **A stolen link.**
 - The holder gets exactly that link's grant: its region, its budgets, until the person revokes the link or the grant expires. Nothing else.
 - It works only while the home base is connected.
-- Revocation is immediate at the home base and within about a second at the relay (`edgewise relay link revoke <prefix>`, or `edgewise grant revoke`, which ends every link for that grant).
+- Revocation is immediate at the home base. `edgewise relay link revoke <prefix>` also drops the link at the relay within about a second. `edgewise grant revoke` stops every link for that grant at the home base.
 
 **A stolen home key** (`<home>/relay/home.key`, mode 600). The thief can connect as the home base, receive the requests meant for it (and so their questions) and answer them falsely. The thief still cannot read the `.rl` file. `edgewise relay pair --rotate` makes a new key and a new home id.
 
 **Not addressed.** Timing and traffic analysis (how many requests, how large; what `find`'s time says about nodes outside a region is measured in regions-and-protocol-v2 section 9); prompt injection inside an agent's own region (the grant is the blast radius, DESIGN section 8); a compromised home computer; denial of service beyond the limits above (Cloud Run's own front end absorbs volume, max instances caps the bill).
 
 ## 7. Cloud Run
+
+This section is the Cloud Run plan. It was not built; the status line says what runs instead.
 
 ### 7.1 Settings (`deploy/cloudrun.sh`, written and never run)
 
@@ -195,7 +197,7 @@ The relay is a forwarder with limits. The guarantees about what an agent may see
 
 ### 7.2 Cold start
 
-A cold start is the container start, Python imports, issuing the demo grants and loading the embedding model, which happens on the first `find`. Measured on this laptop (M2), in process, with the model cached: in section 7.4. On Cloud Run expect a few seconds more for the image pull of a cold instance; startup CPU boost helps. MCP clients time a tool call out after tens of seconds or more, so a cold start is a slow first call, not a failure. During judging, `--min-instances 1` removes it.
+A cold start is the container start, Python imports, issuing the demo grants and loading the embedding model, which happens on the first `find`. The Dec 2 timings of it are gone (section 7.4). On Cloud Run expect a few seconds more for the image pull of a cold instance; startup CPU boost helps. MCP clients time a tool call out after tens of seconds or more, so a cold start is a slow first call, not a failure. During judging, `--min-instances 1` removes it.
 
 ### 7.3 Cost (list prices as written in Cloud Run's pricing, tier 1 regions; check the pricing page before deploying)
 
@@ -203,23 +205,12 @@ A cold start is the container start, Python imports, issuing the demo grants and
 - **Demo mode, min instances 0:** a tool call takes well under a second, so even 10,000 judge calls a month are a few thousand vCPU-seconds, inside the free tier. Cost: about zero.
 - **Demo mode, min instances 1:** an idle instance is billed at about $0.0000025 per vCPU-second and $0.0000025 per GiB-second, about $0.43 a day for 1 vCPU and 1 GiB. A week of judging is about $3.
 - **Home mode:** an open WebSocket is a request in flight, so while any home base is connected the instance is billed as busy: about $0.095 an hour, $2.30 a day. The free tier covers about 50 such hours a month. A home base connected all month is about $50 to $70. For the hackathon, connect a home base when it is being used; a relay that stays up for months should move to instance-based billing or a small VM.
-- **The demo UI's live view** (`/api/events`) is a server-sent event stream. A browser tab left open holds a request, so the instance is billed as busy while any tab is open, as with a home base. The relay allows at most 50 open at once (`503` past that), counting a link's own view (`/v/<link>/api/events`) the same way, and ends each after 15 minutes; the browser reconnects by itself.
+- **A link's live view** (`/v/<link>/api/events`) is a server-sent event stream. A browser tab left open holds a request, so the instance is billed as busy while any tab is open, as with a home base. The relay allows at most 50 open at once (`503` past that), and ends each after 15 minutes; the browser reconnects by itself.
 - Max instances 1 means the bill cannot run away under load; the service gets slower instead.
 
 ### 7.4 Measured here
 
-On this laptop (M2, 16 GB), the embedding model already cached, loopback only. Cloud Run adds the network, TLS and, on a cold instance, the image pull.
-
-| What | Time |
-|---|---|
-| `edgewise relay serve --demo` from process start to `/health` answering | 0.8 to 1.1 s |
-| First `find` after start (loads the embedding model) | 0.38 to 0.47 s |
-| A warm `find` on a demo link, in process | about 23 ms |
-| `find` over HTTP on a demo link, median and p90 | 11.2 ms, 13.6 ms |
-| `find` through the relay to a home base, median and p90 | 13.1 ms, 15.0 ms |
-| Refused `subscriptions/listen`, relay and demo | under 2 s in the tests, one round trip |
-
-The relay hop costs about 2 ms here. Over the internet the home base's own connection to the relay adds one round trip per request.
+The timings this section held (start to `/health`, the first and a warm `find`, `find` over HTTP and through the relay, on an M2 laptop) were measured on Dec 2, and their output was not committed, so they are gone. The tests time one thing: a refused `subscriptions/listen` answers in under 2 s, on relay and demo links (`tests/test_relay_e2e.py`). Over the internet the home base's own connection to the relay adds one round trip per request.
 
 ## 8. Past one instance
 
@@ -233,17 +224,16 @@ src/edgewise/relay/
   protocol.py     frames, the home key, the signed hello, home ids, limits
   limits.py       sliding-window limiter, client address behind a trusted proxy
   logs.py         allow-listed JSON event logging; quiets httpx and mcp
-  service.py      the Cloud Run app: front gate, demo links, relay routes, home hub
+  service.py      the relay's app: front gate, demo links, relay routes, home hub
   demo.py         demo links from a manifest, grants issued at start
   home.py         the home base: in-process MCP app, WebSocket client, link sync, reconnect
   cli.py          edgewise relay serve | pair | link add/list/revoke | connect
 deploy/
-  Dockerfile
-  cloudrun.sh
-  demo-links.toml
+  demo-links.toml   the invented world's links, for the tests
+  gcp/              the VM deploy (README.md is the runbook)
 ```
 
-Existing modules are used through their current interfaces only: `mcp_server.http_app` and `mcp_server.Links`, `grants.grant_for_store` and `Home`, `ui_api.build_app`. The one change outside the new package is a line in `cli.py` that adds the `relay` command group.
+Existing modules are used through their interfaces: `mcp_server.http_app` and `mcp_server.Links`, `grants.grant_for_store` and `Home`, `ui_api.build_app`, and `hosts.HostGuard` for the front gate. Outside the new package, `cli.py` adds the `relay` command group and `mcp_server` builds its server with `subscriptions=False` (R8).
 
 ## 10. Tests
 
@@ -251,13 +241,13 @@ All local: a real relay on a local port the system hands out (the test helper bi
 
 | Test | What it proves |
 |---|---|
-| walk through the relay | `initialize`, `tools/list`, `begin`, `find`, `answer`, `end` under `no-people`: no Person node ever comes back |
+| walk through the relay | `initialize`, `tools/list`, two `find` calls that join one question, a `walk` to a Person that is refused, and `answer` that ends the question, under `no-people`: no Person node ever comes back |
 | home base offline | `503` with the plain message; after the home base connects, the same link works |
 | bad secret | `404`; the home base never sees the request |
 | revoked link | refused at the home base on the very next request, then at the relay after the sync |
 | oversized request | `413`; the home base never sees it |
 | rate limit | `429` per link and per address, with `Retry-After` |
-| timeout and backpressure | a slow home base gives `504`; more than 16 in flight gives `503` |
+| timeout and backpressure | a slow home base gives `504`; past the in-flight cap (16 by default, 2 in the test) the next request gets `503` |
 | reconnect | the relay restarts on the same port; the home base comes back by itself and the link works again |
 | replaced | a second home base with the same key takes over; the first stops |
 | hello | bad signature, wrong host in the signature, late hello: each closed with its code |
@@ -268,6 +258,8 @@ All local: a real relay on a local port the system hands out (the test helper bi
 | nameless clients | two clients that send no client name, only different `User-Agent` headers, keep their own questions and budgets through the relay, as on a direct link; the home base's app sees `host`, `content-type`, `accept` and `user-agent` and never a cookie, authorization, referer, origin, `From` or client address |
 
 ## 11. Verify on the first deploy
+
+This checklist was for the Cloud Run deploy, which was not built. The VM deploy's checks are in `deploy/gcp/README.md`.
 
 - The rightmost `X-Forwarded-For` entry is the client address on Cloud Run (R9). If not, the per-address limit falls back to the per-link limit and the deploy script's `--trusted-proxies` changes.
 - The log exclusion filter keeps `/r/` and `/mcp/` URLs out of `_Default`.

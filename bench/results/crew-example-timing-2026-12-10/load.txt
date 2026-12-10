@@ -1,0 +1,6 @@
+run1 before:  06:35:01 up  1:15,  2 users,  load average: 18.63, 12.76, 9.50
+run1 after:  06:35:48 up  1:16,  2 users,  load average: 12.82, 12.06, 9.42
+run2 before:  06:35:48 up  1:16,  2 users,  load average: 12.82, 12.06, 9.42
+run2 after:  06:36:34 up  1:16,  2 users,  load average: 8.45, 11.01, 9.20
+run3 before:  06:36:34 up  1:16,  2 users,  load average: 8.45, 11.01, 9.20
+run3 after:  06:37:20 up  1:17,  2 users,  load average: 6.87, 10.21, 9.01

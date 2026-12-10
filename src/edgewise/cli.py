@@ -2063,6 +2063,12 @@ def demo(
     ] = None,
     port: Annotated[int, typer.Option(help="The one port: the UI and both MCP links.")] = 7470,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open a browser.")] = True,
+    download: Annotated[
+        bool,
+        typer.Option(
+            "--download", help="World v2 only: fetch the prebuilt store (47 MB) instead of building it here."
+        ),
+    ] = False,
     home: HomeOpt = None,
 ) -> None:
     """One command, one world, one port: the world's store (built on first use), two demo agents with
@@ -2090,6 +2096,12 @@ def demo(
             _demo_file_missing(e)
         except (EmbedderUnavailable, StoreError, SchemaError, OSError) as e:
             _fail(str(e))
+    if download and not the_world.built:
+        _say(f"Downloading applies to world v2 only; world {world} ships with the package.")
+    elif download and not path.is_file():
+        from .demo.download import fetch_world
+
+        fetch_world(path, _say)
     if not path.is_file():
         _say(
             f"World {world} is not built here yet. Building it once, at {path}: every text is embedded on "

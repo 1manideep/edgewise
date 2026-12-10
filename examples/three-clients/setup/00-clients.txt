@@ -1,0 +1,14 @@
+# Where each client's version comes from, copied from the run's own files. Paths are replaced as in the
+# other files here: <run> is the run's scratch folder and <npm-global> the machine's global npm prefix.
+
+# 1. The run's commands/env.sh, which run-all.sh sourced, names the two clients and the version noted when
+#    each was installed:
+export CODEX=<run>/codex-cli/node_modules/.bin/codex   # @openai/codex 0.174.0, installed into a temp prefix
+export GEMINI=<npm-global>/bin/gemini               # @google/gemini-cli 0.68.0 (Homebrew npm global)
+
+# 2. `codex doctor`, run with that same Codex before the run (its first line and its version line):
+Codex Doctor v0.174.0 · macos-aarch64
+      version                  0.174.0
+
+# 3. Claude Code prints its own version in each transcript's init line ("claude_code_version"); see
+#    transcripts/claude-q1.jsonl. No Gemini CLI output in this run prints its version.

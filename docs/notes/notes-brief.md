@@ -6,7 +6,7 @@ holding these notes. Nothing pushed or deployed; no Claude call, no cloud comman
 
 ## What the example runs did (bench arm P)
 
-The recorded runs the site plays (`pilot-dev-5-notes`, arm P, `bench/arm_attached.PreBriefedArm`):
+The recorded runs the site plays (`pilot-dev-5-notes`, arm P, `PreBriefedArm` in `src/edgewise/bench/arm_attached.py`):
 
 - `prebrief.brief_once(ew, question)` asks Edgewise's `brief` for the question, as a question of its own,
   on the crew grant (crew region, path memory off), and `render` turns it into the tool's text.

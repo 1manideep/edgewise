@@ -1,0 +1,24 @@
+   2.08s  Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into ~/.cache/edgewise/fastembed. This happens once; later runs use the copy on disk.
+   4.54s  Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]Fetching 5 files:  20%|██        | 1/5 [00:00<00:00,  6.30it/s]Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00,  5.41it/s]Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00,  5.45it/s]
+   4.98s    model ready in 3s
+   4.98s  Downloading world v2, prebuilt, from the release demo-data-v2 (47 MB).
+   5.02s    12 of 47 MB
+   5.06s    23 of 47 MB
+   5.10s    35 of 47 MB
+   5.14s    checking the graph against the digest the repository records...
+   6.52s  Downloaded world v2 in 2s: data/demo-v2.rl, 47 MB. From now on it starts at once.
+  15.07s  Two demo agents walked 6 questions in 6s (first run only).
+  17.57s  Stored the regions of 7 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+  20.33s  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:41591  (Ctrl+C to stop)
+  20.33s    UI           http://127.0.0.1:41591/
+  20.33s    MCP, open    http://127.0.0.1:41591/mcp/open
+  20.33s    MCP, scoped  http://127.0.0.1:41591/mcp/scoped
+  20.33s    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:41591/mcp/scoped
+  20.33s                 claude mcp add --transport http edgewise-open http://127.0.0.1:41591/mcp/open
+  20.33s    Other worlds: edgewise demo --world v1
+  20.46s  [12/10/26 07:15:01] INFO     StreamableHTTP       streamable_http_manager.py:162
+  20.46s                               session manager
+  20.46s                               started
+  20.56s                      INFO     StreamableHTTP       streamable_http_manager.py:166
+  20.56s                               session manager
+  20.56s                               shutting down

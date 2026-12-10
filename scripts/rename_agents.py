@@ -392,8 +392,11 @@ PROTECTED = (
     "src/edgewise/ui_static/*",
     "scopes/v2/claude.toml",
     "scopes/v2/claude-code.toml",
+    # These two are in the tree the rename ran on (its test replays it); they were removed on Dec 10.
     "scopes/v2/chatgpt.toml",
     "scopes/v2/gemini.toml",
+    # A recorded run of three real clients, whose agents are named for the clients they are.
+    "examples/three-clients/*",
     "scripts/rename_agents*",
     "tests/test_rename_agents*",
 )

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "edgewise": {
+      "type": "http",
+      "url": "http://127.0.0.1:7481/mcp/${EW_CLAUDE_SECRET}"
+    },
+    "edgewise-brief": {
+      "type": "http",
+      "url": "http://127.0.0.1:7482/mcp/${EW_CLAUDE_SECRET}"
+    }
+  }
+}

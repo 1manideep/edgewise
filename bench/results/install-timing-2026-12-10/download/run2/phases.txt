@@ -1,0 +1,5 @@
+venv                 0.1 s   uv venv --python 3.13
+install              3.4 s   uv pip install -e .
+demo to banner       18.2 s   edgewise demo --download (model, store, checks, seeding, regions)
+total to banner      21.6 s
+git status --porcelain: empty

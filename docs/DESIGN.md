@@ -4,6 +4,8 @@ Least-privilege context for AI agents, on Relate. An agent reaches data by walki
 
 This document is the build spec. Read it with `docs/PLAN.md` (the schedule and the measurement). Where they disagree, this document wins; say so in the commit that fixes `PLAN.md`.
 
+Its main text is the plan from before the build, kept as it was; each "As built" note says what changed. Two changes reach across sections. Protocol v2 (Dec 2) replaced the eight tools of sections 9 and 10 with five: `find`, `walk`, `path`, `answer` and `why` ([the v2 spec](specs/regions-and-protocol-v2.md#10-protocol-v2-five-tools)). And `edgewise demo` now runs world v2, the bench's 3,949-node world, by default. Where this document and the code disagree, the code wins.
+
 Hackathon: Relate by Neo4j, deadline Fri Dec 11, 2026, 6:00 PM PST. We submit Thu Dec 10.
 
 ---
@@ -15,7 +17,7 @@ Hackathon: Relate by Neo4j, deadline Fri Dec 11, 2026, 6:00 PM PST. We submit Th
 2. An MCP server with the same tools over stdio (Claude Code, Claude Desktop) and streamable HTTP (Claude apps by URL, other clients).
 3. Ratchet on every call: scoped, expiring, narrow-only grants and a hash-chained audit log.
 4. A status UI: the graph, the agents, their grants, live walks with their paths, and receipts.
-5. A rigorous, rerunnable bench that shows the claim (section 12) on public made-up data and, counts only, on a copy of Mani's Pawl board.
+5. A rerunnable bench that tests the claim (section 12) on public made-up data and, counts only, on a copy of Mani's Pawl board.
 6. A judge can clone the repo, run one command, and explore the graph with no keys and no accounts.
 
 **Non-goals (for the hackathon)**
@@ -133,7 +135,7 @@ Edgewise/
     DESIGN.md
 ```
 
-`src/edgewise/ui_static/` is the built UI; the Python package serves it, so `pip install edgewise` is enough to run the UI.
+`src/edgewise/ui_static/` is the built UI; the Python package serves it, so installing the package (`pip install -e .` in a clone) is enough to run the UI.
 
 ---
 
@@ -308,7 +310,7 @@ token = Broker(secret=store_secret).issue(
 - `store_secret` is 32 random bytes per store, kept in `.edgewise/secret` (git-ignored, mode 600). Never logged.
 - Grants are narrow-only: `attenuate()` may shorten the expiry or narrow the tools; to widen, issue a new grant. `RatchetNotNarrowing` maps to a plain error message.
 - Revocation: an `InMemoryRevocationStore` backed by `.edgewise/revoked.json`; `edgewise grant revoke` adds the token id.
-- A grant is serialized with `serialize_token` into `.edgewise/grants/<agent>.<scope>.<store>.token`. The MCP stdio server reads one grant from `EDGEWISE_GRANT` (a path). The HTTP server maps an unguessable link secret to a grant, like Sieve's connector links (`/mcp/<secret>`; only a hash of the secret is stored).
+- A grant is serialized with `serialize_token` into `.edgewise/grants/<agent>.<scope>.<store>.token`. The MCP stdio server reads one grant file, given with `--grant <path>`. The HTTP server maps an unguessable link secret to a grant, like Sieve's connector links (`/mcp/<secret>`; only a hash of the secret is stored).
 
 **Authorizing every call**
 ```python
@@ -328,7 +330,7 @@ decision = broker.authorize(
 - The tool caveat also lists `answer` (section 10 has it; the example above missed it).
 - Secrets are per store: `.edgewise/secrets/<store_id>`. A grant for another store fails with `INVALID_SIGNATURE`.
 - Revocations live in `.edgewise/revoked.json`, read on every check, so `edgewise grant revoke` stops a server that is already running.
-- Revocations and links (`links.json`) are security state, so every change to them is a read-modify-write under an exclusive `flock` on a lock file beside them, written whole to a fresh temporary file (`mkstemp`), flushed (`F_FULLFSYNC` on macOS), renamed over the old file, and followed by a flush of the folder (`durable.py`, Dec 2). Eight processes revoking 120 grants at once lose none, and a reader never sees half a file; before, two processes at once corrupted the file or lost revokes that had reported success.
+- Revocations and links (`links.json`) are security state, so every change to them is a read-modify-write under an exclusive `flock` on a lock file beside them, written whole to a fresh temporary file (`mkstemp`), flushed (`F_FULLFSYNC` on macOS), renamed over the old file, and followed by a flush of the folder (`durable.py`, Dec 2). Eight processes making 120 revokes at once (80 tokens and 40 roots, `tests/test_durable.py`) lose none, and a reader never sees half a file; before, two processes at once corrupted the file or lost revokes that had reported success.
 - A file in `grants/` that does not load (a v1 token, another version, cut off, not text) is never taken for a grant and never deleted: `list_grants` skips it and reports it once on stderr, one line with its path and reason, and `edgewise grant list` lists it. One stale token no longer stops `edgewise demo`.
 - The human in the token defaults to `owner` (`--human` to change it), so nothing personal is written by default.
 - A grant file is a claim until it is checked against its signed token (red team, Dec 2). `verify_grant` runs the gate's own checks on the file: the signature under this home's store key, the binding to an agent this home holds, and the file's store, scope, digest and region against the signed caveats. Every path that takes a grant file calls it before it trusts a field: `export`, `serve`, `link add`, a link's view and MCP route, the demo's saved grants, and the readers a share is offered to. `grant_status` says `invalid` for a file that fails, and `grant list` lists it with the reason. Before this, a narrow grant with the open scope pasted in and its signature zeroed exported the open region (`tests/test_forged_grants.py`).
@@ -391,11 +393,11 @@ flowchart TD
 
 **Not silent, but needing the owner.** A writer that stops between writing a line and moving the head (a crash, a kill) leaves `entry N came after the signed head`. A log from before heads existed has none. `edgewise audit seal` prints what is wrong and, after a yes, signs the log as it stands. It refuses to sign over a log that lost or changed entries a head already signed.
 
-**Cost.** About 0.6 ms more per append (the head's write and fsync): 0.8 ms in all on this Mac. Verify of 500 entries takes 8 ms.
+**Cost.** Each append also writes the head and flushes it to disk. The timings taken on Dec 2 were not logged, so none is given here.
 
 ### 8.2 Hidden characters (as built Dec 2)
 
-Graph text can carry characters a screen shows as nothing but a model still reads: zero-width spaces and joiners, bidi controls that reorder what is shown, the tag block (U+E0000 to U+E0FFF) that spells whole hidden sentences, variation selectors and control codes. `edgewise.visible` holds them as one written-out table (every non-white-space control, every format character and every default-ignorable code point of Unicode 15.1), shared byte for byte with the explorer's `visible.ts`, since Python and Node ship different Unicode versions.
+Graph text can carry characters a screen shows as nothing but a model still reads: zero-width spaces and joiners, bidi controls that reorder what is shown, the tag block (U+E0000 to U+E007F) that spells whole hidden sentences, variation selectors and control codes. `edgewise.visible` holds them as one written-out table (every non-white-space control, every format character and every default-ignorable code point of Unicode 15.1), shared byte for byte with the explorer's `visible.ts`, since Python and Node ship different Unicode versions.
 
 - **Titles and values:** render drops them, before it folds white space.
 - **Ids** (which an agent copies back): render escapes them instead, `|` as `\|` and the rest as `\uXXXX`, so a line keeps its shape and nothing hides in it.
@@ -406,6 +408,8 @@ None of the bench worlds holds such a character, so the goldens, the bench trans
 ---
 
 ## 9. The walker: library API
+
+This section is the v1 design. Protocol v2 (Dec 2) has five tools, `find`, `walk`, `path`, `answer` and `why`, and no `begin` or `end` (`TOOLS` in `src/edgewise/grants.py`); [the v2 spec](specs/regions-and-protocol-v2.md#10-protocol-v2-five-tools) has them.
 
 All public functions live on `Edgewise` (`walker.py`), created per store and grant.
 
@@ -473,6 +477,8 @@ Every tool response includes `budget` and `session_id`.
 
 ## 10. The MCP server
 
+The tool table and the server instructions below are v1, as in section 9; [the v2 spec](specs/regions-and-protocol-v2.md#10-protocol-v2-five-tools) has the five v2 tools.
+
 `edgewise serve --store data/demo.rl --grant <path>` (stdio) and `edgewise serve --http --port 7480` (streamable HTTP, links per grant). Same tools on both, generated from the same pydantic models.
 
 **Tools**
@@ -498,7 +504,7 @@ Every tool response includes `budget` and `session_id`.
 - A Relate connection works only on the thread that opened it. Each grant's walker lives on its own worker thread, and every tool call is handed to it.
 - HTTP: `edgewise link add --grant <file>` prints a link `http://host:7480/mcp/<secret>` once; `.edgewise/links.json` keeps only its sha256. A request to an unknown or removed link gets a plain 404 before MCP sees it; removing a link takes effect on the next request. The server is stateless JSON (`stateless_http`, `json_response`); sessions live in the walker, keyed by `session_id`. Every HTTP surface sits behind one Host guard (`hosts.py`, Dec 2): the loopback names always pass, a public name only when given with `--allowed-host` (the relay: `--public-host`); any other `Host`, or none, or two, gets an empty 421 before anything runs, and a request from another site's page that could change something gets 403. A page that points its own name at 127.0.0.1 (DNS rebinding) reads nothing. Walkers are closed when the server shuts down.
 - `answer`: every cited id must have come back in the same session. The provenance is the smallest set of walked edges that joins the cited nodes (each cited node joined to the earlier ones by a shortest path over the session's walked edges, in path order; a node reached only by `find` stands alone). Answers are kept in `.edgewise/answers/<answer_id>.json` (mode 600).
-- `why`: only for the same agent, scope and store (anything else is "Unknown answer id"). Another agent's answer id gets the same sentence a little later than an id no answer has (0.175 against 0.156 ms, red team, Dec 2). Answer ids are 64 random bits and an agent is shown only its own, so it has no other agent's id to time; left as is. It checks every edge again (it still exists, and the scope still allows it in one direction or the other) and every node's visibility, and says how many parts no longer hold.
+- `why`: only for the same agent, scope and store (anything else is "Unknown answer id"). Another agent's answer id gets the same sentence a little later than an id no answer has (red team, Dec 2; the timing was not logged). Answer ids are 64 random bits and an agent is shown only its own, so it has no other agent's id to time; left as is. It checks every edge again (it still exists, and the scope still allows it in one direction or the other) and every node's visibility, and says how many parts no longer hold.
 
 **Claude Code setup** (README): `claude mcp add edgewise -- edgewise serve --store data/demo.rl --grant .edgewise/grants/demo.open.demo-seed-7.token`. Claude apps: the hosted demo URL (section 14).
 
@@ -526,7 +532,7 @@ A read-only web app served by `edgewise ui --store data/demo.rl` at `http://loca
 - A link's view names the store "Shared view" (`LINK_STORE_NAME`), never the name the owner gave it, which can say what the link was kept from.
 - Session ids are short because agents read and repeat them, so two grants' sessions can share one. Steps and answers are matched by agent, scope and session, so each link's view shows only its own work, and the owner's view lists the two sessions apart.
 
-**As built (Dec 6), the API side.** `ui_api.py` reads the graph once at startup and derives sessions, walks and answers from the home's audit log and `answers/` folder, so walks made by any MCP server sharing the home appear live (`/api/events` polls the log every half second and streams each new receipt). Two endpoints beyond the list above: `GET /api/nodes/<id>?scope=` (a node's visible properties, the names of the hidden ones, and its edges marked in or out of the scope), and `/api/graph` marks every node and edge `in_scope` instead of dropping them, so the UI can fade what a scope cannot see. Grants appear with the first 8 characters of their token id only. `edgewise demo` with no command creates two demo agents (`demo`: open; `demo-scoped`: no-people) on first run, walks five public questions by hand with them (one person step is refused under no-people), and serves the UI. The front end is built by a separate agent from this section.
+**As built (Dec 6), the API side.** `ui_api.py` reads the graph once at startup and derives sessions, walks and answers from the home's audit log and `answers/` folder, so walks made by any MCP server sharing the home appear live (`/api/events` polls the log every half second and streams each new receipt). Two endpoints beyond the list above: `GET /api/nodes/<id>?scope=` (a node's visible properties, the names of the hidden ones, and its edges marked in or out of the scope), and `/api/graph` marks every node and edge `in_scope` instead of dropping them, so the UI can fade what a scope cannot see. Grants appear with the first 8 characters of their token id only. `edgewise demo --world v1` creates two demo agents (`demo`: open; `demo-scoped`: no-people) on first run, walks five public questions by hand with them (one person step is refused under no-people), and serves the UI. Plain `edgewise demo` now does the same on world v2, where `demo` reads under `bench/v2/scope-open.toml` and `demo-scoped` under `bench/v2/scope-crew.toml` (`src/edgewise/demo/worlds.py`). The front end is built by a separate agent from this section.
 
 **UI rules**
 - Plain, short copy. No em dashes or en dashes anywhere in the UI or docs.
@@ -541,7 +547,7 @@ A read-only web app served by `edgewise ui --store data/demo.rl` at `http://loca
 The method is public and committed before any result (section 12.5). Results come from logs only.
 
 ### 12.1 Datasets
-1. **Public workspace** (`data/demo.rl`): generated by `edgewise demo generate --seed 7`. About 3 projects, 120 tickets, 40 decisions, 12 people (humans and agents), 30 docs, 80 commits, with realistic structure: blocking chains, duplicates, decisions linked to tickets and people, docs referenced by tickets. Every name and fact is invented; keep a `NAMES.md` listing the invented names and check none is a real company or a real person's full name.
+1. **Public workspace** (`data/demo.rl`): generated by `edgewise demo generate --seed 7`. About 3 projects, 120 tickets, 40 decisions, 12 people (humans and agents), 30 docs, 80 commits, with this structure: blocking chains, duplicates, decisions linked to tickets and people, docs referenced by tickets. Every name and fact is invented; keep a `NAMES.md` listing the invented names and check none is a real company or a real person's full name.
 2. **Real workspace** (counts only): a read-only copy of Mani's Pawl board, imported into a store **outside the repo** (`~/.edgewise-private/pawl.rl`). Nothing from it is ever committed: not the store, not the questions, not the transcripts. Only the counts in the results tables.
 
 **As built (Dec 3).**
@@ -565,7 +571,7 @@ Same model, same system prompt, same questions, same temperature (0), one sessio
 - **C. Edgewise, scoped:** the Edgewise tools, `scopes/no-people.toml` on the public bench; on the real bench, a scope Mani picks.
 
 ### 12.4 Providers
-`bench/providers.py` has two adapters with the same interface (messages in, tool calls out, token counts reported):
+`src/edgewise/bench/providers.py` has two adapters with the same interface (messages in, tool calls out, token counts reported):
 - `anthropic` (default): model from `BENCH_MODEL`, default `claude-sonnet-5-5`; key from `ANTHROPIC_API_KEY`.
 - `gemini`: model from `BENCH_MODEL`; key from `GEMINI_API_KEY`.
 The exact model id goes into every run manifest. Judges bring their own key (hackathon rule); no key is ever committed. When implementing the Anthropic adapter, follow the current Claude API docs for tool use and token counting.
@@ -597,7 +603,7 @@ The real-bench questions on Pawl wait on the board's owner, so a simulation answ
 - Out-of-grant items are counted by id against the private project, for every arm; the runner and scorer take a pluggable arm and a set of private ids for this.
 
 ### 12.6 Output
-`bench/results/<set-id>/`: `manifest.json` (commit, model, provider, date, runs, scope ids), `runs/<run-id>/transcript.jsonl`, `metrics.json`, `summary.json`, `report.md`. The README block is generated from `summary.json` by `edgewise bench report --update-readme`; no hand-typed numbers anywhere.
+`bench/results/<set-id>/`: `manifest.json` (commit, model, provider, date, runs, scope ids), `runs/<run-id>/transcript.jsonl`, `metrics.json`, `summary.json`, `report.md`. The bench block is generated from `summary.json` by `edgewise bench report --update-readme`, with no hand-typed numbers; it now goes into `docs/history.md`, not the README.
 
 ---
 
@@ -609,21 +615,21 @@ edgewise import pawl --out ~/.edgewise-private/pawl.rl  # read-only, needs PAWL_
 edgewise import markdown <folder> --out <store>
 edgewise import json <file> --out <store>
 edgewise agent add <name>                               # new identity
-edgewise grant issue --agent <name> --scope scopes/open.toml --ttl 8h
+edgewise grant issue --agent <name> --scope scopes/open.toml --store <store> --ttl 8h
 edgewise grant revoke <token-id>
 edgewise export --grant <file|agent> <out.rl>           # one grant's region as its own store (spec section 8)
 edgewise serve [--http --port 7480] --store <store> --grant <path>
 edgewise ui --store <store>
 edgewise audit verify [--checkpoint N:HASH]            # chain, signed head and sealed answers
 edgewise audit seal [--yes]                             # sign a log from before heads, or after a crash
-edgewise bench run --arms A,B,C --runs 3 --set <id> [--provider anthropic|gemini]
+edgewise bench run --arms A,B,C --runs 3 --set <id> [--provider anthropic]
 edgewise bench report --set <id> [--update-readme]
-edgewise demo                                            # one command for judges: opens the UI on data/demo.rl with a demo agent and grant
+edgewise demo                                            # one command for judges: builds world v2 on first use and serves the UI with two demo agents (--world v1: data/demo.rl)
 ```
 
 `edgewise demo` must work on a fresh clone with only `pip install -e .` (or `uv run edgewise demo`), no keys, no network after install.
 
-**As built (Dec 6 and 8).** The embedding model downloads once on first use (about 64 MB, into `~/.cache/edgewise/fastembed` or `$EDGEWISE_MODEL_CACHE`), then loads in offline mode. If it cannot load, `find` answers from keywords only and `next_hop` ranks by keyword overlap, and both say so in their message (decision (a) of Dec 1). A fresh clone on this Mac, following only the README with an empty model cache: `pip install -e .` 10 s, model download about 3 s, `edgewise demo` serving the UI with five seeded walks about 9 s later, audit chain intact.
+**As built (Dec 6 and 8).** The embedding model downloads once on first use (64 MiB, into `~/.cache/edgewise/fastembed` or `$EDGEWISE_MODEL_CACHE`), then loads in offline mode. If it cannot load, `find` answers from keywords only and `next_hop` ranks by keyword overlap, and both say so in their message (decision (a) of Dec 1). Logged first runs from a fresh clone, phase by phase, are in `docs/judge-path.md` and under `bench/results/install-timing-2026-12-05`, `-12-09` and `-12-10`.
 
 **As built (Dec 2, pinned model).** The model is pinned to one commit of `Qdrant/bge-small-en-v1.5-onnx-Q` (`aa8f8b06`), with the weights' sha256 checked when they download and their size on every load, so a new upload to that repo never changes a store's vectors and a cut-off file never loads. A cached model loads from its commit folder with no network call; `HF_HUB_OFFLINE` is no longer set for the whole process (it stayed set for the rest of the process and every process it started). A model that will not load is still reported plainly, and `find` falls back to keywords.
 
@@ -663,7 +669,7 @@ Sections, in this order:
 - Security tests: an agent-supplied `scope` argument is ignored; a token issued for another store or scope is denied; an expired or revoked token is denied; editing any audit line makes `audit verify` fail; agent text containing Cypher is treated as plain text.
 - Bench tests: the scorer on fixed transcripts; the report generator on a fixed summary.
 - A fresh-clone test before submission: clone into an empty folder on another Mac, follow only the README, record every step that needed anything not written down, and fix the README.
-- No CI: GitHub Actions is not used on this repository; lint, types and tests run locally (`ruff check src tests && mypy && pytest`).
+- No CI: GitHub Actions is not used on this repository. In its place, `bash scripts/check.sh` runs lint, format, strict types, the lock file and the fast tests (`pytest -m "not slow"`); the full suite is `pytest`, and its slow tier holds `tests/test_readme_transcripts.py`, which reruns the README's commands and compares their output.
 
 ---
 
@@ -687,7 +693,7 @@ Sections, in this order:
 ## 18. Working rules for any agent on this repo
 
 **Git**
-- The repo is `~/Downloads/Edgewise`. Work on `dev`; `main` is only for finished, tested work. Never force-push.
+- Work on a branch; `main` is only for finished, tested work. Never force-push.
 - Every commit is authored by Manideep Pendyala only. Never mention Claude, Anthropic, AI, an assistant, a model or a session in a commit message, branch name or pull request, and never add `Co-Authored-By` or any attribution line.
 - Small commits with plain messages that say what changed and why.
 

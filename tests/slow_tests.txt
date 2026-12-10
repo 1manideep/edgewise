@@ -119,6 +119,9 @@ tests/test_clients.py::test_slots_fill_in_order_and_a_fifth_client_has_none  # 0
 tests/test_clients.py::test_bad_clients_are_refused_before_anything_is_made  # 1.0 s
 tests/test_clients.py::test_an_empty_or_damaged_clients_file  # 0.2 s in the fast tier run
 tests/test_clients.py::test_grant_issue_write_adds_remember_and_says_so  # 0.3 s
+tests/test_clients.py::test_the_three_client_scopes_compute_the_regions_the_run_recorded  # 1.0 s to set up the run_regions fixture it shares, in the fast tier run
+tests/test_clients.py::test_who_sees_the_blockers_of_qry_49_is_what_the_run_recorded  # 1.0 s to set up the run_regions fixture it shares, in the fast tier run
+tests/test_clients.py::test_the_three_client_regions_overlap_only_where_a_blocks_link_crosses  # 1.0 s to set up the run_regions fixture it shares, in the fast tier run
 tests/test_connect_join_exact.py::test_join_answers_exactly_as_the_full_searches_did  # 7.2 s
 tests/test_connect_join_exact.py::test_a_stopped_search_is_the_full_search_cut_where_it_stops  # 11.3 s
 tests/test_connect_life.py::test_importing_the_engine_never_imports_lifecycle  # 0.4 s
@@ -196,6 +199,7 @@ tests/test_demo.py::test_store_mirror_and_json_round_trip  # 0.4 s in the fast t
 tests/test_demo.py::test_committed_store_and_mirror_are_seed_7  # 0.2 s in the fast tier run
 tests/test_demo.py::test_every_question_can_be_walked_by_hand  # 13.7 s
 tests/test_demo.py::test_scoped_arm_sees_all_but_the_hidden  # 13.1 s
+tests/test_demo_download.py  # 10.3 s; 4.3 s to set up the asset fixture it shares
 tests/test_dh_answer_text.py  # 0.8 s
 tests/test_durable.py::test_revokes_from_eight_processes_at_once_all_stick_and_the_file_always_parses  # 2.9 s
 tests/test_durable.py::test_links_added_and_removed_by_eight_processes_at_once_all_stick  # 7.8 s
@@ -544,6 +548,7 @@ tests/test_ratchet_measure_counted.py::test_drift_is_counted_by_tool_and_kept_ap
 tests/test_ratchet_property.py::test_the_ratchet_only_narrows_and_keeps_every_walk  # 74.2 s
 tests/test_ratchet_property.py::test_a_route_is_the_first_of_all_shortest_paths  # 63.6 s, run alone
 tests/test_ratchet_property.py::test_the_strategies_reach_every_kind_of_call  # 5.3 s
+tests/test_readme_transcripts.py::test_the_block_matches_a_fresh_run  # 114.6 s, all 14 cases: their module fixture builds world v2 with the demo, then runs the docs' commands and run.sh
 tests/test_realdata_openalex.py::test_a_window_over_ten_thousand_is_halved  # 1.2 s
 tests/test_region.py::test_a_region_is_written_once_and_the_same_on_every_build  # 0.5 s in the fast tier run
 tests/test_region.py::test_a_missing_or_edited_region_refuses_to_serve  # 0.3 s in the fast tier run

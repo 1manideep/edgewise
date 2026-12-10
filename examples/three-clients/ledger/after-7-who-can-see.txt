@@ -1,0 +1,36 @@
+=== Ticket:QRY-49
+Ticket:QRY-49 is seen by 6 regions.
+claude-code@af1dd51c2eda (grants: none), depth 1:
+  no scope file or grant has this rule
+claude@7a1b4d3bd36e (grants: none), depth 1:
+  no scope file or grant has this rule
+codex-code@1b31331bc019 (grants: codex (active)), depth 1:
+  Project:QRY <-IN_PROJECT- Ticket:QRY-49
+gemini-billing@bf76c6924cec (grants: gemini-cli (active)), depth 2:
+  Project:TLY <-IN_PROJECT- Ticket:TLY-7 -BLOCKS-> Ticket:QRY-49
+v2-crew@acab39e6a02f (grants: claude-code (active)), depth 1:
+  Project:QRY <-IN_PROJECT- Ticket:QRY-49
+v2-open@b76e7a643162 (grants: none): every Ticket.
+=== Ticket:QRY-112
+Ticket:QRY-112 is seen by 5 regions.
+claude-code@af1dd51c2eda (grants: none), depth 1:
+  no scope file or grant has this rule
+claude@7a1b4d3bd36e (grants: none), depth 1:
+  no scope file or grant has this rule
+codex-code@1b31331bc019 (grants: codex (active)), depth 1:
+  Project:QRY <-IN_PROJECT- Ticket:QRY-112
+v2-crew@acab39e6a02f (grants: claude-code (active)), depth 1:
+  Project:QRY <-IN_PROJECT- Ticket:QRY-112
+v2-open@b76e7a643162 (grants: none): every Ticket.
+=== Ticket:TLY-7
+Ticket:TLY-7 is seen by 4 regions.
+claude@7a1b4d3bd36e (grants: none), depth 1:
+  no scope file or grant has this rule
+gemini-billing@bf76c6924cec (grants: gemini-cli (active)), depth 1:
+  Project:TLY <-IN_PROJECT- Ticket:TLY-7
+v2-crew@acab39e6a02f (grants: claude-code (active)), depth 1:
+  Project:TLY <-IN_PROJECT- Ticket:TLY-7
+v2-open@b76e7a643162 (grants: none): every Ticket.
+=== Ticket:LDR-13
+Ticket:LDR-13 is seen by 1 region.
+v2-open@b76e7a643162 (grants: none): every Ticket.
