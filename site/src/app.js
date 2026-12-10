@@ -4910,7 +4910,7 @@ function briefChatHtml(ask) {
     <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>${esc(briefLabel(ask))}</b> <span class="lb-when">${esc(when)}</span></span></p>${miss}
     <div class="msg-body lb-body">${s.items.length ? briefItemsHtml(s, 'lb-items') : ''}${empty}</div>
     ${briefChainsHtml(s, 'Links')}
-    <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b class="zero">${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> in Relate</span><span>from the shared region</span></p>
+    <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b${c.private ? '' : ' class="zero"'}>${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> in Relate</span><span>from the shared region</span></p>
     ${briefRawHtml(s)}
     <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Scoped against open in Compare</a></p>
     ${briefRanHtml(d, 'scoped', true)}`;
