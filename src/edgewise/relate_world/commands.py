@@ -1,23 +1,36 @@
 """``edgewise world``: fetch, build, leak-check and time the relate world.
 
-    edgewise world relate-fetch     clone and pin relatedb/relate, read its issues, pull requests and
-                                    labels with unauthenticated public calls, write the snapshot
-    edgewise world relate           build data/relate-repo.rl offline from the snapshot
+    edgewise world relate-fetch     put the recorded graph in .relate-snapshot, checked against the
+                                    committed manifest's graph_digest (--live: clone and API instead)
+    edgewise world relate           build data/relate-repo.rl offline, from the recorded graph if it
+                                    is there, else from the snapshot
     edgewise world relate-leaks     every tool under every role grant, against the planted items
     edgewise world relate-timing    open times, and find, walk and path latency
 
-Only ``relate-fetch`` uses the network, and only when something is missing: a rerun with the clone,
-the pinned commit and every API page in place makes no request at all.
+The snapshot the committed store was built from is not kept. The graph it gave is, as a release asset
+whose SHA-256 is the manifest's graph_digest. ``relate-fetch`` downloads it, or copies it from a local
+file with ``--from``, and keeps it only if the digest matches. ``relate`` builds the store from it and
+checks the counts, digest and regions equal the manifest's, which it leaves as it is.
+
+``relate-fetch --live`` clones relatedb/relate at the manifest's commit and reads its issues, pull
+requests and labels with unauthenticated public calls, cut at the commit's date. GitHub's API cannot
+give back label changes and edits made after that date, so a live fetch does not rebuild the recorded
+graph. Only ``relate-fetch`` uses the network, and only when something is missing: a rerun with the
+graph, or the clone, the pinned commit and every API page, in place makes no request at all.
 """
 
 from __future__ import annotations
 
 import json
 import tempfile
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
+
+if TYPE_CHECKING:
+    from .build import RegionCheck
 
 RAW_DIR = Path(".relate-snapshot")
 
@@ -33,58 +46,101 @@ def register(world_app: typer.Typer) -> None:
     @world_app.command("relate-fetch")
     def fetch_command(
         raw: Annotated[
-            Path, typer.Option(help="Folder for the clone and the API pages (git-ignored).")
+            Path,
+            typer.Option(help="Folder for the recorded graph, or the clone and API pages (git-ignored)."),
         ] = RAW_DIR,
-        sha: Annotated[str | None, typer.Option(help="Pin this commit instead of the kept pin.")] = None,
-        max_calls: Annotated[int, typer.Option(help="Stop after this many API calls in all.")] = 30,
-        reserve: Annotated[int, typer.Option(help="Never spend the address's last calls.")] = 5,
-        snapshot: Annotated[Path, typer.Option(help="The snapshot to write.")] = b.SNAPSHOT_FILE,
+        source: Annotated[
+            Path | None,
+            typer.Option(
+                "--from", help="Copy the recorded graph from this local file instead of downloading it."
+            ),
+        ] = None,
+        manifest: Annotated[
+            Path, typer.Option(help="The manifest whose graph_digest the recorded graph must have.")
+        ] = b.MANIFEST_FILE,
+        live: Annotated[
+            bool,
+            typer.Option(
+                "--live",
+                help="Clone the repository and read its issues and pull requests from the public API, "
+                "cut at the pinned commit's date. Edits and label changes made since cannot be undone, "
+                "so this does not give the recorded graph.",
+            ),
+        ] = False,
+        sha: Annotated[
+            str | None, typer.Option(help="With --live: pin this commit (default: the manifest's).")
+        ] = None,
+        max_calls: Annotated[
+            int, typer.Option(help="With --live: stop after this many API calls in all.")
+        ] = 30,
+        reserve: Annotated[int, typer.Option(help="With --live: never spend the address's last calls.")] = 5,
+        snapshot: Annotated[Path, typer.Option(help="With --live: the snapshot to write.")] = b.SNAPSHOT_FILE,
     ) -> None:
-        """Fetch relatedb/relate with public reads only and write the pseudonymous snapshot."""
-        from . import fetch
-        from . import snapshot as snap_mod
+        """Put the recorded graph in the raw folder, checked against the manifest (--live: fetch anew)."""
+        from . import recorded
 
-        clone_dir = raw / "repo"
-        pinned: str | None = None
-        try:
-            if sha is None and (raw / "pin.json").is_file():
-                pinned = str(snap_mod.read_pin(raw)["sha"])
-            if pinned is not None and (clone_dir / ".git").is_dir() and _has_commit(clone_dir, pinned):
-                typer.echo(f"clone: {clone_dir} already holds the pinned commit {pinned[:12]}")
-            else:
-                pinned = fetch.clone(fetch.REPO, clone_dir, sha=sha or pinned)
-                snap_mod.write_pin(raw, fetch.REPO, pinned)
-                typer.echo(f"clone: {clone_dir} pinned at {pinned[:12]}")
-            got = fetch.Fetcher(fetch.REPO, raw, max_calls=max_calls, reserve=reserve).run()
-            summary = fetch.api_summary(raw)
-            typer.echo(f"api: {summary['calls']} calls in all, items {got}, finished {summary['fetched_at']}")
-            made = snap_mod.make(raw)
-        except (fetch.FetchError, snap_mod.SnapshotError) as e:
-            _fail(str(e))
-        snapshot.parent.mkdir(parents=True, exist_ok=True)
-        snapshot.write_text(snap_mod.dumps(made), encoding="utf-8")
-        typer.echo(
-            f"{snapshot}: {len(made.commits):,} commits, {len(made.items):,} issues and pull requests, "
-            f"{len(made.docs):,} documents, {len(made.people)} people (pseudonyms)"
-        )
+        if not live:
+            if sha is not None:
+                _fail("--sha needs --live: the recorded graph has one pin, the manifest's")
+            dest = raw / recorded.GRAPH_NAME
+            try:
+                digest = recorded.expected_digest(manifest)
+                if source is None and not (dest.is_file() and recorded.sha256_of(dest) == digest):
+                    typer.echo(f"downloading {recorded.GRAPH_URL}")
+                done = recorded.get(dest, digest, source=source)
+            except recorded.RecordedGraphError as e:
+                _fail(str(e))
+            typer.echo(f"{dest}: {done}, SHA-256 sha256:{digest} as {manifest} records")
+            return
+        if source is not None:
+            _fail("--from and --live do not go together")
+        _fetch_live(raw, sha, max_calls, reserve, snapshot, manifest)
 
     @world_app.command("relate")
     def relate_command(
-        snapshot: Annotated[Path, typer.Option(help="The snapshot to build from.")] = b.SNAPSHOT_FILE,
+        snapshot: Annotated[
+            Path | None,
+            typer.Option(
+                help="Build from this snapshot. Default: the recorded graph in --raw if relate-fetch put it "
+                "there, else the snapshot .relate-snapshot/snapshot.json."
+            ),
+        ] = None,
+        graph: Annotated[Path | None, typer.Option(help="Build from this recorded graph file.")] = None,
         out: Annotated[Path, typer.Option(help="The .rl store to create.")] = b.STORE_FILE,
         scopes: Annotated[Path, typer.Option(help="The role grants' scope files.")] = b.SCOPES_DIR,
-        manifest: Annotated[Path, typer.Option(help="Where to write the manifest.")] = b.MANIFEST_FILE,
+        manifest: Annotated[
+            Path,
+            typer.Option(
+                help="From a snapshot: where to write the manifest. From the recorded graph: the manifest "
+                "the build must equal, left as it is."
+            ),
+        ] = b.MANIFEST_FILE,
+        raw: Annotated[Path, typer.Option(help="Where relate-fetch put the recorded graph.")] = RAW_DIR,
         overwrite: Annotated[
             bool, typer.Option("--overwrite", help="Replace the store if it exists.")
         ] = False,
     ) -> None:
-        """Build data/relate-repo.rl offline from the snapshot, with each role grant's region."""
+        """Build data/relate-repo.rl offline from the recorded graph or a snapshot, with the regions."""
+        from . import recorded
         from . import snapshot as snap_mod
 
+        if snapshot is not None and graph is not None:
+            _fail("give --snapshot or --graph, not both")
+        if snapshot is None and graph is None:
+            fetched = raw / recorded.GRAPH_NAME
+            if fetched.is_file():
+                graph = fetched
+            else:
+                snapshot = b.SNAPSHOT_FILE
         if out.exists():
             if not overwrite:
                 _fail(f"{out} exists; pass --overwrite to replace it")
             out.unlink()
+        if graph is not None:
+            _build_from_graph(graph, out, scopes, manifest)
+            return
+        assert snapshot is not None
+        typer.echo(f"building from the snapshot {snapshot}")
         try:
             snap = snap_mod.load(snapshot)
             built = b.build(snap, out, scopes_dir=scopes, log=typer.echo)
@@ -92,18 +148,7 @@ def register(world_app: typer.Typer) -> None:
             _fail(str(e))
         body = b.manifest(built)
         b.write_manifest(body, manifest)
-        c = body["counts"]
-        typer.echo(
-            f"{out}: {c['total_nodes']:,} nodes ({c['labels']} labels), {c['total_relationships']:,} "
-            f"relationships ({c['relationship_types']} types), {built.size_bytes / 1e6:.1f} MB"
-        )
-        for check in built.regions:
-            typer.echo(
-                f"  {check.role}: region {check.region_id}, {check.members:,} members, "
-                f"{len(check.planted)} planted items as designed "
-                f"({check.careless_planted} without its exclude)"
-            )
-        typer.echo("  " + ", ".join(f"{k} {v:.1f} s" for k, v in built.seconds.items()))
+        _report(out, body["counts"], built.size_bytes, built.regions, built.seconds)
         typer.echo(f"manifest: {manifest}")
 
     @world_app.command("relate-leaks")
@@ -249,6 +294,86 @@ def register(world_app: typer.Typer) -> None:
         if out is not None:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+
+
+def _fetch_live(
+    raw: Path, sha: str | None, max_calls: int, reserve: int, snapshot: Path, manifest: Path
+) -> None:
+    """Clone and pin the repository, read the API pages, and write the snapshot cut at the pin's date."""
+    from . import fetch
+    from . import snapshot as snap_mod
+
+    clone_dir = raw / "repo"
+    try:
+        if sha is None:
+            sha = str(json.loads(manifest.read_text(encoding="utf-8"))["source"]["sha"])
+        pinned = str(snap_mod.read_pin(raw)["sha"]) if (raw / "pin.json").is_file() else None
+        if pinned == sha and (clone_dir / ".git").is_dir() and _has_commit(clone_dir, sha):
+            typer.echo(f"clone: {clone_dir} already holds the pinned commit {sha[:12]}")
+        else:
+            pinned = fetch.clone(fetch.REPO, clone_dir, sha=sha)
+            snap_mod.write_pin(raw, fetch.REPO, pinned)
+            typer.echo(f"clone: {clone_dir} pinned at {pinned[:12]}")
+        got = fetch.Fetcher(fetch.REPO, raw, max_calls=max_calls, reserve=reserve).run()
+        summary = fetch.api_summary(raw)
+        typer.echo(f"api: {summary['calls']} calls in all, items {got}, finished {summary['fetched_at']}")
+        as_of = snap_mod.commit_time(clone_dir, pinned)
+        made = snap_mod.make(raw, as_of=as_of)
+    except (fetch.FetchError, snap_mod.SnapshotError, OSError, ValueError, KeyError) as e:
+        _fail(str(e))
+    snapshot.parent.mkdir(parents=True, exist_ok=True)
+    snapshot.write_text(snap_mod.dumps(made), encoding="utf-8")
+    typer.echo(
+        f"{snapshot}: {len(made.commits):,} commits, {len(made.items):,} issues and pull requests "
+        f"as of {as_of}, {len(made.docs):,} documents, {len(made.people)} people (pseudonyms)"
+    )
+
+
+def _build_from_graph(graph: Path, out: Path, scopes: Path, manifest: Path) -> None:
+    """Build from the recorded graph and check the store against the manifest, which stays as it is."""
+    from . import build as b
+    from . import recorded
+
+    typer.echo(f"building from the recorded graph {graph}")
+    try:
+        body = json.loads(manifest.read_text(encoding="utf-8"))
+        sha = str(body["source"]["sha"])
+        data = recorded.load(graph, recorded.expected_digest(manifest))
+        built = b.build_from_graph(data, out, sha=sha, scopes_dir=scopes, log=typer.echo)
+    except (OSError, ValueError, KeyError, recorded.RecordedGraphError, b.BuildError) as e:
+        _fail(str(e))
+    counts = b.counts(data)
+    _report(out, counts, built.size_bytes, built.regions, built.seconds)
+    wrong = recorded.differences(body, counts, built.digest)
+    regions = b.region_records(built.regions)
+    if body.get("regions") != regions:
+        wrong.append(f"regions {regions}, the manifest records {body.get('regions')}")
+    if wrong:
+        _fail(f"{out} does not match {manifest}: " + "; ".join(wrong))
+    typer.echo(
+        f"matches {manifest}: {counts['total_nodes']:,} nodes, {counts['total_relationships']:,} "
+        f"relationships, {built.digest}, every region as recorded (the manifest is left as it is)"
+    )
+
+
+def _report(
+    out: Path,
+    c: Mapping[str, Any],
+    size_bytes: int,
+    regions: Iterable[RegionCheck],
+    seconds: Mapping[str, float],
+) -> None:
+    typer.echo(
+        f"{out}: {c['total_nodes']:,} nodes ({c['labels']} labels), {c['total_relationships']:,} "
+        f"relationships ({c['relationship_types']} types), {size_bytes / 1e6:.1f} MB"
+    )
+    for check in regions:
+        typer.echo(
+            f"  {check.role}: region {check.region_id}, {check.members:,} members, "
+            f"{len(check.planted)} planted items as designed "
+            f"({check.careless_planted} without its exclude)"
+        )
+    typer.echo("  " + ", ".join(f"{k} {v:.1f} s" for k, v in seconds.items()))
 
 
 def _has_commit(clone_dir: Path, sha: str) -> bool:

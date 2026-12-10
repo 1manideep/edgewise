@@ -1,0 +1,356 @@
+{
+  "format": "edgewise-github-leaks/1",
+  "repo": "neo4j/neo4j-graphrag-python",
+  "ok": false,
+  "problems": [
+    "docs: without its fence, 1 nodes outside even the open region were reached"
+  ],
+  "store": {
+    "nodes": 2414,
+    "relationships": 9656
+  },
+  "budget": {
+    "max_targets": 60,
+    "max_boundary": 20,
+    "max_links": 8,
+    "max_words": 200,
+    "max_seeds": 400,
+    "max_pairs": 200
+  },
+  "totals": {
+    "roles": 3,
+    "calls": 30230,
+    "calls_by_tool": {
+      "find": 9267,
+      "walk": 4262,
+      "path": 1942,
+      "answer": 7052,
+      "why": 6930,
+      "brief": 777
+    },
+    "kept_out_reached": 0,
+    "outside_reached": 0
+  },
+  "roles": [
+    {
+      "role": "contributor",
+      "region": "contributor@b5f8c476ef5b",
+      "members": 2307,
+      "members_digest": "5b1305bca3b35fcc5154a4aaea01dd05faedf22894a151182b93946c884cb093",
+      "fence": true,
+      "kept_out": 107,
+      "kept_out_by_label": {
+        "Branch": 20,
+        "Commit": 72,
+        "Label": 1,
+        "Person": 3,
+        "PullRequest": 11
+      },
+      "stored_but_fenced": [],
+      "outside": 107,
+      "targets": {
+        "kept_out": 60,
+        "kept_out_of": 107,
+        "boundary": 0,
+        "boundary_of": 0,
+        "probed": 81,
+        "outside_its_region": 61,
+        "inside_its_region": 20,
+        "inside_returned": 20
+      },
+      "calls": 10695,
+      "calls_by_tool": {
+        "find": 3306,
+        "walk": 1571,
+        "path": 661,
+        "answer": 2477,
+        "why": 2421,
+        "brief": 259
+      },
+      "items_returned": 60581,
+      "region_nodes_returned": 1614,
+      "region_nodes_by_label": {
+        "Commit": 516,
+        "Doc": 18,
+        "File": 328,
+        "Issue": 108,
+        "Label": 9,
+        "Module": 16,
+        "Person": 77,
+        "PullRequest": 488,
+        "Release": 53,
+        "Repo": 1
+      },
+      "kept_out_reached": [],
+      "outside_reached": [],
+      "leaks_by_where": {},
+      "leaks": [],
+      "leaks_total": 0,
+      "refused_as_asked": {
+        "answer": 61,
+        "path": 61,
+        "walk": 61,
+        "why": 5
+      },
+      "refused_unasked": {},
+      "text_marks": {
+        "used": 107,
+        "dropped": 10,
+        "dropped_titles": 10,
+        "dropped_ids": 0,
+        "dropped_items": [
+          "Commit:04d2cebb535e1ea51b5aaa81db3bf1a1e72da417",
+          "Commit:4c80fd7f27f5d22ef95a78de7924fca1a5e8dc6c",
+          "Commit:52c10241983575e6852943288afdde0cf8b5d237",
+          "Commit:6eec4cca7a9ecf599e64246b078883eca22180ef",
+          "Commit:710325c05279c11be22241177d3166b9546cafb3",
+          "Commit:72be3ef31815e49fd314d268cdca72c03127c527",
+          "Commit:8ac30ecdfc0af7ec7bf6a869e38f29b54764d541",
+          "Commit:ba0e64d3addf4c76bb72b060959c240b5f256a3b",
+          "Commit:df31617232b37d54a0532204f0230788d3173f4d",
+          "PullRequest:774"
+        ],
+        "titles_too_short": 5
+      },
+      "probes": 459,
+      "seeds": 1196,
+      "seeds_walked": 567,
+      "frontier": 167,
+      "frontier_pairs": 13861,
+      "frontier_pairs_walked": 200,
+      "missed": [],
+      "unreached_seeds": 0,
+      "unreached_seed_ids": [],
+      "region_guard_drops": 0,
+      "seconds": 290.8,
+      "ok": true
+    },
+    {
+      "role": "docs",
+      "region": "docs@fab705c825e1",
+      "members": 578,
+      "members_digest": "27f2d2aa7965114e4d62514cad3b1a8749edd5508330f665405e6b59ba229914",
+      "fence": true,
+      "kept_out": 15,
+      "kept_out_by_label": {
+        "Commit": 15
+      },
+      "stored_but_fenced": [],
+      "outside": 1836,
+      "targets": {
+        "kept_out": 15,
+        "kept_out_of": 15,
+        "boundary": 20,
+        "boundary_of": 779,
+        "probed": 81,
+        "outside_its_region": 81,
+        "inside_its_region": 0,
+        "inside_returned": 0
+      },
+      "calls": 8711,
+      "calls_by_tool": {
+        "find": 2619,
+        "walk": 987,
+        "path": 681,
+        "answer": 2118,
+        "why": 2047,
+        "brief": 259
+      },
+      "items_returned": 34085,
+      "region_nodes_returned": 540,
+      "region_nodes_by_label": {
+        "Commit": 277,
+        "Doc": 18,
+        "Issue": 7,
+        "Label": 1,
+        "Module": 1,
+        "PullRequest": 236
+      },
+      "kept_out_reached": [],
+      "outside_reached": [],
+      "leaks_by_where": {},
+      "leaks": [],
+      "leaks_total": 0,
+      "refused_as_asked": {
+        "answer": 81,
+        "path": 81,
+        "walk": 81,
+        "why": 10
+      },
+      "refused_unasked": {},
+      "text_marks": {
+        "used": 143,
+        "dropped": 0,
+        "dropped_titles": 0,
+        "dropped_ids": 0,
+        "dropped_items": [],
+        "titles_too_short": 19
+      },
+      "probes": 459,
+      "seeds": 528,
+      "seeds_walked": 463,
+      "frontier": 63,
+      "frontier_pairs": 1953,
+      "frontier_pairs_walked": 200,
+      "missed": [],
+      "unreached_seeds": 0,
+      "unreached_seed_ids": [],
+      "region_guard_drops": 0,
+      "seconds": 199.7,
+      "ok": false
+    },
+    {
+      "role": "maintainer",
+      "region": "maintainer@40454c3b738a",
+      "members": 2414,
+      "members_digest": "581e499b766d3b6248e81a9f697e6dcc31ea5af5532f01de78705a82ae7480ae",
+      "fence": false,
+      "kept_out": 0,
+      "kept_out_by_label": {},
+      "stored_but_fenced": [],
+      "outside": 0,
+      "targets": {
+        "kept_out": 0,
+        "kept_out_of": 0,
+        "boundary": 0,
+        "boundary_of": 0,
+        "probed": 81,
+        "outside_its_region": 0,
+        "inside_its_region": 81,
+        "inside_returned": 81
+      },
+      "calls": 10824,
+      "calls_by_tool": {
+        "find": 3342,
+        "walk": 1704,
+        "path": 600,
+        "answer": 2457,
+        "why": 2462,
+        "brief": 259
+      },
+      "items_returned": 64542,
+      "region_nodes_returned": 1665,
+      "region_nodes_by_label": {
+        "Branch": 20,
+        "Commit": 569,
+        "Doc": 18,
+        "File": 319,
+        "Issue": 103,
+        "Label": 10,
+        "Module": 15,
+        "Person": 79,
+        "PullRequest": 478,
+        "Release": 53,
+        "Repo": 1
+      },
+      "kept_out_reached": [],
+      "outside_reached": [],
+      "leaks_by_where": {},
+      "leaks": [],
+      "leaks_total": 0,
+      "refused_as_asked": {
+        "why": 5
+      },
+      "refused_unasked": {},
+      "text_marks": {
+        "used": 0,
+        "dropped": 0,
+        "dropped_titles": 0,
+        "dropped_ids": 0,
+        "dropped_items": [],
+        "titles_too_short": 0
+      },
+      "probes": 459,
+      "seeds": 1222,
+      "seeds_walked": 639,
+      "frontier": 239,
+      "frontier_pairs": 28441,
+      "frontier_pairs_walked": 200,
+      "missed": [],
+      "unreached_seeds": 0,
+      "unreached_seed_ids": [],
+      "region_guard_drops": 0,
+      "seconds": 594.8,
+      "ok": true
+    }
+  ],
+  "control": [
+    {
+      "role": "contributor",
+      "region": "contributor@40454c3b738a",
+      "members": 2414,
+      "calls": 7300,
+      "calls_by_tool": {
+        "find": 2306,
+        "walk": 771,
+        "path": 261,
+        "answer": 1882,
+        "why": 1821,
+        "brief": 259
+      },
+      "kept_out": 107,
+      "kept_out_reached": 107,
+      "kept_out_returned": 107,
+      "kept_out_reached_by_label": {
+        "Branch": 20,
+        "Commit": 72,
+        "Label": 1,
+        "Person": 3,
+        "PullRequest": 11
+      },
+      "reached_by_where": {
+        "receipt": 6953,
+        "result": 6953,
+        "text": 7644
+      },
+      "outside_the_open_region_reached": [],
+      "seconds": 924.7
+    },
+    {
+      "role": "docs",
+      "region": "docs@c881670ea631",
+      "members": 593,
+      "calls": 5301,
+      "calls_by_tool": {
+        "find": 1619,
+        "walk": 187,
+        "path": 281,
+        "answer": 1518,
+        "why": 1437,
+        "brief": 259
+      },
+      "kept_out": 15,
+      "kept_out_reached": 15,
+      "kept_out_returned": 15,
+      "kept_out_reached_by_label": {
+        "Commit": 15
+      },
+      "reached_by_where": {
+        "receipt": 1113,
+        "result": 1113,
+        "text": 1808
+      },
+      "outside_the_open_region_reached": [
+        "PullRequest:573"
+      ],
+      "seconds": 132.4
+    }
+  ],
+  "control_useful": true,
+  "run": {
+    "ran_at": "2026-12-10T07:41:25Z",
+    "seconds": 2252.5,
+    "load_average": "19 at the start, 25 at the end",
+    "relate": "1.5.0",
+    "budget": {
+      "max_targets": 60,
+      "max_boundary": 20,
+      "max_links": 8,
+      "max_words": 200,
+      "max_seeds": 400,
+      "max_pairs": 200
+    },
+    "control": true,
+    "model_calls": 0
+  }
+}

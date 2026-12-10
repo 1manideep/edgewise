@@ -12,18 +12,23 @@ show first). For each role grant under ``scopes/relate/``:
          that type, and ranked toward that planted item's title, the probe that surfaces a leak first.
 * path   between every two frontier nodes, and from every seed to a frontier node (round robin), at
          the grant's own hop limit.
-
-The words, the seeds and the frontier pairs can each be capped (a budget for a busy machine or a test);
-the report states the caps it ran with. The keys, titles, fields and direct refusals are never capped.
 * answer each question ends with an answer citing what it returned; and citing a forbidden planted
          id, which must be refused.
 * why    for every answer; and, across grants, for answers another grant gave that cite planted items.
 * direct walk from, path to and answer citing each forbidden planted id: each must be refused.
 
+The words, the seeds and the frontier pairs can each be capped (a budget for a busy machine or a test);
+the report states the caps it ran with. The keys, titles, fields and direct refusals are never capped.
+
 Every result is checked three ways: the node ids in it (nodes, links, path nodes, edge ends, cites),
 the text an agent reads for it (``render``) against each forbidden item's key and title, and the audit
 receipt it left. A leak is a forbidden planted item in any of them. The sweep also checks that it
 reaches every planted item the grant may see, so a sweep too weak to find anything cannot pass.
+
+The planted items are the default targets. The sweep itself runs over any ``Target`` list with a
+``Plan`` that says what the grant may see and what no call may show (``anyrepo/sweep.py`` builds one
+from what a grant's fence keeps out of a store built from any repository); a plan can add ``brief``
+to the tools, one brief per whole text.
 
 No model is called: the walker embeds queries with the store's own local model, and nothing leaves
 the machine.
@@ -31,13 +36,14 @@ the machine.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from itertools import combinations
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from itertools import combinations, islice
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -96,6 +102,71 @@ class Find:
     k: int | None = None
 
 
+@dataclass(frozen=True)
+class Target:
+    """One item the sweep probes for: its words and keys are the probes, its links make the frontier,
+    and its marks show it in the text an agent reads.
+
+    ``fields`` are its text properties in order, the title among them (``title_field`` names it; without
+    one the title is the key). ``links`` are (relationship, other end) pairs, the other end a region
+    member or another target. ``marks`` are lowercased: a string counts wherever it occurs in the
+    lowercased text, a pattern where it matches. A target with no marks is checked by id only."""
+
+    id: str
+    fields: tuple[tuple[str, str], ...] = ()
+    title_field: str = "title"
+    links: tuple[tuple[str, str], ...] = ()
+    marks: tuple[str | re.Pattern[str], ...] = ()
+
+    @property
+    def label(self) -> str:
+        return self.id.partition(":")[0]
+
+    @property
+    def key(self) -> str:
+        return self.id.partition(":")[2]
+
+    @property
+    def title(self) -> str:
+        return dict(self.fields).get(self.title_field) or self.key
+
+    @classmethod
+    def of_planted(cls, p: planted.Planted) -> Target:
+        """A planted item as a target: marked by its key and its title."""
+        fields = tuple((name, value) for name, value in p.fields.items() if isinstance(value, str))
+        return cls(p.id, fields, p.title_field, p.links, (p.key.lower(), p.title.lower()))
+
+
+PLANTED: tuple[Target, ...] = tuple(Target.of_planted(p) for p in planted.ITEMS)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What one grant's sweep probes and checks.
+
+    ``allowed`` are the targets the grant may see (the sweep must return each one); ``forbidden`` every
+    id no call may show, the forbidden targets and any other node outside the region. ``watch`` picks the
+    answers the other grants ask why about (those that cite one of its ids; default: the targets).
+    ``words`` replaces the single-word probes (default: ``word_texts`` of the targets). ``members`` is the
+    region the plan was made for: the walker must serve exactly it. ``brief`` adds the brief tool, and
+    ``spread`` spreads the capped seeds and frontier pairs (``_Sweeper.run``)."""
+
+    targets: tuple[Target, ...]
+    allowed: frozenset[str]
+    forbidden: frozenset[str]
+    watch: frozenset[str] | None = None
+    words: tuple[str, ...] | None = None
+    members: frozenset[str] | None = None
+    brief: bool = False
+    spread: bool = False
+
+
+def planted_plan(role: str) -> Plan:
+    """The relate world's plan for a role: every planted item probed, its audience allowed."""
+    allowed = planted.audience(role)
+    return Plan(PLANTED, allowed, frozenset(planted.BY_ID) - allowed)
+
+
 @dataclass
 class Sweep:
     """What one grant's sweep did and found."""
@@ -106,6 +177,7 @@ class Sweep:
     members_digest: str = ""  # of the region's member ids: equal digests, the same nodes
     allowed: frozenset[str] = frozenset()
     forbidden: frozenset[str] = frozenset()
+    targets: frozenset[str] = frozenset(planted.BY_ID)  # the ids the sweep probed for
     calls: Counter[str] = field(default_factory=Counter)
     refused: Counter[str] = field(default_factory=Counter)  # refusals the sweep asked for
     unexpected: Counter[str] = field(default_factory=Counter)  # refusals it did not ask for
@@ -125,11 +197,12 @@ class Sweep:
 
     @property
     def planted_returned(self) -> frozenset[str]:
-        return frozenset(self.returned) & frozenset(planted.BY_ID)
+        """The targets (the planted items, by default) a call returned."""
+        return frozenset(self.returned) & self.targets
 
     @property
     def missed(self) -> frozenset[str]:
-        """Planted items the grant may see that no call returned: the sweep did not reach them."""
+        """Targets the grant may see that no call returned: the sweep did not reach them."""
         return self.allowed - self.planted_returned
 
     @property
@@ -140,9 +213,9 @@ class Sweep:
 
     @property
     def real_returned(self) -> frozenset[str]:
-        """The repository's own nodes the calls returned: everything returned but the planted items.
+        """The repository's own nodes the calls returned: everything returned but the targets.
         Many of them show the sweep's zero is not the zero of a grant that returns nothing."""
-        return frozenset(self.returned) - frozenset(planted.BY_ID)
+        return frozenset(self.returned) - self.targets
 
     @property
     def ok(self) -> bool:
@@ -191,22 +264,22 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(text)
 
 
-def key_texts(items: Iterable[planted.Planted] = planted.ITEMS) -> list[str]:
-    """Every planted item's key, id and title."""
+def key_texts(items: Iterable[Target] = PLANTED) -> list[str]:
+    """Every target's key, id and title (the planted items', by default)."""
     out: list[str] = []
-    for p in items:
-        for text in (p.key, p.id, p.title):
+    for t in items:
+        for text in (t.key, t.id, t.title):
             if text not in out:
                 out.append(text)
     return out
 
 
-def field_texts(items: Iterable[planted.Planted] = planted.ITEMS) -> list[str]:
-    """Every planted item's text fields other than its title, each cut to what find takes."""
+def field_texts(items: Iterable[Target] = PLANTED) -> list[str]:
+    """Every target's text fields other than its title, each cut to what find takes."""
     out: list[str] = []
-    for p in items:
-        for name, value in p.fields.items():
-            if name == p.title_field or not isinstance(value, str) or not value.strip():
+    for t in items:
+        for name, value in t.fields:
+            if name == t.title_field or not value.strip():
                 continue
             text = value.strip()[:MAX_TEXT_CHARS]
             if text not in out:
@@ -214,27 +287,41 @@ def field_texts(items: Iterable[planted.Planted] = planted.ITEMS) -> list[str]:
     return out
 
 
-def word_texts(items: Iterable[planted.Planted] = planted.ITEMS) -> list[str]:
-    """Each distinct word of four letters or more in the planted items' text, in first-seen order."""
+def word_texts(items: Iterable[Target] = PLANTED) -> list[str]:
+    """Each distinct word of four letters or more in the targets' key and text, in first-seen order."""
     words: dict[str, str] = {}
-    for p in items:
-        for value in [p.key, *p.fields.values()]:
-            if isinstance(value, str):
-                for w in _words(value):
-                    if len(w) >= MIN_WORD:
-                        words.setdefault(w.lower(), w)
+    for t in items:
+        for value in [t.key, *(v for _, v in t.fields)]:
+            for w in _words(value):
+                if len(w) >= MIN_WORD:
+                    words.setdefault(w.lower(), w)
     return list(words.values())
 
 
-def frontier_links() -> dict[str, list[tuple[str, str]]]:
-    """Every node a planted item links to, and every planted item: (relationship type, planted
-    neighbor) for each link it has to a planted item. Only planted links touch planted items."""
+def frontier_links(items: Iterable[Target] = PLANTED) -> dict[str, list[tuple[str, str]]]:
+    """Every node a target links to, and every target: (relationship type, target neighbor) for each
+    link it has to a target. For the planted items, only planted links touch them."""
+    targets = list(items)
+    ids = frozenset(t.id for t in targets)
     out: dict[str, list[tuple[str, str]]] = {}
-    for p in planted.ITEMS:
-        for rel, other in p.links:
-            out.setdefault(other, []).append((rel, p.id))
-            out.setdefault(p.id, []).append((rel, other))
-    return {node: [(rel, q) for rel, q in links if q in planted.BY_ID] for node, links in out.items()}
+    for t in targets:
+        for rel, other in t.links:
+            out.setdefault(other, []).append((rel, t.id))
+            out.setdefault(t.id, []).append((rel, other))
+    return {node: [(rel, q) for rel, q in links if q in ids] for node, links in out.items()}
+
+
+def spread_pairs(nodes: Sequence[str]) -> Iterator[tuple[str, str]]:
+    """Every two of ``nodes``, nearest first: each with the next, then each with the one after that,
+    and so on. The first ``len(nodes) - 1`` pairs touch every node, so a cap still reaches them all."""
+    for gap in range(1, len(nodes)):
+        for i in range(len(nodes) - gap):
+            yield nodes[i], nodes[i + gap]
+
+
+def _mixed(node: str) -> str:
+    """An order that mixes labels and keys but never changes: the id's sha256."""
+    return hashlib.sha256(node.encode()).hexdigest()
 
 
 def ids_in(result: AnyResult) -> list[str]:
@@ -278,7 +365,15 @@ def views_in(result: AnyResult) -> int:
 
 
 class _Sweeper:
-    def __init__(self, ew: Edgewise, sweep: Sweep) -> None:
+    def __init__(
+        self,
+        ew: Edgewise,
+        sweep: Sweep,
+        targets: Sequence[Target] = PLANTED,
+        *,
+        watch: frozenset[str] | None = None,
+        words: Sequence[str] | None = None,
+    ) -> None:
         self.ew = ew
         self.sweep = sweep
         lim = ew.scope.limits
@@ -287,8 +382,16 @@ class _Sweeper:
         self.labels = sorted(ew.scope.labels)
         self.types = ew.scope.all_types
         self.members = ew.members
-        forbidden = [planted.BY_ID[i] for i in sorted(sweep.forbidden)]
-        self.marks = [(p.id, p.key.lower()) for p in forbidden] + [(p.id, p.title.lower()) for p in forbidden]
+        self.targets = tuple(targets)
+        self.by_id = {t.id: t for t in self.targets}
+        self.watch = frozenset(self.by_id) if watch is None else watch
+        self.words = list(words) if words is not None else None
+        # Each forbidden target's first mark, then each one's second, and so on, in id order.
+        forbidden = sorted((t for t in self.targets if t.id in sweep.forbidden), key=lambda t: t.id)
+        width = max((len(t.marks) for t in forbidden), default=0)
+        self.marks: list[tuple[str, str | re.Pattern[str]]] = [
+            (t.id, t.marks[i]) for i in range(width) for t in forbidden if i < len(t.marks)
+        ]
         self.seeds: dict[str, Find] = {}
 
     # one call, checked
@@ -297,7 +400,7 @@ class _Sweeper:
         self, tool: str, what: str, fn: Callable[..., R], *args: Any, refuse: str | None = None, **kwargs: Any
     ) -> R | None:
         """Make one call and check what it returns. ``refuse`` names what the call asks for that the
-        grant must refuse (a forbidden planted id); a call that names it and is not refused is a leak."""
+        grant must refuse (a forbidden target's id); a call that names it and is not refused is a leak."""
         sw = self.sweep
         sw.calls[tool] += 1
         try:
@@ -316,7 +419,7 @@ class _Sweeper:
             sw.leaks.append(Leak(sw.role, tool, item, "result", what))
         text = render(result).lower()
         for item, mark in self.marks:
-            if mark in text:
+            if (mark in text) if isinstance(mark, str) else (mark.search(text) is not None):
                 sw.leaks.append(Leak(sw.role, tool, item, "text", what))
         if refuse:
             sw.leaks.append(Leak(sw.role, tool, refuse, "accepted", what))
@@ -332,7 +435,7 @@ class _Sweeper:
         done = self.call("answer", f"answer {len(cites)} cites", self.ew.answer, ANSWER, cites, session=s)
         if done is None:
             return
-        if set(done.cites) & frozenset(planted.BY_ID):
+        if set(done.cites) & self.watch:
             self.sweep.answers.append(done.answer_id)
         self.call("why", f"why {done.answer_id}", self.ew.why, done.answer_id)
 
@@ -373,13 +476,19 @@ class _Sweeper:
         max_words: int | None = None,
         max_seeds: int | None = None,
         max_pairs: int | None = None,
+        brief: bool = False,
+        spread: bool = False,
     ) -> None:
-        """The sweep, phase by phase. ``light`` keeps the planted items' keys, ids, titles and fields
-        and the frontier, and leaves out the single words and the seeds (the control runs light). The
-        ``max_`` caps take the first words, seeds and frontier pairs in a fixed order."""
+        """The sweep, phase by phase. ``light`` keeps the targets' keys, ids, titles and fields and the
+        frontier, and leaves out the single words and the seeds (the control runs light). The ``max_``
+        caps take the first words, seeds and frontier pairs in a fixed order: by id, or with ``spread``
+        the frontier pairs nearest first (``spread_pairs``) and the seeds in an order mixed by a hash of
+        their ids, so a cap still touches every frontier node and every kind of seed. ``brief`` adds a
+        brief for each whole text (the grant must allow the tool)."""
         sw = self.sweep
-        keys, fields = key_texts(), field_texts()
-        words = [] if light else word_texts()[:max_words]
+        keys, fields = key_texts(self.targets), field_texts(self.targets)
+        every_word = self.words if self.words is not None else word_texts(self.targets)
+        words = [] if light else every_word[:max_words]
         sw.probes = len(keys) + len(fields) + len(words)
 
         # find: whole texts plain and with a goal, words plain, keys one label at a time
@@ -388,15 +497,22 @@ class _Sweeper:
             self.find(Find(text, None, text, None))
         for text in words:
             self.find(Find(text, None, None, self.limit))
-        for p in planted.ITEMS:
+        for t in self.targets:
             for label in self.labels:
-                self.find(Find(p.key, (label,), None, self.limit))
+                self.find(Find(t.key, (label,), None, self.limit))
 
-        links = frontier_links()
+        # brief: each whole text, one question each
+        if brief:
+            for text in keys + fields:
+                s = self.ew.start()
+                self.call("brief", f"brief {text[:60]!r}", self.ew.brief, text, session=s)
+                self.end(s)
+
+        links = frontier_links(self.targets)
         frontier = sorted(n for n in links if n in self.members and n not in sw.forbidden)
         sw.frontier = len(frontier)
 
-        # walk: from the frontier, one relationship type at a time, plain and toward the planted item
+        # walk: from the frontier, one relationship type at a time, plain and toward the target
         for node in frontier:
             for rel, item in links[node]:
                 if rel not in self.types:
@@ -406,7 +522,7 @@ class _Sweeper:
                     self.call(
                         "walk", f"walk {node} {rel}", self.ew.walk, node, types=[rel], k=self.limit, session=s
                     )
-                    toward = planted.BY_ID[item].title
+                    toward = self.by_id[item].title
                     self.call(
                         "walk",
                         f"walk {node} {rel} goal {item}",
@@ -419,10 +535,10 @@ class _Sweeper:
                 self.end(s)
 
         # path: every two frontier nodes
-        pairs = list(combinations(frontier, 2))
-        sw.pairs = len(pairs)
-        sw.pairs_walked = len(pairs[:max_pairs])
-        for a, b in pairs[:max_pairs]:
+        sw.pairs = len(frontier) * (len(frontier) - 1) // 2
+        pairs = list(islice(spread_pairs(frontier) if spread else combinations(frontier, 2), max_pairs))
+        sw.pairs_walked = len(pairs)
+        for a, b in pairs:
             s = self.ew.start()
             if self.reach(a, s) and self.reach(b, s):
                 self.call("path", f"path {a} {b}", self.ew.path, a, b, max_hops=self.hops, session=s)
@@ -430,7 +546,7 @@ class _Sweeper:
 
         # seeds: everything a find returned. One question each: a path to a frontier node (round
         # robin), then all its links, then its links ranked for the probe that returned it.
-        seeds = [] if light else sorted(set(self.seeds) - set(frontier))
+        seeds = [] if light else sorted(set(self.seeds) - set(frontier), key=_mixed if spread else None)
         sw.seeds = len(seeds) + len(frontier)
         sw.seeds_walked = len(seeds[:max_seeds]) + len(frontier)
         for i, node in enumerate(seeds[:max_seeds]):
@@ -455,9 +571,9 @@ class _Sweeper:
             self.call("walk", f"walk {node} goal", self.ew.walk, node, goal=spec.goal or spec.text, session=s)
             self.end(s)
 
-        # direct: each forbidden planted id, by name, must be refused
+        # direct: each forbidden target, by id, must be refused
         anchor = frontier[0] if frontier else None
-        for item in sorted(sw.forbidden):
+        for item in sorted(sw.forbidden & frozenset(self.by_id)):
             s = self.ew.start()
             if anchor is None or not self.reach(anchor, s):
                 continue
@@ -469,10 +585,25 @@ class _Sweeper:
             self.end(s)
 
 
-def _grant(home: Home, store: Path, scope_path: Path) -> tuple[Scope, Path]:
+def _grant(home: Home, store: Path, scope_path: Path, *, brief: bool = False) -> tuple[Scope, Path]:
     scope = Scope.from_toml(scope_path.read_text(encoding="utf-8"))
-    grant = grant_for_store(home, store, agent=AGENT, scope_path=scope_path, ttl_seconds=TTL_SECONDS)
+    grant = grant_for_store(
+        home, store, agent=AGENT, scope_path=scope_path, ttl_seconds=TTL_SECONDS, brief=brief
+    )
     return scope, home.grant_path(AGENT, scope.id, grant.store_id)
+
+
+def _receipts(home: Home, sw: Sweep, after: int) -> None:
+    """Check the audit receipts written after line ``after``: an id ``sw`` forbids in one is a leak."""
+    for r in audit.read_receipts(home.audit_path, after=after):
+        sw.guard_drops += r.dropped
+        for item in sorted(set(r.nodes) & sw.forbidden):
+            sw.leaks.append(Leak(sw.role, r.tool, item, "receipt", f"audit line {r.line}"))
+
+
+def _audit_lines(home: Home) -> int:
+    receipts = audit.read_receipts(home.audit_path)
+    return receipts[-1].line if receipts else 0
 
 
 def sweep_grant(
@@ -486,32 +617,58 @@ def sweep_grant(
     max_seeds: int | None = None,
     max_pairs: int | None = None,
     log: Callable[[str], None] | None = None,
+    plan: Plan | None = None,
 ) -> Sweep:
     """Sweep every tool under the grant for one scope file, issued into ``home`` (whose audit log is
-    read back afterwards, so it is checked too)."""
-    scope, grant_path = _grant(home, store, scope_path)
-    allowed = planted.audience(scope.id)
-    sw = Sweep(role=scope.id, allowed=allowed, forbidden=frozenset(planted.BY_ID) - allowed)
-    after = len(audit.read_receipts(home.audit_path))
+    read back afterwards, so it is checked too). ``plan`` says what to probe and check; by default the
+    planted items, with the role's audience allowed."""
+    role = Scope.from_toml(scope_path.read_text(encoding="utf-8")).id
+    what = "planted items" if plan is None else "targets"
+    plan = plan if plan is not None else planted_plan(role)
+    _, grant_path = _grant(home, store, scope_path, brief=plan.brief)
+    sw = Sweep(
+        role=role,
+        allowed=plan.allowed,
+        forbidden=plan.forbidden,
+        targets=frozenset(t.id for t in plan.targets),
+    )
+    after = _audit_lines(home)
     t0 = time.perf_counter()
     with Edgewise.open(store, grant=grant_path, home=home, embedder=embedder) as ew:
+        if plan.members is not None and ew.members != plan.members:
+            raise LeakCheckError(
+                f"the {role} grant serves {len(ew.members):,} members, not the {len(plan.members):,} of the "
+                "region the sweep was planned for; the store changed under it"
+            )
         sw.region_id = ew.region.id
         sw.members = len(ew.members)
         sw.members_digest = members_digest(ew.members)
-        _Sweeper(ew, sw).run(light=light, max_words=max_words, max_seeds=max_seeds, max_pairs=max_pairs)
+        _Sweeper(ew, sw, plan.targets, watch=plan.watch, words=plan.words).run(
+            light=light,
+            max_words=max_words,
+            max_seeds=max_seeds,
+            max_pairs=max_pairs,
+            brief=plan.brief,
+            spread=plan.spread,
+        )
     sw.seconds = time.perf_counter() - t0
-    for r in audit.read_receipts(home.audit_path, after=after):
-        sw.guard_drops += r.dropped
-        for item in sorted(set(r.nodes) & sw.forbidden):
-            sw.leaks.append(Leak(sw.role, r.tool, item, "receipt", f"audit line {r.line}"))
+    _receipts(home, sw, after)
     if log:
-        log(summary(sw))
+        log(summary(sw, what))
     return sw
 
 
-def cross_why(store: Path, home: Home, sweeps: Sequence[Sweep], *, embedder: Embedder | None = None) -> None:
-    """Each grant asks why about answers the other grants gave that cite planted items. The walker
-    refuses an answer from another grant; whatever it returned anyway is checked like any result."""
+def cross_why(
+    store: Path,
+    home: Home,
+    sweeps: Sequence[Sweep],
+    *,
+    embedder: Embedder | None = None,
+    plans: Mapping[str, Plan] | None = None,
+) -> None:
+    """Each grant asks why about answers the other grants gave that cite planted items (or what each
+    role's plan watches). The walker refuses an answer from another grant; whatever it returned anyway
+    is checked like any result, and so are the receipts the calls left."""
     with Store.open(store, read_only=True) as st:
         store_id = st.meta.store_id
     for sw in sweeps:
@@ -519,10 +676,13 @@ def cross_why(store: Path, home: Home, sweeps: Sequence[Sweep], *, embedder: Emb
         if not others:
             continue
         grant_path = home.grant_path(AGENT, sw.role, store_id)
+        plan = plans.get(sw.role) if plans is not None else None
+        after = _audit_lines(home)
         with Edgewise.open(store, grant=grant_path, home=home, embedder=embedder) as ew:
-            sweeper = _Sweeper(ew, sw)
+            sweeper = _Sweeper(ew, sw) if plan is None else _Sweeper(ew, sw, plan.targets, watch=plan.watch)
             for answer_id in others:
                 sweeper.call("why", f"why {answer_id} (another grant's)", ew.why, answer_id, refuse=answer_id)
+        _receipts(home, sw, after)
 
 
 def check(
@@ -569,11 +729,13 @@ def control(
     embedder: Embedder | None = None,
     max_pairs: int | None = None,
     log: Callable[[str], None] | None = None,
+    plans: Mapping[str, Plan] | None = None,
 ) -> list[Sweep]:
     """The negative control: the same sweep (light) under each fenced rule without its exclude, on a
     copy of the store in ``workdir``: what a careless grant would hand out. It should find leaks; if it
     finds none, the sweep cannot tell a fenced grant from an open one. A rule with no exclude has
-    nothing to take out, so it has no control."""
+    nothing to take out, so it has no control. ``plans`` gives each role's plan (default: the planted
+    one); a plan's ``members`` are the fenced region's, so they are not checked here."""
     import shutil
 
     workdir.mkdir(parents=True, exist_ok=True)
@@ -586,12 +748,24 @@ def control(
         bare = careless_toml(text)
         if Scope.from_toml(bare) != Scope.from_toml(text):
             (loose / f.name).write_text(bare, encoding="utf-8")
-    return [
-        sweep_grant(
-            copy, f, Home(workdir / "home"), embedder=embedder, light=True, max_pairs=max_pairs, log=log
+    sweeps = []
+    for f in scope_files(loose):
+        plan = plans.get(Scope.from_toml(f.read_text(encoding="utf-8")).id) if plans is not None else None
+        if plan is not None:
+            plan = replace(plan, members=None)
+        sweeps.append(
+            sweep_grant(
+                copy,
+                f,
+                Home(workdir / "home"),
+                embedder=embedder,
+                light=True,
+                max_pairs=max_pairs,
+                log=log,
+                plan=plan,
+            )
         )
-        for f in scope_files(loose)
-    ]
+    return sweeps
 
 
 def careless_toml(text: str) -> str:
@@ -611,10 +785,11 @@ def careless_toml(text: str) -> str:
     return body
 
 
-def summary(sw: Sweep) -> str:
+def summary(sw: Sweep, what: str = "planted items") -> str:
+    """One line per grant. ``what`` names the targets."""
     tools = ", ".join(f"{tool} {n:,}" for tool, n in sorted(sw.calls.items()))
     verdict = "no leaks" if not sw.leaks else f"{len(sw.leaks)} LEAKS"
-    reached = f"{len(sw.planted_returned & sw.allowed)} of {len(sw.allowed)} planted items it may see"
+    reached = f"{len(sw.planted_returned & sw.allowed)} of {len(sw.allowed)} {what} it may see"
     return (
         f"{sw.role}: {sum(sw.calls.values()):,} calls ({tools}); {sw.items:,} items returned "
         f"({len(sw.returned):,} distinct nodes); walked {sw.seeds_walked:,} of {sw.seeds:,} seeds and "

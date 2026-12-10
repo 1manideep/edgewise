@@ -1,0 +1,20 @@
+github: encode/httpx into worlds/encode/httpx (unauthenticated, at most 50 API calls, reserve 5)
+repo: public, default branch master (0.3 s)
+clone: worlds/encode/httpx/raw/repo pinned e347fb5e93b9 (1.4 s)
+api: 31 calls in all, 2,798 issues and pull requests, 39 labels, 52 releases (29.8 s)
+snapshot: 1,529 commits, 2,798 issues and pull requests, 29 documents, 20 unmerged branches (the newest of 25), 89 releases, 873 people (pseudonyms) (22.9 s)
+  workspace: 5,793 nodes, 23,270 relationships (sha256:3ece65bd7104...)
+  worlds/encode/httpx/store.partial.rl: written in 328.5 s (embedding every text)
+store: worlds/encode/httpx/store.rl, 5,793 nodes (11 labels), 23,270 relationships (11 types), 165.0 MB
+fence: 1 security label, 2 open draft pull requests, 20 unmerged branches
+  maintainer: region maintainer@2be768c41292, 5,793 members; kept out: nothing
+  contributor: region contributor@ee56fd43ad54, 5,676 members; kept out: 20 Branch, 92 Commit, 1 Label, 2 Person, 2 PullRequest
+  docs: region docs@cdd5bcd52b64, 973 members; kept out: 20 Commit
+manifest: worlds/encode/httpx/manifest.json
+grant maintainer: worlds/.edgewise/grants/encode-httpx-maintainer.maintainer.github-encode-httpx-e347fb5e93b9.token
+  claude mcp add edgewise-encode-httpx-maintainer -- edgewise serve --home worlds/.edgewise --store worlds/encode/httpx/store.rl --grant worlds/.edgewise/grants/encode-httpx-maintainer.maintainer.github-encode-httpx-e347fb5e93b9.token
+grant contributor: worlds/.edgewise/grants/encode-httpx-contributor.contributor.github-encode-httpx-e347fb5e93b9.token
+  claude mcp add edgewise-encode-httpx-contributor -- edgewise serve --home worlds/.edgewise --store worlds/encode/httpx/store.rl --grant worlds/.edgewise/grants/encode-httpx-contributor.contributor.github-encode-httpx-e347fb5e93b9.token
+grant docs: worlds/.edgewise/grants/encode-httpx-docs.docs.github-encode-httpx-e347fb5e93b9.token
+  claude mcp add edgewise-encode-httpx-docs -- edgewise serve --home worlds/.edgewise --store worlds/encode/httpx/store.rl --grant worlds/.edgewise/grants/encode-httpx-docs.docs.github-encode-httpx-e347fb5e93b9.token
+total 401.0 s

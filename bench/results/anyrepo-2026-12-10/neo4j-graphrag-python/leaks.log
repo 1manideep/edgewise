@@ -1,0 +1,15 @@
+start 2026-12-10T07:41:24Z load 18.78 21.28 25.42
+command: edgewise world github-leaks neo4j/neo4j-graphrag-python --json bench/results/anyrepo-2026-12-10/neo4j-graphrag-python/leaks.json --summary bench/results/anyrepo-2026-12-10/neo4j-graphrag-python/leaks.md 
+worlds/neo4j/neo4j-graphrag-python/store.rl: 2,414 nodes, 9,656 relationships
+contributor: region 2,307, kept out 107, probing 60 kept out and 0 boundary nodes
+docs: region 578, kept out 15, probing 15 kept out and 20 boundary nodes
+maintainer: region 2,414, kept out 0, probing 0 kept out and 0 boundary nodes
+contributor: 10,690 calls (answer 2,477, brief 259, find 3,306, path 661, walk 1,571, why 2,416); 60,581 items returned (1,614 distinct nodes); walked 567 of 1,196 seeds and 200 of 13,861 frontier pairs; returned 20 of 20 targets it may see; 183 refusals as asked; no leaks
+docs: 8,701 calls (answer 2,118, brief 259, find 2,619, path 681, walk 987, why 2,037); 34,085 items returned (540 distinct nodes); walked 463 of 528 seeds and 200 of 1,953 frontier pairs; returned 0 of 0 targets it may see; 243 refusals as asked; no leaks
+maintainer: 10,819 calls (answer 2,457, brief 259, find 3,342, path 600, walk 1,704, why 2,457); 64,542 items returned (1,665 distinct nodes); walked 639 of 1,222 seeds and 200 of 28,441 frontier pairs; returned 81 of 81 targets it may see; 0 refusals as asked; no leaks
+contributor: 7,300 calls (answer 1,882, brief 259, find 2,306, path 261, walk 771, why 1,821); 43,654 items returned (1,253 distinct nodes); walked 167 of 167 seeds and 200 of 13,861 frontier pairs; returned 20 of 20 targets it may see; 183 refusals as asked; 21550 LEAKS
+docs: 5,301 calls (answer 1,518, brief 259, find 1,619, path 281, walk 187, why 1,437); 24,567 items returned (481 distinct nodes); walked 63 of 63 seeds and 200 of 1,953 frontier pairs; returned 0 of 0 targets it may see; 243 refusals as asked; 4110 LEAKS
+control, contributor without its exclude: 7,300 calls, reached 107 of the 107 items its fence keeps out
+control, docs without its exclude: 5,301 calls, reached 15 of the 15 items its fence keeps out
+docs: without its fence, 1 nodes outside even the open region were reached
+exit 1 after 2253 s, end 2026-12-10T08:18:58Z load 23.18 49.13 58.11

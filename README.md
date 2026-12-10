@@ -269,6 +269,26 @@ edgewise bench run-v2 --set my-pilot      # the 30 dev questions, 1 run of each 
 edgewise bench report-v2 bench/results/my-pilot
 ```
 
+## Try it on your own repository
+
+Any public GitHub repository becomes a store with three role grants: a maintainer sees everything, a contributor sees no security-labelled issue, open draft pull request or unmerged branch, and a docs agent sees only the documentation paths and their issues. The rules come from the repository's own labels, pull requests and branches. No key is needed; a `GITHUB_TOKEN` in the environment raises the call cap and is never stored or printed.
+
+```bash
+edgewise world github OWNER/NAME                       # clone, read the API, build, one grant per role
+edgewise world github-brief OWNER/NAME "your question"  # each role's brief beside the whole repository's
+edgewise world github-leaks OWNER/NAME                 # every tool under every grant, with its control
+claude mcp add ...                                     # the line the first command printed for a role
+```
+
+Measured without a token, on a loaded machine ([results](bench/results/anyrepo-2026-12-10/summary.md)):
+
+| Repository | Issues and PRs | API calls | Nodes | Build | Leak sweep |
+|---|---|---|---|---|---|
+| neo4j/neo4j-graphrag-python | 777 | 11 | 2,414 | 113.3 s | 2,252.5 s, 0 kept-out items reached |
+| encode/httpx | 2,798 | 31 | 5,793 | 397.6 s | 1,939.2 s, 0 kept-out items reached |
+
+Without a token GitHub allows 60 API calls an hour; the build spends at most 50. Comments, reviews, diffs and anything private are not fetched, and bodies are cut at 500 characters. What is and is not fetched, the rules and the limits: [docs/anyrepo.md](docs/anyrepo.md).
+
 ## Where the data lives
 
 | Path | What it holds | Size | Where it comes from |
@@ -278,7 +298,7 @@ edgewise bench report-v2 bench/results/my-pilot
 | [`demo-v2-compact.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) | The same store, prebuilt and compacted with `relate clone`, for `edgewise demo --download` | 46,772,224 bytes, SHA-256 `e6b39e211cbd1851d2f998b7c8dd593c0a96f8b98654b14568114e77f8b616a8` | The GitHub release `demo-data-v2`; both numbers are pinned in [download.py](src/edgewise/demo/download.py) |
 | `data/demo-v2-graph/` | World v2 as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
 | `data/demo.rl` | World v1 (285 nodes), the first bench's store, with the regions of the committed scopes | 11.2 MB | In the repository; `data/demo-graph/` is its Markdown (286 files) |
-| `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch`, then `edgewise world relate` |
+| `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch` (it downloads the recorded graph, release asset `relate-repo-graph-4b5f6597`, and checks it against the manifest's digest), then `edgewise world relate` |
 | `data/pawl-sim/board.json` | The invented board of the Pawl simulation | 276 KB | In the repository |
 | `.edgewise/` | Agent keys, grants, the audit log (`audit.jsonl`) and the ledger, its Relate copy (`ledger.rl`) | grows with use | Made on first use in the folder you run from (`EDGEWISE_HOME` moves it); git-ignored |
 | `bench/results/` | Every bench set with its transcripts, scores and reports | | In the repository |
@@ -316,7 +336,7 @@ Real data, no model and no questions: the Relate repository at `5be7da681286` as
 | release-manager | 5,826 nodes | 11,687 | 3,281 | **0 of 12** | 5 of 12 |
 | security-reviewer | 15 nodes | 2,223 | 6 | **0 of 6** | 0 of 6 (its fence takes nothing away) |
 
-All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The control in the last column takes each role's fence out and sweeps again, without the single-word probes and the seed walks. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)).
+All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The control in the last column takes each role's fence out and sweeps again, without the single-word probes and the seed walks. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate-fetch` and `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)).
 
 **Embargoed security reports.** Two of the planted items are unpublished security advisories. With the fix pull requests, fix commits, label, release and fork that give them away, 9 items are under embargo. Under a triage agent's grant, 14,837 tool calls reached 0 of the 9. The security reviewer's grant returned both advisories. With the triage fence taken out and the Advisory label added, the same probes reached both, so the sweep does find them. Leaving the Advisory label out of the grant is not enough on its own: without the fence, the fix pull requests come in and their titles name the advisories ([EMBARGO.md](bench/relate-repo/EMBARGO.md), [report](bench/results/embargo-relate-repo-2026-12-10/report.md)).
 

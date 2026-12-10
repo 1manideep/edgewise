@@ -1,0 +1,15 @@
+start 2026-12-10T07:46:49Z load 23.43 22.40 24.63
+command: edgewise world github-leaks encode/httpx --json bench/results/anyrepo-2026-12-10/httpx/leaks.json --summary bench/results/anyrepo-2026-12-10/httpx/leaks.md --max-targets 40 --max-words 100 --max-seeds 150 --max-pairs 80
+worlds/encode/httpx/store.rl: 5,793 nodes, 23,270 relationships
+contributor: region 5,676, kept out 117, probing 40 kept out and 0 boundary nodes
+docs: region 973, kept out 20, probing 20 kept out and 20 boundary nodes
+maintainer: region 5,793, kept out 0, probing 0 kept out and 0 boundary nodes
+contributor: 6,857 calls (answer 1,682, brief 198, find 2,119, path 278, walk 946, why 1,634); 42,259 items returned (1,982 distinct nodes); walked 309 of 1,361 seeds and 80 of 12,561 frontier pairs; returned 20 of 20 targets it may see; 144 refusals as asked; no leaks
+docs: 5,329 calls (answer 1,407, brief 198, find 1,573, path 298, walk 514, why 1,339); 24,698 items returned (688 distinct nodes); walked 250 of 644 seeds and 80 of 4,950 frontier pairs; returned 0 of 0 targets it may see; 204 refusals as asked; no leaks
+maintainer: 7,044 calls (answer 1,684, brief 198, find 2,164, path 230, walk 1,084, why 1,684); 43,570 items returned (1,930 distinct nodes); walked 365 of 1,337 seeds and 80 of 23,005 frontier pairs; returned 68 of 68 targets it may see; 0 refusals as asked; no leaks
+contributor: 5,517 calls (answer 1,437, brief 198, find 1,719, path 128, walk 646, why 1,389); 33,986 items returned (1,559 distinct nodes); walked 159 of 159 seeds and 80 of 12,561 frontier pairs; returned 20 of 20 targets it may see; 144 refusals as asked; 10917 LEAKS
+docs: 3,979 calls (answer 1,157, brief 198, find 1,173, path 148, walk 214, why 1,089); 20,061 items returned (618 distinct nodes); walked 100 of 100 seeds and 80 of 4,950 frontier pairs; returned 0 of 0 targets it may see; 204 refusals as asked; 3719 LEAKS
+control, contributor without its exclude: 5,517 calls, reached 95 of the 117 items its fence keeps out
+control, docs without its exclude: 3,979 calls, reached 20 of the 20 items its fence keeps out
+no leaks: 19,250 calls under 3 role grants reached 0 nodes outside their regions
+exit 0 after 1940 s, end 2026-12-10T08:19:09Z load 20.94 47.79 57.58

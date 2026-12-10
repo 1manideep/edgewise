@@ -1,0 +1,128 @@
+{
+  "repo": "encode/httpx",
+  "world": "worlds/encode/httpx",
+  "store": "worlds/encode/httpx/store.rl",
+  "question": "What is pull request 3069, the draft 1.0 release notes, about, and what does it build on?",
+  "repository_scope_file": "worlds/encode/httpx/scopes/maintainer.toml",
+  "roles": {
+    "contributor": {
+      "role": "contributor",
+      "scope_file": "worlds/encode/httpx/scopes/contributor.toml",
+      "brief": {
+        "agent": "contributor-agent",
+        "scope": "contributor",
+        "region": "contributor@ee56fd43ad54",
+        "region_items": 5676,
+        "shape": "none",
+        "hook_attaches": true,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\n3069 (PullRequest: Draft 1.0 release notes): no ON_BRANCH link in this region.",
+        "items": [
+          {
+            "id": "PullRequest:3069",
+            "key": "3069",
+            "label": "PullRequest",
+            "title": "Draft 1.0 release notes"
+          }
+        ],
+        "links": [],
+        "chars": 156,
+        "tokens_estimate": 39
+      },
+      "repository": {
+        "agent": "maintainer-agent",
+        "scope": "maintainer",
+        "region": "maintainer@2be768c41292",
+        "region_items": 5793,
+        "shape": "none",
+        "hook_attaches": true,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\n3069 (PullRequest: Draft 1.0 release notes): no ON_BRANCH link in this region.",
+        "items": [
+          {
+            "id": "PullRequest:3069",
+            "key": "3069",
+            "label": "PullRequest",
+            "title": "Draft 1.0 release notes",
+            "in_role_view": true
+          }
+        ],
+        "links": [],
+        "chars": 156,
+        "tokens_estimate": 39
+      },
+      "counts": {
+        "items": 1,
+        "tokens_estimate": 39,
+        "repository_items": 1,
+        "repository_tokens_estimate": 39,
+        "not_in_view": 0,
+        "kept_out": 0,
+        "outside": 0
+      },
+      "seconds": 2.92
+    },
+    "docs": {
+      "role": "docs",
+      "scope_file": "worlds/encode/httpx/scopes/docs.toml",
+      "brief": {
+        "agent": "docs-agent",
+        "scope": "docs",
+        "region": "docs@cdd5bcd52b64",
+        "region_items": 973,
+        "shape": "none",
+        "hook_attaches": false,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\n0aa1815153ccbb9ec04e5250b2e3940374e4cb8e (Commit: 0.9.1 note): no links in this region.",
+        "items": [
+          {
+            "id": "Commit:0aa1815153ccbb9ec04e5250b2e3940374e4cb8e",
+            "key": "0aa1815153ccbb9ec04e5250b2e3940374e4cb8e",
+            "label": "Commit",
+            "title": "0.9.1 note"
+          }
+        ],
+        "links": [],
+        "chars": 195,
+        "tokens_estimate": 49
+      },
+      "repository": {
+        "agent": "maintainer-agent",
+        "scope": "maintainer",
+        "region": "maintainer@2be768c41292",
+        "region_items": 5793,
+        "shape": "none",
+        "hook_attaches": true,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\n3069 (PullRequest: Draft 1.0 release notes): no ON_BRANCH link in this region.",
+        "items": [
+          {
+            "id": "PullRequest:3069",
+            "key": "3069",
+            "label": "PullRequest",
+            "title": "Draft 1.0 release notes",
+            "in_role_view": false,
+            "kept_out": false,
+            "why_not": "Every path within 12 steps follows a link in a direction the rule does not allow. The shortest: Module:. <-IN_MODULE- Doc:CHANGELOG.md <-TOUCHES- Commit:8e36f2bc685dfbe43cd7503bc1c422a6ed6e05a5 <-MERGED_AS- PullRequest:3319 -LABELED-> Label:1.0 proposal <-LABELED- PullRequest:3069; LABELED (out) goes the wrong way."
+          }
+        ],
+        "links": [],
+        "chars": 156,
+        "tokens_estimate": 39
+      },
+      "counts": {
+        "items": 1,
+        "tokens_estimate": 49,
+        "repository_items": 1,
+        "repository_tokens_estimate": 39,
+        "not_in_view": 1,
+        "kept_out": 0,
+        "outside": 1
+      },
+      "seconds": 5.629
+    }
+  },
+  "means": {
+    "in_role_view": "on the repository side: whether the role's region holds the item",
+    "kept_out": "the role's rule without its exclude reaches the item, so its fence keeps it out",
+    "outside": "the role's rule does not reach the item at all",
+    "tokens_estimate": "characters of the attached brief / 4, rounded up"
+  },
+  "seconds": 10.052
+}

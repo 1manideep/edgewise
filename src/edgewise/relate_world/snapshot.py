@@ -28,8 +28,9 @@ import posixpath
 import re
 import subprocess
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -287,17 +288,26 @@ class RawCommit:
     files: tuple[str, ...]
 
 
-def read_commits(repo: Path, sha: str) -> list[RawCommit]:
+def read_commits(
+    repo: Path, sha: str, *, limit: int | None = None, merges: bool = False, hide: Iterable[str] = ()
+) -> list[RawCommit]:
     """Every commit reachable from ``sha``, oldest first, with the paths it touches (renames as a
-    delete and an add, so every path is one that existed)."""
+    delete and an add, so every path is one that existed).
+
+    ``limit`` keeps the newest ``limit`` commits only. ``merges`` gives a merge commit the paths it
+    changed against its first parent (without it a merge touches no path). ``hide`` leaves out every
+    commit reachable from those commits (a branch's own commits: its head, hiding the default branch)."""
     text = _git(
         repo,
         "log",
         "--reverse",
         "--no-renames",
         "--name-only",
+        *(["--diff-merges=first-parent"] if merges else []),
+        *([f"--max-count={limit}"] if limit is not None else []),
         "--format=%x1e%H%x1f%aI%x1f%an%x1f%ae%x1f%B%x1d",
         sha,
+        *(f"^{h}" for h in hide),
     )
     out = []
     for record in text.split("\x1e")[1:]:
@@ -309,46 +319,58 @@ def read_commits(repo: Path, sha: str) -> list[RawCommit]:
 
 
 def read_tags(repo: Path, sha: str) -> list[tuple[str, str, str]]:
-    """``(tag, commit, commit time)`` for every tag whose commit is in the pinned history."""
+    """``(tag, commit, commit time)`` for every tag whose commit is in the pinned history. A tag that
+    names no commit (a tree or a blob) is left out."""
     rows = _git(repo, "for-each-ref", "refs/tags", "--format=%(refname:short)").split()
     reachable = set(_git(repo, "rev-list", sha).split())
     out = []
     for name in sorted(rows):
-        commit = _git(repo, "rev-list", "-n", "1", name).strip()
+        try:
+            commit = _git(repo, "rev-list", "-n", "1", name).strip()
+        except SnapshotError:
+            continue
         if commit in reachable:
             out.append((name, commit, _git(repo, "log", "-1", "--format=%cI", commit).strip()))
     return out
 
 
-def tag_line(name: str) -> tuple[str, str]:
-    """``("relate", "1.5.0")`` for ``v1.5.0``; ``("clients/go", "1.4.0")`` for ``clients/go/v1.4.0``."""
+def tag_line(name: str, default: str = "relate") -> tuple[str, str]:
+    """``("relate", "1.5.0")`` for ``v1.5.0``; ``("clients/go", "1.4.0")`` for ``clients/go/v1.4.0``. A tag
+    with nothing before its version is on the ``default`` line."""
     m = _TAG_LINE.match(name)
     if not m:
         return name, ""
-    return (m.group("line").rstrip("-/") or "relate"), m.group("version")
+    return (m.group("line").rstrip("-/") or default), m.group("version")
 
 
 def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r"\d+", version))
 
 
-def releases(repo: Path, sha: str, commit_set: set[str]) -> list[Tag]:
+def releases(
+    repo: Path, sha: str, commit_set: set[str], *, line: str = "relate", within: set[str] | None = None
+) -> list[Tag]:
     """Each tag with the commits it adds to its line: those reachable from it and not from the previous
-    tag of the same line (all of its history for a line's first tag)."""
+    tag of the same line (all of its history for a line's first tag). ``line`` names the line of a bare
+    version tag. With ``within``, only the tags whose commit is in it are kept (an older tag still marks
+    where the next one's span starts)."""
     tags = read_tags(repo, sha)
     by_line: dict[str, list[tuple[str, str, str, str]]] = {}
     for name, commit, at in tags:
-        line, version = tag_line(name)
-        by_line.setdefault(line, []).append((name, commit, at, version))
+        tag_of, version = tag_line(name, line)
+        by_line.setdefault(tag_of, []).append((name, commit, at, version))
     out = []
-    for line, group in sorted(by_line.items()):
+    for tag_of, group in sorted(by_line.items()):
         group.sort(key=lambda t: (_version_key(t[3]), t[2]))
         previous: str | None = None
         for name, commit, at, version in group:
+            if within is not None and commit not in within:
+                previous = commit
+                continue
             span = f"{previous}..{commit}" if previous else commit
             added = [c for c in _git(repo, "rev-list", span).split() if c in commit_set]
             out.append(
-                Tag(name=name, sha=commit, at=at, line=line, version=version, includes=tuple(sorted(added)))
+                Tag(name=name, sha=commit, at=at, line=tag_of, version=version, includes=tuple(sorted(added)))
             )
             previous = commit
     return sorted(out, key=lambda t: t.name)
@@ -415,22 +437,123 @@ def _is_bot(name: str, email: str = "") -> bool:
     return name.endswith(("[bot]", "-bot")) or email in {"actions@github.com"}
 
 
-def make(raw: Path, *, repo: str = fetch.REPO) -> Snapshot:
-    """The snapshot of the raw fetch in ``raw`` (``raw/repo`` the clone, ``raw/github`` the pages)."""
+def make(raw: Path, *, repo: str = fetch.REPO, as_of: str | None = None) -> Snapshot:
+    """The snapshot of the raw fetch in ``raw`` (``raw/repo`` the clone, ``raw/github`` the pages).
+
+    With ``as_of`` (an ISO time, the pinned commit's date), the issues and pull requests are cut at that
+    time first: see ``items_as_of``."""
+    clone, pinned = open_raw(raw, repo)
+    api = fetch.api_summary(raw)
+    raw_items = sorted(fetch.load_pages(raw, "issues"), key=lambda i: int(i["number"]))
+    if as_of is not None:
+        raw_items = items_as_of(raw_items, as_of)
+    raw_labels = fetch.load_pages(raw, "labels")
+    commits = read_commits(clone, pinned)
+    commit_set = {c.sha for c in commits}
+    who = identify(raw_items, commits)
+    files, packages, docs = documents(clone, pinned, who.scrub)
+    pulls = {int(i["number"]) for i in raw_items if i["kind"] == "pull"}
+    return Snapshot(
+        format=FORMAT,
+        source=Source(
+            repo=repo,
+            sha=pinned,
+            committed_at=commit_time(clone, pinned),
+            fetched_at=str(api["fetched_at"]),
+            api_calls=int(api["calls"]),
+            api_items=dict(api["items"]),
+            user_agent=str(api["user_agent"]),
+            item_chars=ITEM_CHARS,
+            text_chars=TEXT_CHARS,
+        ),
+        people=who.people,
+        labels=label_rows(raw_labels),
+        files=files,
+        packages=packages,
+        commits=tuple(commit_rows(commits, who, pulls)),
+        tags=tuple(releases(clone, pinned, commit_set)),
+        docs=docs,
+        items=tuple(item_rows(raw_items, who, docs)),
+    )
+
+
+# The pieces of a snapshot, which another world's snapshot (anyrepo/snapshot.py) reuses -------------------
+
+
+def _when(text: str) -> datetime:
+    at = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if at.tzinfo is None:
+        raise SnapshotError(f"{text} has no time zone")
+    return at
+
+
+def items_as_of(raw_items: Iterable[Mapping[str, Any]], at: str) -> list[dict[str, Any]]:
+    """The raw issues and pull requests as they stood at ``at`` (an ISO time with a zone), as far as the
+    API's fields can tell.
+
+    An item created after ``at`` is dropped. An item closed after ``at`` was still open then: its state
+    becomes ``open`` and its ``closed_at``, ``merged_at`` and ``state_reason`` are cleared, so a pull
+    request merged after ``at`` counts as open and unmerged. An item closed at or before ``at`` keeps its
+    fields. Titles, bodies and labels stay as the API gives them today: edits and label changes made after
+    ``at`` cannot be undone from these fields."""
+    pin = _when(at)
+    out = []
+    for i in raw_items:
+        if _when(str(i["created_at"])) > pin:
+            continue
+        row = dict(i)
+        closed = row.get("closed_at") or row.get("merged_at")
+        if closed and _when(str(closed)) > pin:
+            row.update(state="open", state_reason=None, closed_at=None, merged_at=None)
+        out.append(row)
+    return out
+
+
+def open_raw(raw: Path, repo: str) -> tuple[Path, str]:
+    """The clone in ``raw`` and the pinned commit, checked to be ``repo``'s."""
     clone = raw / "repo"
     if not (clone / ".git").is_dir():
         raise SnapshotError(f"{clone} is not a clone; run edgewise world relate-fetch")
     pin = read_pin(raw)
     if pin["repo"] != repo:
         raise SnapshotError(f"{raw} holds a fetch of {pin['repo']}, not {repo}")
-    pinned = str(pin["sha"])
-    api = fetch.api_summary(raw)
-    raw_items = sorted(fetch.load_pages(raw, "issues"), key=lambda i: int(i["number"]))
-    raw_labels = fetch.load_pages(raw, "labels")
-    commits = read_commits(clone, pinned)
-    commit_set = {c.sha for c in commits}
+    return clone, str(pin["sha"])
 
-    # People: logins from GitHub, git authors matched to them, then pseudonyms by first activity.
+
+def commit_time(clone: Path, sha: str) -> str:
+    return _git(clone, "log", "-1", "--format=%cI", sha).strip()
+
+
+@dataclass(frozen=True)
+class Identities:
+    """Who is who: each identity's pseudonym, the identity behind each commit, the scrubber that puts the
+    pseudonyms in text, and the people (every identity that authored an item or a commit)."""
+
+    handle: Mapping[str, str]
+    commit_key: Mapping[str, str]
+    scrub: Scrubber
+    people: tuple[Person, ...]
+
+    def author_of(self, sha: str) -> str:
+        return self.handle[self.commit_key[sha]]
+
+    def login(self, login: str) -> str:
+        return self.handle[login.lower()]
+
+
+def identify(
+    raw_items: Iterable[Mapping[str, Any]],
+    commits: Iterable[RawCommit],
+    *,
+    named: Iterable[tuple[str, str]] = (),
+) -> Identities:
+    """People: logins from GitHub, git authors matched to them, then pseudonyms by first activity.
+
+    ``named`` are ``(login, time)`` pairs for logins the text names that authored nothing here (a merge
+    commit's subject names the owner of the branch it merged). Each gets a pseudonym in the same order,
+    so the text never shows the login, but no Person: nothing in the snapshot is theirs."""
+    raw_items = list(raw_items)
+    commits = list(commits)
     pulls = {int(i["number"]): i for i in raw_items if i["kind"] == "pull"}
     votes: dict[str, Counter[str]] = {}
     for c in commits:
@@ -471,6 +594,10 @@ def make(raw: Path, *, repo: str = fetch.REPO) -> Snapshot:
         names.setdefault(c.name, key)
         kind = "bot" if bot else (identities[key].kind if key in identities else "human")
         seen(key, kind, c.at)
+    authors = set(identities)
+    for login, at in sorted(named):
+        if login.lower() not in authors:
+            seen(login.lower(), "bot" if _is_bot(login.lower()) else "human", at)
 
     handle: dict[str, str] = {}
     humans = sorted((i for i in identities.values() if i.kind == "human"), key=lambda i: (i.first, i.key))
@@ -492,12 +619,18 @@ def make(raw: Path, *, repo: str = fetch.REPO) -> Snapshot:
             (
                 Person(handle=handle[i.key], kind=i.kind, association=i.association)
                 for i in identities.values()
+                if i.key in authors
             ),
             key=lambda p: p.handle,
         )
     )
+    return Identities(handle, commit_key, scrub, people)
 
-    # Files, packages, documents at the pinned commit.
+
+def documents(
+    clone: Path, pinned: str, scrub: Scrubber
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[Doc, ...]]:
+    """The files, the package folders and the markdown documents at the pinned commit."""
     files = tuple(sorted(_git(clone, "ls-tree", "-r", "--name-only", pinned).splitlines()))
     packages = tuple(
         sorted({posixpath.dirname(f) for f in files if posixpath.basename(f) in MANIFESTS and "/" in f})
@@ -537,35 +670,48 @@ def make(raw: Path, *, repo: str = fetch.REPO) -> Snapshot:
                 adrs=tuple(n for n in numbers(_ADR_REF, full) if n in adr_path and adr_path[n] != path),
             )
         )
+    return files, packages, tuple(docs)
 
-    # Commits, tags, issues and pull requests.
-    snap_commits = []
+
+def commit_rows(commits: Iterable[RawCommit], who: Identities, pulls: Collection[int]) -> list[Commit]:
+    """Each commit, its author a pseudonym, its text scrubbed and cut, and the pull request its squash
+    subject names when that pull request is among ``pulls``."""
+    out = []
     for c in commits:
         subject, _, rest = c.message.partition("\n")
         m = _SQUASHED.search(subject)
-        snap_commits.append(
+        out.append(
             Commit(
                 sha=c.sha,
                 at=c.at,
-                author=handle[commit_key[c.sha]],
-                subject=scrub(subject.strip()),
-                body=cut(scrub(rest), TEXT_CHARS),
+                author=who.author_of(c.sha),
+                subject=who.scrub(subject.strip()),
+                body=cut(who.scrub(rest), TEXT_CHARS),
                 files=c.files,
                 pull=int(m.group(1)) if m and int(m.group(1)) in pulls else None,
             )
         )
+    return out
+
+
+def item_rows(raw_items: Iterable[Mapping[str, Any]], who: Identities, docs: Iterable[Doc]) -> list[Item]:
+    """Each issue and pull request, scrubbed and cut, with the references its full text makes to the
+    other items, the ADRs and the documents."""
+    raw_items = list(raw_items)
+    md_set = {d.path for d in docs}
+    adr_path = {n: p for p in sorted(md_set) if (n := adr_number(p)) is not None}
     known = {int(i["number"]) for i in raw_items}
     items = []
     for i in raw_items:
         number = int(i["number"])
         text = f"{i['title']}\n{i['body']}"
-        full = scrub(str(i["body"]))
+        full = who.scrub(str(i["body"]))
         doc_links = set(_REPO_MD.findall(text))
         items.append(
             Item(
                 number=number,
                 kind=str(i["kind"]),
-                title=scrub(str(i["title"])),
+                title=who.scrub(str(i["title"])),
                 body=cut(full, ITEM_CHARS),
                 state="merged" if i.get("merged_at") else str(i["state"]),
                 state_reason=i.get("state_reason"),
@@ -573,7 +719,7 @@ def make(raw: Path, *, repo: str = fetch.REPO) -> Snapshot:
                 created_at=str(i["created_at"]),
                 closed_at=i.get("closed_at"),
                 merged_at=i.get("merged_at"),
-                author=handle[str(i["login"]).lower()] if i.get("login") else None,
+                author=who.login(str(i["login"])) if i.get("login") else None,
                 labels=tuple(i.get("labels") or ()),
                 fixes=tuple(n for n in numbers(_CLOSES, text) if n in known and n != number),
                 mentions=tuple(n for n in numbers(_HASH_REF, text) if n in known and n != number),
@@ -581,29 +727,11 @@ def make(raw: Path, *, repo: str = fetch.REPO) -> Snapshot:
                 docs=tuple(sorted(d for d in doc_links if d in md_set)),
             )
         )
-    pin_at = _git(clone, "log", "-1", "--format=%cI", pinned).strip()
-    return Snapshot(
-        format=FORMAT,
-        source=Source(
-            repo=repo,
-            sha=pinned,
-            committed_at=pin_at,
-            fetched_at=str(api["fetched_at"]),
-            api_calls=int(api["calls"]),
-            api_items=dict(api["items"]),
-            user_agent=str(api["user_agent"]),
-            item_chars=ITEM_CHARS,
-            text_chars=TEXT_CHARS,
-        ),
-        people=people,
-        labels=tuple(sorted((Label(**lab) for lab in raw_labels), key=lambda lab: lab.name)),
-        files=files,
-        packages=packages,
-        commits=tuple(snap_commits),
-        tags=tuple(releases(clone, pinned, commit_set)),
-        docs=tuple(docs),
-        items=tuple(items),
-    )
+    return items
+
+
+def label_rows(raw_labels: Iterable[Mapping[str, Any]]) -> tuple[Label, ...]:
+    return tuple(sorted((Label(**lab) for lab in raw_labels), key=lambda lab: lab.name))
 
 
 def adr_number(path: str) -> int | None:

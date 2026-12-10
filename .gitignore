@@ -56,3 +56,6 @@ explorer/public/v2.bundle.json
 # Per-user files that edgewise install claude-code writes into the project folder: never commit
 .claude/settings.local.json
 .mcp.json
+
+# Worlds built from public GitHub repositories (edgewise world github): clones, API pages, stores
+/worlds/

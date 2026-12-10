@@ -1,0 +1,46 @@
+worlds/neo4j/neo4j-graphrag-python/store.rl
+the brief the contributor agent is handed, beside the whole repository's · no model, no key · 9.9 s
+
+CONTRIBUTOR  scopes/contributor.toml
+contributor-agent · contributor · 2,307 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+The hook attaches nothing for this: the question names no item of this region.
+550  Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback
+└─ -FIXES-> 560  [BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a…
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 2,414 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+The hook attaches nothing for this: the question names no item of this region.
+550  Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback
+└─ -FIXES-> 560  [BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a…
+
+The contributor agent is handed the whole repository's brief, item for item.
+
+contributor 2 items, ~66 tokens   repository 2 items, ~66 tokens   0 not in the contributor view
+
+
+worlds/neo4j/neo4j-graphrag-python/store.rl
+the brief the docs agent is handed, beside the whole repository's · no model, no key · 4.4 s
+
+DOCS  scopes/docs.toml
+docs-agent · docs · 578 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+The hook attaches nothing for this: the question names no item of this region.
+550  Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback
+└─ -FIXES-> 560  [BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a…
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 2,414 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+The hook attaches nothing for this: the question names no item of this region.
+550  Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback
+└─ -FIXES-> 560  [BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a…
+
+The docs agent is handed the whole repository's brief, item for item.
+
+docs 2 items, ~66 tokens   repository 2 items, ~66 tokens   0 not in the docs view

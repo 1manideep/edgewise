@@ -1,0 +1,176 @@
+{
+  "repo": "neo4j/neo4j-graphrag-python",
+  "world": "worlds/neo4j/neo4j-graphrag-python",
+  "store": "worlds/neo4j/neo4j-graphrag-python/store.rl",
+  "question": "How does the vector retriever search the Neo4j index, and which issues are open about it?",
+  "repository_scope_file": "worlds/neo4j/neo4j-graphrag-python/scopes/maintainer.toml",
+  "roles": {
+    "contributor": {
+      "role": "contributor",
+      "scope_file": "worlds/neo4j/neo4j-graphrag-python/scopes/contributor.toml",
+      "brief": {
+        "agent": "contributor-agent",
+        "scope": "contributor",
+        "region": "contributor@b5f8c476ef5b",
+        "region_items": 2307,
+        "shape": "typed",
+        "hook_attaches": false,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\n550 (PullRequest: Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` a...) -FIXES-> 560 (Issue: [BUG]: SEARCH clause emitted on 2026.x servers that d...)",
+        "items": [
+          {
+            "id": "PullRequest:550",
+            "key": "550",
+            "label": "PullRequest",
+            "title": "Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback"
+          },
+          {
+            "id": "Issue:560",
+            "key": "560",
+            "label": "Issue",
+            "title": "[BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a syntax error with no fallback"
+          }
+        ],
+        "links": [
+          [
+            "PullRequest:550",
+            "FIXES",
+            "Issue:560"
+          ]
+        ],
+        "chars": 262,
+        "tokens_estimate": 66
+      },
+      "repository": {
+        "agent": "maintainer-agent",
+        "scope": "maintainer",
+        "region": "maintainer@40454c3b738a",
+        "region_items": 2414,
+        "shape": "typed",
+        "hook_attaches": false,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\n550 (PullRequest: Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` a...) -FIXES-> 560 (Issue: [BUG]: SEARCH clause emitted on 2026.x servers that d...)",
+        "items": [
+          {
+            "id": "PullRequest:550",
+            "key": "550",
+            "label": "PullRequest",
+            "title": "Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback",
+            "in_role_view": true
+          },
+          {
+            "id": "Issue:560",
+            "key": "560",
+            "label": "Issue",
+            "title": "[BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a syntax error with no fallback",
+            "in_role_view": true
+          }
+        ],
+        "links": [
+          [
+            "PullRequest:550",
+            "FIXES",
+            "Issue:560"
+          ]
+        ],
+        "chars": 262,
+        "tokens_estimate": 66
+      },
+      "counts": {
+        "items": 2,
+        "tokens_estimate": 66,
+        "repository_items": 2,
+        "repository_tokens_estimate": 66,
+        "not_in_view": 0,
+        "kept_out": 0,
+        "outside": 0
+      },
+      "seconds": 7.301
+    },
+    "docs": {
+      "role": "docs",
+      "scope_file": "worlds/neo4j/neo4j-graphrag-python/scopes/docs.toml",
+      "brief": {
+        "agent": "docs-agent",
+        "scope": "docs",
+        "region": "docs@fab705c825e1",
+        "region_items": 578,
+        "shape": "typed",
+        "hook_attaches": false,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\n550 (PullRequest: Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` a...) -FIXES-> 560 (Issue: [BUG]: SEARCH clause emitted on 2026.x servers that d...)",
+        "items": [
+          {
+            "id": "PullRequest:550",
+            "key": "550",
+            "label": "PullRequest",
+            "title": "Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback"
+          },
+          {
+            "id": "Issue:560",
+            "key": "560",
+            "label": "Issue",
+            "title": "[BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a syntax error with no fallback"
+          }
+        ],
+        "links": [
+          [
+            "PullRequest:550",
+            "FIXES",
+            "Issue:560"
+          ]
+        ],
+        "chars": 262,
+        "tokens_estimate": 66
+      },
+      "repository": {
+        "agent": "maintainer-agent",
+        "scope": "maintainer",
+        "region": "maintainer@40454c3b738a",
+        "region_items": 2414,
+        "shape": "typed",
+        "hook_attaches": false,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\n550 (PullRequest: Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` a...) -FIXES-> 560 (Issue: [BUG]: SEARCH clause emitted on 2026.x servers that d...)",
+        "items": [
+          {
+            "id": "PullRequest:550",
+            "key": "550",
+            "label": "PullRequest",
+            "title": "Support Neo4j 2026 vector `SEARCH` with `CYPHER 25` and procedure fallback",
+            "in_role_view": true
+          },
+          {
+            "id": "Issue:560",
+            "key": "560",
+            "label": "Issue",
+            "title": "[BUG]: SEARCH clause emitted on 2026.x servers that default to Cypher 5, causing a syntax error with no fallback",
+            "in_role_view": true
+          }
+        ],
+        "links": [
+          [
+            "PullRequest:550",
+            "FIXES",
+            "Issue:560"
+          ]
+        ],
+        "chars": 262,
+        "tokens_estimate": 66
+      },
+      "counts": {
+        "items": 2,
+        "tokens_estimate": 66,
+        "repository_items": 2,
+        "repository_tokens_estimate": 66,
+        "not_in_view": 0,
+        "kept_out": 0,
+        "outside": 0
+      },
+      "seconds": 4.222
+    }
+  },
+  "means": {
+    "in_role_view": "on the repository side: whether the role's region holds the item",
+    "kept_out": "the role's rule without its exclude reaches the item, so its fence keeps it out",
+    "outside": "the role's rule does not reach the item at all",
+    "tokens_estimate": "characters of the attached brief / 4, rounded up"
+  },
+  "seconds": 11.623
+}

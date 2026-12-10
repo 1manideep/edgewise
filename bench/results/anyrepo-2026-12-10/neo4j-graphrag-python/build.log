@@ -1,0 +1,20 @@
+github: neo4j/neo4j-graphrag-python into worlds/neo4j/neo4j-graphrag-python (unauthenticated, at most 50 API calls, reserve 5)
+repo: public, default branch main (0.3 s)
+clone: worlds/neo4j/neo4j-graphrag-python/raw/repo pinned 8d06fac57d7b (2.2 s)
+api: 11 calls in all, 777 issues and pull requests, 13 labels, 40 releases (9.0 s)
+snapshot: 607 commits, 777 issues and pull requests, 18 documents, 20 unmerged branches (the newest of 27), 53 releases, 158 people (pseudonyms) (3.8 s)
+  workspace: 2,414 nodes, 9,656 relationships (sha256:226fb5649c16...)
+  worlds/neo4j/neo4j-graphrag-python/store.partial.rl: written in 92.5 s (embedding every text)
+store: worlds/neo4j/neo4j-graphrag-python/store.rl, 2,414 nodes (11 labels), 9,656 relationships (11 types), 72.5 MB
+fence: 1 security label, 8 open draft pull requests, 20 unmerged branches
+  maintainer: region maintainer@40454c3b738a, 2,414 members; kept out: nothing
+  contributor: region contributor@b5f8c476ef5b, 2,307 members; kept out: 20 Branch, 72 Commit, 1 Label, 3 Person, 11 PullRequest
+  docs: region docs@fab705c825e1, 578 members; kept out: 15 Commit
+manifest: worlds/neo4j/neo4j-graphrag-python/manifest.json
+grant maintainer: worlds/.edgewise/grants/neo4j-neo4j-graphrag-python-maintainer.maintainer.github-neo4j-neo4j-graphrag-python-8d06fac57d7b.token
+  claude mcp add edgewise-neo4j-neo4j-graphrag-python-maintainer -- edgewise serve --home worlds/.edgewise --store worlds/neo4j/neo4j-graphrag-python/store.rl --grant worlds/.edgewise/grants/neo4j-neo4j-graphrag-python-maintainer.maintainer.github-neo4j-neo4j-graphrag-python-8d06fac57d7b.token
+grant contributor: worlds/.edgewise/grants/neo4j-neo4j-graphrag-python-contributor.contributor.github-neo4j-neo4j-graphrag-python-8d06fac57d7b.token
+  claude mcp add edgewise-neo4j-neo4j-graphrag-python-contributor -- edgewise serve --home worlds/.edgewise --store worlds/neo4j/neo4j-graphrag-python/store.rl --grant worlds/.edgewise/grants/neo4j-neo4j-graphrag-python-contributor.contributor.github-neo4j-neo4j-graphrag-python-8d06fac57d7b.token
+grant docs: worlds/.edgewise/grants/neo4j-neo4j-graphrag-python-docs.docs.github-neo4j-neo4j-graphrag-python-8d06fac57d7b.token
+  claude mcp add edgewise-neo4j-neo4j-graphrag-python-docs -- edgewise serve --home worlds/.edgewise --store worlds/neo4j/neo4j-graphrag-python/store.rl --grant worlds/.edgewise/grants/neo4j-neo4j-graphrag-python-docs.docs.github-neo4j-neo4j-graphrag-python-8d06fac57d7b.token
+total 114.6 s

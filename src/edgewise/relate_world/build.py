@@ -35,7 +35,7 @@ from ..schema import Schema
 from ..scope import CompiledScope, Scope, compile_scope
 from ..store import Store
 from . import planted
-from .snapshot import Snapshot, adr_number, module_of
+from .snapshot import Snapshot, Tag, adr_number, module_of
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_FILE = ROOT / "relate-repo.schema.toml"
@@ -73,9 +73,17 @@ class World:
 
 
 class _Builder:
-    def __init__(self, snap: Snapshot, schema: Schema) -> None:
+    """Snapshot to workspace. ``description`` is the Repo node's; ``plant`` adds the planted items (the
+    relate world's alone). Another world subclasses it: ``release_props`` gives a Release node's
+    properties and ``extend`` adds what that world has beyond the relate world's nodes."""
+
+    def __init__(
+        self, snap: Snapshot, schema: Schema, *, description: str = REPO_DESCRIPTION, plant: bool = True
+    ) -> None:
         self.snap = snap
         self.schema = schema
+        self.description = description
+        self.plant = plant
         self.ws = Workspace()
         self.ids: set[str] = set()
         self.edges: set[tuple[str, str, str]] = set()
@@ -105,7 +113,7 @@ class _Builder:
                 "name": snap.source.repo,
                 "title": snap.source.repo,
                 "visibility": "public",
-                "description": REPO_DESCRIPTION,
+                "description": self.description,
             },
         )
         docs = {d.path: d for d in snap.docs}
@@ -218,14 +226,20 @@ class _Builder:
                 self.link("REFERENCES", here, path_node(target))
 
         for t in snap.tags:
-            node = self.node(
-                "Release", {"tag": t.name, "line": t.line, "version": t.version or None, "at": t.at}
-            )
+            node = self.node("Release", self.release_props(t))
             for sha in t.includes:
                 self.link("INCLUDES", node, f"Commit:{sha}")
 
-        self._plant()
+        self.extend()
+        if self.plant:
+            self._plant()
         return World(self.ws, self.schema, snap, self.ids)
+
+    def release_props(self, t: Tag) -> dict[str, Any]:
+        return {"tag": t.name, "line": t.line, "version": t.version or None, "at": t.at}
+
+    def extend(self) -> None:
+        """What a subclass's world adds after the relate world's nodes and links. Nothing here."""
 
     def _plant(self) -> None:
         missing = sorted(a for a in planted.anchors() if a not in self.ids)
@@ -349,8 +363,6 @@ def build(
 ) -> Built:
     """Build the store at ``out`` (which must not exist), store every role grant's region, and check
     the store reads back as the workspace and each region holds exactly its audience's planted items."""
-    from ..embed import embedder_for
-
     say = log or (lambda _msg: None)
     seconds: dict[str, float] = {}
     t0 = time.perf_counter()
@@ -362,20 +374,76 @@ def build(
     nodes, edges = _total(data, "nodes"), _total(data, "edges")
     say(f"workspace: {nodes:,} nodes, {edges:,} relationships ({digest[:19]}...)")
 
-    t1 = time.perf_counter()
-    emb = embedder or embedder_for(schema.store.embedding_model, schema.store.embedding_dimensions)
     store_id = f"relate-world-{snap.source.sha[:12]}"
-    write_store(world.workspace, out, schema, emb, store_id=store_id)
-    seconds["store"] = time.perf_counter() - t1
-    say(f"{out}: written in {seconds['store']:.1f} s (embedding every text)")
+    checks = _store_and_check(
+        world.workspace, schema, out, digest, store_id, scopes_dir, embedder, say, seconds
+    )
+    seconds["total"] = time.perf_counter() - t0
+    return Built(out, world, digest, seconds, out.stat().st_size, checks)
 
-    t2 = time.perf_counter()
-    with Store.open(out) as store:
-        stored = graph_digest(dump_store(store))
-    if stored != digest:
-        raise BuildError(f"{out} reads back as {stored}, not {digest}; the build is broken")
-    seconds["readback"] = time.perf_counter() - t2
 
+@dataclass
+class GraphBuilt:
+    """A store built from a recorded graph (canonical JSON) instead of a snapshot."""
+
+    path: Path
+    data: dict[str, Any]
+    digest: str
+    seconds: dict[str, float]
+    size_bytes: int
+    regions: list[RegionCheck]
+
+
+def build_from_graph(
+    data: dict[str, Any],
+    out: Path,
+    *,
+    sha: str,
+    schema: Schema | None = None,
+    scopes_dir: Path = SCOPES_DIR,
+    embedder: Embedder | None = None,
+    log: Callable[[str], None] | None = None,
+) -> GraphBuilt:
+    """Build the store at ``out`` (which must not exist) from ``data``, a graph in the canonical JSON form
+    that ``graph_digest`` hashes, with the store id of a snapshot pinned at ``sha``. The steps after the
+    workspace are those of ``build``: the store written and read back, each role grant's region stored
+    and checked."""
+    say = log or (lambda _msg: None)
+    seconds: dict[str, float] = {}
+    t0 = time.perf_counter()
+    schema = schema or Schema.load(SCHEMA_FILE)
+    try:
+        ws = Workspace.from_json(data)
+    except (ValueError, TypeError, KeyError) as e:
+        raise BuildError(f"the recorded graph cannot be read: {e}") from e
+    digest = graph_digest(data)
+    seconds["workspace"] = time.perf_counter() - t0
+    say(
+        f"workspace: {_total(data, 'nodes'):,} nodes, {_total(data, 'edges'):,} relationships "
+        f"({digest[:19]}...)"
+    )
+    store_id = f"relate-world-{sha[:12]}"
+    checks = _store_and_check(ws, schema, out, digest, store_id, scopes_dir, embedder, say, seconds)
+    seconds["total"] = time.perf_counter() - t0
+    return GraphBuilt(out, data, digest, seconds, out.stat().st_size, checks)
+
+
+def _store_and_check(
+    ws: Workspace,
+    schema: Schema,
+    out: Path,
+    digest: str,
+    store_id: str,
+    scopes_dir: Path,
+    embedder: Embedder | None,
+    say: Callable[[str], None],
+    seconds: dict[str, float],
+) -> list[RegionCheck]:
+    """What every build does after its workspace: write the store and check it reads back as ``digest``,
+    store each role grant's region, and check each region holds exactly its audience's planted items."""
+    seconds.update(
+        write_workspace_checked(ws, schema, out, digest, store_id=store_id, embedder=embedder, log=say)
+    )
     t3 = time.perf_counter()
     added = region.add(out, scope_files(scopes_dir))
     for a in added:
@@ -391,8 +459,53 @@ def build(
             f"the {c.role} region holds the planted items {sorted(c.planted)}, but planted.py gives it "
             f"{sorted(c.expected)}"
         )
-    seconds["total"] = time.perf_counter() - t0
-    return Built(out, world, digest, seconds, out.stat().st_size, checks)
+    return checks
+
+
+def write_checked(
+    world: World,
+    out: Path,
+    digest: str,
+    *,
+    store_id: str,
+    embedder: Embedder | None = None,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, float]:
+    """Write the world's workspace to the store ``out`` (which must not exist) and check it reads back
+    as the graph ``digest``. Returns the seconds of each step: store (embedding every text), readback."""
+    return write_workspace_checked(
+        world.workspace, world.schema, out, digest, store_id=store_id, embedder=embedder, log=log
+    )
+
+
+def write_workspace_checked(
+    ws: Workspace,
+    schema: Schema,
+    out: Path,
+    digest: str,
+    *,
+    store_id: str,
+    embedder: Embedder | None = None,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, float]:
+    """``write_checked`` for a workspace and its schema."""
+    from ..embed import embedder_for
+
+    say = log or (lambda _msg: None)
+    seconds: dict[str, float] = {}
+    t1 = time.perf_counter()
+    emb = embedder or embedder_for(schema.store.embedding_model, schema.store.embedding_dimensions)
+    write_store(ws, out, schema, emb, store_id=store_id)
+    seconds["store"] = time.perf_counter() - t1
+    say(f"{out}: written in {seconds['store']:.1f} s (embedding every text)")
+
+    t2 = time.perf_counter()
+    with Store.open(out) as store:
+        stored = graph_digest(dump_store(store))
+    if stored != digest:
+        raise BuildError(f"{out} reads back as {stored}, not {digest}; the build is broken")
+    seconds["readback"] = time.perf_counter() - t2
+    return seconds
 
 
 def _total(data: Mapping[str, Any], part: str) -> int:
@@ -424,16 +537,21 @@ def manifest(built: Built) -> dict[str, Any]:
         "graph_digest": built.digest,
         "counts": counts(data),
         "planted": {"items": len(planted_ids), "ids": planted_ids},
-        "regions": {
-            c.role: {
-                "region": c.region_id,
-                "members": c.members,
-                "members_digest": c.members_digest,
-                "planted": sorted(c.planted),
-                "planted_without_its_exclude": c.careless_planted,
-            }
-            for c in built.regions
-        },
+        "regions": region_records(built.regions),
+    }
+
+
+def region_records(checks: Iterable[RegionCheck]) -> dict[str, dict[str, Any]]:
+    """Each role's region as the manifest records it."""
+    return {
+        c.role: {
+            "region": c.region_id,
+            "members": c.members,
+            "members_digest": c.members_digest,
+            "planted": sorted(c.planted),
+            "planted_without_its_exclude": c.careless_planted,
+        }
+        for c in checks
     }
 
 

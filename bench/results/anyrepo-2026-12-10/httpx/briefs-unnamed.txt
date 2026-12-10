@@ -1,0 +1,52 @@
+worlds/encode/httpx/store.rl
+the brief the contributor agent is handed, beside the whole repository's · no model, no key · 27.6 s
+
+CONTRIBUTOR  scopes/contributor.toml
+contributor-agent · contributor · 5,676 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+1843 (Issue: How do i disable timeout prints when timeout failed?): no ON_BRANCH link leads to a
+  Issue in this region.
+The hook attaches nothing for this: the question names no item of this region.
+1843  How do i disable timeout prints when timeout failed?
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 5,793 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+1843 (Issue: How do i disable timeout prints when timeout failed?): no ON_BRANCH link leads to a
+  Issue in this region.
+The hook attaches nothing for this: the question names no item of this region.
+1843  How do i disable timeout prints when timeout failed?
+
+The contributor agent is handed the whole repository's brief, item for item.
+
+contributor 1 item, ~57 tokens   repository 1 item, ~57 tokens   0 not in the contributor view
+
+
+worlds/encode/httpx/store.rl · the brief the docs agent is handed, beside the whole repository's
+no model, no key · 11.4 s
+
+DOCS  scopes/docs.toml
+docs-agent · docs · 973 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+a2a69e4bf7fc071b3ad237a643b306e5e131337f (Commit: Mention default timeout differences from Requests
+  in...): no link to a Issue in this region.
+The hook attaches nothing for this: the question names no item of this region.
+a2a69e4bf7  Mention default timeout differences from Requests in compatibility docs (#2433)
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 5,793 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+1843 (Issue: How do i disable timeout prints when timeout failed?): no ON_BRANCH link leads to a
+  Issue in this region.
+The hook attaches nothing for this: the question names no item of this region.
+1843  How do i disable timeout prints when timeout failed?                                   OUTSIDE
+
+why-not 1843: No start node reaches Issue:1843 through the link types the rule allows, even ignoring
+  their directions. The shortest path through any link needs IN_REPO, which the rule does not allow:
+  Label:docs -IN_REPO-> Repo:encode/httpx <-IN_REPO- Issue:1843.
+
+docs 1 item, ~63 tokens   repository 1 item, ~57 tokens   1 not in the docs view, outside its region

@@ -1,0 +1,130 @@
+# The schema of a GitHub repository's world (edgewise world github OWNER/NAME).
+#
+# Every node and relationship comes from the repository as fetched: its git history, files, tags and
+# unmerged branches, its markdown documents, and from the GitHub API its description, issues, pull
+# requests, labels and releases. Nothing is invented: what a role does not see is whatever its grant,
+# written from this data (src/edgewise/anyrepo/grants.py), leaves out.
+# People are pseudonyms (contributor-001 and up); bots keep their bot names.
+#
+# Labels, relationship types and properties not listed here are rejected at import.
+#
+# Per label:
+#   key        the property that identifies a node; every node id is "<Label>:<key>"
+#   properties name = type, where type is string, text, datetime, int, float or bool
+#   embed      text that goes into the embedding (one vector over all of them, plus one per property)
+#   search     text that goes into keyword search (one full-text index per property)
+#   title      properties that make the short title line agents see in neighbor lists
+
+[store]
+name = "a GitHub repository's world"
+embedding_model = "BAAI/bge-small-en-v1.5"
+embedding_dimensions = 384
+analyzer = "english"
+
+# The repository: owner/name, with its description from the GitHub API.
+[labels.Repo]
+key = "name"
+properties = { name = "string", title = "string", description = "text", visibility = "string" }
+search = ["name", "title", "description"]
+title = ["name", "title"]
+
+# A package folder (a Cargo crate, an npm, Go, Python or Swift package), else a folder cut at two
+# levels (docs/adr, .github/workflows), else "." for the files at the root.
+[labels.Module]
+key = "path"
+properties = { path = "string", title = "string", kind = "string" }
+search = ["path", "title"]
+title = ["path", "title"]
+
+# Every path a kept commit of the default branch touched or the pinned commit holds, except the
+# markdown documents at the pin (those are ADR and Doc nodes). present = false for a path the pinned
+# commit no longer has. A path only an unmerged branch has is not a node.
+[labels.File]
+key = "path"
+properties = { path = "string", ext = "string", present = "bool" }
+search = ["path"]
+title = ["path"]
+
+# The newest commits of the default branch, and the commits each kept unmerged branch holds that the
+# default branch does not (those have ON_BRANCH).
+[labels.Commit]
+key = "sha"
+properties = { sha = "string", subject = "string", body = "text", at = "datetime" }
+embed = ["subject"]
+search = ["sha", "subject", "body"]
+title = ["sha", "subject"]
+
+[labels.PullRequest]
+key = "number"
+properties = { number = "string", title = "string", body = "text", state = "string", draft = "bool", created = "datetime", closed = "datetime", merged = "datetime" }
+embed = ["title", "body"]
+search = ["number", "title", "body"]
+title = ["number", "title"]
+
+[labels.Issue]
+key = "number"
+properties = { number = "string", title = "string", body = "text", state = "string", state_reason = "string", created = "datetime", closed = "datetime" }
+embed = ["title", "body"]
+search = ["number", "title", "body"]
+title = ["number", "title"]
+
+[labels.Label]
+key = "name"
+properties = { name = "string", title = "string", description = "text" }
+search = ["name", "description"]
+title = ["name", "title"]
+
+# A tag, with the commits it adds to its release line since that line's previous tag, and the title and
+# notes of the GitHub release of the same name when there is one.
+[labels.Release]
+key = "tag"
+properties = { tag = "string", title = "string", line = "string", version = "string", at = "datetime", body = "text", prerelease = "bool" }
+embed = ["title", "body"]
+search = ["tag", "title", "body"]
+title = ["tag", "title"]
+
+# Decision records: docs/adr/0123-*.md, keyed ADR-0123.
+[labels.ADR]
+key = "id"
+properties = { id = "string", title = "string", status = "string", area = "string", tags = "string", decided = "datetime", path = "string", body = "text" }
+embed = ["title", "body"]
+search = ["id", "title", "body", "tags"]
+title = ["id", "title"]
+
+# Every other markdown document at the pinned commit.
+[labels.Doc]
+key = "path"
+properties = { path = "string", title = "string", body = "text" }
+embed = ["title", "body"]
+search = ["path", "title", "body"]
+title = ["path", "title"]
+
+[labels.Person]
+key = "handle"
+properties = { handle = "string", kind = "string", association = "string" }   # kind: human or bot
+search = ["handle"]
+title = ["handle"]
+
+# A branch whose head the default branch does not hold: its name (logins in it are pseudonyms), its
+# head commit and that commit's time.
+[labels.Branch]
+key = "name"
+properties = { name = "string", head = "string", at = "datetime" }
+search = ["name"]
+title = ["name"]
+
+[relationships]
+# IN_REPO also holds labels and releases (the API lists both under the repository), so a label no item
+# carries and a tag that adds no commit are still part of the repository's graph.
+IN_REPO     = { from = ["Module", "PullRequest", "Issue", "Branch", "Label", "Release"], to = ["Repo"] }
+IN_MODULE   = { from = ["File", "ADR", "Doc"], to = ["Module"] }
+TOUCHES     = { from = ["Commit"], to = ["File", "ADR", "Doc"] }                    # the commit changed the path
+MERGED_AS   = { from = ["PullRequest"], to = ["Commit"] }                           # "(#123)" or "Merge pull request #123"
+FIXES       = { from = ["PullRequest"], to = ["Issue"] }                            # "Fixes #123" and the like
+INCLUDES    = { from = ["Release"], to = ["Commit"] }                               # new since the line's last tag
+REFERENCES  = { from = ["ADR", "Doc", "PullRequest", "Issue"], to = ["ADR", "Doc"] }
+SUPERSEDES  = { from = ["ADR"], to = ["ADR"] }                                      # the newer decision replaces the older
+MENTIONS    = { from = ["PullRequest", "Issue", "Doc"], to = ["PullRequest", "Issue"] }  # "#123" in the text
+LABELED     = { from = ["PullRequest", "Issue"], to = ["Label"] }
+AUTHORED_BY = { from = ["Commit", "PullRequest", "Issue"], to = ["Person"] }
+ON_BRANCH   = { from = ["Commit"], to = ["Branch"] }                                # on that unmerged branch, not on the default one

@@ -7,6 +7,7 @@ wire in exactly as they do in the full world.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -17,11 +18,14 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from edgewise import HashEmbedder, Home, Schema, Store, region
+from edgewise import HashEmbedder, Home, Schema, Store, model_mirror, region
 from edgewise.cli import app
+from edgewise.demo.generate_v2 import graph_digest
 from edgewise.explorer_export import bundle
+from edgewise.graphio import dump_store
+from edgewise.model_mirror import FilePin
 from edgewise.relate_world import build as b
-from edgewise.relate_world import fetch, leaks, planted, timing
+from edgewise.relate_world import fetch, leaks, planted, recorded, timing
 from edgewise.relate_world import snapshot as sm
 from edgewise.scope import Scope, compile_scope
 
@@ -722,3 +726,154 @@ def test_fetch_reads_only_the_github_api() -> None:
         fetch.http_get("https://example.invalid/repos")
     with pytest.raises(fetch.FetchError, match="owner/name"):
         fetch.Fetcher("not a repo", Path("unused"))
+
+
+# The recorded graph and the live fetch's cut -------------------------------------------------------------
+
+
+def _recorded(built: b.Built, tmp_path: Path) -> tuple[Path, Path]:
+    """The tiny world's graph as a recorded graph file (the canonical text graph_digest hashes), and a
+    manifest recording it."""
+    graph = tmp_path / "asset" / recorded.GRAPH_NAME
+    graph.parent.mkdir()
+    text = json.dumps(built.world.data(), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    graph.write_text(text, encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    b.write_manifest(b.manifest(built), manifest)
+    assert "sha256:" + recorded.sha256_of(graph) == built.digest
+    return graph, manifest
+
+
+def test_relate_fetch_copies_the_recorded_graph_and_then_keeps_it(
+    built: b.Built, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph, manifest = _recorded(built, tmp_path)
+    raw = tmp_path / "raw"
+    args = ["world", "relate-fetch", "--raw", str(raw), "--manifest", str(manifest)]
+    copied = CliRunner().invoke(app, [*args, "--from", str(graph)])
+    assert copied.exit_code == 0, copied.output
+    assert "copied" in copied.output
+    assert (raw / recorded.GRAPH_NAME).read_bytes() == graph.read_bytes()
+
+    def no_network(*_a: Any, **_k: Any) -> None:
+        raise AssertionError("the graph in place should be kept without a request")
+
+    monkeypatch.setattr(recorded, "fetch_one", no_network)
+    kept = CliRunner().invoke(app, args)
+    assert kept.exit_code == 0, kept.output
+    assert "kept" in kept.output
+    assert "downloading" not in kept.output
+
+
+def test_relate_fetch_downloads_from_the_release(
+    built: b.Built, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph, manifest = _recorded(built, tmp_path)
+    asked: list[str] = []
+    real = model_mirror.fetch_one
+
+    def offline(url: str, pin: FilePin, dest: Path, *_rest: Any) -> None:
+        asked.append(url)
+        real(graph.resolve().as_uri(), dataclasses.replace(pin, size=graph.stat().st_size), dest)
+
+    monkeypatch.setattr(recorded, "fetch_one", offline)
+    raw = tmp_path / "raw"
+    done = CliRunner().invoke(app, ["world", "relate-fetch", "--raw", str(raw), "--manifest", str(manifest)])
+    assert done.exit_code == 0, done.output
+    assert asked == [recorded.GRAPH_URL]
+    assert "downloaded" in done.output
+    assert recorded.sha256_of(raw / recorded.GRAPH_NAME) == built.digest.removeprefix("sha256:")
+
+
+def test_relate_fetch_refuses_a_graph_with_another_digest(built: b.Built, tmp_path: Path) -> None:
+    graph, manifest = _recorded(built, tmp_path)
+    wrong = tmp_path / "wrong.json"
+    wrong.write_bytes(graph.read_bytes() + b" ")
+    raw = tmp_path / "raw"
+    args = ["world", "relate-fetch", "--raw", str(raw), "--manifest", str(manifest), "--from", str(wrong)]
+    refused = CliRunner().invoke(app, args)
+    assert refused.exit_code == 1
+    assert "refused" in refused.output
+    assert "graph_digest" in refused.output
+    assert list(raw.iterdir()) == []  # the temporary file is gone and nothing was moved into place
+
+
+def test_relate_fetch_live_keeps_the_clone_and_api_path(
+    raw_fetch: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pinned = str(sm.read_pin(raw_fetch)["sha"])
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"source": {"sha": pinned}}))
+
+    def no_clone(*_a: Any, **_k: Any) -> str:
+        raise AssertionError("the clone already holds the manifest's commit")
+
+    monkeypatch.setattr(fetch, "clone", no_clone)
+    out = tmp_path / "snapshot.json"
+    args = ["world", "relate-fetch", "--live", "--raw", str(raw_fetch), "--manifest", str(manifest)]
+    done = CliRunner().invoke(app, [*args, "--snapshot", str(out)])
+    assert done.exit_code == 0, done.output
+    assert "already holds the pinned commit" in done.output
+    assert "as of 2026-03-02T10:00:00" in done.output
+    snap = sm.load(out)
+    assert snap.source.sha == pinned
+    assert len(snap.items) == 3
+    both = CliRunner().invoke(app, [*args, "--from", str(out)])
+    assert both.exit_code == 1
+
+
+def test_the_cut_at_the_pin_date() -> None:
+    items: list[dict[str, Any]] = [
+        {"number": 1, "kind": "issue", "state": "closed", "created_at": "2026-03-01T00:00:00Z"},
+        {"number": 2, "kind": "pull", "state": "closed", "created_at": "2026-03-01T00:00:00Z"},
+        {"number": 3, "kind": "issue", "state": "open", "created_at": "2026-03-05T00:00:00Z"},
+    ]
+    items[0].update(closed_at="2026-03-01T12:00:00Z", state_reason="completed")
+    items[1].update(closed_at="2026-03-04T00:00:00Z", merged_at="2026-03-04T00:00:00Z")
+    cut = sm.items_as_of(items, "2026-03-02T19:48:02+01:00")
+    assert [i["number"] for i in cut] == [1, 2]
+    assert cut[0]["state"] == "closed"
+    assert cut[0]["closed_at"] == "2026-03-01T12:00:00Z"
+    assert cut[0]["state_reason"] == "completed"
+    assert cut[1]["state"] == "open"
+    assert cut[1]["closed_at"] is None
+    assert cut[1]["merged_at"] is None
+    assert items[1]["state"] == "closed"  # the input is left as it was
+
+
+def test_make_cuts_at_the_pin_date(raw_fetch: Path) -> None:
+    snap = sm.make(raw_fetch, repo=REPO, as_of="2026-03-01T12:00:00Z")
+    pr2 = next(i for i in snap.items if i.number == 2)
+    assert pr2.state == "open"
+    assert pr2.merged_at is None
+    assert pr2.closed_at is None
+    assert sm.make(raw_fetch, repo=REPO, as_of="2026-02-01T00:00:00Z").items == ()
+
+
+def test_building_from_the_graph_gives_the_snapshot_build(built: b.Built, tmp_path: Path) -> None:
+    graph, _manifest = _recorded(built, tmp_path)
+    data = recorded.load(graph, built.digest.removeprefix("sha256:"))
+    again = b.build_from_graph(
+        data,
+        tmp_path / "from-graph.rl",
+        sha=built.world.snapshot.source.sha,
+        schema=relate_schema(),
+        embedder=HashEmbedder(DIMS),
+    )
+    assert again.digest == built.digest
+    assert b.region_records(again.regions) == b.region_records(built.regions)
+    assert recorded.differences(b.manifest(built), b.counts(data), again.digest) == []
+    with Store.open(again.path) as fresh:
+        assert graph_digest(dump_store(fresh)) == built.digest
+
+
+def test_relate_refuses_a_graph_the_manifest_does_not_record(built: b.Built, tmp_path: Path) -> None:
+    graph, manifest = _recorded(built, tmp_path)
+    graph.write_bytes(graph.read_bytes() + b" ")
+    out = tmp_path / "x.rl"
+    args = ["world", "relate", "--graph", str(graph), "--manifest", str(manifest), "--out", str(out)]
+    refused = CliRunner().invoke(app, args)
+    assert refused.exit_code == 1
+    assert "not the manifest's" in refused.output
+    assert not out.exists()
+    assert json.loads(manifest.read_text()) == b.manifest(built)

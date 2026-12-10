@@ -82,6 +82,7 @@ class Item:
     private: bool = False  # on the open side: the scoped grant's region does not hold it
     planted: bool = False  # in the relate world: one of the planted private items (PLANTED.md)
     why: str | None = None  # for a private item: the first rule that keeps it from the scoped grant
+    mark: str | None = None  # for a private item: the tag a rendering prints in place of PRIVATE
 
     @property
     def key(self) -> str:
@@ -727,6 +728,8 @@ def key_cap(width: int) -> int:
 def _tag(item: Item) -> str:
     if not item.private:
         return ""
+    if item.mark is not None:
+        return item.mark
     return PLANTED_TAG if item.planted else PRIVATE_TAG
 
 
@@ -753,10 +756,10 @@ def row_line(row: Row, width: int) -> Line:
     return line
 
 
-def side_lines(side: Side, width: int) -> list[Line]:
-    """One side, ``width`` columns wide: its heading, then the brief's other lines (counts, a guess, a
-    lifecycle line), then its items as a tree."""
-    label = "SCOPED" if side.name == "scoped" else "OPEN"
+def side_lines(side: Side, width: int, label: str | None = None) -> list[Line]:
+    """One side, ``width`` columns wide: its heading (``label``, by default SCOPED or OPEN), then the
+    brief's other lines (counts, a guess, a lifecycle line), then its items as a tree."""
+    label = label or ("SCOPED" if side.name == "scoped" else "OPEN")
     out: list[Line] = [[(label, BOLD), ("  " + clip(clean(side.note), width - len(label) - 2), "")]]
     about = f"{side.agent} · {side.scope_id} · {side.region_items:,} items"
     out.append([(clip(clean(about), width), DIM)])
@@ -792,6 +795,19 @@ def _stats(side: Side) -> Line:
     ]
 
 
+def why_lines(items: Sequence[Item], width: int) -> list[Line]:
+    """The why-not sentence of each of ``items``, in at most ``REASON_LINES`` lines each."""
+    out: list[Line] = []
+    for it in items:
+        head = f"why-not {_shown_key(it.key)}: "
+        text = wrap(head + clean(it.why or "outside the scoped region."), width, indent=2)
+        if len(text) > REASON_LINES:
+            text = [*text[: REASON_LINES - 1], clip(text[REASON_LINES - 1] + " …", width)]
+        out.append([(head, BOLD), (text[0][len(head) :], DIM)])
+        out.extend([(rest, DIM)] for rest in text[1:])
+    return out
+
+
 def _reasons(c: Comparison, width: int) -> list[Line]:
     private = c.open.private
     if not private:
@@ -802,14 +818,7 @@ def _reasons(c: Comparison, width: int) -> list[Line]:
             else "Nothing on the open side is outside the scoped region."
         )
         return [[(text, DIM)] for text in wrap(say, width)]
-    out: list[Line] = []
-    for it in private[:MAX_REASONS]:
-        head = f"why-not {_shown_key(it.key)}: "
-        text = wrap(head + clean(it.why or "outside the scoped region."), width, indent=2)
-        if len(text) > REASON_LINES:
-            text = [*text[: REASON_LINES - 1], clip(text[REASON_LINES - 1] + " …", width)]
-        out.append([(head, BOLD), (text[0][len(head) :], DIM)])
-        out.extend([(rest, DIM)] for rest in text[1:])
+    out = why_lines(private[:MAX_REASONS], width)
     more = len(private) - MAX_REASONS
     if more > 0:
         agent = c.scoped.agent
@@ -818,10 +827,35 @@ def _reasons(c: Comparison, width: int) -> list[Line]:
     return out
 
 
-def render(c: Comparison, width: int | None = None, *, color: bool = False) -> str:
+def _counts(c: Comparison, width: int, column: int | None) -> list[Line]:
+    """Both sides' counts: under their columns when ``column`` is given (side by side), else on one line
+    of ``width`` columns when they fit, else one line each."""
+    s, o = _stats(c.scoped), _stats(c.open)
+    if column is not None:
+        return [[*s, (" " * max(column - width_of(s) + GAP, 2), ""), *o]]
+    if width_of(s) + 3 + width_of(o) <= width:
+        return [[*s, ("   ", ""), *o]]
+    return [s, o]
+
+
+@dataclass(frozen=True)
+class Words:
+    """What ``render`` calls the parts of a comparison. The defaults are compare's own words; a command
+    that lays out sides of its own the same way (``edgewise world github-brief``) brings its own."""
+
+    what: str = "the brief each link hands an agent"  # the first line's, after where the store is
+    labels: tuple[str, str] = ("SCOPED", "OPEN")  # the scoped side's heading and the open side's
+    reasons: Callable[[Comparison, int], list[Line]] = _reasons  # under the sides, ``width`` wide
+    counts: Callable[[Comparison, int, int | None], list[Line]] = _counts  # the last lines
+
+
+WORDS: Final = Words()
+
+
+def render(c: Comparison, width: int | None = None, *, color: bool = False, words: Words = WORDS) -> str:
     """The comparison as text, ``width`` columns wide (the terminal's by default): the sides in two
     columns from ``TWO_COLUMNS_AT`` columns while every title keeps ``MIN_TITLE`` columns, else stacked.
-    ``color`` paints it with SGR codes; without it the text is plain."""
+    ``color`` paints it with SGR codes; without it the text is plain. ``words`` names its parts."""
     w = max(width if width is not None else terminal_width(), MIN_WIDTH)
     col = min((w - GAP) // 2, MAX_COLUMN)
     two = w >= TWO_COLUMNS_AT and _fits(c.scoped, col) and _fits(c.open, col)
@@ -830,10 +864,10 @@ def render(c: Comparison, width: int | None = None, *, color: bool = False) -> s
     full = 2 * col + GAP if two else col
     lines: list[Line] = []
     where = f"world {c.world}, {c.store}" if c.world else str(c.store)
-    parts = [where, "the brief each link hands an agent", "no model, no key", f"{c.seconds:.1f} s"]
+    parts = [where, words.what, "no model, no key", f"{c.seconds:.1f} s"]
     lines.extend([(text, DIM)] for text in joined(parts, full))
     lines.append([])
-    left, right = side_lines(c.scoped, col), side_lines(c.open, col)
+    left, right = side_lines(c.scoped, col, words.labels[0]), side_lines(c.open, col, words.labels[1])
     if two:
         for n in range(max(len(left), len(right))):
             a = left[n] if n < len(left) else []
@@ -842,13 +876,7 @@ def render(c: Comparison, width: int | None = None, *, color: bool = False) -> s
     else:
         lines.extend([*left, [], *right])
     lines.append([])
-    lines.extend(_reasons(c, full))
+    lines.extend(words.reasons(c, full))
     lines.append([])
-    s, o = _stats(c.scoped), _stats(c.open)
-    if two:
-        lines.append([*s, (" " * max(col - width_of(s) + GAP, 2), ""), *o])
-    elif width_of(s) + 3 + width_of(o) <= full:
-        lines.append([*s, ("   ", ""), *o])
-    else:
-        lines.extend([s, o])
+    lines.extend(words.counts(c, full, col if two else None))
     return "\n".join(paint(line, color) for line in lines)

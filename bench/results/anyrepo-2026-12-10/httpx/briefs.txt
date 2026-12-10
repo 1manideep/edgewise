@@ -1,0 +1,42 @@
+worlds/encode/httpx/store.rl
+the brief the contributor agent is handed, beside the whole repository's · no model, no key · 3.0 s
+
+CONTRIBUTOR  scopes/contributor.toml
+contributor-agent · contributor · 5,676 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+3069 (PullRequest: Draft 1.0 release notes): no ON_BRANCH link in this region.
+3069  Draft 1.0 release notes
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 5,793 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+3069 (PullRequest: Draft 1.0 release notes): no ON_BRANCH link in this region.
+3069  Draft 1.0 release notes
+
+The contributor agent is handed the whole repository's brief, item for item.
+
+contributor 1 item, ~39 tokens   repository 1 item, ~39 tokens   0 not in the contributor view
+
+
+worlds/encode/httpx/store.rl · the brief the docs agent is handed, beside the whole repository's
+no model, no key · 4.7 s
+
+DOCS  scopes/docs.toml
+docs-agent · docs · 973 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+0aa1815153ccbb9ec04e5250b2e3940374e4cb8e (Commit: 0.9.1 note): no links in this region.
+The hook attaches nothing for this: the question names no item of this region.
+0aa1815153  0.9.1 note
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 5,793 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+3069 (PullRequest: Draft 1.0 release notes): no ON_BRANCH link in this region.
+3069  Draft 1.0 release notes                                                                OUTSIDE
+
+why-not 3069: Every path within 12 steps follows a link in a direction the rule does not allow. The
+  shortest: Module:. <-IN_MODULE- Doc:CHANGELOG.md <-TOUCHES-
+  Commit:8e36f2bc685dfbe43cd7503bc1c422a6ed6e05a5 <-MERGED_AS- PullRequest:3319 -LABELED-> Label:1.…
+
+docs 1 item, ~49 tokens   repository 1 item, ~39 tokens   1 not in the docs view, outside its region

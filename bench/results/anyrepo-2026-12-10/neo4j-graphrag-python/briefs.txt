@@ -1,0 +1,46 @@
+worlds/neo4j/neo4j-graphrag-python/store.rl
+the brief the contributor agent is handed, beside the whole repository's · no model, no key · 1.6 s
+
+CONTRIBUTOR  scopes/contributor.toml
+contributor-agent · contributor · 2,307 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+548 (PullRequest: feat: HierarchicalTextSplitter — header-aware chunkin...): no ON_BRANCH link in
+  this region.
+548  feat: HierarchicalTextSplitter — header-aware chunking with verbless sentence filtering
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 2,414 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+548 (PullRequest: feat: HierarchicalTextSplitter — header-aware chunkin...): no ON_BRANCH link in
+  this region.
+548  feat: HierarchicalTextSplitter — header-aware chunking with verbless sentence filtering
+
+The contributor agent is handed the whole repository's brief, item for item.
+
+contributor 1 item, ~47 tokens   repository 1 item, ~47 tokens   0 not in the contributor view
+
+
+worlds/neo4j/neo4j-graphrag-python/store.rl
+the brief the docs agent is handed, beside the whole repository's · no model, no key · 3.8 s
+
+DOCS  scopes/docs.toml
+docs-agent · docs · 578 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No item named; closest match:
+The hook attaches nothing for this: the question names no item of this region.
+5de4cc40a6  Merge pull request #35 from neo4j/contributor-003/remote-indexes-2
+└─ <-MERGED_AS- 35  Add support for external vector integration via Weaviate
+
+WHOLE REPOSITORY  scopes/maintainer.toml
+maintainer-agent · maintainer · 2,414 items
+────────────────────────────────────────────────────────────────────────────────────────────────────
+548 (PullRequest: feat: HierarchicalTextSplitter — header-aware chunkin...): no ON_BRANCH link in
+  this region.
+548  feat: HierarchicalTextSplitter — header-aware chunking with verbless sentence filter…   OUTSIDE
+
+why-not 548: No start node reaches PullRequest:548 through the link types the rule allows, even
+  ignoring their directions. The shortest path through any link needs IN_REPO, which the rule does
+  not allow: Label:documentation -IN_REPO-> Repo:neo4j/neo4j-graphrag-python <-IN_REPO- …
+
+docs 2 items, ~76 tokens   repository 1 item, ~47 tokens
+1 not in the docs view, outside its region

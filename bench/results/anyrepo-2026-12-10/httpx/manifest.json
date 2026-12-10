@@ -1,0 +1,183 @@
+{
+  "format": "edgewise-github-manifest/1",
+  "source": {
+    "repo": "encode/httpx",
+    "sha": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "committed_at": "2026-11-26T15:49:11Z",
+    "default_branch": "master",
+    "fetched_at": "2026-12-10T07:40:00Z",
+    "api_calls": 31,
+    "authenticated": false,
+    "api_items": {
+      "issues": 2798,
+      "labels": 39,
+      "releases": 52,
+      "repo": 1
+    },
+    "user_agent": "edgewise-world-builder",
+    "caps": {
+      "branch_commits": {
+        "limit": 50,
+        "found": null,
+        "kept": 92,
+        "cut": false
+      },
+      "branches": {
+        "limit": 20,
+        "found": 25,
+        "kept": 20,
+        "cut": true
+      },
+      "commits": {
+        "limit": 5000,
+        "found": 1529,
+        "kept": 1529,
+        "cut": false
+      },
+      "items": {
+        "limit": 3000,
+        "found": null,
+        "kept": 2798,
+        "cut": false
+      },
+      "release_notes": {
+        "limit": null,
+        "found": 52,
+        "kept": 52,
+        "cut": false
+      },
+      "releases": {
+        "limit": 200,
+        "found": null,
+        "kept": 52,
+        "cut": false
+      },
+      "tags": {
+        "limit": null,
+        "found": 89,
+        "kept": 89,
+        "cut": false
+      },
+      "branches_in_store": {
+        "limit": 61,
+        "found": 20,
+        "kept": 20,
+        "cut": false
+      },
+      "docs_start_modules": {
+        "limit": 63,
+        "found": 5,
+        "kept": 5,
+        "cut": false
+      }
+    }
+  },
+  "snapshot_digest": "sha256:eac8fe3ccfbb4715d4238874f6046b8cee101bb0956a2dc9c793544ab5d7db0f",
+  "schema_digest": "9e21b52ed03a7064b4e09f86335f54191f48e8ae8c3ef66115bb7ee676a3e631",
+  "graph_digest": "sha256:3ece65bd71043cb368ba262e2145ce3f8e264739aba071706632b00509a6868c",
+  "counts": {
+    "nodes": {
+      "Branch": 20,
+      "Commit": 1621,
+      "Doc": 29,
+      "File": 290,
+      "Issue": 928,
+      "Label": 39,
+      "Module": 33,
+      "Person": 873,
+      "PullRequest": 1870,
+      "Release": 89,
+      "Repo": 1
+    },
+    "relationships": {
+      "AUTHORED_BY": 4419,
+      "FIXES": 363,
+      "INCLUDES": 4628,
+      "IN_MODULE": 319,
+      "IN_REPO": 2979,
+      "LABELED": 1651,
+      "MENTIONS": 2217,
+      "MERGED_AS": 1270,
+      "ON_BRANCH": 107,
+      "REFERENCES": 67,
+      "TOUCHES": 5250
+    },
+    "total_nodes": 5793,
+    "total_relationships": 23270,
+    "labels": 11,
+    "relationship_types": 11
+  },
+  "store": {
+    "file": "store.rl",
+    "id": "github-encode-httpx-e347fb5e93b9",
+    "bytes": 165011456
+  },
+  "fence": {
+    "security_labels": [
+      "security"
+    ],
+    "security_match": "(?i)(?<![a-z])(?:security|vulnerab|advisor(?:y|ies)|(?:vulns?|cves?|ghsa)(?![a-z]))",
+    "open_drafts": 2,
+    "branches": 20,
+    "branches_left_out": 0
+  },
+  "docs": {
+    "start_modules": [
+      ".",
+      ".github",
+      ".github/ISSUE_TEMPLATE",
+      "docs",
+      "docs/advanced"
+    ],
+    "docs_labels": [
+      "docs"
+    ]
+  },
+  "roles": {
+    "maintainer": {
+      "scope": "scopes/maintainer.toml",
+      "region": "maintainer@2be768c41292",
+      "members": 5793,
+      "members_digest": "9bb6ce606e4719cf8483519fda8c9d9b2df43efb08fa52b3e30222aa957e3000",
+      "starts": 1,
+      "depth": 3,
+      "kept_out": {}
+    },
+    "contributor": {
+      "scope": "scopes/contributor.toml",
+      "region": "contributor@ee56fd43ad54",
+      "members": 5676,
+      "members_digest": "29cfd373d1ff353de7b1ab13d8907c0260293cc80cfc1b97590a3e500aef56c6",
+      "starts": 1,
+      "depth": 3,
+      "kept_out": {
+        "Branch": 20,
+        "Commit": 92,
+        "Label": 1,
+        "Person": 2,
+        "PullRequest": 2
+      }
+    },
+    "docs": {
+      "scope": "scopes/docs.toml",
+      "region": "docs@cdd5bcd52b64",
+      "members": 973,
+      "members_digest": "16b1e921f60c0f6d873f40b8de9e64bde160e7f550111b985842ad6c32faba84",
+      "starts": 6,
+      "depth": 4,
+      "kept_out": {
+        "Commit": 20
+      }
+    }
+  },
+  "seconds": {
+    "api": 30.04,
+    "clone": 1.41,
+    "snapshot": 22.95,
+    "workspace": 0.28,
+    "store": 328.49,
+    "readback": 2.58,
+    "regions": 11.81,
+    "total": 397.61
+  }
+}

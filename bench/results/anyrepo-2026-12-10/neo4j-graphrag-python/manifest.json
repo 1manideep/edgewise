@@ -1,0 +1,187 @@
+{
+  "format": "edgewise-github-manifest/1",
+  "source": {
+    "repo": "neo4j/neo4j-graphrag-python",
+    "sha": "8d06fac57d7b23337ff0eba89ed9304cfb96eb0f",
+    "committed_at": "2026-12-08T09:42:47Z",
+    "default_branch": "main",
+    "fetched_at": "2026-12-10T07:38:13Z",
+    "api_calls": 11,
+    "authenticated": false,
+    "api_items": {
+      "issues": 777,
+      "labels": 13,
+      "releases": 40,
+      "repo": 1
+    },
+    "user_agent": "edgewise-world-builder",
+    "caps": {
+      "branch_commits": {
+        "limit": 50,
+        "found": null,
+        "kept": 72,
+        "cut": false
+      },
+      "branches": {
+        "limit": 20,
+        "found": 27,
+        "kept": 20,
+        "cut": true
+      },
+      "commits": {
+        "limit": 5000,
+        "found": 607,
+        "kept": 607,
+        "cut": false
+      },
+      "items": {
+        "limit": 3000,
+        "found": null,
+        "kept": 777,
+        "cut": false
+      },
+      "release_notes": {
+        "limit": null,
+        "found": 40,
+        "kept": 40,
+        "cut": false
+      },
+      "releases": {
+        "limit": 200,
+        "found": null,
+        "kept": 40,
+        "cut": false
+      },
+      "tags": {
+        "limit": null,
+        "found": 53,
+        "kept": 53,
+        "cut": false
+      },
+      "branches_in_store": {
+        "limit": 55,
+        "found": 20,
+        "kept": 20,
+        "cut": false
+      },
+      "docs_start_modules": {
+        "limit": 63,
+        "found": 9,
+        "kept": 9,
+        "cut": false
+      }
+    }
+  },
+  "snapshot_digest": "sha256:c054931857effd01945455bf26766d1be5b34273437c161857346f0139137f59",
+  "schema_digest": "9e21b52ed03a7064b4e09f86335f54191f48e8ae8c3ef66115bb7ee676a3e631",
+  "graph_digest": "sha256:226fb5649c16f271c1ebeedd2255a22b7a82cea4665795266f40f475a54d08e5",
+  "counts": {
+    "nodes": {
+      "Branch": 20,
+      "Commit": 679,
+      "Doc": 18,
+      "File": 667,
+      "Issue": 123,
+      "Label": 13,
+      "Module": 28,
+      "Person": 158,
+      "PullRequest": 654,
+      "Release": 53,
+      "Repo": 1
+    },
+    "relationships": {
+      "AUTHORED_BY": 1456,
+      "FIXES": 19,
+      "INCLUDES": 1296,
+      "IN_MODULE": 685,
+      "IN_REPO": 891,
+      "LABELED": 129,
+      "MENTIONS": 99,
+      "MERGED_AS": 516,
+      "ON_BRANCH": 78,
+      "REFERENCES": 9,
+      "TOUCHES": 4478
+    },
+    "total_nodes": 2414,
+    "total_relationships": 9656,
+    "labels": 11,
+    "relationship_types": 11
+  },
+  "store": {
+    "file": "store.rl",
+    "id": "github-neo4j-neo4j-graphrag-python-8d06fac57d7b",
+    "bytes": 72544256
+  },
+  "fence": {
+    "security_labels": [
+      "security"
+    ],
+    "security_match": "(?i)(?<![a-z])(?:security|vulnerab|advisor(?:y|ies)|(?:vulns?|cves?|ghsa)(?![a-z]))",
+    "open_drafts": 8,
+    "branches": 20,
+    "branches_left_out": 0
+  },
+  "docs": {
+    "start_modules": [
+      ".",
+      ".github",
+      ".github/workflows",
+      "docs",
+      "examples",
+      "examples/customize",
+      "examples/pipeline",
+      "tests/e2e",
+      "tests/unit"
+    ],
+    "docs_labels": [
+      "documentation"
+    ]
+  },
+  "roles": {
+    "maintainer": {
+      "scope": "scopes/maintainer.toml",
+      "region": "maintainer@40454c3b738a",
+      "members": 2414,
+      "members_digest": "581e499b766d3b6248e81a9f697e6dcc31ea5af5532f01de78705a82ae7480ae",
+      "starts": 1,
+      "depth": 4,
+      "kept_out": {}
+    },
+    "contributor": {
+      "scope": "scopes/contributor.toml",
+      "region": "contributor@b5f8c476ef5b",
+      "members": 2307,
+      "members_digest": "5b1305bca3b35fcc5154a4aaea01dd05faedf22894a151182b93946c884cb093",
+      "starts": 1,
+      "depth": 4,
+      "kept_out": {
+        "Branch": 20,
+        "Commit": 72,
+        "Label": 1,
+        "Person": 3,
+        "PullRequest": 11
+      }
+    },
+    "docs": {
+      "scope": "scopes/docs.toml",
+      "region": "docs@fab705c825e1",
+      "members": 578,
+      "members_digest": "27f2d2aa7965114e4d62514cad3b1a8749edd5508330f665405e6b59ba229914",
+      "starts": 10,
+      "depth": 4,
+      "kept_out": {
+        "Commit": 15
+      }
+    }
+  },
+  "seconds": {
+    "api": 9.26,
+    "clone": 2.18,
+    "snapshot": 3.82,
+    "workspace": 0.1,
+    "store": 92.54,
+    "readback": 1.4,
+    "regions": 3.97,
+    "total": 113.31
+  }
+}

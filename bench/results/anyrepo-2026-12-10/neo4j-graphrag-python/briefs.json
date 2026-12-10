@@ -1,0 +1,140 @@
+{
+  "repo": "neo4j/neo4j-graphrag-python",
+  "world": "worlds/neo4j/neo4j-graphrag-python",
+  "store": "worlds/neo4j/neo4j-graphrag-python/store.rl",
+  "question": "What does pull request 548, the header-aware HierarchicalTextSplitter, change, and what is it built on?",
+  "repository_scope_file": "worlds/neo4j/neo4j-graphrag-python/scopes/maintainer.toml",
+  "roles": {
+    "contributor": {
+      "role": "contributor",
+      "scope_file": "worlds/neo4j/neo4j-graphrag-python/scopes/contributor.toml",
+      "brief": {
+        "agent": "contributor-agent",
+        "scope": "contributor",
+        "region": "contributor@b5f8c476ef5b",
+        "region_items": 2307,
+        "shape": "none",
+        "hook_attaches": true,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\n548 (PullRequest: feat: HierarchicalTextSplitter — header-aware chunkin...): no ON_BRANCH link in this region.",
+        "items": [
+          {
+            "id": "PullRequest:548",
+            "key": "548",
+            "label": "PullRequest",
+            "title": "feat: HierarchicalTextSplitter — header-aware chunking with verbless sentence filtering"
+          }
+        ],
+        "links": [],
+        "chars": 188,
+        "tokens_estimate": 47
+      },
+      "repository": {
+        "agent": "maintainer-agent",
+        "scope": "maintainer",
+        "region": "maintainer@40454c3b738a",
+        "region_items": 2414,
+        "shape": "none",
+        "hook_attaches": true,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\n548 (PullRequest: feat: HierarchicalTextSplitter — header-aware chunkin...): no ON_BRANCH link in this region.",
+        "items": [
+          {
+            "id": "PullRequest:548",
+            "key": "548",
+            "label": "PullRequest",
+            "title": "feat: HierarchicalTextSplitter — header-aware chunking with verbless sentence filtering",
+            "in_role_view": true
+          }
+        ],
+        "links": [],
+        "chars": 188,
+        "tokens_estimate": 47
+      },
+      "counts": {
+        "items": 1,
+        "tokens_estimate": 47,
+        "repository_items": 1,
+        "repository_tokens_estimate": 47,
+        "not_in_view": 0,
+        "kept_out": 0,
+        "outside": 0
+      },
+      "seconds": 1.712
+    },
+    "docs": {
+      "role": "docs",
+      "scope_file": "worlds/neo4j/neo4j-graphrag-python/scopes/docs.toml",
+      "brief": {
+        "agent": "docs-agent",
+        "scope": "docs",
+        "region": "docs@fab705c825e1",
+        "region_items": 578,
+        "shape": "typed",
+        "hook_attaches": false,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\n5de4cc40a66129d93a981ad74ef63ef770d0fa3d (Commit: Merge pull request #35 from neo4j/contributor-003/rem...) <-MERGED_AS- 35 (PullRequest: Add support for external vector integration via Weaviate)",
+        "items": [
+          {
+            "id": "Commit:5de4cc40a66129d93a981ad74ef63ef770d0fa3d",
+            "key": "5de4cc40a66129d93a981ad74ef63ef770d0fa3d",
+            "label": "Commit",
+            "title": "Merge pull request #35 from neo4j/contributor-003/remote-indexes-2"
+          },
+          {
+            "id": "PullRequest:35",
+            "key": "35",
+            "label": "PullRequest",
+            "title": "Add support for external vector integration via Weaviate"
+          }
+        ],
+        "links": [
+          [
+            "PullRequest:35",
+            "MERGED_AS",
+            "Commit:5de4cc40a66129d93a981ad74ef63ef770d0fa3d"
+          ]
+        ],
+        "chars": 303,
+        "tokens_estimate": 76
+      },
+      "repository": {
+        "agent": "maintainer-agent",
+        "scope": "maintainer",
+        "region": "maintainer@40454c3b738a",
+        "region_items": 2414,
+        "shape": "none",
+        "hook_attaches": true,
+        "brief": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\n548 (PullRequest: feat: HierarchicalTextSplitter — header-aware chunkin...): no ON_BRANCH link in this region.",
+        "items": [
+          {
+            "id": "PullRequest:548",
+            "key": "548",
+            "label": "PullRequest",
+            "title": "feat: HierarchicalTextSplitter — header-aware chunking with verbless sentence filtering",
+            "in_role_view": false,
+            "kept_out": false,
+            "why_not": "No start node reaches PullRequest:548 through the link types the rule allows, even ignoring their directions. The shortest path through any link needs IN_REPO, which the rule does not allow: Label:documentation -IN_REPO-> Repo:neo4j/neo4j-graphrag-python <-IN_REPO- PullRequest:548."
+          }
+        ],
+        "links": [],
+        "chars": 188,
+        "tokens_estimate": 47
+      },
+      "counts": {
+        "items": 2,
+        "tokens_estimate": 76,
+        "repository_items": 1,
+        "repository_tokens_estimate": 47,
+        "not_in_view": 1,
+        "kept_out": 0,
+        "outside": 1
+      },
+      "seconds": 3.961
+    }
+  },
+  "means": {
+    "in_role_view": "on the repository side: whether the role's region holds the item",
+    "kept_out": "the role's rule without its exclude reaches the item, so its fence keeps it out",
+    "outside": "the role's rule does not reach the item at all",
+    "tokens_estimate": "characters of the attached brief / 4, rounded up"
+  },
+  "seconds": 6.858
+}
