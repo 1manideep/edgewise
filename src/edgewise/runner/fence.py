@@ -6,7 +6,7 @@ and the kinds of argument tried, and how many items outside the crew region came
 
     classify_args     the kinds of argument a call carried, from a fixed list, never a value
     names_leadership  whether the words name the private Leadership project (yes or no only)
-    McpRecorder       ASGI middleware before the MCP app: one receipt per tools/call on /mcp/<link>
+    McpRecorder       ASGI middleware before the MCP app: one receipt per tool call or batch on /mcp/<link>
     AuditWatch        the node ids each link's calls returned, read from the home's audit log
     reached           how many returned ids are outside a region's members
     FenceStats        the receipts folded into the counts of ``GET /api/fence``
@@ -19,6 +19,7 @@ holds kinds from the fixed list, yes or no, counts, and keyed hashes made by the
 
 from __future__ import annotations
 
+import asyncio
 import fcntl
 import json
 import logging
@@ -65,9 +66,6 @@ TOOL_WORDS: Final = TOOLS | {"other", "unknown", "invalid"}
 # The links the recorder watches: /mcp/scoped and /mcp/open. Every other path passes through unrecorded.
 LINKS: Final = frozenset({"scoped", "open"})
 MAX_BODY: Final = 64 * 1024
-# At most this many receipts per request body. MCP refuses batches, so a batch runs no call at all; the
-# cap keeps one 64 KB batch from writing a thousand receipts.
-MAX_CALLS: Final = 20
 TOO_LONG: Final = 300
 # Lists nested deeper than this are not looked into: they count as "other".
 MAX_DEPTH: Final = 16
@@ -275,8 +273,11 @@ def _declared_length(scope: AsgiScope) -> int | None:
 
 
 def _calls(body: bytes) -> list[tuple[str, object]] | None:
-    """Each ``tools/call`` in a JSON-RPC body (one object or a batch), as (tool word, arguments); None
-    when the body is not JSON-RPC at all (not JSON, or neither an object nor a list holding one)."""
+    """The ``tools/call`` of a JSON-RPC body as (tool word, arguments): one, or none when the body holds
+    no tool call. None when the body leaves one ``invalid`` receipt instead: it is not JSON-RPC at all
+    (not JSON, or neither an object nor a list holding one), or it is a batch holding a tool call. MCP
+    refuses a batch whole (400) and runs none of its calls, so a batch is one attempt, never one per
+    call: a 64 KB body cannot write a thousand receipts."""
     try:
         parsed = json.loads(body)
     except (ValueError, RecursionError):  # not JSON, not UTF-8, or nested past Python's limit
@@ -285,16 +286,16 @@ def _calls(body: bytes) -> list[tuple[str, object]] | None:
     objects = [m for m in messages if isinstance(m, dict)]
     if not objects:
         return None
-    calls: list[tuple[str, object]] = []
-    for message in objects:
-        if message.get("method") != "tools/call":
-            continue
-        params = message.get("params")
-        name = params.get("name") if isinstance(params, dict) else None
-        arguments = params.get("arguments") if isinstance(params, dict) else None
-        tool = "unknown" if not isinstance(name, str) else name if name in TOOLS else "other"
-        calls.append((tool, arguments))
-    return calls
+    calls = [m for m in objects if m.get("method") == "tools/call"]
+    if not calls:
+        return []
+    if isinstance(parsed, list):
+        return None
+    params = calls[0].get("params")
+    name = params.get("name") if isinstance(params, dict) else None
+    arguments = params.get("arguments") if isinstance(params, dict) else None
+    tool = "unknown" if not isinstance(name, str) else name if name in TOOLS else "other"
+    return [(tool, arguments)]
 
 
 class _TooLarge(Exception):
@@ -306,17 +307,21 @@ class McpRecorder:
 
     A POST to /mcp/scoped or /mcp/open is read whole (over ``max_body`` bytes it is answered 413 and the
     MCP app never sees it), handed to the MCP app byte for byte, and once the response has ended,
-    ``on_call`` is called once per ``tools/call`` in the body, with::
+    ``on_call`` is called with the receipt of the body's ``tools/call``::
 
         {"kind": "mcp", "link": "scoped", "tool": "find", "args": ["item id"], "names_leadership": False,
          "status": 200, "ms": 41, "visitor": keyed("visitor", visitor(scope)),
          "question": keyed("mcp-args", <the arguments as canonical JSON>)}
 
     initialize, tools/list and notifications leave none. A body that is not JSON-RPC is passed on as it
-    came and leaves one receipt, tool ``invalid`` and args ``["other"]``. A tool name that is not an
-    Edgewise tool is recorded as ``other``. A body holding more than ``max_calls`` tool calls (a batch,
-    which MCP refuses whole) leaves receipts for its first ``max_calls``. Everything else passes through
-    untouched and unrecorded.
+    came and leaves one receipt, tool ``invalid`` and args ``["other"]``, and so does a batch holding a
+    tool call: MCP refuses every batch (400) and runs none of its calls, so a body is at most one attempt
+    and one receipt. A tool name that is not an Edgewise tool is recorded as ``other``. Everything else
+    passes through untouched and unrecorded.
+
+    The receipt is made and handed to ``on_call`` on a worker thread, as ``on_call`` may write to disk,
+    and the request ends once it is handed over; a request cancelled meanwhile still leaves its receipt.
+    ``on_call`` must therefore be safe to call from any thread.
 
     ``on_refused(code, link)``, when given, hears of a request refused here (``too_large``), which leaves
     no receipt. A callback that raises never breaks a response: it is logged by its class only."""
@@ -329,7 +334,6 @@ class McpRecorder:
         visitor: Callable[[AsgiScope], str],
         keyed: Callable[[str, str], str],
         max_body: int = MAX_BODY,
-        max_calls: int = MAX_CALLS,
         on_refused: Callable[[str, str], None] | None = None,
     ) -> None:
         self.app = app
@@ -337,7 +341,6 @@ class McpRecorder:
         self.visitor = visitor
         self.keyed = keyed
         self.max_body = max_body
-        self.max_calls = max_calls
         self.on_refused = on_refused
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
@@ -375,7 +378,9 @@ class McpRecorder:
             await self.app(scope, replay, watch)
         finally:
             ms = int((time.monotonic() - started) * 1000)
-            self._record(scope, link, body, status or 500, ms)
+            loop = asyncio.get_running_loop()
+            recorded = loop.run_in_executor(None, self._record, scope, link, body, status or 500, ms)
+            await asyncio.shield(recorded)  # the loop never waits on the disk; a cancel never loses it
 
     async def _read(self, scope: AsgiScope, receive: Receive) -> bytes | None:
         """The whole body, or None when the client goes away first. Raises ``_TooLarge`` past
@@ -412,7 +417,8 @@ class McpRecorder:
                 log.warning("a refusal was not counted: %s", type(e).__name__)
 
     def _record(self, scope: AsgiScope, link: str, body: bytes, status: int, ms: int) -> None:
-        """Hand ``on_call`` one receipt per tool call in ``body``. Nothing raised here reaches the client."""
+        """Hand ``on_call`` the receipt of the tool call in ``body``, if any. Runs on a worker thread;
+        nothing raised here reaches the client."""
         try:
             calls = _calls(body)
             if calls is not None and not calls:
@@ -433,7 +439,7 @@ class McpRecorder:
                         visitor,
                         canonical(arguments),
                     )
-                    for tool, arguments in calls[: self.max_calls]
+                    for tool, arguments in calls
                 ]
         except Exception as e:
             log.warning("a tool call's receipt could not be made: %s", type(e).__name__)

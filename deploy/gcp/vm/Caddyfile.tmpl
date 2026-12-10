@@ -5,8 +5,9 @@
 	#
 	# Caddy's own log (stderr, so the journal). When a request fails here (a 502 while a service restarts,
 	# a timeout), Caddy logs the request with it: its full URI, its headers and the client's address. The
-	# Ask box's question is in the URI (/api/brief?q=...), so the same filter as the access log's applies:
-	# the q parameter, the headers and the addresses are dropped before the line is written.
+	# Ask box's question is in the URI (/api/brief?q=...), so the same URI rule as the access log's applies
+	# (the regexp below is the access log's, character for character; the comment there says what it
+	# drops), and the headers and the addresses are dropped before the line is written.
 	log default {
 		output stderr
 		format filter {
@@ -15,9 +16,7 @@
 				request>remote_ip delete
 				request>client_ip delete
 				request>headers delete
-				request>uri query {
-					delete q
-				}
+				request>uri regexp `(?s)^((?:[^?#%]|%(?:[^3?#]|3[^fF?#]))*)(?:\?(?:[^&]*?(?i:q|%[57]1)[^&]*&)*[^&]*?(?i:q|%[57]1)[^&]*$|(\?)(?:[^&]*?(?i:q|%[57]1)[^&]*&)+)?|&(?:[^&]*?(?i:q|%[57]1)[^&]*&)*[^&]*?(?i:q|%[57]1)[^&]*(?:(&)|$)|(?i:#|%3F).*` "${1}${2}${3}"
 			}
 		}
 	}
@@ -40,8 +39,18 @@
 	# Access log: a rolling file, seven days or 100 MB, no client addresses and no request headers. The
 	# compare runner's route and the live service's add one field, the calling page's origin (runner.caddy,
 	# live.caddy), for idle stop.
-	# The query parameter q (the Ask box's question, /api/brief?q=...) is dropped from the logged URI;
-	# the rest of the URI stays (Caddy's "query" log filter).
+	# The logged URI never holds the Ask box's question (/api/brief?q=...). One regexp rewrites it:
+	#   - the path stays, up to the first "?", "#" or "%3F" (an encoded "?");
+	#   - each "&"-separated part of the query that holds a q in any form (q, Q, %71 or %51, in its name
+	#     or its value) is dropped, with its "&"; the other parts stay (/api/brief?q=...&lang=en is logged
+	#     as /api/brief?lang=en, and the runner's ?probe=ops stays for idle stop);
+	#   - everything from the first "#" or "%3F" on is dropped.
+	# It replaces Caddy's "query" filter (delete q), which logs the URI unchanged when Go cannot parse it:
+	# GET http://<host>/api/brief?q=<question>#%zz was answered with q read, and logged whole. A regexp
+	# has no parse step to fail. A part is dropped when it merely could be q (q;x=1, Q=, q%20=, x=%3Fq),
+	# so the rule errs toward dropping; idle stop reads only the method, the path, the origin and
+	# probe=ops (vm/edgewise-idle-stop). tests/test-log-uri.py checks the rule on a table of targets and
+	# on 20,000 random ones; tests/run-tests.sh runs it, and a real Caddy too when one is installed.
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 20MiB
@@ -54,9 +63,7 @@
 				request>remote_ip delete
 				request>client_ip delete
 				request>headers delete
-				request>uri query {
-					delete q
-				}
+				request>uri regexp `(?s)^((?:[^?#%]|%(?:[^3?#]|3[^fF?#]))*)(?:\?(?:[^&]*?(?i:q|%[57]1)[^&]*&)*[^&]*?(?i:q|%[57]1)[^&]*$|(\?)(?:[^&]*?(?i:q|%[57]1)[^&]*&)+)?|&(?:[^&]*?(?i:q|%[57]1)[^&]*&)*[^&]*?(?i:q|%[57]1)[^&]*(?:(&)|$)|(?i:#|%3F).*` "${1}${2}${3}"
 				resp_headers delete
 			}
 		}

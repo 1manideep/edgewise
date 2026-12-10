@@ -13,8 +13,9 @@
 # The relay keeps /health and the views at /v/*. CORS, the request size cap and the per-address limits are
 # the service's own; Caddy adds the visitor's address to X-Forwarded-For, which it reads (--trusted-proxies 1).
 #
-# The question is in the query string (?q=...). The access log drops it (Caddyfile.tmpl, request>uri query
-# delete q), and so does Caddy's own log in the journal (the global "log default" there).
+# The question is in the query string (?q=...). The access log drops every part of the query that holds a
+# q, and everything after a "#" or an encoded "?" (Caddyfile.tmpl, the request>uri regexp), and so does
+# Caddy's own log in the journal (the global "log default" there).
 #
 # The access log keeps no request headers (Caddyfile.tmpl). For these routes only, it gains one field:
 # "origin", the page that called (empty for curl, MCP clients and most scanners). Idle stop counts an Ask,

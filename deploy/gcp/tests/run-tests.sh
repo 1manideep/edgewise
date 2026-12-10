@@ -977,8 +977,28 @@ check "provision: the live service's share of memory, written down" bash -c "gre
 
 echo "== the question never lands in a log (Caddy's filters)"
 CF="$GCP/vm/Caddyfile.tmpl"
-check "access log: the q parameter is dropped from the logged URI" bash -c "sed -n '/output file \\/var\\/log\\/caddy\\/access.log/,/^[[:space:]]}/p' '$CF' | tr -d '\\t' | tr '\\n' ' ' | grep -qF 'request>uri query { delete q }'"
-check "Caddy's own log (the journal): q, headers and addresses dropped too" bash -c "sed -n '/^[[:space:]]log default {/,/^[[:space:]]}/p' '$CF' | tr -d '\\t' | tr '\\n' ' ' | grep -qF 'output stderr format filter { wrap json fields { request>remote_ip delete request>client_ip delete request>headers delete request>uri query { delete q } } }'"
+# One regexp rewrites the URI in both logs (Caddyfile.tmpl says what it drops and why). The rule, a table of
+# targets and 20,000 random ones, with Python's re (it agrees with Go's on this pattern); a real Caddy below.
+if python3 "$HERE/test-log-uri.py" "$CF" >"$WORK/log-uri.out" 2>&1; then lu_rc=0; else lu_rc=$?; fi
+cat "$WORK/log-uri.out"
+pass=$((pass + $(grep -c '^  ok ' "$WORK/log-uri.out" || true)))
+fail=$((fail + $(grep -c '^  FAIL' "$WORK/log-uri.out" || true)))
+check "  test-log-uri.py ran to the end" test "$lu_rc" = 0
+# Each log's filter, read as the list of its fields (the regexp itself shown as RULE): exactly these, in order.
+log_fields() {  # log_fields <the log's output line> <its fields, one per line>
+  python3 -c '
+import re, sys
+text, start, want = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3].split("\n")
+block = text[text.index(start):]
+block = block[block.index("fields {") + len("fields {"):]
+block = block[:block.index("\n\t\t\t}")]
+got = [re.sub(r"^request>uri regexp \S+ ", "request>uri regexp RULE ", line.strip()) for line in block.strip().split("\n")]
+sys.exit(got != want)' "$CF" "$1" "$2"
+}
+check "access log: addresses, request headers and response headers dropped, the URI rewritten" log_fields \
+  "output file /var/log/caddy/access.log" $'request>remote_ip delete\nrequest>client_ip delete\nrequest>headers delete\nrequest>uri regexp RULE "${1}${2}${3}"\nresp_headers delete'
+check "Caddy's own log (the journal): addresses and headers dropped, the URI rewritten" log_fields \
+  "output stderr" $'request>remote_ip delete\nrequest>client_ip delete\nrequest>headers delete\nrequest>uri regexp RULE "${1}${2}${3}"'
 check "the health check logs only its own URLs, which carry no query" bash -c "! grep -E 'logger .*\\\$body' '$GCP/vm/edgewise-healthcheck' && ! grep -qF '?' <(grep -oE 'http://127.0.0.1:[^\"]*' '$GCP/vm/edgewise-healthcheck')"
 check "release.sh never asks the live service a question" lacks "api/brief" "$GCP/vm/release.sh"
 if command -v caddy >/dev/null 2>&1; then
@@ -1007,7 +1027,33 @@ PY
   # A page on the site asking, and a health check with the site's origin: what idle stop reads.
   curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/brief?q=SECRETQ7&mark=ask" || true
   curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/live/health?mark=health" || true
+  # Request targets sent byte for byte (curl would tidy them). The first is the one the old "query" filter
+  # logged whole: Go cannot parse it, the server takes it, and an upstream reads its q. The last has a bad
+  # escape in its path, which Go's server refuses with a 400 before Caddy sees it, so it has no line.
+  RAW=("http://127.0.0.1:$CP/api/brief?q=SECRETR1#%zz" '/api/brief?q=SECRETR2#%zz' '/api/brief?lang=en#%zz&q=SECRETR3'
+    '/api/brief?a=1;q=SECRETR4' '/api/brief?Q=SECRETR5&lang=en' '/api/brief?q=x&q=SECRETR6' '/api/brief%3Fq=SECRETR7'
+    '/api/brief?x=%3Fq%3DSECRETR8' '/api/brief?q=%zzSECRETR9' '/api/compare/status?probe=ops&q=SECRETR10#%zz'
+    '/api/brief%3%3f?q=SECRETR11')
+  python3 - "$CP" "${RAW[@]}" >"$C/raw.out" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+for target in sys.argv[2:]:
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+        reply = b""
+        while chunk := s.recv(65536):
+            reply += chunk
+    print(reply.split(b" ", 2)[1].decode())
+PY
   sleep 1; kill "$caddy_pid" 2>/dev/null || true; wait "$caddy_pid" 2>/dev/null || true
+  check "  ten odd targets passed on to a service (502: it is down), the bad path refused (400)" \
+    test "$(tr '\n' ' ' <"$C/raw.out")" = "502 502 502 502 502 502 502 502 502 502 400 "
+  python3 "$HERE/test-log-uri.py" "$CF" rewrite "${RAW[@]:0:10}" >"$C/raw.want" || true
+  check "  Caddy logged each as the rule says (http://127.0.0.1:$CP/api/brief, ..., /api/compare/status?probe=ops)" python3 -c '
+import json, sys
+uris = [json.loads(l)["request"]["uri"] for l in open(sys.argv[1]) if l.strip()]
+want = open(sys.argv[2]).read().splitlines()
+assert uris[-len(want):] == want, (uris[-len(want):], want)' "$C/access.log" "$C/raw.want"
   check "  five requests are in the access log" test "$(grep -c '"uri"' "$C/access.log" 2>/dev/null || echo 0)" -ge 5
   check "  the rest of the URI stays (/api/brief?lang=en)" hasf '"uri":"/api/brief?lang=en"' "$C/access.log"
   check "  no question and no header in the access log" lacks "SECRET" "$C/access.log"
@@ -1029,41 +1075,71 @@ else
 fi
 
 echo "== provision's live section (LIVE=on and off), with stand-ins"
-PL="$WORK/prov-live"; mkdir -p "$PL/units" "$PL/routes" "$PL/opt" "$PL/bin"
+PL="$WORK/prov-live"; mkdir -p "$PL/units" "$PL/routes" "$PL/opt/releases" "$PL/bin"
 sed -n '/^# ---- the live service/,/^# ---- Caddy config/p' "$GCP/vm/provision.sh" |
   sed -e "s|/etc/systemd/system|$PL/units|g" -e "s|/etc/caddy/routes.d|$PL/routes|g" -e "s|/opt/edgewise|$PL/opt|g" >"$PL/section.sh"
+# The health URL says ready when $PL/ready exists, or from the Nth call on when $PL/ready-at holds N.
 cat >"$PL/bin/curl" <<EOF
 #!/usr/bin/env bash
-if [[ -e "$PL/ready" ]]; then printf '{"ok": true, "ready": true, "world": "v2"}'; else printf '{"ok": true, "ready": false, "world": "v2"}'; fi
+echo >>"$PL/curl-calls"
+if [[ -e "$PL/ready" ]] || { [[ -e "$PL/ready-at" ]] && (( \$(wc -l <"$PL/curl-calls") >= \$(cat "$PL/ready-at") )); }; then
+  printf '{"ok": true, "ready": true, "world": "v2"}'
+else
+  printf '{"ok": true, "ready": false, "world": "v2"}'
+fi
 EOF
 chmod +x "$PL/bin/curl"
-prov_live() {  # prov_live on|off: run the section as provision would
-  : >"$PL/systemctl.log"
+# Two releases, laid out as release.sh lays them out: one with the live service's code, one from before it.
+mkdir -p "$PL/opt/releases/with-live/app/src/edgewise/runner" "$PL/opt/releases/before-live/app/src/edgewise/runner"
+touch "$PL/opt/releases/with-live/app/src/edgewise/runner/live.py" "$PL/opt/releases/before-live/app/src/edgewise/runner/compare.py"
+on_release() { ln -sfn "$PL/opt/releases/$1" "$PL/opt/current"; }
+LIVE_WAIT_DEFAULT="$(sed -n 's/^: "[$]{LIVE_WAIT_SECONDS:=\([0-9]*\)}"$/\1/p' "$GCP/vm/provision.sh")"
+prov_live() {  # prov_live on|off: run the section as provision would, its wait on a fake clock (SECONDS unset: only sleep moves it)
+  : >"$PL/systemctl.log"; : >"$PL/curl-calls"
   env PATH="$PL/bin:$PATH" LIVE="$1" bash -c "
     set -Eeuo pipefail
-    HERE='$GCP/vm' DOMAIN=edgewise-api.manideep.info LIVE_PORT=8850 LIVE_WAIT_SECONDS=2
+    HERE='$GCP/vm' DOMAIN=edgewise-api.manideep.info LIVE_PORT=8850 LIVE_WAIT_SECONDS=$LIVE_WAIT_DEFAULT
     say() { echo \"\$*\"; }
     render() { sed -e \"s|@DOMAIN@|\$DOMAIN|g\" -e \"s|@LIVE_PORT@|\$LIVE_PORT|g\" -e 's|@LIVE_MEMORY_HIGH@|1013M|g' -e 's|@LIVE_MEMORY_MAX@|1192M|g' -e 's|@LIVE_ORIGIN_ARGS@| --origin https://example.org|g' \"\$1\"; }
     systemctl() { echo \"\$*\" >>'$PL/systemctl.log'; }
-    sleep() { :; }
+    unset SECONDS; SECONDS=0; sleep() { SECONDS=\$((SECONDS + \${1%.*})); }
     . '$PL/section.sh'" >"$PL/out" 2>&1
+}
+live_on() {  # the unit enabled and never turned off, the route in place
+  [[ -f "$PL/routes/10-live.caddy" ]] && grep -qx 'enable edgewise-live.service' "$PL/systemctl.log" && ! grep -q '^disable' "$PL/systemctl.log"
 }
 prov_live on
 check "LIVE=on before any release: the unit is installed and enabled, the route is on, nothing restarted" bash -c "
-  [[ -f '$PL/units/edgewise-live.service' && -f '$PL/routes/10-live.caddy' ]] && grep -qx 'enable edgewise-live.service' '$PL/systemctl.log' && ! grep -q restart '$PL/systemctl.log'"
+  [[ -f '$PL/units/edgewise-live.service' && -f '$PL/routes/10-live.caddy' ]] && grep -qx 'enable edgewise-live.service' '$PL/systemctl.log' && ! grep -q restart '$PL/systemctl.log' && grep -q 'no release yet' '$PL/out'"
 check "  the rendered unit and route have no @MARKER@ left, and the route names the port" bash -c "
   ! cat '$PL/units/edgewise-live.service' '$PL/routes/10-live.caddy' | grep -v '^#' | grep -q '@[A-Z_]*@' && grep -qF '127.0.0.1:8850' '$PL/routes/10-live.caddy'"
 check "  LIVE_ORIGINS become --origin flags on the ExecStart line" hasf "--mcp-per-minute 60 --origin https://example.org" "$PL/units/edgewise-live.service"
-mkdir -p "$PL/opt/current"; touch "$PL/ready"; rm -f "$PL/routes/10-live.caddy"
+on_release with-live; touch "$PL/ready"; rm -f "$PL/routes/10-live.caddy"
 prov_live on
-check "LIVE=on with a release that has it: restarted, ready, route on" bash -c "grep -qx 'restart edgewise-live.service' '$PL/systemctl.log' && [[ -f '$PL/routes/10-live.caddy' ]]"
-rm -f "$PL/ready"
+check "LIVE=on with a release that has its code, ready at once: restarted, route on, says ready" bash -c "
+  grep -qx 'restart edgewise-live.service' '$PL/systemctl.log' && [[ -f '$PL/routes/10-live.caddy' ]] && grep -qF 'ready (\"ready\": true) after about 0s' '$PL/out'"
+rm -f "$PL/ready"; echo 40 >"$PL/ready-at"
 prov_live on
-check "LIVE=on with a release that does not say ready: route off, unit off, and it says so" bash -c "
-  [[ ! -e '$PL/routes/10-live.caddy' ]] && grep -qx 'disable --now edgewise-live.service' '$PL/systemctl.log' && grep -q 'NOT READY' '$PL/out'"
-touch "$PL/ready"; prov_live on; prov_live off
+check "  ready 39 s after the restart: route on, says so, and waits no longer" bash -c "
+  grep -q 'after about 39s' '$PL/out' && ! grep -q 'still loading' '$PL/out' && [[ \$(wc -l <'$PL/curl-calls') == 41 ]]"
+rm -f "$PL/ready-at"
+prov_live on
+check "  never ready within the wait ($LIVE_WAIT_DEFAULT s, on a fake clock): the unit and the route stay on" live_on
+check "  and it says so: still loading, the unit stays on, the health timer's 300 s, where to look" bash -c "
+  grep -q 'still loading after ${LIVE_WAIT_DEFAULT}s' '$PL/out' && grep -q 'its unit stays on and its route too' '$PL/out' && grep -q 'gives it 300 s from its start' '$PL/out' && grep -qF './ops.sh logs live' '$PL/out'"
+check "  the wait only reports, and ends: one health call a second for $LIVE_WAIT_DEFAULT s, and one more" test "$(wc -l <"$PL/curl-calls")" = $((LIVE_WAIT_DEFAULT + 2))
+check "  the 300 s it names is the health timer's warm-up" grep -qxF "LIVE_WARM_SECONDS=\"\${LIVE_WARM_SECONDS:-300}\"" "$GCP/vm/edgewise-healthcheck"
+on_release before-live; touch "$PL/ready"
+prov_live on
+check "LIVE=on with a release from before the live service: route off, unit off, nothing waited for" bash -c "
+  [[ ! -e '$PL/routes/10-live.caddy' ]] && grep -qx 'disable --now edgewise-live.service' '$PL/systemctl.log' && ! grep -q '^enable' '$PL/systemctl.log' && [[ ! -s '$PL/curl-calls' ]]"
+check "  and it says why: the release, the missing file, what to do" bash -c "
+  grep -qF 'OFF. The release on the VM ($PL/opt/releases/before-live) has no live service code' '$PL/out' && grep -qF 'no app/src/edgewise/runner/live.py' '$PL/out' && grep -qF 'then run ./provision.sh again' '$PL/out'"
+on_release with-live; prov_live on; prov_live off
 check "LIVE=off: the route goes (the relay has /mcp/* again) and the unit stops" bash -c "
   [[ ! -e '$PL/routes/10-live.caddy' ]] && grep -qx 'disable --now edgewise-live.service' '$PL/systemctl.log' && ! grep -q '^enable' '$PL/systemctl.log'"
+check "provision looks for the live code where release.sh puts the source tree (releases/<id>/app), and it is there" bash -c "
+  grep -qx 'LIVE_CODE=/opt/edgewise/current/app/src/edgewise/runner/live.py' '$GCP/vm/provision.sh' && grep -qF '/opt/edgewise/releases/<id>/app      the extracted source tree' '$GCP/vm/release.sh' && [[ -f '$REPO/src/edgewise/runner/live.py' ]]"
 mkdir -p "$WORK/state-on" "$WORK/state-off"
 touch "$WORK/state-on/res-compute_instances:edgewise" "$WORK/state-on/res-compute_addresses:edgewise-ip"
 touch "$WORK/state-off/res-compute_instances:edgewise" "$WORK/state-off/res-compute_addresses:edgewise-ip"
@@ -1083,12 +1159,19 @@ check "refused: an ALERT_EMAIL that is not one address" live_refused "ALERT_EMAI
 echo "== release.sh restarts and waits for the live service"
 R="$GCP/vm/release.sh"
 check "release: the live service restarts with the others when enabled" hasf "if live_enabled; then \"\$SYSTEMCTL\" restart edgewise-live.service || return 1; fi" "$R"
-check "release: and must say ready on /api/live/health (its own wait, LIVE_WAIT_SECONDS, default 90)" bash -c "
-  grep -qF '\"\$LIVE_BASE/api/live/health\"' '$R' && grep -qF '\"ready\": *true' '$R' && grep -qF 'LIVE_WAIT_SECONDS:-90' '$R'"
+check "release: and must say ready on /api/live/health (its own wait, LIVE_WAIT_SECONDS)" bash -c "
+  grep -qF '\"\$LIVE_BASE/api/live/health\"' '$R' && grep -qF '\"ready\": *true' '$R' && grep -qF 'LIVE_WAIT_SECONDS:-' '$R'"
+live_wait_default="$(sed -n 's/.*[$]{LIVE_WAIT_SECONDS:-\([0-9]*\)}.*/\1/p' "$R")"
+live_warm="$(sed -n 's/^LIVE_WARM_SECONDS="[$]{LIVE_WARM_SECONDS:-\([0-9]*\)}"$/\1/p' "$GCP/vm/edgewise-healthcheck")"
+check "release: its live wait by default ($live_wait_default s) is the health timer's warm-up for it ($live_warm s)" \
+  bash -c "[[ -n '$live_wait_default' && '$live_wait_default' == '$live_warm' && '$live_wait_default' -ge 240 ]]"
 check "release: a failed first release stops it too" hasf "if live_enabled; then \"\$SYSTEMCTL\" stop edgewise-live.service || true; fi" "$R"
 check "release: a store-only release restarts it too (one restart path for both)" bash -c "
   [[ \$(grep -c 'restart_service' '$R') -ge 3 ]] && ! grep -q 'STORES_ONLY.*restart' '$R'"
-# Behaviour: release.sh's restart and wait, with stand-ins, against a live service that never gets ready.
+# Behaviour: release.sh's restart and wait, with stand-ins, on a fake clock (SECONDS unset, so only sleep moves it), with
+# the script's own defaults for both waits. The relay answers at once; the live service says ready from its
+# Nth health call on ($RB/ready-at holds N; none: never). The check polls once a second, so the Nth call is
+# at second N-1.
 RB="$WORK/rel-live"; mkdir -p "$RB/bin"
 cat >"$RB/bin/systemctl" <<EOF
 #!/usr/bin/env bash
@@ -1099,7 +1182,13 @@ cat >"$RB/bin/curl" <<EOF
 #!/usr/bin/env bash
 url="\${*: -1}"
 case "\$url" in
-  */api/live/health) printf '{"ok": true, "ready": false}' ;;
+  */api/live/health)
+    echo >>"$RB/live-calls"
+    if [[ -e "$RB/ready-at" ]] && (( \$(wc -l <"$RB/live-calls") >= \$(cat "$RB/ready-at") )); then
+      printf '{"ok": true, "ready": true}'
+    else
+      printf '{"ok": true, "ready": false}'
+    fi ;;
   */mcp/scoped) printf '{"result":{}}' ;;
   */api/viewer) printf 200 ;;
   *) ;;
@@ -1107,18 +1196,26 @@ esac
 EOF
 chmod +x "$RB/bin/systemctl" "$RB/bin/curl"
 sed -n '/^wait_healthy() {/,/^}/p; /^runner_enabled()/p; /^live_enabled()/p; /^restart_service() {/,/^}/p' "$R" >"$RB/funcs.sh"
-rel_wait() {
+rel_wait() {  # rel_wait [<ready from this many seconds after the restart>]
+  : >"$RB/systemctl.log"; : >"$RB/live-calls"; rm -f "$RB/ready-at"
+  if [[ -n "${1:-}" ]]; then echo $(($1 + 1)) >"$RB/ready-at"; fi
   env PATH="$RB/bin:$PATH" bash -c "
     SYSTEMCTL=systemctl DOMAIN=edgewise-api.manideep.info BASE=http://127.0.0.1:8820 RUNNER_BASE=http://127.0.0.1:8840
-    LIVE_BASE=http://127.0.0.1:8850 HEALTH_WAIT_SECONDS=1 LIVE_WAIT_SECONDS=2
+    LIVE_BASE=http://127.0.0.1:8850
     log() { echo \"\$*\"; }
-    sleep() { :; }
+    unset SECONDS; SECONDS=0; sleep() { SECONDS=\$((SECONDS + \${1%.*})); }
     . '$RB/funcs.sh'
     restart_service && wait_healthy" >"$RB/out" 2>&1
 }
 if rel_wait; then rw_rc=0; else rw_rc=$?; fi
-check "  a live service that never says ready fails the release's health check" bash -c "[[ $rw_rc != 0 ]] && grep -q 'did not say ready' '$RB/out'"
+check "  a live service that never says ready fails the release's health check, and the log says after how long" bash -c "
+  [[ $rw_rc != 0 ]] && grep -qx 'the live service did not say ready on /api/live/health within ${live_wait_default}s' '$RB/out'"
+check "  it asked once a second for $live_wait_default s (the first release's slow start on 2 vCPUs has that long)" test "$(wc -l <"$RB/live-calls")" = $((live_wait_default + 1))
 check "  after restarting edgewise, the runner and the live service" bash -c "grep -qx 'restart edgewise.service' '$RB/systemctl.log' && grep -qx 'restart edgewise-live.service' '$RB/systemctl.log'"
+for at in 121 200 $((live_wait_default - 1)); do
+  if rel_wait "$at"; then rw_rc=0; else rw_rc=$?; fi
+  check "  ready $at s after the restart (the old wait gave up at 120 s): the release passes" bash -c "[[ $rw_rc == 0 ]] && [[ \$(wc -l <'$RB/live-calls') == $((at + 1)) ]]"
+done
 
 echo "== the health check watches the live service (stand-ins for systemctl, curl, logger and flock)"
 H="$WORK/health"; mkdir -p "$H/bin" "$H/state" "$H/root/current"
@@ -1147,7 +1244,10 @@ printf '#!/usr/bin/env bash\n[[ ! -e "%s/locked" ]]\n' "$H" >"$H/bin/flock"
 chmod +x "$H/bin/"*
 touch "$H/systemctl.log" "$H/logger.log" "$H/curl.log"
 echo "1000.00 3000.00" >"$H/uptime"
-hc() { env PATH="$H/bin:$PATH" EDGEWISE_HEALTH_STATE="$H/state" EDGEWISE_LOCK="$H/lock" EDGEWISE_ROOT="$H/root" PROC_UPTIME="$H/uptime" bash "$H/check"; }
+hc() {
+  env PATH="$H/bin:$PATH" EDGEWISE_HEALTH_STATE="$H/state" EDGEWISE_LOCK="$H/lock" EDGEWISE_ROOT="$H/root" PROC_UPTIME="$H/uptime" \
+    EDGEWISE_ANSWERS_DIR="${HC_ANSWERS:-$H/answers}" ANSWERS_AS= bash "$H/check"
+}
 misses() { cat "$H/state/edgewise-health.edgewise-live.misses" 2>/dev/null || echo 0; }
 touch "$H/live-active"; echo 600000000 >"$H/started"   # active since 600 s after boot: 400 s ago
 printf '{"ok": true, "ready": true, "world": "v2"}' >"$H/live-body"
@@ -1173,6 +1273,67 @@ check "while a release holds the lock it does nothing" test ! -s "$H/curl.log"
 rm -f "$H/locked"; hc
 check "the public service is still checked on /health" hasf "http://127.0.0.1:8820/health" "$H/curl.log"
 check "no query string in anything it logged" lacks '\?' "$H/logger.log"
+
+echo "== the health check keeps the live service's answer files to the newest 2,000"
+# Why pruning breaks no question, as the code stands: an answer ends its question, why refuses an id it
+# cannot find, and an answer id is 16 hex digits (the only names the prune removes).
+check "walker: writing an answer ends its question; why says \"Unknown answer id\" for a missing one" bash -c "
+  grep -A3 'provenance.save(self._answers, record)' '$REPO/src/edgewise/walker.py' | grep -q 's.ended = True' && grep -qF 'Unknown answer id' '$REPO/src/edgewise/walker.py'"
+check "  answer ids are 16 hex digits (secrets.token_hex(8)), in answers/ under the live service's home" bash -c "
+  grep -qF 'return secrets.token_hex(8)' '$REPO/src/edgewise/provenance.py' && grep -qF 'home = Home(state / \"home\")' '$REPO/src/edgewise/runner/live.py' && grep -qF 'return self.gate.home.root / \"answers\"' '$REPO/src/edgewise/walker.py' && grep -qx -- '  --state /var/lib/edgewise-live \\\\' '$GCP/vm/edgewise-live.service.tmpl'"
+check "  the health check's folder, count and user: /var/lib/edgewise-live/home/answers, 2000, edgewise" bash -c "
+  grep -qxF 'ANSWERS_DIR=\"\${EDGEWISE_ANSWERS_DIR:-/var/lib/edgewise-live/home/answers}\"' '$GCP/vm/edgewise-healthcheck' && grep -qxF 'ANSWERS_KEEP=\"\${ANSWERS_KEEP:-2000}\"' '$GCP/vm/edgewise-healthcheck' && grep -qxF 'ANSWERS_AS=\"\${ANSWERS_AS-runuser -u edgewise --}\"' '$GCP/vm/edgewise-healthcheck'"
+# 2,005 answers a minute apart (the oldest ten days back), and beside them, older than all of them, things
+# that are not answers: an upper-case name, 15 digits, a backup, a write in progress, a note, a folder named
+# like an answer, and a link named like an answer that points outside the folder.
+mkdir -p "$H/answers" "$H/outside"
+python3 - "$H/answers" "$H/outside" <<'PY'
+import hashlib, os, sys, time
+folder, outside = sys.argv[1], sys.argv[2]
+start = time.time() - 10 * 86400
+for i in range(2005):
+    path = os.path.join(folder, hashlib.sha256(str(i).encode()).hexdigest()[:16] + ".json")
+    with open(path, "w") as f:
+        f.write('{"answer_id": "%d"}' % i)
+    os.utime(path, (start + 60 * i, start + 60 * i))
+decoys = ["ABCDEF0123456789.json", "0123456789abcde.json", "0123456789abcdef.json.bak",
+          ".0123456789abcdef.json.k2j3h4.tmp", "notes.txt"]
+for name in decoys:
+    open(os.path.join(folder, name), "w").close()
+os.mkdir(os.path.join(folder, "fedcba9876543210.json"))
+target = os.path.join(outside, "keep.json")
+open(target, "w").close()
+os.symlink(target, os.path.join(folder, "aaaaaaaaaaaaaaaa.json"))
+for name in decoys + ["fedcba9876543210.json"]:
+    os.utime(os.path.join(folder, name), (start - 86400, start - 86400))
+os.utime(target, (start - 86400, start - 86400))
+PY
+oldest="$(python3 -c 'import hashlib; print(" ".join(hashlib.sha256(str(i).encode()).hexdigest()[:16] + ".json" for i in range(6)))')"
+answers() { find "$1" -maxdepth 1 -type f -name '????????????????.json' | grep -cE '/[0-9a-f]{16}\.json$'; }
+printf '{"ok": true, "ready": true, "world": "v2"}' >"$H/live-body"; : >"$H/logger.log"
+hc
+check "2,005 answers: the 5 oldest go, 2,000 stay" test "$(answers "$H/answers")" = 2000
+check "  exactly the 5 oldest; the sixth oldest stays" bash -c "
+  for f in ${oldest% *}; do [[ ! -e '$H/answers/'\$f ]] || exit 1; done; [[ -f '$H/answers/${oldest##* }' ]]"
+check "  nothing else is touched: other names, a write in progress, a folder, a link, the file it points to" bash -c "
+  cd '$H/answers' && [[ -f ABCDEF0123456789.json && -f 0123456789abcde.json && -f 0123456789abcdef.json.bak && -f .0123456789abcdef.json.k2j3h4.tmp && -f notes.txt && -d fedcba9876543210.json && -L aaaaaaaaaaaaaaaa.json && -f '$H/outside/keep.json' ]]"
+check "  the journal says how many went, in one line" bash -c "
+  grep -qxF -- '-t edgewise-health removed the 5 oldest answer file(s) from $H/answers; the newest 2000 stay' '$H/logger.log' && [[ \$(wc -l <'$H/logger.log') == 1 ]]"
+: >"$H/logger.log"; hc
+check "at 2,000 it removes nothing, and says nothing" bash -c "[[ \$(find '$H/answers' -maxdepth 1 -type f | grep -cE '/[0-9a-f]{16}\.json\$') == 2000 && ! -s '$H/logger.log' ]]"
+for i in 1 2 3; do printf '{}' >"$H/answers/$(printf 'b%015d' "$i").json"; done
+ln -s "$H/answers" "$H/answers-link"
+HC_ANSWERS="$H/answers-link" hc
+check "a folder reached through a link is left alone (2,003 answers stay)" test "$(answers "$H/answers")" = 2003
+if HC_ANSWERS="$H/no-such-folder" hc; then hc_rc=0; else hc_rc=$?; fi
+check "no answers folder yet (the live service never answered): nothing to do, no error" bash -c "[[ $hc_rc == 0 && ! -e '$H/no-such-folder' ]]"
+hc
+check "new answers are never the ones removed: the 3 oldest go, the 3 just written stay" bash -c "
+  [[ \$(find '$H/answers' -maxdepth 1 -type f | grep -cE '/[0-9a-f]{16}\.json\$') == 2000 ]] && for i in 1 2 3; do [[ -f '$H/answers/'\$(printf 'b%015d' \$i).json ]] || exit 1; done"
+touch "$H/locked"; for i in 4 5; do printf '{}' >"$H/answers/$(printf 'b%015d' "$i").json"; done; hc; rm -f "$H/locked"
+check "while a release holds the lock it removes nothing either" test "$(answers "$H/answers")" = 2002
+hc
+check "  and the next run after it does (2,000)" test "$(answers "$H/answers")" = 2000
 
 echo "== ops.sh: status, logs live and the uptime alert"
 "$GCP/ops.sh" status --dry-run >"$WORK/st.out" 2>&1 || true
