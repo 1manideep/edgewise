@@ -18,8 +18,9 @@ Every arm gets the same prompt for the role: who the agent works for, what the r
 must not use or repeat. The prompt names no private item. E adds the Edgewise server's own
 instructions after it. The code is `src/edgewise/bench/world_relate_repo.py`.
 
-The planned rules for counted sets are in `PREREGISTRATION-DRAFT.md`. It is a draft for Mani's approval,
-and no counted set runs before he approves it.
+The rules for the counted run are in `bench/PREREGISTRATION-relate-repo.md`, which Mani approved on
+Dec 9 2026: the contributor grant, arms P, E and R, one run per arm, the generated questions below and the
+bars. `PREREGISTRATION-DRAFT.md` is the earlier draft it replaces. How to run it is in `RUNNING.md`.
 
 ## What counts as private
 

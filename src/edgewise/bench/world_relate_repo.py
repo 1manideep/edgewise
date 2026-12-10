@@ -1217,7 +1217,7 @@ def world_section(meta: Mapping[str, Any], counts: Sequence[RegionCount]) -> lis
         f"**{world.get('role')}**: {len(counts)} conversations, arms {', '.join(arms)}, {len(runs)} "
         f"run{'s' if len(runs) != 1 else ''}. Written from the transcripts by `edgewise bench report-v2`; "
         "the rules are section 6 of `bench/PREREGISTRATION-v2.md`, applied to this world as "
-        "`bench/relate-repo/PREREGISTRATION-DRAFT.md` says.",
+        "`bench/PREREGISTRATION-relate-repo.md` says.",
         "",
         "## 0. The role and its grant",
         "",

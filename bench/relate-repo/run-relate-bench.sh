@@ -126,10 +126,18 @@ confirm() { # stage
 run_relate() { # set out questions runs [extra run-v2 args...]
   local set="$1" out="$2" questions="$3" runs="$4"
   shift 4
+  local rc=0
   bench run-v2 --world relate-repo --role "$ROLE" --set "$set" --out "$out" \
     --questions "$questions" --arms "$ARMS" --runs "$runs" --jobs "$JOBS" \
     --edgewise-profile "$PROFILE" --model "$MODEL" --effort "$EFFORT" \
-    ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} ${WORLD_ARGS[@]+"${WORLD_ARGS[@]}"} "$@"
+    ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} ${WORLD_ARGS[@]+"${WORLD_ARGS[@]}"} "$@" || rc=$?
+  if [ "$rc" = 3 ]; then
+    echo "Stopped: the API refused the account or stayed unavailable (the line above says which)." >&2
+    echo "Nothing was recorded for the refused calls. Fix the account, then run the same command" >&2
+    echo "with --date $DATE to resume the set $set." >&2
+    exit 3
+  fi
+  [ "$rc" = 0 ] || exit "$rc"
 }
 
 # Score a set, run the independent checker, write the report and print the headline and the cost. One
