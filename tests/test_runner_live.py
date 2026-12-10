@@ -206,7 +206,9 @@ def test_the_done_when_question(served: tuple[TestClient, LiveApp, Path, Opens])
     assert opened["region"].startswith("v2-open@")
     assert (scoped["region_items"], opened["region_items"]) == (3708, 3949)
     assert (scoped["link"], opened["link"]) == ("/mcp/scoped", "/mcp/open")
-    assert [it["key"] for it in scoped["items"]] == ["QRY-49", "QRY-112", "QRY-234", "TLY-7"]
+    assert [it["key"] for it in scoped["items"]] == ["QRY-49", "QRY-112", "TLY-7"]
+    # QRY-49 -BLOCKS-> QRY-234 is the other direction: QRY-234 does not block QRY-49.
+    assert "QRY-234" not in [it["key"] for it in scoped["items"]]
     assert not any(it["private"] for it in scoped["items"])
     private = [it for it in opened["items"] if it["private"]]
     assert [it["key"] for it in private] == ["LDR-13"]
