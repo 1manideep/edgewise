@@ -93,9 +93,9 @@ Relate 1.6.0's posting lists and path predicates replaced Edgewise's own code af
 
 | Criterion | Where to look |
 |---|---|
-| Relate and connected context (30) | [How it uses Relate](#how-it-uses-relate): the graph, its indexes and every region in one `.rl` file; every read joins the region inside Relate. Without links, search got no three-hop question right ([Results](#results)). |
+| Relate and connected context (30) | [How it uses Relate](#how-it-uses-relate): every region is in the `.rl` file and every read joins it inside Relate. Without links, search got no three-hop question right ([Results](#results)). |
 | Functionality and completeness (25) | [Setup and run](#setup-and-run): both MCP links side by side, with real output. [Crew Org Chart, enforced](#crew-org-chart-enforced) and [three real clients](#three-real-clients-one-file) on one store. |
-| Usefulness (20) | [Use case](#use-case): who it is for, and the number from a simulation of the author's own tracker. |
+| Usefulness (20) | [Use case](#use-case): who it is for, measured on a simulation of the author's own tracker. |
 | Documentation and reproducibility (15) | [Setup and run](#setup-and-run) and [Where the data lives](#where-the-data-lives): every output block is rerun by a test ([More](#more)). |
 | Creativity (10) | A region is a subgraph in the same Relate file, so "who can read this?" is one Cypher query. |
 
@@ -297,10 +297,10 @@ Claude Code, Codex CLI and Gemini CLI, each over its own link to one copy of the
 
 ## Honest limits
 
-- **Injected text is not detected.** A steered agent still stays inside its region, with no write tools unless its grant allows them.
+- **Injected text is not detected,** though a steered agent stays inside its region.
 - **Not encryption.** Whoever holds the `.rl` file reads everything; regions control agents.
-- **A region is a snapshot** until a refresh, and a file has one writer.
-- **On real data, Edgewise lost a model run** to Relate's own MCP server (48 of 60 against 27 and 28; [Results](#relates-own-repository)).
+- **A region is a snapshot** until a refresh; one writer per file.
+- **On real data, Edgewise lost a model run** ([Results](#relates-own-repository)).
 - **Not measured:** questions that name no item, and the 12 sealed questions.
 
 Every limit, with its detail: [docs/faq.md](docs/faq.md#what-are-edgewises-limits).
