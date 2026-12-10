@@ -5,20 +5,20 @@ the chains that end on the asked kind. Three questions need more than that, and 
 where the old walk falls short, so every brief the old walk already told whole stays byte for byte the
 same:
 
-- **Reach** (``reach``): no named type, and no single link, leads to the asked kind ("which files did pull
-  request #848 change": a pull request touches no file, its merge commit does). The shortest chains to the
+- **Reach** (``reach``): no named type, and no single link, leads to the asked kind ("which files did
+  pull request #12 change": a pull request touches no file, its merge commit does). The shortest chains to the
   asked kind in up to ``MAX_REACH`` links, through any type the region allows, never through a hub,
   preferring the chains that use the most named types; a type taken again keeps its direction (the
   commit of a commit, never a sibling through a shared neighbour). ``reach_allowed`` says when a longer
   chain may stand in for a direct link at all: see there.
 - **To the end** (``chain_to_end``): the asked kind is the anchor's own (or no kind is asked), a named
-  type joins that kind to itself, and the question asks for the far end of the chain in its own words
-  (``asks_for_end``: "following the chain of superseding ADRs, which is the current one"; "which tickets
-  block X" asks for the next link only): the chain followed each way, link after link, until nothing in
-  the region goes past it, cycles and branches included.
-- **Many ends** (``tell_many``): chains told as a tree, the shared start once and one line per branch,
-  each branch naming every end it reaches, so many ends fit the budget (or as many as fit, with an
-  honest count of the rest) instead of the first ``MAX_CHAINS`` long chains.
+  type joins that kind to itself, and the question asks for an extreme of the chain in its own words
+  (``asks_for_end``: "the newest policy that replaces P-3"; "which tickets block X", or "which ticket
+  blocks X now", asks for the next link only): the chain followed the way the question's verb points
+  (``end_way``), link after link, until nothing in the region goes past it, cycles and branches included.
+- **Many ends** (``tell_many``): the chains ``reach`` found told as a tree, the shared start once and one
+  line per branch, each branch naming every end it reaches, so many ends fit the budget (or as many as
+  fit, with an honest count of the rest).
 
 The fence: everything here reads the region graph only (``connect.row``: members, and member-to-member
 links of the types the scope allows, under the lifecycle mask when there is one). A count or a list names
@@ -33,7 +33,6 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import cache
 
 from . import connect
 from .connect import Entry, RegionGraph
@@ -111,6 +110,30 @@ def reach_allowed(g: RegionGraph, s: int, kinds: frozenset[str], named: frozense
 
 _NONE: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
 
+
+def named_route(ends: Ends, label: str, kinds: frozenset[str], uses: Mapping[str, int], links: int) -> bool:
+    """Whether the named types alone (``uses``: each type, and how many times the question names it) join
+    ``label`` to an asked kind in up to ``links`` links, by the schema (``ends``). When they do, the typed
+    walk has followed that very route, so its "no such link" is the answer, and no longer chain of other
+    types may stand in for it ("who wrote the fix for this ticket" with no fix: none, not some other
+    person three links off)."""
+
+    def go(at: str, left: Mapping[str, int], room: int) -> bool:
+        if room == 0:
+            return False
+        for t, n in left.items():
+            if n <= 0:
+                continue
+            frm, to = ends.get(t, _NONE)
+            rest = {**left, t: n - 1}
+            for nxt in (to if at in frm else frozenset()) | (frm if at in to else frozenset()):
+                if nxt in kinds or go(nxt, rest, room - 1):
+                    return True
+        return False
+
+    return bool(uses) and go(label, dict(uses), links)
+
+
 _State = tuple[int, frozenset[tuple[str, bool]]]  # an item, and the (type, direction) pairs taken to it
 
 
@@ -129,6 +152,7 @@ def reach(
     is_kind: Callable[[int], bool],
     named: frozenset[str],
     *,
+    accept: Callable[[int], bool] | None = None,
     max_links: int = MAX_REACH,
     per_end: int = PATHS_PER_END,
     max_paths: int = MAX_REACH_PATHS,
@@ -137,7 +161,9 @@ def reach(
     the region allows: those that use the most of the ``named`` types first (with names, at least one), then
     the shortest. A chain never steps through a hub (it may end on one), never comes back to ``s``, stops
     at the first item of the asked kind it meets, and takes a type again only in the same direction. None
-    when no chain qualifies.
+    when no chain qualifies. ``accept`` (when given) narrows the ends: an item of the asked kind it refuses
+    still stops a chain but is no end, so a filter on the ends is applied before the chains are chosen
+    and capped, never after.
 
     The search is breadth first over (item, types taken), so it costs the same however many chains share
     an item; the chains are rebuilt from the predecessors of the winning states, simple ones only, at most
@@ -163,6 +189,8 @@ def reach(
         for ns in nxt:
             if not is_kind(ns[0]):
                 level.append(ns)
+                continue
+            if accept is not None and not accept(ns[0]):
                 continue
             used = len({t for t, _ in ns[1]} & named)
             if used or not named:
@@ -217,38 +245,45 @@ def _rebuild(preds: Mapping[_State, list[tuple[_State, Entry]]], end: _State, li
 
 # To the end of a same-kind chain ----------------------------------------------------------------------
 
-# Plain English for "where the chain ends" or "what holds now": a question that uses one wants the far end
-# of a chain of links ("following the chain of superseding ADRs, which is the current one"), where "which
-# tickets block X" wants the next link only. Matched on stems, as link type names are (``walker.stem``).
-END_WORDS = (
-    "chain",
-    "current",
-    "currently",
-    "latest",
-    "newest",
-    "now",
-    "today",
-    "still",
-    "final",
-    "finally",
-    "last",
-    "end",
-    "eventually",
-    "ultimately",
-)
+# The English superlatives of an order in time: a question that puts one on the item it asks for ("the
+# newest policy that replaces P-3", "the oldest rule R-9 replaced") asks for an extreme of the chain of
+# links, a ranking along it. A time word on the verb ("which ticket blocks X now", "still", "today") asks
+# what holds now, which is the next link; so does "the current blocker". So only these are read, as words.
+EXTREMES = ("latest", "newest", "oldest", "earliest", "final")
+_MOST_RECENT = re.compile(r"\bmost\s+recent(?:ly)?\b")
+_TOKEN = re.compile(r"[a-z]+")
 
 
-@cache
-def _end_stems() -> frozenset[str]:
+def asks_for_end(text: str) -> bool:
+    """Whether a question, as its own words in lower case (item names and quotes left out), asks for an
+    extreme of a chain: a superlative of time (``EXTREMES``, "most recent")."""
+    return bool(_MOST_RECENT.search(text)) or not frozenset(EXTREMES).isdisjoint(_TOKEN.findall(text))
+
+
+_BE = frozenset({"is", "was", "were", "be", "been", "being", "are", "got", "gets", "get"})
+
+
+def end_way(text: str, at: int, t: str) -> bool | None:
+    """Which way the question's verb points from the anchor written at ``at`` in ``text`` (lower case),
+    for type ``t``: ``True`` (against the stored direction: "the newest rule that replaces R-3", or "R-3
+    was replaced by"), ``False`` (along it: "the oldest rule R-9 replaces") or None (no verb of the type
+    found, or a word such as "replacing" that says neither way: walk both). Read from the first word whose
+    stem is a word of the type's name (``walker.stem``), as link types are read."""
     from .walker import stem  # the walker imports the brief, which imports this module
 
-    return frozenset(stem(w) for w in END_WORDS)
-
-
-def asks_for_end(stems: Iterable[str]) -> bool:
-    """Whether a question, as the stems of its own words (item names and quotes left out), asks for the
-    far end of a chain."""
-    return not _end_stems().isdisjoint(stems)
+    parts = {stem(w) for w in t.lower().split("_") if w not in ("by", "in", "of", "to")}
+    words = [(m.start(), m.group(0)) for m in _TOKEN.finditer(text)]
+    for k, (pos, w) in enumerate(words):
+        if stem(w) not in parts:
+            continue
+        if w.endswith("ing"):
+            return None
+        before = words[k - 1][1] if k else ""
+        after = words[k + 1][1] if k + 1 < len(words) else ""
+        passive = w.endswith("ed") and (before in _BE or after == "by")
+        subject = at < pos  # the anchor is written before the verb: it does what the verb says
+        return subject == passive
+    return None
 
 
 @dataclass(frozen=True)
@@ -317,16 +352,17 @@ def chain_to_end(
 
 
 def tell_walk(g: RegionGraph, s: int, w: Walk, v: Voice) -> list[str]:
-    """A walk's chains, one line each (the anchor and the ends with their gists, the items between by
-    name), then where the chain ends, said plainly: ``Nothing in this region -SUPERSEDES-> ADR-23: the
-    chain from ADR-16 ends at ADR-23.``"""
+    """A walk's chains, one line each (the anchor, its next item and the ends with their gists, the items
+    between by name: the next link is often what the question means, so it is never told bare), then
+    where the chain ends, said plainly: ``Nothing in this region -REPLACES-> R-9: the chain from R-3 ends
+    at R-9.``"""
     lines: list[str] = []
     for k, (nodes, steps) in enumerate(w.paths):
         last = len(nodes) - 1
         parts = [v.name(nodes[0], True)]
         for i, e in enumerate(steps):
             v.link(nodes[i], e)
-            parts += [arrow(e), v.name(nodes[i + 1], i + 1 == last and w.stops[k] == "end")]
+            parts += [arrow(e), v.name(nodes[i + 1], i == 0 or (i + 1 == last and w.stops[k] == "end"))]
         stop = w.stops[k]
         if stop == "loop":
             back_to = w.loops[k]
@@ -487,6 +523,8 @@ __all__ = [
     "asks_for_end",
     "chain_to_end",
     "direct_types",
+    "end_way",
+    "named_route",
     "reach",
     "reach_allowed",
     "tell_many",
