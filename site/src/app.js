@@ -4829,9 +4829,13 @@ function tryLines(lines, label) {
 }
 function tryCard() {
   const f = DEMO_FILE, ok = f.ok, graph = `an invented company’s work graph, ${fmt(f.items)} items and ${fmt(f.links)} links`;
+  // why the file is bigger per item than the million-item file in How it works (206 MB, before vectors):
+  // docs/specs/bench-v2.md (a 384-dimension vector for every text) and docs/setup.md (47 MB after relate clone)
+  const holds = `Besides the graph, the file holds a 384-dimension vector for every text, the indexes and every region, and it is not compacted: <code>relate clone</code> makes it about 47 MB. The million-item file in How it works is 206 MB before vectors.`;
   const data = `<div class="try-col">
         <h3 class="try-h">The data</h3>
         ${tryFile(f)}
+        <p class="try-note">${holds}</p>
         <p class="try-note">Open it read only with Relate 1.5.0:</p>
         ${tryLines([`relate serve -d ${f.name} --read-only`], 'Open it in Relate')}
         <p class="try-note">To check the download, <code>shasum -a 256 ${esc(f.name)}</code> prints the SHA-256 above.</p>
@@ -4849,7 +4853,7 @@ function tryCard() {
         <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
         ${tryLines(SETUP_LINES, 'Set up Edgewise')}
         <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the demo builds the same world in about 30 s and checks it against the recorded digest.`
-          : 'It builds the world in about 30 s and checks it against the recorded digest.'}</p>
+          : `It builds the world in about 30 s, as <code>data/${esc(f.name)}</code> of about ${Math.round(f.bytes / 1e6)} MB, and checks it against the recorded digest. ${holds}`}</p>
         <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
       </div>
       </div>
