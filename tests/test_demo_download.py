@@ -3,7 +3,7 @@ demo writes to, and the fall back to building it here.
 
 The good asset is a world v2 built with the hashing embedder (a few seconds, offline): the graph digest
 does not depend on the vectors, so it passes the same check the released asset does. The pins are
-pointed at it, so no test needs the 47 MB release asset or the network."""
+pointed at it, so no test needs the 11 MB release asset or the network."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def test_a_good_asset_over_file_is_used_and_copied(
     assert kept.name == f"demo-v2-{download.PIN.sha256[:12]}.rl"
     assert kept.read_bytes() == served.read_bytes()
     assert not kept.samefile(out)
-    assert said[0].startswith("Downloading world v2, prebuilt, from the release demo-data-v2 (")
+    assert said[0].startswith("Downloading world v2, prebuilt, from the release demo-data-v2-r16 (")
     assert DIGEST_LINE in said
     done = r"Downloaded world v2 in \d+s: .*demo-v2\.rl, \d+ MB\. From now on it starts at once\."
     assert re.fullmatch(done, said[-1])
@@ -235,10 +235,10 @@ def test_an_address_that_is_not_https_http_or_file_falls_back(
 
 def test_the_default_is_the_release_asset() -> None:
     assert download.DEFAULT_URL == (
-        "https://github.com/1manideep/edgewise/releases/download/demo-data-v2/demo-v2-compact.rl"
+        "https://github.com/1manideep/edgewise/releases/download/demo-data-v2-r16/demo-v2.rl"
     )
     assert re.fullmatch(r"[0-9a-f]{64}", download.PIN.sha256)
-    assert download.PIN.size > 40_000_000
+    assert download.PIN.size == 11_309_056  # the 1.6.0 file, compacted (the 1.5.0 one was 46,772,224)
 
 
 # Through the command ----------------------------------------------------------------------------------

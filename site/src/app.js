@@ -2951,15 +2951,15 @@ const DEMO = {
 };
 
 // The demo's data, for Try it yourself: the Relate file the demo runs on, one asset of the repository's
-// demo-data-v2-relate16 release on GitHub (built by Relate 1.6.0), and never copied into this site. Its size
+// demo-data-v2-r16 release on GitHub (built by Relate 1.6.0), and never copied into this site. Its size
 // and SHA-256 are the release's own; items and links are world v2's. ok stays false here: build.sh sets it
 // only when a HEAD request to url, following its redirects, answers 200 with this size, so the page never
 // offers a download that fails.
 const DEMO_FILE = {
-  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2-relate16/demo-v2.rl',
+  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2-r16/demo-v2.rl',
   name: 'demo-v2.rl',
   bytes: 11309056,
-  sha256: 'd4b598d8c67e9bc03bac0cbe8e6838d22b89179544e18b1f5022458321605f27',
+  sha256: '888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f',
   items: 3949,
   links: 14618,
   ok: /* __DEMO_FILE_OK__ */ false,
@@ -3033,10 +3033,10 @@ function renderSettings(stay) {
         <span class="step-num" aria-hidden="true">1</span>
         <div class="set-card-head">
           <h2 class="h2" id="set-run-h">Run Edgewise</h2>
-          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, no key and no account. The first run downloads the local embedding model (64&nbsp;MiB, once) and world v2, an invented team graph, prebuilt and compacted (47&nbsp;MB). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead.</p>
+          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, no key and no account. The first run downloads the local embedding model (64&nbsp;MiB, once) and world v2, an invented team graph, prebuilt and compacted (11&nbsp;MB). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead.</p>
         </div>
         ${codeCopy(run)}
-        <p class="set-after">On a 16-core Debian VM at load 2 to 5, the last three lines reached the demo’s banner in 21.5&nbsp;s to 22.4&nbsp;s, with the 47&nbsp;MB file served from the same machine: add the clone, the time your connection takes for 47&nbsp;MB and, without a Python 3.13, uv’s download of one (<a href="${REPO}/blob/main/bench/results/install-timing-2026-12-10/download/README.md">the runs</a>). On an Apple M2 laptop, later starts took about 5&nbsp;s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
+        <p class="set-after">On a 16-core Debian VM at load 2 to 5, the last three lines reached the demo’s banner in 21.5&nbsp;s to 22.4&nbsp;s, with the file served from the same machine (then the 47&nbsp;MB file Relate 1.5.0 built; the 1.6.0 file is 11&nbsp;MB): add the clone, the time your connection takes for 11&nbsp;MB and, without a Python 3.13, uv’s download of one (<a href="${REPO}/blob/main/bench/results/install-timing-2026-12-10/download/README.md">the runs</a>). On an Apple M2 laptop, later starts took about 5&nbsp;s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
         <div class="links">
           <div class="link-card is-scoped">
             <h3>edgewise-scoped <span class="chip chip-scoped">give this to agents</span></h3>
@@ -6101,7 +6101,7 @@ function tryCard() {
         <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
         ${tryLines(SETUP_LINES, 'Set up Edgewise')}
         <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the last line downloads the same world, prebuilt and compacted (47&nbsp;MB), and refuses it unless its SHA-256 and its graph digest match the ones the repository records.`
-          : `The last line downloads the world, prebuilt and compacted (47&nbsp;MB), as <code>data/${esc(f.name)}</code>, and refuses it unless its SHA-256 and its graph digest match the ones the repository records. If either check fails, it builds the world on your machine instead.`}</p>
+          : `The last line downloads the world, prebuilt and compacted (11&nbsp;MB), as <code>data/${esc(f.name)}</code>, and refuses it unless its SHA-256 and its graph digest match the ones the repository records. If either check fails, it builds the world on your machine instead.`}</p>
         <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
       </div>
       </div>

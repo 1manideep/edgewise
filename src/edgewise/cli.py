@@ -2160,7 +2160,7 @@ def demo(
     download: Annotated[
         bool,
         typer.Option(
-            "--download", help="World v2 only: fetch the prebuilt store (47 MB) instead of building it here."
+            "--download", help="World v2 only: fetch the prebuilt store (11 MB) instead of building it here."
         ),
     ] = False,
     home: HomeOpt = None,

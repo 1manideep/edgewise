@@ -187,11 +187,11 @@ uv pip install -e .
 edgewise demo --download
 ```
 
-The first run downloads the local embedding model (64 MiB, once) and the demo graph, prebuilt and compacted (47 MB, from the release [`demo-data-v2`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2)). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead. It ends with (times vary):
+The first run downloads the local embedding model (64 MiB, once) and the demo graph, prebuilt by Relate 1.6.0 and compacted (11 MB, from the release [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16)). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead. It ends with (times vary):
 
 ```text
   checking the graph against the digest the repository records...
-Downloaded world v2 in 1s: data/demo-v2.rl, 47 MB. From now on it starts at once.
+Downloaded world v2 in 1s: data/demo-v2.rl, 11 MB. From now on it starts at once.
 Two demo agents walked 6 questions in 6s (first run only).
 Stored the regions of 6 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
 Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:7470  (Ctrl+C to stop)
@@ -203,7 +203,7 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
   Other worlds: edgewise demo --world v1
 ```
 
-`/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. On a 16-core Debian VM at load 2 to 5, the last three lines reached that banner in 21.5 s to 22.4 s, with the 47 MB file served from the same machine: add the clone, the time your connection takes for 47 MB and, without a Python 3.13, uv's download of one ([the runs](bench/results/install-timing-2026-12-10/download/README.md)).
+`/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. On a 16-core Debian VM at load 2 to 5, the last three lines reached that banner in 21.5 s to 22.4 s, with the file served from the same machine (it was the 47 MB file Relate 1.5.0 built; the 1.6.0 file is 11 MB): add the clone, the time your connection takes for 11 MB and, without a Python 3.13, uv's download of one ([the runs](bench/results/install-timing-2026-12-10/download/README.md)).
 
 Without `--download`, `edgewise demo` builds the graph on your machine (about 30 MB, or 11 MB when a Relate 1.6.0 CLI, the version of `relate-db`, is there to compact it with `relate clone`). `pip install` does not bring one: run `edgewise bench install-relate` first (it puts one in `.bench-tools`), or put `relate` 1.6.0 on your PATH. From a fresh clone to both MCP links answering, that took 1 min 08 s on an Apple M2 laptop, and 62.4 s at load 13 and 97.5 s at load 21 on the 16-core Debian VM; it is slower on a busy machine ([every phase](docs/setup.md#how-long-the-first-run-takes), [the Debian runs](docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx)). On the laptop, later starts took about 5 s. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo --download`.
 
@@ -322,9 +322,8 @@ Without a token GitHub allows 60 API calls an hour; the build spends at most 50.
 
 | Path | What it holds | Size | Where it comes from |
 |---|---|---|---|
-| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | 47 MB downloaded; built, about 30 MB, or 11 MB when a Relate 1.6.0 CLI compacted it | Downloaded by your first `edgewise demo --download`, or built by `edgewise demo`; refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
-| [`demo-v2.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-relate16) | The same store, prebuilt by Relate 1.6.0 and compacted, for the site | 11,309,056 bytes, SHA-256 `d4b598d8c67e9bc03bac0cbe8e6838d22b89179544e18b1f5022458321605f27` | The GitHub release `demo-data-v2-relate16` |
-| [`demo-v2-compact.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) | The same store, built and compacted by Relate 1.5.0, for `edgewise demo --download` | 46,772,224 bytes, SHA-256 `e6b39e211cbd1851d2f998b7c8dd593c0a96f8b98654b14568114e77f8b616a8` | The GitHub release `demo-data-v2`; both numbers are pinned in [download.py](src/edgewise/demo/download.py) |
+| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | 11 MB downloaded; built, about 30 MB, or 11 MB when a Relate 1.6.0 CLI compacted it | Downloaded by your first `edgewise demo --download`, or built by `edgewise demo`; refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
+| [`demo-v2.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16) | The same store, prebuilt by Relate 1.6.0 and compacted, for `edgewise demo --download` and the site | 11,309,056 bytes, SHA-256 `888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f` | The GitHub release `demo-data-v2-r16`; both numbers are pinned in [download.py](src/edgewise/demo/download.py) and [app.js](site/src/app.js) |
 | `data/demo-v2-graph/` | World v2 as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
 | `data/demo.rl` | World v1 (285 nodes), the first bench's store, with the regions of the committed scopes | 2.2 MB | In the repository; `data/demo-graph/` is its Markdown (286 files) |
 | `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch` (it downloads the recorded graph, release asset `relate-repo-graph-4b5f6597`, and checks it against the manifest's digest), then `edgewise world relate` |

@@ -1,10 +1,10 @@
 """``edgewise demo --download``: a prebuilt world v2 store instead of building it on this machine.
 
-The store is one asset of the GitHub release ``demo-data-v2``: the world v2 ``build_v2`` makes, compacted
-with ``relate clone`` (47 MB, not 119 MB). The pins below are its exact size and sha256. A file is used
-only when both checks pass: the bytes have the pinned size and sha256, and, opened read only, the graph
-inside it has the digest the repository records, the check ``build_v2`` makes of a store it built. A file
-that fails either is deleted and never opened by the demo.
+The store is one asset of the GitHub release ``demo-data-v2-r16``: the world v2 ``build_v2`` makes under
+Relate 1.6.0, compacted with ``relate clone`` (11 MB, not about 30 MB). The pins below are its exact size
+and sha256. A file is used only when both checks pass: the bytes have the pinned size and sha256, and,
+opened read only, the graph inside it has the digest the repository records, the check ``build_v2`` makes of
+a store it built. A file that fails either is deleted and never opened by the demo.
 
 The verified download stays untouched in a cache folder, named with the first 12 hex characters of its
 sha256. The demo opens and writes to a copy of it (it stores regions and seeds), so deleting that copy
@@ -27,16 +27,16 @@ from pathlib import Path
 from ..model_mirror import REQUEST_TIMEOUT_SECONDS, SCHEMES, FilePin, MirrorError, fetch_one, matches
 from .worlds import clock, recorded_digest, worlds_dir
 
-RELEASE = "demo-data-v2"
-ASSET = "demo-v2-compact.rl"
+RELEASE = "demo-data-v2-r16"
+ASSET = "demo-v2.rl"
 DEFAULT_URL = f"https://github.com/1manideep/edgewise/releases/download/{RELEASE}/{ASSET}"
 URL_ENV = "EDGEWISE_DEMO_V2_URL"
 
 # The asset: its size in bytes and sha256, as `sha256sum` and `stat` report them.
 PIN = FilePin(
     ASSET,
-    "e6b39e211cbd1851d2f998b7c8dd593c0a96f8b98654b14568114e77f8b616a8",
-    46_772_224,
+    "888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f",
+    11_309_056,
 )
 
 
