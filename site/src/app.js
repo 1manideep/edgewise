@@ -4008,6 +4008,7 @@ function liveCompare(q) {
 }
 function liveShow(run) {
   LIVE.view = run;
+  if (BRF.built) { BRF.built = null; briefChrome(false); }   // a model run takes Compare from the live brief
   if (LIVE.built !== run) livePanesBuild(run);
   liveLoop();
 }
@@ -5097,8 +5098,13 @@ function briefChrome(on) {
       ? `Edgewise’s brief from the agents’ shared region (${s.scope}): ${fmt(s.region_items)} items, never Leadership`
       : `The same question’s brief from the whole store (${s.scope}): ${fmt(s.region_items)} items`;
   }
+  if (!on) { if (SKY.d && SKY.d.index && SKY.run) describeSky(); return; }   // the note and the skies' labels again
+  for (const st of SKY.panels) {
+    const s = BRF.view.data.sides[st.side.key];
+    st.box.setAttribute('aria-label', `The ${st.side.key} brief’s ${fmt(s.counts.items)} items, drawn on ${st.side.key === 'scoped' ? 'the agents’ shared region' : 'the whole store'}, ${fmt(s.counts.private || 0)} of them private.`);
+  }
   const note = $('#sky-note');
-  if (note && on) {
+  if (note) {
     const d = BRF.view.data;
     note.textContent = `Both briefs come from one request to the live service. Relate ran each side’s Cypher on the same store: the scoped side inside region ${d.sides.scoped.region} (${fmt(d.sides.scoped.region_items)} items), the open side over ${d.sides.open.region} (${fmt(d.sides.open.region_items)} items). Private means an item of the open side that the scoped region does not hold. Tokens are the brief’s characters divided by 4, rounded up.`;
   }
