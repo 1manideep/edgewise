@@ -1,0 +1,13 @@
+Machine: a Debian 13 (trixie) virtual machine in a datacenter, x86_64, Intel Xeon at 2.80 GHz, 16 cores,
+62 GB of memory, Linux 6.12.118+deb13-cloud-amd64. Shared with other jobs while this ran: the load average
+before each phase is in each run's JSON (about 13 to 20 during the matrix, about 20 to 27 for
+readme-3.13-again).
+Network: a datacenter network; every cold run downloads the packages and the 64 MB embedding model.
+Python: 3.13.5 (Debian's /usr/bin/python3.13, and the one `uv venv --python 3.13` found); 3.11.18
+(downloaded by uv 0.13.13; the pip 3.11 runs used it to make their venv).
+uv: 0.13.13. git: 2.47.3.
+PATH: /usr/bin, /bin, /usr/sbin and /sbin only (--bare-path), plus the folder holding uv for the README
+runs. This machine has a Relate CLI in /usr/local/bin; with it on PATH the world build compacts the store
+to 47 MB (the two -relate-cli runs), without it the store is 119 to 127 MB, as on a judge's machine.
+Code: commit 2c32777 for the matrix, 8474543 for readme-3.13-again (the same code for these runs).
+Dates: 2026-12-09 23:25Z to 23:51Z (matrix), 2026-12-10 00:03Z (readme-3.13-again).

@@ -1,0 +1,51 @@
+== project <work>/project, HOME <work>/home, port 41261
+ok: demo answers at http://127.0.0.1:41261
+== edgewise install claude-code
+grant   claude-code may call brief until 2027-01-09T00:08:45+00:00: <work>/project/.edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token
+link    added edgewise-scoped -> http://127.0.0.1:41261/mcp/scoped (claude mcp, local scope)
+link    added edgewise-open -> http://127.0.0.1:41261/mcp/open (claude mcp, local scope)
+hook    UserPromptSubmit in <work>/project/.claude/settings.local.json: <venv>/bin/edgewise brief-hook --home <work>/project/.edgewise --store <work>/project/data/demo-v2.rl --grant <work>/project/.edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token
+
+Next, in <work>/project:
+  claude -p "Using edgewise-scoped, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise-scoped"
+The hook adds the brief to a prompt that names an item, like QRY-49, before the model starts.
+To undo: edgewise install claude-code --remove (the grant stays: edgewise grant revoke ends it).
+TIME install claude-code: 6.2 s
+ok: install exited 0
+== claude mcp get
+edgewise-scoped:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: http
+  URL: http://127.0.0.1:41261/mcp/scoped
+
+To remove this server, run: claude mcp remove edgewise-scoped -s local
+TIME claude mcp get edgewise-scoped: 0.3 s
+ok: edgewise-scoped Connected at http://127.0.0.1:41261/mcp/scoped
+edgewise-open:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: http
+  URL: http://127.0.0.1:41261/mcp/open
+
+To remove this server, run: claude mcp remove edgewise-open -s local
+TIME claude mcp get edgewise-open: 0.3 s
+ok: edgewise-open Connected at http://127.0.0.1:41261/mcp/open
+== the hook, run as Claude Code runs it
+command: <venv>/bin/edgewise brief-hook --home <work>/project/.edgewise --store <work>/project/data/demo-v2.rl --grant <work>/project/.edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token
+TIME the brief hook, one prompt: 3.4 s
+{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nQRY-49 (Ticket: Report filter loses the column order) <-FIXES- 5c28098788 (Commit: Refactor report filter handling (QRY-181, QRY-49))"}}
+ok: additionalContext names QRY-49 and its fixing commit 5c28098788
+== re-run: links updated, still one hook
+link    updated edgewise-scoped -> http://127.0.0.1:41261/mcp/scoped (claude mcp, local scope)
+link    updated edgewise-open -> http://127.0.0.1:41261/mcp/open (claude mcp, local scope)
+hook    UserPromptSubmit in <work>/project/.claude/settings.local.json: <venv>/...
+TIME install claude-code again: 7.3 s
+ok: one hook after a re-run
+== --remove
+link    removed edgewise-scoped (claude mcp, local scope)
+link    removed edgewise-open (claude mcp, local scope)
+hook    removed from <work>/project/.claude/settings.local.json
+The grant is left in <work>/project/.edgewise/grants. To end it: edgewise grant list, then edgewi
+ok: links removed
+PASS

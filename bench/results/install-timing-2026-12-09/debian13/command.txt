@@ -1,0 +1,16 @@
+# Each run: a new clone over file:// of the repository, a new virtual environment and a new HOME (cold).
+# --home <the cold run's HOME> makes a run warm (package and model caches kept; the world is built again
+# in the new clone). --bare-path leaves /usr/local/bin off PATH. One run at a time.
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer readme --path-extra <uv folder> --work <new folder> --out readme-3.13-cold.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer readme --path-extra <uv folder> --home <readme-3.13-cold's HOME> --work <new folder> --out readme-3.13-warm.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer uv --uv-python 3.11 --uv <uv> --work <new folder> --out uv-3.11-cold.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer uv --uv-python 3.11 --uv <uv> --home <uv-3.11-cold's HOME> --work <new folder> --out uv-3.11-warm.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer pip --python /usr/bin/python3.13 --work <new folder> --out pip-3.13-cold.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer pip --python /usr/bin/python3.13 --home <pip-3.13-cold's HOME> --work <new folder> --out pip-3.13-warm.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer pip --python <uv's python3.11> --work <new folder> --out pip-3.11-cold.json
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer pip --python <uv's python3.11> --home <pip-3.11-cold's HOME> --work <new folder> --out pip-3.11-warm.json
+# with /usr/local/bin (and its Relate CLI) on PATH, for comparison
+python3 scripts/time_first_run.py --repo <repository> --installer readme --path-extra <uv folder> --work <new folder> --out readme-3.13-cold-relate-cli.json
+python3 scripts/time_first_run.py --repo <repository> --installer readme --path-extra <uv folder> --home <readme-3.13-cold-relate-cli's HOME> --work <new folder> --out readme-3.13-warm-relate-cli.json
+# a second start in the same clone, later and under more load
+python3 scripts/time_first_run.py --repo <repository> --bare-path --installer readme --path-extra <uv folder> --again --work <new folder> --out readme-3.13-again.json
