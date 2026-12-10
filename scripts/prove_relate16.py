@@ -64,9 +64,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
-BASE = (
-    "e58838f"  # the final build of Dec 10 (integ-dec10b), the last commit on Relate 1.5.0; --base changes it
-)
+# The final build of Dec 10 (integ-dec10b), the last commit on Relate 1.5.0; --base changes it.
+BASE = "e58838f"
 PY15 = HOME / "work/edgewise/.venv/bin/python"
 PY16 = HOME / "work/lanes/RELATE16-venv16/bin/python"
 REF15 = HOME / "work/lanes/RELATE16-ref15"
@@ -1216,6 +1215,7 @@ def ref_sums(ref: Path) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global BASE
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", type=Path, help="write the JSON report here")
     ap.add_argument(
@@ -1248,7 +1248,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arg", help=argparse.SUPPRESS)
     ap.add_argument("--result", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
-    global BASE
+    if a.worker:
+        worker_main(a.worker, a.arg, a.result)
+        return 0
     BASE = subprocess.run(
         ["git", "rev-parse", "--short", f"{a.base}^{{commit}}"],
         cwd=ROOT,
@@ -1256,9 +1258,6 @@ def main(argv: list[str] | None = None) -> int:
         capture_output=True,
         text=True,
     ).stdout.strip()
-    if a.worker:
-        worker_main(a.worker, a.arg, a.result)
-        return 0
 
     parts = list(FAST) if a.parts == "fast" else [p.strip() for p in a.parts.split(",") if p.strip()]
     unknown = [p for p in parts if p not in PARTS]
