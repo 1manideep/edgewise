@@ -59,7 +59,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-from . import connect, shortcuts
+from . import brief_kinds, brief_rank, connect, shortcuts
 from .agent_text import normalize
 from .connect import Chain, Entry, RegionGraph, ShortcutEntry
 from .render import count as counted
@@ -83,7 +83,6 @@ _KEY_MARK = re.compile(r"[\d./:_-]")
 _QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”')
 _WORD = re.compile(r"[A-Za-z]+")
 _COUNT = re.compile(r"\b(count|how many|number of)\b", re.I)
-WHO = ("who", "whom", "whose")
 
 
 TIER_RANK = {"truth": 0, "verified": 1, "draft": 3}  # the rest (no tier) is 2: truth, verified, none, draft
@@ -278,6 +277,7 @@ class Plan:
     said: dict[str, str] = field(default_factory=dict)  # anchor id to the alias it was named by
     redirects: list[tuple[str, str | None]] = field(default_factory=list)  # (outdated id, its successor)
     pin: str | None = None
+    ask: brief_rank.Ask | None = None  # a question that names no item: a ranking or a title-word lookup
 
 
 @dataclass
@@ -478,19 +478,9 @@ def plan(
         parts = {stem(p) for p in t.lower().split("_") if p and p not in ("by", "in", "of", "to")}
         mentions[t] = max(1, sum(1 for w in words if w in parts))
 
-    kinds: list[str] = []
-    label_stems = {stem(label.lower()): label for label in labels}
-    if "person" in label_stems:
-        label_stems["people"] = label_stems["person"]
-    for raw in _WORD.findall(unquoted):
-        w = raw.lower()
-        if w in WHO and "Person" in labels:
-            kinds = ["Person"]
-            break
-        label = label_stems.get(stem(w)) or label_stems.get(w)
-        if label:
-            kinds = [label]
-            break
+    toks = brief_kinds.tokens(question, taken)
+    phrases = brief_kinds.phrases(toks, labels)
+    kinds = brief_kinds.asked(phrases)
 
     values = []
     for m in _QUOTED.finditer(question):
@@ -501,7 +491,12 @@ def plan(
     pin = _pin(question, picked, lex, g, life) if life is not None and life.pins else None
     guessed = False
     dead = any(new is None for _, new in redirects)
-    if not picked and search is not None and not dead and pin is None:
+    ask = None
+    if not picked and not dead and pin is None:
+        # Gate (world v2 stays as it was): only a question the old path found no anchor for, and only when
+        # it asks for a ranking or holds a quoted text that names no item; else ``read`` says None.
+        ask = brief_rank.read(toks, phrases, types=named, kinds=kinds, values=values, lex=lex, g=g)
+    if not picked and search is not None and not dead and pin is None and ask is None:
         # A quoted phrase that names no item is the best thing to search for; else the whole question.
         named_phrase = [v for v in values if len(v.split()) >= 3]
         hit = search(named_phrase[0] if named_phrase and not count else question)
@@ -527,6 +522,7 @@ def plan(
         said=said,
         redirects=redirects,
         pin=pin,
+        ask=ask,
     )
 
 
@@ -638,6 +634,8 @@ def build(
     if life is not None:
         return _build_life(p, g, lex, anchors, types, fields, budget, out, announce)
     if not anchors:
+        if p.ask is not None:
+            return _with_anchors(_done(out, None, _ask(p.ask, g, lex, out), budget), p, anchors)
         return _with_anchors(_done(out, NOTHING_LINE, "none"), p, anchors)
     if p.guessed:
         out.lines.append(GUESSED_LINE)
@@ -656,6 +654,14 @@ def _with_anchors(b: Brief, p: Plan, anchors: Sequence[str]) -> Brief:
     """``b`` told how each anchor it walked was named (for the trace)."""
     b.anchors = tuple((a, p.via.get(a, "search" if p.guessed else "title")) for a in anchors)
     return b
+
+
+def _ask(ask: brief_rank.Ask, g: RegionGraph, lex: Lexicon, out: _Out) -> str:
+    """The lines for a question that names no item but asks for a ranking or a title word
+    (``brief_rank``): over the region's own graph and titles only."""
+    lines, shape = brief_rank.tell(ask, g, lex, lambda i, gist: _name(out, i, gist=gist, gists=out.gists))
+    out.lines.extend(lines)
+    return shape
 
 
 def _used(p: Plan, anchors: Sequence[str]) -> list[str]:
@@ -704,9 +710,9 @@ def _build_life(
         alias = p.said.get(a)
         if alias is not None:
             out.head.append(_alias_line(alias, lex.names.get(a, bare(a))))
-    answered = bool(anchors) or pin is not None or any(new is None for _, new in told)
+    answered = bool(anchors) or pin is not None or any(new is None for _, new in told) or p.ask is not None
     if not anchors:
-        shape = "none"
+        shape = _ask(p.ask, g, lex, out) if p.ask is not None else "none"
     else:
         if p.guessed:
             out.lines.append(GUESSED_LINE)
