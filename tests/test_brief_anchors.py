@@ -310,33 +310,9 @@ PARAPHRASES = [
     ("questions-test.toml", "gen-test-26", "What files are in the module surfaces/relate-auth?"),
     ("questions-test.toml", "gen-test-26", "List the files inside surfaces/relate-auth."),
     ("questions-test.toml", "gen-test-26", "surfaces/relate-auth holds which files?"),
-    # hidden-affects, "Which reports name the module extensions/relate-fs-to-graph as affected?"
-    ("questions-test.toml", "gen-test-02", "What affects extensions/relate-fs-to-graph?"),
-    (
-        "questions-test.toml",
-        "gen-test-02",
-        "Is anything recorded against the module extensions/relate-fs-to-graph?",
-    ),
-    ("questions-test.toml", "gen-test-02", "Which advisories concern extensions/relate-fs-to-graph?"),
-    # boundary-shipped-in, 'Which "relate" releases include a commit that touched the file
-    # relate/relate-executor/src/exec/join/varlen.rs?': a title inside the key, and a quoted line.
-    (
-        "questions-dev.toml",
-        "gen-dev-04",
-        'Which "relate" releases include commits touching relate/relate-executor/src/exec/join/varlen.rs?',
-    ),
-    (
-        "questions-dev.toml",
-        "gen-dev-04",
-        'Which release of the "relate" line includes a commit touching '
-        "relate/relate-executor/src/exec/join/varlen.rs?",
-    ),
-    (
-        "questions-dev.toml",
-        "gen-dev-04",
-        'Which releases of the line "relate" include a commit that touches '
-        "relate/relate-executor/src/exec/join/varlen.rs?",
-    ),
+    # hidden-affects (gen-test-02) and boundary-shipped-in (gen-dev-04) are not here: there the README's title
+    # "Relate", written inside the path, finds items of the asked kind on its own, and the world v2 rule lets
+    # the key read over a title only where the title found nothing (``brief.plan``, ``_title_finds``).
 ]
 
 

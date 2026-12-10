@@ -9,7 +9,7 @@ commits touching files, files in modules, releases including commits, ADRs super
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from edgewise import brief as briefing
 from edgewise import brief_chain
@@ -52,6 +52,10 @@ def run(
     mentions: Mapping[str, int] | None = None,
     guessed: bool = False,
     to_end: bool = False,
+    end_ways: Mapping[str, bool | None] | None = None,
+    kind_values: Sequence[str] = (),
+    kind_fields: Mapping[str, tuple[str, ...]] | None = None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
     budget: int = briefing.BUDGET_CHARS,
 ) -> Brief:
     """The brief ``brief.build`` gives one anchor asking for ``kind`` (none when empty) along ``types``
@@ -66,10 +70,13 @@ def run(
         values=[],
         guessed=guessed,
         to_end=to_end,
+        end_ways=dict(end_ways or {}),
+        kind_values=list(kind_values),
+        kind_fields=dict(kind_fields or {}),
     )
     p.ends = ENDS
     lex = Lexicon.build(dict.fromkeys(g.ids, ""))
-    return briefing.build(p, g, lex, fields=lambda ids: {}, budget=budget)
+    return briefing.build(p, g, lex, fields=fields or (lambda ids: {}), budget=budget)
 
 
 def names(text: str) -> set[str]:
@@ -235,34 +242,31 @@ def test_counts_and_lists_hold_members_only() -> None:
     assert "2 Modules" not in m.text
 
 
-# Many ends, inside the budget ---------------------------------------------------------------------------
+# Many ends of the typed walk keep the old lines ---------------------------------------------------------
 
 
-def test_many_ends_are_all_named_within_the_budget() -> None:
-    files = [f"File:src/module_{i:02}/file_with_a_long_name.rs" for i in range(40)]
-    links = [(f, "IN_MODULE", "Module:core") for f in files]
-    b = run(graph(links), "Module:core", "File")
-    assert len(b.text) <= briefing.BUDGET_CHARS
-    listed = [f for f in files if f.partition(":")[2] in names(b.text)]
-    rest = re.search(r"and (\d+) more", b.text)
-    assert rest is not None
-    assert len(listed) + int(rest.group(1)) == 40  # every file named, or counted in the rest
-    assert len(listed) > briefing.MAX_CHAINS  # more than one long chain a line could have shown
-    assert b.text.startswith("core (Module) <-IN_MODULE- 40 Files: src/module_00/file_with_a_long_name.rs, ")
+def test_many_ends_of_one_link_keep_the_old_lines() -> None:
+    # A list the typed walk found is told as it always was, the first MAX_CHAINS chains and a count of
+    # the rest: a long list is not a list the old path missed, so it is not retold.
+    files = [f"File:f{i:02}.rs" for i in range(40)]
+    b = run(graph([(f, "IN_MODULE", "Module:core") for f in files]), "Module:core", "File")
+    assert b.shape == "typed"
+    lines = b.text.splitlines()
+    assert lines[0] == "core (Module) <-IN_MODULE- f00.rs (File)"
+    assert len(lines) == briefing.MAX_CHAINS + 1
+    assert lines[-1] == f"({40 - briefing.MAX_CHAINS} more chains not shown.)"
 
 
-def test_many_ends_through_many_middles_are_named_once_each() -> None:
+def test_many_ends_through_many_middles_keep_the_old_lines() -> None:
     links: list[Link] = []
     for c in range(8):
         links.append((f"Commit:c{c}", "TOUCHES", "File:x.rs"))
         for r in range(3):
             links.append((f"Release:v{c}.{r}", "INCLUDES", f"Commit:c{c}"))
     b = run(graph(links), "File:x.rs", "Release", ["TOUCHES", "INCLUDES"])
-    first = b.text.splitlines()[0]
-    assert first.startswith("x.rs (File): 24 Releases, 2 links away: v0.0, v0.1, v0.2, v1.0, ")
-    assert all(f"v{c}.{r}" in names(first) for c in range(8) for r in range(3))
-    assert "x.rs <-TOUCHES- c0 <-INCLUDES- 3 Releases: v0.0, v0.1, v0.2" in b.text
-    assert len(b.text) <= briefing.BUDGET_CHARS
+    assert b.shape == "typed"
+    assert b.text.splitlines()[0] == "x.rs (File) <-TOUCHES- c0 (Commit) <-INCLUDES- v0.0 (Release)"
+    assert f"({24 - briefing.MAX_CHAINS} more chains not shown.)" in b.text
 
 
 def test_few_ends_keep_the_old_lines() -> None:
@@ -273,16 +277,6 @@ def test_few_ends_keep_the_old_lines() -> None:
         "core <-IN_MODULE- f1.rs (File)",
         "core <-IN_MODULE- f2.rs (File)",
     ]
-
-
-def test_a_tight_budget_still_counts_every_end() -> None:
-    links = [(f"File:f{i:02}.rs", "IN_MODULE", "Module:core") for i in range(30)]
-    b = run(graph(links), "Module:core", "File", budget=120)
-    assert len(b.text) <= 120
-    shown = len(re.findall(r"f\d\d\.rs", b.text))
-    more = re.search(r"and (\d+) more", b.text)
-    assert more is not None
-    assert shown + int(more.group(1)) == 30
 
 
 # Same-kind chains to their end -------------------------------------------------------------------------
@@ -299,7 +293,7 @@ def test_the_chain_is_followed_to_the_item_nothing_supersedes() -> None:
     assert b.text.splitlines() == [
         "ADR-2 (ADR) -SUPERSEDES-> ADR-1 (ADR)",
         "ADR-1 -SUPERSEDES-> nothing in this region: the chain from ADR-2 ends at ADR-1.",
-        "ADR-2 <-SUPERSEDES- ADR-3 <-SUPERSEDES- ADR-4 <-SUPERSEDES- ADR-5 (ADR)",
+        "ADR-2 <-SUPERSEDES- ADR-3 (ADR) <-SUPERSEDES- ADR-4 <-SUPERSEDES- ADR-5 (ADR)",
         "Nothing in this region -SUPERSEDES-> ADR-5: the chain from ADR-2 ends at ADR-5.",
     ]
     assert ("ADR:ADR-5", "SUPERSEDES", "ADR:ADR-4") in b.edges
@@ -310,7 +304,7 @@ def test_two_tops_are_both_told() -> None:
     b = run(g, "ADR:ADR-1", "ADR", ["SUPERSEDES"], to_end=True)
     assert b.text.splitlines() == [
         "ADR-1 (ADR) -SUPERSEDES-> nothing in this region.",
-        "ADR-1 <-SUPERSEDES- ADR-2 <-SUPERSEDES- ADR-4 (ADR)",
+        "ADR-1 <-SUPERSEDES- ADR-2 (ADR) <-SUPERSEDES- ADR-4 (ADR)",
         "ADR-1 <-SUPERSEDES- ADR-3 (ADR)",
         "Nothing in this region -SUPERSEDES-> ADR-3 or ADR-4: the chain from ADR-1 ends at each.",
     ]
@@ -320,9 +314,9 @@ def test_a_cycle_ends_and_says_so() -> None:
     g = graph(supersede([(2, 1), (3, 2), (1, 3)]))
     b = run(g, "ADR:ADR-1", "ADR", ["SUPERSEDES"], to_end=True)
     assert b.text.splitlines() == [
-        "ADR-1 (ADR) -SUPERSEDES-> ADR-3 -SUPERSEDES-> ADR-2 -SUPERSEDES-> ADR-1 (a loop)",
+        "ADR-1 (ADR) -SUPERSEDES-> ADR-3 (ADR) -SUPERSEDES-> ADR-2 -SUPERSEDES-> ADR-1 (a loop)",
         "The SUPERSEDES links from ADR-1 loop; no item in this region ends the chain.",
-        "ADR-1 <-SUPERSEDES- ADR-2 <-SUPERSEDES- ADR-3 <-SUPERSEDES- ADR-1 (a loop)",
+        "ADR-1 <-SUPERSEDES- ADR-2 (ADR) <-SUPERSEDES- ADR-3 <-SUPERSEDES- ADR-1 (a loop)",
         "The SUPERSEDES links from ADR-1 loop; no item in this region ends the chain.",
     ]
     walk = brief_chain.chain_to_end(g, g.index["ADR:ADR-1"], "SUPERSEDES", True, lambda n: True)
@@ -371,13 +365,102 @@ def test_the_next_link_only_when_the_question_does_not_ask_for_the_end() -> None
 
 
 def test_the_words_that_ask_for_the_end_of_a_chain() -> None:
-    from edgewise.walker import stem
+    # An extreme of the chain (a superlative of time, a ranking along it) asks for its end; a time word on
+    # the verb, or "current", asks what holds now: the next link.
+    asks = brief_chain.asks_for_end
+    assert asks("what is the newest policy that replaces p-3?")
+    assert asks("which is the oldest rule r-9 replaced?")
+    assert asks("which rule most recently replaced r-3?")
+    assert asks("and the final one?")
+    assert not asks("which ticket blocks t-2 now?")
+    assert not asks("which tickets still block t-2?")
+    assert not asks("what does t-2 block today?")
+    assert not asks("which ticket is the current blocker of t-2?")
+    assert not asks("following the chain of replacing rules from r-3, where does it end?")
+    assert not asks("which tickets block t-2?")
 
-    def asks(question: str) -> bool:
-        return brief_chain.asks_for_end(stem(w) for w in re.findall(r"[A-Za-z]+", question))
 
-    assert asks("Following the chain of superseding ADRs from ADR-16, which ADR is the current one?")
-    assert asks("Which ADR is in force today, after ADR-16 was replaced?")
-    assert asks("Where do the SUPERSEDES links from ADR-16 end?")
-    assert not asks("Which tickets block QRY-49?")
-    assert not asks("Which ADR supersedes ADR-16?")
+def test_the_way_the_verb_points() -> None:
+    way = brief_chain.end_way
+    q = "what is the newest rule that supersedes adr-2?"
+    assert way(q, q.index("adr-2"), "SUPERSEDES") is True  # the anchor is the object: walk against
+    q = "which is the oldest rule adr-9 supersedes?"
+    assert way(q, q.index("adr-9"), "SUPERSEDES") is False  # the anchor is the subject: walk along
+    q = "adr-2 was superseded by which rule, the latest one?"
+    assert way(q, q.index("adr-2"), "SUPERSEDES") is True  # passive: the anchor is the object
+    q = "following the superseding rules from adr-2, which is the latest?"
+    assert way(q, q.index("adr-2"), "SUPERSEDES") is None  # no way said: both
+    assert way("which is the latest one for adr-2?", 25, "SUPERSEDES") is None
+
+
+def test_the_chain_is_walked_only_the_way_the_question_points() -> None:
+    g = graph(supersede([(2, 1), (3, 2), (4, 3), (5, 4)]))
+    b = run(g, "ADR:ADR-2", "ADR", ["SUPERSEDES"], to_end=True, end_ways={"SUPERSEDES": True})
+    assert b.text.splitlines() == [
+        "ADR-2 (ADR) <-SUPERSEDES- ADR-3 (ADR) <-SUPERSEDES- ADR-4 <-SUPERSEDES- ADR-5 (ADR)",
+        "Nothing in this region -SUPERSEDES-> ADR-5: the chain from ADR-2 ends at ADR-5.",
+        "ADR-2 -SUPERSEDES-> ADR-1 (ADR)",
+    ]
+    old = run(g, "ADR:ADR-4", "ADR", ["SUPERSEDES"], to_end=True, end_ways={"SUPERSEDES": False})
+    end = "ADR-1 -SUPERSEDES-> nothing in this region: the chain from ADR-4 ends at ADR-1."
+    assert end in old.text.splitlines()
+    assert "ADR-5 (ADR)" in old.text  # the next link the other way is told as the typed walk told it
+
+
+def test_a_named_route_with_no_link_is_the_answer() -> None:
+    # "Who wrote the fix for issue 8?" with no fix: FIXES and AUTHORED_BY make a route from an issue to a
+    # person by the schema, so the typed walk's none stands; no longer chain finds some other person.
+    links = [
+        ("PullRequest:PR-2", "MENTIONS", "Issue:8"),
+        ("PullRequest:PR-2", "AUTHORED_BY", "Person:ana"),
+        ("PullRequest:PR-2", "MENTIONS", "PullRequest:PR-3"),
+        ("PullRequest:PR-3", "AUTHORED_BY", "Person:cy"),
+    ]
+    b = run(graph(links), "Issue:8", "Person", ["FIXES", "AUTHORED_BY"])
+    assert b.shape == "none"
+    assert not names(b.text) & {"ana", "cy"}
+    assert brief_chain.named_route(ENDS, "Issue", frozenset({"Person"}), {"FIXES": 1, "AUTHORED_BY": 1}, 2)
+    assert not brief_chain.named_route(ENDS, "PullRequest", frozenset({"File"}), {"TOUCHES": 1}, 1)
+
+
+def test_a_value_filter_runs_before_the_cap() -> None:
+    # 130 releases two links from a file; only the last five, past the cap on chains, are "stable".
+    links: list[Link] = []
+    for i in range(130):
+        links += [
+            (f"Commit:c{i:03}", "TOUCHES", "File:x.rs"),
+            (f"Release:r{i:03}", "INCLUDES", f"Commit:c{i:03}"),
+        ]
+    stable = {f"Release:r{i:03}" for i in range(125, 130)}
+
+    def fields(ids: list[str]) -> dict[str, dict[str, object]]:
+        return {i: {"channel": "stable" if i in stable else "beta"} for i in ids}
+
+    b = run(graph(links), "File:x.rs", "Release", kind_values=["stable"], fields=fields)
+    assert b.shape == "reach"
+    assert all(i.partition(":")[2] in names(b.text) for i in stable)
+    assert 'Only the Release items with "stable" are listed; 125 others linked here are not.' in b.text
+    assert "r000" not in names(b.text)
+
+
+def test_a_value_is_read_in_the_field_the_question_named() -> None:
+    links = [("Commit:c1", "TOUCHES", "File:x.rs")]
+    links += [("Release:r1", "INCLUDES", "Commit:c1"), ("Release:r2", "INCLUDES", "Commit:c1")]
+    rows: dict[str, dict[str, object]] = {
+        "Release:r1": {"channel": "stable", "codename": "beta"},
+        "Release:r2": {"channel": "beta", "codename": "stable"},
+    }
+
+    def fields(ids: list[str]) -> dict[str, dict[str, object]]:
+        return {i: rows[i] for i in ids if i in rows}
+
+    b = run(
+        graph(links),
+        "File:x.rs",
+        "Release",
+        kind_values=["stable"],
+        kind_fields={"stable": ("channel",)},
+        fields=fields,
+    )
+    assert "r1" in names(b.text)
+    assert "r2" not in names(b.text)
