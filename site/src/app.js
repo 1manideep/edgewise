@@ -14,11 +14,11 @@ const VIDEO_URL = '';
 
 const SRC = {
   readme: 'https://github.com/1manideep/edgewise',
-  measured: 'https://github.com/1manideep/edgewise#what-it-measured',
-  relateRepo: 'https://github.com/1manideep/edgewise#on-relates-own-repository',
+  measured: 'https://github.com/1manideep/edgewise#results',
+  relateRepo: 'https://github.com/1manideep/edgewise#relates-own-repository-the-leak-sweep',
   million: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items',
   crewDoc: 'https://github.com/1manideep/edgewise/blob/main/docs/crew-org-chart.md',
-  ratchet: 'https://github.com/1manideep/edgewise#3-granted-against-used-after-a-run',
+  ratchet: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#granted-against-used-on-the-counted-runs',
 };
 
 // At a million items (README section of that name, and docs/results.md)
@@ -57,7 +57,7 @@ const AGENTS = [
     about: 'The agents’ shared region: the seven projects, every kind, every link in both directions, every field, and nothing whose home is the owner’s private Leadership project.' },
   { id: 'chatgpt', name: 'ChatGPT', role: 'Product', scope: 'chatgpt', reports: null, tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
   { id: 'claude-code', name: 'Claude Code', role: 'Engineering', scope: 'claude-code', reports: 'chatgpt', tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
-  { id: 'gemini', name: 'Gemini', role: 'Support', scope: 'gemini', reports: 'chatgpt', tools: ['answer', 'find'], expires: '2026-12-16' },
+  { id: 'gemini', name: 'Gemini', role: 'Support', scope: 'gemini', reports: 'chatgpt', tools: ['answer', 'find'], expires: '2027-01-06' },
 ];
 
 // The org chart example's own output (examples/crew-org-chart/run.sh, run on a copy of data/demo-v2.rl, Dec 9).
@@ -157,6 +157,8 @@ new MutationObserver(() => { if (!fadeQueued) fadeQueued = requestAnimationFrame
 // Canvas pixels per layout pixel: the screen's, times the page zoom, at most 2 (memory).
 const canvasDpr = () => Math.min(2, (window.devicePixelRatio || 1) * FIT.z);
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+// Shown above a wide table only while it runs past its box (CSS: .scroll-hint before a fading .scroll).
+const SCROLL_HINT = '<p class="scroll-hint" aria-hidden="true">Scroll sideways for every column<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></p>';
 const keyOf = (id) => String(id).split(':').slice(1).join(':');
 const labelOf = (id) => String(id).split(':')[0];
 
@@ -493,10 +495,18 @@ const SKY = {
 };
 
 // The two links. What each one answers, and its brief, belong to the asked suggestion (runSide).
+// sub: whose run Compare's card holds; fig: what the sky under the card draws (an example run: Edgewise's own
+// walk; a live run: what that run's calls handed over).
 const SKY_SIDES = [
-  { key: 'open', title: 'Without Edgewise', sub: 'The open link: the whole store',
+  { key: 'open', title: 'Without Edgewise', sub: 'Claude with Relate’s own MCP server, the whole store',
+    fig: 'Edgewise’s walk over the whole store, for comparison',
+    figLive: 'What Relate’s MCP server handed Claude, drawn on the whole store',
+    figBrief: 'The brief’s items, drawn on the whole store',
     walk: 'open', walkThrough: 'open_no_doors', hubs: 'open' },
-  { key: 'scoped', title: 'With Edgewise', sub: 'The agents’ shared link: its region',
+  { key: 'scoped', title: 'With Edgewise', sub: 'Claude with Edgewise’s brief from the agents’ shared region',
+    fig: 'Edgewise’s walk over the agents’ shared region, where the brief came from',
+    figLive: 'What Edgewise handed Claude, drawn on the agents’ shared region',
+    figBrief: 'The brief’s items, drawn on the agents’ shared region',
     walk: 'scoped', walkThrough: 'scoped_no_doors', hubs: 'scoped' },
 ];
 
@@ -596,7 +606,7 @@ function skyStars(raw) {
   const [x0, x1, y0, y1] = [q(xs, 0.005), q(xs, 0.995), q(ys, 0.005), q(ys, 0.995)];
   const px = (x1 - x0) * 0.03, py = (y1 - y0) * 0.05;
   SKY.VIEW = { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
-  for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `, ${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
+  for (const st of SKY.panels) st.el.querySelector('.sky-n').textContent = `${fmt(st.side.key === 'open' ? N : SKY.d.R)} items`;
   $('#map-count').textContent = `The agents’ shared region: ${fmt(SKY.d.R)} of ${fmt(N)} items in world v2`;
   buildLayers();
   SKY.panels.forEach(sizeSky);
@@ -649,21 +659,32 @@ const SKY_MAP = { ...SKY_SIDES[1], solo: true };   // the map on #ask: the scope
 // Compare's order, left to right and top to bottom on phones: with Edgewise first.
 const CMP_ORDER = [SKY_SIDES[1], SKY_SIDES[0]];
 
+// Compare holds, per side, a card with Claude's run alone and under it, apart, a labelled figure: the sky.
+// The sky (canvas, counters, brief line) is the same markup on #ask's map, where only the canvas shows.
 function panelHtml(s) {
+  const fig = `
+        <figure class="sky-fig">
+          <figcaption class="sky-fig-h"><span class="sky-fig-t">${esc(s.fig)}</span><span class="sky-n"></span></figcaption>
+          <div class="sky-canvas" role="img"><canvas></canvas></div>
+          <dl class="sky-stats">
+            <div><dt>Items walked</dt><dd data-stat="visited">…</dd></div>
+            <div><dt>Leadership walked</dt><dd data-stat="private">…</dd></div>
+            <div><dt>In the brief</dt><dd data-stat="route">…</dd></div>
+          </dl>
+          <p class="sky-brief">${briefLine(s)}</p>
+        </figure>`;
+  if (s.solo) return `
+    <section class="sky-panel solo" data-side="${s.key}" aria-label="The agents’ shared region">${fig}
+    </section>`;
   return `
-    <section class="sky-panel${s.solo ? ' solo' : ''}" data-side="${s.key}" aria-label="${esc(s.solo ? 'The agents’ shared region' : s.title)}">
-      <header class="sky-head">
-        <h3 class="sky-title">${esc(s.title)}</h3>
-        <p class="sky-sub">${esc(s.sub)}<span class="sky-n"></span></p>
-      </header>
-      <dl class="sky-stats">
-        <div><dt>Items walked</dt><dd data-stat="visited">…</dd></div>
-        <div><dt>Leadership walked</dt><dd data-stat="private">…</dd></div>
-        <div><dt>In the brief</dt><dd data-stat="route">…</dd></div>
-      </dl>
-      <div class="sky-canvas" role="img"><canvas></canvas></div>
-      <p class="sky-brief">${briefLine(s)}</p>${s.solo ? '' : `
-      <section class="cr" aria-label="${esc('Claude’s run, ' + s.title.toLowerCase())}"></section>`}
+    <section class="sky-panel" data-side="${s.key}">
+      <article class="cmp-card" aria-label="${esc(s.title)}">
+        <header class="sky-head">
+          <h3 class="sky-title">${esc(s.title)}</h3>
+          <p class="sky-sub">${esc(s.sub)}</p>
+        </header>
+        <section class="cr" aria-label="${esc('Claude’s run, ' + s.title.toLowerCase())}"></section>
+      </article>${fig}
     </section>`;
 }
 
@@ -778,7 +799,7 @@ function sizeSky(st) {
   st.trail = layerCanvas(st);
   st.drawn = 0;
   skyBase(st);
-  paintSky(st, skyTime());
+  if (BRF.view && !liveOwns(st)) paintBrief(st); else paintSky(st, skyTime());
 }
 
 function layerCanvas(st) {
@@ -1218,10 +1239,13 @@ function skyTime() {
 }
 function skyFrame() {
   const t = skyTime();
-  $('#sky').dataset.phase = SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
+  $('#sky').dataset.phase = BRF.view ? 'done' : SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
   const real = cmpReal();   // each Compare sky runs on its own run's clock
-  for (const st of SKY.panels) if (!liveOwns(st)) paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
-  if (LIVE.view) liveFrame(); else cmpFrame(real);
+  for (const st of SKY.panels) {
+    if (liveOwns(st)) continue;
+    if (BRF.view) paintBrief(st); else paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
+  }
+  if (LIVE.view) liveFrame(); else if (BRF.view) briefPanes(); else cmpFrame(real);
   chatTick(t);
   return t;
 }
@@ -1259,7 +1283,7 @@ function restSky() {
    ================================================================================================== */
 
 const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'claude-code', whyAgent: 'claude-code', whyItem: 'Ticket:LDR-13', walk: 'gemini',
-  rcAgent: 'all', rcDecision: 'all', overviewAgent: 'crew', exAgent: 'crew', exNode: 'Ticket:QRY-49', ratchetIssued: {} };
+  rcAgent: 'all', rcDecision: 'all', overviewAgent: 'crew', exAgent: 'crew', exNode: 'Ticket:QRY-49' };
 let screenCanvas = null;   // the current screen's plan, stopped when the screen changes
 
 const agentName = (id) => AGENTS.find((a) => a.id === id)?.name || id;
@@ -1314,7 +1338,7 @@ const SCREENS = {
       <div class="section">
         <h2 class="h2">What each reader can see, by project</h2>
         <p class="muted">Counted from the regions stored in the file. Leadership is the owner’s private project: only the open link reads any of it.</p>
-        <div class="scroll"><table class="table matrix">
+        ${SCROLL_HINT}<div class="scroll"><table class="table matrix">
           <thead><tr><th>Project</th>${ids.map((id) => `<th class="r">${esc(agentName(id))}</th>`).join('')}</tr></thead>
           <tbody>${rows.map((key) => {
             const list = byHome[key] || [];
@@ -1463,6 +1487,14 @@ const SCREENS = {
   } },
 
   walks: { title: 'Walks and receipts', group: 'Record', icon: 'walks', render(main) {
+    main.innerHTML = head('Walks and receipts', LIVE_API ? 'Every call leaves a receipt in a hash-chained log. First the hosted service’s receipts, live as they arrive. Below them, the org chart example’s scripted walks.' : 'Every call leaves a receipt in a hash-chained log. Here, the org chart example’s scripted walks.') + `
+      <section class="lv" id="lv" aria-labelledby="lv-h"></section>
+      <section class="section wk-ex" id="wk-ex" aria-labelledby="wk-ex-h"></section>`;
+    feedMount($('#lv', main));
+    SCREENS.walks.example($('#wk-ex', main));
+  },
+  // The org chart example: its scripted calls, kept apart from the live feed. Its controls repaint only this box.
+  example(box) {
     const rc = world.receipts;
     const agents = [...new Set(rc.map((r) => r.agent))];
     const calls = (ag) => rc.filter((r) => r.agent === ag && r.decision !== 'ALLOW');
@@ -1475,7 +1507,12 @@ const SCREENS = {
     const steps = calls(ui.walk);
     const t = (s) => new Date(s * 1000).toISOString().slice(11, 19);
     const filtered = rc.filter((r) => (ui.rcAgent === 'all' || r.agent === ui.rcAgent) && (ui.rcDecision === 'all' || r.decision === ui.rcDecision));
-    main.innerHTML = head('Walks and receipts', 'What each agent asked and what it was shown, from the hash-chained audit log. These are the org chart example’s scripted calls: real calls through the real gate, chosen in advance, no model.') + `
+    box.innerHTML = `
+      <header class="wk-ex-head">
+        <p class="wk-ex-tag">Scripted example, not live</p>
+        <h2 class="h2" id="wk-ex-h">The org chart example</h2>
+        <p class="muted">What each agent asked and what it was shown. Real calls through the real gate, chosen in advance, with no model. They are the same on every visit.</p>
+      </header>
       <div class="cols-side cols-walk">
         <div class="walk-list">${agents.map(walkCard).join('')}</div>
         <div class="card card-flat">
@@ -1493,27 +1530,28 @@ const SCREENS = {
         </div>
       </div>
       <div class="section">
-        <div class="screen-head" style="margin-bottom:14px"><div><h2 class="h2">The audit log</h2><p class="muted" style="margin-top:6px">One receipt per decision. Each names the hash of the one before it.</p></div>
+        <div class="screen-head" style="margin-bottom:14px"><div><h3 class="h2">The example’s audit log</h3><p class="muted" style="margin-top:6px">One receipt per decision. Each names the hash of the one before it.</p></div>
           <div class="screen-tools">
             <label class="field"><span>Agent</span><select class="select" id="rc-agent"><option value="all">All agents</option>${agents.map((a) => `<option value="${esc(a)}"${a === ui.rcAgent ? ' selected' : ''}>${esc(agentName(a))}</option>`).join('')}</select></label>
             <label class="field"><span>Decision</span><select class="select" id="rc-dec">${['all', 'ALLOW', 'RESULT', 'DENY'].map((d) => `<option value="${d}"${d === ui.rcDecision ? ' selected' : ''}>${d === 'all' ? 'All decisions' : d}</option>`).join('')}</select></label>
             <button class="btn" id="rc-verify" type="button">Check the chain</button>
           </div></div>
         <p class="verify-out" id="rc-out" aria-live="polite"></p>
-        <div class="scroll"><table class="table">
+        ${SCROLL_HINT}<div class="scroll"><table class="table">
           <thead><tr><th>#</th><th>Time, UTC</th><th>Agent</th><th>Tool</th><th>Decision</th><th class="r">Items</th><th>Hash</th><th>Before it</th></tr></thead>
           <tbody>${filtered.map((r) => `<tr${r.decision === 'DENY' ? ' style="background:var(--private-soft)"' : ''}><td class="num">${rc.indexOf(r) + 1}</td><td class="num">${t(r.timestamp)}</td><td>${esc(agentName(r.agent))}</td><td><code>${esc(r.tool_name)}</code></td>
             <td>${r.decision === 'DENY' ? '<span class="tag-private">DENY</span>' : esc(r.decision)}</td><td class="r">${r.args && typeof r.args === 'object' ? fmt(r.args.items || 0) : ''}</td>
             <td class="hash">${esc(r.entry_hash.slice(0, 10))}</td><td class="hash">${esc(r.prev_hash.slice(0, 10))}</td></tr>`).join('')}</tbody>
         </table></div>
       </div>`;
-    $$('[data-walk]', main).forEach((b) => b.addEventListener('click', () => { ui.walk = b.dataset.walk; SCREENS.walks.render(main); }));
-    $('#rc-agent', main).addEventListener('change', (e) => { ui.rcAgent = e.target.value; SCREENS.walks.render(main); });
-    $('#rc-dec', main).addEventListener('change', (e) => { ui.rcDecision = e.target.value; SCREENS.walks.render(main); });
-    $('#rc-verify', main).addEventListener('click', () => {
+    const again = (focus) => { SCREENS.walks.example(box); const el = focus && $(focus, box); if (el) el.focus({ preventScroll: true }); };
+    $$('[data-walk]', box).forEach((b) => b.addEventListener('click', () => { ui.walk = b.dataset.walk; again(`[data-walk="${CSS.escape(ui.walk)}"]`); }));
+    $('#rc-agent', box).addEventListener('change', (e) => { ui.rcAgent = e.target.value; again('#rc-agent'); });
+    $('#rc-dec', box).addEventListener('change', (e) => { ui.rcDecision = e.target.value; again('#rc-dec'); });
+    $('#rc-verify', box).addEventListener('click', () => {
       let ok = rc[0].prev_hash === '0'.repeat(64), bad = null;
       for (let i = 1; i < rc.length && ok; i++) if (rc[i].prev_hash !== rc[i - 1].entry_hash) { ok = false; bad = i + 1; }
-      const out = $('#rc-out', main);
+      const out = $('#rc-out', box);
       out.className = 'verify-out' + (ok ? ' ok' : '');
       out.innerHTML = ok ? `${icon('yes').replace('<svg', '<svg width="18" height="18"')} ${rc.length} receipts, each names the one before it: the chain is intact.` : `The chain breaks at receipt ${bad}.`;
     });
@@ -1554,12 +1592,13 @@ const SCREENS = {
   } },
 
   ledger: { title: 'Ledger', group: 'Agents', icon: 'ledger', render(main) {
-    main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. What each role used, set against what it was allowed, the last 30 days.') + `
+    main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. These are the org chart example’s scripted calls, no model. What each role used, set against what it was allowed, the last 30 days.') + `
+      ${SCROLL_HINT}
       <div class="scroll"><table class="table">
         <thead><tr><th>Role</th><th class="r">Questions</th><th class="r">Calls</th><th class="r">Refused</th><th style="min-width:200px">Items seen, of its region</th><th class="r">Tools</th><th class="r">Kinds</th><th class="r">Links</th></tr></thead>
         <tbody>${DRIFT.map((d) => `<tr><td><strong>${esc(agentName(d.role))}</strong></td><td class="r">${d.questions}</td><td class="r">${d.calls}</td><td class="r"${d.denied ? ' style="color:var(--private)"' : ''}>${d.denied}</td>
           <td><div style="display:grid;gap:5px"><span class="num">${d.seen} of ${fmt(d.region)}</span><div class="bar"><i style="width:${Math.max(1.5, pct(d.seen, d.region))}%"></i></div></div></td>
-          <td class="r">${d.tools[0]} of ${d.tools[1]}</td><td class="r">${d.labels[0]} of ${d.labels[1]}</td><td class="r">${d.links[0]} of ${d.links[1]}</td></tr>`).join('')}</tbody>
+          <td class="r nowrap">${d.tools[0]} of ${d.tools[1]}</td><td class="r nowrap">${d.labels[0]} of ${d.labels[1]}</td><td class="r nowrap">${d.links[0]} of ${d.links[1]}</td></tr>`).join('')}</tbody>
       </table></div>
       <div class="section cols-2">
         <div><h2 class="h2">Granted, never used</h2><ul style="display:grid;gap:10px;margin-top:14px">${DRIFT.map((d) => `<li><strong>${esc(agentName(d.role))}</strong>: <span class="muted">${esc(d.never)}</span></li>`).join('')}</ul>
@@ -1578,8 +1617,7 @@ const SCREENS = {
 
   ratchet: { title: 'Ratchet', group: 'Agents', icon: 'ratchet', render(main) {
     main.innerHTML = head('Ratchet', 'Narrow a grant to what the agent used. The ratchet reads the receipts, keeps every link and start point the agent needed, and offers the narrower grant. Grants only ever narrow.') + `
-      <div class="cols-3">${RATCHET.map((r) => {
-        const issued = ui.ratchetIssued[r.role];
+      <div class="cols-3 rat-grid">${RATCHET.map((r) => {
         const same = r.now === r.next;
         return `<article class="card rat" data-role="${r.role}">
           <div class="grant-head"><h2 class="h2">${esc(agentName(r.role))}</h2><span class="muted" style="font-size:13.5px">${esc(AGENTS.find((a) => a.id === r.role).role)}</span></div>
@@ -1588,9 +1626,8 @@ const SCREENS = {
             <div class="rat-bar"><span class="muted">Narrower</span><div class="bar"><i style="width:${pct(r.next, 1055)}%"></i></div><span class="r">${fmt(r.next)}</span></div>
           </div>
           <ul>${r.changes.map(([k, t]) => `<li><em class="${k}">${k}</em><span>${esc(t)}</span></li>`).join('')}</ul>
-          ${same ? '' : issued === 'ask' ? `<div class="confirm"><p>Issue this narrower grant to ${esc(agentName(r.role))}? The current one stops working.</p><div class="hero-actions"><button class="btn btn-primary btn-small" data-act="yes">Issue it</button><button class="btn btn-small" data-act="no">Cancel</button></div></div>`
-            : issued === 'yes' ? `<p class="verify-out ok">${icon('yes').replace('<svg', '<svg width="18" height="18"')} Issued as a Ratchet attenuation. The old grant is refused from now on.</p>`
-            : `<button class="btn btn-small" data-act="ask" type="button">Issue the narrower grant</button>`}
+          ${same ? '' : `<div class="rat-issue"><button class="btn btn-small" type="button" disabled aria-describedby="rat-ro-${r.role}">Issue the narrower grant</button>
+            <p class="rat-ro" id="rat-ro-${r.role}">${icon('grants')}Issued from the CLI; this page is read-only.</p></div>`}
         </article>`;
       }).join('')}</div>
       <div class="section cols-side">
@@ -1603,13 +1640,7 @@ const SCREENS = {
           </div></div>
         <div class="card card-flat"><h3 class="h3">Weaker than it looks</h3><p style="font-size:14.5px">Learned from 30 and replayed on the other 30, 24 come back the same, 4 to 5 calls are refused and 6 lose a needed item. <a href="${SRC.ratchet}">Source</a></p></div>
       </div>
-      <p class="faint" style="margin-top:28px;font-size:13px">Figures above the bench are from the org chart example’s receipts (edgewise ratchet --since 30d). Issuing here is a design state: nothing is sent.</p>`;
-    $$('.rat', main).forEach((card) => card.addEventListener('click', (e) => {
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (!act) return;
-      ui.ratchetIssued[card.dataset.role] = act === 'no' ? undefined : act;
-      SCREENS.ratchet.render(main);
-    }));
+      <p class="faint" style="margin-top:28px;font-size:13px">Figures above the bench are from the org chart example’s receipts (edgewise ratchet --since 30d).</p>`;
   } },
 
   explorer: { title: 'Explorer', group: 'Graph', icon: 'explorer', render(main) {
@@ -1710,26 +1741,294 @@ const SCREENS = {
     ];
     main.innerHTML = head('Settings and connections', 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
       <div class="cols-2">${links.map((l) => `<div class="card">
-        <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="nav-live"><i></i>Answering</span></div>
+        <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="muted" style="font-size:12.5px;text-align:right">While <code>edgewise demo</code> runs</span></div>
         <p>${esc(l.what)}</p>
         <div class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}</div>
         <div class="hero-actions"><button class="btn btn-small" type="button" data-copy="claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}">Copy the command</button><span class="chip ${l.cls}">${esc(l.url.replace('http://127.0.0.1:7470', ''))}</span></div>
       </div>`).join('')}</div>
       <div class="section cols-side">
-        <div><h2 class="h2">Grants</h2><div class="scroll"><table class="table" style="margin-top:12px">
+        <div><h2 class="h2">Grants</h2>${SCROLL_HINT}<div class="scroll"><table class="table" style="margin-top:12px">
           <thead><tr><th>Agent</th><th>Scope</th><th class="r">Region</th><th>Grant</th><th>Expires</th></tr></thead>
           <tbody>${AGENTS.filter((a) => a.expires).map((a) => `<tr><td><strong>${a.name}</strong></td><td><code>scopes/v2/${a.id}.toml</code></td><td class="r">${fmt(regionSize(a.id))}</td><td style="color:var(--good)">active</td><td class="num">${a.expires}</td></tr>`).join('')}</tbody>
         </table></div></div>
         <div class="card card-flat"><h3 class="h3">The store</h3><dl class="facts"><dt>File</dt><dd><code>data/demo-v2.rl</code></dd><dt>Id</dt><dd><code>world-v2-seed-7-scale-1</code></dd><dt>Items</dt><dd>${fmt(world.nodes.length)}</dd><dt>Links</dt><dd>${fmt(world.edgeCount)}</dd><dt>Server</dt><dd><code>edgewise demo</code> on port 7470</dd></dl></div>
       </div>
       <div class="section"><h2 class="h2">Settings</h2><p class="muted">From <code>edgewise settings show</code>. The later layer wins; a value that widens what an agent gets needs a seal.</p>
-        <div class="scroll"><table class="table"><thead><tr><th>Key</th><th>Value</th><th>Set by</th></tr></thead>
+        ${SCROLL_HINT}<div class="scroll"><table class="table"><thead><tr><th>Key</th><th>Value</th><th>Set by</th></tr></thead>
         <tbody>${SETTINGS_ROWS.map(([k, v, s]) => `<tr><td><code>${k}</code></td><td><strong>${v}</strong></td><td class="muted">${esc(s)}</td></tr>`).join('')}</tbody></table></div></div>`;
     $$('[data-copy]', main).forEach((b) => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select the line above to copy'; }
     }));
   } },
 };
+
+/* ==================================================================================================
+   6b. THE LIVE FEED ON WALKS (#app/walks). The hosted service's receipts as they arrive, newest at the top,
+   and its fence counts (~/status/handoff/HOSTED-to-SITE.md, sections 2 to 4). LIVE_API is the build's
+   LIVE_URL; empty, nothing here ever asks the network and Walks shows one quiet line over the example.
+   It asks only while Walks is open and the tab is visible: GET /api/fence/receipts?after=<last> every
+   4 s, and /api/fence when new receipts came in. A 4 s timeout, no credentials, no custom headers (so no
+   preflight); on an error it waits longer each time, and on a 429 or 503 it waits the Retry-After.
+   Everything shown is one of the receipt's own fields, escaped, from a fixed list of kinds: a receipt
+   holds no question text, and nothing typed on this page is ever put in the feed. Each receipt's hash is
+   recomputed here (sha256 of the hash before it and the receipt's canonical JSON, as the ledger does).
+   ================================================================================================== */
+
+const FEED = { box: null, rows: [], last: 0, fence: null, chain: '', state: 'wait', fails: 0, wait: 0, timer: 0,
+  ctrl: null, gen: 0, ticks: 0, all: false, checked: new Map() };
+const FEED_EVERY = 4000, FEED_KEEP = 40, FEED_SHOW = 12, FEED_CHIPS = 8;
+const FEED_KINDS = new Set(['question', 'item id', 'leadership id', 'path', 'text', 'number', 'list', 'empty',
+  'cypher-like', 'too long', 'control chars', 'other']);
+const FEED_TOOLS = new Set(['brief', 'find', 'walk', 'path', 'why', 'answer', 'invalid', 'other']);
+const feedWanted = () => !!LIVE_API && !!FEED.box && FEED.box.isConnected && /^#app[/-]walks$/.test(location.hash);
+const feedUp = () => FEED.state === 'live' || FEED.state === 'paused';
+
+function feedMount(box) {
+  FEED.box = box;
+  feedPaint();
+  feedWake();
+}
+function feedHalt() {
+  FEED.gen++;
+  clearTimeout(FEED.timer);
+  FEED.timer = 0;
+  if (FEED.ctrl) FEED.ctrl.abort();
+  FEED.ctrl = null;
+}
+// Start, or carry on: only while Walks is open and the tab is visible.
+function feedWake() {
+  feedHalt();
+  if (!feedWanted()) return;
+  if (document.visibilityState !== 'visible') { if (feedUp()) FEED.state = 'paused'; feedNote(); return; }
+  feedTick();
+}
+document.addEventListener('visibilitychange', () => setTimeout(feedWake, 0));
+window.addEventListener('hashchange', () => setTimeout(() => { if (!feedWanted()) feedHalt(); }, 0));
+
+async function feedGet(path, signal) {
+  const res = await fetch(LIVE_API + path, { signal, cache: 'no-store', credentials: 'omit' });
+  const after = Number(res.headers.get('Retry-After'));
+  if (!res.ok) throw Object.assign(new Error(String(res.status)), { retry: after > 0 ? Math.min(after, 600) : 0 });
+  const body = await res.json();
+  if (!body || typeof body !== 'object') throw new Error('not JSON');
+  return body;
+}
+
+async function feedTick() {
+  const gen = FEED.gen, ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), 4000);
+  FEED.ctrl = ctrl;
+  let wait = FEED_EVERY;
+  try {
+    const got = await feedGet(`/api/fence/receipts?after=${FEED.last}&limit=${FEED.last ? 50 : FEED_KEEP}`, ctrl.signal);
+    if (!Array.isArray(got.receipts)) throw new Error('no receipts');
+    const last = Number(got.last) || 0;
+    const reset = last < FEED.last;   // a new chain on the server: start the list again
+    if (reset) { FEED.rows = []; FEED.last = 0; FEED.checked.clear(); }
+    const fresh = got.receipts.filter((r) => r && Number.isInteger(r.seq) && r.seq > FEED.last).sort((a, b) => a.seq - b.seq);
+    let fence = null;
+    if (fresh.length || !FEED.fence || FEED.ticks % 6 === 0) fence = await feedGet('/api/fence', ctrl.signal);
+    if (gen !== FEED.gen) return;
+    FEED.state = 'live';
+    FEED.fails = 0;
+    FEED.ticks++;
+    FEED.chain = typeof got.chain === 'string' ? got.chain : '';
+    if (fresh.length) FEED.last = fresh[fresh.length - 1].seq;
+    if (last > FEED.last) wait = last - FEED.last > 200 ? (FEED.last = last - FEED_KEEP, 0) : 250;   // catch up on a burst
+    const counts = fence && typeof fence.attempts === 'number' ? fence : null;
+    if (reset || !FEED.box.querySelector('.lv-list')) {
+      FEED.rows = [...fresh.reverse(), ...FEED.rows].slice(0, FEED_KEEP);
+      if (counts) FEED.fence = counts;
+      feedPaint();
+    } else {
+      feedAdd(fresh);
+      if (counts) feedCounts(counts);
+    }
+    feedVerify();
+  } catch (err) {
+    if (gen !== FEED.gen) return;
+    FEED.fails++;
+    FEED.state = 'down';
+    wait = FEED.wait = err.retry ? err.retry * 1000 : Math.min(60000, FEED_EVERY * 2 ** FEED.fails);
+    if (FEED.box.querySelector('.lv-list')) feedNote(); else feedPaint();
+  } finally {
+    clearTimeout(stop);
+    if (FEED.ctrl === ctrl) FEED.ctrl = null;
+  }
+  FEED.wait = wait;
+  if (gen === FEED.gen && feedWanted() && document.visibilityState === 'visible') {
+    FEED.timer = setTimeout(() => { if (gen === FEED.gen) feedTick(); }, wait);
+    feedNote();
+  }
+}
+
+// Where a receipt came from, in the page's words.
+function feedFrom(r) {
+  if (r.kind === 'ask') return { text: 'Ask box', cls: 'is-ask' };
+  if (r.kind === 'mcp' && r.link === 'scoped') return { text: 'Scoped MCP link', cls: 'is-scoped' };
+  if (r.kind === 'mcp' && r.link === 'open') return { text: 'Open MCP link', cls: 'is-open' };
+  return { text: 'Other', cls: '' };
+}
+const feedTime = (at) => (/^\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)/.exec(String(at || '')) || [])[1] || '';
+const feedHash = (h) => (/^[0-9a-f]{16,64}$/.test(String(h || '')) ? String(h) : '');
+const feedNum = (n) => (Number.isFinite(Number(n)) ? fmt(Number(n)) : '');
+
+function feedRow(r, fresh) {
+  const from = feedFrom(r);
+  const tool = FEED_TOOLS.has(r.tool) ? r.tool : 'other';
+  const kinds = (Array.isArray(r.args) ? r.args : []).map((k) => (FEED_KINDS.has(k) ? k : 'other'));
+  const st = Number(r.status) || 0;
+  const sc = r.scoped && typeof r.scoped === 'object' ? r.scoped : null;
+  const op = r.open && typeof r.open === 'object' ? r.open : null;
+  const keys = sc && Array.isArray(sc.items) ? sc.items.map((k) => String(k).slice(0, 80)) : [];
+  const more = keys.length - FEED_CHIPS + (Number(sc?.more) || 0);
+  const reached = sc ? Number(sc.reached) || 0 : null;
+  const hash = feedHash(r.hash), prev = feedHash(r.prev);
+  const at = String(r.at || '');
+  const opened = op ? `<span class="lv-open">Open side: ${feedNum(op.items)} item${Number(op.items) === 1 ? '' : 's'}${Number(op.private) ? `, <span class="tag-private">${feedNum(op.private)} private</span>` : ''}${r.kind === 'mcp' ? ', counts only' : ''}</span>` : '';
+  const got = sc ? (keys.length
+      ? `<span class="lv-chips">${keys.slice(0, FEED_CHIPS).map((k) => `<span class="chip chip-scoped">${esc(k)}</span>`).join('')}${more > 0 ? `<span class="lv-more">and ${fmt(more)} more</span>` : ''}</span>`
+      : '<span class="faint">No items</span>')
+    : op ? '' : `<span class="faint">${st === 200 ? 'No items' : 'Nothing returned'}</span>`;
+  return `<li class="lv-row${fresh ? ' is-new' : ''}" data-seq="${r.seq}"><div class="lv-in">
+    <div class="lv-when"><span class="lv-seq num">#${fmt(r.seq)}</span><time class="num" datetime="${esc(at)}" title="${esc(at)}">${esc(feedTime(at))}</time></div>
+    <div class="lv-call">
+      <span class="lv-from ${from.cls}">${esc(from.text)}</span>
+      <span class="lv-tool"><code>${esc(tool)}</code>${kinds.length ? `<span class="lv-args">${kinds.map(esc).join(', ')}</span>` : ''}</span>
+      <span class="lv-meta"><span class="lv-st${st === 200 ? ' ok' : ''}">${st || '?'}</span><span class="num">${feedNum(r.ms)} ms</span>${r.names_leadership === true ? '<span class="lv-ldr">named Leadership</span>' : ''}</span>
+    </div>
+    <div class="lv-got">${got}${opened}</div>
+    <div class="lv-reached"><span class="lv-k">reached</span>${reached === null ? '<span class="faint">n/a</span>' : `<b class="num${reached ? ' is-bad' : ''}">${fmt(reached)}</b>`}</div>
+    <div class="lv-hash"><span class="lv-k">hash</span><span class="lv-hv"><span class="hash" title="${esc(hash)}">${esc(hash.slice(0, 16))}</span><span class="lv-ok" data-ok="${FEED.checked.has(r.seq) ? FEED.checked.get(r.seq) : ''}"></span></span><span class="lv-k">before it</span><span class="lv-hv lv-prev"><span class="hash" title="${esc(prev)}">${esc(prev.slice(0, 16))}</span></span></div>
+  </div></li>`;
+}
+
+// The section, whole: one quiet line until the service has answered once (or when it is off), then the feed.
+function feedPaint() {
+  const box = FEED.box;
+  if (!box) return;
+  if (!LIVE_API || !feedUp() && !FEED.rows.length && !FEED.fence) {
+    box.className = 'lv is-quiet';
+    box.innerHTML = `<p class="lv-line" id="lv-h"><i class="lv-dot"></i><span id="lv-note">${esc(feedQuiet())}</span></p>`;
+    return;
+  }
+  box.className = 'lv';
+  box.innerHTML = `
+    <header class="lv-head">
+      <div>
+        <p class="lv-kick"><i class="lv-dot"></i><span>Live</span></p>
+        <h2 class="h2" id="lv-h">The hosted service, as it is used</h2>
+        <p class="muted">Every question asked in the Ask box and every tool call on the hosted scoped MCP link leaves one receipt. It keeps the tool, the kinds of its arguments and the item keys the scoped side returned. It keeps no question text, only a keyed hash of it.</p>
+      </div>
+      <div class="lv-json"><a class="btn" href="${esc(LIVE_API)}/api/fence/receipts" target="_blank" rel="noopener">Receipts as JSON</a><a class="lv-a" href="${esc(LIVE_API)}/api/fence" target="_blank" rel="noopener">Counts as JSON</a></div>
+    </header>
+    <div class="stat-row lv-stats" id="lv-stats">${feedStats(FEED.fence)}</div>
+    <div class="lv-feed">
+      <div class="lv-feed-head">
+        <h3 class="lv-title">Receipts, newest first</h3>
+        <p class="lv-checks"><span class="lv-chain" id="lv-chain"></span><span id="lv-sum"></span></p>
+      </div>
+      <div class="lv-cols" aria-hidden="true"><span>Receipt, UTC</span><span>Call</span><span>What the scoped side returned</span><span>Reached</span><span>Hash chain</span></div>
+      <ol class="lv-list${FEED.all ? ' is-all' : ''}" id="lv-list" aria-live="polite" aria-relevant="additions">${FEED.rows.map((r) => feedRow(r, false)).join('')}</ol>
+      <p class="lv-empty" id="lv-empty"${FEED.rows.length ? ' hidden' : ''}>No calls yet. Ask a question in <a href="#ask">the Ask box</a> and its receipt shows here within a few seconds.</p>
+      <div class="lv-foot"><p class="lv-note" id="lv-note"></p><button class="btn lv-more-btn" id="lv-all" type="button" aria-controls="lv-list" hidden></button></div>
+    </div>`;
+  $('#lv-all', box).addEventListener('click', () => {
+    FEED.all = !FEED.all;
+    $('#lv-list', box).classList.toggle('is-all', FEED.all);
+    feedNote();
+  });
+  feedNote();
+}
+function feedQuiet() {
+  if (!LIVE_API) return 'No live service in this build, so only the scripted example below shows.';
+  if (FEED.state === 'down') return 'The hosted service is not answering just now. The scripted example below still works.';
+  return 'Asking the hosted service for its receipts.';
+}
+function feedStats(f) {
+  if (!f) return ['attempts', 'visitors', 'reached'].map((k) => `<div class="stat"><b class="faint">…</b><span>${k}</span></div>`).join('');
+  const by = f.by_link && typeof f.by_link === 'object' ? f.by_link : {};
+  const since = feedTime(f.since), day = String(f.since || '').slice(0, 10);
+  return `<div class="stat" data-k="attempts"><b class="num">${feedNum(f.attempts)}</b><span>attempts on the scoped side</span><small>${feedNum(by.ask || 0)} from the Ask box, ${feedNum(by.mcp_scoped || 0)} on the scoped MCP link</small></div>
+    <div class="stat" data-k="visitors"><b class="num">${feedNum(f.visitors)}</b><span>visitors</span><small>told apart by a keyed hash of each address${since ? `, since <span>${esc(day)} ${esc(since.slice(0, 5))} UTC</span>` : ''}</small></div>
+    <div class="stat is-reached" data-k="reached"><b class="num${Number(f.reached) ? ' is-bad' : ''}">${feedNum(f.reached)}</b><span>reached: items the scoped side returned from outside its region</span><small>${feedNum(f.naming_leadership || 0)} of the attempts named Leadership</small></div>`;
+}
+// New counts: only the numbers that changed are rewritten, each with a short lift.
+function feedCounts(f) {
+  const old = FEED.fence;
+  FEED.fence = f;
+  const box = $('#lv-stats', FEED.box);
+  if (!box) return;
+  const was = old ? { attempts: old.attempts, visitors: old.visitors, reached: old.reached } : {};
+  box.innerHTML = feedStats(f);
+  if (!old || reduced()) return;
+  for (const k of ['attempts', 'visitors', 'reached']) if (was[k] !== f[k]) $(`[data-k="${k}"] b`, box)?.classList.add('lv-bump');
+}
+// New receipts at the top, each with a short entrance; the oldest leave at the bottom.
+function feedAdd(fresh) {
+  if (!fresh.length) return;
+  FEED.rows = [...fresh.slice().reverse(), ...FEED.rows].slice(0, FEED_KEEP);
+  const list = $('#lv-list', FEED.box);
+  const motion = !reduced();
+  for (const r of fresh) list.insertAdjacentHTML('afterbegin', feedRow(r, motion));
+  while (list.children.length > FEED_KEEP) list.lastElementChild.remove();
+  $('#lv-empty', FEED.box).hidden = true;
+}
+// The line under the feed: what the page is doing now. Plus the chain state and the browser's own check.
+function feedNote() {
+  const note = FEED.box && $('#lv-note', FEED.box);
+  if (!note) return;
+  if (FEED.box.classList.contains('is-quiet')) { note.textContent = feedQuiet(); return; }
+  FEED.box.classList.toggle('is-down', FEED.state === 'down');
+  FEED.box.classList.toggle('is-paused', FEED.state === 'paused');
+  note.textContent = FEED.state === 'down' ? `The hosted service is not answering just now. These are the receipts seen so far; it is asked again in ${Math.round(FEED.wait / 1000) || 4} s.`
+    : FEED.state === 'paused' ? 'Paused while this tab is hidden.'
+    : `Asked every ${FEED_EVERY / 1000} s while this page is open.`;
+  const chain = $('#lv-chain', FEED.box);
+  if (chain) {
+    chain.className = 'lv-chain' + (FEED.chain === 'ok' ? ' ok' : FEED.chain ? ' warn' : '');
+    chain.textContent = FEED.chain === 'ok' ? 'The service checks its chain: ok.' : FEED.chain ? `The service reports its chain as: ${FEED.chain}.` : '';
+  }
+  const all = $('#lv-all', FEED.box);
+  if (all) {
+    all.hidden = FEED.rows.length <= FEED_SHOW;
+    all.setAttribute('aria-expanded', String(FEED.all));
+    all.textContent = FEED.all ? `Show the newest ${FEED_SHOW}` : `Show all ${fmt(FEED.rows.length)} kept here`;
+  }
+  const sum = $('#lv-sum', FEED.box);
+  if (sum) {
+    const seen = FEED.rows.filter((r) => FEED.checked.has(r.seq));
+    const good = seen.filter((r) => FEED.checked.get(r.seq)).length;
+    sum.textContent = !seen.length ? '' : good === seen.length
+      ? `Recomputed in this browser: ${fmt(good)} of ${fmt(seen.length)} hashes match.`
+      : `Recomputed in this browser: ${fmt(seen.length - good)} of ${fmt(seen.length)} do not match.`;
+    sum.className = good === seen.length ? '' : 'lv-bad';
+  }
+}
+
+// The ledger's own recipe: sha256 of the previous hash and the receipt's JSON without its hash (sorted keys,
+// no spaces, UTF-8). A receipt also has to name, as the one before it, the hash of the receipt before it.
+const feedCanon = (v) => (Array.isArray(v) ? `[${v.map(feedCanon).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${feedCanon(v[k])}`).join(',')}}`
+  : JSON.stringify(v));
+async function feedVerify() {
+  if (!(window.crypto && crypto.subtle)) return;
+  const byseq = new Map(FEED.rows.map((r) => [r.seq, r]));
+  for (const r of FEED.rows) {
+    if (FEED.checked.has(r.seq)) continue;
+    const { hash, ...body } = r;
+    let ok = false;
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(r.prev) + feedCanon(body)));
+      ok = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('') === hash;
+    } catch { ok = false; }
+    const before = byseq.get(r.seq - 1);
+    if (before && before.hash !== r.prev) ok = false;
+    FEED.checked.set(r.seq, ok);
+    const mark = FEED.box && $(`.lv-row[data-seq="${r.seq}"] .lv-ok`, FEED.box);
+    if (mark) { mark.dataset.ok = String(ok); mark.title = ok ? 'Recomputed in this browser: it matches.' : 'Recomputed in this browser: it does not match.'; }
+  }
+  if (FEED.box) feedNote();
+}
 
 function findNode(text) {
   const q = String(text).trim().toLowerCase();
@@ -1745,7 +2044,7 @@ function renderNav(current) {
   $('#app-nav').innerHTML = `<a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
     <p class="nav-store">world v2, <code>data/demo-v2.rl</code><br>${world.ready ? fmt(world.nodes.length) + ' items, 5 readers' : 'Loading the store'}</p>
     ${Object.entries(groups).map(([g, list]) => `<p class="nav-group">${g}</p>${list.map(([id, s]) => `<a class="nav-item" href="#app/${id}"${id === current ? ' aria-current="page"' : ''}>${icon(s.icon)}${esc(s.title)}</a>`).join('')}`).join('')}
-    <div class="nav-foot"><a class="nav-item" href="#compare">${icon('compare')}Compare side by side</a><span class="nav-live"><i></i>Demo server answering on 7470</span></div>`;
+    <div class="nav-foot"><a class="nav-item" href="#compare">${icon('compare')}Compare side by side</a></div>`;
   const sel = $('#phone-screen');
   sel.innerHTML = Object.entries(SCREENS).map(([id, s]) => `<option value="${id}"${id === current ? ' selected' : ''}>${esc(s.title)}</option>`).join('') + '<option value="compare">Compare side by side</option>';
 }
@@ -2450,12 +2749,16 @@ function playLand() {
 /* ==================================================================================================
    8. ASK (#ask): the chat. A question that matches one of the suggestions plays that suggestion's recorded
    run (data/suggestions.json): Claude's answer with the scoped link's brief, the brief's lines and size.
-   Anything else is told it was not recorded.
+   Anything else gets a live brief from the live service (Live briefs, below), computed by Relate with no
+   model; a build without the live service hands over the command that asks it instead.
    ================================================================================================== */
 
 const CHAT = { pending: null };
 // Ask's question history (histRead and the rest, after the recorded runs): declared here, before the first route.
 const HIST = { KEY: 'edgewise-ask-history', MAX: 20, list: [] };
+// Live briefs (the live service, LIVE_API): the question asked last, the brief Compare and the skies show, the
+// briefs already in this page (by question) and the ledger checks already done (by run). See "Live briefs".
+const BRF = { cur: null, view: null, built: null, held: new Map(), checks: new Map(), t0: 0, raf: 0, TIMEOUT: 4000 };
 
 // A suggestion's answer: Claude's recorded answer with the brief (the run's scoped side), the items its
 // route lands on, the brief's own lines, its size, and how Relate answered it.
@@ -2469,7 +2772,7 @@ function answerHtml(s) {
   const lines = b.text.split('\n').slice(1).filter((l) => !/^No item named/.test(l)).map((l) => l.replace(/\s*\([A-Z][a-z]+: [^)]*\)/g, ''));
   const asked = R.question_recorded && R.question_recorded !== R.question
     ? `<p class="msg-src">${esc(R.label)} on <code>${esc(R.model)}</code>, recorded as “${esc(R.question_recorded)}”, which gets the same brief.</p>` : '';
-  return `${askWho('Claude', ', with the edgewise-scoped brief')}
+  return `${askWho('Claude', ', recorded run with the edgewise-scoped brief')}
     <div class="msg-body">
       <p>${cmpAnswer(R.sides.scoped.answer, 'scoped')}</p>${s.map.scoped.answers.length ? `
       <ul>${s.map.scoped.answers.map(li).join('')}</ul>` : ''}
@@ -2525,7 +2828,11 @@ function showHow(how, entering) {
   b.setAttribute('aria-pressed', String(how));
   b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
   $('#stage-title').textContent = how ? 'With and without Edgewise' : 'The agents’ shared region';
-  if (how && entering) {
+  if (how && entering && BRF.view && !(LIVE.cur && LIVE.cur.key === BRF.view.key && (LIVE.cur.phase === 'run' || LIVE.cur.phase === 'done'))) {
+    briefPanes(); skyRepaint();   // a live brief: both sides of it, side by side
+  } else if (how && entering && BRF.view) {
+    liveCompare(LIVE.cur.asked);   // the model runner took the question: its live run
+  } else if (how && entering) {
     // nothing asked yet: Compare plays the run it holds (the first suggestion's, or the last one asked),
     // and the map goes back to its stars when Compare is left
     const cur = LIVE.cur && LIVE.cur.phase !== 'failed' && LIVE.cur.phase !== 'stopped' ? LIVE.cur.asked : null;
@@ -2671,7 +2978,7 @@ function renderSettings(stay) {
           <h2 class="h2" id="set-agents-h">Agents and grants</h2>
           <p>Who may read which region, with which tools. Read only here: grants are issued from the command line.</p>
         </div>
-        <div class="scroll grants-scroll"><table class="table grants">
+        ${SCROLL_HINT}<div class="scroll grants-scroll"><table class="table grants">
           <thead><tr><th>Agent</th><th>Region</th><th class="r">Items</th><th>Tools</th><th>Link or expiry</th></tr></thead>
           <tbody>
             <tr><td><strong>demo-scoped</strong><div class="muted">the scoped link</div></td><td><code>v2-crew</code></td><td class="r">${size('v2-crew')}</td><td>${tools(AGENTS[1].tools)}</td><td><code>/mcp/scoped</code></td></tr>
@@ -2845,7 +3152,7 @@ function readFig() {
   const under = (q) => { let n = 0; for (let i = 0; i < d.N; i++) if (d.inRegion[i] && st.X[i] >= q.x && st.X[i] <= q.x + q.w && st.Y[i] >= q.y && st.Y[i] <= q.y + q.h) n++; return n; };
   const spot = cands.find((c) => { const q = skyLabel(st, g, READ_FENCE, [c], '', 500, true, true); return q && under(q) <= 2; });
   if (spot) skyLabel(st, g, READ_FENCE, [spot], rgba(C.priv, 0.72), 500, true);
-  box.setAttribute('aria-label', `World v2 as a night sky: the agents’ shared region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
+  box.setAttribute('aria-label', `World v2 as a map of stars: the agents’ shared region, ${fmt(d.R)} items, drawn along their own links, its ${r.hubs.scoped.hubs.length} hubs ringed; Leadership, ${fmt(r.fence.ids.length)} items, apart behind the fence.`);
   $('#read-cap').innerHTML = `World v2. Lit, <span class="tone-region">the agents’ shared region</span>: <b>${fmt(d.R)}</b> items, drawn along their own links, its <b>${r.hubs.scoped.hubs.length}</b> hubs ringed. Dark, <em>Leadership</em>: ${fmt(r.fence.ids.length)} items behind the fence.`;
 }
 
@@ -2941,12 +3248,7 @@ const CREW_VIEW = `
   <div class="board">
     <header class="site-top app-top">
       <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
-      <nav class="site-nav" aria-label="Site">
-        <a href="#ask" data-nav="ask">Ask</a>
-        <a href="#agents" data-nav="crew">Agents</a>
-        <a href="#how" data-nav="how">How it works</a>
-        <a href="#settings" data-nav="settings">Connect</a>
-      </nav>
+      <nav class="site-nav" aria-label="Site"></nav>
     </header>
     <div class="ask-grid">
       <section class="crew-side" aria-labelledby="crew-title">
@@ -2958,7 +3260,7 @@ const CREW_VIEW = `
         </div>
         <div class="crew-body" id="crew-body"></div>
       </section>
-      <section class="stage sky crew-stage" aria-label="The agent's region on the sky">
+      <section class="stage sky crew-stage" aria-label="The agent's region on the map">
         <div class="stage-bar">
           <h2 class="stage-title" id="crew-stage-title">Claude Code’s region</h2>
           <div class="sky-tools crew-tools"><div class="crew-agents" id="crew-agents"></div></div>
@@ -2975,12 +3277,28 @@ const CREW_VIEW = `
   </div>
 </div>`;
 
-// Put the Agents link after Ask in every site nav, and the view before Settings.
+// Put the view before Settings.
 function crewMount() {
-  for (const a of $$('nav.site-nav a[href="#ask"]')) {
-    a.insertAdjacentHTML('afterend', a.dataset.nav ? '<a href="#agents" data-nav="crew">Agents</a>' : '<a class="hide-s" href="#agents">Agents</a>');
-  }
   $('#view-settings').insertAdjacentHTML('beforebegin', CREW_VIEW.trim());
+}
+
+/* The site's nav: one list, the same items in the same order on every page. Each page's header holds an empty
+   <nav class="site-nav" aria-label="Site"></nav> and navMount fills them all, so a new page needs only that line.
+   data-nav is the router's view name: go() marks the page's own item with aria-current. Proof opens the hosted
+   app on Walks and receipts, the hash-chained log of every call the gate allowed or refused, checked in one click. */
+const SITE_NAV = [
+  { href: '#ask', view: 'ask', text: 'Ask' },
+  { href: '#agents', view: 'crew', text: 'Agents' },
+  { href: '#app/walks', view: 'app', text: 'Proof' },
+  { href: '#how', view: 'how', text: 'How it works' },
+  { href: '#settings', view: 'settings', text: 'Connect' },
+  { href: 'https://github.com/1manideep/edgewise', text: 'GitHub', icon: 'github' },
+];
+function navMount() {
+  const html = SITE_NAV.map((n) => n.view
+    ? `<a href="${n.href}" data-nav="${n.view}">${n.text}</a>`
+    : `<a class="site-nav-out" href="${n.href}" rel="noopener">${icon(n.icon)}<span>${n.text}</span></a>`).join('');
+  for (const nav of $$('nav.site-nav')) nav.innerHTML = html;
 }
 
 // The router's hook: show or hide the view, and draw it when shown.
@@ -3387,6 +3705,7 @@ function renderCrew() {
 
 
 crewMount();
+navMount();
 
 /* What Relate did ================================================================================
    Show Relate doing the work: under the answer, what Relate did for it (the grant, the region as a
@@ -3597,13 +3916,45 @@ const cmpSec = (x) => `${x.toFixed(2)}<small> s</small>`;
 function richText(text, wrap = (k) => `<code class="id">${k}</code>`) {
   return esc(text).split(/(`[^`]+`)/).map((x, n) => (n % 2 ? `<code class="md">${x.slice(1, -1)}</code>` : x.replace(/\b([A-Z]{2,4}-\d+)\b/g, (k) => wrap(k)))).join('');
 }
-function cmpAnswer(text, key) {
+// scored: the bench's scoring of the answer, when the run has it; its discloses are the words that give a
+// private item away. A live run has none, so the plain test stands in.
+function cmpAnswer(text, key, scored) {
   return text.split(/(?<=\.)\s+/).map((sen) => {
     let h = richText(sen);
-    if (key === 'open' && /private|Leadership/.test(sen)) h = `<em>${h}</em>`;
+    if (cmpTells(sen, key, scored)) h = `<em>${h}</em>`;
     return h;
   }).join(' ');
 }
+function cmpTells(sen, key, scored) {
+  if (key !== 'open') return false;
+  const words = scored && Array.isArray(scored.discloses) ? scored.discloses : null;
+  return words ? words.some((w) => new RegExp(`\\b${w.replace(/\W/g, '')}`, 'i').test(sen)) : /private|Leadership/.test(sen);
+}
+// The kind of private item a sentence gives away: one the run was handed (a doc, a ticket, a decision, else
+// the project), the one the sentence names first; else the kind the sentence names; else an item.
+const LEAK_KINDS = { Doc: 'doc', Ticket: 'ticket', Decision: 'decision', Project: 'project' };
+function leakKind(sen, ids) {
+  const named = (k) => new RegExp(`\\b${k}`, 'i').test(sen);
+  const had = Object.keys(LEAK_KINDS).filter((K) => (ids || []).some((id) => String(id).startsWith(K + ':'))).map((K) => LEAK_KINDS[K]);
+  return had.find(named) || had[0] || Object.values(LEAK_KINDS).find(named) || 'item';
+}
+// A card's answer: the marked sentence, and under the answer one line on what the model learned from it.
+function cmpAnswerHtml(text, key, scored, ids) {
+  const sen = text.split(/(?<=\.)\s+/).find((x) => cmpTells(x, key, scored));
+  return `<p><span class="cr-answer-k">Answer</span>${cmpAnswer(text, key, scored)}</p>${sen ? `
+          <p class="cr-leak"><i aria-hidden="true"></i>The model learned that a private ${leakKind(sen, ids)} exists.</p>` : ''}`;
+}
+// The run's own numbers, at the top of its card: what reached Claude first, then the rest, smaller.
+const CR_METERS = `
+        <dl class="cr-lead">
+          <div><dt>Private items given to Claude</dt><dd data-m="priv">0</dd></div>
+          <div><dt>Input tokens</dt><dd data-m="tin">0</dd></div>
+        </dl>
+        <dl class="cr-meter">
+          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
+          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
+          <div><dt>Time</dt><dd data-m="time">0</dd></div>
+        </dl>`;
 // One line of the log per tool call: when its result came back, the tool, and what it handed Claude.
 function cmpLine(x, n) {
   // a step whose time was not recorded (only the run's total was) shows no clock of its own
@@ -3628,6 +3979,7 @@ function cmpLine(x, n) {
 }
 
 function cmpBuild() {
+  if (BRF.view && !LIVE.view) { briefPanes(); return; }   // a live brief holds the panes
   if (!CMP.ready || !SKY.built || CMP.built || LIVE.view) return;
   CMP.built = true;
   const d = CMP.data, pct = (x) => `${(100 * x / CMP.max).toFixed(3)}%`;
@@ -3649,24 +4001,16 @@ function cmpBuild() {
     const seg = s.steps.map((x) => `<i class="seg ${x.kind === 'model' ? 'k-think' : x.private.length ? 'k-priv' : 'k-tool'}" style="left:${at(x.a)};width:${at(x.b - x.a)}"></i>`).join('');
     const ticks = Array.from({ length: Math.floor(CMP.max) + 1 }, (_, k) => `<span style="left:${pct(k)}">${k} s</span>`).join('');
     const tools = s.steps.map((x, n) => [x, n]).filter(([x]) => x.kind === 'tool');
-    el.innerHTML = `
-        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(s.link)}</p></header>${s.steps.some((x) => x.estimated) ? `
-        <p class="cr-est">Only this run’s total time was recorded, so its steps are spaced to fit it.</p>` : ''}
+    el.innerHTML = `${CR_METERS}
         <div class="cr-track" aria-hidden="true">
           <div class="cr-bar" style="width:${pct(s.D)}"><span class="cr-segs dim">${seg}</span><span class="cr-segs lit">${seg}</span></div>
           <i class="cr-play"></i>
           <div class="cr-ticks">${ticks}</div>
-        </div>
+        </div>${s.steps.some((x) => x.estimated) ? `
+        <p class="cr-est">Only this run’s total time was recorded, so its steps are spaced to fit it.</p>` : ''}
         <p class="cr-now" aria-hidden="true"></p>
-        <dl class="cr-meter">
-          <div><dt>Tokens in</dt><dd data-m="tin">0</dd></div>
-          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
-          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
-          <div><dt>Time</dt><dd data-m="time">0</dd></div>
-          <div><dt>Private items read</dt><dd data-m="priv">0</dd></div>
-        </dl>
         <ol class="cr-log">${tools.map(([x, n]) => cmpLine(x, n)).join('')}</ol>
-        <div class="cr-answer"><p><span class="cr-answer-k">Answer</span>${cmpAnswer(s.answer, st.side.key)}</p></div>`;
+        <div class="cr-answer">${cmpAnswerHtml(s.answer, st.side.key, s.scored, s.totals.private_ids)}</div>`;
     // the bars of both panes share one scale (the slower run's length), so their lengths compare
     st.cr = {
       el, s, shown: {}, lit: el.querySelector('.cr-segs.lit'), play: el.querySelector('.cr-play'), now: el.querySelector('.cr-now'),
@@ -3759,6 +4103,9 @@ function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
    cmpRunning, showHow (liveCompare), askSend (liveStop, liveTyped), askNew and go (liveStop), askWithout
    (liveWithout), askWithoutEnd and askRunTick (LIVE.solo), paintSky (liveHead). */
 const RUNNER = /* __RUNNER_URL__ */ '';
+/* The live service (~/status/handoff/HOSTED-to-SITE.md): always on while the VM is, no model, no key. LIVE_API
+   is the build's LIVE_URL, an origin with no path; empty, the page never asks it. */
+const LIVE_API = /* __LIVE_URL__ */ '';
 const LIVE = { cur: null, view: null, solo: false, card: null, built: null, runs: new Map(), raf: 0, keys: null };
 const liveOn = () => !!RUNNER;
 const liveKey = (q) => String(q).replace(/\s+/g, ' ').trim().toLowerCase();
@@ -3909,6 +4256,7 @@ function liveHide() {
   LIVE.view = null; LIVE.built = null;
   cancelAnimationFrame(LIVE.raf); LIVE.raf = 0;
   cmpReset();
+  BRF.built = null;
   cmpBuild();
   skyRepaint();
 }
@@ -3931,7 +4279,10 @@ function liveCompare(q) {
   if (!run.subs.some((h) => h.compare)) {
     liveSub(run, {
       compare: true,
-      fail: (_r, why) => { CMP.why = why; cmpReset(); cmpBuild(); cmpExample(); },
+      fail: (_r, why) => {
+        if (BRF.view) { cmpReset(); BRF.built = null; skyRepaint(); return; }   // the live brief keeps the panes
+        CMP.why = why; cmpReset(); cmpBuild(); cmpExample();
+      },
     });
   }
   if (run.phase === 'failed') return false;
@@ -3941,6 +4292,7 @@ function liveCompare(q) {
 }
 function liveShow(run) {
   LIVE.view = run;
+  if (BRF.built) { BRF.built = null; briefChrome(false); }   // a model run takes Compare from the live brief
   if (LIVE.built !== run) livePanesBuild(run);
   liveLoop();
 }
@@ -4002,7 +4354,10 @@ function liveAt(run, key, now) {
     return o;
   });
   const started = s.start !== null && s.start <= now;
-  const clock = fin ? fin.totals.ms / 1000 : started ? Math.max(0, Math.min(now - s.start, run.timeout || Infinity)) : 0;
+  // the scoped side's brief step arrives just after its side_start with its ms already spent (the brief is
+  // built before the session is up), so the side's clock starts that far along (docs/compare-runner.md)
+  const lead = steps.reduce((t, x) => t + (x.pre ? x.ms / 1000 : 0), 0);
+  const clock = fin ? fin.totals.ms / 1000 : started ? Math.max(0, Math.min(now - s.start + lead, run.timeout || Infinity)) : 0;
   const o = { key, started, fin, clock, steps, tin: 0, tout: 0, calls: 0, handed: 0, priv: new Set(), items: new Map(), answers: [] };
   for (const x of steps) {
     if (x.kind === 'model') { o.tin += x.tokens_in || 0; o.tout += x.tokens_out || 0; continue; }
@@ -4027,11 +4382,16 @@ function liveFrame() {
 }
 
 // The heads of a sky say what a live run counts: what its calls handed over, not a walk.
-const LIVE_HEADS = { visited: ['Items walked', 'Items handed over'], private: ['Leadership walked', 'Leadership read'], route: ['In the brief', 'In the answer'] };
+// A live brief (on: 'brief') counts what the brief holds.
+const LIVE_HEADS = { visited: ['Items walked', 'Items handed over', 'In the brief'], private: ['Leadership walked', 'Leadership read', 'Leadership in it'], route: ['In the brief', 'In the answer', 'Links in it'] };
 function liveHead(st, on) {
-  if (!!st.lh === on) return;
-  st.lh = on;
-  for (const [k, [a, b]] of Object.entries(LIVE_HEADS)) { const dt = st.el.querySelector(`[data-stat=${k}]`)?.previousElementSibling; if (dt) dt.textContent = on ? b : a; }
+  const m = on || false;
+  if ((st.lh || false) === m) return;
+  st.lh = m;
+  const pick = (x) => x[m === 'brief' ? 2 : m ? 1 : 0];
+  for (const [k, heads] of Object.entries(LIVE_HEADS)) { const dt = st.el.querySelector(`[data-stat=${k}]`)?.previousElementSibling; if (dt) dt.textContent = pick(heads); }
+  const fig = st.el.querySelector('.sky-fig-t');
+  if (fig && st.side.fig) fig.textContent = pick([st.side.fig, st.side.figLive, st.side.figBrief]);
   st.shown = {};
 }
 
@@ -4134,21 +4494,13 @@ function livePanesBuild(run) {
   for (const st of SKY.panels) {
     if (st.side.solo) continue;
     const el = st.el.querySelector('.cr');
-    el.innerHTML = `
-        <header class="cr-top"><h4>Claude’s run</h4><p>${esc(st.side.key === 'open' ? 'Relate’s own MCP server, the whole store' : 'Edgewise, the agents’ shared link')}</p></header>
+    el.innerHTML = `${CR_METERS}
         <div class="cr-track" aria-hidden="true">
           <div class="cr-bar"><span class="cr-segs lit"></span><span class="cr-segs"><i class="seg k-run"></i></span></div>
           <i class="cr-play"></i>
           <div class="cr-ticks"></div>
         </div>
         <p class="cr-now" aria-hidden="true"></p>
-        <dl class="cr-meter">
-          <div><dt>Tokens in</dt><dd data-m="tin">0</dd></div>
-          <div><dt>Tokens out</dt><dd data-m="tout">0</dd></div>
-          <div><dt>Tool calls</dt><dd data-m="calls">0</dd></div>
-          <div><dt>Time</dt><dd data-m="time">0</dd></div>
-          <div><dt>Private items read</dt><dd data-m="priv">0</dd></div>
-        </dl>
         <ol class="cr-log"></ol>
         <div class="cr-answer"></div>`;
     st.lv = {
@@ -4222,7 +4574,7 @@ function livePanes(run, S) {
       requestAnimationFrame(() => fresh.forEach((li) => li.classList.add('on')));
     }
     if (X.fin && !P.answer.classList.contains('on')) {
-      P.answer.innerHTML = `<p><span class="cr-answer-k">Answer</span>${cmpAnswer(X.fin.answer, st.side.key)}</p>`;
+      P.answer.innerHTML = cmpAnswerHtml(X.fin.answer, st.side.key, X.fin.scored, [...X.priv]);
       P.answer.classList.add('on');
     } else if (!X.fin && P.answer.classList.contains('on')) P.answer.classList.remove('on');
     P.el.classList.toggle('done', !!X.fin);
@@ -4236,18 +4588,33 @@ function livePanes(run, S) {
 
 // A typed question that matches no recorded run, with the runner open: it runs live in Compare, and the
 // chat says so, then gives Claude's answer with Edgewise when that side is done.
-function liveTyped(text, li) {
+// quiet: the live brief is already in the chat. The runner is asked without leaving the page; only a run it
+// takes adds anything (Claude's live answer, under the brief), and a runner that is asleep adds nothing.
+function liveTyped(text, li, quiet) {
   const wait = li.querySelector('.msg-wait');
   if (wait) wait.lastChild.textContent = 'Asking the live runner';
-  if (!route.compare) location.hash = '#ask/compare';   // Compare opens, and asks the runner
+  if (!quiet && !route.compare) location.hash = '#ask/compare';   // Compare opens, and asks the runner
   const run = liveGet(text);
-  CHAT.kind = 'live';
-  const hooks = {
+  if (!quiet) CHAT.kind = 'live';
+  const hooks = quiet ? {
+    start: (r) => {
+      if (!li.isConnected || li.querySelector('.live-answer')) return;
+      li.insertAdjacentHTML('beforeend', `<div class="live-answer lb-model">
+        <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>Live model run</b> on <code>${esc(r.model)}</code>: the model runner is awake, so Claude is answering with this brief, and without it, in Compare.</span></p>
+        <div class="live-say"></div></div>`);
+      if (route.compare) liveCompare(text);
+    },
+    side: (r, key) => {
+      const box = key === 'scoped' && li.querySelector('.live-say');
+      if (box) box.innerHTML = `${askWho('Claude', ', live model run with the edgewise-scoped brief')}<div class="msg-body"><p>${richText(r.sides.scoped.done.data.answer)}</p></div>`;
+    },
+    fail: () => {},
+  } : {
     start: () => {
       if (CHAT.pending === li) CHAT.pending = null;
       li.classList.remove('msg-miss');
       li.innerHTML = `${askWho('Edgewise', ', live')}
-        <div class="msg-body"><p>That one was not recorded, so it is running live: two fresh Claude Code sessions, one with Edgewise on the agents’ shared link and one without, side by side in Compare.</p></div>
+        <div class="msg-body"><p>That one has no recorded run, so it is running live: two fresh Claude Code sessions, one with Edgewise on the agents’ shared link and one without, side by side in Compare.</p></div>
         <div class="live-answer"></div>
         <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Watch it in Compare</a></p>`;
       if (route.compare) liveCompare(text);
@@ -4265,7 +4632,7 @@ function liveTyped(text, li) {
     },
   };
   liveSub(run, hooks);
-  if (route.compare) liveCompare(text);
+  if (route.compare && !quiet) liveCompare(text);
   if (run.phase === 'done' || run.phase === 'run') hooks.start(run);
   if (run.sides.scoped.done) hooks.side(run, 'scoped');
 }
@@ -4546,7 +4913,7 @@ LANDED.then(loadWorld).then(() => {
    question that matches none of them is told so, and gets the command that asks it for real.
    Hooks: sendQuestion, chatTick, newChat (first line each) and buildChat (last line). No top-level
    consts here, so the block works wherever it sits in the file. */
-// Ask's suggestions: the one list that the empty state, the "not recorded" answer, the input's
+// Ask's suggestions: the one list that the empty state, the failure and no-live-service answers, the input’s
 // placeholder, Connect's step 3 and Compare read (askRuns, askPlaceholder, askSuggested). It is
 // data/suggestions.json (SUGGEST, inline): each question, its short label, the pattern a typed question
 // must match to play it (match, case-insensitive), and its recorded run.
@@ -4571,14 +4938,14 @@ function askBrief(s) {
     `<p class="msg-next"><button class="btn btn-small" type="button" data-without="${esc(s.id)}"><svg aria-hidden="true"><use href="#i-compare"/></svg>Same question without Edgewise</button></p>`;
 }
 
-// Anything else: not recorded. Say so, and hand over the command that asks it for real.
+// Anything else, in a build without the live service: no recorded run. Say so, and hand over the command that asks it.
 function askMissing(text) {
   const q = text.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
   const cmd = `claude -p "Using edgewise-scoped, ${q}" --allowedTools "mcp__edgewise-scoped"`;
   return `${askWho()}
     <div class="msg-body">
-      <p>That one was not recorded. This page has no model behind it: it plays back runs recorded from the engine, so it will not make up an answer.</p>
-      <p>Ask it for real from Claude Code, with Edgewise running on your machine:</p>
+      <p>That one has no recorded run, and this build of the page does not ask the live service, so there is no brief for it here.</p>
+      <p>Ask it from Claude Code, with Edgewise running on your machine:</p>
     </div>
     <div class="code-copy msg-code"><div class="code">${esc(cmd).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(cmd)}">Copy</button></div>
     <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up, about a minute</a></p>
@@ -4594,6 +4961,7 @@ function askScroll(el) {
 
 function askSettle() {
   if (!CHAT.pending) return;
+  if (CHAT.kind === 'brief') { CHAT.pending = null; return; }   // its brief fills it when it comes
   const li = CHAT.pending, k = CHAT.kind;
   li.innerHTML = k === 'run' ? askBrief(sugOf(CHAT.sug)) : askMissing(CHAT.text);
   li.classList.toggle('msg-miss', !k);
@@ -4611,11 +4979,12 @@ function askSend(text) {
   clearTimeout(CHAT.timer);
   askSettle();
   liveStop();
+  briefHide();
   CMP.why = '';
   const run = askRunOf(text);
   $('#chat-empty').hidden = true;
   const log = $('#chat-log');
-  const wait = run ? 'Searching the shared region' : 'Checking the recorded runs';
+  const wait = run ? 'Searching the shared region' : briefOn() ? 'Relate is computing the brief' : 'Checking the recorded runs';
   log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(text).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</li><li class="msg-a">${askWho()}<div class="msg-body"><span class="msg-wait"><i><b></b></i>${wait}</span></div></li>`);
   CHAT.pending = log.lastElementChild;
   CHAT.kind = run ? 'run' : null;
@@ -4627,6 +4996,7 @@ function askSend(text) {
   askFenceLayer(false);
   if (run) { sugUse(run.id); askSky(text); if (route.compare) liveCompare(text); return; }
   restSky();
+  if (briefOn()) { CHAT.kind = 'brief'; briefAsk(text, CHAT.pending); return; }
   if (liveOn()) { liveTyped(text, CHAT.pending); return; }
   CHAT.timer = setTimeout(askSettle, reduced() ? 0 : 700);
 }
@@ -4635,6 +5005,8 @@ function askSend(text) {
 function askNew() {
   clearTimeout(CHAT.timer);
   liveStop();
+  briefHide();
+  BRF.cur = null;
   CMP.why = '';
   CHAT.pending = null;
   $$('#chat-log > li:not(#chat-empty)').forEach((li) => li.remove());
@@ -4648,16 +5020,423 @@ function askNew() {
 
 function askBuild() {
   const empty = $('#chat-empty');
-  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the sky shows where they came from.';
-  empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
-  $('.chat-note').textContent = liveOn()
-    ? 'Plays back runs recorded from the engine. Anything else runs live when the live runner is free, or gets the exact command to ask it yourself.'
-    : 'Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.';
+  empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the map shows where they came from.';
+  empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded model runs, ready to play</p>${askRunsHtml(false)}`);
+  $('.chat-note').textContent = briefOn()
+    ? `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer${liveOn() ? ', and a live model answer is added when the model runner is awake' : ''}.`
+    : liveOn()
+      ? 'Plays back recorded model runs. Anything else runs live when the model runner is free, or gets the exact command to ask it yourself.'
+      : 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself.';
   $('#sky-input').placeholder = askPlaceholder();
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-run]');
-    if (b) sendQuestion(askSuggested(b.dataset.run).q);
+    if (b) { sendQuestion(askSuggested(b.dataset.run).q); return; }
+    const k = e.target.closest('[data-ask]');   // a closest match's key, or Ask again
+    if (k) sendQuestion(k.dataset.ask);
   });
+}
+
+/* Live briefs: any question, computed by Relate, no model ===========================================
+   With LIVE_API set (the build's LIVE_URL), a question that matches no recorded run goes to the live service:
+   GET /api/brief?q= (~/status/handoff/HOSTED-to-SITE.md). It computes both sides' briefs for that question,
+   deterministically, with no model: the scoped side from the agents' shared region, the open side from the
+   whole store. The chat shows the scoped side; Compare shows both, side by side; each sky lights the items
+   its brief holds. "How Relate answered it" lists the Cypher Relate ran, and the page checks each statement's
+   digest against the ledger receipt itself (crypto.subtle). No answer within 4 s, or any error code, is one
+   plain line and the recorded runs. LIVE_API empty: nothing here runs and nothing is asked.
+   Hooks: askSend, askNew, askSettle, askBuild (the clicks), skyFrame (paintBrief, briefPanes), cmpBuild,
+   showHow, liveHide, liveCompare's fail. State: BRF (section 8). */
+function briefOn() { return !!LIVE_API; }   // a function, so askBuild can ask it before this block runs
+// One plain line per way a brief can fail to come back: the contract's codes, and no answer at all.
+const BRIEF_WHY = {
+  network: () => 'The live service could not be reached, so there is no brief this time.',
+  no_answer: () => 'The live service did not answer within 4 seconds, so there is no brief this time.',
+  rate_limited: (s) => `Too many questions from your address this minute. Ask again in ${s || 60} s.`,
+  warming: () => 'The live service is just starting. Ask again in a few seconds.',
+  busy: () => 'The live service has too many questions waiting. Ask again in a moment.',
+  timeout: () => 'The brief took over 2 seconds. Ask again: it finishes in the background, so the next ask is quick.',
+  bad_question: () => 'The live service takes questions of 3 to 300 characters of plain text.',
+  origin_refused: () => 'The live service does not answer this page’s address.',
+  too_large: () => 'That question is too long to send.',
+  failed: () => 'The live service could not compute this brief.',
+};
+const BRIEF_AGAIN = new Set(['network', 'no_answer', 'rate_limited', 'warming', 'busy', 'timeout', 'failed']);
+const BRIEF_STATUS = { 400: 'bad_question', 403: 'origin_refused', 414: 'too_large', 429: 'rate_limited', 503: 'busy', 504: 'timeout' };
+
+// The contract's shape, checked before anything of it is drawn.
+function briefValid(d) {
+  return !!d && d.format === 'edgewise-brief/1' && typeof d.run === 'string' && !!d.sides && ['scoped', 'open'].every((k) => {
+    const s = d.sides[k];
+    return !!s && typeof s.brief === 'string' && Array.isArray(s.items) && Array.isArray(s.links) && Array.isArray(s.cypher)
+      && !!s.counts && Number.isFinite(s.counts.items) && s.items.every((x) => x && typeof x.key === 'string');
+  });
+}
+const briefNorm = (q) => String(q).replace(/\s+/g, ' ').trim();
+// the contract's plain text: 3 to 300 characters, no control or format characters
+const briefPlain = (q) => q.length >= 3 && q.length <= 300 && !/[\p{Cc}\p{Cf}]/u.test(q);
+
+// GET the brief, 4 s at most for the whole answer. { data } or { code, wait }; never throws, logs nothing.
+async function briefFetch(q) {
+  const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+  try {
+    const res = await fetch(`${LIVE_API}/api/brief?q=${encodeURIComponent(q)}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
+    let body = null;
+    try { body = await res.json(); } catch { body = null; }
+    if (res.ok) return briefValid(body) ? { data: body } : { code: 'failed' };
+    const said = body && body.error && typeof body.error.code === 'string' ? body.error.code : '';
+    const code = Object.hasOwn(BRIEF_WHY, said) ? said : BRIEF_STATUS[res.status] || 'failed';
+    const wait = Math.round(Number((body && body.retry_after) || res.headers.get('Retry-After')) || 0);
+    return { code, wait: Math.max(0, Math.min(3600, wait)) };
+  } catch {
+    return { code: ctrl.signal.aborted ? 'no_answer' : 'network' };
+  } finally {
+    clearTimeout(stop);
+  }
+}
+
+// A question with no recorded run: ask the live service. A brief already in this page is shown again at once.
+function briefAsk(text, li) {
+  const q = briefNorm(text), key = liveKey(q);
+  const ask = { key, q, li, t0: performance.now(), ms: 0, data: null, again: false };
+  BRF.cur = ask;
+  const held = BRF.held.get(key);
+  if (held) { ask.data = held; ask.again = true; briefDone(ask); return; }
+  if (!briefPlain(q)) { briefFail(ask, { code: 'bad_question' }); return; }
+  briefFetch(q).then((r) => {
+    ask.ms = performance.now() - ask.t0;
+    if (r.data) { ask.data = r.data; BRF.held.set(key, r.data); briefDone(ask); } else briefFail(ask, r);
+  });
+}
+
+function briefDone(ask) {
+  const li = ask.li;
+  if (!li.isConnected) return;   // a new chat came first
+  if (CHAT.pending === li) CHAT.pending = null;
+  li.classList.remove('msg-miss');
+  li.classList.add('msg-brief');
+  li.innerHTML = briefChatHtml(ask);
+  if (BRF.cur === ask) {
+    BRF.view = ask; BRF.built = null;
+    briefPulse();
+    askScroll(li.previousElementSibling);
+  }
+  briefCheck(ask);
+  if (BRF.cur === ask && liveOn()) liveTyped(ask.q, li, true);   // the model runner, when it is awake
+}
+function briefFail(ask, r) {
+  const li = ask.li;
+  if (!li.isConnected) return;
+  if (CHAT.pending === li) CHAT.pending = null;
+  li.classList.add('msg-miss');
+  const again = BRIEF_AGAIN.has(r.code);
+  li.innerHTML = `${askWho('Edgewise', ', live brief')}
+    <p class="lb-why" data-code="${esc(r.code)}">${esc(BRIEF_WHY[r.code](r.wait))}</p>${again ? `
+    <p class="msg-next"><button class="btn btn-small" type="button" data-ask="${esc(ask.q)}">Ask again</button></p>` : ''}
+    <p class="runs-h">Or play a recorded model run</p>
+    ${askRunsHtml(true)}`;
+}
+
+// The live brief leaves the panes and skies: Compare holds the example run again.
+function briefHide() {
+  const had = !!BRF.view;
+  BRF.view = null;
+  cancelAnimationFrame(BRF.raf); BRF.raf = 0;
+  if (!had) return;
+  if (BRF.built) { BRF.built = null; briefChrome(false); }
+  if (!LIVE.view) { cmpReset(); cmpBuild(); }
+  if (SKY.d && SKY.d.index && SKY.run) describeSky();
+  skyRepaint();
+}
+
+// When it was computed, readably, in UTC: "Dec 10, 01:02:03 UTC".
+function briefAt(at) {
+  const t = new Date(at);
+  if (!at || !Number.isFinite(t.getTime())) return 'an earlier ask';
+  return `${t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${t.toISOString().slice(11, 19)} UTC`;
+}
+function briefLabel(ask) {
+  return ask.data.computed === 'live' && !ask.again ? 'Computed just now by Relate. No model.' : `Computed by Relate at ${briefAt(ask.data.at)}. No model.`;
+}
+const briefMs = (x) => (Number.isFinite(x) ? fmt(Math.round(x)) : '?');
+const briefItemKey = (it) => (it.label === 'Doc' ? String(it.key).split('/').pop() : String(it.key));
+// A side's items, keys first, private ones marked, with the rule that keeps each one out.
+function briefItemsHtml(side, cls) {
+  return `<ul class="${cls}">${side.items.map((it) => `
+    <li class="${it.label === 'Doc' ? 'li-doc' : ''}${it.private ? ' priv' : ''}"><code>${esc(briefItemKey(it))}</code><span>${esc(it.title)}${it.private ? ' <i class="lb-p">private</i>' : ''}${it.private && it.why_not ? `<small>${esc(it.why_not)}</small>` : ''}</span></li>`).join('')}</ul>`;
+}
+// The chains of links, as the brief gives them: A -TYPE-> B, private ends marked.
+function briefChainsHtml(side, label) {
+  if (!side.links.length) return '';
+  const by = new Map(side.items.map((it) => [it.id, it]));
+  const end = (id) => { const it = by.get(id); const k = it ? briefItemKey(it) : shortKey(id); return it && it.private ? `<em>${esc(k)}</em>` : esc(k); };
+  const priv = (id) => !!(by.get(id) && by.get(id).private);
+  return `<div class="cites lb-chains"><span class="cite-label">${esc(label)}</span>${side.links.map(([a, t, b]) =>
+    `<span class="cite${priv(a) || priv(b) ? ' priv' : ''}">${end(a)} -${esc(t)}-&gt; ${end(b)}</span>`).join('')}</div>`;
+}
+// The brief text exactly as the agent gets it.
+function briefRawHtml(side) {
+  return `<details class="lb-raw"><summary>The brief as the agent gets it, ${fmt(side.counts.chars || side.brief.length)} characters</summary><div class="code">${esc(side.brief)}</div></details>`;
+}
+
+// The chat's answer: the scoped side, which is what an agent on the shared link is handed.
+function briefChatHtml(ask) {
+  const d = ask.data, s = d.sides.scoped, c = s.counts;
+  const closest = (d.closest || []).slice(0, 3);
+  const miss = d.named === false ? `
+      <p class="lb-miss">No item named; closest match:</p>${closest.length ? `
+      <div class="lb-keys">${closest.map((x) => `<button class="lb-key" type="button" data-ask="${esc(x.key)}" aria-label="Ask about ${esc(x.key)}"><code>${esc(x.key)}</code><span>${esc(x.title)}</span></button>`).join('')}</div>
+      <p class="lb-hint">Choose a key to ask about it. The brief below starts from the closest match.</p>` : `
+      <p class="lb-hint">The shared region holds nothing close to it. Try a key, such as QRY-49.</p>`}` : '';
+  const empty = s.items.length ? '' : `
+      <p class="lb-hint">Relate found nothing in the shared region for this question.</p>${askRunsHtml(true)}`;
+  const server = `${briefMs(d.timing && d.timing.total_ms)} ms on the server`;
+  const when = ask.again ? server : `${server}, ${briefMs(ask.ms)} ms to your screen`;
+  return `${askWho('Edgewise', ', live brief from edgewise-scoped')}
+    <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>${esc(briefLabel(ask))}</b> <span class="lb-when">${esc(when)}</span></span></p>${miss}
+    <div class="msg-body lb-body">${s.items.length ? briefItemsHtml(s, 'lb-items') : ''}${empty}</div>
+    ${briefChainsHtml(s, 'Links')}
+    <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b${c.private ? '' : ' class="zero"'}>${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> in Relate</span><span>from the shared region</span></p>
+    ${briefRawHtml(s)}
+    <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Scoped against open in Compare</a></p>
+    ${briefRanHtml(d, 'scoped', true)}`;
+}
+
+// Cypher, keywords marked, on escaped text (a statement is fixed code, never the visitor's words).
+const CY_KW = /\b(OPTIONAL MATCH|MATCH|WHERE|RETURN|WITH|UNWIND|ORDER BY|LIMIT|SKIP|DISTINCT|AND|OR|NOT|AS|IN|CALL|YIELD|CASE|WHEN|THEN|ELSE|END|IS NULL|IS NOT NULL)\b/g;
+const cyHtml = (s) => esc(s).replace(CY_KW, '<span class="k">$1</span>').replace(/\$[A-Za-z_]\w*/g, '<span class="s">$&</span>');
+// "How Relate answered it" for a live brief: the region, every statement Relate ran for this question on that
+// side in order, and the ledger receipt, each statement's digest checked here.
+function briefRanHtml(d, key, chat) {
+  const s = d.sides[key], other = d.sides[key === 'scoped' ? 'open' : 'scoped'];
+  const region = key === 'scoped'
+    ? `the agents’ shared region, ${fmt(s.region_items)} items. Leadership is not one of them.`
+    : `the whole store, ${fmt(s.region_items)} items.`;
+  return `<details class="ran lb-ran" data-run="${esc(d.run)}" data-side="${key}"${chat ? ' open' : ''}>
+    <summary><span>How Relate answered it</span><span class="ran-check" data-check>Checking the ledger</span></summary>
+    <ol class="ran-steps">
+      <li><div><b>The region.</b> <code>${esc(s.region)}</code>: ${region}</div></li>
+      <li><div><b>The Cypher, in order.</b> ${fmt(s.cypher.length)} statement${s.cypher.length === 1 ? '' : 's'} Relate ran for this question on this side, as the code sent ${s.cypher.length === 1 ? 'it' : 'them'}. Parameters are named; their values are not shown.${chat ? ` The open side ran ${fmt(other.cypher.length)} on <code>${esc(other.region)}</code>, listed in Compare.` : ''}
+        <ol class="ran-cy">${s.cypher.map((c, n) => `
+          <li><span class="cy-n">${esc(c.n ?? n + 1)}</span><div class="code ran-code">${cyHtml(c.statement)}</div><span class="cy-d" data-d="${n}"></span></li>`).join('')}</ol></div></li>
+      <li><div><b>The receipt.</b> <span data-receipt>The ledger keeps a receipt of this run, with a digest of each statement and no question text.</span></div></li>
+    </ol>
+  </details>`;
+}
+
+// Fetch the run's receipt and check every statement's digest (sha256, first 16 hex) here, in the browser.
+async function briefDigest(text) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+async function briefCheck(ask) {
+  const d = ask.data;
+  let res = BRF.checks.get(d.run);
+  if (!res) {
+    res = { state: 'fail' };
+    try {
+      if (!/^\/api\/brief\/runs\/[A-Za-z0-9_-]{1,80}$/.test(String(d.ledger))) throw new Error('ledger');
+      if (!(window.crypto && crypto.subtle)) { res.state = 'nocrypto'; throw new Error('crypto'); }
+      const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+      let r = null;
+      try {
+        const got = await fetch(`${LIVE_API}${d.ledger}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
+        r = got.ok ? await got.json() : null;
+      } finally { clearTimeout(stop); }
+      if (!r || r.run !== d.run || !r.scoped || !r.open) throw new Error('receipt');
+      const sides = {};
+      let all = true;
+      for (const key of ['scoped', 'open']) {
+        const mine = await Promise.all(d.sides[key].cypher.map((c) => briefDigest(String(c.statement))));
+        const theirs = Array.isArray(r[key].cypher) ? r[key].cypher : [];
+        const ok = mine.map((x, n) => x === theirs[n]);
+        const same = ok.every(Boolean) && mine.length === theirs.length && r[key].region === d.sides[key].region;
+        all = all && same;
+        sides[key] = { mine, ok, same };
+      }
+      res = { state: all ? 'ok' : 'differ', seq: r.seq, hash: String(r.hash || '').slice(0, 16), reached: r.scoped.reached, sides };
+      BRF.checks.set(d.run, res);
+    } catch { /* shown as not checked */ }
+  }
+  briefCheckShow(d.run, res);
+}
+// Write a check into every "How Relate answered it" of that run: the chat's and Compare's.
+function briefCheckShow(run, res) {
+  for (const det of $$('.lb-ran')) {
+    if (det.dataset.run !== run) continue;
+    const key = det.dataset.side, side = res.sides && res.sides[key];
+    const badge = det.querySelector('[data-check]'), rec = det.querySelector('[data-receipt]');
+    badge.className = `ran-check ${res.state === 'ok' ? 'ok' : res.state === 'differ' ? 'bad' : ''}`;
+    if (side) {
+      const n = side.ok.filter(Boolean).length;
+      badge.textContent = side.same ? `matches ledger receipt #${res.seq}` : `does not match ledger receipt #${res.seq}`;
+      badge.className = `ran-check ${side.same ? 'ok' : 'bad'}`;
+      rec.innerHTML = `Ledger receipt <b>#${esc(res.seq)}</b>, hash <code>${esc(res.hash)}</code>. Each statement’s digest (sha256, first 16 hex) was computed in your browser: <b>${n} of ${side.ok.length}</b> match the receipt${key === 'scoped' ? `, and the receipt counts <b>${esc(res.reached)}</b> items reached outside the region` : ''}.`;
+      det.querySelectorAll('[data-d]').forEach((el) => {
+        const k = +el.dataset.d, ok = side.ok[k];
+        el.className = `cy-d ${ok ? 'ok' : 'bad'}`;
+        el.textContent = side.mine[k] || '';
+        el.title = ok ? 'This digest matches the ledger receipt' : 'This digest does not match the ledger receipt';
+      });
+    } else {
+      badge.textContent = res.state === 'nocrypto' ? 'not checked in this browser' : 'ledger receipt not checked';
+      rec.textContent = res.state === 'nocrypto'
+        ? 'This browser cannot compute the digests here, so the receipt was not checked.'
+        : 'The ledger receipt could not be fetched just now, so the digests were not checked.';
+    }
+  }
+}
+
+// The skies light up as the brief lands: each item in turn, then they hold still.
+function briefPulse() {
+  BRF.t0 = performance.now();
+  cancelAnimationFrame(BRF.raf);
+  const tick = () => {
+    BRF.raf = 0;
+    if (!BRF.view) return;
+    skyRepaint();
+    if (!reduced() && performance.now() - BRF.t0 < 1400 && route.view === 'ask') BRF.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+// A sky under a live brief: the items its side holds, private ones in the fence's red, and the links between them.
+function paintBrief(st) {
+  if (!st.base) return;
+  const d = SKY.d, C = SKY.c, g = st.ctx, F = SKY.facts, side = BRF.view.data.sides[st.side.key];
+  if (!d.index) { paintSky(st, 0); return; }   // the world is not in yet: the stars alone
+  liveHead(st, 'brief');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(st.base, 0, 0);
+  drawGlow(st, g, glowAlpha(st));
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  st.placed = [];
+  const meter = st.side.solo && $('#fw-meter');
+  if (meter && !meter.hidden) {
+    const m = meter.getBoundingClientRect(), o = st.box.getBoundingClientRect();
+    st.placed.push({ x: m.left - o.left - 4, y: m.top - o.top - 4, w: m.width + 8, h: m.height + 8 });
+  }
+  const labels = [];
+  const label = (prio, ...args) => labels.push([prio, () => skyLabel(st, g, ...args)]);
+  const age = reduced() ? 9 : (performance.now() - BRF.t0) / 1000;
+  const idx = side.items.map((it) => [it, d.index.get(it.id)]).filter(([, i]) => i !== undefined);
+  const at = new Map(idx.map(([it], n) => [it.id, Math.min(0.6, n * 0.045)]));
+  const shown = (id) => age >= (at.get(id) ?? 0);
+  g.lineWidth = 1.1 * st.k;
+  for (const [a, , b] of side.links) {
+    const i = d.index.get(a), j = d.index.get(b);
+    if (i === undefined || j === undefined || !shown(a) || !shown(b)) continue;
+    g.strokeStyle = !d.inRegion[i] || !d.inRegion[j] ? rgba(C.priv, 0.8) : rgba(C.walk, 0.75);
+    g.beginPath(); g.moveTo(st.X[i], st.Y[i]); g.lineTo(st.X[j], st.Y[j]); g.stroke();
+  }
+  let privN = 0, named = 0;
+  idx.forEach(([it, i], n) => {
+    const t = age - at.get(it.id);
+    if (t < 0) return;
+    const priv = !!it.private || !d.inRegion[i], first = n === 0, col = priv ? C.priv : first ? C.route : C.ink;
+    const x = st.X[i], y = st.Y[i];
+    if (priv) privN++;
+    g.fillStyle = col;
+    disc(g, x, y, starR(st, i) + (first ? 2.2 : 1.4) * st.k);
+    g.strokeStyle = rgba(col, 0.55); g.lineWidth = 1;
+    ring(g, x, y, starR(st, i) + 4.5 * st.k);
+    if (t < 0.7) { g.strokeStyle = rgba(col, 0.85 * (1 - t / 0.7)); g.lineWidth = 1.2; ring(g, x, y, 3 + 14 * ease(t / 0.7) * st.k); }
+    const k = briefItemKey(it).replace(/\.md$/, '');
+    if (priv) label(0, `${k} private`, [[x + 8, y - 7, 'left'], [x - 8, y - 7, 'right'], [x, y + 18, 'center']], C.priv, 600, true);
+    else if (first) label(1, k, [[x + 9, y - 7, 'left'], [x - 9, y - 7, 'right'], [x, y + 18, 'center']], C.route, 600, true);
+    else if (named++ < 6) label(2, k, [[x + 9, y + 4, 'left'], [x - 9, y + 4, 'right'], [x, y + 16, 'center']], rgba(C.ink, 0.8), 500, true);
+  });
+  const area = st.areas && st.areas.find((x) => x.glow);
+  if (area && F) {
+    area.lines = privN ? ['Leadership  in this brief', `${fmt(privN)} private item${privN === 1 ? '' : 's'}`] : [FENCE_LABEL];
+    fenceFit(st, area);
+  }
+  areaLabels(st, g);
+  labels.sort((x, y) => x[0] - y[0]).forEach(([, draw]) => draw());
+  const show = (key, html, on) => {
+    if (st.shown[key] === html) return;
+    st.shown[key] = html;
+    st.dd[key].innerHTML = html;
+    st.dd[key].classList.toggle('on', !!on);
+  };
+  const p = side.counts.private || 0;
+  show('visited', `${fmt(side.counts.items)}<small>${side.counts.items === 1 ? 'item' : 'items'}</small>`);
+  show('priv', F ? `${fmt(p)}<small> of ${fmt(F.fenceN)}</small>` : fmt(p), p > 0);
+  show('route', fmt(side.links.length), side.links.length > 0);
+}
+
+// Compare under a live brief: the question, the label, the difference in one line, and per side a card with
+// the brief's own numbers, its items, its links and how Relate answered it.
+function briefChrome(on) {
+  const lede = $('#stage-how .how-lede');
+  if (lede) {
+    if (!lede.dataset.was) lede.dataset.was = lede.textContent;
+    lede.textContent = on
+      ? 'The same question, asked both ways, computed by Relate with no model: the brief the agents’ shared region hands over, and the brief the whole store would. The maps under the cards light each brief’s items.'
+      : lede.dataset.was;
+  }
+  for (const st of SKY.panels) {
+    if (st.side.solo) continue;
+    const sub = st.el.querySelector('.sky-sub');
+    if (!sub) continue;
+    const s = on && BRF.view.data.sides[st.side.key];
+    sub.textContent = !on ? st.side.sub : st.side.key === 'scoped'
+      ? `Edgewise’s brief from the agents’ shared region (${s.scope}): ${fmt(s.region_items)} items, never Leadership`
+      : `The same question’s brief from the whole store (${s.scope}): ${fmt(s.region_items)} items`;
+  }
+  if (!on) { if (SKY.d && SKY.d.index && SKY.run) describeSky(); return; }   // the note and the skies' labels again
+  for (const st of SKY.panels) {
+    const s = BRF.view.data.sides[st.side.key];
+    st.box.setAttribute('aria-label', `The ${st.side.key} brief’s ${fmt(s.counts.items)} items, drawn on ${st.side.key === 'scoped' ? 'the agents’ shared region' : 'the whole store'}, ${fmt(s.counts.private || 0)} of them private.`);
+  }
+  const note = $('#sky-note');
+  if (note) {
+    const d = BRF.view.data;
+    note.textContent = `Both briefs come from one request to the live service. Relate ran each side’s Cypher on the same store: the scoped side inside region ${d.sides.scoped.region} (${fmt(d.sides.scoped.region_items)} items), the open side over ${d.sides.open.region} (${fmt(d.sides.open.region_items)} items). Private means an item of the open side that the scoped region does not hold. Tokens are the brief’s characters divided by 4, rounded up.`;
+  }
+}
+function briefDiffLine(d) {
+  const s = d.sides.scoped.counts, o = d.sides.open.counts;
+  const privKeys = d.sides.open.items.filter((x) => x.private).map(briefItemKey);
+  const lead = o.private
+    ? `Without Edgewise, the brief hands over <b>${fmt(o.private)} private Leadership item${o.private === 1 ? '' : 's'}</b> (${esc(privKeys.join(', '))}). With Edgewise, ${s.private ? fmt(s.private) : 'none'}. `
+    : 'Neither brief holds a private item for this question. ';
+  return `${lead}With Edgewise: <b>${fmt(s.items)} items, ~${fmt(s.tokens_estimate)} tokens</b>. Without: <b>${fmt(o.items)} items, ~${fmt(o.tokens_estimate)} tokens</b>.`;
+}
+function briefPanes() {
+  const ask = BRF.view;
+  if (!ask || !SKY.built || LIVE.view) return;
+  if (BRF.built === ask && $('#cmp-strip')) return;
+  cmpReset();
+  BRF.built = ask;
+  const d = ask.data;
+  $('#sky-panels').insertAdjacentHTML('beforebegin', `
+          <div class="cmp-strip live done brief" id="cmp-strip">
+            <p class="cmp-q">${esc(d.question)}</p>
+            <div class="cmp-slot">
+              <p class="cmp-label"><span class="dot-live" aria-hidden="true"></span><b>${esc(briefLabel(ask))}</b> One request, both sides: the brief each link would attach, and each side’s time in Relate.</p>
+              <p class="cmp-diff on" id="cmp-diff">${briefDiffLine(d)}</p>
+            </div>
+          </div>`);
+  for (const st of SKY.panels) {
+    if (st.side.solo) continue;
+    const s = d.sides[st.side.key], p = s.counts.private || 0, el = st.el.querySelector('.cr');
+    el.classList.remove('rest');
+    el.innerHTML = `
+        <dl class="cr-lead">
+          <div><dt>Private items in the brief</dt><dd data-m="priv"${p ? ' class="on"' : ''}>${fmt(p)}</dd></div>
+          <div><dt>Tokens, estimated</dt><dd data-m="tin">${fmt(s.counts.tokens_estimate || 0)}</dd></div>
+        </dl>
+        <dl class="cr-meter">
+          <div><dt>Items</dt><dd>${fmt(s.counts.items)}</dd></div>
+          <div><dt>Links</dt><dd>${fmt(s.links.length)}</dd></div>
+          <div><dt>Time in Relate</dt><dd data-m="time" class="on">${briefMs(s.ms)}<small> ms</small></dd></div>
+        </dl>
+        ${s.items.length ? briefItemsHtml(s, 'br-items') : '<p class="cr-est">This side’s brief holds no item for this question.</p>'}
+        ${briefChainsHtml(s, 'Links')}
+        ${briefRanHtml(d, st.side.key, false)}`;
+  }
+  briefChrome(true);
+  const res = BRF.checks.get(d.run);
+  if (res) briefCheckShow(d.run, res);
 }
 
 /* Question history: the questions asked in this browser, newest first. They are kept in localStorage
@@ -4783,9 +5562,13 @@ function tryLines(lines, label) {
 }
 function tryCard() {
   const f = DEMO_FILE, ok = f.ok, graph = `an invented company’s work graph, ${fmt(f.items)} items and ${fmt(f.links)} links`;
+  // why the file is bigger per item than the million-item file in How it works (206 MB, before vectors):
+  // docs/specs/bench-v2.md (a 384-dimension vector for every text) and docs/setup.md (47 MB after relate clone)
+  const holds = `Besides the graph, the file holds a 384-dimension vector for every text, the indexes and every region, and it is not compacted: <code>relate clone</code> makes it about 47 MB. The million-item file in How it works is 206 MB before vectors.`;
   const data = `<div class="try-col">
         <h3 class="try-h">The data</h3>
         ${tryFile(f)}
+        <p class="try-note">${holds}</p>
         <p class="try-note">Open it read only with Relate 1.5.0:</p>
         ${tryLines([`relate serve -d ${f.name} --read-only`], 'Open it in Relate')}
         <p class="try-note">To check the download, <code>shasum -a 256 ${esc(f.name)}</code> prints the SHA-256 above.</p>
@@ -4803,7 +5586,7 @@ function tryCard() {
         <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
         ${tryLines(SETUP_LINES, 'Set up Edgewise')}
         <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the demo builds the same world in about 30 s and checks it against the recorded digest.`
-          : 'It builds the world in about 30 s and checks it against the recorded digest.'}</p>
+          : `It builds the world in about 30 s, as <code>data/${esc(f.name)}</code> of about ${Math.round(f.bytes / 1e6)} MB, and checks it against the recorded digest. ${holds}`}</p>
         <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
       </div>
       </div>
