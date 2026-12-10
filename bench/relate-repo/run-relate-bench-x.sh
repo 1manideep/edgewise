@@ -192,7 +192,7 @@ confirm() { # stage
 # its raw bytes. A pass is kept in the scratch folder under the export's sha256, so a later stage on the
 # same file, against the same shared store, does not redo it; a new export has a new sha256 and is checked
 # again, and so is the same export against a store that changed. The leak sweep through
-# every Edgewise tool (about 20 minutes) runs too when RELATE_BENCH_FENCE_SWEEP=1.
+# every Edgewise tool (about 15 minutes) runs too when RELATE_BENCH_FENCE_SWEEP=1.
 fence_check() {
   local sha stamp store="${RELATE_BENCH_STORE:-data/relate-repo.rl}" sweep=(--no-sweep)
   sha="$(sha256sum "$REGION" | cut -d' ' -f1)"
@@ -363,13 +363,20 @@ need_fresh_code() {
     || die "the fresh stages need the fresh test set's code (bench/relate-repo/PREREGISTRATION-2.md) in this checkout"
 }
 
-# The approved pre-registration declares arm X by naming the command that runs it. Its preflight checks the
-# rest: committed as it stands, status APPROVED, the fresh file's SHA-256 recorded.
+# The approved pre-registration declares arm X: its status line starts **Status: APPROVED, its arms
+# (Section 5) list X, and the command that runs X stands on a line of its own, as its runs show it. A
+# sentence that only mentions the command is no declaration. Preflight checks the rest: committed as it
+# stands, the fresh file's SHA-256 recorded.
 need_fresh_declared() {
+  local why="X's run on the fresh file is counted only when it is pre-registered."
   [ -f "$FRESH_PREREG" ] || die "No pre-registration at $FRESH_PREREG"
-  grep -qF 'bench/relate-repo/run-relate-bench-x.sh fresh-run' "$FRESH_PREREG" || die \
-    "$FRESH_PREREG does not declare arm X (it names no bench/relate-repo/run-relate-bench-x.sh fresh-run):" \
-    "X's run on the fresh file is counted only when it is pre-registered."
+  grep -Eq '^\*\*Status: APPROVED([^A-Za-z]|$)' "$FRESH_PREREG" || die \
+    "$FRESH_PREREG is not approved: no status line starts **Status: APPROVED. $why"
+  awk '/^## 5\./ { on = 1; next } /^## / { on = 0 } on && /^- \*\*X\*\*/ { found = 1 } END { exit !found }' \
+    "$FRESH_PREREG" || die "$FRESH_PREREG does not declare arm X: its Section 5 lists no '- **X**' arm. $why"
+  grep -Eq '^bench/relate-repo/run-relate-bench-x\.sh fresh-run( |$)' "$FRESH_PREREG" || die \
+    "$FRESH_PREREG does not declare arm X: no line of its own runs bench/relate-repo/run-relate-bench-x.sh" \
+    "fresh-run. $why"
 }
 
 # The files whose anchors a fresh draw leaves out, read from run-relate-bench.sh's FRESH_EXCLUDE, so the two
@@ -430,7 +437,7 @@ stage_fresh_dry() {
   mkdir -p "$FRESH_SCRATCH/logs" "$FRESH_SCRATCH/sets"
   FRESH_STEPS=0
   FRESH_FAILED=0
-  local file set="relate-repo-fresh-$TAG-dry-$DATE" seed s q n
+  local file set="relate-repo-fresh-$TAG-dry-$DATE" seed s q n ids
   heading "fresh dry run of arms $ARMS (no model is called; output kept in a scratch folder, then removed)"
   if [ -f "$FRESH" ]; then
     file="$FRESH"
@@ -450,7 +457,14 @@ stage_fresh_dry() {
     echo "fresh dry stage: FAIL (no question file)"
     exit 1
   fi
+  local failed_before="$FRESH_FAILED"
   fresh_step "the region export, and its fence check (edgewise bench region-fence)" fresh_export
+  if [ "$FRESH_FAILED" != "$failed_before" ]; then  # no server is started on a file that failed its proof
+    echo "  skip  every step that serves the export"
+    echo
+    echo "fresh dry stage: FAIL (the region export or its fence check; RELATE_BENCH_KEEP_SCRATCH=1 keeps the logs)"
+    exit 1
+  fi
   fresh_step "preflight (dry), with the region export" fresh_preflight_dry "$file"
   fresh_step "run-v2 --dry-run, arms $ARMS, 1 run" \
     bench run-v2 --world relate-repo --role "$ROLE" --dry-run --set "$set" --out "$FRESH_SCRATCH/sets" \
@@ -466,12 +480,19 @@ stage_fresh_dry() {
   fresh_step "relate-cost" bench relate-cost "$s"
   fresh_step "relate-by-class" bench relate-by-class "$s"
   fresh_step "arm X's transcripts: only the region's ids, real tool calls" bench region-x-dry-check "$s"
-  q="$(bench relate-ids "$file" --first 100000 2>/dev/null | tr ',' '\n' | grep -c . || true)"
+  if ids="$(bench relate-ids "$file" --first 100000 2>/dev/null)"; then
+    q="$(printf '%s\n' "$ids" | tr ',' '\n' | grep -c . || true) questions"
+  else
+    q="no question count (relate-ids failed)"
+    FRESH_FAILED=$((FRESH_FAILED + 1))
+  fi
   n="$(grep -oE '[0-9]+ conversations, [0-9]+ with an error' "$errors_log" || true)"
-  echo "  counts: $q questions; ${n:-no conversation count}"
+  echo "  counts: $q; ${n:-no conversation count}"
   echo
   if [ "$FRESH_FAILED" = 0 ]; then
-    echo "fresh dry stage: pass ($FRESH_STEPS steps; nothing was spent; the scratch folder is removed)"
+    local kept="the scratch folder is removed"
+    [ "${RELATE_BENCH_KEEP_SCRATCH:-}" != 1 ] || kept="the scratch folder is kept"
+    echo "fresh dry stage: pass ($FRESH_STEPS steps; nothing was spent; $kept)"
   else
     echo "fresh dry stage: FAIL ($FRESH_FAILED of $FRESH_STEPS steps; RELATE_BENCH_KEEP_SCRATCH=1 keeps the logs)"
     exit 1

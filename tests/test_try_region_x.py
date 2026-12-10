@@ -27,8 +27,8 @@ if [ "$1" = "-" ]; then  # the script's SHA-256 of a file
   exit 0
 fi
 printf '%s | %s\\n' "${EDGEWISE_HOME:-}" "$*" >> "$STUB_LOG"
-[ "$4" != "${STUB_FAIL:-}" ] || { echo "the stand-in failed $4"; exit 1; }
 [ "$4" != "${STUB_TOUCH:-}" ] || printf 'changed' >> "$STUB_STORE"
+[ "$4" != "${STUB_FAIL:-}" ] || { echo "the stand-in failed $4"; exit 1; }
 if [ "$4" = issue ] && [ -n "${STUB_STORES_REGION:-}" ]; then  # a grant that writes its region in the store
   prev=""; for a in "$@"; do [ "$prev" != --store ] || printf 'a region' >> "$a"; prev="$a"; done
 fi
@@ -81,14 +81,16 @@ def repo(tmp_path: Path) -> dict[str, Any]:
     return {"top": top, "env": env, "log": tmp_path / "stub.log", "store": store, "tools": tools}
 
 
-def run(repo: dict[str, Any], *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+def run(
+    repo: dict[str, Any], *args: str, cwd: Path | None = None, **env: str
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", str(repo["top"] / "bench/relate-repo/try-region-x.sh"), *args],
         capture_output=True,
         text=True,
         env={**repo["env"], **env},
         check=False,
-        cwd=repo["top"] / "bench",  # any folder: the script finds the repository itself
+        cwd=cwd or repo["top"] / "bench",  # any folder: the script finds the repository itself
     )
 
 
@@ -195,15 +197,62 @@ def test_an_out_dir_inside_the_repository_is_refused(repo: dict[str, Any]) -> No
     assert calls(repo) == []
 
 
-def test_an_out_dir_that_holds_an_export_already_is_refused(repo: dict[str, Any], tmp_path: Path) -> None:
+@pytest.mark.parametrize("held", ["contributor.rl", "store.rl", "notes.txt"])
+def test_an_out_dir_that_holds_anything_is_refused(repo: dict[str, Any], tmp_path: Path, held: str) -> None:
     out = tmp_path / "out"
     out.mkdir()
-    (out / "contributor.rl").write_bytes(b"an old export")
+    (out / held).write_bytes(b"something of the user's")
     result = run(repo, str(out))
     assert result.returncode == 1
-    assert "exists already" in result.stderr
+    assert "is not empty; pick a new or empty folder" in result.stderr
     assert calls(repo) == []
-    assert (out / "contributor.rl").read_bytes() == b"an old export"
+    assert [p.name for p in out.iterdir()] == [held]
+    assert (out / held).read_bytes() == b"something of the user's"
+
+
+def test_an_empty_out_dir_is_used(repo: dict[str, Any], tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    assert run(repo, str(out)).returncode == 0
+    assert (out / "contributor.rl").is_file()
+
+
+def test_a_relative_out_dir_is_the_caller_s(repo: dict[str, Any], tmp_path: Path) -> None:
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    result = run(repo, "out", cwd=caller)
+    assert result.returncode == 0, result.stderr
+    assert (caller / "out/contributor.rl").is_file()
+    assert not (repo["top"] / "out").exists()
+
+
+@pytest.mark.parametrize("given", ["out", "data/out", "bench/../out"])
+def test_a_relative_out_dir_inside_the_repository_is_refused_before_it_is_made(
+    repo: dict[str, Any], given: str
+) -> None:
+    before = sorted(p.relative_to(repo["top"]) for p in repo["top"].rglob("*"))
+    result = run(repo, given, cwd=repo["top"])
+    assert result.returncode == 1
+    assert "is inside the repository" in result.stderr
+    assert sorted(p.relative_to(repo["top"]) for p in repo["top"].rglob("*")) == before
+    assert calls(repo) == []
+
+
+def test_a_link_into_the_repository_is_refused(repo: dict[str, Any], tmp_path: Path) -> None:
+    link = tmp_path / "link"
+    link.symlink_to(repo["top"] / "bench")
+    result = run(repo, str(link / "out"))
+    assert result.returncode == 1
+    assert "is inside the repository" in result.stderr
+    assert not (repo["top"] / "bench/out").exists()
+
+
+def test_a_relative_store_is_the_caller_s(repo: dict[str, Any], tmp_path: Path) -> None:
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere/relate-repo.rl").write_bytes(b"the same world, elsewhere")
+    result = run(repo, str(tmp_path / "out"), cwd=tmp_path, RELATE_BENCH_STORE="elsewhere/relate-repo.rl")
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "out/store.rl").read_bytes() == b"the same world, elsewhere"
 
 
 def test_without_relate_it_says_how_to_install_it(repo: dict[str, Any], tmp_path: Path) -> None:
@@ -236,6 +285,15 @@ def test_a_failing_step_stops_the_run_and_keeps_its_output(
     assert calls(repo)[-1][1].split()[3] == failing  # nothing ran after it
     assert "steps passed" not in result.stdout
     assert "relate serve --database" not in result.stdout
+
+
+def test_a_store_that_changes_in_a_failing_step_is_still_reported(
+    repo: dict[str, Any], tmp_path: Path
+) -> None:
+    result = run(repo, str(tmp_path / "out"), STUB_TOUCH="region-fence", STUB_FAIL="region-fence")
+    assert result.returncode == 1
+    assert "FAILED (exit 1)" in result.stderr
+    assert "data/relate-repo.rl changed while this ran" in result.stderr
 
 
 def test_a_store_that_changes_while_it_runs_fails_the_run(repo: dict[str, Any], tmp_path: Path) -> None:

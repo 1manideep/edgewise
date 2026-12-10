@@ -45,7 +45,7 @@ place of `x`, so a paired set never mixes with an X set.
 | `fresh-score` | Scores the fresh set, as `score` does, plus the table by class. | no |
 
 Each paid stage prints its estimate first, then runs preflight and the export check, then waits for
-`--yes`.
+`--yes`. `fresh-run` exports before its preflight, which checks the export.
 
 A quick check of a change: `bench/relate-repo/devcheck-x.sh OUT_DIR [--with-r] [--dry-run]`. It runs the
 dev file once and prints questions correct per class, private items handed over and items outside the
@@ -130,12 +130,15 @@ bench/relate-repo/run-relate-bench-x.sh fresh-score --date 2026-12-10
   that the file is the draw its header describes. Before the draw, it uses a throwaway draw with a
   random seed and the exclusions of `run-relate-bench.sh` (its `FRESH_EXCLUDE` list). It exports and
   proves the fence, then runs the dry preflight, the dry run, the scorer, the second checker, the
-  report, the headline, the cost, the table by class and the check of X's transcripts. Each step's
+  report, the headline, the cost, the table by class and the check of X's transcripts. If the export
+  or its fence check fails, it stops there: no step serves a file that failed its proof. Each step's
   output goes to a log in a scratch folder made by `mktemp`, outside the repository. The stage prints
   pass or FAIL per step and counts only, never a question, and removes the folder.
   `RELATE_BENCH_KEEP_SCRATCH=1` keeps it, questions and all.
-- `fresh-run` is X alone, 1 run, `--counted`. It refuses to start unless the pre-registration names its
-  command, `bench/relate-repo/run-relate-bench-x.sh fresh-run`. It prints the estimate, exports and
+- `fresh-run` is X alone, 1 run, `--counted`. It refuses to start unless the pre-registration declares
+  X: its status line starts `**Status: APPROVED`, its Section 5 lists a `- **X**` arm, and a line of its
+  own runs `bench/relate-repo/run-relate-bench-x.sh fresh-run`. A sentence that only mentions the
+  command is not enough. It prints the estimate, exports and
   proves the fence, then runs the fresh run's own preflight with the export: the draw, the frozen code,
   the pre-registration (approved, committed, the file's SHA-256 recorded), the clean tree and the key.
   It stops with exit status 2 until you pass `--yes`.

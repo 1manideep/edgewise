@@ -570,6 +570,7 @@ def test_the_comparison_needs_its_control_to_find_every_private_item_on_the_whol
 
 
 def test_a_statement_never_quotes_an_id_it_cannot_quote() -> None:
+    assert rx.asked_of(["Issue:1"], [])[3].statement is None  # no id, nothing to send
     asked = rx.asked_of(["Issue:1", "Repo:a/b"], ["Issue:1"])
     assert [a.what for a in asked][2:4] == [
         "the 2 private items, by id",
@@ -587,11 +588,8 @@ def rx_embargoed() -> frozenset[str]:
     return frozenset(embargo.EMBARGOED)
 
 
-def test_the_comparison_fails_when_a_file_changes_while_its_server_runs(
-    tiny: tuple[Path, Path], export: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    world = world_for(tiny, ROLE)
-    path = copy_of(export, tmp_path)
+def _answers_for(world: Any) -> tuple[dict[str, tuple[bool, str]], dict[str, tuple[bool, str]]]:
+    """What a sound pair of servers answers: the whole store, then the export."""
     refused = (True, "Only MATCH queries are allowed for read-query")
     whole = {
         "AS nodes": rows(nodes=10),
@@ -605,9 +603,67 @@ def test_the_comparison_fails_when_a_file_changes_while_its_server_runs(
         "AS private_items": rows(private_items=0),
         "AS embargoed_items": rows(embargoed_items=0),
     }
-    _Server.answers = {tiny[0].name: whole, path.name: region}
-    monkeypatch.setattr(_Server, "touched", {path.name})
+    return whole, region
+
+
+@pytest.mark.parametrize("side", ["R", "X"])
+def test_the_comparison_fails_when_a_file_changes_while_its_server_runs(
+    tiny: tuple[Path, Path],
+    export: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    side: str,
+) -> None:
+    world = world_for(tiny, ROLE)
+    path = copy_of(export, tmp_path)
+    store = tmp_path / "store" / tiny[0].name  # a copy: the module's store stays as it is
+    store.parent.mkdir()
+    shutil.copyfile(tiny[0], store)
+    whole, region = _answers_for(world)
+    _Server.answers = {store.name: whole, path.name: region}
+    changed = {"R": store, "X": path}[side]
+    monkeypatch.setattr(_Server, "touched", {changed.name})
     monkeypatch.setattr(arm_relate, "RelateArm", _Server)
     monkeypatch.setattr(arm_relate, "locate", lambda _tools: fake_binary(tmp_path))
-    _, failures = rx.compare(path, ROLE, tiny[0], tiny[1], tmp_path / "tools")
-    assert failures == [f"X: {path} changed while the server ran"]
+    _, failures = rx.compare(path, ROLE, store, tiny[1], tmp_path / "tools")
+    assert failures == [f"{side}: {changed} changed while the server ran"]
+
+
+def test_a_role_with_none_of_the_embargoed_items_is_not_asked_for_them(
+    tiny: tuple[Path, Path], export: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from edgewise.bench import embargo
+
+    monkeypatch.setattr(embargo, "EMBARGOED", frozenset())
+    world = world_for(tiny, ROLE)
+    whole, region = _answers_for(world)
+    del whole["AS embargoed_items"], region["AS embargoed_items"]  # a question sent would find no answer
+    _Server.answers = {tiny[0].name: whole, export.name: region}
+    monkeypatch.setattr(arm_relate, "RelateArm", _Server)
+    monkeypatch.setattr(arm_relate, "locate", lambda _tools: fake_binary(tmp_path))
+    lines, failures = rx.compare(export, ROLE, tiny[0], tiny[1], tmp_path / "tools")
+    assert failures == []
+    at = lines.index("the 0 embargoed ones among them, by id: this role has none, so neither server is asked")
+    assert lines[at + 1] == ""  # no answer lines under it
+
+
+def test_the_comparison_refuses_an_export_that_changes_between_its_check_and_its_server(
+    tiny: tuple[Path, Path], export: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = copy_of(export, tmp_path)
+    check = ar.check_export
+
+    def check_then_change(target: Path, world: Any, **kw: Any) -> Any:
+        found = check(target, world, **kw)
+        with target.open("ab") as f:
+            f.write(b"\0")
+        return found
+
+    def no_server(*_: Any, **__: Any) -> None:
+        raise AssertionError("a server was started on a file other than the one checked")
+
+    monkeypatch.setattr(ar, "check_export", check_then_change)
+    monkeypatch.setattr(arm_relate, "RelateArm", no_server)
+    monkeypatch.setattr(arm_relate, "locate", lambda _tools: fake_binary(tmp_path))
+    with pytest.raises(ar.RegionExportError, match="changed after it was checked"):
+        rx.compare(path, ROLE, tiny[0], tiny[1], tmp_path / "tools")

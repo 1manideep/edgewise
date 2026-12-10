@@ -21,13 +21,24 @@
 # every step passes.
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/../.." && pwd)"
+CALLER="$(pwd -P)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO="$(cd "$HERE/../.." && pwd -P)"
+# A path given on the command line or in the environment is the caller's, not the repository's.
+from_caller() { case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s\n' "$CALLER/$1" ;; esac; }
+# resolved PATH: PATH with each folder that exists resolved (symbolic links, ..), the rest as written.
+resolved() {
+  local d="$1" rest=""
+  while [ ! -d "$d" ]; do rest="/$(basename "$d")$rest"; d="$(dirname "$d")"; done
+  printf '%s%s\n' "$(cd "$d" && pwd -P)" "$rest"
+}
 cd "$REPO"
 
-STORE="${RELATE_BENCH_STORE:-data/relate-repo.rl}"
+STORE="data/relate-repo.rl"
+[ -z "${RELATE_BENCH_STORE:-}" ] || STORE="$(from_caller "$RELATE_BENCH_STORE")"
 MANIFEST="data/relate-repo/manifest.json"
-TOOLS="${RELATE_BENCH_TOOLS:-.bench-tools}"
+TOOLS=".bench-tools"
+[ -z "${RELATE_BENCH_TOOLS:-}" ] || TOOLS="$(from_caller "$RELATE_BENCH_TOOLS")"
 
 die() { echo "$*" >&2; exit 1; }
 usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
@@ -64,12 +75,13 @@ RELATE="$TOOLS/home/.local/bin/relate"
 
 if [ -z "$OUT" ]; then
   OUT="$(mktemp -d "${TMPDIR:-/tmp}/edgewise-region-x.XXXXXX")"
-else
-  mkdir -p "$OUT"
 fi
-OUT="$(cd "$OUT" && pwd -P)"
-case "$OUT/" in "$(pwd -P)/"*) die "OUT_DIR $OUT is inside the repository; pick a folder outside it" ;; esac
-[ ! -e "$OUT/$ROLE.rl" ] || die "$OUT/$ROLE.rl exists already; pick an empty OUT_DIR"
+OUT="$(resolved "$(from_caller "$OUT")")"  # checked before anything is made
+case "$OUT/" in "$REPO/"*) die "OUT_DIR $OUT is inside the repository; pick a folder outside it" ;; esac
+if [ -e "$OUT" ]; then
+  [ -d "$OUT" ] || die "OUT_DIR $OUT is a file; pick a new or empty folder"
+  [ -z "$(ls -A "$OUT")" ] || die "OUT_DIR $OUT is not empty; pick a new or empty folder"
+fi
 mkdir -p "$OUT/logs"
 
 sha() { "$PY" - "$1" <<'PY'
@@ -84,8 +96,15 @@ PY
 
 START=$SECONDS
 N=0
-# A grant's token is a secret: never shown or kept in a log (the grant file in OUT_DIR/home holds it).
+# The grant's token id is neither shown nor logged: nothing here needs it, and the grant itself is the file
+# in OUT_DIR/home.
 mask() { sed -E 's/^([[:space:]]*token[[:space:]]+)[0-9A-Za-z_-]{16,}[[:space:]]*$/\1(not shown)/'; }
+# The shared store must be byte for byte as it was, whether the steps pass or fail.
+store_unchanged() {
+  local now
+  now="$(sha "$STORE")"
+  [ "$now" = "$BEFORE" ] || { echo "$STORE changed while this ran (sha256 $BEFORE before, $now after)" >&2; return 1; }
+}
 # step TITLE LOG CMD...: run it, show its output, keep it in OUT_DIR/logs/LOG, stop at the first failure.
 step() {
   local title="$1" log="$OUT/logs/$2" t=$SECONDS
@@ -101,6 +120,7 @@ step() {
     local code=$?
     sed 's/^/   /' "$log"
     echo "   FAILED (exit $code). The full output is in $log" >&2
+    store_unchanged || true
     exit 1
   fi
 }
@@ -133,8 +153,7 @@ else
 fi
 SERVE="$(sed -n 's/^ *serve it: edgewise serve //p' "$OUT/logs/export.log")"
 [ -n "$SERVE" ] || die "edgewise export region did not say how to serve the export"
-AFTER="$(sha "$STORE")"
-[ "$AFTER" = "$BEFORE" ] || die "$STORE changed while this ran (sha256 $BEFORE before, $AFTER after)"
+store_unchanged || exit 1
 cat <<EOF
 
 == $((N + 1)). Serve it to any MCP host
@@ -147,7 +166,7 @@ cat <<EOF
      {"mcpServers": {"edgewise-$ROLE": {"command": "relate", "args": ["serve", "--database",
        "$OUT/$ROLE.rl", "--mcp", "stdio", "--read-only", "--safe"]}}}
 
-   The same grant also opens it through Edgewise's own tools:
+   The same grant also opens it through Edgewise's own tools, for the hour the grant lasts (--ttl 1h):
 
      EDGEWISE_HOME=$OUT/home edgewise serve $SERVE
 

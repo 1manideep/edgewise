@@ -33,9 +33,11 @@ RUN_SCRIPT = (
     'EXCLUDE_ARGS=()\nfor f in "${FRESH_EXCLUDE[@]}"; do EXCLUDE_ARGS+=(--exclude "$f"); done\n'
 )
 DECLARED = (
-    "# Pre-registration 2\n\n**Status: APPROVED.**\n\n## 5. Arms and settings\n\n"
-    "- **X**, Relate's own MCP server on the agent's region. It runs by "
-    f"`bench/relate-repo/run-relate-bench-x.sh fresh-run --date {DATE}`.\n"
+    "# Pre-registration 2\n\n**Status: APPROVED by Mani on Dec 10 2026.**\n\n## 5. Arms and settings\n\n"
+    "- **R**, Relate's own MCP server on the whole store.\n"
+    "- **X**, Relate's own MCP server on the agent's region.\n\n## 6. Runs\n\n"
+    "```\nbench/relate-repo/run-relate-bench-x.sh fresh-dry\n"
+    "bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date>\n```\n"
 )
 UNDECLARED = (
     "# Pre-registration 2\n\n**Status: APPROVED.**\n\n## 5. Arms and settings\n\n- **P**, **E**, **R**.\n"
@@ -152,6 +154,63 @@ def test_the_fresh_run_refuses_unless_the_pre_registration_declares_x(repo: dict
     assert calls(repo) == []
 
 
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (("APPROVED by Mani on Dec 10 2026", "DRAFT, for Mani's approval"), "is not approved"),
+        (("APPROVED by Mani", "NOT APPROVED by Mani"), "is not approved"),
+        (("**Status: APPROVED", "Status: APPROVED"), "is not approved"),
+        (("- **X**, Relate's", "- X, Relate's"), "its Section 5 lists no '- **X**' arm"),
+        (("## 6. Runs", "## 5b. Not counted\n\n- **X**, deferred.\n\n## 6. Runs"), None),
+        (
+            ("bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date>\n", "nothing\n"),
+            "no line of its own runs bench/relate-repo/run-relate-bench-x.sh",
+        ),
+        (
+            (
+                "bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date>\n",
+                "Arm X (`bench/relate-repo/run-relate-bench-x.sh fresh-run`) is deferred and not counted.\n",
+            ),
+            "no line of its own runs bench/relate-repo/run-relate-bench-x.sh",
+        ),
+        (
+            ("- **X**, Relate's own MCP server on the agent's region.\n", ""),
+            "its Section 5 lists no '- **X**' arm",
+        ),
+    ],
+)
+def test_only_an_approved_file_that_lists_x_and_runs_it_declares_x(
+    repo: dict[str, Any], change: tuple[str, str], said: str | None
+) -> None:
+    old, new = change
+    assert old in DECLARED
+    with_fresh(repo, DECLARED.replace(old, new, 1))
+    done = run(repo, "fresh-run", "--date", DATE)
+    if said is None:  # X listed in Section 5 and also elsewhere: still declared
+        assert done.returncode == 2, done.stderr
+        return
+    assert done.returncode == 1
+    assert said in done.stderr
+    assert "counted only when it is pre-registered" in done.stderr
+    assert calls(repo) == []
+
+
+def test_the_declaration_in_the_form_accuracy_drafted_it_is_accepted(repo: dict[str, Any]) -> None:
+    """The draft's own layout (status line, the arms list, the runs block), with its status approved."""
+    draft = (
+        "# Pre-registration 2, the relate bench: a fresh test set\n\n"
+        "**Status: APPROVED by Mani on Dec 10 2026.**\n\n## 5. Arms and settings\n\n"
+        "- **P**, the brief.\n- **X**, Relate's own MCP server on the agent's region. Relate 1.5.0, "
+        "unmodified.\n\n## 6. Runs\n\n**Arm X's set.** X runs once per question.\n\n```\n"
+        "bench/relate-repo/run-relate-bench-x.sh fresh-dry\n"
+        "bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date>\n"
+        "bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date> --yes\n```\n\n## 7. Scoring\n"
+    )
+    with_fresh(repo, draft)
+    done = run(repo, "fresh-run", "--date", DATE)
+    assert done.returncode == 2, done.stderr  # declared: it stops at the estimate for want of --yes
+
+
 @pytest.mark.parametrize("stage", ["fresh-run", "fresh-score"])
 def test_the_fresh_set_of_this_script_is_x_alone(repo: dict[str, Any], stage: str) -> None:
     with_fresh(repo)
@@ -252,8 +311,46 @@ def test_a_failing_step_fails_the_fresh_dry_stage_and_keeps_the_logs_only_when_a
     assert len(list(repo["tmp"].iterdir())) == 1
 
 
+def test_no_step_serves_an_export_whose_fence_check_failed(repo: dict[str, Any]) -> None:
+    done = run(repo, "fresh-dry", "--date", DATE, STUB_FAIL="region-fence")
+    assert done.returncode == 1
+    assert "  skip  every step that serves the export" in done.stdout
+    assert "fresh dry stage: FAIL (the region export or its fence check" in done.stdout
+    for command in ("relate-preflight", "run-v2", "score-v2", "region-x-dry-check"):
+        assert bench_calls(repo, command) == [], command
+
+
+def test_a_kept_scratch_folder_is_said_to_be_kept(repo: dict[str, Any]) -> None:
+    done = run(repo, "fresh-dry", "--date", DATE, RELATE_BENCH_KEEP_SCRATCH="1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "the scratch folder is kept)" in done.stdout
+    assert "the scratch folder is removed" not in done.stdout
+    done = run(repo, "fresh-dry", "--date", DATE)
+    assert "the scratch folder is removed)" in done.stdout
+
+
+def test_a_question_count_that_cannot_be_taken_fails_the_dry_stage(repo: dict[str, Any]) -> None:
+    done = run(repo, "fresh-dry", "--date", DATE, STUB_FAIL="relate-ids")
+    assert done.returncode == 1
+    assert "counts: no question count (relate-ids failed)" in done.stdout
+
+
 def test_the_fresh_score_stage_needs_the_set(repo: dict[str, Any]) -> None:
     done = run(repo, "fresh-score", "--date", DATE)
     assert done.returncode == 1
     assert f"relate-repo-fresh-x-{DATE} (run fresh-run first" in done.stderr
     assert calls(repo) == []
+
+
+def test_the_fresh_estimate_is_x_s_counted_run_on_the_fresh_file_alone() -> None:
+    from edgewise.bench.commands_relate_run import stage_estimates
+
+    fresh = stage_estimates(20, 44, 1, 4, ["X"], stage="fresh")
+    assert fresh.startswith("fresh test file (counted): 44 questions x 1 run x 1 arms = 44 conversations")
+    assert "pilot" not in fresh
+    assert "\ndev" not in fresh
+    assert not fresh.startswith("smoke")
+    assert "all three" not in fresh
+    # The first test file stays a pilot for X, and the fresh label is only the fresh stage's.
+    assert stage_estimates(20, 44, 1, 4, ["X"], stage="test").startswith("test file (a pilot, never counted)")
+    assert "fresh test file" not in stage_estimates(20, 44, 1, 4, ["X"], stage="all")

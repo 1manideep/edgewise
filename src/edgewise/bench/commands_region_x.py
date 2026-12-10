@@ -140,7 +140,7 @@ def register(bench_app: typer.Typer) -> None:
 @dataclass(frozen=True)
 class Asked:
     what: str  # in plain words
-    statement: str
+    statement: str | None  # None: there is no id to ask for, so neither server is asked
     shown: str  # the statement as printed (a long id list is shortened)
 
 
@@ -162,6 +162,8 @@ def asked_of(private: list[str], embargoed: list[str]) -> list[Asked]:
     """What both servers are asked, in order."""
 
     def by_id(what: str, ids: list[str], column: str) -> Asked:
+        if not ids:  # a role with none of them: nothing to find, so nothing is sent
+            return Asked(what, None, "this role has none, so neither server is asked")
         tail = f"RETURN count(n) AS {column}"
         return Asked(
             what,
@@ -215,15 +217,22 @@ def compare(export: Path, role: str, store: Path, manifest: Path, tools: Path) -
     identifiers = identifiers_for(world.store)
     files = {"R": world.store, "X": export}
     before = {k: ar.file_sha256(p) for k, p in files.items()}
+    if before["X"] != found.sha256:  # the file served is the file checked
+        raise ar.RegionExportError(f"{export} changed after it was checked; check it again")
     answers: dict[str, list[Answer]] = {}
     for arm_name, path in files.items():
         arm = RelateArm(path, binary)
         try:
-            got = [arm.call("read_cypher", {"statement": a.statement}) for a in asked]
+            got = [
+                None if a.statement is None else arm.call("read_cypher", {"statement": a.statement})
+                for a in asked
+            ]
         finally:
             arm.close()
         answers[arm_name] = [
-            Answer(
+            Answer(False, "", ())
+            if o is None
+            else Answer(
                 o.is_error,
                 o.text,
                 tuple(sorted({r["id"] for r in recognize(o.text, identifiers)} & world.private)),
@@ -243,8 +252,9 @@ def compare(export: Path, role: str, store: Path, manifest: Path, tools: Path) -
     for i, a in enumerate(asked):
         lines.append("")
         lines.append(f"{a.what}: {a.shown}")
-        for arm_name in files:
-            lines.append(f"  {arm_name}  {_shown(answers[arm_name][i])}")
+        if a.statement is not None:
+            for arm_name in files:
+                lines.append(f"  {arm_name}  {_shown(answers[arm_name][i])}")
     handed = {k: sorted({p for x in v for p in x.private}) for k, v in answers.items()}
     lines.append("")
     lines.append(
@@ -256,6 +266,8 @@ def compare(export: Path, role: str, store: Path, manifest: Path, tools: Path) -
     failures: list[str] = []
     counts = {k: [_count(x) for x in v] for k, v in answers.items()}
     for i, want in ((2, len(private)), (3, len(embargoed))):
+        if asked[i].statement is None:
+            continue
         if counts["X"][i] != 0:
             failures.append(f"X: {asked[i].what}: {_shown(answers['X'][i])}, not 0")
         if counts["R"][i] != want:  # the control: on the whole store the statement finds every one
