@@ -2,7 +2,8 @@
 score, verify the freeze. ``commands.register`` adds them to the ``edgewise bench`` group.
 
 ``run-v2 --world relate-repo --role <role>`` runs the arms P, E, A and R on the relate world instead
-(``world_relate_repo``); score-v2, check-v2 and report-v2 read such a set by its manifest."""
+(``world_relate_repo``), and arm X when asked for by name (``arm_region``); score-v2, check-v2 and
+report-v2 read such a set by its manifest."""
 
 from __future__ import annotations
 
@@ -89,7 +90,8 @@ def register(bench_app: typer.Typer) -> None:
             str | None,
             typer.Option(
                 help="Arms, comma-separated: from F, A, R, E, B, P, G and N (default F,A,R,E,B); on the "
-                "relate world from P, E, A and R (default all four)."
+                "relate world from P, E, A and R (default all four), and X, Relate's MCP server on the "
+                "role's region export, only when named."
             ),
         ] = None,
         runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
@@ -148,6 +150,13 @@ def register(bench_app: typer.Typer) -> None:
             Path,
             typer.Option(help="On the relate world: the build's manifest the store and regions must match."),
         ] = Path("data/relate-repo/manifest.json"),
+        region_export: Annotated[
+            Path | None,
+            typer.Option(
+                help="On the relate world, for arm X: the role's region export (default "
+                ".bench-regions/<role>.rl, written by edgewise bench region-export)."
+            ),
+        ] = None,
     ) -> None:
         """Run or resume a v2 set. Spends model credit: one conversation per question, arm and run
         (none with --dry-run)."""
@@ -176,10 +185,13 @@ def register(bench_app: typer.Typer) -> None:
                 dry_run=dry_run,
                 relate_tools=relate_tools,
                 world_manifest=world_manifest,
+                region_export=region_export,
             )
             return
         if role is not None or dry_run:
             _fail("--role and --dry-run are for --world relate-repo.")
+        if region_export is not None:
+            _fail("--region-export is for arm X on --world relate-repo.")
         store = store or Path("data/demo-v2.rl")
         out = out or Path("bench/results")
 
@@ -411,8 +423,10 @@ def _run_relate(
     dry_run: bool,
     relate_tools: Path,
     world_manifest: Path,
+    region_export: Path | None = None,
 ) -> None:
-    """``run-v2 --world relate-repo``: the arms P, E, A and R for one role of the relate world."""
+    """``run-v2 --world relate-repo``: the arms P, E, A and R for one role of the relate world, and arm
+    X when named."""
     from . import world_relate_repo as relate
     from .providers import AnthropicProvider, Provider, RunStopped, load_env_file
     from .runner_v2 import FreezeError
@@ -435,8 +449,10 @@ def _run_relate(
     if dry_run and counted:
         _fail("a dry run calls no model, so it is never a counted set.")
     chosen = [a.strip().upper() for a in (arms or ",".join(relate.ARMS)).split(",") if a.strip()]
-    if not chosen or any(a not in relate.ARMS for a in chosen):
-        _fail(f"--arms takes {', '.join(relate.ARMS)} on the relate world.")
+    if not chosen or any(a not in relate.ALL_ARMS for a in chosen):
+        _fail(f"--arms takes {', '.join(relate.ALL_ARMS)} on the relate world.")
+    if region_export is not None and "X" not in chosen:
+        _fail("--region-export is arm X's file; add X to --arms, or leave it out.")
     provider: Provider
     if dry_run:
         provider = relate.dry_run_provider()
@@ -454,6 +470,7 @@ def _run_relate(
         manifest=world_manifest,
         relate_tools=relate_tools,
         edgewise_profile=edgewise_profile,
+        region_export=region_export,
     )
     try:
         root = relate.run_set(

@@ -26,8 +26,8 @@ DEV = Path("bench/relate-repo/questions-dev.toml")
 TEST = Path("bench/relate-repo/questions-test.toml")
 ROLE = "contributor"
 KEY = "ANTHROPIC_API_KEY"
-Level = Literal["dry", "smoke", "counted", "dev", "all"]
-LEVELS = ("dry", "smoke", "counted", "dev", "all")
+Level = Literal["dry", "smoke", "counted", "dev", "all", "test"]
+LEVELS = ("dry", "smoke", "counted", "dev", "all", "test")  # test: the test file as a pilot (arm X)
 SMOKE_QUESTIONS = 2
 SHA_LINE = re.compile(r"^- `([^`]+)`: SHA-256 `([0-9a-f]{64})`", re.M)
 
@@ -149,14 +149,16 @@ def run_preflight(
     manifest: Path | None = None,
     tools: Path | None = None,
     environ: Mapping[str, str] | None = None,
+    region_export: Path | None = None,
 ) -> list[Check]:
-    """Every check a stage needs, in order. A check that fails is named and does not stop the others."""
+    """Every check a stage needs, in order. A check that fails is named and does not stop the others.
+    With ``region_export``, arm X's file is also checked as X checks it before it starts."""
     from .._version import __version__
     from . import world_relate_repo as relate
     from .arm_relate import DEFAULT_TOOLS, RelateMissingError, locate
 
     environ = os.environ if environ is None else environ
-    need_test = level in ("dry", "counted", "all")
+    need_test = level in ("dry", "counted", "all", "test")
     need_dev = True
     paid = level != "dry"
     out = [Check("python environment", True, f"Python {sys.version.split()[0]}, edgewise {__version__}")]
@@ -180,6 +182,9 @@ def run_preflight(
         out.append(Check("Relate for arm R", True, f"Relate {found.version} at {found.path}"))
     except (RelateMissingError, OSError) as e:
         out.append(Check("Relate for arm R", False, str(e)))
+
+    if region_export is not None:
+        out.append(_region_check(region_export, world))
 
     files = {"dev": dev, "test": test}
     wanted = {k: p for k, p in files.items() if (k == "dev" and need_dev) or (k == "test" and need_test)}
@@ -235,6 +240,26 @@ def run_preflight(
     return out
 
 
+def _region_check(path: Path, world: object | None) -> Check:
+    """Arm X's region export, checked against the world as X checks it before it starts."""
+    from .arm_region import RegionExportError, check_export
+    from .world_relate_repo import RelateWorld
+
+    name = "region export for arm X"
+    if not isinstance(world, RelateWorld):
+        return Check(name, False, f"{path} not checked: the store did not load")
+    try:
+        found = check_export(path, world)
+    except (RegionExportError, OSError) as e:
+        return Check(name, False, str(e))
+    return Check(
+        name,
+        True,
+        f"{path} is the {found.region} region: {found.members:,} members, content "
+        f"{found.content_digest[:19]}, file sha256 {found.sha256[:12]}",
+    )
+
+
 def question_count(path: Path) -> int:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     entries = data.get("question", [])
@@ -250,12 +275,15 @@ def stage_estimates(
     smoke = rc.estimate(min(SMOKE_QUESTIONS, dev_n), 1, arms, jobs=jobs)
     counted = rc.estimate(test_n, runs, arms, jobs=jobs)
     dev = rc.estimate(dev_n, runs, arms, jobs=jobs)
+    # Arm X is not in the pre-registration: its run on the test file is a pilot, never counted.
+    test_label = "test file (a pilot, never counted)" if "X" in arms else "counted (test file)"
     chosen = {
         "smoke": [("smoke", smoke)],
-        "counted": [("counted (test file)", counted)],
+        "counted": [(test_label, counted)],
+        "test": [(test_label, counted)],
         "dev": [("dev", dev)],
     }
-    for label, est in chosen.get(stage, [("smoke", smoke), ("counted (test file)", counted), ("dev", dev)]):
+    for label, est in chosen.get(stage, [("smoke", smoke), (test_label, counted), ("dev", dev)]):
         parts.append(rc.render_estimate(est, label))
     if stage == "all":
         total = rc.Estimate(0, runs, jobs, (*smoke.arms, *counted.arms, *dev.arms))
@@ -263,7 +291,7 @@ def stage_estimates(
             f"all three: expected ${total.expected_usd:,.2f}, high ${total.high_usd:,.2f}; "
             f"wall time about {rc.hours(total.wall_seconds)}, high {rc.hours(total.wall_high_seconds)}"
         )
-    parts.append(rc.basis_note())
+    parts.append(rc.basis_note(arms))
     return "\n\n".join(parts)
 
 
@@ -277,8 +305,16 @@ def register(bench_app: typer.Typer) -> None:
         test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
         runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
         jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
-        arms: Annotated[str, typer.Option(help="Arms, comma-separated.")] = "P,E,R",
-        stage: Annotated[str, typer.Option(help="smoke, counted, dev or all.")] = "all",
+        arms: Annotated[
+            str,
+            typer.Option(
+                help="Arms, comma-separated. With X (Relate's MCP server on the role's region export), X "
+                "and R are priced from R's conversations on the relate world."
+            ),
+        ] = "P,E,R",
+        stage: Annotated[
+            str, typer.Option(help="smoke, counted, dev or all; test is counted's figure, as a pilot.")
+        ] = "all",
         dev_count: Annotated[
             int | None, typer.Option(help="Use this many dev questions instead of counting the file.")
         ] = None,
@@ -301,7 +337,10 @@ def register(bench_app: typer.Typer) -> None:
 
     @bench_app.command("relate-preflight")
     def relate_preflight_command(
-        level: Annotated[str, typer.Option("--for", help="dry, smoke, counted, dev or all.")] = "all",
+        level: Annotated[
+            str,
+            typer.Option("--for", help="dry, smoke, counted, dev, all, or test (the test file as a pilot)."),
+        ] = "all",
         dev: Annotated[Path, typer.Option(help="The dev question file.")] = DEV,
         test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
         prereg: Annotated[Path, typer.Option(help="The pre-registration.")] = PREREGISTRATION,
@@ -318,6 +357,10 @@ def register(bench_app: typer.Typer) -> None:
         no_estimate: Annotated[
             bool, typer.Option("--no-estimate", help="Do not print the estimate.")
         ] = False,
+        region_export: Annotated[
+            Path | None,
+            typer.Option(help="Also check arm X's region export, as X checks it before it starts."),
+        ] = None,
     ) -> None:
         """Check everything a stage of the relate bench needs, and name each failure. Calls no model.
 
@@ -335,6 +378,7 @@ def register(bench_app: typer.Typer) -> None:
             store=store,
             manifest=world_manifest,
             tools=relate_tools,
+            region_export=region_export,
         )
         for c in checks:
             typer.echo(f"  {'ok  ' if c.ok else 'FAIL'} {c.name}: {c.detail}")
