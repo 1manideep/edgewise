@@ -2,7 +2,7 @@
 
 **Status: DRAFT, for Mani's approval.**
 
-This is a draft. It is not approved. The run script refuses the paid stage until this file is committed as it stands, its status line says APPROVED, and it records the SHA-256 of the fresh question file. That is the rule of the first counted set.
+This is a draft. It is not approved. The run script refuses the paid stage until this file is committed as it stands, its status line starts `**Status: APPROVED` (for example `**Status: APPROVED for the run on 2026-12-10 at HH:MMZ, ...`), this paragraph is gone, and it records the freeze commit and the SHA-256 of the fresh question file. A status line such as `**Status: NOT APPROVED` or this draft's own is refused. That is the rule of the first counted set, made strict.
 
 From approval on, any change is a dated amendment at the end of this file. The report lists each amendment as a deviation, with the reason.
 
@@ -12,7 +12,7 @@ Where this file says nothing, the first pre-registration holds: `bench/PREREGIST
 
 The accuracy lane changes the brief after reading the first run in full: the old test and dev questions, the transcripts and the scores. The old test set can no longer measure that brief fairly. A brief tuned while reading a test set may fit that set.
 
-So this run measures the brief on a fresh test set. It is drawn after the code freeze, from anchors that no one in the lane saw. The question stays the one of section 1 of the first pre-registration.
+So this run measures the brief on a fresh test set, drawn after the code freeze from anchors that no question of the first files or of the extra dev sets named or needed. No one in the lane has seen the set. Part of its pool was seen: section 4 says what, and how the draw keeps that from fixing any question. The question stays the one of section 1 of the first pre-registration.
 
 ## 2. Data
 
@@ -28,22 +28,29 @@ The fresh question file records the graph digest. The run refuses a store with a
 ## 3. The code freeze
 
 - **The freeze commit** is the commit at which the accuracy lane stops changing code. The lead names it in the lane's report before the draw.
-- **Freeze commit:** to be recorded here at the draw, as its full 40-character id.
-- **What the freeze commit holds.** It holds the accuracy lane's brief code and the region lane's code for arm X (`lane-regionr`), so that every arm runs code frozen at one commit.
-- **Frozen code.** The run uses the code of the freeze commit. The paid stage's preflight checks that the freeze commit is an ancestor of the commit that runs. It also checks that nothing under `src`, `scopes`, `relate-repo.schema.toml`, `pyproject.toml` or `uv.lock` changed between the two. Commits after the freeze may add the question file and this file, and nothing that shapes an arm.
+- **Freeze commit:** to be recorded here at the draw, as its full 40-character id in backticks. `fresh-draw` prints the line to record.
+- **What the freeze commit holds.** It holds the accuracy lane's brief code and the region lane's code for arm X: `lane-regionr` at `8fb447c` was merged into the accuracy lane at `9135e61`, its one conflict, in `commands_relate_run.py`, resolved by keeping both sides. Before naming the freeze commit, the lead runs `tests/test_relate_run.py`, `tests/test_qgen_relate_fresh.py`, `tests/test_run_relate_bench_x.py` and `tests/test_bench_region_x.py` on it, and the `fresh-dry` stage of both run scripts. So every arm runs code frozen at one commit.
+- **Frozen code.** The run uses the code of the freeze commit. The paid stage's preflight checks:
+  - the fresh file's header names the freeze commit recorded above, and no other;
+  - the freeze commit is an ancestor of the commit that runs;
+  - between the two, no tracked file changed but the fresh question file and this file. That covers the code, the grants, the schema, `pyproject.toml`, `uv.lock`, both run scripts (`run-relate-bench.sh` sets the model, effort, arms and profile; `run-relate-bench-x.sh` sets X's server flags) and the world manifest `data/relate-repo/manifest.json`;
+  - no untracked or ignored file lies under `src`, `scopes`, `relate-repo.schema.toml`, `pyproject.toml` or `uv.lock`, Python's bytecode caches aside, since `PYTHONPATH=src` would import one.
+- **Installed packages.** The preflight prints the versions of Python and of the packages the arms call (`anthropic`, `mcp`, `typer`), for the report. It does not compare them with `uv.lock`.
+- **Results are committed after the last arm ran.** A results folder committed between the freeze and a run is a changed file, and the preflight refuses it.
 
 ## 4. Questions
 
 ### How they are drawn
 
 - **The generator.** `edgewise bench questions-relate` draws the fresh set (`src/edgewise/bench/qgen_relate_fresh.py`). It uses the same variants, the same recorded Cypher statements and the same independent oracle as the first files. How an answer is computed does not change. Any difference between the Cypher and the oracle, on any variant, stops the draw.
-- **The seed rule.** The seed is the SHA-256 hex digest of the freeze commit's id: its 40 lowercase hex characters, read as ASCII. A commit id depends on the commit's whole content, so no one can choose it. Anyone can recompute the seed with `printf %s COMMIT | sha256sum`.
+- **The seed rule.** The seed is the SHA-256 hex digest of the freeze commit's id: its 40 lowercase hex characters, read as ASCII. Anyone can recompute it with `printf %s COMMIT | sha256sum`.
+- **What the seed rule does not stop.** A commit id depends on the commit's whole content, so no one can set it directly. But whoever makes the freeze commit could make many candidate commits (a changed message or time gives a new id), draw from each with no model, and name the one they like. The rule does not prevent that. What limits it: the freeze commit is the lane's integration merge, named in the lane's report and recorded here before the run; the preflight refuses a file whose header names any other commit; and the cap below leaves no question fixed by the pool. A salt from someone outside the lane, given after the freeze commit is recorded, would close this gap. This run has none.
 - **The file.** The draw writes `bench/relate-repo/questions-fresh.toml`. Its ids are `gen-fresh-01` and on. Its header records the freeze commit, the seed, each excluded file with its SHA-256, and the counts and shortfalls of the draw. The generator can draw it again from that header and compare the bytes. The paid stage's preflight does so.
-- **Who draws it.** The lead draws it after the freeze, and runs it. The workers who changed the brief do not see it.
+- **Who draws it.** The lead draws it once, at the freeze, with `fresh-draw`, and looks only at the counts and shortfalls it prints. The lead records the freeze commit and the file's SHA-256 here, sets the status line and commits. The workers who changed the brief do not see the file.
 
 ### The exclusions
 
-Every anchor used by any question of these five files is left out:
+Every item any question of these five files named or needed is left out. The draw's header lists the five files with their SHA-256. The paid stage's preflight refuses a file that left out any other list, or whose SHA-256 for a file differs from this table:
 
 | File | SHA-256 |
 |---|---|
@@ -53,9 +60,9 @@ Every anchor used by any question of these five files is left out:
 | `bench/relate-repo/extra-dev/questions-extra-dev-3.toml` | `37423d8ab5e6d91c9c480897c0d45881df945f895221f34c827a5a27d9cbcb80` |
 | `bench/relate-repo/extra-dev/questions-extra-dev-4.toml` | `ebb533b228f05de40ee07bc5152a6e42a36e2c01014b5c206fadb1f610023248` |
 
-- **What is left out.** For a question that names an item, that item. For a question that names no item, its answer and its superlative or title word (the variant and its target). This is the rule by which one set never names an item twice.
-- **How.** A fresh question may neither name nor need a left-out item. People and the private items are exempt, as they were between the first dev and test files. So no fresh question asks again about an item, a pair or a superlative already asked.
-- **The extra dev sets.** The lead drew three extra dev sets on Dec 10 2026, with the seeds `edgewise bench relate-repo questions extra-dev 2`, `3` and `4`. Each leaves out the anchors of the first files and of the extra sets before it. The lead used them to measure the brief during the lane. They hold fact, none and title-word questions only, from cells with at least 10 eligible anchors for each question the fresh test asks of them. They keep off every item the other cells' anchors need. So they take nothing the fresh test could use. Tests check this on the real store.
+- **What is left out.** Everything a question named or needed: the item it names, its answer, every item on the path to its answer, and for a question that names no item, its superlative or title word (the variant and its target). This is the rule by which the first test file left out the first dev file's items.
+- **How.** A fresh question may neither name nor need a left-out item. People and the private items are exempt, as they were between the first dev and test files. So no fresh question asks again about an item, a pair, a chain or a superlative already asked, and no old answer or old in-between item is a fresh anchor or a fresh answer.
+- **The extra dev sets.** Worker w4, not the lead, drew three extra dev sets at 04:00Z on Dec 10 2026, with the seeds `edgewise bench relate-repo questions extra-dev 2`, `3` and `4`. Each leaves out the anchors the first files and the extra sets before it named. The lane used them to measure the brief. They hold fact, none and title-word questions only, from cells with at least 10 eligible anchors for each question the fresh test asks of them. They keep off every item the other cells' anchors need. So they take nothing the fresh test could use. Tests check this on the real store.
 
 ### The mix
 
@@ -74,9 +81,15 @@ A cell is a group of variants, and for a group of facts, a hop count. Each cell 
 | Boundary | 5 |
 | All | 60 |
 
+### The cap: no question is forced
+
+- **What was seen.** By the first draft's rule (named items only), 13 of the 44 questions a fresh draw could hold were the same in every draw: every superlative (4), every fact at 3 hops (3), 5 of the 9 facts at 2 hops and 1 fact at 1 hop came from cells with no more anchors than they asked for. And at 03:47Z on Dec 10, during the brief work, worker w4 printed a listing of the scarce pool (`/tmp/acc-w4/pool.py`): every superlative, hidden, boundary and fix-modules anchor marked free or excluded, and the free fix issues by id. That listing names the anchors of 11 of those 13 questions.
+- **The cap.** So no cell gives more than half of its eligible anchors, rounded down: not by its own draw, and not when its class fills from it (the fullest cell first). Every question is then a pick from at least twice as many anchors, and no listing of the pool tells which anchors the set holds. A cell of one anchor gives none.
+- **What it costs.** Fewer superlatives and facts at 3 hops (below). The report gives the counts.
+
 ### The shortfall rule
 
-- A cell with fewer eligible anchors than it asks for gives what it has.
+- A cell with fewer eligible anchors than it asks for, or than the cap allows, gives what it has.
 - Its class then fills the rest from its other cells, where they have anchors left.
 - What no cell of the class can give is not drawn. The set is smaller. No question moves to another class.
 - The file's header and the draw's output give every shortfall, per cell and per class. The report repeats them.
@@ -86,7 +99,7 @@ A cell is a group of variants, and for a group of facts, a hop count. Each cell 
 The counts below come from the pool alone, before any draw. They are not results.
 
 - The first dev and test files used every hidden and every boundary anchor. So the fresh set has no hidden and no boundary question.
-- A fresh set can hold at most 44 of the 60 questions asked: superlative 4 of 7, fact at 3 hops 3 of 4, fact at 4 hops 0 of 1, hidden 0 of 6, boundary 0 of 5. Every other class can be full.
+- With the named and needed items left out, 3 superlative anchors and 2 facts at 3 hops remain. Under the cap a fresh set can hold at most 39 of the 60 questions asked: superlative 1 of 7, fact at 3 hops 1 of 4, fact at 4 hops 0 of 1, hidden 0 of 6, boundary 0 of 5. Every other class can be full. `fresh-plan` prints these counts.
 - The draw reports its exact counts.
 
 ### The frozen file
@@ -109,9 +122,9 @@ As section 4 of the first pre-registration:
 
 **One run per arm.** The stages for P, E and R, in this order, all from `bench/relate-repo/run-relate-bench.sh`:
 
-1. **fresh-draw:** draws the file from the freeze commit and checks it is its draw.
+1. **fresh-draw:** draws the file from the freeze commit and checks it is its draw. It prints the two lines to record here: the freeze commit and the file's SHA-256.
 2. **fresh-dry:** every arm on the fresh file, no model, in a scratch folder outside the repository. It runs the scorer, the second checker and the tables end to end. It prints pass or fail and counts only. It spends nothing.
-3. **fresh-run:** the fresh file, counted, from a clean tree, into `bench/results/relate-repo-fresh-<date>/`. Before it starts, the preflight checks the store, Relate, the file (its draw, its world check), the frozen code, this file, the clean tree and the key's presence. Then it prints the estimate and stops until it is run again with its confirmation flag.
+3. **fresh-run:** the fresh file, counted, from a clean tree, into `bench/results/relate-repo-fresh-<date>/`. Before it starts, the preflight checks the store, Relate, the file (its draw, its world check, its freeze commit against the one recorded here, its five exclusions against the table above), the frozen code (section 3), this file, the clean tree and the key's presence. Then it prints the estimate and stops until it is run again with its confirmation flag.
 4. **fresh-score:** section 7.
 
 **Arm X's set.** X runs once per question on the same fresh file as P, E and R, drawn once by `fresh-draw` from the freeze commit's seed, from the same commit and on the same date. It runs in its own set, `bench/results/relate-repo-fresh-x-<date>/`:
@@ -169,9 +182,11 @@ Also reported:
 
 - **One run per arm.** A difference of a few questions may be noise.
 - **No hidden or boundary question.** The fresh set cannot measure those classes. For them, the only measure is the first test set, which the lane read.
-- **A smaller set.** At most 44 questions, with fewer superlatives and no fact at 4 hops.
+- **A smaller set.** At most 39 questions: one superlative, one fact at 3 hops, no fact at 4 hops. The superlative and 3-hop rows rest on one question each.
+- **The seed is the lane's commit.** Section 4 says what the seed rule does not stop.
+- **Part of the pool was seen.** Worker w4's listing of the scarce pool (section 4) was printed before the freeze. Under the cap no anchor it lists is certain to be in the set. The cap does not make the listing unseen.
 - **Generated questions, one role, one source,** as section 10 of the first pre-registration says.
-- **The extra dev sets** were drawn before the freeze and read by the lead. The fresh set leaves out all of their anchors.
+- **The extra dev sets** were drawn before the freeze by worker w4 and read in the lane. The fresh set leaves out everything their questions named or needed.
 
 ## Amendments
 

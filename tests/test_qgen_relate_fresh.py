@@ -169,7 +169,7 @@ def test_a_file_from_another_store_or_without_variants_is_refused(
 
 
 def test_a_fresh_draw_reuses_no_excluded_anchor(ctx: fr.Context, excluded: list[fr.Excluded]) -> None:
-    banned = fr.banned_by(excluded)
+    banned = fr.banned_by(excluded, needed=True)
     d = fr.fresh_test(ctx, excluded, seed="tiny 1")
     assert d.questions
     for g, items in zip(d.questions, used(ctx, d.questions), strict=True):
@@ -180,8 +180,12 @@ def test_a_fresh_draw_reuses_no_excluded_anchor(ctx: fr.Context, excluded: list[
         f"variant:{g.variant}|{g.params.get('target', '')}" for g in d.questions if "names-no-item" in g.tags
     }
     assert asked_before
-    assert asked_now
     assert not asked_now & asked_before
+    # The tiny world's names-no-item cells are too thin for the cap to draw from, so check the pool the
+    # draw picks from: it holds such anchors, and none asks a superlative or title word again.
+    nn = [(v, k) for picks in fr.pool(ctx, banned).by_cell.values() for v, k in picks if v.names_no_item]
+    assert nn
+    assert not {f"variant:{v.name}|{k[1] or ''}" for v, k in nn} & asked_before
     # Within the draw, no item is named twice.
     named: list[str] = []
     for g in d.questions:
@@ -197,7 +201,7 @@ def test_the_plan_counts_drop_by_exactly_what_the_exclusions_take(
 ) -> None:
     before, after = fr.plan(ctx, []), fr.plan(ctx, excluded)
     assert sum(after.by_variant.values()) < sum(before.by_variant.values())
-    banned = fr.banned_by(excluded)
+    banned = fr.banned_by(excluded, needed=True)
     for cell, picks in fr.pool(ctx, []).by_cell.items():
         kept = [
             (v, k)
@@ -212,7 +216,80 @@ def test_the_plan_counts_drop_by_exactly_what_the_exclusions_take(
         assert after.by_cell.get(cell, 0) == len(kept), cell
 
 
+def test_the_fresh_rule_leaves_out_what_an_old_question_needed_not_only_what_it_named(
+    ctx: fr.Context, excluded: list[fr.Excluded], old: list[Path]
+) -> None:
+    """An old question's answer and every item on its path are left out, as dev's were for test; people
+    and private items stay exempt. The extra dev sets' rule (named only) is unchanged."""
+    for x, path in zip(excluded, old, strict=True):
+        assert {i for i in x.items if not q._exempt(i, ctx.private)} <= x.needed
+        assert not {i for i in x.needed if q._exempt(i, ctx.private)}
+        for e in tomllib.loads(path.read_text(encoding="utf-8"))["question"]:
+            v = q.BY_NAME[e["variant"]]
+            key = fr._key_of(ctx, v, e["params"])
+            assert key is not None
+            found = ctx.found[v.name][key]
+            for item in (*found.answer, *found.via):
+                assert q._exempt(item, ctx.private) or item in x.needed, (e["id"], item)
+    # People are named but exempt, under either rule; everything else named is also left out as needed.
+    named = {i for i in fr.banned_by(excluded) if not q._exempt(i, ctx.private)}
+    assert named < fr.banned_by(excluded, needed=True)
+
+
+def test_an_old_answer_or_in_between_item_is_never_a_fresh_anchor(
+    ctx: fr.Context, excluded: list[fr.Excluded]
+) -> None:
+    """The review's case: a fresh question anchored on the in-between item of an old chain, whose answer
+    is the old answer. Under the fresh rule no eligible anchor names or needs such an item."""
+    needed = fr.banned_by(excluded, needed=True)
+    named = fr.banned_by(excluded)
+    only_needed = needed - named
+    assert only_needed  # the old questions needed items they did not name
+    for picks in fr.pool(ctx, needed).by_cell.values():
+        for v, k in picks:
+            e = ctx.found[v.name][k]
+            assert not (q._named(v, k, e) | q._needs(v, k, e)) & needed, (v.name, k)
+
+
+def test_the_fresh_exclusions_are_the_run_scripts_array() -> None:
+    """``run-relate-bench.sh`` keeps ``FRESH_EXCLUDE=( ... )``, one path per line (arm X's script reads
+    it); the module's constant, which the preflight checks a draw against, is the same list."""
+    text = (ROOT / "bench/relate-repo/run-relate-bench.sh").read_text(encoding="utf-8")
+    body = text.split("\nFRESH_EXCLUDE=(\n", 1)[1].split("\n)\n", 1)[0]
+    assert tuple(line.strip() for line in body.splitlines()) == fr.FRESH_EXCLUDE
+    assert fr.FRESH_EXCLUDE[:2] == tuple(p.as_posix() for p in fr.OLD_FILES)
+    assert all((ROOT / p).is_file() for p in fr.FRESH_EXCLUDE)
+
+
 # The fresh test draw --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("seed", ["cap 1", "cap 2", "cap 3"])
+def test_no_cell_gives_more_than_half_its_pool_so_no_question_is_forced(
+    ctx: fr.Context, excluded: list[fr.Excluded], seed: str
+) -> None:
+    found = fr.pool(ctx, fr.banned_by(excluded, needed=True))
+    d = fr.fresh_test(ctx, excluded, seed=seed)
+    assert d.questions
+    for cell, n in d.tally.got().items():
+        assert n <= found.count(cell) // 2, (fr.cell_name(cell), n, found.count(cell))
+    # A cell asked for more than half its pool runs short, and says so.
+    for cell, asked, own, short in d.tally.short_cells():
+        assert own <= found.count(cell) // 2
+        assert short == asked - own
+
+
+def test_the_cap_holds_when_a_class_fills_from_its_other_cells(ctx: fr.Context) -> None:
+    found = fr.pool(ctx, [])
+    cells = [c for c in sorted(found.by_cell, key=fr.cell_order) if fr.cell_class(c) == "fact-1"]
+    big = max(cells, key=found.count)
+    # Ask one cell for its whole pool: it gives half, and the class fill takes the rest only within half
+    # of each other cell.
+    d = fr.fresh_test(ctx, [], seed="cap fill", mix={big: found.count(big)})
+    assert d.tally.drawn[big] <= found.count(big) // 2
+    for cell, n in d.tally.got().items():
+        assert n <= found.count(cell) // 2, fr.cell_name(cell)
+    assert d.tally.total[1] <= sum(found.count(c) // 2 for c in cells)
 
 
 def test_the_fresh_mix_is_the_old_test_files_mix() -> None:
@@ -244,7 +321,10 @@ def test_a_short_cell_fills_from_its_class_and_the_shortfall_is_counted(ctx: fr.
         if fr.cell_class(c) == "fact-1" and 0 < found.count(c) < plan.room["fact-1"] - 1
     )
     ask = found.count(cell) + 1
-    d = fr.fresh_test(ctx, [], seed="tiny fill", mix={cell: ask})
+    # Uncapped: the tiny world's cells are too thin for the fresh test's cap to leave a fill any room
+    # (the cap's own tests are below); the fill and its counts are the same code either way.
+    questions, tally = fr.draw_cells(ctx, {cell: ask}, seed="tiny fill", banned=(), id_prefix=fr.FRESH_PREFIX)
+    d = fr.Draw("fresh-test", "tiny fill", None, (), fr.FRESH_PREFIX, questions, tally)
     assert d.tally.drawn[cell] <= found.count(cell)
     assert sum(d.tally.filled.values()) >= 1
     assert all(fr.cell_class(c) == "fact-1" for c in d.tally.filled)
