@@ -60,7 +60,7 @@ import numpy as np
 import relate
 
 from . import brief as briefing
-from . import connect, query
+from . import brief_args, connect, query
 from .connect import BASE_COST, DEFAULT_BASE, Entry, RegionGraph
 from .schema import vector_index, vector_property
 
@@ -1516,7 +1516,13 @@ class TiledBriefs:
             allowed_types=m.allowed_types,
             labels=m.label_order,
             ends=m.ends,
+            field_names=self.field_names(),
         )
+
+    def field_names(self) -> dict[str, tuple[str, ...]]:
+        """The fields the scope shows of each label the set holds, as the walker gives its Briefer, so a
+        question that names one beside a quoted value ('the "relate" line') reads the same here."""
+        return {label: tuple(self.scope.visible_props(label)) for label in self.m.label_order}
 
     def refresh(self, view: LifeView | None, fenced: Collection[str] | None = None) -> None:
         """Serve under a newer ``view`` (the log's head moved, an expiry passed) and ``fenced``, without
@@ -1556,18 +1562,20 @@ class TiledBriefs:
         types: Sequence[str] | None = None,
         history: bool = False,
         announce: bool = False,
+        told: brief_args.Reading | None = None,
     ) -> briefing.Brief:
         """As ``Edgewise.brief`` computes its text: the same plan, the same shapes, the same lines. With
         ``history`` the question is asked of the history set (outdated members included), when the set
         has one (``tiles_life``); a set without one refuses. ``announce`` leads the brief with the lens
-        line, for the first result of a question under a lens (spec 10.3)."""
+        line, for the first result of a question under a lens (spec 10.3). ``told`` is the walker's
+        reading of the call's arguments (``brief_args``), passed on to the engine as the walker passes it."""
         self._withdrawn_since()
         if self._refused is not None:
             raise self._refused
         if history:
             h = self._history()
             if h is not self:
-                b = h.brief(question, keys=keys, types=types, announce=announce)
+                b = h.brief(question, keys=keys, types=types, announce=announce, told=told)
                 self.last = h.last
                 return b
         wanted: list[str] = []
@@ -1587,7 +1595,8 @@ class TiledBriefs:
             types=wanted,
             fields=self.fields,
             search=self._search,
-            **({"announce": announce} if self.briefer.life is not None else {}),
+            announce=announce and self.briefer.life is not None,
+            told=told,
         )
         q = self.last
         q.ms = (time.perf_counter() - t0) * 1000

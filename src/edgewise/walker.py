@@ -88,7 +88,7 @@ import relate
 from ratchet_core import WorkloadIdentity
 
 from . import brief as briefing
-from . import connect, provenance, query, shortest
+from . import brief_args, connect, provenance, query, shortest
 from . import trace as tracing
 from .agent_text import derive, text_digest
 from .budgets import OVER_BUDGET, BudgetGuard, OverBudget
@@ -1777,25 +1777,29 @@ class Edgewise:
         types: Sequence[str] | None,
         history: bool = False,
     ) -> BriefResult:
-        _check_text(question, "Give the question.")
-        if len(question) > MAX_TEXT_CHARS:
+        # Every argument is read leniently (``brief_args``): a guess is used for what it can mean, and
+        # what means nothing is left out and told in one line at the end of the brief. Gate (a call that
+        # succeeded before gives the same bytes): an argument that was valid reads exactly as before and
+        # adds no line, so only a call the old checks refused can read differently.
+        args = brief_args.read(question, keys, types, history, allowed=sorted(self.scope.all_types))
+        if args.question is None:
+            raise EdgewiseError(brief_args.NO_QUESTION)
+        if len(args.question) > MAX_TEXT_CHARS:
             raise EdgewiseError(f"The question is too long; keep it under {MAX_TEXT_CHARS} characters.")
-        if keys is not None and (isinstance(keys, str) or not isinstance(keys, Sequence)):
-            raise EdgewiseError("keys must be a list of item keys.")
-        history = _history(history)
-        wanted = sorted(self._types(types)) if types else []
+        history = args.history
         search: Callable[[str], str | briefing.Hit | None] = self._top_hit
         if self._lv is not None:
             search = partial(self._life_top_hit, history=history)
         rec = self._rec
         rec.stage("engine")
         b = self._briefer_for(history).brief(
-            question,
-            keys=[k for k in keys or [] if isinstance(k, str)],
-            types=wanted,
+            args.question,
+            keys=list(args.keys),
+            types=sorted(set(args.types)),
             fields=self._field_values,
             search=search,
             announce=not s.announced,
+            told=args,
         )
         rec.stage("fields")
         mark = self._mark(s)
@@ -1909,6 +1913,7 @@ class Edgewise:
                 t: (frozenset(spec.from_), frozenset(spec.to))
                 for t, spec in self.store.schema.relationships.items()
             },
+            field_names=self._field_names(),
             history=history,
             date_format=self._date_format,
             skipped_line=self._skipped_line,
@@ -1917,6 +1922,15 @@ class Edgewise:
             max_fanout=s.get_int("shortcuts.max_fanout"),
             max_steps=s.get_int("shortcuts.max_steps"),
         )
+
+    def _field_names(self) -> dict[str, tuple[str, ...]]:
+        """The fields the scope shows of each label it lets the brief name, for a question that names one
+        beside a quoted value ('the "relate" line')."""
+        return {
+            label: self.scope.visible_props(label)
+            for label in self.store.schema.labels
+            if label in self.scope.labels
+        }
 
     def _region_graph(self) -> connect.RegionGraph:
         """The region's plain graph and its members' titles, read once per set of members."""
@@ -1942,6 +1956,7 @@ class Edgewise:
                 t: (frozenset(spec.from_), frozenset(spec.to))
                 for t, spec in self.store.schema.relationships.items()
             },
+            field_names=self._field_names(),
         )
 
     def region_links(self) -> list[tuple[str, str, str]]:
@@ -2345,7 +2360,7 @@ def _check_text(text: str, empty: str) -> None:
 
 def _jsonable_list(items: Sequence[str] | None) -> Any:
     """Arguments go into Ratchet's audit hash, so they must be JSON; anything odd is passed through
-    as text and refused later by the walker's own checks."""
+    as text and read later by the tool's own checks (refused, or for ``brief`` left out and told)."""
     if items is None:
         return None
     if isinstance(items, str) or not isinstance(items, Sequence):
@@ -2370,12 +2385,14 @@ def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
 
 def _cited(s: Session, cited: object) -> str:
     """The returned id a cite names: the id as written, or the one returned id whose key (the part
-    after the first colon) the cite is. Anything else gets the one refusal, so it says nothing about
-    whether a node is missing, hidden or just not returned yet."""
+    after the first colon) the cite is, or is as a brief writes it (``#326``, ``briefing.written``).
+    Anything else gets the one refusal, so it says nothing about whether a node is missing, hidden or just
+    not returned yet."""
     if isinstance(cited, str):
         if cited in s.seen:
             return cited
-        keyed = sorted(i for i in s.seen if i.partition(":")[2] == cited)
+        key = briefing.unwritten(cited)
+        keyed = sorted(i for i in s.seen if i.partition(":")[2] == key)
         if len(keyed) == 1:
             return keyed[0]
         if keyed:

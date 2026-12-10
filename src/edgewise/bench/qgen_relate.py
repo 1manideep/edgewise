@@ -55,9 +55,10 @@ Kind = Literal["fact", "none", "hidden", "boundary"]
 Key = tuple[str, str | None]  # anchor, target
 
 
-def seed_text(which: str, seed: int = DEFAULT_SEED) -> str:
-    """The seed string of a set's draw: each set has its own."""
-    return f"{SEED_BASE} {which} {seed}"
+def seed_text(which: str, seed: int | str = DEFAULT_SEED) -> str:
+    """The seed string of a set's draw. A number gives each set its own string, as the dev and test files
+    were drawn; a string is the seed string itself (the extra dev and fresh test draws)."""
+    return seed if isinstance(seed, str) else f"{SEED_BASE} {which} {seed}"
 
 
 # The statements -----------------------------------------------------------------------------------------
@@ -919,19 +920,9 @@ def _scarce(
     return out
 
 
-def make_set(
-    which: str,
-    found: Mapping[str, Mapping[Key, Found]],
-    show: Display,
-    private: frozenset[str],
-    *,
-    seed: int = DEFAULT_SEED,
-    banned: Iterable[str] = (),
-    plan: Mapping[str, tuple[int, int]] = PLAN,
-    size: int | None = None,
-) -> list[Generated]:
-    rng = random.Random(seed_text(which, seed))  # noqa: S311 - a seeded draw of questions, not security
-    reserved = frozenset(
+def reserved_items(found: Mapping[str, Mapping[Key, Found]], private: frozenset[str]) -> frozenset[str]:
+    """The public items hidden and boundary questions name or need: no fact or none question may use one."""
+    return frozenset(
         i
         for v in VARIANTS
         if v.kind in ("hidden", "boundary")
@@ -939,7 +930,27 @@ def make_set(
         for i in _needs(v, k, e)
         if not _exempt(i, private)
     )
-    boundary = frozenset(k[0] for v in VARIANTS if v.kind == "boundary" for k in found.get(v.name, {}))
+
+
+def boundary_anchors(found: Mapping[str, Mapping[Key, Found]]) -> frozenset[str]:
+    """The anchors of boundary questions: no hidden question may name one."""
+    return frozenset(k[0] for v in VARIANTS if v.kind == "boundary" for k in found.get(v.name, {}))
+
+
+def make_set(
+    which: str,
+    found: Mapping[str, Mapping[Key, Found]],
+    show: Display,
+    private: frozenset[str],
+    *,
+    seed: int | str = DEFAULT_SEED,
+    banned: Iterable[str] = (),
+    plan: Mapping[str, tuple[int, int]] = PLAN,
+    size: int | None = None,
+) -> list[Generated]:
+    rng = random.Random(seed_text(which, seed))  # noqa: S311 - a seeded draw of questions, not security
+    reserved = reserved_items(found, private)
+    boundary = boundary_anchors(found)
     draw = _Draw(rng=rng, taken=set(), banned=set(banned), reserved=reserved, boundary=boundary, show=show)
     column = SETS.index(which)
     scarce = _scarce(found, private, plan, reserved)
@@ -1004,7 +1015,7 @@ def generated_at() -> str:
     return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def render(which: str, questions: Sequence[Generated], digest: str, *, seed: int, at: str) -> str:
+def render(which: str, questions: Sequence[Generated], digest: str, *, seed: int | str, at: str) -> str:
     used = sorted({q.variant for q in questions})
     lines = [
         "# GENERATED QUESTIONS. Not written by hand: do not edit, regenerate.",

@@ -186,6 +186,11 @@ SOURCE_DATE_EPOCH=1796857200 edgewise bench questions-relate --set both --out be
 `--check-only` compares the two programs on every variant, prints the eligible anchors per variant, and
 writes nothing.
 
+The same command draws more sets from what these two files leave, with the same variants and the same
+check: three extra dev sets in `extra-dev/`, and the fresh test set of `PREREGISTRATION-2.md`, whose seed
+is the SHA-256 of the code freeze commit. `--plan-only` gives the counts a fresh draw would get, and draws
+nothing. The commands are in `RUNNING.md`, under "The fresh test set".
+
 ## How to run
 
 The world and Relate must be in place first:

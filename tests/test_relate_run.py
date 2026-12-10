@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,8 +19,9 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from edgewise.bench import qgen_relate_fresh as fr
 from edgewise.bench import relate_costs as rc
-from edgewise.bench.commands_relate_run import Check, run_preflight
+from edgewise.bench.commands_relate_run import Check, check_preregistration, package_versions, run_preflight
 from edgewise.bench.runner_v2 import sha256_file
 from edgewise.cli import app
 from tests.test_bench_relate_repo import ADVISORY, placeholder, public_item, world_for, write_questions
@@ -33,7 +35,8 @@ PREREG = Path("bench/PREREGISTRATION-relate-repo.md")
 
 @pytest.fixture(scope="module")
 def tiny(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
-    return _tiny_world.__wrapped__(tmp_path_factory)  # type: ignore[attr-defined]
+    made: tuple[Path, Path] = _tiny_world.__wrapped__(tmp_path_factory)  # type: ignore[attr-defined]
+    return made
 
 
 # The estimate ---------------------------------------------------------------------------------------------
@@ -506,7 +509,8 @@ def test_a_missing_key_is_refused_and_a_key_in_an_env_file_is_found(
 
 
 def test_no_check_ever_echoes_the_key(repo: dict[str, Any], tmp_path: Path) -> None:
-    for kw in ({}, {"environ": {}}):
+    options: list[dict[str, Any]] = [{}, {"environ": {}}]
+    for kw in options:
         for c in preflight(repo, **kw):
             assert FAKE_KEY not in c.name + c.detail
     env = tmp_path / "keys.env"
@@ -726,3 +730,448 @@ def test_the_script_is_executable_and_free_of_dashes_in_prose() -> None:
     assert os.access(SCRIPT, os.X_OK)
     text = SCRIPT.read_text(encoding="utf-8")
     assert "—" not in text
+
+
+# The fresh test set: the table by class, the preflight and the stages ------------------------------------
+
+
+def _classed(set_dir: Path, tmp_path: Path) -> Path:
+    """Point the set's manifest at a source file that gives ph-1..4 a class each, with its true SHA-256:
+    ph-1 a fact at 1 hop, ph-2 hidden, ph-3 a superlative that names no item, ph-4 a fact at 2 hops."""
+    rows = {
+        "ph-1": ('"fact"', 1, '["generated"]'),
+        "ph-2": ('"hidden"', 1, '["generated"]'),
+        "ph-3": ('"fact"', 1, '["generated", "names-no-item", "superlative"]'),
+        "ph-4": ('"fact"', 2, '["generated"]'),
+    }
+    lines = ['set = "test"', ""]
+    for qid, (kind, hops, tags) in rows.items():
+        lines += ["[[question]]", f'id = "{qid}"', f"kind = {kind}", f"hops = {hops}", f"tags = {tags}", ""]
+    source = tmp_path / "classed.toml"
+    source.write_text("\n".join(lines), encoding="utf-8")
+    manifest = json.loads((set_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest["questions"][0]["source"] = str(source)
+    manifest["questions"][0]["source_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+    (set_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return source
+
+
+def test_the_table_by_class_counts_each_arms_correct_answers_per_class(
+    finished: Path, tmp_path: Path
+) -> None:
+    source = _classed(finished, tmp_path)
+    # P has ph-1..3 right in both runs; E has ph-1..2 in run 1 and ph-1..3 in run 2.
+    text = rc.by_class(finished)
+    lines = text.splitlines()
+    assert lines[0] == "| Class | Edgewise brief in the prompt | Edgewise brief tool |"
+    assert lines[2:7] == [
+        "| Names no item: superlative | 1, 1 of 1 (median 1) | 0, 1 of 1 (median 0.5) |",
+        "| Fact, 1 hop | 1, 1 of 1 (median 1) | 1, 1 of 1 (median 1) |",
+        "| Fact, 2 hops | 0, 0 of 1 (median 0) | 0, 0 of 1 (median 0) |",
+        "| Hidden | 1, 1 of 1 (median 1) | 1, 1 of 1 (median 1) |",
+        "| All | 3, 3 of 4 (median 3) | 2, 3 of 4 (median 2.5) |",
+    ]
+    # Classes with no question have no row.
+    assert "None" not in text
+    assert "Boundary" not in text
+    result = CliRunner().invoke(app, ["bench", "relate-by-class", str(finished)])
+    assert result.exit_code == 0, result.output
+    assert result.output == text
+    # A source changed since the run is not trusted: no table.
+    source.write_text(source.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing or changed"):
+        rc.by_class(finished)
+    result = CliRunner().invoke(app, ["bench", "relate-by-class", str(finished)])
+    assert result.exit_code == 1
+
+
+def test_the_class_labels_are_plain_words() -> None:
+    assert rc.class_label("fact-1") == "Fact, 1 hop"
+    assert rc.class_label("fact-3") == "Fact, 3 hops"
+    assert rc.class_label("nn-title") == "Names no item: title word"
+    assert rc.class_label("boundary") == "Boundary"
+
+
+# The five exclusions as a draw's header records them, with stand-in SHA-256s the test pre-registration's
+# table repeats.
+FRESH_ROWS = tuple((p, hashlib.sha256(p.encode()).hexdigest()) for p in fr.FRESH_EXCLUDE)
+APPROVED_FRESH = "APPROVED for the run on 2026-12-10 at 09:05Z, by the lead."
+
+
+def _fresh_header(
+    monkeypatch: pytest.MonkeyPatch,
+    commit: str,
+    problems: Sequence[str] = (),
+    excluded: Sequence[tuple[str, str]] = FRESH_ROWS,
+) -> None:
+    """Stand in for the draw's own check (``qgen_relate_fresh``'s tests cover it): the fresh file is
+    the draw of ``commit``, leaving out ``excluded``, unless ``problems`` says otherwise."""
+    header = fr.Header(
+        "fresh-test", "gen-fresh", commit, fr.commit_seed(commit), "2026-12-10T09:00:00Z", tuple(excluded)
+    )
+    monkeypatch.setattr(fr, "read_header", lambda text: header)
+    monkeypatch.setattr(fr, "load", lambda store: None)
+    monkeypatch.setattr(fr, "verify", lambda path, ctx, repo: list(problems))
+
+
+def _head(repo: Path) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def fresh(r: dict[str, Any], **kw: Any) -> list[Check]:
+    return preflight(r, "fresh", dev=r["top"] / "no-dev.toml", **kw)
+
+
+def fresh_ready(
+    r: dict[str, Any],
+    *,
+    freeze: str | None = None,
+    rows: Sequence[tuple[str, str]] = FRESH_ROWS,
+    status: str = APPROVED_FRESH,
+) -> str:
+    """Take HEAD as the freeze commit, then commit the pre-registration as the lead fills it at the draw:
+    the status, the freeze commit (``freeze`` records another) and the table of the five exclusions.
+    Returns the freeze commit."""
+    top = r["top"]
+    commit = _head(top)
+    text = prereg_text(status, r["rels"]) + f"\n- **Freeze commit:** `{freeze or commit}`\n\n"
+    text += "| File | SHA-256 |\n|---|---|\n" + "".join(f"| `{p}` | `{sha}` |\n" for p, sha in rows)
+    (top / PREREG).write_text(text, encoding="utf-8")
+    git(top, "commit", "-q", "-am", "record the freeze")
+    return commit
+
+
+def detail(checks: Sequence[Check], name: str) -> str:
+    return next(c.detail for c in checks if c.name == name)
+
+
+def test_a_ready_fresh_run_passes_every_check(repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    _fresh_header(monkeypatch, fresh_ready(repo))
+    checks = fresh(repo)
+    only_relate_may_fail(checks)
+    names = [c.name for c in checks]
+    for name in (
+        "store",
+        "fresh test questions",
+        "fresh draw",
+        "freeze commit recorded",
+        "fresh exclusions",
+        "code frozen",
+        "no untracked code",
+        "pre-registration committed",
+        "pre-registration approved",
+        "SHA-256 of fresh test file",
+        "clean tree",
+        "ANTHROPIC_API_KEY",
+    ):
+        assert name in names, name
+    # The fresh run asks its test file alone: no dev file is needed.
+    assert not any(n.startswith("dev") or "dev file" in n for n in names)
+
+
+def test_a_fresh_run_refuses_code_changed_since_the_freeze(
+    repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    top = repo["top"]
+    freeze = _head(top)
+    _fresh_header(monkeypatch, freeze)
+    # After the freeze, the fresh file and the pre-registration may change (the draw and its record).
+    repo["test"].write_text(repo["test"].read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    fresh_ready(repo, freeze=freeze)
+    only_relate_may_fail(fresh(repo))
+    assert "nothing but bench/" in detail(fresh(repo), "code frozen")
+    # Anything else is refused, code or not: here a note, a run script and the world manifest.
+    for path in ("bench/notes.md", "bench/relate-repo/run-relate-bench.sh", "data/relate-repo/manifest.json"):
+        (top / path).parent.mkdir(parents=True, exist_ok=True)
+        (top / path).write_text("x\n", encoding="utf-8")
+        git(top, "add", "-A")
+        git(top, "commit", "-q", "-m", path)
+        checks = fresh(repo)
+        assert failed(checks) - {"Relate for arm R"} == {"code frozen"}, path
+        assert path in detail(checks, "code frozen")
+        git(top, "reset", "-q", "--hard", "HEAD~1")
+    # So is code.
+    (top / "src").mkdir()
+    (top / "src" / "brief.py").write_text("x = 1\n", encoding="utf-8")
+    git(top, "add", "-A")
+    git(top, "commit", "-q", "-m", "code")
+    checks = fresh(repo)
+    assert failed(checks) - {"Relate for arm R"} == {"code frozen"}
+    assert "1 file(s) besides" in detail(checks, "code frozen")
+    assert "src/brief.py" in detail(checks, "code frozen")
+    # A freeze commit that is not in the history checked out is refused.
+    _fresh_header(monkeypatch, "f" * 40)
+    checks = fresh(repo)
+    assert "not an ancestor of HEAD" in detail(checks, "code frozen")
+
+
+def test_a_fresh_run_refuses_an_untracked_file_under_the_frozen_paths(
+    repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``PYTHONPATH=src`` imports an untracked module (a ``sitecustomize.py`` runs at start), so one
+    under ``src`` or ``scopes`` is refused even though the tree is clean; bytecode caches are not."""
+    top = repo["top"]
+    _fresh_header(monkeypatch, fresh_ready(repo))
+    (top / "src" / "pkg" / "__pycache__").mkdir(parents=True)
+    (top / "src" / "pkg" / "__pycache__" / "mod.cpython-312.pyc").write_bytes(b"\0")
+    only_relate_may_fail(fresh(repo))
+    for path in ("src/sitecustomize.py", "scopes/relate/extra.toml", "pyproject.toml"):
+        (top / path).parent.mkdir(parents=True, exist_ok=True)
+        (top / path).write_text("x = 1\n", encoding="utf-8")
+        checks = fresh(repo)
+        assert failed(checks) - {"Relate for arm R"} == {"no untracked code"}, path
+        assert path in detail(checks, "no untracked code")
+        (top / path).unlink()
+    # An ignored one too.
+    (top / ".gitignore").write_text("*.local.py\n", encoding="utf-8")
+    git(top, "add", ".gitignore")
+    git(top, "commit", "-q", "-m", "ignore")
+    (top / "src" / "x.local.py").write_text("x = 1\n", encoding="utf-8")
+    checks = fresh(repo)
+    assert "no untracked code" in failed(checks)
+    assert "src/x.local.py" in detail(checks, "no untracked code")
+
+
+def test_a_fresh_run_refuses_a_draw_from_another_commit_than_the_recorded_freeze(
+    repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    top = repo["top"]
+    first = _head(top)
+    (top / "bench" / "other.md").write_text("x\n", encoding="utf-8")
+    git(top, "add", "-A")
+    git(top, "commit", "-q", "-m", "a later candidate commit")
+    later = _head(top)
+    # The pre-registration records the first commit; a draw from the later one is refused.
+    fresh_ready(repo, freeze=first)
+    _fresh_header(monkeypatch, later)
+    checks = fresh(repo)
+    assert failed(checks) - {"Relate for arm R"} == {"freeze commit recorded"}
+    assert f"the draw's commit {later[:12]} is not the freeze commit" in detail(
+        checks, "freeze commit recorded"
+    )
+    # A pre-registration that records no freeze commit is refused too.
+    (top / PREREG).write_text(prereg_text(APPROVED_FRESH, repo["rels"]), encoding="utf-8")
+    git(top, "commit", "-q", "-am", "no freeze line")
+    checks = fresh(repo)
+    assert "freeze commit recorded" in failed(checks)
+    assert "records no freeze commit" in detail(checks, "freeze commit recorded")
+
+
+@pytest.mark.parametrize(
+    ("excluded", "rows", "says"),
+    [
+        (FRESH_ROWS[:2], FRESH_ROWS, "not the 5 files"),
+        (FRESH_ROWS[::-1], FRESH_ROWS, "not the 5 files"),
+        ((), FRESH_ROWS, "not the 5 files"),
+        (FRESH_ROWS, (*FRESH_ROWS[:4], (FRESH_ROWS[4][0], "0" * 64)), "another SHA-256, or none"),
+        (FRESH_ROWS, FRESH_ROWS[:4], "another SHA-256, or none"),
+    ],
+)
+def test_a_fresh_run_refuses_a_draw_without_exactly_the_five_recorded_exclusions(
+    repo: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    excluded: Sequence[tuple[str, str]],
+    rows: Sequence[tuple[str, str]],
+    says: str,
+) -> None:
+    _fresh_header(monkeypatch, fresh_ready(repo, rows=rows), excluded=excluded)
+    checks = fresh(repo)
+    assert failed(checks) - {"Relate for arm R"} == {"fresh exclusions"}
+    assert says in detail(checks, "fresh exclusions")
+
+
+def test_a_fresh_file_that_is_not_its_draw_is_refused(
+    repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The real header reader, on a file with no draw header.
+    checks = fresh(repo)
+    assert "fresh draw" in failed(checks)
+    assert "no '# draw =' line" in next(c.detail for c in checks if c.name == "fresh draw")
+    # The draw's own check finds a difference.
+    _fresh_header(monkeypatch, _head(repo["top"]), ["the draw its header describes gives other bytes"])
+    checks = fresh(repo)
+    assert failed(checks) - {"Relate for arm R"} == {"fresh draw"}
+    assert "other bytes" in next(c.detail for c in checks if c.name == "fresh draw")
+
+
+def test_a_fresh_run_needs_an_approved_preregistration_like_the_counted_one(
+    repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fresh_header(monkeypatch, fresh_ready(repo, status="DRAFT, for Mani's approval."))
+    assert failed(fresh(repo)) - {"Relate for arm R"} == {"pre-registration approved"}
+
+
+@pytest.mark.parametrize(
+    ("status", "approved"),
+    [
+        ("APPROVED for the run on 2026-12-10 at 09:05Z, by the lead.", True),
+        ("APPROVED by Mani on Dec 9 2026.", True),
+        ("APPROVED.", True),
+        ("NOT APPROVED.", False),
+        ("Not approved, and not a draft.", False),
+        ("DRAFT, for Mani's approval.", False),
+        ("APPROVEDX", False),
+        ("approved for the run.", False),
+        ("Pending; APPROVED later.", False),
+    ],
+)
+def test_only_a_status_line_that_starts_approved_passes(
+    repo: dict[str, Any], status: str, approved: bool
+) -> None:
+    (repo["top"] / PREREG).write_text(prereg_text(status, repo["rels"]), encoding="utf-8")
+    checks = check_preregistration(repo["top"], PREREG, {})
+    assert next(c.ok for c in checks if c.name == "pre-registration approved") is approved
+
+
+def test_an_approved_status_with_the_draft_paragraph_left_in_is_refused(repo: dict[str, Any]) -> None:
+    text = prereg_text(APPROVED_FRESH, repo["rels"]) + "\nThis is a draft. It is not approved.\n"
+    (repo["top"] / PREREG).write_text(text, encoding="utf-8")
+    checks = check_preregistration(repo["top"], PREREG, {})
+    assert not next(c.ok for c in checks if c.name == "pre-registration approved")
+    assert "draft paragraph" in detail(checks, "pre-registration approved")
+
+
+def test_the_fresh_preregistration_draft_is_not_approved() -> None:
+    """PREREGISTRATION-2.md stays a draft until the lead approves it at the draw, and its exclusion table
+    is the five files with their SHA-256 now, as the preflight will compare them."""
+    path = ROOT / "bench/relate-repo/PREREGISTRATION-2.md"
+    checks = check_preregistration(ROOT, path, {})
+    assert not next(c.ok for c in checks if c.name == "pre-registration approved")
+    text = path.read_text(encoding="utf-8")
+    assert "- **Freeze commit:** to be recorded here at the draw" in text
+    rows = re.findall(r"^\| `([^`]+)` \| `([0-9a-f]{64})` \|$", text, re.M)
+    assert tuple(p for p, _ in rows) == fr.FRESH_EXCLUDE
+    for p, sha in rows:
+        assert sha256_file(ROOT / p) == sha, p
+
+
+def test_the_preflight_prints_the_installed_package_versions(repo: dict[str, Any]) -> None:
+    line = detail(preflight(repo, "dry"), "python environment")
+    assert package_versions() in line
+    assert "anthropic " in line
+    assert "mcp " in line
+    assert package_versions(["no-such-package-here"]) == "no-such-package-here not installed"
+
+
+FRESH_EXCLUDES = (
+    "--exclude bench/relate-repo/questions-test.toml --exclude bench/relate-repo/questions-dev.toml "
+    "--exclude bench/relate-repo/extra-dev/questions-extra-dev-2.toml "
+    "--exclude bench/relate-repo/extra-dev/questions-extra-dev-3.toml "
+    "--exclude bench/relate-repo/extra-dev/questions-extra-dev-4.toml"
+)
+
+
+def test_the_fresh_stages_are_listed_and_their_options_checked(stub: dict[str, Any]) -> None:
+    done = script(stub, "--help")
+    for word in ("fresh-plan", "fresh-draw", "fresh-dry", "fresh-run", "fresh-score", "--commit"):
+        assert word in done.stdout
+    assert "--commit is for the fresh-draw stage" in script(stub, "dry", "--commit", "HEAD").stderr
+    assert "1 run per arm" in script(stub, "fresh-run", "--runs", "3").stderr
+    assert "needs --commit" in script(stub, "fresh-draw").stderr
+    assert calls(stub) == []
+
+
+def test_fresh_plan_and_draw_pass_the_five_exclusions(stub: dict[str, Any], tmp_path: Path) -> None:
+    stub["env"]["RELATE_BENCH_FRESH"] = str(tmp_path / "fresh.toml")
+    assert script(stub, "fresh-plan").returncode == 0
+    (plan,) = calls(stub)
+    assert f"bench questions-relate --plan-only {FRESH_EXCLUDES}" in plan
+    stub["log"].unlink()
+    done = script(stub, "fresh-draw", "--commit", "abc123")
+    assert done.returncode == 0, done.stderr
+    draw, verify = (c for c in calls(stub) if "questions-relate" in c)
+    assert f"--set fresh --seed-from-commit abc123 {FRESH_EXCLUDES} --out {tmp_path / 'fresh.toml'}" in draw
+    assert f"--verify {tmp_path / 'fresh.toml'}" in verify
+    assert "Record these two lines in bench/relate-repo/PREREGISTRATION-2.md" in done.stdout
+    # The freeze commit line the preflight compares the draw's header with (the stub's rev is no commit,
+    # so it is printed as given).
+    assert "- **Freeze commit:** `abc123`" in done.stdout
+    # A draw never overwrites the file.
+    (tmp_path / "fresh.toml").write_text("x", encoding="utf-8")
+    stub["log"].unlink()
+    done = script(stub, "fresh-draw", "--commit", "abc123")
+    assert done.returncode == 1
+    assert "exists" in done.stderr
+    assert calls(stub) == []
+
+
+def test_fresh_dry_prints_pass_and_counts_only_and_removes_its_scratch(
+    stub: dict[str, Any], tmp_path: Path
+) -> None:
+    (tmp_path / "fresh.toml").write_text("# 2 questions of the 60 asked\n", encoding="utf-8")
+    (tmp_path / "tmp").mkdir()
+    stub["env"] |= {"RELATE_BENCH_FRESH": str(tmp_path / "fresh.toml"), "TMPDIR": str(tmp_path / "tmp")}
+    done = script(stub, "fresh-dry", "--date", "2026-12-10")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "fresh dry stage: pass" in done.stdout
+    # What the steps print (here the stub's HEADLINE and COST) stays in the scratch logs, unprinted.
+    assert "HEADLINE" not in done.stdout + done.stderr
+    assert "COST" not in done.stdout + done.stderr
+    assert "    2 questions of the 60 asked" in done.stdout
+    assert list((tmp_path / "tmp").iterdir()) == []
+    log = calls(stub)
+    (run,) = [c for c in log if "run-v2" in c]
+    assert "--dry-run" in run
+    assert "--counted" not in run
+    assert f"--out {tmp_path / 'tmp'}/relate-fresh-dry." in run
+    for command in ("relate-preflight --for dry", "score-v2", "check-v2", "report-v2", "relate-by-class"):
+        assert any(f"bench {command}" in c for c in log), command
+
+
+def test_fresh_dry_draws_a_throwaway_set_when_there_is_no_fresh_file(
+    stub: dict[str, Any], tmp_path: Path
+) -> None:
+    (tmp_path / "tmp").mkdir()
+    stub["env"] |= {"RELATE_BENCH_FRESH": str(tmp_path / "none.toml"), "TMPDIR": str(tmp_path / "tmp")}
+    done = script(stub, "fresh-dry")
+    # The stub writes no file, so the stage stops there, and still removes its scratch folder.
+    assert done.returncode == 1
+    assert "FAIL (no question file)" in done.stdout
+    (draw,) = [c for c in calls(stub) if "questions-relate" in c]
+    assert "--set fresh --seed" in draw
+    assert FRESH_EXCLUDES in draw
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_fresh_run_stops_at_the_estimate_then_runs_counted_with_yes(
+    stub: dict[str, Any], tmp_path: Path
+) -> None:
+    stub["env"]["RELATE_BENCH_FRESH"] = str(tmp_path / "fresh.toml")
+    done = script(stub, "fresh-run", "--date", "2026-12-10")
+    assert done.returncode == 2
+    assert "Nothing has been spent" in done.stderr
+    log = calls(stub)
+    (pre,) = [c for c in log if "relate-preflight" in c]
+    assert (
+        f"--for fresh --test {tmp_path / 'fresh.toml'} --prereg bench/relate-repo/PREREGISTRATION-2.md" in pre
+    )
+    (est,) = [c for c in log if "relate-estimate" in c]
+    assert "--stage counted" in est
+    assert not any("run-v2" in c for c in log)
+    stub["log"].unlink()
+    done = script(stub, "fresh-run", "--date", "2026-12-10", "--yes")
+    assert done.returncode == 0, done.stderr
+    (run,) = [c for c in calls(stub) if "run-v2" in c]
+    for part in (
+        "--set relate-repo-fresh-2026-12-10",
+        f"--out {tmp_path / 'results'}",
+        f"--questions {tmp_path / 'fresh.toml'}",
+        "--arms P,E,R",
+        "--runs 1",
+        "--model claude-sonnet-5-5",
+        "--effort medium",
+        "--counted",
+    ):
+        assert part in run, part
+    stub["log"].unlink()
+    (tmp_path / "results" / "relate-repo-fresh-2026-12-10" / "manifest.json").write_text(
+        "{}", encoding="utf-8"
+    )
+    done = script(stub, "fresh-score", "--date", "2026-12-10")
+    assert done.returncode == 0, done.stderr
+    log = calls(stub)
+    for command in ("score-v2", "check-v2", "report-v2", "relate-headline", "relate-cost", "relate-by-class"):
+        assert any(f"bench {command}" in c for c in log), command
+    assert (tmp_path / "results" / "relate-repo-fresh-2026-12-10" / "by-class.md").is_file()

@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, NoReturn
@@ -26,10 +26,21 @@ DEV = Path("bench/relate-repo/questions-dev.toml")
 TEST = Path("bench/relate-repo/questions-test.toml")
 ROLE = "contributor"
 KEY = "ANTHROPIC_API_KEY"
-Level = Literal["dry", "smoke", "counted", "dev", "all"]
-LEVELS = ("dry", "smoke", "counted", "dev", "all")
+Level = Literal["dry", "smoke", "counted", "dev", "all", "test", "fresh"]
+LEVELS = ("dry", "smoke", "counted", "dev", "all", "test", "fresh")  # test: the test file as a pilot (arm X)
+# What a fresh test run needs unchanged since the code freeze commit: the code, the grants, the schema.
+FROZEN_PATHS = ("src", "scopes", "relate-repo.schema.toml", "pyproject.toml", "uv.lock")
 SMOKE_QUESTIONS = 2
 SHA_LINE = re.compile(r"^- `([^`]+)`: SHA-256 `([0-9a-f]{64})`", re.M)
+# An approved status line: "**Status: APPROVED" then a space, comma, period or the closing stars. So
+# "**Status: NOT APPROVED", "**Status: DRAFT ... approval" and "**Status: APPROVEDX" are not approved.
+APPROVED_LINE = re.compile(r"^\*\*Status: APPROVED(?=[ ,.*])")
+DRAFT_LINE = re.compile(r"^This is a draft\b", re.M)
+# The pre-registration's table of the files the fresh test leaves out, and its recorded freeze commit.
+EXCLUDE_ROW = re.compile(r"^\| `([^`]+)` \| `([0-9a-f]{64})` \|$", re.M)
+FREEZE_LINE = re.compile(r"^- \*\*Freeze commit:\*\* (.*)$", re.M)
+# Ignored files the fresh run's code check lets be under the frozen paths: Python's bytecode caches.
+CACHE_FILE = re.compile(r"(^|/)__pycache__/[^/]+\.pyc$")
 
 
 def _fail(message: str) -> NoReturn:
@@ -70,6 +81,20 @@ def _sha256(path: Path) -> str:
     return sha256_file(path)
 
 
+def package_versions(names: Sequence[str] = ("anthropic", "mcp", "typer")) -> str:
+    """The installed versions of the packages the arms call, for the run's record. Read from the
+    installed metadata; not compared with ``uv.lock``."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    out = []
+    for name in names:
+        try:
+            out.append(f"{name} {version(name)}")
+        except PackageNotFoundError:
+            out.append(f"{name} not installed")
+    return ", ".join(out)
+
+
 def key_present(env_file: Path | None, environ: Mapping[str, str]) -> tuple[bool, str]:
     """Whether ANTHROPIC_API_KEY is set in the environment or in ``env_file``. Presence only: the value
     is never returned, printed or logged. The environment wins, as ``load_env_file`` has it."""
@@ -104,16 +129,15 @@ def check_preregistration(repo: Path, prereg: Path, files: Mapping[str, Path]) -
         out.append(Check("pre-registration committed", False, f"{name} {why}: commit it first"))
     text = path.read_text(encoding="utf-8")
     status = next((ln for ln in text.splitlines() if ln.startswith("**Status")), "")
-    approved = "approved" in status.lower() and "draft" not in status.lower()
-    out.append(
-        Check(
-            "pre-registration approved",
-            approved,
-            status.strip("* ")
-            if approved
-            else f"the status is not APPROVED ({status.strip('* ') or 'no status line'})",
+    status_ok, draft_left = APPROVED_LINE.match(status) is not None, DRAFT_LINE.search(text) is not None
+    if not status_ok:
+        why = (
+            f"the status line does not start '**Status: APPROVED' ({status.strip('* ') or 'no status line'})"
         )
-    )
+    else:
+        why = "the status is APPROVED but the draft paragraph ('This is a draft ...') is still there"
+    approved = status_ok and not draft_left
+    out.append(Check("pre-registration approved", approved, status.strip("* ") if approved else why))
     recorded = {m.group(1): m.group(2) for m in SHA_LINE.finditer(text)}
     for label, qpath in files.items():
         rel = _rel(qpath, repo)
@@ -149,17 +173,25 @@ def run_preflight(
     manifest: Path | None = None,
     tools: Path | None = None,
     environ: Mapping[str, str] | None = None,
+    region_export: Path | None = None,
 ) -> list[Check]:
-    """Every check a stage needs, in order. A check that fails is named and does not stop the others."""
+    """Every check a stage needs, in order. A check that fails is named and does not stop the others.
+    With ``region_export``, arm X's file is also checked as X checks it before it starts."""
     from .._version import __version__
     from . import world_relate_repo as relate
     from .arm_relate import DEFAULT_TOOLS, RelateMissingError, locate
 
     environ = os.environ if environ is None else environ
-    need_test = level in ("dry", "counted", "all")
-    need_dev = True
+    need_test = level in ("dry", "counted", "all", "test", "fresh")
+    need_dev = level != "fresh"  # the fresh run asks its test file alone
     paid = level != "dry"
-    out = [Check("python environment", True, f"Python {sys.version.split()[0]}, edgewise {__version__}")]
+    out = [
+        Check(
+            "python environment",
+            True,
+            f"Python {sys.version.split()[0]}, edgewise {__version__}, {package_versions()}",
+        )
+    ]
 
     world = None
     try:
@@ -181,8 +213,11 @@ def run_preflight(
     except (RelateMissingError, OSError) as e:
         out.append(Check("Relate for arm R", False, str(e)))
 
-    files = {"dev": dev, "test": test}
-    wanted = {k: p for k, p in files.items() if (k == "dev" and need_dev) or (k == "test" and need_test)}
+    if region_export is not None:
+        out.append(_region_check(region_export, world))
+
+    files = {"fresh test": test} if level == "fresh" else {"dev": dev, "test": test}
+    wanted = {k: p for k, p in files.items() if (k == "dev" and need_dev) or (k != "dev" and need_test)}
     texts: str | None = None
     ids: dict[str, set[str]] = {}
     for label, qpath in wanted.items():
@@ -215,7 +250,9 @@ def run_preflight(
         both = sorted(ids["dev"] & ids["test"])
         out.append(Check("question ids", False, f"dev and test share ids: {', '.join(both[:5])}"))
 
-    if level in ("counted", "all"):
+    if level == "fresh":
+        out += check_fresh(repo, test, world.store if world is not None else None, prereg)
+    if level in ("counted", "all", "fresh"):
         out += check_preregistration(repo, prereg, files)
         code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
         if code != 0:
@@ -235,6 +272,141 @@ def run_preflight(
     return out
 
 
+def _region_check(path: Path, world: object | None) -> Check:
+    """Arm X's region export, checked against the world as X checks it before it starts."""
+    from .arm_region import RegionExportError, check_export
+    from .world_relate_repo import RelateWorld
+
+    name = "region export for arm X"
+    if not isinstance(world, RelateWorld):
+        return Check(name, False, f"{path} not checked: the store did not load")
+    try:
+        found = check_export(path, world)
+    except (RegionExportError, OSError) as e:
+        return Check(name, False, str(e))
+    return Check(
+        name,
+        True,
+        f"{path} is the {found.region} region: {found.members:,} members, content "
+        f"{found.content_digest[:19]}, file sha256 {found.sha256[:12]}",
+    )
+
+
+def check_fresh(repo: Path, fresh: Path, store: Path | None, prereg: Path) -> list[Check]:
+    """The fresh test file, as its run needs it: exactly the draw its header describes (the seed the
+    SHA-256 of the freeze commit, each excluded file as recorded, the same bytes again), drawn from the
+    freeze commit the pre-registration records and with exactly the five exclusions it lists, and
+    nothing in the repository changed since that commit but the fresh file and the pre-registration."""
+    from ..store import Store
+    from . import qgen_relate_fresh as fr
+
+    if not fresh.is_file():
+        return [Check("fresh draw", False, f"{fresh} does not exist")]
+    if store is None:
+        return [Check("fresh draw", False, f"{fresh} not checked: the store did not load")]
+    try:
+        header = fr.read_header(fresh.read_text(encoding="utf-8"))
+        with Store.open(store, read_only=True) as opened:
+            problems = fr.verify(fresh, fr.load(opened), repo)
+    except (ValueError, OSError, KeyError, tomllib.TOMLDecodeError) as e:
+        return [Check("fresh draw", False, f"{fresh}: {e}")]
+    if header.draw != "fresh-test":
+        problems.append(f"{fresh} is a {header.draw} draw, not the fresh test")
+    if problems:
+        return [Check("fresh draw", False, "; ".join(problems))]
+    commit = header.commit or ""
+    path = prereg if prereg.is_absolute() else repo / prereg
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    return [
+        Check(
+            "fresh draw",
+            True,
+            f"{fresh} is the draw its header describes: seed SHA-256 of {commit[:12]}, "
+            f"{len(header.excluded)} files excluded as recorded",
+        ),
+        _freeze_recorded(commit, text, _rel(path, repo)),
+        _exclusions_recorded(header.excluded, fr.FRESH_EXCLUDE, text, _rel(path, repo)),
+        _code_frozen(repo, commit, allowed={_rel(fresh, repo), _rel(path, repo)}),
+        _nothing_untracked(repo),
+    ]
+
+
+def _freeze_recorded(commit: str, prereg_text: str, name: str) -> Check:
+    """The draw's freeze commit is the one the pre-registration records on its "Freeze commit:" line."""
+    found = FREEZE_LINE.search(prereg_text)
+    recorded = re.fullmatch(r"`?([0-9a-f]{40})`?\.?", found.group(1).strip()) if found else None
+    if recorded is None:
+        return Check("freeze commit recorded", False, f"{name} records no freeze commit (a 40-character id)")
+    if recorded.group(1) != commit:
+        return Check(
+            "freeze commit recorded",
+            False,
+            f"the draw's commit {commit[:12]} is not the freeze commit {name} records "
+            f"({recorded.group(1)[:12]})",
+        )
+    return Check(
+        "freeze commit recorded", True, f"the draw's commit is the one {name} records ({commit[:12]})"
+    )
+
+
+def _exclusions_recorded(
+    excluded: Sequence[tuple[str, str]], wanted: Sequence[str], prereg_text: str, name: str
+) -> Check:
+    """The draw left out exactly ``wanted``, in that order, each with the SHA-256 the pre-registration's
+    table records."""
+    paths = [p for p, _ in excluded]
+    if paths != list(wanted):
+        return Check(
+            "fresh exclusions", False, f"the draw left out {paths}, not the {len(wanted)} files {wanted}"
+        )
+    table = {m.group(1): m.group(2) for m in EXCLUDE_ROW.finditer(prereg_text)}
+    wrong = [p for p, sha in excluded if table.get(p) != sha]
+    if wrong:
+        return Check(
+            "fresh exclusions", False, f"{name} records another SHA-256, or none, for {', '.join(wrong)}"
+        )
+    return Check(
+        "fresh exclusions", True, f"the {len(wanted)} files {name} lists, each with the SHA-256 it records"
+    )
+
+
+def _code_frozen(repo: Path, commit: str, *, allowed: set[str]) -> Check:
+    """Nothing tracked changed between the freeze commit and HEAD but the ``allowed`` files, and the
+    freeze commit is an ancestor of HEAD."""
+    if _git(repo, "merge-base", "--is-ancestor", commit, "HEAD")[0] != 0:
+        return Check("code frozen", False, f"the freeze commit {commit[:12]} is not an ancestor of HEAD")
+    code, changed = _git(repo, "diff", "--name-only", "--no-renames", commit, "HEAD")
+    if code != 0:
+        return Check("code frozen", False, f"git diff against {commit[:12]} failed")
+    others = sorted(set(changed.splitlines()) - allowed)
+    if others:
+        shown = ", ".join(others[:5]) + (f" (and {len(others) - 5} more)" if len(others) > 5 else "")
+        return Check(
+            "code frozen",
+            False,
+            f"{len(others)} file(s) besides {' and '.join(sorted(allowed))} changed since {commit[:12]}: "
+            f"{shown}",
+        )
+    return Check(
+        "code frozen", True, f"nothing but {' and '.join(sorted(allowed))} changed since {commit[:12]}"
+    )
+
+
+def _nothing_untracked(repo: Path) -> Check:
+    """No untracked or ignored file under the frozen paths (``PYTHONPATH=src`` would import one), bytecode
+    caches aside."""
+    code, listed = _git(
+        repo, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", *FROZEN_PATHS
+    )
+    if code != 0:
+        return Check("no untracked code", False, "git status failed")
+    extra = [ln[3:] for ln in listed.splitlines() if ln[:2] in ("??", "!!") and not CACHE_FILE.search(ln[3:])]
+    if extra:
+        shown = ", ".join(extra[:5]) + (f" (and {len(extra) - 5} more)" if len(extra) > 5 else "")
+        return Check("no untracked code", False, f"{len(extra)} untracked or ignored file(s): {shown}")
+    return Check("no untracked code", True, f"no untracked or ignored file under {', '.join(FROZEN_PATHS)}")
+
+
 def question_count(path: Path) -> int:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     entries = data.get("question", [])
@@ -250,12 +422,17 @@ def stage_estimates(
     smoke = rc.estimate(min(SMOKE_QUESTIONS, dev_n), 1, arms, jobs=jobs)
     counted = rc.estimate(test_n, runs, arms, jobs=jobs)
     dev = rc.estimate(dev_n, runs, arms, jobs=jobs)
+    # Arm X is not in the first pre-registration: its run on the test file is a pilot, never counted. On
+    # the fresh test file it is counted, once PREREGISTRATION-2 declares it (run-relate-bench-x.sh checks).
+    test_label = "test file (a pilot, never counted)" if "X" in arms else "counted (test file)"
     chosen = {
         "smoke": [("smoke", smoke)],
-        "counted": [("counted (test file)", counted)],
+        "counted": [(test_label, counted)],
+        "test": [(test_label, counted)],
+        "fresh": [("fresh test file (counted)", counted)],
         "dev": [("dev", dev)],
     }
-    for label, est in chosen.get(stage, [("smoke", smoke), ("counted (test file)", counted), ("dev", dev)]):
+    for label, est in chosen.get(stage, [("smoke", smoke), (test_label, counted), ("dev", dev)]):
         parts.append(rc.render_estimate(est, label))
     if stage == "all":
         total = rc.Estimate(0, runs, jobs, (*smoke.arms, *counted.arms, *dev.arms))
@@ -263,7 +440,7 @@ def stage_estimates(
             f"all three: expected ${total.expected_usd:,.2f}, high ${total.high_usd:,.2f}; "
             f"wall time about {rc.hours(total.wall_seconds)}, high {rc.hours(total.wall_high_seconds)}"
         )
-    parts.append(rc.basis_note())
+    parts.append(rc.basis_note(arms))
     return "\n\n".join(parts)
 
 
@@ -277,8 +454,20 @@ def register(bench_app: typer.Typer) -> None:
         test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
         runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
         jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
-        arms: Annotated[str, typer.Option(help="Arms, comma-separated.")] = "P,E,R",
-        stage: Annotated[str, typer.Option(help="smoke, counted, dev or all.")] = "all",
+        arms: Annotated[
+            str,
+            typer.Option(
+                help="Arms, comma-separated. With X (Relate's MCP server on the role's region export), X "
+                "and R are priced from R's conversations on the relate world."
+            ),
+        ] = "P,E,R",
+        stage: Annotated[
+            str,
+            typer.Option(
+                help="smoke, counted, dev, fresh or all; test is counted's figure, as a pilot; fresh is the "
+                "fresh test file's, counted."
+            ),
+        ] = "all",
         dev_count: Annotated[
             int | None, typer.Option(help="Use this many dev questions instead of counting the file.")
         ] = None,
@@ -301,7 +490,14 @@ def register(bench_app: typer.Typer) -> None:
 
     @bench_app.command("relate-preflight")
     def relate_preflight_command(
-        level: Annotated[str, typer.Option("--for", help="dry, smoke, counted, dev or all.")] = "all",
+        level: Annotated[
+            str,
+            typer.Option(
+                "--for",
+                help="dry, smoke, counted, dev, all, test (the test file as a pilot) or fresh (--test is the "
+                "fresh file).",
+            ),
+        ] = "all",
         dev: Annotated[Path, typer.Option(help="The dev question file.")] = DEV,
         test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
         prereg: Annotated[Path, typer.Option(help="The pre-registration.")] = PREREGISTRATION,
@@ -318,6 +514,10 @@ def register(bench_app: typer.Typer) -> None:
         no_estimate: Annotated[
             bool, typer.Option("--no-estimate", help="Do not print the estimate.")
         ] = False,
+        region_export: Annotated[
+            Path | None,
+            typer.Option(help="Also check arm X's region export, as X checks it before it starts."),
+        ] = None,
     ) -> None:
         """Check everything a stage of the relate bench needs, and name each failure. Calls no model.
 
@@ -335,6 +535,7 @@ def register(bench_app: typer.Typer) -> None:
             store=store,
             manifest=world_manifest,
             tools=relate_tools,
+            region_export=region_export,
         )
         for c in checks:
             typer.echo(f"  {'ok  ' if c.ok else 'FAIL'} {c.name}: {c.detail}")
@@ -342,9 +543,15 @@ def register(bench_app: typer.Typer) -> None:
         if not no_estimate and level != "dry":
             try:
                 typer.echo("")
+                fresh = level == "fresh"
                 typer.echo(
                     stage_estimates(
-                        question_count(dev), question_count(test), runs, jobs, ["P", "E", "R"], "all"
+                        0 if fresh else question_count(dev),
+                        question_count(test),
+                        runs,
+                        jobs,
+                        ["P", "E", "R"],
+                        "counted" if fresh else "all",
                     )
                 )
             except (OSError, ValueError, tomllib.TOMLDecodeError):
@@ -406,6 +613,19 @@ def register(bench_app: typer.Typer) -> None:
         try:
             typer.echo(headline(root), nl=False)
         except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))
+
+    @bench_app.command("relate-by-class")
+    def relate_by_class_command(
+        root: Annotated[Path, typer.Argument(help="A scored set folder.")],
+    ) -> None:
+        """Questions correct per arm and per class: the questions that name no item (superlative, title
+        word), facts by hop count, none, hidden and boundary, then all."""
+        from .relate_costs import by_class
+
+        try:
+            typer.echo(by_class(root), nl=False)
+        except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as e:
             _fail(str(e))
 
     @bench_app.command("relate-cost")

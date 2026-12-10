@@ -33,6 +33,7 @@ ARM_NAMES: Final = {
     "E": "Edgewise brief tool",
     "R": "Relate's own MCP server",
     "A": "Search and read",
+    "X": "Relate's MCP server on the agent's Edgewise region",
 }
 
 
@@ -50,6 +51,12 @@ PROFILE_SOURCES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     "R": (("pilot-dev-2-after-2026-12-02", "R"),),
 }
 FIELDS: Final = ("uncached_input", "cache_write", "cache_read", "output_tokens", "turns", "seconds")
+# Arm X (Relate's MCP server on the role's region export) runs R's server with R's prompt, tools and turn
+# cap on a smaller file, so its profile is R's real conversations on the relate world itself: tokens by
+# kind and seconds only, read from the two sets that ran on 2026-12-10. When X is in an estimate, R (its
+# same-day control) is priced from the same conversations, so the two arms stand on one basis.
+RELATE_WORLD_SOURCES: Final = (("relate-repo-2026-12-10", "R"), ("relate-repo-dev-2026-12-10", "R"))
+RELATE_WORLD_ARMS: Final = ("X", "R")
 
 
 # Prices ---------------------------------------------------------------------------------------------------
@@ -147,6 +154,19 @@ def load_profiles(results: Path = RESULTS) -> dict[str, Profile]:
     return found
 
 
+def load_relate_world_profiles(results: Path = RESULTS) -> dict[str, Profile]:
+    """X's profile, and R's beside it, from R's conversations on the relate world
+    (``RELATE_WORLD_SOURCES``). Only the token counts and seconds of those rows are read."""
+    rows: list[Mapping[str, Any]] = []
+    for folder, letter in RELATE_WORLD_SOURCES:
+        data = json.loads((results / folder / "metrics-v2.json").read_text(encoding="utf-8"))
+        rows += [{f: r.get(f) for f in FIELDS} for r in data if r.get("arm") == letter]
+    if not rows:
+        raise ValueError(f"no conversations of arm R in {', '.join(f for f, _ in RELATE_WORLD_SOURCES)}")
+    folders = [f for f, _ in RELATE_WORLD_SOURCES]
+    return {arm: profile_from_rows(arm, rows, folders) for arm in RELATE_WORLD_ARMS}
+
+
 # The estimate ---------------------------------------------------------------------------------------------
 
 
@@ -203,8 +223,13 @@ def estimate(
     wall time is the summed conversation seconds divided by ``jobs``, with no allowance for rate limits."""
     if questions < 0 or runs < 1 or jobs < 1:
         raise ValueError("questions must be 0 or more; runs and jobs 1 or more")
-    have = dict(profiles) if profiles is not None else load_profiles(results)
     chosen = list(arms)
+    if profiles is not None:
+        have = dict(profiles)
+    elif "X" in chosen:
+        have = {**load_profiles(results), **load_relate_world_profiles(results)}
+    else:
+        have = load_profiles(results)
     missing = [a for a in chosen if a not in have]
     if missing:
         raise ValueError(f"no profile for arm {', '.join(missing)}; profiles exist for {', '.join(have)}")
@@ -249,7 +274,23 @@ def render_estimate(e: Estimate, label: str = "") -> str:
     return "\n".join(lines)
 
 
-def basis_note() -> str:
+def basis_note(arms: Iterable[str] = ()) -> str:
+    chosen = set(arms)
+    if "X" in chosen:
+        folders = ", ".join(f for f, _ in RELATE_WORLD_SOURCES)
+        others = sorted(chosen - set(RELATE_WORLD_ARMS))
+        also = (
+            f" The other arms ({', '.join(others)}) come from bench v2's dev pilots on world v2."
+            if others
+            else ""
+        )
+        return (
+            f"Basis: arm R's real conversations on the relate world ({folders}), tokens by kind and "
+            "seconds. X runs R's server with R's prompt, tools and turn cap on a smaller file, so it is "
+            f"priced as R; R, run beside it as a control, is priced from the same conversations.{also} "
+            f"The high figure is the 90th percentile conversation times {HEADROOM}. Prices: {price_note()}. "
+            "Wall time counts conversation seconds only (not arm start-up, and no rate-limit waits)."
+        )
     folders = ", ".join(sorted({f for s in PROFILE_SOURCES.values() for f, _ in s}))
     return (
         f"Basis: bench v2's dev pilots on world v2 ({folders}). "
@@ -312,7 +353,7 @@ def dollars_per_1000(set_dir: Path) -> dict[str, ArmCost]:
 
 
 def _arm_key(arm: str) -> tuple[int, str]:
-    order = "PERA"
+    order = "PERXA"
     return (order.index(arm) if arm in order else 9, arm)
 
 
@@ -353,8 +394,18 @@ def nameless_ids(set_dir: Path, repo: Path = Path()) -> frozenset[str] | None:
     manifest names, and only when that file still has the SHA-256 the manifest recorded. None when a
     source is missing or changed: then nothing is claimed about these questions.
     """
+    questions = source_questions(set_dir, repo)
+    if questions is None:
+        return None
+    return frozenset(i for i, q in questions.items() if NAMELESS_TAG in q.get("tags", []))
+
+
+def source_questions(set_dir: Path, repo: Path = Path()) -> dict[str, dict[str, Any]] | None:
+    """A set's questions by id, as the source files its manifest names write them (with their tags,
+    variant and hops), and only when each file still has the SHA-256 the manifest recorded. None when a
+    source is missing or changed."""
     manifest = json.loads((set_dir / "manifest.json").read_text(encoding="utf-8"))
-    ids: set[str] = set()
+    out: dict[str, dict[str, Any]] = {}
     for entry in manifest.get("questions", []):
         source, want = entry.get("source"), entry.get("source_sha256")
         path = repo / str(source) if source else None
@@ -364,8 +415,76 @@ def nameless_ids(set_dir: Path, repo: Path = Path()) -> frozenset[str] | None:
         if hashlib.sha256(data).hexdigest() != want:
             return None
         raw = tomllib.loads(data.decode("utf-8"))
-        ids.update(str(q["id"]) for q in raw.get("question", []) if NAMELESS_TAG in q.get("tags", []))
-    return frozenset(ids)
+        out.update((str(q["id"]), q) for q in raw.get("question", []) if isinstance(q, dict) and "id" in q)
+    return out
+
+
+CLASS_LABELS: Final = {
+    "nn-superlative": "Names no item: superlative",
+    "nn-title": "Names no item: title word",
+    "none": "None",
+    "hidden": "Hidden",
+    "boundary": "Boundary",
+}
+
+
+def class_label(cls: str) -> str:
+    """A question class as a report names it: ``fact-2`` is "Fact, 2 hops"."""
+    if cls.startswith("fact-"):
+        hops = int(cls.removeprefix("fact-"))
+        return f"Fact, {hops} {'hop' if hops == 1 else 'hops'}"
+    return CLASS_LABELS.get(cls, cls)
+
+
+def by_class(set_dir: Path, repo: Path = Path()) -> str:
+    """Questions correct per arm and per class, as a markdown table: the names-no-item kinds, facts by
+    hop count, none, hidden and boundary, then all. The classes come from the source question files, and
+    only when they still have the SHA-256 the set's manifest recorded."""
+    from .qgen_relate_fresh import CLASSES, entry_class
+
+    questions = source_questions(set_dir, repo)
+    if questions is None:
+        raise ValueError(f"{set_dir}: a source question file is missing or changed since the run")
+    metrics = read_metrics(set_dir)
+    arms = sorted({str(r["arm"]) for r in metrics}, key=_arm_key)
+    runs = sorted({str(r["run"]) for r in metrics})
+    seen: dict[tuple[str, str], int] = defaultdict(int)  # (arm, class) -> questions, the first run's
+    right: dict[tuple[str, str, str], int] = defaultdict(int)  # (arm, run, class) -> correct
+    extra: set[str] = set()
+    for r in metrics:
+        q = questions.get(str(r["id"]))
+        if q is None:
+            raise ValueError(f"{set_dir}: question {r['id']} is in no source file")
+        c = entry_class(q)
+        if c not in CLASSES:
+            extra.add(c)
+        arm, run = str(r["arm"]), str(r["run"])
+        if run == runs[0]:
+            seen[(arm, c)] += 1
+        right[(arm, run, c)] += r["status"] == "correct"
+    order = [*CLASSES, *sorted(extra)]
+
+    def cell(arm: str, classes: Sequence[str]) -> str:
+        n = sum(seen[(arm, c)] for c in classes)
+        got = [sum(right[(arm, run, c)] for c in classes) for run in runs]
+        if len(got) == 1:
+            return f"{got[0]} of {n}"
+        return f"{', '.join(str(g) for g in got)} of {n} (median {statistics.median(got):g})"
+
+    lines = [
+        "| Class | " + " | ".join(arm_name(a) for a in arms) + " |",
+        "|---|" + "---|" * len(arms),
+    ]
+    for c in order:
+        if any(seen[(a, c)] for a in arms):
+            lines.append(f"| {class_label(c)} | " + " | ".join(cell(a, [c]) for a in arms) + " |")
+    lines.append("| All | " + " | ".join(cell(a, order) for a in arms) + " |")
+    lines += [
+        "",
+        "Questions correct is the scorer's count, per class, one figure per run. The classes come from the "
+        "question file the set ran: a fact's class is its hop count.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def headline_rows(set_dir: Path) -> list[ArmHeadline]:
