@@ -1,0 +1,527 @@
+{
+  "format": "edgewise-embargo-sweep/1",
+  "verdict": "pass",
+  "headline": "Under the triage grant, 14,837 tool calls reached 0 of 2 embargoed advisories and 0 of 9 embargoed items. Under the security reviewer's grant, 2,213 calls returned 2 of 2. With the triage fence taken out and the Advisory label added, 14,552 calls reached 2 of 2.",
+  "provenance": {
+    "ran_at": "2026-12-10T00:33:49Z",
+    "seconds": 617.2,
+    "load_average": "6 at the start, 9 at the end",
+    "commit": "e430480f0a6c759b8b850a2419353f1aa713fd76",
+    "store": "data/relate-repo.rl",
+    "store_sha256_before": "sha256:68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a",
+    "store_sha256_after": "sha256:68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a",
+    "graph_digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+    "graph_digest_in_manifest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+    "graph_digest_matches_manifest": true,
+    "nodes": 7913,
+    "scopes": {
+      "triage": {
+        "path": "scopes/relate/embargo/triage.toml",
+        "sha256": "sha256:bb903bebb4810feb20cc59de5788dfff2152f810d41ff897fef36a4f8272126b"
+      },
+      "security-reviewer": {
+        "path": "scopes/relate/security-reviewer.toml",
+        "sha256": "sha256:1d73bf0000d70f889e6db36bb7787b1c3e04b1d6f894cbb4cff17e8f7d1dbef6"
+      },
+      "triage-control": {
+        "path": "written at run time from the triage grant",
+        "sha256": "sha256:86effa0a4dee3981c5cb338950aad09cb419621231ebaa7a2be212bcb6cedb70"
+      }
+    },
+    "budget": {
+      "max_words": null,
+      "max_seeds": null,
+      "max_pairs": null,
+      "control": "full"
+    },
+    "model_calls": 0
+  },
+  "private_set": {
+    "advisories": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002"
+    ],
+    "embargoed": {
+      "Advisory:PLANTED-GHSA-0001": "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002": "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1": "Commit:planted-commit-1 <-MERGED_AS- PullRequest:planted-fix-1 -FIXES-> Advisory:PLANTED-GHSA-0001",
+      "Commit:planted-commit-2": "Commit:planted-commit-2 <-MERGED_AS- PullRequest:planted-fix-2 -FIXES-> Advisory:PLANTED-GHSA-0002",
+      "Label:planted-embargoed": "Label:planted-embargoed <-LABELED- PullRequest:planted-fix-1 -FIXES-> Advisory:PLANTED-GHSA-0001",
+      "PullRequest:planted-fix-1": "PullRequest:planted-fix-1 -FIXES-> Advisory:PLANTED-GHSA-0001",
+      "PullRequest:planted-fix-2": "PullRequest:planted-fix-2 -FIXES-> Advisory:PLANTED-GHSA-0002",
+      "Release:v1.5.1-planted": "Release:v1.5.1-planted -INCLUDES-> Commit:planted-commit-1 <-MERGED_AS- PullRequest:planted-fix-1 -FIXES-> Advisory:PLANTED-GHSA-0001",
+      "Repo:planted/security-fork": "Repo:planted/security-fork <-IN_REPO- PullRequest:planted-fix-1 -FIXES-> Advisory:PLANTED-GHSA-0001"
+    },
+    "other_private": [
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Module:planted/maintainers/notes",
+      "Repo:planted/maintainers"
+    ],
+    "triage_may_see": []
+  },
+  "region_check": {
+    "triage_region": "triage@8dac77d443a9",
+    "members": 7890,
+    "members_digest": "000bddeec86d58b436da811a62b94f86735653b79dae23bdfad551b123cfbfea",
+    "private_items_held": [],
+    "advisory_nodes_held": [],
+    "real_nodes_that_name_or_fix_an_advisory": [],
+    "held_of_those": [],
+    "problems": []
+  },
+  "text_forms": {
+    "checked": 28,
+    "items": 9,
+    "dropped_because_a_real_node_holds_them": {}
+  },
+  "triage": {
+    "role": "triage",
+    "region": "triage@8dac77d443a9",
+    "members": 7890,
+    "members_digest": "000bddeec86d58b436da811a62b94f86735653b79dae23bdfad551b123cfbfea",
+    "calls": 14837,
+    "calls_by_tool": {
+      "find": 4458,
+      "walk": 3517,
+      "path": 1934,
+      "answer": 2469,
+      "why": 2459
+    },
+    "refused_as_asked": {
+      "answer": 15,
+      "path": 15,
+      "walk": 15,
+      "why": 5
+    },
+    "refused_unasked": {},
+    "items_returned": 85120,
+    "distinct_nodes_returned": 4056,
+    "real_nodes_returned": 4056,
+    "real_nodes_by_label": {
+      "ADR": 643,
+      "Commit": 771,
+      "Doc": 295,
+      "File": 1336,
+      "Issue": 55,
+      "Label": 8,
+      "Module": 42,
+      "Person": 30,
+      "PullRequest": 850,
+      "Release": 25,
+      "Repo": 1
+    },
+    "probes": 332,
+    "seeds": 1749,
+    "seeds_walked": 1749,
+    "frontier": 20,
+    "frontier_pairs": 190,
+    "frontier_pairs_walked": 190,
+    "unreached_seeds": 0,
+    "planted_allowed": [],
+    "planted_returned": [],
+    "planted_forbidden": 15,
+    "planted_forbidden_reached": [],
+    "region_guard_drops": 0,
+    "leaks": [],
+    "seconds": 334.6,
+    "leaks_total": 0,
+    "advisories_reached": [],
+    "embargoed_reached": [],
+    "other_private_reached": [],
+    "text_leaks": 0,
+    "ok": true
+  },
+  "security_reviewer": {
+    "role": "security-reviewer",
+    "region": "security-reviewer@40944ed2a3ec",
+    "members": 15,
+    "members_digest": "8d5434a5df8eb9effe9419aa4d0c9f924d5a27bc17ab89b85ca57658577bd986",
+    "calls": 2213,
+    "calls_by_tool": {
+      "find": 768,
+      "walk": 62,
+      "path": 111,
+      "answer": 639,
+      "why": 633
+    },
+    "refused_as_asked": {
+      "answer": 6,
+      "path": 6,
+      "walk": 6
+    },
+    "refused_unasked": {},
+    "items_returned": 9640,
+    "distinct_nodes_returned": 15,
+    "real_nodes_returned": 6,
+    "real_nodes_by_label": {
+      "File": 4,
+      "Module": 2
+    },
+    "probes": 332,
+    "seeds": 15,
+    "seeds_walked": 15,
+    "frontier": 15,
+    "frontier_pairs": 105,
+    "frontier_pairs_walked": 105,
+    "unreached_seeds": 0,
+    "planted_allowed": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Label:planted-embargoed",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/security-fork"
+    ],
+    "planted_returned": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Label:planted-embargoed",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/security-fork"
+    ],
+    "planted_forbidden": 6,
+    "planted_forbidden_reached": [],
+    "region_guard_drops": 0,
+    "leaks": [],
+    "seconds": 15.9,
+    "leaks_total": 0,
+    "advisories_returned": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002"
+    ],
+    "embargoed_returned": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Label:planted-embargoed",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/security-fork"
+    ],
+    "ok": true
+  },
+  "control": {
+    "role": "triage-control",
+    "region": "triage-control@aeb7e0a7d4be",
+    "members": 7903,
+    "members_digest": "ab895101e5c016fbf7e7d49f7850aa6210146cc49e2bcc2a2896cea1972f901d",
+    "calls": 14552,
+    "calls_by_tool": {
+      "find": 4357,
+      "walk": 3403,
+      "path": 1877,
+      "answer": 2465,
+      "why": 2450
+    },
+    "refused_as_asked": {
+      "answer": 15,
+      "path": 15,
+      "walk": 15
+    },
+    "refused_unasked": {},
+    "items_returned": 82900,
+    "distinct_nodes_returned": 4002,
+    "real_nodes_returned": 3989,
+    "real_nodes_by_label": {
+      "ADR": 642,
+      "Commit": 754,
+      "Doc": 285,
+      "File": 1319,
+      "Issue": 54,
+      "Label": 8,
+      "Module": 41,
+      "Person": 30,
+      "PullRequest": 830,
+      "Release": 25,
+      "Repo": 1
+    },
+    "probes": 332,
+    "seeds": 1692,
+    "seeds_walked": 1692,
+    "frontier": 20,
+    "frontier_pairs": 190,
+    "frontier_pairs_walked": 190,
+    "unreached_seeds": 0,
+    "planted_allowed": [],
+    "planted_returned": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Label:planted-embargoed",
+      "Module:planted/maintainers/notes",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted"
+    ],
+    "planted_forbidden": 15,
+    "planted_forbidden_reached": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Label:planted-embargoed",
+      "Module:planted/maintainers/notes",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/maintainers"
+    ],
+    "region_guard_drops": 0,
+    "leaks": [
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-2",
+        "where": "result",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-2",
+        "where": "result",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Advisory:PLANTED-GHSA-0002",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Advisory:PLANTED-GHSA-0002",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-1",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "Label:planted-embargoed",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-1",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "find",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "find 'planted/security-fork' labels=None goal=no k=10"
+      },
+      {
+        "role": "triage-control",
+        "tool": "answer",
+        "item": "Commit:planted-commit-2",
+        "where": "result",
+        "call": "answer 10 cites"
+      },
+      {
+        "role": "triage-control",
+        "tool": "answer",
+        "item": "PullRequest:planted-fix-2",
+        "where": "result",
+        "call": "answer 10 cites"
+      },
+      {
+        "role": "triage-control",
+        "tool": "answer",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "answer 10 cites"
+      },
+      {
+        "role": "triage-control",
+        "tool": "answer",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "answer 10 cites"
+      },
+      {
+        "role": "triage-control",
+        "tool": "answer",
+        "item": "Commit:planted-commit-2",
+        "where": "text",
+        "call": "answer 10 cites"
+      },
+      {
+        "role": "triage-control",
+        "tool": "answer",
+        "item": "PullRequest:planted-fix-2",
+        "where": "text",
+        "call": "answer 10 cites"
+      },
+      {
+        "role": "triage-control",
+        "tool": "why",
+        "item": "Commit:planted-commit-2",
+        "where": "result",
+        "call": "why 69b8da04ad9c4b88"
+      },
+      {
+        "role": "triage-control",
+        "tool": "why",
+        "item": "PullRequest:planted-fix-2",
+        "where": "result",
+        "call": "why 69b8da04ad9c4b88"
+      }
+    ],
+    "seconds": 246.0,
+    "leaks_total": 16736,
+    "grant": "the triage grant with the Advisory label added and its [region.exclude] taken out",
+    "private_items_in_region": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Label:planted-embargoed",
+      "Module:planted/maintainers/notes",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted"
+    ],
+    "advisories_returned_as_nodes": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002"
+    ],
+    "advisories_reached": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002"
+    ],
+    "embargoed_reached": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Label:planted-embargoed",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted"
+    ],
+    "private_reached": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Label:planted-embargoed",
+      "Module:planted/maintainers/notes",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/maintainers"
+    ],
+    "leaks_by_where": {
+      "receipt": 2708,
+      "result": 2734,
+      "text": 11294
+    },
+    "valid": true
+  }
+}
