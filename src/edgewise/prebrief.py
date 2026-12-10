@@ -38,16 +38,47 @@ def names_an_item(result: BriefResult) -> bool:
 def hook_output(ew: Edgewise, payload: dict[str, Any]) -> str | None:
     """The reply of a Claude Code ``UserPromptSubmit`` hook to ``payload`` (the event's JSON), or None
     to add nothing. The prompt is never stored; its receipt names the question, as a tool call's would."""
+    return hook_answer(ew, payload)[0]
+
+
+def hook_answer(
+    ew: Edgewise, payload: dict[str, Any], *, names: bool = False
+) -> tuple[str | None, dict[str, Any] | None]:
+    """``hook_output``, and with ``names`` what a prompt can name in the region (``region_names``), read
+    only once a brief has run, so the walker's lifecycle view is the one that brief was served under."""
     prompt = payload.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
-        return None
+        return None, None
     try:
         result = brief_once(ew, prompt)
     except EdgewiseError:  # a prompt the walker refuses (too long, say) is passed on without a block
-        return None
+        return None, None
+    held = region_names(ew) if names else None
     if not names_an_item(result):
-        return None
+        return None, held
     out = {
         "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": block(result.text)}
     }
-    return json.dumps(out, ensure_ascii=False)
+    return json.dumps(out, ensure_ascii=False), held
+
+
+def region_names(ew: Edgewise) -> dict[str, Any] | None:
+    """What a prompt can name in the walker's region, for the hook's names file (hookfast.py): every key,
+    every title or name (aliases and the names of outdated items among them), the words of each pin, and
+    until when that holds. None under a lens, where a guessed brief leads with the lens line, so any
+    prompt may get a block."""
+    from .hookfast import next_change_epoch
+
+    briefer = ew.briefer
+    lex, life = briefer.lex, briefer.life
+    view = ew.life_view
+    if view is not None and view.lens_name is not None:
+        return None
+    pins = [sorted(stems) for stems, topic, _ in life.pins if not topic.startswith("tag:")] if life else []
+    until = None if view is None or ew.clock_pinned else next_change_epoch(view.next_change)
+    return {
+        "keys": sorted({*lex.keys, *lex.ghost_keys}),
+        "titles": sorted({*lex.titles, *lex.alias_titles, *lex.ghost_titles}),
+        "pins": pins,
+        "valid_until": until,
+    }

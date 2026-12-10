@@ -13,6 +13,7 @@ from typing import Annotated, NoReturn
 import typer
 
 from ..grants import GrantError, Home
+from ..ports import require_free_port
 from .protocol import HomeKey, Limits, ProtocolError, connect_url, relay_link
 
 relay_app = typer.Typer(
@@ -70,6 +71,7 @@ def serve(
     from .logs import setup_logging
     from .service import build_service
 
+    require_free_port(bind, port, "edgewise relay serve")
     setup_logging()
     if demo is not None and not store.is_file():
         _fail(f"{store}: no such store")

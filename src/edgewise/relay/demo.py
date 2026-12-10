@@ -3,6 +3,7 @@
     # deploy/demo-links.toml
     [links.owner]
     scope = "../scopes/open.toml"
+    brief = true                  # optional: the grant allows brief too, and the link shows it
 
 Each link name is its own secret, on purpose: the world behind it is invented. Scope paths are relative to
 the manifest. Grants are issued fresh at every start, into a Home that lives only as long as the process.
@@ -31,6 +32,7 @@ class DemoLink:
     name: str
     scope: Path
     note: str = ""
+    brief: bool = False
 
 
 def load_manifest(path: Path) -> list[DemoLink]:
@@ -47,7 +49,10 @@ def load_manifest(path: Path) -> list[DemoLink]:
         scope = (path.parent / row["scope"]).resolve()
         if not scope.is_file():
             raise ValueError(f"{path}: link {name!r}: no scope file at {scope}")
-        out.append(DemoLink(name, scope, str(row.get("note", ""))))
+        brief = row.get("brief", False)
+        if not isinstance(brief, bool):
+            raise ValueError(f"{path}: link {name!r}: brief must be true or false")
+        out.append(DemoLink(name, scope, str(row.get("note", "")), brief))
     return out
 
 
@@ -60,7 +65,7 @@ def prepare_demo(home: Home, store: Path, links: list[DemoLink]) -> dict[str, st
     for link in links:
         agent = f"demo-{link.name}"
         grant = grant_for_store(
-            home, store, agent=agent, scope_path=link.scope, ttl_seconds=GRANT_TTL_SECONDS
+            home, store, agent=agent, scope_path=link.scope, ttl_seconds=GRANT_TTL_SECONDS, brief=link.brief
         )
         registry.add(home.grant_path(agent, grant.scope_id, grant.store_id), secret=link.name)
         paths[link.name] = f"/mcp/{link.name}"

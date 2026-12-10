@@ -34,9 +34,18 @@ SESSION = re.compile(r"\bsession (s-[0-9a-z-]+|[0-9a-f-]{8,})")
 
 # Per role: what it asks, as (tool, arguments). "{n}" is the n-th node id the walk has been shown so far,
 # so a step can follow from what an earlier step returned, as an agent would.
+#
+# Each find's five hits must be the same on every build of world v2. A build embeds its texts on the
+# machine it runs on, and two builds with the same graph digest can differ in the fourth decimal place:
+# between the store the counted bench ran on (built Dec 2) and a fresh build on Linux x86, the cosines of
+# Product agent's find moved by up to 1.1e-4. Its text was once "pricing decision for invoices", and its
+# fifth hit was a tie, 1.2e-5 apart in cosine, between a Billing decision (D-279) and an Accounts and
+# sign-in one (D-193): the ratchet proposed starting from Billing alone on one store (347 nodes) and from
+# both projects on the other (705). tests/test_crew_example_finds.py holds every find here to the same
+# hits under noise about four times the largest shift measured.
 SCRIPT: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "product": [
-        ("find", {"text": "pricing decision for invoices", "labels": ["Decision"]}),
+        ("find", {"text": "invoice pricing decision", "labels": ["Decision"]}),
         ("walk", {"node": "{0}", "types": ["CITES"]}),
         ("walk", {"node": "{0}", "types": ["DECIDED_IN"]}),
         ("answer", {"text": "The invoice pricing decision and the docs it cites.", "cites": ["{0}", "{1}"]}),

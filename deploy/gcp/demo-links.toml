@@ -3,13 +3,16 @@
 # /mcp/* to it (vm/live.caddy), and the relay keeps the views. Both read the same grants: open is the
 # wider slice, scoped is the crew region, and neither enters the owner's private Leadership project.
 # A link that would show a node the store fences off is refused before the server starts
-# (hosted.check_public), so a wrong scope stops the deploy instead of leaking.
+# (hosted.check_public), so a wrong scope stops the deploy instead of leaking. Both grants allow brief, so
+# both links show it, as the live service's do (runner/live.py prepare_links).
 # Scope paths are relative to this file, which sits in deploy/gcp/ of the release tree.
 
 [links.open]
 scope = "../../scopes/v2/claude.toml"
+brief = true
 note = "The wider slice: tickets, decisions, docs and commits across the seven crew projects."
 
 [links.scoped]
 scope = "../../src/edgewise/runner/scope-crew.toml"
+brief = true
 note = "The crew region: 3,708 of world v2's 3,949 items, from the seven crew projects, and never Leadership. The same grant as the Ask box and the local /mcp/scoped of edgewise demo."

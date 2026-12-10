@@ -6,7 +6,7 @@
     GET  /api/fence/receipts       the receipts, newest after ``after``, oldest first (the Walks feed)
     GET  /api/live/health          {"ok": true, "ready": ..., "world": "v2"}, 200 even while warming
     POST /mcp/scoped               the crew grant (scope-crew.toml) with every read tool and brief
-    POST /mcp/open                 world v2's public slice (scopes/v2/claude.toml), read tools only
+    POST /mcp/open                 world v2's public slice (scopes/v2/claude.toml), the same tools
 
 The page's contract (fields, codes, CORS) is ``HOSTED-to-SITE.md``; this module follows it to the letter.
 
@@ -675,9 +675,10 @@ async def _read_body(scope: Scope, receive: Receive, limit: int) -> bytes | None
 
 
 def prepare_links(store: Path, home: Home) -> dict[str, Path]:
-    """Issue the two public links' grants in ``home`` and register them as ``/mcp/scoped`` and
-    ``/mcp/open``, once ``hosted.check_public`` passes both. The store is only read: a region that is
-    not stored is refused (``brief.check_stored``) instead of written. Returns link name -> grant file."""
+    """Issue the two public links' grants in ``home``, each with the read tools and brief, and register
+    them as ``/mcp/scoped`` and ``/mcp/open``, once ``hosted.check_public`` passes both. The store is only
+    read: a region that is not stored is refused (``brief.check_stored``) instead of written. Returns link
+    name -> grant file."""
     from ..grants import issue_grant, new_agent, save_grant
     from ..hosted import check_public
     from ..mcp_server import Links
@@ -706,7 +707,7 @@ def prepare_links(store: Path, home: Home) -> dict[str, Path]:
             scope=scopes[name],
             scope_toml=files[name].read_text(encoding="utf-8"),
             ttl_seconds=GRANT_TTL_SECONDS,
-            brief=name == "scoped",
+            brief=True,
         )
         save_grant(home, grant)
         path = home.grant_path(agent, grant.scope_id, grant.store_id)
@@ -795,9 +796,9 @@ class _SdkLogs:
 def mcp_links_app(
     store: Path, home: Home, allowed_hosts: Iterable[str], *, visitor: Callable[[Scope], str] | None = None
 ) -> ASGIApp:
-    """``mcp_server.http_app`` with the brief tool in the full profile, shown to a link whose grant
-    allows it. ``http_app`` adds brief only for a tile set (``--tiles``); the scoped link serves it from
-    the walker, as ``edgewise serve`` does on stdio. Everything else is ``http_app``'s: the link gate, the
+    """``mcp_server.http_app``'s links without ``propose``: the full profile, with brief shown (and named
+    in the instructions) to a link whose grant allows it and served from that link's walker. Everything
+    else is ``http_app``'s: the link gate, the session id each initialize is given (``_Sessions``), the
     walkers held per link (each on its own thread), MCP's own host check, and the guard.
 
     ``visitor`` gives a request's visitor key (``_Visitor``), so each visitor keeps its own question.
@@ -813,6 +814,7 @@ def mcp_links_app(
         _hash,
         _Held,
         _LinkGate,
+        _Sessions,
         build_server,
         open_served,
         publishes_history,
@@ -852,7 +854,7 @@ def mcp_links_app(
         json_response=True,
         transport_security=security,
     )
-    gated: ASGIApp = _LinkGate(app, links, held.close_all)
+    gated: ASGIApp = _LinkGate(_Sessions(app), links, held.close_all)
     if visitor is not None:
         gated = _Visitor(gated, visitor)
     return _SdkLogs(HostGuard(gated, names))

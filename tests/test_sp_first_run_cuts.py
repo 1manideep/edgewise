@@ -18,6 +18,7 @@ store in a third. Now:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import time
@@ -252,6 +253,51 @@ def test_an_expired_grant_is_issued_again_with_the_other_kept(
     assert again["demo"].token_id not in (first["demo"].token_id, short.token_id)
     assert grant_status(home, again["demo"]) == "active"
     assert again["demo-scoped"].token_id == first["demo-scoped"].token_id
+
+
+def test_the_demo_grants_allow_brief_and_an_older_one_is_issued_again_with_it(
+    demo_store: Path, tmp_path: Path
+) -> None:
+    """A home that holds an active demo grant from before brief: the grant is issued again with brief,
+    for no longer than the old one had left, with its scope and the rest of its tools; the old token is
+    revoked, and the receipts kept under it stay in the log, which still verifies."""
+    from edgewise import audit
+    from edgewise.demo.seed import seeded
+    from edgewise.grants import BRIEF_TOOL, TOOLS, list_grants
+
+    home = Home(tmp_path / "h")
+    assert all(BRIEF_TOOL in g.tools for g in ensure_grants(home, demo_store, DEMO).values())
+    old = grant_for_store(
+        home, demo_store, agent="demo-scoped", scope_path=DEMO["demo-scoped"], ttl_seconds=600
+    )
+    assert old.tools == TOOLS
+    with Edgewise.open(demo_store, grant=old, home=home) as ew:
+        ew.answer("Nothing yet.", [], session=ew.start("What is open?"))
+    held = list_grants(home)
+    kept = ensure_grants(home, demo_store, DEMO)
+    new = kept["demo-scoped"]
+    assert new.tools == (*TOOLS, BRIEF_TOOL)
+    assert (new.scope_id, new.scope_digest, new.region_id, new.budget) == (
+        old.scope_id, old.scope_digest, old.region_id, old.budget,
+    )  # fmt: skip
+    assert old.expires_at - 2 <= new.expires_at <= old.expires_at
+    assert grant_status(home, old) == "revoked"
+    assert grant_status(home, new) == "active"
+    assert ensure_grants(home, demo_store, DEMO) == kept  # issued again once, then reused
+    assert any(r.token_id == old.token_id for r in audit.read_receipts(home.audit_path))
+    assert audit.verify(home.audit_path).ok
+    assert seeded(home, kept, held)  # the walks under the old token still count
+
+
+def test_a_narrowed_demo_grant_is_never_widened_to_add_brief(demo_store: Path, tmp_path: Path) -> None:
+    from edgewise.demo.seed import _with_brief
+
+    home = Home(tmp_path / "h")
+    old = grant_for_store(home, demo_store, agent="demo", scope_path=DEMO["demo"], ttl_seconds=600)
+    narrowed = dataclasses.replace(old, narrowed_from=(old.binding,))
+    assert _with_brief(narrowed, DEMO["demo"]) is None
+    assert _with_brief(old, DEMO["demo-scoped"]) is None  # another scope text: not this grant's
+    assert _with_brief(old, DEMO["demo"]) is not None
 
 
 def test_a_replaced_store_is_read_again_and_gets_grants_of_its_own(

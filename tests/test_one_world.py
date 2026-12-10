@@ -20,11 +20,20 @@ from edgewise.demo.seed import ensure_grants, seed
 from edgewise.demo.worlds import V1, V2, BuildError, Progress, build_v2, texts_to_embed
 from edgewise.graphio import dump_store, write_store
 from edgewise.hosted import host_app
+from edgewise.mcp_server import BRIEF_LINE, INSTRUCTIONS, http_app
 from edgewise.region import load
 from edgewise.resources import shipped
 from edgewise.scope import Scope, compile_scope
 from tests.conftest import DIMS, ROOT, V2_SCHEMA, test_schema
 from tests.test_mcp import TOOLS, Rpc
+
+HELLO = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
+BRIEF_QUESTIONS = [
+    "which tickets is QRY-49 blocked by?",
+    "What is LDR-13 about?",
+    "What does QRY-112 block?",
+    "Who works on TLY-7?",
+]
 
 
 @pytest.fixture(scope="module")
@@ -136,7 +145,10 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
     )
     with TestClient(app_, base_url="http://127.0.0.1:7470") as client:
         for path in ("/mcp/open", "/mcp/scoped"):
-            assert sorted(t["name"] for t in Rpc(client, path)("tools/list")["tools"]) == TOOLS
+            rpc = Rpc(client, path)
+            assert sorted(t["name"] for t in rpc("tools/list")["tools"]) == sorted([*TOOLS, "brief"])
+            assert rpc("initialize", HELLO)["instructions"] == INSTRUCTIONS + BRIEF_LINE
+        briefed = [Rpc(client, "/mcp/scoped").text("brief", question=q) for q in BRIEF_QUESTIONS]
         scoped = Rpc(client, "/mcp/scoped").text("find", text="Leadership project roadmap")
         assert "LDR" not in scoped
         assert "LDR" in Rpc(client, "/mcp/open").text("find", text="Leadership project roadmap")
@@ -145,6 +157,17 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
         assert [a["name"] for a in client.get("/v/scoped/api/agents").json()["agents"]] == ["demo-scoped"]
         scopes = {s["id"] for s in client.get("/api/schema").json()["scopes"]}
         assert scopes == {"v2-open", "v2-crew"}
+    # The scoped link's brief is the brief profile's, on the same grant: QRY-49 is blocked by QRY-112
+    # and TLY-7, and LDR-13 reads as an item that is not there.
+    blocked, private = briefed[0], briefed[1]
+    assert "QRY-112" in blocked
+    assert "TLY-7" in blocked
+    assert "LDR-" not in blocked
+    assert private.startswith("No item named")
+    assert "LDR-" not in private
+    with TestClient(http_app(built[0], home, profile="brief"), base_url="http://127.0.0.1:7470") as client:
+        rpc = Rpc(client, "/mcp/scoped")
+        assert [rpc.text("brief", question=q) for q in BRIEF_QUESTIONS] == briefed
 
 
 def test_the_command_names_its_worlds() -> None:

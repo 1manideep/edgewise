@@ -9,12 +9,22 @@ of the scoped agent's steps are refused, which is the point: the refusal is in t
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import time
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from pathlib import Path
 
 from .. import audit
-from ..grants import Grant, GrantError, GrantRequest, Home, grant_status, grants_for_store, list_grants
+from ..grants import (
+    BRIEF_TOOL,
+    Grant,
+    GrantError,
+    GrantRequest,
+    Home,
+    grant_status,
+    grants_for_store,
+    list_grants,
+)
 from ..resources import shipped
 from ..scope import CompiledScope, Scope
 from ..store import Store
@@ -29,6 +39,9 @@ REFUSED = "I can't see that with this grant."
 
 
 _STORE_IDS: dict[tuple[str, int, int], str] = {}
+
+# A grant with less time left than this is not issued again with brief: it ends first.
+RENEW_MIN_SECONDS = 60.0
 
 
 def _stat_key(store: Path) -> tuple[str, int, int] | None:
@@ -63,11 +76,37 @@ def _holds_any(home: Home, agent: str, scope_id: str) -> bool:
     )
 
 
+def _with_brief(grant: Grant, scope_file: Path) -> GrantRequest | None:
+    """The request that issues an active demo grant again with brief, for a home whose grant was issued
+    before the demo's grants allowed it: the same agent, scope, tools, budget and expiry, and brief. None
+    when it allows brief already, or when it cannot be issued again as itself: narrowed since, issued
+    from another text of its scope file, or about to end (it is issued anew, with brief, once it has)."""
+    if BRIEF_TOOL in grant.tools or grant.narrowed_from:
+        return None
+    if grant.scope_toml != scope_file.read_text(encoding="utf-8"):
+        return None
+    left = grant.expires_at - time.time()
+    if left < RENEW_MIN_SECONDS:
+        return None
+    return GrantRequest(
+        grant.agent,
+        scope_file,
+        left,
+        write=grant.can_write,
+        brief=True,
+        propose=grant.can_propose,
+        budget=grant.budget,
+        ends_by=grant.expires_at,
+    )
+
+
 def ensure_grants(
     home: Home, store: Path, scopes: Path | Mapping[str, Path], ttl_seconds: float = 8 * 3600
 ) -> dict[str, Grant]:
-    """An active grant per demo agent, reused while it lasts. ``scopes`` maps each agent to its scope
-    file, or is the folder that holds world v1's scope files.
+    """An active grant per demo agent, with brief, reused while it lasts. ``scopes`` maps each agent to
+    its scope file, or is the folder that holds world v1's scope files. An active grant issued before the
+    demo's grants allowed brief is issued again with it, for the rest of its time (``_with_brief``): the
+    link then shows brief, and the old token is revoked as any replaced grant's is (``save_grant``).
 
     The grants that are due are issued together (``grants_for_store``: one read of the store for all of
     them). On a first run no agent holds a grant file at all, so the store's id is not read on its own
@@ -80,6 +119,7 @@ def ensure_grants(
     )
     scope_ids = {agent: Scope.load(scope_file).id for agent, scope_file in files.items()}
     grants: dict[str, Grant] = {}
+    renew: dict[str, GrantRequest] = {}
     if any(_holds_any(home, agent, scope_ids[agent]) for agent in files):
         store_id = store_id_of(store)
         for agent in files:
@@ -87,14 +127,21 @@ def ensure_grants(
             if path.exists():
                 try:
                     existing = Grant.load(path)
-                    if grant_status(home, existing) == "active":
-                        grants[agent] = existing
+                    if grant_status(home, existing) != "active":
+                        continue
                 except GrantError:
-                    pass
+                    continue
+                again = _with_brief(existing, files[agent])
+                if again is None:
+                    grants[agent] = existing
+                else:
+                    renew[agent] = again
     due = [agent for agent in files if agent not in grants]
     if due:
         before = _stat_key(store)
-        wanted = [GrantRequest(agent, files[agent], ttl_seconds) for agent in due]
+        wanted = [
+            renew.get(agent, GrantRequest(agent, files[agent], ttl_seconds, brief=True)) for agent in due
+        ]
         issued = grants_for_store(home, store, wanted)
         grants.update(zip(due, issued, strict=True))
         if before is not None and _stat_key(store) == before:
@@ -186,10 +233,11 @@ def ask_for_hidden(ew: Edgewise, node: str) -> str | None:
     return ew.answer(REFUSED, [], session=s).answer_id
 
 
-def seeded(home: Home, grants: Mapping[str, Grant]) -> bool:
-    """Whether a demo agent has already answered on this store, under any grant this home holds for it."""
+def seeded(home: Home, grants: Mapping[str, Grant], held: Iterable[Grant] = ()) -> bool:
+    """Whether a demo agent has already answered on this store, under any grant this home holds for it,
+    or held (``held``) before ``ensure_grants`` issued it again."""
     store_ids = {g.store_id for g in grants.values()}
-    tokens = {g.token_id for g in list_grants(home) if g.store_id in store_ids}
+    tokens = {g.token_id for g in (*list_grants(home), *held) if g.store_id in store_ids}
     return any(r.decision == "RESULT" and r.token_id in tokens for r in audit.read_receipts(home.audit_path))
 
 
@@ -197,12 +245,15 @@ def seed(home: Home, store: Path, world: World | Path = V1) -> int:
     """Run a world's demo walks on its store (world v1's, with its scope files from this folder, when
     ``world`` is a folder). Returns how many sessions were recorded: none when this store was seeded in
     this home before."""
+    # The grants active before: one that ensure_grants issues again with brief still names the walks
+    # this store was seeded with, so they are not walked twice.
+    held = [g for g in list_grants(home) if grant_status(home, g) == "active"]
     if isinstance(world, Path):
         grants = ensure_grants(home, store, world)
         world = V1
     else:
         grants = ensure_grants(home, store, {agent: shipped(f) for agent, f in world.agents.items()})
-    if seeded(home, grants):
+    if seeded(home, grants, held):
         return 0
     questions = {q.id: q for q in load_questions()}
     first = next(iter(world.agents))

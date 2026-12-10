@@ -1,0 +1,12 @@
+{
+  "prompts": 8759,
+  "both": 7209,
+  "quick_only": 0,
+  "neither": 1550,
+  "missed": 0,
+  "keys": 3708,
+  "titles": 3531,
+  "budget_exhausted": 0,
+  "seconds": 185.9,
+  "missed_examples": []
+}

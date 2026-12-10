@@ -475,7 +475,7 @@ def test_an_edited_budget_in_the_chart_is_written_again(
 # Spending the budgets ------------------------------------------------------------------------------------
 
 PLANS = {
-    "product": ("pricing decision for invoices", "Decision", ["CITES"]),
+    "product": ("invoice pricing decision", "Decision", ["CITES"]),
     "qa": ("export to CSV fails", "Ticket", ["FIXES"]),
     "contractor": ("how to reset a password", "Doc", None),
 }

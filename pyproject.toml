@@ -45,7 +45,7 @@ Documentation = "https://github.com/1manideep/edgewise/blob/main/docs/setup.md"
 Issues = "https://github.com/1manideep/edgewise/issues"
 
 [project.scripts]
-edgewise = "edgewise.cli:app"
+edgewise = "edgewise.entry:main"
 
 [project.optional-dependencies]
 bench = [

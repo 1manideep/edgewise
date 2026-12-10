@@ -24,15 +24,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
+from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import ListToolsResult
+from mcp.types import CLIENT_INFO_META_KEY, ListToolsResult
 from mcp.types import Tool as MCPTool
 from pydantic import ValidationError, WithJsonSchema
-from starlette.applications import Starlette
+from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import durable, membership
 from ._version import __version__
@@ -83,7 +84,7 @@ BRIEF_DESCRIPTIONS = {
 
 PROFILES = ("full", "brief")
 
-# The full profile of a link served with ``--tiles`` also publishes ``brief``: one more line names it.
+# The full profile of a link whose grant allows brief also publishes ``brief``: one more line names it.
 BRIEF_LINE = (
     "\nFor a whole question at once, call brief with it: it returns the evidence (A -TYPE-> B: A links to B) "
     "in one call."
@@ -92,7 +93,7 @@ BRIEF_LINE = (
 
 def instructions_for(profile: str = "full", *, brief: bool = False) -> str:
     """The server instructions a client shows the model, for one tool profile. ``brief`` (the full profile
-    of a link served with ``--tiles``) adds the line that names the brief tool."""
+    of a link whose grant allows brief) adds the line that names the brief tool."""
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; use {' or '.join(PROFILES)}")
     if profile == "brief":
@@ -118,6 +119,18 @@ PROPOSE_DESCRIPTION = (
 # A client's name and version, as it gives them, keys its own open question on a link. Capped so a long
 # name cannot grow the walker's memory; two names that agree on their first 200 characters share.
 MAX_CLIENT_CHARS = 200
+
+# MCP's session header. The HTTP app is stateless, so the SDK issues no session of its own: ``_Sessions``
+# answers each initialize with a fresh id here, and a client sends it back on every later request, so each
+# client process or chat keys its own open question (``client_of``).
+SESSION_HEADER = "mcp-session-id"
+# Where a request's state holds the ``_Sessions`` it came through, for ``client_of``.
+SESSIONS_STATE = "edgewise_sessions"
+# How much of a request ``_Sessions`` reads to learn its method; a longer one is passed on unread. An
+# initialize or a discover is a few hundred bytes.
+PEEK_BYTES = 64 * 1024
+# How many client keys ``_Sessions`` remembers a start for; the one started longest ago is forgotten first.
+MAX_STARTS = 4096
 
 
 # What an agent is told when the server cannot serve it, one fixed sentence per cause. An error's own text
@@ -345,27 +358,179 @@ Resolve = Callable[[Context[Any, Any]], Awaitable[Worker]]
 def client_of(ctx: Context[Any, Any]) -> str:
     """Which client a call comes from, so each client on a link gets its own question (spec section 9).
 
-    A client that names itself on every request (MCP 2026-07-28, and any client over stdio) is keyed by
-    its name and version. Over HTTP, an older client that names itself only once, at initialize, is
-    keyed by its User-Agent header instead, so two different apps still get two questions. A client
-    that gives neither shares the link's one unnamed question, as v1 did. The key only keeps budgets
-    apart; it is no boundary, since every client on a link holds the same grant.
+    Over HTTP, a client that sends back the session id its initialize was given (``_Sessions``) is keyed
+    by that id, so two processes or chats of one app and version never share a question. Otherwise a
+    client that names itself on every request (MCP 2026-07-28, and any client over stdio) is keyed by
+    its name and version, and an older HTTP client that names itself only at initialize by its
+    User-Agent header, so two different apps still get two questions; each initialize or discover under
+    such a key starts it afresh, so a new process never joins the question an earlier one left open. A
+    client that gives none of these shares the link's one unnamed question, as v1 did. The key only keeps
+    budgets apart; it is no boundary, since every client on a link holds the same grant.
 
     A server that puts ``edgewise_visitor`` in the request's state (the live service puts the keyed
     hash of the visitor's address there) keys each visitor apart too, so two people on the same app
     and version never share a budget. The visitor comes first, so the cap never cuts it off."""
     rc = ctx.request_context
-    visitor = getattr(getattr(rc.request, "state", None), "edgewise_visitor", None)
+    state = getattr(rc.request, "state", None)
+    visitor = _visitor_of(getattr(state, "edgewise_visitor", None))
     params = rc.session.client_params
-    if params is not None:
-        name = f"{params.client_info.name} {params.client_info.version}"
-    else:
-        headers = getattr(rc.request, "headers", None)
-        agent = headers.get("user-agent") if headers is not None else None
-        name = f"user-agent {agent}" if agent else ""
-    if isinstance(visitor, str) and visitor:
+    headers = getattr(rc.request, "headers", None)
+    agent = headers.get("user-agent") if headers is not None else None
+    name = _named(
+        f"{params.client_info.name} {params.client_info.version}" if params is not None else None, agent
+    )
+    sessions = getattr(state, SESSIONS_STATE, None)
+    if isinstance(sessions, _Sessions):
+        name = sessions.key(headers.get(SESSION_HEADER) if headers is not None else None, visitor, name)
+    if visitor:
         name = f"visitor {visitor} {name}".rstrip()
     return name[:MAX_CLIENT_CHARS]
+
+
+def _visitor_of(visitor: Any) -> str:
+    """The visitor key a server put in a request's state, or "" when there is none."""
+    return visitor if isinstance(visitor, str) else ""
+
+
+def _named(name_version: str | None, agent: str | None) -> str:
+    """A client's key before its session and visitor: its name and version, else its User-Agent."""
+    if name_version is not None:
+        return name_version
+    return f"user-agent {agent}" if agent else ""
+
+
+class _Sessions:
+    """Tells apart clients of one app and version on a stateless HTTP link (``client_of``).
+
+    Each ``initialize`` is answered with a fresh random id in the ``mcp-session-id`` header, which MCP
+    asks a client to send back on every later request; ``client_of`` keys the client by a digest of it.
+    No per-session state is kept here: a server that restarts, or an id it never issued, just keys a
+    question of its own, so a client is never told its session is gone.
+
+    A client that sends no id back (one that does not keep the header, or one on MCP 2026-07-28, which
+    has no initialize) is keyed by its name and version or its User-Agent, as before. Each initialize
+    or ``server/discover`` then starts that key afresh, with a random start mark ``client_of`` adds to
+    the key, so a new process or chat never joins the open question an earlier one left. Two such
+    clients running at once still share, as nothing in what they send tells them apart; the session a
+    result names keeps each one's question its own.
+
+    Every method but POST gets 405, as the hosted gates answer: a GET would ask for a stream of server
+    messages, and nothing here sends any."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self._lock = threading.Lock()
+        self._starts: dict[tuple[str, str], str] = {}  # (visitor, client key) -> its latest start mark
+
+    def key(self, session: str | None, visitor: str, name: str) -> str:
+        """The client key of a call that sent ``session`` (the header) and would otherwise be ``name``."""
+        if session:
+            return "session " + hashlib.sha256(session.encode("latin-1", "replace")).hexdigest()[:32]
+        with self._lock:
+            mark = self._starts.get((visitor, name))
+        return f"start {mark} {name}".rstrip() if mark else name
+
+    def start(self, visitor: str, names: Iterable[str]) -> None:
+        """A new client began under each of ``names``: its next call without an id opens a new question."""
+        with self._lock:
+            for name in names:
+                self._starts.pop((visitor, name), None)  # re-inserted last, so the oldest goes first
+                self._starts[(visitor, name)] = secrets.token_hex(4)
+            while len(self._starts) > MAX_STARTS:
+                del self._starts[next(iter(self._starts))]
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        if scope["method"] != "POST":
+            await _METHOD_NOT_ALLOWED(scope, receive, send)
+            return
+        state = scope.setdefault("state", {})
+        state[SESSIONS_STATE] = self
+        body, receive = await _peek(receive)
+        message = _message_of(body)
+        method = message.get("method")
+        if method in ("initialize", "server/discover"):
+            # Both keys its later calls could have: the name and version when they carry it (2026-07-28),
+            # else the User-Agent (an older client, whose later calls do not name it).
+            names = {_named(None, Headers(scope=scope).get("user-agent"))}
+            info = _client_info(message, initialize=method == "initialize")
+            if info is not None:
+                names.add(info)
+            self.start(_visitor_of(state.get("edgewise_visitor")), names)
+        if method == "initialize":
+            send = _with_session(send, secrets.token_hex(16))
+        await self.app(scope, receive, send)
+
+
+_METHOD_NOT_ALLOWED = JSONResponse(
+    {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Method Not Allowed"}},
+    status_code=405,
+    headers={"Allow": "POST"},
+)
+
+
+async def _peek(receive: Receive) -> tuple[bytes | None, Receive]:
+    """A request's body, when it is whole within ``PEEK_BYTES`` (else None), and a receive that hands the
+    app every message read here, as it came, before the rest."""
+    read: list[dict[str, Any]] = []
+    size = 0
+    while True:
+        message = dict(await receive())
+        read.append(message)
+        if message["type"] != "http.request":
+            break
+        size += len(message.get("body", b""))
+        if not message.get("more_body", False) or size > PEEK_BYTES:
+            break
+    last = read[-1]
+    whole = last["type"] == "http.request" and not last.get("more_body", False) and size <= PEEK_BYTES
+    body = b"".join(m.get("body", b"") for m in read) if whole else None
+
+    async def replay() -> Any:
+        return read.pop(0) if read else await receive()
+
+    return body, replay
+
+
+def _message_of(body: bytes | None) -> dict[str, Any]:
+    """The one JSON-RPC message ``body`` holds, or {} for anything else (a batch, bad JSON, no body)."""
+    if body is None:
+        return {}
+    try:
+        message = json.loads(body)
+    except ValueError:
+        return {}
+    return message if isinstance(message, dict) else {}
+
+
+def _client_info(message: dict[str, Any], *, initialize: bool) -> str | None:
+    """The name and version an initialize or a discover gives, as ``client_of`` would key them."""
+    params = message.get("params")
+    if not isinstance(params, dict):
+        return None
+    if initialize:
+        info = params.get("clientInfo")
+    else:
+        meta = params.get("_meta")
+        info = meta.get(CLIENT_INFO_META_KEY) if isinstance(meta, dict) else None
+    if not isinstance(info, dict):
+        return None
+    name, version = info.get("name"), info.get("version")
+    return f"{name} {version}" if isinstance(name, str) and isinstance(version, str) else None
+
+
+def _with_session(send: Send, session: str) -> Send:
+    """``send``, with ``session`` in the header of a successful answer."""
+
+    async def sending(message: Any) -> None:
+        if message["type"] == "http.response.start" and message["status"] == 200:
+            headers = [*message.get("headers", []), (SESSION_HEADER.encode(), session.encode())]
+            message = {**message, "headers": headers}
+        await send(message)
+
+    return sending
 
 
 def compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -397,6 +562,26 @@ def compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 Hidden = Callable[[Any], frozenset[str]]
+
+# The requests whose result carries the server's instructions: the handshake, and the 2026 discovery
+# that replaces it.
+INSTRUCTED = frozenset({"initialize", "server/discover"})
+
+
+class _LinkInstructions:
+    """Server middleware for a full profile that shows brief to some links only: a link that is not shown
+    brief gets the instructions without the line that names it. The SDK sends one instructions value to
+    every client, so the result of each request that carries them is rewritten here, from the same
+    per-request ``hidden`` the tool list is cut by."""
+
+    def __init__(self, hidden: Hidden) -> None:
+        self.hidden = hidden
+
+    async def __call__(self, ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method in INSTRUCTED and isinstance(result, dict) and "brief" in self.hidden(ctx.request):
+            return {**result, "instructions": instructions_for("full")}
+        return result
 
 
 class _Server(MCPServer[Any]):
@@ -452,12 +637,15 @@ def build_server(
     ``history`` adds the optional ``history`` parameter to ``find`` (full) or ``brief``; ``propose`` adds
     the ``propose`` tool. Both are off by default, so a caller that asks for neither publishes exactly the
     tool list it always did. ``hidden`` names, per request, tools a link is not shown. ``brief`` adds the
-    brief tool to the full profile, after why (a link served with ``--tiles``)."""
+    brief tool to the full profile, after why, and the line of the instructions that names it; with
+    ``hidden``, a link that is not shown brief is not told of it either (``_LinkInstructions``)."""
+    per_link = [_LinkInstructions(hidden)] if hidden is not None and brief and profile == "full" else None
     server = _Server(
         name="edgewise",
         instructions=instructions_for(profile, brief=brief),
         version=__version__,
         subscriptions=False,  # nothing here changes while a client is connected, so no listen streams
+        middleware=per_link,
     )
     server.hidden = hidden
     if profile == "brief":
@@ -604,12 +792,12 @@ def serve_stdio(
     tiles: Path | None = None,
 ) -> None:
     """Serve one grant over stdio. A grant file that does not verify is refused before anything is served.
-    The tool list carries ``history`` when the store holds lifecycle facts, and ``propose`` when the grant
-    was issued with it.
+    The tool list carries ``history`` when the store holds lifecycle facts, and ``propose`` and, in the
+    full profile, ``brief`` when the grant was issued with them.
 
-    ``tiles`` answers brief from the tile set in that folder, and publishes brief in the full profile too
-    (``tiles_serve.py``). A set that does not belong to the grant is refused here, before anything is
-    served (``tiles_serve.TilesRefused``)."""
+    ``tiles`` answers brief from the tile set in that folder instead of the walker (``tiles_serve.py``).
+    A set that does not belong to the grant is refused here, before anything is served
+    (``tiles_serve.TilesRefused``)."""
     key = membership.link_key(grant, store)
     g = Grant.load(grant)
     verify_grant(home, g)
@@ -634,7 +822,7 @@ def serve_stdio(
             profile,
             history=publishes_history(store, home, settings),
             propose=allows_propose(home, g, settings),
-            brief=tiles is not None,
+            brief=BRIEF_TOOL in g.tools,
         ).run("stdio")
     finally:
         held.close_all()
@@ -723,7 +911,7 @@ class _LinkGate:
     """Answers 404 for any /mcp/<secret> that is not a current link, before MCP sees the request, and
     closes every walker when the server shuts down."""
 
-    def __init__(self, app: Starlette, links: Links, on_shutdown: Callable[[], None]) -> None:
+    def __init__(self, app: ASGIApp, links: Links, on_shutdown: Callable[[], None]) -> None:
         self.app = app
         self.links = links
         self.on_shutdown = on_shutdown
@@ -759,15 +947,19 @@ def http_app(
 ) -> Any:
     """One MCP link per grant at ``/mcp/<secret>``, answering only to the loopback names and
     ``allowed_hosts`` (hosts.py): any other ``Host`` gets 421 before a link is looked up. Every link's tool
-    list carries ``history`` when the store holds lifecycle facts; ``propose`` is shown only to a link
-    whose grant was issued with it. ``as_of`` pins the date the lifecycle is read at. ``traces`` is the one
+    list carries ``history`` when the store holds lifecycle facts; ``propose`` and ``brief`` are shown
+    only to a link whose grant was issued with them, and only a link shown brief is told of it in its
+    instructions (``_LinkInstructions``). A link's brief comes from its own walker, the one the brief
+    profile answers from. ``as_of`` pins the date the lifecycle is read at. ``traces`` is the one
     ``TraceLog`` every link's walker keeps its question traces in, for the UI served beside this app.
 
-    ``tiles`` answers every link's brief from the tile set in that folder (``tiles_serve.py``), and shows
-    brief only to a link whose grant allows it. Every current link that allows brief is opened and its set
-    checked here, so a set that does not belong to one refuses the start (``tiles_serve.TilesRefused``); a
-    link added later is checked when it is first called, and its brief refused until its set checks out.
-    ``profile`` "brief" publishes brief and answer only."""
+    ``tiles`` answers every link's brief from the tile set in that folder instead (``tiles_serve.py``).
+    Every current link that allows brief is opened and its set checked here, so a set that does not belong
+    to one refuses the start (``tiles_serve.TilesRefused``); a link added later is checked when it is first
+    called, and its brief refused until its set checks out.
+
+    ``profile`` "brief" publishes brief and answer only; without ``tiles`` it shows brief to every link,
+    as it always has, and a grant without brief is refused at the call."""
     names = Hosts(allowed_hosts)
     links = Links(home)
     if tiles is None:
@@ -785,8 +977,8 @@ def http_app(
         return await held.worker(_hash(secret), grant)
 
     def hidden(request: Any) -> frozenset[str]:
-        """The tools this request's link is not shown: ``propose`` unless its grant has it, and with
-        ``tiles``, ``brief`` unless its grant has it."""
+        """The tools this request's link is not shown: ``propose`` and ``brief``, each unless its grant
+        has it (except brief in the brief profile without ``tiles``)."""
         secret = str(getattr(request, "path_params", {}).get("secret", ""))
         path = links.grant_for(secret)
         shown: set[str] = set()
@@ -800,8 +992,8 @@ def http_app(
                     shown.add("brief")
         except (GrantError, OSError, ValueError):
             pass
-        if tiles is None:
-            return frozenset() if "propose" in shown else frozenset({"propose"})
+        if profile == "brief" and tiles is None:
+            shown.add("brief")
         return frozenset({"propose", "brief"} - shown)
 
     # MCP's own check stays on behind the guard, with the same names.
@@ -812,7 +1004,7 @@ def http_app(
         history=publishes_history(store, home),
         propose=True,
         hidden=hidden,
-        brief=tiles is not None,
+        brief=True,
     ).streamable_http_app(
         streamable_http_path="/mcp/{secret}",
         stateless_http=True,
@@ -820,7 +1012,7 @@ def http_app(
         transport_security=security,
     )
 
-    return HostGuard(_LinkGate(app, links, held.close_all), names)
+    return HostGuard(_LinkGate(_Sessions(app), links, held.close_all), names)
 
 
 def _open_tiled_links(

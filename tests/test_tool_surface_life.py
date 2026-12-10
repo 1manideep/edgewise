@@ -284,8 +284,8 @@ def test_a_store_with_no_facts_is_served_the_lists_it_always_had(world: World, t
     served = _serve(world, tmp_path, propose=False)
     with served as (rpc, _):
         tools = {t["name"]: t for t in rpc("tools/list")["tools"]}
-    assert sorted(tools) == ["answer", "find", "path", "walk", "why"]
-    plain = {t["name"]: t for t in listed("full")}
+    assert sorted(tools) == ["answer", "brief", "find", "path", "walk", "why"]  # the grant allows brief
+    plain = {t["name"]: t for t in listed("full", brief=True)}
     for name, tool in tools.items():
         assert tool["inputSchema"] == plain[name]["input_schema"], name
         assert tool["description"] == plain[name]["description"], name
@@ -326,10 +326,12 @@ def test_a_link_sees_history_when_facts_exist_and_propose_only_on_its_own_grant(
         proposing("initialize", INIT)
         plain_tools = {t["name"]: t for t in plain("tools/list")["tools"]}
         prop_tools = {t["name"]: t for t in proposing("tools/list")["tools"]}
-    assert sorted(plain_tools) == ["answer", "find", "path", "walk", "why"]
-    assert sorted(prop_tools) == ["answer", "find", "path", "propose", "walk", "why"]
+    # Both grants allow brief, so both links show it.
+    assert sorted(plain_tools) == ["answer", "brief", "find", "path", "walk", "why"]
+    assert sorted(prop_tools) == ["answer", "brief", "find", "path", "propose", "walk", "why"]
     for tools in (plain_tools, prop_tools):
         assert tools["find"]["inputSchema"]["properties"]["history"]["type"] == "boolean"
+        assert tools["brief"]["inputSchema"]["properties"]["history"]["type"] == "boolean"
     assert prop_tools["find"] == plain_tools["find"]
 
 

@@ -1,5 +1,5 @@
 """``python -m edgewise`` is the ``edgewise`` command."""
 
-from .cli import app
+from .entry import main
 
-app(prog_name="edgewise")
+main()

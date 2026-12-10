@@ -23,9 +23,11 @@ def client(store_path: Path, tmp_path: Path):  # type: ignore[no-untyped-def]
 
 
 def test_both_links_serve_the_tools_under_their_scopes(client: TestClient) -> None:
-    for path in ("/mcp/open", "/mcp/scoped"):
+    for path in ("/mcp/open", "/mcp/scoped"):  # both public grants allow brief
         rpc = Rpc(client, path)
-        assert sorted(t["name"] for t in rpc("tools/list")["tools"]) == TOOLS
+        assert sorted(t["name"] for t in rpc("tools/list")["tools"]) == sorted([*TOOLS, "brief"])
+    assert "Person: Kofi" in Rpc(client, "/mcp/open").text("brief", question="Who is Kofi?")
+    assert "Person" not in Rpc(client, "/mcp/scoped").text("brief", question="Who is Kofi?")
     scoped = Rpc(client, "/mcp/scoped")
     found = labels_in(scoped.text("find", text="Ana Kofi people"))
     assert found

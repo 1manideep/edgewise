@@ -1,0 +1,36 @@
+{
+  "names_nothing": [
+    "Refactor src/report_filter.py",
+    "Add a retry with exponential backoff to the HTTP client",
+    "Why is the CI job taking twelve minutes now?",
+    "Rename tmp to buffer everywhere in utils.py",
+    "Write a docstring for parse_args and keep it short",
+    "Bump the version to 2.4.1 and update the changelog",
+    "Fix the off-by-one in the pagination helper",
+    "Make the login form work with a screen reader",
+    "Explain what this regex does: ^[a-z0-9_-]{3,16}$",
+    "Run the linter and fix whatever it reports",
+    "Port the nightly cron job from bash to Python",
+    "Split the 400-line handler in server/app.py into smaller functions",
+    "Add type hints to models/user.py",
+    "Memory keeps growing in the worker after two hours; where should I look?",
+    "Delete the unused imports across the repository"
+  ],
+  "names_something": [
+    "which tickets is QRY-49 blocked by?",
+    "Fix the flaky test for QRY-49 and check what blocks it",
+    "What does TLY-7 relate to?",
+    "Who is working on LNT-139?",
+    "Summarise HLP-175 for the standup",
+    "Is QRY-194 still open, and what blocks it?",
+    "What decided IDN-185?",
+    "Before I touch TLY-131, what links to it?",
+    "Look into the report template repeats the header row bug",
+    "Why does the worker pool run out of disk? See: worker pool runs out of disk",
+    "Password reset signs the user out: who reported it?",
+    "Saved search crashes on an empty query, what is it linked to?",
+    "What blocks the help widget uses the wrong time zone ticket?",
+    "Export worker retries forever: is there a decision about it?",
+    "Status of \"Report scheduler repeats the header row\" please"
+  ]
+}

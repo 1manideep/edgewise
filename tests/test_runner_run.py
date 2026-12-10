@@ -76,8 +76,34 @@ def fake(tmp_path: Path) -> FakeClaude:
     return fake
 
 
-def _compare(runner: Runner, question: str = QUESTION, run_id: str | None = None) -> tuple[dict, Events]:
-    events = Events()
+class OpenWaitsForScoped(Events):
+    """Events that hold the open side's ``side_done`` until the scoped side's ``side_start`` has been sent.
+
+    A runner that starts both sides together gets past the wait at once, however slow the machine is.
+    A runner that runs one side after the other never does: the wait ends after ``patience`` seconds and
+    ``open_finished_alone`` says so. Nothing here depends on how fast either side runs."""
+
+    def __init__(self, patience: float = 15.0) -> None:
+        super().__init__()
+        self.patience = patience
+        self.scoped_started = asyncio.Event()
+        self.open_finished_alone = False
+
+    async def __call__(self, name: str, data: dict[str, Any]) -> None:
+        if (name, data.get("side")) == ("side_start", "scoped"):
+            self.scoped_started.set()
+        if (name, data.get("side")) == ("side_done", "open"):
+            try:
+                await asyncio.wait_for(self.scoped_started.wait(), self.patience)
+            except TimeoutError:
+                self.open_finished_alone = True
+        await super().__call__(name, data)
+
+
+def _compare(
+    runner: Runner, question: str = QUESTION, run_id: str | None = None, events: Events | None = None
+) -> tuple[dict, Events]:
+    events = events if events is not None else Events()
     result = asyncio.run(runner.compare(run_id or uuid.uuid4().hex[:12], question, events))
     return result, events
 
@@ -130,7 +156,7 @@ def test_steps_are_sent_as_they_finish_then_the_whole_side(
     tmp_path: Path, fake: FakeClaude, catalog: Catalog
 ) -> None:
     runner = make_runner(tmp_path, fake, catalog)
-    result, events = _compare(runner)
+    result, events = _compare(runner, events=OpenWaitsForScoped())
     for side in ("open", "scoped"):
         names = events.names(side)
         assert names[0] == "side_start"
@@ -151,7 +177,11 @@ def test_steps_are_sent_as_they_finish_then_the_whole_side(
         # The side with Edgewise sends its attached brief first, right after it starts.
         first = (sent[0]["kind"], sent[0].get("pre"))
         assert first == (("tool", True) if side == "scoped" else ("model", None))
-    # The two sides run at once: the scoped side starts before the open side is done.
+    # The two sides run at once: the scoped side starts before the open side is done. The events hold the
+    # open side's end back until the scoped side has started, so a runner that ran them one after the
+    # other fails here, and a loaded machine cannot.
+    assert isinstance(events, OpenWaitsForScoped)
+    assert not events.open_finished_alone
     order = [(n, d["side"]) for n, d in events]
     assert order.index(("side_start", "scoped")) < order.index(("side_done", "open"))
 

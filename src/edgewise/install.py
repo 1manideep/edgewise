@@ -4,6 +4,10 @@ It does what docs/setup.md used to ask for by hand: issues the ``claude-code`` g
 adds the two links (``edgewise-scoped`` and ``edgewise-open``) with Claude Code's own CLI, and merges a
 ``UserPromptSubmit`` hook into ``<project>/.claude/settings.local.json``. Run again, it ends in the same
 place: the links point at ``--url``, there is one hook entry, the grant is renewed.
+
+The grant is issued from the crew region that the demo's ``/mcp/scoped`` link serves
+(``bench/v2/scope-crew.toml``), so the hook and that link see the same items. Without ``--url`` the links
+point at the demo running on this home (its ``demo.json``, running.py), else at the default port.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from .grants import GrantError, Home, grant_for_store, save_grant
 from .ratchet import NarrowingError
 from .region import RegionError
 from .resources import shipped
+from .running import record_path, running_demo
 from .scope import Scope, ScopeError
 from .store import Store, StoreError
 
@@ -35,7 +40,7 @@ AGENT = "claude-code"
 LINKS = {"edgewise-scoped": "/mcp/scoped", "edgewise-open": "/mcp/open"}
 HOOK_EVENT = "UserPromptSubmit"
 DEFAULT_URL = "http://127.0.0.1:7470"
-DEFAULT_GRANT_SCOPE = Path("scopes/v2/claude-code.toml")
+DEFAULT_GRANT_SCOPE = Path("bench/v2/scope-crew.toml")  # the region of the demo's /mcp/scoped (worlds.V2)
 CLAUDE_TIMEOUT = 120.0
 
 
@@ -258,7 +263,13 @@ def _indent(text: str) -> str:
 
 @install_app.command("claude-code")
 def install_claude_code(
-    url: Annotated[str, typer.Option(help="Where the Edgewise server answers (the demo's).")] = DEFAULT_URL,
+    url: Annotated[
+        str | None,
+        typer.Option(
+            help="Where the Edgewise server answers (default: the demo running on this home, else "
+            f"{DEFAULT_URL})."
+        ),
+    ] = None,
     scope: Annotated[
         str, typer.Option(help="Claude Code's config scope for the links: local, user or project.")
     ] = "local",
@@ -293,7 +304,7 @@ def install_claude_code(
         if remove:
             _remove(scope, project, home, dry_run)
         else:
-            _install(url.rstrip("/"), scope, store, grant_scope, ttl, home, project, no_hook, dry_run)
+            _install(url, scope, store, grant_scope, ttl, home, project, no_hook, dry_run)
     except InstallError as e:
         _fail(str(e))
 
@@ -305,8 +316,24 @@ def _project(project: Path | None) -> Path:
     return root
 
 
+def _links_url(url: str | None, h: Home) -> tuple[str, str | None]:
+    """Where the links point: ``--url`` as given, else the demo running on this home, else the default
+    port; and the running demo's store, when that is where the links point."""
+    if url is not None:
+        return url.rstrip("/"), None
+    demo = running_demo(h.root)
+    if demo is not None:
+        _say(f"demo    running on {demo.url} (process {demo.pid}), as {record_path(h.root)} records")
+        return demo.url, demo.store
+    _say(
+        f"demo    none is running on {h.root}, so the links point at {DEFAULT_URL}; "
+        "give --url if the server listens elsewhere."
+    )
+    return DEFAULT_URL, None
+
+
 def _install(
-    url: str,
+    url: str | None,
     scope: str,
     store: Path | None,
     grant_scope: Path,
@@ -324,9 +351,12 @@ def _install(
     settings_path = root / ".claude" / "settings.local.json"
     mcp_path = root / ".mcp.json"
     claude = shutil.which("claude")
+    url, demo_store = _links_url(url, h)
     links = {name: url + path for name, path in LINKS.items()}
 
-    # The store.
+    # The store: as given, else the one the running demo serves, else the demo world's.
+    if store is None and demo_store is not None and Path(demo_store).is_file():
+        store = Path(demo_store)
     store_file = Path(os.path.abspath(shipped(store) if store is not None else store_path(V2)))
     if not store_file.is_file():
         raise InstallError(

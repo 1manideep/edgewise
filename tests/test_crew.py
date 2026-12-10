@@ -96,7 +96,7 @@ def scripted_walks(store_path: Path, home: Home) -> None:
     walk and answer; contractor finds, tries a walk its grant does not allow (the gate refuses it), and
     answers."""
     plans = {
-        "product": ("pricing decision for invoices", "Decision", ["CITES"]),
+        "product": ("invoice pricing decision", "Decision", ["CITES"]),
         "qa": ("export to CSV fails", "Ticket", ["FIXES"]),
         "contractor": ("how to reset a password", "Doc", None),
     }

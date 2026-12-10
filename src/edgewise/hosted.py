@@ -219,15 +219,18 @@ def _would_show(st: Store, scope: CompiledScope, home: Home | None) -> frozenset
 
 
 def prepare(home: Home, store: Path, scopes: Path, table: Mapping[str, str] = PUBLIC_LINKS) -> dict[str, str]:
-    """A fresh grant and a fixed link per public link name, once ``check_public`` passes them all.
-    Returns name -> path."""
+    """A fresh grant and a fixed link per public link name, once ``check_public`` passes them all. Each
+    grant allows brief, so each link shows it, as the demo's and the live service's do. Returns name ->
+    path."""
     files = {name: scopes / f"{scope_id}.toml" for name, scope_id in table.items()}
     check_public(store, {name: Scope.load(file) for name, file in files.items()}, home=home)
     links = Links(home)
     paths: dict[str, str] = {}
     for name, file in files.items():
         agent = f"public-{name}"
-        grant = grant_for_store(home, store, agent=agent, scope_path=file, ttl_seconds=GRANT_TTL_SECONDS)
+        grant = grant_for_store(
+            home, store, agent=agent, scope_path=file, ttl_seconds=GRANT_TTL_SECONDS, brief=True
+        )
         links.add(home.grant_path(agent, grant.scope_id, grant.store_id), secret=name)
         paths[name] = f"/mcp/{name}"
     return paths
@@ -251,9 +254,9 @@ def host_app(
     the store's world).
 
     The UI is the links' views only, ``/`` sending a browser to the first link's. ``owner=True`` adds the
-    owner's view at ``/``: only ``edgewise demo`` asks for it, on a loopback address, where the links
-    are the owner's own. Every other link is public, and ``check_public`` refuses one that would show
-    an item the store fences off.
+    owner's view at ``/`` and the prompt hook's brief (``POST /api/hook/brief``, hook_server.py): only
+    ``edgewise demo`` asks for it, on a loopback address, where the links are the owner's own. Every
+    other link is public, and ``check_public`` refuses one that would show an item the store fences off.
 
     ``race=True`` mounts the race at ``/api/race`` (public links only): a race grant (``brief=True``) of
     the first link's scope, which ``check_public`` has passed, and that region's notes folder for the
@@ -290,6 +293,11 @@ def host_app(
     if race and race_scope is not None:
         ui, close = _with_race(ui, store, home, race_scope)
         mcp = _ClosingLifespan(mcp, close)
+    if owner:  # the owner's demo also briefs for the owner's prompt hook (hook_server.py)
+        from .hook_server import with_hook
+
+        ui, close_hook = with_hook(ui, store, home)
+        mcp = _ClosingLifespan(mcp, close_hook)
     # The guard comes first, so a request for another name is not even counted.
     return HostGuard(RateLimit(_Split(mcp, ui), per_minute), names)
 

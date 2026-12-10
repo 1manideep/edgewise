@@ -30,7 +30,7 @@ from typing import NoReturn
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-TOOLS = {"find", "walk", "path", "answer", "why"}  # protocol v2
+TOOLS = {"find", "walk", "path", "answer", "why", "brief"}  # protocol v2 and brief
 # The scoped demo grant (no-people) hides every person and every ticket body.
 SCOPED_GRANTS = {"demo-scoped.no-people.demo-seed-7.token", "/mcp/scoped"}
 RESULTS: list[tuple[str, float]] = []
@@ -133,8 +133,9 @@ async def call(client: Client, who: str, tool: str, args: dict[str, object], *, 
 
 
 async def walk(client: Client, who: str, scoped: bool) -> None:
-    """A question end to end with protocol v2's five tools: find, walk, path, answer, why. Under the
-    scoped grant, a person is an unknown label and a ticket's body never comes back."""
+    """A question end to end with protocol v2's five tools: find, walk, path, answer, why, then the same
+    question as one brief. Under the scoped grant, a person is an unknown label and a ticket's body never
+    comes back."""
     names = {t.name for t in (await client.list_tools()).tools}
     if names != TOOLS:
         fail(who, f"tools are {sorted(names)}, not {sorted(TOOLS)}")
@@ -168,6 +169,9 @@ async def walk(client: Client, who: str, scoped: bool) -> None:
     why = await call(client, who, "why", {"answer_id": answer_id.group(1)})
     if not why.startswith(f"answer {answer_id.group(1)}, from session {sid}, rests on {ticket}"):
         fail(who, f"why gave {why!r}")
+    briefed = await call(client, who, "brief", {"question": f"Which tickets block {ticket.split(':')[1]}?"})
+    if f"<-BLOCKS- {blocker.group(1).split(':')[1]}" not in briefed:
+        fail(who, f"brief gave {briefed!r}")
 
 
 def main() -> None:
@@ -251,7 +255,7 @@ def main() -> None:
             async with Client(p) as client:
                 await walk(client, f"MCP stdio {g}", g in SCOPED_GRANTS)
 
-        with timed(f"MCP over stdio, {grant}: find, walk, path, answer, why"):
+        with timed(f"MCP over stdio, {grant}: find, walk, path, answer, why, brief"):
             asyncio.run(stdio())
 
     # edgewise host: the UI and both links on one port; a GET on a link is refused, not held open.
@@ -266,7 +270,7 @@ def main() -> None:
             async with Client(f"{base}/mcp/scoped") as client:
                 await walk(client, "MCP over HTTP /mcp/scoped", "/mcp/scoped" in SCOPED_GRANTS)
 
-        with timed("MCP over HTTP, /mcp/scoped: find, walk, path, answer, why"):
+        with timed("MCP over HTTP, /mcp/scoped: find, walk, path, answer, why, brief"):
             asyncio.run(http())
         code, _ = get(f"{base}/mcp/open", {"Accept": "text/event-stream"})
         if code != 405:

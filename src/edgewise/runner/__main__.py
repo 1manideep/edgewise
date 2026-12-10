@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..ports import require_free_port
 from .admission import Admission, DayLedger, UsageMeter
 from .attach import model_problem
 from .config import TOKEN_ENV, ConfigError, RunnerConfig
@@ -216,6 +217,7 @@ def live(argv: list[str]) -> int:
     if opts.trusted_proxies < 0 or opts.brief_per_minute < 1 or opts.mcp_per_minute < 1:
         print("--trusted-proxies must be 0 or more, and the limits 1 or more", file=sys.stderr)
         return 2
+    require_free_port(opts.host, opts.port, "python -m edgewise.runner live")
     state = opts.state.resolve()
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(state, 0o700)

@@ -159,6 +159,15 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(pytest.mark.skipif(True, reason=reason), append=False)
 
 
+@pytest.fixture(autouse=True)
+def _ports_look_free(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A command that serves checks its port before it builds anything (``edgewise.ports``). Tests that run
+    such a command stub ``uvicorn.run`` and never bind, so the check sees every port free here: whether
+    this machine has a demo on 7470 must not decide them. tests/test_port_check.py checks the real one."""
+    if request.node.path.name != "test_port_check.py":
+        monkeypatch.setattr("edgewise.ports.port_in_use", lambda host, port: False)
+
+
 def test_schema() -> Schema:
     """The default schema with the hashing embedder, so tests run offline and fast."""
     text = SCHEMA_PATH.read_text()

@@ -54,6 +54,7 @@ from .owner import (
     view_line,
 )
 from .owner import pin_ids as pin_rule_ids
+from .ports import require_free_port
 from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relate_world.commands import register as register_world
@@ -217,8 +218,10 @@ def agent_list(home: HomeOpt = None) -> None:
 @grant_app.command("issue")
 def grant_issue(
     agent: Annotated[str, typer.Option(help="Agent name; created if it does not exist.")],
-    scope: Annotated[Path, typer.Option(help="Scope file, like scopes/open.toml.")],
-    store: Annotated[Path, typer.Option(help="The .rl store this grant is for.")] = Path("data/demo.rl"),
+    scope: Annotated[Path, typer.Option(help="Scope file, like scopes/v2/qa.toml.")],
+    store: Annotated[
+        Path, typer.Option(help="The .rl store this grant is for (default: world v2, data/demo-v2.rl).")
+    ] = Path("data/demo-v2.rl"),
     ttl: Annotated[str, typer.Option(help="Time to live, like 8h.")] = "8h",
     human: Annotated[str, typer.Option(help="Who grants it, recorded in the token.")] = "owner",
     write: Annotated[
@@ -1137,6 +1140,7 @@ def serve(
     import uvicorn
 
     bind, number = cfg.get_str("serve.host"), cfg.get_int("serve.port")
+    require_free_port(bind, number, "edgewise serve --http")
     stops: tuple[type[Exception], ...] = (HostsError, *refused[1:])
     try:
         app_ = http_app(
@@ -1241,7 +1245,18 @@ def brief_hook(
     as context, so the model starts with the evidence and needs no tool call. Adds nothing when the
     prompt names no item of the grant's region, and never blocks the prompt: when it cannot help, it
     says why on stderr, which never reaches the model, and exits 1."""
-    from .prebrief import hook_output
+    from . import hookfast
+
+    if not hookfast.tried and sys.argv[1:2] == ["brief-hook"]:
+        # A console script written before entry.py comes straight here, past the quick path. Try it now,
+        # before the walker opens the store: a prompt that names nothing then costs this module's imports,
+        # not the store, the model and a search. Tried once per process, so the demo is asked once.
+        status = hookfast.run(sys.argv[2:])
+        if status is not None:
+            raise typer.Exit(status)
+
+    from .prebrief import hook_answer
+    from .running import home_root
     from .walker import Edgewise
 
     if grant is None:
@@ -1254,15 +1269,25 @@ def brief_hook(
         )
     the_grant = _brief_grant(grant, store)
     cfg = _run_settings(ctx, home, set_, widen, settings_file, {})  # a refusal exits 1, on stderr
+    # The plain form (the installer's) keeps the region's names for the quick path (hookfast.py), taken
+    # before the store is opened, so a change while this runs leaves them stale, never wrongly current.
+    plain = as_of is None and not set_ and not widen and settings_file is None
+    root = home_root(home)
+    print_ = hookfast.fingerprint(store, grant, root) if plain else None
+    names_file = hookfast.names_path(root, grant)
+    want = print_ is not None and hookfast.read_names(names_file, print_) is None
     try:
         payload = json.loads(sys.stdin.read() or "{}")
         with Edgewise.open(store, grant=the_grant, home=Home(home), as_of=as_of, settings=cfg) as ew:
-            out = hook_output(ew, payload if isinstance(payload, dict) else {})
+            out, names = hook_answer(ew, payload if isinstance(payload, dict) else {}, names=want)
     except Exception as e:  # a hook that fails must not stop the prompt, nor speak to the model
         _hook_failed(
             f"{type(e).__name__}: {_sentence(str(e))}",
             "Run the hook's command in a terminal, with the same event on stdin, to see it again.",
         )
+    if names is not None and print_ is not None:
+        with suppress(OSError):
+            hookfast.write_names(names_file, print_, names)
     if out:
         typer.echo(out)
 
@@ -1856,13 +1881,6 @@ def _netloc(host: str, port: int) -> str:
 
 
 def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool) -> None:
-    import threading
-    import webbrowser
-
-    import uvicorn
-
-    from .ui_api import build_app
-
     if host.lower() not in LOOPBACK_BINDS:
         # The Host check stops a browser, not a neighbour: anyone who reaches the port can send
         # Host: 127.0.0.1. The owner's view of the whole home never listens where others can reach it.
@@ -1871,6 +1889,14 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
             f"({', '.join(LOOPBACK_BINDS)}), not {host}. To show someone else a part of it, give them "
             "a link: its view is /v/<link>/ on edgewise host or the relay."
         )
+    require_free_port(host, port, "edgewise ui")  # before the UI's imports, which take half a second
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from .ui_api import build_app
+
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
@@ -1936,6 +1962,7 @@ def host(
 
     from .hosted import PublicLinkError, host_app, public_scopes
 
+    require_free_port(bind, port, "edgewise host")
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
@@ -2042,8 +2069,7 @@ def demo(
     a few walks each, the UI, and MCP links any client can use. No key."""
     if ctx.invoked_subcommand is not None:
         return
-
-    import uvicorn
+    require_free_port("127.0.0.1", port, "edgewise demo")  # before the model fetch and the build
 
     from .demo import generate_v2
     from .demo.firstrun import fetch_model, model_of, model_on_disk, quiet_token_nudge
@@ -2097,7 +2123,25 @@ def demo(
         import webbrowser
 
         threading.Timer(1.5, lambda: webbrowser.open(base)).start()
-    uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    _serve_demo(app_, port, Home(home), path)
+
+
+def _serve_demo(app_: Any, port: int, h: Home, store: Path) -> None:
+    """Serve the demo on 127.0.0.1:``port``, recorded in the home as ``demo.json`` (running.py) while it
+    runs, so ``edgewise install claude-code`` and the prompt hook find the port it really uses. A reader
+    trusts the record only when its process lives and its port answers, so the moment before the bind
+    and a bind that fails mislead nobody; a record of another demo that still answers is left alone."""
+    import uvicorn
+
+    from .running import home_root, remove_record, running_demo, write_record
+
+    root = home_root(h.root)
+    if running_demo(root) is None:
+        write_record(root, host="127.0.0.1", port=port, store=store)
+    try:
+        uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    finally:
+        remove_record(root)  # only a record this process wrote
 
 
 # Settings (spec section 15) -------------------------------------------------------------------------------

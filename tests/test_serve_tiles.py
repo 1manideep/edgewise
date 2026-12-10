@@ -68,6 +68,7 @@ from tests.test_running_server_matrix import (
 )
 
 REFUSED = "ERROR " + UNAVAILABLE["tiles"]
+HELLO = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
 LINKED = "How are these linked?"
 # Small tiles, so even this world is cut into many and a brief reads across them.
 CUT = {"items_per_tile": 4, "hub_chunk": 8, "compact": False}
@@ -326,10 +327,20 @@ def test_stdio_serve_tiles_briefs_as_the_walker_in_both_profiles(tmp_path: Path)
     assert all(x.startswith("OK ") for x in walker), walker
     assert tiled == walker
     assert tiled_text == walker_text
-    # The full profile with --tiles: the five tools and brief, and one line in the instructions naming it.
+    # The full profile of a grant that allows brief, with --tiles or without: the five tools and brief,
+    # and one line in the instructions naming it.
     assert full_names == sorted([*TOOLS, "brief"])
     assert full_text == INSTRUCTIONS + BRIEF_LINE
     assert full == walker
+    assert _stdio(w, grant, [], asks) == (full_names, full_text, walker)
+    # A grant that does not allow brief: the five tools, the instructions without the line, and a call
+    # to brief refused.
+    plain = grant_for_store(
+        w.home, w.store, agent="nobrief", scope_path=SCOPES / "open.toml", ttl_seconds=600
+    )
+    names, text, out = _stdio(w, w.home.grant_path("nobrief", plain.scope_id, plain.store_id), [], asks)
+    assert (names, text) == (TOOLS, INSTRUCTIONS)
+    assert all(x.startswith("ERROR ") for x in out), out
 
 
 def test_http_links_brief_from_tiles_and_show_brief_only_to_grants_that_allow_it(tmp_path: Path) -> None:
@@ -352,17 +363,27 @@ def test_http_links_brief_from_tiles_and_show_brief_only_to_grants_that_allow_it
                 out.append(("ERROR " if r["isError"] else "OK ") + str(r["content"][0]["text"]))
             return out
 
-    def tools(app: Any, secret: str) -> list[str]:
+    def tools(app: Any, secret: str) -> tuple[list[str], str]:
+        """The link's tools, and the instructions its handshake carries."""
         with TestClient(app, base_url=BASE) as client:
-            return sorted(t["name"] for t in Rpc(client, f"/mcp/{secret}")("tools/list")["tools"])
+            rpc = Rpc(client, f"/mcp/{secret}")
+            hello = rpc("initialize", HELLO)
+            return sorted(t["name"] for t in rpc("tools/list")["tools"]), hello["instructions"]
 
     want = briefs(http_app(w.store, w.home, profile="brief"), "lnk")
     assert all(x.startswith("OK ") for x in want[:2]), want
     assert briefs(http_app(w.store, w.home, profile="brief", tiles=root), "lnk") == want
-    assert briefs(http_app(w.store, w.home, tiles=root), "lnk") == want  # full profile, brief added
-    assert tools(http_app(w.store, w.home, tiles=root), "lnk") == sorted([*TOOLS, "brief"])
-    assert tools(http_app(w.store, w.home, tiles=root), "nobrief") == TOOLS
-    assert tools(http_app(w.store, w.home), "lnk") == TOOLS  # without --tiles: the list it always was
+    # The full profile shows brief to a link whose grant allows it, with or without tiles, and it is
+    # the brief profile's brief; a link whose grant does not is neither shown nor told of it.
+    for given in (root, None):
+        assert briefs(http_app(w.store, w.home, tiles=given), "lnk") == want
+        assert tools(http_app(w.store, w.home, tiles=given), "lnk") == (
+            sorted([*TOOLS, "brief"]),
+            INSTRUCTIONS + BRIEF_LINE,
+        )
+        assert tools(http_app(w.store, w.home, tiles=given), "nobrief") == (TOOLS, INSTRUCTIONS)
+    refused = briefs(http_app(w.store, w.home), "nobrief")
+    assert all(x.startswith("ERROR ") and "Not allowed" in x for x in refused), refused
 
 
 def test_without_tiles_the_server_is_the_one_it_always_was() -> None:

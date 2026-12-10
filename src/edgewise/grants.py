@@ -918,7 +918,9 @@ def grant_for_store(
 
 @dataclass(frozen=True)
 class GrantRequest:
-    """One grant for ``grants_for_store``: the arguments ``grant_for_store`` takes for it."""
+    """One grant for ``grants_for_store``: the arguments ``grant_for_store`` takes for it. ``ends_by``
+    (a grant issued again for the rest of its time) ends the grant a second before it at the latest,
+    instead of ``ttl_seconds`` from now."""
 
     agent: str
     scope_path: str | Path
@@ -928,6 +930,7 @@ class GrantRequest:
     brief: bool = False
     propose: bool = False
     budget: Budget | None = None
+    ends_by: float | None = None
 
 
 def grants_for_store(
@@ -969,7 +972,7 @@ def grants_for_store(
             agent=w.agent,
             scope=scope,
             scope_toml=text,
-            ttl_seconds=w.ttl_seconds,
+            ttl_seconds=w.ttl_seconds if w.ends_by is None else w.ends_by - time.time() - 1,
             human=w.human,
             write=w.write,
             brief=w.brief,

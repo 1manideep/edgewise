@@ -1869,6 +1869,11 @@ class Edgewise:
         allows, only titles the scope shows; under a lifecycle view, only what the view keeps."""
         return self._briefer_for(False)
 
+    @property
+    def clock_pinned(self) -> bool:
+        """Whether ``as_of`` pins the lifecycle clock, so the view never moves with time."""
+        return self._as_of is not None
+
     def _briefer_for(self, history: bool) -> briefing.Briefer:
         lv = self._lv
         if lv is None:

@@ -280,11 +280,18 @@ tests/test_fusion.py::test_what_an_agent_reads_is_the_same_whichever_way_find_fu
 tests/test_fusion.py::test_the_committed_demo_store_fuses_the_same_in_relate_and_in_python  # 4.9 s
 tests/test_fusion.py::test_a_hidden_property_never_shapes_a_rank  # 1.2 s
 tests/test_golden.py  # 2.7 s
+tests/test_grant_issue_default.py::test_the_default_store_is_world_v2_not_world_v1  # 4.0 s, 2.5 s of it to set up the world v1 and world v2 stores
 tests/test_grant_revoke.py  # 2.2 s
 tests/test_grants.py::test_a_valid_grant_works_and_is_audited  # 0.7 s
 tests/test_grants.py::test_bad_token_files_are_reported_and_skipped_and_the_good_grant_works  # 0.2 s in the fast tier run
 tests/test_grants.py::test_the_demo_starts_beside_bad_token_files  # 0.8 s
 tests/test_history_blocks.py  # 2.7 s
+tests/test_hook_quick.py::test_a_prompt_that_names_nothing_never_opens_the_store  # 1.4 s
+tests/test_hook_quick.py::test_a_console_script_from_before_the_entry_takes_the_quick_path_too  # 3.5 s
+tests/test_hook_quick.py::test_the_quick_path_gives_what_the_full_path_gives  # 3.8 s
+tests/test_hook_quick.py::test_any_change_to_what_the_names_come_from_retires_them  # 1.3 s
+tests/test_hook_quick.py::test_the_quick_check_never_skips_a_prompt_the_brief_attaches_to  # 0.7 s
+tests/test_hook_quick.py::test_install_points_the_links_at_the_running_demo  # 0.5 s
 tests/test_host.py::test_both_links_serve_the_tools_under_their_scopes  # 0.8 s
 tests/test_hosted_private.py  # 57.9 s
 tests/test_hostile.py::test_targets_resolve_to_private_items_only  # 0.6 s
@@ -393,6 +400,10 @@ tests/test_mcp.py::test_path_max_hops_is_checked_as_sent  # 0.2 s in the fast ti
 tests/test_mcp.py::test_path_max_hops_never_passes_the_hops_left  # 0.2 s in the fast tier run
 tests/test_mcp.py::test_stdio_server_end_to_end  # 2.8 s
 tests/test_mcp.py::test_cli_links_and_serve_refusals  # 1.0 s
+tests/test_mcp_sessions.py::test_a_second_chat_of_the_same_app_starts_with_the_whole_budget  # 1.8 s
+tests/test_mcp_sessions.py::test_two_sdk_clients_of_one_name_and_version_back_to_back  # 0.7 s
+tests/test_mcp_sessions.py::test_two_sdk_clients_of_one_name_and_version_at_once  # 0.5 s
+tests/test_mcp_sessions.py::test_a_fresh_question_walks_all_three_blocks_links_of_qry_49  # 8.7 s
 tests/test_memory.py::test_sixty_notes_an_hour_per_agent_at_the_edges  # 0.6 s
 tests/test_memory.py::test_the_memory_holds_ten_thousand_notes  # 3.4 s
 tests/test_memory.py::test_a_killed_writer_leaves_nothing_and_frees_the_lease  # 0.4 s
@@ -993,7 +1004,7 @@ tests/test_runner_live.py::test_the_done_when_question  # 6.7 s in the fast tier
 tests/test_runner_live.py::test_the_key_file_is_private  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
 tests/test_runner_live.py::test_the_receipt_matches_the_answer  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
 tests/test_runner_live.py::test_the_scoped_link_answers_the_done_when_question  # 0.8 s in the fast tier run of the merged tree
-tests/test_runner_live.py::test_the_scoped_link_has_brief_and_the_open_one_does_not  # 0.2 s in the fast tier run of the merged tree
+tests/test_runner_live.py::test_both_links_show_brief_and_name_it_in_their_instructions  # 0.2 s in the fast tier run of the merged tree
 tests/test_runner_live.py::test_the_store_was_only_ever_opened_read_only  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
 # Added after the final merge, Dec 10: tests added since the list above, timed in the merged tree's fast tier run (the machine was busy, so times run high).
 tests/test_rename_agents.py::test_a_copy_outside_a_repository_renames_nothing_without_root  # 0.2 s in the fast tier run of the merged tree
@@ -1008,3 +1019,5 @@ tests/test_runner_live.py::test_ask_receipts_are_synced_off_the_event_loop  # 1.
 tests/test_runner_live.py::test_no_visitor_text_reaches_the_log_from_a_link  # 6.1 s in the fast tier run of the merged tree, setup of the module fixture served
 tests/test_runner_live.py::test_the_sdk_logs_as_before_once_the_service_stops  # 0.8 s in the fast tier run of the merged tree, shares the module fixture live_store
 tests/test_runner_live.py::test_two_visitors_on_the_same_app_get_their_own_budgets  # 10.8 s in the fast tier run of the merged tree, setup of the module fixture live_store
+# Added Dec 10 with the crew example's find fix, timed in a run of its file alone.
+tests/test_crew_example_finds.py  # 77.3 s run alone (two tests: the find noise test 23.3 s, run.sh 53.3 s), load 4 to 22; needs data/demo-v2.rl and the model

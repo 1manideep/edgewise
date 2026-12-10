@@ -392,19 +392,21 @@ def _call(client: TestClient, link: str, tool: str, **args: Any) -> str:
     return "\n".join(c["text"] for c in result["content"] if c["type"] == "text")
 
 
-def test_the_scoped_link_has_brief_and_the_open_one_does_not(
+def test_both_links_show_brief_and_name_it_in_their_instructions(
     served: tuple[TestClient, LiveApp, Path, Opens],
 ) -> None:
+    from edgewise.mcp_server import BRIEF_LINE, INSTRUCTIONS
+
     client = served[0]
-    scoped = {t["name"] for t in _rpc(client, "scoped", "tools/list")["result"]["tools"]}
-    opened = {t["name"] for t in _rpc(client, "open", "tools/list")["result"]["tools"]}
-    assert {"find", "walk", "path", "why", "answer", "brief"} <= scoped
-    assert "brief" not in opened
-    assert {"find", "walk", "path", "why", "answer"} <= opened
-    assert "propose" not in scoped | opened
-    refused = _call(client, "open", "brief", question=QUESTION)  # the grant decides, not only the list
-    assert "Not allowed" in refused
-    assert "QRY-112" not in refused
+    for link in ("scoped", "open"):
+        tools = [t["name"] for t in _rpc(client, link, "tools/list")["result"]["tools"]]
+        assert tools == ["find", "walk", "path", "answer", "why", "brief"]
+        hello = _rpc(client, link, "initialize", protocolVersion="2025-06-18", capabilities={},
+                     clientInfo={"name": "test", "version": "1"})  # fmt: skip
+        assert hello["result"]["instructions"] == INSTRUCTIONS + BRIEF_LINE
+    opened = _call(client, "open", "brief", question=QUESTION)
+    assert "Not allowed" not in opened
+    assert "LDR-" not in opened
 
 
 def test_the_scoped_link_answers_the_done_when_question(
