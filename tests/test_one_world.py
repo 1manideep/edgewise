@@ -173,7 +173,16 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
             "MATCH (n) WHERE n._id ENDS WITH ':ZZQ-98' OR n._id ENDS WITH ':ZZQ-97' RETURN n"
         )
         region_id = compile_scope(Scope.load(ROOT / V2.agents["demo-scoped"]), store.schema).region_id
-        keys = {i.split(":", 1)[1] for i in members(store, region_id)}
+        inside = members(store, region_id)
+        rows = store.run("MATCH (n) WHERE n._id IS NOT NULL RETURN n._id AS id, n.title AS title")
+    keys = {i.split(":", 1)[1] for i in inside}
+    hidden = [(str(r["id"]).split(":", 1)[1], r["title"]) for r in rows if r["id"] not in inside]
+    assert "LDR-13" in [k for k, _ in hidden]
+
+    def told_hidden(text: str) -> list[str]:  # keys and titles of items outside the region, named in text
+        named = [k for k, _ in hidden if re.search(rf"(?<![\w/-]){re.escape(k)}(?![\w/-])", text, re.I)]
+        return named + [str(t) for _, t in hidden if t and str(t).lower() in text.lower()]
+
     kept = [line for line in private.split("\n") if not line.startswith(CLOSEST)]
     closest = "\n".join(line for line in private.split("\n") if line.startswith(CLOSEST))
     for n, told in nevers.items():
@@ -181,7 +190,9 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
             line.replace(n, "LDR-13") for line in told.split("\n") if not line.startswith(CLOSEST)
         ]
         assert "LDR-" not in told.replace(n, "")
+        assert told_hidden(told) == []
     assert "\n".join(kept).replace("LDR-13", "").count("LDR-") == 0
+    assert told_hidden(closest) == []
     named = re.findall(r"(?<![\w/-])[A-Z][A-Z0-9]*-\d+(?![\w/-])", closest)
     assert named
     assert [k for k in named if k not in keys] == []
