@@ -26,7 +26,7 @@ flowchart LR
   C -->|"/api/compare/*<br/>127.0.0.1:8840"| RN["edgewise-runner.service<br/>the compare runner"]
   RN -->|"scoped side, first:<br/>the crew's brief"| E["Edgewise in the runner<br/>crew grant, path memory off"]
   RN -->|"each question: two new<br/>claude -p sessions"| CC["Claude Code 2.1.340"]
-  CC -->|"open side"| O["relate serve (Relate v1.5.0)<br/>the whole store"]
+  CC -->|"open side"| O["relate serve (Relate v1.6.0)<br/>the whole store"]
   CC -->|"HTTPS"| A["Anthropic<br/>Mani's Claude plan"]
   S --> D[("demo store<br/>world v2, read-only")]
   D -.->|"copied at start"| RS[("the runner's two copies")]
@@ -93,7 +93,7 @@ Other choices the brief left open:
 - **No Docker.** systemd units, a virtualenv, Caddy from its own apt repository.
 - **SSH only through Google's IAP tunnel**, with OS Login. The firewall allows port 22 only from `35.235.240.0/20`. Port 22 is never open to the world unless you set `SSH_MODE=open`.
 - **Secrets in Secret Manager.** The VM reads them with its own identity when the service that needs one starts (section 8).
-- **Pinned tools.** Claude Code 2.1.340 is the version the runner's flags were checked against. Relate v1.5.0 is the one the bench ran. Each installer checks the version before it switches anything.
+- **Pinned tools.** Claude Code 2.1.340 is the version the runner's flags were checked against. Relate v1.6.0 is the version of `relate-db`, so the open side reads the same store files; Relate v1.5.0, the one the bench ran, cannot open them. Each installer checks the version before it switches anything.
 
 ## 3. Cost
 
@@ -224,7 +224,7 @@ Over the IAP tunnel it installs:
 - **The compare runner**:
   - Node.js and npm from Debian;
   - **Claude Code 2.1.340** from npm at exactly that version, installed as an unprivileged user and checked with `--version` before it goes live;
-  - **Relate v1.5.0**, trusted only after its signed `SHA256SUMS` and the binary's sha256 both check out;
+  - **Relate v1.6.0**, trusted only after its signed `SHA256SUMS` and the binary's sha256 both check out;
   - the runner's own user `edgewise-runner`, its unit, its Caddy route, and the helper `edgewise-runner-ctl`.
 - **The idle stop timer**, installed, and on only when `IDLE_STOP_MIN` (first provision) or `./ops.sh idle-stop on` asks for it.
 - **The schedule's VM side**: `edgewise-schedule`, its boot unit and the go-live and stop-at services. Provision installs the program and runs `edgewise-schedule sync`, which takes the times from the VM's metadata. It never writes `schedule.conf` or the two timers itself, so a re-provision keeps the schedule.
@@ -240,7 +240,7 @@ Settings it reads (all in `lib.sh`; `local.env` overrides; nothing secret):
 | `RUNNER` | `on` | `off` serves the public service only |
 | `CLAUDE_CODE_VERSION` | `2.1.340` | the pinned Claude Code version |
 | `CLAUDE_CODE_METHOD` | `npm` | `native` uses Anthropic's own installer, if the npm package is ever missing |
-| `RELATE_VERSION` | `v1.5.0` | the pinned Relate version |
+| `RELATE_VERSION` | `v1.6.0` | the pinned Relate version |
 | `RUNNER_ORIGINS` | empty | page addresses allowed besides `https://edgewise-relate.web.app` |
 | `LIVE` | `on` | the live service and its route; `off` sends `/mcp/*` back to the relay and serves no `/api/brief` |
 | `LIVE_PORT` | `8850` | its loopback port; it must differ from the relay's (8820) and the runner's (8840) |
@@ -745,7 +745,7 @@ The release test also hit:
 - **VM-side steps that need Linux and root** were read through but not executed: apt, systemd, Caddy, swap, `setpriv`, and the sandbox options with Claude Code under them. If an option blocks a service, `./ops.sh logs` (or `logs runner`) shows it. Removing that one option is a one-line edit in the unit template, followed by `./provision.sh`.
 - **Real downloads.**
   - Whether the npm registry has `@anthropic-ai/claude-code@2.1.340`: if not, `CLAUDE_CODE_METHOD=native`.
-  - Relate's real v1.5.0 release: its signing key is the one Relate's installer and the bench's `scripts/vm_setup.sh` use.
+  - Relate's real v1.6.0 release: its signing key is the one Relate's installer and the bench's `scripts/vm_setup.sh` use.
 - **A live Claude Code run on Linux with the token.** That is `./ops.sh runner once` on the VM day. The runner's own tests play the dev-set recordings through a stand-in `claude`.
 - **Memory of a live run.** It is estimated at about 1.5 GB for both sides. `./ops.sh status` during the first live run shows the real figure.
 - **The live service's memory on the VM.** It measured 726 to 749 MB resident on the Debian machine after the checks above. `./ops.sh status` shows it on the VM.

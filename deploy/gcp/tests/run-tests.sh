@@ -167,7 +167,7 @@ check "store rollback names the store" has "rollback-store demo" "$FAKE_STATE/ca
 "$GCP/provision.sh" >"$WORK/prov.out" 2>&1 || cat "$WORK/prov.out"
 check "provision.sh runs through" has "the VM is provisioned" "$WORK/prov.out"
 check "provision passes the domain and nothing secret" has "DOMAIN='edgewise-api.manideep.info'" "$FAKE_STATE/calls.log"
-check "provision passes the runner's settings by name" hasf "RUNNER='on' RUNNER_PORT='8840' RUNNER_SECRET_NAME='edgewise-claude-token' RUNNER_ORIGINS='' IDLE_STOP_MIN='0' CLAUDE_CODE_VERSION='2.1.340' CLAUDE_CODE_METHOD='npm' RELATE_VERSION='v1.5.0'" "$FAKE_STATE/calls.log"
+check "provision passes the runner's settings by name" hasf "RUNNER='on' RUNNER_PORT='8840' RUNNER_SECRET_NAME='edgewise-claude-token' RUNNER_ORIGINS='' IDLE_STOP_MIN='0' CLAUDE_CODE_VERSION='2.1.340' CLAUDE_CODE_METHOD='npm' RELATE_VERSION='v1.6.0'" "$FAKE_STATE/calls.log"
 check "no secret value ever appears in a gcloud call" bash -c "! grep -E 'sk-ant|api[_-]?key=|OAUTH_TOKEN=' '$FAKE_STATE/calls.log'"
 tar -tzf "$FAKE_STATE/scp/vm.tar.gz" >"$WORK/vm.list" 2>/dev/null || : >"$WORK/vm.list"
 for f in provision.sh install-relate.sh relate-allowed-signers install-claude-code.sh edgewise-runner.service.tmpl \
@@ -725,7 +725,7 @@ check "idle-stop refuses 4 minutes" bash -c "! '$GCP/ops.sh' idle-stop on 4 --dr
 unset FAKE_NOW
 
 echo "== install-relate.sh: a signed SHA256SUMS, the binary's sha256, the version (stand-ins for curl and uname)"
-R="$WORK/relate"; mkdir -p "$R/bin" "$R/dl/v1.5.0" "$R/kit"
+R="$WORK/relate"; mkdir -p "$R/bin" "$R/dl/v1.6.0" "$R/kit"
 cp "$GCP/vm/install-relate.sh" "$R/kit/"
 ssh-keygen -q -t ed25519 -N '' -C release -f "$R/key" >/dev/null
 ssh-keygen -q -t ed25519 -N '' -C someone-else -f "$R/other" >/dev/null
@@ -746,33 +746,33 @@ case "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac
 EOF
 chmod +x "$R/bin/curl" "$R/bin/uname"
 release() {  # release <version the binary says> <signing key>: the files a release would have
-  local d="$R/dl/v1.5.0"
+  local d="$R/dl/v1.6.0"
   printf '#!/bin/sh\necho "Relate %s"\n' "$1" >"$d/relate-linux-amd64"
   (cd "$d" && shasum -a 256 relate-linux-amd64 >SHA256SUMS)
   rm -f "$d/SHA256SUMS.sig"
   ssh-keygen -q -Y sign -f "$2" -n relate-release "$d/SHA256SUMS" >/dev/null 2>&1
 }
 install_relate() { PATH="$R/bin:$PATH" RELATE_PREFIX="$R/$1" bash "$R/kit/install-relate.sh" >"$R/out" 2>&1; }
-release v1.5.0 "$R/key"
+release v1.6.0 "$R/key"
 check "a good release installs" install_relate opt
-check "the installed binary is the pinned version" bash -c "[[ \"\$('$R/opt/bin/relate' --version)\" == 'Relate v1.5.0' ]]"
+check "the installed binary is the pinned version" bash -c "[[ \"\$('$R/opt/bin/relate' --version)\" == 'Relate v1.6.0' ]]"
 check "it says both checks passed" hasf "signature and sha256 checked" "$R/out"
 n="$(lines "$R/curl.log")"
 check "a second run finds it in place" install_relate opt
 check "and downloads nothing" test "$(lines "$R/curl.log")" -eq "$n"
-release v1.5.0 "$R/key"; printf 'tampered\n' >>"$R/dl/v1.5.0/relate-linux-amd64"
+release v1.6.0 "$R/key"; printf 'tampered\n' >>"$R/dl/v1.6.0/relate-linux-amd64"
 check "a binary changed after signing is refused" bash -c "! PATH='$R/bin:$PATH' RELATE_PREFIX='$R/t1' bash '$R/kit/install-relate.sh'"
 check "and nothing is installed" test ! -e "$R/t1/bin/relate"
-(cd "$R/dl/v1.5.0" && shasum -a 256 relate-linux-amd64 >SHA256SUMS)
+(cd "$R/dl/v1.6.0" && shasum -a 256 relate-linux-amd64 >SHA256SUMS)
 check "a SHA256SUMS rewritten to match it fails the signature" bash -c "PATH='$R/bin:$PATH' RELATE_PREFIX='$R/t2' bash '$R/kit/install-relate.sh' 2>&1 | grep -q 'not Relate.s release key'"
 check "and nothing is installed" test ! -e "$R/t2/bin/relate"
-release v1.5.0 "$R/other"
+release v1.6.0 "$R/other"
 check "a release signed by another key is refused" bash -c "PATH='$R/bin:$PATH' RELATE_PREFIX='$R/t3' bash '$R/kit/install-relate.sh' 2>&1 | grep -q 'not Relate.s release key'"
 check "  and nothing is installed" test ! -e "$R/t3/bin/relate"
 release v1.4.9 "$R/key"
 check "a signed binary that names another version is refused" bash -c "PATH='$R/bin:$PATH' RELATE_PREFIX='$R/t4' bash '$R/kit/install-relate.sh' 2>&1 | grep -q \"says 'Relate v1.4.9'\""
 check "and nothing is installed" test ! -e "$R/t4/bin/relate"
-rm -f "$R/dl/v1.5.0/SHA256SUMS.sig"
+rm -f "$R/dl/v1.6.0/SHA256SUMS.sig"
 check "a release with no signature is refused" bash -c "! PATH='$R/bin:$PATH' RELATE_PREFIX='$R/t5' bash '$R/kit/install-relate.sh'"
 check "a version that is not vX.Y.Z is refused" bash -c "! PATH='$R/bin:$PATH' RELATE_VERSION=latest RELATE_PREFIX='$R/t6' bash '$R/kit/install-relate.sh'"
 

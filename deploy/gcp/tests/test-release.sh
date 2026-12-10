@@ -88,7 +88,7 @@ sed -n '/^ *cat >\/etc\/edgewise\/runner.env <<EOF$/,/^EOF$/p' "$GCP/vm/provisio
   sed -e "s|[$][{]RUNNER_PORT[}]|$RUNNER_PORT|g" -e 's|[$][{]RUNNER_ORIGINS[}]||g' | move >"$RENV"
 mkdir -p "$WORK/claude-code/bin" "$WORK/relate/bin"
 printf '#!/bin/sh\necho "2.1.340 (Claude Code)"\n' >"$WORK/claude-code/bin/claude"
-printf '#!/bin/sh\necho "Relate v1.5.0"\n' >"$WORK/relate/bin/relate"
+printf '#!/bin/sh\necho "Relate v1.6.0"\n' >"$WORK/relate/bin/relate"
 chmod +x "$WORK/claude-code/bin/claude" "$WORK/relate/bin/relate"
 RUNNER_EXEC="$(sed -n 's/^ExecStart=//p' "$RUNIT")"
 {
@@ -319,7 +319,7 @@ check "the store copies are exact: the open one is the published store" bash -c 
 ) >"$WORK/check.out" 2>&1 && check_rc=0 || check_rc=$?
 sed 's/^/        /' "$WORK/check.out"
 check "its check says a run could start now" test "$check_rc" -eq 0
-check "  claude and relate are the pinned versions" bash -c "grep -q '^ok  claude: 2.1.340 (Claude Code)$' '$WORK/check.out' && grep -q '^ok  relate: Relate v1.5.0$' '$WORK/check.out'"
+check "  claude and relate are the pinned versions" bash -c "grep -q '^ok  claude: 2.1.340 (Claude Code)$' '$WORK/check.out' && grep -q '^ok  relate: Relate v1.6.0$' '$WORK/check.out'"
 check "  the token is present and not shown" bash -c "grep -q '^ok  sign-in token: present (not shown)$' '$WORK/check.out' && ! grep -q stand-in-not-a-token '$WORK/check.out'"
 check "  the store copies are ready, with no private item in the crew region" grep -q '^ok  store copies: ready, crew region .* with 0 private items inside$' "$WORK/check.out"
 check "the token is in no log" bash -c "! grep -q stand-in-not-a-token '$WORK/runner.log' '$WORK/releases.log' '$WORK/service.log'"

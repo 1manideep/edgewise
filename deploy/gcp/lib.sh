@@ -88,7 +88,7 @@ unset _v _kept _keep _settings
 : "${IDLE_STOP_MIN:=0}"                     # 0: never stops by itself. N: the VM stops after N idle minutes
 : "${CLAUDE_CODE_VERSION:=2.1.340}"         # pinned: the version the runner's flags were checked against
 : "${CLAUDE_CODE_METHOD:=npm}"              # npm: Node from Debian + the npm package. native: Anthropic's installer
-: "${RELATE_VERSION:=v1.5.0}"               # the open side's server, as the bench ran it
+: "${RELATE_VERSION:=v1.6.0}"               # the open side's server: the version of relate-db (1.5.0 cannot open its stores)
 # ---- the live service (python -m edgewise.runner live): the Ask box's briefs, the fence counts, the MCP link --
 : "${LIVE:=on}"                             # on: install and run it; Caddy sends it /api/brief*, /api/fence*, /mcp/*
 : "${LIVE_PORT:=8850}"                      # its own port, loopback only
@@ -125,7 +125,7 @@ check_runner_settings() {
   fi
   [[ "$CLAUDE_CODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "CLAUDE_CODE_VERSION is a version like 2.1.340"
   [[ "$CLAUDE_CODE_METHOD" == npm || "$CLAUDE_CODE_METHOD" == native ]] || die "CLAUDE_CODE_METHOD is npm or native"
-  [[ "$RELATE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RELATE_VERSION is a version like v1.5.0"
+  [[ "$RELATE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RELATE_VERSION is a version like v1.6.0"
   local t
   for t in GO_LIVE_AT STOP_AT; do
     [[ -z "${!t}" ]] || clock_parse "${!t}" >/dev/null || die "$t is a UTC time like 2026-12-12T02:00:00Z, not '${!t}'"

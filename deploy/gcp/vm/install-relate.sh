@@ -2,7 +2,7 @@
 # Install the relate command line tool, pinned, for the compare runner's open side (Relate's own MCP
 # server over the whole store). Runs ON THE VM as root, from vm/provision.sh; safe to run again.
 #
-#   RELATE_VERSION=v1.5.0 bash install-relate.sh
+#   RELATE_VERSION=v1.6.0 bash install-relate.sh
 #
 # The binary comes from Relate's GitHub release and is trusted only after two checks, the same two the
 # bench's scripts/vm_setup.sh makes: the release's SHA256SUMS carries a valid signature by Relate's release
@@ -12,7 +12,7 @@
 
 set -Eeuo pipefail
 
-: "${RELATE_VERSION:=v1.5.0}"
+: "${RELATE_VERSION:=v1.6.0}"
 : "${RELATE_PREFIX:=/opt/relate}"
 RELATE_DOWNLOAD_BASE='https://github.com/relatedb/relate/releases/download'
 SIGNER='relate-release'
@@ -22,7 +22,7 @@ BIN="$RELATE_PREFIX/bin/relate"
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'install-relate: %s\n' "$*" >&2; exit 1; }
 
-[[ "$RELATE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RELATE_VERSION is a version like v1.5.0"
+[[ "$RELATE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RELATE_VERSION is a version like v1.6.0"
 [[ -s "$HERE/relate-allowed-signers" ]] || die "relate-allowed-signers is missing next to this script"
 for tool in curl ssh-keygen; do command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"; done
 

@@ -33,7 +33,7 @@ set -Eeuo pipefail
 : "${IDLE_STOP_MIN:=0}"
 : "${CLAUDE_CODE_VERSION:=2.1.340}"
 : "${CLAUDE_CODE_METHOD:=npm}"
-: "${RELATE_VERSION:=v1.5.0}"
+: "${RELATE_VERSION:=v1.6.0}"
 : "${LIVE:=on}"
 : "${LIVE_PORT:=8850}"
 : "${LIVE_ORIGINS:=}"
