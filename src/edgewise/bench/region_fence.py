@@ -1489,9 +1489,11 @@ def check_sweep_v2(ctx: Context, check: Check, caps: Mapping[str, int | None]) -
     """The lifecycle sweep (``leaks.sweep_life``) on a copy of the export, with ``v2_canaries``. It
     fails on any leak, on a seed it never reached, and when it asked no hidden id directly or returned
     no member at all, since then its zero would show nothing. A hidden key that a probe asks for may
-    come back only as the asker's own word, and only when the whole round reads word for word as it
-    does for two keys the shared store never had (``leaks.sweep_life`` with ``world``); every other
-    private key, title or text in any output is a leak."""
+    come back only as the asker's own word, and only in an output that reads word for word as it does
+    for two keys the shared store never had, in every line but the closest match lines
+    (``leaks.sweep_life`` with ``world``); those lines are read apart: each item they name must be a
+    region member, and they may hold no private key, title or text. Every other private key, title or
+    text in any output is a leak."""
     from ..grants import Home
     from ..relate_world import leaks
 

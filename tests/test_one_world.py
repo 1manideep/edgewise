@@ -21,13 +21,15 @@ from edgewise.demo.worlds import V1, V2, BuildError, Progress, build_v2, texts_t
 from edgewise.graphio import dump_store, write_store
 from edgewise.hosted import host_app
 from edgewise.mcp_server import BRIEF_LINE, INSTRUCTIONS, http_app
-from edgewise.region import load
+from edgewise.region import load, members
+from edgewise.relate_world.leaks import CLOSEST
 from edgewise.resources import shipped
 from edgewise.scope import Scope, compile_scope
 from tests.conftest import DIMS, ROOT, V2_SCHEMA, test_schema
 from tests.test_mcp import TOOLS, Rpc
 
 HELLO = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
+NEVER = ("ZZQ-98", "ZZQ-97")  # keys the demo world never had, as long as LDR-13
 BRIEF_QUESTIONS = [
     "which tickets is QRY-49 blocked by?",
     "What is LDR-13 about?",
@@ -149,6 +151,8 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
             assert sorted(t["name"] for t in rpc("tools/list")["tools"]) == sorted([*TOOLS, "brief"])
             assert rpc("initialize", HELLO)["instructions"] == INSTRUCTIONS + BRIEF_LINE
         briefed = [Rpc(client, "/mcp/scoped").text("brief", question=q) for q in BRIEF_QUESTIONS]
+        # Keys the world never had, as long as LDR-13, asked the same way in sessions of their own.
+        nevers = {n: Rpc(client, "/mcp/scoped").text("brief", question=f"What is {n} about?") for n in NEVER}
         scoped = Rpc(client, "/mcp/scoped").text("find", text="Leadership project roadmap")
         assert "LDR" not in scoped
         assert "LDR" in Rpc(client, "/mcp/open").text("find", text="Leadership project roadmap")
@@ -158,13 +162,30 @@ def test_one_port_serves_the_ui_and_both_links_under_the_demo_agents(
         scopes = {s["id"] for s in client.get("/api/schema").json()["scopes"]}
         assert scopes == {"v2-open", "v2-crew"}
     # The scoped link's brief is the brief profile's, on the same grant: QRY-49 is blocked by QRY-112
-    # and TLY-7, and LDR-13 reads as an item that is not there.
+    # and TLY-7, and LDR-13 reads as an item that is not there: word for word as a key the world never
+    # had, in every line but the closest match lines, which name only items of the region.
     blocked, private = briefed[0], briefed[1]
     assert "QRY-112" in blocked
     assert "TLY-7" in blocked
     assert "LDR-" not in blocked
-    assert private.startswith("No item named")
-    assert "LDR-" not in private
+    with Store.open(built[0], read_only=True) as store:
+        assert not store.run(
+            "MATCH (n) WHERE n._id ENDS WITH ':ZZQ-98' OR n._id ENDS WITH ':ZZQ-97' RETURN n"
+        )
+        region_id = compile_scope(Scope.load(ROOT / V2.agents["demo-scoped"]), store.schema).region_id
+        keys = {i.split(":", 1)[1] for i in members(store, region_id)}
+    kept = [line for line in private.split("\n") if not line.startswith(CLOSEST)]
+    closest = "\n".join(line for line in private.split("\n") if line.startswith(CLOSEST))
+    for n, told in nevers.items():
+        assert kept == [
+            line.replace(n, "LDR-13") for line in told.split("\n") if not line.startswith(CLOSEST)
+        ]
+        assert "LDR-" not in told.replace(n, "")
+    assert "\n".join(kept).replace("LDR-13", "").count("LDR-") == 0
+    named = re.findall(r"(?<![\w/-])[A-Z][A-Z0-9]*-\d+(?![\w/-])", closest)
+    assert named
+    assert [k for k in named if k not in keys] == []
+    assert "LDR" not in closest
     with TestClient(http_app(built[0], home, profile="brief"), base_url="http://127.0.0.1:7470") as client:
         rpc = Rpc(client, "/mcp/scoped")
         assert [rpc.text("brief", question=q) for q in BRIEF_QUESTIONS] == briefed

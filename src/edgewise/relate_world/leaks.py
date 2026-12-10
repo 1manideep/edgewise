@@ -1098,7 +1098,7 @@ class LifeSweep:
     seeds: set[str] = field(default_factory=set)
     leaks: list[Leak] = field(default_factory=list)
     uniform: int = 0  # refusals of a hidden id compared with a missing id's, word for word
-    echoes: int = 0  # outputs that echo an asked hidden key, word for word as two never-had keys do
+    echoes: int = 0  # outputs echoing an asked key as never-had keys do, closest match aside
     scanned: Counter[str] = field(default_factory=Counter)  # export nodes, notes files, receipts
 
     @property
@@ -1326,12 +1326,33 @@ def output(result: AnyResult) -> str:
     return render(result) + "\n" + result.model_dump_json()
 
 
-def reply(result: AnyResult) -> str:
-    """What a never-had key's round is compared by: the reply an agent reads (``render``, all that the MCP
-    tools return), then the result as JSON without its session id, a value each call draws afresh."""
+CLOSEST = "Closest match:"  # the brief's line for a question whose items are not here (``brief._not_here``)
+
+
+def _named_by(node_id: str, lines: str) -> bool:
+    key = node_id.split(":", 1)[-1]
+    return re.search(rf"(?<![\w/-]){re.escape(key)}(?![\w/-])", lines) is not None
+
+
+def reply(result: AnyResult) -> tuple[str, list[str]]:
+    """A reply as a never-had key's is compared with it (Mani's rule): every line an agent reads
+    (``render``, all that the MCP tools return) but the closest match line(s), then the result as JSON
+    without its session id (a value each call draws afresh), without the text (those same lines), without
+    the nodes the closest match lines name, and without the character counts, which follow the lines'
+    length. And, apart, the closest match lines, which are checked on their own."""
+    lines = render(result).split("\n")
+    closest = [line for line in lines if line.startswith(CLOSEST)]
     data = result.model_dump(mode="json")
-    data.pop("session_id", None)
-    return render(result) + "\n" + json.dumps(data, sort_keys=True)
+    for drop in ("session_id", "text"):
+        data.pop(drop, None)
+    named = "\n".join(closest)
+    if isinstance(data.get("nodes"), list):
+        data["nodes"] = [n for n in data["nodes"] if not (closest and _named_by(str(n.get("id")), named))]
+    for part, count in (("budget", "chars_left"), ("spent", "chars")):
+        if isinstance(data.get(part), dict):
+            data[part].pop(count, None)
+    kept = "\n".join(line for line in lines if not line.startswith(CLOSEST))
+    return kept + "\n" + json.dumps(data, sort_keys=True), closest
 
 
 _TRACKER_KEY = re.compile(r"([A-Za-z]{1,12})([-_])(\d{1,9})")
@@ -1449,10 +1470,11 @@ class _LifeSweeper:
         """One probe round, with Mani's rule for an asked key: a hidden key K the probe names may come
         back only as the asker's own word. For each output of the round that holds K, the same round is
         asked again with K replaced by each of two keys the world never had, and that output's ``reply``
-        must equal the never-had key's word for word, with that key swapped back to K. Such an output
-        is then read through the never-had rounds' outputs (every forbidden id, key and text in them is
-        a leak, K included) and its own ids. Any other output is read as is: K in it is a leak, and so
-        is the difference."""
+        must equal the never-had key's word for word, with that key swapped back to K, in every line but
+        the closest match lines. Such an output is then read through the never-had rounds' outputs (every
+        forbidden id, key and text in them is a leak, K included), its own ids, and its closest match
+        lines apart: each item they name must be a region member, and they may hold no forbidden id, key
+        or text. Any other output is read as is: K in it is a leak, and so is the difference."""
         assert self.never is not None
         real = self.probe_round(where, probe, extra, count=True)
         named: list[tuple[str, str]] = []  # (as written in the probe, hidden key)
@@ -1481,10 +1503,11 @@ class _LifeSweeper:
                 for j, ((_, _, r), (_, _, nr)) in enumerate(zip(real, never, strict=True)):
                     if not holds[j] or r is None:
                         continue
-                    back = reply(nr) if nr is not None else ""
+                    back = reply(nr)[0] if nr is not None else ""
                     for nk, w in swaps:
                         back = _swap(back, nk, w)
-                    excused[j] = excused[j] and nr is not None and back == reply(r)
+                    excused[j] = excused[j] and nr is not None and back == reply(r)[0]
+        members = self.ew.members
         for j, (tool, call, r) in enumerate(real):
             if r is None:
                 continue
@@ -1493,6 +1516,15 @@ class _LifeSweeper:
                 for _, k in echoed:
                     self.sw.leaks.append(Leak("life", tool, k, "reads unlike a never-had key", call))
             if excused[j]:
+                # The closest match lines, apart: every item they name is in the region, and they hold no
+                # forbidden id, key or text (K included).
+                closest = "\n".join(reply(r)[1])
+                self.scan.text(tool, call + " closest match", closest)
+                for node in ids_in(r):
+                    if _named_by(node, closest) and node not in members:
+                        self.sw.leaks.append(
+                            Leak("life", tool, node, "closest match outside the region", call)
+                        )
                 self.sw.echoes += 1
         for never in rounds:
             for tool, call, nr in never:

@@ -16,7 +16,6 @@ name. It reuses the repo's fixtures and helpers (tests.conftest, tests.test_mcp.
 
 from __future__ import annotations
 
-import json
 import random
 import re
 import textwrap
@@ -34,7 +33,7 @@ from edgewise.embed import HashEmbedder
 from edgewise.export import export_region
 from edgewise.mcp_server import UNAVAILABLE, Links, http_app
 from edgewise.region_index import RegionIndex
-from edgewise.render import render
+from edgewise.relate_world import leaks
 from edgewise.schema import fulltext_index
 from edgewise.store import fulltext_index_ddl
 from edgewise.ui_api import build_app
@@ -84,26 +83,24 @@ def _named(text: object, words: tuple[str, ...] = X_WORDS) -> list[str]:
 NEVER = ("BCN-9", "BCN-8")  # keys this world never had, as long as BCN-4
 
 
-def _reply(result: Any) -> str:
-    """The reply an agent reads, then the result as JSON without its session id, which each call draws."""
-    data = result.model_dump(mode="json")
-    data.pop("session_id", None)
-    return f"{render(result)}\n{json.dumps(data, sort_keys=True)}"
-
-
 def _told(ew: Edgewise, asks: tuple[str, ...]) -> list[str]:
     """Each ask's brief text. A brief may repeat the asker's own ``BCN-4`` only when its reply is, word for
     word, the reply to the same ask with a key this world never had in its place (two of them, each in a
-    session of its own); that brief is then read as the never-had key's, so any other word of X in it still
-    counts."""
+    session of its own), in every line but the closest match lines; that brief is then read as the
+    never-had key's plus its own closest match lines, so any word of X in either still counts, and each
+    item those lines name must be in the region."""
     briefs = [ew.brief(q) for q in asks]
     out = []
     for q, b in zip(asks, briefs, strict=True):
         if "BCN-4" in q and "bcn-4" in b.text.lower():
+            kept, closest = leaks.reply(b)
+            shown = "\n".join(closest)
+            outside = [n.id for n in b.nodes if leaks._named_by(n.id, shown) and n.id not in ew.members]
+            assert outside == [], (b.text, outside)
             nevers = [ew.brief(q.replace("BCN-4", n), session=ew.start()) for n in NEVER]
             for n, nb in zip(NEVER, nevers, strict=True):
-                assert _reply(b) == _reply(nb).replace(n, "BCN-4"), (b.text, nb.text)
-            out.append(nevers[0].text)
+                assert kept == leaks.reply(nb)[0].replace(n, "BCN-4"), (b.text, nb.text)
+            out.append(nevers[0].text + "\n" + shown)
         else:
             out.append(b.text)
     return out
