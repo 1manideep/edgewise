@@ -202,6 +202,22 @@ def test_a_name_that_many_items_of_the_label_hold_names_none() -> None:
     assert found.ids == tuple(f"Project:A{n}" for n in range(MAX_TOPIC))
 
 
+def test_a_name_too_many_items_of_its_label_hold_is_not_read_as_another_labels() -> None:
+    """ "the report template ticket": too many tickets hold the words for the label reading to name one, and
+    the title reading does not read them as the docs that hold them too. The planner's search guesses."""
+    many = {f"Ticket:QRY-{300 + n}": f"Report template fails case {n}" for n in range(MAX_TOPIC + 1)}
+    docs = {
+        "Doc:docs/exports/report-template-runbook.md": "Report template runbook",
+        "Doc:docs/exports/report-template-faq.md": "Report template questions",
+    }
+    g, lex = with_items({**many, **docs})
+    q = "Which docs are referenced by the report template ticket that breaks on slow networks?"
+    assert topic(q, kinds=["Doc"], g=g, lex=lex) is None
+    # Without the label written after them, the words are read as the titles that hold them, as before.
+    read = ids("Which docs are about the report template?", kinds=["Doc"], g=g, lex=lex)
+    assert set(read or ()) == set(docs)
+
+
 def test_a_list_of_names_before_a_plural_names_each() -> None:
     q = "What is blocking the Exports and Billing projects?"
     found = topic(q)

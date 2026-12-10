@@ -150,6 +150,8 @@ def resolve(
     if found is None:
         found = _by_handle(question, taken, keys, g, named)
     if found is None:
+        if _crowded(words, region, tuple(labels), named):
+            return None
         titled = _by_title(words, region, labelled, typed, kinds, types, ends, g)
         if titled is None:
             return None
@@ -481,6 +483,20 @@ def _by_label(
                     return ids, "label", read[-1][1], first[2]
         return first[0], "label", first[1], first[2]
     return None
+
+
+def _crowded(words: Sequence[_Word], region: _Region, labels: tuple[str, ...], named: frozenset[str]) -> bool:
+    """Whether words written right before a label's name name more than ``MAX_TOPIC`` of its items ("the
+    report template ticket" when many tickets hold "report template"). Those words name an item of that
+    label, one the label reading cannot pick: the title reading must not read them as another label's."""
+    for i, label, _ in _labels_at(words, labels):
+        of = region.of_label.get(label)
+        if not of or i == 0 or words[i - 1].clause != words[i].clause:
+            continue
+        run = _name_ending(words, i - 1, named)
+        if run and _name_ids(run, region, of) is None and _held(region, tuple(w.stem for w in run[-1:]), of):
+            return True
+    return False
 
 
 def _name_ending(words: Sequence[_Word], end: int, named: frozenset[str]) -> list[_Word]:
