@@ -78,7 +78,7 @@ assert js.count(mark) == 1, "app.js has no live service marker"
 js = js.replace(mark, f"const LIVE_API = /* __LIVE_URL__ */ {json.dumps(live)};", 1)
 head = (
     '<title>Edgewise</title>\n'
-    '<meta name="description" content="Each agent reads only its part of the graph. Edgewise gives every AI agent its own region of your Neo4j graph: hubs are doors, not hallways, and private items stay behind the fence.">\n'
+    '<meta name="description" content="Edgewise lets each AI agent on a Relate graph read only the part its job needs. On 60 test questions it handed the model 0 private items, where Relate’s own MCP server handed over 16 to 17 per run, at the same accuracy from about 26 times fewer tokens.">\n'
     # the tab icon is the Edgewise mark in the brand blue; tools/make_icons.py makes these three files.
     # sizes="32x32" on the .ico is what lets Chrome take the SVG over it; the .ico holds 16, 32 and 48
     '<link rel="icon" href="favicon.ico" sizes="32x32">\n'

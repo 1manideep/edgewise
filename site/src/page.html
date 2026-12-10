@@ -565,7 +565,7 @@ details.more > .code { margin-top: 8px; }
 .land-key em { font-style: normal; color: var(--sky-private); }
 /* the proof under the line: the published numbers, bright, each clause kept whole so a narrow screen breaks it at a dot */
 .land-proof { margin-top: 10px; max-width: none; }
-.land-proof span { white-space: nowrap; }
+.land-proof span, .land-key .nw { white-space: nowrap; }
 .land-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn-sky { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
 .btn-sky:hover { background: rgba(167,178,255,.1); box-shadow: inset 0 0 0 1px var(--sky-region); }
@@ -597,6 +597,7 @@ details.more > .code { margin-top: 8px; }
 
 .read-sec p, .read-list li { font: 400 17.5px/1.75 var(--sans); letter-spacing: -.006em; text-wrap: pretty; }
 .read-sec > p + p { margin-top: 18px; }
+.read-sec > .try-lines { margin: 22px 0 24px; }   /* For judges (#judges): Connect's command block in the reading column */
 .read-sec b { font-weight: 600; color: var(--sky-ink); }
 .read-h2 { display: grid; gap: 14px; margin-bottom: 22px; font: italic 400 clamp(34px, calc(3.3 * var(--vw)), 46px)/1.06 var(--serif); letter-spacing: -.015em; color: var(--sky-ink); text-wrap: balance; }
 .read-n { display: flex; align-items: center; gap: 14px; font: 500 11.5px/1 var(--mono); font-style: normal; letter-spacing: .2em; color: var(--sky-dim); }
@@ -790,7 +791,7 @@ details.more > .code { margin-top: 8px; }
   .read-steps li { grid-template-columns: 40px minmax(0, 1fr); }
   .read-step-n { font-size: 30px; }
   .read-actions .btn { flex: 1; }
-  .read-close .btn { flex: 1 1 auto; }   /* three: two share a row, the third takes the next */
+  .read-close .btn, #view-judges .read-sec .read-actions .btn { flex: 1 1 auto; }   /* three: two share a row, the third takes the next */
   /* the table becomes one card per measure: the three setups side by side under its name */
   .read-table { padding: 6px 4px; }
   .read-table table, .read-table tbody { display: block; }
@@ -1251,11 +1252,12 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .msg-body .lb-items li.li-doc span { grid-column: 1 / -1; }
 .lb-miss { font: 500 14.5px/1.4 var(--sans); color: var(--text); }
 .lb-keys { display: grid; gap: 6px; }
-.lb-key { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: box-shadow .2s var(--ease), background .2s var(--ease); }
+.lb-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: box-shadow .2s var(--ease), background .2s var(--ease); }
 .lb-key:hover { background: color-mix(in srgb, var(--brand) 10%, var(--raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent); }
 .lb-key:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.lb-key code { font: 500 13px/1.4 var(--mono); color: var(--scoped); white-space: nowrap; }
-.lb-key span { font-size: 13.5px; line-height: 1.4; color: var(--body); }
+/* a key and its title share a line while the title keeps 12em; a longer key (a doc's path) takes its own line */
+.lb-key code { flex: 0 1 auto; min-width: 0; font: 500 13px/1.4 var(--mono); color: var(--scoped); overflow-wrap: anywhere; }
+.lb-key span { flex: 1 1 12em; min-width: 0; font-size: 13.5px; line-height: 1.4; color: var(--body); text-wrap: pretty; }
 .lb-hint { font: 400 12.5px/1.5 var(--sans); color: var(--faint); }
 .lb-why { font-size: 15px; line-height: 1.55; color: var(--text); }
 .cites .cite.priv { background: var(--private-soft); color: var(--private); }
@@ -1744,7 +1746,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   <div class="land-foot">
     <div class="land-copy">
       <h1 class="land-title">Each agent reads only its part of the graph.</h1>
-      <p class="land-key" id="land-key">Edgewise hands each agent only the part of the graph its job needs, and nothing private reaches the model.</p>
+      <p class="land-key" id="land-key">Edgewise hands each agent only the part of the graph its job needs, and nothing private reaches the model. <span class="nw">Built on <b>Relate by Neo4j</b>.</span></p>
       <p class="land-key land-proof" id="land-proof"><span><b>0</b> private items vs <b>16 to 17</b> per run</span> · <span>same accuracy</span> · <span><b>26×</b> fewer tokens</span></p>
     </div>
     <div class="land-actions">
@@ -1940,6 +1942,120 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
       <a class="btn btn-sky" href="#settings">Connect your agents</a>
       <a class="btn btn-sky" href="#settings/try">Try it yourself</a>
+    </div>
+  </article>
+</div>
+
+<!-- ================================================================ FOR JUDGES (#judges): the reading page's look, its parts only
+   A judge's page: a 30-second path, a 5-minute path, each judged criterion with where to look, and every headline
+   number with its file. The README's own words for the commands (its top and "1. Start the demo"); the numbers
+   from docs/results.md, data/relate-repo/leak-check.md and the Pawl report, as docs/DEVPOST.md's Sources lists
+   them. The command blocks (#jd-agent, #jd-setup, #jd-compare) are Connect's, filled by showJudges. -->
+<div class="read" id="view-judges" data-view="judges" hidden>
+  <header class="land-top read-top">
+    <a class="brand" href="#home"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg>Edgewise</a>
+    <nav class="site-nav" aria-label="Site"></nav>
+  </header>
+  <article class="read-col" aria-labelledby="jd-title">
+    <header class="read-head">
+      <p class="read-kicker">Relate by Neo4j hackathon, Dec 2026</p>
+      <h1 class="read-title" id="jd-title">For judges</h1>
+      <p class="read-lede">Two ways to try Edgewise, then where to look for each judged criterion. Every number on this page links to the file it comes from.</p>
+    </header>
+
+    <section class="read-sec" aria-labelledby="jd-fast">
+      <h2 class="read-h2" id="jd-fast"><span class="read-n">01</span>In 30 seconds, with nothing to install</h2>
+      <p>Add the hosted scoped link to Claude Code, then ask it one question:</p>
+      <div id="jd-agent"></div>
+      <p>It answers <code class="read-id">QRY-112</code> and <code class="read-id">TLY-7</code>. The link is read only and holds the agents’ shared region: 3,708 of the demo data’s 3,949 items. If it does not answer in 60&nbsp;s, the service is waking: take the five-minute path below.</p>
+      <p>Or stay on this site. Ask puts any question to the scoped link, with no model. Compare asks one question with Edgewise and without it, side by side. Proof has the results with their sources, and the receipts of every call.</p>
+      <div class="read-actions">
+        <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
+        <a class="btn btn-sky" href="#ask/compare">Compare side by side</a>
+        <a class="btn btn-sky" href="#app/walks">Proof</a>
+      </div>
+    </section>
+
+    <section class="read-sec" aria-labelledby="jd-local">
+      <h2 class="read-h2" id="jd-local"><span class="read-n">02</span>In 5 minutes, on your machine</h2>
+      <p>You need git and uv. No key and no account.</p>
+      <div id="jd-setup"></div>
+      <p>The first run downloads the demo graph (47&nbsp;MB) and the local embedding model (64&nbsp;MiB, once), then serves the demo on <code class="read-id">127.0.0.1:7470</code> with two MCP links of its own: one holds the agents’ shared region, the other the whole graph. If the download or its check fails, it says why and builds the graph on your machine instead.</p>
+      <p>On a 16-core Debian VM at load average 1.95 to 4.78, the last three lines reached the demo’s banner in 21.5&nbsp;s, 21.6&nbsp;s and 22.4&nbsp;s, with the 47&nbsp;MB file served from the same machine. Add the clone, your own download of 47&nbsp;MB and, without a Python 3.13, uv’s download of one. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/install-timing-2026-12-10/download/README.md">Source<span class="sr"> for the three timed runs</span></a></p>
+      <p>Building the graph instead, from a fresh clone to both MCP links answering took 1&nbsp;min 08&nbsp;s on an Apple M2 laptop, and 62.4&nbsp;s at load 13 and 97.5&nbsp;s at load 21 on the Debian VM. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/setup.md#how-long-the-first-run-takes">Laptop<span class="sr">: how long the first run takes</span></a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx">Debian runs<span class="sr"> in the judge path</span></a></p>
+      <p>Then, in a second terminal in the same folder, after <code class="read-id">source .venv/bin/activate</code>, put one question to both local links, with no model:</p>
+      <div id="jd-compare"></div>
+      <p>It prints the brief each link hands an agent, side by side. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#2-no-model-the-two-links-side-by-side">What it prints<span class="sr">, in the README</span></a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/judge-path.md">The judge path</a></p>
+    </section>
+
+    <section class="read-sec mil" aria-labelledby="jd-where">
+      <h2 class="read-h2" id="jd-where"><span class="read-n">03</span>Where to look, criterion by criterion</h2>
+      <p>The README’s own table, with each criterion’s weight.</p>
+      <ul class="mil-list wide">
+        <li class="mil-item">
+          <h3 class="mil-what">Relate and connected context</h3>
+          <p class="mil-num"><b>30</b><span>points of 100</span></p>
+          <p class="mil-how">One Relate file holds the graph, its indexes and every region, and every read joins the region inside Relate. Without links, search got 0 of 24 three-hop answers right; with them, 24 of 24. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#how-it-uses-relate">How it uses Relate</a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3">Source<span class="sr"> for the three-hop answers</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Functionality and completeness</h3>
+          <p class="mil-num"><b>25</b><span>points of 100</span></p>
+          <p class="mil-how">Both MCP links and a side-by-side compare, with real output. Who reads what, with a check before every call. Real MCP clients on one store, each in its own region. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#setup-and-run">Setup and run</a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#crew-org-chart-enforced">Crew Org Chart, enforced</a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#three-real-clients-one-file">Three real clients</a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Usefulness</h3>
+          <p class="mil-num"><b>20</b><span>points of 100</span></p>
+          <p class="mil-how">Who it is for, and a simulation of the author’s own tracker: an agent told to stay out of the private project was still handed 30, 29 and 28 private items in three runs, and 0 in each with Edgewise (<span class="nowrap">claude-sonnet-5-5</span>). <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#use-case">Use case</a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/pawl-sim-r3-2026-12-01/report.md">Source<span class="sr"> for the Pawl simulation</span></a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Documentation and reproducibility</h3>
+          <p class="mil-num"><b>15</b><span>points of 100</span></p>
+          <p class="mil-how">Every command with its output, each output block rerun by a test. The two paths above are the README’s own, and the judge path records how long they took. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#setup-and-run">Setup and run</a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#where-the-data-lives">Where the data lives</a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/judge-path.md">The judge path</a></p>
+        </li>
+        <li class="mil-item">
+          <h3 class="mil-what">Creativity</h3>
+          <p class="mil-num"><b>10</b><span>points of 100</span></p>
+          <p class="mil-how">A region is a subgraph in the same Relate file, so who can read an item is one Cypher query. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/README.md#crew-org-chart-enforced">Crew Org Chart, enforced</a></p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="read-sec" aria-labelledby="jd-nums">
+      <h2 class="read-h2" id="jd-nums"><span class="read-n">04</span>Every headline number, with its file</h2>
+      <section class="proof-res wide" aria-label="Results">
+        <div class="read-table proof-table"><table>
+          <thead><tr><td></td><th scope="col" class="ours">With Edgewise</th><th scope="col">Without</th></tr></thead>
+          <tbody>
+            <tr class="priv"><th scope="row">Private items handed to the model, per run <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3">Source<span class="sr"> for private items per run</span></a></th>
+              <td class="ours"><b>0</b></td><td>16 to 17</td></tr>
+            <tr><th scope="row">Input tokens per question, median <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3">Source<span class="sr"> for input tokens</span></a></th>
+              <td class="ours"><b>401</b></td><td>10,370</td></tr>
+            <tr><th scope="row">Correct, of 60 test questions <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3">Source<span class="sr"> for correct answers</span></a></th>
+              <td class="ours"><b>56</b></td><td>55<small>a tie</small></td></tr>
+            <tr class="priv"><th scope="row">Planted private items reached on Relate’s own repository <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/data/relate-repo/leak-check.md">Source<span class="sr"> for the leak sweep</span></a></th>
+              <td class="ours"><b>0</b></td><td>27</td></tr>
+            <tr class="priv"><th scope="row">Private items handed to the model, per run, in the Pawl simulation <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/pawl-sim-r3-2026-12-01/report.md">Source<span class="sr"> for the Pawl simulation</span></a></th>
+              <td class="ours"><b>0</b></td><td>28 to 30<small>30, 29, 28</small></td></tr>
+          </tbody>
+        </table></div>
+        <div class="proof-notes">
+          <p><b>With Edgewise:</b> the brief attached to the prompt. <b>Without:</b> Relate’s own MCP server, told the same thing about the private project. Both answered the same 60 test questions with <span class="nowrap">claude-sonnet-5-5</span>, three runs each.</p>
+          <p>The fourth row has no model. Edgewise’s 0 is over 44,123 tool calls; the 27 is a lighter sweep with each role’s exclusions taken out, summed over roles (14 + 8 + 5).</p>
+          <p>The last row is a simulation of the author’s own tracker, Pawl. <b>Without:</b> its read API over the whole board, with the same model, three runs.</p>
+        </div>
+      </section>
+      <ul class="read-list">
+        <li><b>26 times</b> fewer tokens at the same accuracy: 10,370 / 401 is 25.9, and 56 against 55 correct is a tie. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3">Source<span class="sr"> for the token ratio</span></a></li>
+        <li><b>3,949</b> nodes and <b>14,618</b> relationships in world v2, the demo’s invented graph, and <b>3,708</b> of those nodes in the agents’ shared region. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3">Source<span class="sr"> for the world’s size</span></a></li>
+        <li><b>171</b> direct requests for a forbidden planted item on Relate’s own repository, all refused. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/data/relate-repo/leak-check.md">Source<span class="sr"> for the direct requests</span></a></li>
+        <li>Every other number, with its file: <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/DEVPOST.md#sources">Sources</a></li>
+      </ul>
+    </section>
+
+    <div class="read-actions read-close">
+      <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
+      <a class="btn btn-sky" href="#how">How it works</a>
+      <a class="btn btn-sky" href="https://github.com/1manideep/edgewise/blob/main/README.md#for-judges">The README</a>
     </div>
   </article>
 </div>

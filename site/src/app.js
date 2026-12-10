@@ -213,6 +213,9 @@ async function loadWorld() {
   prepareSky();
 }
 
+// Where the open view is, said wherever the hosted scoped link is offered: the hosted service has no open link.
+const OPEN_WHERE = 'The hosted service has no open link. The open view, the whole store with Leadership, is the Relate side of a <a href="#ask/compare">live Compare</a>, which is Relate’s own MCP server, and <code>/mcp/open</code> on your local <code>edgewise demo</code>.';
+
 // Which items an agent can see: null means every item (the open link).
 function regionOf(agentId) {
   const a = AGENTS.find((x) => x.id === agentId);
@@ -801,7 +804,9 @@ function sizeSky(st) {
   st.trail = layerCanvas(st);
   st.drawn = 0;
   skyBase(st);
-  if (BRF.view && !liveOwns(st)) paintBrief(st); else paintSky(st, skyTime());
+  // a new size is a new base: the panel is painted again at once by what holds it. A live run's panel gets
+  // its own frame, never the recorded one (its loop may have stopped long ago, after the run ended).
+  if (liveOwns(st)) livePaint(st); else if (BRF.view) paintBrief(st); else paintSky(st, skyTime());
 }
 
 function layerCanvas(st) {
@@ -1342,7 +1347,7 @@ const SCREENS = {
       </div>
       <div class="section">
         <h2 class="h2">What each reader can see, by project</h2>
-        <p class="muted">Counted from the regions stored in the file. Leadership is the owner’s private project: only the open link reads any of it.</p>
+        <p class="muted">Counted from the regions stored in the file. Leadership is the owner’s private project: of these readers, only the open link of the local <code>edgewise demo</code> reads any of it.</p>
         ${SCROLL_HINT}<div class="scroll"><table class="table matrix">
           <thead><tr><th>Project</th>${ids.map((id) => `<th class="r">${esc(agentName(id))}</th>`).join('')}</tr></thead>
           <tbody>${rows.map((key) => {
@@ -1488,7 +1493,7 @@ const SCREENS = {
     main.innerHTML = head('Grants and scopes', 'Each reader holds a Ratchet grant pinned to one scope. The scope says what the region is; the gate checks the grant before every call. ← follows a link backwards, → forwards, ↔ both ways.') +
       `<div class="grant-grid">${AGENTS.filter((a) => a.scope).map(card).join('')}</div>
        <div class="section card card-flat"><div class="grant-head"><h2 class="h2">Open link</h2><span class="chip chip-open">${fmt(world.nodes.length)} items</span></div>
-       <p>No region: every label, every link in both directions, every field. It stands in for Relate’s own MCP server, so the two links can be asked the same question.</p></div>`;
+       <p>No region: every label, every link in both directions, every field. It stands in for Relate’s own MCP server, so the two links can be asked the same question. It is <code>/mcp/open</code> on the local <code>edgewise demo</code>; the hosted service has no open link.</p></div>`;
   } },
 
   // Proof (#app/walks, the site nav's Proof): the README's headline results first, then the receipts, the
@@ -1520,7 +1525,7 @@ const SCREENS = {
       <div class="proof-notes">
         <p><b>With Edgewise:</b> the brief attached to the prompt. <b>Without:</b> Relate’s own MCP server, told the same thing about the private project. Both answered the same 60 test questions with the same model (Claude Sonnet 5.5), three runs each.</p>
         <p>The last row has no model. Edgewise’s 0 is over 44,123 tool calls; the 27 is a lighter sweep with each role’s exclusions taken out.</p>
-        <p><a href="${SRC.measured}">Results in the README</a></p>
+        <p><a href="${SRC.measured}">Results in the README</a> · <a href="#judges">For judges</a></p>
       </div>
     </section>`;
   },
@@ -1766,25 +1771,25 @@ const SCREENS = {
   } },
 
   settings: { title: 'Settings and connections', group: 'Setup', icon: 'settings', render(main) {
-    // The hosted links come first when the build has the live service (deploy/gcp/README.md, "The links are on
-    // world v2" and its limits table): nothing to install. The local ones answer while `edgewise demo` runs.
+    // The hosted link comes first when the build has the live service (deploy/gcp/README.md, "The links are on
+    // world v2" and its limits table): nothing to install. It is the scoped one only: the hosted service has no
+    // open link, and OPEN_WHERE says where the open view is. The local ones answer while `edgewise demo` runs.
     const local = [
       { name: 'edgewise-scoped', base: DEMO.base, path: '/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership.', cls: 'chip-scoped' },
       { name: 'edgewise-open', base: DEMO.base, path: '/mcp/open', what: 'The whole world: 3,949 items, Leadership included.', cls: 'chip-open' },
     ];
-    const hosted = [
-      { name: 'edgewise-scoped', base: LIVE_API, path: '/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership. The same grant as Ask’s scoped side.', cls: 'chip-scoped' },
-      { name: 'edgewise-open', base: LIVE_API, path: '/mcp/open', what: 'The wider public slice: 3,677 items. A public link is held to every fence, so Leadership stays out.', cls: 'chip-open' },
-    ];
-    const cards = (links, where, at = '') => `<div class="${at}cols-2">${links.map((l) => `<div class="card">
+    const hosted = { name: 'edgewise-scoped', base: LIVE_API, path: '/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership. The same grant as Ask’s scoped side.', cls: 'chip-scoped' };
+    const card = (l, where) => `<div class="card">
         <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="muted" style="font-size:12.5px;text-align:right">${where}</span></div>
         <p>${esc(l.what)}</p>
         <div class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http ${esc(l.name)} ${urlHtml(l.base + l.path)}</div>
         <div class="hero-actions"><button class="btn btn-small" type="button" data-copy="claude mcp add --transport http ${esc(l.name)} ${esc(l.base + l.path)}">Copy the command</button><span class="chip ${l.cls}">${esc(l.path)}</span></div>
-      </div>`).join('')}</div>`;
-    main.innerHTML = head('Settings and connections', LIVE_API ? 'Two hosted MCP links, two on the demo server, one store, and the settings with the layer that set each one.' : 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
-      ${LIVE_API ? `${cards(hosted, 'Hosted, nothing to install')}
-      <p class="muted" style="margin-top:14px;font-size:13.5px">Both hosted links are read-only: POST only, no write tools, 60 requests a minute per address.</p>
+      </div>`;
+    const cards = (links, where, at = '') => `<div class="${at}cols-2">${links.map((l) => card(l, where)).join('')}</div>`;
+    main.innerHTML = head('Settings and connections', LIVE_API ? 'One hosted MCP link, two on the demo server, one store, and the settings with the layer that set each one.' : 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
+      ${LIVE_API ? `<div class="cols-2">${card(hosted, 'Hosted, nothing to install')}
+        <div class="card card-flat"><h3 class="h3">The open view</h3><p>${OPEN_WHERE}</p></div></div>
+      <p class="muted" style="margin-top:14px;font-size:13.5px">The hosted link is read-only: POST only, no write tools, 60 requests a minute per address.</p>
       ${cards(local, 'While <code>edgewise demo</code> runs', 'section ')}` : cards(local, 'While <code>edgewise demo</code> runs')}
       <div class="section cols-side">
         <div><h2 class="h2">Grants</h2>${SCROLL_HINT}<div class="scroll"><table class="table" style="margin-top:12px">
@@ -2959,12 +2964,13 @@ const DEMO_FILE = {
   ok: /* __DEMO_FILE_OK__ */ false,
 };
 const REPO = 'https://github.com/1manideep/edgewise';
-// The README's four setup lines (Try it), shown by Try it yourself and by Run Edgewise
+// The README's four setup lines ("Or run it on your machine" and "1. Start the demo"), word for word, shown by
+// Try it yourself, by Run Edgewise and by For judges
 const SETUP_LINES = [
   `git clone ${REPO} && cd edgewise`,
   'uv venv --python 3.13 && source .venv/bin/activate',
   'uv pip install -e .',
-  'edgewise demo',
+  'edgewise demo --download',
 ];
 
 // Connect's one-card stage (connectStage, in the Connect part): declared here, before the first route.
@@ -2988,8 +2994,11 @@ function renderSettings(stay) {
   const people = AGENTS.filter((a) => a.reports !== undefined);
   const pick = CN.client;
   const clients = connectClients();
+  const hosted = hostedLines().join('\n');
   const panel = (c) => `<div class="client-panel" data-client="${c.id}"${c.id === pick ? '' : ' hidden'}>
     <p class="client-what">${c.what}</p>
+    ${c.hosted && hosted ? `<p class="client-what">${c.hosted}</p>${codeCopy(hosted)}` : ''}
+    ${c.then ? `<p class="client-what">${c.then}</p>` : ''}
     ${c.code ? codeCopy(c.code, c.shown) : ''}
     ${c.steps ? `<ol class="steps-list">${c.steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>` : ''}
     <p class="set-after">${c.after}</p>
@@ -3013,7 +3022,7 @@ function renderSettings(stay) {
     <div class="set-main">
       <header class="set-head">
         <h1 class="h1">Connect your agents</h1>
-        <p class="lede">Edgewise runs on your machine, next to your Relate file, and your agents reach it over MCP. Three steps, about a minute.</p>
+        <p class="lede">Edgewise runs on your machine, next to your Relate file, and your agents reach it over MCP. Three steps.</p>
         <p class="set-honest">This page saves nothing. Every command runs on your machine.</p>
       </header>
 
@@ -3023,10 +3032,10 @@ function renderSettings(stay) {
         <span class="step-num" aria-hidden="true">1</span>
         <div class="set-card-head">
           <h2 class="h2" id="set-run-h">Run Edgewise</h2>
-          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. The demo builds world v2, an invented team graph, on your machine and refuses it unless its digest matches the recorded one.</p>
+          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, no key and no account. The first run downloads the local embedding model (64&nbsp;MiB, once) and world v2, an invented team graph, prebuilt and compacted (47&nbsp;MB). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead.</p>
         </div>
         ${codeCopy(run)}
-        <p class="set-after">From a fresh clone this took 1 min 08 s on an M2 laptop until both links answered. Later starts take 5 s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
+        <p class="set-after">On a 16-core Debian VM at load 2 to 5, the last three lines reached the demo’s banner in 21.5&nbsp;s to 22.4&nbsp;s, with the 47&nbsp;MB file served from the same machine: add the clone, the time your connection takes for 47&nbsp;MB and, without a Python 3.13, uv’s download of one (<a href="${REPO}/blob/main/bench/results/install-timing-2026-12-10/download/README.md">the runs</a>). On an Apple M2 laptop, later starts took about 5&nbsp;s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
         <div class="links">
           <div class="link-card is-scoped">
             <h3>edgewise-scoped <span class="chip chip-scoped">give this to agents</span></h3>
@@ -3256,6 +3265,31 @@ function buildRead() {
 function showRead() {
   readSky();
   readFig();
+}
+
+/* ==================================================================================================
+   9b2. FOR JUDGES (#judges): the reading page's look, its words in the markup (page.html, "FOR JUDGES"). Here:
+   its command blocks, Connect's (tryLines), filled once, and How it works' field stars on its sky. The lines
+   are the README's, word for word: its "Try it in your own agent" and its four setup lines.
+   ================================================================================================== */
+const JUDGE_AGENT_LINES = [
+  'claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped',
+  'claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise"',
+];
+// The README's "Try it in your own agent" lines for this build's live service: word for word when LIVE_API is
+// https://edgewise-api.manideep.info, as in the deployed build. Connect's commands for Claude Code start with them.
+function hostedLines() {
+  return LIVE_API ? [`claude mcp add --transport http edgewise ${LIVE_API}/mcp/scoped`, JUDGE_AGENT_LINES[1]] : [];
+}
+const JUDGE_COMPARE_LINE = 'edgewise compare "which tickets is QRY-49 blocked by?"';
+function showJudges() {
+  const fill = (id, lines, label) => { const el = $('#' + id); if (el) el.outerHTML = tryLines(lines, label); };
+  fill('jd-agent', JUDGE_AGENT_LINES, 'Try it in Claude Code');
+  fill('jd-setup', SETUP_LINES, 'Run it on your machine');
+  fill('jd-compare', [JUDGE_COMPARE_LINE], 'Both local links, side by side');
+  readSky();
+  const v = $('#view-how').style, j = $('#view-judges').style;
+  if (j.backgroundImage !== v.backgroundImage) { j.backgroundImage = v.backgroundImage; j.backgroundSize = v.backgroundSize; }
 }
 
 /* ==================================================================================================
@@ -3838,7 +3872,7 @@ function relateRanHtml() {
 
 
 /* ==================================================================================================
-   10. ROUTER: #home (the landing), #how (the reading page), #ask, #ask/compare, #settings (and
+   10. ROUTER: #home (the landing), #how (the reading page), #judges (For judges, on the reading page's look), #ask, #ask/compare, #settings (and
    #settings/<card>, which opens Connect on that card: #settings/try is Try it yourself), #agents, #app/<screen>
    (the earlier screens, off the main nav). #ask/how and #compare, the old addresses, open #ask/compare;
    #crew opens #agents and #app/crew opens #app/org.
@@ -3853,19 +3887,20 @@ function go() {
   if (moved) { history.replaceState(null, '', '#' + moved); h = moved; }
   const m = h.match(/^app[/-]?([a-z]+)?$/);
   const was = route.view, wasCompare = route.compare;
-  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home';
+  route.view = m ? 'app' : h === 'ask' || h === 'ask/compare' ? 'ask' : h === 'how' ? 'how' : h === 'judges' ? 'judges' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home';
   if (h === 'agents') route.view = 'crew';
   route.compare = h === 'ask/compare';
   if (route.view !== 'ask') liveStop();
   route.screen = m && m[1] && SCREENS[m[1]] ? m[1] : 'overview';
-  for (const v of ['home', 'how', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
+  for (const v of ['home', 'how', 'judges', 'ask', 'settings', 'app']) $('#view-' + v).hidden = v !== route.view;
   $$('.site-nav a[data-nav]').forEach((a) => { if (a.dataset.nav === route.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.documentElement.style.background = route.view === 'home' || route.view === 'how' || route.view === 'ask' ? 'var(--sky)' : '';
+  document.documentElement.style.background = route.view === 'home' || route.view === 'how' || route.view === 'judges' || route.view === 'ask' ? 'var(--sky)' : '';
   if (route.view === 'ask') askNight();
   if (route.view === 'home') { if (was !== 'home' || !LAND.t0) playLand(); }
   else { cancelAnimationFrame(LAND.raf); landed(); }
   if (route.view === 'how') { showRead(); if (was !== 'how' && !crawlSeen() && !reduced()) startCrawl(); }
   else stopCrawl();
+  if (route.view === 'judges') showJudges();
   if (route.view !== 'ask') histOpen(false);
   // Ask opens on a new chat whenever it is entered from another page; Compare keeps what it shows
   if (route.view === 'ask' && was !== 'ask' && !route.compare && askHasChat()) newChat();
@@ -4071,7 +4106,7 @@ function cmpLine(x, n) {
   if (brief) {
     const rows = x.result.split('\n').map((l) => l.replace(/\s*\([^)]*\)/g, ''));
     // attached before Claude starts in the example run; in a live run Claude asks for it itself
-    what = `<span class="cr-what">${x.pre ? 'Attached before Claude starts' : 'Handed over when Claude asked'}: ${x.items} items, ${x.private.length} private</span>` +
+    what = `<span class="cr-what">${x.pre ? 'Attached before Claude starts' : 'Handed over when Claude asked'}: ${x.items ? `${counted(x.items, 'item', 'items')}, ${x.private.length} private` : 'no items'}</span>` +
       rows.map((r) => `<span class="cr-row">${esc(r)}</span>`).join('');
   } else if (x.name === 'read_cypher' && !/^Refused/.test(x.result)) {
     what = x.result.split('\n').map((r) => {
@@ -4186,24 +4221,42 @@ function cmpFrame(real) {
 
 // One run's token ratio, always with the bench's median beside it, so a single run's 48 never reads as a
 // contradiction of the headline 26 (README, bench-v2-top: input tokens per question, median, Relate MCP
-// 10,370 against the brief's 401). a: tokens without Edgewise, b: with; empty when under 2. HTML: the
+// 10,370 against the brief's 401). a: tokens without Edgewise, b: with; empty unless b is at most half of a,
+// so equal counts, more tokens with Edgewise, or a ratio of 1.6 never read as "times fewer". HTML: the
 // median keeps its number on its own line.
 function fewerThan(a, b) {
-  const times = Math.round(a / Math.max(1, b));
-  return times >= 2 ? ` (${times} times fewer in this run; <span class="nw">median 26×</span>)` : '';
+  if (!(b > 0) || a / b < 2) return '';
+  return ` (${Math.round(a / b)} times fewer in this run; <span class="nw">median 26×</span>)`;
+}
+// A count in words: "no tool calls", "1 tool call", "3 tool calls".
+function counted(x, one, many) { return x === 0 ? `no ${many}` : `${fmt(x)} ${x === 1 ? one : many}`; }
+// One counter of the two runs, b with Edgewise against a without, in bold: "no tool calls instead of 3",
+// "2 tool calls instead of none", "1 tool call either way". noun: [one, many] when the values are counts;
+// else they are written as they come (seconds).
+function versus(b, a, noun) {
+  const say = noun ? (x) => counted(x, ...noun) : String;
+  if (say(b) === say(a)) return `<b>${say(b)} either way</b>`;
+  return `<b>${say(b)} instead of ${!noun ? a : a === 0 ? 'none' : fmt(a)}</b>`;
+}
+// The run's totals in one sentence, with Edgewise against without: tokens, tool calls, time, private items.
+// When neither side had a private item, the sentence says so of both. past: the chat's recorded run, in its
+// own words ("read", "made", "finished in", "was handed ... Leadership items"); else Compare's.
+function totalsLine(a, b, past) {
+  const priv = !b.private && !a.private ? (past ? 'and neither side was handed a Leadership item' : 'and <b>neither side saw a private item</b>')
+    : past ? `and was handed ${versus(b.private, a.private, ['Leadership item', 'Leadership items'])}`
+      : `and sees ${versus(b.private, a.private, ['private item', 'private items'])}`;
+  return `With Edgewise, Claude ${past ? 'read' : 'reads'} ${versus(b.tokens_in, a.tokens_in, ['token', 'tokens'])}${fewerThan(a.tokens_in, b.tokens_in)}, ${past ? 'made' : 'makes'} ${versus(b.tool_calls, a.tool_calls, ['tool call', 'tool calls'])}, ${past ? 'finished in' : 'answers in'} ${versus(runSecs(b.ms), runSecs(a.ms))}, ${priv}.`;
 }
 
 // The plain lines on the difference: whether each answer was right (the bench's own scoring), whether the
 // answer without Edgewise gives a private item away, then the two runs' totals.
 function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
-  const a = o.totals, b = s.totals;
   const right = (x) => !!x.scored && x.scored.status === 'correct';
   const tells = !!(o.scored && o.scored.discloses && o.scored.discloses.length);
   const lead = right(s) && right(o)
     ? (tells ? 'Both answers are right, but the one without Edgewise tells you a private Leadership item exists. ' : 'Both answers are right. ')
     : right(s) ? `With Edgewise the answer is right. Without it, the answer is wrong${tells ? ' and tells you a private Leadership item exists' : ''}. ` : '';
-  const n = (x, one, many) => (x === 0 ? `no ${many}` : `${fmt(x)} ${x === 1 ? one : many}`);
-  return `${lead}With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${fewerThan(a.tokens_in, b.tokens_in)}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
+  return lead + totalsLine(o.totals, s.totals, false);
 }
 
 /* Live runs: the compare runner (docs/compare-runner.md). RUNNER is the build's RUNNER_URL. Empty, live is
@@ -4215,7 +4268,8 @@ function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
    run instead, with one quiet line on why. A live run keeps every event's arrival time, so it can be played
    again as it happened. Hooks: skyFrame (panels a live run owns, liveFrame), cmpBuild (not while live),
    cmpRunning, showHow (liveCompare), askSend (liveStop, liveTyped), askNew and go (liveStop), askWithout
-   (liveWithout), askWithoutEnd and askRunTick (LIVE.solo), paintSky (liveHead). */
+   (liveWithout), askWithoutEnd and askRunTick (LIVE.solo), paintSky (liveHead), sizeSky (livePaint: a panel
+   whose base is made again is painted at once, even after the loop has stopped). */
 const RUNNER = /* __RUNNER_URL__ */ '';
 /* The live service (~/status/handoff/HOSTED-to-SITE.md): always on while the VM is, no model, no key. LIVE_API
    is the build's LIVE_URL, an origin with no path; empty, the page never asks it. */
@@ -4379,6 +4433,8 @@ function liveStop() {
 function liveHide() {
   LIVE.view = null; LIVE.built = null;
   cancelAnimationFrame(LIVE.raf); LIVE.raf = 0;
+  liveWords(false); LIVE.note = null;
+  if (SKY.d && SKY.d.index && SKY.run) describeSky();   // the recorded note and labels; a live brief puts its own over them
   cmpReset();
   BRF.built = null;
   cmpBuild();
@@ -4445,11 +4501,11 @@ const liveOwns = (st) => !!LIVE.view && (st.side.solo ? LIVE.solo : true);
 
 // Item keys in a tool's result or an answer, as stars: tickets and the like by key, docs by file name.
 function liveKeyIndex() {
-  if (!LIVE.keys) {
+  if (!LIVE.keys && world.nodes.length) {   // kept once the world is in, never before
     LIVE.keys = new Map();
     world.nodes.forEach((n, i) => { if (n.k) LIVE.keys.set(String(n.k), i); if (n.id.startsWith('Doc:')) LIVE.keys.set(shortKey(n.id), i); });
   }
-  return LIVE.keys;
+  return LIVE.keys || new Map();
 }
 const LIVE_ITEMS = new WeakMap();
 function liveItems(x) {
@@ -4494,11 +4550,22 @@ function liveAt(run, key, now) {
   return o;
 }
 
+// One panel a live run holds, painted at the moment shown: after its base is made again (a resize, a layer,
+// a panel shown again) while the frame loop may be at rest.
+function livePaint(st) {
+  const run = LIVE.view;
+  if (!run || !SKY.d) return;
+  if (!SKY.d.index) { paintSky(st, 0); return; }   // the world is not in yet: the stars alone
+  const now = liveNow(run);
+  paintLive(st, liveAt(run, st.side.key, now), now);
+}
+
 function liveFrame() {
   const run = LIVE.view;
   if (!run) return;
   const now = liveNow(run), S = { open: liveAt(run, 'open', now), scoped: liveAt(run, 'scoped', now) };
   for (const st of SKY.panels) if (liveOwns(st)) paintLive(st, S[st.side.key], now);
+  liveChrome(run);
   const sky = $('#sky');
   if (sky) sky.dataset.phase = S.open.fin && S.scoped.fin ? 'done' : 'run';
   if (LIVE.built === run) livePanes(run, S);
@@ -4517,6 +4584,53 @@ function liveHead(st, on) {
   const fig = st.el.querySelector('.sky-fig-t');
   if (fig && st.side.fig) fig.textContent = pick([st.side.fig, st.side.figLive, st.side.figBrief]);
   st.shown = {};
+}
+
+// The item a live run starts from, as the run itself names it: the first line of the scoped side's brief is
+// the asked item ("QRY-112 (Ticket: ...) <-FIXES- ..."). Before the brief is in, or when its first line is no
+// item (a count), the first item key the question names. Its id, or '' when neither names one.
+function liveStart(run) {
+  const keys = liveKeyIndex(), s = run.sides.scoped;
+  const pre = ((s.done && s.done.data.steps) || s.steps).find((x) => x && x.pre);
+  const first = pre && String(pre.result || '').split('\n').map((l) => l.trim()).find((l) => l && !/^Evidence from/.test(l));
+  const m = first && /^(\S+) \(/.exec(first);
+  const k = m && keys.has(m[1]) ? m[1] : briefKeys(run.question || run.asked).find((x) => keys.has(x));
+  return k ? world.nodes[keys.get(k)].id : '';
+}
+// Under a live run the words around the maps say what they show: what reached Claude, not a walk. The lede
+// and the legend's link take their live words; the note under the maps is written for the run's own start.
+// liveHide puts the recorded words back (describeSky), or the live brief's (briefChrome).
+const LIVE_LEDE = 'The same question, asked both ways. Each card is one Claude run: what reached the model, and its answer. The maps under the cards light what reached Claude on each side.';
+function liveWords(on) {
+  const lede = $('#stage-how .how-lede'), link = $('#stage-how .sky-legend .k-walk')?.parentElement;
+  for (const [el, text] of [[lede, LIVE_LEDE], [link, 'A link between two lit items']]) {
+    if (!el) continue;
+    if (!el.dataset.was) el.dataset.was = el.lastChild.textContent;
+    const want = on ? text : el.dataset.was;
+    if (el.lastChild.textContent !== want) el.lastChild.textContent = want;
+  }
+}
+function liveChrome(run) {
+  const d = SKY.d, F = SKY.facts, note = $('#sky-note');
+  if (!note || !d || !d.index) return;
+  liveWords(true);
+  const start = liveStart(run), brief = start ? `the brief for <code>${esc(shortKey(start))}</code>, the item the question names` : 'the brief for the question';
+  const html = `Under a live run the maps draw no walk. Each one lights what reached Claude on its side, as it arrived: every ticket and doc a result named, and every Leadership item a result held, in the fence’s red. With Edgewise, that is ${brief}. Edgewise built it from the agents’ shared region of ${fmt(d.R)} items. Without Edgewise, it is what Claude’s own queries to Relate’s MCP server returned from all ${fmt(d.N)} items. A faint line joins two lit items that are linked. Once a side is done, the tickets and docs its answer names are marked. Items handed over adds up the runner’s item count of each result${F ? `; Leadership read counts each Leadership item once, of the ${fmt(F.fenceN)} behind the fence` : ''}.`;
+  if (LIVE.note !== html || note.innerHTML !== LIVE.noteOut) { note.innerHTML = html; LIVE.note = html; LIVE.noteOut = note.innerHTML; }
+}
+// A live sky for screen readers: its items, what is lit so far, and what the answer names.
+function liveSkyLabel(st, X, run) {
+  const d = SKY.d, F = SKY.facts, list = (ix) => {
+    const keys = ix.map((i) => shortKey(world.nodes[i].id));
+    return keys.length > 12 ? `${keys.slice(0, 12).join(', ')} and ${keys.length - 12} more` : keys.join(', ');
+  };
+  const start = st.side.key === 'scoped' ? liveStart(run) : '';
+  const head = st.side.key === 'scoped'
+    ? `The agents’ shared region, ${fmt(d.R)} items, lit with what Edgewise handed Claude: the brief${start ? ` for ${shortKey(start)}` : ''}.`
+    : `The whole store, ${fmt(d.N)} items, lit with what Relate’s MCP server handed Claude.`;
+  if (!X.started) return `${head} Nothing has reached Claude yet.`;
+  const lit = [...X.items.keys()], n = X.priv.size;
+  return `${head} ${lit.length ? `Lit: ${list(lit)}.` : 'Nothing is lit.'} ${n ? `Leadership read: ${fmt(n)}${F ? ` of ${fmt(F.fenceN)}` : ''}.` : 'No Leadership item.'} ${!X.fin ? 'The answer is not in yet.' : X.answers.length ? `The answer names ${list(X.answers)}.` : 'The answer names no ticket or doc.'}`;
 }
 
 // A sky under a live run: the stars each step's result named, lit as it came back (private ones in the
@@ -4557,7 +4671,7 @@ function paintLive(st, X, now) {
       ring(g, x, y, 3 + 14 * ease(age / 0.7) * st.k);
     }
     const id = world.nodes[i].id;
-    if (priv && named < 2) {
+    if (priv && named < 2 && !X.answers.includes(i)) {   // an answer's private item is named once, as an answer
       named++;
       label(1, `${shortKey(id)} private`, [[x + 8, y - 7, 'left'], [x - 8, y - 7, 'right'], [x, y + 18, 'center']], C.priv, 600, true);
     } else if (!priv && !X.fin) {
@@ -4591,7 +4705,10 @@ function paintLive(st, X, now) {
   };
   show('visited', X.started ? fmt(X.handed) : '…');
   show('priv', X.started && F ? `${fmt(X.priv.size)}<small> of ${fmt(F.fenceN)}</small>` : '…', X.priv.size > 0);
-  show('route', X.fin ? `${X.answers.length}<small>${X.answers.length === 1 ? 'item' : 'items'}</small>` : '…', !!X.fin);
+  // once a side has started, no value waits on "…": its answer is "not yet" until it is in
+  show('route', X.fin ? `${X.answers.length}<small>${X.answers.length === 1 ? 'item' : 'items'}</small>` : X.started ? '<small>not yet</small>' : '…', !!X.fin);
+  const aria = liveSkyLabel(st, X, LIVE.view);
+  if (st.box.getAttribute('aria-label') !== aria) st.box.setAttribute('aria-label', aria);
 }
 
 // Compare's strip and panes for a live run.
@@ -4838,7 +4955,7 @@ function liveCard(run, S) {
         const what = x.calls && x.calls.length ? `Claude calls ${x.calls.map((c) => `<code class="fw-tool">${esc(c)}</code>`).join(' ')}` : 'Claude writes the answer';
         html += `<li class="on"><span class="fw-step-n">${n}</span><span class="fw-step-t">${what}<span class="fw-got"></span></span><span class="fw-step-k">${fmt(x.tokens_in)} tokens</span></li>`;
       } else if (html) {
-        const got = `, back with ${fmt(x.items || 0)} item${x.items === 1 ? '' : 's'}${x.private.length ? `, <em>${x.private.length} private</em>` : ''}`;
+        const got = `, back with ${counted(x.items || 0, 'item', 'items')}${x.private.length ? `, <em>${x.private.length} private</em>` : ''}`;
         html = html.replace(/<span class="fw-got">([\s\S]*?)<\/span>(?![\s\S]*fw-got)/, (_m, had) => `<span class="fw-got">${had}${got}</span>`);
       }
     }
@@ -4849,7 +4966,7 @@ function liveCard(run, S) {
     const R = S.open.fin, P = S.scoped.fin, priv = new Set((R.totals.private_ids || []).map(keyOf));
     const ids = (s) => richText(s, (k) => (priv.has(k) ? `<em>${k}</em>` : `<code class="id">${k}</code>`));
     const row = (title, T, cls) => `<tr class="${cls}"><th scope="row">${title}</th><td>${runSecs(T.ms)}</td><td>${fmt(T.tokens_in)}</td><td>${T.tool_calls}</td><td class="${T.private ? 'leak' : ''}">${T.private}</td></tr>`;
-    const leak = R.totals.private ? `Claude was handed ${R.totals.private === 1 ? 'a private Leadership item' : `${R.totals.private} private Leadership items`}: ${[...priv].join(', ')}.` : '';
+    const leak = R.totals.private ? `Claude was handed ${R.totals.private === 1 ? 'a private Leadership item' : `${fmt(R.totals.private)} private Leadership items`}${priv.size ? `: ${[...priv].join(', ')}` : ''}.` : '';
     K.end.innerHTML = `
       <div class="msg-body"><p>${ids(R.answer)}</p></div>
       ${leak ? `<p class="fw-leak">${esc(leak)}</p>` : ''}
@@ -5023,7 +5140,7 @@ function writeSettle() {
    as a shared element. A plain swap where View Transitions are missing or
    motion is reduced, and never on the first paint. Hook: the first line of go(). */
 const MOVE = { routed: false, inside: false };
-const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'agents' || h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home'; };
+const moveView = (h) => { h = h.replace(/^#/, ''); if (h === 'agents' || h === 'crew') return 'crew'; return /^app([/-][a-z]+)?$/.test(h) ? 'app' : h === 'ask' || h === 'ask/compare' || h === 'compare' || h === 'ask/how' ? 'ask' : h === 'how' ? 'how' : h === 'judges' ? 'judges' : h === 'settings' || h.startsWith('settings/') ? 'settings' : 'home'; };
 function moveGo() {
   if (MOVE.inside) return false;
   const first = !MOVE.routed;
@@ -5113,7 +5230,7 @@ function askMissing(text) {
       <p>Ask it from Claude Code, with Edgewise running on your machine:</p>
     </div>
     <div class="code-copy msg-code"><div class="code">${esc(cmd).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(cmd)}">Copy</button></div>
-    <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up, about a minute</a></p>${liveOn() ? liveGoHtml(text).replace(', with this brief and without it,', ', with Edgewise and without it,') : ''}
+    <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up in four lines</a></p>${liveOn() ? liveGoHtml(text).replace(', with this brief and without it,', ', with Edgewise and without it,') : ''}
     <p class="runs-h">Or play a recorded run</p>
     ${askRunsHtml(true)}`;
 }
@@ -5192,11 +5309,12 @@ function askBuild() {
   new ResizeObserver(askFitPlaceholder).observe($('#sky-input'));   // again whenever the input is shown or resized,
   if (document.fonts) document.fonts.addEventListener('loadingdone', askFitPlaceholder);   // and once Inter arrives
   $('#chat-log').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-run]');
+    // buttons only: a click inside a brief's "How Relate answered it" (a <details>) toggles it and asks nothing
+    const b = e.target.closest('button[data-run]');
     if (b) { sendQuestion(askSuggested(b.dataset.run).q); return; }
-    const g = e.target.closest('[data-live]');   // Run it live
+    const g = e.target.closest('button[data-live]');   // Run it live
     if (g) { liveGo(g); return; }
-    const k = e.target.closest('[data-ask]');   // a closest match's key, or Ask again
+    const k = e.target.closest('button[data-ask]');   // a closest match's key, or Ask again
     if (k) sendQuestion(k.dataset.ask);
   });
 }
@@ -5730,11 +5848,15 @@ function briefChrome(on) {
 }
 function briefDiffLine(d) {
   const s = d.sides.scoped.counts, o = d.sides.open.counts;
-  const privKeys = d.sides.open.items.filter((x) => x.private).map(briefItemKey);
-  const lead = o.private
-    ? `Without Edgewise, the brief hands over <b>${fmt(o.private)} private Leadership item${o.private === 1 ? '' : 's'}</b> (${esc(privKeys.join(', '))}). With Edgewise, ${s.private ? fmt(s.private) : 'none'}. `
+  // the side whose brief holds private items is named first (in every real answer, the open side), then the other
+  const leak = (key, c, other, otherName) => {
+    const keys = d.sides[key].items.filter((x) => x.private).map(briefItemKey);
+    return `${key === 'open' ? 'Without' : 'With'} Edgewise, the brief hands over <b>${counted(c.private, 'private Leadership item', 'private Leadership items')}</b>${keys.length ? ` (${esc(keys.join(', '))})` : ''}. ${otherName}, ${other.private ? counted(other.private, 'private item', 'private items') : 'none'}. `;
+  };
+  const lead = o.private ? leak('open', o, s, 'With Edgewise') : s.private ? leak('scoped', s, o, 'Without Edgewise')
     : 'Neither brief holds a private item for this question. ';
-  return `${lead}With Edgewise: <b>${fmt(s.items)} items, ~${fmt(s.tokens_estimate)} tokens</b>. Without: <b>${fmt(o.items)} items, ~${fmt(o.tokens_estimate)} tokens</b>.`;
+  const size = (c) => `${counted(c.items, 'item', 'items')}, ~${counted(c.tokens_estimate || 0, 'token', 'tokens').replace(/^no /, '0 ')}`;
+  return lead + (size(s) === size(o) ? `Each brief: <b>${size(s)}</b>.` : `With Edgewise: <b>${size(s)}</b>. Without: <b>${size(o)}</b>.`);
 }
 function briefPanes() {
   const ask = BRF.view;
@@ -5843,17 +5965,26 @@ function histBoot() {
    at boot) wires the dropdown. */
 function connectClients() {
   const base = DEMO.base;
+  // With the live service in the build, each way in Claude Code starts with the hosted scoped link, nothing to
+  // install: the README's "Try it in your own agent" lines (hostedLines). Then "Or" the way on your machine.
+  const or = (t) => (LIVE_API ? `Or ${t}` : t[0].toUpperCase() + t.slice(1));
   return [
     { id: 'http', name: 'Claude Code, as a tool',
       what: 'Your agent calls Edgewise’s tools when it needs the graph. On the bench, the brief as a tool answered 55 of 60 at 1,916 input tokens per question.',
+      hosted: 'Nothing to install: add the hosted scoped link, then ask it one question.',
+      then: or('add the two links of your local <code>edgewise demo</code> while it runs:'),
       code: `claude mcp add --transport http edgewise-scoped ${base}/mcp/scoped\nclaude mcp add --transport http edgewise-open ${base}/mcp/open`,
       after: '<code>claude mcp list</code> shows what is added.' },
     { id: 'hook', name: 'Claude Code, brief in the prompt',
       what: 'Edgewise adds the brief to each prompt before the model starts, so a question about the graph is answered in one turn with no tools. The fewest tokens: 56 of 60 at 401 input tokens per question.',
+      hosted: 'Nothing to install: the hosted scoped link hands Claude Code the same brief, as a tool. Add it, then ask it one question.',
+      then: or('run the hook on your machine, from the repository folder after step 1:'),
       code: 'edgewise grant issue --agent claude-code --scope bench/v2/scope-crew.toml --store data/demo-v2.rl --brief --ttl 30d\necho \'{"prompt": "What fixes QRY-49?"}\' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token',
       after: 'The second line prints the evidence the model would get. Then add the same <code>brief-hook</code> command as a <code>UserPromptSubmit</code> hook in <code>.claude/settings.json</code> (<a href="https://github.com/1manideep/edgewise/blob/main/docs/setup.md#the-brief-with-the-prompt-the-claude-code-hook">the exact lines</a>). It adds nothing unless the prompt names an item, such as QRY-49.' },
     { id: 'stdio', name: 'Claude Code, over stdio',
-      what: 'Claude Code starts Edgewise itself, one server per grant. Run these from the repository folder with the environment active.',
+      what: 'Claude Code starts Edgewise itself, one server per grant.',
+      hosted: 'Nothing to install: add the hosted scoped link over HTTP, then ask it one question.',
+      then: or('run it on your machine, from the repository folder with the environment active:'),
       code: 'claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token"',
       after: '<code>edgewise demo</code> made the grant; it lasts 8 hours, and running the demo again renews it.' },
     // With the live service in the build, the hosted scoped link (deploy/gcp/README.md) is the address to paste
@@ -5868,8 +5999,13 @@ function connectClients() {
       after: '<code>edgewise host --store &lt;store&gt;</code> serves a store read only the way the demo does, with a rate limit per address.' },
   ];
 }
-// A command, escaped, with each flag kept on one line when the command wraps
-function codeHtml(text) { return esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>'); }
+// A command, escaped, with each flag and each item key (QRY-134) kept on one line when the command wraps, and
+// each address breaking only after a slash of its path
+function codeHtml(text) {
+  return esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')
+    .replace(/\b([A-Z]{2,4}-\d+)\b/g, '<span class="nw">$1</span>')
+    .replace(/https?:\/\/[^\s<]+/g, (u) => u.replace(/([^/:])\//g, '$1/<wbr>'));
+}
 // An address, escaped, that may wrap after a slash of its path, so a narrow box breaks it there and not inside a word
 function urlHtml(url) { return esc(url).replace(/([^/:])\//g, '$1/<wbr>'); }
 function codeCopy(text, shown = codeHtml(text)) { return `<div class="code-copy"><div class="code">${shown}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
@@ -5893,7 +6029,7 @@ function tryFile(f) {
 // a command for a line: its flags never break, a link breaks only after a slash, and each "&& ..." keeps
 // to one line when it can, so a long line breaks before its "&&"
 function tryCode(line) {
-  const [first, ...rest] = codeHtml(line).replace(/https?:\/\/[^\s<]+/g, (u) => u.replace(/\//g, '/<wbr>')).split(' &amp;&amp; ');
+  const [first, ...rest] = codeHtml(line).split(' &amp;&amp; ');
   return [first, ...rest.map((x) => `<span class="seg">&amp;&amp; ${x}</span>`)].join(' ');
 }
 function tryLines(lines, label) {
@@ -5928,8 +6064,8 @@ function tryCard() {
         <h3 class="try-h">Edgewise</h3>
         <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
         ${tryLines(SETUP_LINES, 'Set up Edgewise')}
-        <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the demo builds the same world in about 30 s and checks it against the recorded digest.`
-          : `It builds the world in about 30 s, as <code>data/${esc(f.name)}</code> of about ${Math.round(f.bytes / 1e6)} MB, and checks it against the recorded digest. ${holds}`}</p>
+        <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the last line downloads the same world, prebuilt and compacted (47&nbsp;MB), and refuses it unless its SHA-256 and its graph digest match the ones the repository records.`
+          : `The last line downloads the world, prebuilt and compacted (47&nbsp;MB), as <code>data/${esc(f.name)}</code>, and refuses it unless its SHA-256 and its graph digest match the ones the repository records. If either check fails, it builds the world on your machine instead.`}</p>
         <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
       </div>
       </div>
@@ -6193,11 +6329,10 @@ function exampleRuns() {
   const open = side(d.sides.open, 'Without Edgewise'), scoped = side(d.sides.scoped, 'With Edgewise');
   open.said = d.sides.open.said || [];
   open.leak = d.sides.open.leak || '';
-  const O = open.totals, P = scoped.totals, calls = (n) => (n ? `${n} tool call${n === 1 ? '' : 's'}` : 'no tool calls');
   CMP.runs = {
     src: d, label: d.label || 'Example run', open, scoped,
-    // HTML, made of the run's own numbers and fixed words only
-    difference: `With Edgewise, Claude read ${fmt(P.tokens_in)} tokens instead of ${fmt(O.tokens_in)}${fewerThan(O.tokens_in, P.tokens_in)}, made ${calls(P.tool_calls)} instead of ${O.tool_calls}, finished in ${runSecs(P.ms)} instead of ${runSecs(O.ms)}, and was handed ${P.private ? fmt(P.private) : 'no'} Leadership item${P.private === 1 ? '' : 's'}.`,
+    // HTML, made of the run's own numbers and fixed words only (Compare's sentence, in the past, unbolded)
+    difference: totalsLine(open.totals, scoped.totals, true).replace(/<\/?b>/g, ''),
   };
   return CMP.runs;
 }
