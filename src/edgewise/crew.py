@@ -12,19 +12,28 @@ a Ratchet token pinned to the scope, its region and an expiry), keeps what it di
     (:Crew {name, framework, folder, digest, store})
     (:Role {crew, name, agent, role, goal, grant, tokens, status, tasks})-[:IN_CREW]->(:Crew)
     (:Role)-[:REPORTS_TO]->(:Role)   (:Role)-[:SUPERVISES]->(:Role)       when the mapping says reports_to
-    (:Role)-[:MAY_USE_TOOL {grant, expires, expires_ms}]->(:Tool {name})
+    (:Role)-[:MAY_USE_TOOL {grant, expires, expires_ms,
+                            max_calls, per, per_ms, hours}]->(:Tool {name})   budget keys when it has one
     (:Role)-[:MAY_READ_DATA {grant, scope, scope_digest, expires, expires_ms, depth,
                              max_hops_per_session, max_items_per_session, max_chars_per_session,
                              max_items_per_call}]->(:Data {store, region, members, stored,
                              members_digest, rule_digest, labels, links, start, depth})
-    (:Role)-[:USES_MODEL]->(:Model {name})                           when the agent's config names an llm
+    (:Role)-[:USES_MODEL {pool, max_calls, max_chars, per, per_ms}]->(:Model {name})
+                                   when the agent's config names an llm; the keys when its model has a budget
 
 Every permission and limit on it is read from what is enforced, never from the crew's own config (only
 the descriptions are: role, goal, tasks, reports_to and the llm a crew file names): a role's tools from its
 signed token's tool caveat (``Grant.tools``), its expiry from the token, its limits from the scope text the
-token pins by digest, its data from the region stored in the store, less what a fence or the sync holds
-back (what the walker serves). ``tokens`` is the grant's token chain, the set of token ids its receipts
-carry, so a role joins its walks with ``w.grant IN r.tokens``: granted against exercised is one statement.
+token pins by digest, its budget from the budget the token pins by digest (``Grant.budget``), its data from
+the region stored in the store, less what a fence or the sync holds back (what the walker serves).
+``tokens`` is the grant's token chain, the set of token ids its receipts carry, so a role joins its walks
+with ``w.grant IN r.tokens``: granted against exercised is one statement.
+
+A crew file may ask for budgets: ``[agents.<name>.budget]`` gives a tool calls per sliding window
+(``find = { calls = 40, per = "1h" }``) and UTC hours, and ``[models."<llm>"]`` gives every role of the
+crew on that llm one shared pool, ``<crew>/<llm>``, of characters and calls per window. The import pins
+each role's budget in its token (``budgets.Budget``), and the walker checks it before every call
+(``budgets.BudgetGuard``). ``budgets`` reads what each budget allows against what the receipts spent.
 
 The org chart describes and indexes; the gate enforces. Before every query the chart of each crew is read
 back and compared with what the grants and the store say now; if anything differs (an expiry passed, a
@@ -33,7 +42,8 @@ gate itself (``grants.Gate.authorize``, with its log line written to a scratch f
 member set, and also evaluates the chart's Cypher: if the two ever disagree it says so, and the gate wins.
 
 Nothing here is reachable over MCP: these are the owner's commands, on the owner's machine. Edgewise
-enforces data reads through its own tools; it does not meter a crew's other tools, its llm or its spend.
+enforces data reads and budgets through its own tools; it does not meter a crew's other tools, or what
+its llm spends outside them.
 """
 
 from __future__ import annotations
@@ -46,14 +56,16 @@ import tempfile
 import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
 import relate
+from pydantic import ValidationError
 
 from . import durable, ledger, ratchet, region
+from .budgets import SAID_CALLS, SAID_HOURS, SAID_MODEL, Budget, ModelBudget, ToolBudget, span_seconds
 from .grants import (
     AGENT_NAME,
     BRIEF_TOOL,
@@ -174,6 +186,7 @@ class RoleSpec:
     llm: str | None = None
     tasks: tuple[str, ...] = ()
     backstory: str = ""  # kept in the home's record for the printed CrewAI config; never in the chart
+    budget: Budget | None = None  # what its grant will pin: [agents.<key>.budget] and its llm's [models]
 
     @property
     def ttl(self) -> float:
@@ -396,9 +409,86 @@ def _tools(value: Any, key: str) -> tuple[str, ...]:
     return tuple(t for t in KNOWN_TOOLS if t in value)
 
 
-AGENT_SETTINGS = {"scope", "agent", "reports_to", "expires", "tools"}
+AGENT_SETTINGS = {"scope", "agent", "reports_to", "expires", "tools", "budget"}
 LANGGRAPH_SETTINGS = {"role", "goal", "llm", "name"}
-TOP_SETTINGS = {"crew", "framework", "expires", "agents", "team"}
+TOP_SETTINGS = {"crew", "framework", "expires", "agents", "team", "models"}
+MODEL_SETTINGS = ("calls", "chars", "per")
+
+
+def _invalid(e: ValidationError) -> str:
+    """The first thing pydantic found wrong with a budget, as a short phrase: ``calls: input should be
+    greater than or equal to 1``."""
+    err = e.errors()[0]
+    where = ".".join(str(x) for x in err.get("loc", ()))
+    if err.get("type") == "extra_forbidden":
+        return f"{where} is not a budget setting"
+    msg = str(err.get("msg", "")).removeprefix("Value error, ")
+    msg = msg[:1].lower() + msg[1:]
+    return f"{where}: {msg}" if where else msg
+
+
+def _tool_budgets(value: Any, key: str, tools: Sequence[str]) -> dict[str, ToolBudget]:
+    """``[agents.<key>.budget]``: one budget per tool the role is granted."""
+    where = f"[agents.{key}.budget]"
+    if not isinstance(value, dict) or not value:
+        raise CrewError(
+            f"{where} in {MAPPING} must give a granted tool its budget, like "
+            'find = { calls = 40, per = "1h" }.'
+        )
+    out: dict[str, ToolBudget] = {}
+    for tool, spec in value.items():
+        if tool not in tools:
+            raise CrewError(
+                f"{where} in {MAPPING} budgets the tool {tool!r}, which the agent {key} is not granted: "
+                f"budget one of {', '.join(tools)}."
+            )
+        if not isinstance(spec, dict):
+            raise CrewError(
+                f"The budget for {tool} in {where} must be a table, like "
+                f'{tool} = {{ calls = 40, per = "1h" }}.'
+            )
+        try:
+            out[tool] = ToolBudget.model_validate(spec)
+        except ValidationError as e:
+            raise CrewError(
+                f"The budget for {tool} of the agent {key} is not valid ({_invalid(e)}): fix {tool} in "
+                f"{where}."
+            ) from e
+    return out
+
+
+def _model_budgets(value: Any, crew_name: str, roles: Sequence[RoleSpec]) -> dict[str, ModelBudget]:
+    """``[models."<llm>"]``: the budget every role of the crew on that llm shares, as the pool
+    ``<crew>/<llm>``."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or not all(isinstance(v, dict) for v in value.values()):
+        raise CrewError(
+            f'models in {MAPPING} must hold one [models."<llm>"] table per model, with chars, calls and per.'
+        )
+    used = sorted({r.llm for r in roles if r.llm is not None})
+    out: dict[str, ModelBudget] = {}
+    for llm, table in value.items():
+        where = f'[models."{llm}"]'
+        if llm not in used:
+            names = f"they use {', '.join(used)}" if used else "none of them names an llm"
+            raise CrewError(
+                f"{where} in {MAPPING} is for a model no agent of this crew uses ({names}): fix the name or "
+                "remove the table."
+            )
+        for k in table:
+            if k not in MODEL_SETTINGS:
+                raise CrewError(
+                    f"{where} in {MAPPING} has an unknown setting {k!r}: the settings are calls, chars "
+                    "and per."
+                )
+        try:
+            out[llm] = ModelBudget.model_validate({**table, "name": llm, "pool": f"{crew_name}/{llm}"})
+        except ValidationError as e:
+            raise CrewError(
+                f"The budget of the model {llm} is not valid ({_invalid(e)}): fix {where} in {MAPPING}."
+            ) from e
+    return out
 
 
 def read_crew(folder: str | Path) -> CrewSpec:
@@ -419,8 +509,8 @@ def read_crew(folder: str | Path) -> CrewSpec:
     for k in mapping:
         if k not in TOP_SETTINGS:
             raise CrewError(
-                f"{MAPPING} has an unknown setting {k!r}: the settings are crew, framework, expires, team "
-                "and the [agents.<name>] tables."
+                f"{MAPPING} has an unknown setting {k!r}: the settings are crew, framework, expires, team, "
+                'the [agents.<name>] tables and the [models."<llm>"] tables.'
             )
     agents_path = root / AGENTS_YAML
     crew_file = _crew_json(root)
@@ -563,6 +653,8 @@ def read_crew(folder: str | Path) -> CrewSpec:
             raise CrewError(f"The agent {key} cannot report to itself: fix reports_to in [agents.{key}].")
         info = described.get(key, body)
         llm = info.get("llm")
+        tools = _tools(body.get("tools"), key)
+        tool_budgets = _tool_budgets(body["budget"], key, tools) if "budget" in body else {}
         roles.append(
             RoleSpec(
                 key=key,
@@ -572,14 +664,21 @@ def read_crew(folder: str | Path) -> CrewSpec:
                 scope=scope,
                 reports_to=boss,
                 expires=_expires(body.get("expires", default_expires), f"[agents.{key}]"),
-                tools=_tools(body.get("tools"), key),
+                tools=tools,
                 role=_text(info.get("role")),
                 goal=_text(info.get("goal")),
                 llm=_text(llm) if isinstance(llm, str) and llm.strip() else None,
                 tasks=tuple(tasks.get(key, ())),
                 backstory=_text(info.get("backstory")),
+                budget=Budget(tools=tool_budgets) if tool_budgets else None,
             )
         )
+    models = _model_budgets(mapping.get("models"), name, roles)
+    for i, r in enumerate(roles):
+        model = models.get(r.llm) if r.llm is not None else None
+        if model is not None:
+            tools_budget = r.budget.tools if r.budget is not None else {}
+            roles[i] = replace(r, budget=Budget(tools=tools_budget, model=model))
     _check_reporting(roles)
     seen: dict[tuple[str, str], str] = {}
     for r in roles:
@@ -798,6 +897,13 @@ def _changing(home: Home, r: RoleSpec, old: Mapping[str, Any], path: Path) -> St
         why.append(f"its tools changed to {', '.join(r.tools)}")
     if old["expires"] != r.expires:
         why.append(f"its lifetime changed to {r.expires}")
+    if grant is not None and status == "active" and _digest(grant.budget) != _digest(r.budget):
+        # The budget the live token pins, not the record's: the grant is what the walker enforces.
+        if r.budget is None:
+            why.append("its budget was removed")
+        else:
+            verb = "changed to" if grant.budget is not None else "is now"
+            why.append(f"its budget {verb} {budget_words(r.budget, sep=', ')}")
     regrant = bool(why)
     if regrant and grant is not None and status == "active" and len(grant.bindings) > 1:
         why.append("the new grant starts from the scope file, not the ratchet's narrower scope")
@@ -815,6 +921,51 @@ def _changing(home: Home, r: RoleSpec, old: Mapping[str, Any], path: Path) -> St
         return Step(r.key, "keep")
     live = grant.token_id if grant is not None and status == "active" else None
     return Step(r.key, "change", tuple(why), regrant=regrant, revokes=live if regrant else None)
+
+
+def _digest(budget: Budget | None) -> str | None:
+    return budget.digest if budget is not None else None
+
+
+def _calls(n: int) -> str:
+    return f"{n:,} call{'' if n == 1 else 's'}"
+
+
+def budget_words(budget: Budget, sep: str = "; ") -> str:
+    """A budget in a line: ``find 40 calls per 1h; answer 10 calls per 1d, 08:00-20:00 UTC; model gpt-4o
+    (pool product-crew/gpt-4o): 200,000 characters and 500 calls per 1d``."""
+    parts: list[str] = []
+    for tool in sorted(budget.tools, key=_tool_order):
+        t = budget.tools[tool]
+        said = [f"{_calls(t.calls)} per {t.per}"] if t.calls is not None else []
+        said += [f"{t.hours} UTC"] if t.hours is not None else []
+        parts.append(f"{tool} {', '.join(said)}")
+    m = budget.model
+    if m is not None:
+        amounts = [f"{m.chars:,} characters"] if m.chars is not None else []
+        amounts += [_calls(m.calls)] if m.calls is not None else []
+        parts.append(f"model {m.name} (pool {m.pool}): {' and '.join(amounts)} per {m.per}")
+    return sep.join(parts)
+
+
+def tool_budget_props(t: ToolBudget) -> dict[str, Any]:
+    """A tool budget as properties of ``MAY_USE_TOOL``: only the keys it has."""
+    out: dict[str, Any] = {}
+    if t.calls is not None and t.per is not None:
+        out |= {"max_calls": t.calls, "per": t.per, "per_ms": span_seconds(t.per) * 1000}
+    if t.hours is not None:
+        out["hours"] = t.hours
+    return out
+
+
+def model_budget_props(m: ModelBudget) -> dict[str, Any]:
+    """A model budget as properties of ``USES_MODEL``: its pool and limits, only the keys it has."""
+    out: dict[str, Any] = {"pool": m.pool, "per": m.per, "per_ms": span_seconds(m.per) * 1000}
+    if m.calls is not None:
+        out["max_calls"] = m.calls
+    if m.chars is not None:
+        out["max_chars"] = m.chars
+    return out
 
 
 # Applying it ------------------------------------------------------------------------------------------------
@@ -911,6 +1062,7 @@ def _issue(home: Home, store_path: Path, r: RoleSpec) -> Grant:
         ttl_seconds=r.ttl,
         save=False,
         brief=BRIEF_TOOL in r.tools,
+        budget=r.budget,
     )
     if Scope.from_toml(grant.scope_toml) != r.scope:
         raise CrewError(f"The scope file of {r.key} changed while it was being imported: import again.")
@@ -989,22 +1141,23 @@ class Chart:
     may_read: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
     reports: set[tuple[str, str]] = field(default_factory=set)
     uses_model: set[tuple[str, str]] = field(default_factory=set)
+    model_budgets: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)  # USES_MODEL's props
 
     def canonical(self) -> str:
-        return json.dumps(
-            {
-                "crew": self.crew,
-                "roles": self.roles,
-                "data": sorted([list(k), v] for k, v in self.data.items()),
-                "tools": sorted(self.tools),
-                "models": sorted(self.models),
-                "may_use": sorted([list(k), v] for k, v in self.may_use.items()),
-                "may_read": sorted([list(k), v] for k, v in self.may_read.items()),
-                "reports": sorted(self.reports),
-                "uses_model": sorted(self.uses_model),
-            },
-            sort_keys=True,
-        )
+        body: dict[str, Any] = {
+            "crew": self.crew,
+            "roles": self.roles,
+            "data": sorted([list(k), v] for k, v in self.data.items()),
+            "tools": sorted(self.tools),
+            "models": sorted(self.models),
+            "may_use": sorted([list(k), v] for k, v in self.may_use.items()),
+            "may_read": sorted([list(k), v] for k, v in self.may_read.items()),
+            "reports": sorted(self.reports),
+            "uses_model": sorted(self.uses_model),
+        }
+        if self.model_budgets:  # left out when empty, so a chart without budgets reads as it always has
+            body["model_budgets"] = sorted([list(k), v] for k, v in self.model_budgets.items())
+        return json.dumps(body, sort_keys=True)
 
 
 def _ms(ts: float) -> int:
@@ -1055,9 +1208,16 @@ def expected(rec: Mapping[str, Any], roles: Sequence[RoleState]) -> Chart:
         if g is None:
             continue
         expires = {"grant": g.token_id, "expires": _iso(g.expires_at), "expires_ms": _ms(g.expires_at)}
+        budget = g.budget  # the budget the verified token pins, never the crew file's
         for tool in g.tools:
             c.tools.add(tool)
-            c.may_use[(s.key, tool)] = dict(expires)
+            allowed = budget.tools.get(tool) if budget is not None else None
+            c.may_use[(s.key, tool)] = dict(expires) | (tool_budget_props(allowed) if allowed else {})
+        if budget is not None and budget.model is not None:
+            m = budget.model
+            c.models.add(m.name)
+            c.uses_model.add((s.key, m.name))
+            c.model_budgets[(s.key, m.name)] = model_budget_props(m)
         if s.scope is None or s.region is None:
             continue
         sc, rg = s.scope, s.region
@@ -1122,9 +1282,11 @@ def _found(db: Ledger, crew: str) -> Chart:
             c.may_read[(role, *key)] = x
         elif kind == "REPORTS_TO" and to == ["Role"] and b.get("crew") == crew and not x:
             c.reports.add((role, str(b.get("name"))))
-        elif kind == "USES_MODEL" and to == ["Model"] and not x:
+        elif kind == "USES_MODEL" and to == ["Model"]:
             c.models.add(str(b.get("name")))
             c.uses_model.add((role, str(b.get("name"))))
+            if x:
+                c.model_budgets[(role, str(b.get("name")))] = x
         elif kind == "SUPERVISES" and to == ["Role"] and b.get("crew") == crew and not x:
             pass  # checked below against REPORTS_TO, once every link is read
         else:
@@ -1167,7 +1329,7 @@ _WRITE = (
     "UNWIND $reports AS row MATCH (a:Role {crew: $crew, name: row.role}) "
     "MATCH (b:Role {crew: $crew, name: row.boss}) CREATE (a)-[:REPORTS_TO]->(b), (b)-[:SUPERVISES]->(a)",
     "UNWIND $uses AS row MATCH (r:Role {crew: $crew, name: row.role}) MATCH (m:Model {name: row.llm}) "
-    "CREATE (r)-[:USES_MODEL]->(m)",
+    "CREATE (r)-[x:USES_MODEL]->(m) SET x = row.props",
     "MATCH (n) WHERE (n:Tool OR n:Data OR n:Model) AND NOT EXISTS { MATCH (:Role)-[]->(n) } DETACH DELETE n",
 )
 
@@ -1186,7 +1348,10 @@ def _write(db: Ledger, chart: Chart) -> None:
             for (r, s, g), p in sorted(chart.may_read.items())
         ],
         "reports": [{"role": a, "boss": b} for a, b in sorted(chart.reports)],
-        "uses": [{"role": a, "llm": m} for a, m in sorted(chart.uses_model)],
+        "uses": [
+            {"role": a, "llm": m, "props": chart.model_budgets.get((a, m), {})}
+            for a, m in sorted(chart.uses_model)
+        ],
     }
     with db.transaction():
         for cypher in _WRITE:
@@ -1839,6 +2004,165 @@ def drift_from_ledger(path: Path, crews: Sequence[str] | None, since: str) -> Dr
     rows, st = drift_rows(path, crews, since)
     out = tuple(RoleDrift(str(r["crew"]), str(r["role"]), r) for r in rows)
     return Drift(since, out, (st,), 0)
+
+
+# Budgets: what each pinned budget allows, against what the receipts spent -------------------------------
+#
+# Each call counts as the walker's guard counts it (budgets.BudgetGuard): a RESULT receipt under the role's
+# token chain (for a model pool, the chains of every role on that pool), in the sliding window that ends
+# now, except a call the budget itself refused (reason OVER_BUDGET), which never ran. A call the gate
+# refused (DENY) never ran either and is not a RESULT. Characters are the receipt's own.
+
+BUDGET_TOOLS = """\
+MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[u:MAY_USE_TOOL]->(t:Tool)
+WHERE c.name IN $crews AND (u.max_calls IS NOT NULL OR u.hours IS NOT NULL)
+CALL (r, u, t) {
+  OPTIONAL MATCH (x:Entry)
+  WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason <> 'OVER_BUDGET'
+    AND x.ts > $now - u.per_ms
+  WITH x ORDER BY x.ts DESC
+  RETURN count(x) AS used, collect(x.ts) AS newest
+}
+CALL (r, u, t) {
+  OPTIONAL MATCH (x:Entry)
+  WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason = 'OVER_BUDGET'
+    AND x.ts > $now - coalesce(u.per_ms, 86400000)
+    AND (x.error STARTS WITH $calls_said + t.name + $calls_said_after
+         OR x.error STARTS WITH $hours_said + t.name + $hours_said_after)
+  RETURN count(x) AS refused
+}
+WITH c, r, u, t, used, newest, refused,
+     toInteger(substring(u.hours, 0, 2)) * 60 + toInteger(substring(u.hours, 3, 2)) AS opens,
+     toInteger(substring(u.hours, 6, 2)) * 60 + toInteger(substring(u.hours, 9, 2)) AS closes
+RETURN c.name AS crew, r.name AS role, t.name AS tool, u.max_calls AS max_calls, u.per AS per,
+       u.hours AS hours, used,
+       CASE WHEN used >= u.max_calls THEN newest[u.max_calls - 1] + u.per_ms ELSE null END AS next_ms,
+       CASE
+         WHEN u.hours IS NULL THEN true
+         WHEN opens < closes THEN $minute >= opens AND $minute < closes
+         ELSE $minute >= opens OR $minute < closes
+       END AS in_hours,
+       refused
+ORDER BY crew, role, tool"""
+
+BUDGET_MODELS = """\
+MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[m:USES_MODEL]->(model:Model)
+WHERE c.name IN $crews AND m.pool IS NOT NULL
+WITH c, model, m.pool AS pool, m.max_calls AS max_calls, m.max_chars AS max_chars, m.per AS per,
+     m.per_ms AS per_ms, r ORDER BY r.name
+WITH c, model, pool, max_calls, max_chars, per, per_ms, collect(r.name) AS roles,
+     reduce(acc = [], t IN collect(r.tokens) | acc + t) AS tokens
+CALL (tokens, per_ms) {
+  OPTIONAL MATCH (x:Entry)
+  WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason <> 'OVER_BUDGET' AND x.ts > $now - per_ms
+  RETURN count(x) AS calls, coalesce(sum(x.chars), 0) AS chars
+}
+CALL (tokens, per_ms) {
+  OPTIONAL MATCH (x:Entry)
+  WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason = 'OVER_BUDGET' AND x.ts > $now - per_ms
+    AND x.error STARTS WITH $model_said
+  RETURN count(x) AS refused
+}
+RETURN c.name AS crew, pool, model.name AS model, roles, calls, max_calls, chars, max_chars, per, refused
+ORDER BY crew, pool"""
+
+# The org chart idea's own question: which roles share a tool that some role has used up. Usage is joined
+# to the budget on MAY_USE_TOOL, and the tool node to every other role granted it.
+SHARED_OVER_BUDGET = """\
+MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[u:MAY_USE_TOOL]->(t:Tool)
+WHERE c.name IN $crews AND u.max_calls IS NOT NULL
+CALL (r, u, t) {
+  OPTIONAL MATCH (x:Entry)
+  WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason <> 'OVER_BUDGET'
+    AND x.ts > $now - u.per_ms
+  RETURN count(x) AS used
+}
+WITH c, r, u, t, used WHERE used >= u.max_calls
+OPTIONAL MATCH (other:Role)-[:MAY_USE_TOOL]->(t) WHERE other <> r AND other.crew IN $crews
+WITH c, r, u, t, used, other ORDER BY other.crew, other.name
+RETURN c.name AS crew, r.name AS role, t.name AS tool, used, u.max_calls AS max_calls, u.per AS per,
+       collect(CASE WHEN other.crew = c.name THEN other.name ELSE other.crew + '/' + other.name END)
+         AS shared_with
+ORDER BY crew, tool, role"""
+
+
+@dataclass(frozen=True)
+class Budgets:
+    now: float  # the moment every window ends at (epoch seconds)
+    tools: tuple[dict[str, Any], ...]  # BUDGET_TOOLS's rows
+    pools: tuple[dict[str, Any], ...]  # BUDGET_MODELS's rows
+    shared: tuple[dict[str, Any], ...]  # SHARED_OVER_BUDGET's rows
+    statements: tuple[Statement, ...]
+    synced: int  # chain entries the sync added before the queries
+
+
+def budget_params(crews: Sequence[str], now: float) -> dict[str, Any]:
+    """The values the budget statements are written with: the crews, now in epoch milliseconds (as the
+    ledger's ``Entry.ts``), the minute of the UTC day now falls in, and how the guard's refusals start
+    (``budgets.SAID_*``), so a tool row counts only its own refusals (calls, hours) and a pool row only
+    the model's (model_calls, model_chars)."""
+    calls_said, calls_said_after = SAID_CALLS.split("{tool}")
+    hours_said, hours_said_after = SAID_HOURS.split("{tool}")
+    return {
+        "crews": list(crews),
+        "now": round(now * 1000),
+        "minute": int(now % 86400 // 60),
+        "calls_said": calls_said,
+        "calls_said_after": calls_said_after,
+        "hours_said": hours_said,
+        "hours_said_after": hours_said_after,
+        "model_said": SAID_MODEL,
+    }
+
+
+def budgets(
+    home: Home,
+    store: Store,
+    store_path: Path,
+    crews: Sequence[Mapping[str, Any]],
+    ledger_file: str | Path | None = None,
+    now: float | None = None,
+) -> Budgets:
+    """Each pinned budget against the receipts: mirror the chain into the ledger and check it (as
+    ``drift`` does), refresh the org chart from the grants, then run the budget statements on it."""
+    import time
+
+    at = time.time() if now is None else now
+    path = chart_path(home, ledger_file)
+    try:
+        synced = ledger.sync(home, [store_path], path)
+        mirror = ledger.check(home, path)
+    except LedgerError as e:
+        raise CrewError(str(e)) from e
+    if not mirror.ok:
+        raise CrewError(
+            f"The ledger disagrees with the audit chain ({mirror.problem}), so budgets will not read it. "
+            "Run: edgewise audit verify"
+        )
+    refresh(home, store, crews, path)
+    names = [str(r["name"]) for r in crews]
+    params = budget_params(names, at)
+    found: list[list[dict[str, Any]]] = []
+    statements: list[Statement] = []
+    for template, order in (
+        (BUDGET_TOOLS, lambda r: (r["crew"], r["role"], r["tool"])),
+        (BUDGET_MODELS, lambda r: (r["crew"], r["pool"])),
+        (SHARED_OVER_BUDGET, lambda r: (r["crew"], r["tool"], r["role"])),
+    ):
+        rows, pieces = _in_pieces(lambda t, p: run_ledger(path, t, p), template, params, ("crews",), order)
+        found.append(rows)
+        statements.append(_as_one(pieces))
+    return Budgets(at, tuple(found[0]), tuple(found[1]), tuple(found[2]), tuple(statements), synced.added)
+
+
+def budget_lines(home: Home, store: Store, crews: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One line per role whose live grant pins a budget, read from the verified grant."""
+    return [
+        f"{s.key}: {budget_words(s.grant.budget)}"
+        for rec in crews
+        for s in states(home, store, rec)
+        if s.grant is not None and s.grant.budget is not None
+    ]
 
 
 def proposal_words(p: ratchet.Proposal) -> list[str]:

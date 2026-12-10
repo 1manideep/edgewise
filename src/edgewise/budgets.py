@@ -212,12 +212,16 @@ def _count(n: int | None, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def _used(what: str, limit: str, per: str | None, at: float, now: float) -> str:
+# How each refusal's sentence starts. A receipt keeps the sentence, not the kind, so these tell the kinds
+# apart when the receipts are read back (crew.py counts a tool's refusals and a pool's with them).
+SAID_CALLS = "This role's budget for {tool} is "  # kind calls
+SAID_HOURS = "This role may call {tool} only between "  # kind hours
+SAID_MODEL = "This role's budget for its model "  # kinds model_calls and model_chars
+
+
+def _used(head: str, limit: str, per: str | None, at: float, now: float) -> str:
     """The sentence for a used-up window: which budget, and when the next call is allowed."""
-    return (
-        f"This role's budget for {what} is {limit} per {per} and all are used; "
-        f"the next call is allowed after {when(at, now)}."
-    )
+    return f"{head}{limit} per {per} and all are used; the next call is allowed after {when(at, now)}."
 
 
 def when(at: float, now: float) -> str:
@@ -302,6 +306,12 @@ class BudgetGuard:
 
     def close(self) -> None:
         self._db.close()
+
+    def __enter__(self) -> BudgetGuard:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     def _run(self, cypher: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         return [dict(row) for row in self._db.execute(cypher, params or {})]
@@ -436,7 +446,7 @@ class BudgetGuard:
             start, end = hours_minutes(spec.hours)
             raise OverBudget(
                 "hours",
-                f"This role may call {tool} only between {start // 60:02d}:{start % 60:02d} and "
+                f"{SAID_HOURS.format(tool=tool)}{start // 60:02d}:{start % 60:02d} and "
                 f"{end // 60:02d}:{end % 60:02d} UTC; the next call is allowed after "
                 f"{when(next_start(start, now), now)}.",
             )
@@ -446,7 +456,7 @@ class BudgetGuard:
             at = ats[len(ats) - int(row["calls"])] + float(row["per"])
             raise OverBudget(
                 "calls",
-                _used(tool, _count(spec.calls, "call"), spec.per, at, now),
+                _used(SAID_CALLS.format(tool=tool), _count(spec.calls, "call"), spec.per, at, now),
             )
         model = self.budget.model
         calls = [(float(a), int(c)) for a, c in (x for x in row["model_calls"] if x is not None)]
@@ -455,7 +465,7 @@ class BudgetGuard:
             at = calls[len(calls) - int(row["model_calls_max"])][0] + float(row["model_per"])
             raise OverBudget(
                 "model_calls",
-                _used(f"its model {model.name}", _count(model.calls, "call"), model.per, at, now),
+                _used(f"{SAID_MODEL}{model.name} is ", _count(model.calls, "call"), model.per, at, now),
             )
         left = row["chars_left"]
         if left is not None and int(left) <= 0:
@@ -468,7 +478,7 @@ class BudgetGuard:
                     break
             raise OverBudget(
                 "model_chars",
-                _used(f"its model {model.name}", _count(model.chars, "character"), model.per, at, now),
+                _used(f"{SAID_MODEL}{model.name} is ", _count(model.chars, "character"), model.per, at, now),
             )
         return Allowance(chars_left=None if left is None else int(left))
 
@@ -476,6 +486,9 @@ class BudgetGuard:
 __all__ = [
     "KINDS",
     "OVER_BUDGET",
+    "SAID_CALLS",
+    "SAID_HOURS",
+    "SAID_MODEL",
     "Allowance",
     "Budget",
     "BudgetGuard",
