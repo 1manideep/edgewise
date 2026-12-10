@@ -352,6 +352,8 @@ Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each, median over r
 
 The brief matched Relate's server from about 26 times fewer input tokens. Links carry the answers: search without them got none of the 24 three-hop answers right, where each of the four ways above got all 24. On Haiku those four tie at 57 or 58. Every way in, the hops table, the Haiku runs and every miss: [docs/results.md](docs/results.md).
 
+**Rerun on the final brief (Dec 10).** The counted numbers above (Dec 3) measured the brief as it was then. On Dec 10 the brief changed: it reads a key however it is written, answers both parts of a question, keeps only the links the way a question asks, reads a project, person, doc or decision named without a key, keeps to the relation asked, and ends each ticket with its status. Arms P and E were run again on the same 60 test questions, 3 runs each, at commit dc115c0: P 57 correct (55 to 57), E 56 (56 to 58), median input tokens 355 and 1,864, and 0 private items handed to the model in every run ([report](bench/results/counted-test-2026-12-10-brief3/report.md)). The other arms were not run again, so the comparison above stays on Dec 3.
+
 ### Relate's own repository, the leak sweep
 
 Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph, with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:

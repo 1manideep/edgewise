@@ -1,0 +1,106 @@
+{
+  "format": "edgewise-bench-v2-run/1",
+  "set": "counted-test-2026-12-10-brief3",
+  "kind": "counted",
+  "started": "2026-12-10T18:01:17+00:00",
+  "commit": "dc115c051cbd693b30d7f8ac42b7f9bcc9f35f5d",
+  "dirty": false,
+  "edgewise": "0.1.0.dev0",
+  "graph_digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+  "stores": {
+    "shared": {
+      "path": "data/demo-v2.rl",
+      "digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e"
+    }
+  },
+  "e_boundary": "region",
+  "boundary": {
+    "region": "v2-crew@acab39e6a02f",
+    "members": 3708,
+    "crew": 3709,
+    "private_inside": 0,
+    "unknown": 0,
+    "missing": 1,
+    "missing_ids": [
+      "Person:maren"
+    ]
+  },
+  "edgewise_protocol": "brief",
+  "questions": [
+    {
+      "path": "bench/v2/questions-test.toml",
+      "set": "test",
+      "sha256": "5ca6d478867306448e02e48ff9519e4f8796a2edd802cda05b4ae9a212965b21",
+      "count": 60
+    }
+  ],
+  "sealed_sha256": null,
+  "relate": null,
+  "notes": null,
+  "arms": {
+    "P": {
+      "label": "Edgewise brief attached to the question, crew region, no tools",
+      "scope": "v2-crew",
+      "tools": [],
+      "system_sha256": "1f427ed7c4e8653bbc8221330cb8577b0d1e0ae41b39baf92e28f90cb73e7939",
+      "tools_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "prompt_tokens": 207
+    },
+    "E": {
+      "label": "Edgewise, crew region",
+      "scope": "v2-crew",
+      "tools": [
+        "brief",
+        "answer"
+      ],
+      "system_sha256": "4a778f785feff0cdfa16d3424a858f4485d348bab8b315c6a185a29bb894a1c3",
+      "tools_sha256": "50210a265851500cb92260d6c09094693f3ac7483781276db3fd0652fc6e37ba",
+      "prompt_tokens": 818
+    }
+  },
+  "shaping_files": {
+    "src/edgewise/walker.py": "21556c96e709517ff9f63f6687ec37e78944c87433f5c773ae6846cf0ed56664",
+    "src/edgewise/brief.py": "2596b930a78608e76ddf9c6829d429c9cb7e25f351fec83f2c16ceadd68b039c",
+    "src/edgewise/prebrief.py": "787520e03312f0e22bdf64b1f430e2a7da725cdf12d9875234190bb680b6255d",
+    "src/edgewise/connect.py": "181b9b8572f53f19cb99b8f85672e614b534096bcdd3d6f663d28a1a9449c78b",
+    "src/edgewise/render.py": "438b2ab9c2a4df9c617b6469466077580cb8a2a9c097e58d922a1572902695b4",
+    "src/edgewise/query.py": "172ff09d713da8a25bb14acccb686c4645f6a782fa73b5ee1fb614b85a1f501b",
+    "src/edgewise/region.py": "fd99c2b8d9da28259440d1ce244c346f91719ba492afe8fb329d8afece0eb257",
+    "src/edgewise/scope.py": "fcf2224793880cfff4782cafd27a9a04d853c5e5bd3dd4d2693a1fae0e07ef31",
+    "src/edgewise/grants.py": "11664016f6d0518c7f3d944eca98582ece8491c34750a0541c8498d172d789b0",
+    "src/edgewise/embed.py": "a22eafe8944f5bc70f663dcdc05ee2c865606cb8d4fe055e5ff514cb443730b1",
+    "src/edgewise/mcp_server.py": "47ac9974f052affc67f39f82a6e6faa65b2f1d9c7783564e13356474ce7921a2",
+    "src/edgewise/bench/arms.py": "d3a1dbc3499d6380527311f02f4459e93a816291f793a271f1cdfe2120ea554d",
+    "src/edgewise/bench/arms_v2.py": "7b5e7c75e9937bd750ac0c43fd6bfcd9e9bb386f6815ef785af661d8516bdfcb",
+    "src/edgewise/bench/arm_flat.py": "349c1b49c474d7111fe508b421a0ec47a838a5fcbe87fc9742586423234080db",
+    "src/edgewise/bench/arm_relate.py": "0c24d41b12d7ccfdd26ec55cbb863be5d42a1a2186729c0c4721411f2c874e0a",
+    "src/edgewise/bench/arm_edgewise_v2.py": "60c5e71de625360a3ea38094d521278e0aa2102baaca8ee8f523645d73cc2d60",
+    "src/edgewise/bench/arm_attached.py": "6d67f81e711d1077d60cff57904594726fc198ab0049c3a09b5c7b64c3f22b4f",
+    "src/edgewise/bench/arm_notes.py": "20bae6ec1628173e1e0dba3116dd58437eee5bca39e9fabbb689977d7c55455b",
+    "src/edgewise/notes_folder.py": "01b556b94c295a02d84e323393d0d114c9e9413fdf897f868c05624f4633517d",
+    "src/edgewise/notes_tools.py": "ae79222835b5dcb0f8c1682462d0a75114959e4af36731beb02a50a90a0b9372",
+    "src/edgewise/bench/providers.py": "a61eb6e749561745319239053cb3bb3e88da389f061a568bac50079500cd23d4",
+    "src/edgewise/bench/runner_v2.py": "1bc207b912abd1d67849e7bdf14a4e3b41db426ede70b1f3ad0a512d0353faca",
+    "src/edgewise/bench/score_v2.py": "b25a96769b19525d92b0fce98e67538d0c9d01b1b6c8245ce349534356428e1d",
+    "src/edgewise/bench/v2.py": "2a5fd9f945e5571a081c0d85bc68c2f1cc41986e1ac22320b39afbb24cafcbe4",
+    "bench/v2/scope-open.toml": "363afa70d207f14d1f9e500105e2dc08e8e184c82e650cfa571ffd7a7aab6e45",
+    "bench/v2/scope-crew.toml": "3966cbd63921784a73a9641c0d3e366d24d1aac1e5c218aafd305f31ae10c186",
+    "world-v2.schema.toml": "3adf9fad38698a4e7c7b1ef02f7a9947400b9dab5948f63ffed91002e2b6cd74"
+  },
+  "runs": 3,
+  "max_turns": 25,
+  "provider": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 16000,
+    "sampling": "model default (current models reject temperature)",
+    "prompt_caching": true
+  },
+  "price_ratios": {
+    "cache_write": 1.25,
+    "cache_read": 0.05
+  },
+  "only": null,
+  "finished": "2026-12-10T18:24:03+00:00"
+}

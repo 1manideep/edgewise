@@ -90,6 +90,8 @@ What else the runs show:
 
 The bars were set before the run ([pre-registration](https://github.com/1manideep/edgewise/blob/main/bench/PREREGISTRATION-v2.md)), and a second checker, written from the rules alone, agreed with the scorer on all 1,260 conversations ([full report](https://github.com/1manideep/edgewise/blob/main/bench/results/counted-test-2026-12-03/report.md)). Test set only: the 12 sealed questions have not run.
 
+**Rerun on the final brief (Dec 10).** The counted numbers above (Dec 3) measured the brief as it was then. On Dec 10 the brief changed: it reads a key however it is written, answers both parts of a question, keeps only the links the way a question asks, reads a project, person, doc or decision named without a key, keeps to the relation asked, and ends each ticket with its status. Arms P and E were run again on the same 60 test questions, 3 runs each, at commit dc115c0: P 57 correct (55 to 57), E 56 (56 to 58), median input tokens 355 and 1,864, and 0 private items handed to the model in every run ([report](https://github.com/1manideep/edgewise/blob/main/bench/results/counted-test-2026-12-10-brief3/report.md)). The other arms were not run again, so the comparison above stays on Dec 3.
+
 **Relate's own repository, with no model.** Four role grants, 15 private items planted on real nodes. The sweep probed every role with every planted item's key, title and words, walked from every seed, and asked directly for each forbidden item. 44,123 tool calls reached 0 forbidden planted items, and all 171 direct requests were refused. With each role's fence taken out, a lighter sweep, without the single-word probes and the seed walks, reached 27: contributor 14 of 15, maintainer 8 of 9, release-manager 5 of 12. This measures the boundary on real data, not answer quality ([leak check](https://github.com/1manideep/edgewise/blob/main/data/relate-repo/leak-check.md)).
 
 ## Honest limits
@@ -167,6 +169,8 @@ This section is not pasted into Devpost. It gives the committed file behind each
 - "0 private items handed to the model": [README.md](../README.md), generated block bench-v2-top; [docs/results.md](results.md) (P 0, 0, 0 and R 17, 16, 16).
 - "401 input tokens per question": [README.md](../README.md), generated block bench-v2-top; [docs/results.md](results.md).
 - "56 of 60 correct": [README.md](../README.md), generated block bench-v2-top; [docs/results.md](results.md) (10,370 / 401 = 25.9, which rounds to 26).
+
+- "Rerun on the final brief (Dec 10)": [bench/results/counted-test-2026-12-10-brief3/report.md](../bench/results/counted-test-2026-12-10-brief3/report.md) (correct answers and input tokens in section 2, private items per run in section 7).
 - "0 planted private items reached": [data/relate-repo/leak-check.md](../data/relate-repo/leak-check.md).
 - "What goes wrong today": [bench/results/pawl-sim-r3-2026-12-01/report.md](../bench/results/pawl-sim-r3-2026-12-01/report.md) line 9 (30, 29, 28 against 0, 0, 0).
 - "When the boundary is a whole project": [docs/history.md](history.md).

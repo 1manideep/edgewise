@@ -47,6 +47,8 @@ Seven arms on the 60 test questions of world v2, 3 runs each, 1,260 conversation
 
 <!-- bench-v2:end -->
 
+**Rerun on the final brief (Dec 10).** The counted numbers above (Dec 3) measured the brief as it was then. On Dec 10 the brief changed: it reads a key however it is written, answers both parts of a question, keeps only the links the way a question asks, reads a project, person, doc or decision named without a key, keeps to the relation asked, and ends each ticket with its status. Arms P and E were run again on the same 60 test questions, 3 runs each, at commit dc115c0: P 57 correct (55 to 57), E 56 (56 to 58), median input tokens 355 and 1,864, and 0 private items handed to the model in every run ([report](../bench/results/counted-test-2026-12-10-brief3/report.md)). The other arms were not run again, so the comparison above stays on Dec 3.
+
 **Connected context.** Correct answers by the hops a question needs, all runs pooled; F is search and read with no links, B the brief tool with nothing hidden ([chart](../bench/results/counted-test-2026-12-03/hops.svg)):
 
 <!-- bench-v2-hops:start -->
