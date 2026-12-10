@@ -28,7 +28,9 @@ with the other side.
 
 A change is allowed when the tag is ``count`` or ``ranking``, or when the old brief shows no item: no
 node handed, the old "nothing" or "closest match" line, a "no LINK link leads to a KIND" line, an empty
-side ("Nothing -T-> X"), or an error. Anything else is NOT allowed. Exit status 0 means every change is
+side ("Nothing -T-> X"), a "no link to a KIND" line with no item of that kind anywhere else in the
+brief, a count of none ("Count: 0 ..."), or an error. A superlative of time ("the latest", "the
+newest") is a ranking by when. Anything else is NOT allowed. Exit status 0 means every change is
 allowed. No secret is read or printed; questions and briefs are world v2's public demo text.
 
     PYTHONPATH=src python scripts/brief_v2_diff.py [--base 18cdcb2] [--limit N] [--jobs 12] [--replay]
@@ -84,6 +86,10 @@ EMPTY_SIDE = re.compile(
     r"^(?:Nothing -([A-Z_]+)-> .+|.+ -([A-Z_]+)-> nothing),? .*in this region\.$", re.MULTILINE
 )
 NO_MEET = re.compile(r": no item links all of them in this region\.")
+# The baseline says it found no item of the asked kind at all: "X: no link to a Commit in this region."
+# (counted only when no other line shows an item of that kind) or "Count: 0 Project, each linked to X."
+NO_LINK_TO = re.compile(r": no link to an? (\w+) in this region\.")
+ZERO_COUNT = re.compile(r"^Count: 0 \w+", re.MULTILINE)
 
 
 # Templates, written by hand -------------------------------------------------------------------------------
@@ -179,12 +185,18 @@ TEMPLATES: tuple[Template, ...] = (
         "Which docs or tickets link to {Doc}?",
         "Which commits and docs did {Person} author?",
     ),
+    # A superlative of time along a chain ("the latest", "the newest"): a ranking by when, as the lane rule
+    # reads it. These may change; the end words below that rank nothing ("current", "now") may not.
+    *_t(
+        "ranking",
+        "What is the latest decision that supersedes {Decision}?",
+        "What is the latest ticket that {Ticket} duplicates?",
+    ),
     # Chains, with and without an end word.
     *_t(
         "other",
         "Which ticket blocks {Ticket} now?",
         "What is the current decision that replaced {Decision}?",
-        "What is the latest decision that supersedes {Decision}?",
         "What is the final decision in the chain that starts at {Decision}?",
         "Which decision supersedes {Decision} now?",
         "What is the root decision that {Decision} superseded?",
@@ -192,7 +204,6 @@ TEMPLATES: tuple[Template, ...] = (
         "Following the chain of superseding decisions from {Decision}, which one is current?",
         "What is the current decision for {Ticket}?",
         "Which ticket is at the root of the blocking chain of {Ticket}?",
-        "What is the latest ticket that {Ticket} duplicates?",
         "Which commit fixed the blocker of {Ticket}?",
         "Which commit fixed the blocker of the blocker of {Ticket}?",
         "Who authored the fix for {Ticket}?",
@@ -367,7 +378,10 @@ def template_questions(rows: dict[str, list[dict[str, Any]]], per_template: int)
 # Other question sources ------------------------------------------------------------------------------
 
 COUNT_WORDS = re.compile(r"^\s*(how many|count|what is the number of)\b", re.IGNORECASE)
-RANK_WORDS = re.compile(r"\b(most|least|top \w+|fewest|largest|smallest|highest number)\b", re.IGNORECASE)
+RANK_WORDS = re.compile(
+    r"\b(most|least|top \w+|fewest|largest|smallest|highest number|latest|newest|oldest|earliest)\b",
+    re.IGNORECASE,
+)
 
 
 def tag_of_text(question: str) -> str:
@@ -573,6 +587,11 @@ def found_nothing(text: str, is_error: bool, nodes: Sequence[str]) -> str:
         t = m.group(1) or m.group(2)
         if not any(_shows_link(line, t) for line in text.splitlines() if not EMPTY_SIDE.fullmatch(line)):
             return "empty side"
+    for m in NO_LINK_TO.finditer(text):
+        if not re.search(rf"\({m.group(1)}:|\d+ {m.group(1)}s?:", text):
+            return "no link to the kind"
+    if ZERO_COUNT.search(text):
+        return "counted none"
     return "no link joins them" if NO_MEET.search(text) else ""
 
 

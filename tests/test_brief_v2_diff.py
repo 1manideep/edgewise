@@ -241,3 +241,18 @@ def test_the_replay_reads_brief_calls_of_arms_p_and_e_only(tmp_path: Path) -> No
 
 def test_session_ids_read_x_when_the_replay_compares() -> None:
     assert S.plain("brief for session 0123abcd4567: x") == S.plain("brief for session ffffeeee0000: x")
+
+
+def test_the_baselines_other_lines_of_nothing_count_as_nothing() -> None:
+    # "no link to a KIND" counts only when no other line shows an item of that kind; a count of none counts.
+    alone = "D-1 (Decision: a): no link to a Commit in this region."
+    assert S.found_nothing(alone, False, ["D-1"]) == "no link to the kind"
+    shown = alone + "\nD-1 <-FIXES- abc (Commit: b)"
+    assert S.found_nothing(shown, False, ["D-1", "abc"]) == ""
+    zero = "Count: 0 Project, each linked to SRH (Project: Search)."
+    assert S.found_nothing(zero, False, ["SRH"]) == "counted none"
+
+
+def test_a_superlative_of_time_is_a_ranking() -> None:
+    assert S.tag_of_text("What is the latest decision that supersedes D-1?") == "ranking"
+    assert S.tag_of_text("Which decision supersedes D-1 now?") == "other"
