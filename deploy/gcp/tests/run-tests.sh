@@ -977,8 +977,28 @@ check "provision: the live service's share of memory, written down" bash -c "gre
 
 echo "== the question never lands in a log (Caddy's filters)"
 CF="$GCP/vm/Caddyfile.tmpl"
-check "access log: the q parameter is dropped from the logged URI" bash -c "sed -n '/output file \\/var\\/log\\/caddy\\/access.log/,/^[[:space:]]}/p' '$CF' | tr -d '\\t' | tr '\\n' ' ' | grep -qF 'request>uri query { delete q }'"
-check "Caddy's own log (the journal): q, headers and addresses dropped too" bash -c "sed -n '/^[[:space:]]log default {/,/^[[:space:]]}/p' '$CF' | tr -d '\\t' | tr '\\n' ' ' | grep -qF 'output stderr format filter { wrap json fields { request>remote_ip delete request>client_ip delete request>headers delete request>uri query { delete q } } }'"
+# One regexp rewrites the URI in both logs (Caddyfile.tmpl says what it drops and why). The rule, a table of
+# targets and 20,000 random ones, with Python's re (it agrees with Go's on this pattern); a real Caddy below.
+if python3 "$HERE/test-log-uri.py" "$CF" >"$WORK/log-uri.out" 2>&1; then lu_rc=0; else lu_rc=$?; fi
+cat "$WORK/log-uri.out"
+pass=$((pass + $(grep -c '^  ok ' "$WORK/log-uri.out" || true)))
+fail=$((fail + $(grep -c '^  FAIL' "$WORK/log-uri.out" || true)))
+check "  test-log-uri.py ran to the end" test "$lu_rc" = 0
+# Each log's filter, read as the list of its fields (the rule itself shown as RULE): exactly these, in order.
+log_fields() {  # log_fields <the log's output line> <its fields, one per line>
+  python3 -c '
+import re, sys
+text, start, want = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3].split("\n")
+block = text[text.index(start):]
+block = block[block.index("fields {") + len("fields {"):]
+block = block[:block.index("\n\t\t\t}")]
+got = [re.sub(r"`[^`]*`", "`RULE`", line.strip()) for line in block.strip().split("\n")]
+sys.exit(got != want)' "$CF" "$1" "$2"
+}
+check "access log: addresses, request headers and response headers dropped, the URI rewritten" log_fields \
+  "output file /var/log/caddy/access.log" $'request>remote_ip delete\nrequest>client_ip delete\nrequest>headers delete\nrequest>uri regexp `RULE` "${1}${2}${3}"\nresp_headers delete'
+check "Caddy's own log (the journal): addresses and headers dropped, the URI rewritten" log_fields \
+  "output stderr" $'request>remote_ip delete\nrequest>client_ip delete\nrequest>headers delete\nrequest>uri regexp `RULE` "${1}${2}${3}"'
 check "the health check logs only its own URLs, which carry no query" bash -c "! grep -E 'logger .*\\\$body' '$GCP/vm/edgewise-healthcheck' && ! grep -qF '?' <(grep -oE 'http://127.0.0.1:[^\"]*' '$GCP/vm/edgewise-healthcheck')"
 check "release.sh never asks the live service a question" lacks "api/brief" "$GCP/vm/release.sh"
 if command -v caddy >/dev/null 2>&1; then
@@ -1007,7 +1027,33 @@ PY
   # A page on the site asking, and a health check with the site's origin: what idle stop reads.
   curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/brief?q=SECRETQ7&mark=ask" || true
   curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/live/health?mark=health" || true
+  # Request targets sent byte for byte (curl would tidy them). The first is the one the old "query" filter
+  # logged whole: Go cannot parse it, the server takes it, and an upstream reads its q. The last has a bad
+  # escape in its path, which Go's server refuses with a 400 before Caddy sees it, so it has no line.
+  RAW=("http://127.0.0.1:$CP/api/brief?q=SECRETR1#%zz" '/api/brief?q=SECRETR2#%zz' '/api/brief?lang=en#%zz&q=SECRETR3'
+    '/api/brief?a=1;q=SECRETR4' '/api/brief?Q=SECRETR5&lang=en' '/api/brief?q=x&q=SECRETR6' '/api/brief%3Fq=SECRETR7'
+    '/api/brief?x=%3Fq%3DSECRETR8' '/api/brief?q=%zzSECRETR9' '/api/compare/status?probe=ops&q=SECRETR10#%zz'
+    '/api/brief%3%3f?q=SECRETR11')
+  python3 - "$CP" "${RAW[@]}" >"$C/raw.out" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+for target in sys.argv[2:]:
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+        reply = b""
+        while chunk := s.recv(65536):
+            reply += chunk
+    print(reply.split(b" ", 2)[1].decode())
+PY
   sleep 1; kill "$caddy_pid" 2>/dev/null || true; wait "$caddy_pid" 2>/dev/null || true
+  check "  ten odd targets passed on to a service (502: it is down), the bad path refused (400)" \
+    test "$(tr '\n' ' ' <"$C/raw.out")" = "502 502 502 502 502 502 502 502 502 502 400 "
+  python3 "$HERE/test-log-uri.py" "$CF" rewrite "${RAW[@]:0:10}" >"$C/raw.want" || true
+  check "  Caddy logged each as the rule says (http://127.0.0.1:$CP/api/brief, ..., /api/compare/status?probe=ops)" python3 -c '
+import json, sys
+uris = [json.loads(l)["request"]["uri"] for l in open(sys.argv[1]) if l.strip()]
+want = open(sys.argv[2]).read().splitlines()
+assert uris[-len(want):] == want, (uris[-len(want):], want)' "$C/access.log" "$C/raw.want"
   check "  five requests are in the access log" test "$(grep -c '"uri"' "$C/access.log" 2>/dev/null || echo 0)" -ge 5
   check "  the rest of the URI stays (/api/brief?lang=en)" hasf '"uri":"/api/brief?lang=en"' "$C/access.log"
   check "  no question and no header in the access log" lacks "SECRET" "$C/access.log"
