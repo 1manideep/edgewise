@@ -31,6 +31,13 @@ of those files has a module fixture whose setup took over 1 s. Fast tier again w
 
 Both failures are the same test, fixed in commit 8839dcf; the second run had loaded it before that commit.
 
+Fast tier once more, at commit fd0b46a, after the slow tier had ended, with lighter checks beside it, one pytest
+process:
+
+```
+4159 passed, 6 skipped, 1665 deselected in 159.79s (0:02:39)
+```
+
 Slow tier, at commit 071c8cf, with the list as it was then (1,443 tests), in four pytest processes started
 together, each with a quarter of the test files. The first fast-tier run above ran beside them:
 
