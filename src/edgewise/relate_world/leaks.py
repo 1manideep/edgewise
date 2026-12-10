@@ -1098,7 +1098,7 @@ class LifeSweep:
     seeds: set[str] = field(default_factory=set)
     leaks: list[Leak] = field(default_factory=list)
     uniform: int = 0  # refusals of a hidden id compared with a missing id's, word for word
-    echoes: int = 0  # rounds that echo an asked hidden key, word for word as two never-had keys
+    echoes: int = 0  # outputs that echo an asked hidden key, word for word as two never-had keys do
     scanned: Counter[str] = field(default_factory=Counter)  # export nodes, notes files, receipts
 
     @property
