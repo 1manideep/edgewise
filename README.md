@@ -17,7 +17,7 @@ claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/
 claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise"
 ```
 
-It answers QRY-112 and TLY-7. LDR-13, which also blocks QRY-49, is in the owner's private project and never reaches your agent. Any MCP client can use the same address.
+It answers QRY-112 and TLY-7. LDR-13, which also blocks QRY-49, is in the owner's private project and never reaches your agent. Any MCP client can use the same address. It is read-only, holds the crew's region (3,708 of the demo data's 3,949 items) and takes 60 requests a minute per address.
 <!-- k2:end -->
 
 | | With Edgewise | Without |
