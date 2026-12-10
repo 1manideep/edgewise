@@ -1768,8 +1768,8 @@ const SCREENS = {
    ================================================================================================== */
 
 const FEED = { box: null, rows: [], last: 0, fence: null, chain: '', state: 'wait', fails: 0, wait: 0, timer: 0,
-  ctrl: null, gen: 0, ticks: 0, fresh: false, checked: new Map() };
-const FEED_EVERY = 4000, FEED_KEEP = 40, FEED_CHIPS = 8;
+  ctrl: null, gen: 0, ticks: 0, all: false, checked: new Map() };
+const FEED_EVERY = 4000, FEED_KEEP = 40, FEED_SHOW = 12, FEED_CHIPS = 8;
 const FEED_KINDS = new Set(['question', 'item id', 'leadership id', 'path', 'text', 'number', 'list', 'empty',
   'cypher-like', 'too long', 'control chars', 'other']);
 const FEED_TOOLS = new Set(['brief', 'find', 'walk', 'path', 'why', 'answer', 'invalid', 'other']);
@@ -1920,10 +1920,15 @@ function feedPaint() {
         <p class="lv-checks"><span class="lv-chain" id="lv-chain"></span><span id="lv-sum"></span></p>
       </div>
       <div class="lv-cols" aria-hidden="true"><span>Receipt, UTC</span><span>Call</span><span>What the scoped side returned</span><span>Reached</span><span>Hash chain</span></div>
-      <ol class="lv-list" id="lv-list" aria-live="polite" aria-relevant="additions">${FEED.rows.map((r) => feedRow(r, false)).join('')}</ol>
+      <ol class="lv-list${FEED.all ? ' is-all' : ''}" id="lv-list" aria-live="polite" aria-relevant="additions">${FEED.rows.map((r) => feedRow(r, false)).join('')}</ol>
       <p class="lv-empty" id="lv-empty"${FEED.rows.length ? ' hidden' : ''}>No calls yet. Ask a question in <a href="#ask">the Ask box</a> and its receipt shows here within a few seconds.</p>
-      <p class="lv-note" id="lv-note"></p>
+      <div class="lv-foot"><p class="lv-note" id="lv-note"></p><button class="btn lv-more-btn" id="lv-all" type="button" aria-controls="lv-list" hidden></button></div>
     </div>`;
+  $('#lv-all', box).addEventListener('click', () => {
+    FEED.all = !FEED.all;
+    $('#lv-list', box).classList.toggle('is-all', FEED.all);
+    feedNote();
+  });
   feedNote();
 }
 function feedQuiet() {
@@ -1974,6 +1979,12 @@ function feedNote() {
   if (chain) {
     chain.className = 'lv-chain' + (FEED.chain === 'ok' ? ' ok' : FEED.chain ? ' warn' : '');
     chain.textContent = FEED.chain === 'ok' ? 'The service checks its chain: ok.' : FEED.chain ? `The service reports its chain as: ${FEED.chain}.` : '';
+  }
+  const all = $('#lv-all', FEED.box);
+  if (all) {
+    all.hidden = FEED.rows.length <= FEED_SHOW;
+    all.setAttribute('aria-expanded', String(FEED.all));
+    all.textContent = FEED.all ? `Show the newest ${FEED_SHOW}` : `Show all ${fmt(FEED.rows.length)} kept here`;
   }
   const sum = $('#lv-sum', FEED.box);
   if (sum) {

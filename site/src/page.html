@@ -390,6 +390,9 @@ details.more > .code { margin-top: 8px; }
 .lv-ok[data-ok=true] { background: var(--good); -webkit-mask: var(--lv-tick) center / contain no-repeat; mask: var(--lv-tick) center / contain no-repeat; }
 .lv-ok[data-ok=false]::before { content: "does not match"; font: 500 11px var(--sans); color: var(--warning); white-space: nowrap; }
 .lv { --lv-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.lv-list:not(.is-all) > li:nth-child(n+13) { display: none; }   /* the newest 12 (FEED_SHOW); the rest on request */
+.lv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding-top: 4px; }
+.lv-more-btn { min-height: 40px; font-size: 13.5px; }
 .lv-empty, .lv-note { padding: 14px 0 4px; font-size: 13px; color: var(--faint); }
 .lv-empty a { color: var(--scoped); text-underline-offset: 3px; }
 .lv.is-down .lv-note { color: var(--warning); }
