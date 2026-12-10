@@ -251,9 +251,16 @@ fi
 # ---- the live service -------------------------------------------------------------------------------------
 # Its unit, enabled for boot. Like the public service it starts for real at the first ./update.sh, which
 # gives it code and a store, and a release restarts it and waits for it (vm/release.sh). Once a release
-# exists, a provision restarts it so a change to its unit goes live, and installs its route only when it
-# says it is ready. When it does not (a release from before the live service existed), the unit is turned
-# off again: the public MCP links stay on the relay, and the next release does not wait for it.
+# exists, a provision restarts it so a change to its unit goes live.
+# Whether it stays on is decided by the release's files, never by a clock. The release on the VM either has
+# the live service's code (src/edgewise/runner/live.py, which came in the same change as its "live" command)
+# or it does not:
+#   - it has it: the unit stays on and the route goes in, however long the service takes to load. The wait
+#     below only reports. A slow start is not a failure: the health timer gives it LIVE_WARM_SECONDS (300 s,
+#     vm/edgewise-healthcheck) from its start, then restarts it after three misses in a row;
+#   - it does not (a release from before the live service): the unit is turned off and the route goes, so
+#     the public MCP links stay on the relay and the next release does not wait for a service it lacks.
+LIVE_CODE=/opt/edgewise/current/app/src/edgewise/runner/live.py
 live_ready() {
   curl -fsS -m 3 -H "Host: ${DOMAIN}" "http://127.0.0.1:${LIVE_PORT}/api/live/health" 2>/dev/null | grep -Eq '"ready": *true'
 }
@@ -262,27 +269,32 @@ if [[ "$LIVE" == on ]]; then
   render "$HERE/edgewise-live.service.tmpl" >/etc/systemd/system/edgewise-live.service
   chmod 0644 /etc/systemd/system/edgewise-live.service
   systemctl daemon-reload
-  systemctl enable edgewise-live.service >/dev/null 2>&1
-  live_route=1
-  if [[ -e /opt/edgewise/current ]]; then
-    systemctl restart edgewise-live.service || true
-    live_route=0
-    for _ in $(seq 1 "$LIVE_WAIT_SECONDS"); do
-      if live_ready; then live_route=1; break; fi
-      sleep 1
-    done
-  fi
-  if [[ "$live_route" == 1 ]]; then
+  if [[ -e /opt/edgewise/current && ! -f "$LIVE_CODE" ]]; then
+    rm -f /etc/caddy/routes.d/10-live.caddy
+    systemctl disable --now edgewise-live.service >/dev/null 2>&1 || true
+    say "live service: OFF. The release on the VM ($(readlink /opt/edgewise/current)) has no live service code"
+    say "  (no app/src/edgewise/runner/live.py), so its unit is off and its route too; /mcp/* stays on the relay."
+    say "  Ship code that has it (./update.sh), then run ./provision.sh again."
+  else
+    systemctl enable edgewise-live.service >/dev/null 2>&1
     render "$HERE/live.caddy" >/etc/caddy/routes.d/10-live.caddy
     chmod 0644 /etc/caddy/routes.d/10-live.caddy
     say "live service: route on; /api/brief*, /api/fence*, /api/live/* and /mcp/* go to it"
-  else
-    # Not ready: no route, and the unit off, so a release of this code does not wait for it and roll back.
-    rm -f /etc/caddy/routes.d/10-live.caddy
-    systemctl disable --now edgewise-live.service >/dev/null 2>&1 || true
-    say "live service: NOT READY after ${LIVE_WAIT_SECONDS}s on $(readlink /opt/edgewise/current), so it is off and"
-    say "  its route too; /mcp/* stays on the relay. Why: ./ops.sh logs live. Ship code that has it (./update.sh),"
-    say "  then run ./provision.sh again."
+    if [[ -e /opt/edgewise/current ]]; then
+      systemctl restart edgewise-live.service || true
+      live_from=$SECONDS
+      until live_ready || ((SECONDS - live_from >= LIVE_WAIT_SECONDS)); do sleep 1; done
+      if live_ready; then
+        say "live service: ready (\"ready\": true) after about $((SECONDS - live_from))s"
+      else
+        say "live service: still loading after ${LIVE_WAIT_SECONDS}s (the store and the embedding model), or failing. The"
+        say "  release has its code, so its unit stays on and its route too. Until it is ready, its routes answer 502"
+        say "  or 503 \"warming\". The health timer gives it 300 s from its start, then restarts it after three misses"
+        say "  in a row. Watch it: ./ops.sh status (\"ready\": true) and ./ops.sh logs live, which says which."
+      fi
+    else
+      say "live service: no release yet; the first ./update.sh starts it and waits for it"
+    fi
   fi
 else
   # Off: no route to it (the relay serves /mcp/* again), and nothing running. Its state folder stays.
@@ -368,6 +380,6 @@ cat <<EOF
 
 The machine is ready: Python $(python3.13 --version | cut -d' ' -f2), Caddy $(caddy version | cut -d' ' -f1), the service enabled, nothing running yet.
 Compare runner: ${RUNNER}$([[ "$RUNNER" == on ]] && printf ' (Claude Code %s, Relate %s, port %s); it goes live once it has code, a store and the sign-in token' "$CLAUDE_CODE_VERSION" "$RELATE_VERSION" "$RUNNER_PORT").
-Live service: ${LIVE}$([[ "$LIVE" == on ]] && printf ' (port %s, route %s)' "$LIVE_PORT" "$([[ -e /etc/caddy/routes.d/10-live.caddy ]] && echo on || echo 'off until it is ready')").
+Live service: ${LIVE}$([[ "$LIVE" == on ]] && printf ' (port %s, route %s)' "$LIVE_PORT" "$([[ -e /etc/caddy/routes.d/10-live.caddy ]] && echo on || echo 'off: the release on the VM has no live service code')").
 Next, from the laptop:  ./update.sh --store demo=<path to the demo store>
 EOF

@@ -220,7 +220,7 @@ Over the IAP tunnel it installs:
 
 - **Base**: Python 3.13, a dedicated `edgewise` user, a 1 GB swap file, Caddy (from Caddy's own apt repository), a health timer, log limits and automatic security updates.
 - **The public service**: the `edgewise` systemd unit. It restarts on failure, has memory limits and runs in a sandbox.
-- **The live service** (`LIVE=on`, the default): the `edgewise-live` unit and its Caddy route `/etc/caddy/routes.d/10-live.caddy` (section 6a). systemd makes its state folder `/var/lib/edgewise-live` (mode 0700). If a release is already on the VM, provision starts the service and waits up to 90 s for `"ready": true` before it adds the route. If that release has no live service code yet, provision turns the unit off again and says so: run `./update.sh`, then `./provision.sh` again. `LIVE=off` removes the route and turns the unit off, and `/mcp/*` goes back to the relay.
+- **The live service** (`LIVE=on`, the default): the `edgewise-live` unit and its Caddy route `/etc/caddy/routes.d/10-live.caddy` (section 6a). systemd makes its state folder `/var/lib/edgewise-live` (mode 0700). Whether the unit stays on is decided by the release on the VM, never by a timer. If that release has the live service's code (`app/src/edgewise/runner/live.py` under `/opt/edgewise/current`), provision keeps the unit on, adds the route, restarts the service and waits up to 90 s, only to report. A service still loading after that stays on, with its route; provision says so and where to look (`./ops.sh logs live`). Until it is ready its routes answer `502` or `503 warming`, and the health timer gives it 300 s from its start before it counts a miss (section 7). If the release has no live service code yet, provision turns the unit off and removes the route, and says so: run `./update.sh`, then `./provision.sh` again. `LIVE=off` removes the route and turns the unit off, and `/mcp/*` goes back to the relay.
 - **The compare runner**:
   - Node.js and npm from Debian;
   - **Claude Code 2.1.340** from npm at exactly that version, installed as an unprivileged user and checked with `--version` before it goes live;
@@ -263,17 +263,17 @@ What it does:
 2. Uploads it and the store, with checksums.
 3. Builds the virtualenv from `pyproject.toml`'s pinned dependencies and caches the embedding model once.
 4. Switches the `current` link and restarts the service, the runner and the live service (when its unit is on).
-5. **Checks on the VM**: `/health`, each link's own view, a real MCP `initialize` on the relay's `/mcp/scoped`, the runner's `/api/compare/health`, and the live service's `/api/live/health` until it says `"ready": true`. The live service loads the store and the embedding model first, so it gets at least 90 s.
+5. **Checks on the VM**: `/health`, each link's own view, a real MCP `initialize` on the relay's `/mcp/scoped`, the runner's `/api/compare/health`, and the live service's `/api/live/health` until it says `"ready": true`. The live service loads the store and the embedding model first, so it gets 300 s, the same time the health timer gives it after a start (`LIVE_WAIT_SECONDS` in `vm/release.sh`, `LIVE_WARM_SECONDS` in `vm/edgewise-healthcheck`). On the first release the relay, the runner (making its two store copies) and the live service all warm up at once on 2 vCPUs; 300 s keeps a slow start from rolling the release back.
 6. If any check fails, it puts every link back exactly where it was and restarts the old release.
 7. Checks `https://edgewise-api.manideep.info` from the laptop. It reports whether the compare runner is live and whether the live service is ready.
 
 When the runner starts on a new store, it makes its own two copies of the demo store. It writes the crew region into one copy and holds that region against the bench's crew set. This takes about a minute. Until it finishes, the runner says it is not live and the page plays the example run.
 
-**Adding the live service to a VM that already runs** (Dec 9). The order matters, because provision only turns the live service on when the release on the VM has its code:
+**Adding the live service to a VM that already runs** (Dec 9). The order matters, because provision only turns the live service on when the release on the VM has its code (`app/src/edgewise/runner/live.py`):
 
 ```bash
 ./update.sh --store demo=<path to demo-v2.rl>   # ships the code; the live unit is not on yet, so nothing waits for it
-./provision.sh                                  # turns it on, waits for ready, adds the route: /mcp/* moves to it
+./provision.sh                                  # turns it on, adds the route (/mcp/* moves to it), reports ready
 ./ops.sh status                                 # "live service: active", its memory, "ready": true, "live route: on"
 ```
 
@@ -511,6 +511,13 @@ The address is the one Caddy appends to `X-Forwarded-For` (`--trusted-proxies 1`
 
 The caps are ceilings, not reservations. The three together are expected to use about 3 GB; the rest is for the OS and the page cache. Caddy, sshd and the OS sit outside the caps, and the 1 GB swap file takes a short spike. With `RUNNER=off` the relay gets 55% and the live service keeps 15%. The relay's and the runner's caps did not change.
 
+**Answer files.** The MCP `answer` tool on the public links writes one file per call, `/var/lib/edgewise-live/home/answers/<16 hex digits>.json`. An answer holds up to 4,000 characters, about 50 KB at most as escaped JSON. At the MCP limit, one address could write 86,400 a day. The health timer (every minute) keeps the newest 2,000 and removes the rest, so the folder stays under about 100 MB whatever the rate. A rule by age alone (a day) would not bound it.
+
+- It removes only regular files named like an answer, in that folder. It runs as the service's user, `edgewise`, and does not follow links.
+- No question breaks. Recording an answer ends its question, so no open question reads its file. `why` on a removed answer id says `Unknown answer id`.
+- The journal gets one line when it removes something: `removed the N oldest answer file(s) from ...; the newest 2000 stay`.
+- `edgewise audit verify`, run by hand on that home, would report each removed answer as gone from `answers/`. Nothing on the VM runs it.
+
 **Settings.** `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS` (step 4's table), applied by `./provision.sh`.
 
 ### The uptime alert (K4)
@@ -575,7 +582,7 @@ Uptime checks do not count as real use for idle stop: it ignores `/health`, `/ap
 - **Restarts**:
   - systemd restarts every service on any exit;
   - a timer checks each one's health every minute (the live service at `/api/live/health`) and restarts it after three misses in a row;
-  - a live service still loading (`"ready": false`) is not a miss in its first 5 minutes after a start; after that it is;
+  - a live service still loading (`"ready": false`) is not a miss in its first 5 minutes after a start; after that it is. A release waits the same 5 minutes for it before it rolls back;
   - the timer keeps out of the way while a release is installing;
   - from outside, Google's uptime checks email when the site is down (section 6a).
 - **Logs**:
@@ -652,7 +659,7 @@ These ran on the laptop, with no cloud account involved. The live service's chec
 
 | Check | Command | Result |
 |---|---|---|
-| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **502 checks pass** (488 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`). There were 416 before the live service |
+| Everything below, in one script, with stand-ins for `gcloud`, `curl`, `uname`, `node`, `npm`, `systemctl`, `date`, `who`, `poweroff` and the runner's Python | `EDGEWISE_PYTHON=<venv python> deploy/gcp/tests/run-tests.sh` | **562 checks pass** (548 without `EDGEWISE_PYTHON`, which skips the settings checks of `runner set`), on Dec 10. With `caddy` on the path, 12 more run (the real Caddy log run). There were 416 before the live service, and 502 on Dec 9 |
 | shellcheck on every script, from this folder and from `/` (0.12.0 on the laptop, 0.10.0 on the Debian machine) | same (it runs when shellcheck is installed) | clean, with no check disabled to get there |
 | Syntax of every script | same | `bash -n` passes on each |
 | `create.sh` against a stand-in `gcloud`: a dry run calls nothing; a real run creates each resource once; a second run creates nothing; every call targets `edgewise-demo` and no other project; the firewall opens only 80, 443 and IAP-only SSH; a project linked to a different billing account is refused. The plan is the Dec 9 machine (e2-standard-2, 30 GB pd-balanced, us-central1-f), the token slot is created and readable by the VM's account only, and `RUNNER=off` creates no token slot | same | passes |
@@ -673,9 +680,10 @@ These ran on the laptop, with no cloud account involved. The live service's chec
 | The live service's unit and route: every `@MARKER@` filled by `provision.sh` (`LIVE_ORIGINS` passed as `--origin` flags), the relay's sandbox lines, `StateDirectory` at 0700, `Restart=always`, the memory caps and `TasksMax`, `--trusted-proxies 1` and `--public-host`; the route's four paths and its port, installed before the runner's route and the catch-all | same | passes |
 | The question never lands in a log. Both of Caddy's logs carry the same URI rule, and no `query` filter is left. The rule, with Python's `re`: 34 request targets give the URI expected (the Ask box, `#%zz`, bad escapes, `Q`, `%71`, `%51`, `q%20`, `;`, a repeated `q`, an encoded `?`, `probe=ops`); 20,000 random targets (a fixed seed) put no text an upstream reads as `q` in the logged URI, and keep the path. `caddy validate` (2.11.2 on Dec 9, 2.11.9 on Dec 10) passes on the rendered Caddyfile with both routes. Then a real Caddy, with the services down, got requests holding a marker question, ten of them sent byte for byte: the marker was in neither the access log nor Caddy's own log, each line's URI was the rule's, the rest of the URI was kept, and each path went to its own port. A bad escape in the path gets Go's `400` and no line | same, and `python3 deploy/gcp/tests/test-log-uri.py deploy/gcp/vm/Caddyfile.tmpl` alone | passes. With the old `query` filter, the real Caddy run fails 3 checks: the access log holds `"uri":"http://127.0.0.1:18480/api/brief?q=<marker>#%zz"` |
 | The same real Caddy, for idle stop: an Ask with the site's `Origin` is logged with its origin and no question. Idle stop, reading that log, keeps the VM on; without the Ask's line (a health check with the site's origin, requests with none), it stops | same | passes with Caddy 2.11.9 (Dec 10). The checks run wherever `caddy` is on the path |
-| `vm/provision.sh`'s live section with stand-ins: `LIVE=on` with no release yet (unit and route on), with a release that says ready (restarted, route on), with one that never says ready (unit and route off, and it says why), and `LIVE=off` (route removed, unit off). The laptop's `provision.sh` passes `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS`; bad values are refused before anything runs | same | passes |
-| `release.sh` restarts the live service when its unit is on, waits at least 90 s for `"ready": true`, rolls back when it does not come, and stops it on a rollback | same | passes |
+| `vm/provision.sh`'s live section with stand-ins, its wait on a fake clock: `LIVE=on` with no release yet (unit and route on); with a release that has the live code and says ready at once, or after 39 s (restarted, route on, it says so); with one that has the code and never says ready in the 90 s (unit and route stay on, nothing turned off, it says it is still loading, names the health timer's 300 s and `./ops.sh logs live`, and the wait ends); with a release from before the live service (unit and route off, nothing waited for, and it says why); and `LIVE=off` (route removed, unit off). The file it looks for is where `release.sh` puts the source tree. The laptop's `provision.sh` passes `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS`; bad values are refused before anything runs | same | passes. With the Dec 9 section (off when not ready in 90 s), 9 of these checks fail |
+| `release.sh` restarts the live service when its unit is on, waits 300 s for `"ready": true` (the health timer's `LIVE_WARM_SECONDS`; a check holds the two equal), rolls back when it does not come, and stops it on a rollback. On a fake clock with the script's own defaults: ready 121 s, 200 s or 299 s after the restart passes; never ready fails after 301 calls a second apart, and the log names the 300 s | same | passes. With the Dec 9 wait (at least 90 s, so 120 s in practice), 5 of these checks fail |
 | The health check on the live service: two misses do not restart it; the third does, and the count starts again; `"ready": false` 60 s after a start is not a miss; 400 s after a start it is | same | passes |
+| The health check keeps the newest 2,000 answer files. Of 2,005 a minute apart, exactly the 5 oldest go. Untouched, though older than every answer: an upper-case name, a 15-digit name, a `.bak`, a write in progress, a note, a folder named like an answer, and a link named like an answer with the file it points to. One journal line. At 2,000 it removes nothing and says nothing; answers just written are never the ones removed; an answers folder reached through a link, a missing folder and a held release lock each leave everything. The code it relies on is checked too: an answer ends its question, `why` refuses an unknown id, ids are 16 hex digits, the folder is the unit's `--state` plus `home/answers` | same | passes. Without the prune, 8 of these checks fail |
 | `ops.sh`: `status` shows the live service (active, memory, ready, route); `logs live`; every `uptime` dry run calls nothing; a real `uptime set` against the stand-in `gcloud` makes the channel, the five checks (site, live, fence, relay, runner; none on `/api/brief`) and the policy once each, with the flags in section 6a, and a second run makes nothing; `uptime test` makes its check, sees the alert open and removes the check; `uptime clear` removes all of it; a bad address is refused. Every `gcloud monitoring` flag was checked against the installed `gcloud` 593.0.0's `--help` | same | passes |
 | `update.sh` after a release: the live service ready, still loading, its route off, or failing, each with its own message | same | passes |
 | The secret helper: a mode-600 file owned by the right user, the value never printed, empty or odd values refused | `python3 deploy/gcp/tests/test-fetch-secret.py` | 13 checks pass |
