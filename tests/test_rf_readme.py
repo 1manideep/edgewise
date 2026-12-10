@@ -143,10 +143,12 @@ def test_the_first_screen_table_holds_the_three_numbers_from_their_source() -> N
 
 def test_the_results_give_the_sweep_and_its_control_from_their_record() -> None:
     sweep = _sweep()
-    # the 0 is over the full sweep's calls; the control is a lighter sweep (leak-check.md, "Negative control")
+    # the 0 is over the full sweep's calls; the control is a smaller sweep (leak-check.md, "Negative control")
     assert f"Edgewise's 0 is over {sweep['calls']:,} tool calls" in RESULTS
     assert (
-        "the 27 is a lighter sweep with each role's exclusions taken out".replace("27", str(sweep["control"]))
+        "the 27 comes from a smaller sweep with each role's exclusions taken out".replace(
+            "27", str(sweep["control"])
+        )
         in RESULTS
     )
     assert f"0 with Edgewise, {sweep['control']} without its exclusions" in RESULTS
