@@ -303,14 +303,9 @@ TABLE: tuple[Entry, ...] = (
     # README.md
     Entry(
         README,
-        (
-            'bash: claude -p "Using edgewise, which tickets is QRY-49 blocked by?" '
-            '--allowedTools "mcp__edgewise"',
-        ),
+        ("bash: edgewise who-can-see --store data/demo-v2.rl Ticket:LDR-13",),
         How.CHECKOUT,
-        Claim.EXCERPT,
-        output_of=COMPARE,
-        says="this brief, here as `edgewise compare` prints it",
+        Claim.WHOLE,
     ),
     Entry(
         README,

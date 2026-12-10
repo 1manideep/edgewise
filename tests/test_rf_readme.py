@@ -1,8 +1,8 @@
 """The README's first screen, its terms and its style, held to their sources.
 
-1. The four first-screen numbers, in README.md and docs/DEVPOST.md, equal their committed sources: the
-   generated headline block (bench/results/counted-test-2026-12-03) and Relate's own repository sweep
-   (data/relate-repo/leak-check.md).
+1. The three first-screen numbers, in README.md and docs/DEVPOST.md, equal their committed source, the
+   generated headline block (bench/results/counted-test-2026-12-03); the README's Results give Relate's
+   own repository sweep as its record does (data/relate-repo/leak-check.md).
 2. docs/glossary.md defines every term the README coins, and the README defines three terms only (region,
    brief, grant): the first screen and the For judges block use no other coined term, and the README
    holds no "sky".
@@ -32,6 +32,7 @@ FIRST_SCREEN = README.split("\n## ", 1)[0]  # the pitch, above the first section
 FOR_JUDGES = README.split("\n## For judges\n", 1)[1].split("\n## ", 1)[0]
 USE_CASE = README.split("\n## Use case\n", 1)[1].split("\n## ", 1)[0]
 SETUP = README.split("\n## Setup and run\n", 1)[1].split("\n## ", 1)[0]
+RESULTS = README.split("\n## Results\n", 1)[1].split("\n## ", 1)[0]
 SITE = "https://edgewise.manideep.info"
 # The three words the README defines, in its Use case; every other coined word is in docs/glossary.md.
 DEFINED = ("region", "brief", "grant")
@@ -122,52 +123,57 @@ def _first_screen_table() -> dict[str, list[str]]:
 # 1. The four numbers -------------------------------------------------------------------------------------
 
 
-def test_the_first_screen_table_holds_the_four_numbers_from_their_sources() -> None:
-    head, sweep, table = _headline(), _sweep(), _first_screen_table()
+def test_the_first_screen_table_holds_the_three_numbers_from_their_source() -> None:
+    head, table = _headline(), _first_screen_table()
     p, r = head["P"], head["R"]
     assert p["runs"] == [0, 0, 0]
+    assert table["Input tokens per question, median"] == [f"{p['tokens']:,}", f"{r['tokens']:,}"]
+    assert table["Correct, of 60"] == [str(p["correct"]), f"{r['correct']}: a tie"]
+    assert abs(p["correct"] - r["correct"]) <= 1  # type: ignore[operator]
     assert table["Private items handed to the model, per run"] == [
         "0",
         f"{min(r['runs'])} to {max(r['runs'])}",  # type: ignore[type-var]
     ]
-    assert table["Input tokens per question, median"] == [f"{p['tokens']:,}", f"{r['tokens']:,}"]
-    assert table["Correct, of 60 test questions"] == [str(p["correct"]), f"{r['correct']}: a tie"]
-    assert abs(p["correct"] - r["correct"]) <= 1  # type: ignore[operator]
-    label = "Planted private items reached on Relate's own repository"
-    assert table[label] == ["0", str(sweep["control"])]
+    assert len(table) == 3
+    # the private items row is an access control against a prompt-only baseline, and says so
+    assert "The last row is an access control against a prompt-only baseline" in FIRST_SCREEN
+    assert "](bench/results/counted-test-2026-12-03/report.md)" in FIRST_SCREEN  # the run it names
+    assert "Planted" not in FIRST_SCREEN  # the sweep against its control is in Results, not on top
+
+
+def test_the_results_give_the_sweep_and_its_control_from_their_record() -> None:
+    sweep = _sweep()
     # the 0 is over the full sweep's calls; the control is a lighter sweep (leak-check.md, "Negative control")
-    assert f"Edgewise's 0 is over {sweep['calls']:,} tool calls" in FIRST_SCREEN
+    assert f"Edgewise's 0 is over {sweep['calls']:,} tool calls" in RESULTS
     assert (
         "the 27 is a lighter sweep with each role's exclusions taken out".replace("27", str(sweep["control"]))
-        in FIRST_SCREEN
+        in RESULTS
     )
+    assert f"0 with Edgewise, {sweep['control']} without its exclusions" in RESULTS
     assert "swept with every probe but the single words and the seeds" in LEAKS
-    assert len(table) == 4
 
 
 def test_the_ratio_the_first_screen_states_is_the_tables() -> None:
     head = _headline()
     ratio = round(head["R"]["tokens"] / head["P"]["tokens"])  # type: ignore[operator]
     assert ratio == 26
-    assert f"about {ratio} times fewer tokens" in FIRST_SCREEN
-    assert f"about {ratio} times fewer tokens" in DEVPOST
+    assert f"about {ratio} times fewer input tokens" in FIRST_SCREEN
+    assert f"about {ratio} times fewer input tokens" in DEVPOST
 
 
-def test_the_devpost_states_the_same_four_numbers() -> None:
-    head, sweep = _headline(), _sweep()
+def test_the_devpost_states_the_same_three_numbers() -> None:
+    head = _headline()
     p, r = head["P"], head["R"]
     lines = [line for line in DEVPOST.split("## Inspiration", 1)[0].splitlines() if line.startswith("- **")]
-    assert len(lines) == 4
-    private, tokens, correct, planted = lines
-    assert private.startswith("- **0 private items**")
-    assert f"{min(r['runs'])} to {max(r['runs'])} per run" in private  # type: ignore[type-var]
+    assert len(lines) == 3
+    tokens, correct, private = lines
     assert tokens.startswith(f"- **{p['tokens']:,} input tokens**")
     assert f"{r['tokens']:,}." in tokens
     assert correct.startswith(f"- **{p['correct']} of 60 correct.**")
-    assert f": {r['correct']}. A tie:" in correct
-    assert planted.startswith("- **0 planted private items reached**")
-    assert f"{sweep['calls']:,} tool calls" in planted
-    assert f"reached {sweep['control']}." in planted
+    assert f": {r['correct']}. A tie" in correct
+    assert private.startswith("- **0 private items**")
+    assert f"{min(r['runs'])} to {max(r['runs'])} per run" in private  # type: ignore[type-var]
+    assert "an access control against a prompt-only baseline" in private
 
 
 # 2. Terms ------------------------------------------------------------------------------------------------
@@ -282,7 +288,8 @@ def test_the_relate_issue_is_linked_where_its_placeholder_was() -> None:
     assert "{{ISSUE}}" not in DEVPOST
     assert README.count(link) == 1
     assert DEVPOST.count(link) == 1
-    assert README.index(link) > README.index("\n## How it uses Relate\n")
+    assert link in FIRST_SCREEN  # one line on the first screen, with the reply's words
+    assert '"a beautifully pinned-down report"' in FIRST_SCREEN
 
 
 def test_the_devpost_tools_disclosure_is_unchanged() -> None:
@@ -290,27 +297,38 @@ def test_the_devpost_tools_disclosure_is_unchanged() -> None:
     assert f"\n\n{DISCLOSURE}\n\n" in DEVPOST
 
 
+FOUR_LINES = [
+    "git clone https://github.com/1manideep/edgewise && cd edgewise",
+    "uv venv --python 3.13 && source .venv/bin/activate && uv pip install -e .",
+    'edgewise compare "which tickets is QRY-49 blocked by?"',
+    "edgewise demo",
+]
+
+
 def test_the_setup_section_starts_with_the_four_line_quick_start() -> None:
     block = re.search(r"```bash\n(.*?)```", SETUP, re.S)
     assert block is not None
-    assert block.group(1).splitlines() == [
-        "git clone https://github.com/1manideep/edgewise && cd edgewise",
-        "uv venv --python 3.13 && source .venv/bin/activate",
-        "uv pip install -e .",
-        "edgewise demo --download",
-    ]
+    assert block.group(1).splitlines() == FOUR_LINES
 
 
-def test_the_first_screen_gives_the_hosted_link_then_the_same_four_lines() -> None:
+def test_the_first_screen_gives_the_four_local_lines_then_the_hosted_link() -> None:
     blocks = re.findall(r"```bash\n(.*?)```", FIRST_SCREEN, re.S)
     setup = re.search(r"```bash\n(.*?)```", SETUP, re.S)
-    assert len(blocks) == 2
+    assert len(blocks) == 3  # who-can-see, the four lines, the hosted link
     assert setup is not None
-    hosted, four = blocks
-    assert "https://edgewise-api.manideep.info/mcp/scoped" in hosted
+    who, four, hosted = blocks
+    assert who.startswith("edgewise who-can-see --store data/demo-v2.rl ")
     assert four == setup.group(1)  # the quick start, word for word as Setup and run gives it
-    waking = "If it does not answer in 60 s, the service is waking: run the four lines below instead."
-    assert FIRST_SCREEN.index(hosted) < FIRST_SCREEN.index(waking) < FIRST_SCREEN.index(four)
+    assert "https://edgewise-api.manideep.info/mcp/scoped" in hosted
+    assert (
+        FIRST_SCREEN.index(four) < FIRST_SCREEN.index("**Nothing to install:**") < FIRST_SCREEN.index(hosted)
+    )
+
+
+def test_the_first_screen_is_one_screen() -> None:
+    lines = [line for line in FIRST_SCREEN.splitlines() if line.strip()]
+    assert len(lines) <= 40, len(lines)
+    assert README.splitlines()[5].startswith("<!-- The video link joins this line once it is public:")
 
 
 def test_every_readme_anchor_another_doc_links_to_exists() -> None:

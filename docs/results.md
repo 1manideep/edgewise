@@ -3,6 +3,7 @@
 The README's [headline table](../README.md#results) and the four generated tables on this page are written from committed metrics by `edgewise bench report-v2 <set> --update-readme` (the README's) and the same command with `--readme docs/results.md` (this page's); this page says how the runs were set up, what each number means, and where each one is weaker than it looks. Earlier runs (bench v1, the Dec 2 trial, the Pawl simulation) are in [docs/history.md](history.md).
 
 - [Bench v2, counted on the test set](#bench-v2-counted-on-the-test-set-dec-3)
+- [Relate's own repository](#relates-own-repository)
 - [Granted against used on the counted runs](#granted-against-used-on-the-counted-runs)
 - [What the brief does when a question names no item key](#what-the-brief-does-when-a-question-names-no-item-key)
 - [Said plainly: every miss](#said-plainly-every-miss)
@@ -84,6 +85,25 @@ Amendment 9 gives P the same bars. The report prints a verdict for E only; check
 **Cost-weighted input** prices cache writes and reads at their ratios to plain input (section 6.7: for `claude-sonnet-5-5`, 1.25 and 0.05). It depends on which conversation found the shared prompt prefix already cached, so compare raw tokens: B's 134 against E's 1,388 at the same raw 1,921 and 1,916 is the cache, not the arm. In the counted set, B's first model turn read its prefix from the cache in 135 of 180 conversations, E's in 11 of 180 ([counts by run](../bench/results/cache-hits-2026-12-03/summary.md), from `scripts/cache_hits.py`, which reads only the `usage` fields).
 
 **The second checker.** [src/edgewise/bench/check_v2.py](../src/edgewise/bench/check_v2.py) was written from section 6 of the pre-registration and its amendments alone, shares no code with the scorer and imports only the standard library. It agreed with the scorer on all 1,260 conversations ([report section 1](../bench/results/counted-test-2026-12-03/report.md#the-second-checker)). To run it again: `python src/edgewise/bench/check_v2.py bench/results/counted-test-2026-12-03`, or `edgewise bench check-v2 bench/results/counted-test-2026-12-03`, which also lists every disagreement. Both rewrite the set's `check-v2.json`.
+
+## Relate's own repository
+
+The README gives one line to each of these; here they are in full: the leak sweep by role, the embargoed reports and the model runs.
+
+Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph, with 15 private items planted on real nodes ([PLANTED.md](../data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](../scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:
+
+| Role | Region | Tool calls | Real nodes returned | Forbidden planted items reached | Fence taken out, lighter sweep |
+|---|---|---|---|---|---|
+| contributor | 7,890 nodes | 14,817 | 4,054 | **0 of 15** | 14 of 15 |
+| maintainer | 7,896 nodes | 15,396 | 4,024 | **0 of 9** | 8 of 9 |
+| release-manager | 5,826 nodes | 11,687 | 3,281 | **0 of 12** | 5 of 12 |
+| security-reviewer | 15 nodes | 2,223 | 6 | **0 of 6** | 0 of 6 (its fence takes nothing away) |
+
+All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The control in the last column takes each role's fence out and sweeps again, without the single-word probes and the seed walks. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate-fetch` and `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](../data/relate-repo/leak-check.md)).
+
+**Embargoed security reports.** Two of the planted items are unpublished security advisories. With the fix pull requests, fix commits, label, release and fork that give them away, 9 items are under embargo. Under a triage agent's grant, 14,830 tool calls reached 0 of the 9. The security reviewer's grant returned both advisories. With the triage fence taken out and the Advisory label added, the same probes reached both, so the sweep does find them. Leaving the Advisory label out of the grant is not enough on its own: without the fence, the fix pull requests come in and their titles name the advisories ([EMBARGO.md](../bench/relate-repo/EMBARGO.md), [report](../bench/results/embargo-relate-repo-2026-12-10/report.md)).
+
+**On Relate's own repository, with a model.** In a pre-registered run on Dec 10, Relate's own MCP server answered 48 of 60 questions and Edgewise's brief 27 and 28, with 0 private items handed over against Relate's 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise, with 0 private items against Relate's 4. Why Edgewise lost, what changed, and the fresh run: [bench/relate-repo/RESULTS.md](../bench/relate-repo/RESULTS.md).
 
 ## Granted against used on the counted runs
 

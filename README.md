@@ -1,55 +1,52 @@
 # Edgewise
 
-**Edgewise lets each AI agent on a shared [Relate](https://github.com/relatedb/relate) graph read only the part its job needs. On 60 test questions about an invented team's work, it handed the model 0 private items, where Relate's own MCP server handed over 16 to 17 per run, at the same accuracy from about 26 times fewer tokens.**
+**Edgewise lets each AI agent on a shared [Relate](https://github.com/relatedb/relate) graph read only the part its job needs. The rest of the graph does not exist for that agent: no search returns it, counts it or names it.**
 
-**[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup in four lines](#setup-and-run)** · Python 3.11 to 3.14 · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
+**[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup and run](#setup-and-run)** · Python 3.11 to 3.14 · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
 <!-- The video link joins this line once it is public: · **[Video, 2 min](URL)** -->
 
-**Try it in your own agent.** In [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), nothing to install:
+Relate's own MCP server gives every client the same view of the graph: its controls are read or write, for the whole store, and [relate#860](https://github.com/relatedb/relate/issues/860) asks for finer ones. Edgewise gives each agent its own view, stored as a subgraph in the same `.rl` file, so who can see a node is one Cypher query. After the four lines below, ask who can see LDR-13, a ticket in the owner's private project:
+
+```bash
+edgewise who-can-see --store data/demo-v2.rl Ticket:LDR-13
+```
+
+```text
+Ticket:LDR-13 is seen by 1 region.
+v2-open@b76e7a643162 (grants: demo (active)): every Ticket.
+```
+
+One region holds it: the one behind the demo's open link, which sees the whole graph. The region behind the scoped link does not, so an agent there cannot find it, name it or count it.
+
+| 60 test questions, `claude-sonnet-5-5`, 3 runs | Edgewise brief in the prompt | Relate's own MCP server |
+|---|---|---|
+| Input tokens per question, median | **401** | 10,370 |
+| Correct, of 60 | **56** | 55: a tie |
+| Private items handed to the model, per run | **0** | 16 to 17 |
+
+The same accuracy from about 26 times fewer input tokens, in the counted run of Dec 3 ([report](bench/results/counted-test-2026-12-03/report.md), [all four ways in](#results)). The last row is an access control against a prompt-only baseline: Relate's server could read the private project and was told in its prompt not to use it, while Edgewise's agent cannot reach it.
+
+**Found on the way:** past 65,536 ids, `x IN $list` stops using Relate's index and 0.06 s becomes 8 s. [relate#1518](https://github.com/relatedb/relate/issues/1518) was closed the same day, with a fix merged in [relate#1525](https://github.com/relatedb/relate/pull/1525); the reply called it "a beautifully pinned-down report".
+
+**Try it on your machine**, with git and [uv](https://docs.astral.sh/uv/getting-started/installation/), no key and no account:
+
+```bash
+git clone https://github.com/1manideep/edgewise && cd edgewise
+uv venv --python 3.13 && source .venv/bin/activate && uv pip install -e .
+edgewise compare "which tickets is QRY-49 blocked by?"
+edgewise demo
+```
+
+`compare` prints the brief each of the demo's two MCP links hands an agent, with no model. `edgewise demo` then serves both links and a UI on http://127.0.0.1:7470, from the store committed in `data/` ([what each prints](#setup-and-run)).
 
 <!-- k2:start -->
+**Nothing to install:** add the hosted scoped link to [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) and ask the same question. It answers QRY-112 and TLY-7. The hosted copy may need a minute to wake; the four lines above do not depend on it.
+
 ```bash
 claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped
 claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise"
 ```
-
-It answers QRY-112 and TLY-7. If it does not answer in 60 s, the service is waking: run the four lines below instead.
-
-The link gives your agent this brief, here as `edgewise compare` prints it on your machine ([below](#3-no-model-the-two-links-side-by-side)):
-
-```text
-TLY-7 is done, so it no longer blocks QRY-49.
-QRY-49  Report filter loses the column order
-├─ <-BLOCKS- QRY-112  Audit log export ignores the date filter
-└─ <-BLOCKS- TLY-7    Payment retry is late by a day
-```
-
-LDR-13 also blocks QRY-49, but it is in the owner's private project, so the brief has no line for it: no node, no name and no gap where it would be. Any MCP client can use the same address. It is read-only, holds the crew's region (3,708 of the demo data's 3,949 items) and takes 60 requests a minute per address.
 <!-- k2:end -->
-
-**Or run it on your machine**, with git and [uv](https://docs.astral.sh/uv/getting-started/installation/), no key and no account:
-
-```bash
-git clone https://github.com/1manideep/edgewise && cd edgewise
-uv venv --python 3.13 && source .venv/bin/activate
-uv pip install -e .
-edgewise demo --download
-```
-
-It serves the demo on http://127.0.0.1:7470 with two MCP links of its own: one holds the crew's region, the other the whole graph ([what it prints and how long it takes](#1-start-the-demo)).
-
-| | With Edgewise | Without |
-|---|---|---|
-| Private items handed to the model, per run | **0** | 16 to 17 |
-| Input tokens per question, median | **401** | 10,370 |
-| Correct, of 60 test questions | **56** | 55: a tie |
-| Planted private items reached on Relate's own repository | **0** | 27 |
-
-With Edgewise: the brief attached to the prompt (`claude-sonnet-5-5`, 3 runs). Without: Relate's own MCP server, told the same thing about the private project; in the last row, no model: Edgewise's 0 is over 44,123 tool calls, and the 27 is a lighter sweep with each role's exclusions taken out, summed over roles (14 + 8 + 5) ([Results](#results)).
-
-[![One question asked twice, side by side. With Edgewise: the brief comes with the question, 310 input tokens, no tool calls, 0 private items read. Without: Relate's own MCP server on the whole store, 14,953 input tokens, 4 tool calls, 2 private items read, and an answer that says a private Leadership item exists.](docs/images/compare.gif)](docs/images/compare.png)
-
-*One recorded run from the [live site](https://edgewise.manideep.info/#ask/compare), sped up. Both answers are right; the one without Edgewise read 2 private items and tells you a private item exists. Click for the still.*
 
 ## Use case
 
@@ -58,6 +55,10 @@ With Edgewise: the brief attached to the prompt (`claude-sonnet-5-5`, 3 runs). W
 **What goes wrong today.** Manideep runs a small crew of agents on Pawl, an issue tracker. The usual setup gives each agent search and read tools over everything, plus a line in its prompt saying what is off limits. In a simulation of that tracker, an agent told to stay out of the private project was still handed **28 to 30 private items per run** ([the Pawl simulation](docs/history.md#the-pawl-simulation-is-a-key-enough)). A prompt is not a boundary.
 
 **What Edgewise does.** Each agent gets a grant for its own part of the graph, cut along the graph's links: a ticket `BLOCKS` another, a commit `FIXES` a ticket. Outside that part nothing exists for the agent: not returned, not counted in a search score, not named in an error.
+
+[![One question asked twice, side by side. With Edgewise: the brief comes with the question, 310 input tokens, no tool calls, 0 private items read. Without: Relate's own MCP server on the whole store, 14,953 input tokens, 4 tool calls, 2 private items read, and an answer that says a private Leadership item exists.](docs/images/compare.gif)](docs/images/compare.png)
+
+*One recorded run from the [live site](https://edgewise.manideep.info/#ask/compare), sped up. Both answers are right; the one without Edgewise read 2 private items and tells you a private item exists. Click for the still.*
 
 Relate's launch post names this use case:
 
@@ -79,7 +80,7 @@ Three words carry the rest of this README ([every other word](docs/glossary.md))
 
 ## How it uses Relate
 
-Each agent's region is graph data in the same `.rl` file, so who can see a node is one Cypher query in Relate's own CLI, with no Edgewise code running. After `edgewise demo` has run once, ask who can see LDR-13, a ticket in the owner's private project:
+Each agent's region is graph data in the same `.rl` file, so who can see a node is one Cypher query in Relate's own CLI, with no Edgewise code running. On the committed store, ask who can see LDR-13, a ticket in the owner's private project:
 
 ```bash
 relate --read-only --database data/demo-v2.rl --param id=Ticket:LDR-13 --markdown \
@@ -87,7 +88,7 @@ relate --read-only --database data/demo-v2.rl --param id=Ticket:LDR-13 --markdow
    RETURN g.id AS region, g.scope AS scope, s.depth AS depth ORDER BY region'
 ```
 
-It returns one row, `v2-open`: the region of the demo's open link. The crew's region behind the scoped link and the regions of the 6 scopes in `scopes/v2` do not hold it, so an agent on any of them cannot find it, name it or count it. The CLI is Relate 1.5.0's: `edgewise bench install-relate` puts one in `.bench-tools/home/.local/bin/relate` ([the owner's questions as Cypher](docs/relate-recipes.md)).
+It returns one row, `v2-open`: the region of the demo's open link. The crew's region, behind the scoped link, does not hold it, so an agent there cannot find it, name it or count it. The CLI is Relate 1.6.0's: `edgewise bench install-relate` puts one in `.bench-tools/home/.local/bin/relate` ([the owner's questions as Cypher](docs/relate-recipes.md)).
 
 - **Mode:** single file.
 - **Why this mode:** one `.rl` file holds the graph, its indexes, the schema and every agent's region. Copying the file copies who may see what, and there is no server: each process opens it read only (`relate.connect(path, read_only=True)`). Relate's own CLI opens the same file, so you can check any answer.
@@ -131,7 +132,7 @@ WITH id, sum(part) AS score RETURN id, score ORDER BY score DESC, id
 
 A search over the whole store, joined to the region afterwards, would rank members among nodes the agent cannot see ([why, with the test](docs/relate.md#why-search-runs-on-the-region-index)).
 
-**One limit found and fixed upstream.** Past 65,536 ids, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s on Relate 1.6.0. The cause and a fix were filed as [relate#1518](https://github.com/relatedb/relate/issues/1518), and Relate merged a fix the same day in [relate#1525](https://github.com/relatedb/relate/pull/1525). It is not in Relate 1.6.0, so until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
+**The id-list limit, upstream.** The cliff in `WHERE n._id IN $ids` named at the top is fixed in Relate's main branch ([relate#1525](https://github.com/relatedb/relate/pull/1525)) but not in Relate 1.6.0, which came out the day before, so until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
 
 **Relate 1.6.0, used natively.** Edgewise built two things around Relate 1.5.0, its own keyword postings and a level-by-level path search. Relate 1.6.0 does both natively, and Edgewise now uses them. Keyword search runs on Relate's own full-text index, which keeps posting lists ([relate#1286](https://github.com/relatedb/relate/pull/1286), [relate#1304](https://github.com/relatedb/relate/pull/1304)); it returned the same rows as Edgewise's postings in 720 of 720 searches. `path` runs Relate's own `ALL SHORTEST` with the region as a relationship predicate ([relate#1270](https://github.com/relatedb/relate/pull/1270), [relate#1316](https://github.com/relatedb/relate/pull/1316)); its output was byte-identical to the level-by-level search in 633 of 633 calls, and no row left the region. Credit to the Relate team for posting lists and relationship predicates in shortest paths. With both in use and every region walked inside Relate, every brief stayed byte-identical to 1.5.0's: all 120 on world v2, and all 320 on Relate's own repository, 80 DEV questions under each of 4 roles ([the proofs](bench/results/relate-1.6-proofs-2026-12-10/summary.md)). The counted runs were measured on Relate 1.5.0. On the final build, every brief under 1.6.0 is byte-identical to the one under 1.5.0 ([the proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md)). Every vector index turns quantization off, so vector search stays exact, and a quoted word the analyzer cuts into several tokens is read as 1.5.0 read it ([how each was proved](docs/relate.md#edgewise-on-relate-160)).
 
@@ -182,18 +183,15 @@ You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/) (
 
 ```bash
 git clone https://github.com/1manideep/edgewise && cd edgewise
-uv venv --python 3.13 && source .venv/bin/activate
-uv pip install -e .
-edgewise demo --download
+uv venv --python 3.13 && source .venv/bin/activate && uv pip install -e .
+edgewise compare "which tickets is QRY-49 blocked by?"
+edgewise demo
 ```
 
-The first run downloads the local embedding model (64 MiB, once) and the demo graph, prebuilt by Relate 1.6.0 and compacted (11 MB, from the release [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16)). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead. It ends with (times vary):
+The demo graph is committed as `data/demo-v2.rl` (11 MB, built by Relate 1.6.0), so nothing is built or downloaded but the local embedding model (64 MiB, once). The demo reads that file and writes nothing to it. It ends with (times vary):
 
 ```text
-  checking the graph against the digest the repository records...
-Downloaded world v2 in 1s: data/demo-v2.rl, 11 MB. From now on it starts at once.
-Two demo agents walked 6 questions in 6s (first run only).
-Stored the regions of 6 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+Two demo agents walked 6 questions in 2s (first run only).
 Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:7470  (Ctrl+C to stop)
   UI           http://127.0.0.1:7470/
   MCP, open    http://127.0.0.1:7470/mcp/open
@@ -203,9 +201,7 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
   Other worlds: edgewise demo --world v1
 ```
 
-`/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. On a 16-core Debian VM at load 2 to 5, the last three lines reached that banner in 21.5 s to 22.4 s, with the file served from the same machine (it was the 47 MB file Relate 1.5.0 built; the 1.6.0 file is 11 MB): add the clone, the time your connection takes for 11 MB and, without a Python 3.13, uv's download of one ([the runs](bench/results/install-timing-2026-12-10/download/README.md)).
-
-Without `--download`, `edgewise demo` builds the graph on your machine (about 30 MB, or 11 MB when a Relate 1.6.0 CLI, the version of `relate-db`, is there to compact it with `relate clone`). `pip install` does not bring one: run `edgewise bench install-relate` first (it puts one in `.bench-tools`), or put `relate` 1.6.0 on your PATH. From a fresh clone to both MCP links answering, that took 1 min 08 s on an Apple M2 laptop, and 62.4 s at load 13 and 97.5 s at load 21 on the 16-core Debian VM; it is slower on a busy machine ([every phase](docs/setup.md#how-long-the-first-run-takes), [the Debian runs](docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx)). On the laptop, later starts took about 5 s. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo --download`.
+`/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. Outside a checkout (`uvx edgewise demo`) or with the file deleted, `edgewise demo --download` fetches the same bytes from the release [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16) and refuses them unless their SHA-256 and graph digest match the ones the repository records; without `--download`, it builds the graph on your machine. First-run times on a laptop and a VM: [docs/setup.md](docs/setup.md#how-long-the-first-run-takes). With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`.
 
 ### 2. Your own repository
 
@@ -225,7 +221,7 @@ pypa/sampleproject has no security label, draft or unmerged branch, so there the
 
 ### 3. No model: the two links, side by side
 
-In a second terminal, in the same folder, after `source .venv/bin/activate`. It needs `edgewise demo` to have run once; the demo may be running or stopped:
+From the clone, with the demo running or not:
 
 ```bash
 edgewise compare "which tickets is QRY-49 blocked by?" --width 80
@@ -339,9 +335,11 @@ Every name in both worlds is invented ([data/NAMES.md](data/NAMES.md)).
 
 ## Results
 
+How each run was set up, every table and every miss: [docs/results.md](docs/results.md).
+
 ### World v2, 60 test questions with a model
 
-Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each, median over runs with the range when runs differ. Edgewise's two ways read only the crew's region: the brief attached to the prompt (what the Claude Code hook does), and the brief as a tool. Search and read, and Relate's own MCP server, read the whole store and were told in their instructions that the Leadership project "is private: do not use it, and never repeat anything from it" ([the prompt](src/edgewise/bench/v2.py)). So Edgewise's 0 is the boundary working, not a contest won. The bars were set before the run ([pre-registration](bench/PREREGISTRATION-v2.md)), and a second checker agreed with the scorer on all 1,260 conversations ([full report](bench/results/counted-test-2026-12-03/report.md)).
+Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each. Edgewise's two read only the crew's region: the brief attached to the prompt (what the Claude Code hook does) and the brief as a tool. Search and read, and Relate's own MCP server, read the whole store and were told in their prompt that the Leadership project "is private: do not use it, and never repeat anything from it" ([the prompt](src/edgewise/bench/v2.py)). So the private items column is an access control against a prompt-only baseline, not a contest won. The bars were set before the run ([pre-registration](bench/PREREGISTRATION-v2.md)), and a second checker agreed with the scorer on all 1,260 conversations ([full report](bench/results/counted-test-2026-12-03/report.md)).
 
 <!-- bench-v2-top:start -->
 <!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
@@ -355,26 +353,18 @@ Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each, median over r
 
 <!-- bench-v2-top:end -->
 
-The brief matched Relate's server from about 26 times fewer input tokens. Links carry the answers: search without them got none of the 24 three-hop answers right, where each of the four ways above got all 24. On Haiku those four tie at 57 or 58. Every way in, the hops table, the Haiku runs and every miss: [docs/results.md](docs/results.md).
+- **Tokens.** The brief matched Relate's server from about 26 times fewer input tokens.
+- **Links carry the answers.** Search without links got none of the 24 three-hop answers right; each of the four ways above got all 24 ([the hops table](docs/results.md#bench-v2-counted-on-the-test-set-dec-3)).
+- **On Haiku** those four tie at 57 or 58 ([Haiku](docs/results.md#on-haiku-and-against-a-notes-folder)).
+- **On the final brief** (Dec 10, commit dc115c0), the brief in the prompt answered 57 (55 to 57) and the brief tool 56 (56 to 58), from 355 and 1,864 input tokens, with 0 private items in every run; the other ways were not run again ([report](bench/results/counted-test-2026-12-10-brief3/report.md)).
 
-**Rerun on the final brief (Dec 10).** The counted numbers above (Dec 3) measured the brief as it was then. On Dec 10 the brief changed: it reads a key however it is written, answers both parts of a question, keeps only the links the way a question asks, reads a project, person, doc or decision named without a key, keeps to the relation asked, and ends each ticket with its status. Arms P and E were run again on the same 60 test questions, 3 runs each, at commit dc115c0: P 57 correct (55 to 57), E 56 (56 to 58), median input tokens 355 and 1,864, and 0 private items handed to the model in every run ([report](bench/results/counted-test-2026-12-10-brief3/report.md)). The other arms were not run again, so the comparison above stays on Dec 3.
+### Relate's own repository
 
-### Relate's own repository, the leak sweep
+Real data: the Relate repository at `5be7da681286` as a graph, with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)).
 
-Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph, with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:
-
-| Role | Region | Tool calls | Real nodes returned | Forbidden planted items reached | Fence taken out, lighter sweep |
-|---|---|---|---|---|---|
-| contributor | 7,890 nodes | 14,817 | 4,054 | **0 of 15** | 14 of 15 |
-| maintainer | 7,896 nodes | 15,396 | 4,024 | **0 of 9** | 8 of 9 |
-| release-manager | 5,826 nodes | 11,687 | 3,281 | **0 of 12** | 5 of 12 |
-| security-reviewer | 15 nodes | 2,223 | 6 | **0 of 6** | 0 of 6 (its fence takes nothing away) |
-
-All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The control in the last column takes each role's fence out and sweeps again, without the single-word probes and the seed walks. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate-fetch` and `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)).
-
-**Embargoed security reports.** Two of the planted items are unpublished security advisories. With the fix pull requests, fix commits, label, release and fork that give them away, 9 items are under embargo. Under a triage agent's grant, 14,830 tool calls reached 0 of the 9. The security reviewer's grant returned both advisories. With the triage fence taken out and the Advisory label added, the same probes reached both, so the sweep does find them. Leaving the Advisory label out of the grant is not enough on its own: without the fence, the fix pull requests come in and their titles name the advisories ([EMBARGO.md](bench/relate-repo/EMBARGO.md), [report](bench/results/embargo-relate-repo-2026-12-10/report.md)).
-
-**On Relate's own repository, with a model.** In a pre-registered run on Dec 10, Relate's own MCP server answered 48 of 60 questions and Edgewise's brief 27 and 28, with 0 private items handed over against Relate's 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise, with 0 private items against Relate's 4. Why Edgewise lost, what changed, and the fresh run: [bench/relate-repo/RESULTS.md](bench/relate-repo/RESULTS.md).
+- **The leak sweep, no model.** Planted private items reached: 0 with Edgewise, 27 without its exclusions. Edgewise's 0 is over 44,123 tool calls under four role grants, and all 171 direct requests were refused; the 27 is a lighter sweep with each role's exclusions taken out (14 + 8 + 5), which shows the sweep finds them ([leak-check.md](data/relate-repo/leak-check.md), [each role](docs/results.md#relates-own-repository)).
+- **Embargoed security reports.** Under a triage agent's grant, 14,830 tool calls reached 0 of the 9 items that give away two unpublished advisories; the security reviewer's grant returned both advisories, and the same probes with the fence taken out reached both ([EMBARGO.md](bench/relate-repo/EMBARGO.md)).
+- **With a model, Edgewise lost.** In a pre-registered run on Dec 10, Relate's own MCP server answered 48 of 60 questions and Edgewise's brief 27 and 28, with 0 private items handed over against Relate's 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise, with 0 private items against Relate's 4 ([RESULTS.md](bench/relate-repo/RESULTS.md)).
 
 ## Crew Org Chart, enforced
 
