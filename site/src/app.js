@@ -2747,7 +2747,9 @@ function heroTry() {
   const box = $('#land-try');
   if (!box || !LIVE_API) return;
   const lines = [`claude mcp add --transport http edgewise ${LIVE_API}/mcp/scoped`, `claude -p "${TRY_ASK}" --allowedTools "mcp__edgewise"`];
-  const flags = (l) => esc(l).replace(/ (--[a-z][\w-]*|-p)(?= )/g, ' <span class="nw">$1</span>');
+  // a flag and its word stay together, and the link breaks only after its scheme or before its path
+  const flags = (l) => esc(l).replace(/ (--[a-z][\w-]*|-p)(?= )/g, ' <span class="nw">$1</span>')
+    .replace(/(https?:\/\/)([^/\s]+)(\/\S*)/, '<span class="nw">$1</span><wbr><span class="nw">$2</span><wbr><span class="nw">$3</span>');
   box.innerHTML = `<button class="land-try-head" type="button" aria-expanded="false" aria-controls="land-try-pop">Try it in your own agent in 30 seconds<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
     <div class="land-try-pop" id="land-try-pop" role="group" aria-label="Two lines for Claude Code" hidden>
       ${lines.map((l, i) => `<div class="land-try-line"><code>${flags(l)}</code><button class="land-try-copy" type="button" data-copy="${esc(l)}" aria-label="Copy the ${i ? 'second' : 'first'} line">Copy</button></div>`).join('')}
