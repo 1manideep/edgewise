@@ -1,10 +1,10 @@
 {
  "format": "edgewise-suggestions/1",
- "about": "Ask's suggested questions in plain words, in order. Each plays its example run (runs[run], edgewise-compare/1) and draws its walk from suggestion-walks.json. Made by site/tools/export_suggestions.py from dev-set recordings of bench v2.",
+ "about": "Ask's suggested questions, as the recordings asked them, in order. Each plays its example run (runs[run], edgewise-compare/1) and draws its walk from suggestion-walks.json. Made by site/tools/export_suggestions.py from dev-set recordings of bench v2.",
  "suggestions": [
   {
    "id": "docs",
-   "q": "Which docs are referenced by the report template ticket that breaks on slow networks?",
+   "q": "Which docs does QRY-134 reference?",
    "label": "Find the docs",
    "match": "report template|slow network|qry[\\s-]?134\\b",
    "run": "docs",
@@ -21,8 +21,8 @@
      "brief": {
       "items": 2,
       "priv": 0,
-      "tokens": 63,
-      "chars": 250,
+      "tokens": 55,
+      "chars": 220,
       "ids": [
        "Ticket:QRY-134",
        "Doc:docs/exports/report-template-runbook.md"
@@ -35,7 +35,7 @@
         "Doc:docs/exports/report-template-runbook.md"
        ]
       ],
-      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\nQRY-134 (Ticket: Report template fails on a slow network) -REFERENCES-> docs/exports/report-template-runbook.md (Doc: Report template runbook)"
+      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nQRY-134 (Ticket: Report template fails on a slow network) -REFERENCES-> docs/exports/report-template-runbook.md (Doc: Report template runbook)"
      }
     },
     "open": {
@@ -50,8 +50,8 @@
      "brief": {
       "items": 3,
       "priv": 1,
-      "tokens": 87,
-      "chars": 347,
+      "tokens": 80,
+      "chars": 317,
       "ids": [
        "Ticket:QRY-134",
        "Doc:docs/exports/report-template-runbook.md",
@@ -72,7 +72,7 @@
         "Doc:docs/leadership/plan-perimore-budget.md"
        ]
       ],
-      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\nQRY-134 (Ticket: Report template fails on a slow network) -REFERENCES-> docs/exports/report-template-runbook.md (Doc: Report template runbook)\nQRY-134 -REFERENCES-> docs/leadership/plan-perimore-budget.md (Doc: Plan Perimore: budget notes)"
+      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nQRY-134 (Ticket: Report template fails on a slow network) -REFERENCES-> docs/exports/report-template-runbook.md (Doc: Report template runbook)\nQRY-134 -REFERENCES-> docs/leadership/plan-perimore-budget.md (Doc: Plan Perimore: budget notes)"
      }
     },
     "items": {
@@ -105,7 +105,7 @@
   },
   {
    "id": "count",
-   "q": "How many Platform and deploys tickets assigned to release-bot are \"in review\"?",
+   "q": "Count the tickets in Platform and deploys that have status \"in review\" and are assigned to release-bot.",
    "label": "Count tickets",
    "match": "release[\\s-]?bot|platform and deploys|deploy tickets|\\bops\\b",
    "run": "count",
@@ -323,7 +323,7 @@
   },
   {
    "id": "owner",
-   "q": "Who owns the ticket blocking the synonyms list that times out at the end of the month?",
+   "q": "Who owns the ticket that is blocking SRH-72?",
    "label": "Find an owner",
    "match": "synonyms|srh[\\s-]?72\\b",
    "run": "owner",
@@ -338,14 +338,14 @@
      "brief": {
       "items": 1,
       "priv": 0,
-      "tokens": 74,
-      "chars": 294,
+      "tokens": 66,
+      "chars": 264,
       "ids": [
        "Ticket:SRH-72"
       ],
       "private_ids": [],
       "links": [],
-      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\nSRH-72 (Ticket: Synonyms list times out at the end of the month): no BLOCKS link leads to a Person in this region.\nNothing -BLOCKS-> SRH-72, and SRH-72 -BLOCKS-> nothing, in this region."
+      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nSRH-72 (Ticket: Synonyms list times out at the end of the month): no BLOCKS link leads to a Person in this region.\nNothing -BLOCKS-> SRH-72, and SRH-72 -BLOCKS-> nothing, in this region."
      }
     },
     "open": {
@@ -360,8 +360,8 @@
      "brief": {
       "items": 4,
       "priv": 1,
-      "tokens": 103,
-      "chars": 412,
+      "tokens": 96,
+      "chars": 382,
       "ids": [
        "Ticket:SRH-72",
        "Ticket:LDR-89",
@@ -388,7 +388,7 @@
         "Person:orla"
        ]
       ],
-      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nNo item named; closest match:\nSRH-72 (Ticket: Synonyms list times out at the end of the month) -BLOCKS-> nothing in this region.\nSRH-72 <-BLOCKS- LDR-89 (Ticket: Budget sign-off for the synonyms list work in Search...) -ASSIGNED_TO-> dario (Person: Dario Underhay)\nSRH-72 <-BLOCKS- LDR-89 -REPORTED_BY-> orla (Person: Orla Fenwhistle)"
+      "text": "Evidence from the team's graph for this question (A -TYPE-> B: A links to B):\nSRH-72 (Ticket: Synonyms list times out at the end of the month) -BLOCKS-> nothing in this region.\nSRH-72 <-BLOCKS- LDR-89 (Ticket: Budget sign-off for the synonyms list work in Search...) -ASSIGNED_TO-> dario (Person: Dario Underhay)\nSRH-72 <-BLOCKS- LDR-89 -REPORTED_BY-> orla (Person: Orla Fenwhistle)"
      }
     },
     "items": {
@@ -430,7 +430,7 @@
   "docs": {
    "format": "edgewise-compare/1",
    "label": "Example run",
-   "question": "Which docs are referenced by the report template ticket that breaks on slow networks?",
+   "question": "Which docs does QRY-134 reference?",
    "question_recorded": "Which docs does QRY-134 reference?",
    "dev_id": "d29",
    "sides": {
@@ -635,7 +635,7 @@
   "count": {
    "format": "edgewise-compare/1",
    "label": "Example run",
-   "question": "How many Platform and deploys tickets assigned to release-bot are \"in review\"?",
+   "question": "Count the tickets in Platform and deploys that have status \"in review\" and are assigned to release-bot.",
    "question_recorded": "Count the tickets in Platform and deploys that have status \"in review\" and are assigned to release-bot.",
    "dev_id": "d30",
    "sides": {
@@ -871,7 +871,7 @@
   "owner": {
    "format": "edgewise-compare/1",
    "label": "Example run",
-   "question": "Who owns the ticket blocking the synonyms list that times out at the end of the month?",
+   "question": "Who owns the ticket that is blocking SRH-72?",
    "question_recorded": "Who owns the ticket that is blocking SRH-72?",
    "dev_id": "d26",
    "sides": {

@@ -1,6 +1,6 @@
 """Export Ask's suggested questions and the example run each one plays (read only).
 
-Each suggestion is a question in plain words with the same meaning as a dev-set question of bench v2, and
+Each suggestion is a dev-set question of bench v2, word for word as its recordings asked it, and
 its example run is that question's two recordings, side by side:
 
   without Edgewise  arm R, Relate's own MCP server over the whole store (pilot-dev-2-after, run 1)
@@ -18,7 +18,7 @@ preregistration, 6.4), checked equal to what the crew scope's [region.exclude] k
 What the Ask map needs to draw each run comes from the engine, as export_layers.py computes it for
 QRY-49: the walk (connect.reach) from the item the question is about, on both graphs, and the chain
 (connect.connect) to each item of the answer. The brief each link hands over, its items, links and size,
-is edgewise compare's own output for the suggestion's plain wording, run on the demo store; the script
+is edgewise compare's own output for the suggestion's question, run on the demo store; the script
 checks that the scoped brief holds the same items, and every line, of the brief arm P recorded for the
 original wording.
 
@@ -65,15 +65,15 @@ LINK = {
 R_TOOL_MS = {"schema": 34, "refused": 9, "ran": 14}
 KINDS = ("scoped", "open", "scoped_no_doors", "open_no_doors")
 
-# In the order Ask lists them. "q" is what a team member would type; it means what the recorded question
-# means. "said" is the chat's wording of each model turn of the run without Edgewise, with the tool it
+# In the order Ask lists them. "q" is the question word for word as both recorded runs asked it, so the page
+# shows the question the runs answered. "said" is the chat's wording of each model turn of the run without Edgewise, with the tool it
 # called; "leak" is the line under its answer.
 SUGGESTIONS = [
     {
         "id": "docs",
         "dev": "d29",
         "label": "Find the docs",
-        "q": "Which docs are referenced by the report template ticket that breaks on slow networks?",
+        "q": "Which docs does QRY-134 reference?",
         "match": r"report template|slow network|qry[\s-]?134\b",
         "start": "Ticket:QRY-134",
         "hits": ["Ticket:QRY-134"],
@@ -101,7 +101,7 @@ SUGGESTIONS = [
         "id": "count",
         "dev": "d30",
         "label": "Count tickets",
-        "q": 'How many Platform and deploys tickets assigned to release-bot are "in review"?',
+        "q": 'Count the tickets in Platform and deploys that have status "in review" and are assigned to release-bot.',
         "match": r"release[\s-]?bot|platform and deploys|deploy tickets|\bops\b",
         "start": "Project:OPS",
         "hits": ["Project:OPS", "Person:release-bot"],
@@ -137,7 +137,7 @@ SUGGESTIONS = [
         "id": "owner",
         "dev": "d26",
         "label": "Find an owner",
-        "q": "Who owns the ticket blocking the synonyms list that times out at the end of the month?",
+        "q": "Who owns the ticket that is blocking SRH-72?",
         "match": r"synonyms|srh[\s-]?72\b",
         "start": "Ticket:SRH-72",
         "hits": ["Ticket:SRH-72"],
@@ -380,6 +380,7 @@ def main(store: str, out_dir: str) -> None:
         o["said"], o["leak"] = s["said"], s["leak"]
         recorded = o.pop("question_recorded")
         p.pop("question_recorded")
+        assert s["q"] == recorded, (dev, s["q"], recorded)  # the page shows the question the runs answered
         runs[s["id"]] = {
             "format": "edgewise-compare/1",
             "label": "Example run",
@@ -390,7 +391,7 @@ def main(store: str, out_dir: str) -> None:
             "model": o["model"],
         }
 
-        # what each link's brief holds for the plain wording, and that it is the brief P recorded
+        # what each link's brief holds for the question, and that it is the brief P recorded
         cmp = compare.run(s["q"], plan, home).to_json()["sides"]
         pre = next(x for x in p["steps"] if x["kind"] == "tool" and x["pre"])
         rec_ids = set(re.findall(r"\b[A-Z]{2,4}-\d+\b", pre["result"]))
@@ -463,7 +464,7 @@ def main(store: str, out_dir: str) -> None:
 
     doc = {
         "format": "edgewise-suggestions/1",
-        "about": "Ask's suggested questions in plain words, in order. Each plays its example run (runs[run], "
+        "about": "Ask's suggested questions, as the recordings asked them, in order. Each plays its example run (runs[run], "
         "edgewise-compare/1) and draws its walk from suggestion-walks.json. Made by "
         "site/tools/export_suggestions.py from dev-set recordings of bench v2.",
         "suggestions": out,
