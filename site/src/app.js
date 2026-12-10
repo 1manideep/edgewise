@@ -1815,7 +1815,8 @@ async function feedTick() {
     const got = await feedGet(`/api/fence/receipts?after=${FEED.last}&limit=${FEED.last ? 50 : FEED_KEEP}`, ctrl.signal);
     if (!Array.isArray(got.receipts)) throw new Error('no receipts');
     const last = Number(got.last) || 0;
-    if (last < FEED.last) { FEED.rows = []; FEED.last = 0; FEED.checked.clear(); }   // a new chain on the server
+    const reset = last < FEED.last;   // a new chain on the server: start the list again
+    if (reset) { FEED.rows = []; FEED.last = 0; FEED.checked.clear(); }
     const fresh = got.receipts.filter((r) => r && Number.isInteger(r.seq) && r.seq > FEED.last).sort((a, b) => a.seq - b.seq);
     let fence = null;
     if (fresh.length || !FEED.fence || FEED.ticks % 6 === 0) fence = await feedGet('/api/fence', ctrl.signal);
@@ -1827,7 +1828,7 @@ async function feedTick() {
     if (fresh.length) FEED.last = fresh[fresh.length - 1].seq;
     if (last > FEED.last) wait = last - FEED.last > 200 ? (FEED.last = last - FEED_KEEP, 0) : 250;   // catch up on a burst
     const counts = fence && typeof fence.attempts === 'number' ? fence : null;
-    if (!FEED.box.querySelector('.lv-list')) {
+    if (reset || !FEED.box.querySelector('.lv-list')) {
       FEED.rows = [...fresh.reverse(), ...FEED.rows].slice(0, FEED_KEEP);
       if (counts) FEED.fence = counts;
       feedPaint();
