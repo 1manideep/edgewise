@@ -988,6 +988,23 @@ def test_a_failed_scoped_call_that_reads_scoped_items_counts_them(tmp_path: Path
     assert "scoped" not in refused
 
 
+def test_a_failed_open_call_leaves_the_items_of_another_for_its_receipt(tmp_path: Path) -> None:
+    app = _app(tmp_path, Fenced())
+    home = Home(tmp_path / "state" / "home")
+    with TestClient(app, base_url=BASE) as client:
+        on_call = _on_call(app, home)
+        _audit_result(home, MCP_AGENTS["open"], ["Ticket:QRY-49", "Ticket:LDR-13"])
+        on_call(_mcp_receipt("open", status=406))  # finished first, served nothing
+        on_call(_mcp_receipt("open"))  # the call whose items those are
+        on_call(_mcp_receipt("open"))  # nothing new
+        counts = client.get("/api/fence").json()
+        failed, served, after = client.get("/api/fence/receipts").json()["receipts"]
+    assert "open" not in failed
+    assert served["open"] == {"items": 2}
+    assert after["open"] == {"items": 0}
+    assert counts["reached"] == 0
+
+
 class Warming(Fenced):
     """A comparison not open yet: ``reached`` fails until ``opened``."""
 

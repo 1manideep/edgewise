@@ -19,6 +19,10 @@ starts and an 8-byte digest of the line, 16 bytes in two arrays, and in full onl
 receipts (1,000) and the run of each receipt that computed one. An older receipt is read back from its
 line, which must still match its digest: a line changed on disk after it was kept is refused, never
 served.
+
+Each append starts where the last kept line ends. Bytes past that point (a line whose write failed and
+could not be cut back at the time) are cut off first, so they never sit inside the chain; if they cannot
+be cut, the append fails and the file stays as it is.
 """
 
 from __future__ import annotations
@@ -128,6 +132,7 @@ class Ledger:
         self._digests = array("Q")  # the line's digest (_line_digest), to check it when it is read back
         self._tail: deque[Receipt] = deque(maxlen=tail)  # the newest receipts, as their lines read
         self._last = GENESIS  # the newest receipt's hash
+        self._end = 0  # where the newest kept line ends: the next one starts here
         self._runs: dict[str, int] = {}  # run id -> the seq of the receipt that computed it
         self.chain = "ok"
         self._load()
@@ -152,6 +157,7 @@ class Ledger:
         self._digests = array("Q")
         self._tail.clear()
         self._last = GENESIS
+        self._end = 0
         self._runs.clear()
 
     def _scan(self, f: IO[bytes]) -> str | None:
@@ -171,6 +177,7 @@ class Ledger:
                 return "no final newline"
             self._index(receipt, offset, line)
             prev, offset = str(receipt["hash"]), offset + len(raw)
+        self._end = offset
         return None
 
     def _index(self, r: Receipt, offset: int, line: bytes) -> None:
@@ -204,7 +211,8 @@ class Ledger:
             stored: Receipt = {"seq": seq, "at": self.clock(), **receipt, "prev": prev}
             stored["hash"] = chain_hash(prev, stored)
             line = canonical(stored)
-            offset = _write_line(self.path, line + b"\n")
+            offset = _write_line(self.path, line + b"\n", self._end)
+            self._end = offset + len(line) + 1
             with self._lock:
                 self._index(json.loads(line), offset, line)
                 subscribers = list(self._subscribers)
@@ -217,7 +225,9 @@ class Ledger:
         on the disk. Call it on the loop's thread. The write is queued at once, so receipts are kept in
         the order of the calls, and cancelling whoever awaits the result never loses the receipt."""
         loop = asyncio.get_running_loop()
-        return asyncio.shield(loop.run_in_executor(self._writer, self.append, dict(receipt)))
+        kept = loop.run_in_executor(self._writer, self.append, dict(receipt))
+        kept.add_done_callback(_said_if_failed)
+        return asyncio.shield(kept)
 
     def subscribe(self, callback: Callable[[Receipt], None]) -> None:
         """Call ``callback`` with every receipt kept so far, in order, then with each new one. The older
@@ -295,12 +305,33 @@ def _line_digest(line: bytes) -> int:
     return int.from_bytes(hashlib.blake2b(line, digest_size=8).digest(), "big")
 
 
-def _write_line(path: Path, data: bytes) -> int:
-    """Append ``data`` to ``path`` and sync it; returns where it starts. On any failure the file is cut
-    back to its length before, so no half line is left for the next one to follow."""
+def _said_if_failed(kept: asyncio.Future[Receipt]) -> None:
+    """Log a receipt that could not be kept, at once, even when whoever awaited it was cancelled."""
+    if not kept.cancelled() and kept.exception() is not None:
+        log.error("a receipt could not be kept: %s", type(kept.exception()).__name__)
+
+
+def _write_line(path: Path, data: bytes, end: int) -> int:
+    """Append ``data`` to ``path`` at ``end``, where the last kept line ends, and sync it; returns where
+    it starts. Bytes found past ``end`` are cut off first; a file shorter than ``end`` or one that cannot
+    be cut raises ``LedgerError`` and is left as it is. On any failure the file is cut back to ``end``,
+    so no half line is left for the next one to follow."""
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:
         start = os.lseek(fd, 0, os.SEEK_END)
+        if start != end:
+            if start < end:
+                log.error("ledger file is %d bytes shorter than its receipts", end - start)
+                raise LedgerError(f"{path} is shorter than the receipts kept from it.")
+            try:
+                os.ftruncate(fd, end)
+            except OSError as e:
+                log.error(
+                    "ledger file holds %d bytes past its last receipt: %s", start - end, type(e).__name__
+                )
+                raise LedgerError(f"{path} holds bytes past its last receipt that cannot be cut.") from None
+            log.warning("ledger file held %d bytes past its last receipt; cut off", start - end)
+            start = end
         try:
             view = memoryview(data)
             while view:

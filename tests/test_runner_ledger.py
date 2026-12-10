@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gc
 import hashlib
 import json
@@ -340,6 +341,86 @@ def test_a_failed_write_leaves_the_file_whole(tmp_path: Path, monkeypatch: pytes
     assert ledger.append({"kind": "ask", "n": 3})["seq"] == 2
     assert [r["n"] for r in _model(tmp_path)] == [1, 3]
     assert Ledger(tmp_path).after(0, 5) == _model(tmp_path)
+
+
+def test_a_line_left_by_a_failed_sync_and_cut_is_cut_before_the_next_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    ledger = Ledger(tmp_path)
+    ledger.append({"kind": "ask", "n": 1})
+    path = tmp_path / "receipts.jsonl"
+    before = path.read_bytes()
+
+    def failed(fd: int, *args: Any) -> None:
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(os, "fsync", failed)
+    monkeypatch.setattr(os, "ftruncate", failed)
+    with pytest.raises(OSError):
+        ledger.append({"kind": "ask", "n": 2})
+    monkeypatch.undo()
+    assert len(_lines(tmp_path)) == 2  # the whole line stayed, outside the index
+    assert ledger.last_seq == 1
+    with caplog.at_level("WARNING"):
+        assert ledger.append({"kind": "ask", "n": 3})["seq"] == 2
+    assert path.read_bytes().startswith(before)
+    assert [r["n"] for r in _model(tmp_path)] == [1, 3]  # the orphan was cut off, not chained over
+    assert verify(_lines(tmp_path))[1] is None
+    again = Ledger(tmp_path)
+    assert (again.chain, again.last_seq) == ("ok", 2)
+    assert any("bytes past its last receipt; cut off" in r.getMessage() for r in caplog.records)
+
+
+def test_bytes_past_the_last_receipt_that_cannot_be_cut_stop_the_append(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = Ledger(tmp_path)
+    ledger.append({"kind": "ask", "n": 1})
+    path = tmp_path / "receipts.jsonl"
+    with path.open("ab") as f:
+        f.write(b'{"seq": 2, "half')
+    before = path.read_bytes()
+
+    def failed(fd: int, length: int) -> None:
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(os, "ftruncate", failed)
+    with pytest.raises(LedgerError, match="cannot be cut"):
+        ledger.append({"kind": "ask", "n": 2})
+    monkeypatch.undo()
+    assert path.read_bytes() == before  # left as it was, never chained over
+    assert ledger.last_seq == 1
+    path.write_bytes(before[: before.index(b'{"seq": 2') - 1])  # a byte of the kept line is gone
+    with pytest.raises(LedgerError, match="shorter"):  # refused, never chained over
+        ledger.append({"kind": "ask", "n": 2})
+    assert ledger.last_seq == 1
+
+
+def test_a_receipt_that_could_not_be_kept_is_logged_when_nobody_waits_for_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    ledger = Ledger(tmp_path)
+
+    def full(fd: int) -> None:
+        time.sleep(0.02)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "fsync", full)
+
+    async def main() -> None:
+        kept = ledger.append_async({"kind": "ask", "n": 1})
+        waiting = asyncio.ensure_future(kept)
+        await asyncio.sleep(0)
+        waiting.cancel()  # the visitor went away before the sync failed
+        with contextlib.suppress(asyncio.CancelledError):
+            await waiting
+        while not caplog.records:
+            await asyncio.sleep(0.01)
+
+    with caplog.at_level("ERROR"):
+        asyncio.run(asyncio.wait_for(main(), 5))
+    assert [r.getMessage() for r in caplog.records] == ["a receipt could not be kept: OSError"]
+    assert ledger.last_seq == 0
 
 
 def test_subscribers_hear_the_past_from_the_file_in_order(tmp_path: Path) -> None:

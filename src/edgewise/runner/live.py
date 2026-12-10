@@ -915,9 +915,8 @@ def mcp_recording(live: _Live, home: Home) -> Callable[[ASGIApp], ASGIApp]:
                         taken = "scoped"
                     except Exception as e:  # kept for the next scoped receipt, never dropped
                         log.warning("scoped items wait for the next receipt: %s", type(e).__name__)
-            elif link == "open":
-                if receipt.get("status") == 200:
-                    receipt["open"] = {"items": len(set(waiting["open"]))}
+            elif link == "open" and receipt.get("status") == 200:  # a failed call leaves them for the next
+                receipt["open"] = {"items": len(set(waiting["open"]))}
                 taken = "open"
             live.ledger.append(receipt)
             if taken is not None:  # only once the receipt holding them is kept
