@@ -15,7 +15,7 @@ In that one shared record, each agent should still read only its part. Edgewise 
 
 The 0s are the boundary working, not a contest won: an agent cannot be handed what is outside its region. The finding is that the boundary costs nothing: the same accuracy, from far fewer tokens.
 
-Try it: https://edgewise.manideep.info · Code: https://github.com/1manideep/edgewise (Apache-2.0) · For judges: [[F12: judge page URL, if SITE ships #judges]]
+Try it: https://edgewise.manideep.info · Code: https://github.com/1manideep/edgewise (Apache-2.0) · For judges: https://github.com/1manideep/edgewise#for-judges
 
 [[K2: keep the next three paragraphs only if HOSTED's K1 link https://edgewise-api.manideep.info/mcp/scoped answers; otherwise delete them]]
 
@@ -153,7 +153,7 @@ Relate (`relate-db` 1.5.0, `@relate/relate-wasm` 1.5.0), Cypher, Python, MCP (th
 
 - Site: https://edgewise.manideep.info
 - Code: https://github.com/1manideep/edgewise (Apache-2.0)
-- For judges: [[F12: judge page URL, if SITE ships #judges]]
+- For judges: https://github.com/1manideep/edgewise#for-judges
 
 Four lines, with git and [uv](https://docs.astral.sh/uv/getting-started/installation/), no key and no account:
 
