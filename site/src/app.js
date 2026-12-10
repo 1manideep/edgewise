@@ -2465,7 +2465,8 @@ function playLand() {
 /* ==================================================================================================
    8. ASK (#ask): the chat. A question that matches one of the suggestions plays that suggestion's recorded
    run (data/suggestions.json): Claude's answer with the scoped link's brief, the brief's lines and size.
-   Anything else is told it was not recorded.
+   Anything else gets a live brief from the live service (Live briefs, below), computed by Relate with no
+   model; a build without the live service hands over the command that asks it instead.
    ================================================================================================== */
 
 const CHAT = { pending: null };
@@ -5106,7 +5107,7 @@ function briefDiffLine(d) {
   const s = d.sides.scoped.counts, o = d.sides.open.counts;
   const privKeys = d.sides.open.items.filter((x) => x.private).map(briefItemKey);
   const lead = o.private
-    ? `Without Edgewise, the brief hands over <b>${fmt(o.private)} private Leadership item${o.private === 1 ? '' : 's'}</b> (${esc(privKeys.join(', '))}). With Edgewise, none. `
+    ? `Without Edgewise, the brief hands over <b>${fmt(o.private)} private Leadership item${o.private === 1 ? '' : 's'}</b> (${esc(privKeys.join(', '))}). With Edgewise, ${s.private ? fmt(s.private) : 'none'}. `
     : 'Neither brief holds a private item for this question. ';
   return `${lead}With Edgewise: <b>${fmt(s.items)} items, ~${fmt(s.tokens_estimate)} tokens</b>. Without: <b>${fmt(o.items)} items, ~${fmt(o.tokens_estimate)} tokens</b>.`;
 }
