@@ -1488,7 +1488,10 @@ def v2_canaries(
 def check_sweep_v2(ctx: Context, check: Check, caps: Mapping[str, int | None]) -> None:
     """The lifecycle sweep (``leaks.sweep_life``) on a copy of the export, with ``v2_canaries``. It
     fails on any leak, on a seed it never reached, and when it asked no hidden id directly or returned
-    no member at all, since then its zero would show nothing."""
+    no member at all, since then its zero would show nothing. A hidden key that a probe asks for may
+    come back only as the asker's own word, and only when the whole round reads word for word as it
+    does for two keys the shared store never had (``leaks.sweep_life`` with ``world``); every other
+    private key, title or text in any output is a leak."""
     from ..grants import Home
     from ..relate_world import leaks
 
@@ -1500,7 +1503,14 @@ def check_sweep_v2(ctx: Context, check: Check, caps: Mapping[str, int | None]) -
         if before != sha256_file(ctx.export):
             raise FenceError("the export's copy is not byte-identical")
         t = time.perf_counter()
-        sw = leaks.sweep_life(copy, ctx.scope_path, Home(Path(tmp) / "home"), canaries, out=Path(tmp) / "out")
+        sw = leaks.sweep_life(
+            copy,
+            ctx.scope_path,
+            Home(Path(tmp) / "home"),
+            canaries,
+            out=Path(tmp) / "out",
+            world=ctx.shared.ids().values(),
+        )
         seconds = time.perf_counter() - t
         after = sha256_file(copy)
     members = len({n.id for n in ctx.exported.nodes.values() if n.id is not None and not n.system})
@@ -1518,6 +1528,7 @@ def check_sweep_v2(ctx: Context, check: Check, caps: Mapping[str, int | None]) -
         "calls_by_tool": dict(sorted(sw.calls.items())),
         "refused_by_tool": dict(sorted(sw.refused.items())),
         "hidden_ids_refused_as_missing_ones": sw.uniform,
+        "asked_hidden_keys_read_as_never_had_ones": sw.echoes,
         "scanned": dict(sorted(sw.scanned.items())),
         "leaks": len(sw.leaks),
         "leak_list": [f"{x.tool} {x.item} ({x.where}, {x.call})" for x in sw.leaks[:SHOWN]],

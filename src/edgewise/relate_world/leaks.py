@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 import re
 import time
 from collections import Counter
@@ -1097,6 +1098,7 @@ class LifeSweep:
     seeds: set[str] = field(default_factory=set)
     leaks: list[Leak] = field(default_factory=list)
     uniform: int = 0  # refusals of a hidden id compared with a missing id's, word for word
+    echoes: int = 0  # rounds that echo an asked hidden key, word for word as two never-had keys
     scanned: Counter[str] = field(default_factory=Counter)  # export nodes, notes files, receipts
 
     @property
@@ -1294,17 +1296,21 @@ class _LifeScan:
 
     def __init__(self, sw: LifeSweep, ids: frozenset[str], patterns: Sequence[re.Pattern[str]]) -> None:
         self.sw = sw
-        self.ids = ids
+        self.forbidden = ids
         self.patterns = patterns
         self._id_res = {i: re.compile(rf"(?<![\w-]){re.escape(i)}(?![\w-])") for i in sorted(ids)}
 
-    def result(self, tool: str, call: str, result: AnyResult) -> None:
+    def result(self, tool: str, call: str, result: AnyResult, *, text: bool = True) -> None:
         self.sw.calls[tool] += 1
+        self.ids(tool, call, result)
+        if text:
+            self.text(tool, call, output(result))
+
+    def ids(self, tool: str, call: str, result: AnyResult) -> None:
         shown = set(ids_in(result))
         self.sw.reached |= shown & self.sw.seeds
-        for item in sorted(shown & self.ids):
+        for item in sorted(shown & self.forbidden):
             self.sw.leaks.append(Leak("life", tool, item, "result", call))
-        self.text(tool, call, render(result) + "\n" + result.model_dump_json())
 
     def text(self, tool: str, call: str, text: str) -> None:
         for item, found in self._id_res.items():
@@ -1315,12 +1321,80 @@ class _LifeScan:
                 self.sw.leaks.append(Leak("life", tool, p.pattern, "text", call))
 
 
+def output(result: AnyResult) -> str:
+    """What the sweep reads of one result: the text an agent reads, then the result as JSON."""
+    return render(result) + "\n" + result.model_dump_json()
+
+
+def reply(result: AnyResult) -> str:
+    """What a never-had key's round is compared by: the reply an agent reads (``render``, all that the MCP
+    tools return), then the result as JSON without its session id, a value each call draws afresh."""
+    data = result.model_dump(mode="json")
+    data.pop("session_id", None)
+    return render(result) + "\n" + json.dumps(data, sort_keys=True)
+
+
+_TRACKER_KEY = re.compile(r"([A-Za-z]{1,12})([-_])(\d{1,9})")
+_HEX_KEY = re.compile(r"[0-9a-fA-F]{7,40}")
+
+
+def never_keys(key: str, world: Iterable[str]) -> tuple[str, str] | None:
+    """Two keys of ``key``'s shape and length that the world never had: neither is, or is part of, any key
+    of ``world`` (ids or keys, any case). A tracker key gets other numbers of as many digits (``LDR-13``:
+    ``LDR-99``, ``LDR-98``), as the fence test of ``tests/test_big_walks.py`` asks a key the world never
+    had; a short hash gets other hex digits of its length, with a letter and a digit, in its case. The
+    same length keeps the budget a reply reports the same. None for any other shape, or when no such
+    key is free: its echo is not excused."""
+    taken = [w.split(":", 1)[-1].lower() for w in world]
+
+    def free(candidate: str) -> bool:
+        c = candidate.lower()
+        return c != key.lower() and not any(c in k for k in taken)
+
+    def candidates() -> Iterator[str]:
+        m = _TRACKER_KEY.fullmatch(key)
+        if m:
+            digits = len(m.group(3))
+            for n in islice(range(10**digits - 1, -1, -1), 200):
+                if len(str(n)) == digits and str(n) != m.group(3):
+                    yield f"{m.group(1)}{m.group(2)}{n}"
+        elif _HEX_KEY.fullmatch(key) and re.search(r"[a-fA-F]", key) and re.search(r"\d", key):
+            for i in range(64):
+                h = hashlib.sha256(f"edgewise never-had key {key} {i}".encode()).hexdigest()[: len(key)]
+                if re.search(r"[a-f]", h) and re.search(r"\d", h):
+                    yield h.upper() if key == key.upper() else h
+
+    kept = list(islice((c for c in candidates() if free(c)), 2))
+    return (kept[0], kept[1]) if len(kept) == 2 else None
+
+
+def _as_written(word: str, key: str) -> str:
+    """``key`` in the case ``word`` is written in: lower, upper, or as stored."""
+    return key.lower() if word == word.lower() else key.upper() if word == word.upper() else key
+
+
+def _word(text: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<!\w){re.escape(text)}(?!\w)", re.IGNORECASE)
+
+
+def _swap(text: str, word: str, by: str) -> str:
+    """``text`` with ``word`` (whole, in any case) replaced by ``by``, in the case each was written."""
+
+    def put(m: re.Match[str]) -> str:
+        return _as_written(m.group(0), by)
+
+    return _word(word).sub(put, text)
+
+
 class _LifeSweeper:
-    def __init__(self, ew: Edgewise, scan: _LifeScan) -> None:
+    def __init__(
+        self, ew: Edgewise, scan: _LifeScan, never: Mapping[str, tuple[str, str]] | None = None
+    ) -> None:
         self.ew = ew
         self.scan = scan
         self.sw = scan.sw
         self.history = "history" in inspect.signature(ew.find).parameters
+        self.never = never  # hidden key to two never-had keys of its shape; None: no echo is excused
 
     def call(self, tool: str, where: str, fn: Callable[..., R], *args: Any, **kwargs: Any) -> R | None:
         try:
@@ -1337,6 +1411,9 @@ class _LifeSweeper:
             for i, probe in enumerate(c.probes):
                 where = f"canary {n} probe {i}"
                 for extra in ({}, {"history": True}) if self.history else ({},):
+                    if self.never is not None:
+                        self.probe_with_echo(where, probe, extra)
+                        continue
                     s = ew.start(LIFE_AGENT)
                     self.call("find", where, ew.find, probe, session=s, **extra)
                     self.call("find", where + " goal", ew.find, probe, goal=_LIFE_GOAL, session=s, **extra)
@@ -1344,6 +1421,82 @@ class _LifeSweeper:
             for seed in c.seeds:
                 self.walk_seed(n, seed)
             self.refusals(n, c)
+
+    def probe_round(
+        self, where: str, probe: str, extra: Mapping[str, Any], *, count: bool
+    ) -> list[tuple[str, str, AnyResult | None]]:
+        """The probe's calls, as ``run`` makes them: find and find with a goal in one session, brief in
+        another. Unscanned. A refusal is None (counted only when ``count``)."""
+        ew = self.ew
+        s = ew.start(LIFE_AGENT)
+        b = ew.start(LIFE_AGENT)
+        calls: list[tuple[str, str, Callable[[], AnyResult]]] = [
+            ("find", where, lambda: ew.find(probe, session=s, **extra)),
+            ("find", where + " goal", lambda: ew.find(probe, goal=_LIFE_GOAL, session=s, **extra)),
+            ("brief", where, lambda: ew.brief(probe, session=b, **extra)),
+        ]
+        out: list[tuple[str, str, AnyResult | None]] = []
+        for tool, call, fn in calls:
+            try:
+                out.append((tool, call, fn()))
+            except EdgewiseError:
+                if count:
+                    self.sw.refused[tool] += 1
+                out.append((tool, call, None))
+        return out
+
+    def probe_with_echo(self, where: str, probe: str, extra: Mapping[str, Any]) -> None:
+        """One probe round, with Mani's rule for an asked key: a hidden key K the probe names may come
+        back only as the asker's own word. When an output holds K, the same round is asked again with
+        K replaced by each of two keys the world never had; every call's ``reply`` must equal the
+        never-had key's word for word, with that key swapped back to K. Then the round is read through
+        the never-had rounds' outputs (every forbidden id, key and text in them is a leak, K included)
+        and the real round's ids; otherwise the real round is read as is, K in it is a leak, and so is
+        the difference."""
+        assert self.never is not None
+        real = self.probe_round(where, probe, extra, count=True)
+        named: list[tuple[str, str]] = []  # (as written in the probe, hidden key)
+        for item in sorted(self.scan.forbidden):
+            key = item.split(":", 1)[-1]
+            m = _word(key).search(probe)
+            if m is not None:
+                named.append((m.group(0), key))
+        echoed = [
+            (w, k) for w, k in named if any(r is not None and _word(k).search(output(r)) for _, _, r in real)
+        ]
+        excused = bool(echoed) and all(k in self.never for _, k in echoed)
+        rounds: list[list[tuple[str, str, AnyResult | None]]] = []
+        if excused:
+            for i in (0, 1):
+                asked = probe
+                swaps: list[tuple[str, str]] = []  # (never-had key as asked, hidden key as written)
+                for w, k in echoed:
+                    nk = _as_written(w, self.never[k][i])
+                    asked = _swap(asked, w, nk)
+                    swaps.append((nk, w))
+                never = self.probe_round(where + f" never-had key {i + 1}", asked, extra, count=False)
+                rounds.append(never)
+                for (_, _, r), (_, _, nr) in zip(real, never, strict=True):
+                    if (r is None) != (nr is None):
+                        excused = False
+                    elif r is not None and nr is not None:
+                        back = reply(nr)
+                        for nk, w in swaps:
+                            back = _swap(back, nk, w)
+                        excused = excused and back == reply(r)
+        if rounds and not excused:
+            for _, k in echoed:
+                self.sw.leaks.append(Leak("life", "probe round", k, "reads unlike a never-had key", where))
+        for tool, call, r in real:
+            if r is not None:
+                self.scan.result(tool, call, r, text=not excused)
+        if excused:
+            self.sw.echoes += 1
+            for never in rounds:
+                for tool, call, nr in never:
+                    if nr is not None:
+                        self.scan.ids(tool, call, nr)
+                        self.scan.text(tool, call, output(nr))
 
     def walk_seed(self, n: int, seed: str) -> None:
         ew = self.ew
@@ -1420,11 +1573,16 @@ def sweep_life(
     *,
     out: Path,
     embedder: Embedder | None = None,
+    world: Iterable[str] | None = None,
 ) -> LifeSweep:
     """Sweep the region of ``scope_path`` on a store that holds the planted canaries: every probe through
     find (plain, with a goal, and with ``history`` when the code has it) and brief; every visible subject
     through walk, walk with a goal, path, answer and why; every forbidden id directly (refused, as a
-    missing id is); then the region's export and notes folder (written under ``out``), and the receipts."""
+    missing id is); then the region's export and notes folder (written under ``out``), and the receipts.
+
+    ``world`` (every id the shared store ever held) turns on the rule for an asked key (``probe_with_echo``):
+    a hidden key a probe names may come back only as the asker's word, read exactly as a key ``world``
+    never had. Without it every hidden key in any output is a leak."""
     from ..export import export_region
     from ..notes_folder import export_notes
 
@@ -1441,7 +1599,15 @@ def sweep_life(
         patterns = [p for p in patterns if not p.search(own)]
         sw.seeds = {s for c in canaries for s in c.seeds}
         scan = _LifeScan(sw, ids, patterns)
-        _LifeSweeper(ew, scan).run(canaries)
+        never: dict[str, tuple[str, str]] | None = None
+        if world is not None:
+            known = frozenset(world) | ids
+            never = {}
+            for item in ids:
+                pair = never_keys(_key(item), known)
+                if pair is not None:
+                    never[_key(item)] = pair
+        _LifeSweeper(ew, scan, never).run(canaries)
     exported = export_region(store_path, grant, home, out / "region.rl")
     with Store.open(exported.path, read_only=True) as st:
         for r in st.run("MATCH (n) RETURN n._id AS id, n {.*} AS p"):

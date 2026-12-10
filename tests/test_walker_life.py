@@ -133,6 +133,13 @@ def text_of(result: Any) -> str:
     return f"{render(result)}\n{result.model_dump_json()}"
 
 
+def reply_of(result: Any) -> str:
+    """The reply an agent reads, then the result as JSON without its session id, which each call draws."""
+    data = result.model_dump(mode="json")
+    data.pop("session_id", None)
+    return f"{render(result)}\n{json.dumps(data, sort_keys=True)}"
+
+
 # The empty view: today's code path, byte for byte (spec 14) -------------------------------------------------
 
 
@@ -394,7 +401,11 @@ def test_a_fenced_item_reads_exactly_as_a_missing_one(atlas: Atlas) -> None:
         cite_fenced = _refusal(partial(ew.answer, "x", ["Ticket:ATL-2"], session=ew.start()), "Ticket:ATL-2")
         assert cite_fenced == cite_missing
         brief = ew.brief("What blocks ATL-1? ATL-2", keys=["ATL-2"], session=ew.start())
-        assert "ATL-2" not in text_of(brief)
+        for never in ("ATL-9", "ATL-8"):  # keys this world never had, as long as ATL-2
+            other = ew.brief(f"What blocks ATL-1? {never}", keys=[never], session=ew.start())
+            # The asker's own word may come back, and only word for word as a key that never existed does.
+            assert reply_of(brief) == reply_of(other).replace(never, "ATL-2")
+            assert "ATL-2" not in text_of(other)
     for tool in ("find", "walk", "brief"):
         for r in receipts(atlas.home, tool):
             # A refusal echoes the id the caller sent, word for word as it does a missing one; nothing else
