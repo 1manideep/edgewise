@@ -1739,7 +1739,7 @@ const SCREENS = {
     ];
     main.innerHTML = head('Settings and connections', 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
       <div class="cols-2">${links.map((l) => `<div class="card">
-        <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="nav-live"><i></i>Answering</span></div>
+        <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="muted" style="font-size:12.5px;text-align:right">While <code>edgewise demo</code> runs</span></div>
         <p>${esc(l.what)}</p>
         <div class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}</div>
         <div class="hero-actions"><button class="btn btn-small" type="button" data-copy="claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}">Copy the command</button><span class="chip ${l.cls}">${esc(l.url.replace('http://127.0.0.1:7470', ''))}</span></div>
