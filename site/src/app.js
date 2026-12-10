@@ -1,8 +1,8 @@
 {
 'use strict';
 
-// The video on How it works (#how). Empty: "Video coming soon". A YouTube or Loom link, or a link to an
-// .mp4 (or .webm, .m4v, .mov) file, puts the video there instead.
+// The video on How it works (#how). Empty: nothing is shown there. A YouTube or Loom link, or a link to an
+// .mp4 (or .webm, .m4v, .mov) file, shows the video.
 const VIDEO_URL = '';
 
 /* ==================================================================================================
@@ -1287,7 +1287,10 @@ const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'claude-code', whyAgent: 'claud
 let screenCanvas = null;   // the current screen's plan, stopped when the screen changes
 
 const agentName = (id) => AGENTS.find((a) => a.id === id)?.name || id;
-const agentOptions = (ids, sel) => ids.map((id) => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(agentName(id))}${AGENTS.find((a) => a.id === id).role ? ', ' + esc(AGENTS.find((a) => a.id === id).role) : ''}</option>`).join('');
+// The role shown beside an agent's name, unless the name already starts with it: a name that says its role
+// needs no second word for it.
+const roleBeside = (a) => (a && a.role && !String(a.name || '').toLowerCase().startsWith(String(a.role).toLowerCase()) ? a.role : '');
+const agentOptions = (ids, sel) => ids.map((id) => { const r = roleBeside(AGENTS.find((a) => a.id === id)); return `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(agentName(id))}${r ? ', ' + esc(r) : ''}</option>`; }).join('');
 const PICKS = ['Ticket:QRY-49', 'Ticket:QRY-112', 'Ticket:TLY-7', 'Ticket:LDR-13', 'Decision:D-527', 'Project:HLP', 'Project:LDR'];
 const head = (title, lede, tools = '') => `<header class="screen-head"><div><h1 class="h1">${title}</h1><p class="lede">${lede}</p></div>${tools ? `<div class="screen-tools">${tools}</div>` : ''}</header>`;
 
@@ -1355,7 +1358,7 @@ const SCREENS = {
       const n = regionSize(a.id);
       b.setAttribute('style', '');
       b.className = 'agent-row';
-      b.innerHTML = `<span class="agent-name"><b>${esc(a.name)}</b><span>${esc(a.role)}${a.link ? ', <code>' + esc(a.link) + '</code>' : ''}</span></span>
+      b.innerHTML = `<span class="agent-name"><b>${esc(a.name)}</b>${roleBeside(a) || a.link ? `<span>${[esc(roleBeside(a)), a.link ? '<code>' + esc(a.link) + '</code>' : ''].filter(Boolean).join(', ')}</span>` : ''}</span>
         <span class="bar${a.id === 'open' ? ' is-open' : ''}"><i style="width:${pct(n, world.nodes.length)}%"></i></span>
         <span class="r">${fmt(n)}</span>`;
       b.style.cssText = 'background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;width:100%;color:inherit;font:inherit;border-radius:0';
@@ -1393,7 +1396,7 @@ const SCREENS = {
           </div>
           <div>${rows.map(({ a, yes, path }) => `
             <div class="sight ${yes ? 'yes' : 'no'}">${icon(yes ? 'yes' : 'no')}
-              <div class="sight-body"><div><strong>${esc(a.name)}</strong> <span class="muted">${esc(a.role)}</span></div>
+              <div class="sight-body"><div><strong>${esc(a.name)}</strong> <span class="muted">${esc(roleBeside(a))}</span></div>
               ${yes ? (a.scope ? (path ? pathHtml(path, { target: id }) : '<span class="muted">In its region.</span>') : '<span class="muted">The open link reads the whole store.</span>')
                     : `<span class="muted">Outside its region. <a href="#app/why" data-why="${a.id}">Why not</a></span>`}</div>
             </div>`).join('')}</div>
@@ -1562,7 +1565,7 @@ const SCREENS = {
       const a = AGENTS.find((x) => x.id === id);
       return `<div class="card" style="max-width:300px;width:100%">
         <div class="grant-head"><h3 class="h2" style="font-size:28px">${esc(a.name)}</h3><span class="chip chip-scoped">${fmt(regionSize(id))} items</span></div>
-        <p class="muted" style="font-size:14px">${esc(a.role)}${a.reports ? ', reports to ' + esc(agentName(a.reports)) : ''}</p>
+        ${a.reports || roleBeside(a) ? `<p class="muted" style="font-size:14px">${a.reports ? (roleBeside(a) ? esc(roleBeside(a)) + ', reports to ' : 'Reports to ') + esc(agentName(a.reports)) : esc(roleBeside(a))}</p>` : ''}
         <div class="links-list">${a.tools.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
         <p class="faint" style="font-size:13px">Grant active, expires ${esc(a.expires)}</p></div>`;
     };
@@ -1620,7 +1623,7 @@ const SCREENS = {
       <div class="cols-3 rat-grid">${RATCHET.map((r) => {
         const same = r.now === r.next;
         return `<article class="card rat" data-role="${r.role}">
-          <div class="grant-head"><h2 class="h2">${esc(agentName(r.role))}</h2><span class="muted" style="font-size:13.5px">${esc(AGENTS.find((a) => a.id === r.role).role)}</span></div>
+          <div class="grant-head"><h2 class="h2">${esc(agentName(r.role))}</h2><span class="muted" style="font-size:13.5px">${esc(roleBeside(AGENTS.find((a) => a.id === r.role)))}</span></div>
           <div class="rat-bars">
             <div class="rat-bar"><span class="muted">Now</span><div class="bar is-open"><i style="width:${pct(r.now, 1055)}%"></i></div><span class="r">${fmt(r.now)}</span></div>
             <div class="rat-bar"><span class="muted">Narrower</span><div class="bar"><i style="width:${pct(r.next, 1055)}%"></i></div><span class="r">${fmt(r.next)}</span></div>
@@ -1749,9 +1752,9 @@ const SCREENS = {
       <div class="section cols-side">
         <div><h2 class="h2">Grants</h2>${SCROLL_HINT}<div class="scroll"><table class="table" style="margin-top:12px">
           <thead><tr><th>Agent</th><th>Scope</th><th class="r">Region</th><th>Grant</th><th>Expires</th></tr></thead>
-          <tbody>${AGENTS.filter((a) => a.expires).map((a) => `<tr><td><strong>${a.name}</strong></td><td><code>scopes/v2/${a.id}.toml</code></td><td class="r">${fmt(regionSize(a.id))}</td><td style="color:var(--good)">active</td><td class="num">${a.expires}</td></tr>`).join('')}</tbody>
+          <tbody>${AGENTS.filter((a) => a.expires).map((a) => `<tr><td><strong>${a.name}</strong></td><td><code>scopes/v2/${a.id}.toml</code></td><td class="r">${fmt(regionSize(a.id))}</td><td style="color:var(--good)">active</td><td class="num" style="white-space:nowrap">${a.expires}</td></tr>`).join('')}</tbody>
         </table></div></div>
-        <div class="card card-flat"><h3 class="h3">The store</h3><dl class="facts"><dt>File</dt><dd><code>data/demo-v2.rl</code></dd><dt>Id</dt><dd><code>world-v2-seed-7-scale-1</code></dd><dt>Items</dt><dd>${fmt(world.nodes.length)}</dd><dt>Links</dt><dd>${fmt(world.edgeCount)}</dd><dt>Server</dt><dd><code>edgewise demo</code> on port 7470</dd></dl></div>
+        <div class="card card-flat"><h3 class="h3">The store</h3><dl class="facts facts-pairs"><dt>File</dt><dd><code>data/demo-v2.rl</code></dd><dt>Id</dt><dd><code>world-v2-seed-7-scale-1</code></dd><dt>Items</dt><dd>${fmt(world.nodes.length)}</dd><dt>Links</dt><dd>${fmt(world.edgeCount)}</dd><dt>Server</dt><dd><code>edgewise demo</code> on port 7470</dd></dl></div>
       </div>
       <div class="section"><h2 class="h2">Settings</h2><p class="muted">From <code>edgewise settings show</code>. The later layer wins; a value that widens what an agent gets needs a seal.</p>
         ${SCROLL_HINT}<div class="scroll"><table class="table"><thead><tr><th>Key</th><th>Value</th><th>Set by</th></tr></thead>
@@ -3036,7 +3039,7 @@ document.addEventListener('click', (e) => {
    ================================================================================================== */
 
 // The video: a YouTube or Loom link becomes their player, a video file a <video>; anything else, or
-// nothing, keeps "Video coming soon".
+// nothing, leaves the figure hidden.
 function videoHtml(url) {
   const u = String(url || '').trim();
   if (!u) return '';
@@ -3051,7 +3054,9 @@ function videoHtml(url) {
 function buildVideo() {
   const html = videoHtml(VIDEO_URL);
   if (!html) return;
-  $('#read-video').innerHTML = html;
+  const v = $('#read-video');
+  v.innerHTML = html;
+  v.hidden = false;
 }
 
 // The field stars: two seeded tiles, 1031 and 677 px, drawn once per pixel density and laid over each
@@ -3642,7 +3647,7 @@ function crewRowBoot() {
 }
 function crewRowBuild() {
   const all = crewAgentList(), rest = all.filter((a) => !CREW_ROW.row.includes(a.id));
-  const name = (a) => `<span class="ct-n">${esc(a.name)}</span><span class="ct-r">${esc(a.role)}</span>`;
+  const name = (a) => `<span class="ct-n">${esc(a.name)}</span>${roleBeside(a) ? `<span class="ct-r">${esc(roleBeside(a))}</span>` : ''}`;
   $('#crew-agents').innerHTML = `
     <div class="crew-tabs" role="tablist" aria-label="Agent"><i class="crew-ink" aria-hidden="true"></i>${CREW_ROW.row.map((id) => all.find((a) => a.id === id)).map((a) =>
       `<button class="crew-tab" type="button" role="tab" id="crew-tab-${a.id}" data-agent="${a.id}" aria-controls="crew-body">${name(a)}</button>`).join('')}</div>${rest.length ? `
@@ -4108,6 +4113,10 @@ const RUNNER = /* __RUNNER_URL__ */ '';
 const LIVE_API = /* __LIVE_URL__ */ '';
 const LIVE = { cur: null, view: null, solo: false, card: null, built: null, runs: new Map(), raf: 0, keys: null };
 const liveOn = () => !!RUNNER;
+// A live model run spends the runner's own model allowance, so it starts only from a Run it live click: the
+// questions clicked, by key. Compare and Same question without Edgewise go live only for one of these.
+const LIVE_OK = new Set();
+const liveMay = (q) => liveOn() && LIVE_OK.has(liveKey(q));
 const liveKey = (q) => String(q).replace(/\s+/g, ' ').trim().toLowerCase();
 
 // Why there is no live run, in plain words: from the status, or from a refusal's or an error event's code.
@@ -4274,7 +4283,7 @@ function cmpExample() {
 
 // Compare opens, or a question is asked while it is open: run it live, or say why not and play the example.
 function liveCompare(q) {
-  if (!liveOn() || !SKY.built) return false;
+  if (!liveMay(q) || !SKY.built) return false;
   const run = liveGet(q);
   if (!run.subs.some((h) => h.compare)) {
     liveSub(run, {
@@ -4586,8 +4595,21 @@ function livePanes(run, S) {
   diff.classList.toggle('on', both);
 }
 
-// A typed question that matches no recorded run, with the runner open: it runs live in Compare, and the
-// chat says so, then gives Claude's answer with Edgewise when that side is done.
+// The one way a live model run starts: this button under an answer, clicked.
+const liveGoHtml = (q) => `<p class="lb-hint lb-go">A live model run asks Claude this question twice, with this brief and without it, side by side in Compare.</p>
+    <p class="msg-next live-go"><button class="btn btn-small" type="button" data-live="${esc(q)}">Run it live</button></p>`;
+function liveGo(b) {
+  const li = b.closest('li'), q = b.dataset.live;
+  if (!liveOn() || !li || !q) return;
+  LIVE_OK.add(liveKey(q));
+  const go = b.closest('.live-go'), hint = li.querySelector('.lb-go');
+  if (hint) hint.remove();
+  if (go) go.innerHTML = '<span class="msg-wait"><i><b></b></i>Asking the live runner</span>';
+  liveTyped(q, li, li.classList.contains('msg-brief'));
+}
+
+// A typed question that matches no recorded run, once Run it live is clicked: it runs live in Compare, and
+// the chat says so, then gives Claude's answer with Edgewise when that side is done.
 // quiet: the live brief is already in the chat. The runner is asked without leaving the page; only a run it
 // takes adds anything (Claude's live answer, under the brief), and a runner that is asleep adds nothing.
 function liveTyped(text, li, quiet) {
@@ -4599,6 +4621,8 @@ function liveTyped(text, li, quiet) {
   const hooks = quiet ? {
     start: (r) => {
       if (!li.isConnected || li.querySelector('.live-answer')) return;
+      const go = li.querySelector('.live-go');
+      if (go) go.remove();
       li.insertAdjacentHTML('beforeend', `<div class="live-answer lb-model">
         <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>Live model run</b> on <code>${esc(r.model)}</code>: the model runner is awake, so Claude is answering with this brief, and without it, in Compare.</span></p>
         <div class="live-say"></div></div>`);
@@ -4608,7 +4632,10 @@ function liveTyped(text, li, quiet) {
       const box = key === 'scoped' && li.querySelector('.live-say');
       if (box) box.innerHTML = `${askWho('Claude', ', live model run with the edgewise-scoped brief')}<div class="msg-body"><p>${richText(r.sides.scoped.done.data.answer)}</p></div>`;
     },
-    fail: () => {},
+    fail: (_r, why) => {
+      const go = li.querySelector('.live-go');
+      if (go) go.innerHTML = `<span class="faint">No live run just now: ${esc(why.charAt(0).toLowerCase() + why.slice(1))}</span>`;
+    },
   } : {
     start: () => {
       if (CHAT.pending === li) CHAT.pending = null;
@@ -4640,7 +4667,7 @@ function liveTyped(text, li, quiet) {
 // "Same question without Edgewise", live: the open side's steps in the chat as they arrive, its counters
 // over the map, and the map lit by what its calls handed over. Not open, or stopped: the example run.
 function liveWithout(id) {
-  if (!liveOn() || !SKY.built) return false;
+  if (!liveMay(CMP.data.question) || !SKY.built) return false;
   const q = CMP.data.question;
   clearTimeout(CHAT.timer);
   writeSettle();
@@ -4948,7 +4975,7 @@ function askMissing(text) {
       <p>Ask it from Claude Code, with Edgewise running on your machine:</p>
     </div>
     <div class="code-copy msg-code"><div class="code">${esc(cmd).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(cmd)}">Copy</button></div>
-    <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up, about a minute</a></p>
+    <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up, about a minute</a></p>${liveOn() ? liveGoHtml(text).replace(', with this brief and without it,', ', with Edgewise and without it,') : ''}
     <p class="runs-h">Or play a recorded run</p>
     ${askRunsHtml(true)}`;
 }
@@ -4997,7 +5024,7 @@ function askSend(text) {
   if (run) { sugUse(run.id); askSky(text); if (route.compare) liveCompare(text); return; }
   restSky();
   if (briefOn()) { CHAT.kind = 'brief'; briefAsk(text, CHAT.pending); return; }
-  if (liveOn()) { liveTyped(text, CHAT.pending); return; }
+  if (liveMay(text)) { liveTyped(text, CHAT.pending); return; }
   CHAT.timer = setTimeout(askSettle, reduced() ? 0 : 700);
 }
 
@@ -5023,14 +5050,16 @@ function askBuild() {
   empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the map shows where they came from.';
   empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded model runs, ready to play</p>${askRunsHtml(false)}`);
   $('.chat-note').textContent = briefOn()
-    ? `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer${liveOn() ? ', and a live model answer is added when the model runner is awake' : ''}.`
+    ? `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer.${liveOn() ? ' A live model run starts only when you press Run it live.' : ''}`
     : liveOn()
-      ? 'Plays back recorded model runs. Anything else runs live when the model runner is free, or gets the exact command to ask it yourself.'
+      ? 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself, and a live model run when you press Run it live.'
       : 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself.';
   $('#sky-input').placeholder = askPlaceholder();
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-run]');
     if (b) { sendQuestion(askSuggested(b.dataset.run).q); return; }
+    const g = e.target.closest('[data-live]');   // Run it live
+    if (g) { liveGo(g); return; }
     const k = e.target.closest('[data-ask]');   // a closest match's key, or Ask again
     if (k) sendQuestion(k.dataset.ask);
   });
@@ -5121,7 +5150,7 @@ function briefDone(ask) {
     askScroll(li.previousElementSibling);
   }
   briefCheck(ask);
-  if (BRF.cur === ask && liveOn()) liveTyped(ask.q, li, true);   // the model runner, when it is awake
+  if (liveOn()) li.insertAdjacentHTML('beforeend', liveGoHtml(ask.q));   // a live model run only on a click
 }
 function briefFail(ask, r) {
   const li = ask.li;
