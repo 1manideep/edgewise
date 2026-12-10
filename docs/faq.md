@@ -8,7 +8,7 @@ For a crew on shared data, copies go stale, a file cut by project cannot hide pa
 
 ### Why not Relate's own MCP server with `--read-only`?
 
-Read-only and safe mode stop writes and unbounded `MATCH`es, but the server has one view for every client. A view per agent is an open request, [relate#860](https://github.com/relatedb/relate/issues/860). Edgewise is that per-agent view, built from Relate's own parts: each agent's region is computed in Cypher and kept in the same `.rl` file, every read is joined to it, and the agent gets a brief instead of raw rows. The bench gives Relate's server the same instructions as every other way in ([how it was set up](results.md#bench-v2-counted-on-the-test-set-dec-3)).
+Read-only mode stops writes, and safe mode refuses a `MATCH` read with no `LIMIT` and no aggregate ([what it refuses](relate-read-views-proposal.md)), but the server has one view for every client. A view per agent is an open request, [relate#860](https://github.com/relatedb/relate/issues/860). Edgewise is that per-agent view, built from Relate's own parts: each agent's region is computed in Cypher and kept in the same `.rl` file, every read is joined to it, and the agent gets a brief instead of raw rows. The bench gives Relate's server the same instructions as every other way in ([how it was set up](results.md#bench-v2-counted-on-the-test-set-dec-3)).
 
 ### Is a per-project key enough?
 

@@ -109,7 +109,7 @@ claude mcp add edgewise-open-stdio -- "$(which edgewise)" serve --home "$PWD/.ed
 
 ## The brief with the prompt: the Claude Code hook
 
-The fewest tokens: a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. This is arm P of the bench. With `edgewise demo` running, or after it has run once so that `data/demo-v2.rl` exists, issue a grant that allows `brief`, and try the hook by hand, from the same folder in a second terminal:
+The fewest tokens: a Claude Code `UserPromptSubmit` hook asks Edgewise for the brief of each prompt and, when the prompt names an item of the region, adds it as context before the model starts, so a question about the graph is answered in one turn with no tools. This is arm P of the bench. With `edgewise demo` running, or after it has run once so that `data/demo-v2.rl` exists, issue a grant that allows `brief`, and try the hook by hand, from the same folder in a second terminal:
 
 ```bash
 edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d

@@ -214,7 +214,7 @@ claude -p "Using edgewise-open, which tickets is QRY-49 blocked by?" --allowedTo
 
 Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open link adds LDR-13. Each walk shows live on the demo's Walks screen (http://127.0.0.1:7470).
 
-Or in one command, from the same folder: `edgewise install claude-code` adds both links and the hook that hands Claude Code the brief with each prompt; `edgewise install claude-code --remove` takes them out. Stdio, the hook by hand, your own data and the browser explorer: [docs/setup.md](docs/setup.md).
+Or in one command, from the same folder: `edgewise install claude-code` adds both links and the hook that hands Claude Code the brief whenever a prompt names an item of the region; `edgewise install claude-code --remove` takes them out. Stdio, the hook by hand, your own data and the browser explorer: [docs/setup.md](docs/setup.md).
 
 ### 4. The bench, with your own key
 
@@ -335,7 +335,7 @@ In the example's run, one role's grant has no `walk`, so the check refused that 
 
 Questions, search terms and answers are never stored; a receipt carries a keyed hash of its question. `edgewise audit verify` replays the chain and checks the graph against it.
 
-**3. Granted against used.** Every receipt names what came back, so `edgewise ratchet` sets an agent's grant against what it used and proposes the narrowest grant that still covers it; `edgewise crew drift` does the same for the whole crew in one Cypher statement. `edgewise crew import` reads a CrewAI crew or a LangGraph mapping into the same graph and issues each role's grant from it. Every command, its Cypher and its output: [docs/crew-org-chart.md](docs/crew-org-chart.md).
+**3. Granted against used.** Every receipt names what came back, so `edgewise ratchet` sets an agent's grant against what it used and proposes the narrowest grant that still covers it; `edgewise crew drift` sets granted against used for the whole crew in one Cypher statement, and prints the narrower grant the ratchet would propose for each role. `edgewise crew import` reads a CrewAI crew or a LangGraph mapping into the same graph and issues each role's grant from it. Every command, its Cypher and its output: [docs/crew-org-chart.md](docs/crew-org-chart.md).
 
 ## Honest limits
 
