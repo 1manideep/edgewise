@@ -39,7 +39,7 @@ process:
 ```
 
 Slow tier, at commit 071c8cf, with the list as it was then (1,443 tests), in four pytest processes started
-together, each with a quarter of the test files. The first fast-tier run above ran beside them:
+together, each with a quarter of the test files. The first two fast-tier runs above ran beside them:
 
 | Process | Test files | Passed | Failed | Time |
 |---|---:|---:|---:|---:|
