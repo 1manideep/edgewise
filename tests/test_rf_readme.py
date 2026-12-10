@@ -76,9 +76,15 @@ def _num(text: str) -> int:
     return int(text.replace(",", ""))
 
 
+# The generated top table names an arm by letter ("P. Brief in prompt (hook)") or, with report_v2's plain
+# labels, in words ("Edgewise brief in the prompt (hook)"); either finds the same row.
+TOP_PLAIN = {"P": "Edgewise brief in the prompt (hook)", "R": "Relate's own MCP server"}
+
+
 def _top_row(arm: str) -> list[str]:
     """One arm's cells in the generated headline table, bold marks dropped."""
-    row = next(line for line in TOP.splitlines() if re.match(rf"\| (\*\*)?{arm}\. ", line))
+    label = rf"(?:{arm}\. |{re.escape(TOP_PLAIN[arm])})"
+    row = next(line for line in TOP.splitlines() if re.match(rf"\| (\*\*)?{label}", line))
     return [cell.strip().strip("*").strip() for cell in row.strip("|").split("|")]
 
 
