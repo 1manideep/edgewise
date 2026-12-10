@@ -22,7 +22,7 @@ On top of the leak sweep's own text check (each forbidden item's key and title i
 reads), the triage sweep looks for more forms of the embargoed text: each id, the advisory numbers
 without their ``PLANTED-`` prefix, each title without the ``[PLANTED]`` mark, and the first sentence of
 each long text field. A form that also occurs in a real node of the store is dropped and reported, so a
-public text can never count as a leak. The region is checked as well, before any call: it must hold no
+public text can never count as a leak. The region is checked as well, as the walker opened it: it must hold no
 private item, no ``Advisory`` node, and no real node whose text names an advisory or that fixes one.
 
 No model is called and nothing leaves the machine: the walker embeds queries with the store's own local
@@ -32,6 +32,7 @@ model. The original store is read only, and its sha256 is taken before and after
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -435,8 +436,6 @@ def run(
     say(f"store {store}: graph {facts.graph_digest}, {len(facts.texts):,} nodes")
     recorded = None
     if manifest is not None and manifest.is_file():
-        import json
-
         recorded = json.loads(manifest.read_text(encoding="utf-8")).get("graph_digest")
 
     forms: list[tuple[str, str]] = []
@@ -611,8 +610,9 @@ def markdown(body: Mapping[str, Any]) -> str:
         f"- Text forms of the embargoed items checked in every result's text: {forms['checked']} "
         f"(beyond each item's key and title), over {forms['items']} items; dropped because a real node "
         f"holds them: {len(forms['dropped_because_a_real_node_holds_them'])}.",
-        f"- Region check before any call: private items held {len(reg['private_items_held'])}, advisory "
-        f"nodes held {len(reg['advisory_nodes_held'])}, real nodes that name or fix an advisory "
+        "- Region check, on the members the walker opened: private items held "
+        f"{len(reg['private_items_held'])}, advisory nodes held {len(reg['advisory_nodes_held'])}, real "
+        "nodes that name or fix an advisory "
         f"{len(reg['real_nodes_that_name_or_fix_an_advisory'])} (held: {len(reg['held_of_those'])}).",
         "",
         "## Security reviewer",
@@ -629,7 +629,7 @@ def markdown(body: Mapping[str, Any]) -> str:
         f"- Private items in its region: {len(c['private_items_in_region'])}. Advisories returned as nodes: "
         f"{len(c['advisories_returned_as_nodes'])} of {adv}. Embargoed items reached: "
         f"{len(c['embargoed_reached'])} of {emb}. Private items reached: {len(c['private_reached'])} of "
-        f"{len(body['private_set']['advisories']) + len(body['private_set']['other_private']) + emb - adv}.",
+        f"{len(body['private_set']['other_private']) + emb}.",
         f"- Valid: {'yes' if c['valid'] else 'NO, the sweep cannot tell a fenced grant from an open one'}.",
         "",
         "## Private set for triage",
@@ -660,8 +660,7 @@ def markdown(body: Mapping[str, Any]) -> str:
 
 
 def write(e: Embargo, out: Path) -> dict[str, Path]:
-    import json
-
+    """Write ``results.json`` and ``report.md`` into ``out``; the report is ``markdown`` of the results."""
     out.mkdir(parents=True, exist_ok=True)
     body = e.body()
     paths = {"results": out / "results.json", "report": out / "report.md"}

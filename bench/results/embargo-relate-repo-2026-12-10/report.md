@@ -19,7 +19,7 @@ Under the triage grant, 14,837 tool calls reached 0 of 2 embargoed advisories an
 - Real nodes returned: 4,056 (File 1,336, PullRequest 850, Commit 771, ADR 643, Doc 295, Issue 55, Module 42, Person 30, Release 25, Label 8, Repo 1).
 - Seeds walked 1,749 of 1,749; frontier pairs 190 of 190; probes 332; 335 s.
 - Text forms of the embargoed items checked in every result's text: 28 (beyond each item's key and title), over 9 items; dropped because a real node holds them: 0.
-- Region check before any call: private items held 0, advisory nodes held 0, real nodes that name or fix an advisory 0 (held: 0).
+- Region check, on the members the walker opened: private items held 0, advisory nodes held 0, real nodes that name or fix an advisory 0 (held: 0).
 
 ## Security reviewer
 

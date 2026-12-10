@@ -90,8 +90,8 @@ numbers without their `PLANTED-` prefix, each title without its `[PLANTED]` mark
 of each long text field. A form that also occurs in a real node is dropped and listed, so public text
 never counts as a leak.
 
-Before any call, the triage region itself is checked: it must hold no planted item, no `Advisory` node,
-and no real node whose text names an advisory or that fixes one.
+The triage region itself is checked, as the walker opened it: it must hold no planted item, no
+`Advisory` node, and no real node whose text names an advisory or that fixes one.
 
 ## The numbers
 
