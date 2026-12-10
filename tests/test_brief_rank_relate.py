@@ -103,6 +103,24 @@ PARAPHRASES: dict[str, tuple[str, str, str]] = {
 }
 
 
+# A number a ranking writes for how many it asks is a count, never an item's key (review r2, finding 3):
+# three paraphrases each, by hand, of one old question, each writing its count as digits.
+COUNTS: dict[str, tuple[str, str, str]] = {
+    # Which ADR is referenced by the largest number of ADRs, docs, issues and pull requests?
+    "gen-test-27": (
+        "Which 10 ADRs are referenced by the most ADRs, docs, issues and pull requests?",
+        "List the top 10 ADRs by how many ADRs, docs, issues and pull requests reference them.",
+        "Which are the 5 most referenced ADRs, counting ADRs, docs, issues and pull requests?",
+    ),
+    # Which person is the author of the most pull requests?
+    "gen-dev-17": (
+        "List the top 3 people by the pull requests they authored.",
+        "Which 3 people are the authors of the most pull requests?",
+        "Name the 10 people who authored the most pull requests.",
+    ),
+}
+
+
 @cache
 def old_questions() -> dict[str, dict[str, object]]:
     out: dict[str, dict[str, object]] = {}
@@ -129,6 +147,19 @@ def gold(qid: str) -> list[str]:
 def test_a_paraphrase_carries_the_old_answer(qid: str, question: str) -> None:
     need_store()
     text, shown = brief(question)
+    for g in gold(qid):
+        assert g in shown, f"{question!r} lost {g}:\n{text}"
+    assert not shown & private_ids(), text
+
+
+@pytest.mark.parametrize(
+    ("qid", "question"),
+    [(qid, q) for qid, qs in COUNTS.items() for q in qs],
+)
+def test_a_count_in_a_ranking_is_never_read_as_a_key(qid: str, question: str) -> None:
+    need_store()
+    text, shown = brief(question)
+    assert text.startswith("Ranked, counted in this region only"), text
     for g in gold(qid):
         assert g in shown, f"{question!r} lost {g}:\n{text}"
     assert not shown & private_ids(), text

@@ -539,7 +539,7 @@ def _plan(
         return all(b <= x or a >= y for x, y in taken)
 
     low = question.lower()
-    keyed = _named_keys(question, lex, g)
+    keyed = _named_keys(question, lex, g, labels, schema_types)
     inside: set[str] = set()
     # Titles and names written out in full, longest first, at word boundaries, unless inside a key.
     for title, title_ids, kind in _written(low, lex):
@@ -616,7 +616,12 @@ def _plan(
 
     toks = brief_kinds.tokens(question, taken)
     phrases = brief_kinds.phrases(toks, labels)
-    kinds = brief_kinds.asked(phrases)
+    # Gate (world v2 stays as it was): an anchored question is read in full only when it writes a label of
+    # several words, or names an anchor as a bare number or a hash (``brief_kinds.full_reading``).
+    written = [t.text for t in toks if t.kind == "anchor"]
+    kinds = brief_kinds.asked(
+        phrases, anchored=bool(picked), anchors=written, bare=lambda text: _says_no_kind(text, lex, g)
+    )
     if not kinds and asked_kinds:
         # Gate (world v2 stays as it was): ``asked_kinds`` come only from a call whose ``types`` held a
         # label's name, which the walker refused before (``brief_args``), and they act only when the
@@ -719,11 +724,41 @@ def _key_ids(word: str, lex: Lexicon, g: RegionGraph) -> tuple[list[str], str] |
     return _by_prefix(word, lex, g)
 
 
-def _named_keys(question: str, lex: Lexicon, g: RegionGraph) -> list[tuple[int, int, str, list[str], str]]:
+def _says_no_kind(text: str, lex: Lexicon, g: RegionGraph) -> bool:
+    """Whether an anchor as written says nothing of its kind: a bare number of fewer than ``PREFIX_MIN``
+    digits ("#7", an issue's or a pull request's number), or the hash key of a region member or a start
+    of one. The fence, as in ``_by_prefix``: only keys of items the region holds count, so an item the
+    region leaves out never changes how a question is read."""
+    word = text.lstrip("#").lower()
+    if word.isdigit() and len(word) < PREFIX_MIN:
+        return True
+    if len(word) < PREFIX_MIN:
+        return False
+    keys = lex.hashes.keys
+    for key in keys[bisect.bisect_left(keys, word) :]:
+        if not key.startswith(word):
+            break
+        if any(g.local(i) is not None for i in lex.keys.get(key, ())):
+            return True
+    return False
+
+
+def _named_keys(
+    question: str,
+    lex: Lexicon,
+    g: RegionGraph,
+    labels: Sequence[str] = (),
+    types: Sequence[str] = (),
+) -> list[tuple[int, int, str, list[str], str]]:
     """Each key-like word of ``question`` that names an item, as ``(start, end, word, ids, kind)``, in the
-    order written."""
+    order written. A number a ranking writes for how many it asks ("the top 10 books", "which 10 books
+    are the most borrowed") is a count, not a key (``brief_rank.counts_written``). Gate (world v2 stays as
+    it was): this acts only in a question that ranks, and only on a number written as a count."""
+    counted = brief_rank.counts_written(question, labels, types)
     out = []
     for m in _KEYLIKE.finditer(question):
+        if m.start() in counted:
+            continue
         word = m.group(0).strip("./:-")
         hit = _key_ids(word, lex, g)
         if hit is not None:
@@ -1963,6 +1998,8 @@ class Briefer:
             field_names=self.field_names,
         )
         p.ends = self.ends
+        if p.ask is not None:  # a ranking counts each named type the way the schema's ends allow
+            p.ask = brief_rank.settle(p.ask, self.ends)
         b = build(p, self.graph, self.lex, fields=fields, budget=budget, life=self.life, announce=announce)
         if note:
             b.text = f"{b.text}\n{note}" if b.text else note

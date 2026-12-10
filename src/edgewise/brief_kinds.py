@@ -14,18 +14,26 @@ text, where they were written. On that row:
 - **Lists of kinds.** Label phrases joined by "or", "and", "nor", commas, ``/`` or ``&`` (an article or
   "other" may come between: "issues or other pull requests") are one phrase that asks for every kind in it.
 - **The asked kinds** (``asked``) are the first phrase's, unless that phrase is written right before an
-  anchor ("issue #322", "ticket QRY-49"): such a phrase says what the anchor is, so the first phrase that
+  anchor ("order #7", "invoice INV-12"): such a phrase says what the anchor is, so the first phrase that
   does not is the asked one. When every phrase stands before an anchor, the first one is asked after all
-  ("What does ticket QRY-49 block?" asks for a ``Ticket``).
+  ("What does order #7 hold?" asks for an ``Order``).
 
-A question whose labels are each one word and that has no list of kinds and no label word right before an
-anchor followed by another label word reads exactly as the planner always read it: the first label word.
+**When the full reading applies (the gate that keeps world v2 as it was).** The planner always read the
+asked kind as the first label word, and a region's published briefs were built that way. The full reading
+above (lists, a label before an anchor) applies only where that old reading is known to be weak: when the
+question names no anchor (the old path found nothing to start from), when it writes a label whose name has
+several words or its initials (the old reading saw such a label only as one run-together word), or when it
+names an anchor written as a bare number or a hash (``#7``, a sha: such an anchor says nothing of its
+kind, so a label word before it only says what it is). Otherwise the asked kind is the first label word,
+as it always was. All three are read from the question, the region's labels and the planner's anchors,
+never from a world's name: a region whose labels are one word each and whose keys are neither bare
+numbers nor hashes (``Ticket``, ``ABC-12``) keeps every brief that names an anchor as it was.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -62,12 +70,15 @@ class Token:
 @dataclass(frozen=True)
 class Phrase:
     """Label phrases written in a row as one list: tokens ``start`` to ``end`` (exclusive), the kinds they
-    name in the order written, and whether an anchor comes right after them (they say what it is)."""
+    name in the order written, and whether an anchor comes right after them (they say what it is).
+    ``wide`` is whether a label of the phrase has a name of several words (``PullRequest``), however it is
+    written."""
 
     start: int
     end: int
     kinds: tuple[str, ...]
     names_anchor: bool
+    wide: bool = False
 
 
 def tokens(question: str, taken: Sequence[tuple[int, int]]) -> list[Token]:
@@ -110,6 +121,7 @@ class _Table:
     words: tuple[tuple[tuple[str, ...], str], ...]
     initials: Mapping[str, str]
     person: bool  # "who" asks for a Person
+    several: frozenset[str]  # the labels whose names have several words
 
 
 @lru_cache(maxsize=32)
@@ -118,6 +130,7 @@ def _table(labels: tuple[str, ...]) -> _Table:
 
     by_words: dict[tuple[str, ...], str] = {}
     initials: dict[str, str] = {}
+    several: set[str] = set()
     for label in labels:
         parts = _PARTS.findall(label)
         if not parts:
@@ -125,11 +138,12 @@ def _table(labels: tuple[str, ...]) -> _Table:
         if len(parts) >= 2:
             by_words[(stem(label.lower()),)] = label  # written as one word ("PullRequests")
             initials["".join(p[0] for p in parts).upper()] = label
+            several.add(label)
         by_words[tuple(stem(p.lower()) for p in parts)] = label  # a later label with the same words wins
     if _PERSON in labels:
         by_words.setdefault(("people",), _PERSON)
     words = tuple(sorted(by_words.items(), key=lambda kv: -len(kv[0])))
-    return _Table(words, initials, _PERSON in labels)
+    return _Table(words, initials, _PERSON in labels, frozenset(several))
 
 
 def _label_at(toks: Sequence[Token], i: int, table: _Table) -> tuple[str, int] | None:
@@ -175,7 +189,8 @@ def phrases(toks: Sequence[Token], labels: Sequence[str]) -> list[Phrase]:
                 kinds.append(more[0])
             end = more[1]
         names_anchor = end < len(toks) and toks[end].kind == "anchor"
-        out.append(Phrase(i, end, tuple(kinds), names_anchor))
+        wide = any(k in table.several for k in kinds)
+        out.append(Phrase(i, end, tuple(kinds), names_anchor, wide))
         i = end
     return out
 
@@ -194,13 +209,37 @@ def _joined(toks: Sequence[Token], j: int, table: _Table) -> tuple[str, int] | N
     return _label_at(toks, k, table) if k < len(toks) else None
 
 
-def asked(found: Sequence[Phrase]) -> list[str]:
+def asked(
+    found: Sequence[Phrase],
+    *,
+    anchored: bool = False,
+    anchors: Sequence[str] = (),
+    bare: Callable[[str], bool] | None = None,
+) -> list[str]:
     """The kinds the question asks for: the first phrase that does not say what an anchor is, else the
-    first phrase. Empty when the question names no kind."""
+    first phrase. Empty when the question names no kind.
+
+    ``anchored`` says the planner found an anchor for the question, ``anchors`` are the anchors as the
+    question writes them, and ``bare`` says whether one is a bare number or a hash. For an anchored
+    question the full reading applies only when ``full_reading`` allows it, else the asked kind is the
+    first label word (see the module's docstring)."""
+    if not found:
+        return []
+    if anchored and not full_reading(found, anchors, bare):
+        return [found[0].kinds[0]]
     for p in found:
         if not p.names_anchor:
             return list(p.kinds)
-    return list(found[0].kinds) if found else []
+    return list(found[0].kinds)
 
 
-__all__ = ["JOINERS", "WHO", "Phrase", "Token", "asked", "phrases", "tokens"]
+def full_reading(found: Sequence[Phrase], anchors: Sequence[str], bare: Callable[[str], bool] | None) -> bool:
+    """Whether an anchored question's kinds are read in full (lists, a label before an anchor): a label of
+    several words is written, or one of its ``anchors`` is one that ``bare`` says is a bare number or a
+    hash."""
+    if any(p.wide for p in found):
+        return True
+    return bare is not None and any(bare(a) for a in anchors)
+
+
+__all__ = ["JOINERS", "WHO", "Phrase", "Token", "asked", "full_reading", "phrases", "tokens"]
