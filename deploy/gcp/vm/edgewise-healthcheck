@@ -94,7 +94,7 @@ if systemctl is-enabled --quiet edgewise-live.service 2>/dev/null; then
 fi
 
 # ---- the live service's answer files: the newest ANSWERS_KEEP stay ------------------------------------------
-# The MCP "answer" tool on the public links writes one file per call, answers/<16 hex>.json, up to 4,000
+# The MCP "answer" tool on the public link writes one file per call, answers/<16 hex>.json, up to 4,000
 # characters as escaped JSON (about 50 KB at most). Nothing else removes them, and a client at the MCP limit
 # (60 a minute per address) could write 86,400 a day. Keeping the newest 2,000 bounds the folder at about
 # 100 MB in the worst case, whatever the rate; an age rule alone (a day) would not bound it.

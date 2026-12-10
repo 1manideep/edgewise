@@ -5,7 +5,10 @@ that command's output. This test finds those blocks by parsing the two docs, rer
 fresh world v2 in a scratch copy of this checkout, and fails on any difference but the clock.
 
 What may differ is one short list, ``TIME_TOKENS``, applied to both sides; trailing spaces at line ends
-are dropped. Nothing else is folded or masked: not numbers, not sizes, not blank lines. The crew
+are dropped. The demo serves on a port that is free when the test starts (or ``EDGEWISE_TRANSCRIPT_PORT``),
+so a demo already running on 7470 does not decide the test, and its address is written back as the
+README's ``127.0.0.1:7470`` in what it printed. Nothing else is folded or masked: not numbers, not sizes,
+not blank lines. The crew
 example's README declares two edits of its own (the scratch folder's path is shortened to ``$WORK``, and
 the Cypher each command prints is left out); they are applied to that doc's blocks only, and
 ``test_the_crew_readme_still_declares_its_two_edits`` fails if the doc stops saying so.
@@ -50,7 +53,8 @@ DOCS = (README, CREW_README)
 DOCS_FOLDER = "EDGEWISE_TRANSCRIPT_DOCS"  # a folder with other copies of DOCS, to test old text
 DEMO_URL = "EDGEWISE_DEMO_V2_URL"  # passed to `edgewise demo --download` when the README runs that
 PORT = 7470  # the port the README's demo block shows
-PORT_WAIT = 120.0  # seconds to wait for another process to free PORT
+PORT_ENV = "EDGEWISE_TRANSCRIPT_PORT"  # the port the test's demo serves on; unset, one that is free
+PORT_WAIT = 120.0  # seconds to wait for another process to free the port named in PORT_ENV
 DEMO_LIMIT = 900.0  # seconds for the demo to serve: a slow machine's first build
 COMMAND_LIMIT = 300.0
 RUN_SH = "bash examples/crew-org-chart/run.sh"
@@ -254,7 +258,7 @@ class Claim(Enum):
 
 
 class How(Enum):
-    DEMO = "the README's setup line, run in the scratch checkout and read until it serves on port 7470"
+    DEMO = "the README's setup line, run in the scratch checkout and read until it serves (on a free port)"
     CHECKOUT = "run in the scratch checkout after the demo, with the demo's home"
     RUN_SH = f"what `{RUN_SH}` prints under this command"
     RUN_SH_STORE = (
@@ -661,15 +665,31 @@ def up_to_serving(lines: Sequence[str]) -> list[str] | None:
     return list(lines[:end])
 
 
-def run_demo(argv: Sequence[str], cwd: Path, env: dict[str, str]) -> list[str]:
-    """Start the demo as the README does, read until it serves on PORT, stop it as Ctrl+C would."""
+def demo_port() -> int:
+    """The port the test's demo serves on: ``EDGEWISE_TRANSCRIPT_PORT`` if set, else one free now."""
+    named = os.environ.get(PORT_ENV)
+    if named:
+        return int(named)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def at_readme_port(line: str, port: int) -> str:
+    """A line the demo printed while serving on ``port``, as it reads served on the README's PORT."""
+    return line.replace(f"127.0.0.1:{port}", f"127.0.0.1:{PORT}")
+
+
+def run_demo(argv: Sequence[str], cwd: Path, env: dict[str, str], port: int) -> list[str]:
+    """Start the demo as the README does, on ``port`` (``--port`` added when it is not the README's),
+    read until it serves there, stop it as Ctrl+C would. Its lines come back with the README's port."""
     waited = time.monotonic()
-    while listening(PORT):
+    while listening(port):
         if time.monotonic() - waited > PORT_WAIT:
-            pytest.fail(
-                f"port {PORT}, the one the README's demo block shows, is still taken after {PORT_WAIT:.0f} s"
-            )
+            pytest.fail(f"port {port} ({PORT_ENV}) is still taken after {PORT_WAIT:.0f} s")
         time.sleep(1.0)
+    if port != PORT:
+        argv = [*argv, "--port", str(port)]
     proc = subprocess.Popen(
         list(argv),
         cwd=cwd,
@@ -694,10 +714,10 @@ def run_demo(argv: Sequence[str], cwd: Path, env: dict[str, str]) -> list[str]:
     try:
         while True:
             served = up_to_serving(list(lines))
-            if served is not None and listening(PORT):
+            if served is not None and listening(port):
                 time.sleep(0.5)  # the rest of the banner, already printed, reaches the reader
                 if proc.poll() is None:
-                    return up_to_serving(list(lines)) or served
+                    return [at_readme_port(line, port) for line in up_to_serving(list(lines)) or served]
             if proc.poll() is not None:
                 reader.join(5.0)
                 pytest.fail(
@@ -706,7 +726,7 @@ def run_demo(argv: Sequence[str], cwd: Path, env: dict[str, str]) -> list[str]:
                 )
             if time.monotonic() - began > DEMO_LIMIT:
                 pytest.fail(
-                    f"`{shlex.join(argv)}` did not serve on port {PORT} in {DEMO_LIMIT:.0f} s:\n"
+                    f"`{shlex.join(argv)}` did not serve on port {port} in {DEMO_LIMIT:.0f} s:\n"
                     + "\n".join(lines[-30:])
                 )
             time.sleep(0.2)
@@ -786,7 +806,7 @@ def fresh(tmp_path_factory: pytest.TempPathFactory) -> Fresh:
             fresh.printed[name] = run(argv, cwd, env)
 
     # 1. The README's setup line, then what its section 2 runs in the same folder.
-    fresh.printed[demo_line] = run_demo(demo, checkout, env)
+    fresh.printed[demo_line] = run_demo(demo, checkout, env, demo_port())
     for _, key, entry in todo:
         if entry.how is How.CHECKOUT:
             command = entry.output_of or key.removeprefix("bash: ")

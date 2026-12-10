@@ -38,8 +38,8 @@ def register(bench_app: typer.Typer) -> None:
     ) -> None:
         """Install Relate 1.5.0 for arm R with Relate's official installer.
 
-        It goes under the tools folder, with its own HOME, nothing in yours. The installer checks a
-        signed SHA256SUMS first."""
+        It goes under the tools folder, with its own HOME, nothing in yours. The installer is set to
+        install 1.5.0 rather than the newest release, and still checks a signed SHA256SUMS first."""
         from .arm_relate import RelateMissingError, install
 
         try:

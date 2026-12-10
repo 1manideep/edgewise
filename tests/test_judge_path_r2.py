@@ -3,8 +3,10 @@
 1. ``grant issue ... --brief`` while ``edgewise demo`` runs (the README's own order) works: the demo stores
    the regions of ``scopes/v2`` before it serves. A grant that would still have to write says so in one
    sentence, and so do ``region add``, ``region refresh`` and ``rules apply``.
-2. ``brief-hook`` that cannot help never speaks to the model and never blocks the prompt: nothing on
-   stdout, its reason on stderr, exit 1 (Claude Code: 0 adds stdout to the context, 2 blocks the prompt).
+2. ``brief-hook`` that cannot help never blocks the prompt: its reason on stderr, exit 1 (Claude Code: 0
+   adds stdout to the context, 2 blocks the prompt). The one exception is a grant that is missing, expired,
+   revoked, invalid or does not allow brief: the first prompt of a Claude Code session gets exit 0 and a JSON
+   notice, and the rest of the session the exit 1 above (tests/test_hook_notice.py has the notice itself).
 3. ``edgewise demo`` from any folder, in an editable install: the quick start's repository paths resolve to
    the checkout's own files. A file that is nowhere is one sentence, not a traceback.
 4. The suite fetches the model before any test decides to skip; offline, those tests say why.
@@ -180,6 +182,15 @@ def test_rules_apply_on_a_held_store_names_both_ways_on(store_path: Path, tmp_pa
 
 
 EVENT = json.dumps({"prompt": "What blocks the CSV export?"})
+# A prompt of a Claude Code session that was told about its grant already: the failure is quiet again.
+TOLD = json.dumps({"prompt": "What blocks the CSV export?", "session_id": "s-1"})
+
+
+def told_once(*args: str) -> None:
+    """Run the hook once as the first prompt of session ``s-1``: it tells Claude (exit 0, JSON on stdout)."""
+    code, out, err = cli(*args, stdin=TOLD)
+    assert (code, err) == (0, "")
+    assert json.loads(out)["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
 
 
 def assert_hook_failed(code: int, out: str, err: str, *expected: str) -> None:
@@ -195,7 +206,9 @@ def test_brief_hook_with_no_grant_file_fails_on_stderr_without_blocking(
     store_path: Path, tmp_path: Path
 ) -> None:
     missing = tmp_path / "grants" / "claude-code.token"
-    code, out, err = cli("brief-hook", "--store", str(store_path), "--grant", str(missing), stdin=EVENT)
+    args = ("brief-hook", "--store", str(store_path), "--grant", str(missing), "--home", str(tmp_path / "h"))
+    told_once(*args)
+    code, out, err = cli(*args, stdin=TOLD)  # the session has the notice: quiet, as it always was
     assert_hook_failed(code, out, err, "No grant file at", f"--store {store_path} --brief")
 
 
@@ -203,9 +216,9 @@ def test_brief_hook_with_a_grant_that_does_not_allow_brief_says_so(store_path: P
     home = Home(tmp_path / "home")
     g = grant_for_store(home, store_path, agent="a", scope_path=SCOPES / "open.toml", ttl_seconds=600)
     file = home.grant_path(g.agent, g.scope_id, g.store_id)
-    code, out, err = cli(
-        "brief-hook", "--store", str(store_path), "--grant", str(file), "--home", str(home.root), stdin=EVENT
-    )
+    args = ("brief-hook", "--store", str(store_path), "--grant", str(file), "--home", str(home.root))
+    told_once(*args)
+    code, out, err = cli(*args, stdin=TOLD)
     assert_hook_failed(code, out, err, "does not allow brief", "Issue it again with --brief")
 
 

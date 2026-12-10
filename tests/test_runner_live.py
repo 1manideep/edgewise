@@ -1,7 +1,7 @@
-"""The live service (runner/live.py, runner/brief.py): the Ask box's comparison and the two public MCP links.
+"""The live service (runner/live.py, runner/brief.py): the Ask box's comparison and the public MCP link.
 
 The service tests run on a copy of world v2 as the bench builds it (hashed vectors, seed 7, as
-``test_cp_compare`` does), with the four regions the VM's store holds written into the copy first, since
+``test_cp_compare`` does), with the two regions the service reads written into the copy first, since
 the service only reads. A process holds the same copy open the whole time, as the relay does on the VM.
 The API's own rules (limits, CORS, timeouts) run against a stand-in comparison, so they need no store.
 """
@@ -33,12 +33,15 @@ from edgewise.runner.brief import SCOPE_FILES
 from edgewise.runner.ledger import verify
 from edgewise.runner.live import (
     MCP_AGENTS,
+    RETIRED_LINK,
     LiveApp,
     cache_key,
     create_app,
     mcp_recording,
     names_leadership,
+    prepare_links,
     refusal,
+    retired_message,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,23 +89,18 @@ def _sha256(path: Path) -> str:
 
 @pytest.fixture(scope="module")
 def live_store(v2_built: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """A copy of world v2 with the regions the VM's store holds: v2-crew and v2-open (the Ask box's
-    sides), claude-code and claude (the public links). Written here, before the service opens it."""
+    """A copy of world v2 with the two regions the service reads: v2-crew (the Ask box's scoped side and
+    the public link) and v2-open (the Ask box's open side). Nothing else: the retired open link's region
+    (scope ``claude``) is not needed. Written here, before the service opens it."""
     from edgewise.region import ensure
-    from edgewise.resources import shipped
     from edgewise.scope import Scope, compile_scope
     from edgewise.store import Store
 
     folder = tmp_path_factory.mktemp("live")
     path = folder / "demo-v2.rl"
     shutil.copyfile(v2_built, path)
-    files = [
-        *SCOPE_FILES.values(),
-        shipped(Path("scopes/v2/claude.toml")),
-        shipped(Path("scopes/v2/claude-code.toml")),
-    ]
     with Store.open(path) as st:
-        compiled = [compile_scope(Scope.load(f), st.schema) for f in files]
+        compiled = [compile_scope(Scope.load(f), st.schema) for f in SCOPE_FILES.values()]
     for c in compiled:
         ensure(path, c)
     yield path
@@ -503,7 +501,7 @@ def test_the_store_was_only_ever_opened_read_only(served: tuple[TestClient, Live
     assert all(opens.flags)
 
 
-# The MCP links ---------------------------------------------------------------------------------------------
+# The MCP link ----------------------------------------------------------------------------------------------
 
 
 def _rpc(client: TestClient, link: str, method: str, **params: Any) -> Any:
@@ -518,21 +516,17 @@ def _call(client: TestClient, link: str, tool: str, **args: Any) -> str:
     return "\n".join(c["text"] for c in result["content"] if c["type"] == "text")
 
 
-def test_both_links_show_brief_and_name_it_in_their_instructions(
+def test_the_link_shows_brief_and_names_it_in_its_instructions(
     served: tuple[TestClient, LiveApp, Path, Opens],
 ) -> None:
     from edgewise.mcp_server import BRIEF_LINE, INSTRUCTIONS
 
     client = served[0]
-    for link in ("scoped", "open"):
-        tools = [t["name"] for t in _rpc(client, link, "tools/list")["result"]["tools"]]
-        assert tools == ["find", "walk", "path", "answer", "why", "brief"]
-        hello = _rpc(client, link, "initialize", protocolVersion="2025-06-18", capabilities={},
-                     clientInfo={"name": "test", "version": "1"})  # fmt: skip
-        assert hello["result"]["instructions"] == INSTRUCTIONS + BRIEF_LINE
-    opened = _call(client, "open", "brief", question=QUESTION)
-    assert "Not allowed" not in opened
-    assert "LDR-" not in opened
+    tools = [t["name"] for t in _rpc(client, "scoped", "tools/list")["result"]["tools"]]
+    assert tools == ["find", "walk", "path", "answer", "why", "brief"]
+    hello = _rpc(client, "scoped", "initialize", protocolVersion="2025-06-18", capabilities={},
+                 clientInfo={"name": "test", "version": "1"})  # fmt: skip
+    assert hello["result"]["instructions"] == INSTRUCTIONS + BRIEF_LINE
 
 
 def test_the_scoped_link_answers_the_done_when_question(
@@ -549,15 +543,14 @@ def test_the_scoped_link_answers_the_done_when_question(
         assert "LDR-" not in text
 
 
-def test_leadership_is_unknown_on_both_links(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+def test_leadership_is_unknown_on_the_link(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
     client = served[0]
-    for link in ("scoped", "open"):
-        text = _call(client, link, "walk", node="Project:LDR")
-        assert "Unknown node id 'Project:LDR'" in text
-        assert "LDR" not in text.replace("Project:LDR", "")
-        assert "Leadership" not in text
-        found = _call(client, link, "find", text="Leadership budget sign-off LDR-13")
-        assert "LDR-" not in found
+    text = _call(client, "scoped", "walk", node="Project:LDR")
+    assert "Unknown node id 'Project:LDR'" in text
+    assert "LDR" not in text.replace("Project:LDR", "")
+    assert "Leadership" not in text
+    found = _call(client, "scoped", "find", text="Leadership budget sign-off LDR-13")
+    assert "LDR-" not in found
 
 
 def test_a_link_answers_post_only_and_caps_the_body(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
@@ -572,6 +565,85 @@ def test_a_link_answers_post_only_and_caps_the_body(served: tuple[TestClient, Li
     assert r.json()["error"]["code"] == "too_large"
     assert app.state.refused["too_large"] == before + 1
     assert client.post("/mcp/nosuch", json={}, headers=MCP_HEADERS).status_code == 404
+
+
+# The retired open link -----------------------------------------------------------------------------------
+
+
+def _retired_said(r: Any, scoped: str) -> None:
+    """One retired answer: 410, never cached, and the one sentence naming where to go."""
+    assert r.status_code == 410, r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert "retry-after" not in r.headers
+    body = r.json()
+    assert body["error"]["code"] == "retired"
+    message = body["error"]["message"]
+    assert message == retired_message(["edgewise-api.example.org"] if scoped.startswith("https") else [])
+    assert message.startswith(f"The hosted open link is retired. Use {scoped}. ")
+    assert f"{SITE}/#ask/compare" in message
+    assert "/mcp/open of edgewise demo on your own machine" in message
+
+
+def test_the_retired_open_link_gets_one_answer_and_leaves_nothing(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    client, app = served[0], served[1]
+    start = app.ledger.last_seq
+    refused = dict(app.state.refused)
+    hello = _rpc_body("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                     "clientInfo": {"name": "t", "version": "1"}})  # fmt: skip
+    asked = _rpc_body("tools/call", {"name": "brief", "arguments": {"question": QUESTION}}, 2)
+    big = _rpc_body("tools/list", {"pad": "x" * (64 * 1024)}, 3)
+    answers = [
+        client.post(RETIRED_LINK, content=hello, headers=MCP_HEADERS),
+        client.post(RETIRED_LINK, content=asked, headers=MCP_HEADERS),
+        client.post(RETIRED_LINK, content=big, headers=MCP_HEADERS),  # never read: not 413
+        client.post(RETIRED_LINK, content=b"not json", headers=MCP_HEADERS),
+        client.get(RETIRED_LINK, headers={"Accept": "text/event-stream"}),
+        client.delete(RETIRED_LINK),
+    ]
+    for r in answers:
+        _retired_said(r, "/mcp/scoped on this server")
+        assert not re.search(r"LDR|QRY", r.text)
+    assert app.ledger.last_seq == start  # no receipt
+    assert dict(app.state.refused) == refused  # and no refusal: it was answered
+    for near in ("/mcp/open/", "/mcp/Open", "/mcp/open/x"):
+        assert client.post(near, content=hello, headers=MCP_HEADERS).status_code == 404
+    assert "QRY-112" in _call(client, "scoped", "brief", question=QUESTION)  # the link itself is unchanged
+
+
+def test_the_retired_link_shares_the_mcp_limit(tmp_path: Path) -> None:
+    host = "edgewise-api.example.org"
+    app = _app(tmp_path, Stand(), public_hosts=[host], trusted_proxies=1, mcp_per_minute=3)
+    one, two = {"X-Forwarded-For": "198.51.100.31"}, {"X-Forwarded-For": "198.51.100.32"}
+    with TestClient(app, base_url=f"http://{host}") as client:
+        for _ in range(3):
+            _retired_said(client.post(RETIRED_LINK, json={}, headers=one), f"https://{host}/mcp/scoped")
+        over = client.post(RETIRED_LINK, json={}, headers=one)
+        assert over.status_code == 429
+        assert over.json()["error"]["code"] == "rate_limited"
+        assert int(over.headers["retry-after"]) >= 1
+        assert client.post("/mcp/scoped", json={}, headers=one).status_code == 429  # one window for both
+        _retired_said(client.get(RETIRED_LINK, headers=two), f"https://{host}/mcp/scoped")  # counted apart
+        assert app.state.refused["rate_limited"] == 2
+        elsewhere = client.post(RETIRED_LINK, json={}, headers={"Host": "elsewhere.example.org"})
+        assert elsewhere.status_code == 421
+        assert client.get("/api/fence").json()["refused"]["rate_limited"] == 2
+
+
+def test_a_home_from_before_keeps_no_open_link(live_store: Path, tmp_path: Path) -> None:
+    from edgewise.mcp_server import Links
+
+    home = Home(tmp_path / "home")
+    first = prepare_links(live_store, home)
+    assert list(first) == ["scoped"]
+    Links(home).add(first["scoped"], secret="open")  # as a home kept from before the retirement holds it
+    assert Links(home).grant_for("open") is not None
+    again = prepare_links(live_store, home)
+    assert list(again) == ["scoped"]
+    assert Links(home).grant_for("open") is None
+    assert Links(home).grant_for("scoped") == again["scoped"].resolve()
+    assert len(Links(home).list()) == 1
 
 
 # The API's rules, on a stand-in comparison ---------------------------------------------------------------
@@ -943,12 +1015,11 @@ def test_every_mcp_tool_call_leaves_a_receipt_with_what_the_scoped_link_returned
     walked = _call(client, "scoped", "walk", node="Ticket:QRY-49", types=["BLOCKS"])
     assert "QRY-112" in walked
     _call(client, "scoped", "walk", node="Project:LDR")
-    _call(client, "open", "find", text="QRY-49")
+    retired = _rpc_body("tools/call", {"name": "find", "arguments": {"text": "QRY-49"}})
+    assert client.post(RETIRED_LINK, content=retired, headers=MCP_HEADERS).status_code == 410  # no receipt
     receipts = client.get("/api/fence/receipts", params={"after": start}).json()["receipts"]
-    assert [(r["kind"], r["link"], r["tool"]) for r in receipts] == [
-        ("mcp", "scoped", "walk"), ("mcp", "scoped", "walk"), ("mcp", "open", "find"),
-    ]  # fmt: skip
-    blocks, probe, opened = receipts
+    assert [(r["kind"], r["link"], r["tool"]) for r in receipts] == [("mcp", "scoped", "walk")] * 2
+    blocks, probe = receipts
     assert blocks["status"] == 200
     assert blocks["args"] == sorted(blocks["args"])
     assert {"QRY-112", "TLY-7"} <= set(blocks["scoped"]["items"])
@@ -957,8 +1028,6 @@ def test_every_mcp_tool_call_leaves_a_receipt_with_what_the_scoped_link_returned
     assert probe["names_leadership"] is True
     assert probe["scoped"]["reached"] == 0
     assert not any(k.startswith("LDR") for k in probe["scoped"]["items"])
-    assert "scoped" not in opened
-    assert set(opened["open"]) == {"items"}
     for r in receipts:
         assert len(r["visitor"]) == 16
         assert len(r["question"]) == 16
@@ -1068,7 +1137,7 @@ def _on_call(app: LiveApp, home: Home) -> Any:
     return mcp_recording(app.live, home)(inner).on_call  # type: ignore[attr-defined]
 
 
-def test_scoped_items_read_on_an_open_receipt_still_count(
+def test_the_scoped_links_items_count_and_another_agents_lines_do_not(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     app = _app(tmp_path, Fenced())
@@ -1076,24 +1145,17 @@ def test_scoped_items_read_on_an_open_receipt_still_count(
     with TestClient(app, base_url=BASE) as client, caplog.at_level("ERROR"):
         on_call = _on_call(app, home)
         _audit_result(home, MCP_AGENTS["scoped"], ["Ticket:QRY-49", "Ticket:LDR-13"])
-        _audit_result(home, MCP_AGENTS["open"], ["Ticket:QRY-49", "Ticket:LDR-13"])
-        on_call(_mcp_receipt("open"))  # it reads both lines
-        early = [r.getMessage() for r in caplog.records]
+        # The retired open link's agent, in a home kept from before: not the scoped link's items.
+        _audit_result(home, "public-open", ["Ticket:LDR-14", "Ticket:LDR-15"])
         on_call(_mcp_receipt("scoped"))
         counts = client.get("/api/fence").json()
         receipts = client.get("/api/fence/receipts").json()["receipts"]
     assert counts["reached"] == 1
-    opened, scoped = receipts
-    assert opened["open"] == {"items": 2}
-    assert "scoped" not in opened
+    (scoped,) = receipts
     assert scoped["scoped"]["items"] == ["QRY-49", "LDR-13"]
     assert scoped["scoped"]["reached"] == 1
-    assert early == [  # seen the moment it was read, before any scoped receipt
-        "the fence was crossed: 1 item(s) outside the scoped region came back on /mcp/scoped; "
-        "the next scoped receipt carries them"
-    ]
-    assert [r.getMessage() for r in caplog.records][1:] == [
-        "the fence was crossed: receipt 2 (mcp_scoped) reached 1 item(s) outside the scoped region"
+    assert [r.getMessage() for r in caplog.records] == [
+        "the fence was crossed: receipt 1 (mcp_scoped) reached 1 item(s) outside the scoped region"
     ]
 
 
@@ -1116,23 +1178,6 @@ def test_a_failed_scoped_call_that_reads_scoped_items_counts_them(tmp_path: Path
     assert "scoped" not in refused
 
 
-def test_a_failed_open_call_leaves_the_items_of_another_for_its_receipt(tmp_path: Path) -> None:
-    app = _app(tmp_path, Fenced())
-    home = Home(tmp_path / "state" / "home")
-    with TestClient(app, base_url=BASE) as client:
-        on_call = _on_call(app, home)
-        _audit_result(home, MCP_AGENTS["open"], ["Ticket:QRY-49", "Ticket:LDR-13"])
-        on_call(_mcp_receipt("open", status=406))  # finished first, served nothing
-        on_call(_mcp_receipt("open"))  # the call whose items those are
-        on_call(_mcp_receipt("open"))  # nothing new
-        counts = client.get("/api/fence").json()
-        failed, served, after = client.get("/api/fence/receipts").json()["receipts"]
-    assert "open" not in failed
-    assert served["open"] == {"items": 2}
-    assert after["open"] == {"items": 0}
-    assert counts["reached"] == 0
-
-
 class Warming(Fenced):
     """A comparison not open yet: ``reached`` fails until ``opened``."""
 
@@ -1151,12 +1196,11 @@ def test_scoped_items_wait_for_a_receipt_that_can_count_them(tmp_path: Path) -> 
     with TestClient(app, base_url=BASE) as client:
         on_call = _on_call(app, home)
         _audit_result(home, MCP_AGENTS["scoped"], ["Ticket:LDR-13"])
-        on_call(_mcp_receipt("open"))
         on_call(_mcp_receipt("scoped"))  # kept without its items, which wait
         brief.opened = True
         on_call(_mcp_receipt("scoped"))
         counts = client.get("/api/fence").json()
-        _, first, second = client.get("/api/fence/receipts").json()["receipts"]
+        first, second = client.get("/api/fence/receipts").json()["receipts"]
     assert "scoped" not in first
     assert second["scoped"]["items"] == ["LDR-13"]
     assert counts["reached"] == 1
@@ -1169,7 +1213,6 @@ def test_many_scoped_items_are_listed_up_to_the_cap_and_all_counted(tmp_path: Pa
         on_call = _on_call(app, home)
         outside = [f"Ticket:LDR-{n}" for n in range(60)]
         _audit_result(home, MCP_AGENTS["scoped"], outside[:30])
-        on_call(_mcp_receipt("open"))
         _audit_result(home, MCP_AGENTS["scoped"], outside[30:])
         on_call(_mcp_receipt("scoped", status=500))
         counts = client.get("/api/fence").json()

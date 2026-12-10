@@ -544,7 +544,7 @@ self._receipt(tool, s, s.steps[-1], None)
 ```
 
 `finish` runs after the result is rendered and before the receipt, so the drop count reaches the receipt's
-alarm and the trace never touches `audit.jsonl`. `self.tracer.log` is the `TraceLog` lane G2 reads.
+alarm and the trace never touches `audit.jsonl`. `self.tracer.log` is the `TraceLog` the UI's routes read.
 
 Inside the tools, with `rec = self._rec`:
 
@@ -616,7 +616,7 @@ brief shows, and `shown` carries the ids.
 The recorder has to reach these through the same `trace` argument or a field on the object that already
 travels (the open tile set holds `rec` for the call, set by `Edgewise._run`).
 
-### Lane G2: routes
+### The routes that read it
 
 ```python
 traces = walker.tracer.log.traces(session_id)  # list[Trace], the last 64

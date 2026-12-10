@@ -35,7 +35,7 @@ Around the core, three modules turn it into commands:
 
 ## How to check it
 
-`bash scripts/check.sh` runs ruff, strict mypy on `src/`, the lock file check and the fast tests, `pytest -m "not slow"`. It took 125 s on a 16-core VM. Plain `pytest` runs every test. [tests/slow_tests.txt](../tests/slow_tests.txt) names the slow ones, and [notes/test-tiers.md](notes/test-tiers.md) has the times.
+`bash scripts/check.sh` runs ruff, strict mypy on `src/`, the lock file check and the fast tests, `pytest -m "not slow"`. On a fresh clone it took 277 s on a 16-core VM. Plain `pytest` runs every test. [tests/slow_tests.txt](../tests/slow_tests.txt) names the slow ones, and [notes/test-tiers.md](notes/test-tiers.md) has the times.
 
 ## The rest, labelled
 

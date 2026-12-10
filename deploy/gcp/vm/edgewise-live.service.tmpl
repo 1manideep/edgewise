@@ -1,12 +1,12 @@
 # The live service: the Ask box's briefs (/api/brief), the fence counts and receipts (/api/fence), and the
-# public MCP links (/mcp/scoped, /mcp/open), computed by Relate on world v2 for each request. No model, no
-# key, no network: it reads the demo store read-only (the relay holds the same file open read-only too) and
-# the embedding model from the offline cache. Behind Caddy at /api/brief*, /api/fence*, /api/live/* and
-# /mcp/* (vm/live.caddy). It writes only its state folder: a keyed-hash secret, the hash-chained receipts
+# public MCP link (/mcp/scoped; the retired /mcp/open gets 410), computed by Relate on world v2 for each
+# request. No model, no key, no network: it reads the demo store read-only (the relay holds the same file
+# open read-only too) and the embedding model from the offline cache. Behind Caddy at /api/brief*,
+# /api/fence*, /api/live/* and /mcp/* (vm/live.caddy). It writes only its state folder: a keyed-hash secret, the hash-chained receipts
 # file and its grants. No question text is ever written there or logged.
 # Rendered by vm/provision.sh (the @NAME@ markers are filled in); do not edit the installed copy by hand.
 [Unit]
-Description=Edgewise live service (briefs, fence counts and the public MCP links)
+Description=Edgewise live service (briefs, fence counts and the public MCP link)
 After=network-online.target
 Wants=network-online.target
 # A crash loop stops after 10 tries in 5 minutes instead of burning the CPU; the health timer then

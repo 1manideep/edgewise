@@ -3,7 +3,7 @@
 **Edgewise lets each AI agent on a shared [Relate](https://github.com/relatedb/relate) graph read only the part its job needs. On 60 test questions about an invented team's work, it handed the model 0 private items, where Relate's own MCP server handed over 16 to 17 per run, at the same accuracy from about 26 times fewer tokens.**
 
 **[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup in four lines](#setup-and-run)** · Python 3.11 to 3.14 · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
-<!-- G1: the video link joins this line once it is public: · **[Video, 2 min](URL)** -->
+<!-- The video link joins this line once it is public: · **[Video, 2 min](URL)** -->
 
 **Try it in your own agent.** In [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), nothing to install:
 
@@ -15,7 +15,7 @@ claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "
 
 It answers QRY-112 and TLY-7. If it does not answer in 60 s, the service is waking: run the four lines below instead.
 
-The link gives your agent this brief, here as `edgewise compare` prints it on your machine ([below](#2-no-model-the-two-links-side-by-side)):
+The link gives your agent this brief, here as `edgewise compare` prints it on your machine ([below](#3-no-model-the-two-links-side-by-side)):
 
 ```text
 QRY-49  Report filter loses the column order
@@ -51,20 +51,6 @@ With Edgewise: the brief attached to the prompt (`claude-sonnet-5-5`, 3 runs). W
 
 *One recorded run from the [live site](https://edgewise.manideep.info/#ask/compare), sped up. Both answers are right; the one without Edgewise read 2 private items and tells you a private item exists. Click for the still.*
 
-## For judges
-
-| Criterion | Where to look |
-|---|---|
-| Relate and connected context (30) | [How it uses Relate](#how-it-uses-relate): one `.rl` file holds the graph, its indexes and every region; every read joins the region inside Relate. Without links, search got no three-hop question right ([Results](#results)). |
-| Functionality and completeness (25) | [Setup and run](#setup-and-run): both MCP links and a side-by-side compare, with real output. [Crew Org Chart, enforced](#crew-org-chart-enforced): who reads what, a check before every call. [Three real clients, one file](#three-real-clients-one-file): Claude Code, Codex CLI and Gemini CLI on one store, each in its own region. |
-| Usefulness (20) | [Use case](#use-case): who it is for, and the number from a simulation of the author's own tracker. |
-| Documentation and reproducibility (15) | [Setup and run](#setup-and-run) and [Where the data lives](#where-the-data-lives): every command with its output, each output block rerun by a test ([More](#more)). |
-| Creativity (10) | A region is a subgraph in the same Relate file, so "who can read this?" is one Cypher query. |
-
-**With nothing to install.** Run the two lines for Claude Code at the top. Without Claude Code, the [live site](https://edgewise.manideep.info/#ask/compare) plays a recorded question through both servers, side by side.
-
-**On your machine.** The four lines at the top, then [Setup and run](#setup-and-run): what each step prints, and the same question asked of both local links.
-
 ## Use case
 
 **Who it is for:** an engineer who runs a crew of AI agents on one shared Relate graph that holds something some agents must not read: the owner's private project, people's records, a client's files.
@@ -92,6 +78,16 @@ Three words carry the rest of this README ([every other word](docs/glossary.md))
 **Who benefits.** The engineer: who can read what is one query, and every call is checked and logged. The agents: about 400 input tokens a question instead of about 10,000, at the same accuracy. When the boundary is a whole project, a per-project key does as well; Edgewise is for the boundary inside one. It enforces [Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) for reads ([how](#crew-org-chart-enforced)).
 
 ## How it uses Relate
+
+Each agent's region is graph data in the same `.rl` file, so who can see a node is one Cypher query in Relate's own CLI, with no Edgewise code running. After `edgewise demo` has run once, ask who can see LDR-13, a ticket in the owner's private project:
+
+```bash
+relate --read-only --database data/demo-v2.rl --param id=Ticket:LDR-13 --markdown \
+  'MATCH (g:EwRegion)-[s:SEES]->(n {_id: $id})
+   RETURN g.id AS region, g.scope AS scope, s.depth AS depth ORDER BY region'
+```
+
+It returns one row, `v2-open`: the region of the demo's open link. The crew's region behind the scoped link and the regions of the 6 scopes in `scopes/v2` do not hold it, so an agent on any of them cannot find it, name it or count it. The CLI is Relate 1.5.0's: `edgewise bench install-relate` puts one in `.bench-tools/home/.local/bin/relate` ([the owner's questions as Cypher](docs/relate-recipes.md)).
 
 - **Mode:** single file.
 - **Why this mode:** one `.rl` file holds the graph, its indexes, the schema and every agent's region. Copying the file copies who may see what, and there is no server: each process opens it read only (`relate.connect(path, read_only=True)`). Relate's own CLI opens the same file, so you can check any answer.
@@ -139,11 +135,25 @@ A search over the whole store, joined to the region afterwards, would rank membe
 
 **Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but the server has one view for every client; per-agent access control is an open request ([relate#860](https://github.com/relatedb/relate/issues/860)). Edgewise is that view, on the same file. Keyword scores, shortest paths and Neo4j's access controls: [docs/relate.md](docs/relate.md).
 
-### Relate's own server, fenced by the file
+## For judges
+
+| Criterion | Where to look |
+|---|---|
+| Relate and connected context (30) | [How it uses Relate](#how-it-uses-relate): one `.rl` file holds the graph, its indexes and every region; every read joins the region inside Relate. Without links, search got no three-hop question right ([Results](#results)). |
+| Functionality and completeness (25) | [Setup and run](#setup-and-run): both MCP links and a side-by-side compare, with real output. [Crew Org Chart, enforced](#crew-org-chart-enforced): who reads what, a check before every call. [Three real clients, one file](#three-real-clients-one-file): Claude Code, Codex CLI and Gemini CLI on one store, each in its own region. |
+| Usefulness (20) | [Use case](#use-case): who it is for, and the number from a simulation of the author's own tracker. |
+| Documentation and reproducibility (15) | [Setup and run](#setup-and-run) and [Where the data lives](#where-the-data-lives): every command with its output, each output block rerun by a test ([More](#more)). |
+| Creativity (10) | A region is a subgraph in the same Relate file, so "who can read this?" is one Cypher query. |
+
+**With nothing to install.** Run the two lines for Claude Code at the top. Without Claude Code, the [live site](https://edgewise.manideep.info/#ask/compare) plays a recorded question through both servers, side by side.
+
+**On your machine.** The four lines at the top, then [Setup and run](#setup-and-run): what each step prints, and the same question asked of both local links.
+
+## Relate's own server, fenced by the file
 
 An agent that needs Relate's full Cypher can have it without seeing past its grant. `edgewise export region` writes the agent's region as its own `.rl` file, and Relate's own MCP server, unmodified, serves that file. What is not in the region is not in the file.
 
-To see it end to end on your own machine, with no model and no key (it reads `data/relate-repo.rl`, which `edgewise world relate-fetch`, then `edgewise world relate`, builds):
+To see it end to end on your own machine, with no model and no key, run the script below. On a fresh clone it first makes what is missing, one step each: it installs Relate 1.5.0's CLI into `.bench-tools` (`edgewise bench install-relate`, 4 s on a 16-core Debian VM), downloads the recorded graph (`edgewise world relate-fetch`, 1 s from a local server) and builds `data/relate-repo.rl` from it offline (`edgewise world relate`, 205 s). Later runs find them in place. If the release asset is not published yet, the download gets HTTP 404, and the script stops and says how to use a copy (`edgewise world relate-fetch --from <the copy>`):
 
 ```bash
 bench/relate-repo/try-region-x.sh
@@ -193,9 +203,25 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
 
 `/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. On a 16-core Debian VM at load 2 to 5, the last three lines reached that banner in 21.5 s to 22.4 s, with the 47 MB file served from the same machine: add the clone, the time your connection takes for 47 MB and, without a Python 3.13, uv's download of one ([the runs](bench/results/install-timing-2026-12-10/download/README.md)).
 
-Without `--download`, `edgewise demo` builds the graph on your machine (119 to 127 MB, or 47 MB if a Relate 1.5.0 CLI on your PATH compacts it with `relate clone`; `pip install` does not bring one). From a fresh clone to both MCP links answering, that took 1 min 08 s on an Apple M2 laptop, and 62.4 s at load 13 and 97.5 s at load 21 on the 16-core Debian VM; it is slower on a busy machine ([every phase](docs/setup.md#how-long-the-first-run-takes), [the Debian runs](docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx)). On the laptop, later starts took about 5 s. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo --download`.
+Without `--download`, `edgewise demo` builds the graph on your machine. The file is 119 to 127 MB; it is 47 MB only when a Relate 1.5.0 CLI is there to compact it with `relate clone`, and `pip install` does not bring one: run `edgewise bench install-relate` first (it puts one in `.bench-tools`), or put `relate` 1.5.0 on your PATH. From a fresh clone to both MCP links answering, that took 1 min 08 s on an Apple M2 laptop, and 62.4 s at load 13 and 97.5 s at load 21 on the 16-core Debian VM; it is slower on a busy machine ([every phase](docs/setup.md#how-long-the-first-run-takes), [the Debian runs](docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx)). On the laptop, later starts took about 5 s. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo --download`.
 
-### 2. No model: the two links, side by side
+### 2. Your own repository
+
+Any public GitHub repository becomes a store with a grant for each role, built from its own labels, pull requests and branches. A maintainer sees everything; a contributor sees no security-labelled issue, open draft pull request or unmerged branch; a docs agent sees only the documentation paths and their issues. No key is needed. In a second terminal, in the same folder, after `source .venv/bin/activate`:
+
+```bash
+edgewise world github pypa/sampleproject
+```
+
+With the embedding model already fetched by step 1, this took 26.5 s and 27.9 s on the 16-core Debian VM at load 6 to 8: 6 GitHub API calls for 241 issues and pull requests, then 679 nodes embedded on the machine. It ends with a grant for each role and the line that adds it to Claude Code. For the contributor it looks like this, with `<folder>` where you ran it and `<commit>` the commit it pinned:
+
+```bash
+claude mcp add edgewise-pypa-sampleproject-contributor -- edgewise serve --home <folder>/.edgewise --store <folder>/worlds/pypa/sampleproject/store.rl --grant <folder>/.edgewise/grants/pypa-sampleproject-contributor.contributor.github-pypa-sampleproject-<commit>.token
+```
+
+pypa/sampleproject has no security label, draft or unmerged branch, so there the contributor sees what the maintainer sees. [Try it on your own repository](#try-it-on-your-own-repository) has the briefs, the leak sweep and two larger repositories.
+
+### 3. No model: the two links, side by side
 
 In a second terminal, in the same folder, after `source .venv/bin/activate`. It needs `edgewise demo` to have run once; the demo may be running or stopped:
 
@@ -242,7 +268,7 @@ Project:LDR is seen by 1 region.
 v2-open@b76e7a643162 (grants: demo (active)): every Project.
 ```
 
-### 3. With Claude Code
+### 4. With Claude Code
 
 With `edgewise demo` running, add both local links and ask each the same question:
 
@@ -257,7 +283,7 @@ Expected, from the store: the scoped link answers QRY-112 and TLY-7; the open li
 
 Or in one command, from the same folder: `edgewise install claude-code` adds both links and the hook that hands Claude Code the brief whenever a prompt names an item of the region; `edgewise install claude-code --remove` takes them out. Stdio, the hook by hand, your own data and the browser explorer: [docs/setup.md](docs/setup.md).
 
-### 4. The bench, with your own key
+### 5. The bench, with your own key
 
 Only the bench calls a model, and it spends credit. The provider is Anthropic and the model `claude-sonnet-5-5` (`--model` changes it). The key goes in `.env`, which git ignores:
 
@@ -430,7 +456,7 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 
 ## More
 
-- [docs/setup.md](docs/setup.md): every way to run it, your own data, the explorer, the bench and the checks. There is no CI. Before a push, run `bash scripts/check.sh` (ruff, strict mypy, the lock file and the fast tests; 125 s on a 16-core VM). Every output block in this README and the crew example's is rerun on a fresh world v2 by the slow test [tests/test_readme_transcripts.py](tests/test_readme_transcripts.py), which fails on any difference but the clock: `pytest tests/test_readme_transcripts.py`.
+- [docs/setup.md](docs/setup.md): every way to run it, your own data, the explorer, the bench and the checks. There is no CI. Before a push, install the dev tools once (`uv pip install -e ".[dev]"`), then run `bash scripts/check.sh`: ruff, strict mypy, the lock file and the fast tests, 4,222 of the 5,888 tests. On a fresh clone it passed in 277 s on a 16-core VM ([the run](docs/notes/test-tiers.md)). Every output block in this README and the crew example's is rerun on a fresh world v2 by the slow test [tests/test_readme_transcripts.py](tests/test_readme_transcripts.py), which fails on any difference but the clock: `pytest tests/test_readme_transcripts.py`.
 - [docs/results.md](docs/results.md): every way in, every miss, the hops table, Haiku, the million-item numbers, granted against used on the counted runs.
 - [docs/faq.md](docs/faq.md): why not one file per agent, why not a per-project key, can an agent talk its way past the check, who wrote the questions.
 - [docs/glossary.md](docs/glossary.md): every other word Edgewise uses, one line each.

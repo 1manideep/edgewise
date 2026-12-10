@@ -310,6 +310,19 @@ def test_the_deploy_manifest_matches_the_committed_demo_store(tmp_path: Path) ->
     }
 
 
+def test_the_hosted_manifest_holds_one_link_the_live_services_own() -> None:
+    """deploy/gcp/demo-links.toml: the hosted site's one link, ``scoped``, on the grant the live service
+    serves at /mcp/scoped. There is no hosted open link (runner/live.py, RETIRED_LINK)."""
+    from edgewise.runner.brief import SCOPE_FILES
+    from edgewise.runner.live import MCP_LINKS
+
+    (link,) = load_manifest(ROOT / "deploy" / "gcp" / "demo-links.toml")
+    assert (link.name, link.brief) == ("scoped", True)
+    assert [link.name] == list(MCP_LINKS)
+    assert link.scope == SCOPE_FILES["scoped"].resolve()
+    assert "3,708 of world v2's 3,949 items" in link.note
+
+
 def test_manifest_errors(tmp_path: Path) -> None:
     bad = tmp_path / "m.toml"
     for text in ("", '[links.Bad]\nscope = "x"', "[links.ok]\n", '[links.ok]\nscope = "missing.toml"'):

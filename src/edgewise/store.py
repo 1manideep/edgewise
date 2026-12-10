@@ -360,7 +360,11 @@ class Store:
         try:
             rows = conn.execute(f"MATCH (m:{META_LABEL}) RETURN m {{.*}} AS m").fetchall()
             if len(rows) != 1:
-                raise StoreError(f"{p} is not an Edgewise store")
+                raise StoreError(
+                    f"{p} is not an Edgewise store (it has no {META_LABEL} node). To use its graph, write "
+                    "it as JSON in the form `edgewise export json data/demo.rl` prints, then run: "
+                    "edgewise import json <graph.json> --schema <its schema.toml> --out <store.rl>"
+                )
             raw: dict[str, Any] = dict(rows[0]["m"])
             incomplete = raw.pop(INCOMPLETE, None)
             if incomplete is not None and not allow_incomplete:

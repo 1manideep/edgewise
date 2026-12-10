@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ..ports import require_free_port
+from .. import ports
 from .admission import Admission, DayLedger, UsageMeter
 from .attach import model_problem
 from .config import TOKEN_ENV, ConfigError, RunnerConfig
@@ -147,13 +147,15 @@ def ready(runner: Runner, *, clear: bool = True) -> None:
 
 
 def serve(cfg: RunnerConfig) -> int:
-    import uvicorn
-
     from .app import Service, create_app
 
+    # The port is held from here, before the store copies are made.
+    sock = ports.hold_port(cfg.host, cfg.port, "EDGEWISE_RUNNER_PORT={port} python -m edgewise.runner serve")
     runner, admission = build(cfg)
     app = create_app(Service(cfg, runner, admission), on_startup=lambda: ready(runner))
-    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="info", access_log=False, proxy_headers=False)
+    ports.serve_on(
+        app, sock, host=cfg.host, port=cfg.port, log_level="info", access_log=False, proxy_headers=False
+    )
     return 0
 
 
@@ -206,8 +208,6 @@ def live_parser() -> argparse.ArgumentParser:
 
 def live(argv: list[str]) -> int:
     """Serve the live service. Health answers at once; the store opens and warms on a thread."""
-    import uvicorn
-
     from .live import create_app
 
     opts = live_parser().parse_args(argv)
@@ -217,7 +217,7 @@ def live(argv: list[str]) -> int:
     if opts.trusted_proxies < 0 or opts.brief_per_minute < 1 or opts.mcp_per_minute < 1:
         print("--trusted-proxies must be 0 or more, and the limits 1 or more", file=sys.stderr)
         return 2
-    require_free_port(opts.host, opts.port, "python -m edgewise.runner live")
+    sock = ports.hold_port(opts.host, opts.port, "python -m edgewise.runner live --port {port}")
     state = opts.state.resolve()
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(state, 0o700)
@@ -231,8 +231,9 @@ def live(argv: list[str]) -> int:
         brief_per_minute=opts.brief_per_minute,
         mcp_per_minute=opts.mcp_per_minute,
     )
-    uvicorn.run(
+    ports.serve_on(
         app,
+        sock,
         host=opts.host,
         port=opts.port,
         log_level="info",

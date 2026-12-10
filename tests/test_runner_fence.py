@@ -26,6 +26,7 @@ from edgewise import audit, region
 from edgewise.grants import Home
 from edgewise.hosted import prepare
 from edgewise.mcp_server import http_app
+from edgewise.runner import fence
 from edgewise.runner.fence import (
     ARG_KINDS,
     AuditWatch,
@@ -640,6 +641,7 @@ def test_a_failing_callback_never_breaks_the_response(caplog: pytest.LogCaptureF
         ("POST", "/mcp"),
         ("POST", "/api/brief"),
         ("GET", "/mcp/scoped"),
+        ("POST", "/mcp/open"),  # the retired open link: the live service answers it, not the MCP app
         ("DELETE", "/mcp/open"),
     ],
 )
@@ -653,12 +655,12 @@ def test_other_paths_and_methods_pass_through_unrecorded(method: str, path: str)
     assert receipts == []
 
 
-def test_the_open_link_is_recorded_as_open() -> None:
+def test_the_scoped_link_is_the_only_one_recorded() -> None:
+    assert sorted(fence.LINKS) == ["scoped"]
     receipts: list[dict[str, Any]] = []
-    drive(
-        recorder(Inner(), receipts), [json.dumps(call("why", {"answer_id": "a1"})).encode()], path="/mcp/open"
-    )
-    assert [(r["link"], r["tool"], r["args"]) for r in receipts] == [("open", "why", ["text"])]
+    body = json.dumps(call("why", {"answer_id": "a1"})).encode()
+    drive(recorder(Inner(), receipts), [body], path="/mcp/scoped")
+    assert [(r["link"], r["tool"], r["args"]) for r in receipts] == [("scoped", "why", ["text"])]
 
 
 def test_the_lifespan_passes_through() -> None:
@@ -725,7 +727,7 @@ def entry(decision: str, agent: str, nodes: Sequence[str] = ()) -> bytes:
     return (json.dumps(record, sort_keys=True) + "\n").encode()
 
 
-LINKS = {"public-scoped": "scoped", "public-open": "open"}
+LINKS = {"public-scoped": "scoped", "public-other": "other"}  # the watch takes any number of links
 
 
 def test_a_missing_or_empty_log_gives_nothing(tmp_path: Path) -> None:
@@ -746,10 +748,10 @@ def test_the_watch_gives_each_links_results_once_in_order(tmp_path: Path) -> Non
         fh.write(entry("ALLOW", "public-scoped"))
         fh.write(entry("RESULT", "public-scoped", ["Ticket:QRY-49", "Ticket:QRY-112"]))
         fh.write(entry("RESULT", "someone-else", ["Ticket:LDR-13"]))
-        fh.write(entry("DENY", "public-open"))
-        fh.write(entry("RESULT", "public-open", []))
+        fh.write(entry("DENY", "public-other"))
+        fh.write(entry("RESULT", "public-other", []))
         fh.write(b"\n")
-    assert watch.new() == [("scoped", ["Ticket:QRY-49", "Ticket:QRY-112"]), ("open", [])]
+    assert watch.new() == [("scoped", ["Ticket:QRY-49", "Ticket:QRY-112"]), ("other", [])]
     assert watch.new() == []
     assert AuditWatch(log, LINKS, from_start=True).new()[0] == ("scoped", ["Ticket:OLD-1"])
 
@@ -771,9 +773,9 @@ def test_a_bad_line_is_skipped_and_a_replaced_log_is_read_from_its_start(tmp_pat
     log.write_bytes(b"{not json\n" + entry("RESULT", "public-scoped", ["Ticket:QRY-49"]))
     assert watch.new() == [("scoped", ["Ticket:QRY-49"])]
     fresh = tmp_path / "fresh.jsonl"
-    fresh.write_bytes(entry("RESULT", "public-open", ["Ticket:QRY-1"]))
+    fresh.write_bytes(entry("RESULT", "public-other", ["Ticket:QRY-1"]))
     fresh.replace(log)
-    assert watch.new() == [("open", ["Ticket:QRY-1"])]
+    assert watch.new() == [("other", ["Ticket:QRY-1"])]
 
 
 def test_the_watch_is_safe_across_threads(tmp_path: Path) -> None:
@@ -843,7 +845,7 @@ def test_the_counts_fold_exactly_into_the_contracts_shape() -> None:
         "last_at": None,
         "receipts": "/api/fence/receipts",
     }
-    stats.add(mcp("2026-12-10T00:00:00Z", "v0", "open", "find", ["item id"]))  # not an attempt
+    stats.add(mcp("2026-12-10T00:00:00Z", "v0", "open", "find", ["item id"]))  # old open link: no attempt
     stats.add(ask("2026-12-10T00:00:05Z", "v1"))
     stats.add(ask("2026-12-10T00:00:09Z", "v2", leadership=True))
     stats.add(

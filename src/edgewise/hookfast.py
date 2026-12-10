@@ -23,9 +23,25 @@ region (most coding prompts) it then attaches nothing. So before any of that:
    hook proves it holds the grant by sending the grant's token. Anything else (no demo, another store or
    home, a refusal, a timeout) falls back to the full path in this process, which gives the same output.
 
+4. A grant that is missing, expired or revoked is told before any of that, from the grant file's own
+   ``expires_at`` and the home's ``revoked.json`` (``grant_problem``), so the notice below costs the
+   standard library only. The full path finds the same three, and an invalid grant and one that does not
+   allow brief, with the walker's own checks, and speaks through the same ``notice_line``.
+
+A grant problem is told to Claude, once per Claude Code session per grant. Claude Code shows a hook's
+stderr to nobody but its debug log, so a hook that exits 1 with a reason fails without a word: a grant
+that ended after its 8 hours left a hook that quietly added nothing. So the first prompt of a session gets
+exit 0 and one line of JSON on stdout, ``systemMessage`` (a warning to the user) and ``additionalContext``
+(a line in the model's context), each naming the exact ``edgewise grant issue`` command that fixes it.
+The session's id is in the event; it is kept in ``<home>/hook/notified-<id>.json`` (best effort: a write
+that fails never fails the hook). Later prompts of the session, and every other failure, exit 1 with the
+reason on stderr, as before: the model already has the notice.
+
 Only the plain form of the command the installer writes (``--home``, ``--store``, ``--grant``) takes this
 path; any other option goes straight to the full path. This module imports the standard library and two
-small modules only, so a prompt that names nothing never imports the walker, the store or numpy.
+small modules only, so a prompt that names nothing never imports the walker, the store or numpy. (A
+notice looks for the grant's scope file, and only then imports the scope and grant modules, inside a
+function, to compare digests.)
 """
 
 from __future__ import annotations
@@ -35,11 +51,13 @@ import io
 import json
 import os
 import re
+import shlex
 import sys
 import time
+import tomllib
 from collections.abc import Sequence
 from contextlib import suppress
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -53,6 +71,9 @@ CONNECT_SECONDS = 0.3
 ANSWER_SECONDS = 30.0
 ENV_ALSO = ("BENCH_MODEL",)  # a setting's environment name without the EDGEWISE_ prefix (settings.py)
 DEFAULT_STORE = Path("data/demo.rl")  # brief-hook's own default
+FAILED = 1  # the status of a hook that cannot help (cli.HOOK_FAILED; a test pins them equal)
+NOTICE_TTL = "30d"  # what the command in a notice issues the grant for
+SESSIONS_KEPT = 200  # session ids kept per grant file
 
 # The planner's patterns (brief.py), copied so this module never imports brief.py; a test pins them equal.
 KEYLIKE = re.compile(r"\w(?:[\w./:-]*\w)?")
@@ -257,6 +278,278 @@ def ask_demo(home: Path, store: Path, grant: Path, prompt: str, *, want_names: b
     return answer
 
 
+# --- a grant that cannot be used --------------------------------------------------------------------------
+
+MISSING, EXPIRED, REVOKED, INVALID, NO_BRIEF = "missing", "expired", "revoked", "invalid", "no-brief"
+INSTALLED_AGENT = "claude-code"  # the agent ``edgewise install claude-code`` issues its grant to
+PLACEHOLDER = "<scope file>"
+
+
+class GrantProblem(NamedTuple):
+    """Why the hook's grant cannot be used. ``detail`` is when it ended (expired) or a sentence (invalid);
+    ``facts`` is what the grant file says in the clear (agent, scope id, scope digest), if it reads."""
+
+    kind: str
+    detail: str = ""
+    facts: dict[str, str] | None = None
+
+
+def facts_of(body: Any) -> dict[str, str] | None:
+    """The agent, scope id and scope digest a grant file's JSON names. Never its token."""
+    if not isinstance(body, dict):
+        return None
+    out = {k: body[k] for k in ("agent", "scope_id", "scope_digest") if isinstance(body.get(k), str)}
+    return out or None
+
+
+def ended_on(epoch: float) -> str:
+    """When a grant ended, as a notice words it: ``2026-12-10 14:42 UTC``."""
+    return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _revoked_ids(home: Path) -> set[str]:
+    try:
+        body = json.loads((home / "revoked.json").read_text(encoding="utf-8") or "{}")
+        return {str(t) for key in ("tokens", "superseded") for t in body.get(key, [])}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return set()
+
+
+def grant_problem(grant: Path, home: Path, now: float | None = None) -> GrantProblem | None:
+    """The three problems the grant file and the home's revocations tell without the walker: no file, its
+    token revoked by id (``revoked.json``), or its ``expires_at`` passed. A file that does not read, a
+    revoked root, one that does not verify, one that does not allow brief: the full command finds those."""
+    if not grant.exists():
+        return GrantProblem(MISSING)
+    try:
+        body = json.loads(grant.read_text(encoding="utf-8"))
+        token_id, ends = body.get("token_id"), datetime.fromisoformat(str(body["expires_at"])).timestamp()
+    except (OSError, ValueError, KeyError, AttributeError):
+        return None
+    if isinstance(token_id, str) and token_id in _revoked_ids(home):
+        return GrantProblem(REVOKED, "", facts_of(body))
+    if (now if now is not None else time.time()) >= ends:
+        return GrantProblem(EXPIRED, ended_on(ends), facts_of(body))
+    return None
+
+
+def session_of(raw: str) -> str | None:
+    """The Claude Code session's id in the hook event (``session_id``), if the event has one."""
+    try:
+        payload = json.loads(raw or "{}")
+    except ValueError:
+        return None
+    sid = payload.get("session_id") if isinstance(payload, dict) else None
+    return sid if isinstance(sid, str) and sid else None
+
+
+def _told_path(home: Path, grant: Path) -> Path:
+    digest = hashlib.sha256(os.path.abspath(grant).encode()).hexdigest()[:16]
+    return home / FOLDER / f"notified-{digest}.json"
+
+
+def _was_told(path: Path, entry: str) -> bool:
+    try:
+        return entry in json.loads(path.read_text(encoding="utf-8"))["sessions"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _remember(path: Path, entry: str) -> None:
+    """Add ``entry`` to the sessions told (the newest ``SESSIONS_KEPT``), owner only. Never raises."""
+    import tempfile
+
+    with suppress(OSError):
+        try:
+            held = json.loads(path.read_text(encoding="utf-8"))["sessions"]
+            sessions = [str(x) for x in held][-(SESSIONS_KEPT - 1) :]
+        except (OSError, ValueError, KeyError, TypeError):
+            sessions = []
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"format": FORMAT, "sessions": [*sessions, entry]}, f)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except BaseException:
+            with suppress(OSError):
+                os.unlink(tmp)
+            raise
+
+
+def _scope_files() -> list[Path]:
+    """The scope files the repository ships, then the copies inside the installed package: ``scopes/``
+    and ``bench/v2``'s ``scope*.toml`` (its other files are question sets, which this never opens), each
+    looked for in the working folder, the checkout and the package's data."""
+    from .resources import CHECKOUT, DATA
+
+    seen: set[Path] = set()
+    out: list[Path] = []
+    for base in (Path.cwd(), CHECKOUT, DATA):
+        if base is None:
+            continue
+        for pattern in ("scopes/**/*.toml", "bench/v2/scope*.toml"):
+            for path in sorted(base.glob(pattern)):
+                real = path.resolve()
+                if path.is_file() and real not in seen:
+                    seen.add(real)
+                    out.append(path)
+    return out
+
+
+def _digest_of(path: Path) -> str | None:
+    """The digest of the scope in ``path`` as a grant records it, or None for a file that is no scope."""
+    from .grants import scope_digest  # only a notice with a digest to match pays for these two imports
+    from .scope import Scope
+
+    try:
+        return scope_digest(Scope.from_toml(path.read_text(encoding="utf-8")))
+    except Exception:  # a file the scope model does not take is not this grant's scope
+        return None
+
+
+def scope_file_for(scope_id: str, digest: str | None) -> tuple[str, bool]:
+    """The scope file to name in a command, and whether its compiled digest is ``digest``: the shipped file
+    that has it, else the first with ``id`` ``scope_id``, else a placeholder naming the id."""
+    by_id: list[Path] = []
+    for path in _scope_files():
+        try:
+            if tomllib.loads(path.read_text(encoding="utf-8")).get("id") == scope_id:
+                by_id.append(path)
+        except (OSError, ValueError):
+            continue
+    found: Path | None = None
+    exact = False
+    if by_id and digest is not None:
+        found = next((path for path in by_id if _digest_of(path) == digest), None)
+        exact = found is not None
+    if found is None and by_id:
+        found = by_id[0]
+    if found is None:
+        return f"<the scope file for {scope_id}>", False
+    try:
+        return str(found.relative_to(Path.cwd())), exact
+    except ValueError:
+        return str(found), exact
+
+
+def _from_name(grant: Path) -> tuple[str, str] | None:
+    """The agent and scope id a grant file's name encodes (``<agent>.<scope id>.<store id>.token``)."""
+    name = grant.name
+    parts = name.removesuffix(".token").split(".") if name.endswith(".token") else []
+    return (parts[0], parts[1]) if len(parts) == 3 and parts[0] and parts[1] else None
+
+
+def _agent_of(problem: GrantProblem, grant: Path) -> str:
+    named = _from_name(grant)
+    return (problem.facts or {}).get("agent") or (named[0] if named else INSTALLED_AGENT)
+
+
+def issue_command(problem: GrantProblem, grant: Path, store: str, home_arg: str | None) -> str:
+    """The ``edgewise grant issue`` command that makes the hook's grant again: the grant's own agent and
+    scope when its file says them (else what its name encodes, else a placeholder), the scope file whose
+    digest is the grant's, and the store and home the hook was given."""
+    facts = problem.facts or {}
+    named = _from_name(grant)
+    scope_id = facts.get("scope_id") or (named[1] if named else None)
+    scope = PLACEHOLDER if scope_id is None else scope_file_for(scope_id, facts.get("scope_digest"))[0]
+    words = ["edgewise", "grant", "issue", "--agent", shlex.quote(_agent_of(problem, grant)), "--scope"]
+    words.append(scope if scope.startswith("<") else shlex.quote(scope))
+    words += ["--store", shlex.quote(store)]
+    if home_arg is not None:
+        words += ["--home", shlex.quote(home_arg)]
+    return " ".join([*words, "--brief", "--ttl", NOTICE_TTL])
+
+
+def quiet_text(problem: GrantProblem, grant: Path, store: str) -> str:
+    """The stderr line of a hook that exits ``FAILED`` on this problem, as it always said it."""
+    issue = (
+        f"edgewise grant issue --agent {INSTALLED_AGENT} --scope {PLACEHOLDER} "
+        f"--store {shlex.quote(store)} --brief"
+    )
+    head = "edgewise brief-hook added no evidence to this prompt:"
+    if problem.kind == MISSING:
+        return f"{head} No grant file at {grant}. Issue one with: {issue}"
+    if problem.kind == EXPIRED:
+        return f"{head} the grant {grant} expired on {problem.detail}. Issue a new one with: {issue}"
+    if problem.kind == REVOKED:
+        return f"{head} the grant {grant} was revoked. Issue a new one with: {issue}"
+    if problem.kind == NO_BRIEF:
+        return f"{head} the grant {grant} does not allow brief. Issue it again with --brief: {issue}"
+    return f"{head} {problem.detail} Issue a new one with: {issue}"
+
+
+def _words(problem: GrantProblem, grant: Path) -> tuple[str, str, str]:
+    """For the user, for the model, and the verb of the fix."""
+    if problem.kind == MISSING:
+        return f"there is no grant file at {grant}", "there is no grant file for it", "Issue one"
+    if problem.kind == EXPIRED:
+        when = problem.detail
+        return f"the grant {grant} expired on {when}", f"its grant expired on {when}", "Renew it"
+    if problem.kind == REVOKED:
+        return f"the grant {grant} was revoked", "its grant was revoked", "Issue a new one"
+    if problem.kind == NO_BRIEF:
+        fix = "Issue it again with --brief"
+        return f"the grant {grant} does not allow brief", "its grant does not allow brief", fix
+    why = " ".join(problem.detail.split()).rstrip(".")
+    return why, "its grant cannot be used", "Issue a new one"
+
+
+def notice_line(
+    problem: GrantProblem,
+    grant: Path,
+    store: str,
+    home: Path,
+    home_arg: str | None,
+    session_id: str | None,
+) -> str | None:
+    """The hook's reply to a grant problem: one line of JSON for Claude Code (to print, exit 0), or None
+    when this Claude Code session was told already (the caller exits ``FAILED`` with ``quiet_text``, as
+    any other failure). It names the command that fixes the problem and holds nothing of the grant but
+    its path and its dates: no token, no token id. A prompt with no session id is told every time."""
+    told = _told_path(home, grant)
+    entry = f"{session_id}:{problem.kind}" if session_id else None
+    if entry is not None and _was_told(told, entry):
+        return None
+    command = issue_command(problem, grant, store, home_arg)
+    fact, model_fact, fix = _words(problem, grant)
+    renew = ""
+    if _agent_of(problem, grant) == INSTALLED_AGENT:
+        renew = f" (or run edgewise install {INSTALLED_AGENT}, which renews it)"
+    out = {
+        "systemMessage": f"Edgewise added no evidence: {fact}. {fix}: {command}{renew}",
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": (
+                f"Edgewise could not add evidence from the team graph to this prompt: {model_fact}. "
+                f"If the user asks about tickets or other items of the team graph, tell them to run: "
+                f"{command}{renew}"
+            ),
+        },
+    }
+    if entry is not None:
+        _remember(told, entry)
+    return json.dumps(out, ensure_ascii=False)
+
+
+def home_argument(option: str | None) -> str | None:
+    """The home to name in a command: the hook's ``--home``, else ``$EDGEWISE_HOME``, else none (the
+    command then uses the folder's own ``.edgewise``, as the hook does)."""
+    return option or os.environ.get("EDGEWISE_HOME") or None
+
+
+def tell(problem: GrantProblem, grant: Path, store: str, home: Path, option: str | None, raw: str) -> int:
+    """The quick path's answer to a grant problem: the notice and exit 0, or the quiet exit ``FAILED``."""
+    line = notice_line(problem, grant, store, home, home_argument(option), session_of(raw))
+    if line is not None:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+        return 0
+    sys.stderr.write(quiet_text(problem, grant, store) + "\n")
+    return FAILED
+
+
 # --- the command ------------------------------------------------------------------------------------------
 
 _OPTIONS = ("--home", "--store", "--grant")
@@ -315,6 +608,12 @@ def run(args: Sequence[str]) -> int | None:
     except ValueError:
         return None
     prompt = payload.get("prompt") if isinstance(payload, dict) else None
+    if _stat(store) is not None:  # a store that is not there is for the full command to say
+        problem = grant_problem(grant, home)
+        if problem is not None:
+            return tell(
+                problem, grant, plain.get("--store", str(DEFAULT_STORE)), home, plain.get("--home"), raw
+            )
     print_ = fingerprint(store, grant, home)
     if print_ is None:
         return None

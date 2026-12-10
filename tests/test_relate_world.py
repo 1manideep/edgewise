@@ -8,10 +8,16 @@ wire in exactly as they do in the full world.
 from __future__ import annotations
 
 import dataclasses
+import functools
+import http.server
 import json
 import os
 import re
 import subprocess
+import threading
+import urllib.error
+from collections.abc import Iterator
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -796,6 +802,160 @@ def test_relate_fetch_refuses_a_graph_with_another_digest(built: b.Built, tmp_pa
     assert "refused" in refused.output
     assert "graph_digest" in refused.output
     assert list(raw.iterdir()) == []  # the temporary file is gone and nothing was moved into place
+
+
+@pytest.fixture
+def served(tmp_path: Path) -> Iterator[tuple[str, Path]]:
+    """A local web server on a free port over a folder (never the internet): its base address and folder."""
+    folder = tmp_path / "served"
+    folder.mkdir()
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(folder))
+    handler.log_message = lambda *_a, **_k: None  # type: ignore[attr-defined]
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", folder
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_relate_fetch_url_downloads_from_another_address_with_the_same_checks(
+    built: b.Built, tmp_path: Path, served: tuple[str, Path]
+) -> None:
+    graph, manifest = _recorded(built, tmp_path)
+    base, folder = served
+    (folder / recorded.GRAPH_NAME).write_bytes(graph.read_bytes())
+    raw = tmp_path / "raw"
+    args = ["world", "relate-fetch", "--raw", str(raw), "--manifest", str(manifest)]
+    # the pinned size is the real asset's, so a stand-in this small is refused by size, not accepted
+    done = CliRunner().invoke(app, [*args, "--url", f"{base}/{recorded.GRAPH_NAME}"])
+    assert done.exit_code == 1
+    assert f"downloading {base}/{recorded.GRAPH_NAME}" in done.output
+    assert "refused" in done.output
+    assert list(raw.iterdir()) == []
+    # with the size the file has, the digest decides
+    digest = built.digest.removeprefix("sha256:")
+    assert (
+        recorded.get(
+            raw / recorded.GRAPH_NAME, digest, url=f"{base}/{recorded.GRAPH_NAME}", size=graph.stat().st_size
+        )
+        == "downloaded"
+    )
+    assert recorded.sha256_of(raw / recorded.GRAPH_NAME) == digest
+
+
+def test_relate_fetch_url_refuses_bytes_with_another_digest(
+    built: b.Built, tmp_path: Path, served: tuple[str, Path]
+) -> None:
+    graph, _manifest = _recorded(built, tmp_path)
+    base, folder = served
+    (folder / recorded.GRAPH_NAME).write_bytes(graph.read_bytes()[:-1] + b" ")  # same size, other bytes
+    raw = tmp_path / "raw"
+    digest = built.digest.removeprefix("sha256:")
+    with pytest.raises(recorded.RecordedGraphError, match="does not have the pinned sha256"):
+        recorded.get(
+            raw / recorded.GRAPH_NAME, digest, url=f"{base}/{recorded.GRAPH_NAME}", size=graph.stat().st_size
+        )
+    assert list(raw.iterdir()) == []
+
+
+def test_relate_fetch_a_404_says_where_it_looked_and_the_one_way_on(
+    built: b.Built, tmp_path: Path, served: tuple[str, Path]
+) -> None:
+    _graph, manifest = _recorded(built, tmp_path)
+    base, _folder = served
+    raw = tmp_path / "raw"
+    missing = f"{base}/{recorded.GRAPH_NAME}"
+    done = CliRunner().invoke(
+        app, ["world", "relate-fetch", "--raw", str(raw), "--manifest", str(manifest), "--url", missing]
+    )
+    assert done.exit_code == 1
+    text = " ".join(done.output.split())
+    assert f"the recorded graph is not at {missing} (HTTP 404)" in text
+    assert "It is published with the release" in text
+    assert "edgewise world relate-fetch --from <a copy of relate-repo-graph.json>" in text
+    assert "Nothing was written" in text
+    assert list(raw.iterdir()) == []
+
+
+def test_relate_fetch_a_404_at_the_release_address_says_until_then(
+    built: b.Built, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _graph, manifest = _recorded(built, tmp_path)
+
+    def not_there(url: str, pin: FilePin, dest: Path, *_rest: Any) -> None:
+        try:
+            raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
+        except urllib.error.HTTPError as e:
+            raise model_mirror.MirrorError("HTTP 404") from e
+
+    monkeypatch.setattr(recorded, "fetch_one", not_there)
+    done = CliRunner().invoke(
+        app, ["world", "relate-fetch", "--raw", str(tmp_path / "raw"), "--manifest", str(manifest)]
+    )
+    assert done.exit_code == 1
+    text = " ".join(done.output.split())
+    assert f"the recorded graph is not at {recorded.GRAPH_URL} (HTTP 404)" in text
+    assert "until then use a copy of it" in text
+
+
+def test_relate_fetch_another_failure_is_not_called_a_404(
+    built: b.Built, tmp_path: Path, served: tuple[str, Path]
+) -> None:
+    _graph, manifest = _recorded(built, tmp_path)
+    base, _folder = served
+    (served[1] / "x").mkdir()  # a folder answers 200 with a listing, which cannot have the digest
+    done = CliRunner().invoke(
+        app,
+        [
+            "world",
+            "relate-fetch",
+            "--raw",
+            str(tmp_path / "raw"),
+            "--manifest",
+            str(manifest),
+            "--url",
+            f"{base}/x/",
+        ],
+    )
+    assert done.exit_code == 1
+    assert "HTTP 404" not in done.output
+    assert "refused" in done.output
+
+
+@pytest.mark.parametrize("address", ["ftp://example.invalid/g.json", "/tmp/g.json", "example.invalid/g.json"])
+def test_relate_fetch_url_takes_only_http_https_and_file(
+    built: b.Built, tmp_path: Path, address: str
+) -> None:
+    _graph, manifest = _recorded(built, tmp_path)
+    done = CliRunner().invoke(
+        app,
+        [
+            "world",
+            "relate-fetch",
+            "--raw",
+            str(tmp_path / "raw"),
+            "--manifest",
+            str(manifest),
+            "--url",
+            address,
+        ],
+    )
+    assert done.exit_code == 1
+    assert "the address must start with http://, https:// or file://" in done.output
+
+
+def test_relate_fetch_url_does_not_go_with_from_or_live(built: b.Built, tmp_path: Path) -> None:
+    graph, manifest = _recorded(built, tmp_path)
+    base = ["world", "relate-fetch", "--raw", str(tmp_path / "raw"), "--manifest", str(manifest)]
+    both = CliRunner().invoke(app, [*base, "--url", "http://127.0.0.1:1/g", "--from", str(graph)])
+    assert both.exit_code == 1
+    assert "give --from or --url, not both" in both.output
+    live = CliRunner().invoke(app, [*base, "--url", "http://127.0.0.1:1/g", "--live"])
+    assert live.exit_code == 1
+    assert "--url and --live do not go together" in live.output
 
 
 def test_relate_fetch_live_keeps_the_clone_and_api_path(

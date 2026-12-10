@@ -28,7 +28,7 @@ GLOSSARY = (ROOT / "docs" / "glossary.md").read_text(encoding="utf-8")
 LEAKS = (ROOT / "data" / "relate-repo" / "leak-check.md").read_text(encoding="utf-8")
 TOP = readme_v2_blocks(ROOT / "bench" / "results")["top"]
 
-FIRST_SCREEN = README.split("\n## For judges\n", 1)[0]
+FIRST_SCREEN = README.split("\n## ", 1)[0]  # the pitch, above the first section
 FOR_JUDGES = README.split("\n## For judges\n", 1)[1].split("\n## ", 1)[0]
 USE_CASE = README.split("\n## Use case\n", 1)[1].split("\n## ", 1)[0]
 SETUP = README.split("\n## Setup and run\n", 1)[1].split("\n## ", 1)[0]
@@ -324,14 +324,15 @@ def test_every_readme_anchor_another_doc_links_to_exists() -> None:
 
 def test_the_readme_follows_the_organisers_template_order() -> None:
     # The template (relate.devpost.com): pitch, Use case, How it uses Relate (Mode, Why this mode, What the
-    # graph models), Setup and run, Where the data lives. Results and the rest come after it.
+    # graph models), Setup and run, Where the data lives. For judges comes after How it uses Relate, which
+    # it points to first; Results and the rest come after the template.
     order = [
-        README.index("\n## For judges\n"),
         README.index("\n## Use case\n"),
         README.index("\n## How it uses Relate\n"),
         README.index("\n- **Mode:** single file."),
         README.index("\n- **Why this mode:** "),
         README.index("\n- **What the graph models:** "),
+        README.index("\n## For judges\n"),
         README.index("\n## Setup and run\n"),
         README.index("\n## Where the data lives\n"),
         README.index("\n## Results\n"),

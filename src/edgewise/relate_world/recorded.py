@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import urllib.error
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from ..model_mirror import FilePin, MirrorError, fetch_one
 
@@ -29,6 +31,15 @@ GRAPH_SIZE = 5_418_093
 
 class RecordedGraphError(RuntimeError):
     """The recorded graph could not be put in place with the expected digest."""
+
+
+def _not_published(url: str) -> str:
+    """What to say when the address answers HTTP 404: the asset is not there, and the one way on."""
+    then = "until then use a copy of it" if url == GRAPH_URL else "check this address, or use a copy of it"
+    return (
+        f"the recorded graph is not at {url} (HTTP 404). It is published with the release, so {then}: "
+        f"edgewise world relate-fetch --from <a copy of {GRAPH_NAME}>"
+    )
 
 
 def expected_digest(manifest: Path) -> str:
@@ -57,7 +68,8 @@ def get(
     size: int = GRAPH_SIZE,
 ) -> str:
     """Put the recorded graph with SHA-256 ``digest`` (hex) at ``dest``. From ``source`` (a local copy)
-    if given, else downloaded from ``url``. Returns what was done: ``kept``, ``copied`` or
+    if given, else downloaded from ``url`` (``http``, ``https`` or ``file``; the digest and size checks
+    are the same for any address). Returns what was done: ``kept``, ``copied`` or
     ``downloaded``. Raises ``RecordedGraphError`` and leaves no temporary file when the bytes do not have
     the digest."""
     if dest.is_file() and sha256_of(dest) == digest:
@@ -66,10 +78,15 @@ def get(
         if not source.is_file():
             raise RecordedGraphError(f"{source}: no such file")
         url, size = source.resolve().as_uri(), source.stat().st_size
+    elif urlsplit(url).scheme not in ("http", "https", "file"):
+        raise RecordedGraphError(f"{url}: the address must start with http://, https:// or file://")
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
         fetch_one(url, FilePin(dest.name, digest, size), dest)
     except MirrorError as e:
+        cause = e.__cause__
+        if isinstance(cause, urllib.error.HTTPError) and cause.code == 404:
+            raise RecordedGraphError(f"{_not_published(url)}. Nothing was written to {dest}.") from e
         raise RecordedGraphError(
             f"the recorded graph was refused: {e} Its SHA-256 must be the manifest's graph_digest "
             f"sha256:{digest}. Nothing was written to {dest}."

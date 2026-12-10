@@ -8,9 +8,11 @@
     edgewise world relate-timing    open times, and find, walk and path latency
 
 The snapshot the committed store was built from is not kept. The graph it gave is, as a release asset
-whose SHA-256 is the manifest's graph_digest. ``relate-fetch`` downloads it, or copies it from a local
-file with ``--from``, and keeps it only if the digest matches. ``relate`` builds the store from it and
-checks the counts, digest and regions equal the manifest's, which it leaves as it is.
+whose SHA-256 is the manifest's graph_digest. ``relate-fetch`` downloads it (from ``--url`` instead, e.g. a
+mirror), or copies it from a local file with ``--from``, and keeps it only if the digest matches. Until
+the release is published the download answers HTTP 404, and the message names ``--from``.
+``relate`` builds the store from it and checks the counts, digest and regions equal the
+manifest's, which it leaves as it is.
 
 ``relate-fetch --live`` clones relatedb/relate at the manifest's commit and reads its issues, pull
 requests and labels with unauthenticated public calls, cut at the commit's date. GitHub's API cannot
@@ -55,6 +57,14 @@ def register(world_app: typer.Typer) -> None:
                 "--from", help="Copy the recorded graph from this local file instead of downloading it."
             ),
         ] = None,
+        url: Annotated[
+            str | None,
+            typer.Option(
+                "--url",
+                help="Download from this address instead of the release, e.g. a mirror. The SHA-256 and "
+                "size checks are the same.",
+            ),
+        ] = None,
         manifest: Annotated[
             Path, typer.Option(help="The manifest whose graph_digest the recorded graph must have.")
         ] = b.MANIFEST_FILE,
@@ -82,18 +92,23 @@ def register(world_app: typer.Typer) -> None:
         if not live:
             if sha is not None:
                 _fail("--sha needs --live: the recorded graph has one pin, the manifest's")
+            if url is not None and source is not None:
+                _fail("give --from or --url, not both")
+            address = url or recorded.GRAPH_URL
             dest = raw / recorded.GRAPH_NAME
             try:
                 digest = recorded.expected_digest(manifest)
                 if source is None and not (dest.is_file() and recorded.sha256_of(dest) == digest):
-                    typer.echo(f"downloading {recorded.GRAPH_URL}")
-                done = recorded.get(dest, digest, source=source)
+                    typer.echo(f"downloading {address}")
+                done = recorded.get(dest, digest, source=source, url=address)
             except recorded.RecordedGraphError as e:
                 _fail(str(e))
             typer.echo(f"{dest}: {done}, SHA-256 sha256:{digest} as {manifest} records")
             return
         if source is not None:
             _fail("--from and --live do not go together")
+        if url is not None:
+            _fail("--url and --live do not go together")
         _fetch_live(raw, sha, max_calls, reserve, snapshot, manifest)
 
     @world_app.command("relate")

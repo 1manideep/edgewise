@@ -11,12 +11,12 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple, NoReturn
 
 import typer
 from typer.core import TyperCommand, TyperGroup
 
-from . import audit, clients, crew, ledger, memory, ratchet, region, shares
+from . import audit, clients, crew, ledger, memory, ports, ratchet, region, shares
 from .anyrepo.commands import register as register_anyrepo
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
@@ -34,6 +34,7 @@ from .grants import (
     revoke,
     save_grant,
     scan_grants,
+    verify_grant,
 )
 from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
@@ -55,7 +56,6 @@ from .owner import (
     view_line,
 )
 from .owner import pin_ids as pin_rule_ids
-from .ports import require_free_port
 from .ratchet import NarrowingError
 from .region import Region, RegionError
 from .relate_world.commands import register as register_world
@@ -66,6 +66,8 @@ from .scope import ScopeError, compile_scope
 from .store import Store, StoreError
 
 if TYPE_CHECKING:
+    import socket
+
     from .demo.worlds import World
 
 app = typer.Typer(
@@ -99,7 +101,10 @@ link_app = typer.Typer(no_args_is_help=True, help="Links for the HTTP server: on
 region_app = typer.Typer(
     no_args_is_help=True, help="Regions: the part of the graph each scope reaches, stored in the store."
 )
-bench_app = typer.Typer(no_args_is_help=True, help="The bench: arms A, B and C on the same questions.")
+bench_app = typer.Typer(
+    no_args_is_help=True,
+    help="The bench: its arms on the same questions (v1: run, report; v2: run-v2, report-v2).",
+)
 ledger_app = typer.Typer(
     no_args_is_help=True, help="The ledger: the audit chain as a Relate graph you can ask in Cypher."
 )
@@ -507,7 +512,7 @@ def demo_generate(
     overwrite: OverwriteOpt = False,
     world: Annotated[
         str,
-        typer.Option(help="v1: the 200-node demo. v2: the bench's 4,000-node world with a private project."),
+        typer.Option(help="v1: the 285-node demo. v2: the bench's 3,949-node world with a private project."),
     ] = "v1",
     scale: Annotated[
         float,
@@ -1138,10 +1143,8 @@ def serve(
         except refused as e:
             _fail(str(e))
         return
-    import uvicorn
-
     bind, number = cfg.get_str("serve.host"), cfg.get_int("serve.port")
-    require_free_port(bind, number, "edgewise serve --http")
+    sock = ports.hold_port(bind, number, "edgewise serve --http --port {port}")
     stops: tuple[type[Exception], ...] = (HostsError, *refused[1:])
     try:
         app_ = http_app(
@@ -1159,7 +1162,7 @@ def serve(
         f"Edgewise MCP on http://{_netloc(bind, number)}/mcp/<link secret>  (edgewise link add makes one)",
         err=True,
     )
-    uvicorn.run(app_, host=bind, port=number, log_level="warning")
+    ports.serve_on(app_, sock, host=bind, port=number, log_level="warning")
 
 
 @tiles_app.command("build")
@@ -1188,10 +1191,18 @@ def tiles_build(
     typer.echo(f"{tiles}: set {made.set_id}, {made.members:,} members in {made.tiles} tiles")
 
 
-# Claude Code reads a UserPromptSubmit hook's exit status: 0 adds its stdout to the model's context, 2
-# blocks the prompt (and erases it), and any other status is a non-blocking error: the prompt goes on,
-# Claude Code reports the hook as failed, and its stderr never reaches the model (the debug log keeps
-# it). So a brief-hook that cannot help exits HOOK_FAILED with its reason on stderr.
+# Claude Code reads a UserPromptSubmit hook's exit status: 0 adds its stdout to the model's context (and
+# reads it as JSON when it is one: a "systemMessage" is shown to the user, and a "hookSpecificOutput" has
+# its "additionalContext" added to the model's), 2 blocks the prompt (and erases it), and any other status
+# is a non-blocking error: the prompt goes on, Claude Code reports the hook as failed, and its stderr never
+# reaches the model (the debug log keeps it). So a brief-hook that cannot help exits HOOK_FAILED with its
+# reason on stderr, and never 2, never "decision": "block", never "continue": false.
+# One failure is the owner's to fix and must not pass unseen: the grant is missing, expired, revoked,
+# invalid or does not allow brief, so every prompt would get nothing and nobody would know. For that, the
+# first prompt of each Claude Code session (the event's session_id, kept in <home>/hook/) exits 0 with a
+# JSON notice on stdout that names the command that fixes it. Later prompts of the session, and every
+# other failure, exit HOOK_FAILED with the reason on stderr. hookfast.py words and keeps the notice, for
+# the quick path and this one alike.
 HOOK_FAILED = 1
 
 
@@ -1213,17 +1224,92 @@ def _hook_failed(why: str, fix: str) -> NoReturn:
     raise typer.Exit(HOOK_FAILED)
 
 
-def _brief_grant(path: Path, store: Path) -> Grant:
-    """The hook's grant, loaded and checked to allow brief: a grant that does not would add nothing to
-    every prompt, without a word."""
-    issue = f"edgewise grant issue --agent claude-code --scope <scope file> --store {store} --brief"
+class _HookGrant(NamedTuple):
+    """What ``_hook_grant_problem`` needs to tell Claude: the grant file, the store and home the hook was
+    given as typed, and the event's text (for its session id)."""
+
+    path: Path
+    store: Path
+    home: Path | None
+    event: str
+
+
+def _hook_grant_problem(where: _HookGrant, problem: Any, quiet: tuple[str, str] | None = None) -> NoReturn:
+    """A grant that cannot be used: tell Claude once per session (exit 0, the notice as JSON on stdout),
+    else fail as any other failure does (exit ``HOOK_FAILED``, the reason on stderr). ``quiet`` is that
+    reason when it is not hookfast's own wording."""
+    from . import hookfast
+    from .running import home_root
+
+    line = hookfast.notice_line(
+        problem,
+        where.path,
+        str(where.store),
+        home_root(where.home),
+        hookfast.home_argument(str(where.home) if where.home else None),
+        hookfast.session_of(where.event),
+    )
+    if line is not None:
+        typer.echo(line)
+        raise typer.Exit(0)
+    if quiet is not None:
+        _hook_failed(*quiet)
+    typer.echo(hookfast.quiet_text(problem, where.path, str(where.store)), err=True)
+    raise typer.Exit(HOOK_FAILED)
+
+
+def _brief_grant(where: _HookGrant) -> Grant:
+    """The hook's grant, loaded and checked to be one the hook can use: a grant that is missing, invalid
+    or does not allow brief would add nothing to every prompt, without a word, so Claude is told."""
+    from . import hookfast
+
+    path = where.path
+    issue = f"edgewise grant issue --agent claude-code --scope <scope file> --store {where.store} --brief"
+    if not path.exists():
+        quiet = (f"No grant file at {path}.", f"Issue one with: {issue}")
+        _hook_grant_problem(where, hookfast.GrantProblem(hookfast.MISSING), quiet)
     try:
         grant = Grant.load(path)
     except (GrantError, OSError) as e:
-        _hook_failed(_sentence(str(e)), f"Issue one with: {issue}")
+        try:
+            facts = hookfast.facts_of(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            facts = None
+        why = _sentence(str(e))
+        _hook_grant_problem(
+            where, hookfast.GrantProblem(hookfast.INVALID, why, facts), (why, f"Issue one with: {issue}")
+        )
     if "brief" not in grant.tools:
-        _hook_failed(f"the grant {path} does not allow brief.", f"Issue it again with --brief: {issue}")
+        problem = hookfast.GrantProblem(hookfast.NO_BRIEF, "", _facts(grant))
+        quiet = (f"the grant {path} does not allow brief.", f"Issue it again with --brief: {issue}")
+        _hook_grant_problem(where, problem, quiet)
     return grant
+
+
+def _facts(grant: Grant) -> dict[str, str]:
+    return {"agent": grant.agent, "scope_id": grant.scope_id, "scope_digest": grant.scope_digest}
+
+
+def _check_grant_status(grant: Grant, where: _HookGrant) -> None:
+    """Refuse a grant that was revoked, has expired or does not verify, in the hook's way: Claude is told."""
+    from . import hookfast
+
+    h = Home(where.home)
+    status = grant_status(h, grant)
+    if status == "active":
+        return
+    if status == "revoked":
+        problem = hookfast.GrantProblem(hookfast.REVOKED, "", _facts(grant))
+    elif status == "expired":
+        problem = hookfast.GrantProblem(hookfast.EXPIRED, hookfast.ended_on(grant.expires_at), _facts(grant))
+    else:
+        try:
+            verify_grant(h, grant)
+            why = f"the grant {where.path} does not verify."
+        except GrantError as e:
+            why = _sentence(str(e))
+        problem = hookfast.GrantProblem(hookfast.INVALID, why, _facts(grant))
+    _hook_grant_problem(where, problem)
 
 
 def _sentence(text: str) -> str:
@@ -1245,7 +1331,11 @@ def brief_hook(
     """A Claude Code UserPromptSubmit hook: reads the event on stdin and adds the brief for the prompt
     as context, so the model starts with the evidence and needs no tool call. Adds nothing when the
     prompt names no item of the grant's region, and never blocks the prompt: when it cannot help, it
-    says why on stderr, which never reaches the model, and exits 1."""
+    says why on stderr, which never reaches the model, and exits 1. A grant that is missing, expired,
+    revoked, invalid or does not allow brief is the exception, because it would fail every prompt in
+    silence: the first prompt of each Claude Code session (its session_id, kept in <home>/hook/) gets
+    exit 0 and a JSON notice on stdout, a warning for the user and a line for the model, naming the
+    `edgewise grant issue` command that fixes it; later prompts of that session exit 1 as above."""
     from . import hookfast
 
     if not hookfast.tried and sys.argv[1:2] == ["brief-hook"]:
@@ -1262,13 +1352,16 @@ def brief_hook(
 
     if grant is None:
         _hook_failed("no --grant was given.", "Pass --grant with a grant file issued with --brief.")
+    event = sys.stdin.read()
+    where = _HookGrant(grant, store, home, event)  # as typed: the notice's command is for the owner's shell
     store = shipped(store)
     if not store.is_file():
         _hook_failed(
             f"there is no store at {store}.",
             "Run the hook from the folder that holds it, or pass its full path with --store.",
         )
-    the_grant = _brief_grant(grant, store)
+    the_grant = _brief_grant(where)
+    _check_grant_status(the_grant, where)
     cfg = _run_settings(ctx, home, set_, widen, settings_file, {})  # a refusal exits 1, on stderr
     # The plain form (the installer's) keeps the region's names for the quick path (hookfast.py), taken
     # before the store is opened, so a change while this runs leaves them stale, never wrongly current.
@@ -1278,7 +1371,7 @@ def brief_hook(
     names_file = hookfast.names_path(root, grant)
     want = print_ is not None and hookfast.read_names(names_file, print_) is None
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
+        payload = json.loads(event or "{}")
         with Edgewise.open(store, grant=the_grant, home=Home(home), as_of=as_of, settings=cfg) as ew:
             out, names = hook_answer(ew, payload if isinstance(payload, dict) else {}, names=want)
     except Exception as e:  # a hook that fails must not stop the prompt, nor speak to the model
@@ -1890,11 +1983,10 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
             f"({', '.join(LOOPBACK_BINDS)}), not {host}. To show someone else a part of it, give them "
             "a link: its view is /v/<link>/ on edgewise host or the relay."
         )
-    require_free_port(host, port, "edgewise ui")  # before the UI's imports, which take half a second
+    # The port is held from here, before the UI's imports, which take half a second.
+    sock = ports.hold_port(host, port, "edgewise ui --port {port}")
     import threading
     import webbrowser
-
-    import uvicorn
 
     from .ui_api import build_app
 
@@ -1906,7 +1998,7 @@ def _serve_ui(store: Path, home: Home, host: str, port: int, open_browser: bool)
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     # The owner's own process on a loopback address: the only server that has the write routes.
-    uvicorn.run(build_app(store, home, writes=True), host=host, port=port, log_level="warning")
+    ports.serve_on(build_app(store, home, writes=True), sock, host=host, port=port, log_level="warning")
 
 
 @app.command("ui")
@@ -1956,14 +2048,13 @@ def host(
     ] = False,
     home: HomeOpt = None,
 ) -> None:
-    """The public demo on this machine: MCP links /mcp/open and /mcp/scoped and each link's view of the
-    UI, on one port. Anyone who reaches it holds both links, so it has no owner's view. On world v2 the
-    links use scopes/v2, which never enter the owner's private project."""
-    import uvicorn
-
+    """The public demo on this machine: its MCP links and each link's view of the UI, on one port. Anyone
+    who reaches it holds every link, so it has no owner's view. On world v1 the links are /mcp/open and
+    /mcp/scoped; on world v2 only /mcp/scoped, under scopes/v2/claude-code.toml, which never enters the
+    owner's private project, as the hosted site serves it."""
     from .hosted import PublicLinkError, host_app, public_scopes
 
-    require_free_port(bind, port, "edgewise host")
+    sock = ports.hold_port(bind, port, "edgewise host --port {port}")
     store = shipped(store)
     if not store.is_file():
         _fail(f"{store}: no such store")
@@ -1976,21 +2067,23 @@ def host(
     base = f"http://{_netloc(bind, port)}"
     names = ", ".join([*LOOPBACK_BINDS, *(allowed_host or [])])
     raced = f"  Race         {base}/api/race  (each race spends money, within its budgets)\n" if race else ""
+    views = "".join(f"  {'UI, ' + name:<13}{base}/v/{name}/\n" for name in table)
+    mcps = "".join(f"  {'MCP, ' + name:<13}{base}/mcp/{name}\n" for name in table)
+    used = ", ".join(f"{name}: {scope_id}" for name, scope_id in table.items())
+    adds = "\n               ".join(
+        f"claude mcp add --transport http edgewise-{name} {base}/mcp/{name}"
+        for name in sorted(table, key=lambda n: n != "scoped")  # the scoped link's line first
+    )
     typer.echo(
         f"Edgewise demo on {base}  (Ctrl+C to stop)\n"
-        f"  UI, open     {base}/v/open/\n"
-        f"  UI, scoped   {base}/v/scoped/\n"
-        f"  MCP, open    {base}/mcp/open\n"
-        f"  MCP, scoped  {base}/mcp/scoped\n"
-        f"{raced}"
-        f"  Scopes       open: {table['open']}, scoped: {table['scoped']} (in {scopes})\n"
-        f"  Claude Code: claude mcp add --transport http edgewise-scoped {base}/mcp/scoped\n"
-        f"               claude mcp add --transport http edgewise-open {base}/mcp/open\n"
+        f"{views}{mcps}{raced}"
+        f"  Scopes       {used} (in {scopes})\n"
+        f"  Claude Code: {adds}\n"
         f"  Answers to:  {names} (add a public name with --allowed-host)\n"
         f"  Your own view of everything, on this computer only: edgewise ui --home {h.root} --store {store}",
         err=True,
     )
-    uvicorn.run(app_, host=bind, port=port, log_level="warning", access_log=False)
+    ports.serve_on(app_, sock, host=bind, port=port, log_level="warning", access_log=False)
 
 
 def _say(line: str) -> None:
@@ -2056,7 +2149,7 @@ def demo(
     ctx: typer.Context,
     world: Annotated[
         str,
-        typer.Option(help="v2: the bench's 3,949-node world, built on first use. v1: the 200-node world."),
+        typer.Option(help="v2: the bench's 3,949-node world, built on first use. v1: the 285-node world."),
     ] = "v2",
     store: Annotated[
         Path | None,
@@ -2076,7 +2169,9 @@ def demo(
     a few walks each, the UI, and MCP links any client can use. No key."""
     if ctx.invoked_subcommand is not None:
         return
-    require_free_port("127.0.0.1", port, "edgewise demo")  # before the model fetch and the build
+    # The port is held from here, before the model fetch and the build, so nothing takes it meanwhile.
+    sock = ports.hold_port("127.0.0.1", port, "edgewise demo --port {port}")
+    ctx.call_on_close(sock.close)  # however the command ends
 
     from .demo import generate_v2
     from .demo.firstrun import fetch_model, model_of, model_on_disk, quiet_token_nudge
@@ -2136,23 +2231,24 @@ def demo(
         import webbrowser
 
         threading.Timer(1.5, lambda: webbrowser.open(base)).start()
-    _serve_demo(app_, port, Home(home), path)
+    _serve_demo(app_, port, Home(home), path, sock)
 
 
-def _serve_demo(app_: Any, port: int, h: Home, store: Path) -> None:
-    """Serve the demo on 127.0.0.1:``port``, recorded in the home as ``demo.json`` (running.py) while it
-    runs, so ``edgewise install claude-code`` and the prompt hook find the port it really uses. A reader
-    trusts the record only when its process lives and its port answers, so the moment before the bind
-    and a bind that fails mislead nobody; a record of another demo that still answers is left alone."""
-    import uvicorn
-
+def _serve_demo(app_: Any, port: int, h: Home, store: Path, sock: socket.socket | None = None) -> None:
+    """Serve the demo on 127.0.0.1:``port``, on ``sock`` when the caller holds it already, recorded in
+    the home as ``demo.json`` (running.py) while it runs, so ``edgewise install claude-code`` and the
+    prompt hook find the port it really uses. A reader trusts the record only when its process lives
+    and its port answers, so the moment before the server starts misleads nobody; a record of another
+    demo that still answers is left alone."""
     from .running import home_root, remove_record, running_demo, write_record
 
+    if sock is None:
+        sock = ports.hold_port("127.0.0.1", port, "edgewise demo --port {port}")
     root = home_root(h.root)
     if running_demo(root) is None:
         write_record(root, host="127.0.0.1", port=port, store=store)
     try:
-        uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+        ports.serve_on(app_, sock, host="127.0.0.1", port=port, log_level="warning", access_log=False)
     finally:
         remove_record(root)  # only a record this process wrote
 

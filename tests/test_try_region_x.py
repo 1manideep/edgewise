@@ -39,6 +39,35 @@ case "$3 $4" in
     printf 'a region export' > "$last"
     echo "$last  region contributor@abc of contributor-bot's grant, 3 nodes"
     echo "  serve it: edgewise serve --store $last --grant $EDGEWISE_HOME/grants/g.toml" ;;
+  "bench install-relate")  # the Relate binary, in the tools folder it was given
+    [ -n "${STUB_NO_INSTALL:-}" ] || {
+      prev=""
+      for a in "$@"; do
+        if [ "$prev" = --tools ]; then
+          mkdir -p "$a/home/.local/bin"
+          printf '#!/bin/sh\nexit 0\n' > "$a/home/.local/bin/relate"
+          chmod 755 "$a/home/.local/bin/relate"
+        fi
+        prev="$a"
+      done
+    }
+    echo "Relate 1.5.0 at the stand-in's tools folder" ;;
+  "world relate-fetch")  # the recorded graph, or the release's HTTP 404
+    if [ -n "${STUB_FETCH_404:-}" ]; then
+      echo "the recorded graph is not at https://example.invalid/relate-repo-graph.json (HTTP 404)." >&2
+      exit 1
+    fi
+    mkdir -p .relate-snapshot; printf 'a graph' > .relate-snapshot/relate-repo-graph.json
+    echo "downloaded the recorded graph" ;;
+  "world relate")  # the store, at --out
+    if [ -z "${STUB_NO_BUILD:-}" ]; then
+      prev=""
+      for a in "$@"; do
+        [ "$prev" != --out ] || printf 'the built store' > "$a"
+        prev="$a"
+      done
+    fi
+    echo "built the store" ;;
   "bench region-fence") echo "PASS fence" ;;
   "bench region-x-compare") echo "R 15, X 0" ;;
 esac
@@ -76,7 +105,17 @@ def repo(tmp_path: Path) -> dict[str, Any]:
         "STUB_STORE": str(store),
         "TMPDIR": str(tmp_path / "tmp"),
     }
-    for name in ("EDGEWISE_HOME", "STUB_FAIL", "STUB_TOUCH", "STUB_STORES_REGION", "RELATE_BENCH_STORE"):
+    for name in (
+        "EDGEWISE_HOME",
+        "STUB_FAIL",
+        "STUB_TOUCH",
+        "STUB_STORES_REGION",
+        "STUB_NO_INSTALL",
+        "STUB_FETCH_404",
+        "STUB_NO_BUILD",
+        "RELATE_BENCH_STORE",
+        "RELATE_BENCH_GRAPH_URL",
+    ):
         env.pop(name, None)
     return {"top": top, "env": env, "log": tmp_path / "stub.log", "store": store, "tools": tools}
 
@@ -255,11 +294,51 @@ def test_a_relative_store_is_the_caller_s(repo: dict[str, Any], tmp_path: Path) 
     assert (tmp_path / "out/store.rl").read_bytes() == b"the same world, elsewhere"
 
 
-def test_without_relate_it_says_how_to_install_it(repo: dict[str, Any], tmp_path: Path) -> None:
-    result = run(repo, str(tmp_path / "out"), RELATE_BENCH_TOOLS=str(tmp_path / "none"))
+def test_without_relate_it_installs_it_first_with_one_line_and_keeps_the_output(
+    repo: dict[str, Any], tmp_path: Path
+) -> None:
+    none = tmp_path / "none"
+    out = tmp_path / "out"
+    result = run(repo, str(out), RELATE_BENCH_TOOLS=str(none))
+    assert result.returncode == 0, result.stderr
+    first, *rest = calls(repo)
+    assert first == ("", f"-m edgewise.cli bench install-relate --tools {none}")  # before the grant, no home
+    assert rest[0][1].startswith("-m edgewise.cli grant issue")
+    assert len(rest) == 4
+    said = result.stdout
+    assert f"-- First run: installing Relate 1.5.0's CLI into {none}, once" in said
+    assert "Relate 1.5.0 at the stand-in's tools folder" in said
+    assert "Relate 1.5.0 at the stand-in's tools folder" in (out / "logs/install-relate.log").read_text()
+    assert said.count("-- First run:") == 1  # the store was in place: nothing else was made
+    assert "All 4 steps passed" in said  # the install is not one of the numbered steps
+    assert f"{none}/home/.local/bin/relate" in said  # and the later steps run it
+    assert f"--relate-tools {none}" in " ".join(args for _, args in calls(repo))
+
+
+def test_an_install_that_leaves_no_relate_stops_the_run_and_names_the_command(
+    repo: dict[str, Any], tmp_path: Path
+) -> None:
+    result = run(repo, str(tmp_path / "out"), RELATE_BENCH_TOOLS=str(tmp_path / "none"), STUB_NO_INSTALL="1")
     assert result.returncode == 1
-    assert "edgewise bench install-relate" in result.stderr
-    assert calls(repo) == []
+    assert "edgewise bench install-relate finished but there is still no Relate binary" in result.stderr
+    assert [args.split()[2:4] for _, args in calls(repo)] == [["bench", "install-relate"]]
+
+
+def test_a_failing_install_stops_the_run(repo: dict[str, Any], tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    result = run(repo, str(out), RELATE_BENCH_TOOLS=str(tmp_path / "none"), STUB_FAIL="install-relate")
+    assert result.returncode == 1
+    assert "FAILED. The full output is in" in result.stderr
+    assert "the stand-in failed install-relate" in result.stdout
+    assert "the stand-in failed install-relate" in (out / "logs/install-relate.log").read_text()
+    assert len(calls(repo)) == 1
+
+
+def test_relate_in_place_is_used_with_no_install(repo: dict[str, Any], tmp_path: Path) -> None:
+    result = run(repo, str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    assert "First run" not in result.stdout
+    assert not any("install-relate" in args for _, args in calls(repo))
 
 
 def test_the_default_out_dir_is_a_new_folder_outside_the_repository(
@@ -325,12 +404,96 @@ def test_another_store_can_be_named(repo: dict[str, Any], tmp_path: Path) -> Non
     assert f"--store {other} " in compare
 
 
-def test_without_the_store_it_says_how_to_build_it(repo: dict[str, Any], tmp_path: Path) -> None:
+def test_without_the_store_it_fetches_the_graph_and_builds_it_before_its_own_steps(
+    repo: dict[str, Any], tmp_path: Path
+) -> None:
     repo["store"].unlink()
+    out = tmp_path / "out"
+    result = run(repo, str(out))
+    assert result.returncode == 0, result.stderr
+    made = [args for _, args in calls(repo)][:2]
+    assert made == [
+        "-m edgewise.cli world relate-fetch",
+        "-m edgewise.cli world relate --out data/relate-repo.rl",
+    ]
+    assert repo["store"].read_bytes() == b"the built store"
+    said = result.stdout
+    assert said.count("-- First run:") == 2
+    assert "-- First run: downloading the recorded graph" in said
+    assert "-- First run: building the store data/relate-repo.rl offline" in said
+    assert said.index("downloading the recorded graph") < said.index("building the store")
+    assert said.index("building the store") < said.index("== 1. ")
+    assert "downloaded the recorded graph" in (out / "logs/relate-fetch.log").read_text()
+    assert "built the store" in (out / "logs/world-relate.log").read_text()
+    assert "All 4 steps passed" in said
+    # the copy the grant is issued on is the store just built, and its SHA-256 is the one printed
+    assert (out / "store.rl").read_bytes() == b"the built store"
+    assert f"(sha256 {hashlib.sha256(b'the built store').hexdigest()[:16]}...)" in said
+
+
+def test_a_recorded_graph_in_place_is_not_fetched_again(repo: dict[str, Any], tmp_path: Path) -> None:
+    repo["store"].unlink()
+    (repo["top"] / ".relate-snapshot").mkdir()
+    (repo["top"] / ".relate-snapshot/relate-repo-graph.json").write_text("a graph", encoding="utf-8")
     result = run(repo, str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    assert next(args for _, args in calls(repo)) == "-m edgewise.cli world relate --out data/relate-repo.rl"
+    assert not any("relate-fetch" in args for _, args in calls(repo))
+    assert result.stdout.count("-- First run:") == 1
+
+
+def test_the_graph_address_in_the_environment_is_given_to_the_fetch(
+    repo: dict[str, Any], tmp_path: Path
+) -> None:
+    repo["store"].unlink()
+    url = "http://127.0.0.1:8765/relate-repo-graph.json"
+    result = run(repo, str(tmp_path / "out"), RELATE_BENCH_GRAPH_URL=url)
+    assert result.returncode == 0, result.stderr
+    assert next(args for _, args in calls(repo)) == f"-m edgewise.cli world relate-fetch --url {url}"
+
+
+def test_a_404_on_the_graph_stops_the_run_and_says_what_works(repo: dict[str, Any], tmp_path: Path) -> None:
+    repo["store"].unlink()
+    out = tmp_path / "out"
+    result = run(repo, str(out), STUB_FETCH_404="1")
     assert result.returncode == 1
-    assert "edgewise world relate-fetch, then edgewise world relate" in result.stderr
+    assert "(HTTP 404)" in result.stdout  # the command's own message, shown
+    assert "(HTTP 404)" in (out / "logs/relate-fetch.log").read_text()
+    assert "FAILED. The full output is in" in result.stderr
+    assert "edgewise world relate-fetch --from <the copy>" in result.stderr
+    assert "relate-repo-graph.json" in result.stderr
+    assert [args.split()[3] for _, args in calls(repo)] == ["relate-fetch"]  # no build, no grant
+    assert not repo["store"].exists()
+
+
+def test_a_failing_build_stops_the_run(repo: dict[str, Any], tmp_path: Path) -> None:
+    repo["store"].unlink()
+    result = run(repo, str(tmp_path / "out"), STUB_FAIL="relate")
+    assert result.returncode == 1
+    assert "the stand-in failed relate" in result.stdout
+    assert "FAILED. The full output is in" in result.stderr
+    assert "HTTP 404" not in result.stderr
+    assert [args.split()[3] for _, args in calls(repo)] == ["relate-fetch", "relate"]
+
+
+def test_a_build_that_leaves_no_store_stops_the_run(repo: dict[str, Any], tmp_path: Path) -> None:
+    repo["store"].unlink()
+    result = run(repo, str(tmp_path / "out"), STUB_NO_BUILD="1")
+    assert result.returncode == 1
+    assert "world relate finished but there is still no store at data/relate-repo.rl" in result.stderr
+
+
+def test_a_store_named_in_the_environment_that_is_missing_is_never_built(
+    repo: dict[str, Any], tmp_path: Path
+) -> None:
+    other = tmp_path / "elsewhere/relate-repo.rl"
+    result = run(repo, str(tmp_path / "out"), RELATE_BENCH_STORE=str(other))
+    assert result.returncode == 1
+    assert f"no store at {other} (named by RELATE_BENCH_STORE)" in result.stderr
+    assert "edgewise world relate --out" in result.stderr
     assert calls(repo) == []
+    assert not other.parent.exists()
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_grant_s_token_is_never_shown_or_logged(repo: dict[str, Any], tmp_path: Path) -> None:

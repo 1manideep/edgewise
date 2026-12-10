@@ -311,6 +311,38 @@ def test_the_installer_download_names_itself_and_verifies(monkeypatch: pytest.Mo
         arm_relate._download("http://relatedb.ai/install.sh")
 
 
+_INSTALLER = (
+    b'#!/bin/sh\nlatest_status=0\ncase "$latest_status" in\n0) tag=$latest_tag ;;\n10) die x ;;\nesac\n'
+)
+
+
+def test_the_installer_is_set_to_install_the_pinned_release_and_nothing_else_changes() -> None:
+    from edgewise.bench import arm_relate
+
+    changed = arm_relate.pinned(_INSTALLER).decode()
+    assert "0) tag=v1.5.0 ;;" in changed
+    assert "latest_tag" not in changed
+    assert changed.replace("0) tag=v1.5.0 ;;", "0) tag=$latest_tag ;;") == _INSTALLER.decode()
+
+
+@pytest.mark.parametrize("script", [b"#!/bin/sh\n", _INSTALLER + _INSTALLER])
+def test_an_installer_that_cannot_be_pinned_is_refused(script: bytes) -> None:
+    from edgewise.bench import arm_relate
+
+    with pytest.raises(RelateMissingError, match=r"has changed, so it cannot be set to install 1\.5\.0"):
+        arm_relate.pinned(script)
+
+
+def test_install_writes_the_pinned_installer_and_runs_it(tmp_path: Path) -> None:
+    from edgewise.bench import arm_relate
+
+    with pytest.raises(RelateMissingError):  # the stand-in installs nothing, so there is no binary to find
+        arm_relate.install(tmp_path / "tools", fetch=lambda _url: _INSTALLER)
+    written = (tmp_path / "tools/install.sh").read_text()
+    assert "0) tag=v1.5.0 ;;" in written
+    assert "latest_tag" not in written
+
+
 def test_unknown_arm_is_refused(v2_store_path: Path) -> None:
     with pytest.raises(ValueError, match="no arm 'Z'"):
         make_v2_arm("Z", setup_for(v2_store_path))

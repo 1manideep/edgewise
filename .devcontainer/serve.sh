@@ -1,6 +1,6 @@
 #!/bin/bash
-# Run on each attach (postAttachCommand in devcontainer.json): the public demo on port 7490, the two MCP
-# links (/mcp/scoped and /mcp/open) and each link's view of the UI, as on the live site. It is
+# Run on each attach (postAttachCommand in devcontainer.json): the public demo on port 7490, its MCP
+# link (/mcp/scoped) and that link's view of the UI, as on the live site. It is
 # `edgewise host`, the read-only link server, on its own copy of the store. `edgewise demo` keeps its
 # owner's view on 127.0.0.1 and port 7470 for the terminal. The Codespace's forwarded name is the one
 # public name the server answers to; any other Host gets 421.

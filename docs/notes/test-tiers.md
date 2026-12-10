@@ -53,6 +53,16 @@ The slow tier took 53 minutes from start to the last process's end. The one fail
 `edgewise demo --download` fetching the 47 MB compacted graph, and that file is not on the `demo-data-v2`
 release yet, so the run built the graph instead, as the README says it does when the download fails.
 
+`bash scripts/check.sh` on a fresh clone at commit 53e07c3, in a new venv: `uv pip install -e ".[dev]"` took
+2.8 s with uv's cache warm, then `check passed in 277 s`. mypy's first run took 30 s and the fast tier 247 s:
+
+```
+4120 passed, 102 skipped, 1666 deselected in 242.58s (0:04:02)
+```
+
+`pytest --collect-only` collects 5,888 tests; the fast tier is 4,222 of them. On the same tree with its caches
+warm, the check passed in 222 s.
+
 ## Measured on Dec 9, 2026
 
 On a 16-core Debian VM that other jobs were sharing, Python 3.13, one pytest process.

@@ -3,7 +3,7 @@
 The runbook for the server behind the public Edgewise demo, at **https://edgewise-api.manideep.info**. The site itself is on Firebase at https://edgewise.manideep.info and calls this server. It is one small VM in Iowa with Caddy in front for HTTPS. Behind Caddy sit three things:
 
 - the relay, `edgewise relay serve --demo`: the health check and the read-only views at `/v/*`;
-- the **live service**, `python -m edgewise.runner live`: the Ask box's briefs (`/api/brief`), the fence counts and receipts (`/api/fence`), and the public MCP links (`/mcp/scoped`, `/mcp/open`). It needs no secret and no network (section 6a);
+- the **live service**, `python -m edgewise.runner live`: the Ask box's briefs (`/api/brief`), the fence counts and receipts (`/api/fence`), and the public MCP link (`/mcp/scoped`). It needs no secret and no network (section 6a);
 - the **compare runner**, which runs the site's Compare and Ask's "Same question without Edgewise" for real, as two fresh Claude Code sessions per question.
 
 The name changed on Dec 9: the VM was `edgewise.manideep.info` until the site moved to Firebase, and is now `edgewise-api.manideep.info` (`DOMAIN` in `lib.sh`).
@@ -47,21 +47,21 @@ Which process answers which path (Caddy decides; `vm/Caddyfile.tmpl`, `vm/live.c
 | Path | Served by | What |
 |---|---|---|
 | `/health` | relay, 8820 | a plain `200 {"ok":true}` for any Host; this is the health check |
-| `/` | relay | redirects to `/v/open/` |
-| `/v/open/`, `/v/scoped/` | relay | the status UI, one view per link, read-only, showing only what that link's grant covers |
+| `/` | relay | redirects to `/v/scoped/` |
+| `/v/scoped/` | relay | the status UI, the link's view, read-only, showing only what the link's grant covers |
 | `/api/brief?q=...`, `/api/brief/runs/<id>` | live service, 8850 | the Ask box: both sides' briefs for one question, computed by Relate, no model. The contract is in the HOSTED-to-SITE handoff |
 | `/api/fence`, `/api/fence/receipts` | live service | the fence counts and the receipts feed |
 | `/api/live/health` | live service | `{"ok": true, "ready": ..., "world": "v2"}`; `ready` is false while it loads the store and the model |
-| `/mcp/scoped`, `/mcp/open` | live service (K1, Dec 9) | the public MCP links (POST only; a GET gets `405`). They moved here from the relay because the live service limits and counts MCP calls per visitor, and the relay drops the client's address before its MCP app. With `LIVE=off` they go back to the relay |
+| `/mcp/scoped` | live service (K1, Dec 9) | the public MCP link (POST only; a GET gets `405`). It moved here from the relay because the live service limits and counts MCP calls per visitor, and the relay drops the client's address before its MCP app. With `LIVE=off` it goes back to the relay |
+| `/mcp/open` | live service | retired: any method gets `410` with code `retired` and one sentence naming `/mcp/scoped` and where the open view lives, under the MCP limit of 60 a minute; its body is never read and it leaves no receipt. With `LIVE=off` the relay answers `404` |
 | `/api/compare/*` | compare runner, 8840 | section 6 |
 | anything else | relay | `404` |
 
-The links are on world v2 (`deploy/gcp/demo-links.toml`, the relay's views; the live service holds the same two grants):
+The link is on world v2 (`deploy/gcp/demo-links.toml`, the relay's view; the live service holds the same grant). `scoped` is the crew region (`src/edgewise/runner/scope-crew.toml`): 3,708 of the 3,949 items, from the seven crew projects, never Leadership. It is the same grant as the Ask box and the local `/mcp/scoped` of `edgewise demo`.
 
-- `scoped` is the crew region (`src/edgewise/runner/scope-crew.toml`): 3,708 of the 3,949 items, from the seven crew projects, never Leadership. It is the same grant as the Ask box and the local `/mcp/scoped` of `edgewise demo`;
-- `open` is the wider public slice (scope `claude`, 3,677 items).
+The link never enters the private Leadership project. The service refuses to start if a public link would show a node the store fences off (`hosted.check_public`), so a wrong scope stops the deploy instead of leaking.
 
-Neither link enters the private Leadership project. The service refuses to start if a link would show a node the store fences off (`hosted.check_public`), so a wrong scope stops the deploy instead of leaking.
+There is no hosted open link. A public link cannot show the whole world, so the one it used to serve (scope `claude`) was a smaller slice than `scoped`, with no `BLOCKS` link, and could not answer "which tickets is QRY-49 blocked by?". The open view lives in the live Compare's Relate side on the site (https://edgewise.manideep.info/#ask/compare) and in the local `edgewise demo`'s `/mcp/open` (the whole world, on your machine).
 
 The relay serves the **demo store only** (world v2, about 3,949 nodes, 119 MB). This service does not open the 1M store: the UI loads a store whole into memory, and the million plan says it cannot do that at 1M. The 1M store is uploaded to its own slot (`million`) for the race server.
 
@@ -263,7 +263,7 @@ What it does:
 2. Uploads it and the store, with checksums.
 3. Builds the virtualenv from `pyproject.toml`'s pinned dependencies and caches the embedding model once.
 4. Switches the `current` link and restarts the service, the runner and the live service (when its unit is on).
-5. **Checks on the VM**: `/health`, each link's own view, a real MCP `initialize` on the relay's `/mcp/scoped`, the runner's `/api/compare/health`, and the live service's `/api/live/health` until it says `"ready": true`. The live service loads the store and the embedding model first, so it gets 300 s, the same time the health timer gives it after a start (`LIVE_WAIT_SECONDS` in `vm/release.sh`, `LIVE_WARM_SECONDS` in `vm/edgewise-healthcheck`). On the first release the relay, the runner (making its two store copies) and the live service all warm up at once on 2 vCPUs; 300 s keeps a slow start from rolling the release back.
+5. **Checks on the VM**: `/health`, the link's own view, a real MCP `initialize` on the relay's `/mcp/scoped`, the runner's `/api/compare/health`, and the live service's `/api/live/health` until it says `"ready": true`. The live service loads the store and the embedding model first, so it gets 300 s, the same time the health timer gives it after a start (`LIVE_WAIT_SECONDS` in `vm/release.sh`, `LIVE_WARM_SECONDS` in `vm/edgewise-healthcheck`). On the first release the relay, the runner (making its two store copies) and the live service all warm up at once on 2 vCPUs; 300 s keeps a slow start from rolling the release back.
 6. If any check fails, it puts every link back exactly where it was and restarts the old release.
 7. Checks `https://edgewise-api.manideep.info` from the laptop. It reports whether the compare runner is live and whether the live service is ready.
 
@@ -292,16 +292,15 @@ The token goes from the hidden prompt straight into Secret Manager (section 8). 
 
 ```bash
 curl -s https://edgewise-api.manideep.info/health          # {"ok":true}
-open https://edgewise-api.manideep.info/                   # the UI, open link
+open https://edgewise-api.manideep.info/                   # the UI, the scoped link's view
 curl -s -H 'Origin: https://edgewise-relate.web.app' https://edgewise-api.manideep.info/api/compare/status   # "live":true
 curl -s https://edgewise-api.manideep.info/api/live/health                     # {"ok": true, "ready": true, "world": "v2"}
 curl -s 'https://edgewise-api.manideep.info/api/brief?q=which%20tickets%20is%20QRY-49%20blocked%20by%3F'   # QRY-112 and TLY-7 on the scoped side
 claude mcp add --transport http edgewise-scoped https://edgewise-api.manideep.info/mcp/scoped
-claude mcp add --transport http edgewise-open   https://edgewise-api.manideep.info/mcp/open
 ./ops.sh status
 ```
 
-The two `claude mcp add` lines reach the live service (K1). On the scoped link, "which tickets is QRY-49 blocked by?" returns QRY-112 and TLY-7.
+The `claude mcp add` line reaches the live service (K1). On the scoped link, "which tickets is QRY-49 blocked by?" returns QRY-112 and TLY-7.
 
 The site's Compare view talks to `https://edgewise-api.manideep.info/api/compare`. The front-end contract is in `docs/compare-runner.md`: endpoints, events, status codes, and when the page falls back to the example run.
 
@@ -477,7 +476,7 @@ Nothing in the schedule deletes the VM, the disk or the IP: it only starts and s
 
 - It listens on loopback port 8850. Caddy sends it `/api/brief*`, `/api/fence*`, `/api/live/*` and `/mcp/*` (`vm/live.caddy`, installed as `/etc/caddy/routes.d/10-live.caddy`).
 - It answers the Ask box. For one question it computes two briefs with Relate: the scoped side under the crew grant, and the open side over the whole world. No model is called.
-- It serves the two public MCP links. On the VM they moved here from the relay (K1), so each call is limited and counted per visitor.
+- It serves the public MCP link, `/mcp/scoped`. On the VM it moved here from the relay (K1), so each call is limited and counted per visitor. The retired `/mcp/open` gets `410` (section 1).
 - It needs no secret, no key and no network. It reads the demo store `/var/lib/edgewise/stores/demo.rl` read-only (the relay has the same file open read-only) and the embedding model from the offline cache.
 - It writes only `/var/lib/edgewise-live` (mode 0700, owned by `edgewise`): a keyed-hash secret it makes itself, the hash-chained receipts file, and its grants home. Visitors are counted by a keyed hash of their address, never the address.
 
@@ -486,7 +485,7 @@ Nothing in the schedule deletes the VM, the disk or the IP: it only starts and s
 | Limit | Value | Answer |
 |---|---|---|
 | Ask questions (`/api/brief`, cached answers too) per address | 20 a minute | `429`, with `Retry-After` |
-| MCP requests (`/mcp/*`) per address | 60 a minute | `429` |
+| MCP requests (`/mcp/scoped`, and the retired `/mcp/open`) per address | 60 a minute | `429` |
 | other `/api/*` requests per address (not `/api/live/health`) | 120 a minute | `429` |
 | question length | 3 to 300 characters | `400` |
 | query string | 2 KB | `414` |
@@ -511,7 +510,7 @@ The address is the one Caddy appends to `X-Forwarded-For` (`--trusted-proxies 1`
 
 The caps are ceilings, not reservations. The three together are expected to use about 3 GB; the rest is for the OS and the page cache. Caddy, sshd and the OS sit outside the caps, and the 1 GB swap file takes a short spike. With `RUNNER=off` the relay gets 55% and the live service keeps 15%. The relay's and the runner's caps did not change.
 
-**Answer files.** The MCP `answer` tool on the public links writes one file per call, `/var/lib/edgewise-live/home/answers/<16 hex digits>.json`. An answer holds up to 4,000 characters, about 50 KB at most as escaped JSON. At the MCP limit, one address could write 86,400 a day. The health timer (every minute) keeps the newest 2,000 and removes the rest, so the folder stays under about 100 MB whatever the rate. A rule by age alone (a day) would not bound it.
+**Answer files.** The MCP `answer` tool on the public link writes one file per call, `/var/lib/edgewise-live/home/answers/<16 hex digits>.json`. An answer holds up to 4,000 characters, about 50 KB at most as escaped JSON. At the MCP limit, one address could write 86,400 a day. The health timer (every minute) keeps the newest 2,000 and removes the rest, so the folder stays under about 100 MB whatever the rate. A rule by age alone (a day) would not bound it.
 
 - It removes only regular files named like an answer, in that folder. It runs as the service's user, `edgewise`, and does not follow links.
 - No question breaks. Recording an answer ends its question, so no open question reads its file. `why` on a removed answer id says `Unknown answer id`.
@@ -597,7 +596,7 @@ Uptime checks do not count as real use for idle stop: it ignores `/health`, `/ap
 
 What it does not do:
 
-- The public links are public on purpose; the world behind them is invented.
+- The public link is public on purpose; the world behind it is invented.
 - A request flood beyond the per-address limit is not stopped at the network edge. At this size that is accepted.
 
 ## 8. Secrets
@@ -687,9 +686,9 @@ These ran on the laptop, with no cloud account involved. The live service's chec
 | `ops.sh`: `status` shows the live service (active, memory, ready, route); `logs live`; every `uptime` dry run calls nothing; a real `uptime set` against the stand-in `gcloud` makes the channel, the five checks (site, live, fence, relay, runner; none on `/api/brief`) and the policy once each, with the flags in section 6a, and a second run makes nothing; `uptime test` makes its check, sees the alert open and removes the check; `uptime clear` removes all of it; a bad address is refused. Every `gcloud monitoring` flag was checked against the installed `gcloud` 593.0.0's `--help` | same | passes |
 | `update.sh` after a release: the live service ready, still loading, its route off, or failing, each with its own message | same | passes |
 | The secret helper: a mode-600 file owned by the right user, the value never printed, empty or odd values refused | `python3 deploy/gcp/tests/test-fetch-secret.py` | 13 checks pass |
-| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass without the live service, 67 with it |
-| **The live service from its own unit**, in the same test, run with the live service's branch merged in a scratch copy: the exact `ExecStart` line of `edgewise-live.service.tmpl`, a copy of the world v2 store, the code tree read-only. A release restarts it and waits for ready; its state folder is 0700. "which tickets is QRY-49 blocked by?" gives QRY-112 and TLY-7 on the scoped side with no Leadership item, and LDR-13 on the open side. A wrong Host gets `421`, a 70 KB MCP POST `413`, and of 21 quick questions from one address the last two get `429` (the done-when question before them was the first of the minute's 20). After all that, its output and its state folder hold the question's text 0 times. It measured 726 to 749 MB resident | same | 67 checks pass in all. Without the live service's code, the live part prints `skip` and why |
-| **The compare runner from its own unit**, in the same test: the exact `ExecStart` line of `edgewise-runner.service.tmpl` with the `runner.env` that `vm/provision.sh` writes, from the released tree alone, read-only. A release restarts it and waits for its health. With no token it answers not live, `status` gives the page the reason with the site's CORS header, a question gets `503 not_live`, and another site's page gets `403`. With a stand-in token, `claude` and `relate`, it makes its two read-only store copies, the crew region holds 0 private items, it goes live, `check` passes every line, and the token is in no log | same | in the 52 |
+| **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 53 checks pass without the live service, 69 with it (Dec 10) |
+| **The live service from its own unit**, in the same test, run with the live service's branch merged in a scratch copy: the exact `ExecStart` line of `edgewise-live.service.tmpl`, a copy of the world v2 store, the code tree read-only. A release restarts it and waits for ready; its state folder is 0700. "which tickets is QRY-49 blocked by?" gives QRY-112 and TLY-7 on the scoped side with no Leadership item, and LDR-13 on the open side. A wrong Host gets `421`, a 70 KB MCP POST `413`, a POST to the retired `/mcp/open` `410` naming `https://<DOMAIN>/mcp/scoped`, and of 21 quick questions from one address the last two get `429` (the done-when question before them was the first of the minute's 20). After all that, its output and its state folder hold the question's text 0 times. It measured 726 to 749 MB resident | same | 69 checks pass in all. Without the live service's code, the live part prints `skip` and why |
+| **The compare runner from its own unit**, in the same test: the exact `ExecStart` line of `edgewise-runner.service.tmpl` with the `runner.env` that `vm/provision.sh` writes, from the released tree alone, read-only. A release restarts it and waits for its health. With no token it answers not live, `status` gives the page the reason with the site's CORS header, a question gets `503 not_live`, and another site's page gets `403`. With a stand-in token, `claude` and `relate`, it makes its two read-only store copies, the crew region holds 0 private items, it goes live, `check` passes every line, and the token is in no log | same | in the 53 |
 
 Each new runner check was also seen to fail when the thing it guards was broken on purpose. There were six deliberate breakages, each caught:
 
@@ -787,7 +786,7 @@ The release test also hit:
 | `update.sh` | ships code and stores, swaps, checks, rolls back |
 | `ops.sh` | status, logs, ssh, secret, claude-token, runner, idle-stop, schedule, uptime, stop, start, resize, teardown, cost |
 | `lib.sh`, `config.env.example` | settings and helpers; `local.env` (git-ignored) overrides |
-| `demo-links.toml` | the relay's two views over world v2: scoped is the crew region, open is scope `claude` |
+| `demo-links.toml` | the relay's one view over world v2: the scoped link, the crew region (no hosted open link, section 1) |
 | `vm/` | what runs on the VM: units, Caddyfile, release script, health check, secret helper, the race slot examples |
 | `vm/edgewise-runner.service.tmpl`, `vm/runner.caddy` | the compare runner's unit and its route at `/api/compare/*` |
 | `vm/edgewise-live.service.tmpl`, `vm/live.caddy` | the live service's unit and its route at `/api/brief*`, `/api/fence*`, `/api/live/*` and `/mcp/*` |

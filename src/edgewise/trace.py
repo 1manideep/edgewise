@@ -1080,7 +1080,7 @@ class TraceLog:
     """The last ``per_session`` traces of each session, in memory, like sessions (spec 12.3). Only redacted
     ``Trace`` objects come out of it: a finished call whose trace nobody has asked for yet is held as its raw
     events (reachable by nothing public) and goes through ``redact`` before ``traces`` or ``sessions`` can
-    show it, or at once when a subscriber waits. The routes of lane G2 read it: the owner sees every session,
+    show it, or at once when a subscriber waits. The UI's routes read it: the owner sees every session,
     a link's view only the sessions of its own grant (match ``trace.agent`` and the session, as sessions are
     matched). Subscribers get each new trace as it is added (the ``/api/events`` stream)."""
 

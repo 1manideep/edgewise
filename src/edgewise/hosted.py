@@ -2,25 +2,27 @@
 
 One port serves what a hosted demo would:
 
-    /mcp/open      the Edgewise tools under scopes/open.toml (world v2: scopes/v2/claude.toml)
+    /mcp/open      world v1 only: the Edgewise tools under scopes/open.toml
     /mcp/scoped    the same tools under scopes/no-people.toml (world v2: scopes/v2/claude-code.toml)
-    /v/open/       the status UI, read-only, as the open link's grant sees it
-    /v/scoped/     the same for the scoped link
-    /api/race/     the live side-by-side race (``race=True``; docs/race-events.md), on the open link's region
-    /              a redirect to /v/open/
+    /v/<link>/     the status UI, read-only, as that link's grant sees it
+    /api/race/     the live side-by-side race (``race=True``; docs/race-events.md), on the first link's region
+    /              a redirect to the first link's view: /v/open/ on world v1, /v/scoped/ on world v2
 
-A store built from world v2's schema gets world v2's scopes, which never enter the owner's private
-Leadership project. Whatever the scopes, a public link that would show an item the store fences off is
-refused before the server starts (``check_public``): an item behind the owner's private lines (an
-``EwFence``), or one a stored region's exclude keeps out. A public link is held to every fence, even one
-its own ``[region.select]`` lifts with a ``private`` line: anyone can open it. The refusal names the link
-and the count, never an item.
+A store built from world v2's schema gets world v2's scope, which never enters the owner's private
+Leadership project, and only the scoped link, as the hosted site serves it: a public link may not show
+the whole world, so an open link there would be a smaller slice than the scoped one.
 
-The race (``race=True``) runs both sides on the open link's region: the brief from a walker under a race
+Whatever the scopes, a public link that would show an item the store fences off is refused before the
+server starts (``check_public``): an item behind the owner's private lines (an ``EwFence``), or one a
+stored region's exclude keeps out. A public link is held to every fence, even one its own
+``[region.select]`` lifts with a ``private`` line: anyone can open it. The refusal names the link and the
+count, never an item.
+
+The race (``race=True``) runs both sides on the first link's region: the brief from a walker under a race
 grant of that scope, and the folder side on that region's notes folder, written fresh under the home at
 each start, so neither side reads anything the other cannot. Stopping the server closes both.
 
-Anyone who can reach the port holds both links, so there is no owner's view here: every page and every
+Anyone who can reach the port holds every link, so there is no owner's view here: every page and every
 ``/api`` call is one link's grant and nothing else (ui_api.py), and an ``/api`` path outside ``/v/`` is
 a plain 404. The owner reads the whole home with ``edgewise ui --home <the host's home>``, which listens
 on a loopback address only.
@@ -50,7 +52,7 @@ from starlette.types import Scope as AsgiScope
 from . import region
 from .grants import Grant, Home, grant_for_store
 from .hosts import HostGuard, Hosts
-from .mcp_server import Links, http_app
+from .mcp_server import Links, _hash, http_app
 from .resources import shipped
 from .schema import Schema
 from .scope import CompiledScope, Scope, compile_scope
@@ -62,9 +64,10 @@ if TYPE_CHECKING:
     from .lifecycle.view import LifeView
     from .race import RaceBackend
 
-# Link name -> scope id, per world: v1's scopes are in scopes/, v2's in scopes/v2/.
+# Link name -> scope id, per world: v1's scopes are in scopes/, v2's in scopes/v2/. World v2 has no open
+# link: one that cannot show the whole world (check_public) would only be a smaller slice than scoped.
 PUBLIC_LINKS = {"open": "open", "scoped": "no-people"}
-PUBLIC_LINKS_V2 = {"open": "claude", "scoped": "claude-code"}
+PUBLIC_LINKS_V2 = {"scoped": "claude-code"}
 V1_SCOPES = Path("scopes")
 V2_SCOPES = Path("scopes/v2")
 V2_SCHEMA = Path("world-v2.schema.toml")
@@ -220,11 +223,15 @@ def _would_show(st: Store, scope: CompiledScope, home: Home | None) -> frozenset
 
 def prepare(home: Home, store: Path, scopes: Path, table: Mapping[str, str] = PUBLIC_LINKS) -> dict[str, str]:
     """A fresh grant and a fixed link per public link name, once ``check_public`` passes them all. Each
-    grant allows brief, so each link shows it, as the demo's and the live service's do. Returns name ->
-    path."""
+    grant allows brief, so each link shows it, as the demo's and the live service's do. A public link
+    name the table leaves out (``open`` on world v2) is taken out of the home, so a home an earlier run
+    left behind serves only what the table names. Returns name -> path."""
     files = {name: scopes / f"{scope_id}.toml" for name, scope_id in table.items()}
     check_public(store, {name: Scope.load(file) for name, file in files.items()}, home=home)
     links = Links(home)
+    for name in sorted({*PUBLIC_LINKS, *PUBLIC_LINKS_V2} - set(table)):
+        if links.grant_for(name) is not None:
+            links.remove(_hash(name))
     paths: dict[str, str] = {}
     for name, file in files.items():
         agent = f"public-{name}"
@@ -270,6 +277,7 @@ def host_app(
         scopes, table = public_scopes(store, scopes)
         prepare(home, store, scopes, table)
         race_scope = scopes / f"{next(iter(table.values()))}.toml"
+        landing = next(iter(table))
     else:
         scopes = shipped(scopes or V1_SCOPES)
         if not owner:
@@ -277,7 +285,7 @@ def host_app(
         links = Links(home)
         for name, grant in grants.items():
             links.add(grant, secret=name)
-    landing = next(iter(grants or PUBLIC_LINKS))
+        landing = next(iter(grants or PUBLIC_LINKS))
     traces = TraceLog()  # the links' walkers write it and the UI's trace routes read it: one process
     mcp = http_app(store, home, allowed_hosts=allowed, traces=traces)
     ui = build_app(

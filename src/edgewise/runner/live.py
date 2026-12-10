@@ -1,12 +1,12 @@
-"""The live service: the Ask box's comparison and the two public MCP links, always on, with no model.
+"""The live service: the Ask box's comparison and the public MCP link, always on, with no model.
 
-    GET  /api/brief?q=<question>   both links' briefs for the question (brief.LiveBrief), computed now
+    GET  /api/brief?q=<question>   both sides' briefs for the question (brief.LiveBrief), computed now
     GET  /api/brief/runs/<run>     the receipt of the request that computed a run (ledger.Ledger)
     GET  /api/fence                the fence counts: attempts on the scoped side, visitors, reached (fence)
     GET  /api/fence/receipts       the receipts, newest after ``after``, oldest first (the Walks feed)
     GET  /api/live/health          {"ok": true, "ready": ..., "world": "v2"}, 200 even while warming
     POST /mcp/scoped               the crew grant (scope-crew.toml) with every read tool and brief
-    POST /mcp/open                 world v2's public slice (scopes/v2/claude.toml), the same tools
+    *    /mcp/open                 410 ``retired``: the hosted open link is gone (``RETIRED_LINK``)
 
 The page's contract (fields, codes, CORS) is ``HOSTED-to-SITE.md``; this module follows it to the letter.
 
@@ -16,8 +16,15 @@ gets 403, and one with no Origin (curl, a script) is answered. The service answe
 names and the ``--public-host`` names (``hosts.HostGuard``; the health check is exempt).
 
 Limits per client address (``relay.limits.client_address``, behind ``trusted_proxies`` proxies):
-``/api/brief`` 20 a minute (cached answers count too), ``/mcp/*`` 60, any other ``/api`` path 120; a
-query string over 2 KB gets 414 and an MCP body over 64 KB gets 413 before the MCP app reads it.
+``/api/brief`` 20 a minute (cached answers count too), ``/mcp/scoped`` and the retired ``/mcp/open`` 60
+together, any other ``/api`` path 120; a query string over 2 KB gets 414 and an MCP body over 64 KB gets
+413 before the MCP app reads it.
+
+The hosted open link is retired. A public link may not show the whole world (``hosted.check_public``
+refuses one that reaches Leadership), so it served scope ``claude`` (``scopes/v2/claude.toml``): fewer
+items than the scoped link, and no BLOCKS link to ask about. ``/mcp/open`` now gets one fixed 410 under
+the MCP limit: its body is never read and the store is never touched. The open view lives in the live
+Compare's Relate side on the site and in ``edgewise demo``'s own ``/mcp/open``.
 
 A question runs on the comparison's own thread. Past 2 seconds the request gets 504 while the work goes
 on and fills the cache; more than 8 questions waiting gets 503 ``busy``; until the store is open and the
@@ -25,8 +32,8 @@ model loaded, 503 ``warming``. Answers are cached by the question with case, spa
 ``?``, ``.`` or ``!`` folded (1,024 of them).
 
 Every ``/api/brief`` request that passes the origin and the limits leaves one receipt, with keyed hashes
-of the visitor's address and of the question and never the text. So does every tool call on a public MCP
-link (``fence.McpRecorder``): its tool, the kinds of its arguments, and on ``/mcp/scoped`` the item keys it
+of the visitor's address and of the question and never the text. So does every tool call on the public
+MCP link (``fence.McpRecorder``): its tool, the kinds of its arguments, and the item keys ``/mcp/scoped``
 returned, read from the home's audit log (``fence.AuditWatch``), with how many fall outside the stored crew
 region. A 429, a 403, a 413 or a 414 is only counted (``app.state.refused`` and the fence's ``refused``).
 ``fence.FenceStats`` folds every receipt into the counts of ``/api/fence``, the ones kept before a restart
@@ -35,7 +42,7 @@ never a question, never an address, and an exception only by its type. While the
 SDK's own lines reach the log from WARNING up only, each with its text withheld (``_SdkLogs``), since the
 SDK writes a failing tool's arguments and an unknown tool's name into its lines.
 
-On a link, each visitor (the keyed hash of its address) and client gets its own open question and
+On the link, each visitor (the keyed hash of its address) and client gets its own open question and
 budget (``_Visitor``), so two people on the same Claude Code version never share one.
 
 Every store open here is read-only, so the service runs beside another process that holds the same store
@@ -94,9 +101,12 @@ RECEIPTS_MAX: Final = 200
 # were left out. The counts (``reached``) always cover every id.
 MCP_ITEMS_MAX: Final = 50
 RUNS_PREFIX: Final = "/api/brief/runs/"
-MCP_LINKS: Final = ("scoped", "open")
-OPEN_LINK_SCOPE: Final = Path("scopes/v2/claude.toml")
-MCP_AGENTS: Final = {"scoped": "public-scoped", "open": "public-open"}
+MCP_LINKS: Final = ("scoped",)
+MCP_AGENTS: Final = {"scoped": "public-scoped"}
+# The hosted open link, retired: one fixed answer, under the MCP limit, and its old link taken out of a
+# home that still lists it (``prepare_links``).
+RETIRED_LINK: Final = "/mcp/open"
+RETIRED_NAMES: Final = ("open",)
 # Where a request's state holds its visitor's key; ``mcp_server.client_of`` reads it by this name.
 VISITOR_STATE: Final = "edgewise_visitor"
 # The MCP SDK logs under this name and the names below it (``mcp.server.mcpserver.server`` and the rest).
@@ -182,6 +192,15 @@ def error_body(code: str, message: str, retry_after: int | None = None) -> dict[
     if retry_after is not None:
         body["retry_after"] = retry_after
     return body
+
+
+def retired_message(public_hosts: Sequence[str]) -> str:
+    """The retired link's answer: where the scoped link is, and where the open view lives now."""
+    scoped = f"https://{public_hosts[0]}/mcp/scoped" if public_hosts else "/mcp/scoped on this server"
+    return (
+        f"The hosted open link is retired. Use {scoped}. The open view is the Relate side of the live "
+        f"Compare at {SITE_ORIGINS[0]}/#ask/compare, and /mcp/open of edgewise demo on your own machine."
+    )
 
 
 def error(status: int, code: str, message: str, *, retry_after: int | None = None) -> Response:
@@ -501,20 +520,26 @@ def _route_name(path: str) -> str:
     """A fixed name for the log: never the run id, never anything a visitor typed."""
     if path.startswith(RUNS_PREFIX):
         return RUNS_PREFIX + "{run}"
-    if path in (BRIEF_PATH, HEALTH, FENCE_PATH, FENCE_RECEIPTS) or path in (f"/mcp/{n}" for n in MCP_LINKS):
+    if path in (BRIEF_PATH, HEALTH, FENCE_PATH, FENCE_RECEIPTS, RETIRED_LINK) or path in (
+        f"/mcp/{n}" for n in MCP_LINKS
+    ):
         return path
     return "/api/other" if path.startswith("/api") else "other"
 
 
 class _Front:
     """Routes every request: ``/api`` through the origin check, the limits and CORS to the API app;
-    ``/mcp/<link>`` through its limit and the body cap to the MCP app; the lifespan to both."""
+    ``/mcp/<link>`` through its limit and the body cap to the MCP app; the retired link through the same
+    limit to its one answer; the lifespan to both apps."""
 
-    def __init__(self, live: _Live, api: ASGIApp, mcp: ASGIApp, *, on_start: Callable[[], None]) -> None:
+    def __init__(
+        self, live: _Live, api: ASGIApp, mcp: ASGIApp, *, on_start: Callable[[], None], retired: str
+    ) -> None:
         self.live = live
         self.api = api
         self.mcp = mcp
         self.on_start = on_start
+        self.retired = retired
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -540,6 +565,8 @@ class _Front:
                 computed = str(scope["state"].get("computed", ""))
             elif path in (f"/mcp/{n}" for n in MCP_LINKS):
                 await self._mcp(scope, receive, sent)
+            elif path == RETIRED_LINK:
+                await self._retired(scope, receive, sent)
             else:
                 await error(404, "not_found", "Nothing is served here.")(scope, receive, sent)
         finally:
@@ -632,6 +659,19 @@ class _Front:
 
         await self.mcp(scope, replay, send)
 
+    async def _retired(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """The retired link, whatever the method: the MCP limit, then the same fixed 410. Its body is
+        never read and nothing reaches the MCP app, the store or the ledger."""
+        live = self.live
+        wait = live.mcp_limit.take(client_address(scope, live.trusted_proxies))
+        if wait:
+            live.refuse("rate_limited")
+            await error(429, "rate_limited", "Too many requests. Try again shortly.", retry_after=wait)(
+                scope, receive, send
+            )
+            return
+        await error(410, "retired", self.retired)(scope, receive, send)
+
     # lifespan
 
     async def _lifespan(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -681,22 +721,21 @@ async def _read_body(scope: Scope, receive: Receive, limit: int) -> bytes | None
             return bytes(body)
 
 
-# The MCP links -----------------------------------------------------------------------------------------
+# The MCP link ------------------------------------------------------------------------------------------
 
 
 def prepare_links(store: Path, home: Home) -> dict[str, Path]:
-    """Issue the two public links' grants in ``home``, each with the read tools and brief, and register
-    them as ``/mcp/scoped`` and ``/mcp/open``, once ``hosted.check_public`` passes both. The store is only
-    read: a region that is not stored is refused (``brief.check_stored``) instead of written. Returns link
-    name -> grant file."""
+    """Issue the public link's grant in ``home``, with the read tools and brief, and register it as
+    ``/mcp/scoped``, once ``hosted.check_public`` passes it. The store is only read: a region that is not
+    stored is refused (``brief.check_stored``) instead of written. A home from before the open link was
+    retired loses that link here, so it lists only what is served. Returns link name -> grant file."""
     from ..grants import issue_grant, new_agent, save_grant
     from ..hosted import check_public
-    from ..mcp_server import Links
-    from ..resources import shipped
+    from ..mcp_server import Links, _hash
     from ..scope import Scope
     from ..store import Store
 
-    files = {"scoped": SCOPE_FILES["scoped"], "open": shipped(OPEN_LINK_SCOPE)}
+    files = {name: SCOPE_FILES[name] for name in MCP_LINKS}
     scopes = {name: Scope.load(path) for name, path in files.items()}
     check_public(store, scopes, home=home)
     with Store.open(store, read_only=True) as st:
@@ -705,6 +744,9 @@ def prepare_links(store: Path, home: Home) -> dict[str, Path]:
             check_stored(st, store, scopes[name], files[name])
         store_id = str(st.meta.store_id)
     links = Links(home)
+    for retired in RETIRED_NAMES:
+        if links.grant_for(retired) is not None:
+            links.remove(_hash(retired))
     out: dict[str, Path] = {}
     for name in MCP_LINKS:
         agent = MCP_AGENTS[name]
@@ -874,18 +916,17 @@ def mcp_links_app(
 
 
 def mcp_recording(live: _Live, home: Home) -> Callable[[ASGIApp], ASGIApp]:
-    """Wrap the MCP app in ``fence.McpRecorder``: one receipt per tool call, kept in the ledger. A call on
-    ``/mcp/scoped`` also carries what the scoped link returned, read from the audit log the walkers write
+    """Wrap the MCP app in ``fence.McpRecorder``: one receipt per tool call on ``/mcp/scoped``, kept in
+    the ledger, with what the link returned, read from the audit log its walkers write
     (``fence.AuditWatch``, from where the log ends when the service starts): the item keys and how many of
-    the ids fall outside the stored crew region. An open-link receipt counts its items and lists none.
+    the ids fall outside the stored crew region.
 
-    Each receipt reads every line the log gained since the last one, whichever link wrote it. The ids
-    a link returned wait until a receipt of that link takes them, so none is ever left out of
-    ``reached``: the scoped ids read on an open receipt go on the next scoped receipt, whatever its
-    status. If they reach outside the region an error is logged at once, before that receipt. Calls
-    that run at once may swap their items between their receipts; the total of ``reached`` is exact."""
+    Each receipt reads every line the log gained since the last one. The ids wait until a receipt takes
+    them, so none is ever left out of ``reached``: a receipt takes them when it succeeded or when there
+    are some, and keeps them for the next one when the comparison cannot count them yet. Calls that run
+    at once may swap their items between their receipts; the total of ``reached`` is exact."""
     watch = fence.AuditWatch(home, {agent: link for link, agent in MCP_AGENTS.items()})
-    waiting: dict[str, list[str]] = {link: [] for link in MCP_LINKS}
+    waiting: list[str] = []
     lock = threading.Lock()
 
     def scoped_part(ids: list[str]) -> dict[str, Any]:
@@ -897,42 +938,21 @@ def mcp_recording(live: _Live, home: Home) -> Callable[[ASGIApp], ASGIApp]:
         scoped["reached"] = live.brief.reached(ids) if ids else 0
         return scoped
 
-    def crossed_early(ids: list[str]) -> None:
-        """Log a crossing in ``ids``, scoped ids read on a receipt that does not take them."""
-        try:
-            crossed = live.brief.reached(dict.fromkeys(ids)) if ids else 0
-        except Exception as e:  # the comparison is not open yet: the receipt that takes them counts
-            log.warning("scoped items wait for their receipt unchecked: %s", type(e).__name__)
-            return
-        if crossed:
-            log.error(
-                "the fence was crossed: %d item(s) outside the scoped region came back on /mcp/scoped; "
-                "the next scoped receipt carries them", crossed,
-            )  # fmt: skip
-
     def on_call(receipt: dict[str, Any]) -> None:
-        link = receipt.get("link")
         with lock:
-            read = watch.new()
-            for found, ids in read:
-                waiting.setdefault(found, []).extend(ids)
-            if link != "scoped":
-                crossed_early([i for found, ids in read if found == "scoped" for i in ids])
-            taken: str | None = None
-            if link == "scoped":
-                ids = list(dict.fromkeys(waiting["scoped"]))
-                if ids or receipt.get("status") == 200:
-                    try:
-                        receipt["scoped"] = scoped_part(ids)
-                        taken = "scoped"
-                    except Exception as e:  # kept for the next scoped receipt, never dropped
-                        log.warning("scoped items wait for the next receipt: %s", type(e).__name__)
-            elif link == "open" and receipt.get("status") == 200:  # a failed call leaves them for the next
-                receipt["open"] = {"items": len(set(waiting["open"]))}
-                taken = "open"
+            for _link, ids in watch.new():
+                waiting.extend(ids)
+            ids = list(dict.fromkeys(waiting))
+            taken = False
+            if ids or receipt.get("status") == 200:
+                try:
+                    receipt["scoped"] = scoped_part(ids)
+                    taken = True
+                except Exception as e:  # kept for the next receipt, never dropped
+                    log.warning("scoped items wait for the next receipt: %s", type(e).__name__)
             live.ledger.append(receipt)
-            if taken is not None:  # only once the receipt holding them is kept
-                waiting[taken].clear()
+            if taken:  # only once the receipt holding them is kept
+                waiting.clear()
 
     def wrap(app: ASGIApp) -> ASGIApp:
         return fence.McpRecorder(
@@ -991,7 +1011,7 @@ def create_app(
 ) -> LiveApp:
     """The live service on ``store`` (world v2, opened read-only) with its receipts, key and home under
     ``state``. Nothing is opened until the lifespan starts, and then on a thread of its own, so health
-    answers at once and says ``ready`` once both the comparison and the links are.
+    answers at once and says ``ready`` once both the comparison and the link are.
 
     ``brief`` stands in for the comparison (tests); ``mcp_wrap`` wraps the MCP app inside the limits and
     the body cap, in place of the fence's recorder (``mcp_recording``, the default); ``extra_routes`` are
@@ -1059,7 +1079,7 @@ def create_app(
 
         threading.Thread(target=work, name="edgewise-live-start", daemon=True).start()
 
-    front = _Front(live, api, mcp, on_start=start)
+    front = _Front(live, api, mcp, on_start=start, retired=retired_message(public_hosts))
     return LiveApp(HostGuard(front, names, exempt=(HEALTH,)), live)
 
 

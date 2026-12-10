@@ -150,8 +150,8 @@ if [[ "$CHECK_PUBLIC" == 1 ]]; then
   step "From here, over the internet"
   if curl -fsS -m 15 -o /dev/null "https://$DOMAIN/health"; then
     ok "https://$DOMAIN/health answers"
-    code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://$DOMAIN/v/open/" || true)"
-    if [[ "$code" == 200 ]]; then ok "https://$DOMAIN/v/open/ answers 200"; else warn "https://$DOMAIN/v/open/ answered $code"; fi
+    code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://$DOMAIN/v/scoped/" || true)"
+    if [[ "$code" == 200 ]]; then ok "https://$DOMAIN/v/scoped/ answers 200"; else warn "https://$DOMAIN/v/scoped/ answered $code"; fi
   else
     warn "https://$DOMAIN did not answer yet. If the DNS record or the certificate is still settling this passes in a minute or two; on the VM:  ./ops.sh logs caddy"
   fi
@@ -159,7 +159,7 @@ if [[ "$CHECK_PUBLIC" == 1 ]]; then
     live_code="$(curl -s -m 15 -o "$work/live-health.json" -w '%{http_code}' "https://$DOMAIN/api/live/health" 2>/dev/null || true)"
     live_body="$(cat "$work/live-health.json" 2>/dev/null || true)"
     if [[ "$live_code" == 200 && "$live_body" =~ \"ready\":\ *true ]]; then
-      ok "the live service is ready: https://$DOMAIN/api/brief, /api/fence and /mcp/*"
+      ok "the live service is ready: https://$DOMAIN/api/brief, /api/fence and /mcp/scoped"
     elif [[ "$live_code" == 200 ]]; then
       warn "the live service answers but is still loading its store; ./ops.sh status in a minute"
     elif [[ "$live_code" == 404 ]]; then
@@ -169,7 +169,6 @@ if [[ "$CHECK_PUBLIC" == 1 ]]; then
     fi
   fi
   info "Claude Code:  claude mcp add --transport http edgewise-scoped https://$DOMAIN/mcp/scoped"
-  info "              claude mcp add --transport http edgewise-open https://$DOMAIN/mcp/open"
   if [[ "$RUNNER" == on ]]; then
     health="$(curl -fsS -m 15 "https://$DOMAIN/api/compare/health" 2>/dev/null || true)"
     case "$health" in

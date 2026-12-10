@@ -204,9 +204,10 @@ kill "$(cat "$PIDFILE")" 2>/dev/null || true; sleep 1
 "$BIN/systemctl" restart edgewise.service
 for _ in $(seq 1 40); do healthy && break; sleep 1; done
 check "healthy with nothing writable but its own run folder" healthy
-check "a link's view answers" curl -fsS -m 10 -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/v/open/api/viewer"
-check "a wrong Host is refused (421)" test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$PORT/v/open/")" = 421
-check "GET on an MCP link is 405" test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/mcp/open")" = 405
+check "the link's view answers" curl -fsS -m 10 -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/v/scoped/api/viewer"
+check "  and the retired open link has no view (404)" test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/v/open/api/viewer")" = 404
+check "a wrong Host is refused (421)" test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$PORT/v/scoped/")" = 421
+check "GET on an MCP link is 405" test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$PORT/mcp/scoped")" = 405
 cat >"$WORK/find.sh" <<'FIND'
 #!/usr/bin/env bash
 # One MCP session over the scoped link: initialize, then a find (which loads the embedding model, offline).
@@ -367,6 +368,9 @@ else
   code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H "Host: $DOMAIN" -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' --data-binary "@$WORK/big.json" "$LB/mcp/scoped" || true)"
   check "an MCP POST of 70 KB gets 413 ($code)" test "$code" = 413
+  code="$(curl -s -m 10 -o "$WORK/retired.json" -w '%{http_code}' -X POST -H "Host: $DOMAIN" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$LB/mcp/open" || true)"
+  check "the retired /mcp/open gets 410, naming the scoped link ($code)" bash -c "[[ '$code' == 410 ]] && grep -qF '\"code\":\"retired\"' '$WORK/retired.json' && grep -qF 'https://$DOMAIN/mcp/scoped' '$WORK/retired.json'"
   codes=""
   for _ in $(seq 1 21); do
     codes+=" $(curl -s -m 30 -G --data-urlencode "q=$q" -H "Host: $DOMAIN" -o /dev/null -w '%{http_code}' "$LB/api/brief" || true)"

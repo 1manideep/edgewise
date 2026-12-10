@@ -104,7 +104,7 @@ A small TOML file that defines a region: the kinds of node, the links and their 
 
 ### scoped link and open link
 
-The local demo's two MCP endpoints: `/mcp/scoped` reads the crew's region, `/mcp/open` the whole world, so you can ask both the same question. On the hosted site, `/mcp/open` is a wider slice (`scopes/v2/claude.toml`) that never enters Leadership.
+The local demo's two MCP endpoints: `/mcp/scoped` reads the crew's region, `/mcp/open` the whole world, so you can ask both the same question. The hosted server has only `/mcp/scoped`, because a public link may not reach Leadership. The open view lives in the live Compare's Relate side on the site (https://edgewise.manideep.info/#ask/compare) and in the local `edgewise demo`'s `/mcp/open` (the whole world, on your machine).
 
 ### sky
 

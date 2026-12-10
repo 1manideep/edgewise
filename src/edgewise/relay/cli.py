@@ -12,8 +12,8 @@ from typing import Annotated, NoReturn
 
 import typer
 
+from .. import ports
 from ..grants import GrantError, Home
-from ..ports import require_free_port
 from .protocol import HomeKey, Limits, ProtocolError, connect_url, relay_link
 
 relay_app = typer.Typer(
@@ -66,12 +66,10 @@ def serve(
     home: HomeOpt = None,
 ) -> None:
     """Run the relay service: demo links (with --demo), relay links and the home hub, on one port."""
-    import uvicorn
-
     from .logs import setup_logging
     from .service import build_service
 
-    require_free_port(bind, port, "edgewise relay serve")
+    sock = ports.hold_port(bind, port, "edgewise relay serve --port {port}")
     setup_logging()
     if demo is not None and not store.is_file():
         _fail(f"{store}: no such store")
@@ -93,8 +91,9 @@ def serve(
     setup_logging()  # building the MCP app sets up logging again; hold the noisy loggers back once more
     limits = service.limits
     typer.echo(f"Edgewise relay on http://{bind}:{port}  (Ctrl+C to stop)", err=True)
-    uvicorn.run(
+    ports.serve_on(
         service,
+        sock,
         host=bind,
         port=port,
         log_level="warning",

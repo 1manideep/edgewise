@@ -4,7 +4,7 @@ v2, the default, is the world bench v2 runs on: 3,949 made-up nodes, seven crew 
 owner's private Leadership project. Its store is built the first time it is asked for, from the
 seeded generator, on this machine: no key, and no network once the embedding model is cached. The
 build is checked against the graph digest the repository records, so the world a judge sees is the
-world the bench ran on. v1 is the 200-node world of the v1 bench; its store ships in the package.
+world the bench ran on. v1 is the 285-node world of the v1 bench; its store ships in the package.
 
 Where a v2 store lives: ``--store`` if given; else ``data/demo-v2.rl`` in a checkout (the folder
 holds ``data/demo-v2-graph``), where ``edgewise demo generate --world v2`` also writes it; else
@@ -58,7 +58,7 @@ class World:
 
 V1 = World(
     name="v1",
-    about="world v1: 200 nodes, one team's tracker (the v1 bench)",
+    about="world v1: 285 nodes, one team's tracker (the v1 bench)",
     store=Path("data/demo.rl"),
     agents={"demo": Path("scopes/open.toml"), "demo-scoped": Path("scopes/no-people.toml")},
     walks={"demo": ["q09", "q13", "q06"], "demo-scoped": ["q16", "q15"]},

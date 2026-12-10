@@ -8,7 +8,7 @@
 # What it sets up: Python 3.13, a dedicated user, the folder layout, a small swap file, the systemd
 # service (restart, memory limits, sandbox), Caddy with automatic HTTPS, a health timer, log limits,
 # automatic security updates, and the (disabled) slot for the race server.
-# With LIVE=on, also the live service (briefs, fence counts, the public MCP links): its unit (restart,
+# With LIVE=on, also the live service (briefs, fence counts, the public MCP link): its unit (restart,
 # memory limits, sandbox, its own state folder) and its Caddy route at /api/brief*, /api/fence*,
 # /api/live/* and /mcp/*.
 # With RUNNER=on, also the compare runner: Claude Code and Relate (pinned, checked), its own user, its
@@ -259,7 +259,7 @@ fi
 #     below only reports. A slow start is not a failure: the health timer gives it LIVE_WARM_SECONDS (300 s,
 #     vm/edgewise-healthcheck) from its start, then restarts it after three misses in a row;
 #   - it does not (a release from before the live service): the unit is turned off and the route goes, so
-#     the public MCP links stay on the relay and the next release does not wait for a service it lacks.
+#     the public MCP link stays on the relay and the next release does not wait for a service it lacks.
 LIVE_CODE=/opt/edgewise/current/app/src/edgewise/runner/live.py
 live_ready() {
   curl -fsS -m 3 -H "Host: ${DOMAIN}" "http://127.0.0.1:${LIVE_PORT}/api/live/health" 2>/dev/null | grep -Eq '"ready": *true'

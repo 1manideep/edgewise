@@ -14,11 +14,27 @@
 #
 # ROLE is contributor (the default), maintainer, release-manager or security-reviewer. OUT_DIR (default:
 # a new temporary folder) must lie outside the repository and is kept, with each step's full output in
-# OUT_DIR/logs. The relate world store, data/relate-repo.rl (edgewise world relate-fetch, then edgewise
-# world relate), is only read: the grant is issued on a copy, and the store's SHA-256 is checked before and
-# after. Needs Relate 1.5.0 in .bench-tools (edgewise bench install-relate). Calls no model and spends
-# nothing. RELATE_BENCH_STORE and RELATE_BENCH_TOOLS name another store or tools folder. Exit 0 only when
-# every step passes.
+# OUT_DIR/logs. The relate world store, data/relate-repo.rl, is only read: the grant is issued on a copy,
+# and the store's SHA-256 is checked before and after. Calls no model and spends
+# nothing. Exit 0 only when every step passes.
+#
+# On a fresh clone the script first makes what is missing, each with one line saying what it does and its
+# output kept in OUT_DIR/logs, and stops with exit 1 if one fails:
+#   - no Relate 1.5.0 CLI in .bench-tools: edgewise bench install-relate (Relate's own installer, checked
+#     against its signed SHA256SUMS; once)
+#   - no data/relate-repo.rl: edgewise world relate-fetch when the recorded graph is not in place (it
+#     downloads the release asset and keeps it only if its SHA-256 is the manifest's), then edgewise
+#     world relate (builds the store offline from it)
+# A store or tools folder already in place is used as it is, with no request. Until the release asset is
+# published, the fetch answers HTTP 404: with a copy of relate-repo-graph.json, run edgewise world
+# relate-fetch --from <that file> and then this script again.
+#
+# Environment:
+#   RELATE_BENCH_STORE        another store to read. It must exist: a store named here is never built, so
+#                             a mistyped path does not start a build somewhere unexpected
+#   RELATE_BENCH_TOOLS        another tools folder (installed into when it has no Relate)
+#   RELATE_BENCH_GRAPH_URL    fetch the recorded graph from this address instead of the release (a mirror
+#                             or a local server); the digest and size checks are the same
 set -euo pipefail
 
 CALLER="$(pwd -P)"
@@ -41,7 +57,7 @@ TOOLS=".bench-tools"
 [ -z "${RELATE_BENCH_TOOLS:-}" ] || TOOLS="$(from_caller "$RELATE_BENCH_TOOLS")"
 
 die() { echo "$*" >&2; exit 1; }
-usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 OUT=""
 ROLE="contributor"
@@ -61,7 +77,9 @@ case "$ROLE" in
 esac
 SCOPE="scopes/relate/$ROLE.toml"
 [ -f "$SCOPE" ] || die "no scope file at $SCOPE"
-[ -f "$STORE" ] || die "no store at $STORE. Build it with: edgewise world relate-fetch, then edgewise world relate"
+if [ ! -f "$STORE" ] && [ -n "${RELATE_BENCH_STORE:-}" ]; then
+  die "no store at $STORE (named by RELATE_BENCH_STORE). It is not built there: unset RELATE_BENCH_STORE to build data/relate-repo.rl, or build this one with: edgewise world relate --out $STORE"
+fi
 [ -f "$MANIFEST" ] || die "no world manifest at $MANIFEST"
 
 if [ -n "${RELATE_BENCH_PYTHON:-}" ]; then PY="$RELATE_BENCH_PYTHON"
@@ -71,7 +89,6 @@ else PY="python3"; fi
 ew() { PYTHONPATH="$REPO/src" "$PY" -m edgewise.cli "$@"; }
 
 RELATE="$TOOLS/home/.local/bin/relate"
-[ -x "$RELATE" ] || die "no Relate binary at $RELATE. Install Relate 1.5.0 with: edgewise bench install-relate"
 
 if [ -z "$OUT" ]; then
   OUT="$(mktemp -d "${TMPDIR:-/tmp}/edgewise-region-x.XXXXXX")"
@@ -83,6 +100,42 @@ if [ -e "$OUT" ]; then
   [ -z "$(ls -A "$OUT")" ] || die "OUT_DIR $OUT is not empty; pick a new or empty folder"
 fi
 mkdir -p "$OUT/logs"
+
+# prepare TITLE LOG CMD...: one line saying what is done and why, then the command's output (shown as it
+# comes and kept in OUT_DIR/logs/LOG). Not one of the numbered steps. A failure stops the run.
+prepare() {
+  local title="$1" log="$OUT/logs/$2"
+  local t=$SECONDS
+  shift 2
+  echo
+  echo "-- First run: $title"
+  echo "   \$ edgewise $(printf '%q ' "${@:2}" | sed "s#$OUT/#OUT_DIR/#g; s/ \$//")"
+  if "$@" 2>&1 | tee "$log" | sed 's/^/   /'; then
+    echo "   (done in $((SECONDS - t)) s)"
+  else
+    echo "   FAILED. The full output is in $log" >&2
+    if grep -q "HTTP 404" "$log"; then
+      echo "   The recorded graph is a release asset, and it is not at that address yet. With a copy of relate-repo-graph.json: edgewise world relate-fetch --from <the copy>, then run this script again." >&2
+    fi
+    exit 1
+  fi
+}
+if [ ! -x "$RELATE" ]; then
+  prepare "installing Relate 1.5.0's CLI into $TOOLS, once (the fence proof and the comparison run it)" \
+    install-relate.log ew bench install-relate --tools "$TOOLS"
+  [ -x "$RELATE" ] || die "edgewise bench install-relate finished but there is still no Relate binary at $RELATE"
+fi
+if [ ! -f "$STORE" ]; then
+  if [ ! -f .relate-snapshot/relate-repo-graph.json ] && [ ! -f .relate-snapshot/snapshot.json ]; then
+    FETCH=(world relate-fetch)
+    [ -z "${RELATE_BENCH_GRAPH_URL:-}" ] || FETCH+=(--url "$RELATE_BENCH_GRAPH_URL")
+    prepare "downloading the recorded graph of Relate's repository (5 MB, kept only if its SHA-256 is the manifest's)" \
+      relate-fetch.log ew "${FETCH[@]}"
+  fi
+  prepare "building the store $STORE offline from the recorded graph, once" \
+    world-relate.log ew world relate --out "$STORE"
+  [ -f "$STORE" ] || die "edgewise world relate finished but there is still no store at $STORE"
+fi
 
 sha() { "$PY" - "$1" <<'PY'
 import hashlib, sys

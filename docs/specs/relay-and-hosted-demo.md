@@ -1,6 +1,6 @@
 # Relay and hosted demo
 
-Status: spec of Dec 2 2026, kept for its design. The relay, the home base and the demo links are built and tested (section 10). The Cloud Run deploy this spec planned (sections 7 and 11) was not built: there is no `deploy/cloudrun.sh` and no Dockerfile. The hosted demo runs instead on one VM with Caddy in front, and `deploy/gcp/README.md` is its runbook. There, `edgewise relay serve --demo` serves the health check and each link's view at `/v/<link>/`, with `deploy/gcp/demo-links.toml` (links `open` and `scoped` on world v2). The public MCP links `/mcp/open` and `/mcp/scoped` are served by the live service, not by the relay. Any deploy needs Mani's OK first (DESIGN section 18).
+Status: spec of Dec 2 2026, kept for its design. The relay, the home base and the demo links are built and tested (section 10). The Cloud Run deploy this spec planned (sections 7 and 11) was not built: there is no `deploy/cloudrun.sh` and no Dockerfile. The hosted demo runs instead on one VM with Caddy in front, and `deploy/gcp/README.md` is its runbook. There, `edgewise relay serve --demo` serves the health check and the link's view at `/v/scoped/`, with `deploy/gcp/demo-links.toml` (the one link `scoped`, on world v2). The public MCP link `/mcp/scoped` is served by the live service, not by the relay. There is no hosted open link: a public link may not reach Leadership, so it could only be a smaller slice. Any deploy needs Mani's OK first (DESIGN section 18).
 
 The relay pattern comes from Sieve, Manideep's earlier hackathon project: the person's own computer is the "home base", it connects out to a small cloud service, and that service forwards MCP requests and keeps nothing. Edgewise takes the design idea only. Every line of the relay here is new code written for Edgewise; no Sieve code is used.
 
@@ -61,7 +61,7 @@ flowchart LR
 
 ## 3. Demo mode
 
-- `deploy/demo-links.toml` names each public link and the scope it opens, for the invented world of `data/demo.rl`: `owner` (scopes/open.toml), `no-people` and `project-only`. The tests use it. The VM deploy uses `deploy/gcp/demo-links.toml` instead: `open` (scopes/v2/claude.toml) and `scoped` (a region scope), on world v2.
+- `deploy/demo-links.toml` names each public link and the scope it opens, for the invented world of `data/demo.rl`: `owner` (scopes/open.toml), `no-people` and `project-only`. The tests use it. The VM deploy uses `deploy/gcp/demo-links.toml` instead: one link, `scoped` (the crew region), on world v2.
 - At start the service makes a fresh Home in the instance's memory (`/tmp`), issues one grant per link (30 days, renewed at every start, because an instance kept warm for judging can live for weeks) and registers the link name as its secret. Link names are public on purpose; the world behind them is invented (`data/NAMES.md`).
 - The store is opened read-only from a read-only directory in the image. A test opens it from a directory with no write permission.
 - There is no owner's view. Every demo link is public, so a view of the whole store would show every link's walks to anyone (red team, Dec 2). `/` redirects to the first link's view, and every UI path outside `/v/<link>/` is the same 404 as an unknown link; `edgewise host` does the same. A judge watches the walks in a link's view. Receipts never hold question text (DESIGN section 8).

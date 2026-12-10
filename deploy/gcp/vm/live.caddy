@@ -6,9 +6,10 @@
 #   /api/brief/runs/<id>  the receipt of the run that computed an answer
 #   /api/fence            the fence counts, and /api/fence/receipts, the receipts feed
 #   /api/live/health      {"ok": true, "ready": ..., "world": "v2"}
-#   /mcp/scoped, /mcp/open  the public MCP links. They moved here from the relay: this service counts and
-#                         limits MCP calls per visitor, which needs the visitor's address (the relay drops it
-#                         before its MCP app). An MCP reply can be a stream, so each frame passes as it comes.
+#   /mcp/scoped           the public MCP link. It moved here from the relay: this service counts and limits
+#                         MCP calls per visitor, which needs the visitor's address (the relay drops it before
+#                         its MCP app). An MCP reply can be a stream, so each frame passes as it comes.
+#   /mcp/open             the retired open link: the service answers 410 with where to go instead
 #
 # The relay keeps /health and the views at /v/*. CORS, the request size cap and the per-address limits are
 # the service's own; Caddy adds the visitor's address to X-Forwarded-For, which it reads (--trusted-proxies 1).

@@ -97,11 +97,9 @@ wait_healthy() {
     if ((SECONDS >= deadline)); then log "no answer from /health after ${HEALTH_WAIT_SECONDS:-120}s"; return 1; fi
     sleep 1
   done
-  # A link's own view of the UI: proves the store opened, the grants were issued and the scopes passed
-  # the fence check.
+  # The link's own view of the UI: proves the store opened, the grant was issued and the scope passed the
+  # fence check. The scoped link is the only one (deploy/gcp/demo-links.toml).
   local code
-  code="$(curl -s -m 15 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$BASE/v/open/api/viewer" || true)"
-  [[ "$code" == 200 ]] || { log "the open link's view answered $code, not 200"; return 1; }
   code="$(curl -s -m 15 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$BASE/v/scoped/api/viewer" || true)"
   [[ "$code" == 200 ]] || { log "the scoped link's view answered $code, not 200"; return 1; }
   # A real MCP call over the scoped link: initialize must come back as a result.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import socket
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -160,12 +161,35 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture(autouse=True)
-def _ports_look_free(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A command that serves checks its port before it builds anything (``edgewise.ports``). Tests that run
-    such a command stub ``uvicorn.run`` and never bind, so the check sees every port free here: whether
-    this machine has a demo on 7470 must not decide them. tests/test_port_check.py checks the real one."""
-    if request.node.path.name != "test_port_check.py":
-        monkeypatch.setattr("edgewise.ports.port_in_use", lambda host, port: False)
+def _ports_look_free(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A command that serves holds its port before it builds anything and serves on that socket
+    (``edgewise.ports``). Here the held socket is a free port on 127.0.0.1, so whether this machine has a
+    demo on 7470 does not decide a test, and ``serve_on`` calls ``uvicorn.run``, which the tests that run
+    such a command stub. tests/test_port_check.py runs the real ones."""
+    if request.node.path.name == "test_port_check.py":
+        yield
+        return
+    import edgewise.ports
+
+    real_listen = edgewise.ports.listen_socket
+    held: list[socket.socket] = []
+
+    def listen(host: str, port: int) -> socket.socket:
+        held.append(real_listen("127.0.0.1", 0))
+        return held[-1]
+
+    def serve_on(app: Any, sock: socket.socket, **config: Any) -> None:
+        import uvicorn
+
+        sock.close()
+        uvicorn.run(app, **config)
+
+    monkeypatch.setattr("edgewise.ports.port_in_use", lambda host, port: False)
+    monkeypatch.setattr("edgewise.ports.listen_socket", listen)
+    monkeypatch.setattr("edgewise.ports.serve_on", serve_on)
+    yield
+    for sock in held:
+        sock.close()
 
 
 def test_schema() -> Schema:

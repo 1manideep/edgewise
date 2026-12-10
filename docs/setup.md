@@ -58,7 +58,7 @@ From a fresh clone with a new `HOME` (empty uv or pip cache, empty model cache, 
 | install | 8.2 s | 20.7 s |
 | `edgewise demo`: start, then the embedding model (64 MiB, once) | 13.9 s | 10.0 s |
 | world v2 built (6,968 texts embedded on this machine) and its digest checked | 30.2 s | 29.7 s |
-| two demo agents seeded, the regions of the 7 scopes in `scopes/v2` stored | 6.6 s | 6.9 s |
+| two demo agents seeded, the regions of the scopes in `scopes/v2` stored (7 then; 6 now) | 6.6 s | 6.9 s |
 | served, both MCP links answered | 3.9 s | 3.7 s |
 | **total** | **67.8 s** | **74.6 s** |
 | a later `edgewise demo`, to both links answering | 5.4 s | 5.4 s |
@@ -83,7 +83,7 @@ It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, 64 MiB), 
 
 ## Claude Code over HTTP
 
-One command does both links and the brief hook: `edgewise install claude-code`, run from the folder where `edgewise demo` ran. It issues the grant the hook needs, adds `edgewise-scoped` and `edgewise-open`, and writes the hook; run again, it updates them in place. `--dry-run` prints what it would do, and `--remove` takes the links and the hook out (the grant stays). The installer issues its grant from `scopes/v2/claude-code.toml` (`--grant-scope` changes it).
+One command does both links and the brief hook: `edgewise install claude-code`, run from the folder where `edgewise demo` ran. It issues the grant the hook needs, adds `edgewise-scoped` and `edgewise-open`, and writes the hook; run again, it updates them in place. `--dry-run` prints what it would do, and `--remove` takes the links and the hook out (the grant stays). The installer issues its grant from `bench/v2/scope-crew.toml`, the region of the demo's `/mcp/scoped`, for 30 days (`--grant-scope` and `--ttl` change them).
 The steps by hand follow; they use the crew region, `bench/v2/scope-crew.toml`, as arm P of the bench does.
 
 With `edgewise demo` running, add both demo links, each under its own name, so you can ask each the same question and compare:
@@ -128,14 +128,14 @@ Evidence from the team's graph for this question (A -TYPE-> B: A links to B):
 QRY-49 (Ticket: Report filter loses the column order) <-FIXES- 5c28098788 (Commit: Refactor report filter handling (QRY-181, QRY-49))
 ```
 
-The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). A grant lasts 8 hours unless you set `--ttl`, and the hook adds nothing once the grant has ended. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`. (`edgewise install claude-code` writes it to `.claude/settings.local.json` instead, Claude Code's file for your own settings in this project; Claude Code reads both.)
+The hook adds nothing unless the prompt names an item of the region, by its key (such as QRY-49) or by its full title, so a prompt like "Fix the typo in setup.py" prints nothing ([what the brief does with a prompt that names nothing](results.md#what-the-brief-does-when-a-question-names-no-item-key)). The grant above is issued for 30 days (`--ttl 30d`; without `--ttl` a grant lasts 8 hours), and `edgewise install claude-code` issues and renews its grant for 30 days too. When the grant is missing, has ended or is revoked, or does not allow `brief`, the hook adds no evidence, and says so once per Claude Code session: the user sees a warning that names the grant file and the `edgewise grant issue` command that makes a new one, and Claude gets the same line as context, so it can tell you to run it if you ask about the graph. Then add the hook to `.claude/settings.json`, with `/abs/path/to/edgewise` replaced by the output of `which edgewise`. (`edgewise install claude-code` writes it to `.claude/settings.local.json` instead, Claude Code's file for your own settings in this project; Claude Code reads both.)
 
 ```json
 {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
   "command": "/abs/path/to/edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token"}]}]}}
 ```
 
-The brief obeys the grant's region like every tool, and each prompt it answers leaves its own receipt. A prompt that names nothing in the region is let through at once, with nothing added and no receipt. In [the hook latency run](../bench/results/hook-latency-2026-12-10/README.md), on a 16-core machine shared with other jobs and 15 prompts of each kind, the hook took 0.065 s at p50 (0.075 s at p95) for a prompt that names nothing, and 0.095 s (0.123 s) for one that names an item with `edgewise demo` running. A failure never blocks the prompt: the hook then exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
+The brief obeys the grant's region like every tool, and each prompt it answers leaves its own receipt. A prompt that names nothing in the region is let through at once, with nothing added and no receipt. In [the hook latency run](../bench/results/hook-latency-2026-12-10/README.md), on a 16-core machine shared with other jobs and 15 prompts of each kind, the hook took 0.065 s at p50 (0.075 s at p95) for a prompt that names nothing, and 0.095 s (0.123 s) for one that names an item with `edgewise demo` running. A failure never blocks the prompt. A grant problem is the one case that is told: the hook prints the notice as JSON on stdout and exits 0, the first time in each session (in the same session it exits 1 and says why on stderr, as for every other failure). Any other failure exits 1 and says why on stderr, which Claude Code never adds to the model's context; `claude --debug` keeps the full message in its debug log.
 
 ## Both links side by side: `edgewise compare`
 
@@ -213,7 +213,7 @@ The same questions as plain Cypher, to run with Relate's own CLI, are in [docs/r
 
 ## World v2
 
-World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/`: `qa`, `product` and `contractor` for the README's crew example, and `claude` for the hosted site's open link. The local demo's two links use `bench/v2/scope-open.toml` and `bench/v2/scope-crew.toml`; the crew region holds 3,708 nodes.
+World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/`: `qa`, `product` and `contractor` for the README's crew example, and `claude-code` and `claude` for two of the AI clients in [docs/specs/one-memory-many-ais.md](specs/one-memory-many-ais.md). The local demo's two links use `bench/v2/scope-open.toml` and `bench/v2/scope-crew.toml`; the crew region holds 3,708 nodes.
 
 `edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves 119 to 127 MB; when the optional Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
 
@@ -270,7 +270,7 @@ uv sync --extra dev && source .venv/bin/activate      # or: pip install -e ".[de
 bash scripts/check.sh
 ```
 
-`uv sync` installs the exact versions in `uv.lock`; `--extra dev` adds the test and lint tools, and `--python 3.13` picks the Python. The lock's ONNX Runtime has macOS wheels for Apple silicon on macOS 14 or newer only, so on an Intel Mac or macOS 13 use `pip install -e ".[dev]"` instead. `scripts/check.sh` runs ruff, strict mypy, the lock check and the fast tests in one command. It took 125 s on a 16-core VM ([docs/notes/test-tiers.md](notes/test-tiers.md)).
+`uv sync` installs the exact versions in `uv.lock`; `--extra dev` adds the test and lint tools, and `--python 3.13` picks the Python. The lock's ONNX Runtime has macOS wheels for Apple silicon on macOS 14 or newer only, so on an Intel Mac or macOS 13 use `pip install -e ".[dev]"` instead. `scripts/check.sh` runs ruff, strict mypy, the lock check and the fast tests in one command. On a fresh clone it took 277 s on a 16-core VM, 30 s of it mypy's first run ([docs/notes/test-tiers.md](notes/test-tiers.md)).
 
 ### Tests
 

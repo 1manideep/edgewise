@@ -1,4 +1,4 @@
-# Edgewise public demo: the relay service with the demo links, behind Caddy.
+# Edgewise public demo: the relay service with the demo link's view (deploy/gcp/demo-links.toml), behind Caddy.
 # Rendered by vm/provision.sh (the @NAME@ markers are filled in); do not edit the installed copy by hand.
 [Unit]
 Description=Edgewise public demo (relay serve --demo)
@@ -24,7 +24,7 @@ Environment=HF_HUB_OFFLINE=1
 #   --trusted-proxies 1   Caddy appends the client address to X-Forwarded-For; the rate limit uses it
 #   --public-host         the one name it answers to (any other Host gets 421; /health answers any)
 #   --allow-home          the relay's home-base hub is not used here; this id matches nothing
-#   --home                grants for the demo links are issued fresh at each start, in memory-backed storage
+#   --home                the demo link's grant is issued fresh at each start, in memory-backed storage
 ExecStart=/opt/edgewise/current/venv/bin/python -m edgewise.cli relay serve \
   --host 127.0.0.1 --port @APP_PORT@ \
   --demo /opt/edgewise/current/app/deploy/gcp/demo-links.toml \

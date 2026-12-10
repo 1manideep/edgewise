@@ -79,12 +79,32 @@ def _download(url: str) -> bytes:
         return bytes(response.read())
 
 
+# The one line of Relate's installer that takes the newest release's tag from releases.json. The installer
+# has no option to name a release, and since Relate 1.6.0 it installs that one, which this bench refuses.
+_LATEST_TAG = "0) tag=$latest_tag ;;"
+
+
+def pinned(script: bytes) -> bytes:
+    """Relate's installer, set to install ``RELATE_VERSION`` instead of the newest release. Everything
+    else stays: it still checks the release's SHA256SUMS signature, that the signed version header names
+    this tag, and the binary's checksum. Raises if the installer no longer has the line to change."""
+    text = script.decode("utf-8", errors="replace")
+    if text.count(_LATEST_TAG) != 1:
+        raise RelateMissingError(
+            f"Relate's installer at {INSTALLER_URL} has changed, so it cannot be set to install "
+            f"{RELATE_VERSION}. Install Relate {RELATE_VERSION} another way "
+            f"(deploy/gcp/vm/install-relate.sh) and put it at {binary_path(DEFAULT_TOOLS)}."
+        )
+    return text.replace(_LATEST_TAG, f"0) tag=v{RELATE_VERSION} ;;").encode("utf-8")
+
+
 def install(tools: Path = DEFAULT_TOOLS, *, fetch: Callable[[str], bytes] = _download) -> RelateBinary:
-    """Run Relate's official installer with ``HOME`` set to ``tools/home``, then check the result."""
+    """Run Relate's official installer, set to install ``RELATE_VERSION`` (see ``pinned``), with ``HOME``
+    set to ``tools/home``, then check the result."""
     home = (tools / "home").resolve()
     home.mkdir(parents=True, exist_ok=True)
     script = tools.resolve() / "install.sh"
-    script.write_bytes(fetch(INSTALLER_URL))
+    script.write_bytes(pinned(fetch(INSTALLER_URL)))
     done = subprocess.run(  # noqa: S603 - a fixed program and the script just written
         ["/bin/sh", str(script)],
         env={"HOME": str(home), "PATH": _PATH},

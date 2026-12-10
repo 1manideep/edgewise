@@ -305,7 +305,7 @@ idle_scene 20
   logline 1 GET /api/compare/status ""; logline 1 GET /api/compare/status https://evil.example
   logline 1 POST /api/compare/stream https://edgewise-relate.web.app.evil.example 403
   logline 1 GET /api/compare/../../etc/passwd "$SITE" 404; logline 1 GET /api/compare/.git/config "$SITE" 404
-  logline 1 GET /api/compare/stream "$SITE" 405; logline 1 GET "/v/open/" "$SITE"; logline 1 GET /api/compareX/status "$SITE" 404
+  logline 1 GET /api/compare/stream "$SITE" 405; logline 1 GET "/v/scoped/" "$SITE"; logline 1 GET /api/compareX/status "$SITE" 404
 } >>"$I/access.log"
 idle; check "scanner-only traffic a moment ago (any path, no or a foreign origin): stops" stopped
 idle_scene 20
@@ -352,10 +352,11 @@ idle; check "Asks, fence calls and receipts from a foreign origin, or with none:
 idle_scene 20; for o in "$ASK" "$SITE" -; do logline 0 GET /api/live/health "$o" >>"$I/access.log"; done; idle
 check "/api/live/health, even from the site (the health checks): stops" stopped
 idle_scene 20
-{ for o in - "$ASK" https://evil.example; do for l in scoped open; do
-    logline 0 POST "/mcp/$l" "$o"; logline 0 GET "/mcp/$l" "$o" 405; logline 0 OPTIONS "/mcp/$l" "$o" 204; logline 0 POST "/mcp/$l" "$o" 429; done; done
+{ for o in - "$ASK" https://evil.example; do
+    logline 0 POST /mcp/scoped "$o"; logline 0 GET /mcp/scoped "$o" 405; logline 0 OPTIONS /mcp/scoped "$o" 204; logline 0 POST /mcp/scoped "$o" 429
+    logline 0 POST /mcp/open "$o" 410; logline 0 GET /mcp/open "$o" 410; logline 0 POST /mcp/open "$o" 429; done
 } >>"$I/access.log"
-idle; check "/mcp/scoped and /mcp/open from anywhere, the site's origin too (a scanner could send it): stops" stopped
+idle; check "/mcp/scoped, and the retired /mcp/open (410), from anywhere, the site's origin too (a scanner could send it): stops" stopped
 idle_scene 20
 { for u in /api/brief/ /api/briefs /api/brief/runs /api/brief/runs/ /api/brief/runs/r-1/x /api/brief/runs/../../etc/passwd \
     /api/brief/runs/r%2F1 /api/fence/ /api/fencex /api/fence/receipts/1 /api/live/ /api/brief/../fence /API/BRIEF; do
@@ -1021,7 +1022,7 @@ PY
   caddy_pid=$!
   for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$CP/health" && break; sleep 0.1; done
   for path in '/api/brief?q=SECRETQ1&lang=en' '/api/brief?%71=SECRETQ2' '/api/brief?lang=en&q=SECRETQ3&q=SECRETQ4' \
-    '/mcp/scoped?q=SECRETQ5' '/v/open/?q=SECRETQ6'; do
+    '/mcp/scoped?q=SECRETQ5' '/v/scoped/?q=SECRETQ6'; do
     curl -s -o /dev/null -H 'X-Note: SECRETH1' "http://127.0.0.1:$CP$path" || true
   done
   # A page on the site asking, and a health check with the site's origin: what idle stop reads.

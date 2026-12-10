@@ -6,7 +6,7 @@ and the kinds of argument tried, and how many items outside the crew region came
 
     classify_args     the kinds of argument a call carried, from a fixed list, never a value
     names_leadership  whether the words name the private Leadership project (yes or no only)
-    McpRecorder       ASGI middleware before the MCP app: one receipt per tool call or batch on /mcp/<link>
+    McpRecorder       ASGI middleware before the MCP app: one receipt per tool call or batch on /mcp/scoped
     AuditWatch        the node ids each link's calls returned, read from the home's audit log
     reached           how many returned ids are outside a region's members
     FenceStats        the receipts folded into the counts of ``GET /api/fence``
@@ -63,8 +63,9 @@ ARG_KINDS: Final = frozenset(
 # "unknown", and a body that is not JSON-RPC as "invalid", so a tool name typed by a visitor is never kept.
 TOOLS: Final = frozenset({"find", "walk", "path", "why", "answer", "brief", "history", "remember", "propose"})
 TOOL_WORDS: Final = TOOLS | {"other", "unknown", "invalid"}
-# The links the recorder watches: /mcp/scoped and /mcp/open. Every other path passes through unrecorded.
-LINKS: Final = frozenset({"scoped", "open"})
+# The link the recorder watches: /mcp/scoped, the one public link. Every other path passes through
+# unrecorded, the retired /mcp/open too (the live service answers it before the MCP app).
+LINKS: Final = frozenset({"scoped"})
 MAX_BODY: Final = 64 * 1024
 TOO_LONG: Final = 300
 # Lists nested deeper than this are not looked into: they count as "other".
@@ -253,7 +254,7 @@ def canonical(value: object) -> str:
 
 
 def link_of(scope: AsgiScope) -> str | None:
-    """``scoped`` or ``open`` for a POST to /mcp/scoped or /mcp/open; None for anything else."""
+    """``scoped`` for a POST to /mcp/scoped; None for anything else."""
     if scope.get("type") != "http" or scope.get("method") != "POST":
         return None
     parts = str(scope.get("path", "")).strip("/").split("/")
@@ -303,9 +304,9 @@ class _TooLarge(Exception):
 
 
 class McpRecorder:
-    """ASGI middleware in front of the MCP app that leaves a receipt for every tool call on a public link.
+    """ASGI middleware in front of the MCP app that leaves a receipt for every tool call on the public link.
 
-    A POST to /mcp/scoped or /mcp/open is read whole (over ``max_body`` bytes it is answered 413 and the
+    A POST to /mcp/scoped is read whole (over ``max_body`` bytes it is answered 413 and the
     MCP app never sees it), handed to the MCP app byte for byte, and once the response has ended,
     ``on_call`` is called with the receipt of the body's ``tools/call``::
 
@@ -488,8 +489,8 @@ def _agent(chain: object) -> str:
 class AuditWatch:
     """The node ids each public link's calls returned, read from a home's audit log as it grows.
 
-    ``links`` maps an agent name to its link (``{"public-scoped": "scoped", "public-open": "open"}``, as
-    ``hosted.prepare`` names them). Each ``new()`` gives the RESULT entries of those agents written since
+    ``links`` maps an agent name to its link (``{"public-scoped": "scoped"}``, as ``hosted.prepare`` and
+    the live service name it). Each ``new()`` gives the RESULT entries of those agents written since
     the last one, oldest first, as ``(link, node ids)``: the ids exactly as the receipt holds them
     (``Ticket:QRY-49``, the form a region's members take). Entries of other agents and ALLOW, DENY,
     SHARE and UNSHARE entries are skipped.
@@ -597,12 +598,13 @@ class FenceStats:
     """The receipts folded into the counts ``GET /api/fence`` serves (contract section 3).
 
     An attempt is a receipt on the scoped side: every Ask receipt (``kind: "ask"``) and every MCP receipt
-    on the link ``scoped``. Open-link receipts are not attempts and are not counted, though the first
-    receipt of any kind starts ``since``. ``refuse(code)`` counts a request refused before it left a
-    receipt. Only words from the fixed lists are counted in ``tools`` and ``args``: a receipt that held
-    anything else could not put it on the page. A receipt whose scoped side reached any item outside its
-    region logs an error with its number, link and count only (never the question), so the journal shows
-    a crossing the moment it is recorded. Safe to call from any thread."""
+    on the link ``scoped``. A receipt of another link (the retired open link's, in a ledger kept from
+    before) is not an attempt and is not counted, though the first receipt of any kind starts ``since``.
+    ``refuse(code)`` counts a request refused before it left a receipt. Only words from the fixed lists
+    are counted in ``tools`` and ``args``: a receipt that held anything else could not put it on the page.
+    A receipt whose scoped side reached any item outside its region logs an error with its number, link
+    and count only (never the question), so the journal shows a crossing the moment it is recorded. Safe
+    to call from any thread."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
