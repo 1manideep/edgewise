@@ -239,7 +239,9 @@ Asked "What blocks ENG-2?", the member's brief names OPS-3 and not SEC-4, the pr
 
 **Offline.** `--from DIR` reads responses saved as `NNNN-Name.json`, each holding the query, its variables and the response. A live run saves its own in `raw/`, so `--from worlds/linear/ENG/raw` builds the same store again with no key.
 
-**How it was tested.** On responses written by hand for an invented workspace (`examples/linear-larkspur`, three teams, one of them private), in `tests/test_world_linear.py`: paging, a cut read, the reserve, a rate limit, a bad key, the graph, the fence, and briefs served over MCP. A live run was simulated with the network call replaced, to check the key reaches the header and no output or file. Each query was validated against Linear's published schema, `packages/sdk/src/schema.graphql` at commit `c63e12e` of linear/linear (`scripts/linear_check_queries.py`; the test checks each query's digest). It has not yet run on a live workspace.
+**How it was tested.** On responses written by hand for an invented workspace (`examples/linear-larkspur`, three teams, one of them private), in `tests/test_world_linear.py`: paging, a cut read, the reserve, a rate limit, a bad key, the graph, the fence, and briefs served over MCP. A live run was simulated with the network call replaced, to check the key reaches the header and no output or file. Each query was validated against Linear's published schema, `packages/sdk/src/schema.graphql` at commit `c63e12e` of linear/linear (`scripts/linear_check_queries.py`; the test checks each query's digest).
+
+It ran once against a live Linear workspace on Dec 10, a small one made for the test: 1 team, 15 issues and 1 project read in 3 API calls; a store of 18 nodes and 48 relationships (4 BLOCKS, 1 RELATES_TO); 3.9 s from start to grant. The member grant was issued, and its brief over MCP for the issues blocking one ticket named both of them. Built again with `--from` on the responses it saved, the store had the same graph digest. The workspace had a single team, so the fence was tested only on the recorded responses.
 
 ## What an agent sees: the tools
 
