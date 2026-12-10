@@ -19,6 +19,8 @@ const SRC = {
   million: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items',
   crewDoc: 'https://github.com/1manideep/edgewise/blob/main/docs/crew-org-chart.md',
   ratchet: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#granted-against-used-on-the-counted-runs',
+  bench: 'https://github.com/1manideep/edgewise/blob/main/docs/results.md#bench-v2-counted-on-the-test-set-dec-3',
+  leaks: 'https://github.com/1manideep/edgewise/blob/main/data/relate-repo/leak-check.md',
 };
 
 // At a million items (README section of that name, and docs/results.md)
@@ -48,7 +50,7 @@ const PROJECTS = {
 // The scoped link, the open link, and the three agents of the org chart example (examples/crew-org-chart).
 // Tools and expiry are from that example's import (edgewise crew import, Dec 9 run).
 const AGENTS = [
-  { id: 'open', name: 'Open link', role: 'The whole world', scope: null, link: '/mcp/open', tools: ['find', 'walk', 'path', 'answer', 'why'],
+  { id: 'open', name: 'Open link', role: 'The whole world', scope: null, link: '/mcp/open', tools: ['find', 'walk', 'path', 'answer', 'why', 'brief'],
     note: 'Reads every item, like Relate’s own MCP server.' },
   { id: 'crew', name: 'Scoped link', role: 'The agents’ shared region', scope: 'v2-crew', link: '/mcp/scoped', tools: ['find', 'walk', 'path', 'answer', 'why', 'brief'],
     note: 'Seven projects, every link, never Leadership.',
@@ -1489,12 +1491,38 @@ const SCREENS = {
        <p>No region: every label, every link in both directions, every field. It stands in for Relate’s own MCP server, so the two links can be asked the same question.</p></div>`;
   } },
 
-  walks: { title: 'Walks and receipts', group: 'Record', icon: 'walks', render(main) {
-    main.innerHTML = head('Walks and receipts', LIVE_API ? 'Every call leaves a receipt in a hash-chained log. First the hosted service’s receipts, live as they arrive. Below them, the org chart example’s scripted walks.' : 'Every call leaves a receipt in a hash-chained log. Here, the org chart example’s scripted walks.') + `
+  // Proof (#app/walks, the site nav's Proof): the README's headline results first, then the receipts, the
+  // hosted service's feed and the org chart example's walks.
+  walks: { title: 'Proof', group: 'Record', icon: 'walks', render(main) {
+    main.innerHTML = head('Proof', LIVE_API ? 'What was measured, with its sources. Then the receipts: every call through the gate, in a hash-chained log.' : 'What was measured, with its sources. Then the org chart example’s receipts, in a hash-chained log.') +
+      SCREENS.walks.results() + `
       <section class="lv" id="lv" aria-labelledby="lv-h"></section>
       <section class="section wk-ex" id="wk-ex" aria-labelledby="wk-ex-h"></section>`;
     feedMount($('#lv', main));
     SCREENS.walks.example($('#wk-ex', main));
+  },
+  // The README's With and Without table (its first screen), row for row, in How it works' table: the Edgewise
+  // column lit, a zero private in the region's colour and the other side's private counts in red.
+  results() {
+    const src = (href, what) => `<a class="mil-src" href="${href}">Source<span class="sr"> for ${what}</span></a>`;
+    const row = (label, ours, theirs, href, what, priv) => `<tr${priv ? ' class="priv"' : ''}><th scope="row">${label} ${src(href, what)}</th>
+      <td class="ours"><b>${ours}</b></td><td>${theirs}</td></tr>`;
+    return `<section class="proof-res" aria-label="Results">
+      <div class="read-table proof-table"><table>
+        <thead><tr><td></td><th scope="col" class="ours">With Edgewise</th><th scope="col">Without</th></tr></thead>
+        <tbody>
+          ${row('Private items handed to the model, per run', '0', '16 to 17', SRC.bench, 'private items per run', true)}
+          ${row('Input tokens per question, median', '401', '10,370', SRC.bench, 'input tokens')}
+          ${row('Correct, of 60 test questions', '56', '55<small>a tie</small>', SRC.bench, 'correct answers')}
+          ${row('Planted private items reached on Relate’s own repository', '0', '27', SRC.leaks, 'the leak sweep', true)}
+        </tbody>
+      </table></div>
+      <div class="proof-notes">
+        <p><b>With Edgewise:</b> the brief attached to the prompt. <b>Without:</b> Relate’s own MCP server, told the same thing about the private project. Both answered the same 60 test questions with the same model (Claude Sonnet 5.5), three runs each.</p>
+        <p>The last row has no model. Edgewise’s 0 is over 44,123 tool calls; the 27 is a lighter sweep with each role’s exclusions taken out.</p>
+        <p><a href="${SRC.measured}">Results in the README</a></p>
+      </div>
+    </section>`;
   },
   // The org chart example: its scripted calls, kept apart from the live feed. Its controls repaint only this box.
   example(box) {
@@ -1738,17 +1766,26 @@ const SCREENS = {
   } },
 
   settings: { title: 'Settings and connections', group: 'Setup', icon: 'settings', render(main) {
-    const links = [
-      { name: 'edgewise-scoped', url: 'http://127.0.0.1:7470/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership.', cls: 'chip-scoped' },
-      { name: 'edgewise-open', url: 'http://127.0.0.1:7470/mcp/open', what: 'The whole world: 3,949 items, Leadership included.', cls: 'chip-open' },
+    // The hosted links come first when the build has the live service (deploy/gcp/README.md, "The links are on
+    // world v2" and its limits table): nothing to install. The local ones answer while `edgewise demo` runs.
+    const local = [
+      { name: 'edgewise-scoped', base: DEMO.base, path: '/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership.', cls: 'chip-scoped' },
+      { name: 'edgewise-open', base: DEMO.base, path: '/mcp/open', what: 'The whole world: 3,949 items, Leadership included.', cls: 'chip-open' },
     ];
-    main.innerHTML = head('Settings and connections', 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
-      <div class="cols-2">${links.map((l) => `<div class="card">
-        <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="muted" style="font-size:12.5px;text-align:right">While <code>edgewise demo</code> runs</span></div>
+    const hosted = [
+      { name: 'edgewise-scoped', base: LIVE_API, path: '/mcp/scoped', what: 'The agents’ shared region: 3,708 items, never Leadership. The same grant as Ask’s scoped side.', cls: 'chip-scoped' },
+      { name: 'edgewise-open', base: LIVE_API, path: '/mcp/open', what: 'The wider public slice: 3,677 items. A public link is held to every fence, so Leadership stays out.', cls: 'chip-open' },
+    ];
+    const cards = (links, where, at = '') => `<div class="${at}cols-2">${links.map((l) => `<div class="card">
+        <div class="grant-head"><h2 class="h2">${esc(l.name)}</h2><span class="muted" style="font-size:12.5px;text-align:right">${where}</span></div>
         <p>${esc(l.what)}</p>
-        <div class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}</div>
-        <div class="hero-actions"><button class="btn btn-small" type="button" data-copy="claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}">Copy the command</button><span class="chip ${l.cls}">${esc(l.url.replace('http://127.0.0.1:7470', ''))}</span></div>
-      </div>`).join('')}</div>
+        <div class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http ${esc(l.name)} ${urlHtml(l.base + l.path)}</div>
+        <div class="hero-actions"><button class="btn btn-small" type="button" data-copy="claude mcp add --transport http ${esc(l.name)} ${esc(l.base + l.path)}">Copy the command</button><span class="chip ${l.cls}">${esc(l.path)}</span></div>
+      </div>`).join('')}</div>`;
+    main.innerHTML = head('Settings and connections', LIVE_API ? 'Two hosted MCP links, two on the demo server, one store, and the settings with the layer that set each one.' : 'Two MCP links on the demo server, one store, and the settings with the layer that set each one.') + `
+      ${LIVE_API ? `${cards(hosted, 'Hosted, nothing to install')}
+      <p class="muted" style="margin-top:14px;font-size:13.5px">Both hosted links are read-only: POST only, no write tools, 60 requests a minute per address.</p>
+      ${cards(local, 'While <code>edgewise demo</code> runs', 'section ')}` : cards(local, 'While <code>edgewise demo</code> runs')}
       <div class="section cols-side">
         <div><h2 class="h2">Grants</h2>${SCROLL_HINT}<div class="scroll"><table class="table" style="margin-top:12px">
           <thead><tr><th>Agent</th><th>Scope</th><th class="r">Region</th><th>Grant</th><th>Expires</th></tr></thead>
@@ -1775,10 +1812,15 @@ const SCREENS = {
    Everything shown is one of the receipt's own fields, escaped, from a fixed list of kinds: a receipt
    holds no question text, and nothing typed on this page is ever put in the feed. Each receipt's hash is
    recomputed here (sha256 of the hash before it and the receipt's canonical JSON, as the ledger does).
+   Until the service answers (asleep, it hangs), the feed shows recorded receipts at once, labelled Recorded
+   with their date: data/recorded-receipts.json, a real snapshot of /api/fence/receipts and /api/fence from a
+   local run of the same service (site/tools/export_recorded.py), hash-checked here like live ones. The first
+   answer from the service replaces them, labelled Live.
    ================================================================================================== */
 
+// rec: the recorded receipts are what the feed shows ({ at }); recFile: that file, fetched once.
 const FEED = { box: null, rows: [], last: 0, fence: null, chain: '', state: 'wait', fails: 0, wait: 0, timer: 0,
-  ctrl: null, gen: 0, ticks: 0, all: false, checked: new Map() };
+  ctrl: null, gen: 0, ticks: 0, all: false, checked: new Map(), rec: null, recFile: null };
 const FEED_EVERY = 4000, FEED_KEEP = 40, FEED_SHOW = 12, FEED_CHIPS = 8;
 const FEED_KINDS = new Set(['question', 'item id', 'leadership id', 'path', 'text', 'number', 'list', 'empty',
   'cypher-like', 'too long', 'control chars', 'other']);
@@ -1790,6 +1832,26 @@ function feedMount(box) {
   FEED.box = box;
   feedPaint();
   feedWake();
+  feedRecorded();
+}
+// The recorded receipts, shown while the service has given the feed nothing of its own.
+function feedRecorded() {
+  if (!LIVE_API || FEED.rec || FEED.rows.length || feedUp()) return;
+  FEED.recFile = FEED.recFile || fetch('data/recorded-receipts.json', { credentials: 'omit' })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((f) => (f && f.format === 'edgewise-recorded-receipts/1' && f.receipts && Array.isArray(f.receipts.receipts) ? f : null))
+    .catch(() => null);
+  FEED.recFile.then((f) => {
+    if (!f) { FEED.recFile = null; return; }
+    if (FEED.rec || FEED.rows.length || feedUp() || !FEED.box || !FEED.box.isConnected) return;
+    FEED.rec = { at: f.recorded_at };
+    FEED.rows = f.receipts.receipts.filter((r) => r && Number.isInteger(r.seq)).sort((a, b) => b.seq - a.seq).slice(0, FEED_KEEP);
+    FEED.fence = f.fence && typeof f.fence.attempts === 'number' ? f.fence : null;
+    FEED.chain = typeof f.receipts.chain === 'string' ? f.receipts.chain : '';
+    FEED.checked.clear();
+    feedPaint();
+    feedVerify();
+  });
 }
 function feedHalt() {
   FEED.gen++;
@@ -1831,6 +1893,10 @@ async function feedTick() {
     let fence = null;
     if (fresh.length || !FEED.fence || FEED.ticks % 6 === 0) fence = await feedGet('/api/fence', ctrl.signal);
     if (gen !== FEED.gen) return;
+    // the service's own receipts take the recorded ones' place (FEED.last stays 0 while they show); read after
+    // the awaits, as the recorded file can come in while this tick waits
+    const wasRec = !!FEED.rec;
+    if (wasRec) { FEED.rec = null; FEED.rows = []; FEED.fence = null; FEED.checked.clear(); }
     FEED.state = 'live';
     FEED.fails = 0;
     FEED.ticks++;
@@ -1838,7 +1904,7 @@ async function feedTick() {
     if (fresh.length) FEED.last = fresh[fresh.length - 1].seq;
     if (last > FEED.last) wait = last - FEED.last > 200 ? (FEED.last = last - FEED_KEEP, 0) : 250;   // catch up on a burst
     const counts = fence && typeof fence.attempts === 'number' ? fence : null;
-    if (reset || !FEED.box.querySelector('.lv-list')) {
+    if (reset || wasRec || !FEED.box.querySelector('.lv-list')) {
       FEED.rows = [...fresh.reverse(), ...FEED.rows].slice(0, FEED_KEEP);
       if (counts) FEED.fence = counts;
       feedPaint();
@@ -1914,15 +1980,17 @@ function feedPaint() {
     box.innerHTML = `<p class="lv-line" id="lv-h"><i class="lv-dot"></i><span id="lv-note">${esc(feedQuiet())}</span></p>`;
     return;
   }
-  box.className = 'lv';
+  const rec = FEED.rec;
+  box.className = rec ? 'lv is-rec' : 'lv';
   box.innerHTML = `
     <header class="lv-head">
       <div>
-        <p class="lv-kick"><i class="lv-dot"></i><span>Live</span></p>
-        <h2 class="h2" id="lv-h">The hosted service, as it is used</h2>
-        <p class="muted">Every question asked in the Ask box and every tool call on the hosted scoped MCP link leaves one receipt. It keeps the tool, the kinds of its arguments and the item keys the scoped side returned. It keeps no question text, only a keyed hash of it.</p>
+        <p class="lv-kick"><i class="lv-dot"></i>${rec ? `<span>Recorded</span> <span class="lv-rec-at">${esc(briefAt(rec.at))}</span>` : '<span>Live</span>'}</p>
+        <h2 class="h2" id="lv-h">${rec ? 'The same service’s receipts, recorded on a local run' : 'The hosted service, as it is used'}</h2>
+        <p class="muted">Every question asked in the Ask box and every tool call on the hosted scoped MCP link leaves one receipt. It keeps the tool, the kinds of its arguments and the item keys the scoped side returned. It keeps no question text, only a keyed hash of it.${rec ? ' The hosted service has not answered this page yet, so these are real receipts of the same service code, recorded on a local run: the recorded Ask briefs, then three tool calls on the scoped MCP link.' : ''}</p>
       </div>
-      <div class="lv-json"><a class="btn" href="${esc(LIVE_API)}/api/fence/receipts" target="_blank" rel="noopener">Receipts as JSON</a><a class="lv-a" href="${esc(LIVE_API)}/api/fence" target="_blank" rel="noopener">Counts as JSON</a></div>
+      <div class="lv-json">${rec ? '<a class="btn" href="data/recorded-receipts.json" target="_blank" rel="noopener">Receipts as JSON</a>'
+        : `<a class="btn" href="${esc(LIVE_API)}/api/fence/receipts" target="_blank" rel="noopener">Receipts as JSON</a><a class="lv-a" href="${esc(LIVE_API)}/api/fence" target="_blank" rel="noopener">Counts as JSON</a>`}</div>
     </header>
     <div class="stat-row lv-stats" id="lv-stats">${feedStats(FEED.fence)}</div>
     <div class="lv-feed">
@@ -1983,13 +2051,18 @@ function feedNote() {
   if (FEED.box.classList.contains('is-quiet')) { note.textContent = feedQuiet(); return; }
   FEED.box.classList.toggle('is-down', FEED.state === 'down');
   FEED.box.classList.toggle('is-paused', FEED.state === 'paused');
-  note.textContent = FEED.state === 'down' ? `The hosted service is not answering just now. These are the receipts seen so far; it is asked again in ${Math.round(FEED.wait / 1000) || 4} s.`
+  const again = `${Math.round(FEED.wait / 1000) || 4} s`;
+  note.textContent = FEED.rec
+    ? (FEED.state === 'down' ? `The hosted service is not answering just now, so these are the recorded receipts. It is asked again in ${again}, and its own receipts replace these when it answers.`
+      : FEED.state === 'paused' ? 'Paused while this tab is hidden. These are the recorded receipts.'
+      : 'Asking the hosted service. Its own receipts replace these recorded ones when it answers.')
+    : FEED.state === 'down' ? `The hosted service is not answering just now. These are the receipts seen so far; it is asked again in ${again}.`
     : FEED.state === 'paused' ? 'Paused while this tab is hidden.'
     : `Asked every ${FEED_EVERY / 1000} s while this page is open.`;
   const chain = $('#lv-chain', FEED.box);
   if (chain) {
     chain.className = 'lv-chain' + (FEED.chain === 'ok' ? ' ok' : FEED.chain ? ' warn' : '');
-    chain.textContent = FEED.chain === 'ok' ? 'The service checks its chain: ok.' : FEED.chain ? `The service reports its chain as: ${FEED.chain}.` : '';
+    chain.textContent = FEED.chain === 'ok' ? `The service ${FEED.rec ? 'checked its chain when it was recorded' : 'checks its chain'}: ok.` : FEED.chain ? `The service reports its chain as: ${FEED.chain}.` : '';
   }
   const all = $('#lv-all', FEED.box);
   if (all) {
@@ -2015,7 +2088,7 @@ const feedCanon = (v) => (Array.isArray(v) ? `[${v.map(feedCanon).join(',')}]`
   : JSON.stringify(v));
 async function feedVerify() {
   if (!(window.crypto && crypto.subtle)) return;
-  const byseq = new Map(FEED.rows.map((r) => [r.seq, r]));
+  const byseq = new Map(FEED.rows.map((r) => [r.seq, r])), rec = FEED.rec;   // recorded and live seqs overlap
   for (const r of FEED.rows) {
     if (FEED.checked.has(r.seq)) continue;
     const { hash, ...body } = r;
@@ -2024,6 +2097,7 @@ async function feedVerify() {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(r.prev) + feedCanon(body)));
       ok = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('') === hash;
     } catch { ok = false; }
+    if (FEED.rec !== rec) return;   // the live receipts replaced the recorded ones meanwhile: theirs is a new check
     const before = byseq.get(r.seq - 1);
     if (before && before.hash !== r.prev) ok = false;
     FEED.checked.set(r.seq, ok);
@@ -2155,10 +2229,11 @@ function landArea(w, h) {
   return [m, top, w - m, bottom];
 }
 
-// What the labels on the sky keep clear of: the brand, the nav, the headline, its line and the buttons.
+// What the labels on the sky keep clear of: the brand, the nav, the headline, its line, the proof line and the
+// buttons (the GitHub one among them).
 function landKeepOut(st) {
   const view = $('#view-home').getBoundingClientRect(), z = zoomOf($('#view-home'));
-  st.keep = ['.land-top .brand', '.land-top .site-nav', '.land-title', '.land-key', '.land-actions'].map((sel) => {
+  st.keep = ['.land-top .brand', '.land-top .site-nav', '.land-title', '#land-key', '#land-proof', '.land-actions'].map((sel) => {
     const r = $(sel).getBoundingClientRect();
     return { x: (r.left - view.left) / z - 14, y: (r.top - view.top) / z - 22, w: r.width / z + 28, h: r.height / z + 44 };
   }).filter((b) => b.w > 20);
@@ -2239,7 +2314,7 @@ function landGen(st, [L, T, R, B]) {
   const add = (x, y, m, gi) => { X.push(x); Y.push(y); M.push(m); grp.push(gi); return X.length - 1; };
   const clampX = (x) => Math.max(3, Math.min(w - 3, x)), clampY = (y) => Math.max(3, Math.min(h - 3, y));
   const onSky = (x, y) => x > 2 && x < w - 2 && y > 2 && y < h - 2;
-  const textBoxes = st.keep.slice(2);   // the headline, its line, the buttons
+  const textBoxes = st.keep.slice(2);   // the headline, its line, the proof line, the buttons
   const inText = (x, y, pad = 0) => textBoxes.some((b) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad);
   const navBoxes = st.keep.slice(0, 2);   // the brand and the nav: no constellation star behind them
   const inNav = (x, y) => navBoxes.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
@@ -2761,7 +2836,20 @@ const CHAT = { pending: null };
 const HIST = { KEY: 'edgewise-ask-history', MAX: 20, list: [] };
 // Live briefs (the live service, LIVE_API): the question asked last, the brief Compare and the skies show, the
 // briefs already in this page (by question) and the ledger checks already done (by run). See "Live briefs".
-const BRF = { cur: null, view: null, built: null, held: new Map(), checks: new Map(), t0: 0, raf: 0, TIMEOUT: 4000 };
+// TIMEOUT: the first ask's wait; RETRY: the second ask's whole budget (a sleeping service may be starting up).
+// rec: the recorded briefs (data/recorded-briefs.json), fetched only once a live brief has failed.
+const BRF = { cur: null, view: null, built: null, held: new Map(), checks: new Map(), t0: 0, raf: 0, TIMEOUT: 4000, RETRY: 12000, rec: null };
+// The hosted service's state, as this page last learned it (svcAsk, svcLearn, svcShow in "Live briefs"): unknown
+// until the health check or a brief answers, then up, starting or down; off in a build without LIVE_API.
+// asked: the one health check of this page load is sent. t: when the question that last taught the state was
+// asked (svcLearn). says: the dot's accessible name in each state.
+const SVC = { state: 'unknown', asked: false, t: -1, says: {
+  off: 'No hosted service in this build',
+  unknown: 'Checking the hosted service',
+  up: 'The hosted service is answering',
+  starting: 'The hosted service is starting up',
+  down: 'The hosted service is not answering just now',
+} };
 
 // A suggestion's answer: Claude's recorded answer with the brief (the run's scoped side), the items its
 // route lands on, the brief's own lines, its size, and how Relate answered it.
@@ -2811,7 +2899,7 @@ function buildChat() {
   $('#sky-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = $('#sky-input');
-    sendQuestion(input.value.trim() || input.placeholder);
+    sendQuestion(input.value.trim() || askPlaceholder());   // the placeholder in full, never its fitted form
     input.value = '';
   });
   $('#chat-new').addEventListener('click', newChat);
@@ -2902,7 +2990,7 @@ function renderSettings(stay) {
   const clients = connectClients();
   const panel = (c) => `<div class="client-panel" data-client="${c.id}"${c.id === pick ? '' : ' hidden'}>
     <p class="client-what">${c.what}</p>
-    ${c.code ? codeCopy(c.code) : ''}
+    ${c.code ? codeCopy(c.code, c.shown) : ''}
     ${c.steps ? `<ol class="steps-list">${c.steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>` : ''}
     <p class="set-after">${c.after}</p>
   </div>`;
@@ -3175,9 +3263,12 @@ function showRead() {
    reading page. The sequence is all CSS (see "the opening crawl" in the styles); here: start it once the
    fonts are in, skip it (the button, Esc, a click, a tap, a scroll or a scroll key), and tidy up when the
    reading page has faded in. With reduced motion it does not play by itself; "Play the intro" plays it when asked.
+   Skip intro shows from the first frame. While the crawl is up the page under it is inert and focus waits on
+   the crawl itself (without scrolling), so the first Tab is Skip intro; afterwards focus goes back to
+   "Play the intro again" if that is what started it.
    ================================================================================================== */
 
-const CRAWL = { on: false, leaving: false, seen: false, t0: 0, OUT: 28.5, KEY: 'edgewise-crawl-seen' };
+const CRAWL = { on: false, leaving: false, seen: false, t0: 0, OUT: 28.5, KEY: 'edgewise-crawl-seen', back: null };
 function crawlSeen() {
   if (CRAWL.seen) return true;
   try { return sessionStorage.getItem(CRAWL.KEY) === '1'; } catch { return false; }
@@ -3203,6 +3294,9 @@ function startCrawl() {
   window.scrollTo(0, 0);
   el.hidden = false;
   read.classList.add('crawling');
+  CRAWL.back = read.contains(document.activeElement) ? document.activeElement : null;
+  for (const c of read.children) if (c !== el) c.inert = true;
+  el.focus({ preventScroll: true });
   CRAWL.on = true; CRAWL.leaving = false; CRAWL.t0 = 0;
   for (const t of CRAWL_EVENTS) window.addEventListener(t, skipCrawl, { capture: true, passive: false });
   // the sequence starts once its type is in (at most 1.2 s), so no line ever swaps its face mid-way
@@ -3213,10 +3307,15 @@ function stopCrawl() {
   if (!CRAWL.on) return;
   CRAWL.on = CRAWL.leaving = false;
   for (const t of CRAWL_EVENTS) window.removeEventListener(t, skipCrawl, { capture: true });
-  const el = $('#crawl');
+  const el = $('#crawl'), read = $('#view-how'), had = el.contains(document.activeElement);
   el.classList.remove('on');
   el.hidden = true;
-  $('#view-how').classList.remove('crawling', 'playing', 'skip');
+  read.classList.remove('crawling', 'playing', 'skip');
+  for (const c of read.children) c.inert = false;
+  // Play the intro again: focus goes back to the button. When the crawl started on its own, the next Tab goes on
+  // from where the crawl was: the reading page's first link, at the top, without scrolling.
+  if (had && !read.hidden && CRAWL.back && CRAWL.back.isConnected) CRAWL.back.focus({ preventScroll: true });
+  CRAWL.back = null;
 }
 function buildCrawl() {
   const el = $('#crawl'), btn = $('#read-replay');
@@ -3290,7 +3389,8 @@ function crewMount() {
 /* The site's nav: one list, the same items in the same order on every page. Each page's header holds an empty
    <nav class="site-nav" aria-label="Site"></nav> and navMount fills them all, so a new page needs only that line.
    data-nav is the router's view name: go() marks the page's own item with aria-current. Proof opens the hosted
-   app on Walks and receipts, the hash-chained log of every call the gate allowed or refused, checked in one click. */
+   app on its Proof screen (#app/walks): README's results table, then the receipts, the hash-chained log of every
+   call the gate allowed or refused, checked in one click. */
 const SITE_NAV = [
   { href: '#ask', view: 'ask', text: 'Ask' },
   { href: '#agents', view: 'crew', text: 'Agents' },
@@ -3770,6 +3870,7 @@ function go() {
   // Ask opens on a new chat whenever it is entered from another page; Compare keeps what it shows
   if (route.view === 'ask' && was !== 'ask' && !route.compare && askHasChat()) newChat();
   if (route.view === 'ask') {
+    svcAsk();   // once per page load, the first time Ask shows
     showHow(route.compare, route.compare && (!wasCompare || was !== 'ask'));
     if (was !== 'ask') $('#sky-input').focus({ preventScroll: true });
   }
@@ -3996,7 +4097,7 @@ function cmpBuild() {
               <p class="cmp-diff" id="cmp-diff" aria-live="polite"></p>
             </div>
             <button class="btn btn-small cmp-replay" id="cmp-replay" type="button" hidden>Play again</button>${CMP.why ? `
-            <p class="cmp-why">${esc(CMP.why)} This is the example run instead.</p>` : ''}
+            <p class="cmp-why">${esc(noLiveRun(CMP.why))}</p>` : ''}
           </div>`);
   $('#cmp-replay').addEventListener('click', () => { if (SKY.state === 'run') askSky(SKY.question); });
   for (const st of SKY.panels) {
@@ -4083,6 +4184,15 @@ function cmpFrame(real) {
   diff.classList.toggle('on', !!both);
 }
 
+// One run's token ratio, always with the bench's median beside it, so a single run's 48 never reads as a
+// contradiction of the headline 26 (README, bench-v2-top: input tokens per question, median, Relate MCP
+// 10,370 against the brief's 401). a: tokens without Edgewise, b: with; empty when under 2. HTML: the
+// median keeps its number on its own line.
+function fewerThan(a, b) {
+  const times = Math.round(a / Math.max(1, b));
+  return times >= 2 ? ` (${times} times fewer in this run; <span class="nw">median 26×</span>)` : '';
+}
+
 // The plain lines on the difference: whether each answer was right (the bench's own scoring), whether the
 // answer without Edgewise gives a private item away, then the two runs' totals.
 function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
@@ -4092,9 +4202,8 @@ function cmpDiffLine(o = CMP.sides.open, s = CMP.sides.scoped) {
   const lead = right(s) && right(o)
     ? (tells ? 'Both answers are right, but the one without Edgewise tells you a private Leadership item exists. ' : 'Both answers are right. ')
     : right(s) ? `With Edgewise the answer is right. Without it, the answer is wrong${tells ? ' and tells you a private Leadership item exists' : ''}. ` : '';
-  const times = Math.round(a.tokens_in / Math.max(1, b.tokens_in));
   const n = (x, one, many) => (x === 0 ? `no ${many}` : `${fmt(x)} ${x === 1 ? one : many}`);
-  return `${lead}With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${times >= 2 ? ` (${times} times fewer)` : ''}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
+  return `${lead}With Edgewise, Claude reads <b>${fmt(b.tokens_in)} tokens instead of ${fmt(a.tokens_in)}</b>${fewerThan(a.tokens_in, b.tokens_in)}, makes <b>${n(b.tool_calls, 'tool call', 'tool calls')} instead of ${fmt(a.tool_calls)}</b>, answers in <b>${(b.ms / 1000).toFixed(2)} s instead of ${(a.ms / 1000).toFixed(2)} s</b> and sees <b>${n(b.private, 'private item', 'private items')} instead of ${fmt(a.private)}</b>.`;
 }
 
 /* Live runs: the compare runner (docs/compare-runner.md). RUNNER is the build's RUNNER_URL. Empty, live is
@@ -4148,6 +4257,12 @@ const LIVE_WHY = {
   run_failed: 'The live run stopped: Claude Code ended without a result.',
   cut: 'The live run’s stream ended before its result.',
 };
+// The line over a recorded run shown instead of a live one: one sentence for the reason, so "The live run
+// stopped: Claude took more turns than a run allows." reads "No live run: Claude took more turns than a run allows."
+function noLiveRun(why) {
+  const r = why.replace(/^The live run stopped: /, '');
+  return `No live run: ${/^Claude\b/.test(r) ? r : r.charAt(0).toLowerCase() + r.slice(1)} This is the recorded run instead.`;
+}
 const liveWhy = (code) => LIVE_WHY[code] || (/^bad_|^too_large$|^json_required$/.test(code) ? LIVE_WHY.bad_question : LIVE_WHY.cut);
 
 // One live question: its status check, its stream, every event with the moment it arrived.
@@ -4632,9 +4747,12 @@ function liveTyped(text, li, quiet) {
       const box = key === 'scoped' && li.querySelector('.live-say');
       if (box) box.innerHTML = `${askWho('Claude', ', live model run with the edgewise-scoped brief')}<div class="msg-body"><p>${richText(r.sides.scoped.done.data.answer)}</p></div>`;
     },
-    fail: (_r, why) => {
+    fail: (_r, why) => {   // the brief stays; the recorded model runs are the fallback, listed under it
       const go = li.querySelector('.live-go');
-      if (go) go.innerHTML = `<span class="faint">No live run just now: ${esc(why.charAt(0).toLowerCase() + why.slice(1))}</span>`;
+      if (!go) return;
+      const runs = li.querySelector('.runs');
+      go.outerHTML = `<p class="msg-src live-no">No live model run just now: ${esc(why.charAt(0).toLowerCase() + why.slice(1))} ${runs ? 'The recorded model runs below still play.' : 'The recorded model runs still play.'}</p>${runs ? '' : `
+        <p class="runs-h">Recorded model runs, ready to play</p>${askRunsHtml(true)}`}`;
     },
   } : {
     start: () => {
@@ -4654,7 +4772,8 @@ function liveTyped(text, li, quiet) {
     fail: (_r, why) => {
       if (CHAT.pending === li) CHAT.pending = null;
       if (CHAT.kind === 'live') CHAT.kind = null;
-      li.innerHTML = askMissing(text) + `<p class="msg-src">No live run just now: ${esc(why.charAt(0).toLowerCase() + why.slice(1))}</p>`;
+      li.innerHTML = askMissing(text).replace('<p class="runs-h">Or play a recorded run</p>', `<p class="msg-src live-no">No live model run just now: ${esc(why.charAt(0).toLowerCase() + why.slice(1))} The recorded runs below still play.</p>
+    <p class="runs-h">Or play a recorded run</p>`);
       li.classList.add('msg-miss');
     },
   };
@@ -4949,6 +5068,25 @@ function askRuns() {
 }
 function askSuggested(id) { return askRuns().find((r) => r.id === id) || askRuns()[0]; }
 function askPlaceholder() { return askRuns()[0].q; }
+// The input's placeholder is askPlaceholder, and sending with the input empty asks it in full (buildChat).
+// Where the input is too narrow for it, it ends in an ellipsis after the last word that fits: a focused input
+// draws no ellipsis of its own, and Ask opens with the input focused. Runs when the input changes size and
+// when a web font arrives (askBuild).
+function askFitPlaceholder() {
+  const input = $('#sky-input'), q = askPlaceholder(), cs = getComputedStyle(input), px = (v) => parseFloat(v) || 0;
+  // the text area: the used width (border-box, as every box here) less padding and border
+  const room = px(cs.width) - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth);
+  if (room <= 0) { input.placeholder = q; return; }   // not shown
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const words = q.split(' ');
+  let text = q;
+  while (words.length > 1 && ctx.measureText(text).width > room) {
+    words.pop();
+    text = `${words.join(' ').replace(/[\s,;:.?!]+$/, '')}…`;
+  }
+  input.placeholder = text;
+}
 function askWho(who = 'Edgewise', how = ', edgewise-scoped') { return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>${esc(who)}<span class="faint">${esc(how)}</span></span></p>`; }
 function askOp(cmd) { return `<p class="msg-who msg-who-op"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>For you, the operator<span class="faint">, from <code>${esc(cmd)}</code></span></span></p>`; }
 function askRunOf(text) {
@@ -5049,12 +5187,10 @@ function askBuild() {
   const empty = $('#chat-empty');
   empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the map shows where they came from.';
   empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded model runs, ready to play</p>${askRunsHtml(false)}`);
-  $('.chat-note').textContent = briefOn()
-    ? `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer.${liveOn() ? ' A live model run starts only when you press Run it live.' : ''}`
-    : liveOn()
-      ? 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself, and a live model run when you press Run it live.'
-      : 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself.';
-  $('#sky-input').placeholder = askPlaceholder();
+  svcShow();   // the header dot and the note under the input
+  askFitPlaceholder();
+  new ResizeObserver(askFitPlaceholder).observe($('#sky-input'));   // again whenever the input is shown or resized,
+  if (document.fonts) document.fonts.addEventListener('loadingdone', askFitPlaceholder);   // and once Inter arrives
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-run]');
     if (b) { sendQuestion(askSuggested(b.dataset.run).q); return; }
@@ -5071,11 +5207,67 @@ function askBuild() {
    deterministically, with no model: the scoped side from the agents' shared region, the open side from the
    whole store. The chat shows the scoped side; Compare shows both, side by side; each sky lights the items
    its brief holds. "How Relate answered it" lists the Cypher Relate ran, and the page checks each statement's
-   digest against the ledger receipt itself (crypto.subtle). No answer within 4 s, or any error code, is one
-   plain line and the recorded runs. LIVE_API empty: nothing here runs and nothing is asked.
+   digest against the ledger receipt itself (crypto.subtle). No answer within 4 s, a network error, or a 500,
+   503 or 504 is asked once more, with a longer wait (BRF.RETRY, Retry-After honoured within it), and the chat
+   says so while it waits. If that fails too, or on a 429 or 403, the chat shows the nearest recorded brief
+   (data/recorded-briefs.json, real answers of the same service, site/tools/export_recorded.py), labelled
+   Recorded with its date and its question, never as live. A 400 or 414 is one plain line and the recorded
+   runs. LIVE_API empty: nothing here runs and nothing is asked.
    Hooks: askSend, askNew, askSettle, askBuild (the clicks), skyFrame (paintBrief, briefPanes), cmpBuild,
    showHow, liveHide, liveCompare's fail. State: BRF (section 8). */
 function briefOn() { return !!LIVE_API; }   // a function, so askBuild can ask it before this block runs
+
+/* The hosted service's state (SVC, section 8): what Ask's header dot and the note under the input say, so
+   neither claims a live brief while the service sleeps. One GET /api/live/health when #ask is first shown
+   (hook: go()), with the briefs' 4 s abort, never polled and never sent without LIVE_API; the health check
+   only fills in a state nothing else has taught yet. Then each brief teaches it (svcLearn, from briefAsk): a
+   live brief sets up, a 503 warming sets starting, no answer, a network error, busy, timeout or failed sets
+   down, and a later live brief sets up again. These are function declarations: askBuild and go() call them
+   before this block runs. */
+function svcAsk() {
+  if (SVC.asked || !briefOn()) return;
+  SVC.asked = true;
+  const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+  fetch(`${LIVE_API}/api/live/health`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' })
+    .then((res) => res.json().catch(() => null).then((d) => (res.ok && d && d.ok === true && d.ready === true ? 'up'
+      : d && (d.ready === false || (d.error && d.error.code === 'warming')) ? 'starting' : 'down')))
+    .catch(() => 'down')
+    .then((s) => { clearTimeout(stop); if (SVC.state === 'unknown') svcSet(s); });
+}
+// t0: when the question was asked. An older question's late answer never overrides what a newer one taught.
+function svcLearn(r, t0) {
+  const s = r.data ? 'up' : r.code === 'warming' ? 'starting'
+    : ['no_answer', 'network', 'busy', 'timeout', 'failed'].includes(r.code) ? 'down' : null;
+  if (!s || t0 < SVC.t) return;
+  SVC.t = t0;
+  svcSet(s);
+}
+function svcSet(s) {
+  if (SVC.state === s) return;
+  SVC.state = s;
+  svcShow();
+}
+function svcShow() {
+  const s = briefOn() ? SVC.state : 'off', dot = $('#svc-dot');
+  dot.dataset.svc = s;
+  dot.setAttribute('aria-label', SVC.says[s]);
+  dot.title = SVC.says[s];
+  $('.chat-note').textContent = askNote(s);
+}
+// The note under the input, in each state.
+function askNote(s) {
+  const run = liveOn() ? ' A live model run starts only when you press Run it live.' : '';
+  if (s === 'off') {
+    return liveOn()
+      ? 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself, and a live model run when you press Run it live.'
+      : 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself.';
+  }
+  if (s === 'down') return `The hosted service is not answering just now, so a typed question gets the nearest recorded brief, labelled Recorded. The three recorded runs play Claude’s recorded answer.${run}`;
+  if (s === 'starting') return `The hosted service is starting up, so a typed question may take a few seconds or get the nearest recorded brief, labelled Recorded. The three recorded runs play Claude’s recorded answer.${run}`;
+  // still checking: claim neither a live brief nor a sleeping service until the health check or a brief says which
+  if (s === 'unknown') return `Any question gets a brief, computed by Relate with no model: live if the hosted service answers, else recorded. The three recorded runs play Claude’s recorded answer.${run}`;
+  return `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer.${run}`;
+}
 // One plain line per way a brief can fail to come back: the contract's codes, and no answer at all.
 const BRIEF_WHY = {
   network: () => 'The live service could not be reached, so there is no brief this time.',
@@ -5090,6 +5282,26 @@ const BRIEF_WHY = {
   failed: () => 'The live service could not compute this brief.',
 };
 const BRIEF_AGAIN = new Set(['network', 'no_answer', 'rate_limited', 'warming', 'busy', 'timeout', 'failed']);
+// Asked once more, with the longer wait: what the chat says meanwhile.
+const BRIEF_RETRY = {
+  no_answer: (s) => `No answer in 4 seconds. The live service may be starting up, so this asks once more and waits up to ${s} seconds.`,
+  network: (s) => `The live service could not be reached. It may be starting up, so this asks once more within ${s} seconds.`,
+  warming: (s) => `The live service is starting up. This asks once more within ${s} seconds.`,
+  busy: (s) => `The live service is busy just now. This asks once more within ${s} seconds.`,
+  timeout: (s) => `The brief took over 2 seconds. It finishes in the background, so this asks once more within ${s} seconds.`,
+  failed: (s) => `The live service could not compute this brief. This asks once more within ${s} seconds.`,
+};
+// No live brief after all: the line above the nearest recorded brief.
+const BRIEF_REC = {
+  network: () => 'The hosted service could not be reached, so here is the nearest recorded brief instead.',
+  no_answer: () => 'The hosted service did not answer, so here is the nearest recorded brief instead.',
+  rate_limited: (s) => `Too many questions from your address this minute, so here is the nearest recorded brief. Ask again in ${s || 60} s.`,
+  warming: () => 'The hosted service is starting up, so here is the nearest recorded brief instead.',
+  busy: () => 'The hosted service is busy, so here is the nearest recorded brief instead.',
+  timeout: () => 'The brief took too long, so here is the nearest recorded brief instead.',
+  origin_refused: () => 'The hosted service does not answer this page’s address, so here is the nearest recorded brief instead.',
+  failed: () => 'The hosted service could not compute this brief, so here is the nearest recorded brief instead.',
+};
 const BRIEF_STATUS = { 400: 'bad_question', 403: 'origin_refused', 414: 'too_large', 429: 'rate_limited', 503: 'busy', 504: 'timeout' };
 
 // The contract's shape, checked before anything of it is drawn.
@@ -5104,9 +5316,9 @@ const briefNorm = (q) => String(q).replace(/\s+/g, ' ').trim();
 // the contract's plain text: 3 to 300 characters, no control or format characters
 const briefPlain = (q) => q.length >= 3 && q.length <= 300 && !/[\p{Cc}\p{Cf}]/u.test(q);
 
-// GET the brief, 4 s at most for the whole answer. { data } or { code, wait }; never throws, logs nothing.
-async function briefFetch(q) {
-  const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+// GET the brief, `ms` at most for the whole answer. { data } or { code, wait }; never throws, logs nothing.
+async function briefFetch(q, ms = BRF.TIMEOUT) {
+  const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), ms);
   try {
     const res = await fetch(`${LIVE_API}/api/brief?q=${encodeURIComponent(q)}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
     let body = null;
@@ -5132,9 +5344,66 @@ function briefAsk(text, li) {
   if (held) { ask.data = held; ask.again = true; briefDone(ask); return; }
   if (!briefPlain(q)) { briefFail(ask, { code: 'bad_question' }); return; }
   briefFetch(q).then((r) => {
+    if (r.code === 'warming') svcLearn(r, ask.t0);   // starting up: the note says so while the retry waits
+    return r.data || !Object.hasOwn(BRIEF_RETRY, r.code) ? r : briefRetry(ask, r);
+  }).then((r) => {
     ask.ms = performance.now() - ask.t0;
+    svcLearn(r, ask.t0);
     if (r.data) { ask.data = r.data; BRF.held.set(key, r.data); briefDone(ask); } else briefFail(ask, r);
   });
+}
+
+// The first ask failed the way a sleeping or starting service fails: say so, and ask once more within
+// BRF.RETRY, after its Retry-After (or a short pause, when it failed at once), with a quiet countdown.
+async function briefRetry(ask, first) {
+  const li = ask.li, body = li.querySelector('.msg-body');
+  if (!li.isConnected || !body) return first;
+  const end = performance.now() + BRF.RETRY;
+  const pause = first.wait ? Math.min(first.wait * 1000, BRF.RETRY - 4000) : first.code === 'no_answer' ? 0 : 1500;
+  body.innerHTML = `<p class="msg-wait lb-retry" data-code="${esc(first.code)}"><i><b></b></i><span>${esc(BRIEF_RETRY[first.code](BRF.RETRY / 1000))} <span class="lb-count num" aria-hidden="true"></span></span></p>`;
+  const count = body.querySelector('.lb-count');
+  const tick = () => { count.textContent = `${Math.max(0, Math.ceil((end - performance.now()) / 1000))} s`; };
+  tick();
+  const every = setInterval(tick, 250);
+  try {
+    if (pause > 0) await new Promise((res) => setTimeout(res, pause));
+    if (!li.isConnected) return first;
+    return await briefFetch(ask.q, Math.max(1000, end - performance.now()));
+  } finally {
+    clearInterval(every);
+  }
+}
+
+// The recorded briefs, fetched once (and again later, if that failed): { at, list } or null.
+function briefRecorded() {
+  if (!BRF.rec) {
+    BRF.rec = fetch('data/recorded-briefs.json', { credentials: 'omit' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((f) => (f && f.format === 'edgewise-recorded-briefs/1' && Array.isArray(f.briefs)
+        ? { at: f.recorded_at, list: f.briefs.filter((b) => b && typeof b.q === 'string' && briefValid(b.brief)) } : null))
+      .catch(() => null)
+      .then((got) => { if (!got || !got.list.length) BRF.rec = null; return got && got.list.length ? got : null; });
+  }
+  return BRF.rec;
+}
+// The nearest recorded brief to a question: one that holds a key the question names (in its own question or
+// in either side's items) wins, one whose question names it first; then the most words in common with its
+// question; with nothing in common, the first (README's question). `missing`: keys no recording holds.
+const briefKeys = (t) => [...String(t).matchAll(/\b([A-Za-z]{2,4})-(\d{1,5})\b/g)].map((m) => `${m[1].toUpperCase()}-${m[2]}`);
+const BRIEF_STOP = new Set('a an the is are was were be been of to in on for and or not what which who whom whose why how does do did it its this that these those with by from at as me my you your about any all there here can'.split(' '));
+const briefWords = (t) => new Set((String(t).toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1 && !BRIEF_STOP.has(w)).map((w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w)));
+function briefNearest(list, q) {
+  const keys = [...new Set(briefKeys(q))], words = briefWords(q);
+  const holds = (b, k) => briefKeys(b.q).includes(k) || ['scoped', 'open'].some((x) => b.brief.sides[x].items.some((it) => it.key === k));
+  let best = list[0], top = 0;
+  for (const b of list) {
+    const asked = briefKeys(b.q);
+    let common = 0;
+    for (const w of briefWords(b.q)) if (words.has(w)) common++;
+    const score = keys.filter((k) => holds(b, k)).length * 1e6 + keys.filter((k) => asked.includes(k)).length * 1e3 + common;
+    if (score > top) { top = score; best = b; }
+  }
+  return { b: best, missing: keys.filter((k) => !list.some((b) => holds(b, k))) };
 }
 
 function briefDone(ask) {
@@ -5152,7 +5421,33 @@ function briefDone(ask) {
   briefCheck(ask);
   if (liveOn()) li.insertAdjacentHTML('beforeend', liveGoHtml(ask.q));   // a live model run only on a click
 }
+// No live brief: the nearest recorded one, where one helps and the file is in; else one plain line.
 function briefFail(ask, r) {
+  if (!ask.li.isConnected) return;
+  if (!Object.hasOwn(BRIEF_REC, r.code)) { briefFailLine(ask, r); return; }
+  briefRecorded().then((f) => { if (f) briefRecShow(ask, r, f); else briefFailLine(ask, r); });
+}
+function briefRecShow(ask, r, f) {
+  const li = ask.li;
+  if (!li.isConnected) return;
+  if (CHAT.pending === li) CHAT.pending = null;
+  const { b, missing } = briefNearest(f.list, ask.q);
+  const shown = { key: ask.key, q: ask.q, li, t0: ask.t0, ms: 0, data: b.brief, again: true,
+    rec: { q: b.q, at: b.brief.at || f.at, receipt: b.receipt, code: r.code, wait: r.wait, missing } };
+  li.classList.remove('msg-miss');
+  li.classList.add('msg-brief', 'msg-rec');
+  li.innerHTML = briefChatHtml(shown) + `${BRIEF_AGAIN.has(r.code) ? `
+    <p class="msg-next"><button class="btn btn-small" type="button" data-ask="${esc(ask.q)}">Ask again</button></p>` : ''}
+    <p class="runs-h">Or play a recorded model run</p>
+    ${askRunsHtml(true)}`;
+  if (BRF.cur === ask) {
+    BRF.cur = shown; BRF.view = shown; BRF.built = null;
+    briefPulse();
+    askScroll(li.previousElementSibling);
+  }
+  briefCheck(shown);   // no Run it live here: the model runner sleeps on the same machine as the service
+}
+function briefFailLine(ask, r) {
   const li = ask.li;
   if (!li.isConnected) return;
   if (CHAT.pending === li) CHAT.pending = null;
@@ -5184,8 +5479,11 @@ function briefAt(at) {
   return `${t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${t.toISOString().slice(11, 19)} UTC`;
 }
 function briefLabel(ask) {
+  if (ask.rec) return `Recorded by Relate at ${briefAt(ask.rec.at)}. No model.`;
   return ask.data.computed === 'live' && !ask.again ? 'Computed just now by Relate. No model.' : `Computed by Relate at ${briefAt(ask.data.at)}. No model.`;
 }
+// The mark before a brief's label: the live dot, or the word Recorded.
+const briefMark = (ask) => (ask.rec ? '<span class="lb-rec-tag" aria-hidden="true">Recorded</span>' : '<span class="dot-live" aria-hidden="true"></span>');   // the label after it says Recorded
 const briefMs = (x) => (Number.isFinite(x) ? fmt(Math.round(x)) : '?');
 const briefItemKey = (it) => (it.label === 'Doc' ? String(it.key).split('/').pop() : String(it.key));
 // A side's items, keys first, private ones marked, with the rule that keeps each one out.
@@ -5219,9 +5517,14 @@ function briefChatHtml(ask) {
   const empty = s.items.length ? '' : `
       <p class="lb-hint">Relate found nothing in the shared region for this question.</p>${askRunsHtml(true)}`;
   const server = `${briefMs(d.timing && d.timing.total_ms)} ms on the server`;
-  const when = ask.again ? server : `${server}, ${briefMs(ask.ms)} ms to your screen`;
-  return `${askWho('Edgewise', ', live brief from edgewise-scoped')}
-    <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>${esc(briefLabel(ask))}</b> <span class="lb-when">${esc(when)}</span></span></p>${miss}
+  const when = ask.rec || ask.again ? server : `${server}, ${briefMs(ask.ms)} ms to your screen`;
+  const rec = ask.rec, gone = rec ? rec.missing : [];
+  const why = rec ? `
+    <p class="lb-why" data-code="${esc(rec.code)}">${esc(BRIEF_REC[rec.code](rec.wait))}</p>${gone.length ? `
+    <p class="lb-hint lb-gone">No recorded brief holds ${gone.map((k) => `<code>${esc(k)}</code>`).join(', ')}.</p>` : ''}` : '';
+  return `${askWho('Edgewise', rec ? ', recorded brief from edgewise-scoped' : ', live brief from edgewise-scoped')}${why}
+    <p class="lb-label${rec ? ' is-rec' : ''}">${briefMark(ask)}<span><b>${esc(briefLabel(ask))}</b> <span class="lb-when">${esc(when)}</span></span></p>${rec ? `
+    <p class="lb-for">Recorded for the question <q>${esc(rec.q)}</q></p>` : ''}${miss}
     <div class="msg-body lb-body">${s.items.length ? briefItemsHtml(s, 'lb-items') : ''}${empty}</div>
     ${briefChainsHtml(s, 'Links')}
     <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b${c.private ? '' : ' class="zero"'}>${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> in Relate</span><span>from the shared region</span></p>
@@ -5265,12 +5568,14 @@ async function briefCheck(ask) {
     try {
       if (!/^\/api\/brief\/runs\/[A-Za-z0-9_-]{1,80}$/.test(String(d.ledger))) throw new Error('ledger');
       if (!(window.crypto && crypto.subtle)) { res.state = 'nocrypto'; throw new Error('crypto'); }
-      const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
-      let r = null;
-      try {
-        const got = await fetch(`${LIVE_API}${d.ledger}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
-        r = got.ok ? await got.json() : null;
-      } finally { clearTimeout(stop); }
+      let r = ask.rec ? ask.rec.receipt : null;   // a recorded brief: the receipt recorded with it, never the live ledger
+      if (!ask.rec) {
+        const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+        try {
+          const got = await fetch(`${LIVE_API}${d.ledger}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
+          r = got.ok ? await got.json() : null;
+        } finally { clearTimeout(stop); }
+      }
       if (!r || r.run !== d.run || !r.scoped || !r.open) throw new Error('receipt');
       const sides = {};
       let all = true;
@@ -5282,7 +5587,7 @@ async function briefCheck(ask) {
         all = all && same;
         sides[key] = { mine, ok, same };
       }
-      res = { state: all ? 'ok' : 'differ', seq: r.seq, hash: String(r.hash || '').slice(0, 16), reached: r.scoped.reached, sides };
+      res = { state: all ? 'ok' : 'differ', seq: r.seq, hash: String(r.hash || '').slice(0, 16), reached: r.scoped.reached, sides, rec: !!ask.rec };
       BRF.checks.set(d.run, res);
     } catch { /* shown as not checked */ }
   }
@@ -5297,9 +5602,10 @@ function briefCheckShow(run, res) {
     badge.className = `ran-check ${res.state === 'ok' ? 'ok' : res.state === 'differ' ? 'bad' : ''}`;
     if (side) {
       const n = side.ok.filter(Boolean).length;
-      badge.textContent = side.same ? `matches ledger receipt #${res.seq}` : `does not match ledger receipt #${res.seq}`;
+      const whose = res.rec ? 'recorded receipt' : 'ledger receipt';
+      badge.textContent = side.same ? `matches ${whose} #${res.seq}` : `does not match ${whose} #${res.seq}`;
       badge.className = `ran-check ${side.same ? 'ok' : 'bad'}`;
-      rec.innerHTML = `Ledger receipt <b>#${esc(res.seq)}</b>, hash <code>${esc(res.hash)}</code>. Each statement’s digest (sha256, first 16 hex) was computed in your browser: <b>${n} of ${side.ok.length}</b> match the receipt${key === 'scoped' ? `, and the receipt counts <b>${esc(res.reached)}</b> items reached outside the region` : ''}.`;
+      rec.innerHTML = `${res.rec ? 'The ledger receipt kept when this was recorded' : 'Ledger receipt'} <b>#${esc(res.seq)}</b>, hash <code>${esc(res.hash)}</code>. Each statement’s digest (sha256, first 16 hex) was computed in your browser: <b>${n} of ${side.ok.length}</b> match the receipt${key === 'scoped' ? `, and the receipt counts <b>${esc(res.reached)}</b> items reached outside the region` : ''}.`;
       det.querySelectorAll('[data-d]').forEach((el) => {
         const k = +el.dataset.d, ok = side.ok[k];
         el.className = `cy-d ${ok ? 'ok' : 'bad'}`;
@@ -5419,7 +5725,7 @@ function briefChrome(on) {
   const note = $('#sky-note');
   if (note) {
     const d = BRF.view.data;
-    note.textContent = `Both briefs come from one request to the live service. Relate ran each side’s Cypher on the same store: the scoped side inside region ${d.sides.scoped.region} (${fmt(d.sides.scoped.region_items)} items), the open side over ${d.sides.open.region} (${fmt(d.sides.open.region_items)} items). Private means an item of the open side that the scoped region does not hold. Tokens are the brief’s characters divided by 4, rounded up.`;
+    note.textContent = `Both briefs come from one ${BRF.view.rec ? `request to the same service, run locally and recorded at ${briefAt(BRF.view.rec.at)}` : 'request to the live service'}. Relate ran each side’s Cypher on the same store: the scoped side inside region ${d.sides.scoped.region} (${fmt(d.sides.scoped.region_items)} items), the open side over ${d.sides.open.region} (${fmt(d.sides.open.region_items)} items). Private means an item of the open side that the scoped region does not hold. Tokens are the brief’s characters divided by 4, rounded up.`;
   }
 }
 function briefDiffLine(d) {
@@ -5438,10 +5744,10 @@ function briefPanes() {
   BRF.built = ask;
   const d = ask.data;
   $('#sky-panels').insertAdjacentHTML('beforebegin', `
-          <div class="cmp-strip live done brief" id="cmp-strip">
+          <div class="cmp-strip live done brief${ask.rec ? ' is-rec' : ''}" id="cmp-strip">
             <p class="cmp-q">${esc(d.question)}</p>
             <div class="cmp-slot">
-              <p class="cmp-label"><span class="dot-live" aria-hidden="true"></span><b>${esc(briefLabel(ask))}</b> One request, both sides: the brief each link would attach, and each side’s time in Relate.</p>
+              <p class="cmp-label">${briefMark(ask)}<b>${esc(briefLabel(ask))}</b> ${ask.rec ? 'Recorded for the question above. One request' : 'One request'}, both sides: the brief each link would attach, and each side’s time in Relate.</p>
               <p class="cmp-diff on" id="cmp-diff">${briefDiffLine(d)}</p>
             </div>
           </div>`);
@@ -5544,13 +5850,19 @@ function connectClients() {
       after: '<code>claude mcp list</code> shows what is added.' },
     { id: 'hook', name: 'Claude Code, brief in the prompt',
       what: 'Edgewise adds the brief to each prompt before the model starts, so a question about the graph is answered in one turn with no tools. The fewest tokens: 56 of 60 at 401 input tokens per question.',
-      code: 'edgewise grant issue --agent claude-code --scope scopes/v2/claude-code.toml --store data/demo-v2.rl --brief --ttl 30d\necho \'{"prompt": "What fixes QRY-49?"}\' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token',
+      code: 'edgewise grant issue --agent claude-code --scope bench/v2/scope-crew.toml --store data/demo-v2.rl --brief --ttl 30d\necho \'{"prompt": "What fixes QRY-49?"}\' | edgewise brief-hook --store data/demo-v2.rl --grant .edgewise/grants/claude-code.v2-crew.world-v2-seed-7-scale-1.token',
       after: 'The second line prints the evidence the model would get. Then add the same <code>brief-hook</code> command as a <code>UserPromptSubmit</code> hook in <code>.claude/settings.json</code> (<a href="https://github.com/1manideep/edgewise/blob/main/docs/setup.md#the-brief-with-the-prompt-the-claude-code-hook">the exact lines</a>). It adds nothing unless the prompt names an item, such as QRY-49.' },
     { id: 'stdio', name: 'Claude Code, over stdio',
       what: 'Claude Code starts Edgewise itself, one server per grant. Run these from the repository folder with the environment active.',
       code: 'claude mcp add edgewise-scoped-stdio -- "$(which edgewise)" serve --home "$PWD/.edgewise" --store "$PWD/data/demo-v2.rl" --grant "$PWD/.edgewise/grants/demo-scoped.v2-crew.world-v2-seed-7-scale-1.token"',
       after: '<code>edgewise demo</code> made the grant; it lasts 8 hours, and running the demo again renews it.' },
-    { id: 'app', name: 'Claude desktop or claude.ai',
+    // With the live service in the build, the hosted scoped link (deploy/gcp/README.md) is the address to paste
+    LIVE_API ? { id: 'app', name: 'Claude desktop or claude.ai',
+      what: 'These call custom connectors from Anthropic’s side, so <code>127.0.0.1</code> will not do. The hosted scoped link is on the internet already, with nothing to install:',
+      code: `${LIVE_API}/mcp/scoped`, shown: urlHtml(`${LIVE_API}/mcp/scoped`),
+      steps: ['In Claude, open <b>Settings</b>, then <b>Connectors</b>, and choose <b>Add custom connector</b>.', 'Name it <code>edgewise-scoped</code> and paste the address above.'],
+      after: 'For your own store, serve Edgewise at an address the internet can reach. <code style="white-space:nowrap">edgewise host --store &lt;store&gt;</code> serves a store read only the way the demo does, with a rate limit per address.' }
+    : { id: 'app', name: 'Claude desktop or claude.ai',
       what: 'These call custom connectors from Anthropic’s side, so <code>127.0.0.1</code> will not do: serve Edgewise at an address the internet can reach first.',
       steps: ['In Claude, open <b>Settings</b>, then <b>Connectors</b>, and choose <b>Add custom connector</b>.', 'Name it <code>edgewise-scoped</code> and paste the public address of the scoped link, ending in <code>/mcp/scoped</code>.'],
       after: '<code>edgewise host --store &lt;store&gt;</code> serves a store read only the way the demo does, with a rate limit per address.' },
@@ -5558,7 +5870,9 @@ function connectClients() {
 }
 // A command, escaped, with each flag kept on one line when the command wraps
 function codeHtml(text) { return esc(text).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>'); }
-function codeCopy(text) { return `<div class="code-copy"><div class="code">${codeHtml(text)}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
+// An address, escaped, that may wrap after a slash of its path, so a narrow box breaks it there and not inside a word
+function urlHtml(url) { return esc(url).replace(/([^/:])\//g, '$1/<wbr>'); }
+function codeCopy(text, shown = codeHtml(text)) { return `<div class="code-copy"><div class="code">${shown}</div><button class="copy-btn" type="button" data-copy="${esc(text)}">Copy</button></div>`; }
 
 /* Try it yourself (#set-try), Connect's first card: the demo's data to download and open in Relate, and the
    README's four setup lines. Three parts that know nothing of Connect, styled by their own .try-* rules:
@@ -5882,7 +6196,8 @@ function exampleRuns() {
   const O = open.totals, P = scoped.totals, calls = (n) => (n ? `${n} tool call${n === 1 ? '' : 's'}` : 'no tool calls');
   CMP.runs = {
     src: d, label: d.label || 'Example run', open, scoped,
-    difference: `With Edgewise, Claude read ${fmt(P.tokens_in)} tokens instead of ${fmt(O.tokens_in)} (about ${Math.round(O.tokens_in / P.tokens_in)} times fewer), made ${calls(P.tool_calls)} instead of ${O.tool_calls}, finished in ${runSecs(P.ms)} instead of ${runSecs(O.ms)}, and was handed ${P.private ? fmt(P.private) : 'no'} Leadership item${P.private === 1 ? '' : 's'}.`,
+    // HTML, made of the run's own numbers and fixed words only
+    difference: `With Edgewise, Claude read ${fmt(P.tokens_in)} tokens instead of ${fmt(O.tokens_in)}${fewerThan(O.tokens_in, P.tokens_in)}, made ${calls(P.tool_calls)} instead of ${O.tool_calls}, finished in ${runSecs(P.ms)} instead of ${runSecs(O.ms)}, and was handed ${P.private ? fmt(P.private) : 'no'} Leadership item${P.private === 1 ? '' : 's'}.`,
   };
   return CMP.runs;
 }
@@ -5954,14 +6269,14 @@ function withoutHtml(why) {
   const steps = R.said.map(([what, tool], n) => `<li data-at="${starts[n][0]}"><span class="fw-step-n">${n + 1}</span><span class="fw-step-t">${ids(what)}${tool ? ` <code class="fw-tool">${esc(tool)}</code>` : ''}</span><span class="fw-step-k">${fmt(starts[n][1])} tokens</span></li>`).join('');
   const row = (X, cls) => `<tr class="${cls}"><th scope="row">${X.title}</th><td>${runSecs(X.totals.ms)}</td><td>${fmt(X.totals.tokens_in)}</td><td>${X.totals.tool_calls}</td><td class="${X.totals.private ? 'leak' : ''}">${X.totals.private}</td></tr>`;
   return `<p class="msg-who"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>Without Edgewise<span class="faint">, ${esc(R.link.split(',')[0])}</span></span></p>${why ? `
-    <p class="fw-why">${esc(why)} This is the example run instead.</p>` : ''}
+    <p class="fw-why">${esc(noLiveRun(why))}</p>` : ''}
     <ol class="fw-steps">${steps}</ol>
     <div class="fw-end" data-at="${R.totals.ms}">
       <div class="msg-body"><p>${ids(R.answer)}</p></div>
       ${R.leak ? `<p class="fw-leak">${esc(R.leak)}</p>` : ''}
       <table class="fw-table"><caption>${esc(F.label)}</caption><thead><tr><td></td><th scope="col">Time</th><th scope="col">Tokens in</th><th scope="col">Tool calls</th><th scope="col">Private</th></tr></thead>
         <tbody>${row(S, 'is-scoped')}${row(R, 'is-open')}</tbody></table>
-      <p class="fw-diff">${esc(F.difference)}</p>
+      <p class="fw-diff">${F.difference}</p>
       <p class="msg-next"><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Compare side by side</a></p>
     </div>`;
 }

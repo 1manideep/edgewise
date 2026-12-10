@@ -332,13 +332,15 @@ details.more > .code { margin-top: 8px; }
 .lv-line { display: flex; align-items: flex-start; gap: 10px; padding: 2px 0; font-size: 14px; color: var(--muted); }
 .lv-line .lv-dot { margin-top: 7px; }   /* on the first line of the sentence, however it wraps */
 .lv-dot { position: relative; flex: none; width: 8px; height: 8px; border-radius: 99px; background: var(--brand); }
-.lv.is-quiet .lv-dot, .lv.is-down .lv-dot, .lv.is-paused .lv-dot { background: var(--faint); }
-.lv:not(.is-quiet, .is-down, .is-paused) .lv-dot::after { content: ""; position: absolute; inset: -5px; border-radius: inherit; box-shadow: 0 0 0 1.5px var(--brand); opacity: 0; animation: lv-pulse 2.6s var(--ease) infinite; }
+.lv.is-quiet .lv-dot, .lv.is-down .lv-dot, .lv.is-paused .lv-dot, .lv.is-rec .lv-dot { background: var(--faint); }
+.lv:not(.is-quiet, .is-down, .is-paused, .is-rec) .lv-dot::after { content: ""; position: absolute; inset: -5px; border-radius: inherit; box-shadow: 0 0 0 1.5px var(--brand); opacity: 0; animation: lv-pulse 2.6s var(--ease) infinite; }
 @keyframes lv-pulse { 0% { transform: scale(.4); opacity: .8; } 70%, 100% { transform: scale(1.25); opacity: 0; } }
 .lv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 32px; align-items: end; }
 .lv-head .muted { margin-top: 10px; max-width: 74ch; font-size: 14.5px; }
 .lv-kick { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 10px; font: 600 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--brand); }
 .lv.is-down .lv-kick, .lv.is-paused .lv-kick { color: var(--faint); }
+.lv.is-rec .lv-kick { color: var(--muted); }   /* Recorded, with its date: never the live blue */
+.lv-rec-at { font: 400 12px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--faint); }
 .lv-json { display: grid; justify-items: end; gap: 8px; }
 .lv-a { font-size: 13px; color: var(--muted); text-underline-offset: 3px; }
 .lv-a:hover { color: var(--text); }
@@ -561,11 +563,15 @@ details.more > .code { margin-top: 8px; }
 .land-key { margin-top: 16px; font: 400 12px/1.6 var(--mono); letter-spacing: .02em; color: var(--sky-dim); max-width: 60ch; }
 .land-key b { font-weight: 500; color: var(--sky-ink); }
 .land-key em { font-style: normal; color: var(--sky-private); }
+/* the proof under the line: the published numbers, bright, each clause kept whole so a narrow screen breaks it at a dot */
+.land-proof { margin-top: 10px; max-width: none; }
+.land-proof span { white-space: nowrap; }
 .land-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn-sky { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.26); }
 .btn-sky:hover { background: rgba(167,178,255,.1); box-shadow: inset 0 0 0 1px var(--sky-region); }
 .btn-sky-primary { background: var(--sky-ink); color: #05060b; font-weight: 600; box-shadow: none; }
 .btn-sky-primary:hover { background: #ffffff; box-shadow: none; }
+.land-gh svg { width: 16px; height: 16px; flex: none; }
 .land :focus-visible { outline-color: var(--sky-region); }
 
 /* ================================================================ how it works (#how): the reading page
@@ -629,6 +635,20 @@ details.more > .code { margin-top: 8px; }
 .read-table tbody tr:last-child .ours { border-radius: 0 0 14px 14px; }
 .read-table tbody td.ours b { font-weight: 500; color: var(--sky-ink); }
 .read-table tr.priv td:not(.ours) { color: var(--sky-private); }
+/* the same table on Proof (#app/walks): the README's With and Without, two columns, and beside it on a wide
+   screen the notes that say what each side was; below 1180 px the notes go under it */
+.proof-res { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 22px 44px; align-items: center; margin-bottom: 44px; }
+.read-table.proof-table { margin: 0; }
+.proof-table thead td { width: 46%; }
+.proof-table thead th { padding: 14px 16px 12px; }
+.proof-table tbody th, .proof-table tbody td { padding-top: 15px; padding-bottom: 15px; }
+.proof-table tbody td { white-space: nowrap; }
+.proof-table tbody th .mil-src { display: table; margin-top: -9px; margin-bottom: -12px; font-size: 13px; }   /* its own line, under the measure */
+.proof-table td small { display: block; margin-top: 6px; font: 400 12.5px/1.2 var(--sans); color: var(--sky-dim); }
+.proof-notes { display: grid; gap: 12px; font-size: 14.5px; line-height: 1.6; color: var(--muted); max-width: 62ch; }
+.proof-notes b { font-weight: 600; color: var(--text); }
+.proof-notes a { color: var(--scoped); text-underline-offset: 3px; }
+@media (max-width: 1180px) { .proof-res { grid-template-columns: minmax(0, 1fr); } }
 
 /* the four steps, numbered in the display face */
 .read-steps { list-style: none; display: grid; gap: 26px; margin-top: 8px; }
@@ -714,8 +734,10 @@ details.more > .code { margin-top: 8px; }
    An opener line alone, the name large and receding, then the story crawling up a tilted plane and
    fading toward its vanishing point; then the crawl fades out as the reading page fades in. Only
    transform and opacity animate. The times (s): opener 0.3 to 3.9; name 4.1 to 13.1; crawl from 5.0;
-   the hand-over: the crawl leaves 29.0 to 30.3, the page arrives 29.6 to 31.0. Skip, Esc, a click, a tap or a scroll hand over at once. */
+   the hand-over: the crawl leaves 29.0 to 30.3, the page arrives 29.6 to 31.0. Skip, Esc, a click, a tap or a scroll hand over at once.
+   Skip intro is there from the first frame, before the type is in and the sequence starts. */
 .crawl { position: fixed; inset: 0; z-index: 40; overflow: hidden; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.crawl:focus { outline: none; }   /* focus waits here (startCrawl): the first Tab is Skip intro */
 .read.crawling > :not(.crawl) { opacity: 0; }
 .crawl.on { animation: crawl-out 1.3s ease-in-out 29s both; }
 .read.playing > :not(.crawl) { animation: crawl-in 1.4s ease-out 29.6s both; }
@@ -743,11 +765,10 @@ details.more > .code { margin-top: 8px; }
 .crawl.on .crawl-plane { animation: crawl-rise 25.6s linear 5s both; }
 @keyframes crawl-rise { from { transform: rotateX(25deg) translateY(0); } to { transform: rotateX(25deg) translateY(calc((-100% - 50 * var(--vh)) * 1.0667)); } }
 
-.crawl-skip { position: absolute; top: max(16px, env(safe-area-inset-top, 0px)); right: var(--gutter); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 18px; border: 0; border-radius: 99px; background: rgba(4,5,11,.4); box-shadow: inset 0 0 0 1px rgba(238,240,246,.16); color: rgba(238,240,246,.6); font: 500 13.5px/1 var(--sans); cursor: pointer; opacity: 0; }
+.crawl-skip { position: absolute; top: max(16px, env(safe-area-inset-top, 0px)); right: var(--gutter); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 18px; border: 0; border-radius: 99px; background: rgba(4,5,11,.4); box-shadow: inset 0 0 0 1px rgba(238,240,246,.16); color: rgba(238,240,246,.6); font: 500 13.5px/1 var(--sans); cursor: pointer; }
 .crawl-skip svg { width: 14px; height: 14px; }
 .crawl-skip:hover { color: var(--sky-ink); box-shadow: inset 0 0 0 1px rgba(238,240,246,.32); }
 .crawl-skip:focus-visible { outline: 2px solid var(--sky-region); outline-offset: 3px; }
-.crawl.on .crawl-skip { animation: crawl-in .8s ease .8s both; }
 
 /* "Play the intro again", beside the kicker */
 .read-kicker-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -782,6 +803,19 @@ details.more > .code { margin-top: 8px; }
   .read-table tbody td::before { align-self: end; content: attr(data-h); font: 500 11px/1.35 var(--sans); letter-spacing: 0; color: var(--sky-dim); }
   .read-table tbody td.ours::before { color: var(--sky-region); }
   .read-table tbody tr:nth-child(n) td.ours { border-radius: 12px; }
+  /* Proof's table has two columns, so it stays a table: the measure, then the two numbers beside it */
+  .read-table.proof-table table { display: table; }
+  .read-table.proof-table thead { display: table-header-group; }
+  .read-table.proof-table tbody { display: table-row-group; }
+  .read-table.proof-table tbody tr { display: table-row; padding: 0; }
+  .read-table.proof-table tbody tr + tr > * { border-top: 1px solid rgba(238,240,246,.07); }
+  .read-table.proof-table thead td { width: 46%; }
+  .read-table.proof-table thead th { padding: 12px 6px 10px; font-size: 12.5px; }
+  .read-table.proof-table tbody th { display: table-cell; width: auto; padding: 12px 8px; font-size: 13.5px; }
+  .read-table.proof-table tbody td { display: table-cell; padding: 12px 4px; font-size: 16px; align-content: normal; }
+  .read-table.proof-table tbody td::before { content: none; }
+  .read-table.proof-table tbody tr:nth-child(n) td.ours { border-radius: 0; }
+  .read-table.proof-table tbody tr:last-child td.ours { border-radius: 0 0 14px 14px; }
 }
 
 /* ================================================================ ask (#ask, #ask/compare)
@@ -797,6 +831,12 @@ details.more > .code { margin-top: 8px; }
 .chat-sub { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font: 400 12px/1.4 var(--mono); color: var(--muted); }
 .chat-sub .sep { color: var(--faint); }
 .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 18%, transparent); }
+/* Ask's header dot is the hosted service's state (svcShow in app.js): green only once the service is known to
+   answer; quiet (faint, no glow) while it is checked, starting, not answering, or absent from the build. */
+.dot-live[data-svc] { transition: background-color .45s var(--ease), box-shadow .45s var(--ease); }
+.dot-live[data-svc]:not([data-svc="up"]) { background: var(--faint); box-shadow: 0 0 0 3px transparent; }
+.dot-live[data-svc="unknown"] { animation: cr-pulse 1.6s ease-in-out 1s infinite; }   /* only a slow check pulses: a quick answer just turns green */
+@media (prefers-reduced-motion: reduce) { .dot-live[data-svc] { transition: none; animation: none; } }
 .chat-log { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 18px 2px 18px; }
 .chat-empty { margin: auto 0; display: grid; gap: 14px; justify-items: start; padding: 0 6px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 .chat-empty-mark { width: 28px; height: 28px; color: var(--brand); }
@@ -829,16 +869,22 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 
-.chat-ask { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 6px 6px 18px; border-radius: 20px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2), 0 10px 30px -18px rgba(0,0,0,.35); transition: box-shadow .2s; }
+/* The box's edge at rest is the line the page's other controls draw (.btn: Layers, Compare); on focus, the accent */
+.chat-ask { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 6px 6px 18px; border-radius: 20px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-3), 0 10px 30px -18px rgba(0,0,0,.35); transition: box-shadow .2s; }
 .chat-ask:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), 0 10px 30px -18px rgba(0,0,0,.35); }
-.chat-input { flex: 1; min-width: 0; height: 44px; border: 0; padding: 0; background: transparent; color: var(--text); font: 400 15.5px/1.3 var(--sans); outline: none; }
-.chat-input::placeholder { color: var(--faint); }
+/* The input keeps 4px clear on its right: with the gap, its text, typed or placeholder, always stops 12px short
+   of the send button. A long question ends in an ellipsis once the input is left; the placeholder is fitted
+   to the input by askFitPlaceholder (app.js), as a focused input draws no ellipsis. */
+.chat-input { flex: 1; min-width: 0; height: 44px; border: 0; padding: 0 4px 0 0; background: transparent; color: var(--text); font: 400 15.5px/1.3 var(--sans); outline: none; text-overflow: ellipsis; }
+.chat-input::placeholder { color: var(--faint); text-overflow: ellipsis; }
 .chat-input:focus-visible { outline: none; }
 .chat-send { flex: none; width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; cursor: pointer; transition: transform .2s var(--ease), background .2s; }
 .chat-send:hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
 .chat-send:active { transform: scale(.94); }
 .chat-send svg { width: 20px; height: 20px; }
-.chat-note { margin-top: 10px; padding: 0 4px; font-size: 12px; line-height: 1.45; color: var(--faint); }
+/* The note holds four lines: the longest it says (svcShow), so the box above stays put when the service's state
+   comes in. On a phone the box is sticky at the bottom, and the note may be as long as it needs. */
+.chat-note { margin-top: 10px; padding: 0 4px; font-size: 12px; line-height: 1.45; color: var(--faint); min-height: calc(4 * 1.45em); }
 
 .stage { min-height: 0; margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 44px; }
@@ -957,7 +1003,11 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
   .chat-log { overflow: visible; min-height: calc(34 * var(--vh)); }
   .chat-ask { position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 4; }
   .chat-ask::before { content: ""; position: absolute; z-index: -1; inset: -30px -16px calc(-1 * max(10px, env(safe-area-inset-bottom))) -16px; background: linear-gradient(to bottom, transparent, var(--board) 30px); pointer-events: none; }
-  .chat-note { padding-bottom: 18px; }
+  /* The sticky box is its own stacking context, so the fade above (::before, a layer under its content) paints
+     over the box's own fill and ring. ::after, the next layer, draws them again over the fade, from the box's
+     own values: its fill, its ring at rest and its accent ring on focus. */
+  .chat-ask::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: inherit; box-shadow: inherit; pointer-events: none; }
+  .chat-note { padding-bottom: 18px; min-height: 0; }
   .settings { grid-template-columns: minmax(0, 1fr); }
   .set-nav { position: static; display: flex; flex-wrap: wrap; gap: 4px; }
   .links, .form-grid { grid-template-columns: minmax(0, 1fr); }
@@ -970,9 +1020,9 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
   .land-title { font-size: 42px; }
   .land-key { font-size: 11px; }
   .land-actions { width: 100%; }
-  .land-actions .btn { flex: 1; }
+  .land-actions .btn { flex: 1 1 auto; padding: 0 12px; }   /* three across, each as wide as its words: Ask, How it works, GitHub */
   .chat-input { font-size: 16px; }
-  .chat-ask { padding-left: 14px; gap: 4px; }
+  .chat-ask { padding-left: 14px; }
   .chat-title { font-size: 26px; }
   .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .proj li { grid-template-columns: 120px minmax(0, 1fr) 44px; }
@@ -1085,6 +1135,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .cmp-diff { font-size: 15px; line-height: 1.5; color: var(--body); opacity: 0; transform: translateY(4px); }
 .cmp-diff.on { opacity: 1; transform: none; }
 .cmp-diff b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmp-diff .nw { white-space: nowrap; }
 .cmp-why { grid-column: 1 / -1; font: 400 12.5px/1.5 var(--sans); color: var(--faint); }
 .cmp-label .dot-live, .fw-live .dot-live { display: inline-block; margin-right: 8px; vertical-align: 1px; }
 .cmp-label .msg-wait { font-size: 12.5px; color: var(--faint); }
@@ -1180,9 +1231,18 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
    hold both sides on the sky's inks. Private is only ever the open side's, in the private red. */
 .lb-label { display: flex; align-items: baseline; gap: 9px; font: 400 12.5px/1.5 var(--sans); color: var(--muted); }
 .lb-label .dot-live { flex: none; align-self: center; }
+/* A recorded brief (the live service did not answer): the word Recorded where the live dot would be. */
+.lb-rec-tag { flex: none; display: inline-block; padding: 3px 7px 2px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-2); font: 600 10.5px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cmp-label .lb-rec-tag { margin-right: 8px; vertical-align: 1px; }
+.lb-retry { display: flex; align-items: flex-start; line-height: 1.5; }
+.lb-retry i { flex: none; margin-top: .55em; }
+.lb-count { font: 400 12px/1 var(--mono); color: var(--faint); white-space: nowrap; }
+.lb-gone code { font-size: 12px; color: var(--muted); }
 .lb-label b { font-weight: 600; color: var(--text); }
 .lb-label code { font-size: 11.5px; }
 .lb-when { font: 400 11.5px/1.5 var(--mono); color: var(--faint); }
+.lb-for { margin-top: 4px; font: 400 12.5px/1.5 var(--sans); color: var(--muted); }
+.lb-for q { color: var(--text); }
 .msg-body .lb-items { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; }
 .msg-body .lb-items li { display: contents; }
 .msg-body .lb-items li code { font: 500 13px/1.45 var(--mono); color: var(--scoped); white-space: nowrap; }
@@ -1490,6 +1550,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .fw-table .is-scoped td { color: var(--scoped); }
 .fw-table td.leak { color: var(--sky-private); }
 .fw-diff { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.fw-diff .nw { white-space: nowrap; }
 @media (max-width: 900px) {
   .fw-meter { left: 10px; top: 10px; padding: 8px 11px 9px; gap: 6px; }
   .fw-meter-n { gap: 12px; }
@@ -1684,17 +1745,19 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
     <div class="land-copy">
       <h1 class="land-title">Each agent reads only its part of the graph.</h1>
       <p class="land-key" id="land-key">Edgewise hands each agent only the part of the graph its job needs, and nothing private reaches the model.</p>
+      <p class="land-key land-proof" id="land-proof"><span><b>0</b> private items vs <b>16 to 17</b> per run</span> · <span>same accuracy</span> · <span><b>26×</b> fewer tokens</span></p>
     </div>
     <div class="land-actions">
       <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
       <a class="btn btn-sky" href="#how">How it works</a>
+      <a class="btn btn-sky land-gh" href="https://github.com/1manideep/edgewise" rel="noopener"><svg aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
     </div>
   </div>
 </div>
 
 <!-- ================================================================ HOW IT WORKS (#how): the reading page, on the night sky -->
 <div class="read" id="view-how" data-view="how" hidden>
-  <section class="crawl" id="crawl" aria-label="Opening titles" hidden>
+  <section class="crawl" id="crawl" aria-label="Opening titles" tabindex="-1" hidden>
     <div class="crawl-open"><p>Not long ago, in one shared graph....</p></div>
     <div class="crawl-title"><p class="crawl-name"><svg aria-hidden="true"><use href="#i-mark"/></svg><span>EDGEWISE</span></p></div>
     <div class="crawl-stage">
@@ -1851,7 +1914,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
           </dl>
         </div>
         <div class="read-big leak">
-          <p><b>27</b> <span>reached by the same sweep with the fence taken out, under 3 of the 4 roles.</span></p>
+          <p><b>27</b> <span>reached by a lighter sweep with the fence taken out, under 3 of the 4 roles.</span></p>
           <dl class="read-roles" aria-label="Fence taken out, by role">
             <div style="--f: 14 / 15"><dt>contributor</dt><dd>14 <small>of 15</small></dd></div>
             <div style="--f: 8 / 9"><dt>maintainer</dt><dd>8 <small>of 9</small></dd></div>
@@ -1869,7 +1932,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
       <ul class="read-list">
         <li>It controls what agents read through Edgewise, not their other tools such as a shell or a browser.</li>
         <li>It is not encryption. Whoever holds the file reads everything.</li>
-        <li>Accuracy was measured on an invented team graph. The real-data stores were timed and swept for leaks.</li>
+        <li>Accuracy is reported for an invented graph. On real data (Relate’s own repository) this page reports only the boundary, with no model. The stores of about a million items were timed, not scored.</li>
       </ul>
     </section>
 
@@ -1893,7 +1956,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <div class="chat-head">
           <div>
             <h1 class="chat-title" id="chat-title">Ask your Edgewise</h1>
-            <p class="chat-sub"><span class="dot-live"></span><span>edgewise-scoped</span><span class="faint">the agents’ shared region, never Leadership</span></p>
+            <p class="chat-sub"><span class="dot-live" id="svc-dot" data-svc="unknown" role="img" aria-label="Checking the hosted service" title="Checking the hosted service"></span><span>edgewise-scoped</span><span class="faint">the agents’ shared region, never Leadership</span></p>
           </div>
           <div class="chat-tools">
             <button class="chat-tool" id="chat-hist" type="button" aria-label="Question history" data-tip="Question history" aria-expanded="false" aria-controls="chat-hist-pop" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 1.8"/></svg></button>
@@ -1916,7 +1979,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
           <input class="chat-input" id="sky-input" type="text" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Which docs are referenced by the report template ticket that breaks on slow networks?">
           <button class="chat-send" type="submit" aria-label="Ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
         </form>
-        <p class="chat-note">Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.</p>
+        <p class="chat-note" role="status">Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.</p>
       </section>
 
       <section class="stage sky" id="sky" data-phase="idle" data-mode="map" aria-label="The region map">
