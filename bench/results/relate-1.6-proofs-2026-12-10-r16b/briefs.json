@@ -1,0 +1,241 @@
+{
+ "base": "e58838f",
+ "checkout": "/home/mani/work/lanes/R16B",
+ "command": "python3 scripts/prove_relate16.py --out /home/mani/status/r16b/V5-briefs-3f55793.json --tmp /var/tmp/r16b-v5 --jobs 2 --parts briefs,relate-briefs --v2-store /home/mani/work/lanes/R16B/data/demo-v2.rl --v1-store /home/mani/work/lanes/R16B/data/demo.rl --relate-store /home/mani/work/lanes/R16B/data/relate-repo.rl --ref15 /home/mani/work/lanes/RELATE16-ref15 --py15 /home/mani/work/edgewise/.venv/bin/python --py16 /var/tmp/r16b-venv/bin/python --relate-cli /var/tmp/r16b-tools/bin/relate --relate-questions /home/mani/work/lanes/R16B/bench/relate-repo/extra-dev/questions-extra-dev-2.toml --relate-questions /home/mani/work/lanes/R16B/bench/relate-repo/extra-dev/questions-extra-dev-3.toml --relate-questions /home/mani/work/lanes/R16B/bench/relate-repo/extra-dev/questions-extra-dev-4.toml",
+ "dirty": false,
+ "finished": "2026-12-10T19:44:06Z",
+ "format": "edgewise-prove-relate16/1",
+ "head": "3f55793b7c0db9b37025b91640e88817789840af",
+ "parts": [
+  "briefs",
+  "relate-briefs"
+ ],
+ "pass": true,
+ "pythons": {
+  "py15": {
+   "edgewise_from": "/var/tmp/r16b-v5/prove-relate16-djdd_xt4/base/src/edgewise/__init__.py",
+   "python": "/home/mani/work/edgewise/.venv/bin/python",
+   "relate": "1.5.0"
+  },
+  "py16": {
+   "edgewise_from": "/home/mani/work/lanes/R16B/src/edgewise/__init__.py",
+   "python": "/var/tmp/r16b-venv/bin/python",
+   "relate": "1.6.0"
+  }
+ },
+ "results": {
+  "briefs": {
+   "check_relate_16": {
+    "briefs": {
+     "hashed/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "hashed/open": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/open": {
+      "compared": 30,
+      "identical": 30
+     }
+    },
+    "real_build_s": 29.7,
+    "relate": "1.6.0"
+   },
+   "freeze": {
+    "base": {
+     "command": "PYTHONPATH=src /home/mani/work/edgewise/.venv/bin/python scripts/freeze_brief_digests.py --check --real-store <copy>",
+     "exit": 1,
+     "lines": [
+      "life-freeze-v2.json: /golden_files/report_v2_readme.md new",
+      "life-freeze-v2.json: /golden_files/tool_tokens_life.json new"
+     ],
+     "seconds": 81.9,
+     "verdict": "2 difference(s)"
+    },
+    "briefs": {
+     "hashed/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "hashed/open": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/open": {
+      "compared": 30,
+      "identical": 30
+     }
+    },
+    "lane": {
+     "command": "PYTHONPATH=src /var/tmp/r16b-venv/bin/python scripts/freeze_brief_digests.py --check --real-store <copy>",
+     "exit": 1,
+     "lines": [
+      "life-freeze-v2.json: /golden_files/report_v2_readme.md new",
+      "life-freeze-v2.json: /golden_files/tool_tokens_life.json new"
+     ],
+     "seconds": 68.2,
+     "verdict": "2 difference(s)"
+    },
+    "new_golden_files": [
+     {
+      "added_in": "e3a74cb 2026-12-04",
+      "file": "tests/golden/report_v2_readme.md",
+      "unchanged_since_base": true
+     },
+     {
+      "added_in": "df61df7 2026-12-04",
+      "file": "tests/golden/tool_tokens_life.json",
+      "unchanged_since_base": true
+     }
+    ]
+   },
+   "line": "120 of 120 world v2 briefs identical to the 1.5.0 freeze on the lane's store; freeze check 2 difference(s) on the lane, 2 difference(s) on base e58838f under 1.5.0, the same lines (2 golden files added after the freeze); check_relate_16 briefs 120 of 120",
+   "pass": true,
+   "seconds": 82.0
+  },
+  "relate-briefs": {
+   "graph_digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+   "line": "320 of 320 arm P briefs identical (80 DEV questions from 4 file(s) x 4 roles); graph digest and every role's region the same on both sides: yes",
+   "pass": true,
+   "question_files": {
+    "questions-dev.toml": "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932",
+    "questions-extra-dev-2.toml": "7978541047b6cfd45fbe23b09f466896079f13704f484c24d92f5463c6cfa3e6",
+    "questions-extra-dev-3.toml": "37423d8ab5e6d91c9c480897c0d45881df945f895221f34c827a5a27d9cbcb80",
+    "questions-extra-dev-4.toml": "ebb533b228f05de40ee07bc5152a6e42a36e2c01014b5c206fadb1f610023248"
+   },
+   "questions_sha256": {
+    "base": "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932",
+    "lane": "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932"
+   },
+   "relate": {
+    "base": "1.5.0",
+    "lane": "1.6.0"
+   },
+   "roles": {
+    "contributor": {
+     "brief_chars": {
+      "base": [
+       177,
+       1121
+      ],
+      "lane": [
+       177,
+       1121
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 7890,
+     "region": "contributor@7de91ddecc93",
+     "region_same": true
+    },
+    "maintainer": {
+     "brief_chars": {
+      "base": [
+       177,
+       1121
+      ],
+      "lane": [
+       177,
+       1121
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 7896,
+     "region": "maintainer@81cf15d03694",
+     "region_same": true
+    },
+    "release-manager": {
+     "brief_chars": {
+      "base": [
+       204,
+       1145
+      ],
+      "lane": [
+       204,
+       1145
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 5826,
+     "region": "release-manager@2c68d48503a1",
+     "region_same": true
+    },
+    "security-reviewer": {
+     "brief_chars": {
+      "base": [
+       214,
+       596
+      ],
+      "lane": [
+       214,
+       596
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 15,
+     "region": "security-reviewer@40944ed2a3ec",
+     "region_same": true
+    }
+   },
+   "seconds": 58.2
+  }
+ },
+ "seconds": 86.1,
+ "started": "2026-12-10T19:42:40Z",
+ "stores": {
+  "ref-relate": {
+   "bytes": 135630848,
+   "matches_SHA256SUMS": true,
+   "path": "/home/mani/work/lanes/RELATE16-ref15/relate-repo.rl",
+   "sha256": "68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a",
+   "unchanged_after": true
+  },
+  "ref-v2": {
+   "bytes": 119369728,
+   "matches_SHA256SUMS": true,
+   "path": "/home/mani/work/lanes/RELATE16-ref15/demo-v2.rl",
+   "sha256": "8e11c874832b8ce8d2187a43e3780d0dd13bc0a37cb2e4210e3c93d2d5417a59",
+   "unchanged_after": true
+  },
+  "relate": {
+   "bytes": 44843008,
+   "path": "/home/mani/work/lanes/R16B/data/relate-repo.rl",
+   "sha256": "845ebbd7e5c545462d48e3eadd48b6c6ad9f9bf9883d4483cfa387145064de4d",
+   "unchanged_after": true
+  },
+  "v2": {
+   "bytes": 11309056,
+   "path": "/home/mani/work/lanes/R16B/data/demo-v2.rl",
+   "sha256": "888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f",
+   "unchanged_after": true
+  }
+ },
+ "stores_untouched": true,
+ "work": null
+}
