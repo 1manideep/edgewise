@@ -538,7 +538,7 @@ def test_a_participle_type_counts_the_way_its_ends_say() -> None:
     # MERGED_AS reads as passive by its name, but runs from a pull request to a commit (finding 5).
     b = ask_merges("Which pull request merged as the most commits?")
     assert "PullRequest -MERGED_AS-> X" in b.text
-    assert "The most: 20, alone, with 2." in b.text
+    assert "The most: #20, alone, with 2." in b.text
     rank = brief_rank.Rank(("Person",), (), ("AUTHORED_BY",), ("out",), True)
     assert brief_rank.settle(rank, ENDS) == brief_rank.Rank(("Person",), (), ("AUTHORED_BY",), ("in",), True)
     both = brief_rank.Rank(("ADR",), (), ("SUPERSEDES",), ("in",), True)
@@ -550,7 +550,7 @@ def test_a_type_the_ranked_kind_cannot_carry_is_dropped_not_counted_as_none() ->
     b = ask_merges("Which pull request has the most commits touching files?")
     assert "None of the" not in b.text
     assert "TOUCHES" not in b.text
-    assert "The most: 20, alone, with 2." in b.text
+    assert "The most: #20, alone, with 2." in b.text
 
 
 def test_a_ranking_by_ends_never_names_or_counts_an_item_outside_the_region() -> None:
@@ -558,7 +558,7 @@ def test_a_ranking_by_ends_never_names_or_counts_an_item_outside_the_region() ->
     b = ask_merges("Which pull request merged as the most commits?", leave_out=["PullRequest:20"])
     assert "PullRequest:20" not in b.nodes
     assert not re.search(r"\b20\b", b.text)
-    assert "The most: 21, alone, with 1." in b.text
+    assert "The most: #21, alone, with 1." in b.text
     b = ask_merges("Which commit merged as the fewest pull requests?", leave_out=["PullRequest:20"])
     assert all(n == 0 for k, n in counts_in(b.text).items() if k in ("c1", "c2"))
 
