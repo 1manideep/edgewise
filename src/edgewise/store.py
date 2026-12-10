@@ -41,6 +41,7 @@ A Relate connection is thread-affine: use a ``Store`` only on the thread that op
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import tempfile
 import time
@@ -361,9 +362,8 @@ class Store:
             rows = conn.execute(f"MATCH (m:{META_LABEL}) RETURN m {{.*}} AS m").fetchall()
             if len(rows) != 1:
                 raise StoreError(
-                    f"{p} is not an Edgewise store (it has no {META_LABEL} node). To use its graph, write "
-                    "it as JSON in the form `edgewise export json data/demo.rl` prints, then run: "
-                    "edgewise import json <graph.json> --schema <its schema.toml> --out <store.rl>"
+                    f"{p} is not an Edgewise store (it has no {META_LABEL} node). To use its graph, run: "
+                    f"edgewise adopt {shlex.quote(str(p))} (add --dry-run to see what it writes first)"
                 )
             raw: dict[str, Any] = dict(rows[0]["m"])
             incomplete = raw.pop(INCOMPLETE, None)
@@ -472,6 +472,12 @@ class Store:
         61 s flushed after each 50,000-link commit, against about 270 s estimated without (measured to
         400k), and deleting them is worse."""
         self._conn.flush()
+
+    def ensure_indexes(self) -> None:
+        """Make each label's ``_id`` constraint and the schema's keyword and vector indexes, where missing
+        (``edgewise adopt`` makes them on a store Edgewise did not create)."""
+        self._writable()
+        self._create_indexes()
 
     def _create_indexes(self) -> None:
         analyzers = {
