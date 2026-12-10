@@ -139,7 +139,7 @@ uv pip install -e .
 edgewise demo
 ```
 
-The first run downloads the local embedding model (64 MB, once), builds the demo graph on your machine and refuses it unless it matches the graph digest the repository records. It ends with (times vary):
+The first run downloads the local embedding model (64 MB, once), builds the demo graph on your machine and refuses it unless it matches the graph digest the repository records. It ends with (times vary, and the file's size can differ by a few MB):
 
 ```text
   checking the graph against the digest the repository records...
@@ -263,12 +263,6 @@ Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each, median over r
 
 The brief matched Relate's server from about 26 times fewer input tokens. Links carry the answers: search without them got none of the 24 three-hop answers right, where every way with links got all 24. On Haiku every way ties at 57 or 58. Every way in, the hops table, the Haiku runs and every miss: [docs/results.md](docs/results.md).
 
-### Relate's own repository, with a model
-
-<!-- relate-repo-bench:start -->
-Pre-registered, not run yet. The plan was approved before any model answered one of its questions ([bench/PREREGISTRATION-relate-repo.md](bench/PREREGISTRATION-relate-repo.md)): 60 generated questions on the repository under an outside contributor's grant, one run each on `claude-sonnet-5-5` for the brief in the prompt, the brief as a tool and Relate's own MCP server, with the bars written down first. Until it runs, accuracy with a model is measured on world v2 only; on Relate's own repository, the sweep below measures the boundary, with no model.
-<!-- relate-repo-bench:end -->
-
 ### Relate's own repository, the leak sweep
 
 Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph, with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:
@@ -361,7 +355,6 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **Relate:** the embedded Python package `relate-db` 1.5.0 (one `.rl` file per store, Cypher, uniqueness constraints, full-text and vector indexes, rank fusion in plain Cypher (`COMBINE` under its preview flag, in the parity tests), transactions, read-only opens, in-memory databases), `@relate/relate-wasm` 1.5.0 for the browser explorer, and Relate's own CLI and MCP server for the recipes and the bench's baseline.
 - **Third-party tools:** [Ratchet](https://pypi.org/project/ratchet-authz-core/) (`ratchet-authz-core`), Manideep's own open-source authorization library, written before the hackathon and used unchanged as a dependency; [fastembed](https://github.com/qdrant/fastembed) with the `BAAI/bge-small-en-v1.5` model for local embeddings; the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk); [Typer](https://typer.tiangolo.com/) for the command line; pydantic, PyYAML, NumPy and websockets; and, for the bench only, the Anthropic Python SDK.
 - **AI tools:** AI coding tools were used throughout. An AI coding agent wrote most of the code, the tests, the demo data, world v1's 20 questions and the code that generates world v2's 60 test and 30 dev questions, working from a plan and design that Manideep directed, milestone by milestone, with every decision and deviation recorded in `docs/DESIGN.md`. Manideep reviewed each milestone, made the product and research decisions, and writes the questions for the private bench on his own data himself.
-<!-- A4: Manideep names each AI tool here, and what it was used for. -->
 - **Built during the hackathon:** started Dec 1, 2026, in a new repository; everything here was written during the hackathon. The status UI's look is inspired by the graph view of Manideep's earlier project, Nexus; no Nexus code is used.
 
 ## More
