@@ -19,6 +19,7 @@ holds kinds from the fixed list, yes or no, counts, and keyed hashes made by the
 
 from __future__ import annotations
 
+import asyncio
 import fcntl
 import json
 import logging
@@ -318,6 +319,10 @@ class McpRecorder:
     and one receipt. A tool name that is not an Edgewise tool is recorded as ``other``. Everything else
     passes through untouched and unrecorded.
 
+    The receipt is made and handed to ``on_call`` on a worker thread, as ``on_call`` may write to disk,
+    and the request ends once it is handed over; a request cancelled meanwhile still leaves its receipt.
+    ``on_call`` must therefore be safe to call from any thread.
+
     ``on_refused(code, link)``, when given, hears of a request refused here (``too_large``), which leaves
     no receipt. A callback that raises never breaks a response: it is logged by its class only."""
 
@@ -373,7 +378,9 @@ class McpRecorder:
             await self.app(scope, replay, watch)
         finally:
             ms = int((time.monotonic() - started) * 1000)
-            self._record(scope, link, body, status or 500, ms)
+            loop = asyncio.get_running_loop()
+            recorded = loop.run_in_executor(None, self._record, scope, link, body, status or 500, ms)
+            await asyncio.shield(recorded)  # the loop never waits on the disk; a cancel never loses it
 
     async def _read(self, scope: AsgiScope, receive: Receive) -> bytes | None:
         """The whole body, or None when the client goes away first. Raises ``_TooLarge`` past
@@ -410,8 +417,8 @@ class McpRecorder:
                 log.warning("a refusal was not counted: %s", type(e).__name__)
 
     def _record(self, scope: AsgiScope, link: str, body: bytes, status: int, ms: int) -> None:
-        """Hand ``on_call`` the receipt of the tool call in ``body``, if any. Nothing raised here reaches
-        the client."""
+        """Hand ``on_call`` the receipt of the tool call in ``body``, if any. Runs on a worker thread;
+        nothing raised here reaches the client."""
         try:
             calls = _calls(body)
             if calls is not None and not calls:

@@ -327,8 +327,9 @@ def _handlers(live: _Live) -> list[BaseRoute]:
         def ms() -> int:
             return round((time.perf_counter() - started) * 1000)
 
-        def keep(status: int, args: str, **kw: Any) -> Receipt:
-            return live.ledger.append(
+        def keep(status: int, args: str, **kw: Any) -> asyncio.Future[Receipt]:
+            """The receipt, made now and kept on the ledger's writer thread, in the order asked."""
+            return live.ledger.append_async(
                 ask_receipt(
                     live, visitor=visitor, question=question, status=status, args=args,
                     leadership=leadership, ms=ms(), **kw,
@@ -337,25 +338,25 @@ def _handlers(live: _Live) -> list[BaseRoute]:
 
         why = refusal(raw)
         if why is not None:
-            keep(400, why)
+            await keep(400, why)
             return error(400, "bad_question", BAD_QUESTION)
         key = cache_key(question)
         cached = live.cache.get(key)
         if cached is not None:
-            stored = keep(200, "question", result=cached, computed="cache")
+            stored = await keep(200, "question", result=cached, computed="cache")
             request.state.computed = "cache"
             return Json(
                 _with_receipt(cached, question, stored, "cache"), headers={"Cache-Control": "no-store"}
             )
         if not live.brief.ready:
-            keep(503, "question")
+            await keep(503, "question")
             return error(503, "warming", "The live service is starting. Try again in a few seconds.",
                          retry_after=WARMING_RETRY)  # fmt: skip
         running = live.inflight.get(key)
         computed = "cache"
         if running is None:
             if len(live.inflight) > live.max_waiting:
-                keep(503, "question")
+                await keep(503, "question")
                 return error(503, "busy", "Too many questions are waiting. Try again in a moment.",
                              retry_after=WARMING_RETRY)  # fmt: skip
             running = _start(live, key, question)
@@ -367,9 +368,9 @@ def _handlers(live: _Live) -> list[BaseRoute]:
             return error(504, "timeout", "The brief took too long. It is still being computed; ask again.")
         except Exception as e:
             log.error("brief failed: %s", type(e).__name__)
-            keep(500, "question")
+            await keep(500, "question")
             return error(500, "failed", "The brief could not be computed.")
-        stored = keep(200, "question", result=result, computed=computed)
+        stored = await keep(200, "question", result=result, computed=computed)
         request.state.computed = computed
         return Json(_with_receipt(result, question, stored, computed), headers={"Cache-Control": "no-store"})
 
@@ -433,16 +434,26 @@ def _start(live: _Live, key: str, question: str) -> asyncio.Future[dict[str, Any
 
 
 def _receipt_when_done(
-    live: _Live, running: asyncio.Future[dict[str, Any]], keep: Callable[..., Receipt], computed: str
+    live: _Live,
+    running: asyncio.Future[dict[str, Any]],
+    keep: Callable[..., asyncio.Future[Receipt]],
+    computed: str,
 ) -> None:
     """The receipt of a request that timed out, kept when its work ends: with the run once the run is
-    done, so the run's link resolves; without one if the work failed."""
+    done, so the run's link resolves; without one if the work failed. The write is queued on the
+    ledger's writer thread in the same turn of the loop that fills the cache, so it lands before the
+    receipt of any request given this answer. A write that fails is logged by its class."""
 
     def done(f: asyncio.Future[dict[str, Any]]) -> None:
         if not f.cancelled() and f.exception() is None:
-            keep(504, "question", result=f.result(), computed=computed)
+            kept = keep(504, "question", result=f.result(), computed=computed)
         else:
-            keep(504, "question")
+            kept = keep(504, "question")
+        kept.add_done_callback(failed)
+
+    def failed(kept: asyncio.Future[Receipt]) -> None:
+        if not kept.cancelled() and kept.exception() is not None:
+            log.error("a timed-out request's receipt was not kept: %s", type(kept.exception()).__name__)
 
     running.add_done_callback(done)
 

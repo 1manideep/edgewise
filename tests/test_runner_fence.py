@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -439,6 +440,47 @@ def test_any_batch_holding_a_tool_call_is_one_attempt(batch: list[dict[str, Any]
         stats.add({**r, "at": "2026-12-10T00:00:00Z"})
     out = stats.to_json()
     assert (out["attempts"], out["tools"], out["naming_leadership"]) == (1, {"invalid": 1}, 0)
+
+
+def test_the_receipt_is_made_and_handed_over_off_the_event_loop() -> None:
+    inner, receipts = Inner(), no_receipts()
+    threads: list[int] = []
+
+    def slow(receipt: dict[str, Any]) -> None:
+        threads.append(threading.get_ident())
+        time.sleep(0.2)  # a disk sync, say
+        receipts.append(receipt)
+
+    app = recorder(inner, receipts, on_call=slow)
+    scope = {"type": "http", "method": "POST", "path": "/mcp/scoped", "headers": [],
+             "client": (ADDRESS, 50000), "query_string": b""}  # fmt: skip
+    body = json.dumps(call("find", {"text": "QRY-49"})).encode()
+
+    async def main() -> tuple[int, int]:
+        beats = 0
+
+        async def heartbeat() -> None:
+            nonlocal beats
+            while True:
+                await asyncio.sleep(0.005)
+                beats += 1
+
+        async def receive() -> Message:
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(message: Message) -> None:
+            return None
+
+        beat = asyncio.create_task(heartbeat())
+        await app(scope, receive, send)
+        beat.cancel()
+        return beats, threading.get_ident()
+
+    beats, loop_thread = asyncio.run(main())
+    assert len(receipts) == 1  # handed over before the request ended
+    assert threads
+    assert loop_thread not in threads
+    assert beats >= 10  # the loop ran while the receipt was kept
 
 
 @pytest.mark.parametrize(
