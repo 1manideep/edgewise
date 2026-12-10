@@ -7,7 +7,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from edgewise import Edgewise, EdgewiseError, HashEmbedder, Home, ScopeError, grant_for_store
-from edgewise.walker import named_types, rrf, stem
+from edgewise.walker import named_types, rrf, stem, whole_key
 from tests.conftest import SCOPES, build_store, walker
 from tests.test_embed import _model_cached
 
@@ -45,6 +45,41 @@ def test_find_puts_a_key_named_exactly_first(open_ew: Edgewise, no_people_ew: Ed
     assert "Ticket:ATL-2" not in ids(open_ew.find("ATL-22", k=5, session=s).nodes)[:1]
     t = no_people_ew.start("q")
     assert all(n.label != "Person" for n in no_people_ew.find("kofi ana", k=5, session=t).nodes)
+
+
+def test_find_puts_an_id_named_exactly_first(open_ew: Edgewise) -> None:
+    s = open_ew.start("q")
+    for text in ("Ticket:ATL-2", "ticket:atl-2", "  TICKET:ATL-2 ", "what blocks Ticket:ATL-2?"):
+        assert ids(open_ew.find(text, k=3, session=s).nodes)[0] == "Ticket:ATL-2", text
+    assert ids(open_ew.find("Doc:docs/export.md", k=3, session=s).nodes)[0] == "Doc:docs/export.md"
+    # The label in the id is the node's own: Doc:ATL-2 is no ticket's id, and labels still narrows.
+    assert "Ticket:ATL-2" not in ids(open_ew.find("Doc:ATL-2", labels=["Doc"], k=5, session=s).nodes)
+    assert ids(open_ew.find("Ticket:ATL-2", labels=["Doc"], k=3, session=s).nodes) == ["Doc:docs/export.md"]
+
+
+def test_find_says_when_the_whole_text_is_a_key_no_item_here_holds(open_ew: Edgewise) -> None:
+    s = open_ew.start("q")
+    for text, word in (("ATL-99", "ATL-99"), (" atl-99 ", "atl-99"), ("Ticket:ATL-99", "Ticket:ATL-99")):
+        result = open_ew.find(text, k=3, session=s)
+        assert (result.message or "").startswith(f"Not in this region: {word}."), text
+        assert "Ticket:ATL-99" not in ids(result.nodes)
+    # A key some item holds, text that is more than a key, and a key of a label the call left out: no note.
+    for text, labels in (("ATL-2", None), ("atl-2", None), ("what blocks ATL-99?", None), ("ATL-2", ["Doc"])):
+        result = open_ew.find(text, labels=labels, k=3, session=s)
+        assert "Not in this region" not in (result.message or ""), text
+    # Plain words, a number and an id of a label the scope does not show are not keys to it.
+    for text in ("export queue", "42", "Nothing:ATL-99"):
+        assert "Not in this region" not in (open_ew.find(text, k=3, session=s).message or ""), text
+
+
+def test_whole_key_reads_the_text_alone() -> None:
+    labels = ["Ticket", "Doc"]
+    assert whole_key(" LDR-13 ", labels) == "LDR-13"
+    assert whole_key("qry_9", labels) == "qry_9"
+    assert whole_key("ticket:LDR-13", labels) == "ticket:LDR-13"
+    assert whole_key("Doc:docs/export.md", labels) == "Doc:docs/export.md"
+    for text in ("LDR-13 and QRY-4", "Project:ATL", "Ticket:", "Ticket:a b", "13", "sign-off", "LDR-13?"):
+        assert whole_key(text, labels) is None, text
 
 
 def test_find_is_deterministic(open_ew: Edgewise) -> None:
