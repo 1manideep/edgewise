@@ -320,12 +320,37 @@ Without a token GitHub allows 60 API calls an hour; the build spends at most 50.
 
 ## Where the data lives
 
+Both demo graphs are committed, each as one Relate file that holds the graph, its indexes and its stored regions:
+
+| Path | What it holds | Size |
+|---|---|---|
+| `data/demo-v2.rl` | World v2, the demo's and the bench's graph (3,949 nodes), built by Relate 1.6.0 and compacted. It is the release asset [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16) byte for byte; both pins are in [download.py](src/edgewise/demo/download.py) | 11,309,056 bytes, SHA-256 `888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f` |
+| `data/demo.rl` | World v1 (285 nodes), the first bench's graph, with the regions of the committed scopes | 2.2 MB |
+
+Look inside with Relate's own CLI, read only (`edgewise bench install-relate` puts Relate 1.6.0's in `.bench-tools/home/.local/bin/relate`):
+
+```bash
+relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN labels(n)[0] AS label, count(*) AS nodes ORDER BY label'
+```
+
+| label | nodes |
+|---|---|
+| "Commit" | 1265 |
+| "Decision" | 494 |
+| "Doc" | 350 |
+| "EdgewiseMeta" | 1 |
+| "EwRegion" | 2 |
+| "Person" | 32 |
+| "Project" | 8 |
+| "Ticket" | 1800 |
+
+The two `EwRegion` nodes are the regions behind the demo's open and scoped links. The demo, `compare` and `who-can-see` only read the file, and the crew example works on a copy. `edgewise grant issue` on a scope whose region is not stored yet adds that region to the file; `git checkout data/demo-v2.rl` puts the committed bytes back.
+
+Everything else:
+
 | Path | What it holds | Size | Where it comes from |
 |---|---|---|---|
-| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | 11 MB downloaded; built, about 30 MB, or 11 MB when a Relate 1.6.0 CLI compacted it | Downloaded by your first `edgewise demo --download`, or built by `edgewise demo`; refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
-| [`demo-v2.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16) | The same store, prebuilt by Relate 1.6.0 and compacted, for `edgewise demo --download` and the site | 11,309,056 bytes, SHA-256 `888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f` | The GitHub release `demo-data-v2-r16`; both numbers are pinned in [download.py](src/edgewise/demo/download.py) and [app.js](site/src/app.js) |
 | `data/demo-v2-graph/` | World v2 as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
-| `data/demo.rl` | World v1 (285 nodes), the first bench's store, with the regions of the committed scopes | 2.2 MB | In the repository; `data/demo-graph/` is its Markdown (286 files) |
 | `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch` (it downloads the recorded graph, release asset `relate-repo-graph-4b5f6597`, and checks it against the manifest's digest), then `edgewise world relate` |
 | `data/pawl-sim/board.json` | The invented board of the Pawl simulation | 276 KB | In the repository |
 | `.edgewise/` | Agent keys, grants, the audit log (`audit.jsonl`) and the ledger, its Relate copy (`ledger.rl`) | grows with use | Made on first use in the folder you run from (`EDGEWISE_HOME` moves it); git-ignored |
