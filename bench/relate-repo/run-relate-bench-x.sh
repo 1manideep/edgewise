@@ -9,12 +9,16 @@
 #
 # X WAS NOT IN THE APPROVED PRE-REGISTRATION (bench/PREREGISTRATION-relate-repo.md). Its run on the
 # test file is a pilot: never --counted, written to its own folder, never mixed with the counted set.
+# On the fresh test set (bench/relate-repo/PREREGISTRATION-2.md), X runs counted only when that file,
+# approved, declares arm X: the same fresh file as P, E and R, drawn from the freeze commit's seed, in
+# X's own set beside theirs.
 #
 #   bench/relate-repo/run-relate-bench-x.sh STAGE [--arms X|X,R] [--jobs N] [--yes] [--date YYYY-MM-DD]
 #                                                 [--env-file PATH]
 #
-# Stages: preflight, export, dry, smoke, dev, test, score, all. Read bench/relate-repo/RUNNING-X.md.
-# The stages that spend money (smoke, dev, test) print an estimate and stop until you pass --yes.
+# Stages: preflight, export, dry, smoke, dev, test, score, all; and on the fresh test set, fresh-dry,
+# fresh-run and fresh-score. Read bench/relate-repo/RUNNING-X.md.
+# The stages that spend money (smoke, dev, test, fresh-run) print an estimate and stop until you pass --yes.
 # Every stage is safe to run again: run-v2 resumes a set from the conversations already on disk, and
 # refuses to resume one whose region export changed.
 #
@@ -25,6 +29,9 @@
 #   RELATE_BENCH_SCRATCH   where dry and smoke sets go  (default /tmp/relate-bench-x-<date>)
 #   RELATE_BENCH_RESULTS   where real sets go           (default bench/results)
 #   RELATE_BENCH_REGION    the region export            (default .bench-regions/contributor.rl)
+#   RELATE_BENCH_FRESH     the fresh test file          (default bench/relate-repo/questions-fresh.toml)
+#   RELATE_BENCH_FRESH_PREREG  its pre-registration     (default bench/relate-repo/PREREGISTRATION-2.md)
+#   RELATE_BENCH_KEEP_SCRATCH  1 keeps fresh-dry's scratch folder and logs (they hold its questions)
 #   RELATE_BENCH_STORE, RELATE_BENCH_MANIFEST, RELATE_BENCH_TOOLS   the store, its manifest, Relate's folder
 set -euo pipefail
 
@@ -58,6 +65,17 @@ Stages:
   score      score-v2, check-v2, report-v2, then the headline table and the cost per 1,000 questions
   all        preflight, export, dry, smoke, dev, test and score, in that order
 
+The fresh test set (bench/relate-repo/PREREGISTRATION-2.md), arm X alone; these print counts, never a
+question, and never draw: the draw is run-relate-bench.sh fresh-draw's, for every arm:
+  fresh-dry    no model: arm X (with --arms X,R, R too) on the fresh file if it exists, else on a
+               throwaway draw with the same exclusions, in a scratch folder outside the repo; the fence
+               check, then score, check, report, the table by class and X's transcripts; prints pass or
+               fail per step and counts only, and removes the scratch folder
+  fresh-run    paid: the fresh file, counted, arm X, 1 run, into bench/results/relate-repo-fresh-x-<date>/;
+               only when the approved pre-registration declares arm X, and the fresh run's own preflight
+               passes (the draw, the frozen code, the clean tree)
+  fresh-score  score-v2, check-v2, report-v2, the headline table, the cost and the table by class
+
 Options:
   --arms X|X,R       X alone (default), or X with R beside it as a same-day paired control
   --jobs N           conversations in flight at once (default 4)
@@ -90,8 +108,17 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$STAGE" ] || { usage >&2; exit 1; }
-case "$STAGE" in preflight|export|dry|smoke|dev|test|score|all) ;; *) usage >&2; die "unknown stage: $STAGE" ;; esac
+case "$STAGE" in
+  preflight|export|dry|smoke|dev|test|score|all) ;;
+  fresh-dry|fresh-run|fresh-score) ;;
+  *) usage >&2; die "unknown stage: $STAGE" ;;
+esac
 case "$ARMS" in X|x) ARMS="X"; TAG="x" ;; X,R|x,r) ARMS="X,R"; TAG="xr" ;; *) die "--arms takes X or X,R" ;; esac
+# R's counted run on the fresh file is run-relate-bench.sh's, with P and E: X's counted set holds X alone.
+case "$STAGE" in
+  fresh-run|fresh-score)
+    [ "$ARMS" = X ] || die "this script's fresh set is arm X alone: R runs in run-relate-bench.sh fresh-run" ;;
+esac
 case "$JOBS" in ''|*[!0-9]*|0) die "--jobs takes a whole number, 1 or more" ;; esac
 [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "--date takes YYYY-MM-DD"
 
@@ -108,6 +135,10 @@ REGION="${RELATE_BENCH_REGION:-.bench-regions/$ROLE.rl}"
 # X alone: relate-repo-x-<date>; X with R beside it: relate-repo-xr-<date>, so the two never share a set.
 TEST_SET="relate-repo-$TAG-$DATE"
 DEV_SET="relate-repo-$TAG-dev-$DATE"
+FRESH="${RELATE_BENCH_FRESH:-bench/relate-repo/questions-fresh.toml}"
+FRESH_PREREG="${RELATE_BENCH_FRESH_PREREG:-bench/relate-repo/PREREGISTRATION-2.md}"
+# Beside run-relate-bench.sh's relate-repo-fresh-<date> (P, E and R), never in it.
+FRESH_SET="relate-repo-fresh-x-$DATE"
 
 case "$SCRATCH/" in "$REPO/"*) die "RELATE_BENCH_SCRATCH $SCRATCH is inside the repository; pick a folder outside it" ;; esac
 
@@ -119,6 +150,8 @@ RUN_ARGS=(${WORLD_ARGS[@]+"${WORLD_ARGS[@]}"})
 EXPORT_ARGS=(--role "$ROLE" --out "$REGION")
 [ -z "${RELATE_BENCH_STORE:-}" ] || EXPORT_ARGS+=(--store "$RELATE_BENCH_STORE")
 [ -z "${RELATE_BENCH_MANIFEST:-}" ] || EXPORT_ARGS+=(--world-manifest "$RELATE_BENCH_MANIFEST")
+STORE_ARGS=()
+[ -z "${RELATE_BENCH_STORE:-}" ] || STORE_ARGS+=(--store "$RELATE_BENCH_STORE")
 ENV_ARGS=()
 [ -z "$ENV_FILE" ] || ENV_ARGS+=(--env-file "$ENV_FILE")
 
@@ -319,6 +352,160 @@ stage_score() {
   [ "$rc" = 0 ] || die "scoring found a problem: see above"
 }
 
+# The fresh test set ---------------------------------------------------------------------------------------
+#
+# The file, its seed and its exclusions are run-relate-bench.sh's (PREREGISTRATION-2): this script never
+# draws the fresh file, and prints counts, never a question. X's counted set sits beside the one of P, E
+# and R, so a problem with X's file can never hold up theirs.
+
+need_fresh_code() {
+  [ -f src/edgewise/bench/qgen_relate_fresh.py ] && [ -f bench/relate-repo/run-relate-bench.sh ] \
+    || die "the fresh stages need the fresh test set's code (bench/relate-repo/PREREGISTRATION-2.md) in this checkout"
+}
+
+# The approved pre-registration declares arm X by naming the command that runs it. Its preflight checks the
+# rest: committed as it stands, status APPROVED, the fresh file's SHA-256 recorded.
+need_fresh_declared() {
+  [ -f "$FRESH_PREREG" ] || die "No pre-registration at $FRESH_PREREG"
+  grep -qF 'bench/relate-repo/run-relate-bench-x.sh fresh-run' "$FRESH_PREREG" || die \
+    "$FRESH_PREREG does not declare arm X (it names no bench/relate-repo/run-relate-bench-x.sh fresh-run):" \
+    "X's run on the fresh file is counted only when it is pre-registered."
+}
+
+# The files whose anchors a fresh draw leaves out, read from run-relate-bench.sh's FRESH_EXCLUDE, so the two
+# scripts never disagree. Only fresh-dry's throwaway draw, before the fresh file exists, uses them.
+fresh_exclude_args() {
+  local f
+  EXCLUDE_ARGS=()
+  while IFS= read -r f; do
+    EXCLUDE_ARGS+=(--exclude "$f")
+  done < <(sed -n '/^FRESH_EXCLUDE=(/,/^)/{/^ *bench\//{s/^ *//;s/ *$//;p}}' bench/relate-repo/run-relate-bench.sh)
+  [ "${#EXCLUDE_ARGS[@]}" -gt 0 ] || die "no FRESH_EXCLUDE list in bench/relate-repo/run-relate-bench.sh"
+}
+
+FRESH_SCRATCH=""
+fresh_cleanup() {
+  if [ -z "$FRESH_SCRATCH" ] || [ ! -d "$FRESH_SCRATCH" ]; then return 0; fi
+  if [ "${RELATE_BENCH_KEEP_SCRATCH:-}" = 1 ]; then
+    echo "Kept $FRESH_SCRATCH (RELATE_BENCH_KEEP_SCRATCH=1). It holds questions: remove it when done." >&2
+  else
+    rm -rf "$FRESH_SCRATCH"
+  fi
+}
+
+# One step of fresh-dry, in a subshell: its output goes to a log in the scratch folder, and only pass or
+# FAIL is printed. A step's commands stop it themselves (|| return 1): set -e does not hold in a condition.
+fresh_step() { # name command...
+  local name="$1" log
+  shift
+  FRESH_STEPS=$((FRESH_STEPS + 1))
+  log="$FRESH_SCRATCH/logs/$FRESH_STEPS.log"
+  if ("$@") >"$log" 2>&1; then
+    printf '  pass  %s\n' "$name"
+  else
+    printf '  FAIL  %s\n' "$name"
+    FRESH_FAILED=$((FRESH_FAILED + 1))
+  fi
+}
+
+fresh_export() {
+  if [ -f "$REGION" ]; then
+    bench region-export "${EXPORT_ARGS[@]}" --check || return 1
+  else
+    bench region-export "${EXPORT_ARGS[@]}" || return 1
+  fi
+  fence_check
+}
+
+fresh_preflight_dry() { # questions
+  bench relate-preflight --for dry --dev "$DEV" --test "$1" --no-estimate --region-export "$REGION" \
+    ${WORLD_ARGS[@]+"${WORLD_ARGS[@]}"} ${RELATE_BENCH_TOOLS:+--relate-tools "$RELATE_BENCH_TOOLS"}
+}
+
+stage_fresh_dry() {
+  need_fresh_code
+  FRESH_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/relate-fresh-x-dry.XXXXXX")"
+  trap fresh_cleanup EXIT
+  case "$FRESH_SCRATCH/" in "$REPO"/*) die "the scratch folder $FRESH_SCRATCH is inside the repository" ;; esac
+  mkdir -p "$FRESH_SCRATCH/logs" "$FRESH_SCRATCH/sets"
+  FRESH_STEPS=0
+  FRESH_FAILED=0
+  local file set="relate-repo-fresh-$TAG-dry-$DATE" seed s q n
+  heading "fresh dry run of arms $ARMS (no model is called; output kept in a scratch folder, then removed)"
+  if [ -f "$FRESH" ]; then
+    file="$FRESH"
+    echo "  questions: $FRESH (the fresh draw, the file of P, E and R)"
+    fresh_step "the file is the draw its header describes (its seed from the freeze commit)" \
+      bench questions-relate --verify "$FRESH" ${STORE_ARGS[@]+"${STORE_ARGS[@]}"}
+  else
+    fresh_exclude_args
+    file="$FRESH_SCRATCH/questions-fresh-throwaway.toml"
+    seed="$("$PY" -c 'import secrets; print("throwaway " + secrets.token_hex(16))')"
+    echo "  questions: a throwaway draw with a random seed ($FRESH does not exist yet)"
+    fresh_step "throwaway fresh draw, leaving out the anchors of $((${#EXCLUDE_ARGS[@]} / 2)) files" \
+      bench questions-relate --set fresh --seed "$seed" "${EXCLUDE_ARGS[@]}" --out "$file" \
+      ${STORE_ARGS[@]+"${STORE_ARGS[@]}"}
+  fi
+  if [ ! -f "$file" ]; then
+    echo "fresh dry stage: FAIL (no question file)"
+    exit 1
+  fi
+  fresh_step "the region export, and its fence check (edgewise bench region-fence)" fresh_export
+  fresh_step "preflight (dry), with the region export" fresh_preflight_dry "$file"
+  fresh_step "run-v2 --dry-run, arms $ARMS, 1 run" \
+    bench run-v2 --world relate-repo --role "$ROLE" --dry-run --set "$set" --out "$FRESH_SCRATCH/sets" \
+      --questions "$file" --arms "$ARMS" --runs 1 --jobs "$JOBS" --edgewise-profile "$PROFILE" \
+      --region-export "$REGION" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"}
+  s="$FRESH_SCRATCH/sets/$set"
+  fresh_step "score-v2" bench score-v2 "$s"
+  fresh_step "check-v2 (the second checker)" bench check-v2 "$s"
+  fresh_step "report-v2" bench report-v2 "$s"
+  fresh_step "relate-errors" bench relate-errors "$s"
+  local errors_log="$FRESH_SCRATCH/logs/$FRESH_STEPS.log"
+  fresh_step "relate-headline" bench relate-headline "$s"
+  fresh_step "relate-cost" bench relate-cost "$s"
+  fresh_step "relate-by-class" bench relate-by-class "$s"
+  fresh_step "arm X's transcripts: only the region's ids, real tool calls" bench region-x-dry-check "$s"
+  q="$(bench relate-ids "$file" --first 100000 2>/dev/null | tr ',' '\n' | grep -c . || true)"
+  n="$(grep -oE '[0-9]+ conversations, [0-9]+ with an error' "$errors_log" || true)"
+  echo "  counts: $q questions; ${n:-no conversation count}"
+  echo
+  if [ "$FRESH_FAILED" = 0 ]; then
+    echo "fresh dry stage: pass ($FRESH_STEPS steps; nothing was spent; the scratch folder is removed)"
+  else
+    echo "fresh dry stage: FAIL ($FRESH_FAILED of $FRESH_STEPS steps; RELATE_BENCH_KEEP_SCRATCH=1 keeps the logs)"
+    exit 1
+  fi
+}
+
+stage_fresh_run() {
+  need_fresh_code
+  need_fresh_declared
+  heading "estimate for the fresh run (arm X, 1 run)"
+  bench relate-estimate --test "$FRESH" --runs 1 --jobs "$JOBS" --arms X --stage fresh
+  stage_export
+  heading "preflight (fresh), with the region export"
+  bench relate-preflight --for fresh --test "$FRESH" --prereg "$FRESH_PREREG" --runs 1 --jobs "$JOBS" \
+    --no-estimate --region-export "$REGION" ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} ${WORLD_ARGS[@]+"${WORLD_ARGS[@]}"} \
+    ${RELATE_BENCH_TOOLS:+--relate-tools "$RELATE_BENCH_TOOLS"}
+  confirm fresh-run
+  heading "fresh set $FRESH_SET: $FRESH, arm X, 1 run, counted (beside relate-repo-fresh-$DATE)"
+  run_x "$FRESH_SET" "$RESULTS" "$FRESH" --counted
+  bench relate-errors "$RESULTS/$FRESH_SET" || die "the fresh set has conversation errors: see above; a resume does not retry them"
+  echo "Fresh set written to $RESULTS/$FRESH_SET"
+}
+
+stage_fresh_score() {
+  need_fresh_code
+  local s="$RESULTS/$FRESH_SET" rc=0
+  [ -f "$s/manifest.json" ] || die "No set at $s (run fresh-run first, with the same --date)."
+  score_set "$s" || rc=1
+  echo
+  bench relate-by-class "$s" | tee "$s/by-class.md" || rc=1
+  echo "  $s/by-class.md"
+  [ "$rc" = 0 ] || die "scoring found a problem: see above"
+}
+
 case "$STAGE" in
   preflight) stage_preflight ;;
   export) stage_export ;;
@@ -336,4 +523,7 @@ case "$STAGE" in
     stage_test
     stage_score
     ;;
+  fresh-dry) stage_fresh_dry ;;
+  fresh-run) stage_fresh_run ;;
+  fresh-score) stage_fresh_score ;;
 esac

@@ -9,7 +9,9 @@ contributor's region, written as its own `.rl` file by `edgewise bench region-ex
 the region is not in the file, so the server cannot hand it over.
 
 X was not in the approved pre-registration (`bench/PREREGISTRATION-relate-repo.md`). Its run on the
-test file is a pilot. It is never counted, and it goes to its own folder.
+test file is a pilot. It is never counted, and it goes to its own folder. On the fresh test set of
+`bench/relate-repo/PREREGISTRATION-2.md`, X is counted only if that file, approved, declares it (see
+[The fresh test set](#the-fresh-test-set)).
 
 ## The one command
 
@@ -38,6 +40,9 @@ place of `x`, so a paired set never mixes with an X set.
 | `test` | The test file, 1 run, a pilot, into `bench/results/relate-repo-x-<date>/`. Never `--counted`. | yes |
 | `score` | Score, the independent checker, the report, the headline and the cost per 1,000 questions. | no |
 | `all` | All of the above, in that order. | yes |
+| `fresh-dry` | X with no model on the fresh test file, or on a throwaway draw before the draw. See below. | no |
+| `fresh-run` | X on the fresh test file, counted, in its own set. See below. | yes |
+| `fresh-score` | Scores the fresh set, as `score` does, plus the table by class. | no |
 
 Each paid stage prints its estimate first, then runs preflight and the export check, then waits for
 `--yes`.
@@ -85,6 +90,38 @@ recorded per set.
 Set `RELATE_BENCH_FENCE_SWEEP=1` to add the leak sweep: every Edgewise tool under the same grant, on the
 export, with the private items' own words as probes. It takes about 20 minutes.
 
+## The fresh test set
+
+`bench/relate-repo/PREREGISTRATION-2.md` sets out a second, fresh test set, drawn after the code freeze
+from the SHA-256 of the freeze commit (`run-relate-bench.sh fresh-draw`). X runs on that same file, with
+the same seed, as P, E and R. This script never draws it. X runs in its own set,
+`bench/results/relate-repo-fresh-x-<date>/`, beside P, E and R's `relate-repo-fresh-<date>/`, so a
+problem with X's file can never hold up their counted run.
+
+```
+bench/relate-repo/run-relate-bench-x.sh fresh-dry
+bench/relate-repo/run-relate-bench-x.sh fresh-run --date 2026-12-10
+bench/relate-repo/run-relate-bench-x.sh fresh-run --date 2026-12-10 --yes
+bench/relate-repo/run-relate-bench-x.sh fresh-score --date 2026-12-10
+```
+
+- `fresh-dry` spends nothing. It runs X (with `--arms X,R`, R too) on the fresh file, after checking
+  that the file is the draw its header describes. Before the draw, it uses a throwaway draw with a
+  random seed and the exclusions of `run-relate-bench.sh` (its `FRESH_EXCLUDE` list). It exports and
+  proves the fence, then runs the dry preflight, the dry run, the scorer, the second checker, the
+  report, the headline, the cost, the table by class and the check of X's transcripts. Each step's
+  output goes to a log in a scratch folder made by `mktemp`, outside the repository. The stage prints
+  pass or FAIL per step and counts only, never a question, and removes the folder.
+  `RELATE_BENCH_KEEP_SCRATCH=1` keeps it, questions and all.
+- `fresh-run` is X alone, 1 run, `--counted`. It refuses to start unless the pre-registration names its
+  command, `bench/relate-repo/run-relate-bench-x.sh fresh-run`. It prints the estimate, exports and
+  proves the fence, then runs the fresh run's own preflight with the export: the draw, the frozen code,
+  the pre-registration (approved, committed, the file's SHA-256 recorded), the clean tree and the key.
+  It stops with exit status 2 until you pass `--yes`.
+- `fresh-score` scores the set, as `score` does, and writes the table by class to `by-class.md`.
+
+The fresh stages need the fresh test set's code. A checkout without it says so and stops.
+
 ## The estimate
 
 X's figures come from R's real rows in `bench/results/relate-repo-2026-12-10/` and
@@ -97,13 +134,18 @@ X's figures come from R's real rows in `bench/results/relate-repo-2026-12-10/` a
 | X | $0.04 (high $0.11) | $0.43 (high $1.11) | $1.29 (high $3.34) | $1.76 (high $4.57) | about 2 min (high 5) |
 | X and R | $0.09 (high $0.22) | $0.86 (high $2.23) | $2.58 (high $6.69) | $3.52 (high $9.14) | about 4 min (high 10) |
 
+On the fresh test file, at most 44 questions, X alone, 1 run: $0.94 (high $2.45), about 1 minute (high
+3). `edgewise bench relate-estimate --arms X --stage fresh --test bench/relate-repo/questions-fresh.toml`
+prints the figure for the file as drawn.
+
 ## Limits
 
 - The export is a static copy. When the graph changes, export again. An old export no longer matches
   the new world's region, and X refuses it. The content digest is pinned for tonight's world only, so on
   a new world X checks the export against that world's region and records its digest, with no pin.
 - The token cost is like R's. X sends the same prompt and the same tools; only the rows differ.
-- X was not pre-registered. Its test run is a pilot and is never counted.
+- X was not in the first pre-registration. Its run on the first test file is a pilot and is never
+  counted. On the fresh test set it is counted only when PREREGISTRATION-2 declares it.
 - The scorer's Cypher section is computed for arm R only, so an X report has none. The scorer is not
   changed for X.
 - The export's record of its own region is readable through Cypher: the `EwRegion` node (region id,

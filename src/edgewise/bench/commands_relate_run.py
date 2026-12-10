@@ -275,12 +275,14 @@ def stage_estimates(
     smoke = rc.estimate(min(SMOKE_QUESTIONS, dev_n), 1, arms, jobs=jobs)
     counted = rc.estimate(test_n, runs, arms, jobs=jobs)
     dev = rc.estimate(dev_n, runs, arms, jobs=jobs)
-    # Arm X is not in the pre-registration: its run on the test file is a pilot, never counted.
+    # Arm X is not in the first pre-registration: its run on the test file is a pilot, never counted. On
+    # the fresh test file it is counted, once PREREGISTRATION-2 declares it (run-relate-bench-x.sh checks).
     test_label = "test file (a pilot, never counted)" if "X" in arms else "counted (test file)"
     chosen = {
         "smoke": [("smoke", smoke)],
         "counted": [(test_label, counted)],
         "test": [(test_label, counted)],
+        "fresh": [("fresh test file (counted)", counted)],
         "dev": [("dev", dev)],
     }
     for label, est in chosen.get(stage, [("smoke", smoke), (test_label, counted), ("dev", dev)]):
@@ -313,7 +315,11 @@ def register(bench_app: typer.Typer) -> None:
             ),
         ] = "P,E,R",
         stage: Annotated[
-            str, typer.Option(help="smoke, counted, dev or all; test is counted's figure, as a pilot.")
+            str,
+            typer.Option(
+                help="smoke, counted, dev, fresh or all; test is counted's figure, as a pilot; fresh is the "
+                "fresh test file's, counted."
+            ),
         ] = "all",
         dev_count: Annotated[
             int | None, typer.Option(help="Use this many dev questions instead of counting the file.")
