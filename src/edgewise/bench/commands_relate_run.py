@@ -1,0 +1,421 @@
+"""The one-command run of the relate bench: its checks before a run, its estimate, and what it prints
+after. ``bench/relate-repo/run-relate-bench.sh`` calls these; ``commands.register`` adds them to the
+``edgewise bench`` group.
+
+Nothing here calls a model. ``relate-preflight`` reads the key's presence only and never prints any
+part of it."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated, Literal, NoReturn
+
+import typer
+
+PREREGISTRATION = Path("bench/PREREGISTRATION-relate-repo.md")
+DEV = Path("bench/relate-repo/questions-dev.toml")
+TEST = Path("bench/relate-repo/questions-test.toml")
+ROLE = "contributor"
+KEY = "ANTHROPIC_API_KEY"
+Level = Literal["dry", "smoke", "counted", "dev", "all"]
+LEVELS = ("dry", "smoke", "counted", "dev", "all")
+SMOKE_QUESTIONS = 2
+SHA_LINE = re.compile(r"^- `([^`]+)`: SHA-256 `([0-9a-f]{64})`", re.M)
+
+
+def _fail(message: str) -> NoReturn:
+    typer.echo(message, err=True)
+    raise typer.Exit(1)
+
+
+# Checks ---------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    ok: bool
+    detail: str
+
+
+def _git(repo: Path, *args: str) -> tuple[int, str]:
+    exe = shutil.which("git") or "git"
+    try:
+        done = subprocess.run([exe, *args], capture_output=True, text=True, check=False, cwd=repo)  # noqa: S603
+    except OSError as e:
+        return 127, str(e)
+    return done.returncode, done.stdout.strip()
+
+
+def _rel(path: Path, repo: Path) -> str:
+    """A question file's path as the pre-registration writes it: relative to the repository, with slashes."""
+    try:
+        return Path(os.path.relpath(path.resolve(), repo.resolve())).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _sha256(path: Path) -> str:
+    from .runner_v2 import sha256_file
+
+    return sha256_file(path)
+
+
+def key_present(env_file: Path | None, environ: Mapping[str, str]) -> tuple[bool, str]:
+    """Whether ANTHROPIC_API_KEY is set in the environment or in ``env_file``. Presence only: the value
+    is never returned, printed or logged. The environment wins, as ``load_env_file`` has it."""
+    if environ.get(KEY, "").strip():
+        return True, "set in the environment"
+    if env_file is not None and env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, _, value = line.removeprefix("export ").partition("=")
+            if name.strip() == KEY and value.strip().strip("'\""):
+                return True, f"set in {env_file}"
+    where = f"the environment or {env_file}" if env_file is not None else "the environment (no --env-file)"
+    return False, f"{KEY} is not set in {where}"
+
+
+def check_preregistration(repo: Path, prereg: Path, files: Mapping[str, Path]) -> list[Check]:
+    """The pre-registration, as the counted run needs it: present, committed as it stands, APPROVED, and
+    recording the SHA-256 each question file has now."""
+    path = prereg if prereg.is_absolute() else repo / prereg
+    name = _rel(path, repo)
+    if not path.is_file():
+        return [Check("pre-registration", False, f"{name} does not exist")]
+    out = []
+    tracked = _git(repo, "ls-files", "--error-unmatch", name)[0] == 0
+    unchanged = _git(repo, "diff", "--quiet", "HEAD", "--", name)[0] == 0
+    if tracked and unchanged:
+        out.append(Check("pre-registration committed", True, f"{name} is committed as it stands"))
+    else:
+        why = "is not tracked by git" if not tracked else "has changes that are not committed"
+        out.append(Check("pre-registration committed", False, f"{name} {why}: commit it first"))
+    text = path.read_text(encoding="utf-8")
+    status = next((ln for ln in text.splitlines() if ln.startswith("**Status")), "")
+    approved = "approved" in status.lower() and "draft" not in status.lower()
+    out.append(
+        Check(
+            "pre-registration approved",
+            approved,
+            status.strip("* ")
+            if approved
+            else f"the status is not APPROVED ({status.strip('* ') or 'no status line'})",
+        )
+    )
+    recorded = {m.group(1): m.group(2) for m in SHA_LINE.finditer(text)}
+    for label, qpath in files.items():
+        rel = _rel(qpath, repo)
+        want = recorded.get(rel)
+        if not qpath.is_file():
+            out.append(Check(f"SHA-256 of {label} file", False, f"{rel} does not exist"))
+        elif want is None:
+            out.append(Check(f"SHA-256 of {label} file", False, f"{name} records no SHA-256 for {rel}"))
+        else:
+            have = _sha256(qpath)
+            same = have == want
+            out.append(
+                Check(
+                    f"SHA-256 of {label} file",
+                    same,
+                    f"{rel} matches the pre-registration ({have[:12]})"
+                    if same
+                    else f"{rel} is {have[:12]} but {name} records {want[:12]}",
+                )
+            )
+    return out
+
+
+def run_preflight(
+    *,
+    level: Level,
+    dev: Path,
+    test: Path,
+    prereg: Path = PREREGISTRATION,
+    repo: Path = Path(),
+    env_file: Path | None = None,
+    store: Path | None = None,
+    manifest: Path | None = None,
+    tools: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> list[Check]:
+    """Every check a stage needs, in order. A check that fails is named and does not stop the others."""
+    from .._version import __version__
+    from . import world_relate_repo as relate
+    from .arm_relate import DEFAULT_TOOLS, RelateMissingError, locate
+
+    environ = os.environ if environ is None else environ
+    need_test = level in ("dry", "counted", "all")
+    need_dev = True
+    paid = level != "dry"
+    out = [Check("python environment", True, f"Python {sys.version.split()[0]}, edgewise {__version__}")]
+
+    world = None
+    try:
+        world = relate.load_world(ROLE, store=store or relate.STORE, manifest=manifest or relate.MANIFEST)
+        out.append(
+            Check(
+                "store",
+                True,
+                f"{world.store} is the built world: {world.digest[:19]}, region {world.region}, "
+                f"{len(world.private)} private items",
+            )
+        )
+    except (relate.WorldError, OSError, ValueError, KeyError) as e:
+        out.append(Check("store", False, str(e)))
+
+    try:
+        found = locate(tools or DEFAULT_TOOLS)
+        out.append(Check("Relate for arm R", True, f"Relate {found.version} at {found.path}"))
+    except (RelateMissingError, OSError) as e:
+        out.append(Check("Relate for arm R", False, str(e)))
+
+    files = {"dev": dev, "test": test}
+    wanted = {k: p for k, p in files.items() if (k == "dev" and need_dev) or (k == "test" and need_test)}
+    texts: str | None = None
+    ids: dict[str, set[str]] = {}
+    for label, qpath in wanted.items():
+        if not qpath.is_file():
+            out.append(Check(f"{label} questions", False, f"{qpath} does not exist"))
+            continue
+        if world is None:
+            out.append(Check(f"{label} questions", False, f"{qpath} not checked: the store did not load"))
+            continue
+        if texts is None:
+            texts = relate.store_texts(world.store)
+        found_q = relate.check_questions(qpath, world, texts=texts)
+        ids[label] = {q.id for q in found_q.questions}
+        if found_q.errors:
+            shown = "; ".join(found_q.errors[:5])
+            more = f" (and {len(found_q.errors) - 5} more)" if len(found_q.errors) > 5 else ""
+            out.append(
+                Check(f"{label} questions", False, f"{qpath}: {len(found_q.errors)} errors: {shown}{more}")
+            )
+        else:
+            out.append(
+                Check(
+                    f"{label} questions",
+                    True,
+                    f"{qpath}: {len(found_q.questions)} questions, 0 errors, "
+                    f"{len(found_q.warnings)} warnings",
+                )
+            )
+    if len(ids) == 2 and ids["dev"] & ids["test"]:
+        both = sorted(ids["dev"] & ids["test"])
+        out.append(Check("question ids", False, f"dev and test share ids: {', '.join(both[:5])}"))
+
+    if level in ("counted", "all"):
+        out += check_preregistration(repo, prereg, files)
+        code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
+        if code != 0:
+            out.append(Check("clean tree", False, "git status failed"))
+        elif dirty:
+            n = len(dirty.splitlines())
+            out.append(
+                Check(
+                    "clean tree", False, f"{n} tracked file(s) changed or staged; commit or revert them first"
+                )
+            )
+        else:
+            out.append(Check("clean tree", True, "no tracked file changed (the counted run's own rule)"))
+    if paid:
+        ok, detail = key_present(env_file, environ)
+        out.append(Check(f"{KEY}", ok, detail))
+    return out
+
+
+def question_count(path: Path) -> int:
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("question", [])
+    return len(entries) if isinstance(entries, list) else 0
+
+
+def stage_estimates(
+    dev_n: int, test_n: int, runs: int, jobs: int, arms: list[str], stage: str = "all"
+) -> str:
+    from . import relate_costs as rc
+
+    parts = []
+    smoke = rc.estimate(min(SMOKE_QUESTIONS, dev_n), 1, arms, jobs=jobs)
+    counted = rc.estimate(test_n, runs, arms, jobs=jobs)
+    dev = rc.estimate(dev_n, runs, arms, jobs=jobs)
+    chosen = {
+        "smoke": [("smoke", smoke)],
+        "counted": [("counted (test file)", counted)],
+        "dev": [("dev", dev)],
+    }
+    for label, est in chosen.get(stage, [("smoke", smoke), ("counted (test file)", counted), ("dev", dev)]):
+        parts.append(rc.render_estimate(est, label))
+    if stage == "all":
+        total = rc.Estimate(0, runs, jobs, (*smoke.arms, *counted.arms, *dev.arms))
+        parts.append(
+            f"all three: expected ${total.expected_usd:,.2f}, high ${total.high_usd:,.2f}; "
+            f"wall time about {rc.hours(total.wall_seconds)}, high {rc.hours(total.wall_high_seconds)}"
+        )
+    parts.append(rc.basis_note())
+    return "\n\n".join(parts)
+
+
+# Commands -------------------------------------------------------------------------------------------------
+
+
+def register(bench_app: typer.Typer) -> None:
+    @bench_app.command("relate-estimate")
+    def relate_estimate_command(
+        dev: Annotated[Path, typer.Option(help="The dev question file.")] = DEV,
+        test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
+        runs: Annotated[int, typer.Option(help="Runs of every conversation.")] = 1,
+        jobs: Annotated[int, typer.Option(help="Conversations in flight at once.")] = 4,
+        arms: Annotated[str, typer.Option(help="Arms, comma-separated.")] = "P,E,R",
+        stage: Annotated[str, typer.Option(help="smoke, counted, dev or all.")] = "all",
+        dev_count: Annotated[
+            int | None, typer.Option(help="Use this many dev questions instead of counting the file.")
+        ] = None,
+        test_count: Annotated[
+            int | None, typer.Option(help="Use this many test questions instead of counting the file.")
+        ] = None,
+    ) -> None:
+        """Price and time the relate bench run before it runs. Calls no model.
+
+        The figures come from bench v2's dev pilots on world v2; the high figure carries headroom for
+        the relate world's larger graph (see the note it prints)."""
+        try:
+            dn = dev_count if dev_count is not None else question_count(dev)
+            tn = test_count if test_count is not None else question_count(test)
+            chosen = [a.strip().upper() for a in arms.split(",") if a.strip()]
+            text = stage_estimates(dn, tn, runs, jobs, chosen, stage)
+        except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
+            _fail(f"estimate failed: {e}")
+        typer.echo(text)
+
+    @bench_app.command("relate-preflight")
+    def relate_preflight_command(
+        level: Annotated[str, typer.Option("--for", help="dry, smoke, counted, dev or all.")] = "all",
+        dev: Annotated[Path, typer.Option(help="The dev question file.")] = DEV,
+        test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
+        prereg: Annotated[Path, typer.Option(help="The pre-registration.")] = PREREGISTRATION,
+        env_file: Annotated[
+            Path | None, typer.Option(help="A KEY=value file that may hold ANTHROPIC_API_KEY.")
+        ] = None,
+        runs: Annotated[int, typer.Option(help="Runs per arm, for the estimate.")] = 1,
+        jobs: Annotated[int, typer.Option(help="Conversations in flight, for the estimate.")] = 4,
+        store: Annotated[Path | None, typer.Option(help="The relate world's store.")] = None,
+        world_manifest: Annotated[Path | None, typer.Option(help="The world's build manifest.")] = None,
+        relate_tools: Annotated[
+            Path | None, typer.Option(help="Where Relate for arm R is installed.")
+        ] = None,
+        no_estimate: Annotated[
+            bool, typer.Option("--no-estimate", help="Do not print the estimate.")
+        ] = False,
+    ) -> None:
+        """Check everything a stage of the relate bench needs, and name each failure. Calls no model.
+
+        Exits 1 if any check fails. The API key is checked for presence only."""
+        if level not in LEVELS:
+            _fail(f"--for takes {', '.join(LEVELS)}.")
+        if env_file is None and Path(".env").is_file():
+            env_file = Path(".env")
+        checks = run_preflight(
+            level=level,  # type: ignore[arg-type]
+            dev=dev,
+            test=test,
+            prereg=prereg,
+            env_file=env_file,
+            store=store,
+            manifest=world_manifest,
+            tools=relate_tools,
+        )
+        for c in checks:
+            typer.echo(f"  {'ok  ' if c.ok else 'FAIL'} {c.name}: {c.detail}")
+        failed = [c for c in checks if not c.ok]
+        if not no_estimate and level != "dry":
+            try:
+                typer.echo("")
+                typer.echo(
+                    stage_estimates(
+                        question_count(dev), question_count(test), runs, jobs, ["P", "E", "R"], "all"
+                    )
+                )
+            except (OSError, ValueError, tomllib.TOMLDecodeError):
+                typer.echo("(no estimate: a question file could not be read)")
+        if failed:
+            typer.echo("")
+            typer.echo(f"preflight failed: {', '.join(c.name for c in failed)}", err=True)
+            raise typer.Exit(1)
+        typer.echo(f"\npreflight for {level} passed")
+
+    @bench_app.command("relate-ids")
+    def relate_ids_command(
+        questions: Annotated[Path, typer.Argument(help="A question file.")],
+        first: Annotated[int, typer.Option("--first", help="How many ids.")] = SMOKE_QUESTIONS,
+    ) -> None:
+        """Print the first question ids of a file, comma-separated (for run-v2 --only)."""
+        try:
+            data = tomllib.loads(questions.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as e:
+            _fail(str(e))
+        ids = [str(q["id"]) for q in data.get("question", []) if isinstance(q, dict) and "id" in q]
+        if not ids:
+            _fail(f"{questions} has no questions")
+        typer.echo(",".join(ids[:first]))
+
+    @bench_app.command("relate-errors")
+    def relate_errors_command(
+        root: Annotated[Path, typer.Argument(help="A set folder.")],
+    ) -> None:
+        """List conversations that ended in an error (an API failure, an arm that would not start).
+
+        Reads the transcripts, so it works before scoring. Exits 1 if there is any. run-v2 skips a
+        conversation that has a file, so a resumed set does not retry them."""
+        bad = []
+        total = 0
+        for path in sorted((root / "runs").glob("r*/*/*.jsonl")):
+            total += 1
+            events = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+            final = next((e for e in reversed(events) if e.get("event") == "final"), None)
+            error = None if final is None else final.get("error")
+            if final is None:
+                error = "no final event"
+            if error:
+                bad.append(f"{path.relative_to(root)}: {str(error)[:160]}")
+        typer.echo(f"{root}: {total} conversations, {len(bad)} with an error")
+        for line in bad:
+            typer.echo(f"  {line}")
+        if bad:
+            raise typer.Exit(1)
+
+    @bench_app.command("relate-headline")
+    def relate_headline_command(
+        root: Annotated[Path, typer.Argument(help="A scored set folder.")],
+    ) -> None:
+        """The arms side by side: questions correct, median input tokens, private items handed to the
+        model and dollars per 1,000 questions, with the accuracy winner named first."""
+        from .relate_costs import headline
+
+        try:
+            typer.echo(headline(root), nl=False)
+        except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))
+
+    @bench_app.command("relate-cost")
+    def relate_cost_command(
+        root: Annotated[Path, typer.Argument(help="A scored set folder.")],
+    ) -> None:
+        """Dollars per 1,000 questions for each arm of a finished set, at the published price."""
+        from .relate_costs import render_cost
+
+        try:
+            typer.echo(render_cost(root))
+        except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))

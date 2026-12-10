@@ -488,5 +488,5 @@ def _relate_summary(root: Path) -> None:
             f"  {arm}: items outside the role's region {away} (in {touched} of {len(these)} conversations)"
         )
     typer.echo(
-        "  bars: none are registered for the relate world yet (bench/relate-repo/PREREGISTRATION-DRAFT.md)"
+        "  bars: none are judged here; the relate world's rules are in bench/PREREGISTRATION-relate-repo.md"
     )
