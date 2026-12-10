@@ -6,7 +6,11 @@
   a commit sha or a doc path; the ``keys`` the agent passes count too), or an item's title or name
   written out in full (a quoted ticket title, a project's name). A busy item (a hub) that sits next to
   another anchor only says where that anchor lives ("the Help center ticket ..."), so it qualifies the
-  other anchor and is not an anchor itself, except in a count.
+  other anchor and is not an anchor itself, except in a count. The start of a hash key names its item
+  when it is the start of no other ("commit 4ff04f1db0"); a title written inside a longer key that names
+  an item ("Relate" in ``surfaces/relate-auth``) is part of that key; and a quoted value written beside
+  the asked kind, that a member of that kind holds in a field ('which "relate" releases'), is a value
+  the shapes filter that kind by, not a name.
 - **Link types** are those the question names by a word of the type's name (``walker.named_types``),
   plus the agent's ``types``; each type may be followed as many times as the question names it ("the
   ticket that blocks the ticket that blocks X" follows BLOCKS twice).
@@ -51,6 +55,7 @@ import the lifecycle package; the view is read through its own attributes.
 
 from __future__ import annotations
 
+import bisect
 import re
 import threading
 import weakref
@@ -80,6 +85,9 @@ SAME_KIND_STEPS = 3
 
 _KEYLIKE = re.compile(r"\w(?:[\w./:-]*\w)?")
 _KEY_MARK = re.compile(r"[\d./:_-]")
+_HEX = re.compile(r"[0-9a-f]+")
+HASH_MIN = 20  # a key of this many hex digits or more is a hash: a git sha (40), a content digest (64)
+PREFIX_MIN = 7  # the shortest start of a hash a question may write for it (git's own short form)
 _QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”')
 _WORD = re.compile(r"[A-Za-z]+")
 _COUNT = re.compile(r"\b(count|how many|number of)\b", re.I)
@@ -88,6 +96,35 @@ WHO = ("who", "whom", "whose")
 
 TIER_RANK = {"truth": 0, "verified": 1, "draft": 3}  # the rest (no tier) is 2: truth, verified, none, draft
 ALIAS_MIN = 2  # the shortest alias a question can write out (titles start at ``MIN_TITLE``)
+
+
+@dataclass(frozen=True)
+class Prefixes:
+    """A lexicon's hash keys (``HASH_MIN`` hex digits or more, lower case), sorted, so the start of one
+    a question writes ("commit 4ff04f1db0") finds its key by bisection, at the same cost in a region of
+    any size. Built once with the lexicon; a region with no hash keys has an empty one, which finds
+    nothing. That is what keeps world v2 as it was: its keys look like ``QRY-49`` and none is a
+    hash."""
+
+    keys: tuple[str, ...] = ()
+
+    @classmethod
+    def of(cls, keys: Iterable[str]) -> Prefixes:
+        return cls(
+            tuple(sorted({k.lower() for k in keys if len(k) >= HASH_MIN and _HEX.fullmatch(k.lower())}))
+        )
+
+    def unique(self, word: str) -> str | None:
+        """The one hash key ``word`` is the start of, or None: when ``word`` is shorter than
+        ``PREFIX_MIN``, is not all hex digits, is a whole key (the key as written names it already) or is
+        the start of several keys. A start that several hashes share names none of them, as in git: any
+        pick would be a guess, and the brief would then walk an item the question may not mean."""
+        w = word.lower()
+        if len(w) < PREFIX_MIN or not self.keys or not _HEX.fullmatch(w):
+            return None
+        k = bisect.bisect_left(self.keys, w)
+        starts = [key for key in self.keys[k : k + 2] if key.startswith(w)]
+        return starts[0] if len(starts) == 1 and starts[0] != w else None
 
 
 @dataclass
@@ -118,10 +155,14 @@ class Lexicon:
     names: dict[str, str] = field(init=False, repr=False, compare=False)  # id to its written name
     ghost_index: TitleIndex | None = field(init=False, repr=False, compare=False, default=None)
     alias_index: TitleIndex | None = field(init=False, repr=False, compare=False, default=None)
+    hashes: Prefixes = field(init=False, repr=False, compare=False)  # the hash keys, for a short start
+    ghost_hashes: Prefixes = field(init=False, repr=False, compare=False)  # the same, of outdated members
 
     def __post_init__(self) -> None:
         self.index = TitleIndex(self.titles)
         self.names = _names(self.gists)
+        self.hashes = Prefixes.of(self.keys)
+        self.ghost_hashes = Prefixes.of(self.ghost_keys)
         if self.ghost_titles:
             self.ghost_index = TitleIndex(self.ghost_titles)
         if self.alias_titles:
@@ -273,6 +314,9 @@ class Plan:
     count: bool
     values: list[str]  # quoted text that named no item: a field value to filter on
     guessed: bool = False  # the anchor came from search, not from the question's words
+    # The values among ``values`` the question writes beside the asked kind's label or one of its fields
+    # ('which "relate" releases', 'the "relate" line'): the items of that kind a brief lists must have them.
+    kind_values: list[str] = field(default_factory=list)
     ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     via: dict[str, str] = field(default_factory=dict)  # anchor id to how the question named it
     said: dict[str, str] = field(default_factory=dict)  # anchor id to the alias it was named by
@@ -363,7 +407,13 @@ def plan(
     types: Sequence[str] = (),
     search: Callable[[str], str | Hit | None] | None = None,
     life: LifeCtx | None = None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
+    field_names: Mapping[str, Sequence[str]] | None = None,
 ) -> Plan:
+    """What ``question`` asks of the region (see the module's docstring). ``fields`` reads the visible
+    fields of members and ``field_names`` gives the fields each label shows; with them, a quoted value
+    written beside the asked kind ("relate" in 'which "relate" releases') filters that kind
+    (``_kind_values``) instead of naming an item. Without them no quoted text is read that way."""
     from .walker import named_types
 
     unquoted = _QUOTED.sub(" ", question)
@@ -374,29 +424,22 @@ def plan(
         return all(b <= x or a >= y for x, y in taken)
 
     low = question.lower()
-    # Titles and names written out in full, longest first, at word boundaries.
+    keyed = _named_keys(question, lex)
+    # Titles and names written out in full, longest first, at word boundaries, unless inside a key.
     for title, title_ids, kind in _written(low, lex):
         start = 0
         while (i := low.find(title, start)) >= 0:
             j = i + len(title)
             start = j
             edge_ok = (i == 0 or not low[i - 1].isalnum()) and (j == len(low) or not low[j].isalnum())
-            if edge_ok and free(i, j):
+            if edge_ok and free(i, j) and not _inside_key(i, j, keyed):
                 taken.append((i, j))
                 found.append((i, title, title_ids, kind))
     # Key-like words outside what titles took.
-    for m in _KEYLIKE.finditer(question):
-        word = m.group(0).strip("./:-")
-        if not _KEY_MARK.search(word) or not free(m.start(), m.end()):
-            continue
-        ids = lex.keys.get(word) or lex.keys.get(word.lower())
-        kind = "key"
-        if not ids and lex.ghost_keys:
-            ids = lex.ghost_keys.get(word) or lex.ghost_keys.get(word.lower())
-            kind = "ghost"
-        if ids:
-            taken.append((m.start(), m.end()))
-            found.append((m.start(), word, ids, kind))
+    for a, b, word, ids, kind in keyed:
+        if free(a, b):
+            taken.append((a, b))
+            found.append((a, word, ids, kind))
     # A quoted name written a little differently (case, punctuation, spacing) still names its item.
     for m in _QUOTED.finditer(question):
         if not free(m.start(), m.end()):
@@ -424,34 +467,13 @@ def plan(
             elif lex.ghost_keys:
                 ids = lex.ghost_keys.get(k) or lex.ghost_keys.get(k.lower()) or []
                 kind = "ghost"
+        if not ids and (short := _by_prefix(k, lex)) is not None:
+            ids, kind = short
         if ids and not any(ids == f[2] for f in found):
             pos += 1
             found.append((pos, k, ids, kind))
     found.sort(key=lambda f: f[0])
-
-    picked: list[str] = []
-    ambiguous: list[tuple[list[str], str, str]] = []
-    via: dict[str, str] = {}
-    said: dict[str, str] = {}
-    redirects: list[tuple[str, str | None]] = []
-    for _, text, ids, kind in found:
-        if kind == "ghost":
-            ids = _successors(ids, lex, g, life, redirects)
-            kind = "redirect"
-            if not ids:
-                continue
-        if len(ids) == 1:
-            if ids[0] not in picked:
-                picked.append(ids[0])
-                via[ids[0]] = _how(lex, text, ids[0], kind, said)
-        else:
-            ambiguous.append((ids, text, kind))
-    for ids, text, kind in ambiguous:  # a name several items share: keep those next to another anchor
-        near = [i for i in ids if any(_adjacent(g, i, a) for a in picked)]
-        choice = near or ids
-        if choice[0] not in picked:
-            picked.append(choice[0])
-            via[choice[0]] = _how(lex, text, choice[0], kind, said)
+    picked, via, said, redirects = _pick(found, lex, g, life)
 
     # Words inside an item's name ("Exports and reports") say nothing about links or kinds.
     plain = question
@@ -459,13 +481,7 @@ def plan(
         plain = plain[:i] + " " + plain[j:]
     unquoted = _QUOTED.sub(" ", plain)
     count = bool(_COUNT.search(unquoted))
-    qualifiers: list[str] = []
-    if not count and len(picked) > 1:
-        for a in list(picked):
-            ia = g.local(a)
-            if ia is not None and g.hub[ia] and any(_adjacent(g, a, b) for b in picked if b != a):
-                qualifiers.append(a)
-        picked = [a for a in picked if a not in qualifiers] or picked
+    qualifiers, picked = _qualify(picked, g, count)
 
     named = list(named_types(unquoted, schema_types))
     for t in types:
@@ -492,11 +508,19 @@ def plan(
             kinds = [label]
             break
 
+    described = _kind_values(question, found, kinds, g, fields, field_names)
+    if described:  # those quotes describe the asked kind and name no anchor: pick again without them
+        found = [f for f in found if not any(a <= f[0] < b for a, b, _ in described)]
+        picked, via, said, redirects = _pick(found, lex, g, life)
+        qualifiers, picked = _qualify(picked, g, count)
+    kind_values = list(dict.fromkeys(text for _, _, text in described))
+
     values = []
     for m in _QUOTED.finditer(question):
         text = (m.group(1) or m.group(2) or "").strip()
         if text and text.lower() not in lex.titles and free(m.start(), m.end()):
             values.append(text)
+    values += [v for v in kind_values if v not in values]
 
     pin = _pin(question, picked, lex, g, life) if life is not None and life.pins else None
     guessed = False
@@ -523,11 +547,198 @@ def plan(
         count,
         values,
         guessed,
+        kind_values=kind_values,
         via=via,
         said=said,
         redirects=redirects,
         pin=pin,
     )
+
+
+# Anchors -----------------------------------------------------------------------------------------------
+
+
+def _by_prefix(word: str, lex: Lexicon) -> tuple[list[str], str] | None:
+    """The items a short hash names ("4ff04f1db0" for a commit whose key is its whole sha), and how
+    (``key``, or ``ghost`` for an outdated member's): the one hash key of the region it starts, else the one
+    outdated one. Only hash keys are read (``Prefixes``), so nothing changes in a region that has none."""
+    full = lex.hashes.unique(word)
+    if full is not None:
+        return lex.keys[full], "key"
+    full = lex.ghost_hashes.unique(word)
+    if full is not None:
+        return lex.ghost_keys[full], "ghost"
+    return None
+
+
+def _key_ids(word: str, lex: Lexicon) -> tuple[list[str], str] | None:
+    """The items a key-like word of a question names, and how: a word with a key's mark (a digit or one of
+    ``./:_-``) names the key it is, as written or in lower case, else an outdated member's key (``ghost``);
+    a word that names no key that way may be the start of one hash key (``_by_prefix``). None if neither."""
+    if _KEY_MARK.search(word):
+        ids = lex.keys.get(word) or lex.keys.get(word.lower())
+        if ids:
+            return ids, "key"
+        if lex.ghost_keys:
+            ids = lex.ghost_keys.get(word) or lex.ghost_keys.get(word.lower())
+            if ids:
+                return ids, "ghost"
+    return _by_prefix(word, lex)
+
+
+def _named_keys(question: str, lex: Lexicon) -> list[tuple[int, int, str, list[str], str]]:
+    """Each key-like word of ``question`` that names an item, as ``(start, end, word, ids, kind)``, in the
+    order written."""
+    out = []
+    for m in _KEYLIKE.finditer(question):
+        word = m.group(0).strip("./:-")
+        hit = _key_ids(word, lex)
+        if hit is not None:
+            out.append((m.start(), m.end(), word, *hit))
+    return out
+
+
+def _inside_key(i: int, j: int, keyed: Sequence[tuple[int, int, str, list[str], str]]) -> bool:
+    """Whether the span ``i:j`` lies inside a longer key-like word that names an item: a title there
+    ("Relate" in ``surfaces/relate-auth``, where ``-`` and ``/`` are word edges) is part of the key, which
+    names the item the question means. A title that holds a whole key, or is the whole word, still wins.
+    Only a key that names an item can take a title's place, so a region whose titles are never written
+    inside its keys (world v2: ``QRY-49`` holds no title) reads its questions as before."""
+    return any(a <= i and j <= b and j - i < b - a for a, b, *_ in keyed)
+
+
+def _pick(
+    found: Sequence[tuple[int, str, list[str], str]], lex: Lexicon, g: RegionGraph, life: LifeCtx | None
+) -> tuple[list[str], dict[str, str], dict[str, str], list[tuple[str, str | None]]]:
+    """The anchors ``found`` names, in the order written, with how each was named, the aliases among them
+    and the redirects of the outdated ones. A name several items share keeps the one next to another anchor,
+    else its first."""
+    picked: list[str] = []
+    ambiguous: list[tuple[list[str], str, str]] = []
+    via: dict[str, str] = {}
+    said: dict[str, str] = {}
+    redirects: list[tuple[str, str | None]] = []
+    for _, text, ids, kind in found:
+        if kind == "ghost":
+            ids = _successors(ids, lex, g, life, redirects)
+            kind = "redirect"
+            if not ids:
+                continue
+        if len(ids) == 1:
+            if ids[0] not in picked:
+                picked.append(ids[0])
+                via[ids[0]] = _how(lex, text, ids[0], kind, said)
+        else:
+            ambiguous.append((ids, text, kind))
+    for ids, text, kind in ambiguous:  # a name several items share: keep those next to another anchor
+        near = [i for i in ids if any(_adjacent(g, i, a) for a in picked)]
+        choice = near or ids
+        if choice[0] not in picked:
+            picked.append(choice[0])
+            via[choice[0]] = _how(lex, text, choice[0], kind, said)
+    return picked, via, said, redirects
+
+
+def _qualify(picked: list[str], g: RegionGraph, count: bool) -> tuple[list[str], list[str]]:
+    """``picked`` split into qualifiers and anchors: outside a count, a busy item (a hub) next to another
+    anchor only says where that anchor lives, so it qualifies it and is not an anchor itself."""
+    qualifiers: list[str] = []
+    if not count and len(picked) > 1:
+        for a in list(picked):
+            ia = g.local(a)
+            if ia is not None and g.hub[ia] and any(_adjacent(g, a, b) for b in picked if b != a):
+                qualifiers.append(a)
+        picked = [a for a in picked if a not in qualifiers] or picked
+    return qualifiers, picked
+
+
+# A quoted value of the asked kind ----------------------------------------------------------------------
+
+_BEFORE = re.compile(r"(?:([A-Za-z]+)\s+)?([A-Za-z]+)\s*$")  # the one or two words right before a quote
+_AFTER = re.compile(r"\s*([A-Za-z]+)(?:\s+([A-Za-z]+))?")  # the one or two words right after it
+
+
+def _beside(question: str, a: int, b: int) -> list[str]:
+    """The words written right beside the quote at ``a:b``, as the phrases a label or a field name could
+    be: the word before it and the two before it run together, the same after it ("pull requests" is
+    ``pullrequests``), lower case."""
+    out: list[str] = []
+    if (before := _BEFORE.search(question, 0, a)) is not None:
+        far, near = before.groups()
+        out += [near.lower(), (far + near).lower()] if far else [near.lower()]
+    if (after := _AFTER.match(question, b)) is not None:
+        near, far = after.groups()
+        out += [near.lower(), (near + far).lower()] if far else [near.lower()]
+    return out
+
+
+def _says(phrase: str, name: str) -> bool:
+    """Whether ``phrase`` (a word or two run together) is ``name`` (a label or a field name, any case,
+    ``_`` between its words) written as a person writes it, plural or not."""
+    want = name.replace("_", "").lower()
+    return phrase == want or stem(phrase) == stem(want) or (want == "person" and phrase == "people")
+
+
+def _kind_values(
+    question: str,
+    found: Sequence[tuple[int, str, list[str], str]],
+    kinds: Sequence[str],
+    g: RegionGraph,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None,
+    field_names: Mapping[str, Sequence[str]] | None,
+) -> list[tuple[int, int, str]]:
+    """The quotes of ``question`` that describe the asked kind rather than name an item, as ``(start, end,
+    text)``: 'which "relate" releases', 'the "relate" line'. A quote does when
+
+    * it names no item of the asked kind (a title of another kind may share its words: the README's title
+      "Relate" is not the release line "relate"), and nothing it names runs past it;
+    * a word or two right beside it are the asked kind's label, or a field of that kind (``field_names``);
+    * a member of that kind the brief walks has the text as a field value (that field's, if a field was
+      written), read through ``fields``: the visible fields of members only, so a value is never found
+      on an item the asker may not see.
+
+    The fields are read only for a quote beside the asked kind, once per question. World v2's questions
+    have none that a member's field holds, so its briefs are unchanged (``freeze_brief_digests.py``)."""
+    if not kinds or fields is None:
+        return []
+    asked = frozenset(kinds)
+    names = field_names or {}
+    members: list[str] | None = None
+    props: dict[str, dict[str, object]] = {}
+    out: list[tuple[int, int, str]] = []
+    for m in _QUOTED.finditer(question):
+        text = " ".join((m.group(1) or m.group(2) or "").split())
+        a, b = m.start(), m.end()
+        inside = [f for f in found if a <= f[0] < b]
+        if not text or any(f[0] + len(f[1]) > b for f in inside):
+            continue
+        if any(i.partition(":")[0] in asked for f in inside for i in f[2]):
+            continue
+        phrases = _beside(question, a, b)
+        by_label = any(_says(p, k) for p in phrases for k in asked)
+        named = {f for k in asked for f in names.get(k, ()) if any(_says(p, f) for p in phrases)}
+        if not by_label and not named:
+            continue
+        if members is None:
+            members = [i for n, i in enumerate(g.ids) if g.labels[n] in asked and g.local(i) is not None]
+            props = fields(members) if members else {}
+        if any(_holds(row, text, None if by_label else named) for row in props.values()):
+            out.append((a, b, text))
+    return out
+
+
+def _holds(row: Mapping[str, object], text: str, only: Iterable[str] | None = None) -> bool:
+    """Whether a member's fields (``only`` those, when given) hold ``text`` as a whole value, or as one
+    whole entry of a list value, in any case and spacing."""
+    want = " ".join(text.split()).lower()
+    keep = None if only is None else set(only)
+    for k, v in row.items():
+        if keep is not None and k not in keep:
+            continue
+        for x in v if isinstance(v, (list, tuple)) else (v,):
+            if " ".join(str(x).split()).lower() == want:
+                return True
+    return False
 
 
 def _how(lex: Lexicon, text: str, node_id: str, kind: str, said: dict[str, str]) -> str:
@@ -644,7 +855,7 @@ def build(
     if p.count:
         shape = _count(p, g, anchors, types, fields, out)
     elif len(anchors) == 1:
-        shape = _one(p, g, anchors[0], types, out)
+        shape = _one(p, g, anchors[0], types, out, fields)
     elif len(anchors) == 2:
         shape = _two(g, anchors[0], anchors[1], types, out)
     else:
@@ -713,7 +924,7 @@ def _build_life(
         if p.count:
             shape = _count(p, g, anchors, types, fields, out)
         elif len(anchors) == 1:
-            shape = _one(p, g, anchors[0], types, out)
+            shape = _one(p, g, anchors[0], types, out, fields)
         elif len(anchors) == 2:
             shape = _two(g, anchors[0], anchors[1], types, out)
         else:
@@ -1021,7 +1232,14 @@ def _shortcut_text(out: _Out, g: RegionGraph, parts: list[str], a: str, b: str, 
         out.shortcuts.append(use)
 
 
-def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out: _Out) -> str:
+def _one(
+    p: Plan,
+    g: RegionGraph,
+    anchor: str,
+    types: frozenset[str] | None,
+    out: _Out,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
+) -> str:
     s = g.index[anchor]
     gists = out.gists
     depth = min(MAX_DEPTH, sum(p.mentions.values())) if types else 1
@@ -1036,7 +1254,7 @@ def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out
                 g, s, types, max(1, depth), uses=uses, last_labels=kinds | _deck_labels(g, deck)
             )
             hit = [x for x in more if _is_kind(g, x[0][-1], kinds, deck)]
-        paths = hit
+        paths = _with_values(p, g, hit, fields, out)
     # A chain that is the start of a longer one shown says nothing more, so it is dropped.
     kept: list[tuple[list[int], list[Entry]]] = []
     for x in sorted(paths, key=lambda x: (-len(x[1]), [_key(g, n) for n in x[0]])):
@@ -1072,6 +1290,42 @@ def _one(p: Plan, g: RegionGraph, anchor: str, types: frozenset[str] | None, out
     if kinds and not _is_kind(g, s, kinds, deck):
         _same_kind(g, [n for n in ends if _is_kind(g, n, kinds, deck)], kinds, types, out, deck)
     return "typed"
+
+
+def _with_values(
+    p: Plan,
+    g: RegionGraph,
+    paths: list[tuple[list[int], list[Entry]]],
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None,
+    out: _Out,
+) -> list[tuple[list[int], list[Entry]]]:
+    """Of ``paths``, which all end on the asked kind, those whose end holds each of the plan's kind values
+    ('which "relate" releases': a release whose ``line`` is "relate"), with a line that says how many ends
+    were left out. A value no end holds filters nothing, and a line says so, so "none of them" can be
+    read off the brief. Only the ends' visible fields are read, and only when the question wrote such a
+    value, so a plan without one keeps every path and adds no line."""
+    if not p.kind_values or not paths or fields is None:
+        return paths
+    ends = sorted({g.ids[x[0][-1]] for x in paths}, key=_id_key)
+    props = fields(ends)
+    kind = "/".join(sorted(p.kinds))
+    keep = set(ends)
+    used: list[str] = []
+    for v in p.kind_values:
+        hits = {i for i in keep if _holds(props.get(i, {}), v)}
+        if hits:
+            keep, used = hits, [*used, v]
+        else:
+            out.lines.append(f'None of the {kind} items linked here has "{v}".')
+    if len(keep) == len(ends):
+        return paths
+    said = " and ".join(f'"{v}"' for v in used)
+    n = len(ends) - len(keep)
+    verb = "is" if n == 1 else "are"
+    out.lines.append(
+        f"Only the {kind} items with {said} are listed; {counted(n, 'other')} linked here {verb} not."
+    )
+    return [x for x in paths if g.ids[x[0][-1]] in keep]
 
 
 def _rank(out: _Out, g: RegionGraph, n: int) -> int:
@@ -1291,7 +1545,9 @@ def _id_key(node_id: str) -> tuple[int, str]:
 class Briefer:
     """A region's graph and lexicon, built once, and the briefs asked of them.
 
-    ``life`` is set by ``for_view`` alone: a Briefer built any other way never looks at a lifecycle view."""
+    ``life`` is set by ``for_view`` alone: a Briefer built any other way never looks at a lifecycle view.
+    ``field_names`` are the fields the scope shows of each label, so a question can name one beside a
+    quoted value ('the "relate" line'); without them only a label word beside a quote is read that way."""
 
     graph: RegionGraph
     lex: Lexicon
@@ -1300,6 +1556,7 @@ class Briefer:
     labels: tuple[str, ...]
     ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     life: LifeCtx | None = None
+    field_names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # each label's visible fields
 
     @classmethod
     def for_view(
@@ -1312,6 +1569,7 @@ class Briefer:
         allowed_types: Sequence[str],
         labels: Sequence[str],
         ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] | None = None,
+        field_names: Mapping[str, Sequence[str]] | None = None,
         history: bool = False,
         date_format: str = "Nov 3",
         skipped_line: bool = True,
@@ -1324,7 +1582,8 @@ class Briefer:
 
         The graph is the plain one cut to the members the view keeps (live and in the lens), then given the
         owner's shortcuts; in history mode it is the one with the outdated half of the mask lifted (the
-        lens kept, no shortcut). ``titles`` are the members' titles. Both graphs are built once per
+        lens kept, no shortcut). ``titles`` are the members' titles, ``field_names`` each label's visible
+        fields (as in ``Briefer``). Both graphs are built once per
         region and view digest and kept (``view_graphs``), so a second walker on the same region pays
         nothing. ``same_as`` pairs that are both kept are folded into one item first."""
         merged = merge_pairs(view, plain)
@@ -1360,6 +1619,7 @@ class Briefer:
             labels=tuple(labels),
             ends=dict(ends or {}),
             life=ctx,
+            field_names={k: tuple(v) for k, v in (field_names or {}).items()},
         )
 
     def brief(
@@ -1386,6 +1646,8 @@ class Briefer:
             types=types,
             search=search,
             life=self.life,
+            fields=fields,
+            field_names=self.field_names,
         )
         p.ends = self.ends
         return build(p, self.graph, self.lex, fields=fields, budget=budget, life=self.life, announce=announce)

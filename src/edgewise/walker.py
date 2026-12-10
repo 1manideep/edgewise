@@ -1904,6 +1904,7 @@ class Edgewise:
                 t: (frozenset(spec.from_), frozenset(spec.to))
                 for t, spec in self.store.schema.relationships.items()
             },
+            field_names=self._field_names(),
             history=history,
             date_format=self._date_format,
             skipped_line=self._skipped_line,
@@ -1912,6 +1913,15 @@ class Edgewise:
             max_fanout=s.get_int("shortcuts.max_fanout"),
             max_steps=s.get_int("shortcuts.max_steps"),
         )
+
+    def _field_names(self) -> dict[str, tuple[str, ...]]:
+        """The fields the scope shows of each label it lets the brief name, for a question that names one
+        beside a quoted value ('the "relate" line')."""
+        return {
+            label: self.scope.visible_props(label)
+            for label in self.store.schema.labels
+            if label in self.scope.labels
+        }
 
     def _region_graph(self) -> connect.RegionGraph:
         """The region's plain graph and its members' titles, read once per set of members."""
@@ -1937,6 +1947,7 @@ class Edgewise:
                 t: (frozenset(spec.from_), frozenset(spec.to))
                 for t, spec in self.store.schema.relationships.items()
             },
+            field_names=self._field_names(),
         )
 
     def region_links(self) -> list[tuple[str, str, str]]:

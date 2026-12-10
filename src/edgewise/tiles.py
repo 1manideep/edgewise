@@ -1516,7 +1516,13 @@ class TiledBriefs:
             allowed_types=m.allowed_types,
             labels=m.label_order,
             ends=m.ends,
+            field_names=self.field_names(),
         )
+
+    def field_names(self) -> dict[str, tuple[str, ...]]:
+        """The fields the scope shows of each label the set holds, as the walker gives its Briefer, so a
+        question that names one beside a quoted value ('the "relate" line') reads the same here."""
+        return {label: tuple(self.scope.visible_props(label)) for label in self.m.label_order}
 
     def refresh(self, view: LifeView | None, fenced: Collection[str] | None = None) -> None:
         """Serve under a newer ``view`` (the log's head moved, an expiry passed) and ``fenced``, without

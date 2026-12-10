@@ -1680,6 +1680,7 @@ def make_briefer(tb: tiles.TiledBriefs, life: TileLife, options: LifeOptions) ->
         labels=m.label_order,
         ends=m.ends,
         life=ctx,
+        field_names=tb.field_names(),
     )
 
 
