@@ -64,7 +64,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-from . import brief_chain, brief_kinds, brief_rank, connect, shortcuts
+from . import brief_args, brief_chain, brief_kinds, brief_rank, connect, shortcuts
 from .agent_text import normalize
 from .connect import Chain, Entry, RegionGraph, ShortcutEntry
 from .render import count as counted
@@ -406,6 +406,7 @@ def plan(
     labels: Sequence[str],
     keys: Sequence[str] = (),
     types: Sequence[str] = (),
+    asked_kinds: Sequence[str] = (),
     search: Callable[[str], str | Hit | None] | None = None,
     life: LifeCtx | None = None,
     fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
@@ -414,7 +415,10 @@ def plan(
     """What ``question`` asks of the region (see the module's docstring). ``fields`` reads the visible
     fields of members and ``field_names`` gives the fields each label shows; with them, a quoted value
     written beside the asked kind ("relate" in 'which "relate" releases') filters that kind
-    (``_kind_values``) instead of naming an item. Without them no quoted text is read that way."""
+    (``_kind_values``) instead of naming an item. Without them no quoted text is read that way.
+
+    ``asked_kinds`` are labels the agent named where it meant the asked kind (a label passed as a link type,
+    ``brief_args``): they are the asked kind when the question's own words name none."""
     from .walker import named_types
 
     unquoted = _QUOTED.sub(" ", question)
@@ -498,6 +502,11 @@ def plan(
     toks = brief_kinds.tokens(question, taken)
     phrases = brief_kinds.phrases(toks, labels)
     kinds = brief_kinds.asked(phrases)
+    if not kinds and asked_kinds:
+        # Gate (world v2 stays as it was): ``asked_kinds`` come only from a call whose ``types`` held a
+        # label's name, which the walker refused before (``brief_args``), and they act only when the
+        # question's own words name no kind.
+        kinds = [k for k in dict.fromkeys(asked_kinds) if k in labels]
 
     described = _kind_values(question, found, kinds, g, fields, field_names)
     if described:  # those quotes describe the asked kind and name no anchor: pick again without them
@@ -1725,6 +1734,7 @@ class Briefer:
     ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     life: LifeCtx | None = None
     field_names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # each label's visible fields
+    _names: tuple[tuple[str, ...], tuple[str, ...]] | None = field(default=None, init=False, repr=False)
 
     @classmethod
     def for_view(
@@ -1796,13 +1806,26 @@ class Briefer:
         *,
         keys: Sequence[str] = (),
         types: Sequence[str] = (),
+        asked_kinds: Sequence[str] = (),
         fields: Callable[[list[str]], dict[str, dict[str, object]]],
         search: Callable[[str], str | Hit | None] | None = None,
         budget: int = BUDGET_CHARS,
         announce: bool = False,
+        told: brief_args.Reading | None = None,
     ) -> Brief:
         """The brief for ``question``. ``announce`` leads it with the lens line, for the first result of a
-        question under a lens (spec 10.3); it does nothing without a view or a lens."""
+        question under a lens (spec 10.3); it does nothing without a view or a lens. ``asked_kinds`` are
+        labels the agent meant as the asked kind (``plan``). ``told`` is how the walker read the call's
+        arguments (``brief_args.read``): its guesses at link types are resolved against this region's own
+        names (``brief_args.resolve``), and when something was left out the brief ends with the one line
+        that says so and lists those names, the evidence cut to leave that line room in ``budget``."""
+        if told is not None and told.guesses:  # only a call the walker refused before has guesses
+            told = brief_args.resolve(told, *self.region_names())
+            types = sorted({*types, *told.types})
+            asked_kinds = [*asked_kinds, *told.kinds]
+        note = brief_args.note(told, *self.region_names()) if told is not None and told.told else ""
+        if note:
+            budget = max(0, budget - len(note) - 1)
         p = plan(
             question,
             self.lex,
@@ -1812,13 +1835,31 @@ class Briefer:
             labels=self.labels,
             keys=keys,
             types=types,
+            asked_kinds=asked_kinds,
             search=search,
             life=self.life,
             fields=fields,
             field_names=self.field_names,
         )
         p.ends = self.ends
-        return build(p, self.graph, self.lex, fields=fields, budget=budget, life=self.life, announce=announce)
+        b = build(p, self.graph, self.lex, fields=fields, budget=budget, life=self.life, announce=announce)
+        if note:
+            b.text = f"{b.text}\n{note}" if b.text else note
+        return b
+
+    def region_names(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The link types and the labels of this region, sorted: the types of the links between its
+        members that the scope allows, and the labels its members carry that the scope shows. These are
+        the only names a brief lists when it tells an agent what it may pass (``brief_args.note``); a type
+        or label that only items outside the region carry is never among them. Read once."""
+        if self._names is None:
+            g = self.graph
+            allowed, shown = frozenset(self.allowed_types), frozenset(self.labels)
+            # Row by row, as a tile set's graph reads its rows (each from its tile); read once per Briefer.
+            types = {e.type for u in range(len(g.ids)) for e in g.adj[u] if e.type in allowed}
+            labels = {label for label in g.labels if label in shown}
+            self._names = (tuple(sorted(types)), tuple(sorted(labels)))
+        return self._names
 
 
 # The region's graphs under a view -------------------------------------------------------------------------

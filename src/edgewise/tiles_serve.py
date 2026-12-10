@@ -61,7 +61,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import brief as briefing
-from . import membership, tiles
+from . import brief_args, membership, tiles
 from .grants import BRIEF_TOOL, Grant, Home
 from .settings import Settings
 from .walker import Edgewise, EdgewiseUnavailable
@@ -349,10 +349,18 @@ class Tiles:
         types: Sequence[str],
         history: bool,
         announce: bool,
+        told: brief_args.Reading | None = None,
     ) -> briefing.Brief:
         server = self.check(ew)
         try:
-            b, self.last = server.brief(question, keys=keys, types=types, history=history, announce=announce)
+            b, self.last = server.brief(
+                question,
+                keys=keys,
+                types=types,
+                history=history,
+                announce=announce,
+                told=told,
+            )
         except tiles.TileError as e:  # the set's own look (a withdrawal between two looks, history)
             self._applied = None
             raise self._refuse(_life_why(str(e))) from None
@@ -406,11 +414,20 @@ class _Engine:
         fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
         search: Callable[[str], str | briefing.Hit | None] | None = None,
         announce: bool = False,
+        told: brief_args.Reading | None = None,
         **_: Any,
     ) -> briefing.Brief:
         t = self.ew.tiles
         assert t is not None
-        return t.brief(self.ew, question, keys=keys, types=types, history=self.history, announce=announce)
+        return t.brief(
+            self.ew,
+            question,
+            keys=keys,
+            types=types,
+            history=self.history,
+            announce=announce,
+            told=told,
+        )
 
 
 class TiledEdgewise(Edgewise):
