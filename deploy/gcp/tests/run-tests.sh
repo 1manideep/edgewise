@@ -1226,7 +1226,7 @@ check "uptime test with no alert: fails, says so, and still removes its check" b
 "$GCP/ops.sh" uptime status >"$WORK/up-st.out" 2>&1 || true
 check "uptime status lists the checks, the policy, the channel and open alerts" bash -c "grep -q 'uptime list-configs' '$U/calls.log' && grep -q 'policies list' '$U/calls.log' && grep -q 'alerts list' '$U/calls.log'"
 "$GCP/ops.sh" uptime clear >"$WORK/up-clr.out" 2>&1 || cat "$WORK/up-clr.out"
-check "uptime clear: the policy, both checks and the channel are gone" bash -c "[[ ! -s '$U/mon-policies' && ! -s '$U/mon-checks' && ! -s '$U/mon-channels' ]]"
+check "uptime clear: the policy, every check and the channel are gone" bash -c "[[ ! -s '$U/mon-policies' && ! -s '$U/mon-checks' && ! -s '$U/mon-channels' ]]"
 export FAKE_STATE="$WORK/state"
 
 echo "== after a release: the live service from the outside"
