@@ -1,0 +1,810 @@
+{
+  "installer": "readme",
+  "uv_python": null,
+  "ref": "<ref>",
+  "commit": "8474543b608ec1219c45117dd3eef983e338a088",
+  "home": "new (cold)",
+  "venv_python": "Python 3.13.5",
+  "machine": "x86_64, Linux 6.12.118+deb13-cloud-amd64, 16 cores",
+  "load_at_end": "23.71, 23.53, 19.80",
+  "total_seconds_to_first_mcp_answer": 97.5,
+  "phases": [
+    {
+      "phase": "git clone",
+      "command": "/usr/bin/git clone --quiet --branch <ref> file://<repository> <work>/readme-3.13-again/edgewise",
+      "seconds": 2.6,
+      "load_before": "20.89, 21.80, 18.72"
+    },
+    {
+      "phase": "uv venv --python 3.13 && source .venv/bin/activate",
+      "command": "/bin/bash -c set -e\nif [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi\nuv venv --python 3.13 && source .venv/bin/activate",
+      "seconds": 0.1,
+      "load_before": "19.86, 21.57, 18.66"
+    },
+    {
+      "phase": "uv pip install -e .",
+      "command": "/bin/bash -c set -e\nif [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi\nuv pip install -e .",
+      "seconds": 4.1,
+      "load_before": "19.86, 21.57, 18.66"
+    },
+    {
+      "phase": "demo: first run, until the UI answers",
+      "command": "/bin/bash -c if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi\nexec edgewise demo \"$@\" bash",
+      "seconds": 81.6,
+      "load_before": "19.79, 21.53, 18.66"
+    },
+    {
+      "phase": "demo: first run, until both MCP links answered",
+      "seconds": 90.7,
+      "probe": {
+        "scoped": {
+          "tools": [
+            "answer",
+            "find",
+            "path",
+            "walk",
+            "why"
+          ],
+          "blocked_by": [
+            "QRY-112",
+            "TLY-7"
+          ],
+          "seconds": 4.11
+        },
+        "open": {
+          "tools": [
+            "answer",
+            "find",
+            "path",
+            "walk",
+            "why"
+          ],
+          "blocked_by": [
+            "LDR-13",
+            "QRY-112",
+            "TLY-7"
+          ],
+          "seconds": 3.54
+        }
+      }
+    },
+    {
+      "phase": "demo: second run, until the UI answers",
+      "command": "/bin/bash -c if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi\nexec edgewise demo \"$@\" bash",
+      "seconds": 9.7,
+      "load_before": "26.82, 24.03, 19.86"
+    },
+    {
+      "phase": "demo: second run, until both MCP links answered",
+      "seconds": 20.0,
+      "probe": {
+        "scoped": {
+          "tools": [
+            "answer",
+            "find",
+            "path",
+            "walk",
+            "why"
+          ],
+          "blocked_by": [
+            "QRY-112",
+            "TLY-7"
+          ],
+          "seconds": 5.26
+        },
+        "open": {
+          "tools": [
+            "answer",
+            "find",
+            "path",
+            "walk",
+            "why"
+          ],
+          "blocked_by": [
+            "LDR-13",
+            "QRY-112",
+            "TLY-7"
+          ],
+          "seconds": 3.79
+        }
+      }
+    }
+  ],
+  "console": [
+    {
+      "t": 0.07,
+      "phase": "uv venv --python 3.13 && source .venv/bin/activate",
+      "line": "Using CPython 3.13.5 interpreter at: /usr/bin/python3.13"
+    },
+    {
+      "t": 0.07,
+      "phase": "uv venv --python 3.13 && source .venv/bin/activate",
+      "line": "Creating virtual environment at: .venv"
+    },
+    {
+      "t": 0.07,
+      "phase": "uv venv --python 3.13 && source .venv/bin/activate",
+      "line": "Activate with: source .venv/bin/activate"
+    },
+    {
+      "t": 0.62,
+      "phase": "uv pip install -e .",
+      "line": "Resolved 62 packages in 546ms"
+    },
+    {
+      "t": 0.67,
+      "phase": "uv pip install -e .",
+      "line": "   Building edgewise @ file://<work>/readme-3.13-again/edgewise"
+    },
+    {
+      "t": 0.68,
+      "phase": "uv pip install -e .",
+      "line": "Downloading onnxruntime (26.5MiB)"
+    },
+    {
+      "t": 0.7,
+      "phase": "uv pip install -e .",
+      "line": "Downloading pydantic-core (2.2MiB)"
+    },
+    {
+      "t": 0.7,
+      "phase": "uv pip install -e .",
+      "line": "Downloading pillow (6.8MiB)"
+    },
+    {
+      "t": 0.71,
+      "phase": "uv pip install -e .",
+      "line": "Downloading hf-xet (4.2MiB)"
+    },
+    {
+      "t": 0.71,
+      "phase": "uv pip install -e .",
+      "line": "Downloading tokenizers (3.2MiB)"
+    },
+    {
+      "t": 0.71,
+      "phase": "uv pip install -e .",
+      "line": "Downloading pygments (1.2MiB)"
+    },
+    {
+      "t": 0.71,
+      "phase": "uv pip install -e .",
+      "line": "Downloading numpy (15.0MiB)"
+    },
+    {
+      "t": 0.72,
+      "phase": "uv pip install -e .",
+      "line": "Downloading relate-db (10.5MiB)"
+    },
+    {
+      "t": 0.72,
+      "phase": "uv pip install -e .",
+      "line": "Downloading cryptography (4.7MiB)"
+    },
+    {
+      "t": 0.9,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded pygments"
+    },
+    {
+      "t": 0.96,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded pydantic-core"
+    },
+    {
+      "t": 1.03,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded tokenizers"
+    },
+    {
+      "t": 1.08,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded hf-xet"
+    },
+    {
+      "t": 1.14,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded cryptography"
+    },
+    {
+      "t": 1.2,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded pillow"
+    },
+    {
+      "t": 1.27,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded relate-db"
+    },
+    {
+      "t": 1.33,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded numpy"
+    },
+    {
+      "t": 1.48,
+      "phase": "uv pip install -e .",
+      "line": " Downloaded onnxruntime"
+    },
+    {
+      "t": 3.8,
+      "phase": "uv pip install -e .",
+      "line": "      Built edgewise @ file://<work>/readme-3.13-again/edgewise"
+    },
+    {
+      "t": 3.97,
+      "phase": "uv pip install -e .",
+      "line": "Prepared 62 packages in 3.35s"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": "Installed 62 packages in 60ms"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + annotated-doc==0.0.7"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + annotated-types==0.8.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + anyio==4.16.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + attrs==26.1.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + certifi==2026.11.20"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + cffi==2.1.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + charset-normalizer==3.5.3"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + click==8.5.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + cryptography==51.0.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + edgewise==0.1.0.dev0 (from file://<work>/readme-3.13-again/edgewise)"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + fastembed==0.9.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + filelock==4.4.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + flatbuffers==25.12.19"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + fsspec==2026.9.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + h11==0.16.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + hf-xet==1.8.2"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + httpcore==1.0.9"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + httpcore2==2.18.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + httpx==0.29.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + httpx2==2.18.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + huggingface-hub==1.33.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + idna==3.21"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + jsonschema==4.26.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + jsonschema-specifications==2025.9.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + loguru==0.7.3"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + markdown-it-py==4.3.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + mcp==2.3.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + mcp-types==2.3.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + mdurl==0.1.2"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + mmh3==5.3.2"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + numpy==2.5.5"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + onnxruntime==1.32.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + opentelemetry-api==1.46.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + packaging==26.4"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pillow==13.0.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + protobuf==7.37.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + py-rust-stemmers==0.1.8"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pycparser==3.12"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pydantic==2.14.4"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pydantic-core==2.50.5"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pygments==2.21.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pyjwt==2.15.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + python-multipart==0.0.34"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + pyyaml==6.0.4"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + ratchet-authz-core==0.1.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + referencing==0.37.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + relate-db==1.5.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + requests==2.34.2"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + rich==15.0.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + rpds-py==2026.9.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + shellingham==1.5.4"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + sse-starlette==3.7.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + starlette==1.10.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + tokenizers==0.23.3"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + tqdm==4.70.1"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + truststore==0.10.5"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + typer==0.29.3"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + typing-extensions==4.16.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + typing-inspection==0.4.5"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + urllib3==2.8.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + uvicorn==0.56.0"
+    },
+    {
+      "t": 4.04,
+      "phase": "uv pip install -e .",
+      "line": " + websockets==17.4"
+    },
+    {
+      "t": 1.83,
+      "phase": "demo, first run",
+      "line": "Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into ~/.cache/edgewise/fastembed. This happens once; later runs use the copy on disk."
+    },
+    {
+      "t": 3.82,
+      "phase": "demo, first run",
+      "line": ""
+    },
+    {
+      "t": 3.94,
+      "phase": "demo, first run",
+      "line": "Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]"
+    },
+    {
+      "t": 5.37,
+      "phase": "demo, first run",
+      "line": "Fetching 5 files:  20%|\u2588\u2588        | 1/5 [00:00<00:00,  8.41it/s]"
+    },
+    {
+      "t": 5.38,
+      "phase": "demo, first run",
+      "line": "Fetching 5 files: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:01<00:00,  3.11it/s]"
+    },
+    {
+      "t": 5.38,
+      "phase": "demo, first run",
+      "line": "Fetching 5 files: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:01<00:00,  3.21it/s]"
+    },
+    {
+      "t": 6.09,
+      "phase": "demo, first run",
+      "line": "  model ready in 4s"
+    },
+    {
+      "t": 6.09,
+      "phase": "demo, first run",
+      "line": "World v2 is not built here yet. Building it once, at data/demo-v2.rl: every text is embedded on this machine, with no key."
+    },
+    {
+      "t": 7.12,
+      "phase": "demo, first run",
+      "line": "  embedding 8 of 6,968 texts    0%  0s"
+    },
+    {
+      "t": 13.51,
+      "phase": "demo, first run",
+      "line": "  embedding 792 of 6,968 texts   11%  7s, about 50s left"
+    },
+    {
+      "t": 18.33,
+      "phase": "demo, first run",
+      "line": "  embedding 1,560 of 6,968 texts   22%  12s, about 39s left"
+    },
+    {
+      "t": 19.29,
+      "phase": "demo, first run",
+      "line": "  embedding 2,328 of 6,968 texts   33%  13s, about 24s left"
+    },
+    {
+      "t": 21.78,
+      "phase": "demo, first run",
+      "line": "  embedding 2,840 of 6,968 texts   40%  15s, about 21s left"
+    },
+    {
+      "t": 25.74,
+      "phase": "demo, first run",
+      "line": "  embedding 3,608 of 6,968 texts   51%  19s, about 17s left"
+    },
+    {
+      "t": 29.5,
+      "phase": "demo, first run",
+      "line": "  embedding 4,376 of 6,968 texts   62%  23s, about 13s left"
+    },
+    {
+      "t": 33.53,
+      "phase": "demo, first run",
+      "line": "  embedding 4,888 of 6,968 texts   70%  27s, about 11s left"
+    },
+    {
+      "t": 37.22,
+      "phase": "demo, first run",
+      "line": "  embedding 5,680 of 6,968 texts   81%  30s, about 7s left"
+    },
+    {
+      "t": 42.45,
+      "phase": "demo, first run",
+      "line": "  embedding 6,430 of 6,968 texts   92%  36s, about 3s left"
+    },
+    {
+      "t": 44.54,
+      "phase": "demo, first run",
+      "line": "  embedding 6,968 of 6,968 texts  100%  38s"
+    },
+    {
+      "t": 52.46,
+      "phase": "demo, first run",
+      "line": "  region v2-open@b76e7a643162: 3,949 nodes"
+    },
+    {
+      "t": 52.46,
+      "phase": "demo, first run",
+      "line": "  region v2-crew@acab39e6a02f: 3,708 nodes"
+    },
+    {
+      "t": 52.46,
+      "phase": "demo, first run",
+      "line": "  checking the graph against the digest the repository records..."
+    },
+    {
+      "t": 54.87,
+      "phase": "demo, first run",
+      "line": "Built world v2 in 49s: data/demo-v2.rl, 127 MB. From now on it starts at once."
+    },
+    {
+      "t": 70.73,
+      "phase": "demo, first run",
+      "line": "Two demo agents walked 6 questions in 12s (first run only)."
+    },
+    {
+      "t": 75.86,
+      "phase": "demo, first run",
+      "line": "Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only)."
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:42991  (Ctrl+C to stop)"
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "  UI           http://127.0.0.1:42991/"
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "  MCP, open    http://127.0.0.1:42991/mcp/open"
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "  MCP, scoped  http://127.0.0.1:42991/mcp/scoped"
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:42991/mcp/scoped"
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "               claude mcp add --transport http edgewise-open http://127.0.0.1:42991/mcp/open"
+    },
+    {
+      "t": 81.4,
+      "phase": "demo, first run",
+      "line": "  Other worlds: edgewise demo --world v1"
+    },
+    {
+      "t": 81.54,
+      "phase": "demo, first run",
+      "line": "[12/10/26 00:07:17] INFO     StreamableHTTP       streamable_http_manager.py:162"
+    },
+    {
+      "t": 81.54,
+      "phase": "demo, first run",
+      "line": "                             session manager                                    "
+    },
+    {
+      "t": 81.54,
+      "phase": "demo, first run",
+      "line": "                             started                                            "
+    },
+    {
+      "t": 90.9,
+      "phase": "demo, first run",
+      "line": "[12/10/26 00:07:26] INFO     StreamableHTTP       streamable_http_manager.py:166"
+    },
+    {
+      "t": 90.9,
+      "phase": "demo, first run",
+      "line": "                             session manager                                    "
+    },
+    {
+      "t": 90.9,
+      "phase": "demo, first run",
+      "line": "                             shutting down                                      "
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:44053  (Ctrl+C to stop)"
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "  UI           http://127.0.0.1:44053/"
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "  MCP, open    http://127.0.0.1:44053/mcp/open"
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "  MCP, scoped  http://127.0.0.1:44053/mcp/scoped"
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:44053/mcp/scoped"
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "               claude mcp add --transport http edgewise-open http://127.0.0.1:44053/mcp/open"
+    },
+    {
+      "t": 9.44,
+      "phase": "demo, second run",
+      "line": "  Other worlds: edgewise demo --world v1"
+    },
+    {
+      "t": 9.49,
+      "phase": "demo, second run",
+      "line": "[12/10/26 00:07:37] INFO     StreamableHTTP       streamable_http_manager.py:162"
+    },
+    {
+      "t": 9.49,
+      "phase": "demo, second run",
+      "line": "                             session manager                                    "
+    },
+    {
+      "t": 9.49,
+      "phase": "demo, second run",
+      "line": "                             started                                            "
+    },
+    {
+      "t": 20.12,
+      "phase": "demo, second run",
+      "line": "[12/10/26 00:07:48] INFO     StreamableHTTP       streamable_http_manager.py:166"
+    },
+    {
+      "t": 20.12,
+      "phase": "demo, second run",
+      "line": "                             session manager                                    "
+    },
+    {
+      "t": 20.12,
+      "phase": "demo, second run",
+      "line": "                             shutting down                                      "
+    }
+  ]
+}

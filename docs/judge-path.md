@@ -14,11 +14,103 @@ the `Person` label and never sees a ticket's body; `edgewise host` (UI at `/`, t
 `/mcp/scoped`, and `405` for a `GET` on a link); `edgewise bench run --help`; and, in a checkout, `edgewise bench
 report` on a committed run set.
 
-What a judge meets today: the install and the first run are timed in the next section, "Dec 5: install and
-first run, phase by phase"; every README step after them is in "Dec 4: the README as it is now" (its install
-used pip, which the README no longer leads with). The sections after those are history: the timing tables were
+What a judge meets today: the install and the first run on Linux, with Python 3.11 and 3.13, uv, pip and
+`uvx`, plus `edgewise install claude-code`, are timed in the next section, "Dec 9: Debian 13, Python 3.11 and
+3.13, uv, pip and uvx"; on a Mac, phase by phase, in "Dec 5: install and first run, phase by phase"; every
+README step after them is in "Dec 4: the README as it is now" (its install used pip, which the README no
+longer leads with). The sections after those are history: the timing tables were
 measured on Dec 1 with protocol v1 (eight tools, a `begin` call before `find`), and the Dec 2 re-run on
 protocol v2 is at the end.
+
+## Dec 9: Debian 13, Python 3.11 and 3.13, uv, pip and uvx
+
+Measured on a Debian 13 x86_64 virtual machine (16 cores, 62 GB, a datacenter network) shared with other
+jobs: the load average was 13 to 20 during the matrix runs, against 0.1 for the Dec 5 Linux runs below, so
+these times are slower than that day's. Every run was timed by `scripts/time_first_run.py` as on Dec 5: a new clone
+over `file://` at `2c32777`, a new virtual environment and a new, empty `HOME`, so the package cache, the model
+cache and the world started empty (**cold**). **Warm** reuses that run's `HOME`: packages and model on disk,
+the world built again in the new clone. `PATH` held only `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`
+(`--bare-path`), plus uv for the README runs. The README runs ran its four lines as written, except that the
+clone came from the local repository and `edgewise demo` got `--port` and `--no-open`, as on Dec 5. This machine has a Relate CLI in `/usr/local/bin`, and a build
+that finds one compacts the store, which a judge's machine would not do. A run ends when both MCP links have
+answered the README's question: the scoped link answers QRY-112 and TLY-7, the open link adds LDR-13, in every
+run. Each number is the wall clock of one run. The commands, the machine and every run's JSON are in
+[bench/results/install-timing-2026-12-09/debian13](../bench/results/install-timing-2026-12-09/debian13/command.txt); `table.py` there prints the
+table below from the JSONs.
+
+| `git clone` to both MCP links answering | Python 3.13 | Python 3.11 |
+|---|---|---|
+| uv, cold (for 3.13, the README's four lines word for word) | 62.4 s | 62.2 s |
+| uv, warm | 63.8 s | 65.5 s |
+| pip, cold | 84.3 s | 90.9 s |
+| pip, warm | 87.8 s | 85.8 s |
+| A later `edgewise demo`, to both links answering | 20.0 s (load 24 to 27) | |
+
+Every run, in seconds, with the columns of the Dec 5 table. "Load" is the load average when the run started.
+"Install" is the venv and the package install. "Start, model" ends when the demo begins the world build, with
+the model loaded.
+
+| Run | Code | Python | Load | Clone | Install | Start, model | Build | Seed | Regions | Serve | **Total** | Second start |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| readme-3.13-cold | `2c32777` | 3.13.5 | 13.08 | 2.6 | 3.9 | 4.4 | 30.1 (119 MB) | 9.7 | 3.0 | 8.7 | **62.4** |  |
+| readme-3.13-warm | `2c32777` | 3.13.5 | 14.29 | 2.1 | 2.5 | 1.4 | 27.9 (119 MB) | 16.9 | 4.9 | 8.1 | **63.8** |  |
+| uv-3.11-cold | `2c32777` | 3.11.18 | 14.29 | 2.3 | 5.7 | 4.7 | 30.3 (127 MB) | 9.0 | 2.6 | 7.6 | **62.2** |  |
+| uv-3.11-warm | `2c32777` | 3.11.18 | 13.56 | 2.1 | 2.7 | 1.4 | 29.1 (127 MB) | 9.0 | 2.5 | 18.7 | **65.5** |  |
+| pip-3.13-cold | `2c32777` | 3.13.5 | 19.22 | 3.8 | 27.1 | 3.1 | 27.3 (127 MB) | 9.6 | 3.2 | 10.3 | **84.3** |  |
+| pip-3.13-warm | `2c32777` | 3.13.5 | 13.14 | 2.5 | 28.0 | 0.9 | 33.8 (119 MB) | 10.2 | 3.4 | 9.0 | **87.8** |  |
+| pip-3.11-cold | `2c32777` | 3.11.18 | 13.26 | 2.6 | 29.3 | 3.5 | 33.1 (119 MB) | 9.7 | 3.5 | 9.2 | **90.9** |  |
+| pip-3.11-warm | `2c32777` | 3.11.18 | 16.35 | 2.6 | 23.5 | 1.0 | 33.5 (119 MB) | 10.0 | 3.2 | 12.0 | **85.8** |  |
+| readme-3.13-cold-relate-cli | `2c32777` | 3.13.5 | 17.00 | 4.4 | 6.3 | 5.1 | 43.8 (47 MB) | 12.7 | 3.6 | 12.1 | **88.0** |  |
+| readme-3.13-warm-relate-cli | `2c32777` | 3.13.5 | 20.03 | 3.1 | 3.4 | 2.0 | 41.3 (47 MB) | 11.6 | 3.6 | 11.1 | **76.1** |  |
+| readme-3.13-again | `8474543` | 3.13.5 | 20.89 | 2.6 | 4.2 | 6.1 | 48.8 (127 MB) | 15.9 | 5.1 | 14.8 | **97.5** | 20.0 |
+
+Both Pythons work on both paths. Every package came as a prebuilt wheel (only Edgewise itself was built), and
+no run printed a warning. The install took 2.5 to 6.3 s with uv and 23.5 to 29.3 s with pip. Warm runs were
+no faster, because the world is built again in each new clone and the build (27 to 34 s in the matrix) is
+most of a run. Without a Relate CLI the store is 119 to 127 MB; with one on `PATH` it is compacted to 47 MB, and the
+build took 41 to 44 s. The last run (`8474543`, the same code for this path) also timed a second start in the
+same clone: both links answered in 20.0 s, at a load average of 24 to 27.
+
+**Without cloning: `uvx`.** Edgewise is not on PyPI yet, so `uvx` installed the same tree's wheel, at version
+0.1.0, from a package index on 127.0.0.1, with an empty `HOME` and only uv on `PATH`
+(`uvx --python 3.13 --index <local index> edgewise demo`). Both links answered 60.3 s after the command with
+Python 3.13 and 61.8 s with 3.11; a second start took 15.8 s and 16.1 s. Outside a clone the world is built
+in `~/.cache/edgewise/worlds/demo-v2.rl` (119 MB and 127 MB) ([uvx-local-index.log](../bench/results/install-timing-2026-12-09/extra/uvx-local-index.log)).
+
+**Python 3.15 does not work.** The embedding model runs on ONNX Runtime, whose newest release (1.32.0) has
+wheels for Python 3.11 to 3.14 only. uv's newest Python is 3.15.2, so `uvx edgewise demo` with no `--python`,
+on a machine with no Python of its own, downloads 3.15.2 and stops after 3.3 s
+([uvx-python-3.15.log](../bench/results/install-timing-2026-12-09/extra/uvx-python-3.15.log)):
+
+```text
+hint: You require CPython 3.15 (`cp315`), but we only found wheels for `onnxruntime` (v1.32.0) with the following Python ABI tags: `cp311`, `cp312`, `cp313`, `cp313t`, `cp314`, `cp314t`
+```
+
+The README's `uv venv --python 3.13` is not affected; a `uvx` line must name the Python too.
+
+**`edgewise install claude-code`.** With a demo running and a new, empty `HOME`, against Claude Code 2.1.340,
+it took 6.2 s: it issued a grant for the brief, added both MCP links (`claude mcp add`, local scope) and put
+the brief hook in `.claude/settings.local.json`. `claude mcp get` then said Connected for both links (0.3 s
+each). The hook, run as Claude Code runs it for a prompt that names QRY-49, returned the brief with the
+commit that fixes it in 3.4 s, on the same busy machine. A second install took 7.3 s and kept one hook;
+`--remove` took the links out ([install-claude-code.log](../bench/results/install-timing-2026-12-09/extra/install-claude-code.log)).
+
+**The Hub blocked.** With a local proxy refusing huggingface.co and every `*.hf.co` host, and a store already
+built, `edgewise demo` printed its fallback line 2.5 s after it started. It had the five model files, each
+checked against its pinned sha256 and size, 0.5 s later, and both links answered at 24.6 s. With the Hub
+black-holed (connections accepted, never answered) the fallback line came 13.4 s after the download began
+(the first question to the Hub waits up to 10 s), and both links answered at 40.3 s
+([hub-refused.log](../bench/results/install-timing-2026-12-09/extra/hub-refused.log), [hub-blackholed.log](../bench/results/install-timing-2026-12-09/extra/hub-blackholed.log)). The files
+came from a local copy of the GitHub release, which is not published yet. With `HF_HUB_OFFLINE=1` set, neither
+route is tried, unless `EDGEWISE_MODEL_MIRROR` names a mirror.
+
+**A Codespace, simulated.** `.devcontainer/setup.sh` in a new clone with a new `HOME`: 113.2 s for the install
+and the demo's first run (model, world, digest check); `edgewise compare` then answered in 4.2 s.
+`.devcontainer/serve.sh` served the public demo 12.9 s after it started, answering to the Codespace's name and
+refusing any other with 421; `edgewise demo` started beside it in 7.7 s
+([codespace-simulated.log](../bench/results/install-timing-2026-12-09/extra/codespace-simulated.log)). Not run in a real Codespace yet.
+
+**Not measured here:** macOS, WSL and Ubuntu 24.04.
 
 ## Dec 5: install and first run, phase by phase
 
@@ -34,7 +126,7 @@ the open link adds LDR-13, in every run. Each number is the wall clock of one ru
 every run's JSON (each console line with its second) and the build A/B are in
 [bench/results/install-timing-2026-12-05](../bench/results/install-timing-2026-12-05/command.txt).
 
-| Cold, `git clone` to both MCP links answering | Before (integ-dec4) | After (lane-in) |
+| Cold, `git clone` to both MCP links answering | Before | After |
 |---|---|---|
 | The README of Dec 4: pip, Python 3.13.2 on the `PATH` | 118.2 s | 74.6 s |
 | The README now: uv, stock Mac (uv downloads Python 3.13.18) | 81.6 s | 67.8 s (the README's lines word for word), 68.9 s, 62.4 s, 61.5 s |
@@ -64,10 +156,10 @@ second uv reported the packages installed (Python, environment and install insid
 | after-uv-stockmac-warm | `9eddc16` | 3.13.18 | 5.42 | 2.7 | 0.0 | 1.9 | 3.4 | 36.0 | 5.7 | 1.8 | 3.9 | **55.3** | |
 | after-readme-word-for-word-cold | `f156d9e` | 3.13.18 | 1.98 | 2.2 | 2.7 | 8.2 | 13.9 | 30.2 | 4.9 | 1.7 | 3.9 | **67.8** | 5.4 |
 
-integ-dec4 moved between the before runs (`307b79c` for pip, `75e92af` for uv) by documentation and scripts
+The code moved between the before runs (`307b79c` for pip, `75e92af` for uv) by documentation and scripts
 only; `src/edgewise/demo` is the same in both. `9eddc16` is the change below (`adbdc1c`) plus the timing script.
 
-**The README, word for word** (`after-readme-word-for-word-cold`): a fresh clone of lane-in at `f156d9e`, a new
+**The README, word for word** (`after-readme-word-for-word-cold`): a fresh clone at `f156d9e`, a new
 `HOME`, and the four lines of its "Try it" run as written by `scripts/time_first_run.py --installer readme`,
 each in a new bash that has sourced `.venv/bin/activate` once it exists, as a terminal would. Three deviations,
 all forced by the machine: the clone came from the local repository, `edgewise demo` got `--port` (a free
@@ -136,7 +228,7 @@ older than macOS 13 has an ONNX Runtime wheel.
 
 ## Dec 4: the README as it is now
 
-A fresh clone at commit `e0cb971` (branch `lane-jp`, from the local repository: the public one is older), a new
+A fresh clone at commit `e0cb971` (from the local repository: the public one is older), a new
 virtual environment and an empty `HOME`, so the pip cache, the embedding-model cache and the world were all
 empty. The README's commands ran in the README's order, with `edgewise demo` left running in the background as a
 judge leaves it in a first terminal. Machine: Apple M2, 16 GB, macOS 26.3, Python 3.13.2, on a home network,

@@ -1,0 +1,231 @@
+
+##### 1. build the checkout (sdist, then the wheel from that sdist) and a wheel straight from the tree
+Building source distribution...
+Building wheel from source distribution...
+Successfully built /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0.tar.gz
+Successfully built /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0-py3-none-any.whl
+PASS: uv build --out-dir /tmp/q1-proof.cT1ZUL/dist
+Building wheel...
+Successfully built /tmp/q1-proof.cT1ZUL/direct/edgewise-0.1.0.dev0-py3-none-any.whl
+PASS: uv build --wheel --out-dir /tmp/q1-proof.cT1ZUL/direct
+Checking /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0-py3-none-any.whl: PASSED
+Checking /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0.tar.gz: PASSED
+PASS: <uv folder>/uvx twine check --strict /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0-py3-none-any.whl /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0.tar.gz
+total 31356
+-rw-r--r-- 1 user user 17697205 Dec  9 23:11 edgewise-0.1.0.dev0-py3-none-any.whl
+-rw-r--r-- 1 user user 14406010 Dec  9 23:11 edgewise-0.1.0.dev0.tar.gz
+sdist: 4226 entries
+67 links in the long description of edgewise-0.1.0.dev0-py3-none-any.whl
+    61  github.com
+     4  neo4j.com
+     1  docs.astral.sh
+     1  pypi.org
+relative links left: 0
+PASS: python3 proofs/Q1_links.py /tmp/q1-proof.cT1ZUL/dist/edgewise-0.1.0.dev0-py3-none-any.whl
+wheel from the sdist: 4032 files; wheel from the tree: 4032 files
+PASS: identical file lists and contents
+PASS: METADATA has License-Expression: Apache-2.0 and License-File: LICENSE
+
+##### 2. scratch copy at version 0.1.0 (the checkout is not touched)
+7:version = "0.1.0"
+Building source distribution...
+Building wheel from source distribution...
+Successfully built /tmp/q1-proof.cT1ZUL/rel/edgewise-0.1.0.tar.gz
+Successfully built /tmp/q1-proof.cT1ZUL/rel/edgewise-0.1.0-py3-none-any.whl
+PASS: uv build --out-dir /tmp/q1-proof.cT1ZUL/rel
+total 31352
+-rw-r--r-- 1 user user 17697146 Dec  9 23:15 edgewise-0.1.0-py3-none-any.whl
+-rw-r--r-- 1 user user 14405391 Dec  9 23:15 edgewise-0.1.0.tar.gz
+Checking /tmp/q1-proof.cT1ZUL/rel/edgewise-0.1.0-py3-none-any.whl: PASSED
+Checking /tmp/q1-proof.cT1ZUL/rel/edgewise-0.1.0.tar.gz: PASSED
+PASS: <uv folder>/uvx twine check --strict /tmp/q1-proof.cT1ZUL/rel/edgewise-0.1.0-py3-none-any.whl /tmp/q1-proof.cT1ZUL/rel/edgewise-0.1.0.tar.gz
+
+##### 3. local index (PEP 503) on 127.0.0.1
+PASS: curl -fs http://127.0.0.1:52047/simple/edgewise/ -o /dev/null
+
+##### 4. clean-machine runs
+
+----- Python: 3.13
+
+=== first start (nothing cached): HOME=/tmp/q1-proof.cT1ZUL/run-3.13/home cwd=/tmp/q1-proof.cT1ZUL/run-3.13/cwd
+=== $ uvx --python 3.13 --index http://127.0.0.1:52047/simple/ edgewise demo --port 38197 --no-open
+    0.2s  Downloading cpython-3.13.18-linux-x86_64-gnu (download) (34.0MiB)
+    1.0s   Downloaded cpython-3.13.18-linux-x86_64-gnu (download)
+    3.9s  Downloading edgewise (16.9MiB)
+    3.9s  Downloading pydantic-core (2.2MiB)
+    3.9s  Downloading tokenizers (3.2MiB)
+    3.9s  Downloading hf-xet (4.2MiB)
+    3.9s  Downloading cryptography (4.7MiB)
+    3.9s  Downloading pillow (6.8MiB)
+    3.9s  Downloading numpy (15.0MiB)
+    3.9s  Downloading onnxruntime (26.5MiB)
+    4.0s  Downloading relate-db (10.5MiB)
+    4.0s  Downloading pygments (1.2MiB)
+    4.2s   Downloaded pygments
+    4.2s   Downloaded pydantic-core
+    4.3s   Downloaded tokenizers
+    4.3s   Downloaded hf-xet
+    4.3s   Downloaded cryptography
+    4.3s   Downloaded edgewise
+    4.4s   Downloaded pillow
+    4.5s   Downloaded relate-db
+    4.5s   Downloaded numpy
+    4.6s   Downloaded onnxruntime
+    4.7s  Installed 62 packages in 40ms
+    7.1s  Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into ~/.cache/edgewise/fastembed. This happens once; later runs use the copy on disk.
+    8.5s  
+    8.6s  Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]
+    9.4s  Fetching 5 files:  40%|████      | 2/5 [00:00<00:00, 17.91it/s]
+    9.4s  Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00,  5.16it/s]
+    9.4s  Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00,  5.64it/s]
+    9.8s    model ready in 3s
+    9.8s  World v2 is not built here yet. Building it once, at /tmp/q1-proof.cT1ZUL/run-3.13/home/.cache/edgewise/worlds/demo-v2.rl: every text is embedded on this machine, with no key.
+   10.5s    embedding 8 of 6,968 texts    0%  0s
+   14.7s    embedding 792 of 6,968 texts   11%  4s, about 33s left
+   15.9s    embedding 1,560 of 6,968 texts   22%  6s, about 19s left
+   17.2s    embedding 2,328 of 6,968 texts   33%  7s, about 14s left
+   19.1s    embedding 2,840 of 6,968 texts   40%  9s, about 13s left
+   20.9s    embedding 3,608 of 6,968 texts   51%  11s, about 10s left
+   22.4s    embedding 4,376 of 6,968 texts   62%  12s, about 7s left
+   25.3s    embedding 4,888 of 6,968 texts   70%  15s, about 6s left
+   27.3s    embedding 5,680 of 6,968 texts   81%  17s, about 4s left
+   30.7s    embedding 6,430 of 6,968 texts   92%  20s, about 2s left
+   32.0s    embedding 6,968 of 6,968 texts  100%  22s
+   36.9s    region v2-open@b76e7a643162: 3,949 nodes
+   36.9s    region v2-crew@acab39e6a02f: 3,708 nodes
+   36.9s    checking the graph against the digest the repository records...
+   38.5s  Built world v2 in 29s: /tmp/q1-proof.cT1ZUL/run-3.13/home/.cache/edgewise/worlds/demo-v2.rl, 119 MB. From now on it starts at once.
+   48.5s  Two demo agents walked 6 questions in 8s (first run only).
+   51.3s  Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+   54.7s  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:38197  (Ctrl+C to stop)
+   54.7s    UI           http://127.0.0.1:38197/
+   54.7s    MCP, open    http://127.0.0.1:38197/mcp/open
+   54.7s    MCP, scoped  http://127.0.0.1:38197/mcp/scoped
+   54.7s    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:38197/mcp/scoped
+   54.7s                 claude mcp add --transport http edgewise-open http://127.0.0.1:38197/mcp/open
+   54.7s    Other worlds: edgewise demo --world v1
+   54.8s  [12/09/26 23:16:44] INFO     StreamableHTTP       streamable_http_manager.py:162
+   54.8s                               session manager
+   54.8s                               started
+   60.5s  [12/09/26 23:16:50] INFO     StreamableHTTP       streamable_http_manager.py:166
+   60.5s                               session manager
+   60.5s                               shutting down
+   54.9s  UI answers
+   60.3s  both MCP links answered: {"scoped": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["QRY-112", "TLY-7"], "seconds": 2.27}, "open": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["LDR-13", "QRY-112", "TLY-7"], "seconds": 2.22}}
+
+=== second start (warm): HOME=/tmp/q1-proof.cT1ZUL/run-3.13/home cwd=/tmp/q1-proof.cT1ZUL/run-3.13/cwd
+=== $ uvx --python 3.13 --index http://127.0.0.1:52047/simple/ edgewise demo --port 48921 --no-open
+    9.1s  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:48921  (Ctrl+C to stop)
+    9.1s    UI           http://127.0.0.1:48921/
+    9.1s    MCP, open    http://127.0.0.1:48921/mcp/open
+    9.1s    MCP, scoped  http://127.0.0.1:48921/mcp/scoped
+    9.1s    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:48921/mcp/scoped
+    9.1s                 claude mcp add --transport http edgewise-open http://127.0.0.1:48921/mcp/open
+    9.1s    Other worlds: edgewise demo --world v1
+    9.1s  [12/09/26 23:17:00] INFO     StreamableHTTP       streamable_http_manager.py:162
+    9.1s                               session manager
+    9.1s                               started
+   16.0s  [12/09/26 23:17:07] INFO     StreamableHTTP       streamable_http_manager.py:166
+   16.0s                               session manager
+   16.0s                               shutting down
+    9.2s  UI answers
+   15.8s  both MCP links answered: {"scoped": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["QRY-112", "TLY-7"], "seconds": 3.06}, "open": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["LDR-13", "QRY-112", "TLY-7"], "seconds": 2.51}}
+
+SUMMARY first: UI 54.9s, both links 60.3s; second: UI 9.2s, both links 15.8s; links answer the question (scoped QRY-112 TLY-7, open adds LDR-13): True
+PASS: python3 proofs/Q1_run.py --index-url http://127.0.0.1:52047/simple/ --uv-dir <uv folder> --probe-python <python> --probe-script scripts/time_first_run.py --work /tmp/q1-proof.cT1ZUL/run-3.13 --python 3.13
+
+----- Python: 3.11
+
+=== first start (nothing cached): HOME=/tmp/q1-proof.cT1ZUL/run-3.11/home cwd=/tmp/q1-proof.cT1ZUL/run-3.11/cwd
+=== $ uvx --python 3.11 --index http://127.0.0.1:52047/simple/ edgewise demo --port 54985 --no-open
+    0.2s  Downloading cpython-3.11.18-linux-x86_64-gnu (download) (29.4MiB)
+    1.0s   Downloaded cpython-3.11.18-linux-x86_64-gnu (download)
+    3.9s  Downloading edgewise (16.9MiB)
+    4.0s  Downloading hf-xet (4.2MiB)
+    4.0s  Downloading pygments (1.2MiB)
+    4.0s  Downloading tokenizers (3.2MiB)
+    4.0s  Downloading pillow (6.8MiB)
+    4.0s  Downloading relate-db (10.5MiB)
+    4.0s  Downloading onnxruntime (26.5MiB)
+    4.0s  Downloading numpy (16.1MiB)
+    4.0s  Downloading pydantic-core (2.2MiB)
+    4.0s  Downloading cryptography (4.7MiB)
+    4.2s   Downloaded pygments
+    4.3s   Downloaded pydantic-core
+    4.3s   Downloaded tokenizers
+    4.3s   Downloaded edgewise
+    4.4s   Downloaded hf-xet
+    4.4s   Downloaded cryptography
+    4.5s   Downloaded pillow
+    4.5s   Downloaded relate-db
+    4.6s   Downloaded numpy
+    4.8s   Downloaded onnxruntime
+    4.8s  Installed 62 packages in 50ms
+    7.1s  Downloading the local embedding model (BAAI/bge-small-en-v1.5, about 64 MB) into ~/.cache/edgewise/fastembed. This happens once; later runs use the copy on disk.
+    8.5s  
+    8.7s  Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]
+    9.5s  Fetching 5 files:  20%|██        | 1/5 [00:00<00:00,  9.32it/s]
+    9.5s  Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00,  5.32it/s]
+    9.5s  Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00,  5.46it/s]
+    9.9s    model ready in 3s
+    9.9s  World v2 is not built here yet. Building it once, at /tmp/q1-proof.cT1ZUL/run-3.11/home/.cache/edgewise/worlds/demo-v2.rl: every text is embedded on this machine, with no key.
+   10.5s    embedding 8 of 6,968 texts    0%  0s
+   14.2s    embedding 792 of 6,968 texts   11%  4s, about 29s left
+   16.3s    embedding 1,560 of 6,968 texts   22%  6s, about 20s left
+   16.9s    embedding 2,328 of 6,968 texts   33%  6s, about 13s left
+   19.6s    embedding 2,840 of 6,968 texts   40%  9s, about 13s left
+   21.1s    embedding 3,608 of 6,968 texts   51%  11s, about 10s left
+   23.3s    embedding 4,376 of 6,968 texts   62%  13s, about 8s left
+   25.3s    embedding 4,888 of 6,968 texts   70%  15s, about 6s left
+   28.2s    embedding 5,680 of 6,968 texts   81%  18s, about 4s left
+   32.3s    embedding 6,430 of 6,968 texts   92%  22s, about 2s left
+   33.8s    embedding 6,968 of 6,968 texts  100%  23s
+   38.8s    region v2-open@b76e7a643162: 3,949 nodes
+   38.8s    region v2-crew@acab39e6a02f: 3,708 nodes
+   38.8s    checking the graph against the digest the repository records...
+   40.4s  Built world v2 in 30s: /tmp/q1-proof.cT1ZUL/run-3.11/home/.cache/edgewise/worlds/demo-v2.rl, 127 MB. From now on it starts at once.
+   50.0s  Two demo agents walked 6 questions in 7s (first run only).
+   53.4s  Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+   56.6s  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:54985  (Ctrl+C to stop)
+   56.6s    UI           http://127.0.0.1:54985/
+   56.6s    MCP, open    http://127.0.0.1:54985/mcp/open
+   56.6s    MCP, scoped  http://127.0.0.1:54985/mcp/scoped
+   56.6s    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:54985/mcp/scoped
+   56.6s                 claude mcp add --transport http edgewise-open http://127.0.0.1:54985/mcp/open
+   56.6s    Other worlds: edgewise demo --world v1
+   56.7s  [12/09/26 23:18:05] INFO     StreamableHTTP       streamable_http_manager.py:162
+   56.7s                               session manager
+   56.7s                               started
+   61.9s  [12/09/26 23:18:11] INFO     StreamableHTTP       streamable_http_manager.py:166
+   61.9s                               session manager
+   61.9s                               shutting down
+   56.7s  UI answers
+   61.8s  both MCP links answered: {"scoped": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["QRY-112", "TLY-7"], "seconds": 1.98}, "open": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["LDR-13", "QRY-112", "TLY-7"], "seconds": 2.16}}
+
+=== second start (warm): HOME=/tmp/q1-proof.cT1ZUL/run-3.11/home cwd=/tmp/q1-proof.cT1ZUL/run-3.11/cwd
+=== $ uvx --python 3.11 --index http://127.0.0.1:52047/simple/ edgewise demo --port 39757 --no-open
+    8.8s  Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:39757  (Ctrl+C to stop)
+    8.8s    UI           http://127.0.0.1:39757/
+    8.8s    MCP, open    http://127.0.0.1:39757/mcp/open
+    8.8s    MCP, scoped  http://127.0.0.1:39757/mcp/scoped
+    8.8s    Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:39757/mcp/scoped
+    8.8s                 claude mcp add --transport http edgewise-open http://127.0.0.1:39757/mcp/open
+    8.8s    Other worlds: edgewise demo --world v1
+    8.8s  [12/09/26 23:18:21] INFO     StreamableHTTP       streamable_http_manager.py:162
+    8.8s                               session manager
+    8.8s                               started
+   16.2s  [12/09/26 23:18:28] INFO     StreamableHTTP       streamable_http_manager.py:166
+   16.2s                               session manager
+   16.2s                               shutting down
+    9.0s  UI answers
+   16.1s  both MCP links answered: {"scoped": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["QRY-112", "TLY-7"], "seconds": 3.63}, "open": {"tools": ["answer", "find", "path", "walk", "why"], "blocked_by": ["LDR-13", "QRY-112", "TLY-7"], "seconds": 2.45}}
+
+SUMMARY first: UI 56.7s, both links 61.8s; second: UI 9.0s, both links 16.1s; links answer the question (scoped QRY-112 TLY-7, open adds LDR-13): True
+PASS: python3 proofs/Q1_run.py --index-url http://127.0.0.1:52047/simple/ --uv-dir <uv folder> --probe-python <python> --probe-script scripts/time_first_run.py --work /tmp/q1-proof.cT1ZUL/run-3.11 --python 3.11
+
+Q1: PASS
+
+real	9m43.713s
+user	10m17.975s
+sys	0m12.911s
+exit=0

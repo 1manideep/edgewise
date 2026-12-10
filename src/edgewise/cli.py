@@ -36,6 +36,7 @@ from .grants import (
 )
 from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
+from .install import install_app
 from .ledger import LedgerError
 from .owner import (
     HOME_FILE,
@@ -127,6 +128,7 @@ tiles_app = typer.Typer(
     no_args_is_help=True, help="Tile sets: a grant's region cut into tiles, for briefs at a million items."
 )
 app.add_typer(tiles_app, name="tiles")
+app.add_typer(install_app, name="install")
 
 SchemaOpt = Annotated[Path, typer.Option("--schema", help="The schema the store is built from.")]
 OutOpt = Annotated[Path, typer.Option("--out", help="The .rl store to create.")]

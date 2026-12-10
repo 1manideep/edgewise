@@ -1,0 +1,1244 @@
+{
+  "installer": "pip",
+  "uv_python": null,
+  "ref": "<ref>",
+  "commit": "2c32777b0211be7c66ac79db83f35e4b9ce8f917",
+  "home": "reused (warm)",
+  "venv_python": "Python 3.13.5",
+  "machine": "x86_64, Linux 6.12.118+deb13-cloud-amd64, 16 cores",
+  "load_at_end": "13.26, 14.62, 14.43",
+  "total_seconds_to_first_mcp_answer": 87.8,
+  "phases": [
+    {
+      "phase": "git clone",
+      "command": "/usr/bin/git clone --quiet --branch <ref> file://<repository> <work>/pip-3.13-warm/edgewise",
+      "seconds": 2.5,
+      "load_before": "13.14, 14.75, 14.44"
+    },
+    {
+      "phase": "venv",
+      "command": "/usr/bin/python3.13 -m venv .venv",
+      "seconds": 2.9,
+      "load_before": "14.57, 15.02, 14.53"
+    },
+    {
+      "phase": "pip install -e .",
+      "command": "<work>/pip-3.13-warm/edgewise/.venv/bin/pip install -e .",
+      "seconds": 25.1,
+      "load_before": "14.57, 15.02, 14.53"
+    },
+    {
+      "phase": "demo: first run, until the UI answers",
+      "command": "<work>/pip-3.13-warm/edgewise/.venv/bin/edgewise demo",
+      "seconds": 51.7,
+      "load_before": "12.88, 14.58, 14.39"
+    },
+    {
+      "phase": "demo: first run, until both MCP links answered",
+      "seconds": 57.3,
+      "probe": {
+        "scoped": {
+          "tools": [
+            "answer",
+            "find",
+            "path",
+            "walk",
+            "why"
+          ],
+          "blocked_by": [
+            "QRY-112",
+            "TLY-7"
+          ],
+          "seconds": 2.56
+        },
+        "open": {
+          "tools": [
+            "answer",
+            "find",
+            "path",
+            "walk",
+            "why"
+          ],
+          "blocked_by": [
+            "LDR-13",
+            "QRY-112",
+            "TLY-7"
+          ],
+          "seconds": 2.14
+        }
+      }
+    }
+  ],
+  "console": [
+    {
+      "t": 0.33,
+      "phase": "pip install -e .",
+      "line": "Obtaining file://<work>/pip-3.13-warm/edgewise"
+    },
+    {
+      "t": 0.34,
+      "phase": "pip install -e .",
+      "line": "  Installing build dependencies: started"
+    },
+    {
+      "t": 1.22,
+      "phase": "pip install -e .",
+      "line": "  Installing build dependencies: finished with status 'done'"
+    },
+    {
+      "t": 1.22,
+      "phase": "pip install -e .",
+      "line": "  Checking if build backend supports build_editable: started"
+    },
+    {
+      "t": 1.27,
+      "phase": "pip install -e .",
+      "line": "  Checking if build backend supports build_editable: finished with status 'done'"
+    },
+    {
+      "t": 1.27,
+      "phase": "pip install -e .",
+      "line": "  Getting requirements to build editable: started"
+    },
+    {
+      "t": 1.44,
+      "phase": "pip install -e .",
+      "line": "  Getting requirements to build editable: finished with status 'done'"
+    },
+    {
+      "t": 1.44,
+      "phase": "pip install -e .",
+      "line": "  Installing backend dependencies: started"
+    },
+    {
+      "t": 1.98,
+      "phase": "pip install -e .",
+      "line": "  Installing backend dependencies: finished with status 'done'"
+    },
+    {
+      "t": 1.98,
+      "phase": "pip install -e .",
+      "line": "  Preparing editable metadata (pyproject.toml): started"
+    },
+    {
+      "t": 4.34,
+      "phase": "pip install -e .",
+      "line": "  Preparing editable metadata (pyproject.toml): finished with status 'done'"
+    },
+    {
+      "t": 4.53,
+      "phase": "pip install -e .",
+      "line": "Collecting fastembed==0.9.1 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 4.54,
+      "phase": "pip install -e .",
+      "line": "  Using cached fastembed-0.9.1-py3-none-any.whl.metadata (10 kB)"
+    },
+    {
+      "t": 4.58,
+      "phase": "pip install -e .",
+      "line": "Collecting mcp==2.3.0 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 4.58,
+      "phase": "pip install -e .",
+      "line": "  Using cached mcp-2.3.0-py3-none-any.whl.metadata (6.6 kB)"
+    },
+    {
+      "t": 4.97,
+      "phase": "pip install -e .",
+      "line": "Collecting numpy==2.5.5 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 4.97,
+      "phase": "pip install -e .",
+      "line": "  Using cached numpy-2.5.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (6.6 kB)"
+    },
+    {
+      "t": 5.16,
+      "phase": "pip install -e .",
+      "line": "Collecting pydantic==2.14.4 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.16,
+      "phase": "pip install -e .",
+      "line": "  Using cached pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)"
+    },
+    {
+      "t": 5.23,
+      "phase": "pip install -e .",
+      "line": "Collecting pyyaml==6.0.4 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.23,
+      "phase": "pip install -e .",
+      "line": "  Using cached pyyaml-6.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.3 kB)"
+    },
+    {
+      "t": 5.26,
+      "phase": "pip install -e .",
+      "line": "Collecting ratchet-authz-core==0.1.0 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.26,
+      "phase": "pip install -e .",
+      "line": "  Using cached ratchet_authz_core-0.1.0-py3-none-any.whl.metadata (2.4 kB)"
+    },
+    {
+      "t": 5.29,
+      "phase": "pip install -e .",
+      "line": "Collecting relate-db==1.5.0 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.29,
+      "phase": "pip install -e .",
+      "line": "  Using cached relate_db-1.5.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (8.1 kB)"
+    },
+    {
+      "t": 5.33,
+      "phase": "pip install -e .",
+      "line": "Collecting typer==0.29.3 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.33,
+      "phase": "pip install -e .",
+      "line": "  Using cached typer-0.29.3-py3-none-any.whl.metadata (16 kB)"
+    },
+    {
+      "t": 5.56,
+      "phase": "pip install -e .",
+      "line": "Collecting websockets==17.4 (from edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.56,
+      "phase": "pip install -e .",
+      "line": "  Using cached websockets-17.4-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.3 kB)"
+    },
+    {
+      "t": 5.7,
+      "phase": "pip install -e .",
+      "line": "Collecting onnxruntime!=1.24.0,!=1.24.1,>1.21.0 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.7,
+      "phase": "pip install -e .",
+      "line": "  Using cached onnxruntime-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl.metadata (5.8 kB)"
+    },
+    {
+      "t": 5.75,
+      "phase": "pip install -e .",
+      "line": "Collecting tqdm<5,>=4.66 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.75,
+      "phase": "pip install -e .",
+      "line": "  Using cached tqdm-4.70.1-py3-none-any.whl.metadata (57 kB)"
+    },
+    {
+      "t": 5.79,
+      "phase": "pip install -e .",
+      "line": "Collecting requests<3,>=2.31 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.79,
+      "phase": "pip install -e .",
+      "line": "  Using cached requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)"
+    },
+    {
+      "t": 5.94,
+      "phase": "pip install -e .",
+      "line": "Collecting tokenizers<1.0,>=0.15 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 5.94,
+      "phase": "pip install -e .",
+      "line": "  Using cached tokenizers-0.23.3-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (9.8 kB)"
+    },
+    {
+      "t": 6.04,
+      "phase": "pip install -e .",
+      "line": "Collecting huggingface-hub<2.0,>=0.20 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.04,
+      "phase": "pip install -e .",
+      "line": "  Using cached huggingface_hub-1.33.0-py3-none-any.whl.metadata (16 kB)"
+    },
+    {
+      "t": 6.08,
+      "phase": "pip install -e .",
+      "line": "Collecting loguru<0.8,>=0.7.2 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.08,
+      "phase": "pip install -e .",
+      "line": "  Using cached loguru-0.7.3-py3-none-any.whl.metadata (22 kB)"
+    },
+    {
+      "t": 6.28,
+      "phase": "pip install -e .",
+      "line": "Collecting pillow<14.0,>=11.0.0 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.28,
+      "phase": "pip install -e .",
+      "line": "  Using cached pillow-13.0.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (9.1 kB)"
+    },
+    {
+      "t": 6.37,
+      "phase": "pip install -e .",
+      "line": "Collecting mmh3<6.0.0,>=4.1.0 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.37,
+      "phase": "pip install -e .",
+      "line": "  Using cached mmh3-5.3.2-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (14 kB)"
+    },
+    {
+      "t": 6.42,
+      "phase": "pip install -e .",
+      "line": "Collecting py-rust-stemmers<0.2,>=0.1.0 (from fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.42,
+      "phase": "pip install -e .",
+      "line": "  Using cached py_rust_stemmers-0.1.8-cp313-cp313-manylinux_2_28_x86_64.whl.metadata (3.5 kB)"
+    },
+    {
+      "t": 6.45,
+      "phase": "pip install -e .",
+      "line": "Collecting anyio>=4.9 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.45,
+      "phase": "pip install -e .",
+      "line": "  Using cached anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)"
+    },
+    {
+      "t": 6.48,
+      "phase": "pip install -e .",
+      "line": "Collecting httpx2>=2.10.0 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.48,
+      "phase": "pip install -e .",
+      "line": "  Using cached httpx2-2.18.1-py3-none-any.whl.metadata (9.7 kB)"
+    },
+    {
+      "t": 6.52,
+      "phase": "pip install -e .",
+      "line": "Collecting jsonschema>=4.20.0 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.52,
+      "phase": "pip install -e .",
+      "line": "  Using cached jsonschema-4.26.0-py3-none-any.whl.metadata (7.6 kB)"
+    },
+    {
+      "t": 6.56,
+      "phase": "pip install -e .",
+      "line": "Collecting mcp-types==2.3.0 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.56,
+      "phase": "pip install -e .",
+      "line": "  Using cached mcp_types-2.3.0-py3-none-any.whl.metadata (1.9 kB)"
+    },
+    {
+      "t": 6.6,
+      "phase": "pip install -e .",
+      "line": "Collecting opentelemetry-api>=1.28.0 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.61,
+      "phase": "pip install -e .",
+      "line": "  Using cached opentelemetry_api-1.46.1-py3-none-any.whl.metadata (1.5 kB)"
+    },
+    {
+      "t": 6.64,
+      "phase": "pip install -e .",
+      "line": "Collecting pyjwt>=2.10.1 (from pyjwt[crypto]>=2.10.1->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.64,
+      "phase": "pip install -e .",
+      "line": "  Using cached pyjwt-2.15.1-py3-none-any.whl.metadata (3.5 kB)"
+    },
+    {
+      "t": 6.67,
+      "phase": "pip install -e .",
+      "line": "Collecting python-multipart>=0.0.9 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.67,
+      "phase": "pip install -e .",
+      "line": "  Using cached python_multipart-0.0.34-py3-none-any.whl.metadata (6.3 kB)"
+    },
+    {
+      "t": 6.7,
+      "phase": "pip install -e .",
+      "line": "Collecting sse-starlette>=3.0.0 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.71,
+      "phase": "pip install -e .",
+      "line": "  Using cached sse_starlette-3.7.1-py3-none-any.whl.metadata (15 kB)"
+    },
+    {
+      "t": 6.77,
+      "phase": "pip install -e .",
+      "line": "Collecting starlette>=0.27 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.77,
+      "phase": "pip install -e .",
+      "line": "  Using cached starlette-1.10.0-py3-none-any.whl.metadata (6.6 kB)"
+    },
+    {
+      "t": 6.87,
+      "phase": "pip install -e .",
+      "line": "Collecting typing-extensions>=4.13.0 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.88,
+      "phase": "pip install -e .",
+      "line": "  Using cached typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)"
+    },
+    {
+      "t": 6.9,
+      "phase": "pip install -e .",
+      "line": "Collecting typing-inspection>=0.4.1 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.9,
+      "phase": "pip install -e .",
+      "line": "  Using cached typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)"
+    },
+    {
+      "t": 6.96,
+      "phase": "pip install -e .",
+      "line": "Collecting uvicorn>=0.31.1 (from mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.96,
+      "phase": "pip install -e .",
+      "line": "  Using cached uvicorn-0.56.0-py3-none-any.whl.metadata (6.8 kB)"
+    },
+    {
+      "t": 6.99,
+      "phase": "pip install -e .",
+      "line": "Collecting annotated-types>=0.6.0 (from pydantic==2.14.4->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 6.99,
+      "phase": "pip install -e .",
+      "line": "  Using cached annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)"
+    },
+    {
+      "t": 7.77,
+      "phase": "pip install -e .",
+      "line": "Collecting pydantic-core==2.50.5 (from pydantic==2.14.4->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 7.77,
+      "phase": "pip install -e .",
+      "line": "  Using cached pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (6.6 kB)"
+    },
+    {
+      "t": 8.01,
+      "phase": "pip install -e .",
+      "line": "Collecting cryptography>=42.0 (from ratchet-authz-core==0.1.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.01,
+      "phase": "pip install -e .",
+      "line": "  Using cached cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl.metadata (4.5 kB)"
+    },
+    {
+      "t": 8.08,
+      "phase": "pip install -e .",
+      "line": "Collecting shellingham>=1.3.0 (from typer==0.29.3->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.08,
+      "phase": "pip install -e .",
+      "line": "  Using cached shellingham-1.5.4-py2.py3-none-any.whl.metadata (3.5 kB)"
+    },
+    {
+      "t": 8.16,
+      "phase": "pip install -e .",
+      "line": "Collecting rich>=13.8.0 (from typer==0.29.3->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.16,
+      "phase": "pip install -e .",
+      "line": "  Using cached rich-15.0.0-py3-none-any.whl.metadata (18 kB)"
+    },
+    {
+      "t": 8.19,
+      "phase": "pip install -e .",
+      "line": "Collecting annotated-doc>=0.0.2 (from typer==0.29.3->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.19,
+      "phase": "pip install -e .",
+      "line": "  Using cached annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)"
+    },
+    {
+      "t": 8.24,
+      "phase": "pip install -e .",
+      "line": "Collecting click<9.0.0,>=8.4.2 (from huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.24,
+      "phase": "pip install -e .",
+      "line": "  Using cached click-8.5.1-py3-none-any.whl.metadata (2.6 kB)"
+    },
+    {
+      "t": 8.3,
+      "phase": "pip install -e .",
+      "line": "Collecting filelock>=3.10.0 (from huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.3,
+      "phase": "pip install -e .",
+      "line": "  Using cached filelock-4.4.1-py3-none-any.whl.metadata (2.3 kB)"
+    },
+    {
+      "t": 8.35,
+      "phase": "pip install -e .",
+      "line": "Collecting fsspec>=2023.5.0 (from huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.35,
+      "phase": "pip install -e .",
+      "line": "  Using cached fsspec-2026.9.0-py3-none-any.whl.metadata (10 kB)"
+    },
+    {
+      "t": 8.48,
+      "phase": "pip install -e .",
+      "line": "Collecting hf-xet<2.0.0,>=1.6.0 (from huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.48,
+      "phase": "pip install -e .",
+      "line": "  Using cached hf_xet-1.8.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (4.9 kB)"
+    },
+    {
+      "t": 8.52,
+      "phase": "pip install -e .",
+      "line": "Collecting httpx<1,>=0.23.0 (from huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.52,
+      "phase": "pip install -e .",
+      "line": "  Using cached httpx-0.29.0-py3-none-any.whl.metadata (7.1 kB)"
+    },
+    {
+      "t": 8.56,
+      "phase": "pip install -e .",
+      "line": "Collecting packaging>=20.9 (from huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.56,
+      "phase": "pip install -e .",
+      "line": "  Using cached packaging-26.4-py3-none-any.whl.metadata (3.5 kB)"
+    },
+    {
+      "t": 8.63,
+      "phase": "pip install -e .",
+      "line": "Collecting certifi (from httpx<1,>=0.23.0->huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.64,
+      "phase": "pip install -e .",
+      "line": "  Using cached certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)"
+    },
+    {
+      "t": 8.67,
+      "phase": "pip install -e .",
+      "line": "Collecting httpcore==1.* (from httpx<1,>=0.23.0->huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.67,
+      "phase": "pip install -e .",
+      "line": "  Using cached httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)"
+    },
+    {
+      "t": 8.71,
+      "phase": "pip install -e .",
+      "line": "Collecting idna (from httpx<1,>=0.23.0->huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.71,
+      "phase": "pip install -e .",
+      "line": "  Using cached idna-3.21-py3-none-any.whl.metadata (7.2 kB)"
+    },
+    {
+      "t": 8.74,
+      "phase": "pip install -e .",
+      "line": "Collecting h11>=0.16 (from httpcore==1.*->httpx<1,>=0.23.0->huggingface-hub<2.0,>=0.20->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.74,
+      "phase": "pip install -e .",
+      "line": "  Using cached h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)"
+    },
+    {
+      "t": 8.96,
+      "phase": "pip install -e .",
+      "line": "Collecting charset_normalizer<4,>=2 (from requests<3,>=2.31->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 8.96,
+      "phase": "pip install -e .",
+      "line": "  Using cached charset_normalizer-3.5.3-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (43 kB)"
+    },
+    {
+      "t": 9.02,
+      "phase": "pip install -e .",
+      "line": "Collecting urllib3<3,>=1.26 (from requests<3,>=2.31->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.02,
+      "phase": "pip install -e .",
+      "line": "  Using cached urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)"
+    },
+    {
+      "t": 9.2,
+      "phase": "pip install -e .",
+      "line": "Collecting cffi>=2.0.0 (from cryptography>=42.0->ratchet-authz-core==0.1.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.2,
+      "phase": "pip install -e .",
+      "line": "  Using cached cffi-2.1.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.5 kB)"
+    },
+    {
+      "t": 9.23,
+      "phase": "pip install -e .",
+      "line": "Collecting pycparser (from cffi>=2.0.0->cryptography>=42.0->ratchet-authz-core==0.1.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.23,
+      "phase": "pip install -e .",
+      "line": "  Using cached pycparser-3.12-py3-none-any.whl.metadata (9.7 kB)"
+    },
+    {
+      "t": 9.26,
+      "phase": "pip install -e .",
+      "line": "Collecting httpcore2==2.18.1 (from httpx2>=2.10.0->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.26,
+      "phase": "pip install -e .",
+      "line": "  Using cached httpcore2-2.18.1-py3-none-any.whl.metadata (31 kB)"
+    },
+    {
+      "t": 9.29,
+      "phase": "pip install -e .",
+      "line": "Collecting truststore>=0.10 (from httpx2>=2.10.0->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.29,
+      "phase": "pip install -e .",
+      "line": "  Using cached truststore-0.10.5-py3-none-any.whl.metadata (4.5 kB)"
+    },
+    {
+      "t": 9.32,
+      "phase": "pip install -e .",
+      "line": "Collecting attrs>=22.2.0 (from jsonschema>=4.20.0->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.32,
+      "phase": "pip install -e .",
+      "line": "  Using cached attrs-26.1.0-py3-none-any.whl.metadata (8.8 kB)"
+    },
+    {
+      "t": 9.35,
+      "phase": "pip install -e .",
+      "line": "Collecting jsonschema-specifications>=2023.03.6 (from jsonschema>=4.20.0->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.35,
+      "phase": "pip install -e .",
+      "line": "  Using cached jsonschema_specifications-2025.9.1-py3-none-any.whl.metadata (2.9 kB)"
+    },
+    {
+      "t": 9.39,
+      "phase": "pip install -e .",
+      "line": "Collecting referencing>=0.28.4 (from jsonschema>=4.20.0->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.39,
+      "phase": "pip install -e .",
+      "line": "  Using cached referencing-0.37.0-py3-none-any.whl.metadata (2.8 kB)"
+    },
+    {
+      "t": 9.68,
+      "phase": "pip install -e .",
+      "line": "Collecting rpds-py>=0.25.0 (from jsonschema>=4.20.0->mcp==2.3.0->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.68,
+      "phase": "pip install -e .",
+      "line": "  Using cached rpds_py-2026.9.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.1 kB)"
+    },
+    {
+      "t": 9.72,
+      "phase": "pip install -e .",
+      "line": "Collecting flatbuffers (from onnxruntime!=1.24.0,!=1.24.1,>1.21.0->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 9.72,
+      "phase": "pip install -e .",
+      "line": "  Using cached flatbuffers-25.12.19-py2.py3-none-any.whl.metadata (1.0 kB)"
+    },
+    {
+      "t": 10.06,
+      "phase": "pip install -e .",
+      "line": "Collecting protobuf>=4.25.8 (from onnxruntime!=1.24.0,!=1.24.1,>1.21.0->fastembed==0.9.1->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 10.07,
+      "phase": "pip install -e .",
+      "line": "  Using cached protobuf-7.37.0-cp310-abi3-manylinux2014_x86_64.whl.metadata (587 bytes)"
+    },
+    {
+      "t": 10.13,
+      "phase": "pip install -e .",
+      "line": "Collecting markdown-it-py>=2.2.0 (from rich>=13.8.0->typer==0.29.3->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 10.13,
+      "phase": "pip install -e .",
+      "line": "  Using cached markdown_it_py-4.3.0-py3-none-any.whl.metadata (7.9 kB)"
+    },
+    {
+      "t": 10.17,
+      "phase": "pip install -e .",
+      "line": "Collecting pygments<3.0.0,>=2.13.0 (from rich>=13.8.0->typer==0.29.3->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 10.17,
+      "phase": "pip install -e .",
+      "line": "  Using cached pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)"
+    },
+    {
+      "t": 10.19,
+      "phase": "pip install -e .",
+      "line": "Collecting mdurl~=0.1 (from markdown-it-py>=2.2.0->rich>=13.8.0->typer==0.29.3->edgewise==0.1.0.dev0)"
+    },
+    {
+      "t": 10.2,
+      "phase": "pip install -e .",
+      "line": "  Using cached mdurl-0.1.2-py3-none-any.whl.metadata (1.6 kB)"
+    },
+    {
+      "t": 10.24,
+      "phase": "pip install -e .",
+      "line": "Using cached fastembed-0.9.1-py3-none-any.whl (150 kB)"
+    },
+    {
+      "t": 10.25,
+      "phase": "pip install -e .",
+      "line": "Using cached mcp-2.3.0-py3-none-any.whl (368 kB)"
+    },
+    {
+      "t": 10.25,
+      "phase": "pip install -e .",
+      "line": "Using cached mcp_types-2.3.0-py3-none-any.whl (69 kB)"
+    },
+    {
+      "t": 10.25,
+      "phase": "pip install -e .",
+      "line": "Using cached numpy-2.5.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (15.7 MB)"
+    },
+    {
+      "t": 10.26,
+      "phase": "pip install -e .",
+      "line": "Using cached pydantic-2.14.4-py3-none-any.whl (494 kB)"
+    },
+    {
+      "t": 10.26,
+      "phase": "pip install -e .",
+      "line": "Using cached pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.3 MB)"
+    },
+    {
+      "t": 10.27,
+      "phase": "pip install -e .",
+      "line": "Using cached pyyaml-6.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (838 kB)"
+    },
+    {
+      "t": 10.27,
+      "phase": "pip install -e .",
+      "line": "Using cached ratchet_authz_core-0.1.0-py3-none-any.whl (18 kB)"
+    },
+    {
+      "t": 10.27,
+      "phase": "pip install -e .",
+      "line": "Using cached relate_db-1.5.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (11.0 MB)"
+    },
+    {
+      "t": 10.28,
+      "phase": "pip install -e .",
+      "line": "Using cached typer-0.29.3-py3-none-any.whl (121 kB)"
+    },
+    {
+      "t": 10.28,
+      "phase": "pip install -e .",
+      "line": "Using cached websockets-17.4-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (226 kB)"
+    },
+    {
+      "t": 10.28,
+      "phase": "pip install -e .",
+      "line": "Using cached huggingface_hub-1.33.0-py3-none-any.whl (846 kB)"
+    },
+    {
+      "t": 10.29,
+      "phase": "pip install -e .",
+      "line": "Using cached click-8.5.1-py3-none-any.whl (126 kB)"
+    },
+    {
+      "t": 10.29,
+      "phase": "pip install -e .",
+      "line": "Using cached hf_xet-1.8.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.4 MB)"
+    },
+    {
+      "t": 10.29,
+      "phase": "pip install -e .",
+      "line": "Using cached httpx-0.29.0-py3-none-any.whl (73 kB)"
+    },
+    {
+      "t": 10.29,
+      "phase": "pip install -e .",
+      "line": "Using cached httpcore-1.0.9-py3-none-any.whl (78 kB)"
+    },
+    {
+      "t": 10.29,
+      "phase": "pip install -e .",
+      "line": "Using cached loguru-0.7.3-py3-none-any.whl (61 kB)"
+    },
+    {
+      "t": 10.3,
+      "phase": "pip install -e .",
+      "line": "Using cached mmh3-5.3.2-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (103 kB)"
+    },
+    {
+      "t": 10.3,
+      "phase": "pip install -e .",
+      "line": "Using cached pillow-13.0.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)"
+    },
+    {
+      "t": 10.3,
+      "phase": "pip install -e .",
+      "line": "Using cached py_rust_stemmers-0.1.8-cp313-cp313-manylinux_2_28_x86_64.whl (324 kB)"
+    },
+    {
+      "t": 10.31,
+      "phase": "pip install -e .",
+      "line": "Using cached requests-2.34.2-py3-none-any.whl (73 kB)"
+    },
+    {
+      "t": 10.31,
+      "phase": "pip install -e .",
+      "line": "Using cached charset_normalizer-3.5.3-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (256 kB)"
+    },
+    {
+      "t": 10.31,
+      "phase": "pip install -e .",
+      "line": "Using cached idna-3.21-py3-none-any.whl (69 kB)"
+    },
+    {
+      "t": 10.31,
+      "phase": "pip install -e .",
+      "line": "Using cached tokenizers-0.23.3-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (3.4 MB)"
+    },
+    {
+      "t": 10.31,
+      "phase": "pip install -e .",
+      "line": "Using cached tqdm-4.70.1-py3-none-any.whl (80 kB)"
+    },
+    {
+      "t": 10.31,
+      "phase": "pip install -e .",
+      "line": "Using cached urllib3-2.8.0-py3-none-any.whl (135 kB)"
+    },
+    {
+      "t": 10.32,
+      "phase": "pip install -e .",
+      "line": "Using cached annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)"
+    },
+    {
+      "t": 10.32,
+      "phase": "pip install -e .",
+      "line": "Using cached annotated_types-0.8.0-py3-none-any.whl (13 kB)"
+    },
+    {
+      "t": 10.32,
+      "phase": "pip install -e .",
+      "line": "Using cached anyio-4.16.0-py3-none-any.whl (134 kB)"
+    },
+    {
+      "t": 10.32,
+      "phase": "pip install -e .",
+      "line": "Using cached certifi-2026.11.20-py3-none-any.whl (127 kB)"
+    },
+    {
+      "t": 10.32,
+      "phase": "pip install -e .",
+      "line": "Using cached cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl (4.9 MB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached cffi-2.1.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (221 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached filelock-4.4.1-py3-none-any.whl (245 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached fsspec-2026.9.0-py3-none-any.whl (221 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached h11-0.16.0-py3-none-any.whl (37 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached httpx2-2.18.1-py3-none-any.whl (99 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached httpcore2-2.18.1-py3-none-any.whl (87 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached jsonschema-4.26.0-py3-none-any.whl (90 kB)"
+    },
+    {
+      "t": 10.33,
+      "phase": "pip install -e .",
+      "line": "Using cached attrs-26.1.0-py3-none-any.whl (67 kB)"
+    },
+    {
+      "t": 10.34,
+      "phase": "pip install -e .",
+      "line": "Using cached jsonschema_specifications-2025.9.1-py3-none-any.whl (18 kB)"
+    },
+    {
+      "t": 10.34,
+      "phase": "pip install -e .",
+      "line": "Using cached onnxruntime-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl (27.8 MB)"
+    },
+    {
+      "t": 10.36,
+      "phase": "pip install -e .",
+      "line": "Using cached opentelemetry_api-1.46.1-py3-none-any.whl (65 kB)"
+    },
+    {
+      "t": 10.36,
+      "phase": "pip install -e .",
+      "line": "Using cached packaging-26.4-py3-none-any.whl (140 kB)"
+    },
+    {
+      "t": 10.36,
+      "phase": "pip install -e .",
+      "line": "Using cached protobuf-7.37.0-cp310-abi3-manylinux2014_x86_64.whl (360 kB)"
+    },
+    {
+      "t": 10.36,
+      "phase": "pip install -e .",
+      "line": "Using cached pyjwt-2.15.1-py3-none-any.whl (33 kB)"
+    },
+    {
+      "t": 10.36,
+      "phase": "pip install -e .",
+      "line": "Using cached python_multipart-0.0.34-py3-none-any.whl (32 kB)"
+    },
+    {
+      "t": 10.36,
+      "phase": "pip install -e .",
+      "line": "Using cached referencing-0.37.0-py3-none-any.whl (26 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached rich-15.0.0-py3-none-any.whl (310 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached pygments-2.21.0-py3-none-any.whl (1.3 MB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached markdown_it_py-4.3.0-py3-none-any.whl (96 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached mdurl-0.1.2-py3-none-any.whl (10.0 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached rpds_py-2026.9.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (370 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached shellingham-1.5.4-py2.py3-none-any.whl (9.8 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached sse_starlette-3.7.1-py3-none-any.whl (18 kB)"
+    },
+    {
+      "t": 10.37,
+      "phase": "pip install -e .",
+      "line": "Using cached starlette-1.10.0-py3-none-any.whl (80 kB)"
+    },
+    {
+      "t": 10.38,
+      "phase": "pip install -e .",
+      "line": "Using cached truststore-0.10.5-py3-none-any.whl (19 kB)"
+    },
+    {
+      "t": 10.38,
+      "phase": "pip install -e .",
+      "line": "Using cached typing_extensions-4.16.0-py3-none-any.whl (45 kB)"
+    },
+    {
+      "t": 10.38,
+      "phase": "pip install -e .",
+      "line": "Using cached typing_inspection-0.4.5-py3-none-any.whl (14 kB)"
+    },
+    {
+      "t": 10.38,
+      "phase": "pip install -e .",
+      "line": "Using cached uvicorn-0.56.0-py3-none-any.whl (88 kB)"
+    },
+    {
+      "t": 10.38,
+      "phase": "pip install -e .",
+      "line": "Using cached flatbuffers-25.12.19-py2.py3-none-any.whl (26 kB)"
+    },
+    {
+      "t": 10.38,
+      "phase": "pip install -e .",
+      "line": "Using cached pycparser-3.12-py3-none-any.whl (62 kB)"
+    },
+    {
+      "t": 10.7,
+      "phase": "pip install -e .",
+      "line": "Building wheels for collected packages: edgewise"
+    },
+    {
+      "t": 10.71,
+      "phase": "pip install -e .",
+      "line": "  Building editable for edgewise (pyproject.toml): started"
+    },
+    {
+      "t": 10.75,
+      "phase": "pip install -e .",
+      "line": "  Building editable for edgewise (pyproject.toml): finished with status 'done'"
+    },
+    {
+      "t": 10.8,
+      "phase": "pip install -e .",
+      "line": "  Created wheel for edgewise: filename=edgewise-0.1.0.dev0-py3-none-any.whl size=16137869 sha256=4b26b5c17f80389051cf461a8906b9de8d3d6b868303b9558dc9f1cb36a53607"
+    },
+    {
+      "t": 10.8,
+      "phase": "pip install -e .",
+      "line": "  Stored in directory: <work>/pip-3.13-warm/tmp/pip-ephem-wheel-cache-zpnkut5s/wheels/8f/3c/54/10a11dee3985ab222b0295076527fef9769e7c5e594e3c4d71"
+    },
+    {
+      "t": 10.82,
+      "phase": "pip install -e .",
+      "line": "Successfully built edgewise"
+    },
+    {
+      "t": 10.92,
+      "phase": "pip install -e .",
+      "line": "Installing collected packages: flatbuffers, websockets, urllib3, typing-extensions, truststore, tqdm, shellingham, rpds-py, relate-db, pyyaml, python-multipart, pyjwt, pygments, pycparser, py-rust-stemmers, protobuf, pillow, packaging, numpy, mmh3, mdurl, loguru, idna, hf-xet, h11, fsspec, filelock, click, charset_normalizer, certifi, attrs, annotated-types, annotated-doc, uvicorn, typing-inspection, requests, referencing, pydantic-core, opentelemetry-api, onnxruntime, markdown-it-py, httpcore2, httpcore, cffi, anyio, starlette, rich, pydantic, jsonschema-specifications, httpx2, httpx, cryptography, typer, sse-starlette, ratchet-authz-core, mcp-types, jsonschema, huggingface-hub, tokenizers, mcp, fastembed, edgewise"
+    },
+    {
+      "t": 24.05,
+      "phase": "pip install -e .",
+      "line": ""
+    },
+    {
+      "t": 24.06,
+      "phase": "pip install -e .",
+      "line": "Successfully installed annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 attrs-26.1.0 certifi-2026.11.20 cffi-2.1.1 charset_normalizer-3.5.3 click-8.5.1 cryptography-51.0.1 edgewise-0.1.0.dev0 fastembed-0.9.1 filelock-4.4.1 flatbuffers-25.12.19 fsspec-2026.9.0 h11-0.16.0 hf-xet-1.8.2 httpcore-1.0.9 httpcore2-2.18.1 httpx-0.29.0 httpx2-2.18.1 huggingface-hub-1.33.0 idna-3.21 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 loguru-0.7.3 markdown-it-py-4.3.0 mcp-2.3.0 mcp-types-2.3.0 mdurl-0.1.2 mmh3-5.3.2 numpy-2.5.5 onnxruntime-1.32.0 opentelemetry-api-1.46.1 packaging-26.4 pillow-13.0.0 protobuf-7.37.0 py-rust-stemmers-0.1.8 pycparser-3.12 pydantic-2.14.4 pydantic-core-2.50.5 pygments-2.21.0 pyjwt-2.15.1 python-multipart-0.0.34 pyyaml-6.0.4 ratchet-authz-core-0.1.0 referencing-0.37.0 relate-db-1.5.0 requests-2.34.2 rich-15.0.0 rpds-py-2026.9.1 shellingham-1.5.4 sse-starlette-3.7.1 starlette-1.10.0 tokenizers-0.23.3 tqdm-4.70.1 truststore-0.10.5 typer-0.29.3 typing-extensions-4.16.0 typing-inspection-0.4.5 urllib3-2.8.0 uvicorn-0.56.0 websockets-17.4"
+    },
+    {
+      "t": 0.93,
+      "phase": "demo, first run",
+      "line": "World v2 is not built here yet. Building it once, at data/demo-v2.rl: every text is embedded on this machine, with no key."
+    },
+    {
+      "t": 2.06,
+      "phase": "demo, first run",
+      "line": "  embedding 8 of 6,968 texts    0%  0s"
+    },
+    {
+      "t": 6.16,
+      "phase": "demo, first run",
+      "line": "  embedding 792 of 6,968 texts   11%  4s, about 32s left"
+    },
+    {
+      "t": 8.39,
+      "phase": "demo, first run",
+      "line": "  embedding 1,560 of 6,968 texts   22%  7s, about 22s left"
+    },
+    {
+      "t": 9.48,
+      "phase": "demo, first run",
+      "line": "  embedding 2,328 of 6,968 texts   33%  8s, about 15s left"
+    },
+    {
+      "t": 11.53,
+      "phase": "demo, first run",
+      "line": "  embedding 2,840 of 6,968 texts   40%  10s, about 14s left"
+    },
+    {
+      "t": 13.29,
+      "phase": "demo, first run",
+      "line": "  embedding 3,608 of 6,968 texts   51%  12s, about 10s left"
+    },
+    {
+      "t": 15.85,
+      "phase": "demo, first run",
+      "line": "  embedding 4,376 of 6,968 texts   62%  14s, about 8s left"
+    },
+    {
+      "t": 18.46,
+      "phase": "demo, first run",
+      "line": "  embedding 4,888 of 6,968 texts   70%  17s, about 7s left"
+    },
+    {
+      "t": 21.67,
+      "phase": "demo, first run",
+      "line": "  embedding 5,680 of 6,968 texts   81%  20s, about 4s left"
+    },
+    {
+      "t": 26.2,
+      "phase": "demo, first run",
+      "line": "  embedding 6,430 of 6,968 texts   92%  24s, about 2s left"
+    },
+    {
+      "t": 27.17,
+      "phase": "demo, first run",
+      "line": "  embedding 6,968 of 6,968 texts  100%  25s"
+    },
+    {
+      "t": 32.65,
+      "phase": "demo, first run",
+      "line": "  region v2-open@b76e7a643162: 3,949 nodes"
+    },
+    {
+      "t": 32.65,
+      "phase": "demo, first run",
+      "line": "  region v2-crew@acab39e6a02f: 3,708 nodes"
+    },
+    {
+      "t": 32.65,
+      "phase": "demo, first run",
+      "line": "  checking the graph against the digest the repository records..."
+    },
+    {
+      "t": 34.74,
+      "phase": "demo, first run",
+      "line": "Built world v2 in 34s: data/demo-v2.rl, 119 MB. From now on it starts at once."
+    },
+    {
+      "t": 44.91,
+      "phase": "demo, first run",
+      "line": "Two demo agents walked 6 questions in 8s (first run only)."
+    },
+    {
+      "t": 48.27,
+      "phase": "demo, first run",
+      "line": "Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only)."
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:53585  (Ctrl+C to stop)"
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "  UI           http://127.0.0.1:53585/"
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "  MCP, open    http://127.0.0.1:53585/mcp/open"
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "  MCP, scoped  http://127.0.0.1:53585/mcp/scoped"
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "  Claude Code: claude mcp add --transport http edgewise-scoped http://127.0.0.1:53585/mcp/scoped"
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "               claude mcp add --transport http edgewise-open http://127.0.0.1:53585/mcp/open"
+    },
+    {
+      "t": 51.45,
+      "phase": "demo, first run",
+      "line": "  Other worlds: edgewise demo --world v1"
+    },
+    {
+      "t": 51.47,
+      "phase": "demo, first run",
+      "line": "[12/09/26 23:48:08] INFO     StreamableHTTP       streamable_http_manager.py:162"
+    },
+    {
+      "t": 51.47,
+      "phase": "demo, first run",
+      "line": "                             session manager                                    "
+    },
+    {
+      "t": 51.47,
+      "phase": "demo, first run",
+      "line": "                             started                                            "
+    },
+    {
+      "t": 57.51,
+      "phase": "demo, first run",
+      "line": "[12/09/26 23:48:14] INFO     StreamableHTTP       streamable_http_manager.py:166"
+    },
+    {
+      "t": 57.51,
+      "phase": "demo, first run",
+      "line": "                             session manager                                    "
+    },
+    {
+      "t": 57.51,
+      "phase": "demo, first run",
+      "line": "                             shutting down                                      "
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  // A GitHub Codespace with Edgewise ready: no Dockerfile, a stock Python 3.13 image.
+  // On create (.devcontainer/setup.sh): install Edgewise, then run `edgewise demo` once, which fetches the
+  // embedding model and builds world v2, so `edgewise demo` and `edgewise compare` start at once.
+  // On attach (.devcontainer/serve.sh): the public demo on port 7490 opens in a preview, read-only.
+  "name": "Edgewise",
+  "image": "mcr.microsoft.com/devcontainers/python:2-3.13-trixie",
+  "hostRequirements": { "cpus": 2 },
+  "onCreateCommand": "bash .devcontainer/setup.sh",
+  "postAttachCommand": "bash .devcontainer/serve.sh",
+  "forwardPorts": [7490],
+  "portsAttributes": {
+    "7490": { "label": "Edgewise public demo", "onAutoForward": "openPreview" },
+    // edgewise demo's own view answers on this Codespace only (its MCP links work from the terminal).
+    "7470": { "label": "edgewise demo (this Codespace only)", "onAutoForward": "ignore" }
+  },
+  "remoteEnv": { "PATH": "${containerWorkspaceFolder}/.venv/bin:${containerEnv:PATH}" },
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] },
+    "vscode": {
+      "settings": { "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python" }
+    }
+  }
+}
