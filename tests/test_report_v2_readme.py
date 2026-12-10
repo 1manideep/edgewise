@@ -1,6 +1,7 @@
-"""The README's bench v2 tables: written by ``edgewise bench report-v2 SET --update-readme`` from the
-counted test sets' committed metrics-v2.json, the same bytes on every run, and equal to the numbers
-checked by hand against each set's report.md."""
+"""The bench v2 tables: written by ``edgewise bench report-v2 SET --update-readme`` from the counted test
+sets' committed metrics-v2.json, the same bytes on every run, and equal to the numbers checked by hand
+against each set's report.md. The README holds the headline (``top``) block; docs/results.md holds the
+other four, written by the same command with ``--readme docs/results.md``."""
 
 from __future__ import annotations
 
@@ -20,6 +21,9 @@ from edgewise.bench.report_v2 import (
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "bench" / "results"
 README = ROOT / "README.md"
+RESULTS_PAGE = ROOT / "docs" / "results.md"
+# Where each block sits: the README keeps the headline table, docs/results.md every other table.
+HOLDERS = {README: ["top"], RESULTS_PAGE: ["main", "hops", "haiku", "notes"]}
 GOLDEN = Path(__file__).resolve().parent / "golden" / "report_v2_readme.md"
 PRIMARY = "counted-test-2026-12-03"
 
@@ -52,10 +56,15 @@ def test_the_blocks_equal_the_golden_file() -> None:
     assert _joined(readme_v2_blocks(RESULTS)) == GOLDEN.read_text(encoding="utf-8")
 
 
-def test_the_readme_holds_every_block_as_generated() -> None:
-    text = README.read_text(encoding="utf-8")
-    for name, block in readme_v2_blocks(RESULTS).items():
-        assert block in text, f"README.md's {name} block is stale: run report-v2 with --update-readme"
+def test_the_readme_and_the_results_page_hold_every_block_as_generated() -> None:
+    blocks = readme_v2_blocks(RESULTS)
+    assert sorted(n for names in HOLDERS.values() for n in names) == sorted(README_V2_BLOCKS)
+    for page, names in HOLDERS.items():
+        text = page.read_text(encoding="utf-8")
+        for name in names:
+            assert blocks[name] in text, f"{page.name}'s {name} block is stale: run report-v2 --update-readme"
+        for other in set(README_V2_BLOCKS) - set(names):
+            assert readme_v2_markers(other)[0] not in text, f"{page.name} holds a second {other} block"
 
 
 def test_the_top_table_is_what_was_checked_by_hand() -> None:
@@ -71,14 +80,15 @@ def test_each_block_names_its_set() -> None:
     assert "/counted-test-notes-2026-12-03/" in blocks["notes"]
 
 
-def test_running_it_twice_changes_nothing(tmp_path: Path) -> None:
-    readme = tmp_path / "README.md"
-    shutil.copy(README, readme)
-    before = readme.read_bytes()
-    assert update_readme_v2(readme, RESULTS) == list(README_V2_BLOCKS)
-    assert readme.read_bytes() == before  # the committed README is already what the sets give
-    update_readme_v2(readme, RESULTS)
-    assert readme.read_bytes() == before
+@pytest.mark.parametrize("page", sorted(HOLDERS), ids=lambda p: p.name)
+def test_running_it_twice_changes_nothing(tmp_path: Path, page: Path) -> None:
+    copy = tmp_path / page.name
+    shutil.copy(page, copy)
+    before = copy.read_bytes()
+    assert update_readme_v2(copy, RESULTS) == HOLDERS[page]
+    assert copy.read_bytes() == before  # the committed page is already what the sets give
+    update_readme_v2(copy, RESULTS)
+    assert copy.read_bytes() == before
 
 
 def test_it_replaces_old_text_and_keeps_the_rest(tmp_path: Path) -> None:

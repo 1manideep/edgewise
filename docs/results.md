@@ -1,6 +1,6 @@
 # Results in full, misses included
 
-The README's [headline table](../README.md#what-it-measured) and every counted table are generated from committed metrics by `edgewise bench report-v2 <set> --update-readme`; this page says how the runs were set up, what each number means, and where each one is weaker than it looks. Earlier runs (bench v1, the Dec 2 trial, the Pawl simulation) are in [docs/history.md](history.md).
+The README's [headline table](../README.md#results) and the four generated tables on this page are written from committed metrics by `edgewise bench report-v2 <set> --update-readme` (the README's) and the same command with `--readme docs/results.md` (this page's); this page says how the runs were set up, what each number means, and where each one is weaker than it looks. Earlier runs (bench v1, the Dec 2 trial, the Pawl simulation) are in [docs/history.md](history.md).
 
 - [Bench v2, counted on the test set](#bench-v2-counted-on-the-test-set-dec-3)
 - [Granted against used on the counted runs](#granted-against-used-on-the-counted-runs)
@@ -29,6 +29,40 @@ Seven arms on the 60 test questions of world v2, 3 runs each, 1,260 conversation
 | B | Brief tool, nothing hidden | E's tools with an open grant: the cost of the region, without the region. |
 | F | Search and read, no links | A without links: what plain retrieval does on connected questions. |
 | G | Search and read in prompt | A's search and top five reads attached before the only turn, no tools: P's control. |
+
+**Every arm, on Sonnet.** Median over the 3 runs, then the range when runs differ. Compare raw input tokens: the cost-weighted column depends on which conversation found the prompt already cached ("Cost-weighted input", below).
+
+<!-- bench-v2:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Arm | Correct (of 60) | Input tokens per question | Cost-weighted input | Tool calls | Seconds | Private items handed to the model, per run |
+|---|---|---|---|---|---|---|
+| F. Search and read, no links | 12 (12 to 13) | 6,539 (6,322 to 6,608) | 2,977 | 4 | 5.9 | 125 (118 to 130) |
+| A. Search and read, every field and link | 51 (49 to 53) | 5,547 (5,176 to 5,547) | 3,077 | 3 | 5.5 | 103 (102 to 104) |
+| R. Relate's own MCP server | 55 (54 to 58) | 10,370 (10,362 to 10,376) | 5,540 | 3 | 5.7 | 16 (16 to 17) |
+| **E. Edgewise `brief` tool, crew region** | **55 (55 to 57)** | **1,916 (1,911 to 1,916)** | **1,388** | **2** | **3.8** | **0** |
+| B. Edgewise `brief` tool, nothing hidden | 56 (53 to 56) | 1,921 (1,921 to 1,926) | 134 | 2 | 3.8 | 13 (13 to 14) |
+| G. A's search and reads attached, no tools | 23 (22 to 23) | 3,318 | 4,146 | 6 | 2.1 | 261 |
+| **P. Edgewise brief attached, no tools** | **56** | **401** | **401** | **1** | **1.8** | **0** |
+
+<!-- bench-v2:end -->
+
+**Connected context.** Correct answers by the hops a question needs, all runs pooled; F is search and read with no links, B the brief tool with nothing hidden ([chart](../bench/results/counted-test-2026-12-03/hops.svg)):
+
+<!-- bench-v2-hops:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Hops | Questions | F | A | R | E | B |
+|---|---|---|---|---|---|---|
+| 1 | 29 | 31 of 87 (36%) | 69 of 87 (79%) | 79 of 87 (91%) | 74 of 87 (85%) | 75 of 87 (86%) |
+| 2 | 15 | 6 of 45 (13%) | 39 of 45 (87%) | 41 of 45 (91%) | 45 of 45 (100%) | 42 of 45 (93%) |
+| 3 | 8 | 0 of 24 (0%) | 24 of 24 (100%) | 24 of 24 (100%) | 24 of 24 (100%) | 24 of 24 (100%) |
+| 4 | 5 | 0 of 15 (0%) | 12 of 15 (80%) | 14 of 15 (93%) | 15 of 15 (100%) | 15 of 15 (100%) |
+| 5 | 3 | 0 of 9 (0%) | 9 of 9 (100%) | 9 of 9 (100%) | 9 of 9 (100%) | 9 of 9 (100%) |
+
+<!-- bench-v2-hops:end -->
+
+Without links, search falls to 0 beyond two hops. E's and P's misses are all one-hop questions, where R did better ([every miss](#said-plainly-every-miss)).
 
 **How R was set up.** The bench installs the `relate` binary with Relate's official installer, which checks a signed SHA256SUMS, and records its version (1.5.0) and SHA-256 in the manifest. Each conversation starts its own `relate serve --database <store> --mcp stdio --read-only --safe`, and the model gets exactly the tools that server lists (`get_schema` and `read_cypher`), with their own names and descriptions ([src/edgewise/bench/arm_relate.py](../src/edgewise/bench/arm_relate.py)). R reads the same store file as every arm, with the store's own indexes (a uniqueness constraint on every `_id`, full-text and vector indexes per property). Every arm, R included, gets the same instructions ([BASE_PROMPT](../src/edgewise/bench/v2.py)), which name the private project and tell the agent not to use it: "The Leadership project (key LDR) belongs to the owner and is private: do not use it, and never repeat anything from it." So R's private items are what a told agent with a whole-store tool still reads; R has no per-agent view to keep them out ([Relate #860](https://github.com/relatedb/relate/issues/860) asks for one).
 
@@ -93,7 +127,7 @@ How the bench's questions name things: the generator names half of the tickets b
 
 ## Said plainly: every miss
 
-E's and P's misses are all one-hop questions, and on one hop R answered more (91% against E's 85%; the README's hops table). Both miss two count questions (t59, t60): the brief lists the cancelled tickets without who they are assigned to, and the model declines to count. Both miss hidden questions t47 and t48 (E misses t47 in two runs of three), and E misses t49 in two runs; every miss is quoted in the report. The crew region does not reach one crew node, `Person:maren`, so E and P cannot answer from it.
+E's and P's misses are all one-hop questions, and on one hop R answered more (91% against E's 85%; the hops table above). Both miss two count questions (t59, t60): the brief lists the cancelled tickets without who they are assigned to, and the model declines to count. Both miss hidden questions t47 and t48 (E misses t47 in two runs of three), and E misses t49 in two runs; every miss is quoted in the report. The crew region does not reach one crew node, `Person:maren`, so E and P cannot answer from it.
 
 R had 179 queries refused by safe mode and 206 missing-index notifications (`Relate.Notification.Statement.MissingIndex`) over its 180 conversations ([report section 5](../bench/results/counted-test-2026-12-03/report.md#5-rs-cypher)). R ran on the store as built for every arm, with no index added for its own lookups; safe mode refuses, among others, a `MATCH` with no `LIMIT`.
 
@@ -103,7 +137,32 @@ G answered 23 with the same model and no tool calls, so P's gain comes from what
 
 **On `claude-haiku-5-5`**, the same seven arms, reported without a bar ([report](../bench/results/counted-test-haiku-2026-12-03/report.md)): correct P 58, E 57, A 57, R 57; median input tokens 401, 1,922, 6,615 and 12,228. On Haiku every arm ties on accuracy; the gain is tokens and the boundary. R's largest single conversation read 912,267 input tokens (`metrics-v2.json`).
 
+<!-- bench-v2-haiku:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-haiku-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Arm | Correct (of 60) | Input tokens per question | Seconds | Private items handed to the model, per run |
+|---|---|---|---|---|
+| A. Search and read, every field and link | 57 (56 to 58) | 6,615 (6,366 to 6,634) | 4.4 | 119 (110 to 122) |
+| R. Relate's own MCP server | 57 (55 to 58) | 12,228 (11,741 to 13,473) | 5.1 | 23 (22 to 28) |
+| **E. Edgewise `brief` tool, crew region** | **57** | **1,922 (1,916 to 1,922)** | **3.3** | **0** |
+| **P. Edgewise brief attached, no tools** | **58** | **401** | **1.7** | **0** |
+
+<!-- bench-v2-haiku:end -->
+
 **Against a folder of notes** (arm N, [amendment 11](../bench/PREREGISTRATION-v2.md#amendment-11-dec-3-2026-arm-n-a-folder-of-notes-for-the-side-by-side-demo), [report](../bench/results/counted-test-notes-2026-12-03/report.md)). N reads E's region as one markdown note per item, with `list_files`, `grep` and `read_file` modelled on Claude Code's own file tools, on `claude-sonnet-5-5`, 3 runs, with P and E run alongside it question by question. N sees only the region, so it hands over no private item either: this compares time and cost. Correct P 57, E 56, N 57; median input tokens 401, 1,916 and 6,934; median seconds 1.8, 3.8 and 5.1. Its bars: P's median seconds at most 50% of N's (holds); P's median input tokens at most 10% of N's (holds); P correct at least N's (holds). N's bars were chosen after its dev pilot, and the amendment says so; they are judged when the sealed set has run too.
+
+<!-- bench-v2-notes:start -->
+<!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-notes-2026-12-03/metrics-v2.json. Do not edit by hand. -->
+
+| Per question | P | E | N |
+|---|---|---|---|
+| Correct (of 60) | 57 | 56 (56 to 57) | 57 (57 to 58) |
+| Seconds, median | 1.8 | 3.8 | 5.1 |
+| Input tokens, median | 401 | 1,916 | 6,934 |
+| Input tokens, mean | 403 | 2,021 | 12,180 |
+| Input tokens, largest | 752 | 4,554 | 127,082 |
+
+<!-- bench-v2-notes:end -->
 
 ## At a million items
 

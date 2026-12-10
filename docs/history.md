@@ -1,6 +1,6 @@
 # How Edgewise got here: the runs before the counted test
 
-The counted results are in the [README](../README.md#what-it-measured) and in [docs/results.md](results.md). This page keeps every earlier run, misses included, so nothing is hidden. In one line each:
+The counted results are in the [README](../README.md#results) and in [docs/results.md](results.md). This page keeps every earlier run, misses included, so nothing is hidden. In one line each:
 
 - **Public bench v1 (Dec 1, counted).** Version 1 held the boundary in every run and matched plain tools on accuracy, but read about 3.7 times their input tokens and missed its own pre-registered bar. Protocol v2 was the fix.
 - **Bench v2 trial run (Dec 2, dev questions, not judged).** Before the brief existed, Edgewise answered fewer dev questions than plain tools and Relate's server, at 1.76 times plain tools' input tokens. The brief was the fix.

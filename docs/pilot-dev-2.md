@@ -1,6 +1,6 @@
 # Pilot dev 2: protocol changes 1 and 2, before and after, on all 30 dev questions
 
-This is a trial run of Dec 2 on the dev questions, before the brief profile, and it is not judged. The counted test-set results are in the [README](../README.md#bench-v2-counted-on-the-test-set-dec-3).
+This is a trial run of Dec 2 on the dev questions, before the brief profile, and it is not judged. The counted test-set results are in [docs/results.md](results.md#bench-v2-counted-on-the-test-set-dec-3).
 
 Two sets, same settings, one run each, all 30 dev questions, five arms: 150 conversations a set.
 

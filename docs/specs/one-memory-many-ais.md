@@ -1,6 +1,6 @@
 # One memory, many AIs
 
-Status: spec, Dec 2 2026. Steps 1 to 3 of section 8.1 are built on branch `many-ais`, with Mani's answers to section 9 applied (recorded there). Every Relate claim was checked on relate-db 1.5.0 on this machine; appendix A has the commands and their output. Three spikes back it: `spike/many_ais_check.py` (storage, locks, chain, timing), `spike/many_ais_regions.py` (the four client regions on world v2, the bench surface) and `spike/many_ais_spec_check.py` (this spec's own scope and note texts against the engine, the example output, the tool-list sizes).
+Status: spec, Dec 2 2026. Steps 1 to 3 of section 8.1 are built on branch `many-ais`, with Mani's answers to section 9 applied (recorded there). Every Relate claim was checked on relate-db 1.5.0 on this machine; appendix A has the commands and their output. Three spikes back it: `docs/spike/many_ais_check.py` (storage, locks, chain, timing), `docs/spike/many_ais_regions.py` (the four client regions on world v2, the bench surface) and `docs/spike/many_ais_spec_check.py` (this spec's own scope and note texts against the engine, the example output, the tool-list sizes).
 
 ## What Mani asked for
 
@@ -186,7 +186,7 @@ Cost of one note written the way `remember` writes it (open, read head, create, 
 | 1,000 | 32 / 48 ms | 5.2, 0.8, 1.3, 24.3 ms | 7.9 ms | 0.5 ms |
 | 10,000 | 154 / 181 ms | 74.6, 8.9, 7.9, 62.7 ms | 80 ms | 0.7 ms |
 
-A writer held open costs 10.8 ms per note at 10,000 notes. For comparison, a read-only open of world v2 itself (a 20 MB `.rl` with 64-dimension test vectors) takes 145 ms, and 134 ms as a store directory (`spike/many_ais_regions.py`); the real store is 120 MB.
+A writer held open costs 10.8 ms per note at 10,000 notes. For comparison, a read-only open of world v2 itself (a 20 MB `.rl` with 64-dimension test vectors) takes 145 ms, and 134 ms as a store directory (`docs/spike/many_ais_regions.py`); the real store is 120 MB.
 
 **Decision.** Notes live in a second Relate store, a store directory at `<home>/memory/`. Each `remember` opens the memory writer, writes one transaction, closes, and only then writes the receipt. A writer that finds the lease held waits with jittered pauses of 5 to 25 ms, up to 10 s, then refuses with "The memory is busy; try again in a moment." Walkers and the UI hold read-only snapshots of the memory and reopen them only when its head changes.
 
@@ -547,7 +547,7 @@ Every refusal after the Ratchet check leaves a RESULT receipt with `error`, as o
 
 ### 5.1 What changes in the text an agent reads
 
-**Read grants with no visible note: nothing.** The tool list, descriptions, schemas, instructions and every result are byte-identical to today. Two hashes pin it, and both equal the pilot's frozen manifest (`bench/results/pilot-dev-1-2026-12-02/manifest.json`, arm E), checked by `spike/many_ais_regions.py` on this branch:
+**Read grants with no visible note: nothing.** The tool list, descriptions, schemas, instructions and every result are byte-identical to today. Two hashes pin it, and both equal the pilot's frozen manifest (`bench/results/pilot-dev-1-2026-12-02/manifest.json`, arm E), checked by `docs/spike/many_ais_regions.py` on this branch:
 
 | Pin | Value |
 |---|---|
@@ -567,7 +567,7 @@ Every refusal after the Ratchet check leaves a RESULT receipt with `error`, as o
 
 **How the server publishes two tool lists.** `build_server(resolve, *, write=False)` publishes the five tools, or the six with `write=True`. Stdio picks by the grant's tools. `http_app` builds both servers in one app and sends `/mcp/{secret}` to the one that matches the link's grant, so `list_tools` never needs to know the caller. The bench calls `build_server(resolve)` as today and gets the five.
 
-**The token ceiling.** Regions spec section 10.2 measured 986 tokens for the read surface and set a ceiling of 1,000. The read surface does not change. The write surface adds the `remember` entry (290 characters of JSON) and one sentence (139 characters), measured by `spike/many_ais_spec_check.py` (A.12). Scaled by the read surface's own ratio (about 701 tokens for 1,806 characters, after the API's fixed tool preamble), that is about 170 more tokens, so about 1,150 for a write grant: over 1,000. It was not measured, because that needs an API call. Section 9, M3, asks Mani how to treat it.
+**The token ceiling.** Regions spec section 10.2 measured 986 tokens for the read surface and set a ceiling of 1,000. The read surface does not change. The write surface adds the `remember` entry (290 characters of JSON) and one sentence (139 characters), measured by `docs/spike/many_ais_spec_check.py` (A.12). Scaled by the read surface's own ratio (about 701 tokens for 1,806 characters, after the API's fixed tool preamble), that is about 170 more tokens, so about 1,150 for a write grant: over 1,000. It was not measured, because that needs an API call. Section 9, M3, asks Mani how to treat it.
 
 ### 5.2 The note line
 
@@ -587,7 +587,7 @@ more-line = INDENT "and " N " older note" ["s"] "."
 - No notes on title-only lines (walk without goal, path, why). Keeps those lines short and the walk text cheap.
 - Notes never appear as `find` hits. Keyword and meaning search stay over the region's nodes only, so ranking and the parity data do not move. Searching note text is a later step if the demo shows a need.
 
-Example: what Claude reads after the share, on world v2. Every line except the note line is exact output of today's engine under the claude scope of appendix B (`spike/many_ais_spec_check.py`, A.12); the note line is built by the grammar above from note N-4.
+Example: what Claude reads after the share, on world v2. Every line except the note line is exact output of today's engine under the claude scope of appendix B (`docs/spike/many_ais_spec_check.py`, A.12); the note line is built by the grammar above from note N-4.
 
 ```
 find(text="D-116", goal="Why did Accounts roll the session token out to ten percent first?")
@@ -728,7 +728,7 @@ The yes in the video is the CLI. A UI button that issues the share (`POST /api/s
 
 ### 7.1 Four client scopes
 
-The three v2 demo scopes on the `ui-regions` branch (QA, product and contractor) become four. Each keeps the `[region.exclude]` of the private project that `ui-regions` added in `e527554` ("Agent scopes never enter the private Leadership project"). Measured on world v2 by `spike/many_ais_regions.py` with the engine's own `region.compute`:
+The three v2 demo scopes on the `ui-regions` branch (QA, product and contractor) become four. Each keeps the `[region.exclude]` of the private project that `ui-regions` added in `e527554` ("Agent scopes never enter the private Leadership project"). Measured on world v2 by `docs/spike/many_ais_regions.py` with the engine's own `region.compute`:
 
 | Client | Replaces | Labels | Start, depth | Members | Private inside |
 |---|---|---|---|---|---|
@@ -808,7 +808,7 @@ Nothing in this spec changes a pre-registered bar, a reference answer, a questio
 
 | Risk | What to do |
 |---|---|
-| R1. Relate changes lease or snapshot behaviour in a later version. | `spike/many_ais_check.py` is the check; step 2's tests repeat its facts. Relate is pinned at 1.5.0. |
+| R1. Relate changes lease or snapshot behaviour in a later version. | `docs/spike/many_ais_check.py` is the check; step 2's tests repeat its facts. Relate is pinned at 1.5.0. |
 | R2. Lease waits under heavy write load. | Measured worst 2.1 s with four writers looping; real clients write every few seconds at most. The 10 s deadline refuses plainly beyond that. |
 | R3. A model obeys an instruction inside a shared note. | Not prevented, only made visible and attributable (4.1). Said so in the README. |
 | R4. Memory past 10,000 notes. | Refused with a plain sentence. Growing it needs a new measurement. |
@@ -867,10 +867,10 @@ $ cat .bench-tools/relate.json
 }
 ```
 
-### A.1 to A.8: `spike/many_ais_check.py`
+### A.1 to A.8: `docs/spike/many_ais_check.py`
 
 ```
-$ .venv/bin/python spike/many_ais_check.py
+$ .venv/bin/python docs/spike/many_ais_check.py
 == 1. one process: a second open while the first is held
 ERR  rl  writer held, open reader: OperationalError storage locked: <tmp>/one.rl
 ERR  rl  writer held, open writer: OperationalError storage locked: <tmp>/one.rl
@@ -1000,10 +1000,10 @@ live freshness (WAL follow) is only supported for native directory databases
 
 `relate clone` converts between the two formats ("Each side is a native directory, or a single-file bundle when its path ends in .rl"), which the second spike uses.
 
-### A.10: `spike/many_ais_regions.py`
+### A.10: `docs/spike/many_ais_regions.py`
 
 ```
-$ .venv/bin/python spike/many_ais_regions.py
+$ .venv/bin/python docs/spike/many_ais_regions.py
 world v2 seed 7 digest sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e matches the pinned one
 crew set 3709, private set 240
 the temporary store reads back as sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e: same
@@ -1104,12 +1104,12 @@ Agent scopes never enter the private Leadership project
 
 The tool-list sizes used in 5.1 are measured in A.12.
 
-### A.12 `spike/many_ais_spec_check.py`
+### A.12 `docs/spike/many_ais_spec_check.py`
 
 It reads this spec and checks appendix B and C as written, then prints the engine's own output for the example of 5.2 and the tool-list sizes of 5.1. Session ids are random per run.
 
 ```
-$ .venv/bin/python spike/many_ais_spec_check.py
+$ .venv/bin/python docs/spike/many_ais_spec_check.py
 == 1. the four scopes of appendix B, as written in the spec (4 found)
 OK  claude-code  claude-code@af1dd51c2eda     832 members, private inside: 0
 OK  chatgpt      chatgpt@5f7e86b2d480        1055 members, private inside: 0

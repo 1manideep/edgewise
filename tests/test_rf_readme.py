@@ -3,12 +3,13 @@
 1. The four first-screen numbers, in README.md and docs/DEVPOST.md, equal their committed sources: the
    generated headline block (bench/results/counted-test-2026-12-03) and Relate's own repository sweep
    (data/relate-repo/leak-check.md).
-2. docs/glossary.md defines every term the README coins or links to it, and the README uses at most four
-   coined terms before its results table.
+2. docs/glossary.md defines every term the README coins, and the README defines three terms only (region,
+   brief, grant): the first screen and the For judges block use no other coined term, and the README
+   holds no "sky".
 3. README.md, docs/DEVPOST.md and docs/glossary.md carry no em or en dash.
-4. The launch post's sentence is quoted the same in both, the publish-time placeholders sit in one place
-   each, the Devpost's tools-disclosure paragraph is unchanged, and every README anchor another doc links
-   to exists.
+4. The launch post's sentence is quoted the same in both, the README holds no publish-time placeholder,
+   the Devpost's tools-disclosure paragraph is unchanged, the README follows the organiser's template
+   order, and every README anchor another doc links to exists.
 """
 
 from __future__ import annotations
@@ -27,8 +28,13 @@ GLOSSARY = (ROOT / "docs" / "glossary.md").read_text(encoding="utf-8")
 LEAKS = (ROOT / "data" / "relate-repo" / "leak-check.md").read_text(encoding="utf-8")
 TOP = readme_v2_blocks(ROOT / "bench" / "results")["top"]
 
-FIRST_SCREEN = README.split("\n## Try it\n", 1)[0]
-BEFORE_RESULTS = README.split("<!-- bench-v2-top:start -->", 1)[0]
+FIRST_SCREEN = README.split("\n## For judges\n", 1)[0]
+FOR_JUDGES = README.split("\n## For judges\n", 1)[1].split("\n## ", 1)[0]
+USE_CASE = README.split("\n## Use case\n", 1)[1].split("\n## ", 1)[0]
+SETUP = README.split("\n## Setup and run\n", 1)[1].split("\n## ", 1)[0]
+SITE = "https://edgewise.manideep.info"
+# The three words the README defines, in its Use case; every other coined word is in docs/glossary.md.
+DEFINED = ("region", "brief", "grant")
 
 LAUNCH_URL = "https://neo4j.com/blog/news/meet-relate-by-neo4j-an-embedded-database-for-ai-agents/"
 # Word for word from the launch post (Nov 11, 2026), its typographic apostrophes included.
@@ -70,9 +76,15 @@ def _num(text: str) -> int:
     return int(text.replace(",", ""))
 
 
+# The generated top table names an arm by letter ("P. Brief in prompt (hook)") or, with report_v2's plain
+# labels, in words ("Edgewise brief in the prompt (hook)"); either finds the same row.
+TOP_PLAIN = {"P": "Edgewise brief in the prompt (hook)", "R": "Relate's own MCP server"}
+
+
 def _top_row(arm: str) -> list[str]:
     """One arm's cells in the generated headline table, bold marks dropped."""
-    row = next(line for line in TOP.splitlines() if re.match(rf"\| (\*\*)?{arm}\. ", line))
+    label = rf"(?:{arm}\. |{re.escape(TOP_PLAIN[arm])})"
+    row = next(line for line in TOP.splitlines() if re.match(rf"\| (\*\*)?{label}", line))
     return [cell.strip().strip("*").strip() for cell in row.strip("|").split("|")]
 
 
@@ -121,8 +133,15 @@ def test_the_first_screen_table_holds_the_four_numbers_from_their_sources() -> N
     assert table["Input tokens per question, median"] == [f"{p['tokens']:,}", f"{r['tokens']:,}"]
     assert table["Correct, of 60 test questions"] == [str(p["correct"]), f"{r['correct']}: a tie"]
     assert abs(p["correct"] - r["correct"]) <= 1  # type: ignore[operator]
-    label = f"Planted private items reached in {sweep['calls']:,} tool calls on Relate's own repository"
+    label = "Planted private items reached on Relate's own repository"
     assert table[label] == ["0", str(sweep["control"])]
+    # the 0 is over the full sweep's calls; the control is a lighter sweep (leak-check.md, "Negative control")
+    assert f"Edgewise's 0 is over {sweep['calls']:,} tool calls" in FIRST_SCREEN
+    assert (
+        "the 27 is a lighter sweep with each role's exclusions taken out".replace("27", str(sweep["control"]))
+        in FIRST_SCREEN
+    )
+    assert "swept with every probe but the single words and the seeds" in LEAKS
     assert len(table) == 4
 
 
@@ -185,35 +204,40 @@ def _defined(term: str) -> bool:
 
 def test_every_glossary_link_in_the_readme_lands_on_a_glossary_entry() -> None:
     links = re.findall(r"\]\(docs/glossary\.md#([^)]+)\)", README)
-    assert {"region", "brief"} <= set(links)
     assert set(links) <= _anchors(GLOSSARY)
+    assert "](docs/glossary.md)" in USE_CASE  # beside the three defined words
 
 
 def test_the_glossary_defines_every_coined_term_the_readme_uses() -> None:
     used = [term for term in COINED if re.search(rf"\b{re.escape(term)}s?\b", README, re.I)]
-    assert {"region", "brief", "grant", "scope", "ratchet", "sky"} <= set(used)
+    assert {"region", "brief", "grant", "scope", "ratchet"} <= set(used)
     assert [term for term in used if not _defined(term)] == []
 
 
-def test_the_glossary_defines_every_term_the_readme_defines_in_bold() -> None:
-    bold = {m.group(1) for m in re.finditer(r"\bA \*\*([a-z][a-z -]+)\*\* (?:is|are|means)\b", README)}
-    assert "brief" in bold
-    assert [term for term in sorted(bold) if not _defined(term)] == []
+def test_the_readme_defines_three_terms_and_the_glossary_defines_them_too() -> None:
+    bold = [m.group(1).lower() for m in re.finditer(r"^- \*\*([A-Z][a-z]+):\*\* ", USE_CASE, re.M)]
+    assert tuple(bold) == DEFINED
+    assert [term for term in bold if not _defined(term)] == []
+    assert not re.search(r"\bA \*\*([a-z][a-z -]+)\*\* (?:is|are|means)\b", README)
 
 
-def test_at_most_four_coined_terms_before_the_results_table() -> None:
-    before = [term for term in COINED if re.search(rf"\b{re.escape(term)}s?\b", BEFORE_RESULTS, re.I)]
-    assert len(before) <= 4, before
-    assert "docs/glossary.md" in FIRST_SCREEN
+def _prose(text: str) -> str:
+    """Text a reader reads as words: no code blocks, inline code, comments or link targets."""
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    text = re.sub(r"`[^`]*`", "", text)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    return re.sub(r"\]\([^)]*\)", "]", text)
 
 
-def test_sky_appears_only_in_the_ratchet_output_and_the_line_that_explains_it() -> None:
-    lines = [line for line in README.splitlines() if re.search(r"\bsky\b", line, re.I)]
-    output = [line for line in lines if line.startswith(("Kept out:", "Its sky "))]
-    assert len(output) == 2  # the ratchet console block, printed as the command prints it
-    prose = [line for line in lines if line not in output]
-    assert len(prose) == 1
-    assert prose[0].endswith('The command still prints "sky" where this README says region (abridged here):')
+def test_the_first_screen_and_the_judges_block_use_only_the_three_defined_terms() -> None:
+    for name, part in (("first screen", FIRST_SCREEN), ("For judges", FOR_JUDGES)):
+        used = [term for term in COINED if re.search(rf"\b{re.escape(term)}s?\b", _prose(part), re.I)]
+        assert set(used) <= set(DEFINED), (name, used)
+    assert README.index("\n## Use case\n") < README.index("- **Region:** ")
+
+
+def test_the_readme_holds_no_sky() -> None:
+    assert not re.search(r"\bsky\b", README, re.I)  # the old word for region; docs/faq.md explains it
 
 
 def test_the_glossary_gives_each_term_one_line() -> None:
@@ -238,19 +262,18 @@ def test_no_em_or_en_dash(name: str) -> None:
 
 
 def test_the_launch_sentence_is_quoted_word_for_word_and_linked() -> None:
-    for text in (FIRST_SCREEN, DEVPOST.split("## Inspiration", 1)[0]):
+    for text in (USE_CASE, DEVPOST.split("## Inspiration", 1)[0]):
         assert f"> {LAUNCH_SENTENCE}\n" in text
         assert f"[Meet Relate by Neo4j]({LAUNCH_URL})" in text
         assert "Stephen Chin, Michael Hunger and Kate Smith, Nov 11, 2026" in text
 
 
-@pytest.mark.parametrize("placeholder", ["{{HOSTED}}"])
-def test_each_publish_time_placeholder_sits_in_one_place(placeholder: str) -> None:
-    assert README.count(placeholder) == 1
-    assert DEVPOST.count(placeholder) == 1
+def test_the_readme_holds_no_publish_time_placeholder_and_links_the_site() -> None:
+    assert "{{" not in README
     assert "{{" not in GLOSSARY
-    hosted = README.split("\n## Try it\n", 1)[1].split("\n## ", 1)[0]
-    assert "**Without installing anything:** there is no hosted copy yet. {{HOSTED}}" in hosted
+    assert f"**[Live site]({SITE})**" in FIRST_SCREEN
+    # docs/DEVPOST.md's {{HOSTED}} is replaced at publish time, with the same address.
+    assert DEVPOST.count("{{HOSTED}}") + DEVPOST.count(SITE) >= 1
 
 
 def test_the_relate_issue_is_linked_where_its_placeholder_was() -> None:
@@ -267,9 +290,8 @@ def test_the_devpost_tools_disclosure_is_unchanged() -> None:
     assert f"\n\n{DISCLOSURE}\n\n" in DEVPOST
 
 
-def test_the_try_it_block_is_the_one_minute_quick_start() -> None:
-    section = README.split("\n## Try it\n", 1)[1]
-    block = re.search(r"```bash\n(.*?)```", section, re.S)
+def test_the_setup_section_starts_with_the_four_line_quick_start() -> None:
+    block = re.search(r"```bash\n(.*?)```", SETUP, re.S)
     assert block is not None
     assert block.group(1).splitlines() == [
         "git clone https://github.com/1manideep/edgewise && cd edgewise",
@@ -284,18 +306,41 @@ def test_every_readme_anchor_another_doc_links_to_exists() -> None:
     for page in sorted((ROOT / "docs").rglob("*.md")):
         wanted |= set(re.findall(r"\.\./README\.md#([a-z0-9-]+)", page.read_text(encoding="utf-8")))
     wanted |= set(re.findall(r"\]\(#([a-z0-9-]+)\)", README))
-    assert {"try-it", "what-it-measured", "how-it-uses-relate"} <= wanted
+    assert {"setup-and-run", "results", "how-it-uses-relate", "for-judges"} <= wanted
     assert sorted(wanted - _anchors(README)) == []
 
 
-def test_the_results_table_comes_before_the_depth() -> None:
+def test_the_readme_follows_the_organisers_template_order() -> None:
+    # The template (relate.devpost.com): pitch, Use case, How it uses Relate (Mode, Why this mode, What the
+    # graph models), Setup and run, Where the data lives. Results and the rest come after it.
     order = [
-        README.index("\n## Try it\n"),
-        README.index("<!-- bench-v2-top:start -->"),
+        README.index("\n## For judges\n"),
+        README.index("\n## Use case\n"),
         README.index("\n## How it uses Relate\n"),
+        README.index("\n- **Mode:** single file."),
+        README.index("\n- **Why this mode:** "),
+        README.index("\n- **What the graph models:** "),
+        README.index("\n## Setup and run\n"),
+        README.index("\n## Where the data lives\n"),
+        README.index("\n## Results\n"),
+        README.index("<!-- bench-v2-top:start -->"),
         README.index("\n## Crew Org Chart, enforced\n"),
-        README.index("\n## Method notes\n"),
         README.index("\n## Honest limits\n"),
+        README.index("\n## What Edgewise uses, and how it was built\n"),
     ]
     assert order == sorted(order)
-    assert "#crew-org-chart-enforced" in FIRST_SCREEN  # the one-line pointer near the top
+    assert "#crew-org-chart-enforced" in FOR_JUDGES
+    for criterion in (
+        "Relate and connected context (30)",
+        "Functionality and completeness (25)",
+        "Usefulness (20)",
+        "Documentation and reproducibility (15)",
+        "Creativity (10)",
+    ):
+        assert f"| {criterion} | " in FOR_JUDGES
+
+
+def test_the_launch_sentence_leads_into_the_use_case() -> None:
+    assert f"> {LAUNCH_SENTENCE}\n" in USE_CASE
+    assert "**28 to 30 private items per run**" in USE_CASE
+    assert USE_CASE.index("28 to 30") < USE_CASE.index(LAUNCH_SENTENCE)  # the Pawl number leads
