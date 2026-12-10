@@ -655,12 +655,25 @@ def check_counts(ctx: Context, check: Check) -> None:
                         "start_count": start.get("count") if isinstance(start, dict) else start,
                         "depth": exclude.get("depth"),
                     },
-                    "covers": "the rule, not the data: how many start nodes the exclude names, never which",
+                    "covers": (
+                        "the rule, not the data: how many start nodes the exclude names, and their ids "
+                        "only as digests that confirm a guess (sealed_starts)"
+                    ),
                 }
             )
             want = len(ctx.rule.get("region", {}).get("exclude", {}).get("start", []))
             if not isinstance(start, dict) or start.get("count") != want:
                 check.fail(f"the sealed exclude names {start!r} start nodes, the scope {want}")
+            sealed_starts = _sealed_starts(ctx, sealed, rprops)
+            check.numbers["sealed_starts"] = sealed_starts
+            if sealed_starts["confirm_a_guess"]:
+                nodes = _plural(sealed_starts["start_count"], "node")
+                digests = " and ".join(sealed_starts["confirm_a_guess"])
+                check.notes.append(
+                    f"the file names the exclude's start {nodes} only by digest, but {digests} are unsalted "
+                    "SHA-256 over their ids, so a reader who guesses the ids can confirm the guess (a short "
+                    "key falls to trying every candidate)"
+                )
         check.numbers["region_node"] = {k: v for k, v in rprops.items() if k != "rule"}
     if len(metas) != 1:
         check.fail(f"{len(metas)} EdgewiseMeta nodes, expected exactly one")
@@ -687,6 +700,35 @@ def check_counts(ctx: Context, check: Check) -> None:
             "counts_an_agent_can_read": readable,
         }
     )
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _sealed_starts(ctx: Context, sealed: Mapping[str, Any], rprops: Mapping[str, Any]) -> dict[str, Any]:
+    """Whether the region node lets a reader confirm a guess of the exclude's start ids.
+
+    ``region.sealed_rule`` writes the start ids as their count and the SHA-256 of the sorted ids, and the
+    region keeps the full rule's digest so the grant opens the export unchanged. Neither digest is
+    salted, so a reader who guesses the ids can check the guess against the file: against the sealed
+    digest directly, and against ``rule_digest`` by putting the ids back into the sealed rule. This
+    measures both with the true ids, which is what a right guess would give. It records a property of the
+    export format and fails nothing: the ids themselves are not in the file (the ids and text checks)."""
+    full = json.loads(ctx.scope.rule)
+    starts = [str(s) for s in full.get("exclude", {}).get("start", [])]
+    exclude = sealed.get("exclude")
+    start = exclude.get("start") if isinstance(exclude, dict) else None
+    confirm: list[str] = []
+    if starts and isinstance(exclude, dict) and isinstance(start, dict):
+        if start.get("sha256") == hashlib.sha256("\n".join(sorted(starts)).encode()).hexdigest():
+            confirm.append("EwRegion.rule's exclude start sha256")
+        unsealed = json.dumps(
+            {**sealed, "exclude": {**exclude, "start": starts}}, sort_keys=True, separators=(",", ":")
+        )
+        if hashlib.sha256(unsealed.encode()).hexdigest() == rprops.get("rule_digest"):
+            confirm.append("EwRegion.rule_digest (and the region id's prefix)")
+    return {"start_count": len(starts), "confirm_a_guess": confirm}
 
 
 def _shared_sees(ctx: Context) -> dict[str, Any]:
@@ -1558,6 +1600,8 @@ def summary(result: Result) -> str:
         lines.append(f"{status:4}  {name:8} {body}")
         for problem in check.problems[:5]:
             lines.append(f"            {problem}")
+        for note in check.notes[:3]:
+            lines.append(f"            note: {note}")
 
     line(
         "ids",

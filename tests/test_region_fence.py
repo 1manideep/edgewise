@@ -135,6 +135,21 @@ def v2(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Exporte
     return Exported(v2_store_path, CLAUDE_CODE, export, None, "v2")
 
 
+def assert_the_sealed_starts_are_disclosed(result: rf.Result, starts: int) -> None:
+    """The exclude's start ids are not in the file, but its digests confirm a right guess of them. The
+    counts check measures that with the true ids and says so in a note, without failing."""
+    counts = check(result, "counts")
+    assert counts.ok
+    sealed = counts.numbers["sealed_starts"]
+    assert sealed["start_count"] == starts
+    assert sealed["confirm_a_guess"] == [
+        "EwRegion.rule's exclude start sha256",
+        "EwRegion.rule_digest (and the region id's prefix)",
+    ]
+    assert any("confirm the guess" in note for note in counts.notes)
+    assert "confirm the guess" in rf.summary(result)
+
+
 # The fence holds ---------------------------------------------------------------------------------------
 
 
@@ -181,6 +196,8 @@ def test_the_contributor_export_passes_every_check(contributor: Exported, tools:
 
     vectors = check(result, "vectors").numbers
     assert vectors["vectors"] == vectors["equal_value_for_value"] > 0
+
+    assert_the_sealed_starts_are_disclosed(result, 2)
 
     raw = check(result, "raw").numbers
     assert raw["export_hits"] == 0
@@ -232,6 +249,7 @@ def test_the_claude_code_export_on_world_v2_passes(v2: Exported, tools: Path | N
     assert text["forms_checked"] > 240  # every private id, the private facts and the titles
     vectors = check(result, "vectors").numbers
     assert vectors["vectors"] == vectors["equal_value_for_value"] > 0
+    assert_the_sealed_starts_are_disclosed(result, 1)
     raw = check(result, "raw").numbers
     assert raw["control_forms_found"] > 0
     assert raw["export_member_strings_found_in_clear"] > 0

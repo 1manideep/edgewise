@@ -106,3 +106,8 @@ X's figures come from R's real rows in `bench/results/relate-repo-2026-12-10/` a
 - X was not pre-registered. Its test run is a pilot and is never counted.
 - The scorer's Cypher section is computed for arm R only, so an X report has none. The scorer is not
   changed for X.
+- The export's record of its own region is readable through Cypher: the `EwRegion` node (region id,
+  members digest, and the rule, with the exclude's start nodes as a count and a digest) and the
+  `EdgewiseMeta` node (store id, when the export was made, its schema). Neither digest is salted, so an
+  agent that guesses the excluded start nodes' ids can confirm the guess. `region-fence` measures this
+  and says so in a note on its counts check. The ids themselves are not in the file.
