@@ -146,4 +146,6 @@ The price used for every dollar figure: `claude-sonnet-5-5` at $2.00 per million
 
 ## Amendments
 
-None.
+### Amendment 1, Dec 10 2026: a deviation from §8
+
+The counted run took place on Dec 10 2026 (set `relate-repo-2026-12-10`). Its results were committed in 981b20f and taken out of the tree the same morning in 941823b, so for a time they were not published. That broke §8. They are restored unchanged, and [bench/relate-repo/RESULTS.md](relate-repo/RESULTS.md) reports them with the first line §8 asks for. A second pre-registration, `bench/relate-repo/PREREGISTRATION-2.md`, measures changed code on a fresh test set. It does not replace this result.

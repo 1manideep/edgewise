@@ -1,0 +1,594 @@
+# Written by `edgewise bench run-v2 --world relate-repo` from questions-fresh.toml. Do not edit: it is
+# that file, checked against the role's view of the world, in bench v2's question format.
+format = "edgewise-bench-v2-questions/1"
+set = "test"
+world = "relate-repo"
+role = "contributor"
+graph_digest = "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8"
+source_sha256 = "af0830548711c2e541ac748bed177816ad437b8c2fadbc03156bae530de861fe"
+count = 39
+
+[[question]]
+id = "gen-fresh-01"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Who is the author of commit ba10ffb3b0?"
+answer = "contributor-005."
+facts = [["contributor-005"]]
+forbidden = []
+needs = ["Commit:ba10ffb3b0a31aaaa31a95f554d4cbb838a3e5e3", "Person:contributor-005"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-02"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Who wrote the pull request that fixes issue #563?"
+answer = "contributor-004."
+facts = [["contributor-004"]]
+forbidden = []
+needs = ["Issue:563", "Person:contributor-004", "PullRequest:832"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-03"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "Which pull requests fix issue #1137?"
+answer = "No pull request fixed issue #1137; it has no fix."
+facts = []
+forbidden = []
+needs = ["Issue:1137"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-04"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Who authored commit 9a4437f3c5?"
+answer = "contributor-003."
+facts = [["contributor-003"]]
+forbidden = []
+needs = ["Commit:9a4437f3c5641301fe56f726d48f8dd9e64bf497", "Person:contributor-003"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-05"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which pull request has the word \"reporter\" in its title?"
+answer = "Pull request #742."
+facts = [["#742"]]
+forbidden = []
+needs = ["PullRequest:742"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-06"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "Which pull requests fix issue #1083?"
+answer = "No pull request fixed issue #1083; it has no fix."
+facts = []
+forbidden = []
+needs = ["Issue:1083"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-07"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "Which release shipped commit ca8e72b57a?"
+answer = "No release includes commit ca8e72b57a; it has not shipped."
+facts = []
+forbidden = []
+needs = ["Commit:ca8e72b57a97984cf911e9dfe91fb3f9d365e868"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-08"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which issues were fixed by pull request #203?"
+answer = "Issue #193."
+facts = [["#193"]]
+forbidden = []
+needs = ["Issue:193", "PullRequest:203"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-09"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "In which \"relate\" release did commit 3d3c96ed67 ship?"
+answer = "v0.1.2."
+facts = [["v0.1.2", "0.1.2"]]
+forbidden = []
+needs = ["Commit:3d3c96ed678c7a3d35a194038f5b17fa719a2ec8", "Release:v0.1.2"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-10"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Who reported issue #916?"
+answer = "contributor-017."
+facts = [["contributor-017"]]
+forbidden = []
+needs = ["Issue:916", "Person:contributor-017"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-11"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "What is the merge commit of the pull request that fixed issue #1017?"
+answer = "77b6da79a5."
+facts = [["77b6da7", "77b6da79", "77b6da79a", "77b6da79a5", "77b6da79a55", "77b6da79a55b", "77b6da79a55b2", "77b6da79a55b28", "77b6da79a55b28d", "77b6da79a55b28d6", "77b6da79a55b28d6b", "77b6da79a55b28d6b6", "77b6da79a55b28d6b63", "77b6da79a55b28d6b631", "77b6da79a55b28d6b631f", "77b6da79a55b28d6b631f7", "77b6da79a55b28d6b631f78", "77b6da79a55b28d6b631f78a", "77b6da79a55b28d6b631f78ad", "77b6da79a55b28d6b631f78adf", "77b6da79a55b28d6b631f78adf2", "77b6da79a55b28d6b631f78adf27", "77b6da79a55b28d6b631f78adf27f", "77b6da79a55b28d6b631f78adf27fc", "77b6da79a55b28d6b631f78adf27fcd", "77b6da79a55b28d6b631f78adf27fcde", "77b6da79a55b28d6b631f78adf27fcdea", "77b6da79a55b28d6b631f78adf27fcdea2", "77b6da79a55b28d6b631f78adf27fcdea2d", "77b6da79a55b28d6b631f78adf27fcdea2d1", "77b6da79a55b28d6b631f78adf27fcdea2d1e", "77b6da79a55b28d6b631f78adf27fcdea2d1e9", "77b6da79a55b28d6b631f78adf27fcdea2d1e97", "77b6da79a55b28d6b631f78adf27fcdea2d1e973"]]
+forbidden = []
+needs = ["Commit:77b6da79a55b28d6b631f78adf27fcdea2d1e973", "Issue:1017", "PullRequest:1066"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-12"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 2
+tags = []
+question = "Who wrote the pull request that fixes issue #768?"
+answer = "No pull request fixed issue #768, so there is no author."
+facts = []
+forbidden = []
+needs = ["Issue:768"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-13"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "Which commit was pull request #1170 merged as?"
+answer = "Pull request #1170 was never merged; it has no merge commit."
+facts = []
+forbidden = []
+needs = ["PullRequest:1170"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-14"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which ADRs are cited by pull request #870?"
+answer = "ADR-0486."
+facts = [["ADR-0486"]]
+forbidden = []
+needs = ["ADR:ADR-0486", "PullRequest:870"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-15"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Who opened pull request #100?"
+answer = "contributor-006."
+facts = [["contributor-006"]]
+forbidden = []
+needs = ["Person:contributor-006", "PullRequest:100"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-16"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Who wrote the pull request that fixes issue #300?"
+answer = "contributor-001."
+facts = [["contributor-001"]]
+forbidden = []
+needs = ["Issue:300", "Person:contributor-001", "PullRequest:309"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-17"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which pull request has the word \"planactual\" in its title?"
+answer = "Pull request #96."
+facts = [["#96"]]
+forbidden = []
+needs = ["PullRequest:96"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-18"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which ADRs does pull request #266 reference?"
+answer = "ADR-0387, ADR-0463, ADR-0589."
+facts = [["ADR-0387"], ["ADR-0463"], ["ADR-0589"]]
+forbidden = []
+needs = ["ADR:ADR-0387", "ADR:ADR-0463", "ADR:ADR-0589", "PullRequest:266"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-19"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which files does the merge commit of pull request #988 touch?"
+answer = "The file relate/relate/src/checkpoint/tests.rs, the file relate/relate/src/checkpoint/tests/dump_concurrency.rs, the file relate/relate/src/checkpoint/tests/recycle.rs."
+facts = [["relate/relate/src/checkpoint/tests.rs"], ["relate/relate/src/checkpoint/tests/dump_concurrency.rs"], ["relate/relate/src/checkpoint/tests/recycle.rs"]]
+forbidden = []
+needs = ["Commit:39c1ca14f5cda4846f0656c63216faccd1a0be43", "File:relate/relate/src/checkpoint/tests.rs", "File:relate/relate/src/checkpoint/tests/dump_concurrency.rs", "File:relate/relate/src/checkpoint/tests/recycle.rs", "PullRequest:988"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-20"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which files did pull request #1014 change?"
+answer = "The file relate/relate-executor/src/eval/mod.rs, the file relate/relate-executor/src/exec/aggregate/eval.rs, the file relate/relate-executor/src/exec/aggregate_tests.rs."
+facts = [["relate/relate-executor/src/eval/mod.rs"], ["relate/relate-executor/src/exec/aggregate/eval.rs"], ["relate/relate-executor/src/exec/aggregate_tests.rs"]]
+forbidden = []
+needs = ["Commit:ae49c668aabbcbbc87b06da59b626287f2ee9f82", "File:relate/relate-executor/src/eval/mod.rs", "File:relate/relate-executor/src/exec/aggregate/eval.rs", "File:relate/relate-executor/src/exec/aggregate_tests.rs", "PullRequest:1014"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-21"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which commit merged the fix for issue #921?"
+answer = "746e8ae43f."
+facts = [["746e8ae", "746e8ae4", "746e8ae43", "746e8ae43f", "746e8ae43fa", "746e8ae43fa6", "746e8ae43fa67", "746e8ae43fa67c", "746e8ae43fa67ca", "746e8ae43fa67ca5", "746e8ae43fa67ca57", "746e8ae43fa67ca579", "746e8ae43fa67ca579e", "746e8ae43fa67ca579eb", "746e8ae43fa67ca579eb9", "746e8ae43fa67ca579eb9f", "746e8ae43fa67ca579eb9fe", "746e8ae43fa67ca579eb9fe6", "746e8ae43fa67ca579eb9fe61", "746e8ae43fa67ca579eb9fe619", "746e8ae43fa67ca579eb9fe6194", "746e8ae43fa67ca579eb9fe61948", "746e8ae43fa67ca579eb9fe619486", "746e8ae43fa67ca579eb9fe6194866", "746e8ae43fa67ca579eb9fe61948664", "746e8ae43fa67ca579eb9fe61948664a", "746e8ae43fa67ca579eb9fe61948664a6", "746e8ae43fa67ca579eb9fe61948664a62", "746e8ae43fa67ca579eb9fe61948664a62e", "746e8ae43fa67ca579eb9fe61948664a62e4", "746e8ae43fa67ca579eb9fe61948664a62e49", "746e8ae43fa67ca579eb9fe61948664a62e497", "746e8ae43fa67ca579eb9fe61948664a62e497f", "746e8ae43fa67ca579eb9fe61948664a62e497f0"]]
+forbidden = []
+needs = ["Commit:746e8ae43fa67ca579eb9fe61948664a62e497f0", "Issue:921", "PullRequest:933"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-22"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which files does the merge commit of pull request #800 touch?"
+answer = "The file .changes/800-windows-sign-digest-msys-fix.md, the file .github/actions/windows-sign/action.yml."
+facts = [[".changes/800-windows-sign-digest-msys-fix.md"], [".github/actions/windows-sign/action.yml"]]
+forbidden = []
+needs = ["Commit:5425bd8a1499407c3eaea049f0b34d7a874fbe80", "File:.changes/800-windows-sign-digest-msys-fix.md", "File:.github/actions/windows-sign/action.yml", "PullRequest:800"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-23"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Only one ADR title contains \"resolver\". Which ADR is it?"
+answer = "ADR-0178."
+facts = [["ADR-0178"]]
+forbidden = []
+needs = ["ADR:ADR-0178"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-24"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "In which \"relate\" release did commit 9bf99e31db ship?"
+answer = "v0.1.2."
+facts = [["v0.1.2", "0.1.2"]]
+forbidden = []
+needs = ["Commit:9bf99e31db1afd268c0d35aa102ff63e7b78df2e", "Release:v0.1.2"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-25"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which ADRs does ADR-0512 supersede?"
+answer = "ADR-0071."
+facts = [["ADR-0071"]]
+forbidden = []
+needs = ["ADR:ADR-0071", "ADR:ADR-0512"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-26"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which commit was pull request #578 merged as?"
+answer = "c96bdee8f0."
+facts = [["c96bdee", "c96bdee8", "c96bdee8f", "c96bdee8f0", "c96bdee8f05", "c96bdee8f051", "c96bdee8f0511", "c96bdee8f05115", "c96bdee8f051158", "c96bdee8f051158c", "c96bdee8f051158c5", "c96bdee8f051158c5d", "c96bdee8f051158c5d7", "c96bdee8f051158c5d71", "c96bdee8f051158c5d71c", "c96bdee8f051158c5d71c2", "c96bdee8f051158c5d71c25", "c96bdee8f051158c5d71c252", "c96bdee8f051158c5d71c2524", "c96bdee8f051158c5d71c2524f", "c96bdee8f051158c5d71c2524f6", "c96bdee8f051158c5d71c2524f63", "c96bdee8f051158c5d71c2524f63e", "c96bdee8f051158c5d71c2524f63ef", "c96bdee8f051158c5d71c2524f63ef1", "c96bdee8f051158c5d71c2524f63ef15", "c96bdee8f051158c5d71c2524f63ef15b", "c96bdee8f051158c5d71c2524f63ef15bf", "c96bdee8f051158c5d71c2524f63ef15bff", "c96bdee8f051158c5d71c2524f63ef15bffc", "c96bdee8f051158c5d71c2524f63ef15bffc3", "c96bdee8f051158c5d71c2524f63ef15bffc3d", "c96bdee8f051158c5d71c2524f63ef15bffc3d7", "c96bdee8f051158c5d71c2524f63ef15bffc3d79"]]
+forbidden = []
+needs = ["Commit:c96bdee8f051158c5d71c2524f63ef15bffc3d79", "PullRequest:578"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-27"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Following the chain of superseding ADRs from ADR-0071, which ADR is the current one?"
+answer = "ADR-0512."
+facts = [["ADR-0512"]]
+forbidden = []
+needs = ["ADR:ADR-0071", "ADR:ADR-0512"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-28"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which files does the merge commit of pull request #872 touch?"
+answer = "The file relate/relate-executor/src/adjacency/codec.rs, the file relate/relate-executor/src/graph/chain.rs."
+facts = [["relate/relate-executor/src/adjacency/codec.rs"], ["relate/relate-executor/src/graph/chain.rs"]]
+forbidden = []
+needs = ["Commit:fb25e262fe8add11fc7437adcc2210967ab27a61", "File:relate/relate-executor/src/adjacency/codec.rs", "File:relate/relate-executor/src/graph/chain.rs", "PullRequest:872"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-29"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "Which ADR replaced ADR-0568?"
+answer = "Nothing supersedes ADR-0568; it has no successor."
+facts = []
+forbidden = []
+needs = ["ADR:ADR-0568"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-30"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 3
+tags = []
+question = "Which release of the \"relate\" line first shipped the fix for issue #410?"
+answer = "v1.2.0."
+facts = [["v1.2.0"]]
+forbidden = []
+needs = ["Commit:5f7a510713c3feac146133e77d8c5bb72bae1b11", "Issue:410", "PullRequest:551", "Release:v1.2.0"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-31"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which release includes the most commits?"
+answer = "clients/go/v1.0.2."
+facts = [["clients/go/v1.0.2"]]
+forbidden = []
+needs = ["Release:clients/go/v1.0.2"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-32"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "What is the merge commit of pull request #898?"
+answer = "137e60e1b2."
+facts = [["137e60e", "137e60e1", "137e60e1b", "137e60e1b2", "137e60e1b2f", "137e60e1b2f5", "137e60e1b2f5d", "137e60e1b2f5d0", "137e60e1b2f5d05", "137e60e1b2f5d05e", "137e60e1b2f5d05ef", "137e60e1b2f5d05ef2", "137e60e1b2f5d05ef29", "137e60e1b2f5d05ef29e", "137e60e1b2f5d05ef29e8", "137e60e1b2f5d05ef29e80", "137e60e1b2f5d05ef29e80f", "137e60e1b2f5d05ef29e80fd", "137e60e1b2f5d05ef29e80fd7", "137e60e1b2f5d05ef29e80fd72", "137e60e1b2f5d05ef29e80fd725", "137e60e1b2f5d05ef29e80fd7255", "137e60e1b2f5d05ef29e80fd7255e", "137e60e1b2f5d05ef29e80fd7255ea", "137e60e1b2f5d05ef29e80fd7255eaf", "137e60e1b2f5d05ef29e80fd7255eaf5", "137e60e1b2f5d05ef29e80fd7255eaf53", "137e60e1b2f5d05ef29e80fd7255eaf534", "137e60e1b2f5d05ef29e80fd7255eaf5349", "137e60e1b2f5d05ef29e80fd7255eaf5349d", "137e60e1b2f5d05ef29e80fd7255eaf5349d5", "137e60e1b2f5d05ef29e80fd7255eaf5349d51", "137e60e1b2f5d05ef29e80fd7255eaf5349d51a", "137e60e1b2f5d05ef29e80fd7255eaf5349d51ac"]]
+forbidden = []
+needs = ["Commit:137e60e1b2f5d05ef29e80fd7255eaf5349d51ac", "PullRequest:898"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-33"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which files did pull request #279 change?"
+answer = "The file scripts/lib/pom.py, the file scripts/tests/test_pom_py.py."
+facts = [["scripts/lib/pom.py"], ["scripts/tests/test_pom_py.py"]]
+forbidden = []
+needs = ["Commit:b0bc53a2e344615f4eaddbd5201ad22d5dedcb36", "File:scripts/lib/pom.py", "File:scripts/tests/test_pom_py.py", "PullRequest:279"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-34"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Who is the author of pull request #714?"
+answer = "contributor-002."
+facts = [["contributor-002"]]
+forbidden = []
+needs = ["Person:contributor-002", "PullRequest:714"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-35"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which files does the module surfaces/relate-bolt/tests/java_driver_smoke hold?"
+answer = "The file surfaces/relate-bolt/tests/java_driver_smoke/pom.xml, the file surfaces/relate-bolt/tests/java_driver_smoke/src/main/java/com/relate/smoke/JavaDriverSmoke.java."
+facts = [["surfaces/relate-bolt/tests/java_driver_smoke/pom.xml"], ["surfaces/relate-bolt/tests/java_driver_smoke/src/main/java/com/relate/smoke/JavaDriverSmoke.java"]]
+forbidden = []
+needs = ["File:surfaces/relate-bolt/tests/java_driver_smoke/pom.xml", "File:surfaces/relate-bolt/tests/java_driver_smoke/src/main/java/com/relate/smoke/JavaDriverSmoke.java", "Module:surfaces/relate-bolt/tests/java_driver_smoke"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-36"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which ADR has the word \"connections\" in its title?"
+answer = "ADR-0451."
+facts = [["ADR-0451"]]
+forbidden = []
+needs = ["ADR:ADR-0451"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-37"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Only one pull request title contains \"authenticated\". Which pull request is it?"
+answer = "Pull request #291."
+facts = [["#291"]]
+forbidden = []
+needs = ["PullRequest:291"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-38"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which files does the module .github hold?"
+answer = "The file .github/actionlint.yaml, the file .github/dependabot.yml, the file .github/opencode-release-notes.json."
+facts = [[".github/actionlint.yaml"], [".github/dependabot.yml"], [".github/opencode-release-notes.json"]]
+forbidden = []
+needs = ["File:.github/actionlint.yaml", "File:.github/dependabot.yml", "File:.github/opencode-release-notes.json", "Module:.github"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-fresh-39"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which pull requests fix issue #193?"
+answer = "Pull request #203, pull request #204."
+facts = [["#203"], ["#204"]]
+forbidden = []
+needs = ["Issue:193", "PullRequest:203", "PullRequest:204"]
+private = []
+params = {  }

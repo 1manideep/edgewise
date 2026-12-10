@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 404" width="680" height="404" role="img" aria-labelledby="hops-title hops-desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="hops-title">Accuracy by hop count</title>
+<desc id="hops-desc">Share of answers correct by hop count. X Relate MCP, region file: 1 hops 86%, 2 hops 90%, 3 hops 100%. Questions: 1 hops 28, 2 hops 10, 3 hops 1.</desc>
+<style>
+svg { --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --arm-F: #f47230; --arm-A: #00b894; --arm-R: #f2a600; --arm-E: #257de0; --arm-X: #ee7fac; }
+@media (prefers-color-scheme: dark) { svg:not([data-theme='light']) { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --arm-F: #e76624; --arm-A: #00a888; --arm-R: #d28e05; --arm-E: #338ced; --arm-X: #e24d8b; } }
+svg[data-theme='dark'] { --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --arm-F: #e76624; --arm-A: #00a888; --arm-R: #d28e05; --arm-E: #338ced; --arm-X: #e24d8b; }
+.surface { fill: var(--surface); }
+.title { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.sub, .tick, .key { fill: var(--ink2); font-size: 12px; }
+.count { fill: var(--ink2); font-size: 11px; }
+.value { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.tick, .value, .count { font-variant-numeric: tabular-nums; }
+.key { fill: var(--ink); }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.range { stroke: var(--ink2); stroke-width: 1; fill: none; }
+.hit { fill: transparent; }
+.arm-F .bar, .key-F .bar { fill: var(--arm-F); }
+.arm-A .bar, .key-A .bar { fill: var(--arm-A); }
+.arm-R .bar, .key-R .bar { fill: var(--arm-R); }
+.arm-E .bar, .key-E .bar { fill: var(--arm-E); }
+.arm-X .bar, .key-X .bar { fill: var(--arm-X); }
+</style>
+<rect class="surface" width="680" height="404" rx="8"/>
+<text class="title" x="24" y="34">Accuracy by hop count</text>
+<text class="sub" x="24" y="54">relate world, contributor: relate-repo-fresh-x-2026-12-10, counted: test questions, claude-sonnet-5-5, 1 run</text>
+<g class="key-X"><rect class="bar" x="24" y="74" width="12" height="12" rx="3"/><text class="key" x="42" y="84">X Relate MCP, region file</text></g>
+<line class="grid" x1="56" y1="279.0" x2="656" y2="279.0"/>
+<line class="grid" x1="56" y1="226.0" x2="656" y2="226.0"/>
+<line class="grid" x1="56" y1="173.0" x2="656" y2="173.0"/>
+<line class="grid" x1="56" y1="120.0" x2="656" y2="120.0"/>
+<text class="tick" x="48" y="336.0" text-anchor="end">0%</text>
+<text class="tick" x="48" y="283.0" text-anchor="end">25%</text>
+<text class="tick" x="48" y="230.0" text-anchor="end">50%</text>
+<text class="tick" x="48" y="177.0" text-anchor="end">75%</text>
+<text class="tick" x="48" y="124.0" text-anchor="end">100%</text>
+<text class="tick" x="156.0" y="354" text-anchor="middle">1 hop</text>
+<text class="count" x="156.0" y="370" text-anchor="middle">28 questions</text>
+<text class="tick" x="356.0" y="354" text-anchor="middle">2 hops</text>
+<text class="count" x="356.0" y="370" text-anchor="middle">10 questions</text>
+<text class="tick" x="556.0" y="354" text-anchor="middle">3 hops</text>
+<text class="count" x="556.0" y="370" text-anchor="middle">1 question</text>
+<g class="arm-X">
+<g><title>X Relate MCP, region file, 1 hop: 24 of 28 answers correct (86%)</title><rect class="hit" x="146.0" y="120" width="20.0" height="212"/><path class="bar" d="M146.0,332.0 V154.3 Q146.0,150.3 150.0,150.3 H162.0 Q166.0,150.3 166.0,154.3 V332.0 Z"/></g>
+<g><title>X Relate MCP, region file, 2 hops: 9 of 10 answers correct (90%)</title><rect class="hit" x="346.0" y="120" width="20.0" height="212"/><path class="bar" d="M346.0,332.0 V145.2 Q346.0,141.2 350.0,141.2 H362.0 Q366.0,141.2 366.0,145.2 V332.0 Z"/></g>
+<g><title>X Relate MCP, region file, 3 hops: 1 of 1 answers correct (100%)</title><rect class="hit" x="546.0" y="120" width="20.0" height="212"/><path class="bar" d="M546.0,332.0 V124.0 Q546.0,120.0 550.0,120.0 H562.0 Q566.0,120.0 566.0,124.0 V332.0 Z"/></g>
+</g>
+<line class="axis" x1="56" y1="332" x2="656" y2="332"/>
+</svg>

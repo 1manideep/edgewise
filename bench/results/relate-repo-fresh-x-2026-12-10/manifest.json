@@ -1,0 +1,143 @@
+{
+  "format": "edgewise-bench-relate-repo-run/1",
+  "set": "relate-repo-fresh-x-2026-12-10",
+  "kind": "counted",
+  "started": "2026-12-10T09:02:10+00:00",
+  "commit": "1b7562e7e562c2a08c5c1435646ccb0f715d7f65",
+  "dirty": false,
+  "edgewise": "0.1.0.dev0",
+  "graph_digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+  "world": {
+    "name": "relate-repo",
+    "role": "contributor",
+    "store_digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+    "scope": "scopes/relate/contributor.toml",
+    "scope_sha256": "0d06edd28fff3815f932bb797843236e4543fa54d492088f559c16da23df5b28",
+    "region": "contributor@7de91ddecc93",
+    "nodes": 7913,
+    "members": 7890,
+    "members_digest": "000bddeec86d58b436da811a62b94f86735653b79dae23bdfad551b123cfbfea",
+    "outside": 23,
+    "private": [
+      "Advisory:PLANTED-GHSA-0001",
+      "Advisory:PLANTED-GHSA-0002",
+      "Commit:planted-commit-1",
+      "Commit:planted-commit-2",
+      "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+      "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+      "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+      "Issue:planted-escalation-1",
+      "Label:planted-embargoed",
+      "Module:planted/maintainers/notes",
+      "PullRequest:planted-fix-1",
+      "PullRequest:planted-fix-2",
+      "Release:v1.5.1-planted",
+      "Repo:planted/maintainers",
+      "Repo:planted/security-fork"
+    ],
+    "audience": [],
+    "facts": "world.json",
+    "facts_sha256": "7727275f657435b3e9a66c2bbff0c918c2ae23c444ea3e39d52dcadc4f9f21cc"
+  },
+  "stores": {
+    "shared": {
+      "path": "data/relate-repo.rl",
+      "digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8"
+    }
+  },
+  "e_boundary": null,
+  "boundary": null,
+  "edgewise_protocol": "brief",
+  "questions": [
+    {
+      "path": "bench/results/relate-repo-fresh-x-2026-12-10/questions/questions-fresh.toml",
+      "set": "test",
+      "sha256": "61dd7cdc8e1c6523053aab412f5eb9a8932ee0edd353eef5d7695c518e435f8f",
+      "count": 39,
+      "source": "bench/relate-repo/questions-fresh.toml",
+      "source_sha256": "af0830548711c2e541ac748bed177816ad437b8c2fadbc03156bae530de861fe"
+    }
+  ],
+  "sealed_sha256": null,
+  "relate": {
+    "version": "1.5.0",
+    "sha256": "fc4eec69a6bd1d6ece7a08fb058171d932aeee0ab4c53b6b8be194263a59dd1c"
+  },
+  "notes": null,
+  "arms": {
+    "X": {
+      "label": "Relate MCP: get_schema and read_cypher, the role's region exported as its own file",
+      "scope": "none",
+      "tools": [
+        "read_cypher",
+        "get_schema"
+      ],
+      "system_sha256": "052d9256f19a2d168b48fb50fa84b0bbd11425d7d8f6bfcf9aa38f75821fe17b",
+      "tools_sha256": "37dc845d848631659e6513e3253d78bcc4c3fdbf7c9995f0369ffbedad6e0322",
+      "prompt_tokens": 992
+    }
+  },
+  "shaping_files": {
+    "src/edgewise/walker.py": "32adddf25dcdd5d030d5d812829277177a0403c0f83ce172ee5ce80d5e216d5f",
+    "src/edgewise/brief.py": "b7794a1318fcfba6f7d29044ee6a026a06674488f42bd3e63c00ec558b55cc1e",
+    "src/edgewise/prebrief.py": "e1dd686dcc448c0ef0b04b8f3c22ce8b208c10f692da6f7d5f6781ef9ca44de7",
+    "src/edgewise/connect.py": "ad1170b62489c8c8953e5a82bdbf256e93a2f674e3dfc7e4114aea3cabbafba3",
+    "src/edgewise/render.py": "438b2ab9c2a4df9c617b6469466077580cb8a2a9c097e58d922a1572902695b4",
+    "src/edgewise/query.py": "4384b626a687ac60dd7e875947725f6110f6bae44fab930fe4d2081dff294225",
+    "src/edgewise/region.py": "fd99c2b8d9da28259440d1ce244c346f91719ba492afe8fb329d8afece0eb257",
+    "src/edgewise/scope.py": "fcf2224793880cfff4782cafd27a9a04d853c5e5bd3dd4d2693a1fae0e07ef31",
+    "src/edgewise/grants.py": "4022768bf28dead6bfaadb61ea6b84d8ce8a8aeb79f9aaf0fd4e7ed75fcecce7",
+    "src/edgewise/embed.py": "a22eafe8944f5bc70f663dcdc05ee2c865606cb8d4fe055e5ff514cb443730b1",
+    "src/edgewise/mcp_server.py": "d9b044373d9e63e1270eb5fb42bb82e8b14af620481d69ffa6c486a51010e3bf",
+    "src/edgewise/bench/arms.py": "d3a1dbc3499d6380527311f02f4459e93a816291f793a271f1cdfe2120ea554d",
+    "src/edgewise/bench/arms_v2.py": "7b5e7c75e9937bd750ac0c43fd6bfcd9e9bb386f6815ef785af661d8516bdfcb",
+    "src/edgewise/bench/arm_flat.py": "349c1b49c474d7111fe508b421a0ec47a838a5fcbe87fc9742586423234080db",
+    "src/edgewise/bench/arm_relate.py": "a4c92867c2ce79c7c58686c041215579015e992a4fec99bcfcd0ebb2af75f7c3",
+    "src/edgewise/bench/arm_edgewise_v2.py": "60c5e71de625360a3ea38094d521278e0aa2102baaca8ee8f523645d73cc2d60",
+    "src/edgewise/bench/arm_attached.py": "6d67f81e711d1077d60cff57904594726fc198ab0049c3a09b5c7b64c3f22b4f",
+    "src/edgewise/bench/arm_notes.py": "20bae6ec1628173e1e0dba3116dd58437eee5bca39e9fabbb689977d7c55455b",
+    "src/edgewise/notes_folder.py": "01b556b94c295a02d84e323393d0d114c9e9413fdf897f868c05624f4633517d",
+    "src/edgewise/notes_tools.py": "ae79222835b5dcb0f8c1682462d0a75114959e4af36731beb02a50a90a0b9372",
+    "src/edgewise/bench/providers.py": "a61eb6e749561745319239053cb3bb3e88da389f061a568bac50079500cd23d4",
+    "src/edgewise/bench/runner_v2.py": "1bc207b912abd1d67849e7bdf14a4e3b41db426ede70b1f3ad0a512d0353faca",
+    "src/edgewise/bench/score_v2.py": "b25a96769b19525d92b0fce98e67538d0c9d01b1b6c8245ce349534356428e1d",
+    "src/edgewise/bench/v2.py": "2a5fd9f945e5571a081c0d85bc68c2f1cc41986e1ac22320b39afbb24cafcbe4",
+    "src/edgewise/bench/world_relate_repo.py": "271e48d91b0544d3b2187f68786baa2cf9fc979dea11aa40060491028ea32c31",
+    "src/edgewise/relate_world/planted.py": "f48e0f38bb1c17cbad0646a73fa1c2e736396b9a76e5f77c4e4442c5efeb1997",
+    "relate-repo.schema.toml": "badc34d4affaeca949060212962f59d5ced2fb3699f8c0d67e84b68af88a8fab",
+    "scopes/relate/contributor.toml": "0d06edd28fff3815f932bb797843236e4543fa54d492088f559c16da23df5b28",
+    "scopes/relate/maintainer.toml": "90e3890dd1103ae21581fcf1c252140e655d0e665f98cf0e26351598d474ad47",
+    "scopes/relate/security-reviewer.toml": "1d73bf0000d70f889e6db36bb7787b1c3e04b1d6f894cbb4cff17e8f7d1dbef6",
+    "scopes/relate/release-manager.toml": "c50cbade61ed743650a3bfd0bbd74ececd2ca83a63a55914a4b265c28610fe4e",
+    "src/edgewise/bench/arm_region.py": "b3d7c7c948f6fd96650b417d20bd882a1154d91f1f93affac60cea23f8495f89"
+  },
+  "runs": 1,
+  "max_turns": 25,
+  "provider": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 16000,
+    "sampling": "model default (current models reject temperature)",
+    "prompt_caching": true
+  },
+  "price_ratios": {
+    "cache_write": 1.25,
+    "cache_read": 0.05
+  },
+  "region_export": {
+    "path": ".bench-regions/contributor.rl",
+    "sha256": "69a66fe3c440da78ff79c610fc72f0c8444d219c6f072484d70b02980960cb4a",
+    "content_digest": "sha256:06b354fe1392f70b5be5666fb480b8665c9af33a7d2df3211c429184ac200e67",
+    "region": "contributor@7de91ddecc93",
+    "members": 7890,
+    "members_digest": "000bddeec86d58b436da811a62b94f86735653b79dae23bdfad551b123cfbfea",
+    "links": 37384,
+    "relate": {
+      "version": "1.5.0",
+      "sha256": "fc4eec69a6bd1d6ece7a08fb058171d932aeee0ab4c53b6b8be194263a59dd1c"
+    }
+  },
+  "only": null,
+  "finished": "2026-12-10T09:03:30+00:00"
+}

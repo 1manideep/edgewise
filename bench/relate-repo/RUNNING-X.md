@@ -152,7 +152,7 @@ X's figures come from R's real rows in `bench/results/relate-repo-2026-12-10/` a
 `relate-repo-dev-2026-12-10/`: tokens by kind and seconds per conversation. They are priced as
 `relate_costs.py` prices R. 1 run, dev 20 questions, test 60, 4 jobs. Print the current figures with
 `edgewise bench relate-estimate --arms X` (or `--arms X,R`).
-The two 2026-12-10 run folders are kept out of the public tree, so there the estimate for X is one line saying so.
+In a checkout without the two 2026-12-10 run folders, the estimate for X is one line saying so.
 
 | Arms | Smoke | Dev | Test (pilot) | All three | Wall time, all three |
 |---|---|---|---|---|---|

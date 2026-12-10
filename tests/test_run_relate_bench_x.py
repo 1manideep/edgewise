@@ -348,8 +348,8 @@ def test_the_fresh_estimate_is_x_s_counted_run_on_the_fresh_file_alone(
     from edgewise.bench import relate_costs as rc
     from edgewise.bench.commands_relate_run import stage_estimates
 
-    # X's real profile reads runs that are not in the public tree. This test checks the stage labels only,
-    # so X and R get one made-up conversation instead.
+    # This test checks the stage labels only, so X and R get one made-up conversation instead of X's real
+    # profile.
     made_up = {
         "uncached_input": 1000,
         "cache_write": 2000,

@@ -57,11 +57,10 @@ FIELDS: Final = ("uncached_input", "cache_write", "cache_read", "output_tokens",
 # same-day control) is priced from the same conversations, so the two arms stand on one basis.
 RELATE_WORLD_SOURCES: Final = (("relate-repo-2026-12-10", "R"), ("relate-repo-dev-2026-12-10", "R"))
 RELATE_WORLD_ARMS: Final = ("X", "R")
-# Those two sets are not in the public tree: their figures are model numbers on Relate's repository, which
-# stay private. Without them X has no profile, and its estimate is this one line.
+# A checkout without those two sets gives X no profile, and its estimate is this one line.
 NO_X_ESTIMATE: Final = (
     "arm X: no cost estimate here; its profile reads the 2026-12-10 runs on Relate's repository, "
-    "which are not in the public tree"
+    "which are not in this tree"
 )
 
 

@@ -133,7 +133,7 @@ A search over the whole store, joined to the region afterwards, would rank membe
 
 **Tested on Relate 1.6.0 on Dec 9.** Edgewise built two things around Relate 1.5.0, its own keyword postings and a level-by-level path search, and Relate 1.6.0 now does both natively. Credit to the Relate team. Under 1.6.0, all 120 briefs on world v2 are byte-identical to 1.5.0's. Three things differ, so Edgewise pins 1.5.0: the `hybrid-search` preview and `COMBINE` are gone, vector search is approximate by default, and a read-write open moves a store to a format 1.5.0 cannot read ([every check](docs/relate.md#tested-on-relate-160)).
 
-**Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but the server has one view for every client; per-agent access control is an open request ([relate#860](https://github.com/relatedb/relate/issues/860)). Edgewise is that view, on the same file. Keyword scores, shortest paths and Neo4j's access controls: [docs/relate.md](docs/relate.md).
+**Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but the server has one view for every client; per-agent access control is an open request ([relate#860](https://github.com/relatedb/relate/issues/860)). Serving one region of a store over MCP was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688) and in [a comment on #860](https://github.com/relatedb/relate/issues/860#issuecomment-7593236676). Edgewise is that view, on the same file. Keyword scores, shortest paths and Neo4j's access controls: [docs/relate.md](docs/relate.md).
 
 ## For judges
 
@@ -367,6 +367,8 @@ All 171 direct requests (a walk from a forbidden item, a path to it, an answer c
 
 **Embargoed security reports.** Two of the planted items are unpublished security advisories. With the fix pull requests, fix commits, label, release and fork that give them away, 9 items are under embargo. Under a triage agent's grant, 14,837 tool calls reached 0 of the 9. The security reviewer's grant returned both advisories. With the triage fence taken out and the Advisory label added, the same probes reached both, so the sweep does find them. Leaving the Advisory label out of the grant is not enough on its own: without the fence, the fix pull requests come in and their titles name the advisories ([EMBARGO.md](bench/relate-repo/EMBARGO.md), [report](bench/results/embargo-relate-repo-2026-12-10/report.md)).
 
+**On Relate's own repository, with a model.** In a pre-registered run on Dec 10, Relate's own MCP server answered 48 of 60 questions and Edgewise's brief 27 and 28, with 0 private items handed over against Relate's 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise, with 0 private items against Relate's 4. Why Edgewise lost, what changed, and the fresh run: [bench/relate-repo/RESULTS.md](bench/relate-repo/RESULTS.md).
+
 ## Crew Org Chart, enforced
 
 [Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) models a team of agents as a graph of roles, tools, data and permissions, and asks three things of it: who can read what, as a query; a policy check before every call; and, after a run, what the policy granted against what the crew used. Edgewise answers all three for what a crew reads through its tools.
@@ -441,8 +443,8 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **Timing.** An agent that times calls can learn coarse facts, such as that a node has many hidden links.
 - **Not encryption.** Whoever holds the `.rl` file reads everything; whoever holds the home folder can mint grants. Regions control agents.
 - **A region is a snapshot.** A new node is outside every region until a refresh (`edgewise region verify` reports drift). One writer per file.
-- **Invented data.** Accuracy is reported here for an invented graph. On Relate's own repository, this README reports the boundary, measured with no model.
-- **Not measured:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The brief-in-prompt way's bars were checked by hand.
+- **Accuracy on real data.** On Relate's own repository, a pre-registered model run was won by Relate's own MCP server, 48 of 60 against Edgewise's 27 and 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise ([bench/relate-repo/RESULTS.md](bench/relate-repo/RESULTS.md)).
+- **Not measured on world v2:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The brief-in-prompt way's bars were checked by hand.
 - **A crew's other tools and its spend are not metered.** Budgets cover Edgewise's own MCP tools: not a shell, a browser or a payment API, and Edgewise cannot stop an agent handed the `.rl` file itself. A model pool counts the characters Edgewise's tools hand the model, not the model's tokens or price. The crew example's walks are scripted calls, not model runs.
 - **Relate 1.5.0, not 1.6.0.** Under 1.6.0 the briefs are byte-identical, but the walker's `COMBINE` path does not run and 4 of the golden transcript's 72 `find` calls return one different item ([what differs](docs/relate.md#tested-on-relate-160)).
 - **The first search at a million items** builds and saves its index: about 4 minutes, once per region ([every number](docs/results.md#at-a-million-items)).

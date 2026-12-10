@@ -94,7 +94,7 @@ The bars were set before the run ([pre-registration](https://github.com/1manidee
 
 ## Honest limits
 
-- **Invented data for accuracy.** Accuracy is reported here for an invented graph. On Relate's own repository, this page reports the boundary, measured with no model.
+- **Accuracy on real data.** On Relate's own repository, a pre-registered model run was won by Relate's own MCP server, 48 of 60 against Edgewise's 27 and 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise ([bench/relate-repo/RESULTS.md](../bench/relate-repo/RESULTS.md)).
 - **Not measured:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The report prints a verdict for the brief tool only; the brief in the prompt was checked against the same bars by hand.
 - **Granted against used is weaker than it looks.** Replayed on the counted bench with no model, the narrower grant drops links, not nodes: learned from all 60 questions, it shrank the region only 1.6% (3,708 to 3,647). Learned from 30 and replayed on the other 30, it kept 24 of them the same.
 - **A crew's other tools and its spend are not metered.** Call caps hold only for the tools Edgewise serves, and a model pool counts the characters Edgewise hands the model, not tokens or price. Servers that share a model pool can each go one call over it when they check at the same moment. Edgewise governs what each agent reads through its MCP tools, not a shell or a browser, and cannot stop an agent handed the `.rl` file itself. The crew example's walks are scripted, not model runs.
@@ -128,7 +128,7 @@ I reviewed each milestone, made the product and research decisions, and write th
 - My own crew on Edgewise, on my real tracker.
 - Narrower grants that an agent hands to a sub-agent.
 - Metering a crew's other tools, beyond the ones Edgewise serves.
-- Read views in Relate itself: I drafted a design for [relate#860](https://github.com/relatedb/relate/issues/860), a named read view stored in the `.rl` file ([the proposal](https://github.com/1manideep/edgewise/blob/main/docs/relate-read-views-proposal.md)).
+- Read views in Relate itself: I drafted a design for [relate#860](https://github.com/relatedb/relate/issues/860), a named read view stored in the `.rl` file ([the proposal](https://github.com/1manideep/edgewise/blob/main/docs/relate-read-views-proposal.md)). It was proposed upstream in [a comment on #860](https://github.com/relatedb/relate/issues/860#issuecomment-7593236676). Serving one region of a store over MCP was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688).
 
 ## Built with
 

@@ -35,7 +35,7 @@ Run on Dec 9. Both things Edgewise built around Relate 1.5.0, its own postings a
 
 ## A file per agent, when you need one
 
-For an agent that must run apart (sandboxed or offline), `edgewise export region` writes a Relate file that holds only one grant's region, without its hidden fields. The grant the agent already holds opens it. So does Relate's own MCP server, unmodified: `relate serve --database region.rl --mcp stdio --read-only --safe` gives the agent full Cypher over its region and nothing else.
+For an agent that must run apart (sandboxed or offline), `edgewise export region` writes a Relate file that holds only one grant's region, without its hidden fields. The grant the agent already holds opens it. So does Relate's own MCP server, unmodified: `relate serve --database region.rl --mcp stdio --read-only --safe` gives the agent full Cypher over its region and nothing else. Serving one region this way inside Relate was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688).
 
 `edgewise bench region-fence` checks one export against the shared store. It reads every node, link and property value of the file, and everything Relate's server shows of it. On Relate's own repository, under an outside contributor's grant, the export holds none of the 15 planted private items and none of the 9 embargoed ones, and an independent walk of the grant's rule gives exactly its 7,890 nodes. `bench/relate-repo/try-region-x.sh` runs it end to end, with no model and no key.
 

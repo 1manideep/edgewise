@@ -166,7 +166,7 @@ def test_without_the_relate_world_runs_x_s_estimate_is_one_plain_line(
 ) -> None:
     from edgewise.bench.commands_relate_run import stage_estimates
 
-    # As in the public tree: the folders X's profile reads are not there.
+    # As in a checkout without them: the folders X's profile reads are not there.
     monkeypatch.setattr(rc, "RELATE_WORLD_SOURCES", (("relate-repo-not-in-this-tree", "R"),))
     results = pilots(tmp_path)
     assert rc.load_relate_world_profiles(results) == {}
