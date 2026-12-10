@@ -129,6 +129,7 @@ def register(bench_app: typer.Typer) -> None:
     from .commands_fence_attack import register as register_fence_attack
     from .commands_hostile import register as register_hostile
     from .commands_qgen_relate import register as register_qgen_relate
+    from .commands_region_fence import register as register_region_fence
     from .commands_region_x import register as register_region_x
     from .commands_relate_run import register as register_relate_run
     from .commands_run_v2 import register as register_run_v2
@@ -140,6 +141,7 @@ def register(bench_app: typer.Typer) -> None:
     register_fence_attack(bench_app)
     register_embargo(bench_app)
     register_region_x(bench_app)
+    register_region_fence(bench_app)
 
     @bench_app.command("seal")
     def seal_command(
