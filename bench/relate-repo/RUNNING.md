@@ -30,7 +30,8 @@ bench/relate-repo/run-relate-bench.sh all --yes --date 2026-12-09
 ```
 
 Use the same `--date` every time you resume. Options: `--runs 1|3` (default 1), `--jobs N` (default 4),
-`--yes`, `--date YYYY-MM-DD`, `--env-file PATH`.
+`--yes`, `--date YYYY-MM-DD`, `--env-file PATH`, and for the `fresh-draw` stage `--commit REV` (see
+[The fresh test set](#the-fresh-test-set)).
 
 Without `--yes`, a stage that spends money prints its estimate and stops with exit status 2. Nothing is
 spent until you pass `--yes`. Run `all` without it first: it does preflight and the dry stage, then stops
@@ -116,3 +117,97 @@ edgewise bench relate-errors SET   # conversations that ended in an error
 
 A disagreement between the scorer and the checker is resolved by a person in `SET/resolutions.json`, as
 bench v2 does.
+
+## The fresh test set
+
+`bench/relate-repo/PREREGISTRATION-2.md` sets out the second run: a fresh test set, drawn after the
+accuracy lane's code freeze from anchors that no one in the lane saw, run on arms P, E and R, 1 run per
+arm. The same script runs it, with five more stages. None of them prints a question: they print counts,
+pass or fail, and file hashes.
+
+| Stage | What it does | Spends money |
+|---|---|---|
+| `fresh-plan` | Counts only: the anchors the five excluded files leave, per variant and per cell, and the most a fresh draw can give per class. Draws nothing and writes nothing. | no |
+| `fresh-draw --commit REV` | Draws `bench/relate-repo/questions-fresh.toml`. The seed is the SHA-256 of the commit's 40-character id. Every anchor of the five excluded files is left out. Checks the file against the world and redraws it from its header to compare the bytes, then prints the SHA-256 line for the pre-registration. Never overwrites the file. | no |
+| `fresh-dry` | No model: runs every arm on the fresh file (or, before the draw, on a throwaway draw with a random seed) in a scratch folder made by `mktemp` outside the repo, then score-v2, check-v2, report-v2, relate-errors, the headline, the cost and the table by class. Each step's output goes to a log in the scratch folder; the stage prints pass or fail per step and counts only, and removes the scratch folder. `RELATE_BENCH_KEEP_SCRATCH=1` keeps it, questions and all. | no |
+| `fresh-run` | The preflight for the fresh run (below), the estimate, then the fresh file, `--counted`, arms P, E and R, 1 run, into `bench/results/relate-repo-fresh-<date>/`. Stops with exit status 2 until you pass `--yes`. | yes, about 3 conversations per question |
+| `fresh-score` | score-v2, check-v2, report-v2, relate-errors, the headline table, the cost, and the table by class (`by-class.md`). | no |
+
+The five excluded files: `bench/relate-repo/questions-test.toml`, `bench/relate-repo/questions-dev.toml`
+and `bench/relate-repo/extra-dev/questions-extra-dev-{2,3,4}.toml`.
+
+The fresh run's preflight (`edgewise bench relate-preflight --for fresh`) checks:
+
+- the store and Relate 1.5.0, as for the counted stage;
+- the fresh file: 0 errors in the world's check, and exactly the draw its header describes (the seed is the
+  SHA-256 of the freeze commit, each excluded file still has its recorded SHA-256, and the same bytes
+  again);
+- the frozen code: the freeze commit is an ancestor of HEAD, and nothing under `src`, `scopes`,
+  `relate-repo.schema.toml`, `pyproject.toml` or `uv.lock` changed since it;
+- `bench/relate-repo/PREREGISTRATION-2.md`: committed as it stands, status APPROVED, and the fresh file's
+  SHA-256 as recorded;
+- a clean git tree, and that `ANTHROPIC_API_KEY` is set (presence only).
+
+### The commands, in order
+
+After the freeze, from the repository root, with `FREEZE` the freeze commit the lane's report names:
+
+```
+bench/relate-repo/run-relate-bench.sh fresh-plan
+bench/relate-repo/run-relate-bench.sh fresh-draw --commit FREEZE
+```
+
+`fresh-draw` prints a line of the form ``- `bench/relate-repo/questions-fresh.toml`: SHA-256 `<hex>` ``.
+Put it in section 4 of `PREREGISTRATION-2.md` in place of the line that says it is still to be recorded,
+record the freeze commit in section 3, and set the status line to APPROVED only with Mani's yes. Then
+commit the question file and the pre-registration, and nothing else:
+
+```
+git add bench/relate-repo/questions-fresh.toml bench/relate-repo/PREREGISTRATION-2.md
+git commit -m "The fresh test set, drawn from the freeze commit, and its pre-registration"
+bench/relate-repo/run-relate-bench.sh fresh-dry
+bench/relate-repo/run-relate-bench.sh fresh-run --date 2026-12-10
+bench/relate-repo/run-relate-bench.sh fresh-run --date 2026-12-10 --yes
+bench/relate-repo/run-relate-bench.sh fresh-score --date 2026-12-10
+```
+
+Use the same `--date` to resume. `fresh-run` refuses `--runs 3`: the pre-registration fixes 1 run per arm.
+
+The same steps by hand, without the script:
+
+```
+edgewise bench questions-relate --plan-only \
+  --exclude bench/relate-repo/questions-test.toml --exclude bench/relate-repo/questions-dev.toml \
+  --exclude bench/relate-repo/extra-dev/questions-extra-dev-2.toml \
+  --exclude bench/relate-repo/extra-dev/questions-extra-dev-3.toml \
+  --exclude bench/relate-repo/extra-dev/questions-extra-dev-4.toml
+edgewise bench questions-relate --set fresh --seed-from-commit FREEZE \
+  --exclude bench/relate-repo/questions-test.toml --exclude bench/relate-repo/questions-dev.toml \
+  --exclude bench/relate-repo/extra-dev/questions-extra-dev-2.toml \
+  --exclude bench/relate-repo/extra-dev/questions-extra-dev-3.toml \
+  --exclude bench/relate-repo/extra-dev/questions-extra-dev-4.toml \
+  --out bench/relate-repo/questions-fresh.toml
+edgewise bench questions-relate --verify bench/relate-repo/questions-fresh.toml
+edgewise bench relate-preflight --for fresh --test bench/relate-repo/questions-fresh.toml \
+  --prereg bench/relate-repo/PREREGISTRATION-2.md
+edgewise bench relate-by-class SET   # questions correct per arm and per class, after score-v2
+```
+
+To check the seed by hand: `printf %s FREEZE_FULL_ID | sha256sum` gives the `seed` line of the file.
+
+### The extra dev sets
+
+`bench/relate-repo/extra-dev/` holds three more dev sets, for measuring during the lane, never for a
+counted result. Each has 20 questions: fact, none and title-word questions only, from the cells the fresh
+test has plenty of. Each leaves out every anchor of the old files and of the extra sets before it. They
+were drawn with:
+
+```
+edgewise bench questions-relate --set extra-dev --seed "edgewise bench relate-repo questions extra-dev 2" \
+  --id-prefix gen-xdev2 \
+  --exclude bench/relate-repo/questions-test.toml --exclude bench/relate-repo/questions-dev.toml \
+  --out bench/relate-repo/extra-dev/questions-extra-dev-2.toml
+```
+
+and so on for 3 and 4, each adding `--exclude` for the extra sets before it. `--verify FILE` redraws any
+of them from its header and compares the bytes.
