@@ -4764,6 +4764,7 @@ function briefOn() { return !!LIVE_API; }   // a function, so askBuild can ask i
 // One plain line per way a brief can fail to come back: the contract's codes, and no answer at all.
 const BRIEF_WHY = {
   network: () => 'The live service could not be reached, so there is no brief this time.',
+  no_answer: () => 'The live service did not answer within 4 seconds, so there is no brief this time.',
   rate_limited: (s) => `Too many questions from your address this minute. Ask again in ${s || 60} s.`,
   warming: () => 'The live service is just starting. Ask again in a few seconds.',
   busy: () => 'The live service has too many questions waiting. Ask again in a moment.',
@@ -4773,7 +4774,7 @@ const BRIEF_WHY = {
   too_large: () => 'That question is too long to send.',
   failed: () => 'The live service could not compute this brief.',
 };
-const BRIEF_AGAIN = new Set(['network', 'rate_limited', 'warming', 'busy', 'timeout', 'failed']);
+const BRIEF_AGAIN = new Set(['network', 'no_answer', 'rate_limited', 'warming', 'busy', 'timeout', 'failed']);
 const BRIEF_STATUS = { 400: 'bad_question', 403: 'origin_refused', 414: 'too_large', 429: 'rate_limited', 503: 'busy', 504: 'timeout' };
 
 // The contract's shape, checked before anything of it is drawn.
@@ -4801,7 +4802,7 @@ async function briefFetch(q) {
     const wait = Math.round(Number((body && body.retry_after) || res.headers.get('Retry-After')) || 0);
     return { code, wait: Math.max(0, Math.min(3600, wait)) };
   } catch {
-    return { code: 'network' };
+    return { code: ctrl.signal.aborted ? 'no_answer' : 'network' };
   } finally {
     clearTimeout(stop);
   }
