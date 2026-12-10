@@ -4628,7 +4628,7 @@ LANDED.then(loadWorld).then(() => {
    question that matches none of them is told so, and gets the command that asks it for real.
    Hooks: sendQuestion, chatTick, newChat (first line each) and buildChat (last line). No top-level
    consts here, so the block works wherever it sits in the file. */
-// Ask's suggestions: the one list that the empty state, the "not recorded" answer, the input's
+// Ask's suggestions: the one list that the empty state, the failure and no-live-service answers, the input’s
 // placeholder, Connect's step 3 and Compare read (askRuns, askPlaceholder, askSuggested). It is
 // data/suggestions.json (SUGGEST, inline): each question, its short label, the pattern a typed question
 // must match to play it (match, case-insensitive), and its recorded run.
@@ -4653,7 +4653,7 @@ function askBrief(s) {
     `<p class="msg-next"><button class="btn btn-small" type="button" data-without="${esc(s.id)}"><svg aria-hidden="true"><use href="#i-compare"/></svg>Same question without Edgewise</button></p>`;
 }
 
-// Anything else: not recorded. Say so, and hand over the command that asks it for real.
+// Anything else, in a build without the live service: no recorded run. Say so, and hand over the command that asks it.
 function askMissing(text) {
   const q = text.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
   const cmd = `claude -p "Using edgewise-scoped, ${q}" --allowedTools "mcp__edgewise-scoped"`;
