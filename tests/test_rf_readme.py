@@ -304,7 +304,8 @@ def test_the_setup_section_starts_with_the_four_line_quick_start() -> None:
 def test_the_first_screen_gives_the_hosted_link_then_the_same_four_lines() -> None:
     blocks = re.findall(r"```bash\n(.*?)```", FIRST_SCREEN, re.S)
     setup = re.search(r"```bash\n(.*?)```", SETUP, re.S)
-    assert len(blocks) == 2 and setup is not None
+    assert len(blocks) == 2
+    assert setup is not None
     hosted, four = blocks
     assert "https://edgewise-api.manideep.info/mcp/scoped" in hosted
     assert four == setup.group(1)  # the quick start, word for word as Setup and run gives it

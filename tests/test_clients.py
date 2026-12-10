@@ -79,9 +79,7 @@ def regions_v2(v2_store_path: Path) -> dict[str, frozenset[str]]:
     """Each client scope's region on world v2 at seed 7, computed by the engine (read only)."""
     with Store.open(v2_store_path) as st:
         return {
-            name: frozenset(
-                region.compute(st, compile_scope(Scope.load(scope_file(name)), st.schema))
-            )
+            name: frozenset(region.compute(st, compile_scope(Scope.load(scope_file(name)), st.schema)))
             for name in CLIENTS
         }
 
@@ -188,9 +186,7 @@ def test_who_sees_the_blockers_of_qry_49_is_what_the_run_recorded(
         for node, block in re.findall(r"^=== (\S+)\n(.*?)(?=^=== |\Z)", text, flags=re.M | re.S)
     }
     computed = {
-        node: {
-            old_id for agent, (_, old_id) in THREE_CLIENTS.items() if node in run_regions[agent][1]
-        }
+        node: {old_id for agent, (_, old_id) in THREE_CLIENTS.items() if node in run_regions[agent][1]}
         for node in seen
     }
     assert computed == seen

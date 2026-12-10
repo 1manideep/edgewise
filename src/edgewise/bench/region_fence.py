@@ -294,7 +294,8 @@ def relate_forms(scope_id: str) -> tuple[frozenset[str], dict[str, frozenset[str
     forms: list[Form] = []
     for item in sorted(private):
         p = planted.BY_ID[item]
-        for text in leaks.key_texts([p]):
+        target = leaks.Target.of_planted(p)
+        for text in leaks.key_texts([target]):
             _add(forms, item, "id" if text == p.id else "key" if text == p.key else "title", text)
         for _, text in embargo.text_forms([item]):
             kind = "id" if text == p.id.lower() else "embargo-form"
@@ -305,7 +306,7 @@ def relate_forms(scope_id: str) -> tuple[frozenset[str], dict[str, frozenset[str
             elif kind != "id":
                 kind = "first-sentence"
             _add(forms, item, kind, text)
-        for text in leaks.field_texts([p]):
+        for text in leaks.field_texts([target]):
             _add(forms, item, "field", text)
     return private, groups, forms
 
