@@ -2145,6 +2145,8 @@ new MutationObserver(() => { if (!fadeQueued) fadeQueued = requestAnimationFrame
 // Canvas pixels per layout pixel: the screen's, times the page zoom, at most 2 (memory).
 const canvasDpr = () => Math.min(2, (window.devicePixelRatio || 1) * FIT.z);
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+// Shown above a wide table only while it runs past its box (CSS: .scroll-hint before a fading .scroll).
+const SCROLL_HINT = '<p class="scroll-hint" aria-hidden="true">Scroll sideways for every column<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></p>';
 const keyOf = (id) => String(id).split(':').slice(1).join(':');
 const labelOf = (id) => String(id).split(':')[0];
 
@@ -3324,7 +3326,7 @@ const SCREENS = {
       <div class="section">
         <h2 class="h2">What each reader can see, by project</h2>
         <p class="muted">Counted from the regions stored in the file. Leadership is the owner’s private project: only the open link reads any of it.</p>
-        <div class="scroll"><table class="table matrix">
+        ${SCROLL_HINT}<div class="scroll"><table class="table matrix">
           <thead><tr><th>Project</th>${ids.map((id) => `<th class="r">${esc(agentName(id))}</th>`).join('')}</tr></thead>
           <tbody>${rows.map((key) => {
             const list = byHome[key] || [];
@@ -3523,7 +3525,7 @@ const SCREENS = {
             <button class="btn" id="rc-verify" type="button">Check the chain</button>
           </div></div>
         <p class="verify-out" id="rc-out" aria-live="polite"></p>
-        <div class="scroll"><table class="table">
+        ${SCROLL_HINT}<div class="scroll"><table class="table">
           <thead><tr><th>#</th><th>Time, UTC</th><th>Agent</th><th>Tool</th><th>Decision</th><th class="r">Items</th><th>Hash</th><th>Before it</th></tr></thead>
           <tbody>${filtered.map((r) => `<tr${r.decision === 'DENY' ? ' style="background:var(--private-soft)"' : ''}><td class="num">${rc.indexOf(r) + 1}</td><td class="num">${t(r.timestamp)}</td><td>${esc(agentName(r.agent))}</td><td><code>${esc(r.tool_name)}</code></td>
             <td>${r.decision === 'DENY' ? '<span class="tag-private">DENY</span>' : esc(r.decision)}</td><td class="r">${r.args && typeof r.args === 'object' ? fmt(r.args.items || 0) : ''}</td>
@@ -3579,7 +3581,7 @@ const SCREENS = {
 
   ledger: { title: 'Ledger', group: 'Agents', icon: 'ledger', render(main) {
     main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. These are the org chart example’s scripted calls, no model. What each role used, set against what it was allowed, the last 30 days.') + `
-      <p class="scroll-hint" aria-hidden="true">Scroll sideways for every column<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></p>
+      ${SCROLL_HINT}
       <div class="scroll"><table class="table">
         <thead><tr><th>Role</th><th class="r">Questions</th><th class="r">Calls</th><th class="r">Refused</th><th style="min-width:200px">Items seen, of its region</th><th class="r">Tools</th><th class="r">Kinds</th><th class="r">Links</th></tr></thead>
         <tbody>${DRIFT.map((d) => `<tr><td><strong>${esc(agentName(d.role))}</strong></td><td class="r">${d.questions}</td><td class="r">${d.calls}</td><td class="r"${d.denied ? ' style="color:var(--private)"' : ''}>${d.denied}</td>
@@ -3733,14 +3735,14 @@ const SCREENS = {
         <div class="hero-actions"><button class="btn btn-small" type="button" data-copy="claude mcp add --transport http ${esc(l.name)} ${esc(l.url)}">Copy the command</button><span class="chip ${l.cls}">${esc(l.url.replace('http://127.0.0.1:7470', ''))}</span></div>
       </div>`).join('')}</div>
       <div class="section cols-side">
-        <div><h2 class="h2">Grants</h2><div class="scroll"><table class="table" style="margin-top:12px">
+        <div><h2 class="h2">Grants</h2>${SCROLL_HINT}<div class="scroll"><table class="table" style="margin-top:12px">
           <thead><tr><th>Agent</th><th>Scope</th><th class="r">Region</th><th>Grant</th><th>Expires</th></tr></thead>
           <tbody>${AGENTS.filter((a) => a.expires).map((a) => `<tr><td><strong>${a.name}</strong></td><td><code>scopes/v2/${a.id}.toml</code></td><td class="r">${fmt(regionSize(a.id))}</td><td style="color:var(--good)">active</td><td class="num">${a.expires}</td></tr>`).join('')}</tbody>
         </table></div></div>
         <div class="card card-flat"><h3 class="h3">The store</h3><dl class="facts"><dt>File</dt><dd><code>data/demo-v2.rl</code></dd><dt>Id</dt><dd><code>world-v2-seed-7-scale-1</code></dd><dt>Items</dt><dd>${fmt(world.nodes.length)}</dd><dt>Links</dt><dd>${fmt(world.edgeCount)}</dd><dt>Server</dt><dd><code>edgewise demo</code> on port 7470</dd></dl></div>
       </div>
       <div class="section"><h2 class="h2">Settings</h2><p class="muted">From <code>edgewise settings show</code>. The later layer wins; a value that widens what an agent gets needs a seal.</p>
-        <div class="scroll"><table class="table"><thead><tr><th>Key</th><th>Value</th><th>Set by</th></tr></thead>
+        ${SCROLL_HINT}<div class="scroll"><table class="table"><thead><tr><th>Key</th><th>Value</th><th>Set by</th></tr></thead>
         <tbody>${SETTINGS_ROWS.map(([k, v, s]) => `<tr><td><code>${k}</code></td><td><strong>${v}</strong></td><td class="muted">${esc(s)}</td></tr>`).join('')}</tbody></table></div></div>`;
     $$('[data-copy]', main).forEach((b) => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select the line above to copy'; }
@@ -4964,7 +4966,7 @@ function renderSettings(stay) {
           <h2 class="h2" id="set-agents-h">Agents and grants</h2>
           <p>Who may read which region, with which tools. Read only here: grants are issued from the command line.</p>
         </div>
-        <div class="scroll grants-scroll"><table class="table grants">
+        ${SCROLL_HINT}<div class="scroll grants-scroll"><table class="table grants">
           <thead><tr><th>Agent</th><th>Region</th><th class="r">Items</th><th>Tools</th><th>Link or expiry</th></tr></thead>
           <tbody>
             <tr><td><strong>demo-scoped</strong><div class="muted">the scoped link</div></td><td><code>v2-crew</code></td><td class="r">${size('v2-crew')}</td><td>${tools(AGENTS[1].tools)}</td><td><code>/mcp/scoped</code></td></tr>
