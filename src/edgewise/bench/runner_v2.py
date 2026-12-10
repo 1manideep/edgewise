@@ -45,7 +45,7 @@ from ..store import Store
 from .arm_edgewise_v2 import E_BOUNDARY, BoundaryError, protocol
 from .arms import Arm, ToolSpec, edgewise_tool_specs
 from .arms_v2 import ARMS, LABELS, ArmSetup, make_v2_arm
-from .providers import Provider, ToolResult
+from .providers import Provider, RunStopped, ToolResult
 from .v2 import BenchQuestion, load_questions, question_digest
 
 FORMAT = "edgewise-bench-v2-run/1"
@@ -390,6 +390,8 @@ def run_conversation(
             turn = conv.reply(results)
             last_model = clock() - mark
             spent["model"] += last_model
+    except RunStopped:  # the API refused the account: the set stops, and this conversation is not recorded
+        raise
     except Exception as e:  # recorded; one failure does not stop the set
         error = f"{type(e).__name__}: {e}"
     events.append(

@@ -74,10 +74,73 @@ def load_env_file(path: str | Path) -> None:
 # Anthropic -------------------------------------------------------------------------------------------
 
 
+class RunStopped(RuntimeError):
+    """No conversation can succeed now: the API refused the account (credit, billing, a spend limit, the
+    key) or stayed unavailable after the client's own retries. A runner that sees this stops the set and
+    records nothing for the conversation, so the same command resumes it; the message never holds the key."""
+
+
+# The SDK's names for refusals of the account, and for an API that stayed unavailable after retries. Looked
+# up by name, so an SDK without one of them still loads.
+_ACCOUNT_ERRORS = (
+    "AuthenticationError",
+    "PermissionDeniedError",
+    "PaymentRequiredError",
+    "EnforcedSpendLimitReachedError",
+    "ContractSpendLimitReachedError",
+    "LinkedOrganizationSpendLimitReachedError",
+    "LinkedOrganizationBillingUnavailableError",
+    "OrganizationOnHoldError",
+    "RampLimitExceededError",
+    "CredentialsError",
+)
+_UNAVAILABLE_ERRORS = (
+    "RateLimitError",
+    "OverloadedError",
+    "ServiceUnavailableError",
+    "InternalServerError",
+    "GatewayTimeoutError",
+    "APIConnectionError",
+)
+_BILLING_WORDS = ("credit balance", "billing", "spend limit", "spending limit", "usage limit", "payment")
+
+
+def stop_reason(error: BaseException) -> str | None:
+    """Why ``error`` should stop a whole set, or None when it belongs to one conversation alone."""
+    try:
+        import anthropic
+    except ImportError:  # pragma: no cover - the SDK is a dependency
+        return None
+    for names, why in (
+        (_ACCOUNT_ERRORS, "the API refused the account"),
+        (_UNAVAILABLE_ERRORS, "the API stayed unavailable after the client's retries"),
+    ):
+        kinds = tuple(k for n in names if isinstance(k := getattr(anthropic, n, None), type))
+        if isinstance(error, kinds):
+            return f"{why} ({_describe(error)})"
+    if isinstance(error, anthropic.APIStatusError):
+        text = str(error).lower()
+        if error.status_code == 402 or any(w in text for w in _BILLING_WORDS):
+            return f"the API refused the account for billing ({_describe(error)})"
+    return None
+
+
+def _describe(error: BaseException) -> str:
+    status = getattr(error, "status_code", None)
+    return type(error).__name__ + (f", HTTP {status}" if status else "")
+
+
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, model: str | None = None, *, effort: str = "medium", max_tokens: int = 16000) -> None:
+    def __init__(
+        self,
+        model: str | None = None,
+        *,
+        effort: str = "medium",
+        max_tokens: int = 16000,
+        stop_on_account_errors: bool = False,
+    ) -> None:
         import anthropic
 
         if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
@@ -87,6 +150,9 @@ class AnthropicProvider:
         self.model = model or os.environ.get("BENCH_MODEL", "claude-sonnet-5-5")
         self.effort = effort
         self.max_tokens = max_tokens
+        # With this, a call the API refuses for the account (credit, billing, spend limit, key) or cannot
+        # serve after the client's retries raises RunStopped instead of failing one conversation.
+        self.stop_on_account_errors = stop_on_account_errors
         self._client = anthropic.Anthropic(max_retries=6)
 
     def settings(self) -> dict[str, Any]:
@@ -137,15 +203,21 @@ class AnthropicConversation:
         self.messages.append({"role": "user", "content": content})
         # The SDK's create() is heavily overloaded; these plain dicts are what it accepts on the wire.
         messages_api = cast(Any, self.p._client.messages)
-        response = messages_api.create(
-            model=self.p.model,
-            max_tokens=self.p.max_tokens,
-            system=self.system,
-            **({"tools": self.tools} if self.tools else {}),
-            messages=self.messages,
-            cache_control={"type": "ephemeral"},
-            output_config={"effort": self.p.effort},
-        )
+        try:
+            response = messages_api.create(
+                model=self.p.model,
+                max_tokens=self.p.max_tokens,
+                system=self.system,
+                **({"tools": self.tools} if self.tools else {}),
+                messages=self.messages,
+                cache_control={"type": "ephemeral"},
+                output_config={"effort": self.p.effort},
+            )
+        except Exception as e:
+            why = stop_reason(e) if self.p.stop_on_account_errors else None
+            if why is not None:
+                raise RunStopped(why) from e
+            raise
         # The whole content goes back, thinking blocks included, unchanged.
         self.messages.append({"role": "assistant", "content": response.content})
         text = "".join(b.text for b in response.content if b.type == "text")

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -56,7 +57,7 @@ from .arm_attached import _NoTools, attach
 from .arm_edgewise_v2 import E_BOUNDARY, BoundaryError, EdgewiseV2Arm, protocol
 from .arm_relate import DEFAULT_TOOLS, RelateArm, RelateBinary, RelateMissingError, locate
 from .arms import Arm, PreCall, ToolSpec, TypicalArm, edgewise_tool_specs
-from .providers import Provider, ScriptedProvider, ToolCall, ToolResult
+from .providers import Provider, RunStopped, ScriptedProvider, ToolCall, ToolResult
 from .qgen import FORMAT as QUESTIONS_FORMAT
 from .qgen import _toml_value
 from .runner_v2 import (
@@ -1007,8 +1008,16 @@ def run_set(
     ]
     progress(f"{len(work)} conversations to run ({world.role}, region {world.region})")
 
+    # Once the API refuses the account (credit, billing, a spend limit, the key) or stays unavailable after
+    # the client's retries, no conversation can succeed: the set stops, conversations in flight end
+    # unrecorded, none starts, and the same command resumes from what is on disk.
+    stopped: list[str] = []
+    gate = threading.Lock()
+
     def one(item: tuple[int, BenchQuestion, str]) -> None:
         run, q, name = item
+        if stopped:
+            return
         try:
             arm = make_relate_arm(name, world, setup)
         except Exception as e:  # the arm would not start; the conversation is recorded as undecided
@@ -1021,6 +1030,11 @@ def run_set(
         else:
             try:
                 events = run_conversation(arm, provider, q, run=run)
+            except RunStopped as e:
+                with gate:
+                    stopped.append(str(e))
+                progress(f"r{run} {name} {q.id}: stopped, not recorded: {e}")
+                return
             finally:
                 arm.close()
         _write_atomic(conversation_path(root, run, name, q.id), events)
@@ -1028,6 +1042,12 @@ def run_set(
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         list(pool.map(one, work))
+    if stopped:
+        left = sum(1 for run, q, arm in work if not conversation_path(root, run, arm, q.id).exists())
+        raise RunStopped(
+            f"{stopped[0]}. The set stopped with {left} of {len(work)} conversations not run; those that "
+            "finished are saved. Run the same command to resume."
+        )
     meta["finished"] = datetime.now(UTC).replace(microsecond=0).isoformat()
     manifest.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return root
