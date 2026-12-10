@@ -190,7 +190,10 @@ details.more > .code { margin-top: 8px; }
 .phonebar { display: none; }
 
 .screen { padding: clamp(26px, calc(3.4 * var(--vw)), 48px) clamp(18px, calc(3.4 * var(--vw)), 52px) 72px; max-width: 1260px; }
-.screen-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 32px; align-items: end; margin-bottom: 30px; }
+/* the title keeps at least 340px beside its tools; with less, the tools go under it */
+.screen-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 32px; align-items: flex-end; margin-bottom: 30px; }
+.screen-head > :first-child { flex: 1 1 340px; min-width: 0; }
+.screen-head > .screen-tools { flex: 0 1 auto; min-width: 0; }
 .screen-head .lede { margin-top: 12px; font-size: 16px; }
 .screen-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .section { margin-top: 44px; }
@@ -997,7 +1000,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
   .phonebar .select { flex: 1; min-height: 40px; font-size: 15px; }
   .cols-side, .cols-3 { grid-template-columns: minmax(0, 1fr); }
   .cols-2 { grid-template-columns: minmax(0, 1fr); }
-  .screen-head { grid-template-columns: minmax(0, 1fr); }
+  .screen-head > .screen-tools { flex-basis: 100%; }
 }
 @media (max-width: 640px) {
   :root { --frame-w: 6px; }
@@ -1295,7 +1298,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
    .try-lines (commands, numbered, one copy button a line and Copy all); .try-cols sets them side by side */
 .try-cols { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 18px 30px; align-items: start; }
 .try-cols.try-solo { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
-.try-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.try-col { container-type: inline-size; display: grid; gap: 12px; align-content: start; min-width: 0; }
 .try-h { font: 600 15px/1.3 var(--sans); color: var(--text); }
 .try-note { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
 .try-note a { color: var(--scoped); }
@@ -1334,6 +1337,13 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 }
 @media (pointer: coarse) { .copy-i { width: 44px; } }
 @media (max-width: 640px) {
+  .try-file { grid-template-columns: auto minmax(0, 1fr); }
+  .try-get { grid-column: 1 / -1; }
+  .try-sum { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .try-sum-k { grid-column: 1 / -1; }
+}
+/* a narrow column (Connect beside the page nav, about 1024px wide): the button under the name, as on a phone */
+@container (max-width: 300px) {
   .try-file { grid-template-columns: auto minmax(0, 1fr); }
   .try-get { grid-column: 1 / -1; }
   .try-sum { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
