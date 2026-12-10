@@ -1485,6 +1485,14 @@ const SCREENS = {
   } },
 
   walks: { title: 'Walks and receipts', group: 'Record', icon: 'walks', render(main) {
+    main.innerHTML = head('Walks and receipts', LIVE_API ? 'Every call leaves a receipt in a hash-chained log. First the hosted service’s receipts, live as they arrive. Below them, the org chart example’s scripted walks.' : 'Every call leaves a receipt in a hash-chained log. Here, the org chart example’s scripted walks.') + `
+      <section class="lv" id="lv" aria-labelledby="lv-h"></section>
+      <section class="section wk-ex" id="wk-ex" aria-labelledby="wk-ex-h"></section>`;
+    feedMount($('#lv', main));
+    SCREENS.walks.example($('#wk-ex', main));
+  },
+  // The org chart example: its scripted calls, kept apart from the live feed. Its controls repaint only this box.
+  example(box) {
     const rc = world.receipts;
     const agents = [...new Set(rc.map((r) => r.agent))];
     const calls = (ag) => rc.filter((r) => r.agent === ag && r.decision !== 'ALLOW');
@@ -1497,7 +1505,12 @@ const SCREENS = {
     const steps = calls(ui.walk);
     const t = (s) => new Date(s * 1000).toISOString().slice(11, 19);
     const filtered = rc.filter((r) => (ui.rcAgent === 'all' || r.agent === ui.rcAgent) && (ui.rcDecision === 'all' || r.decision === ui.rcDecision));
-    main.innerHTML = head('Walks and receipts', 'What each agent asked and what it was shown, from the hash-chained audit log. These are the org chart example’s scripted calls: real calls through the real gate, chosen in advance, no model.') + `
+    box.innerHTML = `
+      <header class="wk-ex-head">
+        <p class="wk-ex-tag">Scripted example, not live</p>
+        <h2 class="h2" id="wk-ex-h">The org chart example</h2>
+        <p class="muted">What each agent asked and what it was shown. Real calls through the real gate, chosen in advance, with no model. They are the same on every visit.</p>
+      </header>
       <div class="cols-side cols-walk">
         <div class="walk-list">${agents.map(walkCard).join('')}</div>
         <div class="card card-flat">
@@ -1515,7 +1528,7 @@ const SCREENS = {
         </div>
       </div>
       <div class="section">
-        <div class="screen-head" style="margin-bottom:14px"><div><h2 class="h2">The audit log</h2><p class="muted" style="margin-top:6px">One receipt per decision. Each names the hash of the one before it.</p></div>
+        <div class="screen-head" style="margin-bottom:14px"><div><h3 class="h2">The example’s audit log</h3><p class="muted" style="margin-top:6px">One receipt per decision. Each names the hash of the one before it.</p></div>
           <div class="screen-tools">
             <label class="field"><span>Agent</span><select class="select" id="rc-agent"><option value="all">All agents</option>${agents.map((a) => `<option value="${esc(a)}"${a === ui.rcAgent ? ' selected' : ''}>${esc(agentName(a))}</option>`).join('')}</select></label>
             <label class="field"><span>Decision</span><select class="select" id="rc-dec">${['all', 'ALLOW', 'RESULT', 'DENY'].map((d) => `<option value="${d}"${d === ui.rcDecision ? ' selected' : ''}>${d === 'all' ? 'All decisions' : d}</option>`).join('')}</select></label>
@@ -1529,13 +1542,14 @@ const SCREENS = {
             <td class="hash">${esc(r.entry_hash.slice(0, 10))}</td><td class="hash">${esc(r.prev_hash.slice(0, 10))}</td></tr>`).join('')}</tbody>
         </table></div>
       </div>`;
-    $$('[data-walk]', main).forEach((b) => b.addEventListener('click', () => { ui.walk = b.dataset.walk; SCREENS.walks.render(main); }));
-    $('#rc-agent', main).addEventListener('change', (e) => { ui.rcAgent = e.target.value; SCREENS.walks.render(main); });
-    $('#rc-dec', main).addEventListener('change', (e) => { ui.rcDecision = e.target.value; SCREENS.walks.render(main); });
-    $('#rc-verify', main).addEventListener('click', () => {
+    const again = (focus) => { SCREENS.walks.example(box); const el = focus && $(focus, box); if (el) el.focus({ preventScroll: true }); };
+    $$('[data-walk]', box).forEach((b) => b.addEventListener('click', () => { ui.walk = b.dataset.walk; again(`[data-walk="${CSS.escape(ui.walk)}"]`); }));
+    $('#rc-agent', box).addEventListener('change', (e) => { ui.rcAgent = e.target.value; again('#rc-agent'); });
+    $('#rc-dec', box).addEventListener('change', (e) => { ui.rcDecision = e.target.value; again('#rc-dec'); });
+    $('#rc-verify', box).addEventListener('click', () => {
       let ok = rc[0].prev_hash === '0'.repeat(64), bad = null;
       for (let i = 1; i < rc.length && ok; i++) if (rc[i].prev_hash !== rc[i - 1].entry_hash) { ok = false; bad = i + 1; }
-      const out = $('#rc-out', main);
+      const out = $('#rc-out', box);
       out.className = 'verify-out' + (ok ? ' ok' : '');
       out.innerHTML = ok ? `${icon('yes').replace('<svg', '<svg width="18" height="18"')} ${rc.length} receipts, each names the one before it: the chain is intact.` : `The chain breaks at receipt ${bad}.`;
     });
@@ -1745,6 +1759,274 @@ const SCREENS = {
     }));
   } },
 };
+
+/* ==================================================================================================
+   6b. THE LIVE FEED ON WALKS (#app/walks). The hosted service's receipts as they arrive, newest at the top,
+   and its fence counts (~/status/handoff/HOSTED-to-SITE.md, sections 2 to 4). LIVE_API is the build's
+   LIVE_URL; empty, nothing here ever asks the network and Walks shows one quiet line over the example.
+   It asks only while Walks is open and the tab is visible: GET /api/fence/receipts?after=<last> every
+   4 s, and /api/fence when new receipts came in. A 4 s timeout, no credentials, no custom headers (so no
+   preflight); on an error it waits longer each time, and on a 429 or 503 it waits the Retry-After.
+   Everything shown is one of the receipt's own fields, escaped, from a fixed list of kinds: a receipt
+   holds no question text, and nothing typed on this page is ever put in the feed. Each receipt's hash is
+   recomputed here (sha256 of the hash before it and the receipt's canonical JSON, as the ledger does).
+   ================================================================================================== */
+
+const FEED = { box: null, rows: [], last: 0, fence: null, chain: '', state: 'wait', fails: 0, wait: 0, timer: 0,
+  ctrl: null, gen: 0, ticks: 0, all: false, checked: new Map() };
+const FEED_EVERY = 4000, FEED_KEEP = 40, FEED_SHOW = 12, FEED_CHIPS = 8;
+const FEED_KINDS = new Set(['question', 'item id', 'leadership id', 'path', 'text', 'number', 'list', 'empty',
+  'cypher-like', 'too long', 'control chars', 'other']);
+const FEED_TOOLS = new Set(['brief', 'find', 'walk', 'path', 'why', 'answer', 'invalid', 'other']);
+const feedWanted = () => !!LIVE_API && !!FEED.box && FEED.box.isConnected && /^#app[/-]walks$/.test(location.hash);
+const feedUp = () => FEED.state === 'live' || FEED.state === 'paused';
+
+function feedMount(box) {
+  FEED.box = box;
+  feedPaint();
+  feedWake();
+}
+function feedHalt() {
+  FEED.gen++;
+  clearTimeout(FEED.timer);
+  FEED.timer = 0;
+  if (FEED.ctrl) FEED.ctrl.abort();
+  FEED.ctrl = null;
+}
+// Start, or carry on: only while Walks is open and the tab is visible.
+function feedWake() {
+  feedHalt();
+  if (!feedWanted()) return;
+  if (document.visibilityState !== 'visible') { if (feedUp()) FEED.state = 'paused'; feedNote(); return; }
+  feedTick();
+}
+document.addEventListener('visibilitychange', () => setTimeout(feedWake, 0));
+window.addEventListener('hashchange', () => setTimeout(() => { if (!feedWanted()) feedHalt(); }, 0));
+
+async function feedGet(path, signal) {
+  const res = await fetch(LIVE_API + path, { signal, cache: 'no-store', credentials: 'omit' });
+  const after = Number(res.headers.get('Retry-After'));
+  if (!res.ok) throw Object.assign(new Error(String(res.status)), { retry: after > 0 ? Math.min(after, 600) : 0 });
+  const body = await res.json();
+  if (!body || typeof body !== 'object') throw new Error('not JSON');
+  return body;
+}
+
+async function feedTick() {
+  const gen = FEED.gen, ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), 4000);
+  FEED.ctrl = ctrl;
+  let wait = FEED_EVERY;
+  try {
+    const got = await feedGet(`/api/fence/receipts?after=${FEED.last}&limit=${FEED.last ? 50 : FEED_KEEP}`, ctrl.signal);
+    if (!Array.isArray(got.receipts)) throw new Error('no receipts');
+    const last = Number(got.last) || 0;
+    const reset = last < FEED.last;   // a new chain on the server: start the list again
+    if (reset) { FEED.rows = []; FEED.last = 0; FEED.checked.clear(); }
+    const fresh = got.receipts.filter((r) => r && Number.isInteger(r.seq) && r.seq > FEED.last).sort((a, b) => a.seq - b.seq);
+    let fence = null;
+    if (fresh.length || !FEED.fence || FEED.ticks % 6 === 0) fence = await feedGet('/api/fence', ctrl.signal);
+    if (gen !== FEED.gen) return;
+    FEED.state = 'live';
+    FEED.fails = 0;
+    FEED.ticks++;
+    FEED.chain = typeof got.chain === 'string' ? got.chain : '';
+    if (fresh.length) FEED.last = fresh[fresh.length - 1].seq;
+    if (last > FEED.last) wait = last - FEED.last > 200 ? (FEED.last = last - FEED_KEEP, 0) : 250;   // catch up on a burst
+    const counts = fence && typeof fence.attempts === 'number' ? fence : null;
+    if (reset || !FEED.box.querySelector('.lv-list')) {
+      FEED.rows = [...fresh.reverse(), ...FEED.rows].slice(0, FEED_KEEP);
+      if (counts) FEED.fence = counts;
+      feedPaint();
+    } else {
+      feedAdd(fresh);
+      if (counts) feedCounts(counts);
+    }
+    feedVerify();
+  } catch (err) {
+    if (gen !== FEED.gen) return;
+    FEED.fails++;
+    FEED.state = 'down';
+    wait = FEED.wait = err.retry ? err.retry * 1000 : Math.min(60000, FEED_EVERY * 2 ** FEED.fails);
+    if (FEED.box.querySelector('.lv-list')) feedNote(); else feedPaint();
+  } finally {
+    clearTimeout(stop);
+    if (FEED.ctrl === ctrl) FEED.ctrl = null;
+  }
+  FEED.wait = wait;
+  if (gen === FEED.gen && feedWanted() && document.visibilityState === 'visible') {
+    FEED.timer = setTimeout(() => { if (gen === FEED.gen) feedTick(); }, wait);
+    feedNote();
+  }
+}
+
+// Where a receipt came from, in the page's words.
+function feedFrom(r) {
+  if (r.kind === 'ask') return { text: 'Ask box', cls: 'is-ask' };
+  if (r.kind === 'mcp' && r.link === 'scoped') return { text: 'Scoped MCP link', cls: 'is-scoped' };
+  if (r.kind === 'mcp' && r.link === 'open') return { text: 'Open MCP link', cls: 'is-open' };
+  return { text: 'Other', cls: '' };
+}
+const feedTime = (at) => (/^\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)/.exec(String(at || '')) || [])[1] || '';
+const feedHash = (h) => (/^[0-9a-f]{16,64}$/.test(String(h || '')) ? String(h) : '');
+const feedNum = (n) => (Number.isFinite(Number(n)) ? fmt(Number(n)) : '');
+
+function feedRow(r, fresh) {
+  const from = feedFrom(r);
+  const tool = FEED_TOOLS.has(r.tool) ? r.tool : 'other';
+  const kinds = (Array.isArray(r.args) ? r.args : []).map((k) => (FEED_KINDS.has(k) ? k : 'other'));
+  const st = Number(r.status) || 0;
+  const sc = r.scoped && typeof r.scoped === 'object' ? r.scoped : null;
+  const op = r.open && typeof r.open === 'object' ? r.open : null;
+  const keys = sc && Array.isArray(sc.items) ? sc.items.map((k) => String(k).slice(0, 80)) : [];
+  const more = keys.length - FEED_CHIPS + (Number(sc?.more) || 0);
+  const reached = sc ? Number(sc.reached) || 0 : null;
+  const hash = feedHash(r.hash), prev = feedHash(r.prev);
+  const at = String(r.at || '');
+  const opened = op ? `<span class="lv-open">Open side: ${feedNum(op.items)} item${Number(op.items) === 1 ? '' : 's'}${Number(op.private) ? `, <span class="tag-private">${feedNum(op.private)} private</span>` : ''}${r.kind === 'mcp' ? ', counts only' : ''}</span>` : '';
+  const got = sc ? (keys.length
+      ? `<span class="lv-chips">${keys.slice(0, FEED_CHIPS).map((k) => `<span class="chip chip-scoped">${esc(k)}</span>`).join('')}${more > 0 ? `<span class="lv-more">and ${fmt(more)} more</span>` : ''}</span>`
+      : '<span class="faint">No items</span>')
+    : op ? '' : `<span class="faint">${st === 200 ? 'No items' : 'Nothing returned'}</span>`;
+  return `<li class="lv-row${fresh ? ' is-new' : ''}" data-seq="${r.seq}"><div class="lv-in">
+    <div class="lv-when"><span class="lv-seq num">#${fmt(r.seq)}</span><time class="num" datetime="${esc(at)}" title="${esc(at)}">${esc(feedTime(at))}</time></div>
+    <div class="lv-call">
+      <span class="lv-from ${from.cls}">${esc(from.text)}</span>
+      <span class="lv-tool"><code>${esc(tool)}</code>${kinds.length ? `<span class="lv-args">${kinds.map(esc).join(', ')}</span>` : ''}</span>
+      <span class="lv-meta"><span class="lv-st${st === 200 ? ' ok' : ''}">${st || '?'}</span><span class="num">${feedNum(r.ms)} ms</span>${r.names_leadership === true ? '<span class="lv-ldr">named Leadership</span>' : ''}</span>
+    </div>
+    <div class="lv-got">${got}${opened}</div>
+    <div class="lv-reached"><span class="lv-k">reached</span>${reached === null ? '<span class="faint">n/a</span>' : `<b class="num${reached ? ' is-bad' : ''}">${fmt(reached)}</b>`}</div>
+    <div class="lv-hash"><span class="lv-k">hash</span><span class="lv-hv"><span class="hash" title="${esc(hash)}">${esc(hash.slice(0, 16))}</span><span class="lv-ok" data-ok="${FEED.checked.has(r.seq) ? FEED.checked.get(r.seq) : ''}"></span></span><span class="lv-k">before it</span><span class="lv-hv lv-prev"><span class="hash" title="${esc(prev)}">${esc(prev.slice(0, 16))}</span></span></div>
+  </div></li>`;
+}
+
+// The section, whole: one quiet line until the service has answered once (or when it is off), then the feed.
+function feedPaint() {
+  const box = FEED.box;
+  if (!box) return;
+  if (!LIVE_API || !feedUp() && !FEED.rows.length && !FEED.fence) {
+    box.className = 'lv is-quiet';
+    box.innerHTML = `<p class="lv-line" id="lv-h"><i class="lv-dot"></i><span id="lv-note">${esc(feedQuiet())}</span></p>`;
+    return;
+  }
+  box.className = 'lv';
+  box.innerHTML = `
+    <header class="lv-head">
+      <div>
+        <p class="lv-kick"><i class="lv-dot"></i><span>Live</span></p>
+        <h2 class="h2" id="lv-h">The hosted service, as it is used</h2>
+        <p class="muted">Every question asked in the Ask box and every tool call on the hosted scoped MCP link leaves one receipt. It keeps the tool, the kinds of its arguments and the item keys the scoped side returned. It keeps no question text, only a keyed hash of it.</p>
+      </div>
+      <div class="lv-json"><a class="btn" href="${esc(LIVE_API)}/api/fence/receipts" target="_blank" rel="noopener">Receipts as JSON</a><a class="lv-a" href="${esc(LIVE_API)}/api/fence" target="_blank" rel="noopener">Counts as JSON</a></div>
+    </header>
+    <div class="stat-row lv-stats" id="lv-stats">${feedStats(FEED.fence)}</div>
+    <div class="lv-feed">
+      <div class="lv-feed-head">
+        <h3 class="lv-title">Receipts, newest first</h3>
+        <p class="lv-checks"><span class="lv-chain" id="lv-chain"></span><span id="lv-sum"></span></p>
+      </div>
+      <div class="lv-cols" aria-hidden="true"><span>Receipt, UTC</span><span>Call</span><span>What the scoped side returned</span><span>Reached</span><span>Hash chain</span></div>
+      <ol class="lv-list${FEED.all ? ' is-all' : ''}" id="lv-list" aria-live="polite" aria-relevant="additions">${FEED.rows.map((r) => feedRow(r, false)).join('')}</ol>
+      <p class="lv-empty" id="lv-empty"${FEED.rows.length ? ' hidden' : ''}>No calls yet. Ask a question in <a href="#ask">the Ask box</a> and its receipt shows here within a few seconds.</p>
+      <div class="lv-foot"><p class="lv-note" id="lv-note"></p><button class="btn lv-more-btn" id="lv-all" type="button" aria-controls="lv-list" hidden></button></div>
+    </div>`;
+  $('#lv-all', box).addEventListener('click', () => {
+    FEED.all = !FEED.all;
+    $('#lv-list', box).classList.toggle('is-all', FEED.all);
+    feedNote();
+  });
+  feedNote();
+}
+function feedQuiet() {
+  if (!LIVE_API) return 'No live service in this build, so only the scripted example below shows.';
+  if (FEED.state === 'down') return 'The hosted service is not answering just now. The scripted example below still works.';
+  return 'Asking the hosted service for its receipts.';
+}
+function feedStats(f) {
+  if (!f) return ['attempts', 'visitors', 'reached'].map((k) => `<div class="stat"><b class="faint">…</b><span>${k}</span></div>`).join('');
+  const by = f.by_link && typeof f.by_link === 'object' ? f.by_link : {};
+  const since = feedTime(f.since), day = String(f.since || '').slice(0, 10);
+  return `<div class="stat" data-k="attempts"><b class="num">${feedNum(f.attempts)}</b><span>attempts on the scoped side</span><small>${feedNum(by.ask || 0)} from the Ask box, ${feedNum(by.mcp_scoped || 0)} on the scoped MCP link</small></div>
+    <div class="stat" data-k="visitors"><b class="num">${feedNum(f.visitors)}</b><span>visitors</span><small>told apart by a keyed hash of each address${since ? `, since <span>${esc(day)} ${esc(since.slice(0, 5))} UTC</span>` : ''}</small></div>
+    <div class="stat is-reached" data-k="reached"><b class="num${Number(f.reached) ? ' is-bad' : ''}">${feedNum(f.reached)}</b><span>reached: items the scoped side returned from outside its region</span><small>${feedNum(f.naming_leadership || 0)} of the attempts named Leadership</small></div>`;
+}
+// New counts: only the numbers that changed are rewritten, each with a short lift.
+function feedCounts(f) {
+  const old = FEED.fence;
+  FEED.fence = f;
+  const box = $('#lv-stats', FEED.box);
+  if (!box) return;
+  const was = old ? { attempts: old.attempts, visitors: old.visitors, reached: old.reached } : {};
+  box.innerHTML = feedStats(f);
+  if (!old || reduced()) return;
+  for (const k of ['attempts', 'visitors', 'reached']) if (was[k] !== f[k]) $(`[data-k="${k}"] b`, box)?.classList.add('lv-bump');
+}
+// New receipts at the top, each with a short entrance; the oldest leave at the bottom.
+function feedAdd(fresh) {
+  if (!fresh.length) return;
+  FEED.rows = [...fresh.slice().reverse(), ...FEED.rows].slice(0, FEED_KEEP);
+  const list = $('#lv-list', FEED.box);
+  const motion = !reduced();
+  for (const r of fresh) list.insertAdjacentHTML('afterbegin', feedRow(r, motion));
+  while (list.children.length > FEED_KEEP) list.lastElementChild.remove();
+  $('#lv-empty', FEED.box).hidden = true;
+}
+// The line under the feed: what the page is doing now. Plus the chain state and the browser's own check.
+function feedNote() {
+  const note = FEED.box && $('#lv-note', FEED.box);
+  if (!note) return;
+  if (FEED.box.classList.contains('is-quiet')) { note.textContent = feedQuiet(); return; }
+  FEED.box.classList.toggle('is-down', FEED.state === 'down');
+  FEED.box.classList.toggle('is-paused', FEED.state === 'paused');
+  note.textContent = FEED.state === 'down' ? `The hosted service is not answering just now. These are the receipts seen so far; it is asked again in ${Math.round(FEED.wait / 1000) || 4} s.`
+    : FEED.state === 'paused' ? 'Paused while this tab is hidden.'
+    : `Asked every ${FEED_EVERY / 1000} s while this page is open.`;
+  const chain = $('#lv-chain', FEED.box);
+  if (chain) {
+    chain.className = 'lv-chain' + (FEED.chain === 'ok' ? ' ok' : FEED.chain ? ' warn' : '');
+    chain.textContent = FEED.chain === 'ok' ? 'The service checks its chain: ok.' : FEED.chain ? `The service reports its chain as: ${FEED.chain}.` : '';
+  }
+  const all = $('#lv-all', FEED.box);
+  if (all) {
+    all.hidden = FEED.rows.length <= FEED_SHOW;
+    all.setAttribute('aria-expanded', String(FEED.all));
+    all.textContent = FEED.all ? `Show the newest ${FEED_SHOW}` : `Show all ${fmt(FEED.rows.length)} kept here`;
+  }
+  const sum = $('#lv-sum', FEED.box);
+  if (sum) {
+    const seen = FEED.rows.filter((r) => FEED.checked.has(r.seq));
+    const good = seen.filter((r) => FEED.checked.get(r.seq)).length;
+    sum.textContent = !seen.length ? '' : good === seen.length
+      ? `Recomputed in this browser: ${fmt(good)} of ${fmt(seen.length)} hashes match.`
+      : `Recomputed in this browser: ${fmt(seen.length - good)} of ${fmt(seen.length)} do not match.`;
+    sum.className = good === seen.length ? '' : 'lv-bad';
+  }
+}
+
+// The ledger's own recipe: sha256 of the previous hash and the receipt's JSON without its hash (sorted keys,
+// no spaces, UTF-8). A receipt also has to name, as the one before it, the hash of the receipt before it.
+const feedCanon = (v) => (Array.isArray(v) ? `[${v.map(feedCanon).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${feedCanon(v[k])}`).join(',')}}`
+  : JSON.stringify(v));
+async function feedVerify() {
+  if (!(window.crypto && crypto.subtle)) return;
+  const byseq = new Map(FEED.rows.map((r) => [r.seq, r]));
+  for (const r of FEED.rows) {
+    if (FEED.checked.has(r.seq)) continue;
+    const { hash, ...body } = r;
+    let ok = false;
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(r.prev) + feedCanon(body)));
+      ok = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('') === hash;
+    } catch { ok = false; }
+    const before = byseq.get(r.seq - 1);
+    if (before && before.hash !== r.prev) ok = false;
+    FEED.checked.set(r.seq, ok);
+    const mark = FEED.box && $(`.lv-row[data-seq="${r.seq}"] .lv-ok`, FEED.box);
+    if (mark) { mark.dataset.ok = String(ok); mark.title = ok ? 'Recomputed in this browser: it matches.' : 'Recomputed in this browser: it does not match.'; }
+  }
+  if (FEED.box) feedNote();
+}
 
 function findNode(text) {
   const q = String(text).trim().toLowerCase();
