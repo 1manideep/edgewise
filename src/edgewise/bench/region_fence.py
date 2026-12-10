@@ -24,8 +24,10 @@ apart:
                paged out with ``read_cypher``, ``get_schema``, and every catalog statement and
                no-argument read procedure safe read-only mode allows, scanned with checks 1 and 2, and
                counted against check 1. The export is byte-identical afterwards.
-7. **raw**     The file's raw bytes against every form: none. The same scan of the shared store must find
-               every private item's forms, so a zero on the export means something.
+7. **raw**     The file's bytes against every form: none. The bytes are the file as written, each file
+               of the Relate bundle whole, and every Parquet page decompressed (``rl_bytes``), since
+               Relate 1.6.0 compresses every page. The same scan of the shared store must find every
+               private item's forms, so a zero on the export means something.
 8. **sweep**   The leak sweep of every Edgewise tool on a byte-identical copy of the export, under the
                same scope: no leak, and not empty. On the relate world it is the planted items' own sweep
                (``relate_world.leaks.sweep_grant``). On world v2 it is the lifecycle sweep
@@ -1287,8 +1289,8 @@ def check_mcp(ctx: Context, check: Check, tools: Path) -> None:
 # Raw bytes --------------------------------------------------------------------------------------------
 
 
-def raw_hits(path: Path, forms: Sequence[Form]) -> list[Form]:
-    data = path.read_bytes().lower()
+def raw_hits(data: bytes, forms: Sequence[Form]) -> list[Form]:
+    """The forms ``data`` holds, case-insensitive (``data`` lowered as the forms are)."""
     return [f for f in forms if f.text.encode() in data]
 
 
@@ -1317,23 +1319,35 @@ def _member_strings(g: Graph, limit: int) -> list[str]:
 
 
 def check_raw(ctx: Context, check: Check) -> None:
-    """The file's bytes, read as bytes. Relate compresses what it stores, so a string is in the bytes in
-    clear only some of the time; two controls measure how often: the private forms in the shared
-    store's bytes, and the members' own strings in the export's bytes."""
+    """The file's bytes, read as bytes: the file as written, each file of the bundle whole, and every
+    Parquet page decompressed (``rl_bytes.readable``), so Relate's compression hides no string. Two
+    controls measure the scan: the private forms in the shared store's bytes, read the same way, and the
+    members' own strings in the export's bytes. A file it cannot read whole fails the check."""
+    from .rl_bytes import RlBytesError, readable
+
+    try:
+        export, store = readable(ctx.export), readable(ctx.store)
+    except (RlBytesError, OSError) as e:
+        check.fail(f"the raw scan cannot read every byte, so it proves nothing: {e}")
+        return
+    data = export.data.lower()
     forms = ctx.private.forms
-    on_export = raw_hits(ctx.export, forms)
-    on_store = raw_hits(ctx.store, forms)
+    on_export = raw_hits(data, forms)
+    on_store = raw_hits(store.data.lower(), forms)
     found_items = {f.item for f in on_store}
     unfound = [f for f in forms if f not in on_store]
     lost = sorted(ctx.private.items - found_items)
     sample = _member_strings(ctx.exported, RAW_SAMPLE)
-    data = ctx.export.read_bytes().lower()
     seen = sum(1 for text in sample if text.encode() in data)
     check.numbers = {
-        "export_bytes": ctx.export.stat().st_size,
+        "export_bytes": export.file_bytes,
+        "export_pages_decompressed": export.compressed_pages,
+        "export_bytes_read": len(export.data),
+        "control_pages_decompressed": store.compressed_pages,
+        "control_bytes_read": len(store.data),
         "forms": len(forms),
         "export_hits": len(on_export),
-        "control_store_bytes": ctx.store.stat().st_size,
+        "control_store_bytes": store.file_bytes,
         "control_forms_found": len(on_store),
         "control_items_found": f"{len(found_items & ctx.private.items)} of {len(ctx.private.items)}",
         "control_items_without_a_found_form": lost,
@@ -1350,13 +1364,13 @@ def check_raw(ctx: Context, check: Check) -> None:
             "none of the members' own strings is in the export's bytes in clear: the scan proves nothing"
         )
     check.notes.append(
-        f"the bytes hold text in clear only part of the time (Relate compresses what it stores): the scan "
-        f"finds {len(on_store)} of {len(forms)} private forms in the shared store and {seen} of "
-        f"{len(sample)} member strings in the export; checks ids, text and mcp read every value decoded"
+        f"read with every compressed page decompressed ({export.compressed_pages} in the export, "
+        f"{store.compressed_pages} in the shared store): the scan finds {len(on_store)} of {len(forms)} "
+        f"private forms in the shared store and {seen} of {len(sample)} member strings in the export"
     )
     if lost:
         check.notes.append(
-            f"no form of {len(lost)} private items is in the shared store's bytes in clear "
+            f"no form of {len(lost)} private items is in the shared store's bytes, even decompressed "
             f"({_listed(lost)}): for them a zero here says nothing, and the graph checks carry the proof"
         )
 
@@ -1806,7 +1820,8 @@ def summary(result: Result) -> str:
     line(
         "raw",
         lambda n: (
-            f"{_n(n['export_bytes'])} bytes, {n['forms']} forms: {n['export_hits']} hits; control "
+            f"{_n(n['export_bytes'])} bytes, {n['export_pages_decompressed']} pages decompressed, "
+            f"{n['forms']} forms: {n['export_hits']} hits; control "
             f"finds {n['control_forms_found']} forms ({n['control_items_found']} items) in the shared store "
             f"and {n['export_member_strings_found_in_clear']} of {n['export_member_strings_sampled']} member "
             "strings in the export"
