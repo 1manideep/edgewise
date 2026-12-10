@@ -434,9 +434,9 @@ def test_a_chain_question_is_walked_in_relate_and_the_panel_lists_the_statement(
     for side in ("scoped", "open"):
         got = body["sides"][side]
         assert (
-            "HLP-222 (Ticket: Status page shows the old version) <-BLOCKS- HLP-32 (Ticket: Status page "
-            "assigns the wrong agent) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 (Ticket: Status page goes to the "
-            "wrong address)\n"
+            "HLP-222 (Ticket: Status page shows the old version · backlog) <-BLOCKS- HLP-32 (Ticket: Status "
+            "page assigns the wrong agent · in review) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 (Ticket: Status "
+            "page goes to the wrong address · cancelled)\n"
         ) in got["brief"]
         assert "the chain from HLP-222 ends at each" in got["brief"]
         qpp = query.chain(held.ews[side].scope, "Ticket", "BLOCKS", True, brief_chain.END_STEPS + 1)
