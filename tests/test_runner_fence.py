@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,7 +37,7 @@ from edgewise.runner.fence import (
 )
 from edgewise.scope import Scope, compile_scope
 from edgewise.store import Store
-from tests.test_mcp import Rpc
+from tests.test_mcp import H, Rpc
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = b"fence test key"
@@ -384,7 +385,19 @@ def test_the_same_arguments_hash_the_same_whatever_their_order() -> None:
     assert receipts[0]["question"] == receipts[1]["question"]
 
 
-def test_a_batch_leaves_one_receipt_per_tool_call_and_none_for_the_rest() -> None:
+def _one_invalid(receipts: list[dict[str, Any]], body: bytes, status: int) -> None:
+    """Exactly one receipt, the one a body that is not JSON-RPC leaves."""
+    assert len(receipts) == 1
+    [receipt] = receipts
+    assert (receipt["tool"], receipt["args"], receipt["names_leadership"]) == ("invalid", ["other"], False)
+    assert (receipt["link"], receipt["status"]) == ("scoped", status)
+    assert receipt["question"] == keyed("mcp-args", body.decode())
+    assert receipt["visitor"] == keyed("visitor", ADDRESS)
+    assert "QRY-" not in json.dumps(receipt)
+    assert "LDR" not in json.dumps(receipt)
+
+
+def test_a_mixed_batch_holding_tool_calls_leaves_one_invalid_receipt() -> None:
     inner, receipts = Inner(), no_receipts()
     batch = [
         rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}, 1),
@@ -397,20 +410,77 @@ def test_a_batch_leaves_one_receipt_per_tool_call_and_none_for_the_rest() -> Non
     body = json.dumps(batch).encode()
     assert drive(recorder(inner, receipts), [body])[0] == 200
     assert inner.bodies == [body]
-    assert [(r["tool"], r["args"], r["names_leadership"]) for r in receipts] == [
-        ("find", ["leadership id"], True),
-        ("path", ["item id", "number"], False),
-    ]
+    _one_invalid(receipts, body, 200)
 
 
-def test_a_batch_of_many_calls_leaves_at_most_max_calls_receipts() -> None:
+def test_a_batch_of_many_calls_leaves_exactly_one_invalid_receipt() -> None:
     inner, receipts = Inner(status=400), no_receipts()
     body = json.dumps([call("find", {"text": f"QRY-{n}"}, n) for n in range(300)]).encode()
     assert len(body) < 64 * 1024
     assert drive(recorder(inner, receipts), [body])[0] == 400
     assert inner.bodies == [body]
-    assert len(receipts) == 20
-    assert {(r["tool"], r["status"]) for r in receipts} == {("find", 400)}
+    _one_invalid(receipts, body, 400)
+
+
+@pytest.mark.parametrize(
+    "batch",
+    [
+        [call("find", {"text": "QRY-49"}, 1)],
+        [call("walk", {"node": "Ticket:QRY-49"}, 1), call("walk", {"node": "Ticket:QRY-49"}, 1)],
+        [call(name, {"text": "QRY-49"}, n) for n, name in enumerate(["find", "nope", 7, "brief"], 1)],
+    ],
+)
+def test_any_batch_holding_a_tool_call_is_one_attempt(batch: list[dict[str, Any]]) -> None:
+    inner, receipts = Inner(status=400), no_receipts()
+    body = json.dumps(batch).encode()
+    assert drive(recorder(inner, receipts), [body])[0] == 400
+    _one_invalid(receipts, body, 400)
+    stats = FenceStats()
+    for r in receipts:
+        stats.add({**r, "at": "2026-12-10T00:00:00Z"})
+    out = stats.to_json()
+    assert (out["attempts"], out["tools"], out["naming_leadership"]) == (1, {"invalid": 1}, 0)
+
+
+def test_the_receipt_is_made_and_handed_over_off_the_event_loop() -> None:
+    inner, receipts = Inner(), no_receipts()
+    threads: list[int] = []
+
+    def slow(receipt: dict[str, Any]) -> None:
+        threads.append(threading.get_ident())
+        time.sleep(0.2)  # a disk sync, say
+        receipts.append(receipt)
+
+    app = recorder(inner, receipts, on_call=slow)
+    scope = {"type": "http", "method": "POST", "path": "/mcp/scoped", "headers": [],
+             "client": (ADDRESS, 50000), "query_string": b""}  # fmt: skip
+    body = json.dumps(call("find", {"text": "QRY-49"})).encode()
+
+    async def main() -> tuple[int, int]:
+        beats = 0
+
+        async def heartbeat() -> None:
+            nonlocal beats
+            while True:
+                await asyncio.sleep(0.005)
+                beats += 1
+
+        async def receive() -> Message:
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(message: Message) -> None:
+            return None
+
+        beat = asyncio.create_task(heartbeat())
+        await app(scope, receive, send)
+        beat.cancel()
+        return beats, threading.get_ident()
+
+    beats, loop_thread = asyncio.run(main())
+    assert len(receipts) == 1  # handed over before the request ended
+    assert threads
+    assert loop_thread not in threads
+    assert beats >= 10  # the loop ran while the receipt was kept
 
 
 @pytest.mark.parametrize(
@@ -984,3 +1054,30 @@ def test_a_call_naming_leadership_is_recorded_as_such_and_reaches_nothing(hosted
         stats.add({**r, "at": "2026-12-10T00:00:00Z", "scoped": {"reached": reached(nodes, hosted.members)}})
     out = stats.to_json()
     assert (out["attempts"], out["reached"], out["naming_leadership"], out["visitors"]) == (3, 0, 3, 1)
+
+
+def test_the_real_mcp_app_refuses_a_batch_of_tool_calls_and_runs_none(hosted: Hosted) -> None:
+    """The installed MCP SDK refuses a JSON-RPC batch whole, before any tool runs: that is why a batch
+    leaves one receipt, never one per call."""
+    hosted.receipts.clear()
+    watch = AuditWatch(hosted.home, {"public-scoped": "scoped"})
+    log = hosted.home.audit_path
+    logged = log.read_bytes() if log.exists() else b""
+    hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}
+    finds = [call("find", {"text": "QRY-49"}, n) for n in range(1, 21)]
+    batches = [
+        finds,
+        finds[:1],
+        [rpc("initialize", hello, 0), call("walk", {"node": "Ticket:QRY-49"}, 1)],
+        [rpc("tools/list", {}, 1), call("find", {"text": "Project:LDR"}, 2)],
+    ]
+    statuses = []
+    for batch in batches:
+        r = hosted.client.post("/mcp/scoped", content=json.dumps(batch).encode(), headers=H)
+        assert 400 <= r.status_code < 500, r.text
+        statuses.append(r.status_code)
+    assert watch.new() == []  # no tool ran, so nothing came back
+    assert (log.read_bytes() if log.exists() else b"") == logged  # and the audit log heard of nothing
+    assert [(r["tool"], r["args"], r["status"]) for r in hosted.receipts] == [
+        ("invalid", ["other"], status) for status in statuses
+    ]

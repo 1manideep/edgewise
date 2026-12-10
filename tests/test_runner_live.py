@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -590,6 +591,46 @@ def test_a_slow_brief_is_504_then_cached(tmp_path: Path) -> None:
         run = client.get(again.json()["ledger"])  # the timed-out request's receipt holds the run
         assert run.status_code == 200
         assert (run.json()["status"], run.json()["computed"]) == (504, "live")
+
+
+def test_ask_receipts_are_synced_off_the_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stand = Stand(delay=0.3)
+    app = _app(tmp_path, stand, timeout=0.1)
+    writers: list[str] = []
+    app.ledger.subscribe(lambda r: writers.append(threading.current_thread().name))
+    sync, syncing = os.fsync, threading.Event()
+
+    def slow(fd: int) -> None:
+        syncing.set()
+        time.sleep(1.0)
+        sync(fd)
+
+    with TestClient(app, base_url=BASE) as client:
+        monkeypatch.setattr(os, "fsync", slow)
+        refused: list[Any] = []
+        asking = threading.Thread(target=lambda: refused.append(ask(client, "")))
+        asking.start()
+        assert syncing.wait(5)
+        started = time.monotonic()
+        assert client.get("/api/live/health").status_code == 200
+        waited = time.monotonic() - started
+        asking.join()
+        monkeypatch.undo()
+        assert waited < 0.5  # answered while the 400's receipt was still being synced
+        assert refused[0].status_code == 400
+        assert app.ledger.last_seq == 1  # and that request ended once its receipt was kept
+
+        assert ask(client, QUESTION).status_code == 504
+        deadline = time.monotonic() + 5
+        while app.ledger.last_seq < 2 and time.monotonic() < deadline:  # kept when the work ends
+            time.sleep(0.02)
+        cached = ask(client, QUESTION)
+        assert cached.status_code == 200
+        newest = app.ledger.after(0, 2)
+        assert [(r["status"], r.get("computed")) for r in newest] == [(504, "live"), (200, "cache")]
+        assert cached.json()["receipt"] == {"seq": 3, "hash": newest[1]["hash"][:16]}
+    assert len(writers) == 3
+    assert all(name.startswith("edgewise-ledger") for name in writers)
 
 
 def test_503_while_warming(tmp_path: Path) -> None:
