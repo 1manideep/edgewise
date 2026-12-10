@@ -995,3 +995,16 @@ tests/test_runner_live.py::test_the_receipt_matches_the_answer  # 0.0 s in the f
 tests/test_runner_live.py::test_the_scoped_link_answers_the_done_when_question  # 0.8 s in the fast tier run of the merged tree
 tests/test_runner_live.py::test_the_scoped_link_has_brief_and_the_open_one_does_not  # 0.2 s in the fast tier run of the merged tree
 tests/test_runner_live.py::test_the_store_was_only_ever_opened_read_only  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
+# Added after the final merge, Dec 10: tests added since the list above, timed in the merged tree's fast tier run (the machine was busy, so times run high).
+tests/test_rename_agents.py::test_a_copy_outside_a_repository_renames_nothing_without_root  # 0.2 s in the fast tier run of the merged tree
+tests/test_runner_fence.py::test_the_real_mcp_app_refuses_a_batch_of_tool_calls_and_runs_none  # 9.5 s in the fast tier run of the merged tree, setup of the module fixture hosted
+tests/test_runner_fence.py::test_the_receipt_is_made_and_handed_over_off_the_event_loop  # 0.2 s in the fast tier run of the merged tree
+tests/test_runner_ledger.py::test_a_broken_middle_line_is_detected_on_load  # 0.4 s in the fast tier run of the merged tree
+tests/test_runner_ledger.py::test_append_async_keeps_the_loop_free_and_the_order_of_the_calls  # 0.2 s in the fast tier run of the merged tree
+tests/test_runner_ledger.py::test_pages_and_runs_are_the_same_from_memory_from_the_file_and_after_reopening  # 0.5 s in the fast tier run of the merged tree
+tests/test_runner_ledger.py::test_reads_while_many_threads_append_see_one_whole_chain  # 1.0 s in the fast tier run of the merged tree
+tests/test_runner_ledger.py::test_twenty_thousand_receipts_cost_the_ledger_a_few_bytes_each  # 19.7 s in the fast tier run of the merged tree
+tests/test_runner_live.py::test_ask_receipts_are_synced_off_the_event_loop  # 1.3 s in the fast tier run of the merged tree
+tests/test_runner_live.py::test_no_visitor_text_reaches_the_log_from_a_link  # 6.1 s in the fast tier run of the merged tree, setup of the module fixture served
+tests/test_runner_live.py::test_the_sdk_logs_as_before_once_the_service_stops  # 0.8 s in the fast tier run of the merged tree, shares the module fixture live_store
+tests/test_runner_live.py::test_two_visitors_on_the_same_app_get_their_own_budgets  # 10.8 s in the fast tier run of the merged tree, setup of the module fixture live_store
