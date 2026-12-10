@@ -103,7 +103,7 @@ class Prefixes:
     """A lexicon's hash keys (``HASH_MIN`` hex digits or more, lower case), sorted, so the start of one
     a question writes ("commit 0a1b2c3d4e") finds its key by bisection, at the same cost in a region of
     any size. Built once with the lexicon; a region with no hash keys has an empty one, which finds
-    nothing. That is what keeps world v2 as it was: its keys look like ``QRY-49`` and none is a
+    nothing. That is what keeps world v2 as it was: its keys look like ``ABC-12`` and none is a
     hash."""
 
     keys: tuple[str, ...] = ()
@@ -325,7 +325,7 @@ class Plan:
     values: list[str]  # quoted text that named no item: a field value to filter on
     guessed: bool = False  # the anchor came from search, not from the question's words
     # The values among ``values`` the question writes beside the asked kind's label or one of its fields
-    # ('which "relate" releases', 'the "relate" line'): the items of that kind a brief lists must have them.
+    # ('which "stable" builds', 'the "stable" channel'): the items of that kind a brief lists must have them.
     kind_values: list[str] = field(default_factory=list)
     ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     via: dict[str, str] = field(default_factory=dict)  # anchor id to how the question named it
@@ -1815,7 +1815,7 @@ class Briefer:
 
     ``life`` is set by ``for_view`` alone: a Briefer built any other way never looks at a lifecycle view.
     ``field_names`` are the fields the scope shows of each label, so a question can name one beside a
-    quoted value ('the "relate" line'); without them only a label word beside a quote is read that way."""
+    quoted value ('the "stable" channel'); without them only a label word beside a quote is read that way."""
 
     graph: RegionGraph
     lex: Lexicon
