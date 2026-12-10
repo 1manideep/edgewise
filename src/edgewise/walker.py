@@ -88,7 +88,7 @@ import relate
 from ratchet_core import WorkloadIdentity
 
 from . import brief as briefing
-from . import brief_args, connect, provenance, query, shortest
+from . import brief_args, brief_chain, connect, provenance, query, shortest
 from . import trace as tracing
 from .agent_text import derive, text_digest
 from .budgets import OVER_BUDGET, BudgetGuard, OverBudget
@@ -1792,15 +1792,17 @@ class Edgewise:
             search = partial(self._life_top_hit, history=history)
         rec = self._rec
         rec.stage("engine")
-        b = self._briefer_for(history).brief(
-            args.question,
-            keys=list(args.keys),
-            types=sorted(set(args.types)),
-            fields=self._field_values,
-            search=search,
-            announce=not s.announced,
-            told=args,
-        )
+        # A chain the question asks for whole is walked in Relate first (``brief_chain.chains_in``).
+        with brief_chain.chains_in(brief_chain.ChainQuery(self._chain_rows, self._member)):
+            b = self._briefer_for(history).brief(
+                args.question,
+                keys=list(args.keys),
+                types=sorted(set(args.types)),
+                fields=self._field_values,
+                search=search,
+                announce=not s.announced,
+                told=args,
+            )
         rec.stage("fields")
         mark = self._mark(s)
         if s.cap is not None and len(b.text) > s.chars_left:
@@ -1962,20 +1964,23 @@ class Edgewise:
     def region_links(self) -> list[tuple[str, str, str]]:
         """Every stored link whose two ends are members, of a type the scope names, as
         ``(from id, type, to id)``; which way each may be walked is the scope's call (``_walkable``)."""
+        types = sorted(self.scope.all_types)
         out: list[tuple[str, str, str]] = []
-        for rel in sorted(self.scope.all_types):
-            name = query._ident(rel, self.scope.all_types, "relationship type")
-            rows = self._q(
-                f"{query.region_match()}MATCH (g)-[:SEES]->(a)-[r:{name}]->(b) "
-                f"WHERE {query.in_region('b')} RETURN a._id AS a, b._id AS b",
-                {},
-            )
-            for row in rows:
-                a, b = str(row["a"]), str(row["b"])
-                if a in self.members and b in self.members:
-                    out.append((a, rel, b))
+        for row in self._q(query.region_links(), {"types": types}):
+            a, rel, b = str(row["a"]), str(row["type"]), str(row["b"])
+            if rel in self.scope.all_types and a in self.members and b in self.members:
+                out.append((a, rel, b))
         out.sort()
         return out
+
+    def _chain_rows(
+        self, label: str, node_id: str, rel: str, back: bool, links: int, limit: int
+    ) -> list[list[str]]:
+        """Relate's trails from the member ``node_id`` along ``rel``, one way, through the region
+        (``query.chain``), each as its ids from the anchor on. The ids are checked again by the caller
+        (``brief_chain``, with ``_member``), which reads each row only as far as its first failure."""
+        rows = self._q(query.chain(self.scope, label, rel, back, links), {"id": node_id, "limit": limit})
+        return [[str(n) for n in row["chain"]] for row in rows]
 
     def _label(self, node_id: str) -> str:
         return str(self.store.schema.label_of(node_id))

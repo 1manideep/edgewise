@@ -282,7 +282,8 @@ def ask_receipt(
 ) -> Receipt:
     """One ask receipt (contract section 2): keyed hashes, the scoped side's item keys and how many of
     the items it shows (its own and, for a question that names none, the closest ones) fall outside the
-    stored crew region, the open side's counts only, and each statement's digest."""
+    stored crew region, the open side's counts only, and the digest of each statement listed: this
+    question's own, and those that loaded the region graph it walked."""
     r: Receipt = {"kind": "ask"}
     if result is not None:
         r["run"] = result["run"]
@@ -301,15 +302,24 @@ def ask_receipt(
             "items": [it["key"] for it in scoped["items"]],
             "reached": live.brief.reached(_shown_ids(scoped["items"], result.get("closest") or ())),
             "cypher": [digest(s["statement"]) for s in scoped["cypher"]],
+            "load": _load_digests(scoped),
         }
         r["open"] = {
             "region": opened["region"],
             "items": len(opened["items"]),
             "private": sum(1 for it in opened["items"] if it["private"]),
             "cypher": [digest(s["statement"]) for s in opened["cypher"]],
+            "load": _load_digests(opened),
         }
     r["ms"] = ms
     return r
+
+
+def _load_digests(side: Mapping[str, Any]) -> list[str]:
+    """The digest of each statement the side's region graph was loaded with (``brief.Load``), in order:
+    the answer lists them as well as this question's own, so the receipt covers both."""
+    load = side.get("load")
+    return [digest(s["statement"]) for s in load["cypher"]] if load else []
 
 
 def _shown_ids(items: Iterable[Mapping[str, Any]], closest: Iterable[Mapping[str, Any]]) -> list[str]:

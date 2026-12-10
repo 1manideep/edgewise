@@ -12,17 +12,30 @@ same:
   commit of a commit, never a sibling through a shared neighbour). ``reach_allowed`` says when a longer
   chain may stand in for a direct link at all: see there.
 - **To the end** (``chain_to_end``): the asked kind is the anchor's own (or no kind is asked), a named
-  type joins that kind to itself, and the question asks for an extreme of the chain in its own words
-  (``asks_for_end``: "the newest policy that replaces P-3"; "which tickets block X", or "which ticket
-  blocks X now", asks for the next link only): the chain followed the way the question's verb points
-  (``end_way``), link after link, until nothing in the region goes past it, cycles and branches included.
+  type joins that kind to itself, and the question asks for an extreme of the chain, or for the whole
+  chain, in its own words (``asks_for_end``: "the newest policy that replaces P-3", "which tickets block
+  X directly or indirectly"; "which tickets block X", or "which ticket blocks X now", asks for the next
+  link only): the chain followed the way the question's verb points (``end_way``), link after link, until
+  nothing in the region goes past it, cycles and branches included.
 - **Many ends** (``tell_many``): the chains ``reach`` found told as a tree, the shared start once and one
   line per branch, each branch naming every end it reaches, so many ends fit the budget (or as many as
   fit, with an honest count of the rest).
 
-The fence: everything here reads the region graph only (``connect.row``: members, and member-to-member
-links of the types the scope allows, under the lifecycle mask when there is one). A count or a list names
-members only; nothing here reads the store.
+The fence: everything here reads the region graph (``connect.row``: members, and member-to-member links
+of the types the scope allows, under the lifecycle mask when there is one). A count or a list names
+members only.
+
+Chains in Relate. A walker sets ``chains_in`` around each brief it builds, and then ``chain_to_end`` asks
+Relate for the chain before it walks: one bounded quantified path pattern from the anchor, inside the
+region (``query.chain``: every item it steps on is a member by the ``SEES`` join), at most
+``END_STEPS + 1`` links long and at most ``CHAIN_ROWS`` rows. The walk then follows only links that are
+both in the region graph and among the links Relate's rows step along, so every link a chain tells is
+checked twice, by checks that share no code, and each id in the rows passes the walker's second check
+(``Edgewise._member``) before it counts; an id that fails it is never shown, and nor is anything after it
+in its row. Relate's rows hold every trail from the anchor within the bound, so the walk told is the
+one the region graph alone gives, unless the rows reach ``CHAIN_ROWS``: then the links branch more than a
+brief can tell, and the typed walk tells them, as for a walk of more than ``END_PATHS`` chains. Without
+``chains_in`` (a brief built outside a walker) nothing here reads the store.
 
 The module tells text through a ``Voice`` (the brief's own way of naming an item and recording a link it
 shows), so it never touches the brief's state directly.
@@ -31,7 +44,9 @@ shows), so it never touches the brief's state directly.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from . import connect
@@ -252,12 +267,22 @@ def _rebuild(preds: Mapping[_State, list[tuple[_State, Entry]]], end: _State, li
 EXTREMES = ("latest", "newest", "oldest", "earliest", "final")
 _MOST_RECENT = re.compile(r"\bmost\s+recent(?:ly)?\b")
 _TOKEN = re.compile(r"[a-z]+")
+# The words that ask for the whole chain, every link past the next one: "which tickets block X directly or
+# indirectly", "what ultimately blocks X", "which tickets does X block transitively", "follow it all the
+# way", "the whole chain of blockers". "Chain" alone is not read: "following the chain of replacing rules
+# from R-3, where does it end?" asks for the next link only, as it did before these words were read.
+WHOLE = ("indirectly", "indirect", "transitively", "transitive", "ultimately")
+_WHOLE_PHRASES = re.compile(r"\ball\s+the\s+way\b|\b(?:whole|full|entire|complete)\s+chains?\b")
 
 
 def asks_for_end(text: str) -> bool:
-    """Whether a question, as its own words in lower case (item names and quotes left out), asks for an
-    extreme of a chain: a superlative of time (``EXTREMES``, "most recent")."""
-    return bool(_MOST_RECENT.search(text)) or not frozenset(EXTREMES).isdisjoint(_TOKEN.findall(text))
+    """Whether a question, as its own words in lower case (item names and quotes left out), asks for the
+    end of a chain: an extreme of it, by a superlative of time (``EXTREMES``, "most recent"), or the whole
+    of it (``WHOLE``, "all the way", "the whole chain"). Words are read whole, so "indirectly" is not read
+    in "redirectly", nor "final" in "finally"."""
+    if _MOST_RECENT.search(text) or _WHOLE_PHRASES.search(text):
+        return True
+    return not frozenset((*EXTREMES, *WHOLE)).isdisjoint(_TOKEN.findall(text))
 
 
 _BE = frozenset({"is", "was", "were", "be", "been", "being", "are", "got", "gets", "get"})
@@ -300,6 +325,75 @@ class Walk:
     loops: dict[int, int]  # path index to the item its last link goes back to
 
 
+@dataclass(frozen=True)
+class ChainQuery:
+    """How ``chain_to_end`` asks Relate for a chain, as a walker sets it (``chains_in``).
+
+    ``run(label, id, type, back, links, limit)`` runs one bounded quantified path pattern on the store
+    (``query.chain``): from the member ``id`` (labelled ``label``) along links of ``type`` walked one way
+    (``back``: against the stored direction), through members only, 1 to ``links`` links, at most
+    ``limit`` rows; each row is the ids of one path, the anchor first. ``member`` is the walker's second
+    check of an id (``Edgewise._member``, which counts an alarm when the join let a non-member through)."""
+
+    run: Callable[[str, str, str, bool, int, int], Sequence[Sequence[str]]]
+    member: Callable[[str], bool]
+
+
+_IN_RELATE: ContextVar[ChainQuery | None] = ContextVar("edgewise_chains_in_relate", default=None)
+
+
+@contextmanager
+def chains_in(q: ChainQuery | None) -> Iterator[None]:
+    """``chain_to_end`` asks Relate through ``q`` while the block runs, on this thread or task only (a
+    ``ContextVar``); None asks nothing, as outside the block."""
+    token = _IN_RELATE.set(q)
+    try:
+        yield
+    finally:
+        _IN_RELATE.reset(token)
+
+
+# The most rows ``chain_to_end`` reads from Relate for one chain. The rows are every path from the anchor of
+# 1 to ``END_STEPS + 1`` links that uses no link twice (a trail): each prefix of a chain the brief tells is
+# a row, and so is each link past an item already on it. A walk the brief tells holds at most ``END_PATHS``
+# chains of at most ``END_STEPS`` links, so at most 6 * 12 = 72 prefixes, and each chain's last item
+# adds a row per link it has past the chain (a loop or a link on). Measured on world v2, in v2-crew and
+# v2-open, from every item with a link to its own kind (tickets by BLOCKS, RELATES_TO and DUPLICATES, docs
+# by REFERENCES, decisions by SUPERSEDES, both ways; 3636 and 3834 anchors): a walk the brief tells needed
+# at most 67 rows (a doc read back along REFERENCES), and no anchor at all, webs included, gave more than
+# 103. So 256 cuts off no walk a brief tells, with room to spare, and still bounds what one question reads.
+# Rows that reach it branch into more chains than a brief tells. See tests/test_chain_in_relate.py.
+CHAIN_ROWS = 256
+
+
+def _relayed(
+    q: ChainQuery, g: RegionGraph, s: int, t: str, back: bool, links: int
+) -> frozenset[tuple[int, int]] | None:
+    """The links Relate's rows step along from ``s`` (as local number pairs, in walking order), each between
+    two items that pass the walker's second check; a row is read up to its first item that fails it. None
+    when the rows reach ``CHAIN_ROWS``: the links branch more than a brief can tell."""
+    rows = q.run(g.labels[s], g.ids[s], t, back, links, CHAIN_ROWS)
+    if len(rows) >= CHAIN_ROWS:
+        return None
+    ok: dict[str, bool] = {}
+    pairs: set[tuple[int, int]] = set()
+    for row in rows:
+        at: int | None = None
+        for node_id in row:
+            if node_id not in ok:
+                ok[node_id] = q.member(node_id)
+            n = g.index.get(node_id) if ok[node_id] else None
+            if n is None:
+                break
+            if at is None:
+                if n != s:  # every row starts at the anchor
+                    break
+            else:
+                pairs.add((at, n))
+            at = n
+    return frozenset(pairs)
+
+
 def chain_to_end(
     g: RegionGraph,
     s: int,
@@ -313,14 +407,29 @@ def chain_to_end(
     """Every simple chain from ``s`` along links of type ``t`` walked one way (``back``: against the
     stored direction) through items ``is_kind`` accepts, to where it stops. None when ``s`` has no such
     link, or when the links branch into more than ``max_paths`` chains (a web, which the typed walk tells
-    better)."""
+    better).
+
+    Under ``chains_in``, Relate is asked first (``_relayed``, ``max_steps + 1`` links, so a chain that goes
+    on past ``max_steps`` is known to), and a link is followed only when Relate's rows step along it too.
+    None as well when Relate's rows reach ``CHAIN_ROWS``. Relate is asked only when the region graph has
+    a link of ``t`` from ``s`` walked this way, which the scope allows only for a type and a way it names."""
+    relayed: frozenset[tuple[int, int]] | None = None
 
     def nexts(u: int) -> list[Entry]:
-        row = [e for e in connect.row(g, u) if e.type == t and e.back == back and is_kind(e.to)]
+        row = [
+            e
+            for e in connect.row(g, u)
+            if e.type == t and e.back == back and is_kind(e.to) and (relayed is None or (u, e.to) in relayed)
+        ]
         return sorted(row, key=lambda e: natural(g.ids[e.to]))
 
     if not nexts(s):
         return None
+    ask = _IN_RELATE.get()
+    if ask is not None:
+        relayed = _relayed(ask, g, s, t, back, max_steps + 1)
+        if relayed is None or not nexts(s):
+            return None
     paths: list[Path] = []
     stops: list[str] = []
     loops: dict[int, int] = {}
@@ -516,12 +625,15 @@ def _away(paths: Iterable[Path]) -> str:
 
 
 __all__ = [
+    "CHAIN_ROWS",
     "MAX_REACH",
+    "ChainQuery",
     "Reached",
     "Voice",
     "Walk",
     "asks_for_end",
     "chain_to_end",
+    "chains_in",
     "direct_types",
     "end_way",
     "named_route",

@@ -224,7 +224,7 @@ def test_the_done_when_question(served: tuple[TestClient, LiveApp, Path, Opens])
 
 
 def _comparable(side: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in side.items() if k not in ("ms", "cypher", "agent", "grant_file")}
+    return {k: v for k, v in side.items() if k not in ("ms", "cypher", "load", "walk", "agent", "grant_file")}
 
 
 def test_each_side_is_edgewise_compare_s(
@@ -269,16 +269,108 @@ def test_the_cypher_is_parameterised_code(served: tuple[TestClient, LiveApp, Pat
         for side in ("scoped", "open"):
             cypher = body["sides"][side]["cypher"]
             assert cypher, (q, side)
-            assert [c["n"] for c in cypher] == list(range(1, len(cypher) + 1))
-            for c in cypher:
-                assert set(c) == {"n", "statement", "params"}
-                assert all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", p) for p in c["params"])
-                lowered = c["statement"].lower()
-                assert q.lower() not in lowered
-                for word in re.findall(r"[A-Za-z0-9-]{5,}", q):
-                    assert word.lower() not in lowered, (word, c["statement"])
+            for listed in (cypher, body["sides"][side]["load"]["cypher"]):
+                assert [c["n"] for c in listed] == list(range(1, len(listed) + 1))
+                for c in listed:
+                    assert set(c) == {"n", "statement", "params", "on"}
+                    assert c["on"] in ("store", "region index")
+                    assert all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", p) for p in c["params"])
+                    lowered = c["statement"].lower()
+                    assert q.lower() not in lowered
+                    for word in re.findall(r"[A-Za-z0-9-]{5,}", q):
+                        assert word.lower() not in lowered, (word, c["statement"])
     statements = [[c["statement"] for c in x["sides"]["scoped"]["cypher"]] for x in (a, b)]
     assert statements[0] != statements[1]
+
+
+def test_each_side_tells_the_load_it_reused_and_what_its_walk_visited(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    """The steps behind a brief, as they ran: the region graph read from the store once, at the start,
+    in one SEES-joined scan of its links and one title fetch per label; then this question's walk over
+    it in memory, with the items it visited; then the statements Relate ran for this question alone."""
+    from edgewise import query
+    from edgewise.runner.brief import stored_links
+
+    client, app = served[0], served[1]
+    body = ask(client, "which tickets does TLY-7 block?").json()
+    held = app.brief._held  # type: ignore[attr-defined]
+    for side in ("scoped", "open"):
+        got = body["sides"][side]
+        load, walk = got["load"], got["walk"]
+        ew = held.ews[side]
+        assert (load["reused"], load["startup"]) == (True, True)
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", load["at"])
+        assert load["at"] <= body["at"]
+        assert isinstance(load["ms"], int)
+        assert load["ms"] >= 0
+        assert load["items"] == got["region_items"] == len(ew.members)
+        relinked = app.brief._on_thread(lambda ew=ew: len(ew.region_links()))  # type: ignore[attr-defined]
+        assert load["links"] == stored_links(ew.briefer.graph) == relinked  # a store's thread reads it
+        statements = [c["statement"] for c in load["cypher"]]
+        labels = sorted({ew.store.schema.label_of(i) for i in ew.members})
+        assert statements == [
+            query.region_links(),
+            *(query.fetch_props(ew.scope, label, ew.scope.title_props(label)) for label in labels),
+        ]
+        assert [c["params"] for c in load["cypher"]] == [["types", "rid"]] + [["ids", "rid"]] * len(labels)
+        assert {c["on"] for c in load["cypher"]} == {"store"}
+        # the scan ran once, at the start (a question fetches the titles it shows with the same template)
+        assert query.region_links() not in {c["statement"] for c in got["cypher"]}
+        # TLY-7 is the anchor: its one row of links is all a one-link question reads
+        g = ew.briefer.graph
+        assert walk == {"visited": 1, "links": len(g.adj[g.index["Ticket:TLY-7"]])}
+    assert held.loads["scoped"].links < held.loads["open"].links
+
+
+def test_a_load_made_while_answering_is_told_as_that_answers_own(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    """Nothing on a read-only store makes a walker load its graph again, but if one does, the answer
+    that paid for it says so. Dropped before the question: its load is not reused, ran at the answer's
+    time, and lists the statements (not among the question's own). Dropped inside the brief: the load
+    statements are among the question's own, the load lists none, and the walk is not counted."""
+    from edgewise import query
+
+    client, app = served[0], served[1]
+    live = app.brief
+    held = live._held  # type: ignore[attr-defined]
+    first = held.loads["open"]
+    ew = held.ews["open"]
+
+    def forget() -> None:
+        ew._graph, ew._briefer = None, None
+
+    live._on_thread(forget)  # type: ignore[attr-defined]
+    body = ask(client, "which commits fix QRY-49?").json()
+    load = body["sides"]["open"]["load"]
+    assert (load["reused"], load["startup"]) == (False, False)
+    assert load["at"] == body["at"]
+    assert [c["statement"] for c in load["cypher"]] == [s.statement for s in first.statements]
+    assert query.region_links() not in {c["statement"] for c in body["sides"]["open"]["cypher"]}
+    assert body["sides"]["open"]["walk"]["visited"] >= 1
+    assert body["sides"]["scoped"]["load"]["reused"] is True
+    later = ask(client, "which commits fix HLP-222?").json()["sides"]["open"]["load"]  # not asked before
+    assert (later["reused"], later["at"]) == (True, load["at"])
+
+    refresh = ew._refresh
+
+    def drop_then_refresh() -> None:
+        forget()
+        refresh()
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ew, "_refresh", drop_then_refresh)
+        inside = ask(client, "which commits fix TLY-7?").json()
+    got = inside["sides"]["open"]
+    assert (got["load"]["reused"], got["load"]["in_question"], got["load"]["cypher"]) == (False, True, [])
+    assert (got["load"]["ms"], got["load"]["at"], got["walk"]) == (None, inside["at"], None)
+    mine = [c["statement"] for c in got["cypher"]]
+    assert all(s.statement in mine for s in first.statements)
+    after = ask(client, "which commits fix TLY-46?").json()["sides"]["open"]
+    assert (after["load"]["reused"], after["load"]["at"], after["load"]["ms"]) == (True, inside["at"], None)
+    assert [c["statement"] for c in after["load"]["cypher"]] == [s.statement for s in first.statements]
+    assert after["walk"]["visited"] >= 1
 
 
 def test_the_receipt_matches_the_answer(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
@@ -305,6 +397,12 @@ def test_the_receipt_matches_the_answer(served: tuple[TestClient, LiveApp, Path,
             hashlib.sha256(c["statement"].encode()).hexdigest()[:16] for c in body["sides"][side]["cypher"]
         ]
         assert receipt[side]["cypher"] == digests
+        loaded = [
+            hashlib.sha256(c["statement"].encode()).hexdigest()[:16]
+            for c in body["sides"][side]["load"]["cypher"]
+        ]
+        assert loaded
+        assert receipt[side]["load"] == loaded
         assert receipt[side]["region"] == body["sides"][side]["region"]
     assert receipt["scoped"]["items"] == [it["key"] for it in body["sides"]["scoped"]["items"]]
     assert receipt["scoped"]["reached"] == 0
@@ -320,6 +418,34 @@ def test_the_receipt_matches_the_answer(served: tuple[TestClient, LiveApp, Path,
     assert cached["receipt"]["seq"] > body["receipt"]["seq"]
     assert client.get("/api/brief/runs/r-nosuchrun000").status_code == 404
     assert client.get("/api/brief/runs/../../etc").status_code == 404
+
+
+def test_a_chain_question_is_walked_in_relate_and_the_panel_lists_the_statement(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    """The judge's question: which tickets block HLP-222 directly or indirectly. Each side's brief holds the
+    whole chain to HLP-1, and the bounded path statement Relate walked it with is among that side's own
+    statements, run on the store, and digested in the receipt."""
+    from edgewise import brief_chain, query
+
+    client, app = served[0], served[1]
+    body = ask(client, "Which tickets block HLP-222 directly or indirectly?").json()
+    assert body["computed"] == "live"
+    receipt = client.get(body["ledger"]).json()
+    held = app.brief._held  # type: ignore[attr-defined]
+    for side in ("scoped", "open"):
+        got = body["sides"][side]
+        assert (
+            "HLP-222 (Ticket: Status page shows the old version) <-BLOCKS- HLP-32 (Ticket: Status page "
+            "assigns the wrong agent) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 (Ticket: Status page goes to the "
+            "wrong address)\n"
+        ) in got["brief"]
+        assert "the chain from HLP-222 ends at each" in got["brief"]
+        qpp = query.chain(held.ews[side].scope, "Ticket", "BLOCKS", True, brief_chain.END_STEPS + 1)
+        listed = [c for c in got["cypher"] if c["statement"] == qpp]
+        assert [(c["on"], c["params"]) for c in listed] == [("store", ["id", "limit", "rid"])]
+        assert hashlib.sha256(qpp.encode()).hexdigest()[:16] in receipt[side]["cypher"]
+    assert body["sides"]["scoped"]["region"].startswith("v2-crew@")
 
 
 def test_no_question_text_is_kept_or_logged(

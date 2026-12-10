@@ -2832,7 +2832,7 @@ function playLand() {
 /* ==================================================================================================
    8. ASK (#ask): the chat. A question that matches one of the suggestions plays that suggestion's recorded
    run (data/suggestions.json): Claude's answer with the scoped link's brief, the brief's lines and size.
-   Anything else gets a live brief from the live service (Live briefs, below), computed by Relate with no
+   Anything else gets a live brief from the live service (Live briefs, below), computed by Edgewise on Relate with no
    model; a build without the live service hands over the command that asks it instead.
    ================================================================================================== */
 
@@ -3846,26 +3846,25 @@ function renderCrew() {
 crewMount();
 navMount();
 
-/* What Relate did ================================================================================
-   Show Relate doing the work: under the answer, what Relate did for it (the grant, the region as a
-   Cypher template in the same .rl file, the walk); the landing names Relate and the bench; the replay
-   note says plainly what it is. The statement is the README's ("How it uses Relate", query 1); the
-   region id and counts are world.json's and layers.json's.
+/* What Edgewise and Relate did =====================================================================
+   Under a recorded answer, who did what for it: the grant; the region graph, read from Relate in one
+   statement joined to the region through SEES (query.region_links, exactly as the code sends it: the live
+   panel lists the same statement with its digest), loaded once and reused; and Edgewise's walk over that
+   graph in memory. The region id and counts are world.json's and layers.json's.
    ================================================================================================== */
+const REGION_LINKS = 'MATCH (g:EwRegion {id: $rid}) MATCH (g)-[:SEES]->(a)-[r]->(b) WHERE type(r) IN $types AND (g)-[:SEES]->(b) RETURN a._id AS a, type(r) AS type, b._id AS b';
 
 function relateRanHtml() {
   const r = world.regions['v2-crew'];
   const walked = SKY.ready && SUG.walks ? skyFlood('scoped').length : 0;
-  const first = (SKY.run && SKY.run.map.scoped.answers[0]) || SKY.ANCHOR, lab = String(first).split(':')[0] || 'Ticket';
   return `<details class="ran" id="relate-ran" open>
-    <summary>How Relate answered it</summary>
+    <summary>How Edgewise and Relate answered it</summary>
     <ol class="ran-steps">
       <li><div><b>The grant.</b> Before any read, Ratchet checks that the scoped link’s grant covers <code>brief</code>. It does, and the call leaves a receipt.</div></li>
-      <li><div><b>The region, inside Relate.</b> The agents’ shared region is stored in the same <code>.rl</code> file as the graph. Every read is a Cypher template joined to it:
-        <div class="code ran-code"><span class="k">MATCH</span> (:EwRegion {id: $rid})-[:SEES]->(n:${esc(lab)})
-<span class="k">RETURN</span> n._id <span class="k">AS</span> id, n {.key, .title} <span class="k">AS</span> props</div>
+      <li><div><b>The region graph, from Relate.</b> The agents’ shared region is stored in the same <code>.rl</code> file as the graph, as <code>SEES</code> links. Edgewise reads the region’s links in one statement joined to it, once, and holds them in memory:
+        <div class="code ran-code">${cyHtml(REGION_LINKS)}</div>
         <span class="ran-note"><code>$rid</code> is <code>${esc(r ? r.id : 'v2-crew')}</code>: ${r ? fmt(r.set.size) : '3,708'} items. Leadership is not one of them.</span></div></li>
-      <li><div><b>The walk.</b> ${walked ? `${fmt(walked)} items visited from <code>${esc(shortKey(SKY.ANCHOR))}</code>` : 'The walk visits the region'}, cheapest link first, none of them private. What came back is the brief above.</div></li>
+      <li><div><b>The walk, in Edgewise.</b> ${walked ? `Edgewise walked that graph in memory from <code>${esc(shortKey(SKY.ANCHOR))}</code>: ${fmt(walked)} items` : 'Edgewise walked that graph in memory'}, none of them private. What came back is the brief above.</div></li>
     </ol>
   </details>`;
 }
@@ -5319,13 +5318,14 @@ function askBuild() {
   });
 }
 
-/* Live briefs: any question, computed by Relate, no model ===========================================
+/* Live briefs: any question, computed by Edgewise on Relate, no model ========================================
    With LIVE_API set (the build's LIVE_URL), a question that matches no recorded run goes to the live service:
    GET /api/brief?q= (~/status/handoff/HOSTED-to-SITE.md). It computes both sides' briefs for that question,
    deterministically, with no model: the scoped side from the agents' shared region, the open side from the
    whole store. The chat shows the scoped side; Compare shows both, side by side; each sky lights the items
-   its brief holds. "How Relate answered it" lists the Cypher Relate ran, and the page checks each statement's
-   digest against the ledger receipt itself (crypto.subtle). No answer within 4 s, a network error, or a 500,
+   its brief holds. "How Edgewise and Relate answered it" lists the region graph Edgewise loaded from Relate
+   once and reuses, the walk over it in memory, and the Cypher Relate ran for the question, and the page checks
+   the digest of each statement listed against the ledger receipt itself (crypto.subtle). No answer within 4 s, a network error, or a 500,
    503 or 504 is asked once more, with a longer wait (BRF.RETRY, Retry-After honoured within it), and the chat
    says so while it waits. If that fails too, or on a 429 or 403, the chat shows the nearest recorded brief
    (data/recorded-briefs.json, real answers of the same service, site/tools/export_recorded.py), labelled
@@ -5383,8 +5383,8 @@ function askNote(s) {
   if (s === 'down') return `The hosted service is not answering just now, so a typed question gets the nearest recorded brief, labelled Recorded. The three recorded runs play Claude’s recorded answer.${run}`;
   if (s === 'starting') return `The hosted service is starting up, so a typed question may take a few seconds or get the nearest recorded brief, labelled Recorded. The three recorded runs play Claude’s recorded answer.${run}`;
   // still checking: claim neither a live brief nor a sleeping service until the health check or a brief says which
-  if (s === 'unknown') return `Any question gets a brief, computed by Relate with no model: live if the hosted service answers, else recorded. The three recorded runs play Claude’s recorded answer.${run}`;
-  return `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer.${run}`;
+  if (s === 'unknown') return `Any question gets a brief, computed by Edgewise on Relate with no model: live if the hosted service answers, else recorded. The three recorded runs play Claude’s recorded answer.${run}`;
+  return `Any question gets a live brief, computed by Edgewise on Relate with no model. The three recorded runs also play Claude’s recorded answer.${run}`;
 }
 // One plain line per way a brief can fail to come back: the contract's codes, and no answer at all.
 const BRIEF_WHY = {
@@ -5597,8 +5597,8 @@ function briefAt(at) {
   return `${t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${t.toISOString().slice(11, 19)} UTC`;
 }
 function briefLabel(ask) {
-  if (ask.rec) return `Recorded by Relate at ${briefAt(ask.rec.at)}. No model.`;
-  return ask.data.computed === 'live' && !ask.again ? 'Computed just now by Relate. No model.' : `Computed by Relate at ${briefAt(ask.data.at)}. No model.`;
+  if (ask.rec) return `Recorded by Edgewise on Relate at ${briefAt(ask.rec.at)}. No model.`;
+  return ask.data.computed === 'live' && !ask.again ? 'Computed just now by Edgewise on Relate. No model.' : `Computed by Edgewise on Relate at ${briefAt(ask.data.at)}. No model.`;
 }
 // The mark before a brief's label: the live dot, or the word Recorded.
 const briefMark = (ask) => (ask.rec ? '<span class="lb-rec-tag" aria-hidden="true">Recorded</span>' : '<span class="dot-live" aria-hidden="true"></span>');   // the label after it says Recorded
@@ -5645,7 +5645,7 @@ function briefChatHtml(ask) {
     <p class="lb-for">Recorded for the question <q>${esc(rec.q)}</q></p>` : ''}${miss}
     <div class="msg-body lb-body">${s.items.length ? briefItemsHtml(s, 'lb-items') : ''}${empty}</div>
     ${briefChainsHtml(s, 'Links')}
-    <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b${c.private ? '' : ' class="zero"'}>${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> in Relate</span><span>from the shared region</span></p>
+    <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b${c.private ? '' : ' class="zero"'}>${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> by Edgewise on Relate</span><span>from the shared region</span></p>
     ${briefRawHtml(s)}
     <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Scoped against open in Compare</a></p>
     ${briefRanHtml(d, 'scoped', true)}`;
@@ -5654,21 +5654,48 @@ function briefChatHtml(ask) {
 // Cypher, keywords marked, on escaped text (a statement is fixed code, never the visitor's words).
 const CY_KW = /\b(OPTIONAL MATCH|MATCH|WHERE|RETURN|WITH|UNWIND|ORDER BY|LIMIT|SKIP|DISTINCT|AND|OR|NOT|AS|IN|CALL|YIELD|CASE|WHEN|THEN|ELSE|END|IS NULL|IS NOT NULL)\b/g;
 const cyHtml = (s) => esc(s).replace(CY_KW, '<span class="k">$1</span>').replace(/\$[A-Za-z_]\w*/g, '<span class="s">$&</span>');
-// "How Relate answered it" for a live brief: the region, every statement Relate ran for this question on that
-// side in order, and the ledger receipt, each statement's digest checked here.
+// "How Edgewise and Relate answered it" for a live brief, each step as it ran (runner/brief.py): the region;
+// the region graph Edgewise loaded from Relate once, when the service started, and every question reuses (its
+// statements listed); Edgewise's walk over that graph in memory, with the items it visited; every statement
+// Relate ran for this question on that side, in order, with the database that ran it; and the ledger receipt,
+// each listed statement's digest checked here.
+const CY_ON = { store: 'on the store file', 'region index': 'on the region index, an in-memory Relate database of the region’s items' };
+const briefCyHtml = (list, tag) => `<ol class="ran-cy">${list.map((c, n) => `
+          <li><span class="cy-n">${esc(c.n ?? n + 1)}</span><div class="code ran-code">${cyHtml(c.statement)}</div>${c.on ? `<span class="cy-on">${esc(CY_ON[c.on] || c.on)}</span>` : ''}<span class="cy-d" data-${tag}="${n}"></span></li>`).join('')}</ol>`;
+const briefN = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+function briefLoadHtml(s) {
+  const l = s.load;
+  if (!l) return '';
+  const held = `${briefN(l.items, 'item', 'items')} and ${briefN(l.links, 'link', 'links')}`;
+  const took = Number.isFinite(l.ms) ? `, in ${fmt(l.ms)} ms` : '';
+  const n = l.cypher.length;
+  const ran = n ? ` Relate ran ${briefN(n, 'statement', 'statements')} for it: the region’s links, joined to the region through <code>SEES</code>, then what names each item, one statement per kind.` : '';
+  const head = l.in_question
+    ? `Edgewise loaded it again while it answered this question: ${held}. The statements that loaded it are among this question’s own, below.`
+    : !l.reused
+      ? `Edgewise loaded it for this question at ${esc(briefAt(l.at))}${took}: ${held}, held in memory.${ran}`
+      : `Edgewise loaded it once, ${l.startup ? 'when the service started' : 'for an earlier question'} at ${esc(briefAt(l.at))}${took}: ${held}, held in memory.${ran} Every question since reuses it, so Relate ran none of ${n === 1 ? 'it' : 'them'} again for this one.`;
+  return `<li><div><b>The region graph, from Relate.</b> ${head}${n ? briefCyHtml(l.cypher, 'l') : ''}</div></li>`;
+}
+function briefWalkHtml(s) {
+  if (!('walk' in s)) return '';
+  const w = s.walk;
+  return `<li><div><b>The walk, in Edgewise.</b> ${w
+    ? `Edgewise walked that graph in memory for this question. It visited ${briefN(w.visited, 'item', 'items')} and read ${w.visited === 1 ? 'its' : 'their'} ${briefN(w.links, 'link', 'links')}.`
+    : 'Edgewise walked that graph in memory for this question. The graph was loaded during the question, so the items it visited were not counted.'}</div></li>`;
+}
 function briefRanHtml(d, key, chat) {
   const s = d.sides[key], other = d.sides[key === 'scoped' ? 'open' : 'scoped'];
   const region = key === 'scoped'
     ? `the agents’ shared region, ${fmt(s.region_items)} items. Leadership is not one of them.`
     : `the whole store, ${fmt(s.region_items)} items.`;
   return `<details class="ran lb-ran" data-run="${esc(d.run)}" data-side="${key}"${chat ? ' open' : ''}>
-    <summary><span>How Relate answered it</span><span class="ran-check" data-check>Checking the ledger</span></summary>
+    <summary><span>How Edgewise and Relate answered it</span><span class="ran-check" data-check>Checking the ledger</span></summary>
     <ol class="ran-steps">
-      <li><div><b>The region.</b> <code>${esc(s.region)}</code>: ${region}</div></li>
-      <li><div><b>The Cypher, in order.</b> ${fmt(s.cypher.length)} statement${s.cypher.length === 1 ? '' : 's'} Relate ran for this question on this side, as the code sent ${s.cypher.length === 1 ? 'it' : 'them'}. Parameters are named; their values are not shown.${chat ? ` The open side ran ${fmt(other.cypher.length)} on <code>${esc(other.region)}</code>, listed in Compare.` : ''}
-        <ol class="ran-cy">${s.cypher.map((c, n) => `
-          <li><span class="cy-n">${esc(c.n ?? n + 1)}</span><div class="code ran-code">${cyHtml(c.statement)}</div><span class="cy-d" data-d="${n}"></span></li>`).join('')}</ol></div></li>
-      <li><div><b>The receipt.</b> <span data-receipt>The ledger keeps a receipt of this run, with a digest of each statement and no question text.</span></div></li>
+      <li><div><b>The region.</b> <code>${esc(s.region)}</code>: ${region}</div></li>${briefLoadHtml(s)}${briefWalkHtml(s)}
+      <li><div><b>The Cypher for this question, in order.</b> ${briefN(s.cypher.length, 'statement', 'statements')} Relate ran for this question on this side, as the code sent ${s.cypher.length === 1 ? 'it' : 'them'}. Parameters are named; their values are not shown.${chat ? ` The open side ran ${fmt(other.cypher.length)} on <code>${esc(other.region)}</code>, listed in Compare.` : ''}
+        ${briefCyHtml(s.cypher, 'd')}</div></li>
+      <li><div><b>The receipt.</b> <span data-receipt>The ledger keeps a receipt of this run, with a digest of each statement listed here and no question text.</span></div></li>
     </ol>
   </details>`;
 }
@@ -5698,12 +5725,18 @@ async function briefCheck(ask) {
       const sides = {};
       let all = true;
       for (const key of ['scoped', 'open']) {
-        const mine = await Promise.all(d.sides[key].cypher.map((c) => briefDigest(String(c.statement))));
-        const theirs = Array.isArray(r[key].cypher) ? r[key].cypher : [];
-        const ok = mine.map((x, n) => x === theirs[n]);
-        const same = ok.every(Boolean) && mine.length === theirs.length && r[key].region === d.sides[key].region;
+        // Each list the panel shows (the load's statements, then the question's) against the receipt's own list.
+        const side = d.sides[key], lists = {};
+        let same = r[key].region === side.region;
+        for (const [tag, got, kept] of [['l', (side.load && side.load.cypher) || [], r[key].load], ['d', side.cypher, r[key].cypher]]) {
+          const mine = await Promise.all(got.map((c) => briefDigest(String(c.statement))));
+          const theirs = Array.isArray(kept) ? kept : [];
+          const ok = mine.map((x, n) => x === theirs[n]);
+          same = same && ok.every(Boolean) && mine.length === theirs.length;
+          lists[tag] = { mine, ok };
+        }
         all = all && same;
-        sides[key] = { mine, ok, same };
+        sides[key] = { lists, same };
       }
       res = { state: all ? 'ok' : 'differ', seq: r.seq, hash: String(r.hash || '').slice(0, 16), reached: r.scoped.reached, sides, rec: !!ask.rec };
       BRF.checks.set(d.run, res);
@@ -5711,7 +5744,7 @@ async function briefCheck(ask) {
   }
   briefCheckShow(d.run, res);
 }
-// Write a check into every "How Relate answered it" of that run: the chat's and Compare's.
+// Write a check into every "How Edgewise and Relate answered it" of that run: the chat's and Compare's.
 function briefCheckShow(run, res) {
   for (const det of $$('.lb-ran')) {
     if (det.dataset.run !== run) continue;
@@ -5719,15 +5752,15 @@ function briefCheckShow(run, res) {
     const badge = det.querySelector('[data-check]'), rec = det.querySelector('[data-receipt]');
     badge.className = `ran-check ${res.state === 'ok' ? 'ok' : res.state === 'differ' ? 'bad' : ''}`;
     if (side) {
-      const n = side.ok.filter(Boolean).length;
+      const oks = [...side.lists.l.ok, ...side.lists.d.ok], n = oks.filter(Boolean).length;
       const whose = res.rec ? 'recorded receipt' : 'ledger receipt';
       badge.textContent = side.same ? `matches ${whose} #${res.seq}` : `does not match ${whose} #${res.seq}`;
       badge.className = `ran-check ${side.same ? 'ok' : 'bad'}`;
-      rec.innerHTML = `${res.rec ? 'The ledger receipt kept when this was recorded' : 'Ledger receipt'} <b>#${esc(res.seq)}</b>, hash <code>${esc(res.hash)}</code>. Each statement’s digest (sha256, first 16 hex) was computed in your browser: <b>${n} of ${side.ok.length}</b> match the receipt${key === 'scoped' ? `, and the receipt counts <b>${esc(res.reached)}</b> items reached outside the region` : ''}.`;
-      det.querySelectorAll('[data-d]').forEach((el) => {
-        const k = +el.dataset.d, ok = side.ok[k];
+      rec.innerHTML = `${res.rec ? 'The ledger receipt kept when this was recorded' : 'Ledger receipt'} <b>#${esc(res.seq)}</b>, hash <code>${esc(res.hash)}</code>. Each statement’s digest (sha256, first 16 hex) was computed in your browser: <b>${n} of ${oks.length}</b> match the receipt${key === 'scoped' ? `, and the receipt counts <b>${esc(res.reached)}</b> items reached outside the region` : ''}.`;
+      det.querySelectorAll('[data-d], [data-l]').forEach((el) => {
+        const list = side.lists['l' in el.dataset ? 'l' : 'd'], k = +(el.dataset.l ?? el.dataset.d), ok = list.ok[k];
         el.className = `cy-d ${ok ? 'ok' : 'bad'}`;
-        el.textContent = side.mine[k] || '';
+        el.textContent = list.mine[k] || '';
         el.title = ok ? 'This digest matches the ledger receipt' : 'This digest does not match the ledger receipt';
       });
     } else {
@@ -5823,7 +5856,7 @@ function briefChrome(on) {
   if (lede) {
     if (!lede.dataset.was) lede.dataset.was = lede.textContent;
     lede.textContent = on
-      ? 'The same question, asked both ways, computed by Relate with no model: the brief the agents’ shared region hands over, and the brief the whole store would. The maps under the cards light each brief’s items.'
+      ? 'The same question, asked both ways, computed by Edgewise on Relate with no model: the brief the agents’ shared region hands over, and the brief the whole store would. The maps under the cards light each brief’s items.'
       : lede.dataset.was;
   }
   for (const st of SKY.panels) {
@@ -5869,7 +5902,7 @@ function briefPanes() {
           <div class="cmp-strip live done brief${ask.rec ? ' is-rec' : ''}" id="cmp-strip">
             <p class="cmp-q">${esc(d.question)}</p>
             <div class="cmp-slot">
-              <p class="cmp-label">${briefMark(ask)}<b>${esc(briefLabel(ask))}</b> ${ask.rec ? 'Recorded for the question above. One request' : 'One request'}, both sides: the brief each link would attach, and each side’s time in Relate.</p>
+              <p class="cmp-label">${briefMark(ask)}<b>${esc(briefLabel(ask))}</b> ${ask.rec ? 'Recorded for the question above. One request' : 'One request'}, both sides: the brief each link would attach, and each side’s time, Edgewise on Relate.</p>
               <p class="cmp-diff on" id="cmp-diff">${briefDiffLine(d)}</p>
             </div>
           </div>`);
@@ -5885,7 +5918,7 @@ function briefPanes() {
         <dl class="cr-meter">
           <div><dt>Items</dt><dd>${fmt(s.counts.items)}</dd></div>
           <div><dt>Links</dt><dd>${fmt(s.links.length)}</dd></div>
-          <div><dt>Time in Relate</dt><dd data-m="time" class="on">${briefMs(s.ms)}<small> ms</small></dd></div>
+          <div><dt>Time, Edgewise on Relate</dt><dd data-m="time" class="on">${briefMs(s.ms)}<small> ms</small></dd></div>
         </dl>
         ${s.items.length ? briefItemsHtml(s, 'br-items') : '<p class="cr-est">This side’s brief holds no item for this question.</p>'}
         ${briefChainsHtml(s, 'Links')}

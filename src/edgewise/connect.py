@@ -51,7 +51,8 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import islice
 from typing import Any, Protocol, runtime_checkable
@@ -1003,6 +1004,39 @@ def compress(g: RegionGraph, nodes: Sequence[int], steps: Sequence[Entry]) -> tu
     return out_n, out_s
 
 
+class _Visited(Sequence[Sequence[Entry]]):
+    """``g.adj`` as the engine reads it, with each row it reads noted in ``seen`` (``visits``)."""
+
+    __slots__ = ("rows", "seen")
+
+    def __init__(self, rows: Sequence[Sequence[Entry]], seen: set[int]) -> None:
+        self.rows = rows
+        self.seen = seen
+
+    def __getitem__(self, u: int) -> Sequence[Entry]:  # type: ignore[override]
+        self.seen.add(u)
+        return self.rows[u]
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+
+@contextmanager
+def visits(g: RegionGraph) -> Iterator[set[int]]:
+    """The local numbers of the members whose links anything reads from ``g`` inside the block: the items
+    a walk visited, counted where it reads them, not estimated. Reading a row is what every search here
+    does to step from an item (``row``, or ``g.adj[u]``), so an item counts once however often it is read,
+    and an item whose links were never read does not count. ``g`` is the same object before and after;
+    only its rows are read through a counter while the block runs, on this thread."""
+    rows = g.adj
+    seen: set[int] = set()
+    g.adj = _Visited(rows, seen)  # type: ignore[assignment]
+    try:
+        yield seen
+    finally:
+        g.adj = rows
+
+
 def degree_counts(links: Iterable[tuple[str, str, str]]) -> dict[str, int]:
     """Each node's stored links, counted both ends, over whatever ``links`` holds."""
     out: dict[str, int] = {}
@@ -1030,4 +1064,5 @@ __all__ = [
     "row",
     "shared_hub",
     "typed_paths",
+    "visits",
 ]

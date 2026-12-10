@@ -62,6 +62,15 @@ tests/test_brief_life.py::test_the_cache_holds_a_region_weakly  # 0.2 s in the f
 tests/test_brief_life.py::test_the_skipped_count_is_exact_over_the_stored_links  # 0.2 s in the fast tier run
 tests/test_brief_life.py::test_what_a_view_says_about_a_hidden_item_changes_no_byte  # 1.0 s
 tests/test_brief_life.py::test_a_brief_names_only_members_and_never_loses_a_kept_line  # 1.0 s
+tests/test_chain_in_relate.py::test_the_chain_is_walked_in_relate_and_told_whole  # 6.7 s, measured on Dec 10; 6.2 s to set up the module fixture v2 it shares
+tests/test_chain_in_relate.py::test_the_judges_question_holds_the_whole_chain_to_hlp_1  # 0.0 s, measured on Dec 10, shares the module fixture v2
+tests/test_chain_in_relate.py::test_the_open_side_differs_only_by_the_leadership_ticket  # 0.4 s, measured on Dec 10
+tests/test_chain_in_relate.py::test_relate_and_the_region_graph_give_the_same_walk_everywhere  # 7.3 s, measured on Dec 10
+tests/test_chain_in_relate.py::test_a_planted_ticket_is_never_in_a_crew_chain  # 4.3 s, measured on Dec 10; 3.8 s to set up the module fixture planted it shares
+tests/test_chain_in_relate.py::test_the_open_side_walks_through_the_planted_tickets  # 0.7 s, measured on Dec 10
+tests/test_chain_in_relate.py::test_each_check_alone_keeps_a_chain_inside  # 4.3 s, measured on Dec 10
+tests/test_chain_in_relate.py::test_a_withdrawn_member_is_never_told_though_relates_rows_step_on_it  # 1.3 s, measured on Dec 10
+tests/test_chain_in_relate.py::test_an_outdated_member_is_never_told_though_relates_rows_step_on_it  # 1.5 s, measured on Dec 10
 tests/test_check_1m.py::test_world_v2_end_to_end_at_scale_one  # 15.2 s
 tests/test_check_1m.py::test_real_data_end_to_end_on_a_hand_made_world  # 6.0 s
 tests/test_check_1m.py::test_a_phase_over_its_time_limit_is_stopped_and_recorded  # 5.5 s
@@ -564,14 +573,21 @@ tests/test_region.py::test_who_can_see_never_routes_through_an_exclude  # 0.3 s 
 tests/test_region.py::test_a_route_never_steps_on_what_the_rule_keeps_out  # 0.2 s in the fast tier run
 tests/test_region.py::test_region_commands  # 1.8 s
 tests/test_region_rank.py  # 111.5 s
+tests/test_region_recompute.py::test_a_region_with_one_item_too_many_shows_it  # 1.1 s, measured on Dec 10
+tests/test_region_recompute.py::test_a_rule_with_no_region_counts_what_it_reaches  # 2.3 s, measured on Dec 10, 1.9 s of it to set up the doctored store
+tests/test_region_recompute.py::test_every_region_of_the_world_v1_store_recomputes  # 0.5 s, measured on Dec 10
+tests/test_region_recompute.py::test_every_region_of_the_world_v2_store_recomputes  # 4.2 s, measured on Dec 10; skips without data/demo-v2.rl
+tests/test_region_recompute.py::test_every_v2_region_recomputes_with_no_difference  # 10.6 s, measured on Dec 10, 5.4 s of it to build world v2 and its regions (fixture v2_regions)
+tests/test_region_recompute.py::test_fences_are_walls  # 1.5 s, measured on Dec 10
+tests/test_region_recompute.py::test_other_rules_recompute_with_no_difference  # 4.8 s, measured on Dec 10
 tests/test_region_select.py::test_a_selection_is_written_opened_and_checked  # 0.2 s in the fast tier run
 tests/test_region_write_chunked.py  # 43.7 s
 tests/test_reissue.py::test_reissuing_a_grant_revokes_the_token_it_replaces  # 0.9 s
 tests/test_reissue.py::test_grant_issue_says_which_token_it_revoked  # 0.4 s
 tests/test_reissue.py::test_client_add_again_says_which_token_it_revoked  # 1.2 s
-tests/test_relate_recipes.py::test_each_recipe_prints_the_page_through_relate_db  # 2.5 s
-tests/test_relate_recipes.py::test_each_recipe_prints_the_page_through_the_relate_cli  # 2.8 s
-tests/test_relate_recipes.py::test_the_standin_refuses_what_the_recipes_never_do  # 0.4 s
+tests/test_relate_recipes.py::test_each_recipe_prints_the_page_through_relate_db  # 30.8 s, measured on Dec 10 on world v2's store, load 12 to 15; skips without the store
+tests/test_relate_recipes.py::test_each_recipe_prints_the_page_through_the_relate_cli  # 24.1 s, measured on Dec 10 on world v2's store, load 12 to 15; skips without the store
+tests/test_relate_recipes.py::test_the_standin_refuses_what_the_recipes_never_do  # 1.1 s, measured on Dec 10, load 12 to 15
 tests/test_relate_traps.py::test_edgewise_sends_relate_no_trap  # 1.4 s
 tests/test_relate_traps.py::test_no_engine_source_holds_a_trap  # 5.7 s
 tests/test_relate_world.py::test_leak_check_finds_no_leak_and_reaches_every_allowed_item  # 27.7 s in the fast tier run
@@ -998,6 +1014,7 @@ tests/test_relate_run.py::test_the_pre_registration_line_format_is_the_one_the_l
 tests/test_relate_run.py::test_the_preflight_command_names_each_failure_and_exits_nonzero  # 0.2 s in the fast tier run of the merged tree
 tests/test_runner_fence.py::test_a_call_naming_leadership_is_recorded_as_such_and_reaches_nothing  # 0.6 s in the fast tier run of the merged tree
 tests/test_runner_fence.py::test_the_real_link_records_a_find_and_the_audit_log_shows_it_stayed_inside  # 6.4 s in the fast tier run of the merged tree
+tests/test_runner_live.py::test_a_chain_question_is_walked_in_relate_and_the_panel_lists_the_statement  # 0.1 s, measured on Dec 10, shares the module fixture served
 tests/test_runner_live.py::test_a_link_answers_post_only_and_caps_the_body  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
 tests/test_runner_live.py::test_a_question_that_names_nothing_gets_the_closest_items_of_the_scoped_region  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
 tests/test_runner_live.py::test_bad_questions_are_400_with_a_receipt  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
@@ -1009,6 +1026,8 @@ tests/test_runner_live.py::test_the_cypher_is_parameterised_code  # 0.0 s in the
 tests/test_runner_live.py::test_the_done_when_question  # 6.7 s in the fast tier run of the merged tree
 tests/test_runner_live.py::test_the_key_file_is_private  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
 tests/test_runner_live.py::test_the_receipt_matches_the_answer  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served
+tests/test_runner_live.py::test_each_side_tells_the_load_it_reused_and_what_its_walk_visited  # 0.0 s run alone after the module fixture served, which it shares
+tests/test_runner_live.py::test_a_load_made_while_answering_is_told_as_that_answers_own  # 1.1 s run alone after the module fixture served, which it shares (it loads the open region graph again)
 tests/test_runner_live.py::test_the_scoped_link_answers_the_done_when_question  # 0.8 s in the fast tier run of the merged tree
 tests/test_runner_live.py::test_both_links_show_brief_and_name_it_in_their_instructions  # 0.2 s in the fast tier run of the merged tree
 tests/test_runner_live.py::test_the_store_was_only_ever_opened_read_only  # 0.0 s in the fast tier run of the merged tree, shares the module fixture served

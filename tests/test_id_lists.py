@@ -172,6 +172,7 @@ SAFE = {
     ("query.py", "$ids"): "templates only: every caller runs them through run_chunked or READ_BATCH pieces",
     ("query.py", "$out_types"): "schema relationship types, a handful",
     ("query.py", "$in_types"): "schema relationship types, a handful",
+    ("query.py", "$types"): "the scope's relationship types (region_links), a handful",
     ("query.py", "$labels"): "schema labels, a handful",
     ("query.py", "$f"): "template only: shortest.expander runs it through run_chunked",
     ("bench/arms.py", "$ids"): "baseline arm: search hits and one node's neighbours, tens of ids",

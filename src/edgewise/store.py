@@ -392,6 +392,11 @@ class Store:
     def run(self, cypher: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         return [dict(row) for row in self._conn.execute(cypher, params or {})]
 
+    def runs_on(self, conn: object) -> bool:
+        """Whether ``conn`` is this store's own Relate connection, and not another database's (a region
+        index is an in-memory Relate database of its own)."""
+        return conn is self._conn
+
     def counts(self) -> dict[str, dict[str, int]]:
         nodes = {
             label: int(self.run(f"MATCH (n:{label}) RETURN count(n) AS c")[0]["c"])

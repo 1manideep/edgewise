@@ -32,7 +32,7 @@ from datetime import date, datetime, time
 from typing import Any
 
 from .schema import IDENT, fulltext_index, vector_index, vector_property
-from .scope import CompiledScope
+from .scope import CompiledScope, Direction
 
 REGION_LABEL = "EwRegion"
 
@@ -255,6 +255,16 @@ def exact_keys(scope: CompiledScope, label: str) -> str:
     )
 
 
+def region_links() -> str:
+    """Every stored link between two members whose type is one of ``$types``, in one scan: each member's
+    outgoing links, kept when the far end is a member too. What the walker loads its region graph from
+    (``Edgewise.region_links``). Params: ``$rid``, ``$types``. Rows: ``a``, ``type``, ``b``."""
+    return (
+        f"{region_match()}MATCH (g)-[:SEES]->(a)-[r]->(b) WHERE type(r) IN $types AND {in_region('b')} "
+        f"RETURN a._id AS a, type(r) AS type, b._id AS b"
+    )
+
+
 def fetch_props(scope: CompiledScope, label: str, props: Iterable[str]) -> str:
     """Selected visible properties of members by id. Params: ``$rid``, ``$ids``."""
     label = _ident(label, scope.labels, "label")
@@ -388,6 +398,36 @@ def path_level(
     in_types = [_ident(rel, scope.all_types, "relationship type") for rel in in_types]
     labels = [_ident(label, scope.labels, "label") for label in labels]
     return shortest_level(frontier, out_types, in_types, labels, back=back, region=True, first=first)
+
+
+MAX_CHAIN_LINKS = 32  # the longest chain a ``chain`` statement may be written for
+
+
+def chain(scope: CompiledScope, label: str, rel: str, back: bool, links: int) -> str:
+    """Every trail (a path that takes no link twice) from one member along links of one type, walked one
+    way, through members only, 1 to ``links`` links long: one bounded quantified path pattern
+    (``brief_chain.chain_to_end``). ``back`` walks against the stored direction (``b -rel-> a`` for each
+    step from ``a`` to ``b``). Params: ``$rid``, ``$id``, ``$limit``. Rows: ``chain``, the path's ids from
+    the anchor on.
+
+    Each step lands on a member (the join is written inside the pattern, so it holds at every step, not
+    only at the end) with a label the scope shows that ``rel`` may reach, walked this way, from a label
+    it shows. The scope must allow ``rel`` walked this way from ``label``; else ``QueryError``."""
+    label = _ident(label, scope.labels, "label")
+    rel = _ident(rel, scope.all_types, "relationship type")
+    if isinstance(links, bool) or not isinstance(links, int) or not 1 <= links <= MAX_CHAIN_LINKS:
+        raise QueryError(f"a chain is 1 to {MAX_CHAIN_LINKS} links long")
+    way: Direction = "in" if back else "out"
+    lands = sorted(b for b in scope.labels if any(scope.edge_ok(rel, way, a, b) for a in scope.labels))
+    if not any(scope.edge_ok(rel, way, label, b) for b in lands):
+        raise QueryError(f"{rel} is not walked {way} from {label} here")
+    step = f"(a)<-[:{rel}]-(b)" if back else f"(a)-[:{rel}]->(b)"
+    on = " OR ".join(f"b:{_ident(b, scope.labels, 'label')}" for b in lands)
+    return (
+        f"{region_match()}MATCH (s:{label} {{_id: $id}}) WHERE {in_region('s')} "
+        f"MATCH p = (s) ({step} WHERE ({on}) AND {in_region('b')}){{1,{links}}} (e) "
+        f"RETURN [n IN nodes(p) | n._id] AS chain LIMIT $limit"
+    )
 
 
 def edge_exists(scope: CompiledScope, rel: str, from_label: str, to_label: str) -> str:

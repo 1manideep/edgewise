@@ -14,7 +14,23 @@ Each side also carries the Cypher statements Relate ran for it, in order, with t
 parameters and never their values (a value can be a long id list, and on the scoped side a count of what
 a step filtered could hint at a hidden item). The statements are fixed code: nothing a visitor types is
 ever inside one. They are read at Relate's connection, so a statement that reaches Relate by any path
-(the store, a region index, the why-not checks) is counted.
+(the store, a region index, the why-not checks) is counted, and each says which database ran it: ``store``
+(the ``.rl`` file) or ``region index`` (the in-memory Relate database a walker fills from its region's
+members to search them, ``region_index.py``).
+
+And each side tells the rest of the work, so nothing Relate did not do is put down to it (``_side``):
+
+- ``load``: what the side's walker read from the store into memory when the service opened, once, and
+  every question since reuses: its region's links, in one statement joined to the region through ``SEES``
+  (``query.region_links``), and its members' titles, one statement per label. With when it ran, how long it
+  took, the statements as Relate ran them, and the items and links it holds; ``startup`` says it is the
+  load made when the service opened. A walker that had to load
+  again while it answered (nothing does on a read-only store) says so: that answer's ``load`` is its own
+  (``reused`` false), and when the load ran inside the question's own statements, ``in_question`` is true
+  and the load lists none, since the question's list holds them.
+- ``walk``: Edgewise's walk over that in-memory graph for this question (``brief.py``, ``connect.py``): how
+  many items it visited, counted where the engine reads an item's links (``connect.visits``), and how many
+  links those items hold.
 
 A Relate connection belongs to the thread that opened it, so everything that touches the store runs on
 one thread of this object's own, one question at a time.
@@ -37,6 +53,7 @@ from typing import TYPE_CHECKING, Any, Final
 import relate
 
 from .. import compare
+from ..connect import RegionGraph, visits
 
 if TYPE_CHECKING:
     from ..grants import Grant, Home
@@ -71,12 +88,19 @@ class LiveError(RuntimeError):
     """A store or home the live comparison cannot serve. The message says what to do."""
 
 
+ON_STORE: Final = "store"
+ON_INDEX: Final = "region index"
+
+
 @dataclass(frozen=True)
 class Statement:
-    """One Cypher statement as the code sent it to Relate, with its parameters' names only."""
+    """One Cypher statement as the code sent it to Relate, with its parameters' names only, and which
+    database ran it: ``ON_STORE`` (the store's file), ``ON_INDEX`` (an in-memory Relate database of the
+    region's members, ``region_index.py``), or "" when the recording named no store."""
 
     statement: str
     params: tuple[str, ...]
+    on: str = ""
 
 
 # Reading the statements at Relate's connection -----------------------------------------------------------
@@ -99,7 +123,9 @@ def _install_tap() -> None:
         def execute(self: relate.Connection, query: str, params: dict[str, Any] | None = None) -> Any:
             seen: list[Statement] | None = getattr(_local, "seen", None)
             if seen is not None:
-                seen.append(Statement(str(query), tuple(str(k) for k in (params or {}))))
+                st: Store | None = getattr(_local, "store", None)
+                on = "" if st is None else ON_STORE if st.runs_on(self) else ON_INDEX
+                seen.append(Statement(str(query), tuple(str(k) for k in (params or {})), on))
             return original(self, query, params)
 
         relate.Connection.execute = execute  # type: ignore[method-assign]
@@ -107,20 +133,80 @@ def _install_tap() -> None:
 
 
 @contextmanager
-def recording() -> Iterator[list[Statement]]:
-    """The statements this thread sends to Relate inside the block, in order."""
+def recording(store: Store | None = None) -> Iterator[list[Statement]]:
+    """The statements this thread sends to Relate inside the block, in order; with ``store``, each marked
+    with whether that store's connection ran it (``Statement.on``)."""
     _install_tap()
-    before = getattr(_local, "seen", None)
+    before = getattr(_local, "seen", None), getattr(_local, "store", None)
     seen: list[Statement] = []
-    _local.seen = seen
+    _local.seen, _local.store = seen, store
     try:
         yield seen
     finally:
-        _local.seen = before
+        _local.seen, _local.store = before
 
 
 def numbered(statements: Sequence[Statement]) -> list[dict[str, Any]]:
-    return [{"n": n, "statement": s.statement, "params": list(s.params)} for n, s in enumerate(statements, 1)]
+    return [
+        {"n": n, "statement": s.statement, "params": list(s.params), "on": s.on}
+        for n, s in enumerate(statements, 1)
+    ]
+
+
+@dataclass(frozen=True)
+class Load:
+    """What one side's walker read from the store into memory, and when: the graph its briefs walk."""
+
+    at: str
+    statements: tuple[Statement, ...]
+    ms: int | None  # None: it ran inside a question, timed with it
+    items: int
+    links: int
+    graph: RegionGraph  # the very graph it built: a walker holding another one has loaded again
+    startup: bool = False  # made when the service opened, not for a question
+
+    def to_json(self, *, reused: bool) -> dict[str, Any]:
+        return {
+            "at": self.at,
+            "startup": self.startup,
+            "reused": reused,
+            "ms": self.ms,
+            "items": self.items,
+            "links": self.links,
+            "cypher": numbered(self.statements),
+        }
+
+
+def stored_links(g: RegionGraph) -> int:
+    """How many stored links ``g`` holds: each once, whichever ways the scope lets it be walked."""
+    seen: set[tuple[int, str, int]] = set()
+    for u in range(len(g.ids)):
+        for e in g.adj[u]:
+            seen.add((e.to, e.type, u) if e.back else (u, e.type, e.to))
+    return len(seen)
+
+
+def load_graph(
+    st: Store, ew: Edgewise, at: str, *, held: Load | None = None, startup: bool = False
+) -> tuple[Load, bool]:
+    """The load of the graph ``ew``'s briefs walk, and whether it is ``held`` (the load made before,
+    reused). Asks ``ew`` for that graph now, recording what Relate runs for it: nothing while the walker
+    holds the graph it built, else its region's links and its members' titles. Also reads the region's
+    type and label names once (``Briefer.region_names``), which reads every item's links in memory, so no
+    question's walk is charged for that."""
+    started = time.perf_counter()
+    with recording(st) as seen:
+        briefer = ew.briefer
+        briefer.region_names()
+    g = briefer.graph
+    if held is not None and g is held.graph:
+        return held, True
+    ms = _ms(time.perf_counter() - started)
+    return Load(at, tuple(seen), ms, len(g.ids), stored_links(g), g, startup), False
+
+
+def _now() -> str:
+    return datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # The warm comparison ---------------------------------------------------------------------------------------
@@ -136,6 +222,7 @@ class _Held:
     walkers: dict[str, compare._Walker]
     ews: dict[str, Edgewise]
     holds: frozenset[str]
+    loads: dict[str, Load]
 
 
 class LiveBrief:
@@ -220,12 +307,13 @@ class LiveBrief:
                 holds = frozenset(visible_members(st, self.home, ews["scoped"].region))
             except (RegionError, StoreError, ValueError) as e:
                 raise LiveError(f"The scoped region cannot be read: {e}") from e
+            loads = {side: load_graph(st, ews[side], _now(), startup=True)[0] for side in SIDES}
         except BaseException:
             for w in walkers.values():
                 w.__exit__(None, None, None)
             st.close()
             raise
-        self._held = _Held(st, specs, grants, walkers, ews, holds)
+        self._held = _Held(st, specs, grants, walkers, ews, holds, loads)
         self.regions = {side: ews[side].region.id for side in SIDES}
         self.region_items = {side: int(ews[side].region.members) for side in SIDES}
 
@@ -265,17 +353,21 @@ class LiveBrief:
             held = self._held
             if held is None:
                 raise LiveError("The live comparison is not open.")
-            at = datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+            at = _now()
             started = time.perf_counter()
             scoped_ew, open_ew = held.ews["scoped"], held.ews["open"]
+            loads = {side: self._loaded(held, side, at) for side in SIDES}
+            walks: dict[str, set[int]] = {}
 
-            with recording() as scoped_cypher:
-                scoped = compare._brief(scoped_ew, question)
+            with recording(held.st) as scoped_cypher:
+                with visits(held.loads["scoped"].graph) as walks["scoped"]:
+                    scoped = compare._brief(scoped_ew, question)
                 named = names_an_item(scoped)
                 closest = [] if named else self._closest(scoped_ew, scoped, question)
             scoped_done = time.perf_counter()
-            with recording() as open_cypher:
-                opened = compare._brief(open_ew, question)
+            with recording(held.st) as open_cypher:
+                with visits(held.loads["open"].graph) as walks["open"]:
+                    opened = compare._brief(open_ew, question)
                 open_done = time.perf_counter()
                 open_items = []
                 for v in opened.nodes:
@@ -293,6 +385,11 @@ class LiveBrief:
                     held, "open", opened, tuple(open_items), open_done - scoped_done, open_cypher
                 ),
             }
+            for side in SIDES:
+                cypher = scoped_cypher if side == "scoped" else open_cypher
+                sides[side]["load"], sides[side]["walk"] = self._told(
+                    held, side, at, loads[side], walks[side], cypher
+                )
             total = marked - started
             return {
                 "format": FORMAT,
@@ -331,6 +428,41 @@ class LiveBrief:
         out["cypher"] = numbered(cypher)
         return out
 
+    def _loaded(self, held: _Held, side: str, at: str) -> dict[str, Any]:
+        """The side's ``load`` for an answer computed at ``at``: the one made when the service opened,
+        reused while the walker holds the graph it built. A walker that dropped it (nothing does on a
+        read-only store) loads it again here, before the brief, and that load is this answer's own: not
+        reused, at ``at``, its statements listed in it (not among the question's), and kept as the one
+        later questions reuse."""
+        load, reused = load_graph(held.st, held.ews[side], at, held=held.loads[side])
+        held.loads[side] = load
+        return load.to_json(reused=reused)
+
+    def _told(
+        self,
+        held: _Held,
+        side: str,
+        at: str,
+        load: dict[str, Any],
+        seen: set[int],
+        cypher: Sequence[Statement],
+    ) -> tuple[dict[str, Any], dict[str, int] | None]:
+        """The side's ``load`` and ``walk``, as told. A walker that dropped its graph inside the brief (a
+        tool call can, when the store's sync or withdrawn list moves; none does on this read-only store)
+        loaded it again there, so the load's statements are among the question's own (``cypher``): this
+        answer's load lists none and says it ran in the question (``in_question``), the walk, which ran on
+        a graph the counter did not watch, is not counted (``None``), and later answers reuse that load,
+        listing the load statements the question ran."""
+        g = held.ews[side].briefer.graph
+        before = held.loads[side]
+        if g is before.graph:
+            return load, walked(g, seen)
+        ran = {s.statement for s in cypher}
+        statements = tuple(s for s in before.statements if s.statement in ran)
+        again = Load(at, statements, None, len(g.ids), stored_links(g), g)
+        held.loads[side] = again
+        return {**again.to_json(reused=False), "cypher": [], "in_question": True}, None
+
     def _closest(self, ew: Edgewise, r: BriefResult, question: str) -> list[dict[str, str]]:
         """Up to ``CLOSEST`` items of the scoped region for a question that names none: the brief's own
         items first, in its order (its anchor leads), then the scoped walker's ``find`` for the question.
@@ -359,6 +491,13 @@ class LiveBrief:
 
 def _ms(seconds: float) -> int:
     return round(seconds * 1000)
+
+
+def walked(g: RegionGraph, seen: Iterable[int]) -> dict[str, int]:
+    """A side's ``walk``: the items whose links the walk read (``connect.visits``), and the links they hold,
+    counted the ways the scope lets the walk take them."""
+    ids = set(seen)
+    return {"visited": len(ids), "links": sum(len(g.adj[u]) for u in ids)}
 
 
 def new_run_id() -> str:

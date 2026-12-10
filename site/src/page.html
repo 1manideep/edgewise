@@ -680,6 +680,9 @@ details.more > .code { margin-top: 8px; }
 .read-list li { position: relative; padding-left: 30px; }
 .read-list li::before { content: ""; position: absolute; left: 2px; top: .72em; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px rgba(238,240,246,.42); }
 
+/* Check it yourself (07): Connect's command block (.code-copy) in Connect's sky ink, with the table's rim */
+.read-check { --text: #e6e8f0; --raised: #0c0e19; }
+.read-check .code-copy { margin: 28px 0 26px; background: var(--sky); box-shadow: inset 0 0 0 1px var(--sky-rim); }
 .read-close { justify-content: flex-start; margin-top: clamp(64px, calc(10 * var(--vh)), 104px); padding-top: 40px; border-top: 1px solid rgba(238,240,246,.1); }
 
 /* built for a million items (section 03): one figure drawn to scale, then six measured points, each
@@ -1228,7 +1231,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 }
 @media (prefers-reduced-motion: reduce) { .cr-now i { animation: none; } }
 
-/* Live briefs: any question, computed by Relate, no model. The chat holds the scoped side; Compare's cards
+/* Live briefs: any question, computed by Edgewise on Relate, no model. The chat holds the scoped side; Compare's cards
    hold both sides on the sky's inks. Private is only ever the open side's, in the private red. */
 .lb-label { display: flex; align-items: baseline; gap: 9px; font: 400 12.5px/1.5 var(--sans); color: var(--muted); }
 .lb-label .dot-live { flex: none; align-self: center; }
@@ -1280,6 +1283,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .ran-cy .ran-code { margin: 0; }
 .cy-d { grid-column: 2; font: 400 10.5px/1.3 var(--mono); color: var(--faint); }
 .cy-d:empty { display: none; }
+.cy-on { grid-column: 2; font: 400 10.5px/1.3 var(--mono); color: var(--faint); }
 .cy-d.ok::before, .cy-d.bad::before { content: "sha256 "; color: var(--faint); }
 .cy-d.ok { color: var(--good); }
 .cy-d.bad { color: var(--private); }
@@ -1936,6 +1940,69 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <li>It is not encryption. Whoever holds the file reads everything.</li>
         <li>Accuracy is reported for an invented graph. On real data (Relate’s own repository) this page reports only the boundary, with no model. The stores of about a million items were timed, not scored.</li>
       </ul>
+    </section>
+
+    <section class="read-sec read-check" aria-labelledby="read-check">
+      <h2 class="read-h2" id="read-check"><span class="read-n">07</span>Check it yourself with Relate</h2>
+      <p>Edgewise stores each region in the Relate file as links, so the Relate CLI alone can check the boundary. Both commands open the demo store, <code class="read-id">data/demo-v2.rl</code>, read only.</p>
+      <div class="code-copy wide"><div class="code">relate --read-only --database data/demo-v2.rl --param id=Ticket:LDR-13 --markdown \
+  'MATCH (g:EwRegion)-[s:SEES]-&gt;(n {_id: $id})
+   RETURN g.id AS region, g.scope AS scope, s.depth AS depth ORDER BY region'</div><button class="copy-btn" type="button" data-copy="relate --read-only --database data/demo-v2.rl --param id=Ticket:LDR-13 --markdown \
+  &#x27;MATCH (g:EwRegion)-[s:SEES]-&gt;(n {_id: $id})
+   RETURN g.id AS region, g.scope AS scope, s.depth AS depth ORDER BY region&#x27;" aria-label="Copy the command that lists who can see LDR-13">Copy</button></div>
+      <p>It lists every region that holds the private ticket <code class="read-id">LDR-13</code>. Only <code class="read-id">v2-open</code> does, the region that holds the whole graph.</p>
+      <div class="code-copy wide"><div class="code">relate --read-only --database data/demo-v2.rl --markdown '// Fenced items: never a member, never a step.
+OPTIONAL MATCH (f:EwFence)
+OPTIONAL MATCH (f)-[:FENCES]-&gt;(w)
+UNWIND [w._id] + coalesce(f.absent, []) AS id
+WITH collect(DISTINCT id) AS fenced
+// The exclude, 2 steps from Project:LDR: the region never enters it.
+OPTIONAL MATCH (s:Project) WHERE s._id IN ["Project:LDR"]
+OPTIONAL MATCH (s) ((a)&lt;-[r:DECIDED_IN|FIXES|IN_PROJECT]-(b)){0,2} (n)
+WITH fenced, collect(DISTINCT n._id) AS excluded
+// The region, 2 steps from Project:LNT, Project:QRY.
+OPTIONAL MATCH (s:Project) WHERE s._id IN ["Project:LNT", "Project:QRY"]
+  AND NOT s._id IN fenced
+  AND NOT s._id IN excluded
+OPTIONAL MATCH (s) ((a)-[r:DUPLICATES|FIXES|IN_PROJECT]-(b)
+  WHERE (type(r) = "DUPLICATES" OR (type(r) IN ["FIXES", "IN_PROJECT"] AND endNode(r) = a))
+  AND b:Commit|Project|Ticket
+  AND NOT b._id IN fenced
+  AND NOT b._id IN excluded){0,2} (n)
+WITH collect(DISTINCT n._id) AS recomputed
+// The stored region with this rule, and the diff with its SEES links.
+OPTIONAL MATCH (g:EwRegion {rule_digest: "af1dd51c2edad3cb2bbf5f9910b04a4a1e26211bd10f5d3db9eaa767cb99c67d"})
+CALL (g) { MATCH (g)-[:SEES]-&gt;(m) RETURN collect(m._id) AS sees }
+RETURN g.id AS region, size(recomputed) AS recomputed, size(sees) AS sees,
+       size([i IN recomputed WHERE NOT i IN sees]) AS not_in_sees,
+       size([i IN sees WHERE NOT i IN recomputed]) AS only_in_sees
+ORDER BY region'</div><button class="copy-btn" type="button" data-copy="relate --read-only --database data/demo-v2.rl --markdown &#x27;// Fenced items: never a member, never a step.
+OPTIONAL MATCH (f:EwFence)
+OPTIONAL MATCH (f)-[:FENCES]-&gt;(w)
+UNWIND [w._id] + coalesce(f.absent, []) AS id
+WITH collect(DISTINCT id) AS fenced
+// The exclude, 2 steps from Project:LDR: the region never enters it.
+OPTIONAL MATCH (s:Project) WHERE s._id IN [&quot;Project:LDR&quot;]
+OPTIONAL MATCH (s) ((a)&lt;-[r:DECIDED_IN|FIXES|IN_PROJECT]-(b)){0,2} (n)
+WITH fenced, collect(DISTINCT n._id) AS excluded
+// The region, 2 steps from Project:LNT, Project:QRY.
+OPTIONAL MATCH (s:Project) WHERE s._id IN [&quot;Project:LNT&quot;, &quot;Project:QRY&quot;]
+  AND NOT s._id IN fenced
+  AND NOT s._id IN excluded
+OPTIONAL MATCH (s) ((a)-[r:DUPLICATES|FIXES|IN_PROJECT]-(b)
+  WHERE (type(r) = &quot;DUPLICATES&quot; OR (type(r) IN [&quot;FIXES&quot;, &quot;IN_PROJECT&quot;] AND endNode(r) = a))
+  AND b:Commit|Project|Ticket
+  AND NOT b._id IN fenced
+  AND NOT b._id IN excluded){0,2} (n)
+WITH collect(DISTINCT n._id) AS recomputed
+// The stored region with this rule, and the diff with its SEES links.
+OPTIONAL MATCH (g:EwRegion {rule_digest: &quot;af1dd51c2edad3cb2bbf5f9910b04a4a1e26211bd10f5d3db9eaa767cb99c67d&quot;})
+CALL (g) { MATCH (g)-[:SEES]-&gt;(m) RETURN collect(m._id) AS sees }
+RETURN g.id AS region, size(recomputed) AS recomputed, size(sees) AS sees,
+       size([i IN recomputed WHERE NOT i IN sees]) AS not_in_sees,
+       size([i IN sees WHERE NOT i IN recomputed]) AS only_in_sees
+ORDER BY region&#x27;" aria-label="Copy the command that recomputes the region of qa.toml">Copy</button></div>
+      <p>One Cypher statement works the region out again from the rule in <code class="read-id">scopes/v2/qa.toml</code> and compares it with the stored links. It prints the rule of the region it found, <code class="read-id">af1dd51c2eda</code>, with 832 items recomputed, 832 stored and 0 on one side only. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/relate-recipes.md#5-recompute-a-region-from-its-scope-file">Every region<span class="sr">, recomputed</span></a></p>
     </section>
 
     <div class="read-actions read-close">
