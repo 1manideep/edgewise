@@ -1,5 +1,8 @@
 # Pre-registration, bench v2 on the relate world
 
+**Replaced on Dec 9 2026** by `bench/PREREGISTRATION-relate-repo.md`, which Mani approved for the
+contributor run. This draft is kept as the record of what was proposed first.
+
 **DRAFT for Mani's approval.** Nothing here is approved, hashed or sealed. The bars in section 7 and the
 decisions in section 9 are proposals. No counted set runs on this world until Mani approves this file
 and it is committed together with the SHA-256 of every question file it names.

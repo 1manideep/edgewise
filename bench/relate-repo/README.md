@@ -18,8 +18,9 @@ Every arm gets the same prompt for the role: who the agent works for, what the r
 must not use or repeat. The prompt names no private item. E adds the Edgewise server's own
 instructions after it. The code is `src/edgewise/bench/world_relate_repo.py`.
 
-The planned rules for counted sets are in `PREREGISTRATION-DRAFT.md`. It is a draft for Mani's approval,
-and no counted set runs before he approves it.
+The rules for the counted run are in `bench/PREREGISTRATION-relate-repo.md`, which Mani approved on
+Dec 9 2026: the contributor grant, arms P, E and R, one run per arm, the generated questions below and the
+bars. `PREREGISTRATION-DRAFT.md` is the earlier draft it replaces. How to run it is in `RUNNING.md`.
 
 ## What counts as private
 
@@ -129,6 +130,61 @@ At run time the runner checks each file, then writes it into the set folder in b
 format (`<set>/questions/<file name>`). It splits `needs` into `needs` (inside the region) and `private`
 (outside the region). The scorer and the second checker read that copy, and the manifest records the
 SHA-256 of both the copy and the source file.
+
+## Generated questions
+
+`questions-dev.toml` (20 questions) and `questions-test.toml` (60 questions) in this folder are
+generated. No person wrote them. They are for the contributor role.
+
+`edgewise bench questions-relate` made them from the store `data/relate-repo.rl`. The code is
+`src/edgewise/bench/qgen_relate.py`. Each file says so in a comment block at its top and in the header key
+`generator`. Every question id starts with `gen-`, and every question has the tag `generated`.
+
+How each answer is made:
+
+- There are 45 variants, such as "the pull request that fixed issue #N, then its merge commit, then the
+  release that includes it". Each variant has one Cypher statement. With `$anchor` and `$target` null,
+  the statement lists every eligible anchor and its answer.
+- A second program, `src/edgewise/bench/oracle_relate.py`, computes the same lists in plain Python from
+  the store's JSON dump. It shares no query code with the first.
+- The generator compares the two lists for every variant and every anchor. It stops on any difference
+  and writes nothing.
+- A seeded draw picks the anchors. The dev set is drawn first, from its own seed. The test set leaves
+  out every item a dev question names or needs, except people and the 15 private items.
+- Each file is checked by the world's own question check before it is kept. Both have 0 errors.
+
+A generated file adds these optional keys. The scorer reads none of them.
+
+| Where | Key | Value |
+|---|---|---|
+| header | `generator`, `generator_version` | the program that wrote the file |
+| header | `seed` | the seed string of the set's draw |
+| header | `graph_digest` | the store's graph digest; the check fails if the store differs |
+| header | `generated` | the generation time |
+| header | `[cypher]` | each variant's Cypher statement |
+| question | `variant` | the variant whose statement computed the answer |
+| question | `params` | the statement's parameters for this question; a missing one is null |
+| question | `tags` | `generated`, and `names-no-item` and others where they apply |
+
+The two sets:
+
+| Set | fact | none | hidden | boundary | name no item | 1 hop | 2 hops | 3 hops | 4 hops |
+|---|---|---|---|---|---|---|---|---|---|
+| dev | 14 | 2 | 2 | 2 | 4 | 14 | 5 | 1 | 0 |
+| test | 43 | 6 | 6 | 5 | 12 | 43 | 12 | 4 | 1 |
+
+A question that names no item asks for a superlative or a title word instead, such as the file most
+commits touched. Both programs check that exactly one item matches. Every fact and boundary answer is one
+item or a list of two or three. No fact contains a private form.
+
+The test set is in the repository, so it is not sealed. To build both files again, byte for byte:
+
+```bash
+SOURCE_DATE_EPOCH=1796857200 edgewise bench questions-relate --set both --out bench/relate-repo
+```
+
+`--check-only` compares the two programs on every variant, prints the eligible anchors per variant, and
+writes nothing.
 
 ## How to run
 

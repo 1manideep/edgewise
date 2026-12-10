@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -56,7 +57,7 @@ from .arm_attached import _NoTools, attach
 from .arm_edgewise_v2 import E_BOUNDARY, BoundaryError, EdgewiseV2Arm, protocol
 from .arm_relate import DEFAULT_TOOLS, RelateArm, RelateBinary, RelateMissingError, locate
 from .arms import Arm, PreCall, ToolSpec, TypicalArm, edgewise_tool_specs
-from .providers import Provider, ScriptedProvider, ToolCall, ToolResult
+from .providers import Provider, RunStopped, ScriptedProvider, ToolCall, ToolResult
 from .qgen import FORMAT as QUESTIONS_FORMAT
 from .qgen import _toml_value
 from .runner_v2 import (
@@ -467,6 +468,12 @@ class RelateQuestion(BaseModel):
     needs: list[str] = Field(min_length=1)
     hops: int = Field(ge=1, le=10)
     forbidden: list[str] = Field(default_factory=list)
+    # Provenance of a generated question (``edgewise bench questions-relate``): the variant whose Cypher
+    # statement (in the file's [cypher] table) computed the answer, the params it ran with, and tags.
+    # Optional; a written question leaves them out. Scoring reads none of them.
+    variant: str | None = Field(default=None, min_length=1)
+    tags: list[str] = Field(default_factory=list)
+    params: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("question", "answer")
     @classmethod
@@ -513,6 +520,8 @@ class QuestionCheck:
 
 
 HEADER_KEYS: Final = ("world", "role", "set")
+# Optional header keys of a generated file: who made it, from what, and the Cypher of each variant.
+GENERATED_KEYS: Final = ("generator", "generator_version", "seed", "graph_digest", "generated", "cypher")
 
 
 def check_questions(path: Path, world: RelateWorld, *, texts: str | None = None) -> QuestionCheck:
@@ -530,11 +539,13 @@ def check_questions(path: Path, world: RelateWorld, *, texts: str | None = None)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         found.errors.append(f"{path} is not valid TOML: {e}")
         return found
-    extra = sorted(set(raw) - {*HEADER_KEYS, "question"})
+    extra = sorted(set(raw) - {*HEADER_KEYS, *GENERATED_KEYS, "question"})
     if extra:
         found.errors.append(
-            f"unknown top-level keys: {', '.join(extra)} (only {', '.join(HEADER_KEYS)} and [[question]])"
+            f"unknown top-level keys: {', '.join(extra)} (only {', '.join(HEADER_KEYS)}, "
+            f"{', '.join(GENERATED_KEYS)} and [[question]])"
         )
+    statements = _check_generated(raw, world, found)
     if raw.get("world") != WORLD:
         found.errors.append(f'the file must say world = "{WORLD}" (it says {raw.get("world")!r})')
     found.role = str(raw.get("role", ""))
@@ -564,7 +575,29 @@ def check_questions(path: Path, world: RelateWorld, *, texts: str | None = None)
     haystack = texts if texts is not None else store_texts(world.store)
     for q in found.questions:
         _check_question(q, world, leaks, haystack, found)
+        if q.variant is not None and q.variant not in statements:
+            found.errors.append(f"question {q.id}: its variant {q.variant!r} has no statement in [cypher]")
     return found
+
+
+def _check_generated(raw: Mapping[str, Any], world: RelateWorld, found: QuestionCheck) -> dict[str, str]:
+    """The optional provenance keys of a generated file: each typed, and the digest the store's own.
+    Returns the [cypher] table (empty when absent)."""
+    for name in GENERATED_KEYS[:-1]:
+        if name in raw and not (isinstance(raw[name], str) and raw[name].strip()):
+            found.errors.append(f"{name} must be a non-empty string")
+    if isinstance(raw.get("graph_digest"), str) and raw["graph_digest"] != world.digest:
+        found.errors.append(
+            f"the file was generated from the store with graph digest {raw['graph_digest']}; this store's is "
+            f"{world.digest}"
+        )
+    statements = raw.get("cypher", {})
+    if not isinstance(statements, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in statements.items()
+    ):
+        found.errors.append("cypher must be a table of variant names to non-empty Cypher statements")
+        return {}
+    return statements
 
 
 def store_texts(store: Path) -> str:
@@ -975,8 +1008,16 @@ def run_set(
     ]
     progress(f"{len(work)} conversations to run ({world.role}, region {world.region})")
 
+    # Once the API refuses the account (credit, billing, a spend limit, the key) or stays unavailable after
+    # the client's retries, no conversation can succeed: the set stops, conversations in flight end
+    # unrecorded, none starts, and the same command resumes from what is on disk.
+    stopped: list[str] = []
+    gate = threading.Lock()
+
     def one(item: tuple[int, BenchQuestion, str]) -> None:
         run, q, name = item
+        if stopped:
+            return
         try:
             arm = make_relate_arm(name, world, setup)
         except Exception as e:  # the arm would not start; the conversation is recorded as undecided
@@ -989,6 +1030,11 @@ def run_set(
         else:
             try:
                 events = run_conversation(arm, provider, q, run=run)
+            except RunStopped as e:
+                with gate:
+                    stopped.append(str(e))
+                progress(f"r{run} {name} {q.id}: stopped, not recorded: {e}")
+                return
             finally:
                 arm.close()
         _write_atomic(conversation_path(root, run, name, q.id), events)
@@ -996,6 +1042,12 @@ def run_set(
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         list(pool.map(one, work))
+    if stopped:
+        left = sum(1 for run, q, arm in work if not conversation_path(root, run, arm, q.id).exists())
+        raise RunStopped(
+            f"{stopped[0]}. The set stopped with {left} of {len(work)} conversations not run; those that "
+            "finished are saved. Run the same command to resume."
+        )
     meta["finished"] = datetime.now(UTC).replace(microsecond=0).isoformat()
     manifest.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return root
@@ -1165,7 +1217,7 @@ def world_section(meta: Mapping[str, Any], counts: Sequence[RegionCount]) -> lis
         f"**{world.get('role')}**: {len(counts)} conversations, arms {', '.join(arms)}, {len(runs)} "
         f"run{'s' if len(runs) != 1 else ''}. Written from the transcripts by `edgewise bench report-v2`; "
         "the rules are section 6 of `bench/PREREGISTRATION-v2.md`, applied to this world as "
-        "`bench/relate-repo/PREREGISTRATION-DRAFT.md` says.",
+        "`bench/PREREGISTRATION-relate-repo.md` says.",
         "",
         "## 0. The role and its grant",
         "",

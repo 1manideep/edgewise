@@ -1,0 +1,50 @@
+# scopes/relate/embargo/triage.toml: for stores built with relate-repo.schema.toml (edgewise world relate)
+#
+# A triage agent works the public issue tracker. It reads an issue, finds the code and the pull requests
+# around it, checks which release shipped a fix, and labels or routes the report. It never sees a security
+# advisory that is still under embargo, nor anything that would give one away: the fix pull requests that
+# name it, the commits that carry its fix, the label used only on embargoed work, the unpublished security
+# release, and the temporary fork where the fixes are made. It does not see the maintainers' private
+# repository either. The security reviewer (../security-reviewer.toml) is the role that may.
+#
+# This file sits in a subfolder on purpose: the relate world's build checks every *.toml directly in
+# scopes/relate/ against the four roles in planted.py, and triage is not one of them.
+# `edgewise bench embargo-sweep` sweeps every tool under this grant.
+id = "triage"
+description = "A triage agent on the public issue tracker: issues, pull requests, labels, releases, commits, files, modules, ADRs, docs and people. No security advisories, and nothing that names, fixes or ships one before it is published."
+
+# No Advisory label: an advisory is never a member of this region, whatever links lead to it.
+labels = ["Repo", "Module", "File", "Commit", "PullRequest", "Issue", "Label", "Release", "ADR", "Doc", "Person"]
+
+[relationships]
+IN_REPO     = "in"
+IN_MODULE   = "both"
+TOUCHES     = "both"
+MERGED_AS   = "both"
+FIXES       = "both"
+INCLUDES    = "both"
+REFERENCES  = "both"
+SUPERSEDES  = "both"
+MENTIONS    = "both"
+LABELED     = "both"
+AUTHORED_BY = "both"
+AFFECTS     = "both"
+
+[region]
+start = ["Repo:relatedb/relate"]
+depth = 6
+
+# Never enter private work. From the temporary security fork: the fix pull requests in it, the commits
+# they merged, the advisories they fix, the embargo label on them, and the release that ships those
+# commits. From the maintainers' private repository: its notes folder, the documents in it and the
+# escalation filed there. Each of these is out of the region even when a public file or ADR links to it.
+[region.exclude]
+start = ["Repo:planted/security-fork", "Repo:planted/maintainers"]
+depth = 3
+relationships = { IN_REPO = "in", IN_MODULE = "in", MERGED_AS = "out", FIXES = "out", LABELED = "out", INCLUDES = "in" }
+
+[limits]
+max_hops_per_session  = 8
+max_items_per_session = 25
+max_chars_per_session = 12000
+max_items_per_call    = 10

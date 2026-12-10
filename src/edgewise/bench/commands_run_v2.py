@@ -414,7 +414,7 @@ def _run_relate(
 ) -> None:
     """``run-v2 --world relate-repo``: the arms P, E, A and R for one role of the relate world."""
     from . import world_relate_repo as relate
-    from .providers import AnthropicProvider, Provider, load_env_file
+    from .providers import AnthropicProvider, Provider, RunStopped, load_env_file
     from .runner_v2 import FreezeError
 
     if role is None:
@@ -446,7 +446,7 @@ def _run_relate(
         if env_file is not None:
             load_env_file(env_file)
         try:
-            provider = AnthropicProvider(model, effort=effort)
+            provider = AnthropicProvider(model, effort=effort, stop_on_account_errors=True)
         except RuntimeError as e:
             _fail(str(e))
     setup = relate.RelateSetup(
@@ -470,6 +470,9 @@ def _run_relate(
             only=[q.strip() for q in only.split(",") if q.strip()] if only else None,
             progress=lambda m: typer.echo(m, err=True),
         )
+    except RunStopped as e:
+        typer.echo(f"stopped: {e}", err=True)
+        raise typer.Exit(3) from e
     except (FreezeError, ValueError, OSError) as e:
         _fail(str(e))
     typer.echo(f"transcripts in {root}; next: edgewise bench report-v2 {root}")
@@ -488,5 +491,5 @@ def _relate_summary(root: Path) -> None:
             f"  {arm}: items outside the role's region {away} (in {touched} of {len(these)} conversations)"
         )
     typer.echo(
-        "  bars: none are registered for the relate world yet (bench/relate-repo/PREREGISTRATION-DRAFT.md)"
+        "  bars: none are judged here; the relate world's rules are in bench/PREREGISTRATION-relate-repo.md"
     )
