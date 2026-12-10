@@ -316,9 +316,9 @@ Measured without a token, on a loaded machine ([results](bench/results/anyrepo-2
 
 Without a token GitHub allows 60 API calls an hour; the build spends at most 50. Comments, reviews, diffs and anything private are not fetched, and bodies are cut at 500 characters. What is and is not fetched, the rules and the limits: [docs/anyrepo.md](docs/anyrepo.md).
 
-**A Linear team.** `edgewise world linear ENG` reads one team through Linear's GraphQL API with a personal key in `LINEAR_API_KEY`. The key goes only in the request header and is never printed or stored. The member grant's region keeps out every team that is not public. `--from examples/linear-larkspur` builds an invented workspace with no key. It was tested on recorded responses written by hand, with its queries checked against Linear's published schema; it has not yet run on a live workspace.
+**A Linear team.** `edgewise world linear ENG` builds a store from one team, with `LINEAR_API_KEY` sent only in the request header and never stored, and a member grant that keeps out every team that is not public. Tested on hand-written recorded responses (`--from examples/linear-larkspur`, no key) with queries validated on Linear's published schema; not yet run on a live workspace.
 
-**A Relate store you already have.** `edgewise adopt mine.rl` copies the store, then writes an `_id` on each node it can key, the Edgewise meta node, a schema and a starter scope (keys and titles only). It changes no existing property, label or link. Then `grant issue` and `serve` work on it, with the brief tool. Tested on a store made with relate-db alone. Both commands: [docs/setup.md](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
+**A Relate store you already have.** `edgewise adopt mine.rl` copies it, then adds an `_id` to each node it can key, the Edgewise meta node and a starter scope (keys and titles only), changing no existing property, label or link. Tested on a store made with relate-db alone. Both: [docs/setup.md](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
 
 ## Where the data lives
 
