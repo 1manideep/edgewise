@@ -567,6 +567,8 @@ tests/test_relay.py::test_each_demo_link_walks_under_its_own_scope  # 1.0 s
 tests/test_relay.py::test_the_deploy_manifest_matches_the_committed_demo_store  # 0.8 s
 tests/test_relay.py::test_cli_pair_link_list_and_revoke  # 1.4 s
 tests/test_relay_e2e.py  # 11.0 s
+tests/test_rename_agents.py::test_the_tree_that_names_the_agents_after_vendors_is_renamed_with_nothing_flagged  # 22.2 s in the fast tier run
+tests/test_rename_agents.py::test_this_repository_has_nothing_left_to_rename  # 9.4 s in the fast tier run
 tests/test_report_v2.py  # 16.6 s
 tests/test_report_v2_readme.py  # 4.2 s: 8 of its 9 tests are slow, so the whole file is listed and a renamed test in it stays listed
 tests/test_review_attacks.py::test_a1_link_view_never_names_the_private_project  # 0.2 s in the fast tier run
