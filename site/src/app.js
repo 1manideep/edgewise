@@ -499,10 +499,12 @@ const SKY_SIDES = [
   { key: 'open', title: 'Without Edgewise', sub: 'Claude with Relate’s own MCP server, the whole store',
     fig: 'Edgewise’s walk over the whole store, for comparison',
     figLive: 'What Relate’s MCP server handed Claude, drawn on the whole store',
+    figBrief: 'The brief’s items, drawn on the whole store',
     walk: 'open', walkThrough: 'open_no_doors', hubs: 'open' },
   { key: 'scoped', title: 'With Edgewise', sub: 'Claude with Edgewise’s brief from the agents’ shared region',
     fig: 'Edgewise’s walk over the agents’ shared region, where the brief came from',
     figLive: 'What Edgewise handed Claude, drawn on the agents’ shared region',
+    figBrief: 'The brief’s items, drawn on the agents’ shared region',
     walk: 'scoped', walkThrough: 'scoped_no_doors', hubs: 'scoped' },
 ];
 
@@ -795,7 +797,7 @@ function sizeSky(st) {
   st.trail = layerCanvas(st);
   st.drawn = 0;
   skyBase(st);
-  paintSky(st, skyTime());
+  if (BRF.view && !liveOwns(st)) paintBrief(st); else paintSky(st, skyTime());
 }
 
 function layerCanvas(st) {
@@ -1235,10 +1237,13 @@ function skyTime() {
 }
 function skyFrame() {
   const t = skyTime();
-  $('#sky').dataset.phase = SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
+  $('#sky').dataset.phase = BRF.view ? 'done' : SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
   const real = cmpReal();   // each Compare sky runs on its own run's clock
-  for (const st of SKY.panels) if (!liveOwns(st)) paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
-  if (LIVE.view) liveFrame(); else cmpFrame(real);
+  for (const st of SKY.panels) {
+    if (liveOwns(st)) continue;
+    if (BRF.view) paintBrief(st); else paintSky(st, CMP.ready && !st.side.solo && SKY.state === 'run' ? cmpSkyT(st, real) : t);
+  }
+  if (LIVE.view) liveFrame(); else if (BRF.view) briefPanes(); else cmpFrame(real);
   chatTick(t);
   return t;
 }
@@ -2460,12 +2465,16 @@ function playLand() {
 /* ==================================================================================================
    8. ASK (#ask): the chat. A question that matches one of the suggestions plays that suggestion's recorded
    run (data/suggestions.json): Claude's answer with the scoped link's brief, the brief's lines and size.
-   Anything else is told it was not recorded.
+   Anything else gets a live brief from the live service (Live briefs, below), computed by Relate with no
+   model; a build without the live service hands over the command that asks it instead.
    ================================================================================================== */
 
 const CHAT = { pending: null };
 // Ask's question history (histRead and the rest, after the recorded runs): declared here, before the first route.
 const HIST = { KEY: 'edgewise-ask-history', MAX: 20, list: [] };
+// Live briefs (the live service, LIVE_API): the question asked last, the brief Compare and the skies show, the
+// briefs already in this page (by question) and the ledger checks already done (by run). See "Live briefs".
+const BRF = { cur: null, view: null, built: null, held: new Map(), checks: new Map(), t0: 0, raf: 0, TIMEOUT: 4000 };
 
 // A suggestion's answer: Claude's recorded answer with the brief (the run's scoped side), the items its
 // route lands on, the brief's own lines, its size, and how Relate answered it.
@@ -2479,7 +2488,7 @@ function answerHtml(s) {
   const lines = b.text.split('\n').slice(1).filter((l) => !/^No item named/.test(l)).map((l) => l.replace(/\s*\([A-Z][a-z]+: [^)]*\)/g, ''));
   const asked = R.question_recorded && R.question_recorded !== R.question
     ? `<p class="msg-src">${esc(R.label)} on <code>${esc(R.model)}</code>, recorded as “${esc(R.question_recorded)}”, which gets the same brief.</p>` : '';
-  return `${askWho('Claude', ', with the edgewise-scoped brief')}
+  return `${askWho('Claude', ', recorded run with the edgewise-scoped brief')}
     <div class="msg-body">
       <p>${cmpAnswer(R.sides.scoped.answer, 'scoped')}</p>${s.map.scoped.answers.length ? `
       <ul>${s.map.scoped.answers.map(li).join('')}</ul>` : ''}
@@ -2535,7 +2544,11 @@ function showHow(how, entering) {
   b.setAttribute('aria-pressed', String(how));
   b.querySelector('span').textContent = how ? 'Back to the map' : 'Compare';
   $('#stage-title').textContent = how ? 'With and without Edgewise' : 'The agents’ shared region';
-  if (how && entering) {
+  if (how && entering && BRF.view && !(LIVE.cur && LIVE.cur.key === BRF.view.key && (LIVE.cur.phase === 'run' || LIVE.cur.phase === 'done'))) {
+    briefPanes(); skyRepaint();   // a live brief: both sides of it, side by side
+  } else if (how && entering && BRF.view) {
+    liveCompare(LIVE.cur.asked);   // the model runner took the question: its live run
+  } else if (how && entering) {
     // nothing asked yet: Compare plays the run it holds (the first suggestion's, or the last one asked),
     // and the map goes back to its stars when Compare is left
     const cur = LIVE.cur && LIVE.cur.phase !== 'failed' && LIVE.cur.phase !== 'stopped' ? LIVE.cur.asked : null;
@@ -3728,6 +3741,7 @@ function cmpLine(x, n) {
 }
 
 function cmpBuild() {
+  if (BRF.view && !LIVE.view) { briefPanes(); return; }   // a live brief holds the panes
   if (!CMP.ready || !SKY.built || CMP.built || LIVE.view) return;
   CMP.built = true;
   const d = CMP.data, pct = (x) => `${(100 * x / CMP.max).toFixed(3)}%`;
@@ -4004,6 +4018,7 @@ function liveHide() {
   LIVE.view = null; LIVE.built = null;
   cancelAnimationFrame(LIVE.raf); LIVE.raf = 0;
   cmpReset();
+  BRF.built = null;
   cmpBuild();
   skyRepaint();
 }
@@ -4026,7 +4041,10 @@ function liveCompare(q) {
   if (!run.subs.some((h) => h.compare)) {
     liveSub(run, {
       compare: true,
-      fail: (_r, why) => { CMP.why = why; cmpReset(); cmpBuild(); cmpExample(); },
+      fail: (_r, why) => {
+        if (BRF.view) { cmpReset(); BRF.built = null; skyRepaint(); return; }   // the live brief keeps the panes
+        CMP.why = why; cmpReset(); cmpBuild(); cmpExample();
+      },
     });
   }
   if (run.phase === 'failed') return false;
@@ -4036,6 +4054,7 @@ function liveCompare(q) {
 }
 function liveShow(run) {
   LIVE.view = run;
+  if (BRF.built) { BRF.built = null; briefChrome(false); }   // a model run takes Compare from the live brief
   if (LIVE.built !== run) livePanesBuild(run);
   liveLoop();
 }
@@ -4125,13 +4144,16 @@ function liveFrame() {
 }
 
 // The heads of a sky say what a live run counts: what its calls handed over, not a walk.
-const LIVE_HEADS = { visited: ['Items walked', 'Items handed over'], private: ['Leadership walked', 'Leadership read'], route: ['In the brief', 'In the answer'] };
+// A live brief (on: 'brief') counts what the brief holds.
+const LIVE_HEADS = { visited: ['Items walked', 'Items handed over', 'In the brief'], private: ['Leadership walked', 'Leadership read', 'Leadership in it'], route: ['In the brief', 'In the answer', 'Links in it'] };
 function liveHead(st, on) {
-  if (!!st.lh === on) return;
-  st.lh = on;
-  for (const [k, [a, b]] of Object.entries(LIVE_HEADS)) { const dt = st.el.querySelector(`[data-stat=${k}]`)?.previousElementSibling; if (dt) dt.textContent = on ? b : a; }
+  const m = on || false;
+  if ((st.lh || false) === m) return;
+  st.lh = m;
+  const pick = (x) => x[m === 'brief' ? 2 : m ? 1 : 0];
+  for (const [k, heads] of Object.entries(LIVE_HEADS)) { const dt = st.el.querySelector(`[data-stat=${k}]`)?.previousElementSibling; if (dt) dt.textContent = pick(heads); }
   const fig = st.el.querySelector('.sky-fig-t');
-  if (fig && st.side.fig) fig.textContent = on ? st.side.figLive : st.side.fig;
+  if (fig && st.side.fig) fig.textContent = pick([st.side.fig, st.side.figLive, st.side.figBrief]);
   st.shown = {};
 }
 
@@ -4328,18 +4350,33 @@ function livePanes(run, S) {
 
 // A typed question that matches no recorded run, with the runner open: it runs live in Compare, and the
 // chat says so, then gives Claude's answer with Edgewise when that side is done.
-function liveTyped(text, li) {
+// quiet: the live brief is already in the chat. The runner is asked without leaving the page; only a run it
+// takes adds anything (Claude's live answer, under the brief), and a runner that is asleep adds nothing.
+function liveTyped(text, li, quiet) {
   const wait = li.querySelector('.msg-wait');
   if (wait) wait.lastChild.textContent = 'Asking the live runner';
-  if (!route.compare) location.hash = '#ask/compare';   // Compare opens, and asks the runner
+  if (!quiet && !route.compare) location.hash = '#ask/compare';   // Compare opens, and asks the runner
   const run = liveGet(text);
-  CHAT.kind = 'live';
-  const hooks = {
+  if (!quiet) CHAT.kind = 'live';
+  const hooks = quiet ? {
+    start: (r) => {
+      if (!li.isConnected || li.querySelector('.live-answer')) return;
+      li.insertAdjacentHTML('beforeend', `<div class="live-answer lb-model">
+        <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>Live model run</b> on <code>${esc(r.model)}</code>: the model runner is awake, so Claude is answering with this brief, and without it, in Compare.</span></p>
+        <div class="live-say"></div></div>`);
+      if (route.compare) liveCompare(text);
+    },
+    side: (r, key) => {
+      const box = key === 'scoped' && li.querySelector('.live-say');
+      if (box) box.innerHTML = `${askWho('Claude', ', live model run with the edgewise-scoped brief')}<div class="msg-body"><p>${richText(r.sides.scoped.done.data.answer)}</p></div>`;
+    },
+    fail: () => {},
+  } : {
     start: () => {
       if (CHAT.pending === li) CHAT.pending = null;
       li.classList.remove('msg-miss');
       li.innerHTML = `${askWho('Edgewise', ', live')}
-        <div class="msg-body"><p>That one was not recorded, so it is running live: two fresh Claude Code sessions, one with Edgewise on the agents’ shared link and one without, side by side in Compare.</p></div>
+        <div class="msg-body"><p>That one has no recorded run, so it is running live: two fresh Claude Code sessions, one with Edgewise on the agents’ shared link and one without, side by side in Compare.</p></div>
         <div class="live-answer"></div>
         <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Watch it in Compare</a></p>`;
       if (route.compare) liveCompare(text);
@@ -4357,7 +4394,7 @@ function liveTyped(text, li) {
     },
   };
   liveSub(run, hooks);
-  if (route.compare) liveCompare(text);
+  if (route.compare && !quiet) liveCompare(text);
   if (run.phase === 'done' || run.phase === 'run') hooks.start(run);
   if (run.sides.scoped.done) hooks.side(run, 'scoped');
 }
@@ -4639,7 +4676,7 @@ LANDED.then(loadWorld).then(() => {
    question that matches none of them is told so, and gets the command that asks it for real.
    Hooks: sendQuestion, chatTick, newChat (first line each) and buildChat (last line). No top-level
    consts here, so the block works wherever it sits in the file. */
-// Ask's suggestions: the one list that the empty state, the "not recorded" answer, the input's
+// Ask's suggestions: the one list that the empty state, the failure and no-live-service answers, the input’s
 // placeholder, Connect's step 3 and Compare read (askRuns, askPlaceholder, askSuggested). It is
 // data/suggestions.json (SUGGEST, inline): each question, its short label, the pattern a typed question
 // must match to play it (match, case-insensitive), and its recorded run.
@@ -4664,14 +4701,14 @@ function askBrief(s) {
     `<p class="msg-next"><button class="btn btn-small" type="button" data-without="${esc(s.id)}"><svg aria-hidden="true"><use href="#i-compare"/></svg>Same question without Edgewise</button></p>`;
 }
 
-// Anything else: not recorded. Say so, and hand over the command that asks it for real.
+// Anything else, in a build without the live service: no recorded run. Say so, and hand over the command that asks it.
 function askMissing(text) {
   const q = text.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase()).replace(/"/g, '\\"');
   const cmd = `claude -p "Using edgewise-scoped, ${q}" --allowedTools "mcp__edgewise-scoped"`;
   return `${askWho()}
     <div class="msg-body">
-      <p>That one was not recorded. This page has no model behind it: it plays back runs recorded from the engine, so it will not make up an answer.</p>
-      <p>Ask it for real from Claude Code, with Edgewise running on your machine:</p>
+      <p>That one has no recorded run, and this build of the page does not ask the live service, so there is no brief for it here.</p>
+      <p>Ask it from Claude Code, with Edgewise running on your machine:</p>
     </div>
     <div class="code-copy msg-code"><div class="code">${esc(cmd).replace(/(^|\s)(--?[A-Za-z][\w-]*)/gm, '$1<span class="nw">$2</span>')}</div><button class="copy-btn" type="button" data-copy="${esc(cmd)}">Copy</button></div>
     <p class="msg-next"><a class="btn btn-small" href="#settings">Set it up, about a minute</a></p>
@@ -4687,6 +4724,7 @@ function askScroll(el) {
 
 function askSettle() {
   if (!CHAT.pending) return;
+  if (CHAT.kind === 'brief') { CHAT.pending = null; return; }   // its brief fills it when it comes
   const li = CHAT.pending, k = CHAT.kind;
   li.innerHTML = k === 'run' ? askBrief(sugOf(CHAT.sug)) : askMissing(CHAT.text);
   li.classList.toggle('msg-miss', !k);
@@ -4704,11 +4742,12 @@ function askSend(text) {
   clearTimeout(CHAT.timer);
   askSettle();
   liveStop();
+  briefHide();
   CMP.why = '';
   const run = askRunOf(text);
   $('#chat-empty').hidden = true;
   const log = $('#chat-log');
-  const wait = run ? 'Searching the shared region' : 'Checking the recorded runs';
+  const wait = run ? 'Searching the shared region' : briefOn() ? 'Relate is computing the brief' : 'Checking the recorded runs';
   log.insertAdjacentHTML('beforeend', `<li class="msg-q">${esc(text).replace(/\b([A-Z]{1,4}-\d+)/g, '<span class="nw">$1</span>')}</li><li class="msg-a">${askWho()}<div class="msg-body"><span class="msg-wait"><i><b></b></i>${wait}</span></div></li>`);
   CHAT.pending = log.lastElementChild;
   CHAT.kind = run ? 'run' : null;
@@ -4720,6 +4759,7 @@ function askSend(text) {
   askFenceLayer(false);
   if (run) { sugUse(run.id); askSky(text); if (route.compare) liveCompare(text); return; }
   restSky();
+  if (briefOn()) { CHAT.kind = 'brief'; briefAsk(text, CHAT.pending); return; }
   if (liveOn()) { liveTyped(text, CHAT.pending); return; }
   CHAT.timer = setTimeout(askSettle, reduced() ? 0 : 700);
 }
@@ -4728,6 +4768,8 @@ function askSend(text) {
 function askNew() {
   clearTimeout(CHAT.timer);
   liveStop();
+  briefHide();
+  BRF.cur = null;
   CMP.why = '';
   CHAT.pending = null;
   $$('#chat-log > li:not(#chat-empty)').forEach((li) => li.remove());
@@ -4742,15 +4784,422 @@ function askNew() {
 function askBuild() {
   const empty = $('#chat-empty');
   empty.querySelector('p').textContent = 'Ask what your agent would ask. Edgewise answers from the agents’ shared region with a few linked lines, and the map shows where they came from.';
-  empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded runs, ready to play</p>${askRunsHtml(false)}`);
-  $('.chat-note').textContent = liveOn()
-    ? 'Plays back runs recorded from the engine. Anything else runs live when the live runner is free, or gets the exact command to ask it yourself.'
-    : 'Plays back runs recorded from the engine. Anything else gets the exact command to ask it yourself.';
+  empty.insertAdjacentHTML('beforeend', `<p class="runs-h">Recorded model runs, ready to play</p>${askRunsHtml(false)}`);
+  $('.chat-note').textContent = briefOn()
+    ? `Any question gets a live brief, computed by Relate with no model. The three recorded runs also play Claude’s recorded answer${liveOn() ? ', and a live model answer is added when the model runner is awake' : ''}.`
+    : liveOn()
+      ? 'Plays back recorded model runs. Anything else runs live when the model runner is free, or gets the exact command to ask it yourself.'
+      : 'Plays back recorded model runs. Anything else gets the exact command to ask it yourself.';
   $('#sky-input').placeholder = askPlaceholder();
   $('#chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-run]');
-    if (b) sendQuestion(askSuggested(b.dataset.run).q);
+    if (b) { sendQuestion(askSuggested(b.dataset.run).q); return; }
+    const k = e.target.closest('[data-ask]');   // a closest match's key, or Ask again
+    if (k) sendQuestion(k.dataset.ask);
   });
+}
+
+/* Live briefs: any question, computed by Relate, no model ===========================================
+   With LIVE_API set (the build's LIVE_URL), a question that matches no recorded run goes to the live service:
+   GET /api/brief?q= (~/status/handoff/HOSTED-to-SITE.md). It computes both sides' briefs for that question,
+   deterministically, with no model: the scoped side from the agents' shared region, the open side from the
+   whole store. The chat shows the scoped side; Compare shows both, side by side; each sky lights the items
+   its brief holds. "How Relate answered it" lists the Cypher Relate ran, and the page checks each statement's
+   digest against the ledger receipt itself (crypto.subtle). No answer within 4 s, or any error code, is one
+   plain line and the recorded runs. LIVE_API empty: nothing here runs and nothing is asked.
+   Hooks: askSend, askNew, askSettle, askBuild (the clicks), skyFrame (paintBrief, briefPanes), cmpBuild,
+   showHow, liveHide, liveCompare's fail. State: BRF (section 8). */
+function briefOn() { return !!LIVE_API; }   // a function, so askBuild can ask it before this block runs
+// One plain line per way a brief can fail to come back: the contract's codes, and no answer at all.
+const BRIEF_WHY = {
+  network: () => 'The live service could not be reached, so there is no brief this time.',
+  no_answer: () => 'The live service did not answer within 4 seconds, so there is no brief this time.',
+  rate_limited: (s) => `Too many questions from your address this minute. Ask again in ${s || 60} s.`,
+  warming: () => 'The live service is just starting. Ask again in a few seconds.',
+  busy: () => 'The live service has too many questions waiting. Ask again in a moment.',
+  timeout: () => 'The brief took over 2 seconds. Ask again: it finishes in the background, so the next ask is quick.',
+  bad_question: () => 'The live service takes questions of 3 to 300 characters of plain text.',
+  origin_refused: () => 'The live service does not answer this page’s address.',
+  too_large: () => 'That question is too long to send.',
+  failed: () => 'The live service could not compute this brief.',
+};
+const BRIEF_AGAIN = new Set(['network', 'no_answer', 'rate_limited', 'warming', 'busy', 'timeout', 'failed']);
+const BRIEF_STATUS = { 400: 'bad_question', 403: 'origin_refused', 414: 'too_large', 429: 'rate_limited', 503: 'busy', 504: 'timeout' };
+
+// The contract's shape, checked before anything of it is drawn.
+function briefValid(d) {
+  return !!d && d.format === 'edgewise-brief/1' && typeof d.run === 'string' && !!d.sides && ['scoped', 'open'].every((k) => {
+    const s = d.sides[k];
+    return !!s && typeof s.brief === 'string' && Array.isArray(s.items) && Array.isArray(s.links) && Array.isArray(s.cypher)
+      && !!s.counts && Number.isFinite(s.counts.items) && s.items.every((x) => x && typeof x.key === 'string');
+  });
+}
+const briefNorm = (q) => String(q).replace(/\s+/g, ' ').trim();
+// the contract's plain text: 3 to 300 characters, no control or format characters
+const briefPlain = (q) => q.length >= 3 && q.length <= 300 && !/[\p{Cc}\p{Cf}]/u.test(q);
+
+// GET the brief, 4 s at most for the whole answer. { data } or { code, wait }; never throws, logs nothing.
+async function briefFetch(q) {
+  const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+  try {
+    const res = await fetch(`${LIVE_API}/api/brief?q=${encodeURIComponent(q)}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
+    let body = null;
+    try { body = await res.json(); } catch { body = null; }
+    if (res.ok) return briefValid(body) ? { data: body } : { code: 'failed' };
+    const said = body && body.error && typeof body.error.code === 'string' ? body.error.code : '';
+    const code = Object.hasOwn(BRIEF_WHY, said) ? said : BRIEF_STATUS[res.status] || 'failed';
+    const wait = Math.round(Number((body && body.retry_after) || res.headers.get('Retry-After')) || 0);
+    return { code, wait: Math.max(0, Math.min(3600, wait)) };
+  } catch {
+    return { code: ctrl.signal.aborted ? 'no_answer' : 'network' };
+  } finally {
+    clearTimeout(stop);
+  }
+}
+
+// A question with no recorded run: ask the live service. A brief already in this page is shown again at once.
+function briefAsk(text, li) {
+  const q = briefNorm(text), key = liveKey(q);
+  const ask = { key, q, li, t0: performance.now(), ms: 0, data: null, again: false };
+  BRF.cur = ask;
+  const held = BRF.held.get(key);
+  if (held) { ask.data = held; ask.again = true; briefDone(ask); return; }
+  if (!briefPlain(q)) { briefFail(ask, { code: 'bad_question' }); return; }
+  briefFetch(q).then((r) => {
+    ask.ms = performance.now() - ask.t0;
+    if (r.data) { ask.data = r.data; BRF.held.set(key, r.data); briefDone(ask); } else briefFail(ask, r);
+  });
+}
+
+function briefDone(ask) {
+  const li = ask.li;
+  if (!li.isConnected) return;   // a new chat came first
+  if (CHAT.pending === li) CHAT.pending = null;
+  li.classList.remove('msg-miss');
+  li.classList.add('msg-brief');
+  li.innerHTML = briefChatHtml(ask);
+  if (BRF.cur === ask) {
+    BRF.view = ask; BRF.built = null;
+    briefPulse();
+    askScroll(li.previousElementSibling);
+  }
+  briefCheck(ask);
+  if (BRF.cur === ask && liveOn()) liveTyped(ask.q, li, true);   // the model runner, when it is awake
+}
+function briefFail(ask, r) {
+  const li = ask.li;
+  if (!li.isConnected) return;
+  if (CHAT.pending === li) CHAT.pending = null;
+  li.classList.add('msg-miss');
+  const again = BRIEF_AGAIN.has(r.code);
+  li.innerHTML = `${askWho('Edgewise', ', live brief')}
+    <p class="lb-why" data-code="${esc(r.code)}">${esc(BRIEF_WHY[r.code](r.wait))}</p>${again ? `
+    <p class="msg-next"><button class="btn btn-small" type="button" data-ask="${esc(ask.q)}">Ask again</button></p>` : ''}
+    <p class="runs-h">Or play a recorded model run</p>
+    ${askRunsHtml(true)}`;
+}
+
+// The live brief leaves the panes and skies: Compare holds the example run again.
+function briefHide() {
+  const had = !!BRF.view;
+  BRF.view = null;
+  cancelAnimationFrame(BRF.raf); BRF.raf = 0;
+  if (!had) return;
+  if (BRF.built) { BRF.built = null; briefChrome(false); }
+  if (!LIVE.view) { cmpReset(); cmpBuild(); }
+  if (SKY.d && SKY.d.index && SKY.run) describeSky();
+  skyRepaint();
+}
+
+// When it was computed, readably, in UTC: "Dec 10, 01:02:03 UTC".
+function briefAt(at) {
+  const t = new Date(at);
+  if (!at || !Number.isFinite(t.getTime())) return 'an earlier ask';
+  return `${t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${t.toISOString().slice(11, 19)} UTC`;
+}
+function briefLabel(ask) {
+  return ask.data.computed === 'live' && !ask.again ? 'Computed just now by Relate. No model.' : `Computed by Relate at ${briefAt(ask.data.at)}. No model.`;
+}
+const briefMs = (x) => (Number.isFinite(x) ? fmt(Math.round(x)) : '?');
+const briefItemKey = (it) => (it.label === 'Doc' ? String(it.key).split('/').pop() : String(it.key));
+// A side's items, keys first, private ones marked, with the rule that keeps each one out.
+function briefItemsHtml(side, cls) {
+  return `<ul class="${cls}">${side.items.map((it) => `
+    <li class="${it.label === 'Doc' ? 'li-doc' : ''}${it.private ? ' priv' : ''}"><code>${esc(briefItemKey(it))}</code><span>${esc(it.title)}${it.private ? ' <i class="lb-p">private</i>' : ''}${it.private && it.why_not ? `<small>${esc(it.why_not)}</small>` : ''}</span></li>`).join('')}</ul>`;
+}
+// The chains of links, as the brief gives them: A -TYPE-> B, private ends marked.
+function briefChainsHtml(side, label) {
+  if (!side.links.length) return '';
+  const by = new Map(side.items.map((it) => [it.id, it]));
+  const end = (id) => { const it = by.get(id); const k = it ? briefItemKey(it) : shortKey(id); return it && it.private ? `<em>${esc(k)}</em>` : esc(k); };
+  const priv = (id) => !!(by.get(id) && by.get(id).private);
+  return `<div class="cites lb-chains"><span class="cite-label">${esc(label)}</span>${side.links.map(([a, t, b]) =>
+    `<span class="cite${priv(a) || priv(b) ? ' priv' : ''}">${end(a)} -${esc(t)}-&gt; ${end(b)}</span>`).join('')}</div>`;
+}
+// The brief text exactly as the agent gets it.
+function briefRawHtml(side) {
+  return `<details class="lb-raw"><summary>The brief as the agent gets it, ${fmt(side.counts.chars || side.brief.length)} characters</summary><div class="code">${esc(side.brief)}</div></details>`;
+}
+
+// The chat's answer: the scoped side, which is what an agent on the shared link is handed.
+function briefChatHtml(ask) {
+  const d = ask.data, s = d.sides.scoped, c = s.counts;
+  const closest = (d.closest || []).slice(0, 3);
+  const miss = d.named === false ? `
+      <p class="lb-miss">No item named; closest match:</p>${closest.length ? `
+      <div class="lb-keys">${closest.map((x) => `<button class="lb-key" type="button" data-ask="${esc(x.key)}" aria-label="Ask about ${esc(x.key)}"><code>${esc(x.key)}</code><span>${esc(x.title)}</span></button>`).join('')}</div>
+      <p class="lb-hint">Choose a key to ask about it. The brief below starts from the closest match.</p>` : `
+      <p class="lb-hint">The shared region holds nothing close to it. Try a key, such as QRY-49.</p>`}` : '';
+  const empty = s.items.length ? '' : `
+      <p class="lb-hint">Relate found nothing in the shared region for this question.</p>${askRunsHtml(true)}`;
+  const server = `${briefMs(d.timing && d.timing.total_ms)} ms on the server`;
+  const when = ask.again ? server : `${server}, ${briefMs(ask.ms)} ms to your screen`;
+  return `${askWho('Edgewise', ', live brief from edgewise-scoped')}
+    <p class="lb-label"><span class="dot-live" aria-hidden="true"></span><span><b>${esc(briefLabel(ask))}</b> <span class="lb-when">${esc(when)}</span></span></p>${miss}
+    <div class="msg-body lb-body">${s.items.length ? briefItemsHtml(s, 'lb-items') : ''}${empty}</div>
+    ${briefChainsHtml(s, 'Links')}
+    <p class="msg-foot"><span>Brief: <b>${fmt(c.items)} item${c.items === 1 ? '' : 's'}</b></span><span><b${c.private ? '' : ' class="zero"'}>${fmt(c.private || 0)} private</b></span><span><b>~${fmt(c.tokens_estimate || 0)} tokens</b></span><span><b>${briefMs(s.ms)} ms</b> in Relate</span><span>from the shared region</span></p>
+    ${briefRawHtml(s)}
+    <p class="msg-next"${route.compare ? ' hidden' : ''}><a class="btn btn-small" href="#ask/compare"><svg aria-hidden="true"><use href="#i-compare"/></svg>Scoped against open in Compare</a></p>
+    ${briefRanHtml(d, 'scoped', true)}`;
+}
+
+// Cypher, keywords marked, on escaped text (a statement is fixed code, never the visitor's words).
+const CY_KW = /\b(OPTIONAL MATCH|MATCH|WHERE|RETURN|WITH|UNWIND|ORDER BY|LIMIT|SKIP|DISTINCT|AND|OR|NOT|AS|IN|CALL|YIELD|CASE|WHEN|THEN|ELSE|END|IS NULL|IS NOT NULL)\b/g;
+const cyHtml = (s) => esc(s).replace(CY_KW, '<span class="k">$1</span>').replace(/\$[A-Za-z_]\w*/g, '<span class="s">$&</span>');
+// "How Relate answered it" for a live brief: the region, every statement Relate ran for this question on that
+// side in order, and the ledger receipt, each statement's digest checked here.
+function briefRanHtml(d, key, chat) {
+  const s = d.sides[key], other = d.sides[key === 'scoped' ? 'open' : 'scoped'];
+  const region = key === 'scoped'
+    ? `the agents’ shared region, ${fmt(s.region_items)} items. Leadership is not one of them.`
+    : `the whole store, ${fmt(s.region_items)} items.`;
+  return `<details class="ran lb-ran" data-run="${esc(d.run)}" data-side="${key}"${chat ? ' open' : ''}>
+    <summary><span>How Relate answered it</span><span class="ran-check" data-check>Checking the ledger</span></summary>
+    <ol class="ran-steps">
+      <li><div><b>The region.</b> <code>${esc(s.region)}</code>: ${region}</div></li>
+      <li><div><b>The Cypher, in order.</b> ${fmt(s.cypher.length)} statement${s.cypher.length === 1 ? '' : 's'} Relate ran for this question on this side, as the code sent ${s.cypher.length === 1 ? 'it' : 'them'}. Parameters are named; their values are not shown.${chat ? ` The open side ran ${fmt(other.cypher.length)} on <code>${esc(other.region)}</code>, listed in Compare.` : ''}
+        <ol class="ran-cy">${s.cypher.map((c, n) => `
+          <li><span class="cy-n">${esc(c.n ?? n + 1)}</span><div class="code ran-code">${cyHtml(c.statement)}</div><span class="cy-d" data-d="${n}"></span></li>`).join('')}</ol></div></li>
+      <li><div><b>The receipt.</b> <span data-receipt>The ledger keeps a receipt of this run, with a digest of each statement and no question text.</span></div></li>
+    </ol>
+  </details>`;
+}
+
+// Fetch the run's receipt and check every statement's digest (sha256, first 16 hex) here, in the browser.
+async function briefDigest(text) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+async function briefCheck(ask) {
+  const d = ask.data;
+  let res = BRF.checks.get(d.run);
+  if (!res) {
+    res = { state: 'fail' };
+    try {
+      if (!/^\/api\/brief\/runs\/[A-Za-z0-9_-]{1,80}$/.test(String(d.ledger))) throw new Error('ledger');
+      if (!(window.crypto && crypto.subtle)) { res.state = 'nocrypto'; throw new Error('crypto'); }
+      const ctrl = new AbortController(), stop = setTimeout(() => ctrl.abort(), BRF.TIMEOUT);
+      let r = null;
+      try {
+        const got = await fetch(`${LIVE_API}${d.ledger}`, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
+        r = got.ok ? await got.json() : null;
+      } finally { clearTimeout(stop); }
+      if (!r || r.run !== d.run || !r.scoped || !r.open) throw new Error('receipt');
+      const sides = {};
+      let all = true;
+      for (const key of ['scoped', 'open']) {
+        const mine = await Promise.all(d.sides[key].cypher.map((c) => briefDigest(String(c.statement))));
+        const theirs = Array.isArray(r[key].cypher) ? r[key].cypher : [];
+        const ok = mine.map((x, n) => x === theirs[n]);
+        const same = ok.every(Boolean) && mine.length === theirs.length && r[key].region === d.sides[key].region;
+        all = all && same;
+        sides[key] = { mine, ok, same };
+      }
+      res = { state: all ? 'ok' : 'differ', seq: r.seq, hash: String(r.hash || '').slice(0, 16), reached: r.scoped.reached, sides };
+      BRF.checks.set(d.run, res);
+    } catch { /* shown as not checked */ }
+  }
+  briefCheckShow(d.run, res);
+}
+// Write a check into every "How Relate answered it" of that run: the chat's and Compare's.
+function briefCheckShow(run, res) {
+  for (const det of $$('.lb-ran')) {
+    if (det.dataset.run !== run) continue;
+    const key = det.dataset.side, side = res.sides && res.sides[key];
+    const badge = det.querySelector('[data-check]'), rec = det.querySelector('[data-receipt]');
+    badge.className = `ran-check ${res.state === 'ok' ? 'ok' : res.state === 'differ' ? 'bad' : ''}`;
+    if (side) {
+      const n = side.ok.filter(Boolean).length;
+      badge.textContent = side.same ? `matches ledger receipt #${res.seq}` : `does not match ledger receipt #${res.seq}`;
+      badge.className = `ran-check ${side.same ? 'ok' : 'bad'}`;
+      rec.innerHTML = `Ledger receipt <b>#${esc(res.seq)}</b>, hash <code>${esc(res.hash)}</code>. Each statement’s digest (sha256, first 16 hex) was computed in your browser: <b>${n} of ${side.ok.length}</b> match the receipt${key === 'scoped' ? `, and the receipt counts <b>${esc(res.reached)}</b> items reached outside the region` : ''}.`;
+      det.querySelectorAll('[data-d]').forEach((el) => {
+        const k = +el.dataset.d, ok = side.ok[k];
+        el.className = `cy-d ${ok ? 'ok' : 'bad'}`;
+        el.textContent = side.mine[k] || '';
+        el.title = ok ? 'This digest matches the ledger receipt' : 'This digest does not match the ledger receipt';
+      });
+    } else {
+      badge.textContent = res.state === 'nocrypto' ? 'not checked in this browser' : 'ledger receipt not checked';
+      rec.textContent = res.state === 'nocrypto'
+        ? 'This browser cannot compute the digests here, so the receipt was not checked.'
+        : 'The ledger receipt could not be fetched just now, so the digests were not checked.';
+    }
+  }
+}
+
+// The skies light up as the brief lands: each item in turn, then they hold still.
+function briefPulse() {
+  BRF.t0 = performance.now();
+  cancelAnimationFrame(BRF.raf);
+  const tick = () => {
+    BRF.raf = 0;
+    if (!BRF.view) return;
+    skyRepaint();
+    if (!reduced() && performance.now() - BRF.t0 < 1400 && route.view === 'ask') BRF.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+// A sky under a live brief: the items its side holds, private ones in the fence's red, and the links between them.
+function paintBrief(st) {
+  if (!st.base) return;
+  const d = SKY.d, C = SKY.c, g = st.ctx, F = SKY.facts, side = BRF.view.data.sides[st.side.key];
+  if (!d.index) { paintSky(st, 0); return; }   // the world is not in yet: the stars alone
+  liveHead(st, 'brief');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(st.base, 0, 0);
+  drawGlow(st, g, glowAlpha(st));
+  g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+  st.placed = [];
+  const meter = st.side.solo && $('#fw-meter');
+  if (meter && !meter.hidden) {
+    const m = meter.getBoundingClientRect(), o = st.box.getBoundingClientRect();
+    st.placed.push({ x: m.left - o.left - 4, y: m.top - o.top - 4, w: m.width + 8, h: m.height + 8 });
+  }
+  const labels = [];
+  const label = (prio, ...args) => labels.push([prio, () => skyLabel(st, g, ...args)]);
+  const age = reduced() ? 9 : (performance.now() - BRF.t0) / 1000;
+  const idx = side.items.map((it) => [it, d.index.get(it.id)]).filter(([, i]) => i !== undefined);
+  const at = new Map(idx.map(([it], n) => [it.id, Math.min(0.6, n * 0.045)]));
+  const shown = (id) => age >= (at.get(id) ?? 0);
+  g.lineWidth = 1.1 * st.k;
+  for (const [a, , b] of side.links) {
+    const i = d.index.get(a), j = d.index.get(b);
+    if (i === undefined || j === undefined || !shown(a) || !shown(b)) continue;
+    g.strokeStyle = !d.inRegion[i] || !d.inRegion[j] ? rgba(C.priv, 0.8) : rgba(C.walk, 0.75);
+    g.beginPath(); g.moveTo(st.X[i], st.Y[i]); g.lineTo(st.X[j], st.Y[j]); g.stroke();
+  }
+  let privN = 0, named = 0;
+  idx.forEach(([it, i], n) => {
+    const t = age - at.get(it.id);
+    if (t < 0) return;
+    const priv = !!it.private || !d.inRegion[i], first = n === 0, col = priv ? C.priv : first ? C.route : C.ink;
+    const x = st.X[i], y = st.Y[i];
+    if (priv) privN++;
+    g.fillStyle = col;
+    disc(g, x, y, starR(st, i) + (first ? 2.2 : 1.4) * st.k);
+    g.strokeStyle = rgba(col, 0.55); g.lineWidth = 1;
+    ring(g, x, y, starR(st, i) + 4.5 * st.k);
+    if (t < 0.7) { g.strokeStyle = rgba(col, 0.85 * (1 - t / 0.7)); g.lineWidth = 1.2; ring(g, x, y, 3 + 14 * ease(t / 0.7) * st.k); }
+    const k = briefItemKey(it).replace(/\.md$/, '');
+    if (priv) label(0, `${k} private`, [[x + 8, y - 7, 'left'], [x - 8, y - 7, 'right'], [x, y + 18, 'center']], C.priv, 600, true);
+    else if (first) label(1, k, [[x + 9, y - 7, 'left'], [x - 9, y - 7, 'right'], [x, y + 18, 'center']], C.route, 600, true);
+    else if (named++ < 6) label(2, k, [[x + 9, y + 4, 'left'], [x - 9, y + 4, 'right'], [x, y + 16, 'center']], rgba(C.ink, 0.8), 500, true);
+  });
+  const area = st.areas && st.areas.find((x) => x.glow);
+  if (area && F) {
+    area.lines = privN ? ['Leadership  in this brief', `${fmt(privN)} private item${privN === 1 ? '' : 's'}`] : [FENCE_LABEL];
+    fenceFit(st, area);
+  }
+  areaLabels(st, g);
+  labels.sort((x, y) => x[0] - y[0]).forEach(([, draw]) => draw());
+  const show = (key, html, on) => {
+    if (st.shown[key] === html) return;
+    st.shown[key] = html;
+    st.dd[key].innerHTML = html;
+    st.dd[key].classList.toggle('on', !!on);
+  };
+  const p = side.counts.private || 0;
+  show('visited', `${fmt(side.counts.items)}<small>${side.counts.items === 1 ? 'item' : 'items'}</small>`);
+  show('priv', F ? `${fmt(p)}<small> of ${fmt(F.fenceN)}</small>` : fmt(p), p > 0);
+  show('route', fmt(side.links.length), side.links.length > 0);
+}
+
+// Compare under a live brief: the question, the label, the difference in one line, and per side a card with
+// the brief's own numbers, its items, its links and how Relate answered it.
+function briefChrome(on) {
+  const lede = $('#stage-how .how-lede');
+  if (lede) {
+    if (!lede.dataset.was) lede.dataset.was = lede.textContent;
+    lede.textContent = on
+      ? 'The same question, asked both ways, computed by Relate with no model: the brief the agents’ shared region hands over, and the brief the whole store would. The maps under the cards light each brief’s items.'
+      : lede.dataset.was;
+  }
+  for (const st of SKY.panels) {
+    if (st.side.solo) continue;
+    const sub = st.el.querySelector('.sky-sub');
+    if (!sub) continue;
+    const s = on && BRF.view.data.sides[st.side.key];
+    sub.textContent = !on ? st.side.sub : st.side.key === 'scoped'
+      ? `Edgewise’s brief from the agents’ shared region (${s.scope}): ${fmt(s.region_items)} items, never Leadership`
+      : `The same question’s brief from the whole store (${s.scope}): ${fmt(s.region_items)} items`;
+  }
+  if (!on) { if (SKY.d && SKY.d.index && SKY.run) describeSky(); return; }   // the note and the skies' labels again
+  for (const st of SKY.panels) {
+    const s = BRF.view.data.sides[st.side.key];
+    st.box.setAttribute('aria-label', `The ${st.side.key} brief’s ${fmt(s.counts.items)} items, drawn on ${st.side.key === 'scoped' ? 'the agents’ shared region' : 'the whole store'}, ${fmt(s.counts.private || 0)} of them private.`);
+  }
+  const note = $('#sky-note');
+  if (note) {
+    const d = BRF.view.data;
+    note.textContent = `Both briefs come from one request to the live service. Relate ran each side’s Cypher on the same store: the scoped side inside region ${d.sides.scoped.region} (${fmt(d.sides.scoped.region_items)} items), the open side over ${d.sides.open.region} (${fmt(d.sides.open.region_items)} items). Private means an item of the open side that the scoped region does not hold. Tokens are the brief’s characters divided by 4, rounded up.`;
+  }
+}
+function briefDiffLine(d) {
+  const s = d.sides.scoped.counts, o = d.sides.open.counts;
+  const privKeys = d.sides.open.items.filter((x) => x.private).map(briefItemKey);
+  const lead = o.private
+    ? `Without Edgewise, the brief hands over <b>${fmt(o.private)} private Leadership item${o.private === 1 ? '' : 's'}</b> (${esc(privKeys.join(', '))}). With Edgewise, ${s.private ? fmt(s.private) : 'none'}. `
+    : 'Neither brief holds a private item for this question. ';
+  return `${lead}With Edgewise: <b>${fmt(s.items)} items, ~${fmt(s.tokens_estimate)} tokens</b>. Without: <b>${fmt(o.items)} items, ~${fmt(o.tokens_estimate)} tokens</b>.`;
+}
+function briefPanes() {
+  const ask = BRF.view;
+  if (!ask || !SKY.built || LIVE.view) return;
+  if (BRF.built === ask && $('#cmp-strip')) return;
+  cmpReset();
+  BRF.built = ask;
+  const d = ask.data;
+  $('#sky-panels').insertAdjacentHTML('beforebegin', `
+          <div class="cmp-strip live done brief" id="cmp-strip">
+            <p class="cmp-q">${esc(d.question)}</p>
+            <div class="cmp-slot">
+              <p class="cmp-label"><span class="dot-live" aria-hidden="true"></span><b>${esc(briefLabel(ask))}</b> One request, both sides: the brief each link would attach, and each side’s time in Relate.</p>
+              <p class="cmp-diff on" id="cmp-diff">${briefDiffLine(d)}</p>
+            </div>
+          </div>`);
+  for (const st of SKY.panels) {
+    if (st.side.solo) continue;
+    const s = d.sides[st.side.key], p = s.counts.private || 0, el = st.el.querySelector('.cr');
+    el.classList.remove('rest');
+    el.innerHTML = `
+        <dl class="cr-lead">
+          <div><dt>Private items in the brief</dt><dd data-m="priv"${p ? ' class="on"' : ''}>${fmt(p)}</dd></div>
+          <div><dt>Tokens, estimated</dt><dd data-m="tin">${fmt(s.counts.tokens_estimate || 0)}</dd></div>
+        </dl>
+        <dl class="cr-meter">
+          <div><dt>Items</dt><dd>${fmt(s.counts.items)}</dd></div>
+          <div><dt>Links</dt><dd>${fmt(s.links.length)}</dd></div>
+          <div><dt>Time in Relate</dt><dd data-m="time" class="on">${briefMs(s.ms)}<small> ms</small></dd></div>
+        </dl>
+        ${s.items.length ? briefItemsHtml(s, 'br-items') : '<p class="cr-est">This side’s brief holds no item for this question.</p>'}
+        ${briefChainsHtml(s, 'Links')}
+        ${briefRanHtml(d, st.side.key, false)}`;
+  }
+  briefChrome(true);
+  const res = BRF.checks.get(d.run);
+  if (res) briefCheckShow(d.run, res);
 }
 
 /* Question history: the questions asked in this browser, newest first. They are kept in localStorage
