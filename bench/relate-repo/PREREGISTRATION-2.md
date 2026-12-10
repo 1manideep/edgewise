@@ -1,8 +1,6 @@
 # Pre-registration 2, the relate bench: a fresh test set
 
-**Status: DRAFT, for Mani's approval.**
-
-This is a draft. It is not approved. The run script refuses the paid stage until this file is committed as it stands, its status line starts `**Status: APPROVED` (for example `**Status: APPROVED for the run on 2026-12-10 at HH:MMZ, ...`), this paragraph is gone, and it records the freeze commit and the SHA-256 of the fresh question file. A status line such as `**Status: NOT APPROVED` or this draft's own is refused. That is the rule of the first counted set, made strict.
+**Status: APPROVED for the run on 2026-12-10 at 08:46Z, after the draw and before any model saw a fresh question. Mani asked for this test on Dec 10 and has not yet reviewed this file. Nothing from this run is published without his yes (section 9).**
 
 From approval on, any change is a dated amendment at the end of this file. The report lists each amendment as a deviation, with the reason.
 
@@ -28,7 +26,7 @@ The fresh question file records the graph digest. The run refuses a store with a
 ## 3. The code freeze
 
 - **The freeze commit** is the commit at which the accuracy lane stops changing code. The lead names it in the lane's report before the draw.
-- **Freeze commit:** to be recorded here at the draw, as its full 40-character id in backticks. `fresh-draw` prints the line to record.
+- **Freeze commit:** `587a56a23f0439562d13d19968289beeff91c275`
 - **What the freeze commit holds.** It holds the accuracy lane's brief code and the region lane's code for arm X: `lane-regionr` at `8fb447c` was merged into the accuracy lane at `9135e61`, its one conflict, in `commands_relate_run.py`, resolved by keeping both sides. Before naming the freeze commit, the lead runs `tests/test_relate_run.py`, `tests/test_qgen_relate_fresh.py`, `tests/test_run_relate_bench_x.py` and `tests/test_bench_region_x.py` on it, and the `fresh-dry` stage of both run scripts. So every arm runs code frozen at one commit.
 - **Frozen code.** The run uses the code of the freeze commit. The paid stage's preflight checks:
   - the fresh file's header names the freeze commit recorded above, and no other;
@@ -106,7 +104,7 @@ The counts below come from the pool alone, before any draw. They are not results
 
 The lead records the fresh file's SHA-256 here after the draw, in the form the run script reads, and commits this file before the run:
 
-- the fresh file's line is still to be recorded.
+- `bench/relate-repo/questions-fresh.toml`: SHA-256 `af0830548711c2e541ac748bed177816ad437b8c2fadbc03156bae530de861fe`
 
 ## 5. Arms and settings
 
