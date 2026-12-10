@@ -13,10 +13,10 @@ check.
 
 ## Measured on Dec 10, 2026
 
-On the same 16-core Debian VM, at the integ-dec10 merge. Both runs below had the slow tier and other checks
-running beside them, so their times are higher than a run alone would give.
+On the same 16-core Debian VM, at the integ-dec10 merge. The runs below shared the VM with each other and with
+other checks, so their times are higher than a run alone would give.
 
-Fast tier, at commit 223d27d, with the list as it was then (1,014 entries), one pytest process:
+Fast tier, at commit 071c8cf, with the list as it was then (1,014 entries), one pytest process:
 
 ```
 1 failed, 4380 passed, 5 skipped, 1443 deselected in 944.76s (0:15:44)
@@ -30,6 +30,21 @@ of those files has a module fixture whose setup took over 1 s. Fast tier again w
 ```
 
 Both failures are the same test, fixed in commit 8839dcf; the second run had loaded it before that commit.
+
+Slow tier, at commit 071c8cf, with the list as it was then (1,443 tests), in four pytest processes started
+together, each with a quarter of the test files. The first fast-tier run above ran beside them:
+
+| Process | Test files | Passed | Failed | Time |
+|---|---:|---:|---:|---:|
+| 1 | 41 | 317 | 0 | 3,199 s |
+| 2 | 41 | 413 | 1 | 3,028 s |
+| 3 | 41 | 334 | 0 | 1,522 s |
+| 4 | 42 | 378 | 0 | 1,922 s |
+
+The slow tier took 53 minutes from start to the last process's end. The one failure is
+`test_the_block_matches_a_fresh_run[README.md:180]` in `tests/test_readme_transcripts.py`: the README shows
+`edgewise demo --download` fetching the 47 MB compacted graph, and that file is not on the `demo-data-v2`
+release yet, so the run built the graph instead, as the README says it does when the download fails.
 
 ## Measured on Dec 9, 2026
 
