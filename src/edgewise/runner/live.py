@@ -31,7 +31,12 @@ returned, read from the home's audit log (``fence.AuditWatch``), with how many f
 region. A 429, a 403, a 413 or a 414 is only counted (``app.state.refused`` and the fence's ``refused``).
 ``fence.FenceStats`` folds every receipt into the counts of ``/api/fence``, the ones kept before a restart
 too. Logs hold the route, the status, the time and whether the answer was cached:
-never a question, never an address, and an exception only by its type.
+never a question, never an address, and an exception only by its type. While the service runs, the MCP
+SDK's own lines reach the log from WARNING up only, each with its text withheld (``_SdkLogs``), since the
+SDK writes a failing tool's arguments and an unknown tool's name into its lines.
+
+On a link, each visitor (the keyed hash of its address) and client gets its own open question and
+budget (``_Visitor``), so two people on the same Claude Code version never share one.
 
 Every store open here is read-only, so the service runs beside another process that holds the same store
 (the relay does on the VM). It writes nothing but its own state folder.
@@ -92,6 +97,10 @@ RUNS_PREFIX: Final = "/api/brief/runs/"
 MCP_LINKS: Final = ("scoped", "open")
 OPEN_LINK_SCOPE: Final = Path("scopes/v2/claude.toml")
 MCP_AGENTS: Final = {"scoped": "public-scoped", "open": "public-open"}
+# Where a request's state holds its visitor's key; ``mcp_server.client_of`` reads it by this name.
+VISITOR_STATE: Final = "edgewise_visitor"
+# The MCP SDK logs under this name and the names below it (``mcp.server.mcpserver.server`` and the rest).
+SDK_LOGGER: Final = "mcp"
 
 MIN_CHARS: Final = 3
 MAX_CHARS: Final = 300
@@ -271,8 +280,9 @@ def ask_receipt(
     result: Mapping[str, Any] | None = None,
     computed: str | None = None,
 ) -> Receipt:
-    """One ask receipt (contract section 2): keyed hashes, the scoped side's item keys and how many fall
-    outside the stored crew region, the open side's counts only, and each statement's digest."""
+    """One ask receipt (contract section 2): keyed hashes, the scoped side's item keys and how many of
+    the items it shows (its own and, for a question that names none, the closest ones) fall outside the
+    stored crew region, the open side's counts only, and each statement's digest."""
     r: Receipt = {"kind": "ask"}
     if result is not None:
         r["run"] = result["run"]
@@ -289,7 +299,7 @@ def ask_receipt(
         r["scoped"] = {
             "region": scoped["region"],
             "items": [it["key"] for it in scoped["items"]],
-            "reached": live.brief.reached(it["id"] for it in scoped["items"]),
+            "reached": live.brief.reached(_shown_ids(scoped["items"], result.get("closest") or ())),
             "cypher": [digest(s["statement"]) for s in scoped["cypher"]],
         }
         r["open"] = {
@@ -300,6 +310,15 @@ def ask_receipt(
         }
     r["ms"] = ms
     return r
+
+
+def _shown_ids(items: Iterable[Mapping[str, Any]], closest: Iterable[Mapping[str, Any]]) -> list[str]:
+    """Every item id the scoped side shows, once each: its items, and the closest items shown for a
+    question that names none. A closest entry holds its label and key, and a node's id is always
+    ``Label:key`` (``schema.Schema.node_id``)."""
+    ids = [str(it["id"]) for it in items]
+    ids += [f"{c['label']}:{c['key']}" for c in closest]
+    return list(dict.fromkeys(ids))
 
 
 def _with_receipt(result: Mapping[str, Any], question: str, stored: Receipt, computed: str) -> dict[str, Any]:
@@ -685,11 +704,93 @@ def prepare_links(store: Path, home: Home) -> dict[str, Path]:
     return out
 
 
-def mcp_links_app(store: Path, home: Home, allowed_hosts: Iterable[str]) -> ASGIApp:
+class _Visitor:
+    """Puts the visitor's key in each request's state as ``edgewise_visitor``, which
+    ``mcp_server.client_of`` puts first in the walker's client key. So each visitor on a link gets its
+    own open question and budget, even beside another on the same app and version."""
+
+    def __init__(self, app: ASGIApp, visitor: Callable[[Scope], str]) -> None:
+        self.app = app
+        self.visitor = visitor
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            scope.setdefault("state", {})[VISITOR_STATE] = self.visitor(scope)
+        await self.app(scope, receive, send)
+
+
+class _SdkLines(logging.Handler):
+    """Hands on each line the MCP SDK logs with none of its text: only its logger, level and line, and
+    the class of its exception. The SDK puts what a visitor sent into some lines (a failing tool's
+    message holds its arguments; an unknown tool, its name) and an exception's text may hold it too."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        where = f"{record.filename} line {record.lineno}"
+        why = f" ({record.exc_info[0].__name__})" if record.exc_info and record.exc_info[0] else ""
+        line = logging.LogRecord(
+            record.name, record.levelno, record.pathname, record.lineno,
+            "%s: its text is withheld, as it may hold what a visitor sent%s", (where, why), None,
+            record.funcName,
+        )  # fmt: skip
+        line.created, line.msecs, line.relativeCreated = record.created, record.msecs, record.relativeCreated
+        logging.getLogger().handle(line)
+
+
+class _SdkLogs:
+    """While the live service runs, the MCP SDK's lines (every logger under ``mcp``) stop below WARNING
+    and reach the service's handlers only through ``_SdkLines``. Before and after, and in any other way
+    of serving (``edgewise serve``, stdio), the SDK logs as it always does."""
+
+    _lock = threading.Lock()
+    _running = 0
+    _saved: tuple[int, bool] = (logging.NOTSET, True)
+    _handler = _SdkLines()
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "lifespan":
+            await self.app(scope, receive, send)
+            return
+        self.start()
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.stop()
+
+    @classmethod
+    def start(cls) -> None:
+        with cls._lock:
+            cls._running += 1
+            if cls._running == 1:
+                sdk = logging.getLogger(SDK_LOGGER)
+                cls._saved = (sdk.level, sdk.propagate)
+                sdk.setLevel(logging.WARNING)
+                sdk.propagate = False
+                sdk.addHandler(cls._handler)
+
+    @classmethod
+    def stop(cls) -> None:
+        with cls._lock:
+            cls._running -= 1
+            if cls._running == 0:
+                sdk = logging.getLogger(SDK_LOGGER)
+                sdk.removeHandler(cls._handler)
+                sdk.setLevel(cls._saved[0])
+                sdk.propagate = cls._saved[1]
+
+
+def mcp_links_app(
+    store: Path, home: Home, allowed_hosts: Iterable[str], *, visitor: Callable[[Scope], str] | None = None
+) -> ASGIApp:
     """``mcp_server.http_app`` with the brief tool in the full profile, shown to a link whose grant
     allows it. ``http_app`` adds brief only for a tile set (``--tiles``); the scoped link serves it from
     the walker, as ``edgewise serve`` does on stdio. Everything else is ``http_app``'s: the link gate, the
-    walkers held per link (each on its own thread), MCP's own host check, and the guard."""
+    walkers held per link (each on its own thread), MCP's own host check, and the guard.
+
+    ``visitor`` gives a request's visitor key (``_Visitor``), so each visitor keeps its own question.
+    While it runs, the SDK's own log lines carry none of their text (``_SdkLogs``)."""
     from mcp.server.mcpserver import Context
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.server.transport_security import TransportSecuritySettings
@@ -740,7 +841,10 @@ def mcp_links_app(store: Path, home: Home, allowed_hosts: Iterable[str]) -> ASGI
         json_response=True,
         transport_security=security,
     )
-    return HostGuard(_LinkGate(app, links, held.close_all), names)
+    gated: ASGIApp = _LinkGate(app, links, held.close_all)
+    if visitor is not None:
+        gated = _Visitor(gated, visitor)
+    return _SdkLogs(HostGuard(gated, names))
 
 
 # The MCP receipts --------------------------------------------------------------------------------------
@@ -750,26 +854,63 @@ def mcp_recording(live: _Live, home: Home) -> Callable[[ASGIApp], ASGIApp]:
     """Wrap the MCP app in ``fence.McpRecorder``: one receipt per tool call, kept in the ledger. A call on
     ``/mcp/scoped`` also carries what the scoped link returned, read from the audit log the walkers write
     (``fence.AuditWatch``, from where the log ends when the service starts): the item keys and how many of
-    the ids fall outside the stored crew region. Calls that run at once may swap their items between their
-    receipts; the total of ``reached`` is exact. An open-link receipt counts its items and lists none."""
+    the ids fall outside the stored crew region. An open-link receipt counts its items and lists none.
+
+    Each receipt reads every line the log gained since the last one, whichever link wrote it. The ids
+    a link returned wait until a receipt of that link takes them, so none is ever left out of
+    ``reached``: the scoped ids read on an open receipt go on the next scoped receipt, whatever its
+    status. If they reach outside the region an error is logged at once, before that receipt. Calls
+    that run at once may swap their items between their receipts; the total of ``reached`` is exact."""
     watch = fence.AuditWatch(home, {agent: link for link, agent in MCP_AGENTS.items()})
+    waiting: dict[str, list[str]] = {link: [] for link in MCP_LINKS}
+    lock = threading.Lock()
+
+    def scoped_part(ids: list[str]) -> dict[str, Any]:
+        keys = [i.split(":", 1)[1] if ":" in i else i for i in ids]
+        scoped: dict[str, Any] = {"region": live.brief.regions.get("scoped", ""),
+                                  "items": keys[:MCP_ITEMS_MAX]}  # fmt: skip
+        if len(keys) > MCP_ITEMS_MAX:
+            scoped["more"] = len(keys) - MCP_ITEMS_MAX
+        scoped["reached"] = live.brief.reached(ids) if ids else 0
+        return scoped
+
+    def crossed_early(ids: list[str]) -> None:
+        """Log a crossing in ``ids``, scoped ids read on a receipt that does not take them."""
+        try:
+            crossed = live.brief.reached(dict.fromkeys(ids)) if ids else 0
+        except Exception as e:  # the comparison is not open yet: the receipt that takes them counts
+            log.warning("scoped items wait for their receipt unchecked: %s", type(e).__name__)
+            return
+        if crossed:
+            log.error(
+                "the fence was crossed: %d item(s) outside the scoped region came back on /mcp/scoped; "
+                "the next scoped receipt carries them", crossed,
+            )  # fmt: skip
 
     def on_call(receipt: dict[str, Any]) -> None:
-        returned: dict[str, list[str]] = {"scoped": [], "open": []}
-        for link, ids in watch.new():
-            returned.setdefault(link, []).extend(ids)
-        if receipt.get("link") == "scoped" and receipt.get("status") == 200:
-            ids = list(dict.fromkeys(returned["scoped"]))
-            keys = [i.split(":", 1)[1] if ":" in i else i for i in ids]
-            scoped: dict[str, Any] = {"region": live.brief.regions.get("scoped", ""),
-                                      "items": keys[:MCP_ITEMS_MAX]}  # fmt: skip
-            if len(keys) > MCP_ITEMS_MAX:
-                scoped["more"] = len(keys) - MCP_ITEMS_MAX
-            scoped["reached"] = live.brief.reached(ids) if ids else 0
-            receipt["scoped"] = scoped
-        elif receipt.get("link") == "open" and receipt.get("status") == 200:
-            receipt["open"] = {"items": len(set(returned["open"]))}
-        live.ledger.append(receipt)
+        link = receipt.get("link")
+        with lock:
+            read = watch.new()
+            for found, ids in read:
+                waiting.setdefault(found, []).extend(ids)
+            if link != "scoped":
+                crossed_early([i for found, ids in read if found == "scoped" for i in ids])
+            taken: str | None = None
+            if link == "scoped":
+                ids = list(dict.fromkeys(waiting["scoped"]))
+                if ids or receipt.get("status") == 200:
+                    try:
+                        receipt["scoped"] = scoped_part(ids)
+                        taken = "scoped"
+                    except Exception as e:  # kept for the next scoped receipt, never dropped
+                        log.warning("scoped items wait for the next receipt: %s", type(e).__name__)
+            elif link == "open":
+                if receipt.get("status") == 200:
+                    receipt["open"] = {"items": len(set(waiting["open"]))}
+                taken = "open"
+            live.ledger.append(receipt)
+            if taken is not None:  # only once the receipt holding them is kept
+                waiting[taken].clear()
 
     def wrap(app: ASGIApp) -> ASGIApp:
         return fence.McpRecorder(
@@ -866,7 +1007,14 @@ def create_app(
         routes=[*_handlers(live), *extra_routes],
         exception_handlers={404: not_found, 405: not_found},
     )
-    mcp = mcp_links_app(store, home, public_hosts) if links else _NoLinks()
+    mcp = (
+        mcp_links_app(
+            store, home, public_hosts,
+            visitor=lambda scope: ledger.keyed("visitor", client_address(scope, trusted_proxies)),
+        )
+        if links
+        else _NoLinks()
+    )  # fmt: skip
     if not links:
         live.links_ready.set()  # nothing to wait for
     if links:

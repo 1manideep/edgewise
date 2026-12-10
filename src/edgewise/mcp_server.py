@@ -349,14 +349,23 @@ def client_of(ctx: Context[Any, Any]) -> str:
     its name and version. Over HTTP, an older client that names itself only once, at initialize, is
     keyed by its User-Agent header instead, so two different apps still get two questions. A client
     that gives neither shares the link's one unnamed question, as v1 did. The key only keeps budgets
-    apart; it is no boundary, since every client on a link holds the same grant."""
+    apart; it is no boundary, since every client on a link holds the same grant.
+
+    A server that puts ``edgewise_visitor`` in the request's state (the live service puts the keyed
+    hash of the visitor's address there) keys each visitor apart too, so two people on the same app
+    and version never share a budget. The visitor comes first, so the cap never cuts it off."""
     rc = ctx.request_context
+    visitor = getattr(getattr(rc.request, "state", None), "edgewise_visitor", None)
     params = rc.session.client_params
     if params is not None:
-        return f"{params.client_info.name} {params.client_info.version}"[:MAX_CLIENT_CHARS]
-    headers = getattr(rc.request, "headers", None)
-    agent = headers.get("user-agent") if headers is not None else None
-    return f"user-agent {agent}"[:MAX_CLIENT_CHARS] if agent else ""
+        name = f"{params.client_info.name} {params.client_info.version}"
+    else:
+        headers = getattr(rc.request, "headers", None)
+        agent = headers.get("user-agent") if headers is not None else None
+        name = f"user-agent {agent}" if agent else ""
+    if isinstance(visitor, str) and visitor:
+        name = f"visitor {visitor} {name}".rstrip()
+    return name[:MAX_CLIENT_CHARS]
 
 
 def compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
