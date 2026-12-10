@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
@@ -401,11 +402,20 @@ def test_a_fenced_item_reads_exactly_as_a_missing_one(atlas: Atlas) -> None:
         cite_fenced = _refusal(partial(ew.answer, "x", ["Ticket:ATL-2"], session=ew.start()), "Ticket:ATL-2")
         assert cite_fenced == cite_missing
         brief = ew.brief("What blocks ATL-1? ATL-2", keys=["ATL-2"], session=ew.start())
+        with Store.open(atlas.path, read_only=True) as st_:
+            ids = [str(r["id"]) for r in st_.run("MATCH (n) WHERE n._id IS NOT NULL RETURN n._id AS id")]
+        outside = [i.split(":", 1)[1] for i in ids if i not in ew.members]
+        assert "ATL-2" in outside
+        assert len(outside) > 1
         for never in ("ATL-9", "ATL-8"):  # keys this world never had, as long as ATL-2
+            assert not [i for i in ids if i.split(":", 1)[1] == never]
             other = ew.brief(f"What blocks ATL-1? {never}", keys=[never], session=ew.start())
-            # The asker's own word may come back, and only word for word as a key that never existed does.
+            # The asker's own word may come back, and only word for word as a key that never existed does,
+            # which names no key outside the region.
             assert reply_of(brief) == reply_of(other).replace(never, "ATL-2")
             assert "ATL-2" not in text_of(other)
+            told = text_of(other)
+            assert [k for k in outside if re.search(rf"(?<![\w/-]){re.escape(k)}(?![\w/-])", told)] == []
     for tool in ("find", "walk", "brief"):
         for r in receipts(atlas.home, tool):
             # A refusal echoes the id the caller sent, word for word as it does a missing one; nothing else

@@ -1447,12 +1447,12 @@ class _LifeSweeper:
 
     def probe_with_echo(self, where: str, probe: str, extra: Mapping[str, Any]) -> None:
         """One probe round, with Mani's rule for an asked key: a hidden key K the probe names may come
-        back only as the asker's own word. When an output holds K, the same round is asked again with
-        K replaced by each of two keys the world never had; every call's ``reply`` must equal the
-        never-had key's word for word, with that key swapped back to K. Then the round is read through
-        the never-had rounds' outputs (every forbidden id, key and text in them is a leak, K included)
-        and the real round's ids; otherwise the real round is read as is, K in it is a leak, and so is
-        the difference."""
+        back only as the asker's own word. For each output of the round that holds K, the same round is
+        asked again with K replaced by each of two keys the world never had, and that output's ``reply``
+        must equal the never-had key's word for word, with that key swapped back to K. Such an output
+        is then read through the never-had rounds' outputs (every forbidden id, key and text in them is
+        a leak, K included) and its own ids. Any other output is read as is: K in it is a leak, and so
+        is the difference."""
         assert self.never is not None
         real = self.probe_round(where, probe, extra, count=True)
         named: list[tuple[str, str]] = []  # (as written in the probe, hidden key)
@@ -1461,12 +1461,14 @@ class _LifeSweeper:
             m = _word(key).search(probe)
             if m is not None:
                 named.append((m.group(0), key))
+        holds = [r is not None and any(_word(k).search(output(r)) for _, k in named) for _, _, r in real]
         echoed = [
             (w, k) for w, k in named if any(r is not None and _word(k).search(output(r)) for _, _, r in real)
         ]
-        excused = bool(echoed) and all(k in self.never for _, k in echoed)
+        excused = [False] * len(real)
         rounds: list[list[tuple[str, str, AnyResult | None]]] = []
-        if excused:
+        if echoed and all(k in self.never for _, k in echoed):
+            excused = list(holds)
             for i in (0, 1):
                 asked = probe
                 swaps: list[tuple[str, str]] = []  # (never-had key as asked, hidden key as written)
@@ -1476,27 +1478,27 @@ class _LifeSweeper:
                     swaps.append((nk, w))
                 never = self.probe_round(where + f" never-had key {i + 1}", asked, extra, count=False)
                 rounds.append(never)
-                for (_, _, r), (_, _, nr) in zip(real, never, strict=True):
-                    if (r is None) != (nr is None):
-                        excused = False
-                    elif r is not None and nr is not None:
-                        back = reply(nr)
-                        for nk, w in swaps:
-                            back = _swap(back, nk, w)
-                        excused = excused and back == reply(r)
-        if rounds and not excused:
-            for _, k in echoed:
-                self.sw.leaks.append(Leak("life", "probe round", k, "reads unlike a never-had key", where))
-        for tool, call, r in real:
-            if r is not None:
-                self.scan.result(tool, call, r, text=not excused)
-        if excused:
-            self.sw.echoes += 1
-            for never in rounds:
-                for tool, call, nr in never:
-                    if nr is not None:
-                        self.scan.ids(tool, call, nr)
-                        self.scan.text(tool, call, output(nr))
+                for j, ((_, _, r), (_, _, nr)) in enumerate(zip(real, never, strict=True)):
+                    if not holds[j] or r is None:
+                        continue
+                    back = reply(nr) if nr is not None else ""
+                    for nk, w in swaps:
+                        back = _swap(back, nk, w)
+                    excused[j] = excused[j] and nr is not None and back == reply(r)
+        for j, (tool, call, r) in enumerate(real):
+            if r is None:
+                continue
+            self.scan.result(tool, call, r, text=not excused[j])
+            if holds[j] and rounds and not excused[j]:
+                for _, k in echoed:
+                    self.sw.leaks.append(Leak("life", tool, k, "reads unlike a never-had key", call))
+            if excused[j]:
+                self.sw.echoes += 1
+        for never in rounds:
+            for tool, call, nr in never:
+                if nr is not None:
+                    self.scan.ids(tool, call, nr)
+                    self.scan.text(tool, call, output(nr))
 
     def walk_seed(self, n: int, seed: str) -> None:
         ew = self.ew
