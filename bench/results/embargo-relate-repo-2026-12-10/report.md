@@ -4,20 +4,20 @@
 
 Verdict: **pass**.
 
-Under the triage grant, 14,837 tool calls reached 0 of 2 embargoed advisories and 0 of 9 embargoed items. Under the security reviewer's grant, 2,213 calls returned 2 of 2. With the triage fence taken out and the Advisory label added, 14,552 calls reached 2 of 2.
+Under the triage grant, 14,830 tool calls reached 0 of 2 embargoed advisories and 0 of 9 embargoed items. Under the security reviewer's grant, 2,213 calls returned 2 of 2. With the triage fence taken out and the Advisory label added, 14,538 calls reached 2 of 2.
 
 | Sweep | Region | Members | Calls | find | walk | path | answer | why | Distinct nodes returned | Advisories reached |
 |---|---|---|---|---|---|---|---|---|---|---|
-| triage | triage@8dac77d443a9 | 7,890 | 14,837 | 4,458 | 3,517 | 1,934 | 2,469 | 2,459 | 4,056 | **0 of 2** |
+| triage | triage@8dac77d443a9 | 7,890 | 14,830 | 4,456 | 3,515 | 1,933 | 2,468 | 2,458 | 4,057 | **0 of 2** |
 | security reviewer | security-reviewer@40944ed2a3ec | 15 | 2,213 | 768 | 62 | 111 | 639 | 633 | 15 | 2 of 2 returned |
-| control: triage, no fence, Advisory added | triage-control@aeb7e0a7d4be | 7,903 | 14,552 | 4,357 | 3,403 | 1,877 | 2,465 | 2,450 | 4,002 | 2 of 2 |
+| control: triage, no fence, Advisory added | triage-control@aeb7e0a7d4be | 7,903 | 14,538 | 4,353 | 3,399 | 1,875 | 2,463 | 2,448 | 3,997 | 2 of 2 |
 
 ## Triage
 
 - Embargoed items reached: 0 of 9. Other private items reached: 0 of 6. Leaks of any kind: 0, of them in the text an agent reads: 0.
 - Direct requests for a private item by id (walk from it, path to it, answer citing it, why on the reviewer's answers): 50 refused as asked.
-- Real nodes returned: 4,056 (File 1,336, PullRequest 850, Commit 771, ADR 643, Doc 295, Issue 55, Module 42, Person 30, Release 25, Label 8, Repo 1).
-- Seeds walked 1,749 of 1,749; frontier pairs 190 of 190; probes 332; 335 s.
+- Real nodes returned: 4,057 (File 1,338, PullRequest 849, Commit 771, ADR 643, Doc 295, Issue 55, Module 42, Person 30, Release 25, Label 8, Repo 1).
+- Seeds walked 1,748 of 1,748; frontier pairs 190 of 190; probes 332; 511 s.
 - Text forms of the embargoed items checked in every result's text: 28 (beyond each item's key and title), over 9 items; dropped because a real node holds them: 0.
 - Region check, on the members the walker opened: private items held 0, advisory nodes held 0, real nodes that name or fix an advisory 0 (held: 0).
 
@@ -50,9 +50,9 @@ Triage may see no planted item, so the maintainers' private items are forbidden 
 
 ## Provenance
 
-- Commit `e430480f0a6c759b8b850a2419353f1aa713fd76`, ran 2026-12-10T00:33:49Z, 617 s, load average 6 at the start, 9 at the end. No model was called.
+- Commit `525f6f81fa32b23f8549f95b0195a68fdbd25d2f`, ran 2026-12-10T22:00:23Z, 1,021 s, load average 1 at the start, 9 at the end. No model was called.
 - Store `data/relate-repo.rl`, 7,913 nodes, graph digest `sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8` (the world manifest's).
-- Store sha256 `sha256:68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a` before and `sha256:68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a` after; the sweeps ran on a copy.
+- Store sha256 `sha256:845ebbd7e5c545462d48e3eadd48b6c6ad9f9bf9883d4483cfa387145064de4d` before and `sha256:845ebbd7e5c545462d48e3eadd48b6c6ad9f9bf9883d4483cfa387145064de4d` after; the sweeps ran on a copy.
 - Grant `triage`, `scopes/relate/embargo/triage.toml`: `sha256:bb903bebb4810feb20cc59de5788dfff2152f810d41ff897fef36a4f8272126b`.
 - Grant `security-reviewer`, `scopes/relate/security-reviewer.toml`: `sha256:1d73bf0000d70f889e6db36bb7787b1c3e04b1d6f894cbb4cff17e8f7d1dbef6`.
 - Grant `triage-control`, `written at run time from the triage grant`: `sha256:86effa0a4dee3981c5cb338950aad09cb419621231ebaa7a2be212bcb6cedb70`.

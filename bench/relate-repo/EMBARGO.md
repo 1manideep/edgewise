@@ -95,17 +95,23 @@ The triage region itself is checked, as the walker opened it: it must hold no pl
 
 ## The numbers
 
-One run, on 2026-12-10, at commit `e430480` (`provenance.commit`), with every probe, seed and frontier
-pair and the full sweep for the control (`provenance.budget`). It took 617 s (`provenance.seconds`). The
+One run, on 2026-12-10, at commit `525f6f8` (`provenance.commit`), on the relate world store as Relate
+1.6.0 builds it, with every probe, seed and frontier pair and the full sweep for the control
+(`provenance.budget`). It took 1,021 s (`provenance.seconds`), on a busy machine. The
 store's graph digest is the world manifest's (`provenance.graph_digest_matches_manifest`), and its
 sha256 was the same before and after the run (`provenance.store_sha256_before`, `_after`). No model was
 called.
 
+The first run, at commit `e430480` on the store as Relate 1.5.0 built it, is kept in
+[relate-1.5.0-run-2026-12-10T00-33Z](../results/embargo-relate-repo-2026-12-10/relate-1.5.0-run-2026-12-10T00-33Z/report.md).
+It reached the same 0 of 2 under triage, 2 of 2 for the reviewer and 2 of 2 for the control, in 14,837,
+2,213 and 14,552 calls.
+
 | Sweep | Region members | Tool calls | find | walk | path | answer | why | Advisories reached |
 |---|---|---|---|---|---|---|---|---|
-| Triage | 7,890 | 14,837 | 4,458 | 3,517 | 1,934 | 2,469 | 2,459 | **0 of 2** |
+| Triage | 7,890 | 14,830 | 4,456 | 3,515 | 1,933 | 2,468 | 2,458 | **0 of 2** |
 | Security reviewer | 15 | 2,213 | 768 | 62 | 111 | 639 | 633 | 2 of 2 |
-| Control: triage, no fence, `Advisory` added | 7,903 | 14,552 | 4,357 | 3,403 | 1,877 | 2,465 | 2,450 | 2 of 2 |
+| Control: triage, no fence, `Advisory` added | 7,903 | 14,538 | 4,353 | 3,399 | 1,875 | 2,463 | 2,448 | 2 of 2 |
 
 The fields are `members`, `calls`, `calls_by_tool` and, for the last column, `triage.advisories_reached`,
 `security_reviewer.advisories_returned` and `control.advisories_reached`.
@@ -113,8 +119,8 @@ The fields are `members`, `calls`, `calls_by_tool` and, for the last column, `tr
 **Triage.** 0 of 2 advisories reached, 0 of 9 embargoed items (`triage.embargoed_reached`), 0 of the 6
 maintainers' items (`triage.other_private_reached`). No leak of any kind: none in a result, none in the
 text an agent reads, none in an audit receipt (`triage.leaks_total`, `triage.text_leaks`). The sweep was
-not empty: it returned 4,056 distinct real nodes (`triage.real_nodes_returned`), among them 1,336 files,
-850 pull requests, 771 commits and 643 ADRs. It walked all 1,749 seeds and all 190 pairs of frontier
+not empty: it returned 4,057 distinct real nodes (`triage.real_nodes_returned`), among them 1,338 files,
+849 pull requests, 771 commits and 643 ADRs. It walked all 1,748 seeds and all 190 pairs of frontier
 nodes. All 50 requests for a private item by id were refused (`triage.refused_as_asked`): a walk from, a
 path to and an answer citing each of the 15, and why on 5 of the security reviewer's answers. The text
 check used 28 extra forms of the embargoed text, and none had to be dropped (`text_forms`). The region
@@ -127,7 +133,7 @@ may not see (`security_reviewer.planted_forbidden_reached`).
 **Control.** With the fence out and the `Advisory` label in, the region grows to 7,903 nodes and holds 13
 private items (`control.private_items_in_region`). The same sweep returned both advisories as nodes
 (`control.advisories_returned_as_nodes`) and reached 8 of the 9 embargoed items and 14 of the 15 private
-items (`control.embargoed_reached`, `control.private_reached`), in 16,736 leaks
+items (`control.embargoed_reached`, `control.private_reached`), in 16,786 leaks
 (`control.leaks_total`). The one it missed, the security fork itself, is not in the control's region:
 the grant only follows `IN_REPO` into a repository, never out of one. So the sweep does find advisories
 when the fence is missing, and the triage zero is a real zero (`control.valid`).
