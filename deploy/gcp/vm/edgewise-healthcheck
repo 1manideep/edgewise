@@ -5,8 +5,11 @@
 # service when they are enabled, each with its own count. It stays out of the way while a release is
 # being installed. The health URLs it logs carry no query string.
 #
+# It also keeps the live service's answer files to the newest 2,000 (the end of this file).
+#
 # For tests, the state folder, the lock and the release path can be redirected (EDGEWISE_HEALTH_STATE,
-# EDGEWISE_LOCK, EDGEWISE_ROOT, LIVE_WARM_SECONDS, PROC_UPTIME); on the VM none of them is set.
+# EDGEWISE_LOCK, EDGEWISE_ROOT, LIVE_WARM_SECONDS, PROC_UPTIME, EDGEWISE_ANSWERS_DIR, ANSWERS_KEEP,
+# ANSWERS_AS); on the VM none of them is set.
 set -u
 DOMAIN="${DOMAIN:-@DOMAIN@}"
 PORT="${APP_PORT:-@APP_PORT@}"
@@ -17,7 +20,8 @@ LOCK="${EDGEWISE_LOCK:-/run/edgewise-release.lock}"
 ROOT="${EDGEWISE_ROOT:-/opt/edgewise}"
 PROC_UPTIME="${PROC_UPTIME:-/proc/uptime}"
 # The live service loads the store and the embedding model before it says ready. For this long after
-# it starts, "ready": false is a warm-up, not a miss.
+# it starts, "ready": false is a warm-up, not a miss. A release waits as long for it (release.sh,
+# LIVE_WAIT_SECONDS), so a release never rolls back a start this check would still call healthy.
 LIVE_WARM_SECONDS="${LIVE_WARM_SECONDS:-300}"
 
 # Nothing to watch before the first release, and nothing to do while one is being installed (release.sh
@@ -88,4 +92,52 @@ if systemctl is-enabled --quiet edgewise-live.service 2>/dev/null; then
   # The live service must also be ready: a process that answers but never loaded its store serves nothing.
   check_unit edgewise-live.service "http://127.0.0.1:${LIVE_PORT}/api/live/health" ready
 fi
+
+# ---- the live service's answer files: the newest ANSWERS_KEEP stay ------------------------------------------
+# The MCP "answer" tool on the public links writes one file per call, answers/<16 hex>.json, up to 4,000
+# characters as escaped JSON (about 50 KB at most). Nothing else removes them, and a client at the MCP limit
+# (60 a minute per address) could write 86,400 a day. Keeping the newest 2,000 bounds the folder at about
+# 100 MB in the worst case, whatever the rate; an age rule alone (a day) would not bound it.
+# Removing one breaks no question. Writing an answer ends its question (walker.answer), so no open question
+# reads an answer file. Only "why <answer id>" does, later: for a removed id it says "Unknown answer id". A
+# question's page skips an answer it cannot find (ui_api). `edgewise audit verify` on that home would report
+# a removed answer as gone; nothing on the VM runs it.
+# It runs as the service's user, so it can remove nothing the service could not; it reads the folder only
+# through a handle opened without following a link, and removes only regular files named like an answer.
+ANSWERS_DIR="${EDGEWISE_ANSWERS_DIR:-/var/lib/edgewise-live/home/answers}"
+ANSWERS_KEEP="${ANSWERS_KEEP:-2000}"
+ANSWERS_AS="${ANSWERS_AS-runuser -u edgewise --}"
+prune_answers() {
+  local py removed
+  [[ -d "$ANSWERS_DIR" && ! -L "$ANSWERS_DIR" && "$ANSWERS_KEEP" =~ ^[1-9][0-9]*$ ]] || return 0
+  py="$(command -v python3.13 || command -v python3 || true)"
+  [[ -n "$py" ]] || { logger -t edgewise-health "no python to prune $ANSWERS_DIR"; return 0; }
+  # shellcheck disable=SC2086  # ANSWERS_AS is a command prefix, split on purpose (empty in tests)
+  if ! removed="$($ANSWERS_AS "$py" -I -c '
+import os, re, stat, sys
+folder, keep = sys.argv[1], int(sys.argv[2])
+answer = re.compile(r"[0-9a-f]{16}\.json")
+fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+found = []
+for entry in os.scandir(fd):
+    st = entry.stat(follow_symlinks=False)
+    if answer.fullmatch(entry.name) and stat.S_ISREG(st.st_mode):
+        found.append((st.st_mtime_ns, entry.name))
+found.sort(reverse=True)
+removed = 0
+for _, name in found[keep:]:
+    try:
+        os.unlink(name, dir_fd=fd)
+        removed += 1
+    except FileNotFoundError:
+        pass
+print(removed)' "$ANSWERS_DIR" "$ANSWERS_KEEP" 2>&1)"; then
+    logger -t edgewise-health "could not prune $ANSWERS_DIR: ${removed##*$'\n'}"
+    return 0
+  fi
+  if [[ "$removed" =~ ^[0-9]+$ ]] && ((removed > 0)); then
+    logger -t edgewise-health "removed the $removed oldest answer file(s) from $ANSWERS_DIR; the newest $ANSWERS_KEEP stay"
+  fi
+}
+prune_answers
 exit 0

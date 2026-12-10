@@ -119,13 +119,18 @@ wait_healthy() {
       sleep 1
     done
   fi
-  # The live service: it loads the store and the embedding model before it says ready, which takes a few
-  # seconds more than the relay. Its own clock: up to LIVE_WAIT_SECONDS from the start of this check.
+  # The live service: it loads the store and the embedding model before it says ready, which takes longer
+  # than the relay, and longer still on the first release, when the relay, the runner (copying two stores)
+  # and the live service all warm up at once on 2 vCPUs. Its own clock: up to LIVE_WAIT_SECONDS from the
+  # start of this check, 300 s by default. That is the health timer's LIVE_WARM_SECONDS
+  # (vm/edgewise-healthcheck), the time it gives a live service to load before "ready": false counts as a
+  # miss: a release never rolls back a start the timer would still call healthy.
   if live_enabled; then
-    local live_deadline=$((start + ${LIVE_WAIT_SECONDS:-90}))
+    local live_wait="${LIVE_WAIT_SECONDS:-300}"
+    local live_deadline=$((start + live_wait))
     ((live_deadline > deadline)) || live_deadline=$deadline
     until curl -fsS -m 3 -H "Host: $DOMAIN" "$LIVE_BASE/api/live/health" 2>/dev/null | grep -q '"ready": *true'; do
-      if ((SECONDS >= live_deadline)); then log "the live service did not say ready on /api/live/health"; return 1; fi
+      if ((SECONDS >= live_deadline)); then log "the live service did not say ready on /api/live/health within ${live_wait}s"; return 1; fi
       sleep 1
     done
   fi
