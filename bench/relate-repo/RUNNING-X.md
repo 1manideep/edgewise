@@ -88,7 +88,28 @@ recorded per set.
 - **raw:** no form is in the file's bytes, with the shared store as the control that finds them.
 
 Set `RELATE_BENCH_FENCE_SWEEP=1` to add the leak sweep: every Edgewise tool under the same grant, on the
-export, with the private items' own words as probes. It takes about 20 minutes.
+export, with the private items' own words as probes. It takes about 15 minutes.
+
+## See the fence, with no model
+
+```
+bench/relate-repo/try-region-x.sh [OUT_DIR] [--role ROLE] [--sweep]
+```
+
+This needs no key and spends nothing. It runs the product's own commands on a copy of the store:
+`edgewise grant issue` (the role's grant, in a fresh home), `edgewise export region` (that grant's region
+as its own file), `edgewise bench region-fence` (the checks above; the sweep only with `--sweep`), and
+`edgewise bench region-x-compare`. Last, it prints how to serve the export to any MCP host.
+
+`region-x-compare` sends the same statements through Relate's own server, with the same command and
+flags, to the whole store (as R gets it) and to the export (as X gets it). It asks for every node, the
+repositories, the private items and the embargoed ones by id, and a write. It exits 0 only when X finds
+none of the private items, no row X returns names one, the whole store finds every one of them (the
+control), both servers refuse the write, and both files are byte for byte the same afterwards.
+
+`--role` takes contributor (the default), maintainer, release-manager or security-reviewer.
+`data/relate-repo.rl` is only read, and its SHA-256 is checked before and after. Everything goes to
+OUT_DIR (default: a new temporary folder), with each step's full output in `OUT_DIR/logs`.
 
 ## The fresh test set
 
