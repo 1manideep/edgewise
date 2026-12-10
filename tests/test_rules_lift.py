@@ -417,12 +417,15 @@ def test_a_region_never_narrowed_serves_its_stored_members_again_at_once(world: 
 # Saved postings ------------------------------------------------------------------------------------------
 
 
-def test_a_postings_file_saved_while_fenced_is_never_mapped_once_the_item_is_back(world: Lifted) -> None:
+def test_a_postings_file_saved_while_fenced_is_never_mapped_once_the_item_is_back(
+    world: Lifted, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``sees-all`` is searched with every arm saved; the fence purges the files that held SECRET (lane
     fs2) and the next search saves files without it. The lift alone changes no row a walker reads, so
     those files are still the right ones and are mapped. Once ``refresh --widen`` lets SECRET back in, the
     rows differ, so the key does: the walker builds and maps new files that hold it, answers as a build
     in memory would, finds SECRET by its words, and the files saved while it was fenced are gone."""
+    monkeypatch.setenv("EDGEWISE_TEXT", "postings")  # the engine that saves files; Relate's own saves none
     grant = world.grants["sees-all"]
     with Edgewise.open(world.store, grant=grant, home=world.home) as ew:
         _arm_paths(ew)

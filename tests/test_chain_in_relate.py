@@ -449,8 +449,9 @@ def _plant(path: Path) -> None:
             assert not st.run("MATCH (n:Ticket {_id: $id}) RETURN n._id AS id", {"id": node_id})
             key = node_id.split(":", 1)[1]
             st.run(
-                "MATCH (o:Ticket {_id: 'Ticket:LDR-13'}) CREATE (n:Ticket) SET n = properties(o) "
-                "SET n._id = $id, n.key = $key, n.title = $title",
+                # One map, so the copy never holds LDR-13's id: Relate 1.6.0 checks uniqueness after each SET.
+                "MATCH (o:Ticket {_id: 'Ticket:LDR-13'}) CREATE (n:Ticket) "
+                "SET n = o {.*, _id: $id, key: $key, title: $title}",
                 {"id": node_id, "key": key, "title": f"Planted budget hold {key}"},
             )
             st.run(
