@@ -332,3 +332,53 @@ def test_world_v1_with_the_flag_says_it_does_not_apply_and_changes_nothing(
     assert builds == []
     assert not download.cache_file().exists()
     assert (ROOT / "data" / "demo.rl").read_bytes() == before
+
+
+# The store a checkout commits -------------------------------------------------------------------------
+
+
+def test_the_committed_store_is_the_release_asset_byte_for_byte() -> None:
+    """data/demo-v2.rl is committed: the same bytes as the release asset, so the demo needs no download."""
+    assert download.matches(ROOT / "data" / "demo-v2.rl", download.PIN)
+
+
+def test_committed_is_the_checkout_path_with_the_pinned_bytes_only(
+    served: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    store = tmp_path / "data" / "demo-v2.rl"
+    store.parent.mkdir()
+    store.write_bytes(served.read_bytes())
+    assert download.committed(Path("data/demo-v2.rl"))
+    assert download.committed(store)  # the same file, named from the root
+    elsewhere = tmp_path / "demo-v2.rl"
+    elsewhere.write_bytes(served.read_bytes())
+    assert not download.committed(elsewhere)  # a downloaded copy outside a checkout is a working store
+    with store.open("ab") as f:
+        f.write(b"more")
+    assert not download.committed(store)  # a store something wrote to is a working store again
+
+
+@pytest.mark.parametrize("pristine", [True, False])
+def test_the_demo_stores_no_region_in_the_committed_store(
+    pristine: bool, served: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from edgewise import cli
+    from edgewise.demo import seed
+    from edgewise.grants import Home
+
+    monkeypatch.chdir(tmp_path)
+    store = Path("data/demo-v2.rl")
+    store.parent.mkdir()
+    store.write_bytes(served.read_bytes() + (b"" if pristine else b"grown"))
+    stored: list[Path] = []
+    grant = SimpleNamespace(scope_id="s", store_id="t")
+    monkeypatch.setattr(seed, "regions_due", lambda path, folder: [folder])
+    monkeypatch.setattr(seed, "store_regions", lambda h, path, folder, due=None: stored.append(path) or [])
+    monkeypatch.setattr(seed, "seed", lambda *a, **k: 0)
+    monkeypatch.setattr(seed, "ensure_grants", lambda h, path, agents: dict.fromkeys(agents, grant))
+    monkeypatch.setattr("edgewise.hosted.host_app", lambda *a, **k: object())
+    cli._demo_ready(worlds.V2, store, Home(tmp_path / "home"))
+    assert stored == ([] if pristine else [store])

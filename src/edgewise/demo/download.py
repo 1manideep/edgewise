@@ -10,6 +10,9 @@ The verified download stays untouched in a cache folder, named with the first 12
 sha256. The demo opens and writes to a copy of it (it stores regions and seeds), so deleting that copy
 and asking again copies the cache once more, with no network.
 
+A checkout commits the same bytes as ``data/demo-v2.rl``, so the demo there starts with no download.
+``committed`` tells the demo it holds that file, which it reads and never writes.
+
 Any failure ends in one plain line and a return of False: the caller builds the world as it always did.
 """
 
@@ -25,7 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..model_mirror import REQUEST_TIMEOUT_SECONDS, SCHEMES, FilePin, MirrorError, fetch_one, matches
-from .worlds import clock, recorded_digest, worlds_dir
+from .worlds import V2, clock, recorded_digest, worlds_dir
 
 RELEASE = "demo-data-v2-r16"
 ASSET = "demo-v2.rl"
@@ -56,6 +59,16 @@ def source_url() -> str:
 def cache_file() -> Path:
     """Where the verified download is kept, outside any checkout, beside the worlds built elsewhere."""
     return worlds_dir().parent / "downloads" / f"demo-v2-{PIN.sha256[:12]}.rl"
+
+
+def committed(path: Path) -> bool:
+    """Whether ``path`` is the checkout's ``data/demo-v2.rl`` holding the release's exact bytes: the file
+    the repository commits. The demo reads it and writes nothing to it, so ``git status`` stays clean."""
+    try:
+        same = path.resolve() == V2.store.resolve()
+    except OSError:
+        return False
+    return same and matches(path, PIN)
 
 
 def _drop(path: Path) -> None:
