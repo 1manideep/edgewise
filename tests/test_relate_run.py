@@ -242,8 +242,9 @@ def test_dollars_per_1000_is_the_arms_mean_conversation_at_the_published_price(f
 def test_the_headline_table_has_the_four_figures_and_names_the_winner(finished: Path) -> None:
     text = rc.headline(finished)
     first = text.splitlines()[0]
-    assert first.startswith("Most questions correct: P (Edgewise brief in the prompt), 3 of 4;")
-    assert "E 2.5" in first
+    assert first.startswith("Most questions correct: Edgewise brief in the prompt, 3 of 4;")
+    assert "Edgewise brief tool 2.5" in first
+    assert "(" not in first  # plain words only: no arm letters in the line the README and the site quote
     assert "dry run" in text
     rows = {r.arm: r for r in rc.headline_rows(finished)}
     assert rows["P"].per_run == (3, 3)
@@ -252,8 +253,9 @@ def test_the_headline_table_has_the_four_figures_and_names_the_winner(finished: 
     assert rows["E"].median_input == 3000
     assert rows["P"].private_items == 0
     assert rows["E"].private_items == 0
-    assert "| P, Edgewise brief in the prompt | 3, 3 of 4 (median 3) | 10,000 | 0 | $6.30 |" in text
-    assert "| E, Edgewise brief tool | 2, 3 of 4 (median 2.5) | 3,000 | 0 | $8.00 |" in text
+    assert "| Setup | Questions correct |" in text
+    assert "| Edgewise brief in the prompt | 3, 3 of 4 (median 3) | 10,000 | 0 | $6.30 |" in text
+    assert "| Edgewise brief tool | 2, 3 of 4 (median 2.5) | 3,000 | 0 | $8.00 |" in text
 
 
 def head(arm: str, per_run: tuple[int, ...]) -> rc.ArmHeadline:
@@ -262,12 +264,15 @@ def head(arm: str, per_run: tuple[int, ...]) -> rc.ArmHeadline:
 
 def test_the_winner_line_names_relates_mcp_when_it_wins_and_states_ties() -> None:
     r_wins = rc.winner_line([head("P", (40,)), head("E", (45,)), head("R", (51,))])
-    assert r_wins.startswith("Most questions correct: R (Relate's MCP), 51 of 60;")
+    assert r_wins == (
+        "Most questions correct: Relate's own MCP server, 51 of 60; "
+        "the others: Edgewise brief in the prompt 40, Edgewise brief tool 45."
+    )
     tie = rc.winner_line([head("P", (40,)), head("E", (51,)), head("R", (51,))])
     assert tie.startswith(
-        "Tie for most questions correct: E (Edgewise brief tool) and R (Relate's MCP), 51 of 60 each"
+        "Tie for most questions correct: Edgewise brief tool and Relate's own MCP server, 51 of 60 each"
     )
-    assert "P 40" in tie
+    assert "Edgewise brief in the prompt 40" in tie
     assert rc.winner_line([head("P", (50,)), head("E", (50,)), head("R", (50,))]).startswith("All 3 arms tie")
     assert rc.winner_line([]) == "No conversations in this set."
 

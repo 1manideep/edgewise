@@ -29,9 +29,15 @@ BASE_ARMS: Final = ("P", "E", "R")
 ARM_NAMES: Final = {
     "P": "Edgewise brief in the prompt",
     "E": "Edgewise brief tool",
-    "R": "Relate's MCP",
-    "A": "typical search tools",
+    "R": "Relate's own MCP server",
+    "A": "Search and read",
 }
+
+
+def arm_name(arm: str) -> str:
+    """An arm in plain words, for text a reader sees without the arm letters (README, site)."""
+    return ARM_NAMES.get(arm, arm)
+
 
 # Where each arm's profile comes from: dev pilots of world v2, as (folder, the arm's letter in its
 # metrics). E is the brief profile (pilot 3 ran it; pilot 4 recorded edgewise_protocol "brief").
@@ -372,15 +378,12 @@ def winner_line(rows: Sequence[ArmHeadline]) -> str:
     if len(top) == len(rows) and len(rows) > 1:
         return f"All {len(rows)} arms tie on questions correct: {shown} of {total}."
     if len(top) > 1:
-        names = " and ".join(f"{r.arm} ({ARM_NAMES.get(r.arm, r.arm)})" for r in top)
-        rest = ", ".join(f"{r.arm} {r.correct:g}" for r in rows if r not in top)
+        names = " and ".join(arm_name(r.arm) for r in top)
+        rest = ", ".join(f"{arm_name(r.arm)} {r.correct:g}" for r in rows if r not in top)
         return f"Tie for most questions correct: {names}, {shown} of {total} each; the others: {rest}."
     w = top[0]
-    rest = ", ".join(f"{r.arm} {r.correct:g}" for r in rows if r is not w)
-    return (
-        f"Most questions correct: {w.arm} ({ARM_NAMES.get(w.arm, w.arm)}), {shown} of {w.total}; "
-        f"the others: {rest}."
-    )
+    rest = ", ".join(f"{arm_name(r.arm)} {r.correct:g}" for r in rows if r is not w)
+    return f"Most questions correct: {arm_name(w.arm)}, {shown} of {w.total}; the others: {rest}."
 
 
 def headline(set_dir: Path) -> str:
@@ -392,7 +395,7 @@ def headline(set_dir: Path) -> str:
         lines += ["This is a dry run: no model was called, so the numbers test the wiring only.", ""]
     multi = any(len(r.per_run) > 1 for r in rows)
     lines += [
-        "| Arm | Questions correct | Median input tokens per question | Private items handed to the model "
+        "| Setup | Questions correct | Median input tokens per question | Private items handed to the model "
         "| Dollars per 1,000 questions |",
         "|---|---|---|---|---|",
     ]
@@ -405,7 +408,7 @@ def headline(set_dir: Path) -> str:
             else "none"
         )
         lines.append(
-            f"| {r.arm}, {ARM_NAMES.get(r.arm, r.arm)} | {correct} | {r.median_input:,.0f} "
+            f"| {arm_name(r.arm)} | {correct} | {r.median_input:,.0f} "
             f"| {r.private_items} | ${r.usd_per_1000:,.2f} |"
         )
     lines += [
