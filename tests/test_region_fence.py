@@ -4,7 +4,7 @@ nothing less, and no private item in any form an agent with full Cypher can read
 On the tiny invented relate world of ``tests/test_relate_world.py`` (every role's region) and on world v2
 with hashed vectors (QA agent's grant, which hides Ticket bodies). Each negative control tampers with
 a copy of an export, the way a faulty exporter would, and shows which checks catch it. The checks
-through Relate's own MCP server run when Relate 1.5.0 is here (``.bench-tools`` or
+through Relate's own MCP server run when Relate 1.6.0 is here (``.bench-tools`` or
 ``EDGEWISE_RELATE_BIN``) and skip otherwise. No test reads a question file or calls a model."""
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def tampered(source: Path, folder: Path, name: str, *steps: tuple[str, dict[str,
 
 @pytest.fixture(scope="module")
 def tools(tmp_path_factory: pytest.TempPathFactory) -> Path | None:
-    """A tools folder with Relate 1.5.0, or None when this machine has none."""
+    """A tools folder with Relate 1.6.0, or None when this machine has none."""
     given = os.environ.get("EDGEWISE_RELATE_BIN")
     found = ROOT / ".bench-tools"
     if given and Path(given).is_file():
@@ -219,7 +219,7 @@ def test_the_contributor_export_passes_every_check(contributor: Exported, tools:
         assert "a write" in mcp["refused_or_not_called"]
         assert mcp["form_hits"] == 0
         assert mcp["private_ids_returned"] == []
-        assert mcp["relate"]["version"] == "1.5.0"
+        assert mcp["relate"]["version"] == "1.6.0"
     else:
         assert check(result, "mcp").skipped
 
