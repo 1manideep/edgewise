@@ -16,7 +16,7 @@ When the boundary is a whole project, yes. Edgewise is for the boundary inside o
 
 ### Does Edgewise govern a whole crew?
 
-Only what each agent reads through Edgewise's MCP tools. It does not see or meter a crew's other tools (a shell, a browser, a payment API), its model choice or its spend, and it cannot stop an agent handed the `.rl` file itself. Read budgets per question (hops, items, characters) are in; Crew Org Chart's budgets per tool and per model are not. `edgewise crew import` reads each role's name, description and tools from a CrewAI or LangGraph config; every permission on the chart comes from the grants, and AutoGen is not read ([docs/crew-org-chart.md](crew-org-chart.md)).
+Only what each agent does through Edgewise's MCP tools. It does not see or meter a crew's other tools (a shell, a browser, a payment API) or its spend, and it cannot stop an agent handed the `.rl` file itself. Read budgets per question (hops, items, characters) are in, and so are Crew Org Chart's budgets per tool and per model: calls per tool in a sliding window, UTC hours, and a model pool's calls and characters, pinned in each role's grant and checked before every call. A model pool counts the characters Edgewise hands the model, not tokens or money. `edgewise crew import` reads each role's name, description and llm from a CrewAI, AutoGen or LangGraph config; every permission and budget on the chart comes from the grants ([docs/crew-org-chart.md](crew-org-chart.md)).
 
 ### Can an agent talk its way past the check?
 
