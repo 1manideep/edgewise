@@ -419,9 +419,12 @@ def stage_estimates(
     from . import relate_costs as rc
 
     parts = []
-    smoke = rc.estimate(min(SMOKE_QUESTIONS, dev_n), 1, arms, jobs=jobs)
-    counted = rc.estimate(test_n, runs, arms, jobs=jobs)
-    dev = rc.estimate(dev_n, runs, arms, jobs=jobs)
+    try:
+        smoke = rc.estimate(min(SMOKE_QUESTIONS, dev_n), 1, arms, jobs=jobs)
+        counted = rc.estimate(test_n, runs, arms, jobs=jobs)
+        dev = rc.estimate(dev_n, runs, arms, jobs=jobs)
+    except rc.NoXProfile as e:
+        return str(e)  # X's runs are not in this tree: one plain line instead of an estimate
     # Arm X is not in the first pre-registration: its run on the test file is a pilot, never counted. On
     # the fresh test file it is counted, once PREREGISTRATION-2 declares it (run-relate-bench-x.sh checks).
     test_label = "test file (a pilot, never counted)" if "X" in arms else "counted (test file)"

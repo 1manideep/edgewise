@@ -342,9 +342,29 @@ def test_the_fresh_score_stage_needs_the_set(repo: dict[str, Any]) -> None:
     assert calls(repo) == []
 
 
-def test_the_fresh_estimate_is_x_s_counted_run_on_the_fresh_file_alone() -> None:
+def test_the_fresh_estimate_is_x_s_counted_run_on_the_fresh_file_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from edgewise.bench import relate_costs as rc
     from edgewise.bench.commands_relate_run import stage_estimates
 
+    # X's real profile reads runs that are not in the public tree. This test checks the stage labels only,
+    # so X and R get one made-up conversation instead.
+    made_up = {
+        "uncached_input": 1000,
+        "cache_write": 2000,
+        "cache_read": 30000,
+        "output_tokens": 400,
+        "turns": 3,
+        "seconds": 20,
+    }
+    monkeypatch.setattr(
+        rc,
+        "load_relate_world_profiles",
+        lambda results=rc.RESULTS: {
+            a: rc.profile_from_rows(a, [made_up], ["made-up"]) for a in rc.RELATE_WORLD_ARMS
+        },
+    )
     fresh = stage_estimates(20, 44, 1, 4, ["X"], stage="fresh")
     assert fresh.startswith("fresh test file (counted): 44 questions x 1 run x 1 arms = 44 conversations")
     assert "pilot" not in fresh

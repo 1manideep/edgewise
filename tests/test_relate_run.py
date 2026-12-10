@@ -161,6 +161,23 @@ def test_the_estimate_refuses_nonsense(tmp_path: Path) -> None:
         rc.estimate(5, 1, ["P"], jobs=0, profiles=profiles)
 
 
+def test_without_the_relate_world_runs_x_s_estimate_is_one_plain_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from edgewise.bench.commands_relate_run import stage_estimates
+
+    # As in the public tree: the folders X's profile reads are not there.
+    monkeypatch.setattr(rc, "RELATE_WORLD_SOURCES", (("relate-repo-not-in-this-tree", "R"),))
+    results = pilots(tmp_path)
+    assert rc.load_relate_world_profiles(results) == {}
+    with pytest.raises(rc.NoXProfile):
+        rc.estimate(10, 1, ["X"], results=results)
+    for stage in ("fresh", "test", "dev", "all"):
+        assert stage_estimates(20, 44, 1, 4, ["X"], stage=stage) == rc.NO_X_ESTIMATE
+    assert rc.NO_X_ESTIMATE.startswith("arm X: no cost estimate here")
+    assert "\n" not in rc.NO_X_ESTIMATE
+
+
 def test_the_estimate_prints_its_basis_and_its_stages(tmp_path: Path) -> None:
     profiles = rc.load_profiles(pilots(tmp_path))
     text = rc.render_estimate(rc.estimate(60, 1, ["P", "E", "R"], profiles=profiles), "counted")

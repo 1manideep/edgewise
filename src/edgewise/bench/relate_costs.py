@@ -57,6 +57,17 @@ FIELDS: Final = ("uncached_input", "cache_write", "cache_read", "output_tokens",
 # same-day control) is priced from the same conversations, so the two arms stand on one basis.
 RELATE_WORLD_SOURCES: Final = (("relate-repo-2026-12-10", "R"), ("relate-repo-dev-2026-12-10", "R"))
 RELATE_WORLD_ARMS: Final = ("X", "R")
+# Those two sets are not in the public tree: their figures are model numbers on Relate's repository, which
+# stay private. Without them X has no profile, and its estimate is this one line.
+NO_X_ESTIMATE: Final = (
+    "arm X: no cost estimate here; its profile reads the 2026-12-10 runs on Relate's repository, "
+    "which are not in the public tree"
+)
+
+
+class NoXProfile(ValueError):
+    """X was asked for, and none of ``RELATE_WORLD_SOURCES`` is in the tree: the message is ``NO_X_ESTIMATE``.
+    ``stage_estimates`` prints that one line in place of the estimate."""
 
 
 # Prices ---------------------------------------------------------------------------------------------------
@@ -156,7 +167,11 @@ def load_profiles(results: Path = RESULTS) -> dict[str, Profile]:
 
 def load_relate_world_profiles(results: Path = RESULTS) -> dict[str, Profile]:
     """X's profile, and R's beside it, from R's conversations on the relate world
-    (``RELATE_WORLD_SOURCES``). Only the token counts and seconds of those rows are read."""
+    (``RELATE_WORLD_SOURCES``). Only the token counts and seconds of those rows are read. When none of
+    those folders is under ``results``, as in the public tree, there is no such profile: an empty dict.
+    One folder without the other is still an error."""
+    if not any((results / folder).is_dir() for folder, _ in RELATE_WORLD_SOURCES):
+        return {}
     rows: list[Mapping[str, Any]] = []
     for folder, letter in RELATE_WORLD_SOURCES:
         data = json.loads((results / folder / "metrics-v2.json").read_text(encoding="utf-8"))
@@ -220,14 +235,18 @@ def estimate(
     """Conversations, dollars and wall time for ``questions`` questions, ``runs`` runs, in ``arms``.
 
     Expected is the mean conversation of the pilots. High is the p90 conversation times ``HEADROOM``;
-    wall time is the summed conversation seconds divided by ``jobs``, with no allowance for rate limits."""
+    wall time is the summed conversation seconds divided by ``jobs``, with no allowance for rate limits.
+    With X and none of ``RELATE_WORLD_SOURCES`` in the tree, it raises ``NoXProfile``."""
     if questions < 0 or runs < 1 or jobs < 1:
         raise ValueError("questions must be 0 or more; runs and jobs 1 or more")
     chosen = list(arms)
     if profiles is not None:
         have = dict(profiles)
     elif "X" in chosen:
-        have = {**load_profiles(results), **load_relate_world_profiles(results)}
+        world = load_relate_world_profiles(results)
+        if not world:
+            raise NoXProfile(NO_X_ESTIMATE)
+        have = {**load_profiles(results), **world}
     else:
         have = load_profiles(results)
     missing = [a for a in chosen if a not in have]
