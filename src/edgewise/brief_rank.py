@@ -42,8 +42,12 @@ if TYPE_CHECKING:
     from .brief import Lexicon
 
 RANK_SHOWN = 5  # members shown with their counts, most first
+MAX_SHOWN = 10  # ... or as many as "the top 8" asks for, up to this
+_NUMBERS = "one two three four five six seven eight nine ten eleven twelve"
+NUMBER_WORDS = {w: n for n, w in enumerate(_NUMBERS.split(" "), start=1)}  # "the top three files"
 MAX_TIED = 12  # members of a tie named in its line
-LOOKUP_GISTS = 8  # lookup hits shown with their titles; the rest by name
+LOOKUP_GISTS = 6  # lookup hits shown with their titles; the rest by name
+TITLE_CHARS = 100  # of a lookup hit's title, around the text it holds
 MAX_LOOKUP = 40  # lookup hits named at all
 
 # The superlative words. "most" and "least" count only where a kind, a link word or the end of the
@@ -56,6 +60,8 @@ AMOUNT = frozenset({"number", "count", "amount", "total"})
 AFTER_MOST = frozenset(
     {"other", "different", "distinct", "separate", "often", "frequently", "times", "links", "linked"}
 )
+COMPARATIVE = frozenset({"more", "fewer", "less"})  # ... than any other
+THAN_ANY = frozenset({"any", "all", "every", "anyone", "anything", "everyone", "everything", "others"})
 AUX = frozenset({"is", "are", "was", "were", "be", "been", "being", "get", "gets", "got", "gotten"})
 NOUN_MARKS = frozenset({"a", "an", "the", "its", "their", "his", "her"})
 # Words that say a quoted text is looked for in titles, by stem: "title", "named", "called", "word".
@@ -76,6 +82,7 @@ class Rank:
     types: tuple[str, ...]
     ways: tuple[str, ...]  # one per type
     most: bool
+    shown: int = RANK_SHOWN  # members shown with their counts
 
 
 @dataclass(frozen=True)
@@ -132,7 +139,7 @@ def read_rank(toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[st
     sup = superlative(toks, found, types)
     if sup is None:
         return None
-    i, j, most = sup
+    i, j, most, many = sup
     before = [p for p in found if p.end <= i]
     after = [p for p in found if p.start >= j]
     if before:
@@ -141,6 +148,8 @@ def read_rank(toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[st
         ranked, after = after[0], after[1:]
     else:
         ranked = None
+    if ranked is not None and (n := number(toks, ranked.start - 1)) is not None:
+        many = shown(n)  # "Which three files have the most commits?"
     counted = after[0] if after else None
     voice = _voice(toks, found, types, i, j, counted)
     ways = tuple(way(t, voice) for t in types)
@@ -150,50 +159,87 @@ def read_rank(toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[st
         tuple(types),
         ways,
         most,
+        many,
     )
 
 
 def superlative(
     toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[str]
-) -> tuple[int, int, bool] | None:
-    """The first superlative of ``toks``: its first token, the token after it, and whether it asks for the
-    most (else the fewest). "the largest number of" is one superlative."""
+) -> tuple[int, int, bool, int] | None:
+    """The first superlative of ``toks``: its first token, the token after it, whether it asks for the
+    most (else the fewest), and how many members to show ("the top 8 files": 8). "the largest number of"
+    is one superlative; so is a comparative with "than any" after it ("more issues than any other",
+    "fewer links than every other")."""
     starts = {p.start for p in found}
     stems = _type_stems(types)
     for i, t in enumerate(toks):
         if t.kind != "word":
             continue
         w = t.low
+        if w in COMPARATIVE:
+            if _than_any(toks, i + 1):
+                return i, i + 1, w == "more", RANK_SHOWN
+            continue
         if w in BIG or w in SMALL:
             k = i + 1
             if k < len(toks) and toks[k].low in AMOUNT:
                 k += 1
                 if k < len(toks) and toks[k].low == "of":
                     k += 1
-                return i, k, w in BIG
+                return i, k, w in BIG, RANK_SHOWN
             continue
         if w == "fewest":
-            return i, i + 1, False
+            return i, i + 1, False, RANK_SHOWN
         if w not in MOST and w not in LEAST:
             continue
         if i > 0 and toks[i - 1].low == "at":  # "at most", "at least"
             continue
         k = i + 1
-        if w == "top":  # "the top 3 files", "the top file": a kind must follow
-            while k < len(toks) and toks[k].kind == "num":
-                k += 1
-            if k in starts:
-                return i, k, True
+        if w == "top":  # "the top 3 files", "the top three files", "the top file": a kind must follow
+            n = number(toks, k)
+            if (k + 1 if n is not None else k) in starts:
+                return i, k + 1 if n is not None else k, True, shown(n)
             continue
-        if k == len(toks) or toks[k].kind == "mark" or k in starts or _follows_most(toks[k], stems):
-            return i, k, w in MOST
+        # "the most commits" ranks; "most commits touch it" (no "the") is most of them, not a ranking.
+        kind_after = k in starts and i > 0 and toks[i - 1].low == "the"
+        if k == len(toks) or toks[k].kind == "mark" or kind_after or _follows_most(toks[k], stems):
+            return i, k, w in MOST, RANK_SHOWN
     return None
 
 
+def number(toks: Sequence[Token], k: int) -> int | None:
+    """The number written at token ``k`` ("3", "three"), or None."""
+    if not 0 <= k < len(toks):
+        return None
+    t = toks[k]
+    if t.kind == "num":
+        return int(t.text)
+    return NUMBER_WORDS.get(t.low) if t.kind == "word" else None
+
+
+def shown(n: int | None) -> int:
+    """How many members a ranking shows when the question asks for ``n`` of them."""
+    return RANK_SHOWN if n is None or n < 1 else min(n, MAX_SHOWN)
+
+
 def _follows_most(t: Token, stems: frozenset[str]) -> bool:
+    """Whether ``t``, right after "most" or "least", makes it a ranking: a word like "other" or "often",
+    a word of a named link type, or a participle ("the most referenced", "least used")."""
     from .walker import stem
 
-    return t.kind == "word" and (t.low in AFTER_MOST or stem(t.low) in stems)
+    return t.kind == "word" and (t.low in AFTER_MOST or stem(t.low) in stems or _participle(t.low))
+
+
+def _participle(word: str) -> bool:
+    return len(word) > 3 and word.endswith(("ed", "en"))
+
+
+def _than_any(toks: Sequence[Token], k: int) -> bool:
+    """Whether "than" comes at or after token ``k``, with "any", "all" or "every" right after it."""
+    for a in range(k, len(toks) - 1):
+        if toks[a].low == "than":
+            return toks[a + 1].low in THAN_ANY
+    return False
 
 
 def _type_stems(types: Sequence[str]) -> frozenset[str]:
@@ -213,41 +259,49 @@ def _voice(
     j: int,
     counted: Phrase | None,
 ) -> str | None:
-    """Whether the ranked item does what the first word for a named link type says (``active``: "X
-    supersedes the most"), has it done to it (``passive``: "X is referenced by the most", "the most
-    referenced X", "X that the most ADRs supersede"), or neither is clear (None: "the author of the most").
+    """Whether the ranked item does what a named link type says (``active``: "X supersedes the most"),
+    has it done to it (``passive``: "X is referenced by the most", "the most referenced X", "X that the
+    most ADRs supersede"), or neither is clear (None: "the author of the most").
 
-    The word is the first one outside a label phrase whose stem is a word of a named type's name. Before
-    the superlative, the ranked item is its subject: passive when "by" follows it or "is" and the like
-    come before a participle, a noun when an article comes before it or "of" after it, else active. Right
-    after the superlative, a participle is passive ("the most referenced"). Right after the counted kinds,
-    the counted items are its subject ("that the most ADRs supersede"), so the ranked item's voice is the
-    other one."""
+    The word read is the first one outside a label phrase and the superlative whose stem is a word of a
+    named type's name. Before the superlative, the ranked item is its subject: passive when "by" follows it
+    or "is" and the like come before a participle, a noun (no voice) when an article comes before it or
+    "of" after it, else active. Right after the superlative, a participle is passive ("the most
+    referenced"). Right after the counted kinds, the counted items are its subject ("that the most ADRs
+    supersede", "the most commits touching it"), so the ranked item's voice is the other one. After "by",
+    a word ending in "ing" is how the ranked item does something ("replaces the most ADRs by superseding
+    them"): active. When that word says nothing clear, the question's own verb before the superlative
+    may: a participle with "by" after it ("Which ADR is cited by the most ...") is passive."""
     from .walker import stem
 
     stems = _type_stems(types)
-    inside = {k for p in found for k in range(p.start, p.end)}
+    inside = {k for p in found for k in range(p.start, p.end)} | set(range(i, j))
     at = next(
-        (
-            k
-            for k, t in enumerate(toks)
-            if t.kind == "word" and k not in inside and k not in range(i, j) and stem(t.low) in stems
-        ),
+        (k for k, t in enumerate(toks) if t.kind == "word" and k not in inside and stem(t.low) in stems),
         None,
     )
-    if at is None:
-        return None
+    said = None if at is None else _voice_at(toks, at, i, j, counted)
+    if said is not None:
+        return said
+    if any(_participle(toks[k].low) and toks[k + 1].low == "by" for k in range(i) if k not in inside):
+        return PASSIVE
+    return None
+
+
+def _voice_at(toks: Sequence[Token], at: int, i: int, j: int, counted: Phrase | None) -> str | None:
+    """The ranked item's voice as the link type's word at token ``at`` gives it (see ``_voice``)."""
     w = toks[at].low
     prev = toks[at - 1].low if at > 0 else ""
     nxt = toks[at + 1].low if at + 1 < len(toks) else ""
-    participle = w.endswith(("ed", "en"))
-    passive = nxt == "by" or (prev in AUX and participle)
+    passive = nxt == "by" or (prev in AUX and _participle(w))
+    if prev == "by" and w.endswith("ing"):
+        return ACTIVE
     if at < i:
         if prev in NOUN_MARKS or nxt == "of":
             return None
         return PASSIVE if passive else ACTIVE
     if at == j:
-        return PASSIVE if participle else None
+        return PASSIVE if _participle(w) else None
     if counted is not None and at == counted.end:
         return ACTIVE if passive else PASSIVE
     return None
@@ -307,7 +361,7 @@ def title_hits(look: Lookup, g: RegionGraph, lex: Lexicon) -> tuple[list[str], b
     """The members of ``look.kinds`` whose title holds every text as a word (any case), in natural id
     order, and True; or, when no title does, those that hold every text inside a word, and False."""
     words = [_word_pattern(t) for t in look.texts]
-    inner = [re.compile(re.escape(" ".join(t.split())), re.I) for t in look.texts]
+    inner = [_inner_pattern(t) for t in look.texts]
     whole: list[str] = []
     part: list[str] = []
     for u in _members(g, look.kinds):
@@ -328,6 +382,22 @@ def _word_pattern(text: str) -> re.Pattern[str]:
     """``text`` as a word or words of a title: at word edges, any case, any spacing between its words."""
     body = r"\s+".join(re.escape(w) for w in text.split())
     return re.compile(rf"(?<![^\W_]){body}(?![^\W_])", re.I)
+
+
+def _inner_pattern(text: str) -> re.Pattern[str]:
+    return re.compile(r"\s+".join(re.escape(w) for w in text.split()), re.I)
+
+
+def _around(title: str, pattern: re.Pattern[str]) -> str:
+    """``title`` whole when it is short, else ``TITLE_CHARS`` of it around the first place ``pattern``
+    matches, so the text the lookup found is shown."""
+    if len(title) <= TITLE_CHARS:
+        return title
+    m = pattern.search(title)
+    at = m.start() if m else 0
+    start = max(0, min(at - TITLE_CHARS // 3, len(title) - TITLE_CHARS))
+    cut = title[start : start + TITLE_CHARS].strip()
+    return ("..." if start > 0 else "") + cut + ("..." if start + TITLE_CHARS < len(title) else "")
 
 
 def natural(node_id: str) -> str:
@@ -373,7 +443,7 @@ def rule(r: Rank) -> str:
 
 
 def tell_rank(r: Rank, g: RegionGraph, name: Namer) -> list[str]:
-    """The ranking's lines: what it counts and where, the first ``RANK_SHOWN`` with their counts, and the
+    """The ranking's lines: what it counts and where, the first ``r.shown`` with their counts, and the
     top (or bottom) told plainly, ties and all."""
     ranked = counts(r, g)
     lines = [rule(r)]
@@ -385,7 +455,7 @@ def tell_rank(r: Rank, g: RegionGraph, name: Namer) -> list[str]:
     if r.most and best == 0:
         lines.append(f"None of the {len(ranked)} {kind} in this region has such a link.")
         return lines
-    for u, n in ranked[:RANK_SHOWN]:
+    for u, n in ranked[: r.shown]:
         lines.append(f"{name(g.ids[u], True)}: {n}")
     tied = [g.ids[u] for u, n in ranked if n == best]
     end = "most" if r.most else "fewest"
@@ -409,8 +479,10 @@ def tell_lookup(look: Lookup, g: RegionGraph, lex: Lexicon, name: Namer) -> list
         return [f"No {kind} title in this region holds {said}, as a word or inside one."]
     where = f"{words} {said}" if whole else f"{said} inside a word (no title holds it as a word)"
     lines = [f"{kind} titles in this region holding {where}: {len(hits)}."]
+    find = [(_word_pattern if whole else _inner_pattern)(t) for t in look.texts]
     for i in hits[:LOOKUP_GISTS]:
-        lines.append(name(i, True))
+        title = _around(" ".join(lex.gists.get(i, "").split()), find[0])
+        lines.append(f"{name(i, False)} ({i.partition(':')[0]}: {title})")
     rest = hits[LOOKUP_GISTS:MAX_LOOKUP]
     if rest:
         more = f", and {len(hits) - MAX_LOOKUP} more" if len(hits) > MAX_LOOKUP else ""
