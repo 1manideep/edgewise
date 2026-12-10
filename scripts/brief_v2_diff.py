@@ -744,9 +744,10 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(
         json.dumps([c.__dict__ for c in changes], indent=1, ensure_ascii=False), encoding="utf-8"
     )
-    args.out.with_suffix(".txt").write_text("".join(map(listing, changes)), encoding="utf-8")
+    listed = args.out.with_name(args.out.stem + "-changes.txt")
+    listed.write_text("".join(map(listing, changes)), encoding="utf-8")
     code = report(qs, changes, totals, replay)
-    print(f"\nevery change: {args.out}  ({time.monotonic() - started:.0f} s)")
+    print(f"\nevery change: {args.out} and {listed}  ({time.monotonic() - started:.0f} s)")
     return code
 
 
