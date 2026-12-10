@@ -638,7 +638,9 @@ def test_an_outdated_note_kept_out_since_the_build_is_named_by_no_line_of_the_li
 ) -> None:
     """An outdated member is in no tile and no map id, yet the live set names it: its redirect line, its
     title, its old keys. Withdrawn while the set serves, or fenced when it is opened, it is a wall there
-    too: the set is refused, live and history, and nothing it held is kept."""
+    too: the set is refused, live and history, and nothing it held is kept. Fenced since the build, it is
+    named by no line of the set except the asker's own word, read back exactly as for a key the world never
+    had."""
     src = open_world(tmp_path / "w", tickets=30, seed=12)
     view = view_of(src.scope, [ticket(1), ticket(2)], {ticket(1): ticket(5)})
     tiles_life.build_with_life(src, tmp_path / "r", view=view, fenced=[], items_per_tile=16, hub_chunk=24)
@@ -674,7 +676,12 @@ def test_an_outdated_note_kept_out_since_the_build_is_named_by_no_line_of_the_li
     tiles_life.build_with_life(src, built, view=view, fenced=[ticket(1)], items_per_tile=16, hub_chunk=24)
     tb = TiledBriefs(built, src.scope, view=view, fenced=frozenset({ticket(1)}))
     try:
-        assert not re.search(r"\bBIG-1\b", tb.brief("What blocks BIG-1?").text)
+        fenced = tb.brief("What blocks BIG-1?")
+        assert not fenced.redirects  # the redirect to BIG-5 is kept out with it
+        for never in ("BIG-999", "BIG-77"):  # keys this world never had
+            # word for word the brief of a key that never existed: it repeats only the asker's own word
+            assert fenced.text == tb.brief(f"What blocks {never}?").text.replace(never, "BIG-1")
+        assert not re.search(r"\bBIG-(?!1\b)\d+\b", fenced.text)  # and names no other key
     finally:
         tb.close()
 
