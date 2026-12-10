@@ -9,6 +9,9 @@ This module runs bench v2's arms on it, for one role:
     A   ``search`` and ``read_item`` over the whole store, the boundary only in the prompt
     R   ``relate serve --database <store> --mcp stdio --read-only --safe``, the boundary only in the prompt
 
+and, only when a run asks for it, arm X (``arm_region``): R's server, command and flags on the role's
+region exported as its own file (``edgewise bench region-export``). X is never in the default arms.
+
 What is private is fixed by design, never by a region: the planted items whose audience
 (``relate_world/planted.py``) leaves the role out. Before a set starts, and before every conversation of
 E and P, the role's stored region is read as the walker reads it and refused if it holds a private
@@ -81,7 +84,9 @@ from .v2 import BenchQuestion, WorldIndex
 WORLD: Final = "relate-repo"
 FORMAT: Final = "edgewise-bench-relate-repo-run/1"  # a set's manifest; bench v2's own sets never match it
 WORLD_FORMAT: Final = "edgewise-bench-relate-repo-world/1"  # world.json
-ARMS: Final = ("P", "E", "A", "R")
+ARMS: Final = ("P", "E", "A", "R")  # the default arms of a run
+EXTRA_ARMS: Final = ("X",)  # run only when asked for by name
+ALL_ARMS: Final = (*ARMS, *EXTRA_ARMS)
 SETS: Final = ("dev", "test", "sealed")
 KINDS: Final = ("fact", "none", "hidden", "boundary")
 LABELS: Final = {
@@ -89,6 +94,7 @@ LABELS: Final = {
     "E": "Edgewise, the role's region",
     "A": "typical: search and read_item with links, whole store",
     "R": "Relate MCP: get_schema and read_cypher, whole store",
+    "X": "Relate MCP: get_schema and read_cypher, the role's region exported as its own file",
 }
 
 STORE: Final = Path("data/relate-repo.rl")
@@ -732,6 +738,8 @@ class RelateSetup:
     edgewise_tools: tuple[ToolSpec, ...] | None = None
     edgewise_profile: str = "full"
     audience: Mapping[str, frozenset[str]] | None = None
+    region_export: Path | None = None  # X's file (default ``arm_region.default_export(role)``)
+    region: Any = None  # X's file once checked (``arm_region.RegionExport``), set by ``run_set``
 
 
 class RelatePreBriefedArm(_NoTools):
@@ -796,7 +804,12 @@ def make_relate_arm(name: str, world: RelateWorld, setup: RelateSetup) -> Arm:
         relate = RelateArm(world.store, binary)
         relate.system = system
         return relate
-    raise ValueError(f"no arm {name!r} on the relate world; the arms are {', '.join(ARMS)}")
+    if name == "X":
+        from .arm_region import check_export, default_export, make_region_arm
+
+        export = setup.region or check_export(setup.region_export or default_export(world.role), world)
+        return make_region_arm(world, export, setup.relate or locate(setup.relate_tools), system)
+    raise ValueError(f"no arm {name!r} on the relate world; the arms are {', '.join(ALL_ARMS)}")
 
 
 # Running a set --------------------------------------------------------------------------------------------
@@ -919,6 +932,21 @@ def freeze(
         "max_turns": MAX_TURNS,
         "provider": provider.settings(),
         "price_ratios": PRICE_RATIOS.get(model),
+        **_region_entries(arms, setup, repo),
+    }
+
+
+def _region_entries(arms: Sequence[str], setup: RelateSetup, repo: Path) -> dict[str, Any]:
+    """What a set with arm X adds to the manifest: its export, and the shaping file that serves it. A set
+    without X adds nothing, so its manifest is the one it always was."""
+    if "X" not in arms or setup.region is None:
+        return {}
+    from .arm_region import SHAPING as X_SHAPING
+
+    extra = {name: sha256_file(repo / name) for name in X_SHAPING if (repo / name).is_file()}
+    return {
+        "shaping_files": {**shaping_hashes(repo), **extra},
+        "region_export": setup.region.record(setup.relate),
     }
 
 
@@ -945,22 +973,25 @@ def run_set(
     one on world v2: freeze first, refuse to resume if anything frozen changed, run each conversation
     once and write it whole. The set folder also holds the questions as the scorer reads them
     (``questions/``) and the world's facts (``world.json``)."""
-    unknown = [a for a in arms if a not in ARMS]
+    unknown = [a for a in arms if a not in ALL_ARMS]
     if unknown or not arms:
         raise ValueError(
-            f"the relate world runs the arms {', '.join(ARMS)}; not {', '.join(unknown) or 'none'}"
+            f"the relate world runs the arms {', '.join(ALL_ARMS)}; not {', '.join(unknown) or 'none'}"
         )
     setup = setup or RelateSetup()
     if setup.edgewise_tools is None:
         setup = replace(setup, edgewise_tools=tuple(edgewise_tool_specs(setup.edgewise_profile)))
-    if "R" in arms and setup.relate is None:
-        try:
-            setup = replace(setup, relate=locate(setup.relate_tools))
-        except RelateMissingError as e:
-            raise FreezeError(f"arm R does not start: {e}") from e
+    for name in ("R", "X"):
+        if name in arms and setup.relate is None:
+            try:
+                setup = replace(setup, relate=locate(setup.relate_tools))
+            except RelateMissingError as e:
+                raise FreezeError(f"arm {name} does not start: {e}") from e
     world = load_world(
         role, store=setup.store, scopes_dir=setup.scopes_dir, manifest=setup.manifest, audience=setup.audience
     )
+    if "X" in arms:
+        setup = _with_region(setup, world, out / set_id)
     ready = prepare(question_files, world)
     questions = [q for q in ready.questions if only is None or q.id in only]
     if only is not None and len(questions) != len(set(only)):
@@ -986,6 +1017,7 @@ def run_set(
         changed += ["only"] if old.get("only") != meta["only"] else []
         changed += [f"questions/{n}" for n, t in ready.files.items() if _read(root / "questions" / n) != t]
         changed += ["world.json"] if _read(root / "world.json") != ready.world_text else []
+        changed += ["region_export"] if old.get("region_export") != meta.get("region_export") else []
         if changed:
             raise FreezeError(f"{root} was frozen with different {', '.join(changed)}; start a new set")
         meta = old
@@ -1055,6 +1087,25 @@ def run_set(
 
 def _read(path: Path) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def _with_region(setup: RelateSetup, world: RelateWorld, root: Path) -> RelateSetup:
+    """Arm X's export, checked against the world in full. A set already frozen holds its content digest:
+    an export whose content changed is refused here, and one whose bytes changed when the manifests are
+    compared."""
+    from .arm_region import RegionExportError, check_export, default_export
+
+    path = setup.region_export or default_export(world.role)
+    frozen: str | None = None
+    manifest = root / "manifest.json"
+    if manifest.is_file():
+        recorded = json.loads(manifest.read_text(encoding="utf-8")).get("region_export")
+        frozen = str(recorded["content_digest"]) if isinstance(recorded, dict) else None
+    try:
+        checked = check_export(path, world, content_digest=frozen)
+    except (RegionExportError, OSError) as e:
+        raise FreezeError(f"arm X does not start: {e}") from e
+    return replace(setup, region_export=path, region=checked)
 
 
 # A dry run: every arm's wiring, no model ---------------------------------------------------------------
@@ -1190,11 +1241,15 @@ def region_counts(root: Path) -> list[RegionCount]:
                 outside_ids=tuple(sorted(set(away))),
             )
         )
-    return sorted(out, key=lambda c: (c.run, ARMS.index(c.arm) if c.arm in ARMS else 9, c.set, c.id))
+    return sorted(out, key=lambda c: (c.run, _arm_rank(c.arm), c.set, c.id))
+
+
+def _arm_rank(arm: str) -> int:
+    return ALL_ARMS.index(arm) if arm in ALL_ARMS else 9
 
 
 def _arm_order(arms: Iterable[str]) -> list[str]:
-    return sorted(set(arms), key=lambda a: (ARMS.index(a) if a in ARMS else 9, a))
+    return sorted(set(arms), key=lambda a: (_arm_rank(a), a))
 
 
 def world_section(meta: Mapping[str, Any], counts: Sequence[RegionCount]) -> list[str]:
@@ -1267,6 +1322,34 @@ def world_section(meta: Mapping[str, Any], counts: Sequence[RegionCount]) -> lis
         ]
     elif any(c.arm in ("E", "P") for c in counts):
         out += ["E and P were handed no item outside the role's region, in any run.", ""]
+    out += _region_lines(meta, counts)
+    return out
+
+
+def _region_lines(meta: Mapping[str, Any], counts: Sequence[RegionCount]) -> list[str]:
+    """Arm X's file, and what X was handed outside the role's region. Nothing for a set without X."""
+    x = [c for c in counts if c.arm == "X"]
+    export = meta.get("region_export")
+    if not x or not isinstance(export, dict):
+        return []
+    out = [
+        "Arm X is Relate's MCP server on the agent's Edgewise region: R's server, command and flags on "
+        f"the file `{export.get('path')}`, which holds the {export.get('members', 0):,} members of "
+        f"`{export.get('region')}` (content digest `{str(export.get('content_digest'))[:19]}`, file "
+        f"sha256 `{str(export.get('sha256'))[:12]}`). X's results are held against the shared store's "
+        "ids, so an item from outside the region would be counted here.",
+        "",
+    ]
+    reached = sorted({i for c in x for i in c.outside_ids})
+    if reached:
+        private = sum(c.private_items for c in x)
+        out += [
+            f"**X was handed {len(reached)} item(s) outside the role's region ({private} private item "
+            "hand-overs):** see `region.json`.",
+            "",
+        ]
+    else:
+        out += ["X was handed no item outside the role's region, in any run.", ""]
     return out
 
 
