@@ -1989,12 +1989,13 @@ def _one(
         out.lines.append(_chain_text(out, g, nodes, steps, gists))
         out.ends.setdefault(g.ids[nodes[-1]], len(out.lines) - 1)
     _unblocked(out, mark)
-    if len(kept) > MAX_CHAINS:
-        out.lines.append(f"({len(kept) - MAX_CHAINS} more chains not shown.)")
     mark = len(out.edges)
     for a, b, step in same:
         out.lines.append(_chain_text(out, g, [a, b], [step], gists))
     _unblocked(out, mark)
+    # Last, below every chain it counts, so it never reads as the heading of a chain under it.
+    if len(kept) > MAX_CHAINS:
+        out.lines.append(f"({len(kept) - MAX_CHAINS} more chains not shown.)")
     return "typed"
 
 
