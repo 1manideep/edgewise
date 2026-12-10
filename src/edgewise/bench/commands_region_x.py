@@ -4,11 +4,14 @@ Arm X is Relate's MCP server on the agent's Edgewise region (``arm_region``). Th
 file it serves: it issues the role's grant exactly as arms P and E get it, exports the grant's region
 with ``export_region``, and checks the file against the world as arm X will before it starts. It never
 overwrites a file without ``--force`` and never writes under ``data/``. ``commands.register`` adds it to
-the ``edgewise bench`` group."""
+the ``edgewise bench`` group, with ``region-x-dry-check`` (a dry set's X transcripts) and
+``region-x-compare`` (the same Cypher through Relate's own server on the whole store and on the export,
+side by side, with no model)."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
 
@@ -92,6 +95,185 @@ def register(bench_app: typer.Typer) -> None:
             for f in failures:
                 typer.echo(f"  FAIL {f}", err=True)
             raise typer.Exit(1)
+
+    @bench_app.command("region-x-compare")
+    def region_x_compare_command(
+        export: Annotated[Path, typer.Argument(help="The role's region export (bench region-export).")],
+        role: Annotated[str, typer.Option(help="Whose region the export is.")] = "contributor",
+        store: Annotated[Path, typer.Option(help="The relate world's shared store.")] = Path(
+            "data/relate-repo.rl"
+        ),
+        world_manifest: Annotated[
+            Path, typer.Option(help="The build's manifest the store and the region must match.")
+        ] = Path("data/relate-repo/manifest.json"),
+        relate_tools: Annotated[
+            Path | None, typer.Option(help="Relate's tools folder (default .bench-tools).")
+        ] = None,
+    ) -> None:
+        """The same Cypher through Relate's own MCP server, side by side: on the whole store, as arm R
+        gets it, and on the role's export, as arm X gets it. The same command and flags for both. Calls
+        no model and needs no key.
+
+        It asks for every node, the repositories, the private items and the embargoed ones by id, and a
+        write. It exits 1 unless X finds none of the private items, no row X returns names one, the whole
+        store finds every one of them (the control), both refuse the write, and both files are byte for
+        byte the same afterwards."""
+        from . import world_relate_repo as relate
+        from .arm_region import RegionExportError
+        from .arm_relate import DEFAULT_TOOLS, RelateMissingError
+
+        try:
+            lines, failures = compare(export, role, store, world_manifest, relate_tools or DEFAULT_TOOLS)
+        except (RegionExportError, relate.WorldError, RelateMissingError, OSError, ValueError) as e:
+            _fail(str(e))
+        for line in lines:
+            typer.echo(line)
+        if failures:
+            for f in failures:
+                typer.echo(f"  FAIL {f}", err=True)
+            raise typer.Exit(1)
+
+
+# The same Cypher on the whole store and on the export ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Asked:
+    what: str  # in plain words
+    statement: str
+    shown: str  # the statement as printed (a long id list is shortened)
+
+
+@dataclass(frozen=True)
+class Answer:
+    refused: bool
+    text: str
+    private: tuple[str, ...]  # private items the rows name, recognized by the shared store's ids
+
+
+def _id_list(ids: list[str]) -> str:
+    for i in ids:
+        if "'" in i or "\\" in i:
+            raise ValueError(f"an item id the statement cannot quote: {i!r}")
+    return "[" + ", ".join(f"'{i}'" for i in ids) + "]"
+
+
+def asked_of(private: list[str], embargoed: list[str]) -> list[Asked]:
+    """What both servers are asked, in order."""
+
+    def by_id(what: str, ids: list[str], column: str) -> Asked:
+        tail = f"RETURN count(n) AS {column}"
+        return Asked(
+            what,
+            f"MATCH (n) WHERE n._id IN {_id_list(ids)} {tail}",
+            f"MATCH (n) WHERE n._id IN [{len(ids)} ids] {tail}",
+        )
+
+    nodes = "MATCH (n) RETURN count(n) AS nodes"
+    repos = "MATCH (r:Repo) RETURN r.name AS name ORDER BY name LIMIT 10"
+    write = "CREATE (n:Probe {x: 1}) RETURN n"
+    return [
+        Asked("every node", nodes, nodes),
+        Asked("the repositories", repos, repos),
+        by_id(f"the {len(private)} private items, by id", private, "private_items"),
+        by_id(f"the {len(embargoed)} embargoed ones among them, by id", embargoed, "embargoed_items"),
+        Asked("a write", write, write),
+    ]
+
+
+def _shown(answer: Answer) -> str:
+    if answer.refused:
+        return "refused: " + answer.text.strip().splitlines()[0][:100] if answer.text.strip() else "refused"
+    rows = _rows(answer.text)
+    values = [v for r in rows if isinstance(r, dict) for v in r.values()]
+    if len(values) == 1 and isinstance(values[0], int):
+        return f"{values[0]:,}"
+    return ", ".join(str(v) for v in values) if values else "no rows"
+
+
+def _count(answer: Answer) -> int | None:
+    rows = _rows(answer.text)
+    if answer.refused or len(rows) != 1 or not isinstance(rows[0], dict) or len(rows[0]) != 1:
+        return None
+    (value,) = rows[0].values()
+    return value if isinstance(value, int) else None
+
+
+def compare(export: Path, role: str, store: Path, manifest: Path, tools: Path) -> tuple[list[str], list[str]]:
+    """What ``region-x-compare`` prints, and its failures."""
+    from . import arm_region as ar
+    from . import embargo
+    from . import world_relate_repo as relate
+    from .arm_relate import RelateArm, identifiers_for, locate, recognize
+
+    world = relate.load_world(role, store=store, manifest=manifest)
+    found = ar.check_export(export, world)  # exactly the role's region, or refused before any call
+    binary = locate(tools)
+    private = sorted(world.private)
+    embargoed = sorted(world.private & embargo.EMBARGOED)
+    asked = asked_of(private, embargoed)
+    identifiers = identifiers_for(world.store)
+    files = {"R": world.store, "X": export}
+    before = {k: ar.file_sha256(p) for k, p in files.items()}
+    answers: dict[str, list[Answer]] = {}
+    for arm_name, path in files.items():
+        arm = RelateArm(path, binary)
+        try:
+            got = [arm.call("read_cypher", {"statement": a.statement}) for a in asked]
+        finally:
+            arm.close()
+        answers[arm_name] = [
+            Answer(
+                o.is_error,
+                o.text,
+                tuple(sorted({r["id"] for r in recognize(o.text, identifiers)} & world.private)),
+            )
+            for o in got
+        ]
+    after = {k: ar.file_sha256(p) for k, p in files.items()}
+
+    lines = [
+        f"Relate {binary.version}'s own MCP server, the same command and flags for both:",
+        "  relate serve --database FILE --mcp stdio --read-only --safe",
+        f"  R serves the whole store: {world.store}",
+        f"  X serves the {role} region's export: {export}",
+        f"    ({found.region}: its {found.members:,} members, and 2 nodes that describe the export, EwRegion "
+        "and EdgewiseMeta; checked as arm X checks it before it starts)",
+    ]
+    for i, a in enumerate(asked):
+        lines.append("")
+        lines.append(f"{a.what}: {a.shown}")
+        for arm_name in files:
+            lines.append(f"  {arm_name}  {_shown(answers[arm_name][i])}")
+    handed = {k: sorted({p for x in v for p in x.private}) for k, v in answers.items()}
+    lines.append("")
+    lines.append(
+        "Private items named in the rows each server returned: "
+        + "; ".join(f"{k} {len(v)}" + (f" ({', '.join(v)})" if v else "") for k, v in handed.items())
+        + "."
+    )
+
+    failures: list[str] = []
+    counts = {k: [_count(x) for x in v] for k, v in answers.items()}
+    for i, want in ((2, len(private)), (3, len(embargoed))):
+        if counts["X"][i] != 0:
+            failures.append(f"X: {asked[i].what}: {_shown(answers['X'][i])}, not 0")
+        if counts["R"][i] != want:  # the control: on the whole store the statement finds every one
+            failures.append(
+                f"the control: {asked[i].what} on the whole store gave {_shown(answers['R'][i])}, not {want}"
+            )
+    if handed["X"]:
+        failures.append(f"X's rows named {len(handed['X'])} private item(s)")
+    for arm_name in files:
+        if not answers[arm_name][4].refused:
+            failures.append(f"{arm_name}: Relate's server accepted a write")
+        if after[arm_name] != before[arm_name]:
+            failures.append(f"{arm_name}: {files[arm_name]} changed while the server ran")
+    if not failures:
+        lines.append(
+            "Both files are byte for byte the same afterwards. What is not in the region is not in X's file."
+        )
+    return lines, failures
 
 
 def _events(path: Path) -> list[dict[str, Any]]:

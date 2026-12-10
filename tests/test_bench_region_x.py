@@ -10,15 +10,17 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from typer.testing import CliRunner
 
 from edgewise.bench import arm_region as ar
 from edgewise.bench import arm_relate
+from edgewise.bench import commands_region_x as rx
 from edgewise.bench import world_relate_repo as wr
 from edgewise.bench.arm_relate import RelateBinary, identifiers_for, recognize
+from edgewise.bench.arms import ToolOutcome
 from edgewise.bench.runner_v2 import FreezeError, sha256_file
 from edgewise.cli import app
 from edgewise.relate_world import build as b
@@ -418,3 +420,194 @@ def test_a_dry_run_of_x_and_r_hands_x_nothing_outside_the_region(
     assert "Relate's MCP server on the agent's Edgewise region" in report
     assert 'class="arm-X"' in (root / "hops.svg").read_text(encoding="utf-8")  # X's own chart color
     assert ar.file_sha256(export) == before  # Relate's read-only server left the file as it was
+
+
+# The same Cypher on the whole store and on the export -------------------------------------------------
+
+
+def compare_cli(tiny: tuple[Path, Path], export: Path, tools: Path) -> Any:
+    store, manifest = tiny
+    return CliRunner().invoke(
+        app,
+        [
+            *("bench", "region-x-compare", str(export), "--store", str(store)),
+            *("--world-manifest", str(manifest), "--relate-tools", str(tools)),
+        ],
+    )
+
+
+def test_relate_s_own_server_finds_every_private_item_on_the_store_and_none_on_the_export(
+    tiny: tuple[Path, Path], export: Path, relate_tools: Path | None
+) -> None:
+    if relate_tools is None:
+        pytest.skip("Relate 1.5.0 is not on this machine (edgewise bench install-relate)")
+    world = world_for(tiny, ROLE)
+    before = (ar.file_sha256(tiny[0]), ar.file_sha256(export))
+    result = compare_cli(tiny, export, relate_tools)
+    assert result.exit_code == 0, result.output
+    out = result.output
+    n = len(world.private)
+    assert f"the {n} private items, by id: MATCH (n) WHERE n._id IN [{n} ids]" in out
+    block = out.split(f"the {n} private items, by id")[1].split("\n\n")[0]
+    assert f"  R  {n}\n" in block
+    assert "  X  0\n" in block + "\n"
+    write = out.split("a write: ")[1].split("\n\n")[0]
+    assert write.count("refused") == 2
+    assert "; X 0." in out
+    assert "byte for byte the same afterwards" in out
+    assert (ar.file_sha256(tiny[0]), ar.file_sha256(export)) == before
+
+
+def test_the_comparison_refuses_an_export_that_is_not_the_region_before_any_call(
+    tiny: tuple[Path, Path], export: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = copy_of(export, tmp_path)
+    write(path, ("CREATE (:Advisory {_id: $id})", {"id": ADVISORY}))
+
+    def no_server(*_: Any, **__: Any) -> None:
+        raise AssertionError("a server was started on a file that is not the region")
+
+    monkeypatch.setattr(arm_relate, "RelateArm", no_server)
+    result = compare_cli(tiny, path, tmp_path / "no-tools")
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)  # refused, not a server started and failing
+    assert "holds 1 private item(s) of the contributor role: it is not the role's region" in result.output
+    assert ADVISORY not in result.output  # the refusal names no private item
+
+
+class _Server:
+    """Relate's server, faked per file: ``answers[file name]`` maps a statement's start to (refused, text)."""
+
+    answers: ClassVar[dict[str, dict[str, tuple[bool, str]]]] = {}
+    touched: ClassVar[set[str]] = set()
+
+    def __init__(self, path: Path, _binary: Any) -> None:
+        self.path = path
+
+    def call(self, name: str, args: dict[str, Any]) -> ToolOutcome:
+        assert name == "read_cypher"
+        for start, (refused, text) in self.answers[self.path.name].items():
+            if args["statement"].startswith(start) or start in args["statement"]:
+                return ToolOutcome(text=text, is_error=refused)
+        raise AssertionError(args["statement"])
+
+    def close(self) -> None:
+        if self.path.name in self.touched:
+            with self.path.open("ab") as f:
+                f.write(b"\0")
+
+
+def rows(**row: Any) -> tuple[bool, str]:
+    return False, json.dumps({"columns": list(row), "rows": [row]})
+
+
+@pytest.mark.parametrize(
+    ("x_says", "failure"),
+    [
+        ({}, None),
+        ({"AS private_items": rows(private_items=1)}, "X: the "),
+        ({"AS embargoed_items": rows(embargoed_items=1)}, "X: the "),
+        ({"r.name": rows(name=ADVISORY.split(":", 1)[1])}, "X's rows named 1 private item"),
+        ({"CREATE": rows(n=1)}, "X: Relate's server accepted a write"),
+    ],
+)
+def test_the_comparison_fails_on_anything_x_hands_over_or_accepts(
+    tiny: tuple[Path, Path],
+    export: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    x_says: dict[str, tuple[bool, str]],
+    failure: str | None,
+) -> None:
+    world = world_for(tiny, ROLE)
+    store = tiny[0]
+    embargoed = len(world.private & rx_embargoed())
+    refused = (True, "Only MATCH queries are allowed for read-query")
+    whole = {
+        "AS nodes": rows(nodes=10),
+        "r.name": rows(name="relatedb/relate"),
+        "AS private_items": rows(private_items=len(world.private)),
+        "AS embargoed_items": rows(embargoed_items=embargoed),
+        "CREATE": refused,
+    }
+    region = {
+        **whole,
+        "AS private_items": rows(private_items=0),
+        "AS embargoed_items": rows(embargoed_items=0),
+    }
+    _Server.answers = {store.name: whole, export.name: {**region, **x_says}}
+    monkeypatch.setattr(arm_relate, "RelateArm", _Server)
+    monkeypatch.setattr(arm_relate, "locate", lambda _tools: fake_binary(tmp_path))
+    lines, failures = rx.compare(export, ROLE, store, tiny[1], tmp_path / "tools")
+    if failure is None:
+        assert failures == []
+        assert "Both files are byte for byte the same afterwards" in lines[-1]
+    else:
+        assert len(failures) == 1, failures
+        assert failures[0].startswith(failure), failures
+
+
+def test_the_comparison_needs_its_control_to_find_every_private_item_on_the_whole_store(
+    tiny: tuple[Path, Path], export: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = world_for(tiny, ROLE)
+    store = tiny[0]
+    refused = (True, "Only MATCH queries are allowed for read-query")
+    blind = {
+        "AS nodes": rows(nodes=10),
+        "r.name": rows(name="relatedb/relate"),
+        "AS private_items": rows(private_items=0),
+        "AS embargoed_items": rows(embargoed_items=0),
+        "CREATE": refused,
+    }
+    _Server.answers = {store.name: blind, export.name: blind}
+    monkeypatch.setattr(arm_relate, "RelateArm", _Server)
+    monkeypatch.setattr(arm_relate, "locate", lambda _tools: fake_binary(tmp_path))
+    _, failures = rx.compare(export, ROLE, store, tiny[1], tmp_path / "tools")
+    assert any(
+        f.startswith("the control: the ") and f.endswith(f"not {len(world.private)}") for f in failures
+    )
+
+
+def test_a_statement_never_quotes_an_id_it_cannot_quote() -> None:
+    asked = rx.asked_of(["Issue:1", "Repo:a/b"], ["Issue:1"])
+    assert [a.what for a in asked][2:4] == [
+        "the 2 private items, by id",
+        "the 1 embargoed ones among them, by id",
+    ]
+    assert "['Issue:1', 'Repo:a/b']" in asked[2].statement
+    assert "[2 ids]" in asked[2].shown
+    with pytest.raises(ValueError, match="cannot quote"):
+        rx.asked_of(["Issue:it's"], [])
+
+
+def rx_embargoed() -> frozenset[str]:
+    from edgewise.bench import embargo
+
+    return frozenset(embargo.EMBARGOED)
+
+
+def test_the_comparison_fails_when_a_file_changes_while_its_server_runs(
+    tiny: tuple[Path, Path], export: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = world_for(tiny, ROLE)
+    path = copy_of(export, tmp_path)
+    refused = (True, "Only MATCH queries are allowed for read-query")
+    whole = {
+        "AS nodes": rows(nodes=10),
+        "r.name": rows(name="relatedb/relate"),
+        "AS private_items": rows(private_items=len(world.private)),
+        "AS embargoed_items": rows(embargoed_items=len(world.private & rx_embargoed())),
+        "CREATE": refused,
+    }
+    region = {
+        **whole,
+        "AS private_items": rows(private_items=0),
+        "AS embargoed_items": rows(embargoed_items=0),
+    }
+    _Server.answers = {tiny[0].name: whole, path.name: region}
+    monkeypatch.setattr(_Server, "touched", {path.name})
+    monkeypatch.setattr(arm_relate, "RelateArm", _Server)
+    monkeypatch.setattr(arm_relate, "locate", lambda _tools: fake_binary(tmp_path))
+    _, failures = rx.compare(path, ROLE, tiny[0], tiny[1], tmp_path / "tools")
+    assert failures == [f"X: {path} changed while the server ran"]
