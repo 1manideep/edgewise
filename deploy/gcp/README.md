@@ -527,9 +527,10 @@ Google Cloud Monitoring checks the server from outside, so an email comes even w
 `uptime set` enables `monitoring.googleapis.com` and makes each of these only if it is missing:
 
 - the email channel `Edgewise alerts`. Google may send the address a message to confirm it;
-- four HTTPS uptime checks, every 5 minutes, from Google's checker regions, with the certificate checked and a 10 s timeout:
+- five HTTPS uptime checks, every 5 minutes, from Google's checker regions, with the certificate checked and a 10 s timeout:
   - `edgewise-site`: the site on Firebase, `https://edgewise.manideep.info/` (`SITE_DOMAIN`), a 2xx whose body matches `<title>Edgewise`;
   - `edgewise-live-health`: the brief API's service, `https://edgewise-api.manideep.info/api/live/health`, a 2xx whose body matches `"ready": *true`. It says ready only once the store is open and the walkers are warm. The check reads health and not `/api/brief` itself, because a question every 5 minutes from six regions would leave a receipt each time and count as visitors on the fence page;
+  - `edgewise-fence-reached`: the fence counts, `https://edgewise-api.manideep.info/api/fence`, a 2xx whose body matches `"reached": *0[,}]`, so `reached` must be 0. If a scoped answer ever reaches an item outside its region, this check fails and the same email comes as for an outage. The live service's journal then holds one error line per such receipt, `the fence was crossed: receipt N (link) reached M item(s) outside the scoped region`, with no question in it. The check sends no origin, so the service counts no visitor for it and idle stop does not count it as use;
   - `edgewise-relay-health`: `https://edgewise-api.manideep.info/health`, a 2xx whose body matches `"ok": *true`;
   - `edgewise-runner-health`, with `RUNNER=on`: the compare runner, `https://edgewise-api.manideep.info/api/compare/health`, a 2xx whose body matches `"ok": *true` (the process is up; whether it may run now is `"live"`, which a check does not hold it to);
 - the alert policy `edgewise uptime`, on the checks of both names. It opens an incident when a check fails from 2 regions or more, so one region's network trouble is not an outage. It emails the channel. An incident closes when the check passes again.
@@ -540,11 +541,11 @@ Run again with another `--email`, it points the existing policy at that address.
 
 **`uptime test`** makes a third check, `edgewise-uptime-test`, on `/health` every minute. Its body must hold a text that is never there, so it fails from every region, as in a real outage, and goes through the real policy and channel. The command looks for a new open alert every 30 s, for up to 20 minutes. Expect one after about 3 to 10 minutes. Then, or on a failure or Ctrl-C, it deletes the test check. The incident closes by itself about 30 minutes after the test check is gone. The email it sends is the proof.
 
-**Cost.** 4 checks, 6 checker regions, 12 runs an hour, 730 hours: about 210,240 runs a month. Google's pricing page lists 1 million uptime check runs a month free per project; email channels and alert policies cost nothing. These terms were not re-read on Dec 9: see [Cloud Monitoring pricing](https://cloud.google.com/stackdriver/pricing).
+**Cost.** 5 checks, 6 checker regions, 12 runs an hour, 730 hours: about 262,800 runs a month. Google's pricing page lists 1 million uptime check runs a month free per project; email channels and alert policies cost nothing. These terms were not re-read on Dec 9: see [Cloud Monitoring pricing](https://cloud.google.com/stackdriver/pricing).
 
 **Before go-live,** idle stop may stop the VM, and every stop is an outage to the checks, so it sends an email. Set the alert after go-live, when idle stop is off for good, or `./ops.sh uptime clear` while idle stop is on. A stop-at stop sends one too.
 
-Uptime checks do not count as real use for idle stop: it ignores `/health`, `/api/live/*` and `/api/compare/health`.
+Uptime checks do not count as real use for idle stop: it ignores `/health`, `/api/live/*` and `/api/compare/health`, and a fence call with no site origin, as the fence check is.
 
 ## 7. What protects it
 
@@ -675,7 +676,7 @@ These ran on the laptop, with no cloud account involved. The live service's chec
 | `vm/provision.sh`'s live section with stand-ins: `LIVE=on` with no release yet (unit and route on), with a release that says ready (restarted, route on), with one that never says ready (unit and route off, and it says why), and `LIVE=off` (route removed, unit off). The laptop's `provision.sh` passes `LIVE`, `LIVE_PORT` and `LIVE_ORIGINS`; bad values are refused before anything runs | same | passes |
 | `release.sh` restarts the live service when its unit is on, waits at least 90 s for `"ready": true`, rolls back when it does not come, and stops it on a rollback | same | passes |
 | The health check on the live service: two misses do not restart it; the third does, and the count starts again; `"ready": false` 60 s after a start is not a miss; 400 s after a start it is | same | passes |
-| `ops.sh`: `status` shows the live service (active, memory, ready, route); `logs live`; every `uptime` dry run calls nothing; a real `uptime set` against the stand-in `gcloud` makes the channel, the four checks (site, live, relay, runner; none on `/api/brief`) and the policy once each, with the flags in section 6a, and a second run makes nothing; `uptime test` makes its check, sees the alert open and removes the check; `uptime clear` removes all of it; a bad address is refused. Every `gcloud monitoring` flag was checked against the installed `gcloud` 593.0.0's `--help` | same | passes |
+| `ops.sh`: `status` shows the live service (active, memory, ready, route); `logs live`; every `uptime` dry run calls nothing; a real `uptime set` against the stand-in `gcloud` makes the channel, the five checks (site, live, fence, relay, runner; none on `/api/brief`) and the policy once each, with the flags in section 6a, and a second run makes nothing; `uptime test` makes its check, sees the alert open and removes the check; `uptime clear` removes all of it; a bad address is refused. Every `gcloud monitoring` flag was checked against the installed `gcloud` 593.0.0's `--help` | same | passes |
 | `update.sh` after a release: the live service ready, still loading, its route off, or failing, each with its own message | same | passes |
 | The secret helper: a mode-600 file owned by the right user, the value never printed, empty or odd values refused | `python3 deploy/gcp/tests/test-fetch-secret.py` | 13 checks pass |
 | **The release logic and the service itself.** It runs the exact `ExecStart` line of the unit, with the same environment and arguments, against the real world v2 store, with the code tree and the store folder read-only. Cases: first release, code-only release, a bad release (rolled back by itself, and not left as "previous"), a corrupt store (rolled back, code untouched), manual rollback, a wrong checksum | `EDGEWISE_PYTHON=... EDGEWISE_TEST_STORE=... deploy/gcp/tests/test-release.sh` | 52 checks pass without the live service, 67 with it |
@@ -766,6 +767,7 @@ The release test also hit:
 | `/api/brief` or `/mcp/*` gets `404` from the relay | `./ops.sh status` (the live route line) | the route is off: `LIVE=off`, or provision found no live service code and turned it off. `./update.sh`, then `./provision.sh` |
 | `/api/brief` gets `502` | `./ops.sh logs live`, `./ops.sh logs caddy` | the live service is down or restarting; systemd starts it again, and the health timer does after three misses |
 | an `edgewise uptime` email | `./ops.sh status`, then the logs it points to | a check failed from 2 regions or more. If the VM was stopped on purpose (idle stop, `ops.sh stop`, stop-at), that is the cause |
+| an `edgewise uptime` email while the site and every health check answer | `./ops.sh logs live`: a line `the fence was crossed: receipt N` | a scoped answer reached an item outside its region (`/api/fence` says `reached` above 0). Read receipt N at `/api/fence/receipts?after=N-1&limit=1`, fix the cause and publish what happened; never hide or reset the count |
 | `uptime set` says the beta commands are missing | the message | `gcloud components install beta` |
 
 ## 12. Files

@@ -676,6 +676,44 @@ def test_the_fence_counts_every_ask_and_every_refusal(tmp_path: Path) -> None:
     assert QUESTION not in text
 
 
+class Leaky(Stand):
+    """A comparison whose scoped side reached every item it returned outside its region."""
+
+    def reached(self, ids: Any) -> int:
+        return len(list(ids))
+
+
+def _fence_check_pattern() -> re.Pattern[str]:
+    """The pattern the uptime check edgewise-fence-reached holds /api/fence's body to (deploy/gcp/ops.sh)."""
+    ops = (ROOT / "deploy" / "gcp" / "ops.sh").read_text(encoding="utf-8")
+    found = re.search(r'"\$UPTIME_FENCE_CHECK\|\$DOMAIN\|/api/fence\|((?:[^"\\]|\\.)+)"', ops)
+    assert found, "ops.sh lost the fence uptime check"
+    return re.compile(found.group(1).replace('\\"', '"'))
+
+
+def test_the_fence_uptime_check_passes_at_zero_and_fails_on_a_crossing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    pattern = _fence_check_pattern()
+    with TestClient(_app(tmp_path / "held", Stand()), base_url=BASE) as client:
+        assert ask(client, QUESTION, Origin=SITE).status_code == 200
+        held = client.get("/api/fence")  # as Google's checker asks: no origin
+    assert held.status_code == 200
+    assert pattern.search(held.text)
+    with (
+        caplog.at_level("ERROR", logger="edgewise.fence"),
+        TestClient(_app(tmp_path / "crossed", Leaky()), base_url=BASE) as client,
+    ):
+        assert ask(client, QUESTION, Origin=SITE).status_code == 200
+        crossed = client.get("/api/fence")
+    assert crossed.json()["reached"] == 1
+    assert not pattern.search(crossed.text)
+    assert [r.getMessage() for r in caplog.records] == [
+        "the fence was crossed: receipt 1 (ask) reached 1 item(s) outside the scoped region"
+    ]
+    assert QUESTION not in caplog.text
+
+
 def test_the_fence_counts_survive_a_restart(tmp_path: Path) -> None:
     with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
         assert ask(client, QUESTION).status_code == 200

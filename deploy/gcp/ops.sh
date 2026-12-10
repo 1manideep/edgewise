@@ -20,8 +20,9 @@
 #   ./ops.sh teardown [--project]   delete the VM, disk and IP (and with --project, the whole project)
 #   ./ops.sh cost                   the link to this project's cost report in the Google console
 #   ./ops.sh uptime set [--email ADDRESS]   Google uptime checks every 5 minutes on the site (SITE_DOMAIN),
-#                                   the brief API (/api/live/health), the relay (/health) and the runner
-#                                   (/api/compare/health), and an email when one fails (ALERT_EMAIL is the default)
+#                                   the brief API (/api/live/health), the fence (/api/fence: reached must be 0),
+#                                   the relay (/health) and the runner (/api/compare/health), and an email when
+#                                   one fails (ALERT_EMAIL is the default)
 #   ./ops.sh uptime status | clear  what is set at Google; remove it all
 #   ./ops.sh uptime test            prove the email comes: a check that always fails, kept until the alert
 #                                   opens (about 3 to 10 minutes), then removed
@@ -62,7 +63,10 @@ need_runner() { [[ "$RUNNER" == on ]] || die "the compare runner is off (RUNNER=
 # region Google has (six today), and one alert policy that emails ALERT_EMAIL when a check fails from two
 # regions or more. The checks: the site on Firebase (SITE_DOMAIN, its page must name Edgewise); on DOMAIN,
 # the live service that answers /api/brief (/api/live/health, which says ready only once the store and the
-# walkers are warm), the relay (/health) and, with RUNNER=on, the compare runner (/api/compare/health).
+# walkers are warm), the fence counts (/api/fence, whose "reached" must be 0: a scoped answer that reached
+# an item outside its region fails the check, so the same email comes as for an outage), the relay
+# (/health) and, with RUNNER=on, the compare runner (/api/compare/health). The fence check sends no origin:
+# the service counts no visitor for it and idle stop does not count it as use.
 # The live check reads health, not /api/brief itself: a question from Google every 5 minutes would leave a
 # receipt each time and count as a visitor on the fence page. The policy matches every uptime check on
 # DOMAIN and SITE_DOMAIN, so the test check of ./ops.sh uptime test goes through the same policy and the
@@ -72,6 +76,7 @@ need_runner() { [[ "$RUNNER" == on ]] || die "the compare runner is off (RUNNER=
 UPTIME_CHANNEL_NAME="Edgewise alerts"
 UPTIME_POLICY_NAME="edgewise uptime"
 UPTIME_LIVE_CHECK=edgewise-live-health
+UPTIME_FENCE_CHECK=edgewise-fence-reached
 UPTIME_RELAY_CHECK=edgewise-relay-health
 UPTIME_RUNNER_CHECK=edgewise-runner-health
 UPTIME_SITE_CHECK=edgewise-site
@@ -112,7 +117,7 @@ uptime_policy_json() {
   cat <<JSON
 {"displayName": "$UPTIME_POLICY_NAME", "combiner": "OR",
  "documentation": {"mimeType": "text/markdown",
-  "content": "An uptime check on https://$DOMAIN or https://$SITE_DOMAIN fails from two regions or more. From the laptop: ./ops.sh status, then ./ops.sh logs live (or edgewise, caddy, health). deploy/gcp/README.md section 11 lists the symptoms."},
+  "content": "An uptime check on https://$DOMAIN or https://$SITE_DOMAIN fails from two regions or more. From the laptop: ./ops.sh status, then ./ops.sh logs live (or edgewise, caddy, health). deploy/gcp/README.md section 11 lists the symptoms. If only edgewise-fence-reached fails, a scoped answer reached an item outside its region: ./ops.sh logs live shows the receipt number."},
  "conditions": [{"displayName": "uptime check failed on $DOMAIN",
   "conditionThreshold": {
    "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND (resource.label.host=\"$DOMAIN\" OR resource.label.host=\"$SITE_DOMAIN\")",
@@ -591,7 +596,7 @@ case "$cmd" in
           ok "email channel made for $email"
         fi
         specs=("$UPTIME_SITE_CHECK|$SITE_DOMAIN|/|<title>Edgewise" "$UPTIME_LIVE_CHECK|$DOMAIN|/api/live/health|\"ready\": *true"
-          "$UPTIME_RELAY_CHECK|$DOMAIN|/health|\"ok\": *true")
+          "$UPTIME_FENCE_CHECK|$DOMAIN|/api/fence|\"reached\": *0[,}]" "$UPTIME_RELAY_CHECK|$DOMAIN|/health|\"ok\": *true")
         [[ "$RUNNER" != on ]] || specs+=("$UPTIME_RUNNER_CHECK|$DOMAIN|/api/compare/health|\"ok\": *true")
         for spec in "${specs[@]}"; do
           IFS='|' read -r check_name check_host check_path check_match <<<"$spec"
@@ -633,7 +638,8 @@ case "$cmd" in
           run gcloud monitoring policies delete "$policy" --project "$PROJECT_ID" --quiet
           ok "alert policy deleted"
         done
-        for check_name in "$UPTIME_SITE_CHECK" "$UPTIME_LIVE_CHECK" "$UPTIME_RELAY_CHECK" "$UPTIME_RUNNER_CHECK" "$UPTIME_TEST_CHECK"; do
+        for check_name in "$UPTIME_SITE_CHECK" "$UPTIME_LIVE_CHECK" "$UPTIME_FENCE_CHECK" "$UPTIME_RELAY_CHECK" \
+          "$UPTIME_RUNNER_CHECK" "$UPTIME_TEST_CHECK"; do
           uptime_delete_checks "$check_name"
         done
         [[ "$DRY_RUN" != 1 ]] || info "[dry-run] would delete each email channel named \"$UPTIME_CHANNEL_NAME\""

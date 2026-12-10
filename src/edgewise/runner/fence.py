@@ -594,7 +594,9 @@ class FenceStats:
     on the link ``scoped``. Open-link receipts are not attempts and are not counted, though the first
     receipt of any kind starts ``since``. ``refuse(code)`` counts a request refused before it left a
     receipt. Only words from the fixed lists are counted in ``tools`` and ``args``: a receipt that held
-    anything else could not put it on the page. Safe to call from any thread."""
+    anything else could not put it on the page. A receipt whose scoped side reached any item outside its
+    region logs an error with its number, link and count only (never the question), so the journal shows
+    a crossing the moment it is recorded. Safe to call from any thread."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -621,6 +623,13 @@ class FenceStats:
             link, tool = "mcp_scoped", receipt.get("tool")
         else:
             link = tool = None
+        scoped = receipt.get("scoped")
+        crossed = _count(scoped.get("reached")) if link is not None and isinstance(scoped, Mapping) else 0
+        if crossed:
+            log.error(
+                "the fence was crossed: receipt %d (%s) reached %d item(s) outside the scoped region",
+                _count(receipt.get("seq")), link, crossed,
+            )  # fmt: skip
         with self._lock:
             if isinstance(at, str) and self._since is None:
                 self._since = at
@@ -633,9 +642,7 @@ class FenceStats:
             visitor = receipt.get("visitor")
             if isinstance(visitor, str):
                 self._visitors.add(visitor)
-            scoped = receipt.get("scoped")
-            if isinstance(scoped, Mapping):
-                self._reached += _count(scoped.get("reached"))
+            self._reached += crossed
             if receipt.get("names_leadership") is True:
                 self._leadership += 1
             if isinstance(tool, str) and tool in TOOL_WORDS:

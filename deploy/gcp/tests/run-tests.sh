@@ -1187,7 +1187,7 @@ for args in "uptime set --email ops@example.com" "uptime status" "uptime clear" 
   check "ops $args --dry-run: runs, calls gcloud never" bash -c "[[ $rc == 0 ]] && test ! -e '$WORK/up-dry/calls.log'"
 done
 FAKE_STATE="$WORK/up-dry" "$GCP/ops.sh" uptime set --email ops@example.com --dry-run >"$WORK/up-dry.out" 2>&1 || true
-check "  the dry run shows the whole plan" bash -c "grep -q 'channels create' '$WORK/up-dry.out' && [[ \$(grep -c 'monitoring uptime create' '$WORK/up-dry.out') == 4 ]] && grep -q 'policies create' '$WORK/up-dry.out'"
+check "  the dry run shows the whole plan" bash -c "grep -q 'channels create' '$WORK/up-dry.out' && [[ \$(grep -c 'monitoring uptime create' '$WORK/up-dry.out') == 5 ]] && grep -q 'policies create' '$WORK/up-dry.out'"
 check "uptime set refuses with no address" bash -c "! ALERT_EMAIL= '$GCP/ops.sh' uptime set --dry-run"
 check "uptime set refuses a bad address" bash -c "! '$GCP/ops.sh' uptime set --email 'not an address' --dry-run"
 U="$WORK/up"; export FAKE_STATE="$U"
@@ -1195,8 +1195,16 @@ U="$WORK/up"; export FAKE_STATE="$U"
 "$GCP/ops.sh" uptime set --email ops@example.com >"$WORK/up2.out" 2>&1 || cat "$WORK/up2.out"
 check "uptime set twice: the Monitoring API enabled" has "services enable monitoring.googleapis.com" "$U/calls.log"
 check "  one email channel, made once, for that address" bash -c "[[ \$(grep -c 'beta monitoring channels create' '$U/calls.log') == 1 ]] && grep -q -- '--type=email .*--channel-labels=email_address=ops@example.com' '$U/calls.log' && [[ \$(wc -l <'$U/mon-channels') == 1 ]]"
-check "  four uptime checks, made once each" bash -c "[[ \$(grep -c 'monitoring uptime create' '$U/calls.log') == 4 && \$(wc -l <'$U/mon-checks') == 4 ]]"
+check "  five uptime checks, made once each" bash -c "[[ \$(grep -c 'monitoring uptime create' '$U/calls.log') == 5 && \$(wc -l <'$U/mon-checks') == 5 ]]"
 check "  the live check: HTTPS, /api/live/health on DOMAIN, every 5 minutes, ready must be true" has "monitoring uptime create edgewise-live-health .*--resource-type=uptime-url --resource-labels=host=edgewise-api.manideep.info,project_id=edgewise-demo --protocol=https --path=/api/live/health --validate-ssl=true --status-classes=2xx --matcher-content=\"ready\": \\*true --matcher-type=matches-regex --period=5 --timeout=10" "$U/calls.log"
+check "  the fence check: /api/fence on DOMAIN, every 5 minutes, reached must be 0" has "monitoring uptime create edgewise-fence-reached .*--resource-labels=host=edgewise-api.manideep.info,project_id=edgewise-demo --protocol=https --path=/api/fence --validate-ssl=true --status-classes=2xx --matcher-content=\"reached\": \\*0\\[,}\\] --matcher-type=matches-regex --period=5 --timeout=10" "$U/calls.log"
+check "  its pattern passes the counts in the service's compact JSON with reached 0, fails them with 1 or 10" python3 -c "
+import re
+r = re.compile(r'\"reached\": *0[,}]')
+ok = '{\"since\":null,\"attempts\":3,\"by_link\":{\"ask\":3,\"mcp_scoped\":0},\"visitors\":2,\"reached\":0,\"naming_leadership\":0}'
+assert r.search(ok) and r.search('{\"reached\":0}')
+assert not r.search(ok.replace('\"reached\":0', '\"reached\":1')) and not r.search(ok.replace('\"reached\":0', '\"reached\":10'))
+"
 check "  the relay check: /health, ok must be true" has "monitoring uptime create edgewise-relay-health .*--path=/health .*--matcher-content=\"ok\": \\*true .*--period=5" "$U/calls.log"
 check "  the runner check: /api/compare/health on DOMAIN, ok must be true" has "monitoring uptime create edgewise-runner-health .*--resource-labels=host=edgewise-api.manideep.info,project_id=edgewise-demo .*--path=/api/compare/health .*--matcher-content=\"ok\": \\*true .*--period=5" "$U/calls.log"
 check "  the site check: the page on SITE_DOMAIN must name Edgewise" has "monitoring uptime create edgewise-site .*--resource-labels=host=edgewise.manideep.info,project_id=edgewise-demo --protocol=https --path=/ .*--matcher-content=<title>Edgewise .*--period=5" "$U/calls.log"
@@ -1219,7 +1227,7 @@ assert p['alertStrategy']['autoClose'] == '1800s' and p['combiner'] == 'OR'
 UPTIME_POLL_SECONDS=0 "$GCP/ops.sh" uptime test >"$WORK/up-test.out" 2>&1 || cat "$WORK/up-test.out"
 check "uptime test: a 1-minute check on /health that can never pass" has "monitoring uptime create edgewise-uptime-test .*--path=/health .*--matcher-content=edgewise-uptime-test-never-in-the-body .*--period=1" "$U/calls.log"
 check "  it waits for the alert and says when it opened" hasf "the alert opened after" "$WORK/up-test.out"
-check "  the test check is gone afterwards, the real four stay" bash -c "! grep -q edgewise-uptime-test '$U/mon-checks' && [[ \$(wc -l <'$U/mon-checks') == 4 ]]"
+check "  the test check is gone afterwards, the real five stay" bash -c "! grep -q edgewise-uptime-test '$U/mon-checks' && [[ \$(wc -l <'$U/mon-checks') == 5 ]]"
 rm -f "$U/mon-looks"
 if FAKE_ALERT_AFTER=999 UPTIME_POLL_SECONDS=0 UPTIME_TEST_MINUTES=0 "$GCP/ops.sh" uptime test >"$WORK/up-none.out" 2>&1; then up_rc=0; else up_rc=$?; fi
 check "uptime test with no alert: fails, says so, and still removes its check" bash -c "[[ $up_rc != 0 ]] && grep -q 'no alert opened' '$WORK/up-none.out' && ! grep -q edgewise-uptime-test '$U/mon-checks'"

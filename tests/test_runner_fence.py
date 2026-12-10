@@ -827,6 +827,27 @@ def test_reached_is_summed_and_nothing_outside_the_lists_reaches_the_page() -> N
         assert raw not in dumped
 
 
+def test_a_crossing_logs_an_error_with_its_number_and_never_its_question(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    stats = FenceStats()
+    with caplog.at_level("INFO", logger="edgewise.fence"):
+        stats.add(ask("2026-12-10T00:00:00Z", "v1"))  # reached 0: quiet
+        stats.add(mcp("2026-12-10T00:00:01Z", "v1", "open", "walk", ["item id"], scoped={"reached": 4}))
+        stats.add(mcp("2026-12-10T00:00:02Z", "v1", "scoped", "find", ["text"], scoped={"reached": True}))
+        assert caplog.records == []  # the open link and a reached that is not a count are no crossing
+        stats.add({**ask("2026-12-10T00:00:03Z", "v2", reached_=2), "seq": 7})
+        stats.add(mcp("2026-12-10T00:00:04Z", "v2", "scoped", "walk", ["item id"], scoped={"reached": 1}))
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert [r.getMessage() for r in errors] == [
+        "the fence was crossed: receipt 7 (ask) reached 2 item(s) outside the scoped region",
+        "the fence was crossed: receipt 2 (mcp_scoped) reached 1 item(s) outside the scoped region",
+    ]
+    assert len(caplog.records) == 2
+    assert "c81e728d9d4c2f63" not in caplog.text  # the keyed question hash stays out of the journal
+    assert stats.to_json()["reached"] == 3
+
+
 def test_the_counts_are_safe_across_threads() -> None:
     stats = FenceStats()
 
