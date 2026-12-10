@@ -3,18 +3,22 @@
 The planner (``brief.plan``) asks this module only when the question named no item it could start from,
 before it falls back to a search guess. Two kinds of question get a brief of their own:
 
-- **A ranking** ("Which file has been changed by the most commits?", "Which ADR supersedes the most other
-  ADRs?", "Which label is on the fewest issues?"): a superlative (``most``, ``fewest``, ``least``, ``top``,
-  "the largest number of" and the like) after the asked kind. The members of that kind are ranked by how
-  many distinct members they are linked to, of the kinds written after the superlative (any kind when
-  none is), through the link types the question names (any type the region allows when it names none).
-  When a type is named, the voice says which way its links count: "X supersedes the most" counts the links
-  X starts, "X is referenced by the most" the links that end on X; a type whose name reads as passive
-  (``AUTHORED_BY``, ``LABELED``) turns that around, so "who authored the most issues" counts the people the
-  issues' ``AUTHORED_BY`` links end on. When the voice is not clear, links count either way.
-- **A title-word lookup** ('Which issue has the word "sessions" in its title?'): a quoted text that named no
-  item, with an asked kind: the members of that kind whose title holds the text as a word, any case (or,
-  when none does, inside a word, and the brief says so).
+- **A ranking** ("Which author wrote the most books?", "Which shelf holds the fewest books?", "the top 3
+  readers by loans"): a superlative (``most``, ``fewest``, ``least``, ``top``, "the largest number of"
+  and the like) after the asked kind. The members of that kind are ranked by how many distinct members
+  they are linked to, of the kinds written after the superlative (any kind when none is), through the
+  link types the question names (any type the region allows when it names none). When a type is named,
+  the schema's ends say which way its links count where they can (``settle``): a type that starts at the
+  ranked kind and never ends on it counts the links the ranked item starts, whatever its name's voice.
+  Only a type that both starts and ends at the ranked kind is read by the voice: "X supersedes the most"
+  counts the links X starts, "X is superseded by the most" the links that end on X; a type whose name
+  reads as passive (``WRITTEN_BY``) turns that around. When the voice is not clear, links count either
+  way. A named type the ranked kind cannot carry is dropped (with none left, any link counts).
+- **A title-word lookup** ('Which book has the word "garden" in its title?'): a quoted text that named no
+  item, with an asked kind, in a question that speaks of titles or words ("title", "named", "called",
+  "word"): the members of that kind whose title holds the text as a word, any case (or, when none does,
+  inside a word, and the brief says so). A quoted text in a question that does not ('status "open"') is a
+  field's value, never a title lookup.
 
 **The fence, by construction.** Both read only the region graph (``RegionGraph``: members, and the links
 between members that the scope allows, without masked members under a lifecycle view) and the region's
@@ -30,12 +34,12 @@ the region's own.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from . import connect
-from .brief_kinds import Phrase, Token
+from .brief_kinds import Phrase, Token, phrases, tokens
 from .connect import RegionGraph, ShortcutEntry
 
 if TYPE_CHECKING:
@@ -58,7 +62,19 @@ BIG = frozenset({"largest", "highest", "greatest", "biggest", "maximum"})  # ...
 SMALL = frozenset({"smallest", "lowest", "minimum"})
 AMOUNT = frozenset({"number", "count", "amount", "total"})
 AFTER_MOST = frozenset(
-    {"other", "different", "distinct", "separate", "often", "frequently", "times", "links", "linked"}
+    {
+        "other",
+        "different",
+        "distinct",
+        "separate",
+        "often",
+        "frequently",
+        "times",
+        "links",
+        "linked",
+        "common",
+        "popular",
+    }
 )
 COMPARATIVE = frozenset({"more", "fewer", "less"})  # ... than any other
 THAN_ANY = frozenset({"any", "all", "every", "anyone", "anything", "everyone", "everything", "others"})
@@ -118,12 +134,9 @@ def read(
     texts = tuple(v for v in values if any(ch.isalnum() for ch in v))
     if not texts or not kinds:
         return None
-    look = Lookup(tuple(kinds), texts)
-    # A quoted text no title holds may be a field's value ("status "open""): the lookup is only the answer
-    # when the question speaks of titles or words, or some title holds it.
-    if _speaks_of_titles(toks) or title_hits(look, g, lex)[0]:
-        return look
-    return None
+    # A quoted text may be a field's value ('status "open"') that some title happens to hold too: the lookup
+    # is the answer only when the question speaks of titles or words.
+    return Lookup(tuple(kinds), texts) if _speaks_of_titles(toks) else None
 
 
 def _speaks_of_titles(toks: Sequence[Token]) -> bool:
@@ -140,6 +153,7 @@ def read_rank(toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[st
     if sup is None:
         return None
     i, j, most, many = sup
+    types = _not_kind_words(toks, found, types)
     before = [p for p in found if p.end <= i]
     after = [p for p in found if p.start >= j]
     if before:
@@ -150,6 +164,8 @@ def read_rank(toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[st
         ranked = None
     if ranked is not None and (n := number(toks, ranked.start - 1)) is not None:
         many = shown(n)  # "Which three files have the most commits?"
+    elif (n := number(toks, i - 1)) is not None:
+        many = shown(n)  # "the 5 most cited books"
     counted = after[0] if after else None
     voice = _voice(toks, found, types, i, j, counted)
     ways = tuple(way(t, voice) for t in types)
@@ -195,16 +211,52 @@ def superlative(
         if i > 0 and toks[i - 1].low == "at":  # "at most", "at least"
             continue
         k = i + 1
-        if w == "top":  # "the top 3 files", "the top three files", "the top file": a kind must follow
+        if w == "top":  # "the top 3 files", "the top three files by commits": a kind must follow
             n = number(toks, k)
-            if (k + 1 if n is not None else k) in starts:
-                return i, k + 1 if n is not None else k, True, shown(n)
+            at = k + 1 if n is not None else k
+            # Without a number, "the top file" ranks only by something ("by commits"): else it is a name.
+            if at in starts and (n is not None or _by_after(toks, at)):
+                return i, at, True, shown(n)
             continue
-        # "the most commits" ranks; "most commits touch it" (no "the") is most of them, not a ranking.
-        kind_after = k in starts and i > 0 and toks[i - 1].low == "the"
-        if k == len(toks) or toks[k].kind == "mark" or kind_after or _follows_most(toks[k], stems):
+        # "the most commits" and "by most commits" rank; "most commits touch it" is most of them, not a
+        # ranking.
+        kind_after = k in starts and i > 0 and toks[i - 1].low in ("the", "by")
+        if k == len(toks) or toks[k].kind == "mark" or kind_after or _follows_most(toks, k, stems, starts):
             return i, k, w in MOST, RANK_SHOWN
     return None
+
+
+def _by_after(toks: Sequence[Token], k: int) -> bool:
+    """Whether "by" comes at or after token ``k`` before the sentence ends."""
+    for t in toks[k:]:
+        if t.kind == "mark" and t.text in ".?!;":
+            return False
+        if t.low == "by":
+            return True
+    return False
+
+
+def counts_written(question: str, labels: Sequence[str], types: Sequence[str] = ()) -> frozenset[int]:
+    """Where ``question`` writes how many members a ranking asks for, as the numbers' start offsets: a
+    number right after "top" ("the top 10 books"), right before the superlative ("the 5 most cited") or
+    right before a label phrase ("which 10 books have the most loans"), unless a label word comes right
+    before it ("book 10" names an item). Empty when the question does not rank: a number is then read as
+    it always was. ``types`` are the schema's link types, whose words may make a superlative ("the most
+    borrowed books")."""
+    toks = tokens(question, ())
+    found = phrases(toks, labels)
+    sup = superlative(toks, found, types)
+    if sup is None:
+        return frozenset()
+    starts = {p.start for p in found}
+    ends = {p.end for p in found}
+    out = set()
+    for k, t in enumerate(toks):
+        if t.kind != "num" or k in ends:
+            continue
+        if (k > 0 and toks[k - 1].low == "top") or k + 1 in starts or k + 1 == sup[0]:
+            out.add(t.start)
+    return frozenset(out)
 
 
 def number(toks: Sequence[Token], k: int) -> int | None:
@@ -222,12 +274,19 @@ def shown(n: int | None) -> int:
     return RANK_SHOWN if n is None or n < 1 else min(n, MAX_SHOWN)
 
 
-def _follows_most(t: Token, stems: frozenset[str]) -> bool:
-    """Whether ``t``, right after "most" or "least", makes it a ranking: a word like "other" or "often",
-    a word of a named link type, or a participle ("the most referenced", "least used")."""
+def _follows_most(toks: Sequence[Token], k: int, stems: frozenset[str], starts: set[int]) -> bool:
+    """Whether token ``k``, right after "most" or "least", makes it a ranking: a word like "other" or
+    "often", a word of a named link type, or a participle that is not written before a kind ("the most
+    borrowed?", "least used by"). A participle before a kind that names no link type describes the kind
+    ("the most advanced readers") and does not rank."""
     from .walker import stem
 
-    return t.kind == "word" and (t.low in AFTER_MOST or stem(t.low) in stems or _participle(t.low))
+    t = toks[k]
+    if t.kind != "word":
+        return False
+    if t.low in AFTER_MOST or stem(t.low) in stems:
+        return True
+    return _participle(t.low) and k + 1 not in starts
 
 
 def _participle(word: str) -> bool:
@@ -249,6 +308,24 @@ def _type_stems(types: Sequence[str]) -> frozenset[str]:
 
 
 _TYPE_JOINERS = frozenset({"by", "in", "of", "to", "as"})
+
+
+def _not_kind_words(toks: Sequence[Token], found: Sequence[Phrase], types: Sequence[str]) -> list[str]:
+    """``types`` without those named only by a word inside a label phrase: in "which shelf, section or
+    book has the most links", "section" is a kind the ranking is over, not an ``IN_SECTION`` link to count
+    by. A type no word names (the agent passed it) stays."""
+    from .walker import stem
+
+    inside = {k for p in found for k in range(p.start, p.end)}
+    kind_words = {stem(t.low) for k, t in enumerate(toks) if k in inside and t.kind == "word"}
+    other_words = {stem(t.low) for k, t in enumerate(toks) if k not in inside and t.kind == "word"}
+    out = []
+    for t in types:
+        parts = _type_stems((t,))
+        if parts & kind_words and not parts & other_words:
+            continue
+        out.append(t)
+    return out
 
 
 def _voice(
@@ -305,6 +382,31 @@ def _voice_at(toks: Sequence[Token], at: int, i: int, j: int, counted: Phrase | 
     if counted is not None and at == counted.end:
         return ACTIVE if passive else PASSIVE
     return None
+
+
+def settle(ask: Ask, ends: Mapping[str, tuple[frozenset[str], frozenset[str]]]) -> Ask:
+    """``ask`` with each named link type counted the way the schema's ``ends`` (a type's start labels and
+    end labels) allow for the ranked kinds. A type the ranked kinds sit at one end of counts from that end,
+    whatever its name's voice says (``ASSIGNED_TO`` from a task to a person: "who is assigned the most
+    tasks" counts the links that end on a person). A type whose ends hold the ranked kinds at both ends
+    keeps the voice's way. A type the ranked kinds sit at neither end of cannot be the answer's links and
+    is dropped; when every named type is, any link the ranked kinds carry counts, which the rule line
+    says. A lookup, a ranking of any kind, or a type the ends do not know is left as it was."""
+    if not isinstance(ask, Rank) or not ask.kinds or not ask.types:
+        return ask
+    kinds = frozenset(ask.kinds)
+    types: list[str] = []
+    ways: list[str] = []
+    for t, w in zip(ask.types, ask.ways, strict=True):
+        if t not in ends:
+            types.append(t)
+            ways.append(w)
+            continue
+        at_start, at_end = bool(kinds & ends[t][0]), bool(kinds & ends[t][1])
+        if at_start or at_end:
+            types.append(t)
+            ways.append(w if at_start and at_end else OUT if at_start else IN)
+    return replace(ask, types=tuple(types), ways=tuple(ways))
 
 
 def way(link_type: str, voice: str | None) -> str:
@@ -455,8 +557,8 @@ def tell_rank(r: Rank, g: RegionGraph, name: Namer) -> list[str]:
     if r.most and best == 0:
         lines.append(f"None of the {len(ranked)} {kind} in this region has such a link.")
         return lines
-    for u, n in ranked[: r.shown]:
-        lines.append(f"{name(g.ids[u], True)}: {n}")
+    # The line that answers comes right after the rule, so a budget, which cuts from the end, cuts rows and
+    # never the answer; the rows then name each member with its title.
     tied = [g.ids[u] for u, n in ranked if n == best]
     end = "most" if r.most else "fewest"
     if len(tied) == 1:
@@ -465,6 +567,11 @@ def tell_rank(r: Rank, g: RegionGraph, name: Namer) -> list[str]:
         named = ", ".join(name(i, False) for i in tied[:MAX_TIED])
         more = f", and {len(tied) - MAX_TIED} more" if len(tied) > MAX_TIED else ""
         lines.append(f"Tied for the {end}, with {best} each: {len(tied)} {kind}: {named}{more}.")
+    for u, n in ranked[: r.shown]:
+        lines.append(f"{name(g.ids[u], True)}: {n}")
+    last = ranked[: r.shown][-1][1]
+    if last != best and (rest := sum(1 for _, n in ranked[r.shown :] if n == last)):
+        lines.append(f"... and {rest} more {kind} with {last}, tied at the cut.")
     return lines
 
 
