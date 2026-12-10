@@ -322,12 +322,11 @@ ORDER BY line
 ```
 
 ```text
-line  agent        tool   why
-8     claude-code  walk   Unknown relationship type 'BLOCKS'.
-10    claude-code  walk   Unknown node id 'Project:LDR'. Use an id returned earlier in this session.
-22    gemini       find   Unknown label 'Ticket'.
-25    claude-code  brief  CAVEAT_NOT_SATISFIED
+line  agent   tool  why
+19    gemini  walk  CAVEAT_NOT_SATISFIED
 ```
+
+In the example's run, one role's grant has no `walk`, so the check refused that call before it ran. An item outside a region is never refused, because to that agent it does not exist: a search does not return it, and a walk from its id fails as an unknown id, which this query lists too.
 
 Questions, search terms and answers are never stored; a receipt carries a keyed hash of its question. `edgewise audit verify` replays the chain and checks the graph against it.
 
